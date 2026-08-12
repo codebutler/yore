@@ -1,0 +1,698 @@
+# #627 Phase 5: text input / selection / rich text platform primitive
+
+Design doc for the Phase 5 leg of epic #627 (ticket #862). Reviewed by Eric
+before any phase code lands (epic decision 4 + 7). Predecessors:
+`2026-07-22-627-phase3-capability-hosts.md` (the approved capability-host
+worked example) and `2026-08-11-627-phase4-card-engine.md` (the widget-family
+worked example, whose port shipped byte-identical across five scenes).
+
+## Context
+
+`tsconfig.drivers.json` holds **26 files**. Eighteen of them are the editor
+fence this phase exists to unfence: page×4, slide×5, sheet×2, paint×4,
+burst×3. They are fenced because rich text editing is the one capability the
+`El` node handle deliberately does not model — contenteditable, Selection and
+Range surgery across a shadow boundary, IME/composition, clipboard with a
+`DataTransfer`, and native undo.
+
+Three shared `js/` modules sit behind them and are in scope with the fence:
+`js/shadow-selection.ts` (102), `js/undo-history.ts` (248), `js/keyboard.ts`
+(114).
+
+## Measured inventory (this branch, `4e24ac6a`)
+
+Line counts are `wc -l`. "no-DOM errors" is the count of diagnostics the file
+produces when added to `tsconfig.nodom.json`'s `files` and compiled under the
+no-`dom` lib — i.e. the true, measured size of each file's DOM fence, not a
+guess from its size.
+
+| File | Lines | no-DOM errors | The DOM surface it actually needs |
+|---|---:|---:|---|
+| `js/apps/sheet/sheet-window.ts` | 1125 | 112 | grid built with 26× `createElement`; contenteditable cell editor + `createRange`/`restoreRange`; `elementFromPoint`; document pointer listeners for resize drags; formula-bar `<input>` |
+| `js/apps/slide/slide-window.ts` | 1320 | 101 | stage + card DOM; per-object `contenteditable` text with `execCommand`, `savedRangeWithin`/`restoreRange`; drag/resize pointer stack; `activeElement`; `composedPath` contenteditable guard |
+| `js/apps/page/page-window.ts` | 829 | 72 | the `.write-editor` contenteditable; 6× `execCommand` + `queryCommandState`/`Value`; `DOMParser` sanitizer; `createRange`/`DocumentFragment` insertion; `ClipboardEvent`; `selectionchange`; `window.print()` + a document `<style>` |
+| `js/apps/sheet/overlay.ts` | 563 | 50 | floating clipart/FancyText images over the grid: `createElement`, `createElementNS`, drag/resize handles, a popover — **no text editing** |
+| `js/apps/burst/burst-window.ts` | 1454 | 43 | SVG canvas (`createElementNS`×7), pointer tool stack, a `<textarea>` text overlay, `getBBox` |
+| `js/apps/paint/paint-window.ts` | 672 | 36 | multi-canvas stroke stack + `PointerEvent`×12 — **no text at all** |
+| `js/apps/page/find.ts` | 305 | 35 | panel markup (`createElement`), and the real part: `createTreeWalker` over text nodes → wrap matches in `<span class="write-find-hit">` |
+| `js/apps/page/float.ts` | 191 | 17 | a popover positioned off `getBoundingClientRect` of a selected embed; `ResizeObserver` |
+| `js/apps/slide/present.ts` | 145 | 16 | a body-mounted fullscreen overlay + `document.adoptedStyleSheets` |
+| `js/apps/slide/render.ts` | 152 | 14 | `createElementNS` for card objects |
+| `js/apps/burst/export.ts` | 110 | 10 | `XMLSerializer`, `Image`, an offscreen canvas for PNG export |
+| `js/apps/paint/index.ts` | 436 | 10 | **zero DOM of its own** — every error cascades from `share.ts`'s canvas types |
+| `js/apps/slide/rich.ts` | 99 | 9 | `renderRich`/`serializeRich` — build and walk a contenteditable into `{text,b,i,u}` runs |
+| `js/apps/paint/share.ts` | 196 | 5 | `HTMLCanvasElement` / `CanvasRenderingContext2D` in the cursor-loop signature |
+| `js/apps/paint/strokes.ts` | 118 | 2 | `CanvasRenderingContext2D` param + `Image` |
+| `js/apps/slide/transition.ts` | 24 | 1 | one `HTMLDivElement` param; body is `el.animate(...)` |
+| `js/apps/page/index.ts` | 457 | 1 | one `HTMLElement` annotation, at the `pdfFromTallElement(entry.editor)` call |
+| `js/apps/burst/render.ts` | 632 | **0** | **already DOM-free** — it runs entirely on burst-window's app-local `SvgSurface` seam |
+
+Shared modules in scope:
+
+| File | Lines | State |
+|---|---:|---|
+| `js/shadow-selection.ts` | 102 | 4 exports (`editorSelection`/`savedRangeWithin`/`restoreRange`/`selectionInside`). Bridges Chromium's `ShadowRoot.getSelection()` and standard `getComposedRanges()`. Consumers: page-window, page/find, sheet-window, slide-window. **Deleted by this phase.** |
+| `js/undo-history.ts` | 248 | Already pure and bun-tested (`undo-history.test.ts`, 315 lines). One residue: `historyKeydown` carries a `KeyboardEvent` overload alongside its `KeySample` one. |
+| `js/keyboard.ts` | 114 | A `window` capture-phase keydown broker + `isTextInput`, which has a `KeySample` fast path (`k.inText`) and a DOM path (`composedPath`, `Element`, `isContentEditable`). 13 modules call into it. |
+
+### Corrections to #862 and to the epic
+
+1. **The ledger is 26, not 35.** #862 was written pre-#871; the card-engine
+   leg took it 34 → 26. The 18-file editor list in #862 is exact and current.
+2. **`js/apps/burst/render.ts` is already DOM-free** and produces zero
+   diagnostics under the no-DOM lib. It is a free ledger −1 with no code
+   change, available in the first PR of this phase.
+3. **Three more files are near-free**: `slide/transition.ts` (one param type
+   → `El.animate`, which already exists), `page/index.ts` (one annotation),
+   and the paint trio `strokes`/`share`/`index` (canvas types → the
+   `CanvasEl.ctx()` handle from Phase 3, already typed as the webworker-lib
+   `OffscreenCanvasRenderingContext2D`).
+4. **#862 calls this "the 18 fenced editor files" as if they were one
+   problem. They are not.** By measured DOM surface, only six of the eighteen
+   are about text at all: `page-window`, `page/find`, `slide-window`,
+   `slide/rich`, `sheet-window`'s cell editor, and `burst-window`'s textarea
+   overlay. The other twelve are canvas (paint×4), SVG (burst×2, slide/render),
+   a data grid (sheet-window's table, sheet/overlay), a body-mounted overlay
+   (slide/present), and popovers/animation. Those ride primitives that already
+   exist — `CanvasEl`, `El`, `Surface` — and the plan below routes them there
+   rather than through the text primitive.
+5. **`js/apps/scribe/` is named in the epic's Phase 5 line ("port page /
+   scribe / slide / sheet / paint / burst") but has no fenced files.** Scribe
+   already runs on the `CodeEditor` widget. Nothing to do; the epic line is
+   stale.
+6. **`js/apps/text/` has no driver.** `text-window.ts` is 11 lines that
+   re-export `onPageHide` under a historical name, and it is already in
+   `tsconfig.nodom.json`. Text is the reference spine (`.claude/rules/gui-apps.md`
+   § "Porting a file-backed document editor"), not a port target.
+
+## Decision 1 — scope: two platform primitives, and a hard line about what is not text
+
+**Recommendation: `sdk/platform/text-input.ts` (`TextField`) and
+`sdk/platform/rich-text.ts` (`RichTextSurface`), plus one pure bun-tested
+mapping leaf `sdk/platform/text-offsets.ts`. Nothing else new.**
+
+Text editing qualifies as a platform primitive under the epic's own test: it
+wraps a native browser capability — IME, caret, autocorrect, spellcheck,
+native undo — that code above the boundary cannot reproduce. But the fence
+contains two genuinely different shapes, and collapsing them into one
+primitive would make the easy one carry the hard one's risk:
+
+- **Plain text.** Sheet's cell editor (a single-line contenteditable span),
+  Burst's text overlay (a real `<textarea>`), and the toolkit's existing
+  `Input`/`TextArea` widgets. Value is a string; position is an integer. Low
+  risk, and it re-homes DOM that `sdk/gui/toolkit.ts` owns today.
+- **Rich text.** Page's whole-document HTML editor, and Slide's per-object
+  bold/italic/underline runs. Value is structured; position needs a defined
+  space. This is the hard one and it should be the only thing carrying that
+  risk.
+
+**Not a new primitive, explicitly:**
+
+| Fenced work | Rides |
+|---|---|
+| Paint's canvas stack | `sdk/platform/canvas.ts` `CanvasEl` (Phase 3) |
+| Burst's + Slide's SVG | a promoted `SvgSurface` (Decision 7) |
+| Sheet's grid + overlay | `El` + existing toolkit widgets |
+| Slide's present overlay | `sdk/gui/surface.ts` `Surface` |
+| `slide/transition.ts` | `El.animate` |
+| Page's print | `sdk/platform/print.ts`, ~40 lines (Decision 7) |
+
+## Decision 2 — a position is a number; nothing holds a `Node`
+
+This is the crux of the phase, so state it plainly:
+
+> **The surface owns a flat text space. A position in a document is an
+> integer offset into that space. A range is `{ from, to }`. Nothing above
+> `sdk/platform/` ever holds a `Node`, a `Range`, a `StaticRange`, or a
+> `Selection`, and no opaque "selection token" is minted to smuggle one.**
+
+The offset space is defined precisely, because an under-specified traversal
+is how this kind of mapping rots:
+
+> `surface.getText()` is the concatenation, in document order, of every text
+> node's data inside the editor, where each `<br>` and each block-element
+> boundary contributes exactly one `"\n"` and each atomic embed (an element
+> carrying `data-embed-id` — a FancyText `<svg>`, a clipart `<img>`)
+> contributes exactly one `"￼"` (OBJECT REPLACEMENT CHARACTER). Offsets
+> index that string in UTF-16 code units.
+
+Two properties make this safe rather than aspirational:
+
+1. **The space is the platform's own.** Programs use offsets only to talk
+   back to the surface. They must never index the HTML string with one. That
+   kills the hardest failure mode in offset-model editors — offset/serialized-
+   form drift — because the two are never required to agree.
+2. **Formatting never takes an offset.** `format("bold")` operates on the
+   live selection, exactly as `document.execCommand` does today. Offsets are
+   used for only three things: saving and restoring a caret across an async
+   gap (the link dialog, the FancyText/clipart pickers), addressing find
+   matches, and addressing embeds. In all three, no edit happens between
+   read and use.
+
+**Why not an opaque token** (`const m = surface.markSelection(); …
+surface.restore(m)`): it is smaller and carries no traversal risk, and the
+architecture would technically permit it — `El` is opaque too. It is rejected
+because it is a `Range` wearing a number, and it buys nothing back: with a
+token, find-matching still cannot happen above the line (the program can't
+see text positions), Slide's run serialization still cannot happen above the
+line, and every future feature that wants to reason about "where" has to come
+back down. Offsets are values: comparable, serializable, and testable in
+`bun test`.
+
+**Mitigation for the traversal risk.** The DOM↔offset mapping goes in
+`sdk/platform/text-offsets.ts` written against a minimal structural node view
+(`{ nodeType, data?, childNodes, tagName? }`) — the same trick
+`js/apps/burst/render.ts` already uses for `SvgEl`, and the same shape as
+`sdk/gui/card-table-geom.ts`. That makes it bun-testable with plain objects,
+with `rich-text.ts` supplying real nodes through a five-line adapter. This is
+the file where a regression would be subtle, so it gets real unit tests
+before it has a consumer.
+
+**Where this replaces `shadow-selection.ts`.** All four of its exports
+collapse into surface methods and the module is **deleted**, not re-exported:
+
+| Today | Becomes |
+|---|---|
+| `editorSelection(root)` | internal to `rich-text.ts` (the Chromium `ShadowRoot.getSelection()` / `getComposedRanges()` branch survives verbatim, one layer down) |
+| `savedRangeWithin(root, editor)` | `surface.selection(): TextSelection \| null` |
+| `restoreRange(root, range)` | `surface.select(range)` |
+| `selectionInside(root, editor)` | `surface.selection() !== null` |
+
+## Decision 3 — the typed event surface (epic locked decision 5)
+
+No DOM event type crosses upward. Handlers receive value samples, modeled on
+`PointerSample`/`KeySample`:
+
+```ts
+// sdk/platform/text-input.ts
+export interface TextRange { from: number; to: number }            // caret when from === to
+export interface TextSelection extends TextRange {
+  direction: "forward" | "backward" | "none";
+}
+
+/** One `input` event, flattened. `composing` is true for the input events a
+ *  browser fires DURING an IME composition — a handler that commits on those
+ *  double-inserts. */
+export interface InputSample {
+  readonly inputType: string;      // "insertText" | "deleteContentBackward" | …
+  readonly data: string | null;
+  readonly composing: boolean;
+}
+
+export interface CompositionSample {
+  readonly phase: "start" | "update" | "end";
+  readonly data: string;
+}
+
+/** A paste, flattened off `DataTransfer` — which never crosses. `shift` is
+ *  carried explicitly: the lib's `ClipboardEvent` type omits it, and Page's
+ *  shift-paste "insert as plain text" path depends on it (today's driver
+ *  casts to `ClipboardEvent & { shiftKey?: boolean }` to get at it). */
+export interface PasteSample {
+  readonly text: string;
+  readonly html: string;
+  readonly shift: boolean;
+}
+/** What the handler wants done. Returning nothing means "default". */
+export type PasteVerdict = "default" | { insertText: string } | { insertHtml: string };
+
+export interface CopySample { range: TextRange; text: string; html: string }
+```
+
+`KeySample` gains one field, **`composing: boolean`**, for the same reason
+`inText` exists: the host computes it so a program never asks the DOM. It is
+required by the honest handling of Enter and Escape in a cell editor.
+
+**`beforeinput` is specified but not shipped.** Its boundary shape is
+`onBeforeInput(fn: (s: InputSample) => boolean | void)` where returning
+`false` cancels. No file in the fence uses `beforeinput` today, and the
+epic's rule is that a capability lands with its first consumer. It goes in
+the moment an editor needs input-level veto (an input mask, a max length, a
+schema-constrained document) and not before.
+
+## Decision 4 — content crosses as values, in one of two codecs
+
+```ts
+// sdk/platform/rich-text.ts
+export interface TextRun { text: string; bold?: boolean; italic?: boolean; underline?: boolean }
+export interface LinkInfo { from: number; to: number; href: string; text: string }
+export interface EmbedInfo { id: string; kind: string; from: number; rect: Rect }
+
+/** Declarative sanitize policy — plain data plus one pure string predicate.
+ *  The DOM walk that enforces it lives in platform; the POLICY is app domain
+ *  (Page's `isAllowedClipartSrc` / `sanitizeLinkUrl` stay in page-model.ts). */
+export interface HtmlPolicy {
+  readonly dropTags: readonly string[];        // script, iframe, object, embed, link, meta, style
+  readonly dropAttrPrefixes: readonly string[]; // ["on"]
+  readonly urlAttrs: readonly string[];        // ["href", "src"]
+  allowUrl(attr: string, url: string): boolean;
+}
+
+export interface RichTextSurface {
+  // ── content (values only) ──
+  getHtml(): string;
+  setHtml(html: string, policy: HtmlPolicy): void;
+  getRuns(): readonly TextRun[];
+  setRuns(runs: readonly TextRun[]): void;
+  getText(): string;                     // the offset space's authority
+  length(): number;
+
+  // ── selection (offsets in getText()'s space) ──
+  selection(): TextSelection | null;
+  select(r: TextRange): void;
+  selectedText(): string;
+
+  // ── editing ──
+  format(cmd: string, value?: string): void;                 // wraps execCommand
+  formatState(cmds: readonly string[]): { active: Set<string>; block: string };
+  insertHtml(html: string, policy: HtmlPolicy, at?: TextRange): void;
+  insertText(text: string, at?: TextRange): void;
+  linkAt(pos: number): LinkInfo | null;
+  setLink(r: TextRange, link: { href: string | null; text?: string }): void;
+
+  // ── find highlighting (the platform owns the paint) ──
+  setHighlights(ranges: readonly TextRange[], activeIndex: number): void;
+  clearHighlights(): void;
+  revealHighlight(index: number): void;
+
+  // ── embeds ──
+  embedAt(pos: number): EmbedInfo | null;
+  setEmbedSelected(id: string | null): void;
+  replaceEmbed(id: string, html: string, policy: HtmlPolicy): void;
+  removeEmbed(id: string): void;
+
+  // ── state + typed events ──
+  setEditable(on: boolean): void;
+  focus(): void;
+  isComposing(): boolean;
+  onInput(fn: (s: InputSample) => void): Dispose;
+  onComposition(fn: (s: CompositionSample) => void): Dispose;
+  onPaste(fn: (s: PasteSample) => PasteVerdict | void): Dispose;
+  onSelectionChange(fn: (s: TextSelection | null) => void): Dispose;
+  onEmbedClick(fn: (e: EmbedInfo & { double: boolean }) => void): Dispose;
+  onLinkClick(fn: (href: string) => boolean): Dispose;   // true = consumed
+  onKeys(fn: (k: KeySample) => void): Dispose;
+}
+
+export function attachRichText(
+  hostEl: unknown,
+  opts: { className: string; contentCss: string },
+): RichTextSurface;
+```
+
+**Two codecs, deliberately.** `html` serves Page, whose persisted body, whose
+collab payload (`collabRead`/`collabWrite`), and whose undo snapshot are all
+already an HTML string — so nothing new is invented. `runs` serves Slide,
+whose model is `{text, b, i, u}[]` and which must never store or inject raw
+HTML (its own header says so). The alternative — one HTML codec plus a
+program-side runs↔HTML converter — is rejected because that converter would
+have to parse HTML above the boundary, and the only ways to do that are a DOM
+parse (illegal there) or regex (a security hole). `slide/rich.ts` keeps its
+two pure functions (`hasFormatting`, `richToPlain`) and flips; `renderRich`
+and `serializeRich` become the platform's `setRuns`/`getRuns`.
+
+**`execCommand` is wrapped, not replaced.** It is deprecated, and it *is* the
+current behavior — every bold, every list, every `formatBlock`, every
+`insertText` on shift-paste. Reimplementing formatting above it would
+guarantee behavior change on a phase whose bar is zero behavior change. The
+platform is the layer allowed to hold deprecated DOM; `format()` and
+`formatState()` are thin wrappers over `execCommand` /
+`queryCommandState` / `queryCommandValue`, moved down one layer unchanged.
+
+**Find highlighting stays span-wrapping, inside platform.** The tempting
+modernization is the CSS Custom Highlight API (`CSS.highlights` + `Highlight`),
+which paints without mutating the DOM and would let `serializeBody`'s
+strip-before-save disappear. It is rejected for this phase: `::highlight()`
+does not support `border-radius`, and `.write-find-hit` uses
+`border-radius: 1px`. A one-pixel radius is exactly the kind of thing a
+byte-diff catches and a reviewer's eye does not. The existing wrap-in-`<span>`
+implementation moves down verbatim; `getHtml()` strips the hit spans on the
+way out, so the program never sees them (today Page's `serializeBody` does
+that itself — same behavior, one layer lower).
+
+**Embeds cross as markup, not nodes.** `insertHtml(html, policy)` takes a
+string. Clipart already produces one (`{ dataUrl, title, id }` → an `<img>`
+string). FancyText does not: `renderFancyText(text, styleId)` returns a live
+`SVGElement`. So `js/fancytext.ts` grows a sibling
+`renderFancyTextMarkup(text, styleId): string | null`, implemented by
+serializing what its existing builders produce. `fancytext.ts` itself stays
+DOM-ful and unfenced-but-unported (it is on #876's service tail) — this phase
+only needs the string-returning door, not the whole port. That is the honest
+minimum, and it is called out as work rather than assumed.
+
+## Decision 5 — `CodeEditor`: the CodeMirror wrapper moves to platform, the widget stays
+
+`sdk/gui/toolkit.ts`'s `CodeEditor` reaches DOM three ways today — `this.el`
+handed to CodeMirror as its parent, a `ResizeObserver` for deferred mount, and
+`el.isConnected`/`clientWidth` reads — and it is one of the reasons
+`toolkit.ts` carries a `ResizeObserver` entry in `check-gui-dom.mjs`'s
+allowlist.
+
+**Recommendation: `js/code-editor.ts` (318 lines) moves to
+`sdk/platform/vendors/codemirror.ts`; `CodeEditor` stays a `sdk/gui/` widget
+and becomes a thin composition.** The mount-deferral moves onto
+`El.observeSize`, which already exists.
+
+Justification, in order:
+
+- **Precedent.** The epic names "third-party DOM lib wrappers (CodeMirror,
+  xterm, pdfjs, greenfield)" as platform, and Phase 3 already moved xterm,
+  ghostty, pdfjs, and emulatorjs into `sdk/platform/vendors/`. CodeMirror is
+  the last one still sitting in `js/`.
+- **It injects and owns its own DOM,** which is exactly the property that
+  makes a library platform-hosted rather than widget-hosted: the toolkit
+  cannot drive it through `El` because it does not control what is inside.
+- **It does not need `RichTextSurface`.** CodeMirror has its own document
+  model, its own offsets, its own selection, its own IME handling, and its own
+  undo. Routing it through the new primitive would mean two engines fighting
+  over one contenteditable. The boundary is documented instead: *CodeMirror
+  owns everything inside its mount; the platform wrapper exposes
+  value/selection/change; `RichTextSurface` never touches it.*
+- **Text is unaffected.** `js/apps/text/` rides the `CodeEditor` widget and
+  its `.setCollab()`; the widget's public API does not change.
+
+The payoff is concrete: `toolkit.ts`'s allowlist entry loses `ResizeObserver`
+(shared with `DataTable`/`IconGrid`/`Canvas`/`viewportHydrator` — so the entry
+narrows rather than disappears), and the last vendored DOM library leaves
+`js/`.
+
+## Decision 6 — undo/redo, `win._history` / `win._revert`, and the keyboard broker
+
+**`js/undo-history.ts` stays where it is, essentially unchanged.** It is
+already pure, already bun-tested, and already the shared snapshot model for
+Page/Sheet/Slide/Text/Paint. Its `enabled()` gate — which disables the whole
+stack during a live share session so a whole-document restore can't clobber
+peers — is exactly right and survives. One deletion: `historyKeydown`'s
+`KeyboardEvent` overload goes, leaving the `KeySample` signature only. That
+overload is the compatibility layer this phase is supposed to remove.
+
+**`win._history` and `win._revert` survive unchanged.** They are installed by
+each app's `index.ts` on the opaque `win` handle and consumed by
+`js/document-window.ts` (`DocWin._history` / `_revert`). Nothing about them is
+DOM — `{ canUndo, undo, canRedo, redo }` and `{ enabled, flush, apply }` are
+plain function bags. The editors keep gating both on
+`!isSharing(entry) && isWritablePath(path)`, and `_revert.apply` keeps
+reloading through the same sanitize/load path as a normal open, then
+re-baselining history with `sync()`.
+
+**One rule the surface must respect: it must not swallow Ctrl/Cmd+Z.** When
+`enabled()` is false, `historyKeydown` returns false today and the browser's
+own contenteditable undo takes over. `RichTextSurface.onKeys` therefore does
+not `consume()` undo chords; the program decides, exactly as now.
+
+**`js/keyboard.ts`.** Its window-level capture listener is a platform concern
+and `sdk/platform/dom.ts` already has the seam (`onGlobalKeys`, which computes
+`inText` off the composed path). The clean end state is: the broker's listener
+rebases onto `onGlobalKeys`, handlers take `KeySample`, and `isTextInput`
+collapses to `(k: KeySample) => k.inText` with its DOM path deleted.
+
+**Recommendation: do the collapse, but as its own PR, and only if the caller
+count holds.** 26 modules import `keyboard.ts`, 24 call `pushHandler`, and 14
+touch `isTextInput`; most are outside the editor fence (window-shortcuts,
+desktop, virtual-desktops, gui-app, run-dialog, file-picker, mandelbrot,
+chopper, amp). Changing the
+handler signature touches all of them, which is #876's territory, not #862's.
+If Eric wants Phase 5 to stay inside its fence, the honest alternative is:
+Phase 5 only removes the *editor* callers' dependence on the DOM path (they
+will all be feeding `KeySample`s after the port anyway), and the broker's own
+collapse is filed against #876. **This is open question 4.**
+
+## Decision 7 — what the twelve non-text fenced files get
+
+None of these needs a new primitive except one small print seam.
+
+- **Paint (4 files).** `paint-window.ts`'s canvas stack goes on
+  `sdk/platform/canvas.ts`'s `CanvasEl`; `CanvasEl.ctx()` is already typed as
+  the webworker-lib `OffscreenCanvasRenderingContext2D`, so `strokes.ts`'s
+  `applyStroke(stroke, ctx)` and `share.ts`'s cursor loop retype with no cast,
+  and `index.ts`'s ten diagnostics — every one a cascade, not its own DOM —
+  disappear. Pointer input is `El.onPointerStream` / `PointerSample`.
+  `Image` decoding (`strokes.ts`, `burst/export.ts`) needs one platform
+  helper, `decodeImage(src): Promise<ImageBitmap>`.
+- **Burst (2 remaining).** `burst-window.ts`'s local `createSvgSurface()`
+  and `render.ts`'s local `SvgSurface`/`SvgEl` interfaces are the Phase 3
+  §6/§8 sketch. **Promote them**: `sdk/platform/svg.ts` exporting
+  `SvgSurface`/`SvgEl` with `attachSvg(hostEl)`. `render.ts` then imports its
+  types from platform instead of declaring an app-local mirror — the same
+  import-direction cleanup the card-engine phase did for `card-engine/types.ts`.
+  `export.ts` needs `XMLSerializer` (→ `svg.serialize(el): string`) and the
+  offscreen PNG raster (→ `CanvasEl` + `decodeImage`).
+- **Slide (3 non-text).** `render.ts` → the same `SvgSurface`.
+  `present.ts` → `sdk/gui/surface.ts`'s `Surface`, which already models a
+  body-mounted fixed host with z-bands and `dismissOn({escape})`.
+  `transition.ts` → `El.animate`.
+- **Sheet (grid + overlay).** The table is a `createElement` grid with a
+  pointer-driven selection/fill-handle/resize layer — `El` work, plus
+  `El.elementUnderPoint` (exists) for `elementFromPoint`. `overlay.ts`'s
+  floating images, drag/resize handles, and popover are `El` + existing
+  toolkit widgets (`Surface`/`openPopover` for the popover).
+- **Page's print.** `window.print()`, a document-level injected `<style>`,
+  and `classList` toggles on `document.documentElement` plus the shadow host.
+  New: **`sdk/platform/print.ts`** — `printDocument({ hostEl, docCss,
+  bodyClass, hostClass }): Promise<void>`, ~40 lines, which owns the
+  idempotent style injection, the class toggles, the `afterprint` listener,
+  and the cleanup. Page is its only consumer today.
+- **Page's PDF export.** `js/apps/page/index.ts`'s single remaining
+  diagnostic is `pdfFromTallElement(entry.editor)` — a live element crossing
+  from program code into `js/export-pdf.ts`. `export-pdf.ts` stays fenced for
+  #876, but must grow an opaque entry point (`pdfFromHost(hostEl: unknown,
+  opts)`) so Page can hand it the surface's host instead of an `HTMLElement`.
+
+## Per-app plan
+
+**Page** — the deep one. `page-window.ts` becomes `view.ts` chrome plus a
+DOM-free driver over `RichTextSurface`: `execCommand` calls → `format()`;
+`DOMParser` sanitizer → `setHtml(html, PAGE_POLICY)` with the policy built
+from `page-model.ts`'s existing `isAllowedClipartSrc`/`sanitizeLinkUrl`;
+`insertNodeAtRange` → `insertHtml(markup, policy, savedSelection)`;
+`findAncestorAnchor` → `linkAt(pos)`; the link dialog's `anchor.setAttribute`
+surgery → `setLink(range, {href, text})`; the click handler's
+`closest("svg.fancytext, img.clipart")` → `onEmbedClick`; `selectionchange` →
+`onSelectionChange`; `window.getSelection()?.toString()` for awareness →
+`selectedText()`. `find.ts`'s panel becomes toolkit widgets and its
+`createTreeWalker` matcher becomes pure string matching over `getText()` +
+`setHighlights()` — which also makes it unit-testable for the first time.
+`float.ts`'s popover positions off `EmbedInfo.rect`. The `CONTENT_CSS`
+micro-sheet is passed to `attachRichText` as `contentCss` and adopted by the
+surface. `index.ts` needs only the `pdfFromHost` change.
+
+**Slide** — `slide-window.ts` splits three ways: the stage/card SVG onto
+`SvgSurface`, the drag/resize/selection stack onto `El.onPointerStream`, and
+per-object text editing onto `RichTextSurface` in `runs` mode. `rich.ts` keeps
+`hasFormatting`/`richToPlain` and loses `renderRich`/`serializeRich` to
+`setRuns`/`getRuns`. `present.ts` → `Surface`. `render.ts` → shared
+`SvgSurface` types. `transition.ts` → `El.animate`.
+
+**Sheet** — `sheet-window.ts`'s grid, headers, resize drags, and formula bar
+go on `El`/widgets; the cell editor becomes a `TextField` on the cell span
+(`enterEdit` → `setValue` + `select({from: len, to: len})` + `focus()`;
+`commitEdit` → `value()`). `overlay.ts` is `El` + widgets. Sheet is where
+`KeySample.composing` earns its place — see the honesty note below.
+
+**Burst** — `burst-window.ts`'s SVG canvas onto the promoted `SvgSurface`, its
+tool pointer stack onto `PointerSample`, and its `<textarea>` overlay onto
+`TextField` (multiline, with the autosize measured through
+`El.scrollWidth`/`scrollHeight`, both of which exist). `export.ts` onto
+`svg.serialize` + `CanvasEl` + `decodeImage`.
+
+**Paint** — no text. `CanvasEl` + `PointerSample`, per Decision 7.
+
+**Text** — nothing. It is already the reference spine and its only "driver" is
+an 11-line re-export already in `tsconfig.nodom.json`. The one indirect change
+is Decision 5: `CodeEditor`'s implementation moves under it without an API
+change, so Text's port surface is a no-op that must nonetheless be
+byte-verified (it is the widest consumer of `CodeEditor`).
+
+### Which drivers die outright
+
+| Driver | Fate |
+|---|---|
+| `page/page-window.ts` | **deleted** — chrome to `view.ts`, logic to a DOM-free driver over `RichTextSurface` |
+| `page/find.ts`, `page/float.ts` | survive as DOM-free modules (panel = widgets, matcher = pure) |
+| `slide/slide-window.ts` | **deleted** — split into `view.ts` + a DOM-free stage controller |
+| `slide/rich.ts` | shrinks to two pure functions |
+| `slide/present.ts`, `slide/render.ts`, `slide/transition.ts` | survive, DOM-free |
+| `sheet/sheet-window.ts` | **deleted** — grid controller + `view.ts` |
+| `sheet/overlay.ts` | survives, DOM-free |
+| `burst/burst-window.ts` | shrinks hard; SVG + textarea move to platform seams |
+| `burst/export.ts`, `burst/render.ts` | survive, DOM-free |
+| `paint/paint-window.ts` | **deleted** — canvas stack onto `CanvasEl` |
+| `paint/strokes.ts`, `share.ts`, `index.ts` | survive, retyped |
+
+## Staged execution plan
+
+Epic decision 7 says one PR ships a phase. This phase is materially bigger
+than Phase 4 (18 files, ~8,600 driver lines, two new primitives), so the work
+is staged as **seven independently reviewable units on one phase branch**,
+each of which is a legitimate merge point if Eric relaxes decision 7 (open
+question 5). Every stage flips its ledger entries **in the same commit** as
+the port that earns them.
+
+| # | Stage | Flips | Ledger | Depends on |
+|---:|---|---|---:|---|
+| 0 | **Free flips.** `burst/render.ts` (zero code change), `slide/transition.ts` (→ `El.animate`), `page/index.ts` (→ `pdfFromHost`) | 3 | 26 → 23 | — |
+| 1 | **`TextField` + toolkit rebase.** `sdk/platform/text-input.ts`; `Input`/`TextArea` internals move onto it; `KeySample.composing` added | 0 | 23 | — |
+| 2 | **`RichTextSurface` + Page.** `sdk/platform/rich-text.ts`, `text-offsets.ts` (+ tests), `print.ts`, `fancytext` markup door; page-window/find/float ported | 3 | 23 → 20 | 1 |
+| 3 | **`SvgSurface` promotion + Slide.** `sdk/platform/svg.ts`; slide-window/render/present/rich ported | 4 | 20 → 16 | 2 |
+| 4 | **Sheet.** grid on `El`, cell editor on `TextField`, overlay on widgets | 2 | 16 → 14 | 1 |
+| 5 | **Burst.** SVG surface + `TextField` overlay + `decodeImage`; export | 2 | 14 → 12 | 1, 3 |
+| 6 | **Paint.** `CanvasEl` + `PointerSample` | 4 | 12 → 8 | 0 |
+| 7 | **Cleanup.** delete `js/shadow-selection.ts`; delete `historyKeydown`'s `KeyboardEvent` overload; `CodeEditor` → `sdk/platform/vendors/codemirror.ts` | 0 | 8 | 2, 3, 4 |
+
+**Independently mergeable:** 0, 1, 6 (6 needs only 0). **Serial:** 2 → 3, and
+7 last. **Parallelizable after 1:** 4 and 5 alongside 2/3, in separate
+worktrees.
+
+Ledger arithmetic: 26 − 18 = **8** remaining after the phase — `chopper-window`,
+`tic80-driver`, wine×3, `amp/drum-synth`, and the 2 ambient `.d.ts`. None of
+them belong to Phase 5 (see #876 and #877; note that #877 already records
+`matter-globals.d.ts` as a free −1 available with no code change).
+
+## Final-state rules (restated; violations = reject)
+
+1. Ported program files under `js/**` contain **zero** DOM type names, no
+   `document.`/`window.` reads, no `addEventListener`, no `.el`/`.raw` reads,
+   no `wrapEl`/`wrapUnknown`, no `as any` / `as never` / `as unknown as` /
+   `@ts-ignore`. Every cast lives inside `sdk/platform/`.
+2. **Typed value events only.** No DOM event type crosses upward — including
+   `ClipboardEvent`, `CompositionEvent`, `InputEvent`, and `DragEvent`. A
+   missing payload field is added to the platform sample in the same commit
+   (this is why `PasteSample.shift` and `KeySample.composing` are in the
+   design and not discovered later).
+3. **No opaque DOM smuggling.** No `SelectionHandle`, no `RangeToken`, no
+   `Node` behind a type alias. Positions are integers.
+4. **No compatibility layer left behind.** `js/shadow-selection.ts` is
+   deleted, not emptied and re-exported. `historyKeydown`'s `KeyboardEvent`
+   overload is deleted, not deprecated. `slide/rich.ts`'s
+   `renderRich`/`serializeRich` are moved, not wrapped.
+5. **Behavior preserved exactly** — every listener, style write, guard,
+   ordering, cleanup, and timer accounted for against the pre-change file.
+6. A missing capability is added **one layer down with its first consumer in
+   the same PR** — never a workaround above the boundary. (This is why stage 1
+   ships `TextField` *with* the toolkit rebase rather than as infrastructure.)
+
+## Verification bar
+
+**Four gates.** `bun run typecheck` (which runs the hardened no-DOM gate —
+a flip is only real if that passes), `bun run lint` (oxlint, zero warnings),
+`bun run format:check`, `bun test`.
+
+**Visual fidelity by byte-identical screenshot**, the technique the
+card-engine phase used to ship five scenes at zero differing pixels: run
+`scripts/visual/shoot-windows.mjs` against this branch *and* a
+`git worktree` of the pre-change rev on a second `dev-server.py` port, diff
+with `png-diff.mjs`, and compare against the committed baseline gallery
+(`.screenshots/baselines/c11c16bb/`). Determinism: `await document.fonts.ready`;
+freeze animations with a no-op sheet adopted **inside each window's shadow
+root**; blur inputs so no caret is captured; hide every non-target window
+before an element screenshot; never strip `.fade-in`; **read at least one PNG
+per run** — two broken captures diff to zero.
+
+**Screenshots alone are insufficient for editors.** These scenarios must be
+exercised live, headless, dispatching on the focused element:
+
+1. **Caret placement.** Click mid-paragraph in Page; type; assert the text
+   lands at the click point, not at the end. Then the same after a
+   `setHtml()` reload (Revert to ▸) — the offset round-trip's sharpest edge.
+2. **Multi-node selection.** Select across a bold run and a link in Page,
+   press Bold; assert the whole selection toggles and the link survives.
+   Repeat in Slide across two runs and assert `getRuns()` merges correctly.
+3. **IME composition.** Drive a real composition (`compositionstart` →
+   `compositionupdate` → `input` with `isComposing` → `compositionend`) into
+   Sheet's cell editor and Page. Assert **no double insertion** and that
+   Enter during composition does not commit the cell.
+4. **Paste of rich content.** Paste HTML containing `<script>`, an `onclick`
+   attribute, a `javascript:` href, and a disallowed `<img src>` into Page;
+   assert all four are stripped and the visible text is unchanged. Then
+   shift-paste the same payload and assert plain text.
+5. **Undo across a rename.** Edit a Page document, rename it in Filer
+   (`followById` fires), then Ctrl+Z; assert the undo applies to the same
+   document and the title stays correct.
+6. **Collab remote-apply does not mark the doc dirty.** With `?mocknet=1`,
+   apply a remote change through `collabWrite`; assert `markDocumentEdited`
+   did **not** fire and the close button stays clean. Then make one local
+   keystroke and assert it does fire.
+7. **Find/replace.** Search a term with hits spanning an inline `<b>`; assert
+   the count, that Next/Prev cycle and scroll, and — critically — that a save
+   during an open find panel does **not** persist highlight spans.
+8. **Read-only.** Open a Page file on a read-only path; assert the surface is
+   not editable, the banner shows, and no save fires.
+9. **`CodeEditor` no-op.** Text and Scribe byte-identical after stage 7.
+
+**Query rendered widgets by their real tag** — a `ToolButton` renders
+`<button class="yore-toolbar-btn">`, not the retired custom element; pierce
+the shadow via `win.$root`. Screenshots upload via
+`scripts/screenshot-upload.sh` and appear in the PR body as plain labelled
+links (image embeds get stripped by the write path).
+
+## Out of scope
+
+- **Wine×3, `chopper-window.ts`, `tic80-driver.ts`, `amp/drum-synth.ts`, the
+  two ambient `.d.ts`** — the eight ledger entries that are not editors
+  (#876, #877). Wine is under active development; coordinate, do not touch.
+- **`js/fancytext.ts` (645), `js/clipart.ts`, `js/export-pdf.ts`,
+  `js/document-window.ts`** — all DOM-ful shared services on #876's tail.
+  This phase adds only the narrow doors it needs (`renderFancyTextMarkup`,
+  `pdfFromHost`) and ports none of them.
+- **`js/keyboard.ts`'s broker collapse** — see Decision 6 and open question 4.
+- **CSS closure.** The editors' content sheets (Page's `CONTENT_CSS`, Slide's
+  stage CSS) move into the surfaces they belong to, but `css/` → zero is #878.
+- **Fixing bugs found along the way.** Zero behavior change is the bar. Two
+  are already visible and should be filed, not fixed: (a) Sheet's cell editor
+  commits on `Enter` with no `isComposing` guard, which breaks IME candidate
+  confirmation; (b) Page's shift-paste path relies on a `ClipboardEvent`
+  property the lib type does not declare, currently reached by a cast.
+- **A generic `RichTextBody` toolkit widget.** `page-window.ts`'s header
+  already anticipates one. It should be extracted only when Slide and Burst
+  have both landed and the shape is proven — not designed up front.
+
+## Open questions for Eric
+
+1. **Offsets vs. an opaque selection token.** This doc says positions are
+   integers in a platform-defined text space (Decision 2), and rejects a
+   token as a `Range` wearing a number. The cost is a traversal spec that must
+   be exactly right; the mitigation is a pure bun-tested mapping leaf.
+   Confirm — this is the single highest-risk decision in the phase.
+2. **Two primitives (`TextField` + `RichTextSurface`) or one.** This doc
+   splits them so the plain-text cases don't carry the rich-text risk, and so
+   the toolkit's `Input`/`TextArea` get a home. Confirm.
+3. **Two content codecs (`html` for Page, `runs` for Slide)** on one surface,
+   rather than HTML-only with a program-side converter (which would require
+   parsing HTML above the boundary). Confirm.
+4. **Does `js/keyboard.ts`'s broker collapse belong to this phase or #876?**
+   It touches 13 modules, most outside the editor fence. This doc's default is
+   #876, with Phase 5 only removing the editors' dependence on the DOM path.
+(26 modules import `keyboard.ts`; 14 touch `isTextInput`.)
+5. **One PR or seven?** Epic decision 7 says one PR per phase. Stages 0, 1,
+   and 6 are independently mergeable and would de-risk review substantially
+   (stage 0 is a three-file, near-zero-diff ledger −3). Relax decision 7 here,
+   or hold the line?
+6. **`CodeEditor` → `sdk/platform/vendors/codemirror.ts`** (Decision 5). It
+   is consistent with xterm/pdfjs precedent and narrows a `toolkit.ts`
+   allowlist entry, but it is not strictly required to unfence any of the 18
+   files. Include in this phase, or defer to #878?
+
+## Where I am not confident
+
+- **The offset↔DOM mapping for arbitrary contenteditable HTML is the hardest
+  thing in this design**, and Page is the only consumer that needs the general
+  case. If it proves unstable in practice — specifically if offsets drift
+  across `execCommand`-driven DOM restructuring in ways the tests do not catch
+  — the honest fallback is *not* a shim. It is to narrow Page's surface: keep
+  `format()` on the live selection (already the plan), and replace the three
+  offset consumers with narrower platform operations
+  (`surface.withSavedSelection(async fn)` for the dialog case,
+  `surface.findAndHighlight(query, opts)` for find,
+  `surface.onEmbedClick` for embeds — all of which keep the position inside
+  platform entirely). That is a smaller API, not a compatibility layer, and it
+  would be a design amendment reviewed before code, not a silent retreat.
+- **`execCommand`'s exact behavior inside a shadow root** is the thing most
+  likely to produce a subtle diff. It works today because the editor holds
+  focus and Chromium's execCommand operates on the document selection; the
+  port must not change focus ordering anywhere. Every `editor.focus()` call
+  that precedes an `execCommand` today must survive verbatim in
+  `format()`, and that is a review checklist item, not an assumption.
+- **`sheet-window.ts` at 112 diagnostics is the largest single file in the
+  fence and is mostly *not* a text problem.** If stage 4 runs long, its grid
+  half is a candidate to split again (grid controller / cell editor) rather
+  than to rush.

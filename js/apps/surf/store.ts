@@ -24,6 +24,13 @@ import {
   isReady,
   getServers,
 } from "../../net-web/index.ts";
+export {
+  GECKO_FLAG_KEY,
+  isGeckoEnabled,
+  setGeckoEnabled,
+  isAboutFlags,
+  aboutFlagsAction,
+} from "./gecko-flag.ts";
 
 // ── URL helpers ─────────────────────────────────────────────────────────
 
@@ -394,6 +401,27 @@ export function blankDoc(): string {
   return messageDoc(
     "The in-world web",
     "Pick a server from the sidebar to visit it, type a computer name in the address bar, or open your own site under <b>My Site</b>.",
+  );
+}
+
+/** Internal chrome page for toggling experimental Surf features. */
+export function aboutFlagsDoc(geckoOn: boolean): string {
+  const state = geckoOn ? "ON" : "OFF";
+  const toggle = geckoOn
+    ? `<a href="about:flags?gecko=0">Disable Gecko engine mode</a>`
+    : `<a href="about:flags?gecko=1">Enable Gecko engine mode</a>`;
+  return messageDoc(
+    "about:flags",
+    `Experimental features for this Surf window (and every Surf window — the flag is global).<br><br>` +
+      `<b>Gecko engine mode</b> — ${state}<br>` +
+      `When on, <code>yore://</code>, <code>file://</code>, and real <code>http(s)://</code> pages ` +
+      `render in Firefox's engine (compiled to WebAssembly) instead of the sandboxed iframe. ` +
+      `Pages can run JavaScript inside the engine; they are isolated from the desktop (pixels + strings only) ` +
+      `but reach the network through YoreNet (and the internet if the uplink is consented in Settings → Network). ` +
+      `This exposure already exists for guest VMs; Surf joins it when the flag is on.<br><br>` +
+      `${toggle}<br><br>` +
+      `<span style="opacity:.7">Known gaps: downloads, target=_blank, cert-error UX, touch input, ` +
+      `one ~150&nbsp;MB engine per flagged window, no persistent cookies yet.</span>`,
   );
 }
 

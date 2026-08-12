@@ -10,9 +10,13 @@ import { resolveAlias, stat as vfsStat, list as vfsList, readBlob } from "../vfs
 import { mimeForName } from "../vfs/mime.ts";
 import { isHtmlPath, wrapPageDoc } from "../markdown.ts";
 import { hasScript, renderPage } from "./render.ts";
-import { matchLocalFileHost, vfsPathFromRequestPath } from "./local-gateway-host.ts";
+import { vfsPathFromRequestPath } from "./local-gateway-host.ts";
 
-export { matchLocalFileHost, vfsPathFromRequestPath, LOCAL_FILE_LABEL } from "./local-gateway-host.ts";
+export {
+  matchLocalFileHost,
+  vfsPathFromRequestPath,
+  LOCAL_FILE_LABEL,
+} from "./local-gateway-host.ts";
 
 export interface LocalFileResponse {
   status: number;
@@ -91,7 +95,12 @@ export async function serveLocalFileRequest(opts: {
 
 async function servePage(
   entry: VfsEntry,
-  opts: { method: string; path: string; query: Record<string, string>; post: Record<string, string> },
+  opts: {
+    method: string;
+    path: string;
+    query: Record<string, string>;
+    post: Record<string, string>;
+  },
 ): Promise<LocalFileResponse> {
   let text = "";
   if (typeof entry.body === "string") {

@@ -12,7 +12,9 @@ export function create() {
   const app = toolkitApp<SurfView>(
     { app: "surf", title: "Surf", width: 760, height: 520 },
     (chrome) => buildSurfView(chrome),
-    { onQuit: (view) => view.dispose() },
+    // onClose: per-window teardown (engine + server-list subs). onQuit alone
+    // misses windows already closed in a multi-instance app (#875 / #860).
+    { onClose: (view) => view.dispose(), onQuit: (view) => view.dispose() },
   );
 
   // Open a fresh window (toolkitApp show() mounts a new one) and optionally

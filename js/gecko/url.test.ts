@@ -8,8 +8,7 @@ import {
   fromEngineUrl,
 } from "./url.ts";
 
-const KEY =
-  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const KEY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const A = KEY.slice(0, 32);
 const B = KEY.slice(32);
 const ZONE = "yore.internal";
@@ -46,9 +45,9 @@ describe("parseDisplayUrl", () => {
 
 describe("yoreToEngineUrl / fileToEngineUrl", () => {
   test("yore → split-key host under zone", () => {
-    expect(
-      yoreToEngineUrl({ hostname: "Buttercup", pubkey: KEY, path: "/hi", zone: ZONE }),
-    ).toBe(`http://buttercup-${A}.${B}.${ZONE}/hi`);
+    expect(yoreToEngineUrl({ hostname: "Buttercup", pubkey: KEY, path: "/hi", zone: ZONE })).toBe(
+      `http://buttercup-${A}.${B}.${ZONE}/hi`,
+    );
   });
 
   test("yore with empty name falls back to .pk form", () => {

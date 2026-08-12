@@ -37,6 +37,7 @@ import {
   ToolButton,
   NavGroup,
   ContentFrame,
+  WebView,
   Span,
   Form,
   Sidebar,
@@ -58,6 +59,9 @@ import { storage } from "../../app-state.ts";
 import { escapeHtml, wrapPageDoc } from "../../markdown.ts";
 import { getServers, onServersChanged, onReady } from "../../net-web/index.ts";
 import { networkState } from "../../network/index.ts";
+import { createGeckoEngine } from "../../gecko/index.ts";
+import type { ReverseUrl } from "../../gecko/url.ts";
+import type { LocationChangeKind } from "../../gecko/poller.ts";
 import {
   buildGetFormUrl,
   fileUrlToVfs,
@@ -73,10 +77,15 @@ import {
   submitSurfPost,
   blankDoc,
   messageDoc,
+  aboutFlagsDoc,
+  isAboutFlags,
+  aboutFlagsAction,
+  isGeckoEnabled,
+  setGeckoEnabled,
   type ServerInfo,
   type NetError,
 } from "./store.ts";
-import { wireFrameNav } from "./iframe-driver.ts";
+import { wireFrameNav, setFrameDisplay } from "./iframe-driver.ts";
 
 // srcdoc content gets allow-same-origin (but NOT allow-scripts) so the page
 // can't run JS yet we can still read its DOM to intercept in-page link
@@ -175,10 +184,16 @@ function surfView(cx: ViewCx): {
     canForward.set(history.canForward());
   }
 
+  // Surface mode: chrome/status pages stay on the iframe; content can swap
+  // to the Gecko WebView when yore.surf.gecko is on (#875).
+  const useEngine = signal(false);
+
   function setSrc(url: string): void {
+    useEngine.set(false);
     frame.sandbox(ASSET_SANDBOX).src(url);
   }
   function setSrcdoc(html: string): void {
+    useEngine.set(false);
     frame.sandbox(SRCDOC_SANDBOX).srcdoc(html);
   }
 
@@ -186,6 +201,61 @@ function surfView(cx: ViewCx): {
   // Markdown pass — the body is already HTML; the chrome wrapper still applies.
   function renderMarkdown(text: string, isHtml = false): void {
     setSrcdoc(wrapPageDoc(text, { html: isHtml }));
+  }
+
+  function showAboutFlags(): void {
+    const action = aboutFlagsAction(history.current()?.url || "about:flags");
+    if (action === "enable") setGeckoEnabled(true);
+    else if (action === "disable") setGeckoEnabled(false);
+    setLabel("about:flags");
+    setSrcdoc(aboutFlagsDoc(isGeckoEnabled()));
+    // Normalize the bar to the bare about:flags URL after a toggle.
+    history.patchCurrent({ url: "about:flags" });
+    paintUrlBar();
+  }
+
+  function recordEngineLocation(info: ReverseUrl, kind: LocationChangeKind): void {
+    if (kind === "same") return;
+    if (info.kind === "unknown") return;
+    const url = info.url;
+    if (kind === "seed" || kind === "redirect") {
+      if (info.kind === "yore") {
+        history.patchCurrent({
+          url,
+          pubkey: info.pubkey,
+          hostname: info.hostname,
+          path: info.path,
+        });
+      } else {
+        history.patchCurrent({ url, pubkey: null, hostname: null, path: null });
+      }
+      paintUrlBar();
+      return;
+    }
+    // in-page navigation — append history without re-loading the engine
+    history.navigate(url);
+    if (info.kind === "yore") {
+      history.patchCurrent({
+        pubkey: info.pubkey,
+        hostname: info.hostname,
+        path: info.path,
+      });
+    }
+    updateNavButtons();
+    paintUrlBar();
+    syncSidebarSelection(url);
+  }
+
+  async function loadInEngine(url: string, pubkey?: string | null): Promise<void> {
+    useEngine.set(true);
+    setLoading(true);
+    try {
+      await engineView.load({ url, pubkey: pubkey ?? null });
+    } catch {
+      // engineView reports status/overlay; keep the surface visible
+    }
+    setLoading(false);
+    pendingLoad = false;
   }
 
   // ── Sidebar (server discovery) ──────────────────────────────────────
@@ -263,17 +333,34 @@ function surfView(cx: ViewCx): {
     setLoading(true);
     syncSidebarSelection(url);
 
+    if (isAboutFlags(url)) {
+      showAboutFlags();
+      setLoading(false);
+      pendingLoad = false;
+      return;
+    }
+
+    const gecko = isGeckoEnabled();
+
     if (isSurf(url)) {
-      await loadSurf(url);
+      await loadSurf(url, gecko);
       return;
     }
     if (isHttp(url)) {
+      if (gecko) {
+        await loadInEngine(url);
+        return;
+      }
       showUnsupported(url);
       setLoading(false);
       return;
     }
     const vfsPath = fileUrlToVfs(url);
     if (vfsPath) {
+      if (gecko) {
+        await loadInEngine(url);
+        return;
+      }
       await loadLocal(url, vfsPath);
       return;
     }
@@ -282,7 +369,7 @@ function surfView(cx: ViewCx): {
     setLoading(false);
   }
 
-  async function loadSurf(url: string): Promise<void> {
+  async function loadSurf(url: string, gecko = false): Promise<void> {
     const resolved = resolveSurfUrl(url);
     if (resolved.kind === "not-found") {
       showNotFound(url);
@@ -312,6 +399,15 @@ function surfView(cx: ViewCx): {
     });
     paintUrlBar();
     setLabel(history.current()?.hostname || resolved.authority);
+
+    // Flag-on: the engine fetches the page itself over the net-web gateway
+    // (real HTTP origin — links/forms/cookies work natively). Chrome pages
+    // above already returned via the iframe path.
+    if (gecko) {
+      pendingReload = null;
+      await loadInEngine(resolved.canonicalUrl, resolved.pubkey);
+      return;
+    }
 
     const outcome = await fetchSurfPage(resolved.pubkey, resolved.path, resolved.query);
     if (outcome.kind === "success") {
@@ -367,10 +463,13 @@ function surfView(cx: ViewCx): {
   }
   function showUnsupported(url: string): void {
     setLabel("Surf");
+    const hint = isGeckoEnabled()
+      ? ""
+      : ` For experimental real-internet browsing, see <a href="about:flags"><code>about:flags</code></a>.`;
     setSrcdoc(
       messageDoc(
         "Closed-loop web",
-        `Surf only browses the in-world web. <code>${escapeHtml(url)}</code> points outside it.`,
+        `Surf only browses the in-world web. <code>${escapeHtml(url)}</code> points outside it.${hint}`,
       ),
     );
   }
@@ -466,7 +565,9 @@ function surfView(cx: ViewCx): {
   // POST forms POST to the same peer, GET forms reload with a query string.
   // onLinkClick/submitPost are function declarations (hoisted), so this can
   // wire before their definitions below.
+  let frameHost: unknown = null;
   frame.hostEl((el) => {
+    frameHost = el;
     wireFrameNav(el, {
       onLink: onLinkClick,
       onPost: (fields: Record<string, string>) => void submitPost(fields),
@@ -484,6 +585,34 @@ function surfView(cx: ViewCx): {
     setLoading(false);
     if (pendingLoad) pendingLoad = false;
   });
+
+  // Gecko engine surface (#875). Injected factory keeps sdk/ free of js/ imports.
+  // Starts parked; loadInEngine unparks. Chrome/status pages keep the iframe.
+  const engineView = new WebView(createGeckoEngine)
+    .grow()
+    .wFull()
+    .minH(0)
+    .onStatus((msg) => {
+      // Terse status in the window title while booting; Done clears to host.
+      if (msg && msg !== "Done") setLabel(msg);
+    })
+    .onLocation((info, kind) => {
+      recordEngineLocation(info as ReverseUrl, kind as LocationChangeKind);
+    })
+    .onTitle((title) => {
+      if (title) setLabel(title);
+    })
+    .park();
+
+  const pageSurface = new Box().grow().minH(0).minW(0).relative().child(frame).child(engineView);
+  pageSurface.own(
+    effect(() => {
+      const eng = useEngine.get();
+      if (frameHost) setFrameDisplay(frameHost, eng ? "none" : "");
+      if (eng) engineView.unpark();
+      else engineView.park();
+    }),
+  );
 
   // POST sends the fields in the request body and re-renders the same page in
   // place — the URL never changes and carries no data, so a reload is a plain
@@ -518,7 +647,7 @@ function surfView(cx: ViewCx): {
   }
 
   function onLinkClick(href: string): void {
-    if (isHttp(href)) {
+    if (isHttp(href) && !isGeckoEnabled()) {
       showUnsupported(href);
       return;
     }
@@ -604,7 +733,7 @@ function surfView(cx: ViewCx): {
     .child(toggleBtn)
     .child(statusText);
 
-  const main = new Box().grow().minW(0).flexCol().child(topbar).child(frame);
+  const main = new Box().grow().minW(0).flexCol().child(topbar).child(pageSurface);
   const content = new SplitView(railWrap, main, {
     persistKey: "surf.sidebar.w",
     min: 120,

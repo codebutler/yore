@@ -1,6 +1,7 @@
 // Hermetic Surf+Gecko smoke (#875): cold-install gecko disc v3 from a local
 // ISO (Playwright fulfills the channel URLs — the sandbox browser cannot reach
-// R2), enable yore.surf.gecko, load a file:// page through the engine.
+// R2), enable yore.surf.gecko, load file:// and yore:// self-site through the
+// engine.
 //
 // Usage (from repo root, with `python3 dev-server.py 8000`):
 //   node scripts/e2e/surf-gecko-hermetic.mjs
@@ -43,10 +44,14 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 let sawLocalLoad = false;
+let sawYoreLoad = false;
 page.on("console", (m) => {
   const t = m.text();
   if (/local\.[^/]+\/Home\/Documents\/gecko-probe/.test(t) || /xul_load:.*gecko-probe/.test(t)) {
     sawLocalLoad = true;
+  }
+  if (/xul_load:.*http:\/\/[^/]+-[0-9a-f]{32}\.[0-9a-f]{32}\./i.test(t)) {
+    sawYoreLoad = true;
   }
   if (t.includes("[gecko]") || t.includes("[webview]") || m.type() === "error") {
     console.log("console:", t.slice(0, 240));
@@ -84,19 +89,20 @@ await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {
 });
 await page.waitForTimeout(1500);
 
-// Seed a tiny local HTML page in the VFS for file:// engine load.
-await page.evaluate(async () => {
+// Seed file:// probe + distinctive Public site for yore:// self.
+const identity = await page.evaluate(async () => {
   const vfs = await import("/js/vfs/index.ts");
   const mkdirp = async (dir) => {
     const parts = dir.split("/").filter(Boolean);
     let cur = "";
     for (const p of parts) {
       cur += "/" + p;
+      if (cur === "/Home") continue;
       if (!(await vfs.stat(cur))) await vfs.mkdir(cur);
     }
   };
   await mkdirp("/Home/Documents");
-  const html = `<!doctype html><meta charset="utf-8"><title>Gecko File Probe</title>
+  const fileHtml = `<!doctype html><meta charset="utf-8"><title>Gecko File Probe</title>
 <style>html,body{margin:0;height:100%;background:#102040;color:#e8f0ff;font:20px/1.4 system-ui;display:grid;place-items:center}</style>
 <h1 id="probe">Rendered by Gecko from file://</h1>
 <script>document.title = "Gecko File Probe OK";</script>`;
@@ -104,9 +110,51 @@ await page.evaluate(async () => {
     type: "webpage",
     name: "gecko-probe.html",
     title: "Gecko File Probe",
-    body: html,
+    body: fileHtml,
   });
+
+  // Public deploy tree — what net-web serves for yore://self/
+  await mkdirp("/Home/Library/Web/Public");
+  const yoreHtml = `<!doctype html><meta charset="utf-8"><title>Gecko Yore Probe</title>
+<style>html,body{margin:0;height:100%;background:#203010;color:#f0ffe8;font:20px/1.4 system-ui;display:grid;place-items:center}</style>
+<h1 id="yore-probe">Rendered by Gecko from yore://</h1>
+<script>document.title = "Gecko Yore Probe OK";</script>`;
+  await vfs.write("/Home/Library/Web/Public/index.html", {
+    type: "webpage",
+    name: "index.html",
+    title: "Gecko Yore Probe",
+    body: yoreHtml,
+  });
+
+  // Serving defaults on; make sure the lobby/host path is warm.
+  try {
+    localStorage.setItem("yore.netweb.serving", "1");
+  } catch {
+    /* ignore */
+  }
+  const { ensurePublicIndex } = await import("/js/net-web/ensure-public.ts");
+  await ensurePublicIndex().catch(() => {});
+  const { getIdentitySync } = await import("/js/net-fs/identity.ts");
+  const id = getIdentitySync();
+  // Bring vnet + gateway :80 up (mocknet short-circuits probes).
+  try {
+    const { ensureGuestServices } = await import("/js/guest-services.ts");
+    await ensureGuestServices();
+  } catch (e) {
+    console.warn("ensureGuestServices", e);
+  }
+  try {
+    const vnet = await import("/js/vnet/index.ts");
+    if (!vnet.isEnabled?.()) await vnet.enable?.();
+  } catch (e) {
+    console.warn("vnet.enable", e);
+  }
+  return { hostname: id?.hostname || null, pubkey: id?.pubkey || null };
 });
+console.log("identity:", identity);
+if (!identity.hostname || !identity.pubkey) {
+  throw new Error("no identity hostname/pubkey for yore:// self");
+}
 
 await page.evaluate(async () => {
   const { loadAppModule } = await import("/js/app-registry.ts");
@@ -211,5 +259,49 @@ if (!ok) {
   }
 }
 
+// ── yore:// self-site ───────────────────────────────────────────────────
+console.log("navigating yore:// self…");
+await page.evaluate(async (host) => {
+  const { loadAppModule } = await import("/js/app-registry.ts");
+  const surf = await loadAppModule("surf");
+  await surf.open({ url: `yore://${host}/` });
+}, identity.hostname);
+
+const yoreDeadline = Date.now() + 4 * 60_000;
+let yoreTitle = "";
+while (Date.now() < yoreDeadline) {
+  yoreTitle = await page.evaluate(() => {
+    const win = document.querySelector('.yore-window[app="surf"]');
+    return win?.querySelector?.(".yore-title-label")?.textContent?.trim() || "";
+  });
+  console.log("yore title:", yoreTitle, "sawYoreLoad=", sawYoreLoad);
+  if (/Gecko Yore Probe/i.test(yoreTitle)) break;
+  if (/Error:/i.test(yoreTitle)) throw new Error("yore engine error: " + yoreTitle);
+  await page.waitForTimeout(3000);
+}
+
+await page.locator('.yore-window[app="surf"]').screenshot({
+  path: `${OUT}/surf-gecko-yore.png`,
+});
+console.log("screenshot:", `${OUT}/surf-gecko-yore.png`);
+
+if (!/Gecko Yore Probe/i.test(yoreTitle)) {
+  // Fallback: Necko loaded the split-key HTTP origin + canvas visible.
+  const state = await page.evaluate(() => {
+    const win = document.querySelector('.yore-window[app="surf"]');
+    const root = win?.querySelector("yore-body")?.shadowRoot;
+    const canvas = root?.querySelector("canvas");
+    return {
+      title: win?.querySelector(".yore-title-label")?.textContent?.trim(),
+      canvasVisible: canvas ? getComputedStyle(canvas).visibility : "missing",
+      url: win?.querySelector("input")?.value || "",
+    };
+  });
+  console.log("yore fallback:", state);
+  if (!(sawYoreLoad && state.canvasVisible === "visible")) {
+    throw new Error("engine did not paint yore:// self: " + JSON.stringify({ yoreTitle, sawYoreLoad, state }));
+  }
+}
+
 await browser.close();
-console.log("OK");
+console.log("OK file+yore");

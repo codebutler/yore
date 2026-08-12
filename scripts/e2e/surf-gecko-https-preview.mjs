@@ -1,0 +1,103 @@
+// Exercise real http(s) through Surf+Gecko on the PR preview deploy (#875).
+// Sandbox localhost can't reach WISP relays; the preview host can.
+//
+//   PREVIEW=https://pc-previews.eric-c6b.workers.dev/pr-860/ \
+//     node scripts/e2e/surf-gecko-https-preview.mjs
+
+import { chromium } from "playwright";
+
+const PREVIEW =
+  process.env.PREVIEW || "https://pc-previews.eric-c6b.workers.dev/pr-860/";
+const OUT = process.env.OUT || "/opt/cursor/artifacts";
+const TARGET = process.env.HTTPS_TARGET || "https://example.com/";
+
+const browser = await chromium.launch({
+  args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+});
+const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+page.on("console", (m) => {
+  const t = m.text();
+  if (t.includes("[gecko]") || /xul_load|load FAILED|load stop/.test(t)) {
+    console.log("console:", t.slice(0, 200));
+  }
+});
+
+const url = PREVIEW.replace(/\/?$/, "/") + "?user=Eric&saver=0&mocknet=1";
+console.log("opening", url);
+await page.goto(url, { waitUntil: "networkidle", timeout: 180_000 });
+await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {
+  timeout: 90_000,
+});
+await page.waitForTimeout(2000);
+
+const importAppRegistry = () =>
+  `import(new URL('js/app-registry.ts', location.href).href)`;
+
+await page.evaluate(async () => {
+  const { loadAppModule } = await import(new URL("js/app-registry.ts", location.href).href);
+  const surf = await loadAppModule("surf");
+  await surf.show();
+});
+await page.waitForSelector('.yore-window[app="surf"]', { timeout: 60_000 });
+
+await page.evaluate(async () => {
+  const { loadAppModule } = await import(new URL("js/app-registry.ts", location.href).href);
+  const surf = await loadAppModule("surf");
+  await surf.open({ url: "about:flags?gecko=1" });
+  await new Promise((r) => setTimeout(r, 500));
+});
+
+// Disc install may appear — click through.
+async function clickInstallerNext() {
+  const next = page.locator('.yore-window[app="installer"] .setup-next');
+  try {
+    if (!(await next.count())) return false;
+    const btn = next.first();
+    if (!(await btn.isVisible()) || (await btn.isDisabled())) return false;
+    console.log("Setup:", (await btn.textContent())?.trim());
+    await btn.click({ force: true, timeout: 5_000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+console.log("navigating", TARGET);
+await page.evaluate(async (target) => {
+  const { loadAppModule } = await import(new URL("js/app-registry.ts", location.href).href);
+  const surf = await loadAppModule("surf");
+  void surf.open({ url: target });
+}, TARGET);
+
+const deadline = Date.now() + 12 * 60_000;
+let title = "";
+let sawExample = false;
+page.on("console", (m) => {
+  if (/example\.com/i.test(m.text())) sawExample = true;
+});
+
+while (Date.now() < deadline) {
+  await clickInstallerNext();
+  title = await page.evaluate(() => {
+    const win = document.querySelector('.yore-window[app="surf"]');
+    return win?.querySelector(".yore-title-label")?.textContent?.trim() || "";
+  });
+  console.log("title:", title, "sawExample=", sawExample);
+  if (/Example Domain/i.test(title)) break;
+  if (/Error:/i.test(title) && !/Installing|Loading|Starting/.test(title)) {
+    // Keep waiting through install; only fail on sticky Error after boot.
+    if (Date.now() > deadline - 60_000) throw new Error("sticky error: " + title);
+  }
+  await page.waitForTimeout(4000);
+}
+
+await page.locator('.yore-window[app="surf"]').screenshot({
+  path: `${OUT}/surf-gecko-https.png`,
+});
+console.log("screenshot:", `${OUT}/surf-gecko-https.png`);
+
+if (!/Example Domain/i.test(title) && !sawExample) {
+  throw new Error("https://example.com did not load in Gecko: title=" + title);
+}
+console.log("OK https");
+await browser.close();

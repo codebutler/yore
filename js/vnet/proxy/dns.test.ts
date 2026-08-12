@@ -253,7 +253,7 @@ describe("proxy dns second zone", () => {
       ip: "10.0.2.1",
       ttl: 60,
     });
-    expect(answerProxyDns("local.yore.internal", "AAAA", { gatewayIp6: "fdcb:0:0:2::1" })).toEqual({
+    expect(answerProxyDns("local.buzz.internal", "AAAA", { gatewayIp6: "fdcb:0:0:2::1" })).toEqual({
       type: "AAAA",
       ip: "fdcb:0:0:2::1",
       ttl: 60,

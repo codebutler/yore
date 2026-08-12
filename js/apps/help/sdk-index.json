@@ -143,6 +143,40 @@
           ]
         },
         {
+          "path": "js/awareness.ts",
+          "title": "awareness",
+          "blurb": "Local \"what is the user doing\" broker for proactive helpers (Butler) and any other subscriber that wants a session sn…",
+          "exports": ["minutesUntil", "installAwareness", "uninstallAwareness"]
+        },
+        {
+          "path": "js/awareness-model.ts",
+          "title": "awareness-model",
+          "blurb": "Pure awareness helpers + snapshot types.",
+          "exports": [
+            "DOC_TEXT_CAP",
+            "EMPTY_CALENDAR",
+            "emptySnapshot",
+            "truncateDocText",
+            "minutesUntil"
+          ]
+        },
+        {
+          "path": "js/awareness-state.ts",
+          "title": "awareness-state",
+          "blurb": "Bus-backed awareness snapshot + publishers.",
+          "exports": [
+            "TOPIC_AWARENESS",
+            "awarenessProp",
+            "getAwareness",
+            "setMailUnread",
+            "setTasksDueToday",
+            "setCalendarAwareness",
+            "setDocumentContext",
+            "clearDocumentContext",
+            "minutesUntilEra"
+          ]
+        },
+        {
           "path": "js/base-sheet.ts",
           "title": "base-sheet",
           "blurb": "Toolkit-owned base layer — the reset/utility-class library (base.css), the .px-* glyph library (icons.css), and the c…",

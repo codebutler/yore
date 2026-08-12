@@ -41,11 +41,19 @@ const g = globalThis as unknown as { localStorage?: StorageLike };
 // User prefs (model / voice / tools / engine) persist across launches via
 // localStorage; conversation messages do not.
 const PREFS_KEY = "butler:prefs";
+export type ButlerProactiveMode = "off" | "tray" | "tips";
+
 export interface ButlerPrefs {
   model?: string;
   voice?: boolean;
   tools?: boolean;
   engine?: string;
+  /** Unsolicited tips: off | tray attention only | character tips. Default tips. */
+  proactive?: ButlerProactiveMode;
+  /** Speak proactive tips (when mode is tips). Default true. */
+  proactiveVoice?: boolean;
+  /** Tip ids the user chose "Don't show again" for. */
+  dismissedTips?: string[];
 }
 
 export interface ButlerStore {

@@ -28,6 +28,7 @@ import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { buildPageView, type PageViewHandle, type PageViewOpts } from "./view.ts";
 import { createPageDriver, bindPageHide, type PageEntry, type PageWin } from "./page-window.ts";
 import { pathLabel } from "./page-model.ts";
+import { clearDocumentContext } from "../../awareness-state.ts";
 
 // Minimal, DOM-lib-independent view of the members this DOM-free lifecycle
 // file touches on a yore-window element. `mountToolkitInstanceWindow`'s `win`
@@ -333,6 +334,7 @@ export function create() {
         entry.saveTimer = null;
       }
       if (entry.shareMod?.isSharing(entry)) entry.shareMod.stopSharing(entry);
+      clearDocumentContext("page");
     });
     unbindPageHide = bindPageHide(() => {
       for (const win of livePages()) (win as WinHandle)._instance?.driver?.flushSave();
@@ -435,6 +437,7 @@ export function create() {
   }
 
   function onQuit(): void {
+    clearDocumentContext("page");
     try {
       _share?.stopActive();
     } catch {

@@ -18,7 +18,7 @@
 // keeps writing left/top on the host as usual, so hit-testing, snapping,
 // clamping and cluster docking are all unaffected. The wobble is purely the
 // picture. That also means the rect has to be re-read from the authored styles
-// each frame (`frameScreenRectFromStyle`): a skipped host stops getting paint,
+// each frame (the handle's `styleRect()`): a skipped host stops getting paint,
 // and its hit-test transform — hence `getBoundingClientRect` — goes stale.
 
 import { animDuration } from "../anim-speed.ts";
@@ -30,7 +30,7 @@ import {
   windowShadow,
   type WindowShadow,
 } from "../html-canvas.ts";
-import { frameScreenRectFromStyle } from "../window-frame.ts";
+import { windowHandle } from "../../sdk/platform/window.ts";
 import {
   compileProgram,
   createStage,
@@ -355,7 +355,7 @@ function frame(run: WobbleRun, now: number) {
   const dt = Math.min(200, Math.max(0, now - run.last)) / animDuration(1);
   run.last = now;
 
-  const rect = frameScreenRectFromStyle(run.win);
+  const rect = windowHandle(run.win).styleRect();
   const moved = rect.width > 0 && rect.height > 0 && !sameRect(rect, run.model.rect);
   if (moved) setRect(run.model, rect);
 
@@ -415,7 +415,7 @@ export function beginWobble(
   // a second copy on top. Dialogs open centred and are rarely dragged; no
   // wobble is the right answer for them.
   if (host.parentElement !== screenHost()) return null;
-  const rect = frameScreenRectFromStyle(win);
+  const rect = windowHandle(win).styleRect();
   if (!(rect.width > 0) || !(rect.height > 0)) return null;
 
   if (_run) finish(_run);

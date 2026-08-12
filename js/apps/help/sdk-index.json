@@ -886,25 +886,6 @@
           ]
         },
         {
-          "path": "js/window-frame.ts",
-          "title": "window-frame",
-          "blurb": "Window frame geometry — the positioned box a `.yore-window` occupies on the desktop.",
-          "exports": [
-            "WIN_HOST_CLASS",
-            "frameOf",
-            "isHosted",
-            "formatZIndex",
-            "readFrame",
-            "readFramePx",
-            "readFramePxOf",
-            "readFrameComputedPx",
-            "readFrameScreenRect",
-            "frameScreenRectFromStyle",
-            "writeFrame",
-            "writeFrameOf"
-          ]
-        },
-        {
           "path": "js/window-geom-store.ts",
           "title": "window-geom-store",
           "blurb": "Per-window geometry persistence.",

@@ -74,15 +74,19 @@ Browse `blog/*.md` directly — there is no hand-curated list here. (An earlier
 version of this file maintained one, but it constantly conflicted across
 parallel branches/PRs, so it was removed. Do not re-add one.)
 
-The blog ships in-desktop as an RSS feed (`blog/feed.xml`) that **Beacon**
+The blog ships in-desktop as an Atom 1.0 feed (`blog/feed.xml`) that **Beacon**
 reads as its built-in "Development Blog" subscription (the standalone Blog
-app was merged into Beacon). The feed carries each post's full rendered HTML,
-generated at build time. After adding or editing a post, run:
+app was merged into Beacon). The XML is metadata only — title, date, author,
+tags, summary — and each entry points at its markdown file with
+`<content type="text/markdown" src="…"/>` (RFC 4287 §4.1.3.2). Beacon fetches
+that file and renders it. After adding a post (or changing its frontmatter),
+run:
 
 ```sh
 bun run build:blog-feed
 ```
 
-and commit the regenerated `blog/feed.xml` with the post. CI's
-`check:blog-feed` gate fails if the feed is stale. After merging parallel PRs
-that each added a post, regenerate once to combine them.
+and commit the regenerated `blog/feed.xml` with the post. Editing a post's
+body alone does not change the feed. CI's `check:blog-feed` gate fails if the
+feed is stale. After merging parallel PRs that each added a post, regenerate
+once to combine them.

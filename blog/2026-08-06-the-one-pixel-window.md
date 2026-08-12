@@ -195,6 +195,22 @@ and only one of them is what "it works" means. This project's own rules say to
 eyeball at least one shot per run, precisely because a diff of two wrong
 screenshots reads as zero.
 
+**A compositor is not a window.** After the output-size fix, headed verification
+finally showed xeyes at 200×200. It also showed a taskbar chip labelled
+WAYLAND. That was not a client. `sommelier -X` is rootless — there is no X root
+window on the desktop — but Xwayland still creates an xdg_toplevel and attaches
+a 1×1 buffer on its first commit, and the shell mapped every toplevel
+immediately with the fallback title `"Wayland"`. Untitled GTK dialogs (XChat's
+"Running IRC as root is stupid!" warning) landed on the same chip. The fix is
+the mapping policy a real compositor already has: don't mint a yore-window
+until the surface has a client `set_title` or a buffer larger than 1×1, and
+never invent a caption. Untitled-but-real surfaces still map; they just stay
+off the taskbar.
+
+And the GTK warning is not XChat. Clicking OK is what reveals the 2.8.8 main
+window — menubar, server tree, nick, input line. A screenshot of the dialog is
+a screenshot of a dialog.
+
 ## What shipped
 
 The X11 stack cross-builds and runs on wasm32-NOMMU: X11 client libs, Xvfb,

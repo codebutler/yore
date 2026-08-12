@@ -9,10 +9,13 @@
 // per-surface window canvases, painted from `surfaceContentUpdated.content.bitmap`.
 //
 // Surface → yore-window lifecycle (per the Phase 2 design):
-//   surfaceCreated        → mountWindow({ app:'linux', instanceKey:<surfaceId>, … })
-//                           with a <canvas> created in the window's shadow root.
-//   surfaceContentUpdated → size the canvas to the frame + drawImage(bitmap).
-//   surfaceTitleUpdated   → win.setTitle(title).
+//   surfaceCreated        → reserve a slot. mountWindow only once the surface
+//                           has a client set_title or a buffer larger than 1×1
+//                           (rootless: Xwayland's dummy first-commit is neither).
+//                           Never invent the title "Wayland".
+//   surfaceContentUpdated → size the canvas to the frame + drawImage(bitmap);
+//                           may be the trigger that finally maps the window.
+//   surfaceTitleUpdated   → win.setTitle(title); may be the trigger that maps.
 //   surfaceDestroyed      → closeWindow(win).
 //
 // 2a smoke: launchWebApp(url) drives `createAppLauncher(session,'web')` — used to
@@ -42,6 +45,7 @@ import {
 import { activateWindow, workingArea } from "../window-manager/index.ts";
 import { computeResizeGeometry } from "./wl-resize.ts";
 import { getResizingWindow } from "../state.ts";
+import { clientDisplayTitle, hideFromTaskbar, shouldMapToplevel } from "./wl-map-policy.ts";
 
 // Module-level guard: a Greenfield session owns process-global state (the single
 // window `message` listener for web-app frames, the wasm libs). Only one
@@ -148,6 +152,9 @@ type SurfaceRecord = {
   _geomInset?: boolean;
   _resizeObserver?: ResizeObserver;
   _framedSize?: string;
+  /** True while mountWindow is in flight — prevents a title + buffer pair
+   *  from starting two mounts for the same surface. */
+  _mapping?: boolean;
 };
 
 /**
@@ -242,8 +249,10 @@ async function boot() {
   // key → { title?, appId? }. Greenfield emits surfaceTitleUpdated /
   // surfaceAppIdUpdated as the client's set_title / set_app_id requests arrive,
   // which is BEFORE the toplevel role triggers surfaceCreated — so when the title
-  // lands there's no surface record (or window) yet. Stash it here so the window
-  // can mount with the real title instead of the "Wayland" placeholder.
+  // lands there's no surface record (or window) yet. Stash it here so a titled
+  // client mounts with its real caption. Untitled surfaces do not fall back to
+  // "Wayland"; they stay unmapped until a real buffer arrives, then map with
+  // noTaskButton (see wl-map-policy.ts).
   /** @type {Map<string, { title?: string, appId?: string }>} */
   const titleMeta: Map<string, { title?: string; appId?: string }> = new Map();
   const keyOf = (cs: CompositorSurface) => `${cs.client.id}:${cs.id}`;
@@ -252,11 +261,7 @@ async function boot() {
     if (!m) titleMeta.set(key, (m = {}));
     return m;
   };
-  /** Best known display title for a surface: human title, else app-id, else default. */
-  const bestTitle = (key: string) => {
-    const m = titleMeta.get(key);
-    return (m && (m.title || m.appId)) || "Wayland";
-  };
+  const clientTitle = (key: string) => clientDisplayTitle(titleMeta.get(key));
 
   // key → 'client' | 'server'. Negotiated via xdg-decoration BEFORE the surface
   // maps (surfaceDecorationModeUpdated). 'client' = the guest draws its own
@@ -280,23 +285,16 @@ async function boot() {
 
   const events = session.userShell.events;
 
-  events.surfaceCreated = (compositorSurface) => {
-    const key = keyOf(compositorSurface);
-    if (surfaces.has(key)) return;
-    // Reserve the slot synchronously so a fast surfaceContentUpdated that lands
-    // before the async mount resolves doesn't trigger a second mount.
-    /** @type {SurfaceRecord} */
-    const record: SurfaceRecord = {
-      win: null,
-      canvas: null,
-      ctx: null,
-      pending: [],
-      cs: compositorSurface,
-      clientId: compositorSurface.client?.id,
-      destroying: false,
-    };
-    surfaces.set(key, record);
-
+  // Map a reserved toplevel onto a yore-window. Callers decide WHEN (title
+  // already known, or a real-sized buffer arrived); this just does the mount
+  // once. Untitled surfaces get noTaskButton so they never mint a "Wayland"
+  // (or blank) taskbar chip — sommelier -X is rootless, and the compositor
+  // itself is not a window.
+  function mapToplevel(key: string) {
+    const record = surfaces.get(key);
+    if (!record || record.win || record._mapping || record.destroying || record.isPopup) return;
+    const title = clientTitle(key);
+    record._mapping = true;
     // CSD by default (real-desktop behavior): a client that hasn't negotiated
     // server-side decorations draws its own, so mount with NO pc titlebar — the
     // guest's headerbar is the only decoration. Only an explicit 'server' client
@@ -307,7 +305,7 @@ async function boot() {
     mountWindow({
       app: "linux",
       instanceKey: key,
-      title: bestTitle(key),
+      title,
       width: 320,
       height: 240,
       noTitlebar: csd,
@@ -319,7 +317,9 @@ async function boot() {
       // gets pc's grip, since pc is its decorator. Fixed CSD apps (gcalctool,
       // galculator) are non-resizable anyway, so no grip is doubly correct.
       noResize: csd,
+      noTaskButton: hideFromTaskbar(title),
       setup(win: HTMLElement, root: { appendChild: (arg0: HTMLCanvasElement) => void }) {
+        if (record.destroying || !surfaces.has(key)) return;
         const canvas = document.createElement("canvas");
         canvas.width = 1;
         canvas.height = 1;
@@ -358,10 +358,37 @@ async function boot() {
         record.pending = null;
         if (pending) for (const content of pending) paintSurface(record, content);
       },
-    }).catch((e) => {
-      console.error("[greenfield] mountWindow failed", e);
-      surfaces.delete(key);
-    });
+    })
+      .then((win) => {
+        record._mapping = false;
+        if (!surfaces.has(key) || record.destroying) {
+          closeWindow(win);
+        }
+      })
+      .catch((e) => {
+        record._mapping = false;
+        console.error("[greenfield] mountWindow failed", e);
+      });
+  }
+
+  events.surfaceCreated = (compositorSurface) => {
+    const key = keyOf(compositorSurface);
+    if (surfaces.has(key)) return;
+    // Reserve the slot synchronously so a fast surfaceContentUpdated that lands
+    // before the async mount resolves doesn't trigger a second mount — and so
+    // an untitled 1×1 dummy can sit here unmapped without becoming a window.
+    /** @type {SurfaceRecord} */
+    const record: SurfaceRecord = {
+      win: null,
+      canvas: null,
+      ctx: null,
+      pending: [],
+      cs: compositorSurface,
+      clientId: compositorSurface.client?.id,
+      destroying: false,
+    };
+    surfaces.set(key, record);
+    if (shouldMapToplevel({ title: clientTitle(key) })) mapToplevel(key);
   };
 
   // --- 3a: input forwarding (yore-window body canvas → Greenfield seat) --------
@@ -725,6 +752,16 @@ async function boot() {
       record = mountPopupOverlay(key, content.parent);
     }
     if (!record) return;
+    // Rootless: an untitled toplevel stays unmapped until it paints something
+    // larger than Xwayland's 1×1 first-commit dummy. Queue the frame first so
+    // setup() drains it once the window exists.
+    if (!record.win && !record.isPopup) {
+      const bw = content.width || content.bitmap?.width || 0;
+      const bh = content.height || content.bitmap?.height || 0;
+      if (shouldMapToplevel({ title: clientTitle(key), bufferWidth: bw, bufferHeight: bh })) {
+        mapToplevel(key);
+      }
+    }
     if (!record.ctx) {
       // Window still mounting — queue the latest frame (coalesce to one).
       if (record.pending) record.pending = [content];
@@ -747,19 +784,24 @@ async function boot() {
     const key = keyOf(compositorSurface);
     metaFor(key).title = title;
     const record = surfaces.get(key);
+    const caption = clientTitle(key);
+    if (record && !record.win && shouldMapToplevel({ title: caption })) {
+      mapToplevel(key);
+      return;
+    }
     if (record?.win && typeof record.win.setTitle === "function") {
-      record.win.setTitle(title || metaFor(key).appId || "Wayland");
+      // A previously-untitled dialog that later gets a WM_NAME should appear
+      // in the taskbar under that name, not stay hidden as a nameless chip.
+      if (caption) record.win.removeAttribute("no-task-button");
+      record.win.setTitle(caption);
     }
   };
 
-  // app-id is a fallback title source when no human title was set.
+  // app-id is identity (grouping), not a caption. Stash it but do not use it
+  // as a window title — that was the path that put "Wayland"/"Xwayland" in
+  // the taskbar for a rootless compositor that is not itself a window.
   events.surfaceAppIdUpdated = (compositorSurface, appId) => {
-    const key = keyOf(compositorSurface);
-    metaFor(key).appId = appId;
-    const record = surfaces.get(key);
-    if (record?.win && appId && !metaFor(key).title && typeof record.win.setTitle === "function") {
-      record.win.setTitle(appId);
-    }
+    metaFor(keyOf(compositorSurface)).appId = appId;
   };
 
   // 3b: reflect Greenfield's activation state onto pc. When Greenfield makes a

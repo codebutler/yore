@@ -68,6 +68,7 @@ describe("WindowFlags storage table", () => {
       minimized: { kind: "class", key: "minimized" },
       maximized: { kind: "class", key: "maximized" },
       snapped: { kind: "class", key: "snapped" },
+      collapsed: { kind: "class", key: "collapsed" },
       visible: { kind: "class", key: "visible" },
       offDesktop: { kind: "class", key: "yore-ws-hidden" },
       closed: { kind: "data", key: "closed" },

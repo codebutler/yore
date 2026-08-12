@@ -119,6 +119,23 @@ export interface WindowFlags {
   maximized: boolean;
   /** Snapped/tiled to a screen region (see `snapRegion`). */
   snapped: boolean;
+  /**
+   * Window-shaded — rolled up to its titlebar (`WindowSurface.toggleCollapse`).
+   *
+   * The saved pre-collapse height that expanding restores (`WindowSurface`'s
+   * `data-collapsed-from-height`) deliberately gets NO typed field here, unlike
+   * `snapRegion`. It is not a state the window is IN; it is the value needed to
+   * LEAVE one — the exact role `_preMaxRect` plays for maximize/snap, which is
+   * likewise absent from this enumeration (it is a `WindowEl` expando, and the
+   * expandos become handle-keyed WeakMaps in W6 — see the module header). The
+   * region, by contrast, earns a field because two OTHER modules read it
+   * (`js/window-actions.ts`'s same-region toggle, the window-manager's re-tile);
+   * the collapse height has exactly one reader — the frame's own
+   * `toggleCollapse`, which writes and consumes it within one animation. Giving
+   * it a platform accessor with no caller would be guessing at a shape W5/W6
+   * will settle when it unifies this with `_preMaxRect`'s restore bookkeeping.
+   */
+  collapsed: boolean;
   /** Faded in and painting — the `.fade-in.visible` pair; a window without it
    *  rests at `opacity: 0`. */
   visible: boolean;
@@ -156,6 +173,7 @@ export const FLAG_STORAGE: { readonly [K in keyof WindowFlags]: FlagStorage } = 
   minimized: { kind: "class", key: "minimized" },
   maximized: { kind: "class", key: "maximized" },
   snapped: { kind: "class", key: "snapped" },
+  collapsed: { kind: "class", key: "collapsed" },
   visible: { kind: "class", key: "visible" },
   // `yore-ws-hidden` (virtual desktops) is a class, not `data-workspace` —
   // membership is the dataset field, this is the parked-ness it implies.

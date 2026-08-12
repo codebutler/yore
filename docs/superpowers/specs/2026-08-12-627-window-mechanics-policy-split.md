@@ -418,7 +418,10 @@ window handoff.
    interning buys, and it is why Decision 1 rejects a branded `unknown`.
    App-facing ones get real API: `setInstanceState(handle, v)` /
    `instanceState(handle)` exported from `app-mount.ts` replaces
-   `win._instance` at every document-editor call site.
+   `win._instance` at every document-editor call site. **`_revert` is the one
+   member of this list that is not declared in the augmentation** — it lives on
+   `DocWin` in `js/document-window.ts:74`. It still moves; see the conflict
+   block below for why the reasoning differs.
 3. **`window.__resizingWindow`** (`js/state.ts:10`) → a module-local
    `let resizing: WindowHandle | null` in the WM with `resizingWindow()` /
    `setResizingWindow()`. `js/canvas-grid.ts` is the only reader. No global.
@@ -443,16 +446,35 @@ line with it (ledger 26 → 25). #877 item 3 closes.
 
 **Conflict with #862 Decision 6 — resolved in favour of this doc.** #862's
 Decision 6 said "`win._history` and `win._revert` survive unchanged". Both docs
-were approved, so both readings were live; **this one wins**, and #862 has been
-amended to match. The reason is structural, not stylistic: those expandos exist
-only via the `interface Window` augmentation in `js/types/globals.d.ts`, and
-retiring that augmentation **is** #877 item 3 — which W6 explicitly unblocks. If
-"survive unchanged" stood, the augmentation would have to stay alive and #877
-item 3 could never close. Per-window state belongs to the window layer, not to
-expandos on a DOM element. So `_history` and `_revert` are in item 2's list
-above like every other per-window concern: an interned-handle `WeakMap` pair in
-`window-state.ts`, consumed by the document editors through typed accessors.
-Nothing about their *behavior* changes — the `enabled` gate on
+were approved, so both readings were live; **this one wins for both**, and #862
+has been amended to match. But the *reason* is not the same for the two, and the
+difference is worth stating precisely because the obvious argument only covers
+one of them.
+
+**The two are declared in different places** (verified, so the next implementer
+does not have to re-derive it — and does not get confused grepping for the wrong
+one):
+
+| Expando | Declared in | Consumed |
+|---|---|---|
+| `_history` | `js/types/globals.d.ts:84`, inside the `interface HTMLElement` augmentation (alongside `_instance` at `:83` and `_closeAction` at `:108`) | `js/document-window.ts` |
+| `_revert` | **not in `globals.d.ts` at all** — `js/document-window.ts:74`, on the local `DocWin` interface | `js/document-window.ts:276, 283, 291, 333` |
+
+- **`_history` moves because it is forced to.** It lives in the augmentation, and
+  retiring that augmentation **is** #877 item 3 — which W6 explicitly unblocks.
+  If "survive unchanged" stood, the augmentation would have to stay alive and
+  #877 item 3 could never close.
+- **`_revert` moves on the design ground alone.** The augmentation argument does
+  **not** apply to it: it is a `DocWin` member, so deleting `globals.d.ts` does
+  not touch it. It moves anyway because per-window state belongs to the window
+  layer, and because splitting the pair across two mechanisms — `_history` in a
+  `window-state.ts` WeakMap, `_revert` left as a `DocWin` expando — would leave
+  exactly the kind of half-migration this epic exists to remove.
+
+So `_history` and `_revert` are in item 2's list above like every other
+per-window concern: an interned-handle `WeakMap` pair in `window-state.ts`,
+consumed by the document editors through typed accessors. Nothing about their
+*behavior* changes — the `enabled` gate on
 `!isSharing(entry) && isWritablePath(path)` and `_revert.apply` reloading
 through the same sanitize/load path as a normal open both survive the move
 verbatim; only where the state lives changes.
@@ -756,6 +778,15 @@ labelled links** (`[before](url)` / `[after](url)`) — never `![`, never
   One seam is shared and must not be re-litigated there: `win._history` /
   `win._revert` are W6's, per Decision 4's conflict resolution and its ordering
   note.
+- **`js/document-window.ts` is unowned, and W6 edits it anyway — expect that.**
+  #862 lists the file out of scope and on "#876's tail", and this doc does not
+  claim it either. But W6's sweep is "every `win._*` call site across the app
+  tree", and `document-window.ts` is where `DocWin._history` (`:68`) and
+  `DocWin._revert` (`:74`) are declared and read (`:257`, `:276`, `:283`,
+  `:291`, `:333`). So the file gets touched by a leg that no doc assigns it to.
+  Whoever runs W6 should plan for it rather than discover it; the rest of the
+  file (the titlebar menu, drafts, promotion, recents, close prompts) stays
+  with #876.
 - CSS closure, `css/` → zero, deleting the gate allowlist *mechanisms*, and
   removing `tsconfig.drivers.json`. **#878.** Note that phase's two documented
   blockers (`js/base-sheet.ts`'s synchronous pre-SW boot import, and

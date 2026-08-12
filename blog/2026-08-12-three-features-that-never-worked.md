@@ -90,7 +90,7 @@ blog post — a generated artifact left stale by the same race. Three failures,
 one root cause, nobody noticed until an agent was told to verify its baseline
 before starting.
 
-[Screenshot: Butler's tip balloon, finally rendering](https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/83888d45093cc78621dca91fc0915aa6.png)
+![The B.U.T.L.E.R. window rendering a proactive tip at last: the robot avatar on the left, and on the right the text "It looks like you're offline. Would you like to dial up?" above two bulleted actions, "Open Network Status" and "Keep working offline", and a "Don't show me this tip again" checkbox](./assets/2026-08-12-three-features-that-never-worked/butler-tip-balloon.png)
 
 ## Discovery 2: TIC-80 had never booted
 
@@ -122,7 +122,7 @@ which could never have worked either, since a second transfer of the same
 canvas can't succeed. It also closed an `AudioContext` that had been leaking
 on every teardown.
 
-[Screenshot: TIC-80 running a cart after the port](https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/e20cdbb414bab5c4048fe41033529f31.png)
+![TIC-80 running a cartridge after the port: the "8-BIT PANDA" title screen filling the window, with clouds, platforms, a row of pixel-art creatures along the ground, and "- PRESS 'Z' TO START -" across the middle](./assets/2026-08-12-three-features-that-never-worked/tic80-cart-running.png)
 
 ## Discovery 3: no row of the pyramid was ever centered
 
@@ -148,9 +148,19 @@ the pure geometry leaf (`card-table-geom.ts`, bun-testable, no DOM) rather
 than the game module, pinned by a test that asserts `rows[6][0].x === 66  //
 was -102`.
 
-Before: [rows clipped off the left
-edge](https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/a0790077573163d793a3d72ad050e63b.png)
-· After: [centered](https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/1d43432aeec6becfeb35393f970b8d70.png)
+Before — every row drifts leftward as it widens, and the bottom row's first two
+cards are cut off by the left edge of the board:
+
+![Solitaire's Pyramid deal before the fix: the seven-row pyramid leans left, each
+row starting further off-center than the one above, with the leftmost cards of
+the bottom rows clipped by the window edge](./assets/2026-08-12-three-features-that-never-worked/pyramid-before.png)
+
+After — each row's midpoint sits on the board's center line, so the whole
+pyramid is symmetric and nothing is clipped:
+
+![Solitaire's Pyramid deal after the fix: the same seven-row pyramid centered on
+the board, every row symmetric about the same vertical axis, no card touching
+the window edge](./assets/2026-08-12-three-features-that-never-worked/pyramid-after.png)
 
 ## The one we did to ourselves
 
@@ -194,10 +204,3 @@ by whoever is unlucky, days later, and misattributed to their own change.
 Second, **treat "type-clean and lint-clean" as the floor, never the ceiling**.
 All three of these bugs were type-clean at the moment they merged. Two of them
 were type-clean *because* of something a careful engineer did on purpose.
-
----
-
-*The screenshots above live in the project's public `pc-screenshots` R2
-bucket rather than as committed assets under `blog/assets/` — they're
-verification captures, and this project deliberately keeps those out of git
-history.*

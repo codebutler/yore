@@ -83,7 +83,7 @@ too. The committed <code>blog/feed.xml</code> was missing the rendered HTML of #
 blog post — a generated artifact left stale by the same race. Three failures,
 one root cause, nobody noticed until an agent was told to verify its baseline
 before starting.</p>
-<p><a href="https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/83888d45093cc78621dca91fc0915aa6.png">Screenshot: Butler&#39;s tip balloon, finally rendering</a></p>
+<p><img src="./assets/2026-08-12-three-features-that-never-worked/butler-tip-balloon.png" alt="The B.U.T.L.E.R. window rendering a proactive tip at last: the robot avatar on the left, and on the right the text &quot;It looks like you&#39;re offline. Would you like to dial up?&quot; above two bulleted actions, &quot;Open Network Status&quot; and &quot;Keep working offline&quot;, and a &quot;Don&#39;t show me this tip again&quot; checkbox"></p>
 <h2>Discovery 2: TIC-80 had never booted</h2>
 <p>The TIC-80 agent&#39;s job was mechanical — port the app off its last app-tree DOM
 driver onto <code>sdk/platform/engine-host.ts</code>, same as every other engine. Instead
@@ -109,7 +109,7 @@ canvas) per boot — which incidentally repaired the <code>openFile</code> reboo
 which could never have worked either, since a second transfer of the same
 canvas can&#39;t succeed. It also closed an <code>AudioContext</code> that had been leaking
 on every teardown.</p>
-<p><a href="https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/e20cdbb414bab5c4048fe41033529f31.png">Screenshot: TIC-80 running a cart after the port</a></p>
+<p><img src="./assets/2026-08-12-three-features-that-never-worked/tic80-cart-running.png" alt="TIC-80 running a cartridge after the port: the &quot;8-BIT PANDA&quot; title screen filling the window, with clouds, platforms, a row of pixel-art creatures along the ground, and &quot;- PRESS &#39;Z&#39; TO START -&quot; across the middle"></p>
 <h2>Discovery 3: no row of the pyramid was ever centered</h2>
 <p>This one we half knew about. Solitaire&#39;s Pyramid had a <code>minLeft: -102</code> — the
 leftmost card in the bottom row started 102 pixels off the left edge of the
@@ -129,9 +129,16 @@ whose mean is <em>r</em>/2 — so measuring the column from <em>r</em>/2 puts ev
 midpoint on the board&#39;s center line, privileging none of them. It went into
 the pure geometry leaf (<code>card-table-geom.ts</code>, bun-testable, no DOM) rather
 than the game module, pinned by a test that asserts <code>rows[6][0].x === 66  // was -102</code>.</p>
-<p>Before: <a href="https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/a0790077573163d793a3d72ad050e63b.png">rows clipped off the left
-edge</a>
-· After: <a href="https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/1d43432aeec6becfeb35393f970b8d70.png">centered</a></p>
+<p>Before — every row drifts leftward as it widens, and the bottom row&#39;s first two
+cards are cut off by the left edge of the board:</p>
+<p><img src="./assets/2026-08-12-three-features-that-never-worked/pyramid-before.png" alt="Solitaire&#39;s Pyramid deal before the fix: the seven-row pyramid leans left, each
+row starting further off-center than the one above, with the leftmost cards of
+the bottom rows clipped by the window edge"></p>
+<p>After — each row&#39;s midpoint sits on the board&#39;s center line, so the whole
+pyramid is symmetric and nothing is clipped:</p>
+<p><img src="./assets/2026-08-12-three-features-that-never-worked/pyramid-after.png" alt="Solitaire&#39;s Pyramid deal after the fix: the same seven-row pyramid centered on
+the board, every row symmetric about the same vertical axis, no card touching
+the window edge"></p>
 <h2>The one we did to ourselves</h2>
 <p>Not everything went cleanly. Two agents in parallel worktrees collided on
 <code>git stash</code>. If you haven&#39;t hit this: <strong>the stash is stored in the common git
@@ -169,11 +176,6 @@ by whoever is unlucky, days later, and misattributed to their own change.
 Second, <strong>treat &quot;type-clean and lint-clean&quot; as the floor, never the ceiling</strong>.
 All three of these bugs were type-clean at the moment they merged. Two of them
 were type-clean <em>because</em> of something a careful engineer did on purpose.</p>
-<hr>
-<p><em>The screenshots above live in the project&#39;s public <code>pc-screenshots</code> R2
-bucket rather than as committed assets under <code>blog/assets/</code> — they&#39;re
-verification captures, and this project deliberately keeps those out of git
-history.</em></p>
 ]]></content:encoded>
     </item>
     <item>

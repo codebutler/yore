@@ -232,6 +232,12 @@ function surfView(cx: ViewCx): {
       paintUrlBar();
       return;
     }
+    // Already synced (e.g. Surf Back popped the stack, then engine.back fired).
+    const cur = history.current();
+    if (cur && (cur.url === url || displayUrl(cur) === url)) {
+      paintUrlBar();
+      return;
+    }
     // in-page navigation — append history without re-loading the engine
     history.navigate(url);
     if (info.kind === "yore") {
@@ -526,12 +532,31 @@ function surfView(cx: ViewCx): {
   }
 
   async function goBack(): Promise<void> {
+    // Flag-on: prefer the engine's own session history (scroll/POST state).
+    // Keep Surf's stack in sync so the URL bar / canBack stay coherent; the
+    // location poller ignores a no-op when current already matches.
+    if (useEngine.get() && isGeckoEnabled()) {
+      const next = history.goBack();
+      updateNavButtons();
+      paintUrlBar();
+      await engineView.back();
+      if (!next) return;
+      return;
+    }
     const next = history.goBack();
     if (!next) return;
     updateNavButtons();
     await load(next.url);
   }
   async function goForward(): Promise<void> {
+    if (useEngine.get() && isGeckoEnabled()) {
+      const next = history.goForward();
+      updateNavButtons();
+      paintUrlBar();
+      await engineView.forward();
+      if (!next) return;
+      return;
+    }
     const next = history.goForward();
     if (!next) return;
     updateNavButtons();
@@ -678,6 +703,10 @@ function surfView(cx: ViewCx): {
   const reloadBtn = navBtn("reload", "Reload")
     .attr("act", "reload")
     .onClick(() => {
+      if (useEngine.get() && isGeckoEnabled()) {
+        void engineView.reload();
+        return;
+      }
       const current = history.current();
       if (current) void load(current.url);
     });

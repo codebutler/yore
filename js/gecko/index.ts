@@ -28,6 +28,24 @@ export {
 export { createTcpTransport } from "./transport.ts";
 export { GECKO_PKG } from "./boot.ts";
 
+/** Bring up gateway :80 + resolve local.<zone> before the first Necko dial. */
+async function warmGateway(): Promise<void> {
+  try {
+    const { ensureGuestServices } = await import("../guest-services.ts");
+    await ensureGuestServices();
+  } catch {
+    /* best-effort */
+  }
+  try {
+    const vnet = await import("../vnet/index.ts");
+    if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+    const zone = listProxyDnsZones()[0] || "yore.internal";
+    await vnet.hostResolve(`local.${zone}`);
+  } catch {
+    /* best-effort — first load may still race and retry */
+  }
+}
+
 export interface GeckoEngineHandlers {
   onStatus?: (msg: string) => void;
   onOverlay?: (msg: string | null) => void;
@@ -48,6 +66,10 @@ export interface GeckoEngine {
   load(opts: GeckoEngineLoadOpts): Promise<void>;
   /** Re-load the last engine URL. */
   reload(): Promise<void>;
+  /** Session history back inside the engine (content `history.back()`). */
+  back(): Promise<void>;
+  /** Session history forward inside the engine. */
+  forward(): Promise<void>;
   resize(width: number, height: number): Promise<void>;
   /** Current engine href from the poller, if any. */
   location(): string | null;
@@ -127,6 +149,13 @@ export function createGeckoEngine(
         height: Math.max(1, canvas.clientHeight || canvas.height || 1),
         onProgress: progress,
         isDisposed: () => disposed,
+        // Disc v4+: real location events. v3 ignores the option; poller remains.
+        onLocationChange: (href) => {
+          const kind = classifyLocationChange(poll, href);
+          if (kind === "redirect" || kind === "navigate" || kind === "seed") {
+            handlers.onLocation?.(fromEngineUrl(href, zones()), kind);
+          }
+        },
       });
       await g.init();
       if (disposed) {
@@ -141,11 +170,24 @@ export function createGeckoEngine(
 
   async function navigate(engineUrl: string, label: string): Promise<void> {
     try {
+      await warmGateway();
       const g = engine ?? (await boot());
       noteLoadStarted(poll);
       progress(label);
       lastEngineUrl = engineUrl;
       await g.load(engineUrl);
+      // First Necko dial sometimes races DNS (0x804b0003 UNKNOWN_HOST) and
+      // lands on about:neterror even though a retry succeeds. Detect and reload once.
+      try {
+        const href = await g.evalChrome(EVAL_LOCATION);
+        if (/about:neterror|about:certerror/i.test(href)) {
+          console.warn("[gecko] neterror after load — retrying once:", href.slice(0, 80));
+          await warmGateway();
+          await g.load(engineUrl);
+        }
+      } catch {
+        /* evalChrome can fail mid-teardown */
+      }
       // firstPaint waits for compositor presents (≥2). Under software GL
       // (SwiftShader / CI) those can land many seconds after load stop — or
       // stall. Don't leave the overlay up forever: race a generous timeout
@@ -185,6 +227,18 @@ export function createGeckoEngine(
     async reload() {
       if (!lastEngineUrl) return;
       await navigate(lastEngineUrl, "Reloading…");
+    },
+    async back() {
+      const g = engine;
+      if (!g || disposed) return;
+      await g.evalChrome('history.back(); ""');
+      await tickPoll();
+    },
+    async forward() {
+      const g = engine;
+      if (!g || disposed) return;
+      await g.evalChrome('history.forward(); ""');
+      await tickPoll();
     },
     async resize(width, height) {
       if (!engine || disposed) return;

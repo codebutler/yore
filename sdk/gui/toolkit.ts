@@ -4052,6 +4052,8 @@ export type WebViewEngineFactory = (
 ) => {
   load(opts: { url: string; pubkey?: string | null; zone?: string }): Promise<void>;
   reload(): Promise<void>;
+  back?: () => Promise<void>;
+  forward?: () => Promise<void>;
   resize(width: number, height: number): Promise<void>;
   dispose(): void;
 };
@@ -4155,6 +4157,12 @@ export class WebView extends Widget {
   }
   reload(): Promise<void> {
     return this.#engine?.reload() ?? Promise.resolve();
+  }
+  back(): Promise<void> {
+    return this.#engine?.back?.() ?? Promise.resolve();
+  }
+  forward(): Promise<void> {
+    return this.#engine?.forward?.() ?? Promise.resolve();
   }
 
   /** Hide the surface without disposing the engine (Surf parks between uses). */

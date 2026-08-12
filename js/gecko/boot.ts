@@ -51,6 +51,8 @@ export interface GeckoOptions {
   forwardInput?: boolean;
   wispUrl?: string;
   tcpTransport?: ReturnType<typeof createTcpTransport>;
+  /** Optional — disc v4+ reports top-level location changes (kills poller later). */
+  onLocationChange?: (url: string) => void;
   print?: (s: string) => void;
   printErr?: (s: string) => void;
 }
@@ -86,6 +88,7 @@ export interface BootOpts {
   onProgress?: BootProgress;
   /** Abort check — throw if the host closed mid-boot. */
   isDisposed?: () => boolean;
+  onLocationChange?: (url: string) => void;
 }
 
 /**
@@ -116,6 +119,7 @@ export async function bootGecko(opts: BootOpts): Promise<GeckoInstance> {
     env: engineEnv(),
     forwardInput: true,
     tcpTransport: createTcpTransport(),
+    onLocationChange: opts.onLocationChange,
     print: (s) => console.log("[gecko]", s),
     printErr: (s) => console.warn("[gecko]", s),
   });

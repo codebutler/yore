@@ -242,8 +242,10 @@ became a pthread.
 
 Honest caveats: TLS is deferred, because `server.c` and `ssl.c` poke
 now-opaque OpenSSL struct fields and call `SSLv3_client_method()`, removed in
-OpenSSL 1.1.0. Plaintext IRC on 6667 is reachable; 6697 needs real porting
-work. XChat's plugin loaders are also unbuilt.
+OpenSSL 1.1.0. Plaintext IRC on 6667 is reachable — and as of a later pass,
+[XChat actually joins Buzz](./2026-08-12-xchat-reaches-buzz.md) at
+`irc.buzz.internal:6667`. 6697 needs real porting work. XChat's plugin
+loaders are also unbuilt.
 
 The lesson I'd hand forward is the cheap one. When a fix doesn't take, the
 temptation is to reason about the layer you just touched — the client flag, the

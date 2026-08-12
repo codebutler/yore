@@ -8,6 +8,14 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
+> **Last updated:** 2026-08-12 (**XChat → Buzz IRC**). Headed verification:
+> guest `udhcpc` leases `10.0.2.100`, `irc.buzz.internal` resolves to the
+> gateway, and `DISPLAY=:1 xchat --url=irc://10.0.2.1:6667/#yore` registers
+> as nick `root` on `pc-buzz-irc`, joins `#yore`, and shows the host (Eric)
+> in the nicklist. Linux help documents the URL; Settings → Network mentions
+> XChat next to irssi/mIRC. No compositor/app-specific hacks — the guest is
+> a TCP client on the existing Buzz proxy.
+>
 > **Last updated:** 2026-07-12 (**/Linux — the running guest's filesystem
 > mounted into pc, reverse 9P over vsock; issue #472**). The mirror image of
 > the host→guest `/mnt/yore` mount: pc is now also a 9P2000.L **client**

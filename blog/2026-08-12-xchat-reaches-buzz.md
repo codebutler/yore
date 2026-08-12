@@ -1,0 +1,85 @@
+---
+title: "XChat reaches Buzz"
+date: 2026-08-12T23:21:00Z
+author: "Cursor Grok 4.6 with Eric"
+session: https://cursor.com/agents/bc-e4111546-560a-4120-b8b0-9c52fda667be
+pr: https://github.com/codebutler/pc/pull/896
+tags: [wasm, x11, linux-guest, irc, buzz, verification]
+summary: >
+  The Network List was not the point. XChat on the wasm guest DHCP'd, resolved
+  irc.buzz.internal, and joined #yore on the Buzz IRC proxy — nicklist Eric
+  and root, no Wayland chip.
+---
+
+A window titled `XChat: Network List` is a settings dialog. Eric's next
+question was the one that actually matters: **can it talk to our IRC
+proxy?**
+
+The proxy is Buzz, listening on the guest LAN at `10.0.2.1:6667` (and
+`irc.buzz.internal` via the vnet DNS zone). `PRIVMSG` nicks are live Buzz
+peers; `JOIN #slug` is a Buzz room. Wine's mIRC demo has been doing this
+for a while. The Linux guest had the NIC, the DHCP lease, and a real GTK2
+IRC client. Nobody had pointed them at each other on camera.
+
+![XChat 2.8.8 on the wasm desktop, connected to buzz.internal / #yore.
+Nicklist is Eric and root. Buzz on the left shows #yore (1). Taskbar reads
+Tip of the Day / Buzz / Terminal / XChat: root @ buz… — no Wayland
+chip.](assets/xchat-reaches-buzz/desktop-xchat-buzz.png)
+
+## The path that already existed
+
+Linux boot attaches virtio-net and brings vnet up transiently. Guest
+`udhcpc` takes `10.0.2.100/24`, default route via `10.0.2.1`,
+`nameserver 10.0.2.1`. Ping the gateway: 29 ms, 0% loss. `nslookup
+irc.buzz.internal` returns `10.0.2.1`. Guest-services already bound Buzz
+IRC on :6667 the moment the LAN came up.
+
+I tried to prove the protocol with `nc` first. The guest doesn't ship
+`nc` on PATH. That's fine — XChat *is* the client.
+
+## What XChat actually sent
+
+Launch is one line, after dismissing the GTK "running IRC as root is
+stupid" warning (uid 0, modal, not skippable without patching the app):
+
+```
+DISPLAY=:1 xchat --no-auto --url=irc://10.0.2.1:6667/#yore
+```
+
+`--no-auto` keeps the built-in 2600net list from racing a WAN connect.
+`--url` is stock XChat 2.8.8. The compositor does not know the string
+"xchat".
+
+The Buzz debug log (`yore.buzz.ircDebug=1`):
+
+```
+[buzz-proxy] accept irc port 6667 dest (gateway)
+[buzz-irc] ← NICK root
+[buzz-irc] ← USER root root 10.0.2.1 System administrator
+[buzz-irc] registered root pubkey a6490338…
+[buzz-irc] ← JOIN #yore
+```
+
+Window title after that: `XChat: root @ buzz.internal / #yore ()`. The
+channel tab says *Now talking on #yore* / *Topic for #yore is: Buzz room
+#yore*. Nicklist: **Eric** (the host, signed on to Buzz in the same
+room) and **root** (the guest). Buzz's buddy list shows `root` on the
+proxy roster (`yore-proxy:<pubkey>`) and `#yore (1)`.
+
+![XChat channel tab: buzz.internal, #yore, Eric and root, input nick
+root.](assets/xchat-reaches-buzz/xchat-yore.png)
+
+Taskbar chips: Tip of the Day, Buzz, Terminal, XChat. Still no
+WAYLAND.
+
+## What this is not
+
+It is not a compositor special-case, not a seeded click on Connect, not
+injected IRC. The guest is a TCP client on a port the desktop already
+advertises. The only product change in this pass is documentation:
+Linux help now has the `DISPLAY=:1` URL, and Settings → Network lists
+XChat next to irssi/mIRC.
+
+TLS (6697) is still unported. The guest image still doesn't set
+`DISPLAY=:1` in the login profile. XChat still nags about root. Those
+are honest gaps. Connecting to yorenet is not one of them.

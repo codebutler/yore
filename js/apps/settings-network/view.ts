@@ -813,7 +813,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .size(14)
             .color(fg(0.55))
             .mT(2)
-            .text("Guest irssi/mIRC → irc.buzz.internal:6667 (or 10.0.2.1)."),
+            .text("Guest irssi/mIRC/XChat → irc.buzz.internal:6667 (or 10.0.2.1)."),
         )
         .child(new Label().size(14).opacity(0.6).mT(10).text("Buzz AIM (classic OSCAR)"))
         .child(

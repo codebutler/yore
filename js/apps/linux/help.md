@@ -15,3 +15,16 @@ the 9P protocol. This lets you read and work with the same files you see in
 the rest of the system from the Linux command line.
 
 This is an advanced tool aimed at people comfortable with a Unix shell.
+
+## X11 apps (XChat, xeyes)
+
+The guest runs a rootless X11 compositor (`sommelier -X`). GUI clients need
+`DISPLAY=:1` (the default login shell does not set it yet):
+
+    DISPLAY=:1 xeyes
+    DISPLAY=:1 xchat --url=irc://irc.buzz.internal:6667/#yore
+
+XChat talks to the **Buzz IRC proxy** on the guest LAN — the same endpoint
+as mIRC/irssi: `irc.buzz.internal:6667` or `10.0.2.1:6667`. `JOIN #slug`
+joins a Buzz room; `PRIVMSG` nicks are live peers. Dismiss XChat's GTK
+"running as root" warning with OK before the main window appears.

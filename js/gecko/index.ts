@@ -146,7 +146,18 @@ export function createGeckoEngine(
       progress(label);
       lastEngineUrl = engineUrl;
       await g.load(engineUrl);
-      await g.firstPaint;
+      // firstPaint waits for compositor presents (≥2). Under software GL
+      // (SwiftShader / CI) those can land many seconds after load stop — or
+      // stall. Don't leave the overlay up forever: race a generous timeout
+      // so a successfully loaded document still uncovers.
+      try {
+        await Promise.race([
+          g.firstPaint ?? Promise.resolve(),
+          new Promise<void>((resolve) => setTimeout(resolve, 30_000)),
+        ]);
+      } catch {
+        /* ignore */
+      }
       noteLoadSettled(poll);
       // Seed poller from the URL we asked for (evalChrome may lag).
       classifyLocationChange(poll, engineUrl);

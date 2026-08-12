@@ -40,6 +40,8 @@ export type VfsEntry = {
   originalPath?: string | null;
   x?: number;
   y?: number;
+  /** Present on former-label aliases: list() omits them, stat() still finds them. */
+  hidden?: boolean;
   [key: string]: unknown;
 };
 
@@ -51,6 +53,7 @@ type RegistryRow = {
   label: string;
   icon?: string | null;
   category?: string;
+  formerLabels?: string[];
 };
 
 function basename(label: string, ext: string) {
@@ -97,6 +100,53 @@ export function appEntry(row: RegistryRow) {
     kind: row.kind,
     category: cat,
   };
+}
+
+/** Current `.app` entry plus unlisted aliases for `formerLabels`. */
+export function appEntries(row: RegistryRow): VfsEntry[] {
+  const current = appEntry(row);
+  return [current, ...formerAppAliases(row, current.path as string)];
+}
+
+/** Stat-only aliases from `formerLabels` → the current `.app` path. */
+export function formerAppAliases(row: RegistryRow, currentPath: string): VfsEntry[] {
+  return (row.formerLabels || [])
+    .filter((label) => label && label !== row.label)
+    .map((label) => {
+      const name = basename(label, ".app");
+      const cat = row.category || row.kind;
+      const base = (cat && CATEGORY_PATHS[cat]) || CATEGORY_PATHS.app;
+      return {
+        type: "alias",
+        name,
+        path: base + name,
+        target: currentPath,
+        hidden: true,
+        appId: row.id,
+        label,
+        icon: row.icon || null,
+        kind: "alias",
+        category: cat,
+      };
+    });
+}
+
+/** User-alias rewrites after a label change (`Display.app` → `Appearance.app`). */
+export function formerAppPathRewrites(row: RegistryRow): Array<{
+  from: string;
+  to: string;
+  oldFile: string;
+  newFile: string;
+}> {
+  const current = appEntry(row);
+  const to = current.path as string;
+  const newFile = current.name as string;
+  return formerAppAliases(row, to).map((alias) => ({
+    from: alias.path as string,
+    to,
+    oldFile: alias.name as string,
+    newFile,
+  }));
 }
 
 export function wpEntry(row: RegistryRow) {

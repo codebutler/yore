@@ -222,7 +222,7 @@ export interface DraggableOpts {
    *  number), `dx`/`dy` are run through the snap-to-cell + quadratic
    *  sub-cell elastic (`sdk/gui/drag-math.ts`) instead of reporting the
    *  raw pointer delta. A zero/undefined result disables snap. Re-read on
-   *  every move so a live preference toggle (Display → Snap windows to
+   *  every move so a live preference toggle (Appearance → Snap windows to
    *  grid) takes effect on the next gesture without rewiring. */
   snap?: number | (() => number | undefined);
   /** Cursor applied to the drag surface for the duration of the drag (e.g.

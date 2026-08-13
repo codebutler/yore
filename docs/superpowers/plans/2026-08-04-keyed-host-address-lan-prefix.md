@@ -1,7 +1,11 @@
 # Keyed host address + LAN prefix — every pc gets a unique IPv6 identity
 
-**Status:** planned
+**Status:** planned (address layouts shipped; **transport superseded**)
 **Date:** 2026-08-04
+**Transport:** L7/L8 TCP splice + `GC_PING` is **not** the end state. Full
+ICMP/UDP/TCP mesh is [YoreNet IPv6 overlay](./2026-08-13-yorenet-ipv6-overlay.md)
+(packet TUN, automatic when YoreNet is online). Keep this doc for the frozen
+address plan; do not extend the splice.
 **Supersedes (in part):** the "one shared LAN ULA" assumption in
 [Guest networking](../specs/2026-06-21-guest-networking-design.md) and the
 "host has no yore6 address of its own" posture of

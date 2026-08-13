@@ -1,6 +1,6 @@
 // Pure pixel-art drawing primitives — Bresenham line, stroked rect /
-// ellipse, flood fill, color-pick. Every function takes a
-// CanvasRenderingContext2D and is stateless (no module-level state, no
+// ellipse, flood fill, color-pick. Every function takes a 2D context
+// (see `Pixel2D` below) and is stateless (no module-level state, no
 // DOM lookups) so it's safe for concurrent paths (peer-replay in Paint,
 // per-card paint in Slide, anything else that wants the pixelated
 // Win95-Paint look — `fillRect` per step rather than the canvas line
@@ -10,10 +10,24 @@
 //   - All coordinates are integer pixels.
 //   - `size` is the brush thickness in pixels (>= 1).
 
+/** The structural slice of a 2D context these primitives touch — satisfied by
+ *  BOTH `CanvasRenderingContext2D` (DOM drivers — Slide) and the webworker-lib
+ *  `OffscreenCanvasRenderingContext2D` (DOM-free callers holding a platform
+ *  `CanvasEl.ctx()` — Paint, #627 Phase 5 stage 6), so one signature serves
+ *  either side of the platform boundary without a cast. Every name here exists
+ *  in both the `dom` and `webworker` libs. */
+export interface Pixel2D {
+  fillStyle: string | CanvasGradient | CanvasPattern;
+  fillRect(x: number, y: number, w: number, h: number): void;
+  getImageData(sx: number, sy: number, sw: number, sh: number): ImageData;
+  putImageData(imagedata: ImageData, dx: number, dy: number): void;
+  readonly canvas: { readonly width: number; readonly height: number };
+}
+
 // Bresenham-style stroke from (x0,y0) to (x1,y1). Stamps a filled
 // `size × size` square at each integer step.
 export function stampLine(
-  ctx: CanvasRenderingContext2D,
+  ctx: Pixel2D,
   x0: number,
   y0: number,
   x1: number,
@@ -46,7 +60,7 @@ export function stampLine(
 }
 
 export function strokeRect(
-  ctx: CanvasRenderingContext2D,
+  ctx: Pixel2D,
   x0: number,
   y0: number,
   x1: number,
@@ -63,7 +77,7 @@ export function strokeRect(
 // Midpoint-style ellipse drawn by parametric sweep — same crisp-pixel
 // feel as the line algorithm. Caller passes the bounding box corners.
 export function strokeEllipse(
-  ctx: CanvasRenderingContext2D,
+  ctx: Pixel2D,
   x0: number,
   y0: number,
   x1: number,
@@ -89,7 +103,7 @@ export function strokeEllipse(
 
 // 4-connected flood fill on `ctx`. Reads the whole ImageData once, scans
 // the matching region with a span-based iterative stack, writes back.
-export function floodFill(ctx: CanvasRenderingContext2D, x: number, y: number, targetHex: string) {
+export function floodFill(ctx: Pixel2D, x: number, y: number, targetHex: string) {
   const W = ctx.canvas.width;
   const H = ctx.canvas.height;
   if (x < 0 || y < 0 || x >= W || y >= H) return;
@@ -149,7 +163,7 @@ export function hexToRGBA(hex: string) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 255];
 }
 
-export function pickColorAt(ctx: CanvasRenderingContext2D, x: number, y: number) {
+export function pickColorAt(ctx: Pixel2D, x: number, y: number) {
   const d = ctx.getImageData(x, y, 1, 1).data;
   return "#" + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, "0")).join("");
 }

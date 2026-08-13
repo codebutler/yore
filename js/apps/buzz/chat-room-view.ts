@@ -127,7 +127,9 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     const span = new Span();
     for (const tok of messageTokens(text, selfName)) {
       if (tok.kind === "smiley") {
-        span.child(new Img().src(tok.src).w(16).h(16).inlineFlex().vAlign(-3));
+        // vAlign takes EM for a number (-0.2em ≈ the classic -3px nudge at
+        // 13px type) — a bare -3 reads as -3em and drops the glyph a line down.
+        span.child(new Img().src(tok.src).w(16).h(16).inlineFlex().vAlign(-0.2));
       } else if (tok.kind === "mention") {
         const m = new Span()
           .weight(600)
@@ -160,7 +162,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     const row = new Box().mY(2).wrapAnywhere();
     if (mentionsMe) row.bg(accent(0.06)).borderLeft(accent(0.8), 2).padL(6).mL(-8);
     if (m.fromPubkey) {
-      const av = new Img().w(16).h(16).inlineFlex().vAlign(-3).mR(4);
+      const av = new Img().w(16).h(16).inlineFlex().vAlign(-0.2).mR(4);
       store.identiconUri(m.fromPubkey, 16).then((uri) => {
         av.src(uri);
       });
@@ -322,8 +324,16 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
       .size(13)
       .color(fg(0.85))
       .hover((s) => s.bg(accent(0.1)))
-      .child(av)
-      .child(new Span().text(m.screenName || "(unknown)"));
+      .child(av.flexNone())
+      // minW(0) + ellipsis: a long screen name must clip, not widen the row
+      // past the pane and hand the list a horizontal scrollbar.
+      .child(
+        new Span()
+          .grow()
+          .minW(0)
+          .ellipsis()
+          .text(m.screenName || "(unknown)"),
+      );
     if (isOwnerOrOpOf(slug, m.pubkey)) {
       row.child(new Icon("shield").size(12).color(accent(1)).tooltip("Owner/Op"));
     }
@@ -334,14 +344,17 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     return row;
   }
 
+  // No borderLeft here — the SplitView divider already draws the 1px rule;
+  // a pane border on top of it renders as a 2px double line.
   const membersPane = new Box()
     .flexCol()
+    .minW(0)
     .minH(0)
-    .borderLeft(accent(0.3))
     .bg(accent(0.04))
     .child(
       new Box()
         .flexRow()
+        .flexNone()
         .items("center")
         .justify("between")
         .gap(6)
@@ -355,7 +368,13 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
         .child(new Span().text("In Room")),
     )
     .child(
-      each(convo.members, memberRow, new Box().flexCol().scrollY().cls("yore-scroll-thin").minH(0)),
+      // grow() so the roster fills the pane's full height — without it the
+      // scroll host sizes to its content and the list floats in a short box.
+      each(
+        convo.members,
+        memberRow,
+        new Box().flexCol().grow().scrollY().cls("yore-scroll-thin").minH(0),
+      ),
     );
 
   const split = new SplitView(mainPane, membersPane, {

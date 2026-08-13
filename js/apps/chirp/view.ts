@@ -296,8 +296,17 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .maxH(320)
           .rounded(4)
           .cursor("var(--cursor-zoom-in)");
-        // An <img> decodes once; reclaim its object URL as soon as it loads.
-        img.onLoad(() => URL.revokeObjectURL(url)).onError(() => URL.revokeObjectURL(url));
+        // Reclaim this object URL as soon as the bitmap is decoded (or fails).
+        // `onLoad`/`onError` fire for the widget's whole lifetime, not once, so
+        // the reclaim is guarded: exactly one revoke per URL this closure owns,
+        // whichever outcome lands first and however many loads follow.
+        let reclaimed = false;
+        const reclaim = () => {
+          if (reclaimed) return;
+          reclaimed = true;
+          URL.revokeObjectURL(url);
+        };
+        img.onLoad(reclaim).onError(reclaim);
         slot.child(img);
       }
     })();

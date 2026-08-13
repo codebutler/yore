@@ -174,7 +174,7 @@ export function createPaintDriver(host: HostEl, entry: PaintEntry): PaintDriver 
   // seam — `host as HTMLElement` no longer compiles, and that is the point:
   // the brand makes "where DOM ownership begins" a checked boundary rather
   // than a convention (see `.claude/rules/platform-layering.md`).
-  const wrap = elOfHost(host).raw;
+  const wrap = elOfHost(host);
   const view = entry.view;
 
   const mkCanvas = (extra: Record<string, string>): El => {

@@ -18,10 +18,10 @@
 // Sheet's cell editor and Burst's text overlay (stages 4/5) are next.
 //
 // Scope notes (stage 1, per the design doc):
-// - The host must be a native `<input>`/`<textarea>`. The single-line
-//   contenteditable flavor (Sheet's cell editor span) lands with its first
-//   consumer in stage 4 — the epic's rule is that a capability ships with a
-//   real caller, not ahead of one.
+// - `attachTextField` hosts a native `<input>`/`<textarea>`;
+//   `attachEditableText` (stage 4, landed with Sheet's cell editor — its
+//   first consumer) hosts a single-line `contenteditable` element behind the
+//   SAME `TextField` contract, so a caller never learns which flavor it holds.
 // - `PasteSample`/`PasteVerdict`/`CopySample` from the design's Decision 3
 //   block land with `rich-text.ts` in stage 2: `PasteVerdict`'s
 //   `{ insertHtml, policy }` arm names `HtmlPolicy`, which Decision 4 places
@@ -76,10 +76,18 @@ export interface TextField {
   setValue(s: string): void;
 
   // ── selection (offsets in value()'s space — Decision 2) ──
-  /** The current selection/caret, or null when the control doesn't expose one
-   *  (some `<input>` types report no selection). NOT gated on focus — a
-   *  native input keeps its selection while blurred, and callers that save a
-   *  caret across an async gap (a dialog) read it after focus has moved. */
+  /** The current selection/caret, or null when the control doesn't expose one.
+   *  Null is reachable ONLY on the native-control flavor (`attachTextField`) —
+   *  some `<input>` types (email/number/…) report no selection at all. The
+   *  `contenteditable` flavor (`attachEditableText`) NEVER answers null: an
+   *  editable host always has a caret, so it degrades to a collapsed
+   *  `{ from: 0, to: 0, direction: "none" }` when the browser exposes no
+   *  usable range (see its own `selection()` doc for the shadow-root case that
+   *  forces this).
+   *
+   *  NOT gated on focus — a native input keeps its selection while blurred,
+   *  and callers that save a caret across an async gap (a dialog) read it
+   *  after focus has moved. */
   selection(): TextSelection | null;
   /** Set the selection/caret (`{ from: n, to: n }` is caret placement). */
   select(r: TextRange): void;
@@ -94,6 +102,10 @@ export interface TextField {
    *  confirmation from a real commit without asking the DOM. */
   isComposing(): boolean;
   setDisabled(on: boolean): void;
+  /** Make the field refuse edits. On a native control this is the `readonly`
+   *  attribute; on a `contenteditable` host (`attachEditableText`) it is the
+   *  `contenteditable` flag itself — the same user-visible contract (the
+   *  caret/selection stay reachable, typing does not land). */
   setReadOnly(on: boolean): void;
 
   // ── typed value events (Decision 3 — no DOM event type crosses upward) ──
@@ -177,6 +189,266 @@ export function attachTextField(el: El): TextField {
         // dispatches a bare `Event("input")` — read the InputEvent fields
         // defensively so a synthetic notification flattens to
         // `{ inputType: "", data: null, composing: false }`.
+        const ie = e as InputEvent;
+        fn({
+          inputType: typeof ie.inputType === "string" ? ie.inputType : "",
+          data: typeof ie.data === "string" ? ie.data : null,
+          composing: ie.isComposing === true,
+        });
+      };
+      node.addEventListener("input", listener);
+      return () => node.removeEventListener("input", listener);
+    },
+    onComposition(fn: (s: CompositionSample) => void): Dispose {
+      const make = (phase: CompositionSample["phase"]) => (e: Event) => {
+        fn({ phase, data: (e as CompositionEvent).data });
+      };
+      const start = make("start");
+      const update = make("update");
+      const end = make("end");
+      node.addEventListener("compositionstart", start);
+      node.addEventListener("compositionupdate", update);
+      node.addEventListener("compositionend", end);
+      return () => {
+        node.removeEventListener("compositionstart", start);
+        node.removeEventListener("compositionupdate", update);
+        node.removeEventListener("compositionend", end);
+      };
+    },
+    onKeys(fn: (k: KeySample) => void): Dispose {
+      const down = (e: Event) => fn(keySampleFrom(e as KeyboardEvent, "down"));
+      const up = (e: Event) => fn(keySampleFrom(e as KeyboardEvent, "up"));
+      node.addEventListener("keydown", down);
+      node.addEventListener("keyup", up);
+      return () => {
+        node.removeEventListener("keydown", down);
+        node.removeEventListener("keyup", up);
+      };
+    },
+    onBlur(fn: () => void): Dispose {
+      const listener = () => fn();
+      node.addEventListener("blur", listener);
+      return () => node.removeEventListener("blur", listener);
+    },
+
+    dispose(): void {
+      node.removeEventListener("compositionstart", onCompStart);
+      node.removeEventListener("compositionend", onCompEnd);
+    },
+  };
+}
+
+// ── the contenteditable flavor (#627 Phase 5 stage 4 — Sheet's cell editor) ──
+//
+// A `contenteditable` element has no `value`/`selectionStart`: its value is
+// its text content and its caret is a `Range` in the document's (or the shadow
+// root's) `Selection`. Both are mapped HERE, so a program still only ever sees
+// a string and integer offsets — Decision 2's rule holds for this flavor too.
+//
+// The offset space is the concatenation of the host's text nodes in document
+// order, indexed in UTF-16 code units — i.e. exactly `value().length` and what
+// `String.prototype.slice` indexes. A single-line cell editor normally holds
+// ONE text node; the walk exists because a browser may split it (an IME
+// commit, a paste) without telling anyone.
+
+/** The `Selection` that owns ranges inside `root`. Chromium scopes selections
+ *  to the shadow root (`ShadowRoot.getSelection()`, a non-standard extension
+ *  the DOM lib doesn't declare); everywhere else the document selection is
+ *  shared. Same branch `js/shadow-selection.ts` carries today, one layer down
+ *  (that module is deleted in stage 7). */
+function rootSelection(root: Document | ShadowRoot): Selection | null {
+  const getSel =
+    root instanceof ShadowRoot
+      ? (root as ShadowRoot & { getSelection?: () => Selection | null }).getSelection
+      : root.getSelection;
+  if (typeof getSel === "function") return getSel.call(root);
+  return document.getSelection();
+}
+
+function textNodesOf(host: Node): Text[] {
+  const out: Text[] = [];
+  const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+  let n = walker.nextNode();
+  while (n) {
+    out.push(n as Text);
+    n = walker.nextNode();
+  }
+  return out;
+}
+
+/** (node, nodeOffset) → flat offset, or null when the point is outside `host`.
+ *  Measured as the TEXT LENGTH of everything in the host before the point —
+ *  which is the same space `value()` (the host's `textContent`) indexes, and
+ *  handles a boundary point on the host itself (where `nodeOffset` counts
+ *  CHILD NODES, not characters) without a special case. */
+function pointToOffset(host: HTMLElement, node: Node, nodeOffset: number): number | null {
+  if (!host.contains(node)) return null;
+  try {
+    const r = document.createRange();
+    r.selectNodeContents(host);
+    r.setEnd(node, nodeOffset);
+    return r.toString().length;
+  } catch {
+    return null;
+  }
+}
+
+/** flat offset → (node, nodeOffset), clamped to the host's text. Falls back to
+ *  the host itself when it holds no text node at all (an empty cell). */
+function offsetToPoint(host: HTMLElement, offset: number): { node: Node; offset: number } {
+  const nodes = textNodesOf(host);
+  if (!nodes.length) return { node: host, offset: 0 };
+  let remaining = Math.max(0, offset);
+  for (const t of nodes) {
+    if (remaining <= t.data.length) return { node: t, offset: remaining };
+    remaining -= t.data.length;
+  }
+  const last = nodes[nodes.length - 1];
+  return { node: last, offset: last.data.length };
+}
+
+/** Build a `TextField` over a `contenteditable` host — the same contract as
+ *  `attachTextField`, for the one plain-text case that is not a native control
+ *  (Sheet edits a cell in place, inside the grid's own `<span>`, so the cell's
+ *  padding/alignment/font keep painting while it is edited).
+ *
+ *  The factory does NOT flip `contenteditable` itself: the caller opens the
+ *  editor with `setReadOnly(false)` and closes it with `setReadOnly(true)`, so
+ *  the element's editability is explicit at the call site rather than a side
+ *  effect of attaching. */
+export function attachEditableText(el: El): TextField {
+  const node = el.raw;
+  const root = node.getRootNode() as Document | ShadowRoot;
+
+  let composing = false;
+  const onCompStart = () => {
+    composing = true;
+  };
+  const onCompEnd = () => {
+    composing = false;
+  };
+  node.addEventListener("compositionstart", onCompStart);
+  node.addEventListener("compositionend", onCompEnd);
+
+  /** The live range whose boundary points sit inside the host, or null. Tries
+   *  the directly-addressable path first (Chromium's shadow-scoped selection
+   *  and the plain document selection), then the standard `getComposedRanges`
+   *  path (Safari/Firefox shadow selections), then the bare anchor point.
+   *
+   *  Null here does NOT mean "no caret" — see `selection()`, which resolves a
+   *  null to the collapsed-at-zero caret a `contenteditable` always has. */
+  const liveRange = (): { start: number; end: number; backward: boolean } | null => {
+    const sel = rootSelection(root);
+    if (!sel) return null;
+    if (sel.rangeCount > 0) {
+      const r = sel.getRangeAt(0);
+      if (node.contains(r.commonAncestorContainer)) {
+        const start = pointToOffset(node, r.startContainer, r.startOffset);
+        const end = pointToOffset(node, r.endContainer, r.endOffset);
+        if (start === null || end === null) return null;
+        const anchor =
+          sel.anchorNode && node.contains(sel.anchorNode)
+            ? pointToOffset(node, sel.anchorNode, sel.anchorOffset)
+            : null;
+        return { start, end, backward: anchor !== null && anchor > start };
+      }
+    }
+    if (typeof sel.getComposedRanges === "function") {
+      let composed: readonly StaticRange[] | null = null;
+      try {
+        composed = sel.getComposedRanges(root instanceof ShadowRoot ? { shadowRoots: [root] } : {});
+      } catch {
+        composed = null;
+      }
+      const sr = composed && composed.length ? composed[0] : null;
+      if (sr && sr.startContainer && node.contains(sr.startContainer)) {
+        const start = pointToOffset(node, sr.startContainer, sr.startOffset);
+        const end = pointToOffset(node, sr.endContainer, sr.endOffset);
+        if (start === null || end === null) return null;
+        return { start, end, backward: false };
+      }
+    }
+    // No range from either path, but the selection may still carry a bare
+    // anchor point inside the host — a caret with no range object. Chromium
+    // reports `rangeCount === 0` for a focused, EMPTY `contenteditable` inside
+    // a shadow root whose box has no layout (the same host in light DOM
+    // reports a real collapsed range), and a browser is free to expose the
+    // caret as an anchor without a range in other states too. Derive the
+    // collapsed caret from it rather than reporting "no selection".
+    if (sel.anchorNode && node.contains(sel.anchorNode)) {
+      const at = pointToOffset(node, sel.anchorNode, sel.anchorOffset);
+      if (at !== null) return { start: at, end: at, backward: false };
+    }
+    return null;
+  };
+
+  const setRange = (from: number, to: number): void => {
+    const sel = rootSelection(root);
+    if (!sel) return;
+    const a = offsetToPoint(node, Math.min(from, to));
+    const b = offsetToPoint(node, Math.max(from, to));
+    try {
+      const range = document.createRange();
+      range.setStart(a.node, a.offset);
+      range.setEnd(b.node, b.offset);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    } catch {
+      /* the nodes may have been replaced by an edit mid-flight */
+    }
+  };
+
+  return {
+    value(): string {
+      return node.textContent ?? "";
+    },
+    setValue(s: string): void {
+      node.textContent = s;
+    },
+
+    /** NEVER null for this flavor — a `contenteditable` always has a caret, so
+     *  when the browser exposes no usable range or anchor inside the host the
+     *  answer is the collapsed caret at offset 0, not "no selection". (Only
+     *  the native-control flavor can genuinely answer null: some `<input>`
+     *  types expose no selection API at all.) The nullable return type is
+     *  `TextField`'s shared one — a caller holding either flavor still has to
+     *  handle it, it just never fires here. */
+    selection(): TextSelection | null {
+      const r = liveRange();
+      if (!r) return { from: 0, to: 0, direction: "none" };
+      return {
+        from: r.start,
+        to: r.end,
+        direction: r.start === r.end ? "none" : r.backward ? "backward" : "forward",
+      };
+    },
+    select(r: TextRange): void {
+      setRange(r.from, r.to);
+    },
+    selectAll(): void {
+      setRange(0, (node.textContent ?? "").length);
+    },
+
+    focus(): void {
+      node.focus();
+    },
+    blur(): void {
+      node.blur();
+    },
+    isComposing(): boolean {
+      return composing;
+    },
+    // A contenteditable has no `disabled`/`readonly` attribute — both map onto
+    // the editability flag itself (see `TextField.setReadOnly`).
+    setDisabled(on: boolean): void {
+      node.contentEditable = on ? "false" : "true";
+    },
+    setReadOnly(on: boolean): void {
+      node.contentEditable = on ? "false" : "true";
+    },
+
+    onInput(fn: (s: InputSample) => void): Dispose {
+      const listener = (e: Event) => {
         const ie = e as InputEvent;
         fn({
           inputType: typeof ie.inputType === "string" ? ie.inputType : "",

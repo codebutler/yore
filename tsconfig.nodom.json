@@ -271,6 +271,8 @@
     "js/apps/sheet/index.ts",
     "js/apps/sheet/view.ts",
     "js/apps/sheet/sheet-model.ts",
+    "js/apps/sheet/sheet-window.ts",
+    "js/apps/sheet/overlay.ts",
     "js/apps/slide/index.ts",
     "js/apps/slide/view.ts",
     "js/apps/slide/slide-model.ts",

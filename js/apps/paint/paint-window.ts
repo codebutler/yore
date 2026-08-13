@@ -178,6 +178,11 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     // the transferred OffscreenCanvas) starts at the classic 480×320.
     c.attr("width", "480");
     c.attr("height", "320");
+    // …and the matching CSS box, so the on-screen size never depends on the
+    // placeholder's intrinsic size once control is transferred (see
+    // setCanvasBox, which owns this invariant from here on).
+    c.style("width", "480px");
+    c.style("height", "320px");
     c.style("position", "absolute");
     c.style("top", "1px");
     c.style("left", "1px");
@@ -272,6 +277,22 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     }
   }
 
+  // Keep the three stacked canvases' ON-SCREEN boxes equal to the artwork's
+  // pixel dimensions (1 backing px == 1 CSS px — the classic invariant, where
+  // writing the ELEMENT's width/height moved the layout box in the same task).
+  // Control here is transferred offscreen, so the placeholder element's
+  // intrinsic size only catches up to the OffscreenCanvas at the NEXT frame
+  // commit; anything that reads geometry in the meantime (positionHandles, the
+  // resize outline, px()'s pointer→pixel mapping) would see a stale box for a
+  // frame. Writing the CSS size makes it track synchronously again, and stops
+  // the box depending on placeholder-propagation behaviour at all.
+  function setCanvasBox(w: number, h: number): void {
+    for (const el of [baseEl, previewEl, cursorsEl]) {
+      el.style("width", w + "px");
+      el.style("height", h + "px");
+    }
+  }
+
   function resizeCanvas(w: number, h: number): void {
     // Guarded per-dimension writes (a canvas dimension write CLEARS the
     // bitmap, so a same-size write must stay a no-op — the classic guards).
@@ -281,8 +302,7 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     if (previewCtx.canvas.height !== h) previewCtx.canvas.height = h;
     if (cursorsCtx.canvas.width !== w) cursorsCtx.canvas.width = w;
     if (cursorsCtx.canvas.height !== h) cursorsCtx.canvas.height = h;
-    cursorsEl.style("width", w + "px");
-    cursorsEl.style("height", h + "px");
+    setCanvasBox(w, h);
     baseCtx.imageSmoothingEnabled = false;
     previewCtx.imageSmoothingEnabled = false;
     entry.history?.clear();
@@ -430,7 +450,14 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     // convertToBlob copies the bitmap synchronously at call time (so a
     // resize right after this call can't leak into the saved bytes) and
     // encodes async — the body persisted is the same PNG data URL the
-    // classic toDataURL path wrote.
+    // classic toDataURL path wrote. Known consequence, called from the
+    // `pagehide` flush: the IDB write is now kicked off an encode later
+    // instead of inside the lifecycle callback, so a reload landing inside
+    // the 600 ms save debounce can drop the last edit. The classic path
+    // started the write synchronously but never guaranteed it committed
+    // either; closing the gap properly needs a pre-encoded payload kept
+    // current on every scheduleSave, which is a save-path restructure, not
+    // a patch — left as a disclosed limitation.
     return baseCtx.canvas
       .convertToBlob({ type: "image/png" })
       .then(blobToDataUrl)
@@ -644,9 +671,9 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     baseCtx.drawImage(stash, 0, 0);
     clearPreview();
     setBg("#ffffff");
+    // Re-assert (and clear) the cursor layer at the board size; its CSS box is
+    // already the board's, set by the resizeCanvas above via setCanvasBox.
     cursors.setBacking(baseCtx.canvas.width, baseCtx.canvas.height);
-    cursorsEl.style("width", baseCtx.canvas.width + "px");
-    cursorsEl.style("height", baseCtx.canvas.height + "px");
     cursorsEl.setHidden(false);
   }
 

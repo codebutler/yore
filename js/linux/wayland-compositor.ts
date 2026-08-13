@@ -14,8 +14,11 @@
 //                           (rootless: Xwayland's dummy first-commit is neither).
 //                           Never invent the title "Wayland".
 //                           SSD (pc titlebar/frame) unless xdg-decoration
-//                           negotiated `client` mode — silent X11 clients do
-//                           not bind that protocol and must not look frameless.
+//                           negotiated `client` mode OR window-geometry
+//                           insets look like a CSD shadow (GTK3 headerbar
+//                           apps that never finished the protocol). Silent
+//                           X11 clients do not bind that protocol and have
+//                           no shadow insets, so they get a yore-pc frame.
 //   surfaceContentUpdated → size the canvas to the frame + drawImage(bitmap);
 //                           may be the trigger that finally maps the window.
 //   surfaceTitleUpdated   → win.setTitle(title); may be the trigger that maps.
@@ -54,6 +57,7 @@ import {
   hideFromTaskbar,
   shouldMapToplevel,
 } from "./wl-map-policy.ts";
+import type { WindowGeometry } from "./wl-map-policy.ts";
 
 // Module-level guard: a Greenfield session owns process-global state (the single
 // window `message` listener for web-app frames, the wasm libs). Only one
@@ -113,6 +117,9 @@ export type WaylandCompositor = {
  * @property [parentKey] the parent surface key, for positioning the overlay.
  * @property [_scale] parent CSS-px-per-buffer-px scale.
  * @property [_csd] true when the client draws its own decorations (no pc titlebar).
+ * @property [_geometry] last xdg window geometry (CSD shadow-inset heuristic).
+ * @property [_bufW] last buffer width.
+ * @property [_bufH] last buffer height.
  * @property [_moving] true while an xdg_toplevel.move drag is in progress.
  * @property [_moveAnchor] pointer-to-window offset captured at move start.
  * @property [_lastCfg] last size+state
@@ -149,6 +156,9 @@ type SurfaceRecord = {
   parentKey?: string;
   _scale?: { sx: number; sy: number };
   _csd?: boolean;
+  _geometry?: WindowGeometry;
+  _bufW?: number;
+  _bufH?: number;
   _moving?: boolean;
   _moveAnchor?: { x: number; y: number };
   _lastCfg?: { w: number; h: number; resizing?: boolean } | null;
@@ -275,11 +285,21 @@ async function boot() {
   // maps (surfaceDecorationModeUpdated). 'client' = the guest draws its own
   // decorations (CSD, e.g. a GTK3 headerbar) → mount with NO pc titlebar to
   // avoid a double frame (#105). Absent or 'server' = the shell (pc chrome)
-  // decorates. Silent clients (Xwayland / GTK2 / xeyes) never bind the
-  // protocol, so the default MUST be server-side — treating unset as CSD left
-  // every X11 window frameless.
+  // decorates UNLESS window-geometry insets say the client is already drawing
+  // CSD (GTK3 calculator through sommelier that never finished the protocol).
+  // Silent X11 clients (Xwayland / GTK2 / xeyes) never bind the protocol and
+  // have no shadow insets, so they get SSD.
   /** @type {Map<string, 'client'|'server'>} */
   const decoMode: Map<string, "client" | "server"> = new Map();
+
+  function csdFor(key: string, record?: SurfaceRecord) {
+    return clientDrawsDecorations(
+      decoMode.get(key),
+      record?._geometry,
+      record?._bufW,
+      record?._bufH,
+    );
+  }
   // Latest pointer position in viewport coords. A CSD window has no pc titlebar to
   // drag, so xdg_toplevel.move (→ surfaceMoveRequested) drives the drag from here.
   const lastPointer = { x: 0, y: 0 };
@@ -304,8 +324,9 @@ async function boot() {
     if (!record || record.win || record._mapping || record.destroying || record.isPopup) return;
     const title = clientTitle(key);
     record._mapping = true;
-    // SSD unless the client explicitly negotiated CSD. See clientDrawsDecorations.
-    const csd = clientDrawsDecorations(decoMode.get(key));
+    // SSD unless xdg-decoration said `client` or window-geometry insets
+    // already look like a CSD shadow. See clientDrawsDecorations.
+    const csd = csdFor(key, record);
     record._csd = csd;
 
     mountWindow({
@@ -835,19 +856,7 @@ async function boot() {
     decoMode.set(key, mode);
     const record = surfaces.get(key);
     if (!record?.win) return;
-    const csd = clientDrawsDecorations(mode);
-    record._csd = csd;
-    if (csd) {
-      record.win.classList.add("wl-csd");
-      record.win.setAttribute("no-titlebar", "");
-      record.win.setAttribute("no-resize", "");
-      record.canvas?.setAttribute("data-no-drag", "");
-    } else {
-      record.win.classList.remove("wl-csd");
-      record.win.removeAttribute("no-titlebar");
-      record.win.removeAttribute("no-resize");
-      record.canvas?.removeAttribute("data-no-drag");
-    }
+    applyDecorationChrome(record, csdFor(key, record));
   };
 
   // A CSD client asked to interactively move its own toplevel (the user grabbed its
@@ -1268,6 +1277,35 @@ function padTo4(buf: Uint8Array) {
 }
 
 /**
+ * Stamp or strip pc chrome on a live yore-window. Late CSD (geometry insets
+ * after an SSD mount) relies on `.wl-csd` CSS to hide the titlebar and resize
+ * grip that were created at mount.
+ */
+function applyDecorationChrome(record: SurfaceRecord, csd: boolean) {
+  record._csd = csd;
+  const win = record.win;
+  if (!win) return;
+  if (csd) {
+    win.classList.add("wl-csd");
+    win.setAttribute("no-titlebar", "");
+    win.setAttribute("no-resize", "");
+    record.canvas?.setAttribute("data-no-drag", "");
+  } else {
+    win.classList.remove("wl-csd");
+    win.removeAttribute("no-titlebar");
+    win.removeAttribute("no-resize");
+    record.canvas?.removeAttribute("data-no-drag");
+  }
+  try {
+    if (typeof localStorage !== "undefined" && localStorage.getItem("yore.linux.wlDebug") === "1") {
+      console.debug("[linux-wl] chrome", { csd, title: win.getAttribute("label") });
+    }
+  } catch {
+    /* private mode */
+  }
+}
+
+/**
  * @param {SurfaceRecord} record
  * @param {{ bitmap: ImageBitmap, width: number, height: number, geometry?: { x: number, y: number, width: number, height: number } }} content
  */
@@ -1291,6 +1329,17 @@ function paintSurface(
   }
   ctx.clearRect(0, 0, w, h);
   ctx.drawImage(bitmap, 0, 0);
+  record._bufW = w;
+  record._bufH = h;
+  if (content.geometry) record._geometry = content.geometry;
+  // GTK CSD often paints a shadow-inset geometry after the first map, and
+  // sommelier may never have forwarded xdg-decoration. Flip onto the CSD
+  // path so we don't keep a yore-pc frame around a window that already
+  // drew its own titlebar. (Protocol `client` mode is applied at map /
+  // surfaceDecorationModeUpdated; this is the geometry fallback.)
+  if (!record._csd && clientDrawsDecorations(undefined, record._geometry, w, h)) {
+    applyDecorationChrome(record, true);
+  }
   // Frame the yore-window and (for a CSD client) inset it to the window geometry —
   // owns all the body-sizing so the two paths never fight.
   applyWindowGeometry(record, content.geometry, w, h);

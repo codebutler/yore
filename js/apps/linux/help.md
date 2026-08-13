@@ -18,11 +18,12 @@ This is an advanced tool aimed at people comfortable with a Unix shell.
 
 ## X11 apps (XChat, xeyes)
 
-The guest runs a rootless X11 compositor (`sommelier -X`). GUI clients need
-`DISPLAY=:1` (the default login shell does not set it yet):
+The guest runs a rootless X11 compositor (`sommelier -X` on `DISPLAY=:1`).
+Login shells export `DISPLAY` (and `GDK_USE_XSHM=0` — the kernel has no
+SysV shm, so MIT-SHM would crash GDK). A bare `xchat` just works:
 
-    DISPLAY=:1 xeyes
-    DISPLAY=:1 xchat --url=irc://irc.buzz.internal:6667/#yore
+    xeyes
+    xchat --url=irc://irc.buzz.internal:6667/#yore
 
 XChat talks to the **Buzz IRC proxy** on the guest LAN — the same endpoint
 as mIRC/irssi: `irc.buzz.internal:6667` or `10.0.2.1:6667`. `JOIN #slug`

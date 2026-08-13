@@ -20897,23 +20897,20 @@ var XdgToplevel = class _XdgToplevel {
   }
   showWindowMenu(resource, _wlSeatResource, _serial, _x, _y) {
     if (!this.xdgSurface.configured) {
-      this.session.logger.warn("Client protocol error. Surface has not been configured yet.");
-      resource.postError(XdgSurfaceError.notConstructed, "Client protocol error. Surface has not been configured yet.");
+      this.session.logger.warn("Ignoring show_window_menu on an unconfigured surface");
       return;
     }
   }
   move(resource, wlSeatResource, serial) {
     if (!this.xdgSurface.configured) {
-      this.session.logger.warn("Client protocol error. Surface has not been configured yet.");
-      resource.postError(XdgSurfaceError.notConstructed, "Client protocol error. Surface has not been configured yet.");
+      this.session.logger.warn("Ignoring xdg_toplevel.move on an unconfigured surface");
       return;
     }
     this.desktopSurface.move(serial);
   }
   resize(resource, wlSeatResource, serial, edges) {
     if (!this.xdgSurface.configured) {
-      this.session.logger.warn("Client protocol error. Surface has not been configured yet.");
-      resource.postError(XdgSurfaceError.notConstructed, "Client protocol error. Surface has not been configured yet.");
+      this.session.logger.warn("Ignoring xdg_toplevel.resize on an unconfigured surface");
       return;
     }
     this.desktopSurface.resize(serial, edges);
@@ -21584,7 +21581,12 @@ var XdgDecorationManager = class _XdgDecorationManager {
     const decorationResource = new ZxdgToplevelDecorationV1Resource(resource.client, id, resource.version);
     const decoration = new ToplevelDecoration(decorationResource, toplevel, this.session);
     decorationResource.implementation = decoration;
-    decorationResource.configure(ZxdgToplevelDecorationV1Mode.serverSide);
+    // Clients that bind xdg-decoration are almost always CSD (GTK headerbar).
+    // Announce client-side immediately so a DOM-windows shell can drop its
+    // frame before the first commit. Silent X11 clients never bind, so they
+    // never reach here. set_mode(server) still flips to SSD (wl-eyes).
+    decorationResource.configure(ZxdgToplevelDecorationV1Mode.clientSide);
+    decoration.announce("client");
   }
 };
 

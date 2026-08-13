@@ -104,6 +104,19 @@ export function createKernelService(
   const freeList: number[] = [];
   /** @type {Set<{ hangup(text?: string): void }>} live sessions, for shutdown hangup */
   const sessions: Set<{ hangup(text?: string): void }> = new Set();
+  /** hvc indices that already got DISPLAY=/GDK_USE_XSHM= exports this boot. */
+  const seededDisplayEnv = new Set<number>();
+  const GUEST_DISPLAY_EXPORT = "export DISPLAY=:1 GDK_USE_XSHM=0 QT_X11_NO_MITSHM=1\n";
+
+  function seedDisplayEnv(vt: number) {
+    if (!handle || seededDisplayEnv.has(vt)) return;
+    seededDisplayEnv.add(vt);
+    try {
+      handle.console(vt).write(GUEST_DISPLAY_EXPORT);
+    } catch {
+      seededDisplayEnv.delete(vt);
+    }
+  }
 
   // pc (#141): tool-loading activity, so the Linux app can show a tray/toast
   // indicator while a big tool binary (nix.wasm ~16MB, clang.wasm ~57MB) is
@@ -279,6 +292,22 @@ export function createKernelService(
       const h = await Promise.race([booted, bootFailed]);
       bootDone = true; // boot settled — later per-task worker errors aren't boot failures
       handle = h;
+      // X11 env: the published guest image may not export DISPLAY=:1 (or
+      // GDK_USE_XSHM=0). Seed every user console once the getty/ash chain is
+      // up, and persist into /root/.profile for shells that respawn later.
+      // The kernel has no SysV IPC — GDK MIT-SHM's shmget() returns ENOSYS
+      // and then the X connection dies (`Fatal IO error 11 on X server :1`).
+      setTimeout(() => {
+        if (handle !== h) return;
+        for (let i = 0; i < userConsoleCount(); i++) seedDisplayEnv(i);
+        try {
+          h.console(h.consoleCount - 1).write(
+            "grep -q GDK_USE_XSHM /root/.profile 2>/dev/null || printf '%s\\n' 'export DISPLAY=:1' 'export GDK_USE_XSHM=0' 'export QT_X11_NO_MITSHM=1' >> /root/.profile\n",
+          );
+        } catch {
+          /* control console may not be ready */
+        }
+      }, 2500);
       // Wayland Phase 4f: wire the SINGLE async server→guest IN sink. EVERY event
       // Greenfield emits — replies, configure, pointer/keyboard, frame callbacks,
       // wl_buffer.release, and server→client fds (the keymap) — goes over the IN
@@ -372,6 +401,9 @@ export function createKernelService(
     ensureWaylandProxy().catch((e) =>
       console.warn("[linux] ensureWaylandProxy failed on console open:", e),
     );
+    // DISPLAY=:1 + no MIT-SHM: the live image's login profile may not export
+    // them yet. Seed this console so a bare `xchat` works.
+    seedDisplayEnv(vt);
 
     return session;
   }
@@ -409,6 +441,7 @@ export function createKernelService(
       // $XDG_RUNTIME_DIR/wayland-0. `2>/dev/null` keeps the control console quiet.
       c.write("export XDG_RUNTIME_DIR=/tmp\n");
       c.write("export WAYLAND_DISPLAY=wayland-0\n");
+      c.write(GUEST_DISPLAY_EXPORT);
       c.write("waylandproxyd >/var/log/waylandproxyd.log 2>&1 &\n");
       // Give the proxy a beat to bind wayland-0 before any client connects.
       await new Promise((r) => setTimeout(r, 1000));
@@ -436,7 +469,7 @@ export function createKernelService(
     await ensureWaylandProxy();
     const h = handle;
     if (!h) throw new Error("Linux: kernel not booted");
-    h.console(wlConsoleVt).write(`( ${cmd} & )\n`);
+    h.console(wlConsoleVt).write(`( DISPLAY=:1 GDK_USE_XSHM=0 QT_X11_NO_MITSHM=1 ${cmd} & )\n`);
   }
 
   /** Tear the kernel down (Shut Down): stop the 9P server + drop all state.
@@ -469,6 +502,7 @@ export function createKernelService(
     wlConsoleVt = -1;
     wlProxyPromise = null;
     compositorReady = null;
+    seededDisplayEnv.clear();
     if (activity) {
       activity = null;
       emitActivity();

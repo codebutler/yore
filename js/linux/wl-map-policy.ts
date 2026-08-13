@@ -41,14 +41,54 @@ export function hideFromTaskbar(title: string): boolean {
  *  `zxdg_decoration_manager_v1` (Xwayland, GTK2, anything silent). */
 export type DecorationMode = "client" | "server";
 
+export type WindowGeometry = { x: number; y: number; width: number; height: number };
+
+/** GTK CSD drop-shadows are typically 10–26px. A 1px rounding difference is not. */
+const CSD_INSET_MIN = 8;
+
+/**
+ * True when `xdg_surface.set_window_geometry` leaves a real shadow/frame
+ * margin around the buffer — the compositor-side tell that the client is
+ * drawing its own chrome (GTK headerbar, CSD shadow), even if it never
+ * finished xdg-decoration (sommelier didn't proxy it, or GTK ignored the
+ * compositor's `server` configure and kept the headerbar anyway).
+ *
+ * Silent X11 clients (XChat, xeyes) set geometry equal to the buffer, or
+ * none — both look like SSD.
+ */
+export function geometryLooksLikeCsd(
+  geometry?: WindowGeometry | null,
+  bufferWidth?: number,
+  bufferHeight?: number,
+): boolean {
+  if (!geometry) return false;
+  const bw = bufferWidth ?? 0;
+  const bh = bufferHeight ?? 0;
+  if (bw < 2 || bh < 2) return false;
+  const left = geometry.x;
+  const top = geometry.y;
+  const right = bw - (geometry.x + geometry.width);
+  const bottom = bh - (geometry.y + geometry.height);
+  const inset = (n: number) => n >= CSD_INSET_MIN;
+  return [left, top, right, bottom].filter(inset).length >= 2;
+}
+
 /**
  * True when the guest draws its own chrome (GTK headerbar, CSD shadow, …)
  * and pc must NOT stamp a yore-window titlebar/frame on top.
  *
- * Only an explicit `client` mode is CSD. Silent clients and `server` get
- * pc's decorations — the previous default (`unset !== "server"`) left every
- * X11 window frameless because Xwayland never binds xdg-decoration.
+ * - Explicit `client` mode is always CSD.
+ * - A buffer with CSD-sized window-geometry insets is CSD even if the
+ *   protocol said `server` or never spoke — otherwise a GTK3 calculator
+ *   that self-decorates gets a second yore-pc frame.
+ * - Unset + no insets (Xwayland / GTK2 / xeyes) is SSD: pc draws the frame.
  */
-export function clientDrawsDecorations(mode?: DecorationMode | null): boolean {
-  return mode === "client";
+export function clientDrawsDecorations(
+  mode?: DecorationMode | null,
+  geometry?: WindowGeometry | null,
+  bufferWidth?: number,
+  bufferHeight?: number,
+): boolean {
+  if (mode === "client") return true;
+  return geometryLooksLikeCsd(geometry, bufferWidth, bufferHeight);
 }

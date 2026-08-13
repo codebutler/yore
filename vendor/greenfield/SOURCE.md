@@ -129,6 +129,18 @@ in cb-windows.
   Network List) died on `Wrong configure serial`. Unknown configure acks
   are ignored rather than `postError`. Apply upstream-side on
   codebutler/greenfield before any rebuild.
+- **Local patch (unconfigured move/resize):** `xdg_toplevel.move` /
+  `resize` / `show_window_menu` used to `postError(notConstructed)` when
+  the surface had not been configured yet. Xwayland (and GTK dialogs that
+  issue a move from a click on the first frame) hit this and the error
+  killed the whole X server (`Fatal IO error 11 on X server :1`). Warn
+  and ignore, same posture as the unknown-configure-serial patch.
+- **Local patch (CSD-by-default on xdg-decoration bind):**
+  `getToplevelDecoration` used to `configure(serverSide)` without
+  announcing to the shell. GTK3 headerbar apps bind the protocol to
+  request CSD; announcing `client` at bind time lets a DOM-windows shell
+  drop its frame before the first commit. `set_mode(server)` still flips
+  to SSD (wl-eyes). Silent X11 clients never bind, so they stay SSD.
 - **Build note:** rebuild with greenfield's **pinned** TypeScript (5.5.2, in
   `packages/compositor/node_modules/typescript`) — `node
   packages/compositor/node_modules/typescript/bin/tsc` from the compositor dir,

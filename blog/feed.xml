@@ -81,12 +81,23 @@ the left, caption XChat: root @ buzz.internal / #yore
 <h2>What this is not</h2>
 <p>It is not a compositor special-case, not a seeded click on Connect, not
 injected IRC. The guest is a TCP client on a port the desktop already
-advertises. The only product change in this pass is documentation:
-Linux help now has the <code>DISPLAY=:1</code> URL, and Settings → Network lists
-XChat next to irssi/mIRC.</p>
-<p>TLS (6697) is still unported. The guest image still doesn&#39;t set
-<code>DISPLAY=:1</code> in the login profile. XChat still nags about root. Those
-are honest gaps. Connecting to yorenet is not one of them.</p>
+advertises.</p>
+<p>TLS (6697) is still unported. XChat still nags about root. Those are
+honest gaps. Connecting to yorenet is not one of them.</p>
+<h2>The frame, the empty DISPLAY, and shmget</h2>
+<p>SSD-by-default fixed XChat and broke Calculator. GTK3 headerbar apps
+draw their own chrome (CSD) even when they never finish xdg-decoration
+— sommelier didn&#39;t always proxy it, and GTK will keep a headerbar after
+a <code>server</code> configure. The tell is <code>xdg_surface.set_window_geometry</code>: a
+real shadow inset on two or more sides. That path strips pc chrome.
+Unset + no insets (XChat, xeyes) still get a yore-pc titlebar.</p>
+<p>A bare <code>xchat</code> at the prompt failed with <code>cannot open display:</code> because
+the published image doesn&#39;t export <code>DISPLAY=:1</code>. Setting it by hand then
+crashed after the GTK root warning: <code>shmget failed: error 38</code> (no SysV
+IPC in the kernel) and <code>Fatal IO error 11 on X server :1</code>. Host-side we
+now seed <code>DISPLAY=:1 GDK_USE_XSHM=0 QT_X11_NO_MITSHM=1</code> into login
+consoles, and Greenfield no longer <code>postError</code>s an unconfigured
+<code>xdg_toplevel.move</code> (that also tore down Xwayland).</p>
 ]]></content:encoded>
     </item>
     <item>

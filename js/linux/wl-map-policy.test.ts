@@ -3,6 +3,7 @@ import {
   bufferLooksLikeClient,
   clientDisplayTitle,
   clientDrawsDecorations,
+  geometryLooksLikeCsd,
   hideFromTaskbar,
   shouldMapToplevel,
 } from "./wl-map-policy.ts";
@@ -41,9 +42,25 @@ test("untitled mapped surfaces stay off the taskbar", () => {
   expect(hideFromTaskbar("XChat")).toBe(false);
 });
 
-test("only an explicit client decoration mode is CSD", () => {
+test("explicit client mode is CSD; silent/server without insets is SSD", () => {
   expect(clientDrawsDecorations("client")).toBe(true);
   expect(clientDrawsDecorations("server")).toBe(false);
   expect(clientDrawsDecorations(undefined)).toBe(false);
   expect(clientDrawsDecorations(null)).toBe(false);
+});
+
+test("window-geometry shadow insets mean the client is already drawing CSD", () => {
+  const gtkCsd = { x: 17, y: 17, width: 366, height: 398 };
+  expect(geometryLooksLikeCsd(gtkCsd, 400, 432)).toBe(true);
+  expect(clientDrawsDecorations(undefined, gtkCsd, 400, 432)).toBe(true);
+  // GTK ignored a server configure and kept its headerbar — still CSD.
+  expect(clientDrawsDecorations("server", gtkCsd, 400, 432)).toBe(true);
+});
+
+test("geometry equal to the buffer is SSD (X11 / xeyes / XChat)", () => {
+  const full = { x: 0, y: 0, width: 640, height: 480 };
+  expect(geometryLooksLikeCsd(full, 640, 480)).toBe(false);
+  expect(clientDrawsDecorations(undefined, full, 640, 480)).toBe(false);
+  expect(geometryLooksLikeCsd(undefined, 640, 480)).toBe(false);
+  expect(geometryLooksLikeCsd({ x: 1, y: 1, width: 638, height: 478 }, 640, 480)).toBe(false);
 });

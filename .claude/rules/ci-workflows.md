@@ -138,10 +138,19 @@ This job pushes directly to main. The Default Rules ruleset therefore has to:
 1. **Not** require `check (check:blog-feed, xs)` or `check (check:help-index, xs)`
    — those jobs no longer exist, and leaving them required parks every PR on
    "expected — waiting."
-2. List **GitHub Actions** as a bypass actor (`always`). Required status
-   checks attach to a SHA; a commit created in this job has none yet, so
-   without a bypass GitHub rejects the push (GH013). The workflow never runs
-   on `pull_request` / `pull_request_target` — it only ever executes
+2. List **deploy keys** as a bypass (`always`). Required status checks
+   attach to a SHA; a commit created in this job has none yet, so without a
+   bypass GitHub rejects the push (GH013). The natural bypass actor would be
+   the GitHub Actions app, but the ruleset bypass picker never offers it on
+   this user-owned repo (searching `github-actions` finds nothing — a known
+   gap on personal accounts), so the workflow instead pushes **over SSH as a
+   write-access deploy key**: `actions/checkout`'s `ssh-key:` input is fed
+   the `CATALOG_DEPLOY_KEY` Actions secret (private half), whose public half
+   is registered under Settings → Deploy keys with write access. The
+   workflow's own `GITHUB_TOKEN` stays `contents: read`. If the push starts
+   failing GH013 again, check all three pieces: the ruleset's deploy-keys
+   bypass, the deploy key, and the secret. The workflow never runs on
+   `pull_request` / `pull_request_target` — it only ever executes
    already-merged main.
 
 ## apt-package availability — don't assume; the runner is Ubuntu 22.04 (jammy)

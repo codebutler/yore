@@ -50,6 +50,7 @@ import {
   setStyleVars as setTrayStyleVars,
 } from "../../taskbar/tray.ts";
 import { openMenu, openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
+import { windowHandle } from "../../../sdk/platform/window.ts";
 import { openApp, toggleAppVisibility, quitApp } from "../../app-registry.ts";
 import { setMusic, clearMusic } from "../../activity.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.ts";
@@ -807,7 +808,10 @@ export function create() {
     // Cluster-topology attributes the classic set in each window's setup.
     playlistWin.setAttribute("dock-fit-height", "column");
     seqWin.setAttribute("dock-fit-width", "false");
-    seqWin.addEventListener("yore-window-geom-changed", () => driver.seqRelayout());
+    // Re-layout the sequencer grid when its window's geometry settles
+    // (drag/resize end) — the platform handle's onGeomSettled replaced the
+    // yore-window-geom-changed CustomEvent (#874 W2).
+    windowHandle(seqWin).onGeomSettled(() => driver.seqRelayout());
     leadWin?.setKeyHandler?.((e) => onPlayerKey(e));
 
     const { restoreClusterDocks, restoreClusterOpenState } =

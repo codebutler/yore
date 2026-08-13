@@ -46,6 +46,11 @@ import {
   type WindowEl,
 } from "./window-manager/window-el.ts";
 import { windowHandle } from "../sdk/platform/window.ts";
+// Type-only: the frame widget's intent surface (`bindWindowFrameActions`
+// below) and the menu-item shape. The runtime objects arrive as parameters /
+// through the lazy menu import — no static runtime edge into sdk/gui.
+import type { WindowSurface } from "../sdk/gui/window-surface.ts";
+import type { MenuItem } from "../sdk/gui/menu.ts";
 
 const FADE_MS = 150;
 const SHRINK_MS = 300;
@@ -939,6 +944,88 @@ export function snapWindow(win: unknown, region: string) {
   });
   if (!isMobile() && typeof w.applyHeight === "function") w.applyHeight(r.height);
   bringToFront(w);
+}
+
+// ── Frame intent binding (#627 / #874 W2) ────────────────────────────
+// The window frame (sdk/gui/window-surface.ts) is pure mechanics: its
+// titlebar buttons emit INTENTS and this module — which owns what close/
+// minimize/maximize/snap actually mean (the dirty-check + before-close
+// emit + `_closeAction` override, the FLIP morph, the pre-max rect stash)
+// — binds them at mount time, called from app-mount's `doMountWindow`.
+// The frame used to lazy-import these functions itself; the dependency now
+// points the right way.
+
+// macOS-style split-screen tiling menu, opened on a right-click of the
+// maximize button (moved here from the frame with the inversion — which
+// regions exist and what each row does is this module's business; the
+// frame only reports the button's anchor box).
+const SNAP_MENU: Array<
+  { separator: true } | { separator: false; region: string; label: string; icon: string }
+> = [
+  { separator: false, region: "left", label: "Tile Window Left", icon: "px-snap-left" },
+  { separator: false, region: "right", label: "Tile Window Right", icon: "px-snap-right" },
+  { separator: false, region: "top", label: "Tile Window Top", icon: "px-snap-top" },
+  { separator: false, region: "bottom", label: "Tile Window Bottom", icon: "px-snap-bottom" },
+  { separator: true },
+  { separator: false, region: "top-left", label: "Top Left", icon: "px-snap-top-left" },
+  { separator: false, region: "top-right", label: "Top Right", icon: "px-snap-top-right" },
+  { separator: false, region: "bottom-left", label: "Bottom Left", icon: "px-snap-bottom-left" },
+  {
+    separator: false,
+    region: "bottom-right",
+    label: "Bottom Right",
+    icon: "px-snap-bottom-right",
+  },
+];
+
+// One SNAP_MENU row → a menu item — a plain `if` (rather than a ternary
+// inline in the `.map()` callback) so TS's discriminated-union narrowing
+// on `m.separator` reliably applies to `m.region`/`label`/`icon`.
+function snapMenuItem(
+  m: (typeof SNAP_MENU)[number],
+  currentRegion: string | null,
+  snap: (region: string) => void,
+): MenuItem {
+  if (!("region" in m)) return { separator: true };
+  return {
+    label: m.label,
+    icon: m.icon,
+    current: currentRegion === m.region,
+    action: () => snap(m.region),
+  };
+}
+
+function openWindowSnapMenu(win: WindowEl, anchor: { left: number; top: number; height: number }) {
+  if (win.hasAttribute("no-maximize")) return;
+  const maximized = win.classList.contains("maximized");
+  const region = windowHandle(win).snapRegion();
+  // Lazy: the menu engine (and its Surface machinery) loads on the first
+  // right-click, not at boot — this module sits in the eager boot graph.
+  void import("../sdk/gui/menu.ts").then((menu) => {
+    const items: MenuItem[] = [
+      {
+        label: maximized ? "Restore" : "Maximize",
+        icon: "px-expand",
+        current: maximized,
+        action: () => toggleMaximize(win),
+      },
+      { separator: true },
+      ...SNAP_MENU.map((m) => snapMenuItem(m, region, (r) => snapWindow(win, r))),
+    ];
+    menu.openMenu({ x: anchor.left, y: anchor.top + anchor.height + 2, items });
+  });
+}
+
+/**
+ * Bind this module's actions onto a freshly-mounted window frame's intents.
+ * Called by app-mount's `doMountWindow` for every window.
+ */
+export function bindWindowFrameActions(surface: WindowSurface): void {
+  const el = surface.el as WindowEl;
+  surface.onCloseIntent(() => void closeWindow(el));
+  surface.onMinimizeIntent(() => minimizeWindow(el));
+  surface.onMaximizeIntent(() => toggleMaximize(el));
+  surface.onSnapMenuIntent((anchor) => openWindowSnapMenu(el, anchor));
 }
 
 // Restore a window's inline geometry to the rect stashed before it was

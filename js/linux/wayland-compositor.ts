@@ -49,6 +49,7 @@ import {
   unmaximizeWindow,
 } from "../window-actions.ts";
 import { activateWindow, workingArea } from "../window-manager/index.ts";
+import { windowHandle } from "../../sdk/platform/window.ts";
 import { computeResizeGeometry } from "./wl-resize.ts";
 import { getResizingWindow } from "../state.ts";
 import {
@@ -632,14 +633,15 @@ async function boot() {
     // pc-driven resize: when the yore-window resize handle settles at a new size,
     // tell the guest to repaint at the new body size (crisp relayout, not a scaled
     // stale buffer). Skipped while maximized (the maximize handler owns that size).
-    // yore-window-geom-changed also fires after a move, but the dedup in
+    // The settle (windowHandle's onGeomSettled — the former yore-window-geom-changed
+    // event, #874 W2) also fires after a move, but the dedup in
     // configureGuestToBody no-ops when the size is unchanged.
-    win.addEventListener("yore-window-geom-changed", () => {
+    windowHandle(win).onGeomSettled(() => {
       if (win.classList.contains("maximized")) return;
       configureGuestToBody(record);
     });
     // Smooth realtime resize. yore-window resizes its body continuously during a grip
-    // drag but only fires yore-window-geom-changed on SETTLE, so a settle-only configure
+    // drag but only announces onGeomSettled on SETTLE, so a settle-only configure
     // makes the guest repaint just once at the end — during the drag pc CSS-stretches a
     // stale buffer. Observe the body's live size instead and, WHILE a resize is in
     // progress (grip or the client's own edge-grab), drive a per-frame (rAF-throttled)

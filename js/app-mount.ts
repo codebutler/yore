@@ -214,7 +214,8 @@
 
 import { CELL } from "./state.ts";
 import { isMobile } from "./mobile.ts";
-import { maximizeWindow } from "./window-actions.ts";
+import { maximizeWindow, bindWindowFrameActions } from "./window-actions.ts";
+import { bindWindowFrame } from "./window-manager/index.ts";
 import { hostModal, createModalHost, attachSheet } from "./window-manager/dialog-host.ts";
 import { APPS, registerWindow } from "./app-registry.ts";
 import { loadGeom, saveGeom } from "./window-geom-store.ts";
@@ -472,6 +473,9 @@ async function doMountWindow(manifest: WindowManifest) {
     // current VFS path from win.dataset.instanceKey.
     document: !!manifest.document,
     documentIcon: manifest.document ? manifest.document.fileIcon : undefined,
+    // Mobile chrome mode is a program preference INJECTED into the frame
+    // (#874 W2 — the frame no longer reads `html.mobile` itself).
+    mobile: isMobile(),
     minimized: manifest.minimized,
   });
   const win = surface.el as WindowEl;
@@ -602,18 +606,27 @@ async function doMountWindow(manifest: WindowManifest) {
     const host = createModalHost();
     surface.mountToContent(host);
     win._modalTeardown = hostModal(win, host, { onDismiss: () => win._onDialogDismiss?.() });
+    // Permanent html-in-canvas host for the modal window too (no-op when
+    // hosts are off) — previously the frame's own deferred wrap covered
+    // this path; since #874 W2 the frame mounts mechanics-only and the
+    // wrap is mount policy, done here.
+    try {
+      const hc = await import("./html-canvas.ts");
+      if (hc.hostsEnabled()) hc.wrapWindow(win);
+    } catch {
+      /* hosts optional */
+    }
   } else {
     surface.mountToContent();
-    // Wrap BEFORE attachSheet when permanent hosts are on. The surface's
-    // deferred wrapWindow import otherwise races the sheet genie — reparenting
-    // mid-capture / mid-warp leaves the mesh and glue fighting the host.
-    if (!manifest.modal) {
-      try {
-        const hc = await import("./html-canvas.ts");
-        if (hc.hostsEnabled()) hc.wrapWindow(win);
-      } catch {
-        /* hosts optional */
-      }
+    // Wrap BEFORE attachSheet when permanent hosts are on — reparenting
+    // mid-capture / mid-warp leaves the genie mesh and glue fighting the
+    // host. (The frame used to ALSO schedule its own deferred wrap, which
+    // raced this one; #874 W2 made this the only wrap site.)
+    try {
+      const hc = await import("./html-canvas.ts");
+      if (hc.hostsEnabled()) hc.wrapWindow(win);
+    } catch {
+      /* hosts optional */
     }
     // Sheet: a non-modal window visually attached to a parent window (dim +
     // inert parent body + geometry-follow). Dismiss/teardown wiring mirrors
@@ -624,6 +637,20 @@ async function doMountWindow(manifest: WindowManifest) {
       });
     }
   }
+
+  // ── Frame policy binding (#627 / #874 W2) ──
+  // The WindowSurface is pure mechanics; the policy layer binds its intent/
+  // gesture events and injects gesture policy here, at mount time:
+  // window-actions owns the button semantics, cluster carries a grouped
+  // window's dock subtree through drags, and the window-manager (bound LAST
+  // so its wobble decoration releases after the cluster policy settles a
+  // drop) owns z/registry/activation/clamp/snap.
+  bindWindowFrameActions(surface);
+  if (manifest.group) {
+    const { bindClusterDrag } = await import("./window-manager/cluster.ts");
+    bindClusterDrag(surface);
+  }
+  bindWindowFrame(surface);
 
   // Document-menu click handler. The titlebar is stamped synchronously in
   // WindowSurface's constructor (before mount), so .yore-title is already in
@@ -675,14 +702,15 @@ async function doMountWindow(manifest: WindowManifest) {
   // record on first hide and yank the window mid-fade.
   if (manifest.app && APPS[manifest.app]) registerWindow(manifest.app, win);
 
-  // Persist user-applied geometry. Drag/resize end fires
-  // 'yore-window-geom-changed' on the yore-window; we re-read the current
-  // style and write through to localStorage. Skip while maximized so the
-  // working-area rect never overwrites the underlying user position
-  // (unmaximizeWindow restores the pre-max rect — that's what we want
-  // saved, and the next drag will save it).
+  // Persist user-applied geometry. Drag/resize end announces a settle
+  // through the platform handle (`onGeomSettled` — the former
+  // yore-window-geom-changed CustomEvent, deleted in #874 W2); we re-read
+  // the current style and write through to localStorage. Skip while
+  // maximized so the working-area rect never overwrites the underlying user
+  // position (unmaximizeWindow restores the pre-max rect — that's what we
+  // want saved, and the next drag will save it).
   if (pKey && !isMobile()) {
-    win.addEventListener("yore-window-geom-changed", () => {
+    windowHandle(win).onGeomSettled(() => {
       if (win.classList.contains("maximized") || win.classList.contains("snapped")) return;
       // Apps with drifting identity (Filer navigating between folders)
       // can override the save key by setting win._geomKey. Falls back

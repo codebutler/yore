@@ -70,18 +70,6 @@ const ALLOWLIST = new Map([
     },
   ],
   [
-    "sdk/gui/window-surface.ts",
-    {
-      globals: new Set(["document", "MutationObserver", "Element", "Node", "CustomEvent"]),
-      reason:
-        "the window-frame boundary — bridges to the js/ window-manager (z-order, " +
-        "taskbar registry, cluster-dock over sibling .yore-window elements), mounts " +
-        "into #content, dispatches the geom-changed CustomEvent, and watches " +
-        "document.body via a MutationObserver for disconnect. The frame's own " +
-        "writes go through El; these are the WM handoff + content-host.",
-    },
-  ],
-  [
     "sdk/gui/surface.ts",
     {
       globals: new Set(["document"]),

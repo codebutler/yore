@@ -91,13 +91,13 @@ export function createKernelService(
   // null until the ~12MB compositor loads.
   /** @type {WaylandCompositor | null} */
   let compositorReady: WaylandCompositor | null = null;
-  // Wayland (Phase 4a): a dedicated hvc console reserved for the Wayland control
-  // shell — waylandproxyd runs here, and `launchGuestApp` writes its client
-  // commands here too. Reserved out of the user terminal pool (the LAST console
-  // index) so `openConsole()` never hands a Terminal window the proxy's shell.
+  // Wayland (Phase 4a): a dedicated hvc reserved for `launchGuestApp` so a
+  // tray-picked guest GUI command never lands in a user's Terminal. Last index,
+  // out of the user pool. Guest Sommelier (Wayland + X11) is inittab — this
+  // console is not a daemon launcher. See `.claude/rules/linux.md`.
   // Allocated lazily on first ensureWaylandProxy(); -1 = not yet reserved.
   let wlConsoleVt = -1;
-  /** @type {Promise<void> | null} idempotent waylandproxyd-startup, per boot. */
+  /** @type {Promise<void> | null} idempotent host-compositor load, per boot. */
   let wlProxyPromise: Promise<void> | null = null;
   let nextConsole = 0;
   /** @type {number[]} freed console indices, reused before allocating new ones */
@@ -328,10 +328,9 @@ export function createKernelService(
    * Boot the kernel if needed, then bind the next free hvc console as a
    * TerminalSession. Throws if every console is already in use.
    *
-   * Phase 4d: automatically starts waylandproxyd (idempotent, fire-and-forget)
-   * so that `wl-eyes` (and any other Wayland client) just works. The Wayland
-   * env (WAYLAND_DISPLAY, XDG_RUNTIME_DIR) is now baked into /etc/profile in
-   * the guest image — no typed injection needed.
+   * Phase 4d: pre-warms the host compositor (Greenfield). Guest Sommelier and
+   * the login-shell env are image-owned (inittab + /etc/profile) — this must
+   * not type into the console. See `.claude/rules/linux.md`.
    *
    * @returns {Promise<{ write(b: Uint8Array|string): void, onData(cb: (b: Uint8Array)=>void): () => void, resize(c: number, r: number): void, kill(): void }>}
    */
@@ -364,11 +363,7 @@ export function createKernelService(
     });
     sessions.add(session);
 
-    // Phase 4d — Wayland session auto-start.
-    //
-    // Start waylandproxyd (idempotent, fire-and-forget) so it is up before the
-    // user types their first Wayland command. WAYLAND_DISPLAY and XDG_RUNTIME_DIR
-    // are set silently via /etc/profile in the guest image — no typed injection.
+    // Phase 4d — pre-warm Greenfield. Guest daemons/env are image-owned.
     ensureWaylandProxy().catch((e) =>
       console.warn("[linux] ensureWaylandProxy failed on console open:", e),
     );
@@ -376,25 +371,20 @@ export function createKernelService(
     return session;
   }
 
-  // --- Wayland (Phase 4a): auto-start the proxy + launch guest GUI apps -------
+  // --- Wayland (Phase 4a): host compositor + launch guest GUI apps ------------
   //
-  // M1: start `waylandproxyd` ONCE per boot on the reserved control console
-  // (hvc{N-1}, kept out of the Terminal pool by userConsoleCount). The guest's
-  // autologin shell already runs on that console (inittab), so we just drive it:
-  // export the Wayland env, then launch the proxy in the background. Idempotent —
-  // `wlProxyPromise` caches the in-flight/finished startup; relaunching the Linux
-  // app builds a fresh service (and on a fresh boot wlProxyPromise is null again).
-  //
-  // The compositor is pre-warmed at boot (ensureBooted); the proxy's first OUT
-  // round-trip needs it resolved, so we await it before returning.
+  // Guest Sommelier (`--parent` and `-X`) is inittab (nix-wasm `userspace/init.nix`).
+  // Login-shell env is `/etc/profile` + `environment.variables` (system.nix).
+  // This function loads Greenfield and reserves the control console for
+  // `launchGuestApp`. It must not type env or daemons onto an hvc.
+  // `.claude/rules/linux.md`.
   function ensureWaylandProxy() {
     if (wlProxyPromise) return wlProxyPromise;
     wlProxyPromise = (async () => {
       const h = await ensureBooted();
       // Reserve the control console (last index) on first use.
       if (wlConsoleVt < 0) wlConsoleVt = h.consoleCount - 1;
-      const c = h.console(wlConsoleVt);
-      // Greenfield (~12MB) must be loaded before the proxy speaks Wayland; the
+      // Greenfield (~12MB) must be loaded before a client speaks Wayland; the
       // boot pre-warm started it, so await the resolved instance here.
       if (!compositorReady) {
         try {
@@ -404,14 +394,6 @@ export function createKernelService(
           throw e;
         }
       }
-      // Drive the control shell: env + background proxy. WAYLAND_DISPLAY/
-      // XDG_RUNTIME_DIR are what stock libwayland clients read; the proxy serves
-      // $XDG_RUNTIME_DIR/wayland-0. `2>/dev/null` keeps the control console quiet.
-      c.write("export XDG_RUNTIME_DIR=/tmp\n");
-      c.write("export WAYLAND_DISPLAY=wayland-0\n");
-      c.write("waylandproxyd >/var/log/waylandproxyd.log 2>&1 &\n");
-      // Give the proxy a beat to bind wayland-0 before any client connects.
-      await new Promise((r) => setTimeout(r, 1000));
     })().catch((e) => {
       // Reset so a later attempt can retry (e.g. transient compositor load fail).
       wlProxyPromise = null;
@@ -421,10 +403,11 @@ export function createKernelService(
   }
 
   /**
-   * M2: launch a guest Wayland GUI app from the pc UI. Ensures the proxy is up,
+   * M2: launch a guest GUI app from the pc UI. Ensures Greenfield is loaded,
    * then runs the client in a detached SUBSHELL on the control console — its
-   * toplevel surfaces appear as yore-windows (the compositor maps them). The app
-   * inherits the Wayland env exported by ensureWaylandProxy on that same shell.
+   * toplevel surfaces appear as yore-windows (the compositor maps them). The
+   * login shell on that console already has DISPLAY / WAYLAND_DISPLAY from
+   * the guest image; do not prefix env here.
    *
    * `( cmd & )` (not a bare `cmd &`) reparents the client to init: when the user
    * closes its window (→ xdg_toplevel.close → the client exits) it's reaped by

@@ -354,7 +354,8 @@
             "pdfFromText",
             "pdfFromImageSources",
             "pdfFromElementPages",
-            "pdfFromTallElement"
+            "pdfFromTallElement",
+            "pdfFromHost"
           ]
         },
         {
@@ -2688,6 +2689,19 @@
           "title": "wayland-compositor",
           "blurb": "host-side Greenfield Wayland compositor (Phase 2, sub-step 2a).",
           "exports": ["getWaylandCompositor"]
+        },
+        {
+          "path": "js/linux/wl-map-policy.ts",
+          "title": "wl-map-policy",
+          "blurb": "when a guest Wayland toplevel becomes a yore-window.",
+          "exports": [
+            "clientDisplayTitle",
+            "bufferLooksLikeClient",
+            "shouldMapToplevel",
+            "hideFromTaskbar",
+            "geometryLooksLikeCsd",
+            "clientDrawsDecorations"
+          ]
         },
         {
           "path": "js/linux/wl-resize.ts",

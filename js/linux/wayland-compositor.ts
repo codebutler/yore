@@ -9,10 +9,19 @@
 // per-surface window canvases, painted from `surfaceContentUpdated.content.bitmap`.
 //
 // Surface → yore-window lifecycle (per the Phase 2 design):
-//   surfaceCreated        → mountWindow({ app:'linux', instanceKey:<surfaceId>, … })
-//                           with a <canvas> created in the window's shadow root.
-//   surfaceContentUpdated → size the canvas to the frame + drawImage(bitmap).
-//   surfaceTitleUpdated   → win.setTitle(title).
+//   surfaceCreated        → reserve a slot. mountWindow only once the surface
+//                           has a client set_title or a buffer larger than 1×1
+//                           (rootless: Xwayland's dummy first-commit is neither).
+//                           Never invent the title "Wayland".
+//                           SSD (pc titlebar/frame) unless xdg-decoration
+//                           negotiated `client` mode OR window-geometry
+//                           insets look like a CSD shadow (GTK3 headerbar
+//                           apps that never finished the protocol). Silent
+//                           X11 clients do not bind that protocol and have
+//                           no shadow insets, so they get a yore-pc frame.
+//   surfaceContentUpdated → size the canvas to the frame + drawImage(bitmap);
+//                           may be the trigger that finally maps the window.
+//   surfaceTitleUpdated   → win.setTitle(title); may be the trigger that maps.
 //   surfaceDestroyed      → closeWindow(win).
 //
 // 2a smoke: launchWebApp(url) drives `createAppLauncher(session,'web')` — used to
@@ -43,6 +52,13 @@ import { activateWindow, workingArea } from "../window-manager/index.ts";
 import { windowHandle } from "../../sdk/platform/window.ts";
 import { computeResizeGeometry } from "./wl-resize.ts";
 import { getResizingWindow } from "../state.ts";
+import {
+  clientDisplayTitle,
+  clientDrawsDecorations,
+  hideFromTaskbar,
+  shouldMapToplevel,
+} from "./wl-map-policy.ts";
+import type { WindowGeometry } from "./wl-map-policy.ts";
 
 // Module-level guard: a Greenfield session owns process-global state (the single
 // window `message` listener for web-app frames, the wasm libs). Only one
@@ -102,6 +118,9 @@ export type WaylandCompositor = {
  * @property [parentKey] the parent surface key, for positioning the overlay.
  * @property [_scale] parent CSS-px-per-buffer-px scale.
  * @property [_csd] true when the client draws its own decorations (no pc titlebar).
+ * @property [_geometry] last xdg window geometry (CSD shadow-inset heuristic).
+ * @property [_bufW] last buffer width.
+ * @property [_bufH] last buffer height.
  * @property [_moving] true while an xdg_toplevel.move drag is in progress.
  * @property [_moveAnchor] pointer-to-window offset captured at move start.
  * @property [_lastCfg] last size+state
@@ -138,6 +157,9 @@ type SurfaceRecord = {
   parentKey?: string;
   _scale?: { sx: number; sy: number };
   _csd?: boolean;
+  _geometry?: WindowGeometry;
+  _bufW?: number;
+  _bufH?: number;
   _moving?: boolean;
   _moveAnchor?: { x: number; y: number };
   _lastCfg?: { w: number; h: number; resizing?: boolean } | null;
@@ -149,6 +171,9 @@ type SurfaceRecord = {
   _geomInset?: boolean;
   _resizeObserver?: ResizeObserver;
   _framedSize?: string;
+  /** True while mountWindow is in flight — prevents a title + buffer pair
+   *  from starting two mounts for the same surface. */
+  _mapping?: boolean;
 };
 
 /**
@@ -195,6 +220,43 @@ async function boot() {
   document.body.appendChild(driverCanvas);
   session.userShell.actions.initScene(() => ({ canvas: driverCanvas, id: "driver" }));
 
+  // 3b. Tell the compositor what size to ADVERTISE over wl_output. Without
+  //     this it advertises the driver canvas above — i.e. a 1×1 display.
+  //     Wayland clients never noticed (they size from xdg_toplevel configure,
+  //     and our maximize path hands geometry to this shell rather than reading
+  //     the output), but ROOTLESS XWAYLAND derives the X screen from the
+  //     advertised output and X clamps windows to the screen: every X client
+  //     came up as a one-pixel window, with `xdpyinfo` reporting
+  //     `dimensions: 1x1 pixels`. Neither a client-side -geometry nor
+  //     sommelier's --scale can widen that — the screen itself is the limit.
+  //     (Greenfield-side half: codebutler/greenfield's Output.setLogicalSize.)
+  //
+  //     The viewport is the right "monitor" here: guest windows are yore-windows
+  //     positioned across the whole desktop, and an X screen slightly larger
+  //     than the visible area is normal and harmless, whereas one that is too
+  //     small silently truncates windows. We deliberately do NOT subtract the
+  //     taskbar: this shell computes maximize geometry itself, so the output
+  //     size does not drive window placement, and measuring the taskbar would
+  //     mean reaching into system-owned DOM this module does not own.
+  const publishOutputSize = () => {
+    const w = Math.max(1, Math.round(window.innerWidth));
+    const h = Math.max(1, Math.round(window.innerHeight));
+    session.userShell.actions.setSceneOutputSize("driver", w, h);
+  };
+  publishOutputSize();
+  // Clients cache output specs at bind time, so a resize must re-publish or a
+  // long-lived X server keeps a stale screen. Coalesce to one call per frame:
+  // a drag-resize fires continuously, and each call re-emits to every bound
+  // client (Xwayland then re-runs its RandR screen resize).
+  let outputSizeFrame = 0;
+  window.addEventListener("resize", () => {
+    if (outputSizeFrame) return;
+    outputSizeFrame = requestAnimationFrame(() => {
+      outputSizeFrame = 0;
+      publishOutputSize();
+    });
+  });
+
   // 4. Advertise the Wayland globals (wl_compositor / wl_shm / wl_seat /
   //    xdg_wm_base). wl-eyes binds xdg_wm_base, so this must run before any
   //    client connects.
@@ -206,8 +268,10 @@ async function boot() {
   // key → { title?, appId? }. Greenfield emits surfaceTitleUpdated /
   // surfaceAppIdUpdated as the client's set_title / set_app_id requests arrive,
   // which is BEFORE the toplevel role triggers surfaceCreated — so when the title
-  // lands there's no surface record (or window) yet. Stash it here so the window
-  // can mount with the real title instead of the "Wayland" placeholder.
+  // lands there's no surface record (or window) yet. Stash it here so a titled
+  // client mounts with its real caption. Untitled surfaces do not fall back to
+  // "Wayland"; they stay unmapped until a real buffer arrives, then map with
+  // noTaskButton (see wl-map-policy.ts).
   /** @type {Map<string, { title?: string, appId?: string }>} */
   const titleMeta: Map<string, { title?: string; appId?: string }> = new Map();
   const keyOf = (cs: CompositorSurface) => `${cs.client.id}:${cs.id}`;
@@ -216,20 +280,27 @@ async function boot() {
     if (!m) titleMeta.set(key, (m = {}));
     return m;
   };
-  /** Best known display title for a surface: human title, else app-id, else default. */
-  const bestTitle = (key: string) => {
-    const m = titleMeta.get(key);
-    return (m && (m.title || m.appId)) || "Wayland";
-  };
+  const clientTitle = (key: string) => clientDisplayTitle(titleMeta.get(key));
 
   // key → 'client' | 'server'. Negotiated via xdg-decoration BEFORE the surface
   // maps (surfaceDecorationModeUpdated). 'client' = the guest draws its own
-  // decorations (CSD, e.g. a GTK headerbar) → mount the yore-window with NO pc
-  // titlebar to avoid a double decoration (#105). Absent/'server' = the shell (pc
-  // chrome) decorates, as before. Mirrors a real Wayland desktop: clients are CSD
-  // by default; pc only decorates a client that explicitly asks for server-side.
+  // decorations (CSD, e.g. a GTK3 headerbar) → mount with NO pc titlebar to
+  // avoid a double frame (#105). Absent or 'server' = the shell (pc chrome)
+  // decorates UNLESS window-geometry insets say the client is already drawing
+  // CSD (GTK3 calculator through sommelier that never finished the protocol).
+  // Silent X11 clients (Xwayland / GTK2 / xeyes) never bind the protocol and
+  // have no shadow insets, so they get SSD.
   /** @type {Map<string, 'client'|'server'>} */
   const decoMode: Map<string, "client" | "server"> = new Map();
+
+  function csdFor(key: string, record?: SurfaceRecord) {
+    return clientDrawsDecorations(
+      decoMode.get(key),
+      record?._geometry,
+      record?._bufW,
+      record?._bufH,
+    );
+  }
   // Latest pointer position in viewport coords. A CSD window has no pc titlebar to
   // drag, so xdg_toplevel.move (→ surfaceMoveRequested) drives the drag from here.
   const lastPointer = { x: 0, y: 0 };
@@ -244,34 +315,25 @@ async function boot() {
 
   const events = session.userShell.events;
 
-  events.surfaceCreated = (compositorSurface) => {
-    const key = keyOf(compositorSurface);
-    if (surfaces.has(key)) return;
-    // Reserve the slot synchronously so a fast surfaceContentUpdated that lands
-    // before the async mount resolves doesn't trigger a second mount.
-    /** @type {SurfaceRecord} */
-    const record: SurfaceRecord = {
-      win: null,
-      canvas: null,
-      ctx: null,
-      pending: [],
-      cs: compositorSurface,
-      clientId: compositorSurface.client?.id,
-      destroying: false,
-    };
-    surfaces.set(key, record);
-
-    // CSD by default (real-desktop behavior): a client that hasn't negotiated
-    // server-side decorations draws its own, so mount with NO pc titlebar — the
-    // guest's headerbar is the only decoration. Only an explicit 'server' client
-    // keeps pc chrome.
-    const csd = decoMode.get(key) !== "server";
+  // Map a reserved toplevel onto a yore-window. Callers decide WHEN (title
+  // already known, or a real-sized buffer arrived); this just does the mount
+  // once. Untitled surfaces get noTaskButton so they never mint a "Wayland"
+  // (or blank) taskbar chip — sommelier -X is rootless, and the compositor
+  // itself is not a window.
+  function mapToplevel(key: string) {
+    const record = surfaces.get(key);
+    if (!record || record.win || record._mapping || record.destroying || record.isPopup) return;
+    const title = clientTitle(key);
+    record._mapping = true;
+    // SSD unless xdg-decoration said `client` or window-geometry insets
+    // already look like a CSD shadow. See clientDrawsDecorations.
+    const csd = csdFor(key, record);
     record._csd = csd;
 
     mountWindow({
       app: "linux",
       instanceKey: key,
-      title: bestTitle(key),
+      title,
       width: 320,
       height: 240,
       noTitlebar: csd,
@@ -283,7 +345,9 @@ async function boot() {
       // gets pc's grip, since pc is its decorator. Fixed CSD apps (gcalctool,
       // galculator) are non-resizable anyway, so no grip is doubly correct.
       noResize: csd,
+      noTaskButton: hideFromTaskbar(title),
       setup(win: HTMLElement, root: { appendChild: (arg0: HTMLCanvasElement) => void }) {
+        if (record.destroying || !surfaces.has(key)) return;
         const canvas = document.createElement("canvas");
         canvas.width = 1;
         canvas.height = 1;
@@ -322,10 +386,37 @@ async function boot() {
         record.pending = null;
         if (pending) for (const content of pending) paintSurface(record, content);
       },
-    }).catch((e) => {
-      console.error("[greenfield] mountWindow failed", e);
-      surfaces.delete(key);
-    });
+    })
+      .then((win) => {
+        record._mapping = false;
+        if (!surfaces.has(key) || record.destroying) {
+          closeWindow(win);
+        }
+      })
+      .catch((e) => {
+        record._mapping = false;
+        console.error("[greenfield] mountWindow failed", e);
+      });
+  }
+
+  events.surfaceCreated = (compositorSurface) => {
+    const key = keyOf(compositorSurface);
+    if (surfaces.has(key)) return;
+    // Reserve the slot synchronously so a fast surfaceContentUpdated that lands
+    // before the async mount resolves doesn't trigger a second mount — and so
+    // an untitled 1×1 dummy can sit here unmapped without becoming a window.
+    /** @type {SurfaceRecord} */
+    const record: SurfaceRecord = {
+      win: null,
+      canvas: null,
+      ctx: null,
+      pending: [],
+      cs: compositorSurface,
+      clientId: compositorSurface.client?.id,
+      destroying: false,
+    };
+    surfaces.set(key, record);
+    if (shouldMapToplevel({ title: clientTitle(key) })) mapToplevel(key);
   };
 
   // --- 3a: input forwarding (yore-window body canvas → Greenfield seat) --------
@@ -583,12 +674,14 @@ async function boot() {
     // GUEST client a graceful Wayland close (xdg_toplevel.close) so it runs its
     // own shutdown and EXITS; its surfaceDestroyed then does the real teardown.
     //
-    // Why not closeClient: that only tears down the SERVER side of the connection.
-    // Over the guest bridge there is no real socket between Greenfield and the
-    // guest (it's message-passing via feedFromGuest/pushIn), so closeClient never
-    // reaches the guest — the pc window vanished but the wl-eyes process kept
-    // running. requestSurfaceClose emits the protocol close event, which DOES flow
-    // to the guest (onFlush → pushIn), and the client quits like any Wayland app.
+    // Why not closeClient: (1) over the guest bridge that only tears down the
+    // Greenfield side — there is no real socket, so the guest process keeps
+    // running (wl-eyes used to leak this way). requestSurfaceClose emits the
+    // protocol close, which DOES flow to the guest (onFlush → pushIn).
+    // (2) Xwayland is one Wayland client for every X window. closeClient on
+    // that id drops DISPLAY=:1 for the whole guest; sommelier hangup-exits
+    // and inittab takes ~5s to respawn — "× on xeyes, then nothing else can
+    // open :1 until you open a new tab."
     win._closeAction = () => {
       if (record.destroying) {
         destroyNow();
@@ -602,17 +695,11 @@ async function boot() {
         destroyNow();
         return;
       }
-      // Safety net: if the client ignores the close (wedged, or no toplevel-close
-      // handler) force the connection down AND close the pc window after a grace
-      // period. closeClient here is the hard kill, not the primary path.
+      // Safety net: if the client ignores xdg_toplevel.close (wedged, or a
+      // silent X11 client with no WM_DELETE_WINDOW), drop THIS pc window
+      // after a grace period. Do not closeClient — see (2) above.
       setTimeout(() => {
         if (!surfaces.has(keyOf(record.cs as CompositorSurface))) return;
-        const id = record.clientId;
-        try {
-          if (id != null) session.userShell.actions.closeClient({ id: String(id) });
-        } catch (e) {
-          console.debug("[wayland] closeClient (safety net) failed", String(e));
-        }
         destroyNow();
       }, 2000);
     };
@@ -690,6 +777,16 @@ async function boot() {
       record = mountPopupOverlay(key, content.parent);
     }
     if (!record) return;
+    // Rootless: an untitled toplevel stays unmapped until it paints something
+    // larger than Xwayland's 1×1 first-commit dummy. Queue the frame first so
+    // setup() drains it once the window exists.
+    if (!record.win && !record.isPopup) {
+      const bw = content.width || content.bitmap?.width || 0;
+      const bh = content.height || content.bitmap?.height || 0;
+      if (shouldMapToplevel({ title: clientTitle(key), bufferWidth: bw, bufferHeight: bh })) {
+        mapToplevel(key);
+      }
+    }
     if (!record.ctx) {
       // Window still mounting — queue the latest frame (coalesce to one).
       if (record.pending) record.pending = [content];
@@ -712,19 +809,24 @@ async function boot() {
     const key = keyOf(compositorSurface);
     metaFor(key).title = title;
     const record = surfaces.get(key);
+    const caption = clientTitle(key);
+    if (record && !record.win && shouldMapToplevel({ title: caption })) {
+      mapToplevel(key);
+      return;
+    }
     if (record?.win && typeof record.win.setTitle === "function") {
-      record.win.setTitle(title || metaFor(key).appId || "Wayland");
+      // A previously-untitled dialog that later gets a WM_NAME should appear
+      // in the taskbar under that name, not stay hidden as a nameless chip.
+      if (caption) record.win.removeAttribute("no-task-button");
+      record.win.setTitle(caption);
     }
   };
 
-  // app-id is a fallback title source when no human title was set.
+  // app-id is identity (grouping), not a caption. Stash it but do not use it
+  // as a window title — that was the path that put "Wayland"/"Xwayland" in
+  // the taskbar for a rootless compositor that is not itself a window.
   events.surfaceAppIdUpdated = (compositorSurface, appId) => {
-    const key = keyOf(compositorSurface);
-    metaFor(key).appId = appId;
-    const record = surfaces.get(key);
-    if (record?.win && appId && !metaFor(key).title && typeof record.win.setTitle === "function") {
-      record.win.setTitle(appId);
-    }
+    metaFor(keyOf(compositorSurface)).appId = appId;
   };
 
   // 3b: reflect Greenfield's activation state onto pc. When Greenfield makes a
@@ -743,11 +845,16 @@ async function boot() {
     }
   };
 
-  // xdg-decoration negotiation (#105). Arrives BEFORE surfaceCreated (decoration is
-  // negotiated before the first commit), so surfaceCreated reads decoMode at mount
-  // time to choose noTitlebar. Recorded here keyed by surface.
+  // xdg-decoration negotiation (#105). Usually arrives BEFORE the first commit,
+  // so mapToplevel reads decoMode at mount time. If it lands late (a CSD client
+  // that bound the protocol after mapping), flip the live window onto the CSD
+  // path: `.wl-csd` hides pc's titlebar/frame so we don't double-decorate.
   events.surfaceDecorationModeUpdated = (compositorSurface, mode) => {
-    decoMode.set(keyOf(compositorSurface), mode);
+    const key = keyOf(compositorSurface);
+    decoMode.set(key, mode);
+    const record = surfaces.get(key);
+    if (!record?.win) return;
+    applyDecorationChrome(record, csdFor(key, record));
   };
 
   // A CSD client asked to interactively move its own toplevel (the user grabbed its
@@ -1168,6 +1275,35 @@ function padTo4(buf: Uint8Array) {
 }
 
 /**
+ * Stamp or strip pc chrome on a live yore-window. Late CSD (geometry insets
+ * after an SSD mount) relies on `.wl-csd` CSS to hide the titlebar and resize
+ * grip that were created at mount.
+ */
+function applyDecorationChrome(record: SurfaceRecord, csd: boolean) {
+  record._csd = csd;
+  const win = record.win;
+  if (!win) return;
+  if (csd) {
+    win.classList.add("wl-csd");
+    win.setAttribute("no-titlebar", "");
+    win.setAttribute("no-resize", "");
+    record.canvas?.setAttribute("data-no-drag", "");
+  } else {
+    win.classList.remove("wl-csd");
+    win.removeAttribute("no-titlebar");
+    win.removeAttribute("no-resize");
+    record.canvas?.removeAttribute("data-no-drag");
+  }
+  try {
+    if (typeof localStorage !== "undefined" && localStorage.getItem("yore.linux.wlDebug") === "1") {
+      console.debug("[linux-wl] chrome", { csd, title: win.getAttribute("label") });
+    }
+  } catch {
+    /* private mode */
+  }
+}
+
+/**
  * @param {SurfaceRecord} record
  * @param {{ bitmap: ImageBitmap, width: number, height: number, geometry?: { x: number, y: number, width: number, height: number } }} content
  */
@@ -1191,6 +1327,17 @@ function paintSurface(
   }
   ctx.clearRect(0, 0, w, h);
   ctx.drawImage(bitmap, 0, 0);
+  record._bufW = w;
+  record._bufH = h;
+  if (content.geometry) record._geometry = content.geometry;
+  // GTK CSD often paints a shadow-inset geometry after the first map, and
+  // sommelier may never have forwarded xdg-decoration. Flip onto the CSD
+  // path so we don't keep a yore-pc frame around a window that already
+  // drew its own titlebar. (Protocol `client` mode is applied at map /
+  // surfaceDecorationModeUpdated; this is the geometry fallback.)
+  if (!record._csd && clientDrawsDecorations(undefined, record._geometry, w, h)) {
+    applyDecorationChrome(record, true);
+  }
   // Frame the yore-window and (for a CSD client) inset it to the window geometry —
   // owns all the body-sizing so the two paths never fight.
   applyWindowGeometry(record, content.geometry, w, h);

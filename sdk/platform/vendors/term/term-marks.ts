@@ -1,4 +1,4 @@
-// js/apps/terminal/term-marks.js — OSC 133 shell-integration prompt-mark
+// sdk/platform/vendors/term/term-marks.ts — OSC 133 shell-integration prompt-mark
 // bookkeeping (§6.1 of docs/terminal.md). Pure + dependency-light (`bun
 // test`-able): the renderer wrappers feed it the FinalTerm/iTerm2 marks the
 // shell emits (A = prompt start, C = command output starts, D;<status> =

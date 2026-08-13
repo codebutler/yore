@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { FLAG_STORAGE, formatZIndex, windowHandle } from "./window.ts";
+import { FLAG_STORAGE, formatZIndex, WindowHandle, windowHandle } from "./window.ts";
 
 // This module is the DOM boundary, so most of it can only be exercised in a
 // browser (the Playwright pass covers drag/resize/z-order/minimize). What IS
@@ -65,6 +65,19 @@ describe("windowHandle interning", () => {
     const h = windowHandle(fakeWindow());
     expect(windowHandle(h)).toBe(h);
     expect(windowHandle(windowHandle(h))).toBe(h);
+  });
+
+  test("a stray _mint call cannot mint a duplicate — it interns too", () => {
+    // `_mint` is @internal but a PUBLIC static; during the staged migration a
+    // caller still holding a raw element could reach it directly. It must
+    // consult the same intern cache as `windowHandle()`, both ways round.
+    const el = fakeWindow() as unknown as HTMLElement;
+    const viaFactory = windowHandle(el);
+    expect(WindowHandle._mint(el)).toBe(viaFactory);
+    const el2 = fakeWindow() as unknown as HTMLElement;
+    const viaMint = WindowHandle._mint(el2);
+    expect(WindowHandle._mint(el2)).toBe(viaMint);
+    expect(windowHandle(el2)).toBe(viaMint);
   });
 
   test("a non-window argument names the function, not the WeakMap", () => {

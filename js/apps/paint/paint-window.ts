@@ -436,6 +436,10 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
       baseCtx.drawImage(img, 0, 0);
     } catch (err) {
       console.error("[paint] draw failed:", err);
+    } finally {
+      // The decoded bitmap holds its own (potentially large) memory until
+      // closed — the machines backends' per-frame precedent.
+      img.close();
     }
   }
 

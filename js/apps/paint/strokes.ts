@@ -107,7 +107,13 @@ export function applyStroke(
       // re-stamps the same pixels.
       if (!stroke.dataURL) return;
       decodeImage(stroke.dataURL)
-        .then((img) => baseCtx.drawImage(img, 0, 0))
+        .then((img) => {
+          try {
+            baseCtx.drawImage(img, 0, 0);
+          } finally {
+            img.close(); // release the decoded bitmap once it is on the canvas
+          }
+        })
         .catch(() => {});
       return;
     }

@@ -609,7 +609,17 @@ export class WindowHandle {
     disconnectWatched.add(this);
     ensureDisconnectObserver();
     return () => {
-      this.disconnectFns?.delete(fn);
+      const fns = this.disconnectFns;
+      if (!fns) return;
+      fns.delete(fn);
+      // Last listener gone: stop sweeping this handle on every DOM mutation
+      // (a still-CONNECTED window would otherwise stay in the watched set for
+      // the life of the page — `_sweepDisconnect` only ever drops a handle
+      // once its element has actually left the document).
+      if (fns.size === 0) {
+        this.disconnectFns = null;
+        unwatchDisconnect(this);
+      }
     };
   }
   private disconnectFns: Set<() => void> | null = null;
@@ -617,7 +627,7 @@ export class WindowHandle {
   /** @internal — the shared disconnect observer's per-handle sweep step. */
   _sweepDisconnect(): void {
     if (this.win.isConnected) return;
-    disconnectWatched.delete(this);
+    unwatchDisconnect(this);
     const fns = this.disconnectFns;
     this.disconnectFns = null;
     if (fns) for (const fn of fns) fn();
@@ -647,6 +657,17 @@ function ensureDisconnectObserver(): void {
     });
   });
   disconnectObserver.observe(document.body, { childList: true, subtree: true });
+}
+/** Drop a handle from the sweep, tearing the shared observer down with the
+ *  last watcher — nothing is left observing every DOM mutation once no window
+ *  is watched. `ensureDisconnectObserver` re-arms it on the next
+ *  `onDisconnect`. */
+function unwatchDisconnect(h: WindowHandle): void {
+  disconnectWatched.delete(h);
+  if (disconnectWatched.size === 0 && disconnectObserver) {
+    disconnectObserver.disconnect();
+    disconnectObserver = null;
+  }
 }
 
 /** The desktop surface windows mount into — `#content`, falling back to the

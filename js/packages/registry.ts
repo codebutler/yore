@@ -123,14 +123,13 @@ const PACKAGES: Record<string, PackageEntry> = {
     // .iso and the pointer — so a republish is pure R2 writes, with no
     // commit-back here and no redeploy. The seed below MUST match the object
     // currently at the seed url — keep it in sync whenever the seed url moves.
-    // Current 5.iso is the RELEASE build of fork commit c1ecb06 — host
-    // context menus (geckoOnContextMenu), popup Surfaces (geckoOnPopups),
-    // target=_blank (geckoOnNewWindow), and nsIPrompt → geckoOnPrompt.
+    // Current 7.iso is the RELEASE build of fork commit 04d149a — geckoOnContextMenu
+    // is always on Module (pthread-visible). Popup Surfaces + target=_blank too.
     channel: true,
-    url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko/5.iso",
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko/7.iso",
     bytes: 38666240,
-    sha256: "f67ded6ad140c2e4f36221f5419eb236cca4b9b9c5764b774fd4cc26411d3d28",
-    version: 5,
+    sha256: "d006cb9d61f68c63bd58bc50f52e599274ca8e40184268aefdc72f9f6957e52c",
+    version: 7,
     volumeName: "Gecko Engine",
     icon: "px-frame",
   },

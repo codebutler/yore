@@ -191,6 +191,7 @@ export function createGeckoEngine(
         },
         onPrompt: (req) => handlePrompt(req as GeckoPromptReq, handlers.parent),
         onContextMenu: (raw) => {
+          console.log("[gecko-chrome] FIRED", raw);
           const info = reverseContextMenuInfo(raw as GeckoContextMenuInfo, zones());
           dbg("onContextMenu", info.flags, info.pageUrl, info.linkUrl);
           const actions: GeckoChromeActions = {

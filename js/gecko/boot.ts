@@ -137,6 +137,15 @@ export async function bootGecko(opts: BootOpts): Promise<GeckoInstance> {
   if (disposed()) throw new Error("Gecko host closed while loading");
 
   progress("Starting engine…");
+  console.log(
+    "[gecko] boot callbacks",
+    "onContextMenu",
+    typeof opts.onContextMenu,
+    "onPopups",
+    typeof opts.onPopups,
+    "onNewWindow",
+    typeof opts.onNewWindow,
+  );
   const g = new mod.Gecko({
     canvas: opts.canvas,
     wasm: { url: wasmUrl, compressed: disc.compressed },

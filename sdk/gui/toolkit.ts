@@ -70,7 +70,15 @@ import {
 // `El` per element; the core write path (style/class/text/attr/children/events/
 // adopted-sheets) delegates to it. `adoptMicroSheet` moved into platform with
 // the rest of the constructable-sheet capability.
-import { createEl, mountHostChild, type El, type PointerSample, type Rect } from "../platform/dom.ts";
+import {
+  asHostEl,
+  createEl,
+  mountHostChild,
+  type El,
+  type HostEl,
+  type PointerSample,
+  type Rect,
+} from "../platform/dom.ts";
 // #627 Phase 5 stage 1: Input/TextArea's text-editing internals (value,
 // selection, keys, composition) ride the platform's TextField primitive —
 // typed value samples instead of `as KeyboardEvent` casts in widget code.
@@ -653,13 +661,20 @@ export class Widget {
     this.set("text-overflow", "ellipsis");
     return this.nowrap();
   }
-  /** ESCAPE HATCH: hand the widget's element to a DOM-owning .js module
-   *  (a playback backend, an emscripten engine) as an OPAQUE `unknown` —
-   *  the receiving module casts on its side. App .ts must never cast it
-   *  back to a DOM type (the no-DOM gate has no such types anyway); this
-   *  is the seam for "the module renders into my box". */
-  hostEl(fn: (el: unknown) => void): this {
-    fn(this.el);
+  /** ESCAPE HATCH: hand the widget's element to a DOM-owning module (a
+   *  playback backend, an emscripten engine, an app-local `-window.ts` driver)
+   *  as an OPAQUE, TYPED handle — `HostEl`, a branded nominal type, NOT
+   *  `unknown` (see `sdk/platform/dom.ts`'s HostEl header and
+   *  `.claude/rules/platform-layering.md`). A program may hold the handle and
+   *  hand it back to a `sdk/platform/` seam; reading a property off it is a
+   *  compile error, and forging one is impossible outside platform. This is
+   *  the seam for "the module renders into my box".
+   *
+   *  A `HostEl` is assignable to `unknown`, so the not-yet-converted
+   *  `host*(hostEl: unknown)` seams and drivers still accept it unchanged —
+   *  the conversion is a monotone burn-down, not a flag day. */
+  hostEl(fn: (el: HostEl) => void): this {
+    fn(asHostEl(this.node));
     return this;
   }
   /** ESCAPE HATCH: the reverse of `.hostEl()` — append THIS widget's root as a
@@ -1695,6 +1710,21 @@ export class Img extends Widget {
   src(url: string | null): this {
     if (url == null) this.node.removeAttr("src");
     else this.node.attr("src", url);
+    return this;
+  }
+  /** Fires once the image has decoded (`load`) — the seam for reclaiming a
+   *  blob/object URL the caller minted for `src`. Added with its first
+   *  consumer (chirp's media grid), which until now re-typed the `.hostEl()`
+   *  handout into a hand-declared `addEventListener` shape to do this; the
+   *  typed `HostEl` handout rejects that, correctly. */
+  onLoad(fn: () => void): this {
+    this.disposers.push(this.node.on("load", () => fn()));
+    return this;
+  }
+  /** Fires if the image fails to load — the failure half of `onLoad`, so a
+   *  caller can release the same resource on either outcome. */
+  onError(fn: () => void): this {
+    this.disposers.push(this.node.on("error", () => fn()));
     return this;
   }
 }

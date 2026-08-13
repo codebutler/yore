@@ -114,11 +114,13 @@ function newEntry(path: string | null, win: unknown, view: PaintViewHandle): Pai
 // Build the driver over the view's canvas host + run its ready (loadInto +
 // history). The view hands its canvas-wrap element straight to the driver.
 function attachDriver(entry: PaintEntry): Promise<void> {
-  let hostEl: unknown = null;
+  // The host handle is TYPED (`HostEl`), so it no longer needs to be parked in
+  // an `unknown` local on the way to the driver — build inside the handout,
+  // which is also where the handle is guaranteed to exist.
   entry.view.withCanvasHost((el) => {
-    hostEl = el;
+    entry.driver = createPaintDriver(el, entry);
   });
-  entry.driver = createPaintDriver(hostEl, entry);
+  if (!entry.driver) throw new Error("paint: the view exposed no canvas host");
   return entry.driver.ready;
 }
 

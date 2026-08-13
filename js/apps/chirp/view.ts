@@ -112,17 +112,6 @@ const TOKEN_RE = /(^|[^\w])([@#])([A-Za-z0-9_]{1,32})/g;
 
 const TRAY_ID = "chirp";
 
-// Structural views of the raw DOM element a `.hostEl()` callback hands back —
-// this file is checked under the no-DOM gate (tsconfig.nodom.json), so the
-// element itself stays `unknown` and is cast to the narrow shape each call
-// site actually touches (never a real HTMLElement/HTMLImageElement name).
-interface ImgSrcEl {
-  src: string;
-}
-interface ListenableEl {
-  addEventListener(type: string, listener: () => void, opts?: { once?: boolean }): void;
-}
-
 // A queued composer/reply attachment, mirroring prepareMedia's resolved shape
 // (js/chirp/media.ts) plus the local object URL used for the preview.
 interface PendingMedia {
@@ -210,34 +199,35 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   // ---- Small builders -------------------------------------------------------
   function avatar(pk: string, size: number, onClick?: () => void): Img {
+    // The default is a deterministic identicon (instant, offline), upgraded to
+    // the author's uploaded avatar once their profile carries one. Both async
+    // resolutions land in a signal the widget binds — NOT a re-typed
+    // `.hostEl()` handout driving `el.src` directly (that shape only compiled
+    // because the old handout was `unknown`; `HostEl` rejects it, correctly —
+    // see `.claude/rules/platform-layering.md`).
+    const srcSig = signal<string | null>(null);
     const img = new Img()
       .w(size)
       .h(size)
       .flexNone()
       .rounded("50%")
       .bg(fg(0.08))
-      .bindStyle("object-fit", coverSig);
-    // The default is a deterministic identicon (instant, offline), upgraded to
-    // the author's uploaded avatar once their profile carries one. Both async
-    // resolutions run against the raw element off the toolkit's `.hostEl()`
-    // escape hatch (never `.el`, which is a DOM type the gate forbids naming).
-    img.hostEl((raw) => {
-      const el = raw as ImgSrcEl;
-      let custom = false;
-      store.identiconDataUri(pk, size).then((uri) => {
-        if (!custom) el.src = uri;
-      });
-      const stop = effect(() => {
-        store.profilesVersion.get();
-        store.customAvatarUrl(pk).then((url) => {
-          if (url) {
-            custom = true;
-            el.src = url;
-          }
-        });
-      });
-      onCleanup(stop);
+      .bindStyle("object-fit", coverSig)
+      .bindAttr("src", srcSig);
+    let custom = false;
+    store.identiconDataUri(pk, size).then((uri) => {
+      if (!custom) srcSig.set(uri);
     });
+    const stopAvatar = effect(() => {
+      store.profilesVersion.get();
+      store.customAvatarUrl(pk).then((url) => {
+        if (url) {
+          custom = true;
+          srcSig.set(url);
+        }
+      });
+    });
+    onCleanup(stopAvatar);
     if (onClick) img.cursor("var(--cursor-pointer)").onClick(() => onClick());
     return img;
   }
@@ -307,11 +297,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .rounded(4)
           .cursor("var(--cursor-zoom-in)");
         // An <img> decodes once; reclaim its object URL as soon as it loads.
-        img.hostEl((raw) => {
-          const el = raw as ListenableEl;
-          el.addEventListener("load", () => URL.revokeObjectURL(url), { once: true });
-          el.addEventListener("error", () => URL.revokeObjectURL(url), { once: true });
-        });
+        img.onLoad(() => URL.revokeObjectURL(url)).onError(() => URL.revokeObjectURL(url));
         slot.child(img);
       }
     })();

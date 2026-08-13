@@ -162,6 +162,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     const row = new Box().mY(2).wrapAnywhere();
     if (mentionsMe) row.bg(accent(0.06)).borderLeft(accent(0.8), 2).padL(6).mL(-8);
     if (m.fromPubkey) {
+      // -0.2 is EM (vAlign's number overload), not px — see bodyRun above.
       const av = new Img().w(16).h(16).inlineFlex().vAlign(-0.2).mR(4);
       store.identiconUri(m.fromPubkey, 16).then((uri) => {
         av.src(uri);

@@ -40,8 +40,11 @@ concurrency:
 jobs:
   rebuild:
     # Skip the bot's own catalog commit so we don't spend a runner on a no-op.
-    # workflow_dispatch always runs.
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message != 'chore: regenerate blog feed and help index'
+    # workflow_dispatch always runs. Folded scalar: an unquoted `chore:` in
+    # `if:` is invalid YAML (mapping value).
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.head_commit.message != 'chore: regenerate blog feed and help index'
     runs-on: namespace-profile-xs
     steps:
       - uses: actions/checkout@v4.2.2

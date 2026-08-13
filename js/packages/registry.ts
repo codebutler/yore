@@ -123,15 +123,15 @@ const PACKAGES: Record<string, PackageEntry> = {
     // .iso and the pointer — so a republish is pure R2 writes, with no
     // commit-back here and no redeploy. The seed below MUST match the object
     // currently at the seed url — keep it in sync whenever the seed url moves.
-    // Current 3.iso is the RELEASE build of fork commit 1acfa30 — firstPaint
-    // plus Module.tcpTransport (d7336ed + TS2683 fix). A 143 MB wasm shipped as
+    // Current 4.iso is the RELEASE build of fork commit 1846ab9 — firstPaint,
+    // Module.tcpTransport, and geckoOnLocationChange. A 143 MB wasm shipped as
     // a 32.5 MiB gecko.wasm.zst, plus the gecko.js bundle. Channel clients also
-    // resolve via packages/gecko/latest.json; keep this seed in sync with 3.iso.
+    // resolve via packages/gecko/latest.json; keep this seed in sync with 4.iso.
     channel: true,
-    url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko/3.iso",
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko/4.iso",
     bytes: 38666240,
-    sha256: "8e771f163bbafcb62a03e82f06ef7c4205a67070b956c336ee34ca2d23647c70",
-    version: 3,
+    sha256: "df80baa345f4f15bc74c1a3a9cc258f9d46906f82d74a3957aca2755be7250ce",
+    version: 4,
     volumeName: "Gecko Engine",
     icon: "px-frame",
   },

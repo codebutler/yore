@@ -6,7 +6,12 @@ browser (Emscripten / wasm). Powers the BoxedWine engine path in
 
 - Upstream: https://github.com/danoon2/Boxedwine (GPLv2)
 - Site: https://www.boxedwine.org/
-- Emulator pin: **26R1.0 SingleThreaded** (+ pc patches via `build.sh`)
+- Emulator pin: **master `e6f66edc` (2026-08-06)** WASM JIT (`make jit`,
+  BoxedWine PR #151) + pc patches via `build.sh`. **Not** 26R1.0 ST interpreter.
+- Last rebuild: 2026-08-13, emsdk **6.0.6**. `make jit` already passes
+  `-sDEFAULT_TO_CXX` plus `--js-library=pc-{net,wm,audio}.js`. The glue inlines
+  `dropOrphanWrite` / `pushAsyncIfPosOrTitle` from `pc-wm.js` — do not
+  hand-edit `boxedwine.js`.
 - Root FS: **Wine 11.0 + winepc.drv** (built by `winepc/build-fs.sh`; shipped
   as disc package `boxedwine-fs` on R2 via `ensurePackageBlob`, not as a git
   blob)
@@ -15,7 +20,7 @@ browser (Emscripten / wasm). Powers the BoxedWine engine path in
 
 | File | Notes |
 |------|--------|
-| `boxedwine.js` / `boxedwine.wasm` | Emscripten ST glue + wasm (**pc rebuild** with `BOXEDWINE_PC_VNET` + `BOXEDWINE_PC_WM` + `BOXEDWINE_PC_AUDIO`) |
+| `boxedwine.js` / `boxedwine.wasm` | Emscripten **JIT** glue + wasm (`make jit` with `BOXEDWINE_PC_VNET` + `BOXEDWINE_PC_WM` + `BOXEDWINE_PC_AUDIO`) |
 | *(R2)* `boxedwine-fs` | Wine **11.0** TinyCore FS + `winepc.drv` / `winepc.so`, `Graphics=pc` (~504 MB). Channel package — see `js/packages/registry.ts`, published by `.github/workflows/boxedwine-fs-disc.yml` |
 | `ski32.zip` | SkiFree demo app zip (upstream web demo) |
 | `putty.zip` | PuTTY 0.60 — TCP acceptance (`-telnet 10.0.2.1`) |
@@ -30,7 +35,7 @@ browser (Emscripten / wasm). Powers the BoxedWine engine path in
 | `patches/pcwm-26R1.patch` | GPL patch: `/dev/pcwm` char device + VFS registration |
 | `patches/pcaudio-26R1.patch` | GPL patch: `kdspaudio` → `bw_pcm_*` (bypass SDL WebAudio) |
 | `winepc/` | Guest `winepc.drv` sources + `build-fs.sh` (rebuild the FS zip) |
-| `build.sh` | Rebuild ST web with vnet + pcwm + pcm bridges (needs emsdk) |
+| `build.sh` | Rebuild **JIT** web (`make jit`) with vnet + pcwm + pcm bridges (needs emsdk) |
 | `readme.txt` | Upstream web-build notes (no GL/D3D on web) |
 | `LICENSE` | GPLv2 |
 

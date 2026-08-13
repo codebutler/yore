@@ -30,6 +30,57 @@ addToLibrary({
     EIO: 5,
     ENODEV: 19,
     views: null,
+    /** hwnds that sent CREATE (top-level product windows). Child POS/FLUSH
+     *  must not wait on the host — that's a syscall per static control. */
+    topHwnds: null,
+
+    dropOrphanWrite(bytes) {
+      // Complete the write in-process (Win95-shaped) when this isn't a
+      // top-level we published. Avoids Atomics.wait for every child HWND.
+      if (!bytes || bytes.length < 16) return false;
+      if (bytes[0] !== 0x50 || bytes[1] !== 0x43 || bytes[2] !== 0x57 || bytes[3] !== 0x4d)
+        return false;
+      var op = bytes[6] | (bytes[7] << 8);
+      var hwnd =
+        (bytes[12] | (bytes[13] << 8) | (bytes[14] << 16) | (bytes[15] << 24)) >>> 0;
+      if (!this.topHwnds) this.topHwnds = Object.create(null);
+      if (op === 1) {
+        this.topHwnds[hwnd] = 1;
+        return false;
+      }
+      // DESTROY / POS / TITLE / SURFACE_FLUSH for an unpublished hwnd.
+      if (op === 2 || op === 3 || op === 4 || op === 5) {
+        if (!this.topHwnds[hwnd]) {
+          this.dropped = (this.dropped || 0) + 1;
+          if (this.dropped === 1 || this.dropped % 500 === 0) {
+            console.log("[bw-pcwm] dropOrphanWrite n=" + this.dropped + " lastOp=" + op);
+          }
+          return true;
+        }
+        if (op === 2) delete this.topHwnds[hwnd];
+        return false;
+      }
+      return false;
+    },
+
+    /** POS/TITLE for a published top-level: don't Atomics.wait. */
+    pushAsyncIfPosOrTitle(bytes) {
+      if (!bytes || bytes.length < 16) return false;
+      if (bytes[0] !== 0x50 || bytes[1] !== 0x43 || bytes[2] !== 0x57 || bytes[3] !== 0x4d)
+        return false;
+      var op = bytes[6] | (bytes[7] << 8);
+      if (op !== 3 && op !== 4) return false;
+      var hwnd =
+        (bytes[12] | (bytes[13] << 8) | (bytes[14] << 16) | (bytes[15] << 24)) >>> 0;
+      if (!this.topHwnds || !this.topHwnds[hwnd]) return false;
+      try {
+        if (typeof Module !== "undefined" && typeof Module["bwWmPushWrite"] === "function") {
+          Module["bwWmPushWrite"](bytes.slice());
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    },
 
     ensureViews() {
       if (this.views) return this.views;
@@ -64,6 +115,21 @@ addToLibrary({
       } catch (_) {}
     },
 
+    opName(op) {
+      if (op === this.WM_OP.WRITE) return "pcwm_write";
+      if (op === this.WM_OP.READ) return "pcwm_read";
+      if (op === this.WM_OP.POLL) return "pcwm_poll";
+      return "pcwm_op" + op;
+    },
+
+    strace(op, args, result, dt) {
+      try {
+        if (typeof Module !== "undefined" && typeof Module["bwStrace"] === "function") {
+          Module["bwStrace"](op, args, result, dt);
+        }
+      } catch (_) {}
+    },
+
     round(op, a, b, c, payload, deferred) {
       const v = this.ensureViews();
       if (!v) return -this.ENODEV;
@@ -74,21 +140,44 @@ addToLibrary({
       ctrl[this.I_A] = a | 0;
       ctrl[this.I_B] = b | 0;
       ctrl[this.I_C] = c | 0;
+      var plen = 0;
       if (payload && payload.length) {
         const n = Math.min(payload.length, v.capacity);
         data.set(payload.subarray(0, n), 0);
         ctrl[this.I_LEN] = n;
+        plen = n;
       } else {
         ctrl[this.I_LEN] = 0;
       }
       Atomics.store(ctrl, this.I_TURN, this.TURN_SERVICER);
+      // Wake the main-thread servicer via the SAB itself (Atomics.waitAsync
+      // peer) — the postMessage go below is UNRELIABLE from a blocked worker:
+      // Chromium defers outbound worker messages until the worker yields or
+      // GCs, measured at 25-38s mid-round (#859).
+      Atomics.notify(ctrl, this.I_TURN);
       this.onGo();
+      var t0 = Date.now();
+      var warned = 0;
       while (Atomics.load(ctrl, this.I_TURN) === this.TURN_SERVICER) {
         Atomics.wait(ctrl, this.I_TURN, this.TURN_SERVICER, this.WAIT_SLICE_MS);
         if (Atomics.load(ctrl, this.I_TURN) !== this.TURN_SERVICER) break;
         if (deferred) this.heartbeat();
+        var pend = Date.now() - t0;
+        if (pend > warned + 5000) {
+          warned = pend;
+          console.log("[bw-pcwm] round PENDING op=" + op + " " + pend + "ms");
+          this.strace(this.opName(op), "len=" + plen + " pending", "WAIT", pend);
+        }
       }
-      return ctrl[this.I_STATUS] | 0;
+      var took = Date.now() - t0;
+      var st = ctrl[this.I_STATUS] | 0;
+      if (took > 1000) {
+        console.log("[bw-pcwm] round DONE op=" + op + " took " + took + "ms st=" + st);
+      }
+      var args = "len=" + plen;
+      if (op === this.WM_OP.READ) args += " nb=" + (b | 0);
+      this.strace(this.opName(op), args, String(st), took);
+      return st;
     },
   },
 
@@ -102,6 +191,8 @@ addToLibrary({
     const n = Math.min(len, v.capacity);
     const copy = new Uint8Array(n);
     copy.set(HEAPU8.subarray(ptr | 0, (ptr | 0) + n));
+    if (BwPcwm.dropOrphanWrite(copy)) return n;
+    if (BwPcwm.pushAsyncIfPosOrTitle(copy)) return n;
     const st = BwPcwm.round(BwPcwm.WM_OP.WRITE, 0, 0, 0, copy, 0);
     return st;
   },

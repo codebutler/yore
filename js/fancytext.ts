@@ -565,6 +565,18 @@ export function renderFancyText(text: string, styleId: number | string) {
   return svg;
 }
 
+// The same render, serialized to markup — the narrow door for DOM-FREE
+// callers (#627 Phase 5: "embeds cross as markup, not nodes"; Sheet's image
+// overlay is the first consumer, Page's is next). This module itself stays
+// DOM-ful and unported (it is on #876's tail); only this string-returning
+// entry point exists for callers below the boundary. The serialized element
+// carries the same `class="fancytext"` / `data-text` / `data-style` markers
+// `renderFancyText` stamps, so it round-trips through the VFS verbatim.
+export function renderFancyTextMarkup(text: string, styleId: number | string): string | null {
+  const svg = renderFancyText(text, styleId);
+  return svg ? new XMLSerializer().serializeToString(svg) : null;
+}
+
 // ── Picker dialog ────────────────────────────────────────────────────
 
 export async function openFancyTextPicker({ initialText = "", initialStyle = null } = {}) {

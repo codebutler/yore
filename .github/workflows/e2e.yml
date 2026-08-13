@@ -105,8 +105,6 @@ jobs:
               - 'scripts/e2e/fixtures/guest-tcp6.mjs'
               - 'vendor/v86/**'
               - 'js/apps/machines/**'
-              - 'js/wasm-worker/**'
-              - 'js/wasm-canvas.js'
               # YoreNet fabric only — not tray/Status chrome. paths-filter's
               # default predicate (`some`) treats a rule `!foo` as "match every
               # file that isn't foo", so the old `js/network/**` + `!tray` /
@@ -118,10 +116,23 @@ jobs:
               - 'js/network/index.ts'
               - 'js/network/presence.ts'
               - 'js/vnet/**'
-              - 'js/net-fs/**'
+              # keyed-lan-cross-pc / keyed-prefix-slaac / machines identity — not
+              # the whole Neighbors stack (peer-names, hostnames, …).
+              - 'js/net-fs/identity.ts'
+              - 'js/net-fs/guest-connect.ts'
+              - 'js/net-fs/guest-connect-engine.ts'
+              # keyed-prefix-slaac self-divert: ensureOnline → lobby → proxy
+              # plugin → host. Keep the glob — host/proxy pull most of the tree
+              # (render, config, protocol, proxy-http, directory-page, …).
               - 'js/net-web/**'
               - 'vendor/qemu/**'
               - 'vendor/tinyemu/**'
+              # Deliberately NOT here:
+              #   js/wasm-worker/**  — only minivmac/basiliskii backends; the
+              #     guest suite is v86/qemu/tinyemu (basiliskii-boot.mjs exists
+              #     but is not in the parallel job list).
+              #   js/wasm-canvas.*   — wine/executor; guest backends use
+              #     sdk/platform/engine-host. (Was also a dead .js path.)
             wine:
               - *shared
               - 'scripts/e2e/wine-ws2-surface.mjs'

@@ -24,23 +24,29 @@ describe("guest paths-filter", () => {
     expect(rules.some((r) => r === "js/network/**" || r.startsWith("js/network/**"))).toBe(false);
   });
 
-  test("does not match the appearance-merge false positives", () => {
+  test("does not match unrelated / dropped paths", () => {
     for (const p of [
       "blog/2026-08-12-blue-was-a-constant-not-a-choice.md",
       "css/tokens.css",
       "js/accent-prefs.ts",
       "js/network/tray.ts",
       "js/network/status-window.ts",
+      "js/net-fs/peer-names.ts",
+      "js/wasm-worker/worker-host.ts",
+      "js/wasm-canvas.ts",
     ]) {
       expect(matchesSome(p, rules), p).toBe(false);
     }
   });
 
-  test("still matches machines / vnet / fabric", () => {
+  test("still matches machines / vnet / fabric / keyed seams", () => {
     for (const p of [
       "js/apps/machines/store.ts",
       "js/network/index.ts",
       "js/vnet/lan-inbound.ts",
+      "js/net-fs/identity.ts",
+      "js/net-fs/guest-connect-engine.ts",
+      "js/net-web/proxy.ts",
       "scripts/e2e/machines-guest-services.mjs",
     ]) {
       expect(matchesSome(p, rules), p).toBe(true);

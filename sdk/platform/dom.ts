@@ -815,6 +815,13 @@ export class El {
   offsetLeft(): number {
     return this.raw.offsetLeft;
   }
+  /** Border-box top offset relative to the nearest positioned ancestor
+   *  (`HTMLElement.offsetTop`) — the vertical counterpart of `offsetLeft`,
+   *  read by an absolutely-positioned overlay item (Sheet's floating clipart/
+   *  FancyText images) that drags in its container's own coordinate space. */
+  offsetTop(): number {
+    return this.raw.offsetTop;
+  }
   /** Whether the element currently carries class `c` (a window frame branches on
    *  its own `collapsed`/`maximized`/`active` state marker). */
   hasClass(c: string): boolean {
@@ -877,6 +884,24 @@ export class El {
     let hit: Element | null = root.elementFromPoint(x, y);
     while (hit && hit !== this.raw) {
       if (hit.matches(selector) && hit.parentNode === this.raw) return new El(hit as HTMLElement);
+      hit = hit.parentElement;
+    }
+    return null;
+  }
+  /** Hit-test at viewport coordinates against this element's own root, then
+   *  walk up from the hit to the nearest ancestor-or-self matching `selector`,
+   *  bounded by this element (the match must be a DESCENDANT of it — any
+   *  depth, unlike `elementUnderPoint`'s direct-child rule). Returns that
+   *  descendant as an `El`, or null. The DOM-free form of
+   *  `document.elementFromPoint(x, y)?.closest(sel)`: a drag that tracks
+   *  "which grid cell is under the pointer now" (Sheet's range-select and
+   *  fill-handle gestures) needs the coordinate hit-test, and its cells sit
+   *  two levels down (`table > tbody > tr > td`). */
+  closestUnderPoint(x: number, y: number, selector: string): El | null {
+    const root = this.raw.getRootNode() as Document | ShadowRoot;
+    let hit: Element | null = root.elementFromPoint(x, y);
+    while (hit && hit !== this.raw) {
+      if (hit.matches(selector) && this.raw.contains(hit)) return new El(hit as HTMLElement);
       hit = hit.parentElement;
     }
     return null;

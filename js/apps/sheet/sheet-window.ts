@@ -1,23 +1,41 @@
-// sheet-window.ts — Sheet's DOM driver. The view (view.ts) builds the format
-// toolbar, formula bar, and statusbar as toolkit widgets and hands out a grid
-// host + a formula-input slot via `.hostEl()`; this file owns those elements and
-// everything genuinely DOM about a sheet window: the `<table>` grid, the
-// absolutely-positioned floating-image overlay, cell painting, multi-cell
-// selection, the fill handle, inline cell editing (a contenteditable span +
-// shadow-selection Range), column/row resize, the formula-bar `<input>`, undo
-// history, CSV/PDF export tables, and the collab re-render. DOM-typed driver:
-// checked with the real `dom` lib by tsconfig.drivers.json (whose `files` list
-// also exempts it from the no-DOM gate), zero `any` — `.hostEl()` elements are
-// cast once at entry. The grid
-// CONTENT styling is adopted here as a shadow micro-sheet (the page/machines
-// driver-owned-styles pattern). Pure logic is in sheet-model.ts; formula.js
-// stays .js. overlay.ts is a sibling DOM-typed driver, also registered in
-// tsconfig.drivers.json (they read the shared `entry` + the model helpers).
+// sheet-window.ts — Sheet's grid driver, DOM-FREE (#627 Phase 5 stage 4).
+// The view (view.ts) builds the format toolbar, formula bar, and statusbar as
+// toolkit widgets and hands out a grid host + a formula-input slot via
+// `.hostEl()`; this file owns those regions through platform seams only: the
+// `<table>` grid and the floating-image overlay are `El` nodes
+// (`sdk/platform/dom.ts`), pointer gestures ride `El.onDelegated` +
+// `onGlobalPointerStream`/`PointerSample`, keys arrive as `KeySample`s via
+// `El.onKeys`, and BOTH text controls are `TextField`s
+// (`sdk/platform/text-input.ts`) — the formula bar's native `<input>` through
+// `attachTextField`, the in-cell editor's contenteditable span through
+// `attachEditableText`, the flavor that landed with this stage. No DOM type is
+// named anywhere (checked by the no-DOM gate via tsconfig.nodom.json), and
+// `js/shadow-selection.ts` is no longer imported: the cell caret is integer
+// offsets into the field's own text space (design Decision 2).
+//
+// The grid CONTENT styling is adopted here as a shadow micro-sheet (the
+// paint/machines driver-owned-styles pattern). Pure logic is in
+// sheet-model.ts; formula.ts computes. overlay.ts is a sibling DOM-free module
+// (they read the shared `entry` + the model helpers).
 
+import {
+  createEl,
+  elFromHost,
+  onGlobalPointerStream,
+  setBodyCursor,
+  type Dispose,
+  type El,
+  type KeySample,
+  type PointerSample,
+} from "../../../sdk/platform/dom.ts";
+import {
+  attachEditableText,
+  attachTextField,
+  type TextField,
+} from "../../../sdk/platform/text-input.ts";
 import { createHistory, historyKeydown } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
-import { restoreRange } from "../../shadow-selection.ts";
 import { notify } from "../../notify.ts";
 import { recalc } from "./formula.ts";
 import type { SheetViewHandle } from "./view.ts";
@@ -44,19 +62,25 @@ import {
   type SheetImage,
 } from "./sheet-model.ts";
 
-// The yore-window handle as Sheet uses it (setTitle/_history/_revert are stamped
-// by app-mount / index.ts; shared optional declarations in js/types/globals.d.ts).
-export interface SheetWin extends HTMLElement {
+// Flush pending debounced saves when the page unloads (reload/tab close) — the
+// platform's pagehide seam re-exported under Sheet's historical name (same
+// shape as text-window.ts / paint-window.ts).
+export { onPageHide as bindSheetHide } from "../../../sdk/platform/dom.ts";
+
+// The yore-window handle as Sheet uses it — the shared document-window shape
+// (js/document-window.ts's DocWin carries dataset/_history/_revert; NO local
+// redeclaration of those two, which is the epic's silent-failure trap) plus
+// the members Sheet drives that DocWin leaves optional or doesn't model
+// (`_instance` has no shared home yet — it moves onto #874 W6's window-state
+// accessors when those land).
+export interface SheetWin extends DocWin {
   setTitle(label: string): void;
-  // Declared explicitly (not just inherited) so the DOM-free index.ts — which
-  // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
-  // fails to resolve — still sees the members it drives on the opaque handle.
-  dataset: Record<string, string | undefined>;
-  _history?: DocWin["_history"];
-  _revert?: DocWin["_revert"];
+  getAttribute(name: string): string | null;
+  classList: { contains(name: string): boolean };
+  _instance?: SheetEntry;
 }
 
-// Structural slices of the .js seams (share.js / share-dialogs.js).
+// Structural slices of the collab seams (share.ts / share-dialogs.ts).
 export interface SheetShareModule {
   isSharing(entry: SheetEntry): boolean;
   pushLocal(entry: SheetEntry): void;
@@ -69,13 +93,22 @@ export interface SheetShareInfo {
   close(): void;
 }
 
+/** The cell currently open for editing: its `<td>` node, its address, and the
+ *  `TextField` bound to the cell's text span for the duration of the edit. */
+export interface SheetEditing {
+  td: El;
+  col: number;
+  row: number;
+  field: TextField;
+  detach: Dispose;
+}
+
 export interface SheetEntry {
   win: SheetWin;
   view: SheetViewHandle;
   driver: SheetDriver | null;
   id: string | null;
   path: string | null;
-  root: (Document | ShadowRoot) | null; // shadow content root (for shadow-selection)
   history: ReturnType<typeof createHistory> | null;
   saveTimer: ReturnType<typeof setTimeout> | null;
   writable: boolean;
@@ -86,22 +119,22 @@ export interface SheetEntry {
   state: SheetState;
   active: { col: number; row: number };
   selection: { startCol: number; startRow: number; endCol: number; endRow: number } | null;
-  // DOM the driver owns (also read by overlay.ts):
-  grid: HTMLTableElement | null;
-  scroller: HTMLElement | null;
-  overlay: HTMLElement | null;
-  formulaInput: HTMLInputElement | null;
-  editingTd: HTMLTableCellElement | null;
+  // Nodes the driver owns (also read by overlay.ts):
+  grid: El | null;
+  scroller: El | null;
+  overlay: El | null;
+  formula: TextField | null;
+  editing: SheetEditing | null;
   editingPrev: SheetCell | null;
   // overlay.ts per-window state + resize hooks:
-  images?: Map<string, { record: SheetImage; el: HTMLElement }>;
-  imagePopover?: { el: HTMLElement; target: HTMLElement | null } | null;
+  images?: Map<string, { record: SheetImage; el: El }>;
+  imagePopover?: { el: El; target: El | null } | null;
   onColResize?: (col: number) => void;
   onRowResize?: (row: number) => void;
-  // Exposed to overlay.ts (it no longer imports index.js):
+  // Exposed to overlay.ts (it no longer imports index.ts):
   scheduleSave: () => void;
   recordHistory: () => void;
-  // Exposed to share.js:
+  // Exposed to share.ts:
   applyCollab: () => void;
 }
 
@@ -124,7 +157,7 @@ export interface SheetDriver {
   focus(): void;
   syncHistory(): void;
   /** PDF exporter: a detached, self-styled `<table>` of the used range. */
-  buildExportTable(): HTMLTableElement;
+  buildExportTable(): El;
   applyCollab(): void;
 }
 
@@ -204,43 +237,51 @@ const CONTENT_CSS = `
 }
 .sheet-overlay .sheet-image-btn:hover { background: rgb(var(--c-accent) / 0.15); }`;
 
+/** Apply a group of inline style properties (the DOM-free stand-in for the
+ *  classic `style.cssText = "…"` one-liners in the PDF export table). */
+function styleAll(el: El, props: Record<string, string>): void {
+  for (const [prop, value] of Object.entries(props)) el.style(prop, value);
+}
+
 export function createSheetDriver(
   gridHost: unknown,
   formulaHost: unknown,
   entry: SheetEntry,
 ): SheetDriver {
-  const host = gridHost as HTMLElement;
+  const host = elFromHost(gridHost);
   const view = entry.view;
-  entry.root = host.getRootNode() as ShadowRoot | Document;
 
   // Adopt the grid content sheet into this window's shadow root (once).
-  const rootNode = host.getRootNode() as ShadowRoot | Document;
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(CONTENT_CSS);
-  rootNode.adoptedStyleSheets = [...rootNode.adoptedStyleSheets, sheet];
+  host.adopt(CONTENT_CSS);
 
-  // Build the grid scaffold: scroller > table(thead/tbody) + overlay.
-  const scroller = document.createElement("div");
-  scroller.className = "sheet-grid-scroller";
-  const table = document.createElement("table");
-  table.className = "sheet-grid";
-  table.appendChild(document.createElement("thead"));
-  table.appendChild(document.createElement("tbody"));
-  const overlay = document.createElement("div");
-  overlay.className = "sheet-overlay";
-  scroller.appendChild(table);
-  scroller.appendChild(overlay);
-  host.appendChild(scroller);
+  // Build the grid scaffold: scroller > table(colgroup/thead/tbody) + overlay.
+  const scroller = createEl("div");
+  scroller.addClass("sheet-grid-scroller");
+  const table = createEl("table");
+  table.addClass("sheet-grid");
+  const colgroup = createEl("colgroup");
+  const thead = createEl("thead");
+  const tbody = createEl("tbody");
+  table.append(colgroup);
+  table.append(thead);
+  table.append(tbody);
+  const overlay = createEl("div");
+  overlay.addClass("sheet-overlay");
+  scroller.append(table);
+  scroller.append(overlay);
+  host.append(scroller);
   entry.grid = table;
   entry.scroller = scroller;
   entry.overlay = overlay;
 
-  // Formula-bar input (driver-owned so it reads .value / sets .readOnly directly).
-  const input = document.createElement("input");
-  input.type = "text";
-  input.className = "sheet-formula-input";
-  (formulaHost as HTMLElement).appendChild(input);
-  entry.formulaInput = input;
+  // Formula-bar input — a native control behind a `TextField` (the driver
+  // reads its value / toggles read-only through that seam, never the element).
+  const inputEl = createEl("input");
+  inputEl.attr("type", "text");
+  inputEl.addClass("sheet-formula-input");
+  elFromHost(formulaHost).append(inputEl);
+  const formula = attachTextField(inputEl);
+  entry.formula = formula;
 
   // ── geometry ────────────────────────────────────────────────────────────
   function colWidth(col: number): number {
@@ -249,102 +290,95 @@ export function createSheetDriver(
   function rowHeight(row: number): number {
     return entry.state.rows[String(row)] || DEFAULT_ROW_HEIGHT;
   }
-  function cellTd(col: number, row: number): HTMLTableCellElement | null {
-    return table.querySelector<HTMLTableCellElement>(
-      'td.sheet-cell[data-col="' + col + '"][data-row="' + row + '"]',
-    );
+  function cellTd(col: number, row: number): El | null {
+    return table.query('td.sheet-cell[data-col="' + col + '"][data-row="' + row + '"]');
+  }
+  function cellAddress(td: El): { col: number; row: number } {
+    return { col: +(td.getData("col") ?? "0"), row: +(td.getData("row") ?? "0") };
   }
 
   // ── render ──────────────────────────────────────────────────────────────
   function renderGrid(): void {
-    const thead = table.querySelector("thead")!;
-    const tbody = table.querySelector("tbody")!;
-    while (thead.firstChild) thead.removeChild(thead.firstChild);
-    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+    thead.clearChildren();
+    tbody.clearChildren();
+    colgroup.clearChildren();
 
-    let colgroup = table.querySelector("colgroup");
-    if (!colgroup) {
-      colgroup = document.createElement("colgroup");
-      table.insertBefore(colgroup, thead);
-    }
-    while (colgroup.firstChild) colgroup.removeChild(colgroup.firstChild);
-    const corner = document.createElement("col");
-    corner.style.width = HEADER_COL_WIDTH + "px";
-    colgroup.appendChild(corner);
+    const corner = createEl("col");
+    corner.style("width", HEADER_COL_WIDTH + "px");
+    colgroup.append(corner);
     for (let c = 1; c <= DEFAULT_COLS; c++) {
-      const colEl = document.createElement("col");
-      colEl.style.width = colWidth(c) + "px";
-      colEl.dataset.col = String(c);
-      colgroup.appendChild(colEl);
+      const colEl = createEl("col");
+      colEl.style("width", colWidth(c) + "px");
+      colEl.setData("col", String(c));
+      colgroup.append(colEl);
     }
 
-    const headRow = document.createElement("tr");
-    const cornerTh = document.createElement("th");
-    cornerTh.className = "sheet-corner";
-    headRow.appendChild(cornerTh);
+    const headRow = createEl("tr");
+    const cornerTh = createEl("th");
+    cornerTh.addClass("sheet-corner");
+    headRow.append(cornerTh);
     for (let c = 1; c <= DEFAULT_COLS; c++) {
-      const th = document.createElement("th");
-      th.textContent = colLetter(c);
-      th.dataset.col = String(c);
-      const grip = document.createElement("span");
-      grip.className = "sheet-resize-col";
-      grip.dataset.col = String(c);
-      th.appendChild(grip);
-      headRow.appendChild(th);
+      const th = createEl("th");
+      th.text(colLetter(c));
+      th.setData("col", String(c));
+      const grip = createEl("span");
+      grip.addClass("sheet-resize-col");
+      grip.setData("col", String(c));
+      th.append(grip);
+      headRow.append(th);
     }
-    thead.appendChild(headRow);
+    thead.append(headRow);
 
     for (let r = 1; r <= DEFAULT_ROWS; r++) {
-      const tr = document.createElement("tr");
-      tr.dataset.row = String(r);
-      tr.style.height = rowHeight(r) + "px";
-      const rowTh = document.createElement("th");
-      rowTh.textContent = String(r);
-      rowTh.dataset.row = String(r);
-      const grip = document.createElement("span");
-      grip.className = "sheet-resize-row";
-      grip.dataset.row = String(r);
-      rowTh.appendChild(grip);
-      tr.appendChild(rowTh);
+      const tr = createEl("tr");
+      tr.setData("row", String(r));
+      tr.style("height", rowHeight(r) + "px");
+      const rowTh = createEl("th");
+      rowTh.text(String(r));
+      rowTh.setData("row", String(r));
+      const grip = createEl("span");
+      grip.addClass("sheet-resize-row");
+      grip.setData("row", String(r));
+      rowTh.append(grip);
+      tr.append(rowTh);
       for (let c = 1; c <= DEFAULT_COLS; c++) {
-        const td = document.createElement("td");
-        td.className = "sheet-cell";
-        td.dataset.col = String(c);
-        td.dataset.row = String(r);
-        const span = document.createElement("span");
-        span.className = "sheet-cell-text";
-        td.appendChild(span);
+        const td = createEl("td");
+        td.addClass("sheet-cell");
+        td.setData("col", String(c));
+        td.setData("row", String(r));
+        const span = createEl("span");
+        span.addClass("sheet-cell-text");
+        td.append(span);
         paintCell(td, c, r);
-        tr.appendChild(td);
+        tr.append(td);
       }
-      tbody.appendChild(tr);
+      tbody.append(tr);
     }
   }
 
-  function paintCell(td: HTMLTableCellElement, col: number, row: number): void {
+  function paintCell(td: El, col: number, row: number): void {
     const cell = entry.state.cells[cellRef(col, row)];
-    const span = td.querySelector(".sheet-cell-text")!;
+    const span = td.query(".sheet-cell-text")!;
     if (!cell) {
-      span.textContent = "";
-      delete td.dataset.bold;
-      delete td.dataset.italic;
-      delete td.dataset.align;
-      td.classList.remove("error");
+      span.text("");
+      td.removeData("bold");
+      td.removeData("italic");
+      td.removeData("align");
+      td.removeClass("error");
       return;
     }
-    span.textContent = formatValue(cell);
-    td.dataset.bold = cell.bold ? "1" : "";
-    td.dataset.italic = cell.italic ? "1" : "";
-    if (cell.align) td.dataset.align = cell.align;
-    else delete td.dataset.align;
-    td.classList.toggle("error", typeof cell.v === "string" && cell.v.startsWith("#"));
+    span.text(formatValue(cell));
+    td.setData("bold", cell.bold ? "1" : "");
+    td.setData("italic", cell.italic ? "1" : "");
+    if (cell.align) td.setData("align", cell.align);
+    else td.removeData("align");
+    td.toggleClass("error", typeof cell.v === "string" && cell.v.startsWith("#"));
   }
 
   function repaintAllCells(): void {
-    const tbody = table.querySelector("tbody");
-    if (!tbody) return;
-    for (const td of tbody.querySelectorAll<HTMLTableCellElement>("td.sheet-cell")) {
-      paintCell(td, +td.dataset.col!, +td.dataset.row!);
+    for (const td of tbody.queryAll("td.sheet-cell")) {
+      const { col, row } = cellAddress(td);
+      paintCell(td, col, row);
     }
   }
 
@@ -355,27 +389,25 @@ export function createSheetDriver(
     if (prev) {
       const prevTd = cellTd(prev.col, prev.row);
       if (prevTd) {
-        prevTd.classList.remove("active");
-        prevTd.querySelector(".sheet-fill-handle")?.remove();
+        prevTd.removeClass("active");
+        prevTd.query(".sheet-fill-handle")?.remove();
       }
     }
     entry.active = { col, row };
     const td = cellTd(col, row);
-    td?.classList.add("active");
+    td?.addClass("active");
     if (td) ensureFillHandle(td);
     view.setCellRef(cellRef(col, row));
     const cell = entry.state.cells[cellRef(col, row)];
-    input.value = cell?.f != null ? cell.f : cell?.v == null ? "" : String(cell.v);
-    td?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    formula.setValue(cell?.f != null ? cell.f : cell?.v == null ? "" : String(cell.v));
+    td?.scrollIntoViewNearest();
     refreshToolbarActiveState();
   }
 
   // ── multi-cell selection ──────────────────────────────────────────────
   function clearSelection(): void {
     if (!entry.selection) return;
-    for (const td of table.querySelectorAll("td.sheet-cell.in-range")) {
-      td.classList.remove("in-range");
-    }
+    for (const td of table.queryAll("td.sheet-cell.in-range")) td.removeClass("in-range");
     entry.selection = null;
   }
 
@@ -388,7 +420,7 @@ export function createSheetDriver(
     const rr0 = Math.min(r0, r1);
     const rr1 = Math.max(r0, r1);
     for (let r = rr0; r <= rr1; r++) {
-      for (let c = cc0; c <= cc1; c++) cellTd(c, r)?.classList.add("in-range");
+      for (let c = cc0; c <= cc1; c++) cellTd(c, r)?.addClass("in-range");
     }
   }
 
@@ -415,44 +447,37 @@ export function createSheetDriver(
   }
 
   // ── fill handle ───────────────────────────────────────────────────────
-  function ensureFillHandle(td: HTMLTableCellElement): void {
+  function ensureFillHandle(td: El): void {
     if (entry.writable === false) return;
-    if (td.querySelector(".sheet-fill-handle")) return;
-    const h = document.createElement("div");
-    h.className = "sheet-fill-handle";
-    td.appendChild(h);
-    h.addEventListener("pointerdown", (e: PointerEvent) => startFill(td, e));
+    if (td.query(".sheet-fill-handle")) return;
+    const h = createEl("div");
+    h.addClass("sheet-fill-handle");
+    td.append(h);
   }
 
-  function startFill(sourceTd: HTMLTableCellElement, e: PointerEvent): void {
-    e.preventDefault();
-    e.stopPropagation();
-    const srcCol = +sourceTd.dataset.col!;
-    const srcRow = +sourceTd.dataset.row!;
+  function startFill(srcCol: number, srcRow: number): void {
     let lastCol = srcCol;
     let lastRow = srcRow;
-    const move = (mv: PointerEvent) => {
-      const t = document.elementFromPoint(mv.clientX, mv.clientY);
-      const otd = t?.closest<HTMLTableCellElement>("td.sheet-cell");
-      if (!otd) return;
-      const c = +otd.dataset.col!;
-      const r = +otd.dataset.row!;
-      if (c === lastCol && r === lastRow) return;
-      lastCol = c;
-      lastRow = r;
-      let endCol = srcCol;
-      let endRow = srcRow;
-      if (Math.abs(c - srcCol) >= Math.abs(r - srcRow)) endCol = c;
-      else endRow = r;
-      setSelection(srcCol, srcRow, endCol, endRow);
-    };
-    const up = () => {
-      document.removeEventListener("pointermove", move);
-      document.removeEventListener("pointerup", up);
-      commitFill(srcCol, srcRow);
-    };
-    document.addEventListener("pointermove", move);
-    document.addEventListener("pointerup", up);
+    let stop: Dispose = () => {};
+    stop = onGlobalPointerStream({
+      onMove: (mv: PointerSample) => {
+        const otd = table.closestUnderPoint(mv.clientX, mv.clientY, "td.sheet-cell");
+        if (!otd) return;
+        const { col: c, row: r } = cellAddress(otd);
+        if (c === lastCol && r === lastRow) return;
+        lastCol = c;
+        lastRow = r;
+        let endCol = srcCol;
+        let endRow = srcRow;
+        if (Math.abs(c - srcCol) >= Math.abs(r - srcRow)) endCol = c;
+        else endRow = r;
+        setSelection(srcCol, srcRow, endCol, endRow);
+      },
+      onUp: () => {
+        stop();
+        commitFill(srcCol, srcRow);
+      },
+    });
   }
 
   function commitFill(srcCol: number, srcRow: number): void {
@@ -494,7 +519,7 @@ export function createSheetDriver(
       /* ignore */
     }
     repaintAllCells();
-    input.value = "";
+    formula.setValue("");
     scheduleSave();
     updateStatus();
   }
@@ -519,24 +544,45 @@ export function createSheetDriver(
     updateStatus();
   }
 
-  // ── cell editing + keyboard nav ───────────────────────────────────────
+  // ── pointer wiring: resize grips, fill handle, cell select ────────────
+  // One delegated pointerdown on the table replaces the classic file's three
+  // separate listeners (fill-handle-own + resize + cell-select) plus the
+  // overlay's clear-selection listener; the branch ORDER below reproduces
+  // their old ordering exactly — the fill handle's own listener used to
+  // stopPropagation, so a fill drag never cleared the image selection, and
+  // every other pointerdown on the grid did.
   function wireGrid(): void {
-    table.setAttribute("tabindex", "0");
-    wireResize();
+    table.attr("tabindex", "0");
 
-    table.addEventListener("pointerdown", (e: PointerEvent) => {
-      const target = e.target as HTMLElement;
-      if (
-        target.classList.contains("sheet-resize-col") ||
-        target.classList.contains("sheet-resize-row")
-      )
+    table.onDelegated("pointerdown", (target, e) => {
+      if (target.closest(".sheet-fill-handle")) {
+        e.preventDefault();
+        e.stopPropagation();
+        const col = +(target.dataOf("td.sheet-cell", "col") ?? "0");
+        const row = +(target.dataOf("td.sheet-cell", "row") ?? "0");
+        startFill(col, row);
         return;
-      const td = target.closest<HTMLTableCellElement>("td.sheet-cell");
-      if (!td) return;
-      if (entry.editingTd && entry.editingTd !== td) commitEdit(0, 0);
-      const col = +td.dataset.col!;
-      const row = +td.dataset.row!;
-      if (e.shiftKey && entry.active) {
+      }
+      void import("./overlay.ts").then((o) => o.clearOverlaySelection(entry));
+      if (target.closest(".sheet-resize-col")) {
+        if (entry.writable === false) return;
+        e.preventDefault();
+        startColResize(+(target.dataOf(".sheet-resize-col", "col") ?? "0"), e.x);
+        return;
+      }
+      if (target.closest(".sheet-resize-row")) {
+        if (entry.writable === false) return;
+        e.preventDefault();
+        startRowResize(+(target.dataOf(".sheet-resize-row", "row") ?? "0"), e.y);
+        return;
+      }
+      if (!target.closest("td.sheet-cell")) return;
+      const col = +(target.dataOf("td.sheet-cell", "col") ?? "0");
+      const row = +(target.dataOf("td.sheet-cell", "row") ?? "0");
+      if (entry.editing && (entry.editing.col !== col || entry.editing.row !== row)) {
+        commitEdit(0, 0);
+      }
+      if (e.shift && entry.active) {
         setSelection(entry.active.col, entry.active.row, col, row);
         table.focus();
         return;
@@ -544,112 +590,121 @@ export function createSheetDriver(
       clearSelection();
       setActive(col, row);
       table.focus();
-      const startCol = col;
-      const startRow = row;
-      const move = (mv: PointerEvent) => {
-        const t = document.elementFromPoint(mv.clientX, mv.clientY);
-        const otd = t?.closest<HTMLTableCellElement>("td.sheet-cell");
-        if (!otd || (otd as Element) === table) return;
-        const oc = +otd.dataset.col!;
-        const or = +otd.dataset.row!;
-        if (oc === startCol && or === startRow) return;
-        setSelection(startCol, startRow, oc, or);
-      };
-      const up = () => {
-        document.removeEventListener("pointermove", move);
-        document.removeEventListener("pointerup", up);
-      };
-      document.addEventListener("pointermove", move);
-      document.addEventListener("pointerup", up);
+      startRangeDrag(col, row);
     });
 
-    table.addEventListener("dblclick", (e: MouseEvent) => {
-      const td = (e.target as HTMLElement).closest<HTMLTableCellElement>("td.sheet-cell");
-      if (!td || entry.writable === false) return;
-      enterEdit(+td.dataset.col!, +td.dataset.row!);
+    table.onDelegated("dblclick", (target) => {
+      if (!target.closest("td.sheet-cell")) return;
+      if (entry.writable === false) return;
+      enterEdit(
+        +(target.dataOf("td.sheet-cell", "col") ?? "0"),
+        +(target.dataOf("td.sheet-cell", "row") ?? "0"),
+      );
     });
 
-    table.addEventListener("keydown", (e: KeyboardEvent) => {
-      if (historyKeydown(entry.history!, e)) return;
-      handleGridKey(e);
+    table.onKeys((k) => {
+      if (k.kind !== "down") return;
+      if (historyKeydown(entry.history!, k)) return;
+      handleGridKey(k);
     });
   }
 
-  function handleGridKey(e: KeyboardEvent): void {
-    if (entry.editingTd) {
-      if (e.key === "Escape") {
-        e.preventDefault();
+  function startRangeDrag(startCol: number, startRow: number): void {
+    let stop: Dispose = () => {};
+    stop = onGlobalPointerStream({
+      onMove: (mv: PointerSample) => {
+        const otd = table.closestUnderPoint(mv.clientX, mv.clientY, "td.sheet-cell");
+        if (!otd) return;
+        const { col: oc, row: or } = cellAddress(otd);
+        if (oc === startCol && or === startRow) return;
+        setSelection(startCol, startRow, oc, or);
+      },
+      onUp: () => stop(),
+    });
+  }
+
+  function handleGridKey(k: KeySample): void {
+    if (entry.editing) {
+      // An IME composition owns Enter/Escape/Tab while it is in flight —
+      // committing the cell there would eat the candidate confirmation and
+      // land the half-composed text (#880). Both sources are consulted: the
+      // key's own `composing` flag (the browser's `isComposing`) and the
+      // field's tracked composition state, so a browser that clears
+      // `isComposing` on the confirming keydown still doesn't commit.
+      if (k.composing || entry.editing.field.isComposing()) return;
+      if (k.key === "Escape") {
+        k.preventDefault();
         cancelEdit();
         return;
       }
-      if (e.key === "Enter") {
-        e.preventDefault();
-        commitEdit(0, e.shiftKey ? -1 : 1);
+      if (k.key === "Enter") {
+        k.preventDefault();
+        commitEdit(0, k.shift ? -1 : 1);
         return;
       }
-      if (e.key === "Tab") {
-        e.preventDefault();
-        commitEdit(e.shiftKey ? -1 : 1, 0);
+      if (k.key === "Tab") {
+        k.preventDefault();
+        commitEdit(k.shift ? -1 : 1, 0);
         return;
       }
-      return; // arrows + typing belong to the contenteditable span
+      return; // arrows + typing belong to the cell editor
     }
     const { col, row } = entry.active;
-    if (e.shiftKey && e.key.startsWith("Arrow")) {
-      e.preventDefault();
+    if (k.shift && k.key.startsWith("Arrow")) {
+      k.preventDefault();
       const sel = entry.selection || { startCol: col, startRow: row, endCol: col, endRow: row };
       let { endCol, endRow } = sel;
-      if (e.key === "ArrowLeft") endCol = Math.max(1, endCol - 1);
-      if (e.key === "ArrowRight") endCol = Math.min(DEFAULT_COLS, endCol + 1);
-      if (e.key === "ArrowUp") endRow = Math.max(1, endRow - 1);
-      if (e.key === "ArrowDown") endRow = Math.min(DEFAULT_ROWS, endRow + 1);
+      if (k.key === "ArrowLeft") endCol = Math.max(1, endCol - 1);
+      if (k.key === "ArrowRight") endCol = Math.min(DEFAULT_COLS, endCol + 1);
+      if (k.key === "ArrowUp") endRow = Math.max(1, endRow - 1);
+      if (k.key === "ArrowDown") endRow = Math.min(DEFAULT_ROWS, endRow + 1);
       setSelection(sel.startCol || col, sel.startRow || row, endCol, endRow);
       return;
     }
-    switch (e.key) {
+    switch (k.key) {
       case "ArrowLeft":
-        e.preventDefault();
+        k.preventDefault();
         clearSelection();
         setActive(col - 1, row);
         return;
       case "ArrowRight":
-        e.preventDefault();
+        k.preventDefault();
         clearSelection();
         setActive(col + 1, row);
         return;
       case "ArrowUp":
-        e.preventDefault();
+        k.preventDefault();
         clearSelection();
         setActive(col, row - 1);
         return;
       case "ArrowDown":
-        e.preventDefault();
+        k.preventDefault();
         clearSelection();
         setActive(col, row + 1);
         return;
       case "Tab":
-        e.preventDefault();
-        setActive(col + (e.shiftKey ? -1 : 1), row);
+        k.preventDefault();
+        setActive(col + (k.shift ? -1 : 1), row);
         return;
       case "Home":
-        e.preventDefault();
+        k.preventDefault();
         setActive(1, row);
         return;
       case "End":
-        e.preventDefault();
+        k.preventDefault();
         setActive(DEFAULT_COLS, row);
         return;
       case "Enter":
-        e.preventDefault();
+        k.preventDefault();
         enterEdit(col, row);
         return;
       case "F2":
-        e.preventDefault();
+        k.preventDefault();
         enterEdit(col, row);
         return;
       case "Delete":
       case "Backspace":
-        e.preventDefault();
+        k.preventDefault();
         if (entry.writable === false) return;
         import("./overlay.ts").then((overlay) => {
           if (overlay.hasSelectedImage(entry)) overlay.deleteSelectedImage(entry);
@@ -657,20 +712,21 @@ export function createSheetDriver(
         });
         return;
     }
-    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (k.key.length === 1 && !k.ctrl && !k.meta && !k.alt) {
       if (entry.writable === false) return;
-      e.preventDefault();
-      enterEdit(col, row, e.key);
+      k.preventDefault();
+      enterEdit(col, row, k.key);
     }
   }
 
+  // ── cell editing ──────────────────────────────────────────────────────
   function enterEdit(col: number, row: number, initialText?: string): void {
     if (entry.writable === false) return;
-    if (entry.editingTd) commitEdit(0, 0);
+    if (entry.editing) commitEdit(0, 0);
     setActive(col, row);
     const td = cellTd(col, row);
     if (!td) return;
-    const span = td.querySelector<HTMLElement>(".sheet-cell-text")!;
+    const span = td.query(".sheet-cell-text")!;
     const ref = cellRef(col, row);
     const cur = entry.state.cells[ref];
     const text =
@@ -681,33 +737,39 @@ export function createSheetDriver(
           : cur?.v == null
             ? ""
             : String(cur.v);
-    span.textContent = text;
-    span.contentEditable = "true";
-    td.classList.add("editing");
-    span.focus();
-    const range = document.createRange();
-    range.selectNodeContents(span);
-    range.collapse(false);
-    restoreRange(entry.root!, range);
-    entry.editingTd = td;
-    entry.editingPrev = cur ? { ...cur } : null;
-    const onBlur = () => {
-      span.removeEventListener("blur", onBlur);
-      if (entry.editingTd === td) commitEdit(0, 0);
+    const field = attachEditableText(span);
+    field.setValue(text);
+    field.setReadOnly(false);
+    td.addClass("editing");
+    field.focus();
+    // Caret to the end — the offset form of the classic
+    // `selectNodeContents` + `collapse(false)` range.
+    field.select({ from: text.length, to: text.length });
+    const offBlur = field.onBlur(() => {
+      if (entry.editing?.td.sameAs(td)) commitEdit(0, 0);
+    });
+    entry.editing = {
+      td,
+      col,
+      row,
+      field,
+      detach: () => {
+        offBlur();
+        field.dispose();
+      },
     };
-    span.addEventListener("blur", onBlur);
+    entry.editingPrev = cur ? { ...cur } : null;
   }
 
   function commitEdit(dCol: number, dRow: number): void {
-    const td = entry.editingTd;
-    if (!td) return;
-    const span = td.querySelector<HTMLElement>(".sheet-cell-text")!;
-    const text = span.textContent!;
-    const col = +td.dataset.col!;
-    const row = +td.dataset.row!;
-    span.contentEditable = "false";
-    td.classList.remove("editing");
-    entry.editingTd = null;
+    const editing = entry.editing;
+    if (!editing) return;
+    const { td, col, row, field } = editing;
+    const text = field.value();
+    field.setReadOnly(true);
+    editing.detach();
+    td.removeClass("editing");
+    entry.editing = null;
     entry.editingPrev = null;
     setCellValue(col, row, text);
     if (dCol !== 0 || dRow !== 0) setActive(col + dCol, row + dRow);
@@ -715,21 +777,20 @@ export function createSheetDriver(
   }
 
   function cancelEdit(): void {
-    const td = entry.editingTd;
-    if (!td) return;
-    const col = +td.dataset.col!;
-    const row = +td.dataset.row!;
+    const editing = entry.editing;
+    if (!editing) return;
+    const { td, col, row, field } = editing;
     if (entry.editingPrev) entry.state.cells[cellRef(col, row)] = entry.editingPrev;
     else delete entry.state.cells[cellRef(col, row)];
-    const span = td.querySelector<HTMLElement>(".sheet-cell-text")!;
-    span.contentEditable = "false";
-    td.classList.remove("editing");
+    field.setReadOnly(true);
+    editing.detach();
+    td.removeClass("editing");
     paintCell(td, col, row);
-    entry.editingTd = null;
+    entry.editing = null;
     entry.editingPrev = null;
     if (entry.active.col === col && entry.active.row === row) {
       const cur = entry.state.cells[cellRef(col, row)];
-      input.value = cur?.f != null ? cur.f : cur?.v == null ? "" : String(cur.v);
+      formula.setValue(cur?.f != null ? cur.f : cur?.v == null ? "" : String(cur.v));
     }
     table.focus();
   }
@@ -765,85 +826,65 @@ export function createSheetDriver(
     repaintAllCells();
     if (entry.active.col === col && entry.active.row === row) {
       const cur = entry.state.cells[ref];
-      input.value = cur?.f != null ? cur.f : cur?.v == null ? "" : String(cur.v);
+      formula.setValue(cur?.f != null ? cur.f : cur?.v == null ? "" : String(cur.v));
     }
     scheduleSave();
     updateStatus();
   }
 
   // ── column/row resize ─────────────────────────────────────────────────
-  function wireResize(): void {
-    table.addEventListener("pointerdown", (e: PointerEvent) => {
-      if (entry.writable === false) return;
-      const target = e.target as HTMLElement;
-      if (target.classList.contains("sheet-resize-col")) {
-        e.preventDefault();
-        startColResize(+target.dataset.col!, e);
-      } else if (target.classList.contains("sheet-resize-row")) {
-        e.preventDefault();
-        startRowResize(+target.dataset.row!, e);
-      }
+  function startColResize(col: number, startX: number): void {
+    const letter = colLetter(col);
+    const startW = colWidth(col);
+    const colEl = colgroup.query(`col[data-col="${col}"]`);
+    if (!colEl) return;
+    setBodyCursor("var(--cursor-col-resize)");
+    let stop: Dispose = () => {};
+    stop = onGlobalPointerStream({
+      onMove: (e: PointerSample) => {
+        colEl.style("width", Math.max(MIN_COL_WIDTH, startW + (e.clientX - startX)) + "px");
+      },
+      onUp: (e: PointerSample) => {
+        stop();
+        setBodyCursor("");
+        const finalW = Math.max(MIN_COL_WIDTH, startW + (e.clientX - startX));
+        if (finalW !== startW) entry.history!.record();
+        if (finalW === DEFAULT_COL_WIDTH) delete entry.state.cols[letter];
+        else entry.state.cols[letter] = finalW;
+        scheduleSave();
+        entry.onColResize?.(col);
+      },
     });
   }
 
-  function startColResize(col: number, downEvent: PointerEvent): void {
-    const letter = colLetter(col);
-    const startX = downEvent.clientX;
-    const startW = colWidth(col);
-    const colEl = table.querySelector<HTMLElement>(`colgroup col[data-col="${col}"]`);
-    if (!colEl) return;
-    document.body.style.cursor = "var(--cursor-col-resize)";
-    const move = (e: PointerEvent) => {
-      colEl.style.width = Math.max(MIN_COL_WIDTH, startW + (e.clientX - startX)) + "px";
-    };
-    const up = (e: PointerEvent) => {
-      document.removeEventListener("pointermove", move);
-      document.removeEventListener("pointerup", up);
-      document.body.style.cursor = "";
-      const finalW = Math.max(MIN_COL_WIDTH, startW + (e.clientX - startX));
-      if (finalW !== startW) entry.history!.record();
-      if (finalW === DEFAULT_COL_WIDTH) delete entry.state.cols[letter];
-      else entry.state.cols[letter] = finalW;
-      scheduleSave();
-      entry.onColResize?.(col);
-    };
-    document.addEventListener("pointermove", move);
-    document.addEventListener("pointerup", up);
-  }
-
-  function startRowResize(row: number, downEvent: PointerEvent): void {
+  function startRowResize(row: number, startY: number): void {
     const key = String(row);
-    const startY = downEvent.clientY;
     const startH = rowHeight(row);
-    const tr = table.querySelector<HTMLElement>(`tbody tr[data-row="${row}"]`);
+    const tr = tbody.query(`tr[data-row="${row}"]`);
     if (!tr) return;
-    document.body.style.cursor = "var(--cursor-row-resize)";
-    const move = (e: PointerEvent) => {
-      tr.style.height = Math.max(MIN_ROW_HEIGHT, startH + (e.clientY - startY)) + "px";
-    };
-    const up = (e: PointerEvent) => {
-      document.removeEventListener("pointermove", move);
-      document.removeEventListener("pointerup", up);
-      document.body.style.cursor = "";
-      const finalH = Math.max(MIN_ROW_HEIGHT, startH + (e.clientY - startY));
-      if (finalH !== startH) entry.history!.record();
-      if (finalH === DEFAULT_ROW_HEIGHT) delete entry.state.rows[key];
-      else entry.state.rows[key] = finalH;
-      scheduleSave();
-      entry.onRowResize?.(row);
-    };
-    document.addEventListener("pointermove", move);
-    document.addEventListener("pointerup", up);
+    setBodyCursor("var(--cursor-row-resize)");
+    let stop: Dispose = () => {};
+    stop = onGlobalPointerStream({
+      onMove: (e: PointerSample) => {
+        tr.style("height", Math.max(MIN_ROW_HEIGHT, startH + (e.clientY - startY)) + "px");
+      },
+      onUp: (e: PointerSample) => {
+        stop();
+        setBodyCursor("");
+        const finalH = Math.max(MIN_ROW_HEIGHT, startH + (e.clientY - startY));
+        if (finalH !== startH) entry.history!.record();
+        if (finalH === DEFAULT_ROW_HEIGHT) delete entry.state.rows[key];
+        else entry.state.rows[key] = finalH;
+        scheduleSave();
+        entry.onRowResize?.(row);
+      },
+    });
   }
 
   // ── overlay wiring ────────────────────────────────────────────────────
   async function wireOverlay(): Promise<void> {
     const overlayMod = await import("./overlay.ts");
     overlayMod.mountOverlay(entry);
-    table.addEventListener("pointerdown", (e: PointerEvent) => {
-      if ((e.target as HTMLElement).closest(".sheet-image")) return;
-      overlayMod.clearOverlaySelection(entry);
-    });
   }
 
   // ── toolbar: styles / formats ─────────────────────────────────────────
@@ -910,16 +951,17 @@ export function createSheetDriver(
 
   // ── formula bar ───────────────────────────────────────────────────────
   function wireFormulaBar(): void {
-    input.addEventListener("keydown", (e: KeyboardEvent) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
+    formula.onKeys((k) => {
+      if (k.kind !== "down") return;
+      if (k.key === "Enter") {
+        k.preventDefault();
         const { col, row } = entry.active;
-        setCellValue(col, row, input.value);
+        setCellValue(col, row, formula.value());
         table.focus();
-      } else if (e.key === "Escape") {
-        e.preventDefault();
+      } else if (k.key === "Escape") {
+        k.preventDefault();
         const cell = entry.state.cells[cellRef(entry.active.col, entry.active.row)];
-        input.value = cell?.f != null ? cell.f : cell?.v == null ? "" : String(cell.v);
+        formula.setValue(cell?.f != null ? cell.f : cell?.v == null ? "" : String(cell.v));
         table.focus();
       }
     });
@@ -931,12 +973,12 @@ export function createSheetDriver(
     entry.writable = writable;
     view.setBanner(writable ? null : "Read only — this file lives on another machine.");
     view.setEnabled(writable);
-    input.readOnly = !writable;
+    formula.setReadOnly(!writable);
   }
 
   function setPeerEditable(editable: boolean): void {
     entry.writable = editable;
-    input.readOnly = !editable;
+    formula.setReadOnly(!editable);
     view.setEnabled(editable);
   }
 
@@ -996,74 +1038,86 @@ export function createSheetDriver(
     } catch (err) {
       console.error("[sheet] recalc on collab apply failed:", err);
     }
-    for (const colEl of table.querySelectorAll<HTMLElement>("colgroup col[data-col]")) {
-      colEl.style.width = colWidth(+colEl.dataset.col!) + "px";
+    for (const colEl of colgroup.queryAll("col[data-col]")) {
+      colEl.style("width", colWidth(+(colEl.getData("col") ?? "0")) + "px");
     }
-    for (const tr of table.querySelectorAll<HTMLElement>("tbody tr[data-row]")) {
-      tr.style.height = rowHeight(+tr.dataset.row!) + "px";
+    for (const tr of tbody.queryAll("tr[data-row]")) {
+      tr.style("height", rowHeight(+(tr.getData("row") ?? "0")) + "px");
     }
-    const tbody = table.querySelector("tbody");
-    if (tbody) {
-      for (const td of tbody.querySelectorAll<HTMLTableCellElement>("td.sheet-cell")) {
-        if (td === entry.editingTd) continue; // don't clobber an in-progress edit
-        paintCell(td, +td.dataset.col!, +td.dataset.row!);
-      }
+    for (const td of tbody.queryAll("td.sheet-cell")) {
+      if (entry.editing?.td.sameAs(td)) continue; // don't clobber an in-progress edit
+      const { col, row } = cellAddress(td);
+      paintCell(td, col, row);
     }
     import("./overlay.ts").then((o) => o.renderAll(entry)).catch(() => {});
-    if (!entry.editingTd) setActive(entry.active.col, entry.active.row);
+    if (!entry.editing) setActive(entry.active.col, entry.active.row);
     updateStatus();
   }
 
   // ── export: PDF table (CSV comes from the pure model) ─────────────────
-  function headerCell(text: string): HTMLElement {
-    const th = document.createElement("th");
-    th.textContent = text;
-    th.style.cssText =
-      "border:1px solid #999;padding:3px 8px;background:#eee;color:#111;font-weight:bold;text-align:center;";
+  function headerCell(text: string): El {
+    const th = createEl("th");
+    th.text(text);
+    styleAll(th, {
+      border: "1px solid #999",
+      padding: "3px 8px",
+      background: "#eee",
+      color: "#111",
+      "font-weight": "bold",
+      "text-align": "center",
+    });
     return th;
   }
 
-  function buildExportTable(): HTMLTableElement {
+  function buildExportTable(): El {
     const { maxCol, maxRow } = usedBounds(entry.state);
-    const tableEl = document.createElement("table");
-    tableEl.style.cssText =
-      "border-collapse:collapse;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#111;background:#fff;";
+    const tableEl = createEl("table");
+    styleAll(tableEl, {
+      "border-collapse": "collapse",
+      "font-family": "Arial,Helvetica,sans-serif",
+      "font-size": "12px",
+      color: "#111",
+      background: "#fff",
+    });
     if (maxCol === 0 || maxRow === 0) {
-      const tr = document.createElement("tr");
-      const td = document.createElement("td");
-      td.textContent = "(empty sheet)";
-      td.style.cssText = "border:1px solid #ccc;padding:6px 10px;color:#777;";
-      tr.appendChild(td);
-      tableEl.appendChild(tr);
+      const tr = createEl("tr");
+      const td = createEl("td");
+      td.text("(empty sheet)");
+      styleAll(td, { border: "1px solid #ccc", padding: "6px 10px", color: "#777" });
+      tr.append(td);
+      tableEl.append(tr);
       return tableEl;
     }
-    const head = document.createElement("tr");
-    head.appendChild(headerCell(""));
-    for (let c = 1; c <= maxCol; c++) head.appendChild(headerCell(colLetter(c)));
-    tableEl.appendChild(head);
+    const head = createEl("tr");
+    head.append(headerCell(""));
+    for (let c = 1; c <= maxCol; c++) head.append(headerCell(colLetter(c)));
+    tableEl.append(head);
     for (let r = 1; r <= maxRow; r++) {
-      const tr = document.createElement("tr");
-      tr.appendChild(headerCell(String(r)));
+      const tr = createEl("tr");
+      tr.append(headerCell(String(r)));
       for (let c = 1; c <= maxCol; c++) {
         const cell = entry.state.cells[cellRef(c, r)];
-        const td = document.createElement("td");
-        let css = "border:1px solid #ccc;padding:3px 8px;white-space:nowrap;";
+        const td = createEl("td");
+        const css: Record<string, string> = {
+          border: "1px solid #ccc",
+          padding: "3px 8px",
+          "white-space": "nowrap",
+        };
         if (cell) {
-          css +=
-            "text-align:" + (cell.align || (typeof cell.v === "number" ? "right" : "left")) + ";";
-          if (cell.bold) css += "font-weight:bold;";
-          if (cell.italic) css += "font-style:italic;";
-          td.textContent = formatValue(cell);
+          css["text-align"] = cell.align || (typeof cell.v === "number" ? "right" : "left");
+          if (cell.bold) css["font-weight"] = "bold";
+          if (cell.italic) css["font-style"] = "italic";
+          td.text(formatValue(cell));
         }
-        td.style.cssText = css;
-        tr.appendChild(td);
+        styleAll(td, css);
+        tr.append(td);
       }
-      tableEl.appendChild(tr);
+      tableEl.append(tr);
     }
     return tableEl;
   }
 
-  // ── exposed hooks (overlay.ts / share.js read these off `entry`) ───────
+  // ── exposed hooks (overlay.ts / share.ts read these off `entry`) ───────
   entry.scheduleSave = scheduleSave;
   entry.recordHistory = () => entry.history?.record();
   entry.applyCollab = applyCollab;
@@ -1116,10 +1170,4 @@ export function createSheetDriver(
     applyCollab,
   };
   return driver;
-}
-
-// pagehide flush residue (the one genuine `window` global), parked here.
-export function bindSheetHide(fn: () => void): () => void {
-  window.addEventListener("pagehide", fn);
-  return () => window.removeEventListener("pagehide", fn);
 }

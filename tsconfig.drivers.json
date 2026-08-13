@@ -24,8 +24,6 @@
     "js/apps/page/page-window.ts",
     "js/apps/page/find.ts",
     "js/apps/page/float.ts",
-    "js/apps/sheet/sheet-window.ts",
-    "js/apps/sheet/overlay.ts",
     "js/apps/slide/render.ts",
     "js/apps/slide/present.ts",
     "js/apps/slide/rich.ts",

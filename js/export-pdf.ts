@@ -18,6 +18,7 @@
 // (pdfFromElementPages, pdfFromTallElement, pdfFromHost) return Promise<Blob>.
 
 import { jsPDF, html2canvas } from "../vendor/pdf/pdf.mjs";
+import { El } from "../sdk/platform/dom.ts";
 
 // The vendored bundle ships with `// @ts-nocheck`, so its exports carry no
 // usable type info — describe the slice of the jsPDF/html2canvas surface
@@ -140,7 +141,13 @@ export async function pdfFromTallElement(el: HTMLElement, opts: RasterOpts = {})
 // DOM-typed module (itself on #876's tail). Same contract as
 // pdfFromTallElement in every other respect.
 export function pdfFromHost(hostEl: unknown, opts: RasterOpts = {}) {
-  return pdfFromTallElement(hostEl as HTMLElement, opts);
+  // A DOM-free caller that BUILT its own subtree hands over a real platform
+  // `El` (Sheet's detached export table) rather than an opaque `.hostEl()`
+  // handout — a typed handle, not an untyped hole, so prefer it where the
+  // caller has one. The `.raw` reach lives here, at the DOM boundary (same
+  // posture as js/tooltip.ts's `El` overload).
+  const el = hostEl instanceof El ? hostEl.raw : (hostEl as HTMLElement);
+  return pdfFromTallElement(el, opts);
 }
 
 // ── internals ─────────────────────────────────────────────────────────

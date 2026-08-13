@@ -115,7 +115,9 @@ Unset + no insets (XChat, xeyes) still get a yore-pc titlebar.
 A bare `xchat` at the prompt failed with `cannot open display:` because
 the published image doesn't export `DISPLAY=:1`. Setting it by hand then
 crashed after the GTK root warning: `shmget failed: error 38` (no SysV
-IPC in the kernel) and `Fatal IO error 11 on X server :1`. Host-side we
-now seed `DISPLAY=:1 GDK_USE_XSHM=0 QT_X11_NO_MITSHM=1` into login
-consoles, and Greenfield no longer `postError`s an unconfigured
-`xdg_toplevel.move` (that also tore down Xwayland).
+IPC in the kernel) and `Fatal IO error 11 on X server :1`. The first
+fix typed `export DISPLAY=:1 GDK_USE_XSHM=0` into the user's Terminal
+after the `# ` prompt. That is forbidden — same class of puppeteering
+as driving Wine's UI. The vars belong in the guest image
+(`userspace/system.nix`); Greenfield no longer `postError`s an
+unconfigured `xdg_toplevel.move` (that also tore down Xwayland).

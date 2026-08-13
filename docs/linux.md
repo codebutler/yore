@@ -8,12 +8,20 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-08-13 (**CSD detection + X11 env**). SSD remains the
-> default for silent X11 clients, but a GTK3 headerbar app that *draws* CSD
+> **Last updated:** 2026-08-13 (**guest image owns DISPLAY / MIT-SHM flags**).
+> Host-typed `export DISPLAY=:1` into login consoles is **forbidden**
+> (`.claude/rules/linux.md`). `DISPLAY=:1`, `GDK_USE_XSHM=0`, and
+> `QT_X11_NO_MITSHM=1` belong in nix-wasm `userspace/system.nix`
+> (`environment.variables` + `/etc/profile`). A stale published ISO is a
+> republish, not a keystroke. SSD remains the default for silent X11 clients,
+> but a GTK3 headerbar app that *draws* CSD (window-geometry shadow insets, or
+> xdg-decoration `client`) no longer gets a second yore-pc frame.
+>
+> **Last updated:** 2026-08-13 (**CSD detection**). SSD remains the default
+> for silent X11 clients, but a GTK3 headerbar app that *draws* CSD
 > (window-geometry shadow insets, or xdg-decoration `client`) no longer gets
-> a second yore-pc frame. Login consoles are seeded with `DISPLAY=:1` and
-> `GDK_USE_XSHM=0` so a bare `xchat` works — MIT-SHM's `shmget` is ENOSYS
-> on this kernel and was killing the X connection after the GTK root warning.
+> a second yore-pc frame. (A same-day follow-up *seeded* `DISPLAY` into login
+> consoles from the host — that is forbidden; see the entry above.)
 >
 > **Last updated:** 2026-08-12 (**SSD default for silent Wayland/X11 clients**).
 > Guest toplevels get pc's yore-window titlebar/frame unless they negotiated

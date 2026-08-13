@@ -19,8 +19,9 @@ This is an advanced tool aimed at people comfortable with a Unix shell.
 ## X11 apps (XChat, xeyes)
 
 The guest runs a rootless X11 compositor (`sommelier -X` on `DISPLAY=:1`).
-Login shells export `DISPLAY` (and `GDK_USE_XSHM=0` — the kernel has no
-SysV shm, so MIT-SHM would crash GDK). A bare `xchat` just works:
+The guest image exports `DISPLAY` and `GDK_USE_XSHM=0` from `/etc/profile`
+(the kernel has no SysV shm, so MIT-SHM would crash GDK). A bare `xchat`
+just works:
 
     xeyes
     xchat --url=irc://irc.buzz.internal:6667/#yore

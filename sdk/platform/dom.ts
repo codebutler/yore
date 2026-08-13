@@ -503,6 +503,54 @@ export class El {
   text(s: string): void {
     this.raw.textContent = s;
   }
+  /** The element's text content, read side of `text()` ("" when empty). */
+  readText(): string {
+    return this.raw.textContent ?? "";
+  }
+  /** Replace only the element's LEADING text run (the text node before any
+   *  element children), creating it if absent — a titlebar label keeps its
+   *  trailing `.yore-title-suffix` span across retitles, where `text()` would
+   *  wipe it. */
+  setLeadingText(s: string): void {
+    const first = this.raw.firstChild;
+    if (first && first.nodeType === Node.TEXT_NODE) first.nodeValue = s;
+    else this.raw.insertBefore(document.createTextNode(s), first);
+  }
+  /** The element's LEADING text run — the read side of `setLeadingText()`, ""
+   *  when there is none. `readText()` would fold in a trailing marker span's
+   *  text (a titlebar label's `.yore-title-suffix`), which a rename edit must
+   *  never treat as part of the name. */
+  readLeadingText(): string {
+    const first = this.raw.firstChild;
+    return first && first.nodeType === Node.TEXT_NODE ? (first.nodeValue ?? "") : "";
+  }
+  /** Select just the element's LEADING text run (see `setLeadingText`) —
+   *  the select-all seed for a rename edit on a label that also carries a
+   *  trailing marker span, which `selectContents()` would sweep into the
+   *  selection (and the first keystroke would then delete). No-op when there
+   *  is no leading text node. Light-DOM only, same as `selectContents`. */
+  selectLeadingText(): void {
+    const first = this.raw.firstChild;
+    if (!first || first.nodeType !== Node.TEXT_NODE) return;
+    const sel = window.getSelection();
+    if (!sel) return;
+    const range = document.createRange();
+    range.selectNodeContents(first);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  /** Select the element's entire text content (collapsing any prior
+   *  selection) — a titlebar label entering rename seeds the edit with
+   *  everything selected. Light-DOM only; a shadow-rooted editor uses
+   *  js/shadow-selection.js instead. */
+  selectContents(): void {
+    const sel = window.getSelection();
+    if (!sel) return;
+    const range = document.createRange();
+    range.selectNodeContents(this.raw);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
   addClass(c: string): void {
     this.raw.classList.add(c);
   }
@@ -547,8 +595,9 @@ export class El {
   readStyle(prop: string): string {
     return this.raw.style.getPropertyValue(normalizeStyleProp(prop));
   }
-  /** Dispatch a bubbling-less CustomEvent by name (a window frame announces
-   *  `yore-window-geom-changed` when its geometry settles). */
+  /** Dispatch a bubbling-less CustomEvent by name. (Geometry settles are NOT
+   *  an event anymore — the window frame announces them through
+   *  `WindowHandle.emitGeomSettled` / `onGeomSettled`, #874 W2.) */
   dispatch(event: string): void {
     this.raw.dispatchEvent(new CustomEvent(event));
   }
@@ -1390,6 +1439,14 @@ export function fontsReady(): Promise<void> {
  *  Winamp-style playlist reorder). */
 export function setBodyCursor(cursor: string): void {
   document.body.style.cursor = cursor;
+}
+
+/** Toggle a class on the root `<html>` element — for document-wide CSS state
+ *  a stylesheet keys on (`html.yore-window-dragging * { cursor: … }`, the
+ *  drag-anywhere grabbing-cursor override). The class-name contract belongs
+ *  to the caller; this is just the reach. */
+export function toggleRootClass(cls: string, on: boolean): void {
+  document.documentElement.classList.toggle(cls, on);
 }
 
 /** The word under the point `(x, y)` (CSS px, client-relative), expanded from

@@ -125,6 +125,19 @@ Do not type it into the guest; it belongs in <code>sl_spawn_xwayland</code>. The
 host compositor had a matching footgun: the yore-window × safety net
 called <code>closeClient</code> on the Wayland id, and Xwayland is one Wayland
 client for every X window. That path now only destroys the pc window.</p>
+<h2>Only the first XChat window</h2>
+<p>Rootless: GTK warning maps. Nested Xwayland (one black root window):
+close that, and the Network List is right there. Connect from the
+Network List in rootless killed <code>:1</code>.</p>
+<p>Greenfield logged <code>Surface had a buffer attached before xdg surface was created</code> and disconnected client 1 — which is Xwayland, which is every
+X window. Native Wayland clients create the xdg_surface first. Rootless
+Xwayland attaches the X pixmap to a new <code>wl_surface</code> <em>then</em> asks for
+xdg_shell, and it does that for the <em>next</em> toplevel (the main window
+after the list). Nested mode never makes a new xdg_surface per X
+window, so it never hit the error.</p>
+<p>Same class as the first-buffer patch and the unknown-configure-serial
+patch: do not <code>postError</code> a protocol check that is true of Xwayland and
+fatal to the whole display. Warn and continue.</p>
 ]]></content:encoded>
     </item>
     <item>

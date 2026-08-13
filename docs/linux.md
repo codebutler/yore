@@ -8,6 +8,14 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
+> **Last updated:** 2026-08-13 (**rootless next X toplevel**). XChat's GTK
+> warning maps; Network List maps; Connect then killed the X server.
+> Rootless Xwayland attaches the next window's pixmap *before*
+> `xdg_wm_base.get_xdg_surface`. Greenfield `postError(invalidSurfaceState)`
+> disconnected the one Wayland client that is the entire X server. Nested
+> Xwayland does not hit this (one root surface). The compositor now warns
+> and continues. Not an app special-case.
+>
 > **Last updated:** 2026-08-13 (**standing X server**). Xwayland 24.1 defaults
 > to `-terminate` (~1s after the last X client disconnects). Combined with
 > sommelier `-X` server-only mode (no session-leader client holding the

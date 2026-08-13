@@ -22,3 +22,12 @@ test("window × safety net must not closeClient (shared Xwayland client)", () =>
 test("destroyGuestClient may still closeClient — the guest ctx is already gone", () => {
   expect(compositor).toMatch(/function destroyGuestClient[\s\S]*closeClient\(\{ id: key \}\)/);
 });
+
+test("get_xdg_surface must not kill Xwayland when a buffer is already attached", () => {
+  const gf = readFileSync(join(dir, "../../vendor/greenfield/greenfield.mjs"), "utf8");
+  expect(gf).toMatch(/Ignoring buffer attached before xdg_surface/);
+  const idx = gf.indexOf("getXdgSurface(resource, id, wlSurfaceResource)");
+  expect(idx).toBeGreaterThan(0);
+  const slice = gf.slice(idx, idx + 900);
+  expect(slice).not.toMatch(/postError\(XdgWmBaseError\.invalidSurfaceState/);
+});

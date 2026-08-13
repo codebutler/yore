@@ -135,6 +135,15 @@ in cb-windows.
   issue a move from a click on the first frame) hit this and the error
   killed the whole X server (`Fatal IO error 11 on X server :1`). Warn
   and ignore, same posture as the unknown-configure-serial patch.
+- **Local patch (buffer before xdg_surface):** `xdg_wm_base.get_xdg_surface`
+  used to `postError(invalidSurfaceState)` when the wl_surface already had
+  a buffer attached. Native clients create the xdg_surface first; **rootless
+  Xwayland attaches the X pixmap first for the next toplevel** (XChat
+  Network List → main window). The error disconnects the one Wayland client
+  that is the entire X server, so the new window never maps. Nested
+  Xwayland does not hit this (one root surface). Warn and continue, same
+  as the first-buffer / unknown-serial patches. Apply upstream-side on
+  codebutler/greenfield before any rebuild.
 - **Local patch (CSD-by-default on xdg-decoration bind):**
   `getToplevelDecoration` used to `configure(serverSide)` without
   announcing to the shell. GTK3 headerbar apps bind the protocol to

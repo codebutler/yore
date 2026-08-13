@@ -24,7 +24,7 @@ import {
   PROTOCOL_VERSION,
 } from "./protocol.ts";
 import { lanPrefixCache } from "../vnet/proxy/prefix-cache.ts";
-import { toLanPrefix, IDENTITY_NET_FS } from "../vnet/yore6-addr.ts";
+import { toLanPrefix, IDENTITY_YORE } from "../vnet/yore6-addr.ts";
 
 // Bus topic for roster changes. Subscribers re-query getRoster().
 export const TOPIC_ROSTER_CHANGED = "yore.netfs.roster-changed";
@@ -174,7 +174,7 @@ function handleHello(payload: unknown, peerId: string) {
   if (p.v !== PROTOCOL_VERSION) return;
   if (typeof p.hostname !== "string" || typeof p.pubkey !== "string") return;
   // Ignore our own broadcast if it loops back somehow (Trystero shouldn't,
-  // but cheap to guard). Self is surfaced in /Network via identity, not
+  // but cheap to guard). Self is surfaced in /Neighbors via identity, not
   // the remote roster — see netFS.list + listingPeers().
   if (_identity && p.pubkey === _identity.pubkey) return;
   const prev = roster.get(peerId);
@@ -190,9 +190,9 @@ function handleHello(payload: unknown, peerId: string) {
   // verified-enough full key for routing, and re-seeds each heartbeat so the
   // TTL tracks liveness. Malformed keys are skipped.
   try {
-    lanPrefixCache.seed(toLanPrefix(IDENTITY_NET_FS, p.pubkey).bytes, p.pubkey);
+    lanPrefixCache.seed(toLanPrefix(IDENTITY_YORE, p.pubkey).bytes, p.pubkey);
   } catch {
-    /* not a 32-hex net-fs key */
+    /* not a 64-hex identity key */
   }
   if (!prev || prev.hostname !== rec.hostname || prev.pubkey !== rec.pubkey) notify();
 }

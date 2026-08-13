@@ -11,6 +11,7 @@
 //
 // The currently-selected top-strip icon is drawn inverted so it pops.
 
+import type { CanvasSurface } from "../../../sdk/platform/canvas.ts";
 import { ICONS, spriteFor, SPR_POOP } from "./sprites.ts";
 import { displayHunger, displayHappy, getState, type EggState } from "./state.ts";
 import { getMenu } from "./menu.ts";
@@ -40,7 +41,7 @@ let rafId: number | null = null;
 // Draw a 2D-array sprite at (x, y). `invert` swaps on/off so the selected
 // icon appears as a dark block with light glyph.
 function blit(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   sprite: number[][] | null,
   x: number,
   y: number,
@@ -57,14 +58,9 @@ function blit(
 }
 
 // Single full LCD render. Pure function of (state, frameToggle).
-export function drawLCD(
-  canvas: HTMLCanvasElement | null,
-  state: EggState | null,
-  now = Date.now(),
-) {
-  if (!canvas || !state) return;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
+export function drawLCD(surface: CanvasSurface | null, state: EggState | null, now = Date.now()) {
+  if (!surface || !state) return;
+  const ctx = surface.ctx();
   // Clear: leave the green LCD glow showing through transparent pixels.
   ctx.clearRect(0, 0, LCD_W, LCD_H);
   ctx.fillStyle = INK;
@@ -126,7 +122,7 @@ export function drawLCD(
   }
 }
 
-function drawIconStrip(ctx: CanvasRenderingContext2D, state: EggState) {
+function drawIconStrip(ctx: OffscreenCanvasRenderingContext2D, state: EggState) {
   const menu = getMenu();
   for (let i = 0; i < ICONS.length; i++) {
     const x = i * 6;
@@ -151,7 +147,7 @@ function drawIconStrip(ctx: CanvasRenderingContext2D, state: EggState) {
 
 // ── Stats overlay ──────────────────────────────────────────────────────
 // Tiny readout: hearts for hunger / happy, weight number, age in pet-days.
-function drawStats(ctx: CanvasRenderingContext2D, state: EggState) {
+function drawStats(ctx: OffscreenCanvasRenderingContext2D, state: EggState) {
   // Hunger row: 4 cells, filled = full.
   drawHearts(ctx, 1, 9, displayHunger(state));
   drawHearts(ctx, 1, 16, displayHappy(state));
@@ -166,7 +162,7 @@ function drawStats(ctx: CanvasRenderingContext2D, state: EggState) {
 }
 
 // Filled / empty hearts row: drawn as 4×4 cells separated by 1px gaps.
-function drawHearts(ctx: CanvasRenderingContext2D, x: number, y: number, filled: number) {
+function drawHearts(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, filled: number) {
   for (let i = 0; i < 4; i++) {
     const cx = x + i * 5;
     if (i < filled) {
@@ -203,7 +199,7 @@ const LETTER_H = px(["#.#", "#.#", "###", "#.#", "#.#"]);
 
 const LETTER_HEART = px(["#.#", "###", "###", ".#.", "..."]);
 
-function drawNumber(ctx: CanvasRenderingContext2D, n: number, x: number, y: number) {
+function drawNumber(ctx: OffscreenCanvasRenderingContext2D, n: number, x: number, y: number) {
   const s = String(Math.max(0, Math.min(99, n | 0)));
   for (let i = 0; i < s.length; i++) {
     blit(ctx, DIGIT[s.charCodeAt(i) - 48], x + i * 4, y);
@@ -214,7 +210,7 @@ function drawNumber(ctx: CanvasRenderingContext2D, n: number, x: number, y: numb
 // State comes from minigame.js. We render: pet sprite + a directional
 // arrow on the chosen side once the player has guessed, then a result
 // glyph briefly.
-function drawMinigame(ctx: CanvasRenderingContext2D, mg: ReturnType<typeof getMinigame>) {
+function drawMinigame(ctx: OffscreenCanvasRenderingContext2D, mg: ReturnType<typeof getMinigame>) {
   // Pet centered.
   const sprite = mg.spriteA;
   if (sprite) blit(ctx, sprite, 16, 9);
@@ -245,7 +241,7 @@ const Q_MARK = px(["###.", "..#.", ".##.", "....", ".#.."]);
 const ARROW_L = px(["..#.", ".##.", "####", ".##.", "..#."]);
 const ARROW_R = px([".#..", ".##.", "####", ".##.", ".#.."]);
 
-function drawGraveyard(ctx: CanvasRenderingContext2D, state: EggState) {
+function drawGraveyard(ctx: OffscreenCanvasRenderingContext2D, state: EggState) {
   drawGraveyardScreen(ctx, state, { blit, drawNumber });
 }
 
@@ -253,14 +249,14 @@ function drawGraveyard(ctx: CanvasRenderingContext2D, state: EggState) {
 // Drives idle animation while the window is visible. The sim itself
 // doesn't depend on this — stats decay even when no rAF is running.
 
-let cachedCanvas: HTMLCanvasElement | null = null;
+let cachedSurface: CanvasSurface | null = null;
 
-export function startRenderLoop(canvas: HTMLCanvasElement) {
-  cachedCanvas = canvas;
+export function startRenderLoop(surface: CanvasSurface) {
+  cachedSurface = surface;
   if (rafId) return;
   const loop = () => {
     rafId = requestAnimationFrame(loop);
-    drawLCD(cachedCanvas, getState());
+    drawLCD(cachedSurface, getState());
   };
   rafId = requestAnimationFrame(loop);
 }

@@ -22,6 +22,7 @@ import { ensureDisc, CancelError } from "../../packages/install.ts";
 import { readMaybeGzText } from "../../packages/gz.ts";
 import { readBlob, stat as vfsStat } from "../../vfs/index.ts";
 import { openTiledSource, TiledSource } from "./tiled-source.ts";
+import { readSetting, writeSetting } from "../../../sdk/platform/storage.ts";
 
 export { CancelError };
 
@@ -74,18 +75,10 @@ export const EDITIONS = ROAD_SOURCES.filter((s) => !s.builtin);
 // is still installed). "base" = the vendored map.
 const ACTIVE_KEY = "yore.atlas.edition";
 export function getActiveEditionId() {
-  try {
-    return localStorage.getItem(ACTIVE_KEY) || "base";
-  } catch {
-    return "base";
-  }
+  return readSetting(ACTIVE_KEY) || "base";
 }
 function setActiveEditionId(id: string) {
-  try {
-    localStorage.setItem(ACTIVE_KEY, id);
-  } catch {
-    /* private mode / no storage — non-fatal */
-  }
+  writeSetting(ACTIVE_KEY, id);
 }
 
 const isoPathOf = (id: string) => `/Home/Library/Discs/${id}.iso`;
@@ -266,18 +259,10 @@ const overlayKey = (id: string) => `yore.atlas.overlay.${id}`;
 const overlayOf = (id: string) => OVERLAY_SOURCES.find((o) => o.id === id);
 
 export function overlayEnabled(id: string) {
-  try {
-    return localStorage.getItem(overlayKey(id)) === "1";
-  } catch {
-    return false;
-  }
+  return readSetting(overlayKey(id)) === "1";
 }
 function setOverlayEnabled(id: string, on: boolean) {
-  try {
-    localStorage.setItem(overlayKey(id), on ? "1" : "0");
-  } catch {
-    /* private mode / no storage — non-fatal */
-  }
+  writeSetting(overlayKey(id), on ? "1" : "0");
 }
 export const overlayInstalled = (id: string) => editionInstalled(id);
 

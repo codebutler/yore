@@ -7,7 +7,12 @@
 // Cards app survive the rename.
 
 import { storage } from "../app-state.ts";
-import { CardsMeta } from "../apps/solitaire/games/types.js";
+
+export interface CardsMeta {
+  lastGame: string;
+  spiderSuits: number;
+  stats: Record<string, unknown>;
+}
 
 const META_KEY = "yore-cards-meta";
 const STATE_KEY = "yore-cards-state";

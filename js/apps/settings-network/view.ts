@@ -1,8 +1,9 @@
 // settings-network view — virtual-network control panel on the sdk/gui
 // toolkit (DOM-free). XP-style "Internet Protocol (TCP/IP) Properties"
-// layout: General (IP address + DNS group boxes) and DHCP (server range +
-// DNS records + Status) tabs, enable checkbox, OK / Cancel / Apply row, and
-// a live status bar driven by the vnet bus topic.
+// layout: General (IP address + DNS group boxes), LAN (DHCP server range +
+// RAs + DNS records), YoreNet (host services + proxy URLs) and Internet
+// (Wisp uplink) tabs, enable checkbox, OK / Cancel / Apply row, and a live
+// status bar driven by the vnet bus topic.
 
 import {
   Window,
@@ -30,6 +31,7 @@ import {
   Notice,
   Select,
   Dot,
+  DataTable,
   each,
   signal,
   computed,
@@ -42,7 +44,7 @@ import {
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { on } from "../../bus.ts";
 import { TOPIC_VNET_STATE } from "../../vnet/index.ts";
-import { formatProxyNodeUrl, listProxyDnsZones } from "../../vnet/proxy/index.ts";
+import { IDENTITY_YORE } from "../../vnet/yore6-addr.ts";
 import { getIdentity } from "../../net-fs/identity.ts";
 import {
   loadFields,
@@ -55,7 +57,9 @@ import {
   WAN_PROVIDERS,
   getProvider,
   udpCapability,
+  buildServiceRows,
   type NetFormFields,
+  type ServiceRow,
 } from "./store.ts";
 
 // vnet is an inferred-typed .js module — widen its shapes once at the boundary.
@@ -324,7 +328,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     validation.set("");
     saveStatus.set("");
     renderStatus();
-    void refreshNodeUrl();
+    void refreshServiceRows();
   }
 
   function renderStatus(): void {
@@ -488,99 +492,86 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .gap(2)
     .minH(16);
 
-  // Host services on the LAN (#434): what a guest can reach at the gateway
-  // (Surf HTTP :80, 9P :564, /Ctl :1024).
-  const SERVICES_EMPTY: VnetService = { port: -1, label: "", listening: false };
-  const servicesList = each(
-    computed(() => {
-      const s = vstatus.get();
-      return s.services?.length ? s.services : [SERVICES_EMPTY];
-    }),
-    (svc) =>
-      svc === SERVICES_EMPTY
-        ? new Span()
-            .size(16)
-            .opacity(0.55)
-            .italic()
-            .bindText(
-              computed(() =>
-                vstatus.get().enabled ? "No host services registered." : "Network offline.",
-              ),
-            )
-        : new Box()
-            .flexRow()
-            .gap(5)
-            .size(16)
-            .padY(1)
-            .padX(3)
-            .child(new Icon("cloud-server").w(14).h(14).opacity(0.7))
-            .child(new Span().text(`${svc.label}`))
-            .child(new Span().opacity(0.65).text(`gateway :${svc.port}`))
-            .child(
-              new Span()
-                .size(14)
-                .italic()
-                .color(svc.listening ? accent(0.9) : fg(0.5))
-                .text(svc.listening ? "listening" : "not listening"),
-            ),
-  )
-    .flexCol()
-    .gap(2)
-    .minH(16);
+  // The service table (#434 + the Host-services/YoreNet-proxy merge): ONE row
+  // per listener, carrying both addresses it answers on — the gateway
+  // (location) and, when the owning app declares a `proxy:` manifest, its
+  // keyed yore6 address (identity). The merge lives in store.ts; this side is
+  // just the grid. Rows with an empty `yore` genuinely have no keyed address
+  // (9P, /Ctl register a gateway listener only).
+  const serviceRows = signal<ServiceRow[]>([]);
+  const serviceHint = signal("Loading…");
 
-  // YoreNet proxy (yore6): show this node's guest URL — not internal binding
-  // jargon (ports / identity codes). Guests curl name-<fullkey>.zone.
-  const nodeUrl = signal("");
-  const nodeUrlHint = signal("Loading…");
-  // Wrapping text (not a single-line input) so the full name-<key>.zone URL
-  // stays readable; Copy owns the clipboard path.
-  const nodeUrlLabel = new Span()
-    .size(16)
-    .grow()
-    .minW(0)
-    .wordBreak("break-all")
-    .bindText(computed(() => nodeUrl.get() || "—"));
-  const copyNodeBtn = new Button("Copy")
-    .tint()
-    .nowrap()
-    .bindDisabled(computed(() => !nodeUrl.get()))
-    .onClick(() => void onCopyNodeUrl());
-
-  async function refreshNodeUrl(): Promise<void> {
-    const zones = listProxyDnsZones();
-    const zone =
-      zones.find((z) => z === "yore.internal") ||
-      zones[0] ||
-      (vstatus.get().yore6?.bindings ?? []).find((b) => b.dnsZone)?.dnsZone ||
-      null;
-    if (!zone) {
-      nodeUrl.set("");
-      nodeUrlHint.set(
-        vstatus.get().enabled
-          ? "No guest YoreNet services are available."
-          : "Enable the virtual network to use YoreNet proxy URLs.",
-      );
-      return;
-    }
+  /**
+   * Resolve this machine's key, then rebuild the rows. There is ONE identity
+   * family now: getIdentity().pubkey IS the system Nostr key, so every proxy
+   * (Surf, Buzz) resolves to the same key rather than one per family.
+   */
+  async function refreshServiceRows(): Promise<void> {
+    const s = vstatus.get();
+    const keys: Record<string, string> = {};
+    let hostname = "";
     try {
       const id = await getIdentity();
-      const url = formatProxyNodeUrl({
-        hostname: id.hostname,
-        pubkey: id.pubkey,
-        zone,
-      });
-      nodeUrl.set(url);
-      nodeUrlHint.set(
-        vstatus.get().enabled
-          ? "Paste into a guest browser (Linux, Machines) to open this desktop's Surf site. The name is just a label — the hex key identifies the machine."
-          : "Enable the virtual network so guests can resolve this URL.",
-      );
+      hostname = id.hostname;
+      keys[IDENTITY_YORE] = id.pubkey;
     } catch (e) {
-      nodeUrl.set("");
-      nodeUrlHint.set("Identity unavailable.");
-      console.warn("[settings-network] node url:", e);
+      console.warn("[settings-network] identity:", e);
     }
+    serviceRows.set(
+      buildServiceRows({
+        gateway: s.gateway,
+        services: s.services ?? [],
+        bindings: s.yore6?.bindings ?? [],
+        keys,
+        hostname,
+      }),
+    );
+    serviceHint.set(
+      !s.enabled
+        ? "Enable the virtual network (General tab) to offer these to guests."
+        : "Guests reach a service at the gateway address, or — when the app is on YoreNet — at its keyed address, which also works from a peer's desktop. The name in a keyed address is a label; the hex key identifies the machine.",
+    );
   }
+
+  const servicesTable = new DataTable<ServiceRow>()
+    .columns([
+      {
+        id: "status",
+        header: "",
+        width: 24,
+        resizable: false,
+        accessor: (r) => (r.listening ? "listening" : "not listening"),
+        cell: (r) => new Dot(8).bg(r.listening ? success(1) : fg(0.3)),
+      },
+      { id: "label", header: "Service", width: 150, accessor: (r) => r.label },
+      { id: "gateway", header: "Gateway", width: 118, accessor: (r) => r.gateway },
+      {
+        id: "yore",
+        header: "YoreNet",
+        width: 190,
+        accessor: (r) => r.yore || "—",
+      },
+      {
+        id: "copy",
+        header: "",
+        width: 52,
+        sortable: false,
+        resizable: false,
+        accessor: () => "",
+        cell: (r) => {
+          const btn = new Button("Copy").tint().size(13).padY(1).padX(5).nowrap();
+          // The keyed address is the one worth pasting when it exists; the
+          // gateway address is the fallback for a gateway-only service.
+          return btn.onClick(() => void onCopyText(r.yore || r.gateway, btn, "Copy"));
+        },
+      },
+    ])
+    .bindData(serviceRows)
+    .persist("yore.settings-network.services")
+    // Tall enough for the full built-in service set without an inner scroll;
+    // the grid scrolls on its own once an app registers more.
+    .h(240)
+    .flexNone();
 
   // Host identity /128 (plan L9): the same site at the raw keyed address —
   // no DNS involved, so it works from a guest, from this pc, and from any
@@ -599,38 +590,10 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .tint()
     .nowrap()
     .bindDisabled(computed(() => !identityUrl.get()))
-    .onClick(() => void onCopyIdentityUrl());
+    .onClick(() => void onCopyText(identityUrl.get(), copyIdentityBtn, "Copy"));
 
-  async function onCopyIdentityUrl(): Promise<void> {
-    const url = identityUrl.get();
-    if (!url) return;
-    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
-    try {
-      await nav.clipboard?.writeText(url);
-    } catch (e) {
-      console.warn("[settings-network] clipboard:", e);
-      return;
-    }
-    copyIdentityBtn.text("Copied!").disabled(true);
-    setTimeout(() => {
-      copyIdentityBtn.text("Copy").disabled(!identityUrl.get());
-    }, 1200);
-  }
-
-  const buzzIrcUrl = signal("irc://10.0.2.1:6667");
-  const buzzAimHint = signal(
-    "AIM Host 10.0.2.1 Port 5190 — Mac AIM 4 uses login.oscar.aol.com (hijacked to gateway).",
-  );
-  const copyIrcBtn = new Button("Copy IRC")
-    .tint()
-    .nowrap()
-    .onClick(() => void onCopyText(buzzIrcUrl.get(), copyIrcBtn));
-  const copyAimBtn = new Button("Copy AIM")
-    .tint()
-    .nowrap()
-    .onClick(() => void onCopyText("10.0.2.1:5190", copyAimBtn));
-
-  async function onCopyText(text: string, btn: Button): Promise<void> {
+  /** Copy `text`, flashing the button that triggered it back to `restore`. */
+  async function onCopyText(text: string, btn: Button, restore: string): Promise<void> {
     if (!text) return;
     const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
     try {
@@ -641,23 +604,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     }
     btn.text("Copied!").disabled(true);
     setTimeout(() => {
-      btn.text(text.startsWith("irc") ? "Copy IRC" : "Copy AIM").disabled(false);
-    }, 1200);
-  }
-
-  async function onCopyNodeUrl(): Promise<void> {
-    const url = nodeUrl.get();
-    if (!url) return;
-    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
-    try {
-      await nav.clipboard?.writeText(url);
-    } catch (e) {
-      console.warn("[settings-network] clipboard:", e);
-      return;
-    }
-    copyNodeBtn.text("Copied!").disabled(true);
-    setTimeout(() => {
-      copyNodeBtn.text("Copy").disabled(!nodeUrl.get());
+      btn.text(restore).disabled(false);
     }, 1200);
   }
 
@@ -765,25 +712,34 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         ),
     )
     .child(groupBox("DNS records").child(dnsRecordsArea))
+    // Attached guest NICs — who's on the LAN, which is this tab's subject.
+    // (It used to hang off the Host services box, where it was a stray.)
+    .child(groupBox("Attached ports").child(portsList));
+
+  // ── YoreNet tab (what a guest can reach on this desktop) ──
+  // One table, not two lists: a gateway listener and a yore6 proxy binding are
+  // the same service reached two ways (see store.ts's buildServiceRows), so
+  // splitting them into "Host services" and "YoreNet proxy" sections showed
+  // most rows twice under different headings.
+
+  const yorenetPanel = new Box()
+    .flexCol()
+    .gap(8)
+    .grow()
+    .scrollY()
+    .padT(8)
+    .padX(12)
+    .padB(0)
+    .bindVisible(computed(() => tab.get() === "yorenet"))
     .child(
-      groupBox("Host services")
-        .child(servicesList)
-        .child(new Label().size(14).opacity(0.6).mT(4).text("Ports"))
-        .child(portsList),
+      groupBox("Services")
+        .child(servicesTable)
+        .child(new Span().size(14).color(fg(0.55)).mT(2).bindText(serviceHint)),
     )
     .child(
-      groupBox("YoreNet proxy")
-        .child(new Label().size(14).opacity(0.6).text("Surf (HTTP)"))
-        .child(
-          new Box()
-            .flexRow()
-            .gap(8)
-            .items("start")
-            .child(nodeUrlLabel)
-            .child(copyNodeBtn.flexNone()),
-        )
-        .child(new Span().size(14).color(fg(0.55)).mT(2).bindText(nodeUrlHint))
-        .child(new Label().size(14).opacity(0.6).mT(10).text("Identity address (IPv6)"))
+      // Not a service — the machine itself, addressable with no DNS at all.
+      groupBox("This machine")
+        .child(new Label().size(14).opacity(0.6).text("Identity address (IPv6)"))
         .child(
           new Box()
             .flexRow()
@@ -797,41 +753,10 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .size(14)
             .color(fg(0.55))
             .mT(2)
-            .text("The same site at this PC's keyed /128 — works with no DNS name at all."),
-        )
-        .child(new Label().size(14).opacity(0.6).mT(10).text("Buzz IRC"))
-        .child(
-          new Box()
-            .flexRow()
-            .gap(8)
-            .items("start")
-            .child(new Span().size(16).grow().minW(0).wordBreak("break-all").bindText(buzzIrcUrl))
-            .child(copyIrcBtn.flexNone()),
-        )
-        .child(
-          new Span()
-            .size(14)
-            .color(fg(0.55))
-            .mT(2)
-            .text("Guest irssi/mIRC/XChat → irc.buzz.internal:6667 (or 10.0.2.1)."),
-        )
-        .child(new Label().size(14).opacity(0.6).mT(10).text("Buzz AIM (classic OSCAR)"))
-        .child(
-          new Box()
-            .flexRow()
-            .gap(8)
-            .items("start")
-            .child(
-              new Span()
-                .size(16)
-                .grow()
-                .minW(0)
-                .wordBreak("break-all")
-                .text("aim.buzz.internal:5190"),
-            )
-            .child(copyAimBtn.flexNone()),
-        )
-        .child(new Span().size(14).color(fg(0.55)).mT(2).bindText(buzzAimHint)),
+            .text(
+              "This PC's keyed /128. Surf answers here with no DNS name involved — from a guest, from this PC, or from a peer's guest alike.",
+            ),
+        ),
     );
 
   // ── Internet tab (wan0 Wisp uplink) ──
@@ -1104,6 +1029,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         [
           { value: "general", label: "General" },
           { value: "lan", label: "LAN" },
+          { value: "yorenet", label: "YoreNet" },
           { value: "internet", label: "Internet" },
         ],
         tab,
@@ -1115,6 +1041,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     )
     .child(generalPanel)
     .child(lanPanel)
+    .child(yorenetPanel)
     .child(internetPanel)
     .child(btnRow)
     .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));
@@ -1122,7 +1049,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   onCleanup(
     on(TOPIC_VNET_STATE, () => {
       renderStatus();
-      void refreshNodeUrl();
+      void refreshServiceRows();
     }),
   );
   refresh();

@@ -16,42 +16,26 @@
 // Layout (board = 720×480):
 //   N hand                                    [trick: N S W E around center]
 //   W hand                                    E hand
-//   S hand (face-up, draggable)               score panel
+//   S hand (face-up, tap to play)             score panel
 //
-// DOM-typed driver (`.claude/rules/gui-apps.md`'s `.hostEl()` seam): checked
-// with the real `dom` lib by tsconfig.drivers.json, zero `any`. The
-// card-engine modules it rides (deck/pile/card-el/anim/sfx) stay .js and
-// untyped, so this file wraps each import with a small typed function at the
-// seam rather than letting `any` leak into the game logic below.
+// DOM-free rule module (#627 Phase 4): the CardTable widget owns every card
+// element and the press gesture; the trick spots are piles in the z-900 band
+// so plays glide over the hands. The status line is the widget's; the pass
+// button / score panel / match-over overlay are the view's widgets, driven
+// through the HeartsUi hooks.
 
-import { makeDeck as makeDeckRaw, shuffle as shuffleRaw } from "../../card-engine/deck.ts";
-import {
-  makePile as makePileRaw,
-  pushCard as pushCardRaw,
-  relayout as relayoutRaw,
-  relayoutAll as relayoutAllRaw,
-  animateToSlot as animateToSlotRaw,
-} from "../../card-engine/pile.ts";
-import { setFaceUp as setFaceUpRaw } from "../../card-engine/card-el.ts";
-import { moveTo as moveToRaw, MOVE_MS } from "../../card-engine/anim.ts";
-import { play as sfxRaw } from "../../card-engine/sfx.ts";
+import type { CardId, CardSpec, CardTable, Suit } from "../../../sdk/gui/card-table.ts";
+import { makeDeck, shuffle } from "../../card-engine/deck.ts";
+import { play as sfx } from "../../card-engine/sfx.ts";
 
 // ── Domain types ──────────────────────────────────────────────────────
 
-export type Suit = "♣" | "♦" | "♥" | "♠";
 export type Seat = "S" | "W" | "N" | "E";
 type PassDir = "left" | "right" | "across" | "keep";
 type PassDirActive = Exclude<PassDir, "keep">;
 type Phase = "idle" | "pass-select" | "pass-wait" | "play" | "over";
 
-export interface Card {
-  id: string;
-  suit: Suit;
-  rank: number; // 1..13 (1 = Ace, 11 = J, 12 = Q, 13 = K)
-  faceUp: boolean;
-}
-
-import type { Pile, PileOpts } from "../../card-engine/types.ts";
+type Card = CardSpec;
 
 interface TrickEntry {
   seat: Seat;
@@ -83,6 +67,22 @@ export interface HeartsCtx {
   restore?: Partial<HeartsSavedState> | null;
 }
 
+export interface MatchOverRow {
+  place: number;
+  seat: Seat;
+  score: number;
+  winner: boolean;
+}
+
+/** The view-owned overlay chrome hearts drives (pass button / score panel /
+ *  match-over card) — plain value setters, widgets on the other side. */
+export interface HeartsUi {
+  setPassVisible(on: boolean): void;
+  setPassEnabled(on: boolean): void;
+  setScoreRows(rows: string[]): void;
+  showMatchOver(rows: MatchOverRow[]): void;
+}
+
 export interface HeartsHandle {
   id: string;
   label: string;
@@ -91,41 +91,9 @@ export interface HeartsHandle {
   undo(): boolean;
   serialize(): HeartsSavedState;
   canUndo(): boolean;
+  /** The view's Pass button routes here. */
+  passClick(): void;
   minSize: { w: number; h: number };
-}
-
-// ── card-engine seam (untyped .js modules, wrapped once here) ──────────
-
-function makeDeck(deckIdx: number): Card[] {
-  return makeDeckRaw(deckIdx) as Card[];
-}
-function shuffle(cards: Card[]): Card[] {
-  return shuffleRaw(cards) as Card[];
-}
-
-function makePile(opts: PileOpts): Pile {
-  return makePileRaw(opts) as Pile;
-}
-function pushCard(pile: Pile, card: Card, board: HTMLElement): void {
-  pushCardRaw(pile, card, board);
-}
-function relayout(pile: Pile): void {
-  relayoutRaw(pile);
-}
-function relayoutAll(piles: Record<string, Pile>): void {
-  relayoutAllRaw(piles);
-}
-function animateToSlot(pile: Pile, index: number): Promise<void> {
-  return animateToSlotRaw(pile, index, MOVE_MS) as Promise<void>;
-}
-function setFaceUp(el: HTMLElement, card: Card, faceUp: boolean): void {
-  setFaceUpRaw(el, card, faceUp);
-}
-function moveTo(el: HTMLElement, x: number, y: number): Promise<void> {
-  return moveToRaw(el, x, y) as Promise<void>;
-}
-function sfx(cue: string): void {
-  sfxRaw(cue);
 }
 
 // ── Constants ────────────────────────────────────────────────────────
@@ -145,7 +113,7 @@ const PASS_TO: Record<PassDirActive, Record<Seat, Seat>> = {
   across: { S: "N", W: "E", N: "S", E: "W" },
 };
 
-export function mount(boardEl: HTMLElement, ctx: HeartsCtx): HeartsHandle {
+export function mount(table: CardTable, ctx: HeartsCtx, ui: HeartsUi): HeartsHandle {
   // Player state. hand: array of cards. takenThisHand: array of penalty
   // cards captured this deal. score: cumulative match score.
   const players: Record<Seat, Player> = {
@@ -159,13 +127,8 @@ export function mount(boardEl: HTMLElement, ctx: HeartsCtx): HeartsHandle {
   let leadSeat: Seat = "S"; // whose turn to play next
   let trick: TrickEntry[] = [];
   let heartsBroken = false;
-  const selected = new Set<string>(); // card ids selected for passing
+  const selected = new Set<CardId>(); // card ids selected for passing
   let passDir: PassDir = "left";
-  let piles: Record<string, Pile> = {};
-  let statusEl: HTMLDivElement | null = null;
-  let passBtnEl: HTMLButtonElement | null = null;
-  let scoreEl: HTMLDivElement | null = null;
-  let pointerHandler: ((e: PointerEvent) => void) | null = null;
   // Track pending timers so unmount can cancel them cleanly. Without this,
   // AI moves and trick resolution can fire after the game's been swapped
   // out, leading to stale-state writes.
@@ -184,60 +147,29 @@ export function mount(boardEl: HTMLElement, ctx: HeartsCtx): HeartsHandle {
   }
 
   function passDirFor(n: number): PassDir {
-    return PASS_CYCLE[n % 4] as PassDir;
+    return PASS_CYCLE[n % 4];
   }
 
   function build(): void {
-    boardEl.replaceChildren();
-    piles = {};
-    // hands
-    piles.S = makePile({ id: "S", type: "hand", x: 70, y: 380, fanX: 22, fan: 0 });
-    piles.N = makePile({ id: "N", type: "hand", x: 70, y: 10, fanX: 22, fan: 0 });
-    piles.W = makePile({ id: "W", type: "hand", x: 10, y: 100, fanX: 0, fan: 14 });
-    piles.E = makePile({ id: "E", type: "hand", x: 650, y: 100, fanX: 0, fan: 14 });
-    // trick spots
-    piles.tS = makePile({ id: "tS", type: "trick", x: 330, y: 270 });
-    piles.tN = makePile({ id: "tN", type: "trick", x: 330, y: 170 });
-    piles.tW = makePile({ id: "tW", type: "trick", x: 270, y: 220 });
-    piles.tE = makePile({ id: "tE", type: "trick", x: 390, y: 220 });
-    for (const p of Object.values(piles)) boardEl.appendChild(p.el);
-
-    statusEl = document.createElement("div");
-    statusEl.className = "hearts-status";
-    boardEl.appendChild(statusEl);
-
-    passBtnEl = document.createElement("button");
-    passBtnEl.className = "hearts-pass-btn";
-    passBtnEl.textContent = "Pass";
-    passBtnEl.addEventListener("click", onPassClick);
-    boardEl.appendChild(passBtnEl);
-
-    scoreEl = document.createElement("div");
-    scoreEl.className = "hearts-score";
-    boardEl.appendChild(scoreEl);
-
-    // single pointerdown listener for human plays
-    pointerHandler = (e: PointerEvent) => {
-      const cardEl = findCardEl(e.target);
-      if (!cardEl) return;
-      const cardId = cardEl.dataset.id;
-      if (!cardId) return;
-      onHumanClick(cardId, e);
-    };
-    boardEl.addEventListener("pointerdown", pointerHandler);
+    table.reset();
+    table.setPiles([
+      // hands
+      { id: "S", type: "hand", x: 70, y: 380, fanX: 22, fan: 0 },
+      { id: "N", type: "hand", x: 70, y: 10, fanX: 22, fan: 0 },
+      { id: "W", type: "hand", x: 10, y: 100, fanX: 0, fan: 14 },
+      { id: "E", type: "hand", x: 650, y: 100, fanX: 0, fan: 14 },
+      // trick spots — the z-900 band so plays glide over the hands (the
+      // classic code pinned played cards at z 900 by hand)
+      { id: "tS", type: "trick", x: 330, y: 270, zBase: 900 },
+      { id: "tN", type: "trick", x: 330, y: 170, zBase: 900 },
+      { id: "tW", type: "trick", x: 270, y: 220, zBase: 900 },
+      { id: "tE", type: "trick", x: 390, y: 220, zBase: 900 },
+    ]);
+    table.onPress((t) => onHumanClick(t.card));
   }
 
-  function findCardEl(target: EventTarget | null): HTMLElement | null {
-    let el = target as HTMLElement | null;
-    while (el && el !== boardEl) {
-      if (el.classList && el.classList.contains("card")) return el;
-      el = el.parentElement;
-    }
-    return null;
-  }
-
-  function cardEl(cardId: string): HTMLElement | null {
-    return boardEl.querySelector(`.card[data-id="${cardId}"]`) as HTMLElement | null;
+  function syncHand(seat: Seat, opts: { animate?: boolean } = {}): Promise<void> {
+    return table.place(seat, players[seat].hand, opts);
   }
 
   function newHand(): void {
@@ -252,8 +184,7 @@ export function mount(boardEl: HTMLElement, ctx: HeartsCtx): HeartsHandle {
     passDir = passDirFor(handNum);
 
     // remove existing card DOM
-    for (const el of boardEl.querySelectorAll(".card")) el.remove();
-    for (const p of Object.values(piles)) p.cards = [];
+    table.clearCards();
 
     // shuffle and deal
     const deck = shuffle(makeDeck(0));
@@ -263,15 +194,13 @@ export function mount(boardEl: HTMLElement, ctx: HeartsCtx): HeartsHandle {
         if (!card) continue;
         card.faceUp = seat === "S";
         players[seat].hand.push(card);
-        pushCard(piles[seat], card, boardEl);
       }
     }
     // sort hands by suit then rank for display
     for (const seat of SEATS) {
       sortHand(players[seat].hand);
-      piles[seat].cards = players[seat].hand.slice();
+      void syncHand(seat);
     }
-    relayoutAll(piles);
 
     if (passDir === "keep") {
       phase = "play";
@@ -305,26 +234,24 @@ export function mount(boardEl: HTMLElement, ctx: HeartsCtx): HeartsHandle {
   }
 
   function updateStatus(): void {
-    if (!statusEl || !passBtnEl) return;
     let txt = "";
     if (phase === "pass-select") {
       const target = PASS_TO[passDir as PassDirActive]["S"];
       txt = `Pass 3 to ${target} (${selected.size}/3)`;
-      passBtnEl.style.display = "";
-      passBtnEl.disabled = selected.size !== 3;
+      ui.setPassVisible(true);
+      ui.setPassEnabled(selected.size === 3);
     } else if (phase === "play") {
-      passBtnEl.style.display = "none";
+      ui.setPassVisible(false);
       if (leadSeat === "S") txt = trick.length === 0 ? "Your lead" : "Your turn";
       else txt = `${leadSeat} is thinking…`;
     } else if (phase === "over") {
-      passBtnEl.style.display = "none";
+      ui.setPassVisible(false);
       txt = "";
     }
-    statusEl.textContent = txt;
+    table.setStatus(txt);
   }
 
   function renderScore(): void {
-    if (!scoreEl) return;
     const taken = (seat: Seat): number => {
       let h = 0,
         q = 0;
@@ -334,16 +261,10 @@ export function mount(boardEl: HTMLElement, ctx: HeartsCtx): HeartsHandle {
       }
       return h + q;
     };
-    scoreEl.replaceChildren();
-    for (const seat of SEATS) {
-      const row = document.createElement("div");
-      row.className = "hearts-score-row";
-      row.textContent = `${seat} ${players[seat].score} (+${taken(seat)})`;
-      scoreEl.appendChild(row);
-    }
+    ui.setScoreRows(SEATS.map((seat) => `${seat} ${players[seat].score} (+${taken(seat)})`));
   }
 
-  function onPassClick(): void {
+  function passClick(): void {
     if (phase !== "pass-select" || selected.size !== 3) return;
     // Capture human's passes
     const outgoing: Record<Seat, Card[]> = { S: [], W: [], N: [], E: [] };
@@ -363,36 +284,18 @@ export function mount(boardEl: HTMLElement, ctx: HeartsCtx): HeartsHandle {
       players[target].hand.push(...passed);
     }
     selected.clear();
-    // Sort and re-pile each hand
+    // Sort each hand; south is face-up, others face-down; drop the selection
+    // lift from every card.
     for (const seat of SEATS) {
       sortHand(players[seat].hand);
-      // Sync: south is face-up, others face-down
-      for (const c of players[seat].hand) c.faceUp = seat === "S";
-      piles[seat].cards = players[seat].hand.slice();
-    }
-    // Sync DOM: a card might have moved to a different hand's pile.
-    // Update faceUp first (so the new owner's render matches), then
-    // animate each card to its new slot.
-    for (const seat of SEATS) {
       for (const c of players[seat].hand) {
-        const el = cardEl(c.id);
-        if (!el) continue;
-        el.dataset.pile = seat;
-        setFaceUp(el, c, c.faceUp);
-        el.classList.remove("hearts-selected");
+        c.faceUp = seat === "S";
+        table.setCardState(c.id, "raised", false);
       }
     }
-    // animate-then-relayout: animateToSlot reads each card's existing
-    // left/top as the start, so we call it before relayoutAll would
-    // teleport the cards.
-    const animMoves: Promise<void>[] = [];
-    for (const seat of SEATS) {
-      const p = piles[seat];
-      for (let i = 0; i < p.cards.length; i++) {
-        animMoves.push(animateToSlot(p, i));
-      }
-    }
-    void Promise.all(animMoves);
+    // Re-home + animate: place() updates faces/piles first, then flies each
+    // card to its new slot (the classic setFaceUp → animateToSlot sequence).
+    for (const seat of SEATS) void syncHand(seat, { animate: true });
     phase = "play";
     leadSeat = findHolder("2♣");
     sfx("flip");
@@ -400,17 +303,17 @@ export function mount(boardEl: HTMLElement, ctx: HeartsCtx): HeartsHandle {
     maybeAiTurn();
   }
 
-  function onHumanClick(cardId: string, _e: PointerEvent): void {
+  function onHumanClick(cardId: CardId): void {
     if (phase === "pass-select") {
       const card = players.S.hand.find((c) => c.id === cardId);
       if (!card) return;
       if (selected.has(cardId)) {
         selected.delete(cardId);
-        cardEl(cardId)?.classList.remove("hearts-selected");
+        table.setCardState(cardId, "raised", false);
       } else {
         if (selected.size >= 3) return;
         selected.add(cardId);
-        cardEl(cardId)?.classList.add("hearts-selected");
+        table.setCardState(cardId, "raised", true);
       }
       updateStatus();
       return;
@@ -471,25 +374,15 @@ export function mount(boardEl: HTMLElement, ctx: HeartsCtx): HeartsHandle {
   function playCard(seat: Seat, card: Card): void {
     // Remove from hand
     players[seat].hand = players[seat].hand.filter((c) => c !== card);
-    piles[seat].cards = players[seat].hand.slice();
-    // Face up before placing
+    // Face up before it flies to the trick spot
     card.faceUp = true;
-    const el = cardEl(card.id);
-    if (el) setFaceUp(el, card, true);
+    void table.flip(card.id, true, { animate: false });
     // Mark hearts broken
     if (card.suit === "♥") heartsBroken = true;
     trick.push({ seat, card });
-    // Move card to trick spot
-    const trickPile = piles["t" + seat];
-    trickPile.cards.push(card);
-    if (el) {
-      el.style.zIndex = "900";
-      const dest = { x: trickPile.x, y: trickPile.y };
-      void moveTo(el, dest.x, dest.y).then(() => {
-        el.style.zIndex = "900";
-      });
-    }
-    relayout(piles[seat]);
+    // Move to the trick spot — splices out of the hand pile, relayouts it,
+    // glides to the z-900 trick band.
+    void table.moveCards([card.id], "t" + seat);
     sfx("place");
 
     if (trick.length === 4) {
@@ -520,10 +413,8 @@ export function mount(boardEl: HTMLElement, ctx: HeartsCtx): HeartsHandle {
     // Award captured cards to winner
     for (const entry of trick) {
       players[winner.seat].takenThisHand.push(entry.card);
-      const el = cardEl(entry.card.id);
-      if (el) el.remove();
-      piles["t" + entry.seat].cards = [];
     }
+    table.removeCards(trick.map((t) => t.card.id));
     if (points > 0) sfx("flip");
     trick = [];
     renderScore();
@@ -537,44 +428,6 @@ export function mount(boardEl: HTMLElement, ctx: HeartsCtx): HeartsHandle {
     leadSeat = winner.seat;
     updateStatus();
     maybeAiTurn();
-  }
-
-  let matchOverEl: HTMLDivElement | null = null;
-  function showMatchOver(ranked: Seat[]): void {
-    if (matchOverEl) matchOverEl.remove();
-    matchOverEl = document.createElement("div");
-    matchOverEl.className = "hearts-match-over";
-    const card = document.createElement("div");
-    card.className = "hearts-match-card";
-    const title = document.createElement("h2");
-    title.textContent = `${ranked[0]} wins`;
-    card.appendChild(title);
-    for (let i = 0; i < ranked.length; i++) {
-      const seat = ranked[i];
-      const row = document.createElement("div");
-      row.className = "hearts-match-row" + (i === 0 ? " winner" : "");
-      const place = document.createElement("span");
-      place.textContent = String(i + 1) + ".";
-      const who = document.createElement("span");
-      who.textContent = seat;
-      const score = document.createElement("span");
-      score.textContent = String(players[seat].score);
-      row.appendChild(place);
-      row.appendChild(who);
-      row.appendChild(score);
-      card.appendChild(row);
-    }
-    const btn = document.createElement("button");
-    btn.className = "hearts-match-btn";
-    btn.textContent = "New Match";
-    btn.addEventListener("click", () => {
-      matchOverEl?.remove();
-      matchOverEl = null;
-      newGame();
-    });
-    card.appendChild(btn);
-    matchOverEl.appendChild(card);
-    boardEl.appendChild(matchOverEl);
   }
 
   function scoreHand(): void {
@@ -606,7 +459,14 @@ export function mount(boardEl: HTMLElement, ctx: HeartsCtx): HeartsHandle {
       } else {
         ctx.onLose?.();
       }
-      showMatchOver(ranked);
+      ui.showMatchOver(
+        ranked.map((seat, i) => ({
+          place: i + 1,
+          seat,
+          score: players[seat].score,
+          winner: i === 0,
+        })),
+      );
       updateStatus();
       return;
     }
@@ -807,12 +667,6 @@ export function mount(boardEl: HTMLElement, ctx: HeartsCtx): HeartsHandle {
     label,
     unmount() {
       clearTimers();
-      if (matchOverEl) {
-        matchOverEl.remove();
-        matchOverEl = null;
-      }
-      if (pointerHandler) boardEl.removeEventListener("pointerdown", pointerHandler);
-      boardEl.replaceChildren();
     },
     newGame,
     undo,
@@ -824,6 +678,7 @@ export function mount(boardEl: HTMLElement, ctx: HeartsCtx): HeartsHandle {
     canUndo() {
       return false;
     },
+    passClick,
     minSize: { w: MIN_W, h: MIN_H },
   };
 }

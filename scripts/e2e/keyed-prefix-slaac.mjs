@@ -10,16 +10,17 @@
 //       yore6-addr derivations for the pinned key;
 //   (c) self-divert end to end: the guest opens a real TCP connection through
 //       the bridge → wan0 TUN → yore6 sink to the host's OWN identity /128
-//       (the REAL net-fs identity — the proxy plugin's SELF check reads it)
+//       (the REAL system identity — the proxy plugin's SELF check reads it)
 //       and an HTTP GET over that stream gets an HTTP response back — the
 //       full frame → lwIP → slirp → net-web plugin splice, zero peers online.
 //
 // Run: node scripts/e2e/keyed-prefix-slaac.mjs [port]   (dev-server.py <port>)
 
 import { chromium } from "playwright";
+import { suppressBootWindows } from "./lib/quiet-desktop.mjs";
 
 const PORT = process.argv[2] || "8902";
-const TEST_KEY = "a1b2c3d4e5f6789012345678abcdef01";
+const TEST_KEY = "a1b2c3d4e5f6789012345678abcdef01fedcba9876543210abcdef0123456789";
 
 let failures = 0;
 const check = (name, ok, detail) => {
@@ -29,6 +30,9 @@ const check = (name, ok, detail) => {
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+// Boot windows (Tips / welcome sticky) composite above app windows and eat
+// clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
+await suppressBootWindows(page);
 page.on("pageerror", (e) => console.log("[pageerror]", e.message));
 await page.goto(`http://localhost:${PORT}/?user=Test&mocknet=1`, {
   waitUntil: "domcontentloaded",
@@ -64,8 +68,8 @@ const phase1 = await page.evaluate(async (TEST_KEY) => {
   vnet.setVnetTestIdentity(TEST_KEY);
   await vnet.disable({ persist: false });
 
-  const expected = addr.toLanPrefix(addr.IDENTITY_NET_FS, TEST_KEY);
-  const prefixText = expected.cidr.replace(/\/64$/, ""); // "fdcb:a1a1:…::"
+  const expected = addr.toLanPrefix(addr.IDENTITY_YORE, TEST_KEY);
+  const prefixText = expected.cidr.replace(/\/64$/, ""); // "fdcb:a2a1:…::"
   const guest = g.makeGuest({ mac: "52:54:00:aa:00:99", addr: `${prefixText}100` });
   vnet.addPort(guest.stream, { mac: "52:54:00:aa:00:99" });
   window.__e2e = { vnet, addr, guest, prefixText };
@@ -91,7 +95,7 @@ const phase1 = await page.evaluate(async (TEST_KEY) => {
   const status = vnet.getStatus();
   return {
     expectedCidr: expected.cidr,
-    expectedIdentityAddr: addr.toIpv6(addr.IDENTITY_NET_FS, TEST_KEY),
+    expectedIdentityAddr: addr.toIpv6(addr.IDENTITY_YORE, TEST_KEY),
     ras: guest.ras.map((r) => ({ routerLifetime: r.routerLifetime, prefixes: r.prefixes })),
     rasBeforeRs,
     status: {
@@ -142,7 +146,7 @@ check(
   phase1.status.gateway6,
 );
 check(
-  "getStatus().identityAddress matches toIpv6(net-fs, key)",
+  "getStatus().identityAddress matches toIpv6(yore, key)",
   phase1.status.identityAddress === phase1.expectedIdentityAddr,
   phase1.status.identityAddress,
 );
@@ -154,14 +158,14 @@ check(
 );
 
 // ── Phase 2: self-divert — guest HTTP GET to the host's OWN identity /128 ──
-// The proxy plugin's SELF check reads the REAL net-fs identity (not the vnet
+// The proxy plugin's SELF check reads the REAL system identity (not the vnet
 // test seam), so dial toIpv6 of the real key: bridge → TUN → sink →
 // tryHandleYore6Tcp → net-web plugin → resolvePeer(SELF) → local site.
 const phase2 = await page.evaluate(async () => {
   const { guest, vnet, addr } = window.__e2e;
   const id = await import("/js/net-fs/identity.ts");
   const me = await id.getIdentity();
-  const myV6 = addr.toIpv6(addr.IDENTITY_NET_FS, me.pubkey);
+  const myV6 = addr.toIpv6(addr.IDENTITY_YORE, me.pubkey);
 
   // Bring the network state machine online (?mocknet=1 short-circuits the
   // probes) so the net-web lobby starts and the SELF loopback answers —

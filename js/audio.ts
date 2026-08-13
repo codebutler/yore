@@ -1,21 +1,30 @@
-// Web Audio plumbing: a single AudioContext, a master gain that backends
-// route into, and two analyser nodes the visualizer reads from.
+// Audio POLICY: the desktop-wide master volume/mute preference (persisted +
+// mirrored on the bus), the system beep, and the shared <script> loader the
+// synth UMD bundles bootstrap from.
+//
+// The Web Audio MECHANISM — the single AudioContext, the master gain, the
+// analysers, the DOM-free readers over them, worklet-module loading, and the
+// PCM/mix/DAC scheduling buses — lives one layer down in
+// `sdk/platform/audio.ts`, so that nothing under `sdk/` has to import upward
+// into `js/` to reach an AudioContext (see that file's header for the full
+// mechanism/policy line). Import the plumbing from there; import the
+// preferences, the beep, and `loadScript` from here.
 //
 // All backend-specific synthesis logic (instrument loading, drum synthesis,
 // GM patch mapping, FluidSynth/SoundFont init) lives in the MIDI backend
-// modules (js/midi-fluidsynth.js + js/apps/amp/backend-*.js) — this module is
-// intentionally tiny. It does host the shared script/worklet loaders those
-// backends bootstrap from (see loadScript / loadWorkletModule below).
+// modules (js/midi-fluidsynth.ts + js/apps/amp/backend-*.ts) — neither this
+// module nor the platform one knows anything about them.
 
 import { storage } from "./app-state.ts";
 import { property as busProperty } from "./bus.ts";
+import {
+  ensureAudio,
+  getAudioCtx,
+  getMasterGain,
+  setMasterGainValue,
+} from "../sdk/platform/audio.ts";
 
 export const TOPIC_AUDIO = "yore.audio";
-
-let audioCtx: AudioContext | null = null;
-let masterGain: GainNode | null = null;
-let analyserFFT: AnalyserNode | null = null;
-let analyserWave: AnalyserNode | null = null;
 
 // Volume state lives here so the slider can adjust it before the AudioContext
 // has been created (no audio plays until the user actually clicks ▶, but the
@@ -34,18 +43,11 @@ function effectiveGain() {
   return muted ? 0 : desiredVolume;
 }
 
-export function getAudioCtx() {
-  return audioCtx;
-}
-export function getMasterGain() {
-  return masterGain;
-}
-export function getAnalyserFFT() {
-  return analyserFFT;
-}
-export function getAnalyserWave() {
-  return analyserWave;
-}
+// Push the restored preference down to the platform layer immediately, so a
+// graph built later (by ANY consumer, including one that only imports
+// sdk/platform/audio.ts) comes up at the user's volume rather than full scale.
+setMasterGainValue(effectiveGain());
+
 export function getMasterVolume() {
   return desiredVolume;
 }
@@ -55,31 +57,14 @@ export function isMuted() {
 export function setMasterVolume(v: number) {
   desiredVolume = clampVol(v);
   storage.setNumber("yore-volume", desiredVolume);
-  if (masterGain) masterGain.gain.value = effectiveGain();
+  setMasterGainValue(effectiveGain());
   audioProp.set({ volume: desiredVolume, muted });
 }
 export function setMuted(m: boolean) {
   muted = !!m;
   storage.setBool("yore-muted", muted);
-  if (masterGain) masterGain.gain.value = effectiveGain();
+  setMasterGainValue(effectiveGain());
   audioProp.set({ volume: desiredVolume, muted });
-}
-
-export function ensureAudio() {
-  if (audioCtx) return;
-  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  masterGain = audioCtx.createGain();
-  masterGain.gain.value = effectiveGain();
-  masterGain.connect(audioCtx.destination);
-  analyserFFT = audioCtx.createAnalyser();
-  analyserFFT.fftSize = 128;
-  analyserFFT.smoothingTimeConstant = 0.75;
-  analyserWave = audioCtx.createAnalyser();
-  // Larger fftSize = longer audio window per frame = slower-feeling motion
-  // (consecutive frames overlap heavily, so the shape evolves gradually).
-  analyserWave.fftSize = 4096;
-  masterGain.connect(analyserFFT);
-  masterGain.connect(analyserWave);
 }
 
 // Short one-shot tone — a "system beep" for scripts, alerts, etc. Routes
@@ -101,8 +86,8 @@ export function beep({
 } = {}) {
   try {
     ensureAudio();
-    const ctx = audioCtx;
-    const master = masterGain;
+    const ctx = getAudioCtx();
+    const master = getMasterGain();
     if (!ctx || !master) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -128,7 +113,9 @@ export function beep({
 }
 
 // Lazy <script> loader for the synth UMD bundles. Cached per URL so a backend
-// can call it freely during init without re-injecting the tag.
+// can call it freely during init without re-injecting the tag. Not audio
+// plumbing at all — it stays here (rather than moving down with the rest)
+// because it is genuinely DOM: it injects a <script> tag into document.head.
 const _loadedScripts = new Map<string, Promise<void>>(); // url -> Promise
 
 export function loadScript(url: string): Promise<void> {
@@ -142,21 +129,5 @@ export function loadScript(url: string): Promise<void> {
     document.head.appendChild(s);
   });
   _loadedScripts.set(url, p);
-  return p;
-}
-
-// audioWorklet.addModule throws if called twice for the same URL on the same
-// context. Cache per (ctx, url) so backends can call it freely during init.
-const _loadedWorkletModules = new WeakMap<BaseAudioContext, Map<string, Promise<void>>>();
-export function loadWorkletModule(audioCtx: BaseAudioContext, url: string): Promise<void> {
-  let perCtx = _loadedWorkletModules.get(audioCtx);
-  if (!perCtx) {
-    perCtx = new Map();
-    _loadedWorkletModules.set(audioCtx, perCtx);
-  }
-  const cached = perCtx.get(url);
-  if (cached) return cached;
-  const p = audioCtx.audioWorklet.addModule(url);
-  perCtx.set(url, p);
   return p;
 }

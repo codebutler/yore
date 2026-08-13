@@ -44,7 +44,17 @@
   const programArgs = boot.programArgs || "";
   const resolution = boot.resolution || "800x600";
   const sound = boot.sound === true;
-  const appDir = "/home/username/.wine/dosdevices/c:/files";
+  // App content mounts at the C: drive's REAL location, not the dosdevices
+  // symlink (`dosdevices/c(_colon_).link` → `../drive_c`) that upstream's shell
+  // uses. Wine maps a unix path back to a DOS path by matching the drive's
+  // resolved device path, so launching from `…/dosdevices/c:/files` yields
+  // `Z:\home\username\.wine\dosdevices\c:\files\…` — a path with a colon inside
+  // a component, which NT reads as an alternate-data-stream separator, so every
+  // CreateFile beneath it fails. Guests that resolve data files relative to
+  // argv[0] / GetModuleFileName then can't find their own files (Comic Chat
+  // asserts in bodycam.cpp loading ComicArt\Avatars\*.bmp). Mounting at
+  // drive_c makes the same content addressable as plain `C:\files`.
+  const appDir = "/home/username/.wine/drive_c/files";
   const ROOT = "/root";
 
   function status(msg) {

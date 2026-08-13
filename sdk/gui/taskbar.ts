@@ -261,10 +261,13 @@ yore-show-desktop:active {
 yore-task-button {
     display: inline-flex;
     align-items: center;
-    /* Shrinks aggressively (min-width:0) so a crowded taskbar squeezes the
-     buttons down rather than clipping the trailing ones — the label
-     ellipsifies first, and at the extreme only the glyph survives. */
-    flex: 1 1 auto;
+    /* flex-basis 0 (not auto) forces every button to the SAME width,
+     Win95-style — space is divided evenly among all buttons rather than
+     each claiming its own content width first. Shrinks aggressively
+     (min-width:0) so a crowded taskbar squeezes the buttons down rather
+     than clipping the trailing ones — the label ellipsifies first, and
+     at the extreme only the glyph survives. */
+    flex: 1 1 0;
     min-width: 0;
     max-width: 160px;
     padding: 0 8px;
@@ -1268,7 +1271,7 @@ yore-start-menu.closing, .yore-start-menu.closing {
 .yore-start-sidebar {
   flex: 0 0 24px;
   align-self: stretch;
-  background: var(--bg-window);
+  background: rgb(var(--c-accent) / 0.9);
   border-right: 1px solid rgb(var(--c-accent) / 0.35);
   position: relative;
   overflow: hidden;
@@ -1279,16 +1282,16 @@ yore-start-menu.closing, .yore-start-menu.closing {
   bottom: 12px;
   /* Pivot around the unrotated bottom-left corner so the rotated text's
      bottom edge ends up at \`bottom: 12px\`. translateX nudges right by
-     ~half a line-height to keep the rotated strip horizontally centered
+     half a line-height to keep the rotated strip horizontally centered
      in the 24px sidebar (which is otherwise off-center because the
      rotation extends only to the LEFT of the pivot). */
   transform-origin: left bottom;
-  transform: translateX(0.6em) rotate(-90deg);
+  transform: translateX(0.5em) rotate(-90deg);
   white-space: nowrap;
   font-family: 'VT323', monospace;
   font-size: 18px;
   letter-spacing: 0.18em;
-  color: rgb(var(--c-accent) / 0.9);
+  color: var(--bg-window);
 }
 
 .yore-start-list {

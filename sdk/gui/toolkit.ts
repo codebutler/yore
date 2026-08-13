@@ -70,7 +70,7 @@ import {
 // `El` per element; the core write path (style/class/text/attr/children/events/
 // adopted-sheets) delegates to it. `adoptMicroSheet` moved into platform with
 // the rest of the constructable-sheet capability.
-import { createEl, type El, type PointerSample, type Rect } from "../platform/dom.ts";
+import { createEl, mountHostChild, type El, type PointerSample, type Rect } from "../platform/dom.ts";
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
@@ -107,7 +107,7 @@ function adoptIconTileMicroSheet(el: Element): boolean {
 // override style-rule.ts's `styleSheet()` inserts once, unlayered — see its
 // comment for why a single rule covers every compiled class app-wide.
 let reducedMotionQuery: MediaQueryList | null = null;
-function prefersReducedMotion(): boolean {
+export function prefersReducedMotion(): boolean {
   reducedMotionQuery ??= matchMedia("(prefers-reduced-motion: reduce)");
   return reducedMotionQuery.matches;
 }
@@ -222,7 +222,7 @@ export interface DraggableOpts {
    *  number), `dx`/`dy` are run through the snap-to-cell + quadratic
    *  sub-cell elastic (`sdk/gui/drag-math.ts`) instead of reporting the
    *  raw pointer delta. A zero/undefined result disables snap. Re-read on
-   *  every move so a live preference toggle (Display → Snap windows to
+   *  every move so a live preference toggle (Appearance → Snap windows to
    *  grid) takes effect on the next gesture without rewiring. */
   snap?: number | (() => number | undefined);
   /** Cursor applied to the drag surface for the duration of the drag (e.g.
@@ -658,6 +658,16 @@ export class Widget {
     fn(this.el);
     return this;
   }
+  /** ESCAPE HATCH: the reverse of `.hostEl()` — append THIS widget's root as a
+   *  child of a foreign `unknown` host the caller doesn't own (a DOM-free
+   *  renderer that builds a Widget tree and must hand it back through
+   *  someone else's `.hostEl()` handout — e.g. Mail's preview-renderer
+   *  registry passing Calendar's invite-card renderer its raw preview
+   *  container). Never a DOM type on the caller's side. */
+  mountInto(host: unknown): this {
+    mountHostChild(host, this.node);
+    return this;
+  }
   /** ESCAPE HATCH: adopt a host-created element (an OS component like the
    *  seek bar) as a child, with optional inline styles applied here at the
    *  DOM boundary (the classic per-app CSS that styled the adopted child
@@ -775,6 +785,18 @@ export class Widget {
       "justify-content",
       v === "between" ? "space-between" : v === "around" ? "space-around" : v,
     );
+  }
+  /** A static transform (e.g. `translate("-50%")` for the classic
+   *  left-50%-centered overlay button) — position-only; animated motion goes
+   *  through `animate`/`enter`/`exit`, never here. */
+  translate(x: number | string, y: number | string = 0): this {
+    const u = (v: number | string) => (typeof v === "number" ? `${v}px` : v);
+    return this.set("transform", `translate(${u(x)}, ${u(y)})`);
+  }
+  /** `backdrop-filter: blur(px)` — a modal scrim frosting the board behind it
+   *  (Hearts' match-over overlay). */
+  backdropBlur(px: number): this {
+    return this.set("backdrop-filter", `blur(${px}px)`);
   }
   opacity(n: number): this {
     return this.set("opacity", `${n}`);
@@ -1571,6 +1593,15 @@ export class Form extends Widget {
 export class Fieldset extends Widget {
   constructor() {
     super("fieldset");
+    // Defeat the UA's `fieldset { min-inline-size: min-content }`, which no
+    // caller wants: a fieldset otherwise refuses to shrink below its widest
+    // child, so one wide descendant (a DataTable with fixed column widths,
+    // a long unbroken string) pushes the fieldset past its container and the
+    // SCROLL LANDS ON THE PANEL instead of on the child that owns it. Every
+    // group-box caller wants the fieldset to take the container's width and
+    // let an overflow-auto child scroll itself. `min-width` (physical) beats
+    // the UA's logical `min-inline-size` in the cascade.
+    this.minW(0);
   }
 }
 export class Legend extends Widget {
@@ -2835,7 +2866,7 @@ export class IconGrid extends Box {
 // `&:hover`/`&:active` CSS pseudo-selectors, built fresh per instance so a
 // caller's dividerColor/dividerHoverColor/dividerPx overrides (scribe's two
 // splitters use the classic fg-.15/accent-.4/5px recipe instead of the
-// fg-.18/accent-.6/1px default) land in the class instead of fighting
+// accent-.3/.6/1px default) land in the class instead of fighting
 // inline-style-vs-stylesheet specificity. `styleRule` dedups by content, so
 // every default-styled x-axis divider across the app shares ONE class. The
 // invisible ±4px grab-strip (paints nothing, `&::before`) rides in the same
@@ -2857,9 +2888,10 @@ export interface SplitViewOpts {
   defaultPx?: number;
   /** Divider thickness in px (default 1). */
   dividerPx?: number;
-  /** Divider resting fill (default `fg(0.18)`). */
+  /** Divider resting border color (default `accent(0.3)` — matches the other
+   *  chrome separators, e.g. Toolbar's borderBottom). */
   dividerColor?: string;
-  /** Divider hover/drag fill (default `accent(0.6)`). */
+  /** Divider hover/drag border color (default `accent(0.6)`). */
   dividerHoverColor?: string;
   /** px mode only: which pane carries the fixed px basis (default "a" — the
    *  near/left/top pane, a left rail). Pass "b" for a fixed RIGHT/bottom
@@ -2884,7 +2916,7 @@ export class SplitView extends Box {
     this.sizeOpts = opts;
     if (this.axis === "x") this.flexRow().items("stretch");
     else this.flexCol().items("stretch");
-    const divColor = opts.dividerColor ?? fg(0.18);
+    const divColor = opts.dividerColor ?? accent(0.3);
     const divHover = opts.dividerHoverColor ?? accent(0.6);
     const divPx = opts.dividerPx ?? 1;
     const borderProp = this.axis === "x" ? "border-left" : "border-bottom";
@@ -3769,7 +3801,12 @@ class TabItem extends Widget {
       .set("margin-bottom", "-1px")
       .set("white-space", "nowrap")
       .flex("0 0 auto")
-      .set("display", "inline-block")
+      // inline-flex, not inline-block: a block-level trailing widget (the
+      // YoreNet tab LEDs' Dot) would otherwise wrap to a second line under
+      // the label; the label text becomes an anonymous flex item.
+      .set("display", "inline-flex")
+      .set("align-items", "center")
+      .gap(6)
       .noSelect()
       .set("outline", "none")
       .attr("role", "tab")

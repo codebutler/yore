@@ -1,6 +1,6 @@
 // boxed-driver.ts — main-thread shell for the BoxedWine worker.
 // netSab + wmSab + audioSab → createSockServicer / createWmServicer /
-// createAudioServicer → vnet / WineRootlessHost / js/audio.ts.
+// createAudioServicer → vnet / WineRootlessHost / sdk/platform/audio.ts.
 // Guest winepc.drv (Wine 11 FS) emits CREATE/FLUSH on /dev/pcwm; host adopts.
 
 import type { WineBootInput, WineCallbacks, WineDriver } from "../../wine-common.ts";
@@ -127,6 +127,22 @@ export function createBoxedWineDriver(
   let watchdogTimer: ReturnType<typeof setInterval> | null = null;
   let inputStatsTimer: ReturnType<typeof setInterval> | null = null;
   const inputCleanups: (() => void)[] = [];
+  /**
+   * Per-bridge SAB round counts. EVERY host bridge (wm / net / audio / Z: /
+   * overlay) parks the guest's single thread in a blocking Atomics.wait, so
+   * "the guest is frozen" can mean it is stuck on ANY of them — the pcwm
+   * counters alone can't tell "guest is computing" from "guest is blocked on
+   * winsock". Counting `go` by drive here (one place, all bridges) is what
+   * separates those: a long freeze with every counter flat is genuine guest
+   * execution inside BoxedWine, not a host round-trip.
+   */
+  const goCounts: Record<string, number> = {
+    wm: 0,
+    net: 0,
+    audio: 0,
+    z: 0,
+    overlay: 0,
+  };
 
   /**
    * `localStorage["yore.wine.bwInputDebug"] = "1"` → print the /dev/pcwm round
@@ -143,7 +159,15 @@ export function createBoxedWineDriver(
       if (!s) return;
       const line =
         `[wine-input] pcwm writes=${s.writes} reads=${s.reads} (empty ${s.readsEmpty}) ` +
-        `polls=${s.polls} delivered=${s.delivered} queued=${s.queued}`;
+        `polls=${s.polls} delivered=${s.delivered} queued=${s.queued} ` +
+        // Round cost: dispatch = host window/compositing work, gap =
+        // guest-resume + postMessage + main-thread scheduling per round.
+        // Both multiply by round count; see wm-servicer.ts's reply-first note.
+        `dispatch=${s.dispatchMs | 0}ms service=${s.serviceMs | 0}ms gap=${s.gapMs | 0}ms ` +
+        // All bridges, so a freeze can be attributed: flat everywhere = the
+        // guest is executing, not waiting on us.
+        `go[wm=${goCounts.wm} net=${goCounts.net} audio=${goCounts.audio} ` +
+        `z=${goCounts.z} overlay=${goCounts.overlay}]`;
       if (line === prev) return;
       prev = line;
       console.log(line);
@@ -420,30 +444,10 @@ export function createBoxedWineDriver(
         } catch {
           /* ignore */
         }
-      } else if (msg.type === "go" && msg.drive === "net") {
-        void netServicer?.service().catch((err) => {
-          console.error("[boxedwine] net servicer error", err);
-        });
-      } else if (msg.type === "go" && msg.drive === "wm") {
-        try {
-          wmServicer?.service();
-        } catch (err) {
-          console.error("[boxedwine] wm servicer error", err);
-        }
-      } else if (msg.type === "go" && msg.drive === "audio") {
-        try {
-          audioServicer?.service();
-        } catch (err) {
-          console.error("[boxedwine] audio servicer error", err);
-        }
-      } else if (msg.type === "go" && msg.drive === "z") {
-        void hostFsServicer?.service().catch((err) => {
-          console.error("[boxedwine] Z: SyncVfs error", err);
-        });
-      } else if (msg.type === "go" && msg.drive === "overlay") {
-        void overlayFsServicer?.service().catch((err) => {
-          console.error("[boxedwine] overlay SyncVfs error", err);
-        });
+      } else if (msg.type === "go") {
+        const drive = String(msg.drive || "");
+        if (drive in goCounts) goCounts[drive]!++;
+        dispatchGo(drive);
       } else if (msg.type === "heartbeat") {
         lastHeartbeat = Date.now();
       } else if (msg.type === "fatal") {
@@ -462,6 +466,35 @@ export function createBoxedWineDriver(
         stopWatchdog();
       }
     };
+
+    function dispatchGo(drive: string): void {
+      if (drive === "net") {
+        void netServicer?.service().catch((err) => {
+          console.error("[boxedwine] net servicer error", err);
+        });
+      } else if (drive === "wm") {
+        try {
+          wmServicer?.service();
+        } catch (err) {
+          console.error("[boxedwine] wm servicer error", err);
+        }
+      } else if (drive === "audio") {
+        try {
+          audioServicer?.service();
+        } catch (err) {
+          console.error("[boxedwine] audio servicer error", err);
+        }
+      } else if (drive === "z") {
+        void hostFsServicer?.service().catch((err) => {
+          console.error("[boxedwine] Z: SyncVfs error", err);
+        });
+      } else if (drive === "overlay") {
+        void overlayFsServicer?.service().catch((err) => {
+          console.error("[boxedwine] overlay SyncVfs error", err);
+        });
+      }
+    }
+
     worker.onerror = (e) => {
       running = false;
       stopWatchdog();

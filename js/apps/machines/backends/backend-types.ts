@@ -152,23 +152,16 @@
 // flashes the matching status-bar LED (VirtualBox-style). Presence stays on
 // `devices`; activity is edge-triggered pulses, not sticky busy flags.
 //
-// ── Why this file is a DOM-typed driver, not a nodom module ─────────────────
+// ── DOM-FREE (#627 Phase 3 §3) ───────────────────────────────────────────────
 //
-// Backend.boot's `container` parameter is a real `HTMLElement` (the emulator
-// mounts a live `<canvas>` into it) — an unavoidably DOM-shaped contract, so
-// this file lives in tsconfig.drivers.json (real `dom` lib) rather than
-// tsconfig.nodom.json. Consumers that only need the DOM-free pieces (index.ts,
-// boot-progress.ts) `import type` just `BootProgress`, whose own fields are
-// plain scalars — but because TypeScript checks a whole file once it's part of
-// a program, importing ANY type from here still pulls the DOM-typed `Backend`/
-// `VmHandle` declarations into that compilation. Under tsconfig.nodom.json
-// (webworker lib, no `dom`) that would surface as "Cannot find name
-// 'HTMLElement'" — scripts/check-app-nodom.mjs exempts exactly this by reading
-// tsconfig.drivers.json's `files` list (this file is on it) the same way it
-// already exempts screen-host.ts, so those errors don't count against the
-// no-DOM gate. See screen-host.ts, which sidesteps this entirely for its own
-// local call by declaring a narrower structural `VmBackend` interface instead
-// of importing `Backend` itself.
+// Checked with the no-DOM lib by tsconfig.nodom.json. `Backend.boot`'s
+// `container` parameter is opaque `unknown` end-to-end — the manager's
+// `.hostEl()` handout for the guest screen, forwarded untouched from
+// screen-host.ts through every backend's `boot()`. Nothing in this file (or
+// any backend) unwraps it directly: each backend passes it straight to
+// `screen.ts`'s `mountGuestScreen(container, canvasEl)`, which does the one
+// unavoidable cast. `VmHandle`'s methods are likewise plain data/functions —
+// no DOM type is named anywhere in this contract.
 
 /** Stable gallery entry for one bootable OS/config. `config` is
  *  backend-private: the manager persists it opaquely and hands it back to

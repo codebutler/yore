@@ -14,7 +14,7 @@
 // their key; `<their-prefix>::1` otherwise), so the served guest sees a
 // truthful, off-LAN remote address and its replies route back out the TUN.
 
-import { fromLanAddress, matchesLanPrefix, toLanPrefix, IDENTITY_NET_FS } from "./yore6-addr.ts";
+import { fromLanAddress, matchesLanPrefix, toLanPrefix, IDENTITY_YORE } from "./yore6-addr.ts";
 import { parseIpv6Text, formatIp } from "./wan/codecs.ts";
 import { getOriginator } from "./slirp-originate.ts";
 import { getReachPolicy, isPortAllowed } from "./reach-policy.ts";
@@ -50,7 +50,7 @@ export async function serveGuestConnect(
   }
   if (!fromLanAddress(dest)) throw err("EADDRNOTAVAIL");
   const me = getIdentitySync();
-  if (!me || !matchesLanPrefix(IDENTITY_NET_FS, me.pubkey, dest)) throw err("EADDRNOTAVAIL");
+  if (!me || !matchesLanPrefix(IDENTITY_YORE, me.pubkey, dest)) throw err("EADDRNOTAVAIL");
 
   // 2. Resolve the owning guest port (learned addresses) → policy by MAC.
   //    Default OFF: an address no learner has seen, or a VM with no policy
@@ -66,13 +66,13 @@ export async function serveGuestConnect(
   if (open.srcAddr) {
     try {
       const claimed = parseIpv6Text(open.srcAddr);
-      if (matchesLanPrefix(IDENTITY_NET_FS, requesterPubkey, claimed)) src = claimed;
+      if (matchesLanPrefix(IDENTITY_YORE, requesterPubkey, claimed)) src = claimed;
     } catch {
       /* fall through to the synthesized source */
     }
   }
   if (!src) {
-    const p = toLanPrefix(IDENTITY_NET_FS, requesterPubkey).bytes;
+    const p = toLanPrefix(IDENTITY_YORE, requesterPubkey).bytes;
     src = new Uint8Array(p);
     src[15] = 0x01;
   }

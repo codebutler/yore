@@ -15,7 +15,7 @@ import { CELL } from "../state.ts";
 import { pushHandler } from "../keyboard.ts";
 import { emit as busEmit } from "../bus.ts";
 import { WINDOW_SEL, type WindowEl } from "./window-el.ts";
-import { readFramePx, writeFrame, readFrame } from "../window-frame.ts";
+import { windowHandle } from "../../sdk/platform/window.ts";
 
 // Bus topic for window register/unregister/class-change events.
 // Subscribers re-derive state from listWindows() / classList.
@@ -126,7 +126,7 @@ export function workingArea() {
 
 // Half/quarter tiling regions for the maximize-button split-screen menu.
 // Each returns a rect within the working area. Snapped windows store their
-// region in dataset.snapRegion so reapplyMaximized can re-tile them when the
+// region on the window handle (snapRegion) so reapplyMaximized can re-tile them when the
 // working area changes (viewport resize / strut add-remove).
 export const SNAP_REGIONS = [
   "left",
@@ -417,13 +417,15 @@ export function bringToFront(winEl: unknown) {
   if (independent) {
     const others = groupMembers.filter((m) => m !== win);
     others.sort(
-      (a, b) => (parseInt(readFrame(a).zIndex) || 0) - (parseInt(readFrame(b).zIndex) || 0),
+      (a, b) =>
+        (parseInt(windowHandle(a).frameStyle().zIndex) || 0) -
+        (parseInt(windowHandle(b).frameStyle().zIndex) || 0),
     );
     ordered = [...others, win];
   } else {
     groupMembers.sort((a, b) => {
-      const pa = readFramePx(a);
-      const pb = readFramePx(b);
+      const pa = windowHandle(a).frame();
+      const pb = windowHandle(b).frame();
       return pa.left + pa.top - (pb.left + pb.top);
     });
     ordered = orderByShadowDependency(groupMembers);
@@ -436,7 +438,7 @@ export function bringToFront(winEl: unknown) {
   const raiseUnder = ownerChain(win).filter((w) => !ordered.includes(w));
   const raiseOver = ownedDescendants(win).filter((w) => !ordered.includes(w));
   for (const m of [...raiseUnder, ...ordered, ...raiseOver]) {
-    writeFrame(m, {
+    windowHandle(m).setFrame({
       zIndex: m.hasAttribute("sticky")
         ? nextStickyZ()
         : m.hasAttribute("always-on-top")
@@ -476,7 +478,9 @@ export function focusPrevious() {
   ];
   if (visible.length) {
     visible.sort(
-      (a, b) => (parseInt(readFrame(b).zIndex) || 0) - (parseInt(readFrame(a).zIndex) || 0),
+      (a, b) =>
+        (parseInt(windowHandle(b).frameStyle().zIndex) || 0) -
+        (parseInt(windowHandle(a).frameStyle().zIndex) || 0),
     );
     bringToFront(visible[0]);
   }
@@ -501,6 +505,22 @@ export function activeWindow() {
     return w;
   }
   return null;
+}
+
+// The `group` attribute of the window currently carrying the `.active` CSS
+// class (regardless of activeStack membership), or null when no window is
+// active or the active window is ungrouped. Lets a per-instance chrome band
+// (Executor's rootless menubar strip) gate its own visibility on "is one of
+// MY windows active" without a DOM-free caller ever querying
+// `.yore-window.active` itself. Deliberately NOT activeWindow() above: a
+// desktop click strips `.active` from every window without touching
+// activeStack (see the desktop-click handler below), so activeStack can
+// still name a group after the desktop deactivates it — reading the class
+// directly reproduces the original `document.querySelector('.yore-window.active')`
+// read exactly.
+export function activeWindowGroup(): string | null {
+  const w = document.querySelector(`${WINDOW_SEL}.active`);
+  return w ? w.getAttribute("group") : null;
 }
 
 // The most-recently-active (focus order) still-connected window of one app.
@@ -623,13 +643,13 @@ function clampAllWindows() {
   const wa = workingArea();
   for (const win of document.querySelectorAll<WindowEl>(`${WINDOW_SEL}:not(.minimized)`)) {
     if (win.classList.contains("maximized") || win.classList.contains("snapped")) continue;
-    const { left: L, top: T, width: winW, height: winH } = readFramePx(win);
+    const { left: L, top: T, width: winW, height: winH } = windowHandle(win).frame();
     if (!Number.isFinite(L) || !Number.isFinite(T)) continue;
     const maxL = Math.max(wa.left, wa.right - (winW || 200));
     const maxT = Math.max(wa.top, wa.bottom - (winH || 100));
     const left = Math.max(wa.left, Math.min(maxL, L));
     const top = Math.max(wa.top, Math.min(maxT, T));
-    if (left !== L || top !== T) writeFrame(win, { left, top });
+    if (left !== L || top !== T) windowHandle(win).setFrame({ left, top });
   }
 }
 
@@ -638,7 +658,7 @@ function reapplyMaximized() {
   for (const win of document.querySelectorAll<WindowEl>(
     `${WINDOW_SEL}.maximized:not(.minimized)`,
   )) {
-    writeFrame(win, {
+    windowHandle(win).setFrame({
       left: wa.left,
       top: wa.top,
       width: wa.width,
@@ -647,9 +667,9 @@ function reapplyMaximized() {
     if (typeof win.applyHeight === "function") win.applyHeight(wa.height);
   }
   for (const win of document.querySelectorAll<WindowEl>(`${WINDOW_SEL}.snapped:not(.minimized)`)) {
-    const r = snapRectFor(win.dataset.snapRegion || "", wa);
+    const r = snapRectFor(windowHandle(win).snapRegion() || "", wa);
     if (!r) continue;
-    writeFrame(win, {
+    windowHandle(win).setFrame({
       left: r.left,
       top: r.top,
       width: r.width,
@@ -700,7 +720,7 @@ export function setWindowGeom(
   if (opts.top != null) geom.top = snap(opts.top);
   if (opts.width != null) geom.width = snap(opts.width);
   if (opts.height != null) geom.height = snap(opts.height);
-  writeFrame(el, geom);
+  windowHandle(el).setFrame(geom);
 }
 
 // Return every yore-window in a cluster. Apps that operate on the whole

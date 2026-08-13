@@ -1,9 +1,20 @@
 // Soundfont-player backend: classic web-MIDI engine using gleitz's MIDI.js
 // soundfonts via the soundfont-player UMD library. Percussion is hand-
 // synthesised since the soundfont collection has no drum kit, only melodic
-// instruments.
+// instruments (the synthesis itself lives in the sdk/platform/drum-synth.ts
+// seam — this file is DOM-free under the no-DOM gate, so it can't hold a live
+// AudioContext/AudioNode itself).
+//
+// #807 DOM-free port: every `AudioContext`/`AudioNode` this file used to hold
+// is gone. `getAudioCtx()`/`audioNow()`/`audioOutputLatencySec()` (the loose
+// sdk/platform/audio.ts seam) supply plain numbers; the live context/destination that
+// must reach the UMD `Soundfont.instrument()` call and the drum synth stay
+// OPAQUE (`unknown`) here — each of those seams takes `unknown` on ITS side
+// and casts once internally, so this file never names an audio type at all.
 
-import { getAudioCtx, loadScript } from "../../audio.ts";
+import { loadScript } from "../../audio.ts";
+import { getAudioCtx, audioNow, audioOutputLatencySec } from "../../../sdk/platform/audio.ts";
+import { playDrumHit } from "../../../sdk/platform/drum-synth.ts";
 
 const SOUNDFONT_PLAYER_URL = new URL(
   "../../../vendor/soundfont-player/soundfont-player.js",
@@ -144,7 +155,9 @@ const GM_SOUNDFONT = [
 ];
 
 // Structural view of the soundfont-player UMD surface (window.Soundfont) and
-// the parsed-MIDI slice this backend reads.
+// the parsed-MIDI slice this backend reads. `ctx`/`destination` stay opaque
+// (`unknown`) — this file never names AudioContext/AudioNode; the real
+// values pass straight through to the UMD global untouched.
 type SoundfontPlayHandle = { stop: () => void };
 type SoundfontInstrument = {
   play: (
@@ -157,12 +170,12 @@ type SoundfontInstrument = {
 };
 type SoundfontModule = {
   instrument: (
-    ctx: AudioContext,
+    ctx: unknown,
     name: string,
-    opts: { soundfont: string; destination: AudioNode | null },
+    opts: { soundfont: string; destination: unknown },
   ) => Promise<SoundfontInstrument>;
 };
-const globalWithSoundfont = window as Window & { Soundfont?: SoundfontModule };
+const globalWithSoundfont = globalThis as { Soundfont?: SoundfontModule };
 
 type SfNote = { time: number; duration: number; midi: number; name: string; velocity: number };
 type SfTrack = {
@@ -171,7 +184,7 @@ type SfTrack = {
   instrument: { number: number; percussion?: boolean };
 };
 type SfMidi = { tracks: SfTrack[]; duration?: number };
-// Anything schedulable-then-stoppable: soundfont handles + raw source nodes.
+// Anything schedulable-then-stoppable: soundfont handles + drum-synth nodes.
 type Stoppable = { stop: (when?: number) => void };
 
 const SCHEDULE_AHEAD = 0.4; // schedule notes up to 400ms ahead of audio clock
@@ -182,16 +195,16 @@ export class SoundfontBackend {
   instruments: Map<string, Promise<SoundfontInstrument | null> | SoundfontInstrument | null> =
     new Map();
   scheduledNodes: Stoppable[] = [];
-  destination: AudioNode | null = null;
+  destination: unknown = null;
   currentMidi: SfMidi | null = null;
   playing = false;
-  startTime = 0; // audioCtx.currentTime - songTime at play start
+  startTime = 0; // audioNow() - songTime at play start
   pausedAt = 0;
   trackCursors: number[] = [];
   tickTimerId: number | null = null;
   mutedChannels: Set<number> = new Set();
 
-  async init(_audioCtx: AudioContext, destination: AudioNode) {
+  async init(_audioCtx: unknown, destination: unknown) {
     this.destination = destination;
     await loadScript(SOUNDFONT_PLAYER_URL);
   }
@@ -205,7 +218,7 @@ export class SoundfontBackend {
       const v = this.instruments.get(name) ?? null;
       return v instanceof Promise ? await v : v;
     }
-    const audioCtx = getAudioCtx()!;
+    const audioCtx = getAudioCtx();
     const Soundfont = globalWithSoundfont.Soundfont;
     if (!Soundfont) return null;
     const promise = Soundfont.instrument(audioCtx, name, {
@@ -244,8 +257,7 @@ export class SoundfontBackend {
 
   async play(fromSec: number) {
     if (!this.currentMidi) return;
-    const audioCtx = getAudioCtx()!;
-    this.startTime = audioCtx.currentTime + 0.05 - fromSec;
+    this.startTime = audioNow() + 0.05 - fromSec;
     this.trackCursors = this.currentMidi.tracks.map((track) => {
       let i = 0;
       while (i < track.notes.length && track.notes[i].time < fromSec) i++;
@@ -258,8 +270,7 @@ export class SoundfontBackend {
 
   _tick() {
     if (!this.playing || !this.currentMidi) return;
-    const audioCtx = getAudioCtx()!;
-    const horizon = audioCtx.currentTime - this.startTime + SCHEDULE_AHEAD;
+    const horizon = audioNow() - this.startTime + SCHEDULE_AHEAD;
     this.currentMidi.tracks.forEach((track, i) => {
       if (track.notes.length === 0) return;
       if (typeof track.channel === "number" && this.mutedChannels.has(track.channel)) {
@@ -308,10 +319,9 @@ export class SoundfontBackend {
 
   pause() {
     if (!this.playing) return;
-    const audioCtx = getAudioCtx()!;
     this.pausedAt = Math.max(
       0,
-      Math.min(this.currentMidi?.duration ?? 0, audioCtx.currentTime - this.startTime),
+      Math.min(this.currentMidi?.duration ?? 0, audioNow() - this.startTime),
     );
     this.playing = false;
     this._stopTick();
@@ -336,19 +346,16 @@ export class SoundfontBackend {
 
   getPositionSec() {
     if (this.playing) {
-      const audioCtx = getAudioCtx()!;
-      return Math.max(0, audioCtx.currentTime - this.startTime);
+      return Math.max(0, audioNow() - this.startTime);
     }
     return this.pausedAt;
   }
 
-  // Notes are scheduled per-event at audioCtx.currentTime, so there's no
-  // synth-side batch buffer here — only the OS output buffer separates a
-  // scheduled sample from a heard one.
+  // Notes are scheduled per-event at audioNow(), so there's no synth-side
+  // batch buffer here — only the OS output buffer separates a scheduled
+  // sample from a heard one.
   getLatencySec() {
-    const ac = getAudioCtx();
-    if (!ac) return 0;
-    return ac.outputLatency || ac.baseLatency || 0;
+    return audioOutputLatencySec();
   }
 
   setChannelMuted(channel: number, muted: boolean) {
@@ -398,149 +405,11 @@ export class SoundfontBackend {
   }
 
   // ---- Synthesised drum kit (soundfont-player has no drum samples) ----
-
-  // Each helper pushes every audio node it spawns into `scheduledNodes`
-  // so a stop / pause / silence wipes the whole hit cleanly. Returning
-  // only one of two nodes (the previous snare bug) left dangling
-  // oscillators that kept ringing after the song stopped.
-  _track(node: Stoppable) {
-    this.scheduledNodes.push(node);
-  }
-
+  // Actual synthesis lives in the sdk/platform/drum-synth.ts seam —
+  // this file stays DOM-free, so it only dispatches + tracks the returned
+  // Stoppable handles for cleanup.
   _playDrumHit(noteNum: number, when: number, velocity: number) {
-    const v = velocity || 0.7;
-    if (noteNum === 35 || noteNum === 36) {
-      this._playKick(when, v);
-      return;
-    }
-    if (noteNum === 38 || noteNum === 40 || noteNum === 37 || noteNum === 39) {
-      this._playSnare(when, v);
-      return;
-    }
-    if (noteNum === 42 || noteNum === 44) {
-      this._playHat(when, v, 0.05);
-      return;
-    }
-    if (noteNum === 46) {
-      this._playHat(when, v, 0.3);
-      return;
-    }
-    if (noteNum >= 49 && noteNum <= 59) {
-      this._playCymbal(when, v);
-      return;
-    }
-    if (noteNum >= 41 && noteNum <= 50) {
-      this._playTom(when, v, noteNum);
-      return;
-    }
-    this._playSnare(when, v * 0.5);
-  }
-
-  _playKick(when: number, v: number) {
-    const audioCtx = getAudioCtx()!;
-    const osc = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-    osc.frequency.setValueAtTime(150, when);
-    osc.frequency.exponentialRampToValueAtTime(45, when + 0.14);
-    g.gain.setValueAtTime(0.0001, when);
-    g.gain.exponentialRampToValueAtTime(0.95 * v, when + 0.005);
-    g.gain.exponentialRampToValueAtTime(0.001, when + 0.2);
-    osc.connect(g);
-    g.connect(this.destination!);
-    osc.start(when);
-    osc.stop(when + 0.25);
-    this._track(osc);
-  }
-
-  _playSnare(when: number, v: number) {
-    const audioCtx = getAudioCtx()!;
-    const osc = audioCtx.createOscillator();
-    osc.type = "triangle";
-    osc.frequency.value = 210;
-    const oscG = audioCtx.createGain();
-    oscG.gain.setValueAtTime(0.4 * v, when);
-    oscG.gain.exponentialRampToValueAtTime(0.001, when + 0.09);
-    osc.connect(oscG);
-    oscG.connect(this.destination!);
-    osc.start(when);
-    osc.stop(when + 0.1);
-    this._track(osc);
-    const bufLen = Math.floor(audioCtx.sampleRate * 0.15);
-    const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < bufLen; i++) d[i] = Math.random() * 2 - 1;
-    const src = audioCtx.createBufferSource();
-    src.buffer = buf;
-    const hp = audioCtx.createBiquadFilter();
-    hp.type = "highpass";
-    hp.frequency.value = 1500;
-    const g = audioCtx.createGain();
-    g.gain.setValueAtTime(0.55 * v, when);
-    g.gain.exponentialRampToValueAtTime(0.001, when + 0.12);
-    src.connect(hp);
-    hp.connect(g);
-    g.connect(this.destination!);
-    src.start(when);
-    src.stop(when + 0.15);
-    this._track(src);
-  }
-
-  _playHat(when: number, v: number, decay: number) {
-    const audioCtx = getAudioCtx()!;
-    const bufLen = Math.floor(audioCtx.sampleRate * decay);
-    const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < bufLen; i++) d[i] = Math.random() * 2 - 1;
-    const src = audioCtx.createBufferSource();
-    src.buffer = buf;
-    const hp = audioCtx.createBiquadFilter();
-    hp.type = "highpass";
-    hp.frequency.value = 7000;
-    const g = audioCtx.createGain();
-    g.gain.setValueAtTime(0.22 * v, when);
-    g.gain.exponentialRampToValueAtTime(0.001, when + decay);
-    src.connect(hp);
-    hp.connect(g);
-    g.connect(this.destination!);
-    src.start(when);
-    src.stop(when + decay + 0.02);
-    this._track(src);
-  }
-
-  _playCymbal(when: number, v: number) {
-    const audioCtx = getAudioCtx()!;
-    const bufLen = Math.floor(audioCtx.sampleRate * 0.6);
-    const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < bufLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufLen, 1.2);
-    const src = audioCtx.createBufferSource();
-    src.buffer = buf;
-    const hp = audioCtx.createBiquadFilter();
-    hp.type = "highpass";
-    hp.frequency.value = 4500;
-    const g = audioCtx.createGain();
-    g.gain.value = 0.28 * v;
-    src.connect(hp);
-    hp.connect(g);
-    g.connect(this.destination!);
-    src.start(when);
-    src.stop(when + 0.65);
-    this._track(src);
-  }
-
-  _playTom(when: number, v: number, noteNum: number) {
-    const audioCtx = getAudioCtx()!;
-    const baseFreq = 90 + (noteNum - 41) * 18;
-    const osc = audioCtx.createOscillator();
-    osc.frequency.setValueAtTime(baseFreq, when);
-    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.5, when + 0.22);
-    const g = audioCtx.createGain();
-    g.gain.setValueAtTime(0.5 * v, when);
-    g.gain.exponentialRampToValueAtTime(0.001, when + 0.28);
-    osc.connect(g);
-    g.connect(this.destination!);
-    osc.start(when);
-    osc.stop(when + 0.3);
-    this._track(osc);
+    const hits = playDrumHit(this.destination, noteNum, when, velocity);
+    this.scheduledNodes.push(...hits);
   }
 }

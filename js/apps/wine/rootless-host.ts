@@ -27,6 +27,7 @@ import {
   type PcwmInputKind,
   PCWM_FMT,
 } from "./winepc-abi.ts";
+import { blitBgraToRgba } from "./pcwm-blit.ts";
 import { acceptGuestCreate, isTransientPopup } from "./rootless-create-filter.ts";
 import { clearWindowOwner, setWindowOwner } from "../../window-manager/index.ts";
 
@@ -654,23 +655,11 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     if (w <= 0 || h <= 0) return;
     if (pitch < w * 4) pitch = w * 4;
 
-    const out = view.image.data;
-    const iw = view.image.width;
-    for (let row = 0; row < h; row++) {
-      let src = row * pitch;
-      let dst = ((y + row) * iw + x) * 4;
-      if (src + w * 4 > pixels.byteLength) break;
-      for (let col = 0; col < w; col++) {
-        out[dst] = pixels[src + 2]!; // R
-        out[dst + 1] = pixels[src + 1]!; // G
-        out[dst + 2] = pixels[src]!; // B
-        // Wine BI_RGB is XRGB — alpha is often 0. Force opaque like wineandroid /
-        // winewayland non-layered paths so pixels don't composite away.
-        out[dst + 3] = 255;
-        src += 4;
-        dst += 4;
-      }
-    }
+    // Pixel conversion is a bun-tested pure leaf (pcwm-blit.ts) with a
+    // word-at-a-time fast path: this runs on the main thread inside the pcwm
+    // dispatch, and the guest's next SAB round queues behind it, so the scalar
+    // byte loop this replaced cost ~63ms per flush and starved guest input.
+    blitBgraToRgba(pixels, pitch, x, y, w, h, view.image.data, view.image.width);
     view.ctx.putImageData(view.image, 0, 0, x, y, w, h);
   }
 

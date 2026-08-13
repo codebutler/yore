@@ -1,9 +1,13 @@
 // ClassiCube engine host — loads vendor/classicube/ClassiCube.js (a MODULARIZE'd
-// Emscripten factory), creates the WebGL <canvas> inside the toolkit view's
-// stage host element, and binds the wasm to it. This is the genuinely
-// DOM-owning residue of the app (a `.ts` driver dynamically imported by
-// index.ts, so it stays outside the sdk/gui no-DOM gate — same split as
-// Machines' typed views vs its DOM drivers).
+// Emscripten factory), and boots it through sdk/platform/engine-host.ts.
+// This module is DOM-FREE and strictly-typed (zero `any` / cast-to-DOM) —
+// checked with the no-DOM lib by tsconfig.nodom.json. Everything genuinely
+// DOM-owning (canvas creation, specialHTMLTargets/getElementById wiring, the
+// boot-time focus grab + refocus guard, the pointer-lock re-request guard,
+// and the full teardown choreography) lives in `sdk/platform/engine-host.ts`;
+// this file drives it through its typed, DOM-free surface only, using
+// `wrapUnknown`/`El` (sdk/platform/dom.ts) for the one opaque host handle and
+// the resize wiring below — same posture as pinball-window.ts / doom-window.ts.
 //
 // ClassiCube's web build is single-threaded and WebGL-rendered. It runs on the
 // MAIN THREAD: its interop is deeply DOM-coupled — 2D-canvas font rendering,
@@ -24,160 +28,123 @@
 // selector (set_canvas_element_size / pointerlock / get_element_css_size) — a
 // document.querySelector that can't pierce the shadow root. The vendored glue is
 // codemod-patched (patch-glue.mjs) so findEventTarget resolves the canvas
-// selectors straight to Module.canvas; adaptShadowCanvas here supplies the
+// selectors straight to Module.canvas; sdk/platform/engine-host.ts supplies the
 // transform-free getBoundingClientRect the sizing/mouse math needs.
+//
+// Sizing: ClassiCube is NOT SDL2 — it doesn't probe the canvas's CSS box
+// itself. It reads `canvas.width`/`height` (the backing-store ATTRS) as its
+// render resolution, and only re-checks them when it observes a window
+// `resize` event (see the sdl-emscripten rules doc's sizing-mode section: this
+// is the "old prebuilt glue that can't external-size itself" shape, hence
+// engine-host's "once-then-css" mode — no automatic resize wiring, we own the
+// backing-store math and notify the engine ourselves via `notifyResize()`).
+//
+// Pointer lock: ClassiCube re-requests it on every canvas click for
+// mouse-look; the Chrome ~1s post-Esc rejection is guarded generically inside
+// engine-host.ts (installPointerLockGuard), not here.
 //
 // Textures: the launcher normally fetches classicube.net/static/default.zip
 // (unreachable + COEP-blocked). We hand it the vendored default.zip as a
 // same-origin blob URL (Module.ccTexturePackUrl), so it loads offline; the
 // interop patch also short-circuits when the pack is already in CCFS. Worlds +
 // settings persist to IndexedDB via CCFS, inside the engine.
-//
-// DOM-typed driver (js/apps/classicube/engine.ts): checked with the real
-// `dom` lib by tsconfig.drivers.json (whose `files` list also exempts it
-// from the no-DOM gate), zero `any` — see .claude/rules/gui-apps.md's
-// ".hostEl() host + driver" seam. Unlike doom/scummvm/tic80/dosbox, there is
-// no separate `<name>-window.ts` here: index.ts (DOM-free, nodom-gated)
-// imports this module dynamically and deliberately treats its exports as
-// opaque at that boundary (see index.ts's own comment) — this file itself
-// still gets the same DOM-typed, zero-`any` treatment as every other driver.
 
-import { adaptShadowCanvas, installCanvasRefocus } from "../../wasm-canvas.ts";
+import { createEngineHost, type EngineHost } from "../../../sdk/platform/engine-host.ts";
+import { wrapUnknown, devicePixelRatio, type Dispose } from "../../../sdk/platform/dom.ts";
 import { releaseSlot } from "../../emscripten-slot.ts";
-import { WINDOW_SEL } from "../../window-manager/window-el.ts";
-import type { EmscriptenModuleConfig, EmscriptenModuleInstance } from "../../emscripten-types.ts";
 
 // Absolute (base-path-safe) URL of the vendored engine — engine.ts is 3 dirs
 // deep under js/apps/classicube/.
 const VENDOR = new URL("../../../vendor/classicube/", import.meta.url).href;
 
-// ClassiCube's boot config carries one extra field beyond the shared shape:
-// the vendored texture-pack blob URL (see the file header's "Textures" note).
-interface ClassiCubeModuleConfig extends EmscriptenModuleConfig {
-  ccTexturePackUrl: string;
+// ClassiCube's Module shape — the MODULARIZE'd emscripten glue exposes its
+// own `JSEvents` table on the resolved instance (`Module["JSEvents"]=JSEvents`
+// in the vendored glue), NOT on `window` (that's the classic-script-only
+// convention `EngineHost.teardown()`'s generic `dropJSEventListeners()` covers
+// — a harmless no-op here). Defined locally (not a DOM type) so this file
+// stays DOM-free.
+interface ClassicubeModuleInstance {
+  JSEvents?: { removeAllEventListeners?(): void };
 }
 
-interface ClassiCubeWindowGlobals {
-  createClassiCube?(config: ClassiCubeModuleConfig): Promise<EmscriptenModuleInstance>;
-}
-
-// Opaque engine instance handle — DOM types stay internal.
-interface EngineInstance {
-  canvas: HTMLCanvasElement;
-  module: EmscriptenModuleInstance;
+// Opaque handle to an active engine instance and its associated resources.
+// Stored at module level for lifecycle management and deduplication.
+interface EngineInstanceHandle {
+  host: EngineHost;
+  module: ClassicubeModuleInstance;
   texturePackUrl: string;
-  cleanups: (() => void)[];
+  cleanups: Dispose[];
 }
 
-let instance: EngineInstance | null = null; // { canvas, module, texturePackUrl, cleanups } once booted
+let instance: EngineInstanceHandle | null = null; // active engine instance, if any
 let bootPromise: Promise<unknown> | null = null; // in-flight boot, dedup'd across callers
-let factoryPromise: Promise<NonNullable<ClassiCubeWindowGlobals["createClassiCube"]>> | null = null; // one-time load of the createClassiCube factory
 
 export function getInstance(): unknown {
   return instance;
 }
 
-// Load the MODULARIZE factory <script> once per session (it defines the global
-// createClassiCube). Each launch then calls the factory for a fresh instance.
-function loadFactory(): Promise<NonNullable<ClassiCubeWindowGlobals["createClassiCube"]>> {
-  const w = window as unknown as ClassiCubeWindowGlobals;
-  if (w.createClassiCube) return Promise.resolve(w.createClassiCube);
-  if (factoryPromise) return factoryPromise;
-  factoryPromise = new Promise((resolve, reject) => {
-    const s = document.createElement("script");
-    s.src = VENDOR + "ClassiCube.js";
-    s.async = true;
-    s.onload = () =>
-      w.createClassiCube
-        ? resolve(w.createClassiCube)
-        : reject(new Error("classicube: createClassiCube missing after load"));
-    s.onerror = () => {
-      factoryPromise = null;
-      reject(new Error("classicube: glue script failed to load"));
-    };
-    document.head.appendChild(s);
-  });
-  return factoryPromise;
-}
-
 export interface BootEngineOptions {
-  host: unknown; // opaque handle to stage element; cast internally
+  host: unknown; // opaque handle to stage element; wrapped internally
   onStatus?: ((text: string) => void) | null;
 }
 
 /**
  * Boot ClassiCube into `host` (the toolkit view's stage element). Creates the
- * <canvas> inside it. Dedup'd: concurrent callers share one boot.
+ * canvas inside it. Dedup'd: concurrent callers share one boot.
  */
 export async function bootEngine({ host, onStatus = null }: BootEngineOptions): Promise<unknown> {
   if (instance) return instance;
   if (bootPromise) return bootPromise;
   if (!host) throw new Error("bootEngine: host is required");
-  // Cast the opaque host to HTMLElement once at entry.
-  const bootHost = host as HTMLElement;
+  // Wrap the opaque host ONCE at entry (the DOM-free driver posture — see
+  // doom-window.ts / pinball-window.ts).
+  const stageEl = wrapUnknown(host);
 
   bootPromise = (async () => {
-    const createClassiCube = await loadFactory();
-
-    // The toolkit view hands us the raw stage element (Widget.hostEl); create
-    // the WebGL <canvas> ClassiCube renders into and mount it there. No app CSS
-    // (toolkit apps are zero-CSS), so the canvas carries its own inline style.
-    const stage = bootHost;
-    const canvas = document.createElement("canvas");
-    canvas.id = "classicube-canvas";
-    canvas.tabIndex = 0;
-    canvas.style.cssText = "display:block;width:100%;height:100%;background:#000;outline:0;";
-    stage.appendChild(canvas);
-
-    // Vendored default texture pack → same-origin blob URL the launcher XHRs
-    // (fully offline; no classicube.net fetch).
-    const packBlob = await (await fetch(VENDOR + "default.zip")).blob();
-    const texturePackUrl = URL.createObjectURL(packBlob);
+    // Create the engine host, which abstracts away all DOM interactions.
+    // "once-then-css" sizing: ClassiCube manages its own backing-store size
+    // (see the module header's "Sizing" note) — engine-host installs no
+    // automatic resize wiring in this mode, so we own it below.
+    const engineHost = createEngineHost({
+      canvasId: "canvas",
+      sizing: "once-then-css",
+      attach: stageEl,
+      tabIndex: 0,
+    });
+    const canvasEl = engineHost.canvasEl();
+    // No app CSS (toolkit apps are zero-CSS): fill the stage, dark bg, no
+    // focus outline — was the canvas's inline `cssText` pre-port.
+    canvasEl.style("display", "block");
+    canvasEl.style("width", "100%");
+    canvasEl.style("height", "100%");
+    canvasEl.style("background", "#000");
+    canvasEl.style("outline", "0");
 
     // ClassiCube reads canvas.width/height as its render resolution; size the
-    // backing store to the stage up front (dpr-scaled, capped at 2×).
-    const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
-    const syncSize = () => {
-      const w = Math.max(320, stage?.clientWidth || 800);
-      const h = Math.max(240, stage?.clientHeight || 480);
+    // backing store to the stage up front (dpr-scaled, capped at 2×) — before
+    // the factory runs, so its first frame already sees the right resolution.
+    let lastBw = -1;
+    let lastBh = -1;
+    const syncSize = (): void => {
+      const dpr = Math.max(1, Math.min(devicePixelRatio(), 2));
+      const w = Math.max(320, stageEl.clientWidth() || 800);
+      const h = Math.max(240, stageEl.clientHeight() || 480);
       const bw = Math.round(w * dpr);
       const bh = Math.round(h * dpr);
-      if (canvas.width !== bw || canvas.height !== bh) {
-        canvas.width = bw;
-        canvas.height = bh;
+      if (bw !== lastBw || bh !== lastBh) {
+        lastBw = bw;
+        lastBh = bh;
+        canvasEl.attr("width", String(bw));
+        canvasEl.attr("height", String(bh));
       }
     };
     syncSize();
-    // Transform-free getBoundingClientRect so ClassiCube's sizing/mouse math
-    // isn't skewed by the yore-window's .fade-in scale (the #canvas selector
-    // itself is handled by the glue codemod → Module.canvas).
-    adaptShadowCanvas(canvas);
 
-    // ClassiCube re-requests pointer lock for mouse-look. Chrome rejects
-    // requestPointerLock() for ~1s after the user exits a lock (Esc), and
-    // emscripten doesn't catch the returned promise — so the SecurityError
-    // surfaces as an unhandled rejection, which the desktop turns into a BSOD.
-    // Swallow the rejection (the next click re-acquires the lock normally).
-    const origRPL = canvas.requestPointerLock?.bind(canvas);
-    if (origRPL) {
-      // The runtime can synchronously throw (or the promise can reject) before
-      // requestPointerLock's DOM-lib return type (always `Promise<void>`)
-      // reflects that reality — this shim swallows both, so the cast below is
-      // narrowing back to the lib type, not widening to `any`.
-      const guarded = (...args: Parameters<typeof origRPL>): Promise<void> | undefined => {
-        let r: ReturnType<typeof origRPL> | undefined;
-        try {
-          r = origRPL(...args);
-        } catch {
-          return undefined;
-        }
-        if (r && typeof r.then === "function") r.catch(() => {});
-        return r;
-      };
-      canvas.requestPointerLock = guarded as typeof origRPL;
-    }
+    // Fetch the vendored texture pack blob URL (fully offline; no classicube.net fetch).
+    const packBlob = await (await fetch(VENDOR + "default.zip")).blob();
+    const texturePackUrl = URL.createObjectURL(packBlob);
 
-    const cleanups: (() => void)[] = [];
+    const cleanups: Dispose[] = [];
     let readyResolve!: () => void;
     let bootReject!: (err: Error) => void;
     const ready = new Promise<void>((res, rej) => {
@@ -186,54 +153,62 @@ export async function bootEngine({ host, onStatus = null }: BootEngineOptions): 
       setTimeout(() => rej(new Error("classicube: never finished loading")), 60_000);
     });
 
-    const mod = await createClassiCube({
-      canvas,
-      ccTexturePackUrl: texturePackUrl,
-      locateFile: (path: string) => VENDOR + path,
-      print: (t: string) => console.log("[classicube]", t),
-      printErr: (t: string) => console.warn("[classicube]", t),
-      // The launcher pipes load progress through setStatus; '' means "started".
-      setStatus: (t: string) => {
-        onStatus?.(t || "");
-        if (t === "") readyResolve();
+    // Boot the engine through the platform abstraction.
+    // ClassiCube uses the MODULARIZE factory pattern, so the script is loaded
+    // and the factory is called by the EngineHost during boot.
+    const bridge = await engineHost.boot({
+      scriptUrl: VENDOR + "ClassiCube.js",
+      mode: "modularize",
+      factoryName: "createClassiCube",
+      moduleConfig: {
+        ccTexturePackUrl: texturePackUrl,
+        locateFile: (path: string) => VENDOR + path,
+        print: (t: string) => console.log("[classicube]", t),
+        printErr: (t: string) => console.warn("[classicube]", t),
+        // The launcher pipes load progress through setStatus; '' means "started".
+        setStatus: (t: string) => {
+          onStatus?.(t || "");
+          if (t === "") readyResolve();
+        },
+        onAbort: (what: unknown) => bootReject(new Error("classicube aborted: " + what)),
       },
-      onAbort: (what: unknown) => bootReject(new Error("classicube aborted: " + what)),
     });
+    const mod = bridge.instance as ClassicubeModuleInstance;
 
     // Resize: ClassiCube listens for a window 'resize' and re-reads the canvas
     // backing size. On a yore-window geom change (end of drag / maximize), resize
-    // the backing store and nudge the engine. A ResizeObserver on the stage
+    // the backing store and nudge the engine. A resize observer on the stage
     // covers programmatic layout changes.
-    const onGeom = () => {
-      syncSize();
-      window.dispatchEvent(new UIEvent("resize"));
-    };
-    const canvasRoot = canvas.getRootNode() as ShadowRoot | Document;
-    const rootHost = "host" in canvasRoot ? canvasRoot.host : null;
-    const win = (rootHost as Element | null)?.closest?.(WINDOW_SEL);
+    const win = stageEl.closestWindow();
     if (win) {
-      win.addEventListener("yore-window-geom-changed", onGeom);
-      cleanups.push(() => win.removeEventListener("yore-window-geom-changed", onGeom));
+      cleanups.push(
+        win.onGeomSettled(() => {
+          syncSize();
+          engineHost.notifyResize();
+        }),
+      );
     }
-    const ro = new ResizeObserver(onGeom);
-    if (stage) ro.observe(stage);
-    cleanups.push(() => {
-      try {
-        ro.disconnect();
-      } catch {
-        /* ignore */
-      }
+    const offObserve = stageEl.observeSize(() => {
+      syncSize();
+      engineHost.notifyResize();
     });
+    cleanups.push(offObserve);
 
     await ready;
 
     // SDL reads keys off the focused canvas; pointer activity on the window
-    // chrome steals focus, so re-grab it (gated off after teardown).
-    installCanvasRefocus(canvas, { isLive: () => instance !== null });
+    // chrome steals focus, so re-grab it (engine-host's refocus guard covers
+    // steady-state — this is the final boot-time grab, matching the classic
+    // driver's `canvas.focus?.({ preventScroll: true })`).
+    engineHost.focus();
 
-    const handle: EngineInstance = { canvas, module: mod, texturePackUrl, cleanups };
+    const handle: EngineInstanceHandle = {
+      host: engineHost,
+      module: mod,
+      texturePackUrl,
+      cleanups,
+    };
     instance = handle;
-    canvas.focus?.({ preventScroll: true });
     return handle;
   })().catch((err: unknown) => {
     bootPromise = null; // allow retry after a failed boot
@@ -245,38 +220,32 @@ export async function bootEngine({ host, onStatus = null }: BootEngineOptions): 
 
 // Tear the engine down so a later bootEngine() starts fresh. Each MODULARIZE
 // instance is isolated, so there are no shared globals to reset — we just stop
-// this instance: pause the rAF loop and remove the window/document/canvas SDL
-// listeners it registered (they'd otherwise keep firing input into the dead
-// instance and double up once a new one launches). The wasm heap is released
-// once the last reference drops.
-export function shutdownEngine(): void {
+// this instance: drop our own resize-wiring listeners, then let the
+// EngineHost teardown handle the rest (pauseMainLoop, canvas clone/replace,
+// JSEvents drop, getElementById-shim restore). The wasm heap is released once
+// the last reference drops.
+export async function shutdownEngine(): Promise<void> {
   const inst = instance;
   instance = null;
   bootPromise = null;
   if (!inst) return;
 
-  for (const fn of inst.cleanups || []) {
+  for (const fn of inst.cleanups) {
     try {
       fn();
     } catch {
       /* ignore */
     }
   }
-  const m = inst.module;
   try {
-    m?.pauseMainLoop?.();
-  } catch {
-    /* ignore */
-  }
-  try {
-    m?.JSEvents?.removeAllEventListeners?.();
-  } catch {
-    /* ignore */
-  }
-  try {
-    // Drop any canvas-side listeners by replacing the element with a clone.
-    const c = inst.canvas;
-    if (c && c.parentNode) c.parentNode.replaceChild(c.cloneNode(false), c);
+    await inst.host.teardown({
+      // The MODULARIZE instance's own JSEvents table, not the classic-script
+      // `window.JSEvents` EngineHost.teardown() otherwise drops — see the
+      // `ClassicubeModuleInstance` comment above.
+      beforeTeardown: () => {
+        inst.module.JSEvents?.removeAllEventListeners?.();
+      },
+    });
   } catch {
     /* ignore */
   }

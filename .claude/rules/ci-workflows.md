@@ -59,10 +59,17 @@ long-hold heavy jobs can never block the PR path:
 | Profile | Shape (vCPU/GB) | Used by |
 |---|---|---|
 | `namespace-profile-xxs` | 1 / 2  | ci.yml's `format:check` (oxfmt — single-threaded, trivial) |
-| `namespace-profile-xs` | 2 / 4  | ci.yml's `lint` + `check:help-index`; e2e `changes` gate |
-| `namespace-profile-sm` | 4 / 8  | ci.yml's `typecheck` + `test`; previews/deploys (pr-preview, deploy, deploy-preview-worker, preview-base-sync, sync-linux-engine) |
+| `namespace-profile-xs` | 2 / 4  | ci.yml's `lint` + `typecheck` + `test`; e2e `changes` gate; rebuild-catalogs.yml |
+| `namespace-profile-sm` | 4 / 8  | previews/deploys only (pr-preview, deploy, deploy-preview-worker, preview-base-sync, sync-linux-engine) |
 | `namespace-profile-md` | 8 / 16 | e2e.yml's atlas + guest-services (Playwright / v86 emulator) |
 | `namespace-profile-lg` | 16 / 32 | disc builds (omnia, atlas-*) + busybox-rebuild (CPU-heavy compiles) |
+
+`typecheck` and `test` moved off `sm` on purpose: their real work is ~20–35s, but
+sharing `sm` with multi-minute preview/deploy jobs meant the gates sat in the
+per-profile queue for 5–15 min and CI looked "slow." Keep long-hold deploy work
+on `sm`; keep the short bun gates on `xs`/`xxs`. The GitHub check *names* for
+typecheck/test still end in `, sm)` (`gate:` matrix field) so the Default Rules
+required-status contexts stay stable — see the comment in `ci.yml`.
 
 (`namespace-profile-xl` — 32 / 64 — exists as headroom for a future very heavy
 build; nothing routes to it yet.)
@@ -84,14 +91,12 @@ forever waiting for a runner that never provisions.
   node. No pin needed.
 - **Pure bun** steps (`bun run …`, `bun test`) use the `setup-bun` toolchain, not
   ambient node. (But `bun run <script>` where the *package.json script* calls
-  `node` — e.g. `check:help-index` → `node scripts/build-help-index.mjs` — DOES
-  hit ambient node, so that workflow still needs the pin.)
+  `node` DOES hit ambient node, so that workflow still needs the pin.)
 - **Go/native CLIs** like `rclone` (preview-base-sync, pr-preview) — not node.
 
 ## Current state (audit, 2026-06-26)
 
 Pinned to Node 22 (have ambient-node `run:` steps):
-- `ci.yml` — `check:help-index` runs `node scripts/build-help-index.mjs`
 - `e2e.yml` — runs `node scripts/e2e/*.mjs` (Playwright system e2e: disc
   install, Atlas streaming edition, Machines guest-services)
 - `deploy-preview-worker.yml` — `bunx wrangler deploy`
@@ -109,9 +114,44 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   R2 secrets as preview-base-sync). The Node pin remains for the `node -e` step.
 
 No pin needed (no ambient-node step):
-- `deploy.yml` (JS action), `pr-preview.yml` (rclone + JS action),
-  `preview-base-sync.yml` (rclone), `busybox-rebuild.yml` (no node),
+- `ci.yml` (bun-only gates: format, lint, typecheck, test), `rebuild-catalogs.yml`
+  (bun builders), `deploy.yml` (JS action), `pr-preview.yml` (rclone + JS
+  action), `preview-base-sync.yml` (rclone), `busybox-rebuild.yml` (no node),
   `sync-linux-engine.yml` (git/grep + `peter-evans/create-pull-request` JS action).
+
+## Catalog rebuild (blog feed + help index)
+
+`rebuild-catalogs.yml` runs on `push: main` only (plus manual dispatch). One
+job, concurrency group `rebuild-catalogs` with `cancel-in-progress: true` —
+a burst of merges cancels the in-flight rebuild and starts over from the
+latest main. It regenerates `blog/feed.xml` and `js/apps/help/sdk-index.json`
+and pushes a `chore:` commit if either file changed. No-op if they are
+already current (so a bot commit does not loop).
+
+PRs must **not** commit those files, and PR CI must **not** fail when they
+are stale. The old `check:blog-feed` / `check:help-index` matrix gates are
+gone. Local `bun run build:blog-feed` / `bun run build:help-index` still
+exist for inspection; do not `git add` the output on a feature branch.
+
+This job pushes directly to main. The Default Rules ruleset therefore has to:
+
+1. **Not** require `check (check:blog-feed, xs)` or `check (check:help-index, xs)`
+   — those jobs no longer exist, and leaving them required parks every PR on
+   "expected — waiting."
+2. List **deploy keys** as a bypass (`always`). Required status checks
+   attach to a SHA; a commit created in this job has none yet, so without a
+   bypass GitHub rejects the push (GH013). The natural bypass actor would be
+   the GitHub Actions app, but the ruleset bypass picker never offers it on
+   this user-owned repo (searching `github-actions` finds nothing — a known
+   gap on personal accounts), so the workflow instead pushes **over SSH as a
+   write-access deploy key**: `actions/checkout`'s `ssh-key:` input is fed
+   the `CATALOG_DEPLOY_KEY` Actions secret (private half), whose public half
+   is registered under Settings → Deploy keys with write access. The
+   workflow's own `GITHUB_TOKEN` stays `contents: read`. If the push starts
+   failing GH013 again, check all three pieces: the ruleset's deploy-keys
+   bypass, the deploy key, and the secret. The workflow never runs on
+   `pull_request` / `pull_request_target` — it only ever executes
+   already-merged main.
 
 ## apt-package availability — don't assume; the runner is Ubuntu 22.04 (jammy)
 
@@ -126,3 +166,52 @@ deps `build-essential libsqlite3-dev zlib1g-dev`). Apt-shipped tools used elsewh
 
 **When you add a new workflow or a new `run: node …` / `bunx wrangler …` step,
 add the `setup-node@v4` pin and update this audit list.**
+
+## paths-filter `!` negations need `predicate-quantifier: some-with-excludes`
+
+`dorny/paths-filter`'s default predicate is `some`: a file matches a filter if it
+matches **any** rule. A rule like `!js/network/tray.ts` therefore matches
+*every file that isn't that path* — blog markdown, CSS, docs, the lot. Combined
+with a real glob (`js/network/**`), the filter still lights up for unrelated
+changes because the negated rule alone is enough.
+
+That bug kept E2E `guest-services` running on essentially every PR after #843
+added `!tray` / `!status-window` exclusions (meant to skip YoreNet chrome). Fix
+is either:
+
+1. **Prefer explicit positives** when the keep-list is small (what `e2e.yml`'s
+   `guest` filter does now: `js/network/index.ts` + `presence.ts`), or
+2. Set `predicate-quantifier: some-with-excludes` on the paths-filter step so
+   `!` rules actually exclude.
+
+Never add a `!` pattern to a filter under the default `some` predicate.
+
+## Run an e2e suite in parallel, not as N serial steps
+
+`e2e.yml`'s guest-services job used to run its ~11 emulator scenarios as ~11
+serial `run:` steps — 4m11s of wall clock on an 8-vCPU runner where each script
+drives one browser (~1 core). They now go through
+**`scripts/e2e/run-parallel.mjs`** in a single step (`"label=cmd"` args), which
+buffers each job's output, repeats any failure at the end, and retries failures
+serially once. Two rules came out of building it:
+
+- **Concurrency: one job per two cores** (the runner's default; override with
+  `--jobs`/`E2E_JOBS`). At one-per-core the guests boot ~3x slower and the
+  scripts' fixed 30s waits start expiring — a booting emulator is CPU-bound, so
+  oversubscription produces timeouts, not merely slower runs. Measured: 4-core
+  box, 11 scenarios — 337s serial, 174s at `--jobs 2` (all pass), one hard
+  timeout at `--jobs 4`.
+- **Keep it in ONE job, not a matrix.** A runner job per scenario would pay the
+  `namespace-profile-md` queue wait (40s–3min, measured) eleven times over.
+
+**The boot-window race this exposed** (`scripts/e2e/lib/quiet-desktop.mjs`):
+the machines/vnet scripts killed the Tip of the Day + welcome sticky windows
+ONCE, after a fixed `waitForTimeout`. The Startup alias opens Tips whenever boot
+gets there, so under load it appears AFTER the kill, composites above the app
+window, and swallows every click until a 30s locator timeout. First-class fix:
+`?welcome=0` / `navigator.webdriver` / `localStorage['yore.welcome.disabled']`
+(and the legacy `yore.tips.disabled` several older e2e scripts already set)
+skip the Startup folder entirely — see `js/boot-flags.ts`. The DOM
+sweep in `suppressBootWindows(page)` remains as defense in depth. If you still
+detach a window, **`w.remove()`**, don't press its close button — closing the
+sticky raises an unsaved-changes modal whose backdrop blocks clicks just as well.

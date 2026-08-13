@@ -59,12 +59,12 @@ page.on('pageerror', (e) => pageErrors.push({ during: currentLabel, error: Strin
 
 // ── Boot + skip the login ────────────────────────────────────────────
 // `?user=<name>` skips the first-run Log On panel on app versions that
-// support it (js/boot-session.js). For older revs (e.g. the "before" side
+// support it (js/boot-session.ts). For older revs (e.g. the "before" side
 // of a regression diff, predating that param) we fall back to seeding the
 // screen name via the identity module + reloading.
 await page.addInitScript(() => { try { localStorage.setItem('yore.boot.mobileWarningDismissed', '1'); } catch {} });
 const ready = () => page.waitForFunction(async () => { try { const r = await import('/js/app-registry.ts'); return r.appsByKind('app').length > 0; } catch { return false; } }, null, { timeout: 20000 });
-await page.goto(`${BASE}/?user=${encodeURIComponent(SCREEN_NAME)}`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${BASE}/?user=${encodeURIComponent(SCREEN_NAME)}&welcome=0&saver=0`, { waitUntil: 'domcontentloaded' });
 // If the first-run Log On panel shows (revs without ?user support, or any
 // fresh context), dismiss it: the field is pre-filled with a random name;
 // fill it if empty, then click Log On + wait for it to go away. If ?user=
@@ -264,7 +264,11 @@ const SCENES = [
   // Connect button, no progress/error/stats. ensureOnline() no longer opens
   // this window (connect feedback is a toast); open it explicitly.
   { name: 'sys-network-dialup', win: true, open: async () => {
-    const n = await import('/js/network/index.ts');
+    // openNetworkStatus moved to network/tray.ts when the YoreNet chrome was
+    // split out of the fabric (#843). run.sh serves an OLD worktree while
+    // running the CURRENT script, so fall back to the pre-split home or every
+    // cross-ref baseline of this window silently goes missing.
+    const n = await import('/js/network/tray.ts').catch(() => import('/js/network/index.ts'));
     await n.openNetworkStatus();
     const w = /** @type {any} */ (document.querySelector('.yore-window[app="network"]'));
     if (w) { w.removeAttribute('data-pre-scene'); w.classList.remove('minimized'); }

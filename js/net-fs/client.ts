@@ -1,12 +1,12 @@
 // Net-fs client. Sends `nfsReq` to a peer, awaits `nfsResp` correlated
 // by reqId. Owns the pending-request map and a small list/read cache.
 //
-// Cache TTLs are short (5 s for listings) so the /Network folder feels
+// Cache TTLs are short (5 s for listings) so the /Neighbors folder feels
 // live without hammering the network on every focus event or keystroke.
 //
 // Requests addressed to our own pubkey route via the network layer's
 // SELF target (same pattern as net-web/client.ts) so browsing
-// /Network/<me> exercises the full host path without a special case.
+// /Neighbors/<me> exercises the full host path without a special case.
 
 import { getActions, findPeerByPubkey } from "./lobby.ts";
 import { getIdentitySync } from "./identity.ts";

@@ -1,17 +1,34 @@
-// glider-window.ts — the DOM-owning driver for Glider. The toolkit view
-// (view.ts) builds the chrome (New Game toolbar + ROOM/LIVES/SCORE statusbar)
-// and hands this file the empty stage host element via `.hostEl()`; everything
-// genuinely DOM or per-frame — the 512×342 1-bit canvas, the game-over/pause
-// overlay, the physics step, the rAF loop, and the keyboard input — lives here.
-// Same seam as pinball-window.ts / cam-window.ts: a typed `.ts` driver reached
-// from index.ts. DOM-typed: checked with the real `dom` lib by
-// tsconfig.drivers.json (whose `files` list also exempts it from the no-DOM
-// gate), zero `any` — the `.hostEl()` element is cast once at entry.
+// glider-window.ts — the DOM-FREE playfield driver for Glider (#627 Phase 3
+// capability-host port). The toolkit view (view.ts) builds the chrome (New
+// Game toolbar + ROOM/LIVES/SCORE statusbar) and hands this file the empty
+// stage host element via `.hostEl()`; everything genuinely per-frame — the
+// 512×342 1-bit canvas, the game-over/pause overlay, the physics step, the
+// rAF loop, and the keyboard input — lives here, expressed entirely through
+// `sdk/platform/dom.ts` + `canvas.ts`'s opaque handles (the module-level host
+// seams `adoptHostStyles`/`addHostClass`/`mountHostChild`, plus `asCanvas` and
+// `onGlobalKeys`). No DOM type is named anywhere in this file — it's checked
+// DOM-free by tsconfig.nodom.json, same gate as every other toolkit app. (It
+// used to be a
+// DOM-typed `tsconfig.drivers.json` driver, back when `.hostEl()` handed out
+// a raw `HTMLElement` and keyup only had `document.addEventListener` to reach
+// for; the capability-host primitives retired that need. Same shape as the
+// Pinball toolkit port, `js/apps/pinball/pinball-window.ts`.)
 //
-// The game physics + render live unchanged in ./game.js (createGame / stepGame
-// / renderGame — which internally drive rooms.js / entities.js / sprites.js) and
-// ./sounds.js (play); this file only wires them to the canvas + input + HUD.
+// The game physics + render live unchanged in ./game.ts (createGame / stepGame
+// / renderGame — which internally drive rooms.ts / entities.ts / sprites.ts) and
+// ./sounds.ts (play); this file only wires them to the canvas + input + HUD.
 
+import {
+  createEl,
+  mountHostChild,
+  adoptHostStyles,
+  addHostClass,
+  onGlobalKeys,
+  type Dispose,
+  type KeySample,
+} from "../../../sdk/platform/dom.ts";
+import { asCanvas } from "../../../sdk/platform/canvas.ts";
+import { prefersDark } from "../../../sdk/gui/toolkit.ts";
 import { createGame, stepGame, renderGame } from "./game.ts";
 import { play as playFx } from "./sounds.ts";
 
@@ -68,15 +85,6 @@ const STAGE_CSS = `
 }
 `;
 
-const styledRoots = new WeakSet<Node>();
-function ensureStyles(rootNode: ShadowRoot | Document | null): void {
-  if (!rootNode || styledRoots.has(rootNode)) return;
-  styledRoots.add(rootNode);
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(STAGE_CSS);
-  rootNode.adoptedStyleSheets = [...(rootNode.adoptedStyleSheets || []), sheet];
-}
-
 export interface GliderKey {
   key: string;
   ctrl: boolean;
@@ -101,50 +109,46 @@ export interface GliderDriver {
 }
 
 export function createGliderDriver(host: unknown, sink: GliderSink): GliderDriver {
-  const stage = host as HTMLElement;
-  ensureStyles(stage.getRootNode() as ShadowRoot | Document | null);
-  stage.className = "glider-stage";
+  adoptHostStyles(host, STAGE_CSS);
+  addHostClass(host, "glider-stage");
 
-  const canvas = document.createElement("canvas");
-  canvas.className = "glider-canvas";
-  canvas.width = W;
-  canvas.height = H;
-  const overlayEl = document.createElement("div");
-  overlayEl.className = "glider-overlay";
-  stage.appendChild(canvas);
-  stage.appendChild(overlayEl);
-  const ctx = canvas.getContext("2d");
-  if (ctx) ctx.imageSmoothingEnabled = false;
+  const canvas = createEl("canvas");
+  canvas.addClass("glider-canvas");
+  mountHostChild(host, canvas);
+  const canvasEl = asCanvas(canvas);
+  canvasEl.setBacking(W, H);
+  const ctx = canvasEl.ctx();
+  ctx.imageSmoothingEnabled = false;
+
+  const overlayEl = createEl("div");
+  overlayEl.addClass("glider-overlay");
+  mountHostChild(host, overlayEl);
 
   let rafId: number | null = null;
   let lastT = 0;
-  // Game state owned by ./game.js; held so input handlers can flip
+  // Game state owned by ./game.ts; held so input handlers can flip
   // plane.facing directly.
   let game: ReturnType<typeof createGame> | null = null;
-  // Pause is a host-side concept (the step is skipped) so game.js stays
+  // Pause is a host-side concept (the step is skipped) so game.ts stays
   // oblivious. Toggled via Escape.
   let paused = false;
   const input = { leftHeld: false, rightHeld: false };
 
-  function isDarkMode(): boolean {
-    return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  }
-
   function setOverlay(title: string | null, sub?: string): void {
-    while (overlayEl.firstChild) overlayEl.removeChild(overlayEl.firstChild);
+    overlayEl.clearChildren();
     if (!title) {
-      overlayEl.classList.remove("is-visible");
+      overlayEl.removeClass("is-visible");
       return;
     }
-    const t = document.createElement("div");
-    t.className = "glider-overlay-title";
-    t.textContent = title;
-    const s = document.createElement("div");
-    s.className = "glider-overlay-sub";
-    s.textContent = sub ?? "";
-    overlayEl.appendChild(t);
-    overlayEl.appendChild(s);
-    overlayEl.classList.add("is-visible");
+    const t = createEl("div");
+    t.addClass("glider-overlay-title");
+    t.text(title);
+    const s = createEl("div");
+    s.addClass("glider-overlay-sub");
+    s.text(sub ?? "");
+    overlayEl.append(t);
+    overlayEl.append(s);
+    overlayEl.addClass("is-visible");
   }
 
   function onPhaseChange(phase: string): void {
@@ -169,15 +173,14 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
     sink.setScore(String(game.score ?? 0));
   }
 
-  function onOverlayClick(): void {
+  overlayEl.on("click", () => {
     if (!game) return;
     if (game.phase === "won" || game.phase === "lost") startNewGame();
     else if (paused) {
       paused = false;
       setOverlay(null);
     }
-  }
-  overlayEl.addEventListener("click", onOverlayClick);
+  });
 
   function onKeyDown(e: GliderKey): boolean {
     if (e.inText) return false;
@@ -211,11 +214,17 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
     return false;
   }
 
-  function onDocumentKeyUp(e: KeyboardEvent): void {
+  // Global (window-wide, not element-focus-scoped) keyup — a thrust key
+  // released while focus has moved elsewhere (Alt-tab, a click on another
+  // window) must still clear its held-key flag, or it sticks "on" forever.
+  // Down handling has no such concern (it goes through the arbitrated
+  // `cx.chrome.onKey` in view.ts, which only fires while this window is
+  // active), so only "up" samples are handled here.
+  function onDocumentKeyUp(k: KeySample): void {
+    if (k.kind !== "up") return;
     if (!sink.isActive()) return;
-    const k = e.key;
-    if (k === "ArrowLeft") input.leftHeld = false;
-    if (k === "ArrowRight") input.rightHeld = false;
+    if (k.key === "ArrowLeft") input.leftHeld = false;
+    if (k.key === "ArrowRight") input.rightHeld = false;
   }
 
   function loop(now: number): void {
@@ -228,9 +237,11 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
     lastT = now;
     if (!game) return;
     if (!paused) stepGame(game, dt, input, onPhaseChange, playFx);
-    renderGame(game, ctx!, W, H, isDarkMode());
+    renderGame(game, ctx, W, H, prefersDark());
     syncHud();
   }
+
+  let offGlobalKeyUp: Dispose | null = null;
 
   return {
     onKeyDown,
@@ -240,7 +251,7 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
     start(): void {
       if (!game || game.phase === "won" || game.phase === "lost") startNewGame();
       if (rafId === null) {
-        document.addEventListener("keyup", onDocumentKeyUp, true);
+        offGlobalKeyUp = onGlobalKeys(onDocumentKeyUp);
         lastT = performance.now();
         rafId = requestAnimationFrame(loop);
       }
@@ -250,7 +261,8 @@ export function createGliderDriver(host: unknown, sink: GliderSink): GliderDrive
         cancelAnimationFrame(rafId);
         rafId = null;
       }
-      document.removeEventListener("keyup", onDocumentKeyUp, true);
+      offGlobalKeyUp?.();
+      offGlobalKeyUp = null;
       input.leftHeld = input.rightHeld = false;
       paused = false;
     },

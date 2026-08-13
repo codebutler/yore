@@ -67,7 +67,7 @@ async function ensureRoot(): Promise<void> {
   try {
     await vfsMkdir(ROOT, { icon: ROOT_ICON });
   } catch (err) {
-    const code = err instanceof Error ? err.code : undefined;
+    const code = (err as { code?: string } | undefined)?.code;
     if (code === "EEXIST" || code === "EISDIR") return;
     const existing = await vfsStat(ROOT).catch(() => null);
     if (!existing) throw err;

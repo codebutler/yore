@@ -10,7 +10,7 @@ Pick a scan root in the toolbar — **Home Folder** (`/Home`, everything you
 can write) or **Entire System** — and press the reload button (or
 **Ctrl/⌘+R**) to rescan. The statusbar counts folders while a scan runs.
 
-`/Network` is never scanned: listing it would contact every online peer.
+`/Neighbors` is never scanned: listing it would contact every online peer.
 
 ## The tree
 

@@ -5,6 +5,21 @@
       "label": "Core",
       "modules": [
         {
+          "path": "js/accent-prefs.ts",
+          "title": "accent-prefs",
+          "blurb": "System accent color.",
+          "exports": [
+            "DEFAULT_ACCENT",
+            "ACCENT_KEY",
+            "ACCENT_SWATCHES",
+            "parseAccentId",
+            "accentId",
+            "setAccent",
+            "applyStoredAccent",
+            "accentList"
+          ]
+        },
+        {
           "path": "js/activity.ts",
           "title": "activity",
           "blurb": "Local \"what is this user doing right now\" broker.",
@@ -59,6 +74,8 @@
             "registerWindow",
             "unregisterWindow",
             "appWindows",
+            "isAppWindowVisible",
+            "appWindowHandles",
             "registerTrayIcon",
             "unregisterTrayIcon",
             "quitApp",
@@ -110,22 +127,50 @@
         {
           "path": "js/audio.ts",
           "title": "audio",
-          "blurb": "Web Audio plumbing: a single AudioContext, a master gain that backends route into, and two analyser nodes the visuali…",
+          "blurb": "Audio POLICY: the desktop-wide master volume/mute preference (persisted + mirrored on the bus), the system beep, and …",
           "exports": [
             "TOPIC_AUDIO",
             "audioProp",
-            "getAudioCtx",
-            "getMasterGain",
-            "getAnalyserFFT",
-            "getAnalyserWave",
             "getMasterVolume",
             "isMuted",
             "setMasterVolume",
             "setMuted",
-            "ensureAudio",
             "beep",
-            "loadScript",
-            "loadWorkletModule"
+            "loadScript"
+          ]
+        },
+        {
+          "path": "js/awareness.ts",
+          "title": "awareness",
+          "blurb": "Local \"what is the user doing\" broker for proactive helpers (Butler) and any other subscriber that wants a session sn…",
+          "exports": ["minutesUntil", "installAwareness", "uninstallAwareness"]
+        },
+        {
+          "path": "js/awareness-model.ts",
+          "title": "awareness-model",
+          "blurb": "Pure awareness helpers + snapshot types.",
+          "exports": [
+            "DOC_TEXT_CAP",
+            "EMPTY_CALENDAR",
+            "emptySnapshot",
+            "truncateDocText",
+            "minutesUntil"
+          ]
+        },
+        {
+          "path": "js/awareness-state.ts",
+          "title": "awareness-state",
+          "blurb": "Bus-backed awareness snapshot + publishers.",
+          "exports": [
+            "TOPIC_AWARENESS",
+            "awarenessProp",
+            "getAwareness",
+            "setMailUnread",
+            "setTasksDueToday",
+            "setCalendarAwareness",
+            "setDocumentContext",
+            "clearDocumentContext",
+            "minutesUntilEra"
           ]
         },
         {
@@ -142,6 +187,12 @@
             "layeredScrollbarSheet",
             "installDocumentBaseSheets"
           ]
+        },
+        {
+          "path": "js/boot-flags.ts",
+          "title": "boot-flags",
+          "blurb": "Automation / headed-session guards for boot chrome.",
+          "exports": ["welcomeSuppressed", "saverOptedOut", "saverIdleSuppressed"]
         },
         {
           "path": "js/boot-session.ts",
@@ -177,7 +228,13 @@
           "path": "js/clipboard.ts",
           "title": "clipboard",
           "blurb": "Central clipboard helper + the \"magic\" that keeps internal URLs portable.",
-          "exports": ["getClipboardText", "copyText", "initClipboard"]
+          "exports": [
+            "getClipboardText",
+            "readSystemClipboard",
+            "writeSystemClipboardRaw",
+            "copyText",
+            "initClipboard"
+          ]
         },
         {
           "path": "js/code-editor.ts",
@@ -213,7 +270,7 @@
           "path": "js/desktop-obstacles.ts",
           "title": "desktop-obstacles",
           "blurb": "Shared \"what are the windows / dock / chrome doing right now\" service.",
-          "exports": ["getObstacleRects", "getObstacleCellSet", "fillObstacleMask"]
+          "exports": ["getObstacleRects", "getObstacleCellSet", "fillObstacleMask", "punchObstacle"]
         },
         {
           "path": "js/dialog.ts",
@@ -817,23 +874,6 @@
           ]
         },
         {
-          "path": "js/window-frame.ts",
-          "title": "window-frame",
-          "blurb": "Window frame geometry — the positioned box a `.yore-window` occupies on the desktop.",
-          "exports": [
-            "WIN_HOST_CLASS",
-            "frameOf",
-            "isHosted",
-            "formatZIndex",
-            "readFrame",
-            "readFramePx",
-            "readFrameComputedPx",
-            "readFrameScreenRect",
-            "frameScreenRectFromStyle",
-            "writeFrame"
-          ]
-        },
-        {
           "path": "js/window-geom-store.ts",
           "title": "window-geom-store",
           "blurb": "Per-window geometry persistence.",
@@ -891,7 +931,14 @@
           "path": "js/vfs/entries.ts",
           "title": "entries",
           "blurb": "Pure entry-shape mappers.",
-          "exports": ["appEntry", "wpEntry", "saverEntry"]
+          "exports": [
+            "appEntry",
+            "appEntries",
+            "formerAppAliases",
+            "formerAppPathRewrites",
+            "wpEntry",
+            "saverEntry"
+          ]
         },
         {
           "path": "js/vfs/host-mount.ts",
@@ -1242,6 +1289,7 @@
             "focusPrevious",
             "removeFromActiveStack",
             "activeWindow",
+            "activeWindowGroup",
             "frontmostWindow",
             "notifyWindowDeactivated",
             "syncWindowKeyHandler",
@@ -1259,7 +1307,13 @@
           "path": "js/window-manager/window-el.ts",
           "title": "window-el",
           "blurb": "the shared \"is this a window\" selector.",
-          "exports": ["WINDOW_SEL", "closestWindow", "isWindowEl", "isWindowMinimized"]
+          "exports": [
+            "WINDOW_SEL",
+            "closestWindow",
+            "isWindowEl",
+            "isWindowMinimized",
+            "isWindowClosed"
+          ]
         }
       ]
     },
@@ -1270,13 +1324,16 @@
         {
           "path": "js/network/index.ts",
           "title": "index",
-          "blurb": "System-wide YoreNet service (the peer-to-peer fabric).",
+          "blurb": "System-wide YoreNet service — the peer-to-peer FABRIC only.",
           "exports": [
             "TOPIC_NETWORK_STATE",
             "networkState",
             "TOPIC_NETWORK_PEER_STATS",
             "peerStatsProp",
+            "TOPIC_NETWORK_PROGRESS",
+            "TOPIC_NETWORK_ACTIVITY",
             "getState",
+            "getLastError",
             "getTrystero",
             "SELF",
             "getPeerStats",
@@ -1284,11 +1341,11 @@
             "TOPIC_NETWORK_MESSAGE",
             "getMessageLog",
             "clearMessageLog",
+            "cancelConnect",
             "ensureOnline",
             "disconnect",
-            "openNetworkStatus",
             "noteActivity",
-            "initNetwork"
+            "getRelayCount"
           ]
         },
         {
@@ -1296,6 +1353,23 @@
           "title": "presence",
           "blurb": "Reusable peer-discovery presence protocol.",
           "exports": ["installPresenceProtocol"]
+        },
+        {
+          "path": "js/network/status-window.ts",
+          "title": "status-window",
+          "blurb": "The YoreNet Status window — the dial-up card the user opens from the tray (Status… / tray click).",
+          "exports": [
+            "openStatusWindow",
+            "hideStatusWindow",
+            "isStatusRequested",
+            "isStatusVisible"
+          ]
+        },
+        {
+          "path": "js/network/tray.ts",
+          "title": "tray",
+          "blurb": "YoreNet's always-on chrome: the tray icon (state glyph, click/context menu) and the toasts that narrate a dial (progr…",
+          "exports": ["openNetworkStatus", "initNetwork"]
         }
       ]
     },
@@ -1771,37 +1845,10 @@
       "label": "Card engine",
       "modules": [
         {
-          "path": "js/card-engine/anim.ts",
-          "title": "anim",
-          "blurb": "Animations driven by Web Animations API so we can await them.",
-          "exports": [
-            "DEAL_STAGGER_MS",
-            "DEAL_DURATION_MS",
-            "FLIP_MS",
-            "MOVE_MS",
-            "staggerSequence",
-            "moveTo",
-            "flipCard",
-            "fadeOut",
-            "shake",
-            "winWaterfall"
-          ]
-        },
-        {
-          "path": "js/card-engine/card-el.ts",
-          "title": "card-el",
-          "blurb": "DOM factory for a single card.",
-          "exports": ["CARD_W", "CARD_H", "makeCardEl", "setFaceUp"]
-        },
-        {
           "path": "js/card-engine/deck.ts",
           "title": "deck",
           "blurb": "Core card model.",
           "exports": [
-            "SUITS",
-            "SUIT_NAMES",
-            "RED_SUITS",
-            "RANK_LABELS",
             "RANKS",
             "isRed",
             "isBlack",
@@ -1812,12 +1859,6 @@
             "shuffle",
             "makeDecks"
           ]
-        },
-        {
-          "path": "js/card-engine/dnd.ts",
-          "title": "dnd",
-          "blurb": "Pointer-based drag & drop between piles.",
-          "exports": ["makeDnd"]
         },
         {
           "path": "js/card-engine/history.ts",
@@ -1840,35 +1881,10 @@
           ]
         },
         {
-          "path": "js/card-engine/pile.ts",
-          "title": "pile",
-          "blurb": "A Pile owns a logical stack of cards plus the DOM container that positions them.",
-          "exports": [
-            "PILE_TYPES",
-            "makePile",
-            "pushCard",
-            "popCard",
-            "topCard",
-            "cardElById",
-            "pileSlotPos",
-            "relayout",
-            "relayoutAll",
-            "animateToSlot",
-            "nextSlotRect",
-            "pileFootprintRect"
-          ]
-        },
-        {
           "path": "js/card-engine/sfx.ts",
           "title": "sfx",
           "blurb": "Synthesized sound effects shared by Solitaire + Hearts.",
           "exports": ["isMuted", "setMuted", "play"]
-        },
-        {
-          "path": "js/card-engine/types.ts",
-          "title": "types",
-          "blurb": "Shared card-engine domain types — the vocabulary of the deck/pile/anim/ dnd modules, consumed by BOTH card games (Sol…",
-          "exports": []
         }
       ]
     },
@@ -2216,13 +2232,13 @@
         {
           "path": "js/net-fs/hostnames.ts",
           "title": "hostnames",
-          "blurb": "Random hostnames for the net-fs layer — what other peers see in their /Network folder.",
+          "blurb": "Random hostnames for the net-fs layer — what other peers see in their /Neighbors folder.",
           "exports": ["randomHostname"]
         },
         {
           "path": "js/net-fs/identity.ts",
           "title": "identity",
-          "blurb": "Per-instance identity for the net-fs subsystem.",
+          "blurb": "Net-fs machine settings: the hostname peers see as the folder name under /Neighbors, plus which paths this desktop sh…",
           "exports": [
             "TOPIC_SHARED_PATHS",
             "TOPIC_SHARING_ENABLED",
@@ -2242,7 +2258,7 @@
         {
           "path": "js/net-fs/index.ts",
           "title": "index",
-          "blurb": "netFS — VFS backend that serves remote peers' filesystems under /Network.",
+          "blurb": "netFS — VFS backend that serves remote peers' filesystems under /Neighbors.",
           "exports": ["netFS"]
         },
         {
@@ -2269,7 +2285,7 @@
         {
           "path": "js/net-fs/peer-names.ts",
           "title": "peer-names",
-          "blurb": "Display-name resolution for the /Network folder.",
+          "blurb": "Display-name resolution for the /Neighbors folder.",
           "exports": ["uniqueFolderName", "listingPeers", "buildNameIndex"]
         },
         {
@@ -2437,10 +2453,8 @@
           "exports": [
             "YORE6_PREFIX",
             "YORE6_PREFIX_BYTES",
-            "IDENTITY_NET_FS",
-            "IDENTITY_NET_FS_CODE",
-            "IDENTITY_BUZZ",
-            "IDENTITY_BUZZ_CODE",
+            "IDENTITY_YORE",
+            "IDENTITY_YORE_CODE",
             "pubkeyHexLen",
             "pubkeyToBytes",
             "normalizePubkeyHex",
@@ -2772,8 +2786,14 @@
         {
           "path": "js/beacon/rss.ts",
           "title": "rss",
-          "blurb": "Beacon's RSS backend — parse an RSS 2.0 (or loose Atom-ish) document into the reader's BeaconEvent shape.",
-          "exports": ["looksLikeFeedUrl", "parseRssFeed", "absolutizeItemHtml", "fetchRssFeed"]
+          "blurb": "Beacon's RSS / Atom backend — parse an RSS 2.0 or Atom 1.0 document into the reader's BeaconEvent shape.",
+          "exports": [
+            "looksLikeFeedUrl",
+            "entryMetaHtml",
+            "parseRssFeed",
+            "absolutizeItemHtml",
+            "fetchRssFeed"
+          ]
         },
         {
           "path": "js/beacon/store.ts",
@@ -2817,14 +2837,8 @@
         {
           "path": "js/blog/feed.ts",
           "title": "feed",
-          "blurb": "RSS 2.0 feed generation for the development blog — pure string in/out so bun tests and `scripts/build-blog-feed.mjs` …",
-          "exports": [
-            "BLOG_FEED_PATH",
-            "BLOG_FEED_TITLE",
-            "rfc822FromIso",
-            "metaHeaderHtml",
-            "buildBlogFeedXml"
-          ]
+          "blurb": "Atom 1.0 feed generation for the development blog — pure string in/out so bun tests and `scripts/build-blog-feed.mjs`…",
+          "exports": ["BLOG_FEED_PATH", "BLOG_FEED_TITLE", "BLOG_FEED_ID", "buildBlogFeedXml"]
         },
         {
           "path": "js/blog/posts.ts",
@@ -3362,7 +3376,13 @@
           "path": "js/nostr/relays.ts",
           "title": "relays",
           "blurb": "bootstrap relay + Blossom defaults (standard Nostr, not a pc-specific pool).",
-          "exports": ["DEFAULT_RELAYS", "DEFAULT_BLOSSOM_SERVERS", "userRelays", "setUserRelays"]
+          "exports": [
+            "DEFAULT_RELAYS",
+            "DEFAULT_BLOSSOM_SERVERS",
+            "userRelays",
+            "setUserRelays",
+            "normalizeRelayUrl"
+          ]
         }
       ]
     },
@@ -3524,6 +3544,12 @@
             "setServingEnabled",
             "DEFAULT_WINSIZE"
           ]
+        },
+        {
+          "path": "js/shell-server/debug.ts",
+          "title": "debug",
+          "blurb": "opt-in tracing for the P2P remote-shell lobby.",
+          "exports": ["lobbyDebugEnabled", "dbg", "describeKey", "PUBKEY_RE"]
         },
         {
           "path": "js/shell-server/index.ts",

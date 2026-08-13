@@ -28,6 +28,7 @@
 // Run: node scripts/e2e/keyed-lan-cross-pc.mjs [port]   (dev-server.py <port>)
 
 import { chromium } from "playwright";
+import { suppressBootWindows } from "./lib/quiet-desktop.mjs";
 
 const PORT = process.argv[2] || "8902";
 
@@ -42,6 +43,8 @@ const browser = await chromium.launch({ args: ["--no-sandbox"] });
 async function bootPc(label, guestIid) {
   const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
   const page = await ctx.newPage();
+  // See lib/quiet-desktop.mjs — boot windows eat clicks if they open late.
+  await suppressBootWindows(page);
   page.on("pageerror", (e) => console.log(`[${label} pageerror]`, e.message));
   await page.goto(`http://localhost:${PORT}/?user=${label}&mocknet=1`, {
     waitUntil: "domcontentloaded",
@@ -76,7 +79,7 @@ async function bootPc(label, guestIid) {
         await new Promise((r) => setTimeout(r, 100));
       }
       const me = await id.getIdentity();
-      const prefix = addr.toLanPrefix(addr.IDENTITY_NET_FS, me.pubkey);
+      const prefix = addr.toLanPrefix(addr.IDENTITY_YORE, me.pubkey);
       const prefixText = prefix.cidr.replace(/\/64$/, "");
       const mac = label === "PcA" ? "52:54:00:aa:00:0a" : "52:54:00:aa:00:0b";
       const guest = g.makeGuest({ mac, addr: `${prefixText}${guestIid}` });
@@ -235,7 +238,7 @@ const divert = await A.page.evaluate(
   async ({ bGuestAddr, bPubkey }) => {
     const { vnet, addr, guest } = window.__pc;
     const cache = await import("/js/vnet/proxy/prefix-cache.ts");
-    cache.lanPrefixCache.seed(addr.toLanPrefix(addr.IDENTITY_NET_FS, bPubkey).bytes, bPubkey);
+    cache.lanPrefixCache.seed(addr.toLanPrefix(addr.IDENTITY_YORE, bPubkey).bytes, bPubkey);
     guest.solicitGateway(vnet.getStatus().gateway6);
     await new Promise((r) => setTimeout(r, 200));
     const conn = guest.connect({ dst: bGuestAddr, dport: 7 });

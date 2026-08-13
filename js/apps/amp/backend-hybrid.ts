@@ -9,15 +9,36 @@
 // 85: lead-5 voice) plus a name-substring fallback. Program changes that occur
 // mid-song are NOT re-routed — if a "vocal" channel later switches to a piano
 // program, you'll hear it as cat-piano, which is on-brand for this mode.
+//
+// #807 DOM-free port: every `AudioContext`/`AudioNode`/`Window` this file used
+// to hold is gone. The AudioContext/destination the caller passes into init()
+// stay OPAQUE (`unknown`) — this file never reads a member off them directly;
+// the numbers it needs (currentTime, sampleRate, latency) come from the loose
+// sdk/platform/audio.ts seam (audioNow/audioSampleRate/workletLatencySec), and
+// the one call that genuinely needs the live context (loadWorkletModule) goes
+// through
+// its no-context variant (loadSharedWorkletModule), which loads onto the same
+// shared context the caller handed us.
 
-import { getAudioCtx, loadScript, loadWorkletModule } from "../../audio.ts";
+import { loadScript } from "../../audio.ts";
+import {
+  loadSharedWorkletModule,
+  audioNow,
+  audioSampleRate,
+  workletLatencySec,
+} from "../../../sdk/platform/audio.ts";
 import { storage } from "../../app-state.ts";
 
 // Structural view of the vendored js-synthesizer surface this backend uses
-// (window.JSSynth is a UMD global loaded via loadScript).
+// (window.JSSynth is a UMD global loaded via loadScript). `ctx`/`dest` stay
+// opaque — this file never names AudioContext/AudioNode.
+type OpaqueAudioNode = {
+  connect(dest: unknown): void;
+  disconnect(): void;
+};
 type JsSynth = {
   init: (sampleRate: number) => void;
-  createAudioNode: (ctx: AudioContext) => AudioNode;
+  createAudioNode: (ctx: unknown) => OpaqueAudioNode;
   loadSFont: (buf: ArrayBuffer) => Promise<unknown>;
   addSMFDataToPlayer: (buf: ArrayBuffer) => Promise<unknown>;
   playPlayer: () => Promise<unknown>;
@@ -29,7 +50,7 @@ type JsSynth = {
   midiAllNotesOff: (chan: number) => void;
   close: () => void;
 };
-type SynthPair = { synth: JsSynth; node: AudioNode };
+type SynthPair = { synth: JsSynth; node: OpaqueAudioNode };
 
 // The slice of the parsed-MIDI model (js/midi.js) this backend reads.
 type MidiNote = { time: number; duration: number; midi: number };
@@ -43,7 +64,7 @@ export type ParsedMidi = { tracks: MidiTrack[]; duration?: number; durationTicks
 
 type ChannelAggregate = { channel: number; notes: MidiNote[]; programs: number[]; names: string[] };
 
-const globalWithSynth = window as Window & {
+const globalWithSynth = globalThis as {
   JSSynth?: { AudioWorkletNodeSynthesizer: new () => JsSynth };
   __setCatChannels?: (file: string, chans: number[] | null) => void;
 };
@@ -201,7 +222,13 @@ function manualOverride(file: string): Set<number> | null {
 // Console helper so the user can fix a wrong auto-pick without UI: e.g.,
 // __setCatChannels('numb.mid', [7])  routes channel 7 to the cat synth.
 // Pass null/[] to clear the override and fall back to auto-detection.
-if (typeof window !== "undefined") {
+//
+// Installed from init(), NOT at module scope: importing this module must not
+// mutate the global object as a side effect (the classic `typeof window !==
+// "undefined"` guard did that job before the port; `window` isn't nameable
+// under the no-DOM gate, and init() is the strictly better hook anyway — the
+// helper only means anything once a Hybrid backend actually exists).
+function installConsoleOverrideHelper(): void {
   globalWithSynth.__setCatChannels = (file, chans) => {
     if (!chans || chans.length === 0) storage.remove("yore-hybrid-channels:" + file);
     else storage.setJson("yore-hybrid-channels:" + file, chans);
@@ -210,14 +237,14 @@ if (typeof window !== "undefined") {
 }
 
 async function loadSynth(
-  audioCtx: AudioContext,
-  destination: AudioNode,
+  audioCtx: unknown,
+  destination: unknown,
   sfUrl: string,
 ): Promise<SynthPair> {
   const JSSynth = globalWithSynth.JSSynth;
   if (!JSSynth) throw new Error("js-synthesizer script not loaded");
   const synth = new JSSynth.AudioWorkletNodeSynthesizer();
-  synth.init(audioCtx.sampleRate);
+  synth.init(audioSampleRate());
   // Must create the node (and thus open the worklet message port) before
   // any other synth method — including loadSFont.
   const node = synth.createAudioNode(audioCtx);
@@ -239,10 +266,11 @@ export class HybridBackend {
   vocalChannels: Set<number> = new Set();
   userMutedChannels: Set<number> = new Set();
 
-  async init(audioCtx: AudioContext, destination: AudioNode) {
+  async init(audioCtx: unknown, destination: unknown) {
+    installConsoleOverrideHelper();
     await loadScript(JS_SYNTH_URL);
-    await loadWorkletModule(audioCtx, LIBFLUIDSYNTH_URL);
-    await loadWorkletModule(audioCtx, JS_SYNTH_WORKLET_URL);
+    await loadSharedWorkletModule(LIBFLUIDSYNTH_URL);
+    await loadSharedWorkletModule(JS_SYNTH_WORKLET_URL);
     [this.main, this.cat] = await Promise.all([
       loadSynth(audioCtx, destination, MAIN_SF_URL),
       loadSynth(audioCtx, destination, CAT_SF_URL),
@@ -359,7 +387,7 @@ export class HybridBackend {
       } catch {}
     }
     this._applyChannelRouting();
-    this.playStartTime = getAudioCtx()!.currentTime - fromSec;
+    this.playStartTime = audioNow() - fromSec;
     this.playing = true;
     // Start both players as close together as possible. They each schedule on
     // the audio thread from here, so any tiny gap between these two awaits is
@@ -369,7 +397,7 @@ export class HybridBackend {
 
   pause() {
     if (!this.main || !this.cat || !this.playing) return;
-    this.pausedAt = Math.max(0, getAudioCtx()!.currentTime - this.playStartTime);
+    this.pausedAt = Math.max(0, audioNow() - this.playStartTime);
     this.playing = false;
     for (const s of [this.main, this.cat]) {
       try {
@@ -421,7 +449,7 @@ export class HybridBackend {
     }
     this._applyChannelRouting();
     if (wasPlaying) {
-      this.playStartTime = getAudioCtx()!.currentTime - toSec;
+      this.playStartTime = audioNow() - toSec;
       try {
         this.main.synth.playPlayer();
       } catch {}
@@ -434,16 +462,14 @@ export class HybridBackend {
   }
 
   getPositionSec() {
-    if (this.playing) return Math.max(0, getAudioCtx()!.currentTime - this.playStartTime);
+    if (this.playing) return Math.max(0, audioNow() - this.playStartTime);
     return this.pausedAt;
   }
 
   // Same model as FluidSynthBackend.getLatencySec — both synth instances
   // render in 128-frame quanta inside the AudioWorklet.
   getLatencySec() {
-    const ac = getAudioCtx();
-    if (!ac) return 0;
-    return (ac.outputLatency || ac.baseLatency || 0) + 128 / ac.sampleRate;
+    return workletLatencySec();
   }
 
   getCatChannels() {

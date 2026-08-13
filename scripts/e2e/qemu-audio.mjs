@@ -14,6 +14,7 @@
 // Usage: node scripts/e2e/qemu-audio.mjs [port]   (dev-server.py already up)
 
 import { chromium } from "playwright";
+import { suppressBootWindows } from "./lib/quiet-desktop.mjs";
 
 const PORT = process.argv[2] || "8935";
 const BASE = `http://localhost:${PORT}`;
@@ -26,6 +27,9 @@ function fail(msg) {
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+// Boot windows (Tips / welcome sticky) composite above app windows and eat
+// clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
+await suppressBootWindows(page);
 page.on("console", (m) => {
   const t = m.text();
   if (/error/i.test(m.type()) && !/favicon|Autoplay/.test(t)) console.log(`[page:${m.type()}] ${t}`);
@@ -46,7 +50,7 @@ await page.waitForTimeout(1500);
 // createBuffer so every scheduled chunk bumps a tally with its peak amplitude
 // (silence vs. a real tone). This proves PCM crossed worker→host→AudioContext.
 await page.evaluate(async () => {
-  const { ensureAudio, getAudioCtx } = await import("/js/audio.ts");
+  const { ensureAudio, getAudioCtx } = await import("/sdk/platform/audio.ts");
   ensureAudio();
   const ctx = getAudioCtx();
   window.__audio = { chunks: 0, frames: 0, peak: 0 };
@@ -55,15 +59,23 @@ await page.evaluate(async () => {
     const buf = orig(channels, frames, rate);
     const origCopy = buf.copyToChannel?.bind(buf);
     const origGet = buf.getChannelData.bind(buf);
-    // Peak is read after the bridge fills the channel data; hook getChannelData
-    // to sample it lazily on the next tick.
+    const sample = (d) => {
+      let p = 0;
+      for (let i = 0; i < d.length; i += 7) p = Math.max(p, Math.abs(d[i]));
+      window.__audio.peak = Math.max(window.__audio.peak, p);
+    };
+    // The audio seam fills buffers via copyToChannel (#807); older code wrote
+    // through getChannelData — instrument BOTH so the peak tally sees the
+    // samples whichever write API fills the buffer.
+    if (origCopy) {
+      buf.copyToChannel = (data, ch, start) => {
+        sample(data);
+        return origCopy(data, ch, start);
+      };
+    }
     buf.getChannelData = (ch) => {
       const d = origGet(ch);
-      queueMicrotask(() => {
-        let p = 0;
-        for (let i = 0; i < d.length; i += 7) p = Math.max(p, Math.abs(d[i]));
-        window.__audio.peak = Math.max(window.__audio.peak, p);
-      });
+      queueMicrotask(() => sample(d));
       return d;
     };
     window.__audio.chunks++;

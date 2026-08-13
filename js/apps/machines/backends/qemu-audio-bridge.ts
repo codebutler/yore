@@ -3,9 +3,9 @@
 // The qemu-wasm engine's `-audiodev wasm` backend (audio/wasm.c) writes the
 // guest's mixed PCM into a lock-free ring in wasm memory; qemu-worker's
 // pumpAudio drains it and posts fixed-format s16 interleaved frames here. This
-// bridge plays them on pc's shared AudioContext (js/audio.ts — master gain, so
-// desktop volume/mute apply), scheduling each chunk on a gapless running
-// cursor of AudioBufferSourceNodes (the v86-audio-bridge / wasm-worker
+// bridge plays them on pc's shared AudioContext (sdk/platform/audio.ts — master
+// gain, so desktop volume/mute apply), scheduling each chunk on a gapless
+// running cursor of AudioBufferSourceNodes (the v86-audio-bridge / wasm-worker
 // audio-bridge pattern).
 //
 // The backend paces its ring writes to real time (audio_rate_get_bytes), so
@@ -13,9 +13,13 @@
 // ahead of the context clock. A late chunk (main-thread jank) just starts at
 // currentTime again — a brief gap, never a desync.
 //
-// DOM-typed driver (AudioContext) — registered in tsconfig.drivers.json.
+// DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
+// tsconfig.nodom.json. The actual Web Audio node graph (AudioContext/
+// GainNode/AudioBufferSourceNode — lib.dom.d.ts-only types) lives behind
+// `sdk/platform/audio.ts`'s `createMixBus()` seam; this file only ever sees
+// plain numbers and typed arrays.
 
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../../audio.ts";
+import { createMixBus, type AudioMixBus } from "../../../../sdk/platform/audio.ts";
 
 /** Schedule chunks no more than this far ahead; also the first-chunk pad (s). */
 const START_PAD_S = 0.02;
@@ -29,47 +33,28 @@ export interface QemuAudioBridge {
 export function createAudioBridge(): QemuAudioBridge {
   let destroyed = false;
   let cursor = 0; // next chunk start, in AudioContext time
-  let out: GainNode | null = null;
-
-  // Lazy node graph — built on the first chunk so a silent guest never touches
-  // the AudioContext (ensureAudio's pre-gesture suspend covers autoplay policy;
-  // the VM canvas-focus click is the unlock).
-  function graph(): { ctx: AudioContext; out: GainNode } | null {
-    ensureAudio();
-    const ctx = getAudioCtx();
-    const master = getMasterGain();
-    if (!ctx || !master) return null;
-    if (!out) {
-      out = ctx.createGain();
-      out.connect(master);
-    }
-    return { ctx, out };
-  }
+  const bus: AudioMixBus = createMixBus();
 
   return {
     deliver(pcm, freq, channels) {
       if (destroyed || !pcm.length || channels < 1) return;
-      const g = graph();
-      if (!g) return;
       const frames = Math.floor(pcm.length / channels);
       if (!frames) return;
-      const buf = g.ctx.createBuffer(channels, frames, freq);
+      const chans: Float32Array<ArrayBuffer>[] = [];
       for (let ch = 0; ch < channels; ch++) {
-        const cd = buf.getChannelData(ch);
-        for (let i = 0; i < frames; i++) cd[i] = pcm[i * channels + ch] / 32768;
+        const cd = new Float32Array(frames);
+        for (let i = 0; i < frames; i++) cd[i] = pcm[i * channels + ch]! / 32768;
+        chans.push(cd);
       }
-      const src = g.ctx.createBufferSource();
-      src.buffer = buf;
-      src.connect(g.out);
-      const at = Math.max(cursor, g.ctx.currentTime + START_PAD_S);
-      src.start(at);
-      cursor = at + buf.duration;
+      const now = bus.now();
+      const at = Math.max(cursor, (now ?? 0) + START_PAD_S);
+      const dur = bus.scheduleMultiChannel(chans, freq, at);
+      if (dur) cursor = at + dur;
     },
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      out?.disconnect();
-      out = null;
+      bus.destroy();
     },
   };
 }

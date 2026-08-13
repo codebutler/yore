@@ -74,7 +74,7 @@ import { Box, Widget, Span, type ClickInfo } from "./toolkit.ts";
 import { Z_BANDS, type ZBand } from "./surface.ts";
 import { snapToCell } from "./drag-math.ts";
 import { createEl, type El } from "../platform/dom.ts";
-import { readFramePx, writeFrame } from "../../js/window-frame.ts";
+import { windowHandle } from "../platform/window.ts";
 import { snapEnabled } from "../../js/window-snap-prefs.ts";
 
 // Desktop grid unit. Mirrors js/state.js's `CELL` (10) — a pure, effectively
@@ -1340,26 +1340,26 @@ export class WindowSurface extends Box {
   // ── Frame geometry (hosts-aware) ─────────────────────────────────────
   // Permanent html-in-canvas hosts own left/top/width/height/z-index on the
   // host canvas, not the `.yore-window` child. Route every frame write through
-  // `writeFrame` so drag/resize/z-order keep working whether or not hosts
-  // are installed — no CSSOM patching.
+  // the platform window handle's `setFrame` so drag/resize/z-order keep
+  // working whether or not hosts are installed — no CSSOM patching.
   override left(v: number | string): this {
-    writeFrame(this.el, { left: v });
+    windowHandle(this.el).setFrame({ left: v });
     return this;
   }
   override top(v: number | string): this {
-    writeFrame(this.el, { top: v });
+    windowHandle(this.el).setFrame({ top: v });
     return this;
   }
   override w(v: number | string): this {
-    writeFrame(this.el, { width: v });
+    windowHandle(this.el).setFrame({ width: v });
     return this;
   }
   override h(v: number | string): this {
-    writeFrame(this.el, { height: v });
+    windowHandle(this.el).setFrame({ height: v });
     return this;
   }
   override z(n: number): this {
-    writeFrame(this.el, { zIndex: n });
+    windowHandle(this.el).setFrame({ zIndex: n });
     return this;
   }
 
@@ -1742,12 +1742,12 @@ export class WindowSurface extends Box {
     this.draggable({
       handle,
       ignore,
-      // Live pref (Display → Snap windows to grid). Default ON.
+      // Live pref (Appearance → Snap windows to grid). Default ON.
       snap: () => (snapEnabled() ? CELL : 0),
       cursor: dragAnywhere ? "var(--cursor-grabbing)" : undefined,
       onStart: (info) => {
         wobble = wobbleGesture(this.el, { x: info.x, y: info.y });
-        const origin = readFramePx(this.el);
+        const origin = windowHandle(this.el).frame();
         startLeft = origin.left;
         startTop = origin.top;
         this.el.style.transition = "none";
@@ -1769,7 +1769,7 @@ export class WindowSurface extends Box {
             }
           }
           clusterStarts = subtree.map((el) => {
-            const p = readFramePx(el);
+            const p = windowHandle(el).frame();
             return { el, left: p.left, top: p.top };
           });
           for (const s of clusterStarts) {
@@ -1794,7 +1794,7 @@ export class WindowSurface extends Box {
           const dTop = top - startTop;
           for (const s of clusterStarts) {
             if (s.el === this.el) continue;
-            writeFrame(s.el, { left: s.left + dLeft, top: s.top + dTop });
+            windowHandle(s.el).setFrame({ left: s.left + dLeft, top: s.top + dTop });
           }
         }
       },
@@ -1807,7 +1807,7 @@ export class WindowSurface extends Box {
         // transform-overlay to 0 here; we instead resolve the position
         // itself to the pure snapped value — see the class doc comment).
         // When snap-to-grid is off, leave the free-dragged position alone.
-        const cur = readFramePx(this.el);
+        const cur = windowHandle(this.el).frame();
         const doSnap = snapEnabled();
         const snappedL = doSnap ? snapToCell(cur.left, CELL) : cur.left;
         const snappedT = doSnap ? snapToCell(cur.top, CELL) : cur.top;
@@ -1832,8 +1832,8 @@ export class WindowSurface extends Box {
           for (const s of starts) {
             if (s.el === this.el) continue;
             if (doSnap && (snapDx || snapDy)) {
-              const p = readFramePx(s.el);
-              writeFrame(s.el, { left: p.left + snapDx, top: p.top + snapDy });
+              const p = windowHandle(s.el).frame();
+              windowHandle(s.el).setFrame({ left: p.left + snapDx, top: p.top + snapDy });
             }
             s.el.style.transition = "";
             s.el.classList.remove("dragging");

@@ -69,6 +69,14 @@
 import { stat as vfsStat, list as vfsList } from "./vfs/index.ts";
 import type { VfsEntry } from "./vfs/entries.ts";
 import { pushHandler } from "./keyboard.ts";
+import { appendHostChild } from "../sdk/platform/dom.ts";
+
+export interface PathBarHandle {
+  el: unknown; // opaque; use mountInto() in DOM-free contexts
+  mountInto: (host: unknown) => void;
+  setPath: (next: string) => void;
+  destroy: () => void;
+}
 
 // keyboard.ts's pushHandler signature is over-inferred from its many call
 // sites — retype it structurally at the import seam.
@@ -152,7 +160,7 @@ export async function createPathBar({
   canGoBack?: () => boolean;
   canGoForward?: () => boolean;
   canGoUp?: () => boolean;
-}) {
+}): Promise<PathBarHandle> {
   const engine = await loadEngine();
   const { Box, Span, Icon, GhostButton, Input, accent, fg, openListbox } = engine;
 
@@ -618,10 +626,12 @@ export async function createPathBar({
   });
 
   return {
-    // The module's mount handle: hosts append this element (the file picker's
-    // topbar via adoptEl, Filer's window via its DOM host). One deliberate
-    // `.el` boundary — everything else composes through the widget handle.
-    el: root.el,
+    el: root.el as unknown,
+    /** Mount this path-bar into a host element (the file picker's topbar
+     *  or Filer's window content pane). */
+    mountInto(host: unknown) {
+      appendHostChild(host, root.el);
+    },
     /** Reflect a host-driven navigation: re-render crumbs + nav disabled state. */
     setPath(next: string) {
       currentPath = next || "/";

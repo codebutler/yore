@@ -455,7 +455,7 @@ let ditherDark: boolean | null = null;
 
 export function renderGame(
   g: GliderState,
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   W: number,
   H: number,
   dark: boolean,
@@ -468,6 +468,7 @@ export function renderGame(
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
+  // Interior band, filled with the cached 8x8 dither pattern.
   ensureDither(ctx, fg, bg, dark);
   ctx.fillStyle = ditherPattern ?? bg;
   ctx.fillRect(WALL_W, CEIL_Y, W - WALL_W * 2, FLOOR_Y - CEIL_Y);
@@ -501,14 +502,14 @@ export function renderGame(
   }
 }
 
-function drawPickup(ctx: CanvasRenderingContext2D, p: Pickup, fg: string) {
+function drawPickup(ctx: OffscreenCanvasRenderingContext2D, p: Pickup, fg: string) {
   if (p.taken) return;
   if (p.kind === "battery") drawSprite(ctx, BATTERY, p.x, p.y, fg);
   else if (p.kind === "balloon") drawSprite(ctx, BALLOON, p.x, p.y, fg);
   else if (p.kind === "rubberband") drawSprite(ctx, RUBBERBAND, p.x, p.y, fg);
 }
 
-function drawHazard(ctx: CanvasRenderingContext2D, h: Hazard, fg: string) {
+function drawHazard(ctx: OffscreenCanvasRenderingContext2D, h: Hazard, fg: string) {
   if (h.kind === "candle") {
     drawSprite(ctx, CANDLE_BODY, h.x - 2, h.y - 7, fg);
     const flame = CANDLE_FLAME[h._frame || 0];
@@ -546,7 +547,7 @@ function drawHazard(ctx: CanvasRenderingContext2D, h: Hazard, fg: string) {
   }
 }
 
-function drawVent(ctx: CanvasRenderingContext2D, v: Vent, color: string) {
+function drawVent(ctx: OffscreenCanvasRenderingContext2D, v: Vent, color: string) {
   if (v.side === "left" || v.side === "right") {
     // Wall-mounted vent — column of horizontal slats.
     ctx.fillStyle = color;
@@ -578,7 +579,7 @@ function drawVent(ctx: CanvasRenderingContext2D, v: Vent, color: string) {
 }
 
 function drawSprite(
-  ctx: CanvasRenderingContext2D,
+  ctx: OffscreenCanvasRenderingContext2D,
   grid: SpriteGrid,
   x: number,
   y: number,
@@ -593,11 +594,16 @@ function drawSprite(
   }
 }
 
-function ensureDither(ctx: CanvasRenderingContext2D, fg: string, bg: string, dark: boolean) {
+// The 8x8 tile is built on an `OffscreenCanvas` (not
+// `document.createElement("canvas")`) so this file stays DOM-free.
+function ensureDither(
+  ctx: OffscreenCanvasRenderingContext2D,
+  fg: string,
+  bg: string,
+  dark: boolean,
+) {
   if (ditherPattern && ditherDark === dark) return;
-  const off = document.createElement("canvas");
-  off.width = 8;
-  off.height = 8;
+  const off = new OffscreenCanvas(8, 8);
   const oc = off.getContext("2d");
   if (!oc) return;
   oc.fillStyle = bg;
@@ -616,7 +622,12 @@ function ensureDither(ctx: CanvasRenderingContext2D, fg: string, bg: string, dar
   ditherDark = dark;
 }
 
-function drawPlane(ctx: CanvasRenderingContext2D, p: Plane, color: string, balloonActive: boolean) {
+function drawPlane(
+  ctx: OffscreenCanvasRenderingContext2D,
+  p: Plane,
+  color: string,
+  balloonActive: boolean,
+) {
   ctx.fillStyle = color;
   const flipped = p.facing < 0;
   for (let r = 0; r < PLANE.length; r++) {

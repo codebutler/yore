@@ -7,12 +7,18 @@
 // is idempotent so it's safe to call repeatedly. No buffers to preload
 // (every sound is procedural), no module-level side effects at import.
 
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
+import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
+
+// `OscillatorType` itself names a lib-dom identifier absent from this file's
+// webworker lib, so it's redeclared locally (same four values plus "custom")
+// — this keeps `tone`'s `type` param compile-checked (a typo in a call site
+// is a compile error) without an unchecked `as` assertion at the assignment.
+type GliderOscType = "custom" | "sawtooth" | "sine" | "square" | "triangle";
 
 // One pulse-frequency note via oscillator. `decay` is in seconds; the
 // envelope is a tiny attack followed by exponential decay so the click
 // doesn't pop.
-function tone(freq: number, decay = 0.12, type: OscillatorType = "square", gain = 0.06) {
+function tone(freq: number, decay = 0.12, type: GliderOscType = "square", gain = 0.06) {
   ensureAudio();
   const ctx = getAudioCtx();
   const master = getMasterGain();

@@ -4,16 +4,39 @@
 // SB16 dma_autoinit reloads the same guest buffer and XP UI clicks repeat.
 // Also covers the dac-enable → one request handshake without a real
 // AudioContext (schedule is a no-op until ensureAudio unlocks).
+//
+// v86-audio-bridge.ts only ever talks to sdk/platform/audio.ts's
+// `createDacToneBus()` seam now (the real Web Audio node graph lives behind
+// it, #627 Phase 3) — this fake implements just enough of that contract
+// (now()/scheduleStereo()) for the pacing logic under test; no
+// AudioContext/GainNode faking needed.
 
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
-const audioMock = {
-  ensureAudio: () => {},
-  getAudioCtx: (): AudioContext | null => null,
-  getMasterGain: (): GainNode | null => null,
-};
+let mockNow: number | null = null;
+function fakeDacToneBus() {
+  return {
+    now: () => mockNow,
+    prime: () => mockNow,
+    scheduleStereo(
+      left: Float32Array,
+      _right: Float32Array,
+      sampleRate: number,
+      _atSeconds: number,
+      _onEnded: () => void,
+    ) {
+      if (mockNow == null || !left.length) return 0;
+      return left.length / sampleRate;
+    },
+    dropFuture: () => ({ dropped: 0, total: 0, keepEndSeconds: mockNow ?? 0 }),
+    setTone: () => {},
+    destroy: () => {},
+  };
+}
 
-mock.module("../../../audio.ts", () => audioMock);
+mock.module("../../../../sdk/platform/audio.ts", () => ({
+  createDacToneBus: fakeDacToneBus,
+}));
 
 const { createAudioBridge } = await import("./v86-audio-bridge.ts");
 
@@ -31,8 +54,7 @@ function harness() {
 
 describe("v86-audio-bridge DMA pump", () => {
   afterEach(() => {
-    audioMock.getAudioCtx = () => null;
-    audioMock.getMasterGain = () => null;
+    mockNow = null;
   });
 
   test("dac-enable issues one dac-request-data (handshake init aside)", () => {
@@ -79,46 +101,10 @@ describe("v86-audio-bridge DMA pump", () => {
   });
 
   test("realtime pacing does not microtask-flood after each block", async () => {
-    // With a mock AudioContext, schedule actually runs; lead grows and the
-    // next pull is deferred by chunk duration — not setTimeout(0) every time.
-    let now = 10;
-    const master = {
-      connect() {
-        return master;
-      },
-      disconnect() {},
-    };
-    const ctx = {
-      get currentTime() {
-        return now;
-      },
-      createGain: () => ({
-        connect() {
-          return this;
-        },
-        disconnect() {},
-        gain: { value: 1 },
-      }),
-      createBuffer: (_ch: number, len: number, rate: number) => ({
-        duration: len / rate,
-        copyToChannel() {},
-      }),
-      createBufferSource: () => {
-        const src = {
-          buffer: null as unknown,
-          connect() {
-            return src;
-          },
-          disconnect() {},
-          start() {},
-          stop() {},
-          addEventListener() {},
-        };
-        return src;
-      },
-    };
-    audioMock.getAudioCtx = () => ctx as unknown as AudioContext;
-    audioMock.getMasterGain = () => master as unknown as GainNode;
+    // With a live "AudioContext" clock, schedule actually runs; lead grows
+    // and the next pull is deferred by chunk duration — not setTimeout(0)
+    // every time.
+    mockNow = 10;
 
     const { bridge, requests } = harness();
     bridge.deliver("dac-tell-sampling-rate", 22050);
@@ -133,7 +119,7 @@ describe("v86-audio-bridge DMA pump", () => {
     expect(requests().length).toBe(1);
 
     // Advance wall clock past the paced delay; exactly one more pull.
-    now += frames / 22050 + 0.001;
+    mockNow += frames / 22050 + 0.001;
     await new Promise<void>((r) => setTimeout(r, frames / 22.05 + 5));
     expect(requests().length).toBe(2);
 

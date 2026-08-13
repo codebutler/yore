@@ -1,6 +1,6 @@
 // In-memory request log for the net-web host. Host.serve() pushes an entry
-// per request; the Server app subscribes for live updates and reads the
-// current buffer when it opens. Ring buffer (cap MAX), oldest dropped on
+// per request; the YoreNet panel's Web Site tab subscribes for live updates
+// and reads the current buffer when it opens. Ring buffer (cap MAX), oldest dropped on
 // overflow — this is observability, not durable storage. Cleared on tab
 // reload (the process restarts).
 //
@@ -36,8 +36,8 @@ const log: Array<{
   ms: number;
 }> = [];
 const subscribers = new Set<(entry: RequestEntry | null) => void>();
-// Lifetime counters live alongside the ring buffer so the Server app can
-// show total served / unique peers even after the log fills past MAX. They
+// Lifetime counters live alongside the ring buffer so the YoreNet panel's
+// Web Site tab can show total served / unique peers even after the log fills past MAX. They
 // reset only on page reload.
 let totalCount = 0;
 let lastEntry: RequestEntry | null = null;

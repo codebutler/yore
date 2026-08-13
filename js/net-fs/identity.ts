@@ -1,15 +1,22 @@
-// Per-instance identity for the net-fs subsystem. Independent of Buzz's
-// identity. A random hostname (visible to peers as the folder name under
-// /Network) and a stable pubkey (used as the inode-id namespace for VFS
-// entries served from this machine).
+// Net-fs machine settings: the hostname peers see as the folder name under
+// /Neighbors, plus which paths this desktop shares.
+//
+// The PUBKEY IS NOT OURS. It is the one system identity from js/identity.ts —
+// the Nostr secp256k1 x-only key (64-hex) created at Log On. This subsystem
+// used to mint its OWN random 16-byte id here, which meant one desktop
+// announced two different keys for itself: Remote Shell advertised the system
+// key while file sharing, Surf and every yore6 address used the random one,
+// and the YoreNet panel showed the npub next to a URL built from the other.
+// There is now exactly one key per machine; only the display name and the
+// share list are stored locally.
 //
 // Persisted in its own IndexedDB DB (`yore-netfs`, store `identity`,
-// key `'me'`) so wiping Buzz doesn't wipe the network-share identity
-// and vice versa.
+// key `'me'`) so the share settings survive independently of the keypair.
 
 import { randomHostname } from "./hostnames.ts";
 import { DEFAULT_SHARED } from "./protocol.ts";
 import { property as busProperty } from "../bus.ts";
+import { loadOrCreate } from "../identity.ts";
 
 const DB_NAME = "yore-netfs";
 const DB_VERSION = 1;
@@ -69,21 +76,23 @@ async function writeRecord(rec: NetFsIdentity) {
   });
 }
 
-// 16 random bytes as hex. Plays the role of a stable per-instance ID;
-// not used for crypto yet, but the same shape lets us upgrade to a real
-// Ed25519 pubkey later without churn on consumers (paths, inode ids).
-function freshPubkey() {
-  const buf = new Uint8Array(16);
-  crypto.getRandomValues(buf);
-  return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
+// The machine's pubkey — the system identity's Nostr x-only key (64-hex).
+// Minting one here is exactly the bug this module used to have; always go
+// through js/identity.ts so every subsystem announces the same key.
+async function machinePubkey(): Promise<string> {
+  return (await loadOrCreate()).nostrPubkey;
 }
 
 export async function getIdentity() {
   if (cached) return cached;
+  // The key comes from the system identity, never from the stored record —
+  // a record written before unification still carries the retired 16-byte
+  // random id, and it must not win.
+  const pubkey = await machinePubkey();
   let rec = await readRecord();
   if (!rec) {
     rec = {
-      pubkey: freshPubkey(),
+      pubkey,
       hostname: randomHostname(),
       sharedPaths: [DEFAULT_SHARED],
       sharingEnabled: true,
@@ -92,6 +101,10 @@ export async function getIdentity() {
     await writeRecord(rec);
   } else {
     let dirty = false;
+    if (rec.pubkey !== pubkey) {
+      rec.pubkey = pubkey;
+      dirty = true;
+    }
     if (!Array.isArray(rec.sharedPaths)) {
       rec.sharedPaths = [DEFAULT_SHARED];
       dirty = true;
@@ -113,7 +126,7 @@ export async function getIdentity() {
 
 // Sync read of the loaded identity record (pubkey + hostname), or null
 // before getIdentity() has resolved once. Lets net-fs / net-web recognize
-// "me" (loopback + listing your own machine under /Network or Surf)
+// "me" (loopback + listing your own machine under /Neighbors or Surf)
 // without awaiting.
 export function getIdentitySync() {
   return cached;

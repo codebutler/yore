@@ -18,6 +18,7 @@ import "./long-press.ts";
 import "./meta-tracker.ts";
 import { installCursorPaths } from "./cursor-paths.ts";
 import { installDocumentBaseSheets } from "./base-sheet.ts";
+import "./accent-prefs.ts";
 import "./canvas-grid.ts";
 import "./keyboard.ts";
 import "./anim-speed.ts";
@@ -36,11 +37,12 @@ import { initClipboard } from "./clipboard.ts";
 import { consumeLinkOnBoot } from "./url-schemes.ts";
 import { installScriptingBridges } from "./scripting/system-events.ts";
 import { mountBootCurtain, runBootSession, revealDesktop } from "./boot-session.ts";
-import { initNetwork } from "./network/index.ts";
+import { initNetwork } from "./network/tray.ts";
 import { init as initVFS } from "./vfs/index.ts";
 import { WINDOW_SEL } from "./window-manager/window-el.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
 import { finishBootstrap as finishTrayBootstrap } from "./taskbar/tray.ts";
+import { installAwareness } from "./awareness.ts";
 // Install base.css + icons.css into the document FIRST, before anything
 // else runs — synchronous <style> insertion positioned BEFORE the main.css
 // <link>, so the cascade order matches the old @import chain exactly and
@@ -120,6 +122,8 @@ async function startSession() {
   // the standard file-opener. Empty on a fresh install. Replaces the
   // per-app `eager: true` boot hook — apps no longer self-register at
   // boot; whatever the user drops in Startup gets launched.
+  // Skipped when welcomeSuppressed() (`?welcome=0` / webdriver) — agents
+  // must pass that unless they are explicitly testing the welcome chrome.
   await runStartupItems();
 
   // Now that every startup item has had a chance to register its tray
@@ -151,6 +155,7 @@ async function startSession() {
   initScreensaver();
   initClipboard();
   installScriptingBridges();
+  installAwareness();
 }
 
 // Fade-in: reveal content (and any boot/app windows) once fonts are ready.
@@ -173,7 +178,7 @@ await startSession();
 revealDesktop();
 consumeLinkOnBoot();
 
-// PR-preview desktop stamp (Windows-beta "Evaluation copy" watermark).
+// PR-preview desktop stamp (Windows-beta build watermark).
 // Only previews carry a preview-stamp.json; gate on the subpath (plus a
 // dev override) so prod never even fetches it.
 if (

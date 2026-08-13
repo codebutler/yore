@@ -9,16 +9,16 @@ import {
   parseIpv6Text,
   type PacketSpec,
 } from "../wan/codecs.ts";
-import { toIpv6, IDENTITY_NET_FS } from "../yore6-addr.ts";
+import { toIpv6, IDENTITY_YORE } from "../yore6-addr.ts";
 import { rebuildProxyTable, resetProxyRegistryForTests, tryHandleYore6Tcp } from "./index.ts";
 
 const mac = (s: string) => new Uint8Array(s.split(":").map((x) => parseInt(x, 16)));
-const KEY = "a1b2c3d4e5f6789012345678abcdef01";
+const KEY = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";
 const VM_MAC = mac("52:54:00:cb:01:01");
 const GW_MAC = mac("52:54:00:cb:00:03");
 const VM_IP6 = parseIpv6Text("fdcb:0:0:2::100");
 const GW_IP6 = parseIpv6Text("fdcb:0:0:2::2");
-const YORE6_DEST = parseIpv6Text(toIpv6(IDENTITY_NET_FS, KEY));
+const YORE6_DEST = parseIpv6Text(toIpv6(IDENTITY_YORE, KEY));
 
 beforeEach(() => {
   resetProxyRegistryForTests();
@@ -31,7 +31,7 @@ describe("yore6 divert", () => {
     rebuildProxyTable({
       server: {
         proxy: {
-          identity: IDENTITY_NET_FS,
+          identity: IDENTITY_YORE,
           listen: [{ port: 80, protocol: "http" }],
           module: async () => ({
             async handleConnection(conn: { destAddr: string }) {
@@ -83,7 +83,7 @@ describe("yore6 divert", () => {
     expect(handled).toBe(true);
     // destAddr carries the accepted yore6 dest so the plugin can self-divert
     // (net-web/proxy.ts matches it against this pc's own key).
-    expect(seenDestAddr).toBe(toIpv6(IDENTITY_NET_FS, KEY));
+    expect(seenDestAddr).toBe(toIpv6(IDENTITY_YORE, KEY));
 
     // Clearnet dest is not claimed by tryHandleYore6Tcp alone.
     expect(tryHandleYore6Tcp(connects[0]!, parseIpv6Text("2001:db8::1"), 80)).toBe(false);

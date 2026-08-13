@@ -83,7 +83,7 @@ listings all read from `js/app-registry.js` — nothing about an app is
 hard-coded outside its own folder.
 
 The VFS mount table lives in `js/vfs/index.js`. `/Home` is the only
-writable mount (IndexedDB-backed); `/Apps`, `/System`, `/Network` are
+writable mount (IndexedDB-backed); `/Apps`, `/System`, `/Neighbors` are
 synthesized read-only listings.
 
 ## Networking

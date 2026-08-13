@@ -76,10 +76,10 @@ doesn't have a story, don't manufacture one — tell the user and stop.
    removed because it caused constant merge conflicts. Just leave the new post
    file in `blog/`.
 
-7. **Regenerate the blog RSS feed.** Run `bun run build:blog-feed`
-   and commit `blog/feed.xml` with the post (full rendered HTML per item —
-   Beacon's built-in "Development Blog" subscription reads it; CI's
-   `check:blog-feed` gate requires the XML). Do not hand-edit the XML.
+7. **Do not regenerate or commit `blog/feed.xml`.** A job on `main`
+   (`rebuild-catalogs.yml`) rebuilds the Atom catalog after merge. Committing
+   the XML on a feature branch is how parallel PRs conflict. Do not
+   hand-edit the XML. Body-only edits do not change the feed.
 
 8. **Show the user the draft** (send the file / summarize) before treating it as
    done — a blog post is outward-facing; let them steer tone before it ships.

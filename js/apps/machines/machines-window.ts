@@ -1,13 +1,16 @@
-// machines-window.ts — the tiny DOM residue of Machines' lifecycle. index.ts
-// stays DOM-free (no-DOM gate); all that's left that genuinely needs `window`
-// is the pagehide flush so a browser reload persists guest disk overlays
-// (and best-effort RAM snapshots) instead of dropping in-worker dirties.
+// machines-window.ts — the tiny lifecycle residue of Machines. index.ts stays
+// DOM-free (no-DOM gate); the pagehide flush so a browser reload persists
+// guest disk overlays (and best-effort RAM snapshots) instead of dropping
+// in-worker dirties goes through `sdk/platform/dom.ts`'s `onPageHide` — the
+// one genuine `window`-global event a DOM-free app needs (same shape as
+// `onWindowBlur`), so this file no longer needs its own DOM driver status.
 //
-// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any`.
+// DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
+// tsconfig.nodom.json.
+
+import { onPageHide } from "../../../sdk/platform/dom.ts";
 
 /** Flush running VMs when the page is being unloaded (reload, tab close). */
 export function bindPageHide(fn: () => void): () => void {
-  window.addEventListener("pagehide", fn);
-  return () => window.removeEventListener("pagehide", fn);
+  return onPageHide(fn);
 }

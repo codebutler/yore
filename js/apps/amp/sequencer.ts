@@ -17,11 +17,16 @@
 // out of view). Notes are a single offscreen-rendered canvas wider than
 // the scroll pane; tick() just snaps scrollLeft each frame.
 //
-// DOM-typed driver (real `dom` lib via tsconfig.drivers.json, zero `any`):
-// reached from amp-window.ts, which passes the parsed-MIDI payload through
-// opaquely (its own `MidiData = unknown` seam) and casts it once to
-// `SequencerMidi` at the call site — the one named-interface cast the parsed
-// MIDI object needs, since it originates from the untyped js/midi-playback.js.
+// #807 DOM-free port: `mountSequencer(hostEl)` builds the two-pane structure
+// ONCE (via sdk/platform's El/CanvasEl) and returns a `SequencerHandle` the
+// caller (amp-window.ts) re-uses across every subsequent MIDI load —
+// `CanvasEl` wraps `transferControlToOffscreen()`, a one-shot operation, so
+// building a fresh canvas per song (the classic root+querySelector shape)
+// would throw on the second load. State is closure-local per mount, not a
+// WeakMap<HTMLElement,…> keyed by a root the no-DOM gate can't name.
+
+import { createEl, addHostClass, mountHostChild, type El } from "../../../sdk/platform/dom.ts";
+import { asCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
 
 const PX_PER_SEC = 60;
 const PLAYHEAD_FRAC = 0.5;
@@ -43,19 +48,27 @@ export interface SequencerMidi {
   duration?: number;
 }
 
-interface SeqCtx {
-  root: HTMLElement;
-  midi: SequencerMidi;
-  tracks: SequencerTrack[];
-  labels: HTMLElement;
-  scroll: HTMLElement;
-  canvas: HTMLCanvasElement;
-  playhead: HTMLElement | null;
-  muted: Set<number>;
-  catChannels: Set<number>;
-  onMuteToggle?: (trackIdx: number, channel: number, muted: boolean) => void;
-  cssW: number;
-  labelsInner?: HTMLElement;
+export interface SequencerHandle {
+  /** (Re)build labels + canvas for a fresh MIDI. Call once per load.
+   *  onMuteToggle(trackIdx, channel, muted) fires when a label dot is
+   *  clicked — caller wires it to backend.setChannelMuted. */
+  init(
+    midi: SequencerMidi,
+    opts?: { onMuteToggle?: (trackIdx: number, channel: number, muted: boolean) => void },
+  ): void;
+  /** Per-frame tick. Snaps scrollLeft so the playhead aligns with
+   *  currentSec. Cheap — no canvas redraw on the hot path. */
+  tick(currentSec: number): void;
+  /** Re-place the playhead after a panel resize (the per-frame tick covers
+   *  this during playback; this handles the paused case). */
+  relayout(): void;
+  /** Drop the mute-set. Used when a new MIDI loads — init() is what
+   *  actually rebuilds. */
+  resetMutes(): void;
+  /** Update which channels are routed through the cat synth and repaint
+   *  the per-row indicator. Called by Amp after backend loadMidi resolves
+   *  and after a backend swap. */
+  setCatChannels(channels: number[]): void;
 }
 
 // Deterministic-but-distinct hue per track index. Golden-angle spacing
@@ -75,225 +88,202 @@ function activeTracks(midi: SequencerMidi): SequencerTrack[] {
   return midi.tracks.filter((t) => t.notes && t.notes.length > 0);
 }
 
-// Per-root state. Keyed by the panel root element so multiple sequencer
-// instances (hypothetically) wouldn't collide.
-const state = new WeakMap<HTMLElement, SeqCtx>();
-
-function findEls(root: HTMLElement): {
-  labels: HTMLElement | null;
-  scroll: HTMLElement | null;
-  canvas: HTMLCanvasElement | null;
-  playhead: HTMLElement | null;
-} {
-  return {
-    labels: root.querySelector<HTMLElement>(".amp-sequencer-labels"),
-    scroll: root.querySelector<HTMLElement>(".amp-sequencer-scroll"),
-    canvas: root.querySelector<HTMLCanvasElement>(".amp-sequencer-canvas"),
-    playhead: root.querySelector<HTMLElement>(".amp-sequencer-playhead"),
-  };
+interface SeqState {
+  midi: SequencerMidi;
+  tracks: SequencerTrack[];
+  rowEls: El[];
+  muted: Set<number>;
+  catChannels: Set<number>;
+  onMuteToggle?: (trackIdx: number, channel: number, muted: boolean) => void;
 }
 
-function buildLabels(labelsEl: HTMLElement, tracks: SequencerTrack[], ctx: SeqCtx): void {
-  while (labelsEl.firstChild) labelsEl.removeChild(labelsEl.firstChild);
-  // Rows live inside an inner wrapper so we can translateY it in lockstep
-  // with the scroll pane's vertical scroll (labelsEl itself has overflow:
-  // hidden so it can't scroll natively).
-  const inner = document.createElement("div");
-  inner.className = "seq-labels-inner";
-  ctx.labelsInner = inner;
-  labelsEl.appendChild(inner);
-  tracks.forEach((t, i) => {
-    const row = document.createElement("div");
-    row.className = "seq-track-label";
-    row.style.height = ROW_HEIGHT + "px";
-    if (ctx.muted.has(i)) row.classList.add("is-muted");
+/** Build the two-pane sequencer DOM inside `hostEl` (an opaque `.hostEl()`
+ *  handout) and return a handle to drive it. Call once per panel mount. */
+export function mountSequencer(hostEl: unknown): SequencerHandle {
+  addHostClass(hostEl, "amp-sequencer");
 
-    const dot = document.createElement("span");
-    dot.className = "seq-track-dot";
-    dot.style.setProperty("--seq-track-color", colorFor(i));
-    dot.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const nowMuted = !ctx.muted.has(i);
-      if (nowMuted) ctx.muted.add(i);
-      else ctx.muted.delete(i);
-      row.classList.toggle("is-muted", nowMuted);
-      renderCanvas(ctx);
-      if (ctx.onMuteToggle) {
-        const channel = typeof t.channel === "number" ? t.channel : -1;
-        ctx.onMuteToggle(i, channel, nowMuted);
-      }
+  const labels = createEl("div");
+  labels.addClass("amp-sequencer-labels");
+  const labelsInner = createEl("div");
+  labelsInner.addClass("seq-labels-inner");
+  labels.append(labelsInner);
+
+  const scroll = createEl("div");
+  scroll.addClass("amp-sequencer-scroll");
+  const canvasNode = createEl("canvas");
+  canvasNode.addClass("amp-sequencer-canvas");
+  scroll.append(canvasNode);
+  const canvas: CanvasEl = asCanvas(canvasNode);
+
+  const playhead = createEl("div");
+  playhead.addClass("amp-sequencer-playhead");
+
+  mountHostChild(hostEl, labels);
+  mountHostChild(hostEl, scroll);
+  mountHostChild(hostEl, playhead);
+
+  let st: SeqState | null = null;
+
+  // Mirror the scroll pane's vertical scroll onto the labels column. Bound
+  // once at mount time — no re-init-time rebind hazard (the classic
+  // root+querySelector shape guarded this with a dataset flag; here the
+  // listener is simply only ever attached once).
+  scroll.on("scroll", () => {
+    if (!st) return;
+    labelsInner.style("transform", `translateY(${-scroll.scrollTop()}px)`);
+  });
+
+  function buildLabels(tracks: SequencerTrack[], state: SeqState): void {
+    labelsInner.clearChildren();
+    state.rowEls = tracks.map((t, i) => {
+      const row = createEl("div");
+      row.addClass("seq-track-label");
+      row.style("height", ROW_HEIGHT + "px");
+      if (state.muted.has(i)) row.addClass("is-muted");
+
+      const dot = createEl("span");
+      dot.addClass("seq-track-dot");
+      dot.style("--seq-track-color", colorFor(i));
+      dot.onDelegated("click", (_t, e) => {
+        e.stopPropagation();
+        const nowMuted = !state.muted.has(i);
+        if (nowMuted) state.muted.add(i);
+        else state.muted.delete(i);
+        row.toggleClass("is-muted", nowMuted);
+        renderCanvas(state);
+        if (state.onMuteToggle) {
+          const channel = typeof t.channel === "number" ? t.channel : -1;
+          state.onMuteToggle(i, channel, nowMuted);
+        }
+      });
+      row.append(dot);
+
+      const name = createEl("span");
+      name.addClass("seq-track-name");
+      name.text(trackName(t, i));
+      row.append(name);
+
+      // Cat-mode indicator: shown when this track's channel is currently
+      // being re-routed through the cat synth. Hidden by default; the
+      // .has-cat class on the row makes it visible.
+      const cat = createEl("span");
+      cat.addClass("seq-track-cat");
+      cat.addClass("px-icon");
+      cat.addClass("px-cat");
+      cat.attr("title", "Cat mode: this track is replaced with cat sounds");
+      row.append(cat);
+
+      const isCat = typeof t.channel === "number" && state.catChannels.has(t.channel);
+      row.toggleClass("has-cat", isCat);
+
+      labelsInner.append(row);
+      return row;
     });
-    row.appendChild(dot);
-
-    const name = document.createElement("span");
-    name.className = "seq-track-name";
-    name.textContent = trackName(t, i);
-    row.appendChild(name);
-
-    // Cat-mode indicator: shown when this track's channel is currently
-    // being re-routed through the cat synth. Hidden by default; the
-    // .has-cat class on the row makes it visible.
-    const cat = document.createElement("span");
-    cat.className = "seq-track-cat px-icon px-cat";
-    cat.title = "Cat mode: this track is replaced with cat sounds";
-    row.appendChild(cat);
-
-    const isCat = typeof t.channel === "number" && ctx.catChannels.has(t.channel);
-    row.classList.toggle("has-cat", isCat);
-
-    inner.appendChild(row);
-  });
-}
-
-// Public: update which channels are routed through the cat synth and
-// repaint the per-row indicator. Called by Amp after backend
-// loadMidi resolves and after a backend swap.
-export function setCatChannels(root: HTMLElement, channels: number[]): void {
-  const ctx = state.get(root);
-  if (!ctx) return;
-  ctx.catChannels = new Set(channels || []);
-  const rows = ctx.labelsInner?.querySelectorAll<HTMLElement>(".seq-track-label");
-  if (!rows) return;
-  ctx.tracks.forEach((t, i) => {
-    const row = rows[i];
-    if (!row) return;
-    const isCat = typeof t.channel === "number" && ctx.catChannels.has(t.channel);
-    row.classList.toggle("has-cat", isCat);
-  });
-}
-
-function renderCanvas(ctx: SeqCtx): void {
-  const { canvas, scroll, midi, tracks } = ctx;
-  if (!canvas || !scroll || !midi) return;
-  const dur = midi.duration || 1;
-  const dpr = window.devicePixelRatio || 1;
-  const cssW = Math.max(1, Math.ceil(dur * PX_PER_SEC));
-  // Match the canvas height to the actual track grid so labels line up
-  // 1:1 with note rows even when the scroll pane is taller (extra space
-  // shows as background below the last row).
-  const cssH = Math.max(ROW_HEIGHT, tracks.length * ROW_HEIGHT);
-  canvas.style.width = cssW + "px";
-  canvas.style.height = cssH + "px";
-  canvas.width = Math.round(cssW * dpr);
-  canvas.height = Math.round(cssH * dpr);
-  const c = canvas.getContext("2d");
-  if (!c) return;
-  c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  c.clearRect(0, 0, cssW, cssH);
-
-  // Row striping for legibility.
-  c.fillStyle = "rgba(0, 0, 0, 0.045)";
-  for (let i = 0; i < tracks.length; i++) {
-    if (i % 2 === 0) c.fillRect(0, i * ROW_HEIGHT, cssW, ROW_HEIGHT);
   }
 
-  // Bar-line ticks every second so the eye reads tempo even without
-  // an explicit ruler. Subtle so they don't compete with notes.
-  c.fillStyle = "rgba(0, 0, 0, 0.06)";
-  for (let s = 1; s * PX_PER_SEC < cssW; s++) {
-    c.fillRect(s * PX_PER_SEC, 0, 1, cssH);
-  }
+  function renderCanvas(state: SeqState): void {
+    const { midi, tracks } = state;
+    const dur = midi.duration || 1;
+    const dpr = canvas.dpr();
+    const cssW = Math.max(1, Math.ceil(dur * PX_PER_SEC));
+    // Match the canvas height to the actual track grid so labels line up
+    // 1:1 with note rows even when the scroll pane is taller (extra space
+    // shows as background below the last row).
+    const cssH = Math.max(ROW_HEIGHT, tracks.length * ROW_HEIGHT);
+    canvas.style("width", cssW + "px");
+    canvas.style("height", cssH + "px");
+    canvas.setBacking(Math.round(cssW * dpr), Math.round(cssH * dpr));
+    const c = canvas.ctx();
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, cssW, cssH);
 
-  const noteH = Math.max(2, ROW_HEIGHT - ROW_GAP * 2);
-  for (let i = 0; i < tracks.length; i++) {
-    const t = tracks[i];
-    const isMuted = ctx.muted.has(i);
-    c.fillStyle = colorFor(i);
-    c.globalAlpha = isMuted ? 0.2 : 1;
-    for (const note of t.notes) {
-      const x = note.time * PX_PER_SEC;
-      const w = Math.max(1, note.duration * PX_PER_SEC);
-      c.fillRect(x, i * ROW_HEIGHT + ROW_GAP, w, noteH);
+    // Row striping for legibility.
+    c.fillStyle = "rgba(0, 0, 0, 0.045)";
+    for (let i = 0; i < tracks.length; i++) {
+      if (i % 2 === 0) c.fillRect(0, i * ROW_HEIGHT, cssW, ROW_HEIGHT);
     }
-    c.globalAlpha = 1;
+
+    // Bar-line ticks every second so the eye reads tempo even without
+    // an explicit ruler. Subtle so they don't compete with notes.
+    c.fillStyle = "rgba(0, 0, 0, 0.06)";
+    for (let s = 1; s * PX_PER_SEC < cssW; s++) {
+      c.fillRect(s * PX_PER_SEC, 0, 1, cssH);
+    }
+
+    const noteH = Math.max(2, ROW_HEIGHT - ROW_GAP * 2);
+    for (let i = 0; i < tracks.length; i++) {
+      const t = tracks[i];
+      const isMuted = state.muted.has(i);
+      c.fillStyle = colorFor(i);
+      c.globalAlpha = isMuted ? 0.2 : 1;
+      for (const note of t.notes) {
+        const x = note.time * PX_PER_SEC;
+        const w = Math.max(1, note.duration * PX_PER_SEC);
+        c.fillRect(x, i * ROW_HEIGHT + ROW_GAP, w, noteH);
+      }
+      c.globalAlpha = 1;
+    }
   }
 
-  ctx.cssW = cssW;
-}
+  // Place the playhead overlay at PLAYHEAD_FRAC across the scroll pane.
+  // Done from JS (not pure CSS) so it tracks the scroll pane's actual
+  // width including subsequent resizes.
+  function positionPlayhead(): void {
+    const x = scroll.clientWidth() * PLAYHEAD_FRAC;
+    // Playhead is sibling to scroll in the panel body; offset by the
+    // scroll pane's own left coordinate so it sits inside the scroll
+    // pane's viewport visually.
+    playhead.style("left", scroll.offsetLeft() + x + "px");
+  }
 
-// Public: (re)build labels + canvas for a fresh MIDI. Call once per
-// load. onMuteToggle(trackIdx, channel, muted) fires when a label dot
-// is clicked — caller wires it to backend.setChannelMuted.
-export function init(
-  root: HTMLElement,
-  midi: SequencerMidi,
-  {
-    onMuteToggle,
-  }: { onMuteToggle?: (trackIdx: number, channel: number, muted: boolean) => void } = {},
-): void {
-  if (!root || !midi) return;
-  const els = findEls(root);
-  if (!els.labels || !els.scroll || !els.canvas) return;
-  const tracks = activeTracks(midi);
-  const ctx: SeqCtx = {
-    root,
-    midi,
-    tracks,
-    labels: els.labels,
-    scroll: els.scroll,
-    canvas: els.canvas,
-    playhead: els.playhead,
-    muted: new Set(),
-    catChannels: new Set(),
-    onMuteToggle,
-    cssW: 0,
-  };
-  state.set(root, ctx);
-  buildLabels(els.labels, tracks, ctx);
-  renderCanvas(ctx);
-  els.scroll.scrollLeft = 0;
-  els.scroll.scrollTop = 0;
-  // Mirror the scroll pane's vertical scroll onto the labels column.
-  // Bound once per root — re-init for a new MIDI rebuilds the inner
-  // wrapper but the listener resolves ctx fresh via the WeakMap.
-  if (!els.scroll.dataset.labelsSyncBound) {
-    els.scroll.dataset.labelsSyncBound = "1";
-    const scroll = els.scroll;
-    scroll.addEventListener("scroll", () => {
-      const c = state.get(root);
-      if (c?.labelsInner) c.labelsInner.style.transform = `translateY(${-scroll.scrollTop}px)`;
+  function init(
+    midi: SequencerMidi,
+    opts: { onMuteToggle?: (trackIdx: number, channel: number, muted: boolean) => void } = {},
+  ): void {
+    if (!midi) return;
+    const tracks = activeTracks(midi);
+    const state: SeqState = {
+      midi,
+      tracks,
+      rowEls: [],
+      muted: new Set(),
+      catChannels: new Set(),
+      onMuteToggle: opts.onMuteToggle,
+    };
+    st = state;
+    buildLabels(tracks, state);
+    renderCanvas(state);
+    scroll.setScrollLeft(0);
+    scroll.setScrollTop(0);
+    positionPlayhead();
+  }
+
+  function tick(currentSec: number): void {
+    if (!st) return;
+    positionPlayhead();
+    const playheadX = scroll.clientWidth() * PLAYHEAD_FRAC;
+    const target = Math.max(0, currentSec * PX_PER_SEC - playheadX);
+    scroll.setScrollLeft(target);
+  }
+
+  function relayout(): void {
+    if (st) positionPlayhead();
+  }
+
+  function resetMutes(): void {
+    if (st) st.muted.clear();
+  }
+
+  function setCatChannels(channels: number[]): void {
+    if (!st) return;
+    st.catChannels = new Set(channels || []);
+    st.tracks.forEach((t, i) => {
+      const row = st!.rowEls[i];
+      if (!row) return;
+      const isCat = typeof t.channel === "number" && st!.catChannels.has(t.channel);
+      row.toggleClass("has-cat", isCat);
     });
   }
-  positionPlayhead(ctx);
-}
 
-// Place the playhead overlay at PLAYHEAD_FRAC across the scroll pane.
-// Done from JS (not pure CSS) so it tracks the scroll pane's actual
-// width including subsequent resizes.
-function positionPlayhead(ctx: SeqCtx): void {
-  if (!ctx.playhead || !ctx.scroll) return;
-  const x = ctx.scroll.clientWidth * PLAYHEAD_FRAC;
-  // Playhead is sibling to scroll in the panel body; offset by the
-  // scroll pane's own left coordinate so it sits inside the scroll
-  // pane's viewport visually.
-  ctx.playhead.style.left = ctx.scroll.offsetLeft + x + "px";
-}
-
-// Public: per-frame tick. Snaps scrollLeft so the playhead aligns
-// with currentSec. Cheap — no canvas redraw on the hot path.
-export function tick(root: HTMLElement, currentSec: number): void {
-  const ctx = state.get(root);
-  if (!ctx || !ctx.scroll) return;
-  positionPlayhead(ctx);
-  const playheadX = ctx.scroll.clientWidth * PLAYHEAD_FRAC;
-  const target = Math.max(0, currentSec * PX_PER_SEC - playheadX);
-  ctx.scroll.scrollLeft = target;
-}
-
-// Public: re-place the playhead after a panel resize (the per-frame
-// tick covers this during playback; this handles the paused case).
-export function relayout(root: HTMLElement): void {
-  const ctx = state.get(root);
-  if (ctx) positionPlayhead(ctx);
-}
-
-// Public: drop the cache + clear mute state. Used when a new MIDI
-// loads — init() is what actually rebuilds.
-export function resetMutes(root: HTMLElement): void {
-  const ctx = state.get(root);
-  if (ctx) ctx.muted.clear();
-}
-
-export function invalidate(root: HTMLElement): void {
-  if (root) state.delete(root);
+  return { init, tick, relayout, resetMutes, setCatChannels };
 }

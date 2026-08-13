@@ -12,45 +12,21 @@
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { showWindowGroup, hideWindowGroup, closeWindow } from "../../window-actions.ts";
 import { appWindows } from "../../app-registry.ts";
-import { confirmDialog, promptDialog } from "../../dialog.ts";
+import { isWindowMinimized } from "../../window-manager/window-el.ts";
+import { confirmDialog } from "../../dialog.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { PROVIDER_META, type TabDefaults } from "./terminal-model.ts";
 import { createTerminalStore, type TerminalStore } from "./store.ts";
 import { buildTerminalView, type MenuBounds } from "./view.ts";
 import { createTerminalDriver, type TerminalDriver } from "./terminal-window.ts";
 
-async function pickRemotePeer(): Promise<string | null> {
-  let roster: Array<{ hostname: string; pubkey: string }> = [];
-  try {
-    const { listRemoteShells } = await import("../../shell-server/p2p-client.ts");
-    const { ensureOnline } = await import("../../network/index.ts");
-    await ensureOnline().catch(() => {});
-    const { start: startLobby, isStarted } = await import("../../shell-server/lobby.ts");
-    if (!isStarted()) await startLobby().catch(() => {});
-    // Brief wait for hellos after lobby join.
-    await new Promise((r) => setTimeout(r, 400));
-    roster = listRemoteShells();
-  } catch {
-    /* offline / lobby failed — fall through to prompt */
-  }
-
-  if (roster.length === 1) return roster[0]!.pubkey;
-  if (roster.length > 1) {
-    // Menu of serving peers — openMenu is fire-and-forget, so use prompt with
-    // a hint list when multiple; a full picker can come later.
-    const hint = roster.map((r) => `${r.hostname} (${r.pubkey.slice(0, 8)}…)`).join("\n");
-    const entered = await promptDialog(`Peer pubkey (64 hex).\nServing:\n${hint}`, {
-      title: "Remote shell",
-      okLabel: "Connect",
-    });
-    return entered ? entered.trim().toLowerCase() : null;
-  }
-
-  const entered = await promptDialog("Peer pubkey (64 hex characters)", {
-    title: "Remote shell",
-    okLabel: "Connect",
-  });
-  return entered ? entered.trim().toLowerCase() : null;
+// Window handle type with properties this file accesses — a DOM-free
+// structural interface (never HTMLElement); its one member is optional, so
+// `mountToolkitWindow`'s opaque `win` return assigns to it directly with no
+// cast (window-manager's `isWindowMinimized` covers everything else this
+// file used to read off the handle).
+interface TerminalWindow {
+  _closePrompt?: () => Promise<boolean>;
 }
 
 export function create() {
@@ -75,8 +51,10 @@ export function create() {
             label: p.label,
             action: () => {
               if (p.id === "remote") {
+                // Always a chooser — never dial a discovered peer implicitly.
                 void (async () => {
-                  const peer = await pickRemotePeer();
+                  const { pickRemoteServer } = await import("./remote-picker.ts");
+                  const peer = await pickRemoteServer();
                   if (peer) await driver.newTab({ shell: "remote", peer });
                 })();
                 return;
@@ -142,8 +120,11 @@ export function create() {
     const inst = value!;
     drivers.add(inst.driver);
 
-    // Close kills the shells; warn first if more than one is running.
-    (win as HTMLElement)._closePrompt = async () => {
+    // Close kills the shells; warn first if more than one is running. Cast
+    // `win` ONCE into the local `TerminalWindow` view here (at the point
+    // it's produced) rather than inline at each use site.
+    const term = win as TerminalWindow;
+    term._closePrompt = async () => {
       const n = inst.store.count();
       if (n <= 1) return true;
       return Boolean(
@@ -178,12 +159,12 @@ export function create() {
 
   function hide(): void {
     for (const w of appWindows("terminal")) {
-      if (!w.classList.contains("minimized")) hideWindowGroup(w);
+      if (!isWindowMinimized(w)) hideWindowGroup(w);
     }
   }
 
   function isVisible(): boolean {
-    return appWindows("terminal").some((w) => !w.classList.contains("minimized"));
+    return appWindows("terminal").some((w) => !isWindowMinimized(w));
   }
 
   function onQuit(): void {

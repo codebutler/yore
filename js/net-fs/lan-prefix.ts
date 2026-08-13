@@ -8,12 +8,12 @@
 // Address plan section). Pure leaf: imports only yore6-addr; bun-tested.
 // The live wrapper over the lobby roster is in guest-connect.ts.
 
-import { toLanPrefix, IDENTITY_NET_FS } from "../vnet/yore6-addr.ts";
+import { toLanPrefix, IDENTITY_YORE } from "../vnet/yore6-addr.ts";
 
 export type PrefixResolution = { pubkey: string } | { ambiguous: true } | null;
 
 /**
- * Scan `pubkeys` (32-hex net-fs keys) for ones whose keyed-LAN /64 equals
+ * Scan `pubkeys` (64-hex identity keys) for ones whose keyed-LAN /64 equals
  * `prefixBytes` (first 8 bytes compared). Exactly one match → that key;
  * 2+ → `{ ambiguous: true }` (fail closed); none → null. Malformed keys are
  * skipped.
@@ -29,7 +29,7 @@ export function resolveByLanPrefixIn(
     seen.add(pk);
     let prefix: Uint8Array;
     try {
-      prefix = toLanPrefix(IDENTITY_NET_FS, pk).bytes;
+      prefix = toLanPrefix(IDENTITY_YORE, pk).bytes;
     } catch {
       continue; // malformed roster key
     }

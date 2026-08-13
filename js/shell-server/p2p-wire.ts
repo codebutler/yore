@@ -2,12 +2,12 @@
 // keeps only one handler per action name — host + client must share it.
 
 import { SELF } from "../network/index.ts";
+import { dbg } from "./debug.ts";
 import type { ShellActions } from "./lobby.ts";
 import {
   PROTOCOL_VERSION,
   type OfferPayload,
   type DecidePayload,
-  type DataPayload,
   type ResizePayload,
   type HangupPayload,
 } from "./protocol.ts";
@@ -73,11 +73,19 @@ export function wireP2pRecv(actions: ShellActions) {
     }
   });
 
-  actions.recvData((payload: DataPayload) => {
-    if (!payload || payload.v !== PROTOCOL_VERSION || !payload.sid) return;
-    if (!(payload.b instanceof Uint8Array)) return;
-    hostLive.get(payload.sid)?.push(payload.b);
-    clientLive.get(payload.sid)?.push(payload.b);
+  // Bytes arrive top-level; the {v, sid} envelope rides Trystero's metadata.
+  actions.recvData((bytes, _peerId, meta) => {
+    if (!meta || meta.v !== PROTOCOL_VERSION || !meta.sid) return;
+    // Trystero hands binary payloads back as Uint8Array; a non-typed-array
+    // here means the sender put the bytes somewhere JSON.stringify could
+    // reach them (see DataMeta in protocol.ts). Say so instead of dropping
+    // silently — that silence cost a "connects but renders nothing" session.
+    if (!(bytes instanceof Uint8Array)) {
+      dbg("data frame dropped — payload is not binary:", typeof bytes, bytes);
+      return;
+    }
+    hostLive.get(meta.sid)?.push(bytes);
+    clientLive.get(meta.sid)?.push(bytes);
   });
 
   actions.recvResize((payload: ResizePayload) => {

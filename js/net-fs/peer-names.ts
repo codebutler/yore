@@ -1,4 +1,4 @@
-// Display-name resolution for the /Network folder. Each peer is shown
+// Display-name resolution for the /Neighbors folder. Each peer is shown
 // as a subfolder named after its hostname; the 4-hex suffix in hostnames
 // is designed to make collisions astronomically rare, but we still guard
 // against them so two peers with identical hostnames don't render as one
@@ -8,7 +8,7 @@
 // suffix so their paths remain unique and stable per session.
 //
 // When file sharing is on, the local machine is included in the listing
-// (self first) so /Network mirrors classic Network Neighborhood — peers
+// (self first) so /Neighbors mirrors classic Network Neighborhood — peers
 // see you, and you see yourself. Collision suffixes still apply if a
 // remote peer shares your hostname.
 
@@ -28,7 +28,7 @@ export function uniqueFolderName(self: Peer, others: Peer[]) {
   return short ? `${self.hostname}·${short}` : self.hostname;
 }
 
-// Merge self + remote roster for /Network listing. Self is first when
+// Merge self + remote roster for /Neighbors listing. Self is first when
 // present; a duplicate pubkey (shouldn't happen — Trystero doesn't echo
 // our hello) is dropped from the remote side.
 export function listingPeers(roster: Peer[], self: Peer | null): Peer[] {

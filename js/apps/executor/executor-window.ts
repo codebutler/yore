@@ -1,9 +1,7 @@
 // executor-window.ts — the page-side driver for Executor. The toolkit view
-// hands the stage host here via `.hostEl()`; everything that genuinely needs
-// DOM — the framed screen <canvas>, the rootless compositor's yore-windows,
-// input listeners, audio playback, clipboard — lives here. DOM-typed, zero
-// `any`: registered in tsconfig.drivers.json (which also exempts it from the
-// no-DOM gate).
+// hands the stage host here via `.hostEl()`; the framed screen <canvas>,
+// input forwarding, audio playback, and clipboard bridging all go through
+// `sdk/platform/` (dom.ts/canvas.ts) so this file never names a DOM type.
 //
 // Engine model (see vendor/executor/SOURCE.md): MODULARIZE + EXPORT_ES6 +
 // PROXY_TO_PTHREAD, hosted in a DEDICATED WORKER (js/apps/executor/
@@ -15,7 +13,16 @@
 // touches the module object; it talks to the worker over messages and reads
 // the engine's SharedArrayBuffer heap directly (rootless snapshot table,
 // input ring, futex rings) — the same cross-thread SAB seams as before, just
-// with the module's home moved off the page.
+// with the module's home moved off the page. Framed mode transfers the
+// visible `<canvas>`'s rendering control to the worker via
+// `sdk/platform/canvas.ts`'s `transferCanvasToWorker` — a genuinely
+// different shape from `sdk/platform/engine-host.ts`'s `EngineHost.boot()`
+// (an in-page glue that calls `getContext` on the element itself; see that
+// module's header), so this driver builds its canvas directly with
+// `createEl`/`El` instead.
+//
+// DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
+// tsconfig.nodom.json.
 //
 // Filesystem: MEMFS in the worker. ~/.executor (System Folder, prefs, cnid
 // map) is an IDBFS mount restored before main() runs and flushed periodically
@@ -30,7 +37,6 @@
 // (.finf/.rsrc) Mac metadata synthesizes from records in the backing.
 
 import { ensureVfsDir } from "../../wasm-fs/index.ts";
-import { installCanvasRefocus } from "../../wasm-canvas.ts";
 import { createRootlessCompositor, type RootlessCompositor } from "./rootless-window.ts";
 import {
   executorBootArgs,
@@ -49,7 +55,20 @@ import { createMacTcpServicer, type MacTcpServicer } from "./mactcp-servicer.ts"
 import { getSharedNetProvider } from "../../kernel/wasi/net-backend.ts";
 import { DATA_OFFSET } from "../../kernel/wasi/futex.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
+import { createPcmPlayer } from "../../../sdk/platform/audio.ts";
+import { workingArea } from "../../window-manager/index.ts";
+import {
+  createEl,
+  wrapUnknown,
+  onGlobalKeys,
+  onGlobalPointerStream,
+  installFocusGuard,
+  type El,
+  type PointerSample,
+  type KeySample,
+  type Dispose,
+} from "../../../sdk/platform/dom.ts";
+import { transferCanvasToWorker } from "../../../sdk/platform/canvas.ts";
 
 // The /pc futex ring's data region — the per-round read/write chunk cap for
 // the standalone SAB the worker's VFSFS root mount blocks on (the worker
@@ -166,6 +185,20 @@ export interface ExecutorInstance extends ExecutorDriver {
   raise(): void;
 }
 
+// localStorage via a structural cast — the no-DOM gate's webworker lib has
+// no localStorage on globalThis, same posture as settings.ts/index.ts.
+type MaybeStorage = { localStorage?: { getItem(k: string): string | null } };
+function localStorageGet(key: string): string | null {
+  try {
+    return (globalThis as MaybeStorage).localStorage?.getItem(key) ?? null;
+  } catch {
+    return null; // private mode / disabled storage
+  }
+}
+function debugFlag(key: string): boolean {
+  return localStorageGet(key) === "1";
+}
+
 /** Frameless mode mounts NO screen window: pass hostEl=null and no page-side
  *  canvas exists at all (the SDL screen canvas is a dummy OffscreenCanvas in
  *  the worker; input arrives via the bridge ring, never a canvas). */
@@ -173,8 +206,6 @@ export function createExecutorDriver(
   hostEl: unknown,
   opts: ExecutorDriverOptions = {},
 ): ExecutorInstance {
-  const host = hostEl as HTMLElement | null;
-
   // Per-instance identity (docs/executor-per-instance-plan.md). The default
   // ("executor" group, IDBFS_DIR System Folder) reproduces the pre-plan single
   // instance exactly, so framed mode and the first frameless instance are
@@ -190,21 +221,33 @@ export function createExecutorDriver(
   // transferred to the worker at boot (SDL's software blit paints it from
   // there); this element keeps the page jobs — focus, and the input listeners
   // that forward into the worker.
-  let canvas: HTMLCanvasElement | null = null;
-  if (host) {
-    canvas = document.createElement("canvas");
-    canvas.id = "canvas";
-    canvas.width = SCREEN_W;
-    canvas.height = SCREEN_H;
-    canvas.tabIndex = -1;
-    canvas.style.cssText = `display:block;width:${SCREEN_W}px;height:${SCREEN_H}px;background:#000;outline:0`;
-    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-    host.innerHTML = "";
-    const stage = document.createElement("div");
-    stage.style.cssText =
-      "position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#000;overflow:hidden";
-    stage.appendChild(canvas);
-    host.appendChild(stage);
+  let canvasEl: El | null = null;
+  if (hostEl != null) {
+    const host = wrapUnknown(hostEl);
+    host.clearChildren();
+    const stage = createEl("div");
+    stage.style("position", "relative");
+    stage.style("width", "100%");
+    stage.style("height", "100%");
+    stage.style("display", "flex");
+    stage.style("align-items", "center");
+    stage.style("justify-content", "center");
+    stage.style("background", "#000");
+    stage.style("overflow", "hidden");
+    const cv = createEl("canvas");
+    cv.attr("id", "canvas");
+    cv.attr("width", String(SCREEN_W));
+    cv.attr("height", String(SCREEN_H));
+    cv.attr("tabindex", "-1");
+    cv.style("display", "block");
+    cv.style("width", SCREEN_W + "px");
+    cv.style("height", SCREEN_H + "px");
+    cv.style("background", "#000");
+    cv.style("outline", "0");
+    cv.onPointerStream({ onContextMenu: (p) => p.preventDefault() });
+    stage.append(cv);
+    host.append(stage);
+    canvasEl = cv;
   }
 
   let worker: Worker | null = null;
@@ -214,7 +257,8 @@ export function createExecutorDriver(
   let compositor: RootlessCompositor | null = null;
   let scrapTimer: number | null = null;
   let exited = false;
-  const cleanups: (() => void)[] = [];
+  const cleanups: Dispose[] = [];
+  const pcmPlayer = createPcmPlayer();
 
   type VfsModule = typeof import("../../vfs/index.ts");
 
@@ -265,27 +309,6 @@ export function createExecutorDriver(
   }
   let sabModule: ReturnType<typeof makeSabModule> | null = null;
 
-  // ── audio: schedule the worker's PCM gaplessly on the master gain ────────
-  let nextAudioTime = 0;
-  function playPCM(sampleRate: number, channels: Float32Array<ArrayBuffer>[]): void {
-    void ensureAudio();
-    const ctx = getAudioCtx() as AudioContext | null;
-    if (!ctx) return;
-    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
-    const frames = channels[0]?.length || 0;
-    if (!frames) return;
-    const buf = ctx.createBuffer(channels.length, frames, sampleRate);
-    for (let c = 0; c < channels.length; c++) buf.copyToChannel(channels[c], c);
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    src.connect((getMasterGain() as GainNode | null) ?? ctx.destination);
-    const now = ctx.currentTime;
-    if (nextAudioTime < now + 0.02) nextAudioTime = now + 0.06; // prime lookahead
-    if (nextAudioTime > now + 0.5) return; // dropped if we ran far ahead
-    src.start(nextAudioTime);
-    nextAudioTime += frames / sampleRate;
-  }
-
   // ── servicers (page main thread; never block — Atomics.waitAsync drain) ──
   // The /pc servicer owns a STANDALONE SAB (created here, shared to the
   // worker in the boot message): the worker's VFSFS node_ops park in
@@ -320,15 +343,33 @@ export function createExecutorDriver(
   // ── framed-mode input forwarding (page DOM → worker injection) ───────────
   // SDL's listeners now live on the worker's stub canvas; the page forwards
   // real events with fractional coords (dosbox/scummvm pattern).
-  function wireFramedInput(cv: HTMLCanvasElement, w: Worker): void {
+  function wireFramedInput(cv: El, w: Worker): Dispose {
     const buttons = [false, false, false];
     const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
-    const frac = (ev: MouseEvent) => {
-      const r = cv.getBoundingClientRect();
-      return { fx: (ev.clientX - r.left) / r.width, fy: (ev.clientY - r.top) / r.height };
+    const frac = (p: PointerSample) => {
+      const r = cv.measure();
+      return { fx: (p.clientX - r.left) / r.width, fy: (p.clientY - r.top) / r.height };
     };
-    const sendMouse = (kind: string, ev: MouseEvent, button?: number) => {
-      const { fx, fy } = frac(ev);
+    // Click count (the old `MouseEvent.detail` this forwarded, which the
+    // worker replays onto the guest's synthetic mouse event). Pointer events
+    // always report `detail: 0`, so reproduce the UA's own rule here:
+    // consecutive presses of the SAME button within 500ms and a few px of the
+    // previous one increment; anything else restarts at 1. A mouseup carries
+    // the count of the press it releases, exactly like a real MouseEvent.
+    let clickCount = 0;
+    let lastPress = { t: -Infinity, x: 0, y: 0, button: -1 };
+    const bumpClickCount = (p: PointerSample) => {
+      const t = Date.now();
+      const isRepeat =
+        p.button === lastPress.button &&
+        t - lastPress.t < 500 &&
+        Math.abs(p.clientX - lastPress.x) < 4 &&
+        Math.abs(p.clientY - lastPress.y) < 4;
+      clickCount = isRepeat ? clickCount + 1 : 1;
+      lastPress = { t, x: p.clientX, y: p.clientY, button: p.button };
+    };
+    const sendMouse = (kind: string, p: PointerSample, button?: number, detail = 0) => {
+      const { fx, fy } = frac(p);
       w.postMessage({
         type: "input",
         ev: "mouse",
@@ -337,61 +378,60 @@ export function createExecutorDriver(
         fy,
         button: button ?? 0,
         buttons: buttonsMask(),
-        detail: ev.detail || 0,
-        ctrl: ev.ctrlKey,
-        shift: ev.shiftKey,
-        alt: ev.altKey,
-        meta: ev.metaKey,
+        detail,
+        ctrl: p.ctrl,
+        shift: p.shift,
+        alt: p.alt,
+        meta: p.meta,
       });
     };
-    const onMove = (ev: MouseEvent) => sendMouse("mousemove", ev);
-    const onDown = (ev: MouseEvent) => {
-      cv.focus();
-      if (ev.button < 3) buttons[ev.button] = true;
-      sendMouse("mousedown", ev, ev.button);
-    };
-    const onUp = (ev: MouseEvent) => {
-      if (ev.button < 3) buttons[ev.button] = false;
-      sendMouse("mouseup", ev, ev.button);
-    };
-    cv.addEventListener("mousemove", onMove);
-    cv.addEventListener("mousedown", onDown);
-    window.addEventListener("mouseup", onUp);
-    cleanups.push(() => {
-      cv.removeEventListener("mousemove", onMove);
-      cv.removeEventListener("mousedown", onDown);
-      window.removeEventListener("mouseup", onUp);
+    // Hover/press stay canvas-scoped (fire only while the pointer is over the
+    // canvas), matching the original mousemove/mousedown wiring.
+    const disposeStream = cv.onPointerStream({
+      onMove: (p) => sendMouse("mousemove", p),
+      onDown: (p) => {
+        cv.focus();
+        if (p.button < 3) buttons[p.button] = true;
+        bumpClickCount(p);
+        sendMouse("mousedown", p, p.button, clickCount);
+      },
+    });
+    // Release rides the WINDOW regardless of where the pointer physically is
+    // (drag release outside the canvas) — the original bound "mouseup" to
+    // `window`, not the canvas.
+    const disposeUp = onGlobalPointerStream({
+      onUp: (p) => {
+        if (p.button < 3) buttons[p.button] = false;
+        sendMouse("mouseup", p, p.button, p.button === lastPress.button ? clickCount : 0);
+      },
     });
 
-    // Keyboard: only while the Mac screen canvas holds focus in its shadow root.
-    const canvasRoot = cv.getRootNode() as ShadowRoot | Document;
-    const hasFocus = () => cv.isConnected && canvasRoot.activeElement === cv;
-    const sendKey = (kind: string, ev: KeyboardEvent) => {
-      if (!hasFocus()) return;
-      ev.preventDefault();
+    // Keyboard: only while the Mac screen canvas holds focus.
+    const sendKey = (kind: string, k: KeySample) => {
+      if (!cv.hasFocus()) return;
+      k.preventDefault();
       w.postMessage({
         type: "input",
         ev: "key",
         kind,
-        key: ev.key,
-        code: ev.code,
-        keyCode: ev.keyCode,
-        location: ev.location,
-        repeat: ev.repeat,
-        ctrl: ev.ctrlKey,
-        shift: ev.shiftKey,
-        alt: ev.altKey,
-        meta: ev.metaKey,
+        key: k.key,
+        code: k.code,
+        keyCode: k.keyCode ?? 0,
+        location: k.location ?? 0,
+        repeat: k.repeat,
+        ctrl: k.ctrl,
+        shift: k.shift,
+        alt: k.alt,
+        meta: k.meta,
       });
     };
-    const onKeyDown = (ev: KeyboardEvent) => sendKey("keydown", ev);
-    const onKeyUp = (ev: KeyboardEvent) => sendKey("keyup", ev);
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("keyup", onKeyUp, true);
-    cleanups.push(() => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("keyup", onKeyUp, true);
-    });
+    const disposeKeys = onGlobalKeys((k) => sendKey(k.kind === "down" ? "keydown" : "keyup", k));
+
+    return () => {
+      disposeStream();
+      disposeUp();
+      disposeKeys();
+    };
   }
 
   // The guest OS exited itself (Browser File ▸ Quit → ExitToShell). The
@@ -478,22 +518,17 @@ export function createExecutorDriver(
     // (boot scan + the Check For Disk rescan). The instance's own images dir
     // stays first so IDBFS-side images still work.
     env.MacVolumes = idbfsDir + "/images:" + GUEST_DISKS;
-    try {
-      // localStorage["yore.executor.netDebug"]="1" → the MacTCP `.IPP` driver
-      // narrates every socket call it services ([mactcp] lines, #711).
-      if (globalThis.localStorage?.getItem("yore.executor.netDebug") === "1")
-        env.PC_MACTCP_DEBUG = "1";
-      // localStorage["yore.executor.netSelfTest"]="<host>:<port>:<msg>" → the
-      // in-engine MacTCP boot self-test (#711). Test harness only.
-      const selftest = globalThis.localStorage?.getItem("yore.executor.netSelfTest");
-      if (selftest) {
-        const [sHost, sPort, ...sMsg] = selftest.split(":");
-        env.PC_MACTCP_SELFTEST_HOST = sHost || "10.0.2.1";
-        env.PC_MACTCP_SELFTEST_PORT = sPort || "7";
-        if (sMsg.length) env.PC_MACTCP_SELFTEST_MSG = sMsg.join(":");
-      }
-    } catch {
-      /* storage disabled */
+    // localStorage["yore.executor.netDebug"]="1" → the MacTCP `.IPP` driver
+    // narrates every socket call it services ([mactcp] lines, #711).
+    if (debugFlag("yore.executor.netDebug")) env.PC_MACTCP_DEBUG = "1";
+    // localStorage["yore.executor.netSelfTest"]="<host>:<port>:<msg>" → the
+    // in-engine MacTCP boot self-test (#711). Test harness only.
+    const selftest = localStorageGet("yore.executor.netSelfTest");
+    if (selftest) {
+      const [sHost, sPort, ...sMsg] = selftest.split(":");
+      env.PC_MACTCP_SELFTEST_HOST = sHost || "10.0.2.1";
+      env.PC_MACTCP_SELFTEST_PORT = sPort || "7";
+      if (sMsg.length) env.PC_MACTCP_SELFTEST_MSG = sMsg.join(":");
     }
     return env;
   }
@@ -514,7 +549,7 @@ export function createExecutorDriver(
 
       // Host provided → framed (the canvas IS the Mac screen), even when the
       // global decoration preference is frameless.
-      const rootless = host == null && rootlessEnabled();
+      const rootless = hostEl == null && rootlessEnabled();
       // Rootless: the guest screen IS the pc desktop (identity coordinate
       // map) — size it to the viewport minus the taskbar. Whole-screen apps
       // (MacPaint's gray "desk" window with its palettes) then fill the
@@ -528,10 +563,9 @@ export function createExecutorDriver(
       // needs screen-backed 1-bit windows) takes effect. An explicit pref
       // always wins. Engines are per-app instances, so the choice is per
       // launched Mac.
-      const taskbar = document.querySelector("yore-taskbar");
-      const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
-      const deskW = Math.max(SCREEN_W, window.innerWidth);
-      const deskH = Math.max(SCREEN_H, window.innerHeight - taskH);
+      const wa = workingArea();
+      const deskW = Math.max(SCREEN_W, wa.width);
+      const deskH = Math.max(SCREEN_H, wa.height);
       const bppPref = executorPrefs().bpp;
       const rootlessBpp = bppPref !== "auto" ? bppPref : (opts.appBpp?.() ?? "32");
       const args = rootless
@@ -569,8 +603,8 @@ export function createExecutorDriver(
         setTimeout(() => rej(new Error("executor: worker never became ready")), 120_000);
       });
 
-      w.onmessage = (e: MessageEvent) => {
-        const m = e.data as WorkerMsg;
+      w.onmessage = (e: { data: WorkerMsg }) => {
+        const m = e.data;
         switch (m.type) {
           case "rings":
             // preRun handshake: map the MacTCP futex ring (the /pc servicer
@@ -590,7 +624,7 @@ export function createExecutorDriver(
             sabModule?.setBuffer(m.sab);
             break;
           case "audio":
-            playPCM(m.sampleRate, m.channels);
+            pcmPlayer.play(m.sampleRate, m.channels);
             break;
           case "scrap-put":
             void copyText(m.text);
@@ -609,7 +643,7 @@ export function createExecutorDriver(
       };
       // Contain glue errors: without preventDefault a worker error bubbles to
       // the page's global handler → desktop BSOD over a recoverable engine.
-      w.onerror = (ev: ErrorEvent) => {
+      w.onerror = (ev: { message?: string; preventDefault(): void }) => {
         ev.preventDefault();
         console.warn("[executor worker]", ev.message);
       };
@@ -622,18 +656,12 @@ export function createExecutorDriver(
         env: buildEnv(rootless),
         mounts: mountPrefixes(),
         vfsSab, // SHARED (a SharedArrayBuffer structured-clones, not transfers)
-        vfsDebug: (() => {
-          try {
-            return globalThis.localStorage?.getItem("yore.executor.vfsDebug") === "1";
-          } catch {
-            return false;
-          }
-        })(),
+        vfsDebug: debugFlag("yore.executor.vfsDebug"),
         scrapText: getClipboardText(),
       };
       const transfer: Transferable[] = [];
-      if (canvas) {
-        const offscreen = canvas.transferControlToOffscreen();
+      if (canvasEl) {
+        const offscreen = transferCanvasToWorker(canvasEl);
         bootMsg.canvas = offscreen;
         transfer.push(offscreen);
       }
@@ -642,7 +670,7 @@ export function createExecutorDriver(
       // pc clipboard → guest Scrap mirror: the guest's paste reads the
       // worker-cached text synchronously, so push it whenever it changes.
       let lastScrap = getClipboardText();
-      scrapTimer = window.setInterval(() => {
+      scrapTimer = setInterval(() => {
         const t = getClipboardText();
         if (t !== lastScrap) {
           lastScrap = t;
@@ -650,10 +678,10 @@ export function createExecutorDriver(
         }
       }, 1000);
 
-      if (canvas) {
-        wireFramedInput(canvas, w);
-        canvas.focus();
-        installCanvasRefocus(canvas, { isLive: () => !!worker });
+      if (canvasEl) {
+        cleanups.push(wireFramedInput(canvasEl, w));
+        canvasEl.focus();
+        installFocusGuard(canvasEl, { isLive: () => !!worker });
       }
 
       await ready;
@@ -679,8 +707,8 @@ export function createExecutorDriver(
     // it never answers (wedged engine).
     await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, 3000);
-      const onMsg = (e: MessageEvent) => {
-        if ((e.data as WorkerMsg).type === "quit-done") {
+      const onMsg = (e: { data: WorkerMsg }) => {
+        if (e.data.type === "quit-done") {
           clearTimeout(timer);
           resolve();
         }
@@ -699,7 +727,7 @@ export function createExecutorDriver(
   // the frontmost content window). Framed: focus the screen canvas.
   function raise(): void {
     if (compositor) compositor.raise();
-    else if (canvas?.isConnected) canvas.focus();
+    else if (canvasEl?.isConnected()) canvasEl.focus();
   }
 
   return { boot, teardown, raise, group };

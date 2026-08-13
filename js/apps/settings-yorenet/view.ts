@@ -1,205 +1,143 @@
-// Settings → YoreNet — Nostr section (npub, NIP-65 relays, Blossom upload audit
-// + delete); Trystero prefs placeholder for later.
+// Settings → YoreNet — the merged control panel's window frame: a
+// TabbedPane with one tab per service (Status / File Sharing / Web Site /
+// Remote Shell) plus the shared StatusBar (the ONLY place the live
+// peers/rooms/traffic figures render — see status-view.ts). Each service
+// tab's strip label carries a small LED bound to that service's real
+// enabled state, so on/off reads from any tab regardless of which one is
+// open. All four tabs are live: ./status-view.ts, ./sharing-view.ts (folded
+// in from the retired Sharing app), and ./server-view.ts (folded in from the
+// retired Server app — the Web Site tab).
 
 import {
   Window,
   Box,
+  Dot,
+  TabbedPane,
+  StatusBar,
   Span,
-  Bold,
-  Button,
-  EmptyState,
-  TextArea,
   signal,
   computed,
-  each,
+  success,
+  fg,
+  type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { listUploads, type UploadAuditRow } from "../../nostr/audit.ts";
-import { blossomDelete, blossomServers } from "../../nostr/blossom.ts";
-import { ensureNostr } from "../../nostr/ensure.ts";
-import { userRelays, setUserRelays } from "../../nostr/relays.ts";
-import { buildRelayList } from "../../chirp/nip.ts";
-import { confirmDialog, alertDialog } from "../../dialog.ts";
+import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
+import { buildStatusView } from "./status-view.ts";
+import { buildSharingTabs } from "./sharing-view.ts";
+import { buildServerTab } from "./server-view.ts";
 
 export interface YoreNetSettingsView {
   refresh(): Promise<void>;
   dispose(): void;
 }
 
-function shortHash(sha: string): string {
-  if (sha.length <= 12) return sha;
-  return sha.slice(0, 8) + "…" + sha.slice(-4);
+interface Hooks {
+  /** Escape hides the window — the app instance wires this to its own hide(). */
+  requestHide(): void;
 }
 
-function formatWhen(ts: number): string {
-  try {
-    return new Date(ts).toLocaleString();
-  } catch {
-    return String(ts);
-  }
+// An LED that lights green when its signal is on, and rests as a hollow dim
+// ring when off — the per-tab on/off indicator shared by every service tab
+// label (mirrors settings-sharing's `led()` recipe).
+function tabLed(on: ReadSignal<boolean>): Dot {
+  return new Dot(8).bindColor(computed(() => (on.get() ? success(0.9) : "transparent"))).bindStyle(
+    "box-shadow",
+    computed(() =>
+      on.get()
+        ? `0 0 6px ${success(0.6)}, 0 0 0 1px ${success(0.5)}`
+        : `inset 0 0 0 1px ${fg(0.3)}`,
+    ),
+  );
 }
 
-function yoreNetSettingsView(cx: ViewCx): { root: Window } & Omit<YoreNetSettingsView, "dispose"> {
-  const rows = signal<UploadAuditRow[]>([]);
-  const status = signal("");
-  const npubHint = signal("loading…");
-  const blossomHint = signal(blossomServers().join(", "));
-  const relaysDraft = signal(userRelays().join("\n"));
-  const empty = computed(() => rows.get().length === 0);
+function yoreNetSettingsView(
+  cx: ViewCx,
+  hooks: Hooks,
+): { root: Window } & Omit<YoreNetSettingsView, "dispose"> {
+  const current = signal("status");
 
-  async function refresh(): Promise<void> {
-    status.set("");
-    rows.set(await listUploads({ includeDeleted: true }));
-    try {
-      const h = await ensureNostr();
-      npubHint.set(h.npub + (h.mock ? " (mock)" : ""));
-    } catch (e) {
-      npubHint.set("(identity unavailable)");
-      console.warn("[settings-yorenet]", e);
-    }
-    blossomHint.set(blossomServers().join(", "));
-    relaysDraft.set(userRelays().join("\n"));
+  const status = buildStatusView();
+  const sharingTabs = buildSharingTabs();
+  const serverTab = buildServerTab(cx, { isActive: () => current.get() === "web" });
+
+  // ── transient status (Saved. / Added … / Removed …) — surfaced briefly
+  // in the shared StatusBar, overriding the fabric summary line. ──
+  const transientMsg = signal<string | null>(null);
+  let transientTimer: ReturnType<typeof setTimeout> | null = null;
+  function showTransient(text: string): void {
+    transientMsg.set(text);
+    if (transientTimer) clearTimeout(transientTimer);
+    transientTimer = setTimeout(() => transientMsg.set(null), 2500);
   }
-
-  async function onSaveRelays(): Promise<void> {
-    const urls = relaysDraft
-      .get()
-      .split("\n")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (!urls.length) {
-      await alertDialog("Add at least one wss:// relay URL.");
-      return;
-    }
-    try {
-      setUserRelays(urls);
-      const h = await ensureNostr();
-      await h.publish(buildRelayList(urls));
-      status.set("Published relay list (NIP-65 kind 10002).");
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      status.set("Relay publish failed: " + msg);
-    }
-    await refresh();
-  }
-
-  async function onDelete(row: UploadAuditRow): Promise<void> {
-    if (row.deletedAt) return;
-    const ok = await confirmDialog(
-      "Delete this blob from the Blossom server?\n\n" +
-        "This only removes the file on that server. Copies on other servers " +
-        "and Nostr notes that still link the hash may remain.",
-      { title: "Delete upload", okLabel: "Delete" },
-    );
-    if (!ok) return;
-    try {
-      await blossomDelete(row.id);
-      status.set("Deleted on server (best-effort).");
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      status.set("Delete failed: " + msg);
-    }
-    await refresh();
-  }
-
-  function sectionLabel(text: string) {
-    return new Span().opacity(0.7).size(16).text(text);
-  }
-
-  function uploadRow(row: UploadAuditRow) {
-    const deleted = !!row.deletedAt;
-    return new Box()
-      .flexRow()
-      .gap(8)
-      .items("center")
-      .padY(6)
-      .child(
-        new Box()
-          .flexCol()
-          .gap(2)
-          .grow()
-          .child(new Bold().text(shortHash(row.sha256)).size(16))
-          .child(
-            new Span()
-              .opacity(0.65)
-              .size(14)
-              .text(
-                `${row.mime} · ${row.size} B · ${row.sourceApp} · ${formatWhen(row.uploadedAt)}` +
-                  (deleted ? " · deleted" : ""),
-              ),
-          )
-          .child(new Span().opacity(0.5).size(14).text(row.server)),
-      )
-      .child(
-        new Button(deleted ? "Deleted" : "Delete")
-          .tint()
-          .disabled(deleted)
-          .onClick(() => {
-            void onDelete(row);
-          }),
-      );
-  }
-
-  const listHost = new Box().flexCol().gap(4).grow().minH(180);
-  each(rows, uploadRow, listHost);
-  listHost.child(new EmptyState("No uploads yet.").bindVisible(empty));
-
-  const relaysInput = new TextArea()
-    .rows(4)
-    .placeholder("wss://relay.example.com\n(one per line)")
-    .onInput((v: string) => relaysDraft.set(v));
-  // Seed once; refresh() also rewrites the signal — bindValue isn't available
-  // for two-arg TextArea, so set initial via a microtask after mount.
-  queueMicrotask(() => {
-    try {
-      (relaysInput as { value?: (v: string) => unknown }).value?.(relaysDraft.get());
-    } catch {
-      /* */
-    }
+  onCleanup(() => {
+    if (transientTimer) clearTimeout(transientTimer);
   });
+  status.onNotice(showTransient);
+  sharingTabs.onNotice(showTransient);
+  serverTab.onNotice(showTransient);
+
+  const statusBarText = computed(() => transientMsg.get() ?? status.statusBarText.get());
+
+  // Each panel's refresh is independently failure-contained — one panel's IDB
+  // hiccup must not blank the others or escape as an unhandledrejection (BSOD).
+  async function refresh(): Promise<void> {
+    const results = await Promise.allSettled([
+      status.refresh(),
+      sharingTabs.refresh(),
+      serverTab.refresh(),
+    ]);
+    for (const r of results) {
+      if (r.status === "rejected") console.warn("[settings-yorenet]", r.reason);
+    }
+  }
+
+  cx.action("close", () => hooks.requestHide());
+  cx.bindKeys({ escape: "close" });
+
+  const tabs = new TabbedPane(
+    [
+      { value: "status", label: "Status" },
+      { value: "sharing", label: "File Sharing", trailing: tabLed(sharingTabs.sharingOn) },
+      { value: "web", label: "Web Site", trailing: tabLed(serverTab.webOn) },
+      { value: "shell", label: "Remote Shell", trailing: tabLed(sharingTabs.shellOn) },
+    ],
+    current,
+  )
+    .flexNone()
+    .pane("status", status.widget)
+    .pane("sharing", sharingTabs.fileSharingWidget)
+    .pane("web", serverTab.widget)
+    .pane("shell", sharingTabs.remoteShellWidget);
 
   const root = new Window(cx.chrome)
-    .flexCol()
-    .gap(12)
-    .p(14)
-    .child(sectionLabel("Nostr"))
-    .child(new Span().text("Public id (npub)").opacity(0.75).size(16))
-    .child(new Box().child(new Span().bindText(npubHint).size(16)))
-    .child(new Span().text("Relays (NIP-65)").opacity(0.75).size(16))
+    .fill()
+    .clip()
+    .size(16)
+    .color(fg(0.9))
+    .child(tabs)
     .child(
-      new Span()
-        .opacity(0.65)
-        .size(14)
-        .text("Bootstrap + published kind 10002 list. One wss:// URL per line."),
+      new Box()
+        .grow()
+        .minH(0)
+        .flexCol()
+        .child(status.widget)
+        .child(sharingTabs.fileSharingWidget)
+        .child(serverTab.widget)
+        .child(sharingTabs.remoteShellWidget),
     )
-    .child(relaysInput)
-    .child(new Button("Save & publish relays").onClick(() => void onSaveRelays()))
-    .child(new Span().text("Blossom servers").opacity(0.75).size(16))
-    .child(new Span().opacity(0.65).size(14).bindText(blossomHint))
-    .child(new Span().text("Blossom uploads").opacity(0.75).size(16))
     .child(
-      new Span()
-        .opacity(0.75)
-        .size(16)
-        .text(
-          "Audit log of media uploaded from this desktop (Blossom or same-origin fallback). Delete is best-effort per server.",
-        ),
-    )
-    .child(listHost)
-    .child(new Span().opacity(0.7).size(14).bindText(status))
-    .child(sectionLabel("Trystero"))
-    .child(
-      new Span()
-        .opacity(0.65)
-        .size(16)
-        .text("Live mesh (Buzz, collab, games) settings will appear here later."),
+      new StatusBar()
+        .flexNone()
+        .wFull()
+        .cls("yore-selectable")
+        .child(new Span().bindText(statusBarText)),
     );
 
   return { root, refresh };
 }
 
-export function buildYoreNetSettingsView(chrome: WindowChrome): YoreNetSettingsView {
-  const { refresh, dispose } = mountView(chrome, (cx) => yoreNetSettingsView(cx));
+export function buildYoreNetSettingsView(chrome: WindowChrome, hooks: Hooks): YoreNetSettingsView {
+  const { refresh, dispose } = mountView(chrome, (cx) => yoreNetSettingsView(cx, hooks));
   return { refresh, dispose };
 }

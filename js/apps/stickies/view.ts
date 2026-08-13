@@ -2,9 +2,9 @@
 // (the read-only banner + the note textarea). Everything ELSE about a
 // sticky (mounting, geometry persistence, the color/pin/rename/delete
 // context menu, dual-adopted chrome CSS) is window lifecycle driven by
-// index.ts (DOM-free) + stickies-window.ts (the typed DOM driver) — this
-// file only builds the body and exposes a small imperative handle for
-// index.ts to drive.
+// index.ts (DOM-free) + stickies-window.ts (also DOM-free, over the
+// sdk/platform/dom.ts seams) — this file only builds the body and exposes a
+// small imperative handle for index.ts to drive.
 //
 // Colors: the paper/ink/line custom properties (--sticky-paper,
 // --sticky-ink, --sticky-line-color) are set INLINE on the window HOST

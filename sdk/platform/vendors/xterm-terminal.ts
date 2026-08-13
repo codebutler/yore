@@ -114,6 +114,20 @@ interface XtermFitAddonCtor {
 const Terminal = TerminalCtorUntyped as unknown as XtermTerminalCtor;
 const FitAddon = FitAddonCtorUntyped as unknown as XtermFitAddonCtor;
 
+// A second, narrower constructor cast of the SAME untyped bundle export, for
+// `createRawXtermTerminal()` below — its options shape (no theme/lineHeight/
+// linkHandler) doesn't satisfy `XtermTerminalCtor`.
+interface RawXtermTerminalCtor {
+  new (opts: {
+    fontFamily: string;
+    fontSize: number;
+    cursorBlink: boolean;
+    convertEol: boolean;
+    scrollback: number;
+  }): XtermTerminal;
+}
+const RawTerminal = TerminalCtorUntyped as unknown as RawXtermTerminalCtor;
+
 // xterm.css styles the `.xterm` DOM that `renderer.open()` creates inside the
 // window's shadow root — crucially it hides the off-screen
 // `.xterm-char-measure-element` (a row of measurement glyphs that renders as
@@ -147,6 +161,76 @@ function ensureXtermCss(el: HTMLElement): void {
       }
     })
     .catch(() => {});
+}
+
+/** A minimal xterm.js terminal — write/read/resize/focus/dispose only, no
+ *  title/mark/color/notification machinery — for a caller that just wants a
+ *  plain byte-duplex console (Machines' TinyEMU backend's virtio-console),
+ *  not the full `TerminalRenderer` contract `createXtermRenderer()` builds
+ *  for the Terminal app. Distinct options per caller (font size, convertEol,
+ *  scrollback) rather than sharing `createXtermRenderer()`'s hardcoded ones. */
+export interface RawXtermTerm {
+  open(host: El): void;
+  write(bytes: Uint8Array): void;
+  onData(cb: (s: string) => void): void;
+  onResize(cb: (cols: number, rows: number) => void): void;
+  focus(): void;
+  fit(): void;
+  readonly cols: number;
+  readonly rows: number;
+  dispose(): void;
+}
+
+export interface RawXtermOpts {
+  fontFamily: string;
+  fontSize: number;
+  cursorBlink: boolean;
+  /** Convert bare `\n` to `\r\n` — off when the guest tty already emits CRLF. */
+  convertEol: boolean;
+  scrollback: number;
+}
+
+/** Construct a bare xterm.js terminal (Terminal + FitAddon only) — see
+ *  `RawXtermTerm`. Adopts xterm.css into the host's root on `open()`, same
+ *  as `createXtermRenderer()`. */
+export function createRawXtermTerminal(opts: RawXtermOpts): RawXtermTerm {
+  const term = new RawTerminal({
+    fontFamily: opts.fontFamily,
+    fontSize: opts.fontSize,
+    cursorBlink: opts.cursorBlink,
+    convertEol: opts.convertEol,
+    scrollback: opts.scrollback,
+  });
+  const fit = new FitAddon();
+  term.loadAddon(fit);
+  const safeFit = () => {
+    try {
+      fit.fit();
+    } catch {
+      /* not yet laid out */
+    }
+  };
+  return {
+    open: (hostHandle: El) => {
+      const el = hostHandle.raw;
+      ensureXtermCss(el);
+      term.open(el);
+      safeFit();
+    },
+    write: (bytes: Uint8Array) => term.write(bytes),
+    onData: (cb: (s: string) => void) => term.onData(cb),
+    onResize: (cb: (cols: number, rows: number) => void) =>
+      term.onResize(({ cols, rows }: { cols: number; rows: number }) => cb(cols, rows)),
+    focus: () => term.focus(),
+    fit: safeFit,
+    get cols() {
+      return term.cols;
+    },
+    get rows() {
+      return term.rows;
+    },
+    dispose: () => term.dispose(),
+  };
 }
 
 export function createXtermRenderer(): TerminalRenderer {

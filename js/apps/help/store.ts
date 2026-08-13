@@ -174,7 +174,8 @@ export interface HelpIndex {
   linkMap(): Map<string, string>;
 }
 
-// Loaded once from the committed SDK catalog (js/apps/help/sdk-index.json).
+// Loaded once from the committed SDK catalog (js/apps/help/sdk-index.json),
+// which a main-only job regenerates after merge.
 // Derived lookups (per-module title/group, and the token → help-value
 // cross-link map used to auto-linkify inline code in rendered pages) are
 // built alongside it.

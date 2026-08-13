@@ -327,7 +327,23 @@ unwound into stores — the audit that closed it is the reference for what
   still mount via `mountWindow`/`toolkitApp` and the API is unchanged.
   (Playwright: the live window selector is `.yore-window[app="<id>"]`, not the
   retired `yore-window[app="<id>"]`; body content is still reached via
-  `win.$root`.)
+  `win.$root`.) **Card games (`sdk/gui/card-table.ts`, #627 Phase 4 / #864):**
+  `CardTable` — the retained card scene (pile frames, card faces, the
+  pointer-capture stack drag, FLIP/deal/flip/waterfall animations, the
+  bottom-center status line) as ONE widget; the pure slot/fan/hit math lives
+  in `card-table-geom.ts` (bun-tested). Rules go in as pure predicates
+  (`canDrag`/`canDrop` over card ids), gestures come out as value events
+  (`onMove`/`onTap`/`onDoubleTap`/`onPress`/`onPileTap`), the widget holds
+  the authoritative pile model behind typed reads (`cardsIn`/`topCardOf`/
+  `card`/`snapshot` — snapshot IS the persisted-savegame shape) and commands
+  (`place`/`moveCards`/`flip`/`dealAnimate`/`removeCards`/`setCardState`/
+  `shake`/`winWaterfall`). On a legal drop it does NOT self-mutate — it emits
+  `onMove` and the game commits via `moveCards` (undo snapshot first).
+  Overlay chrome (hearts' pass button/score/match-over) mounts via `.child()`
+  positioned absolutely in board coordinates and survives `setPiles`
+  rebuilds. Solitaire's four variants + hearts are the consumers (pure rule
+  modules in `js/apps/…`); `js/card-engine/` keeps only the pure half
+  (deck/history/persist/sfx).
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
   that's how everything in the list above got there. Visual fidelity is
@@ -577,10 +593,11 @@ differs. Don't re-derive this — copy the spine and swap the body.
     screenshot bare wallpaper and diff 0. Freeze animations/transitions via
     the adopted sheet only; leave the classes alone.
   - **Hide every other yore-window before an element screenshot.** Boot
-    auto-opens the welcome sticky AND Tips (seeded startup alias) ABOVE your
-    target; `element.screenshot()` captures whatever composites on top of
-    its box, identically on both revs. `display: none` the non-target
-    windows in the same evaluate that freezes animations.
+    used to auto-open the welcome sticky AND Tips (seeded startup alias)
+    ABOVE your target; `element.screenshot()` captures whatever composites
+    on top of its box, identically on both revs. Pass `?welcome=0` (see
+    CLAUDE.md) so those don't launch at all, and still `display: none` any
+    other non-target windows in the same evaluate that freezes animations.
   - **Eyeball at least one shot per run** (Read the PNG). A diff of two
     wrong screenshots still reads 0 — the number alone proves nothing.
   - Assert the target paints (`getComputedStyle(win).opacity === "1"`)
@@ -607,11 +624,19 @@ differs. Don't re-derive this — copy the spine and swap the body.
   `document:`/`isolated`, drafts, `win._history`/`_revert`, followById,
   collab via `ShareStatus` + peer windows. Copy it for Page/Sheet/Slide/Paint/
   Burst; only the body changes.
-- **cam / classicube / machines** — the `.hostEl()` + `<name>-window.ts`
-  DOM-driver pattern for a body the toolkit can't model (video/canvas pipeline,
-  WebGL engine, guest screen): chrome as widgets, the one irreducible surface
-  behind a single host handed to a DOM-typed, zero-`any` driver registered in
+- **cam / classicube** — the `.hostEl()` + `<name>-window.ts` DOM-driver
+  pattern for a body the toolkit can't model (video/canvas pipeline, WebGL
+  engine): chrome as widgets, the one irreducible surface behind a single
+  host handed to a DOM-typed, zero-`any` driver registered in
   `tsconfig.drivers.json` (which also exempts it from the no-DOM gate).
+  Machines' guest screen used to be a third example here but is now fully
+  DOM-free (#627 Phase 3 §3) — `screen-host.ts` and every backend
+  (`js/apps/machines/backends/*.ts`) drive their canvases entirely through
+  `sdk/platform/dom.ts`/`engine-host.ts`/`pointer-lock.ts` opaque handles
+  instead of an app-local DOM driver; `js/wasm-worker/`'s SAB-blit harness
+  (`worker-host.ts`/`basilisk-host.ts`) is the one remaining DOM-typed layer,
+  outside `js/apps/` entirely (it takes platform's `El` directly, not a
+  `.hostEl()` `unknown`).
 
 ## Prioritization (Eric's standing directive)
 

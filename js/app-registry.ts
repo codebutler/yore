@@ -48,6 +48,10 @@
 //
 // Manifest fields (see any apps/<id>/manifest.js for a concrete example):
 //   label       — Start menu / window title display name.
+//   formerLabels — previous `label` values after a rename. Canonical
+//                 `appPath()` stays on the current label; static VFS
+//                 still stats the old `.app` path as an unlisted alias
+//                 so existing Quick Launch / desktop pins keep working.
 //   kind        — 'app' | 'game' | 'wallpaper' | 'saver'.
 //   category    — VFS listing folder (defaults to `kind`). Used by
 //                 appsByCategory + appPath. 'shell' opts out of /Apps.
@@ -172,6 +176,8 @@ export interface AppCreateSpec {
 // ride along untyped via the index signature.
 export interface AppManifest {
   label: string;
+  /** Previous labels after a rename; old `.app` paths still stat. */
+  formerLabels?: string[];
   kind: string;
   category?: string;
   icon?: string;
@@ -243,11 +249,10 @@ import { manifest as cardsManifest } from "./apps/cards/manifest.ts";
 import { manifest as internalsManifest } from "./apps/internals/manifest.ts";
 import { manifest as terminalManifest } from "./apps/terminal/manifest.ts";
 import { manifest as linuxManifest } from "./apps/linux/manifest.ts";
-import { manifest as serverManifest } from "./apps/server/manifest.ts";
 import { manifest as glyphsManifest } from "./apps/glyphs/manifest.ts";
 import { manifest as settingsScreensaverManifest } from "./apps/settings-screensaver/manifest.ts";
 import { manifest as settingsPackagesManifest } from "./apps/settings-packages/manifest.ts";
-import { manifest as settingsSharingManifest } from "./apps/settings-sharing/manifest.ts";
+import { manifest as settingsSecurityManifest } from "./apps/settings-security/manifest.ts";
 import { manifest as settingsNetworkManifest } from "./apps/settings-network/manifest.ts";
 import { manifest as settingsSpeechManifest } from "./apps/settings-speech/manifest.ts";
 import { manifest as settingsDisplayManifest } from "./apps/settings-display/manifest.ts";
@@ -357,11 +362,10 @@ export const APPS: Record<string, AppManifest> = {
   internals: internalsManifest,
   terminal: terminalManifest,
   linux: linuxManifest,
-  server: serverManifest,
   glyphs: glyphsManifest,
   "settings-screensaver": settingsScreensaverManifest,
   "settings-packages": settingsPackagesManifest,
-  "settings-sharing": settingsSharingManifest,
+  "settings-security": settingsSecurityManifest,
   "settings-network": settingsNetworkManifest,
   "settings-speech": settingsSpeechManifest,
   "settings-display": settingsDisplayManifest,
@@ -729,6 +733,24 @@ export function appWindows(id: string) {
   const rec = processes.get(id);
   if (!rec) return [];
   const out: HTMLElement[] = [];
+  for (const w of rec.windows) {
+    if (w.isConnected && !w.dataset.closed) out.push(w);
+  }
+  return out;
+}
+/** True when the app has at least one open (connected, not closed) window
+ *  that isn't minimized — the DOM-free replacement for a
+ *  document.querySelector-by-name + .dataset.closed/.minimized check. */
+export function isAppWindowVisible(id: string): boolean {
+  return appWindows(id).some((w) => !w.classList.contains("minimized"));
+}
+
+// All live window handles (opaque) for an app, same as appWindows but typed
+// as unknown to maintain DOM-free opacity in app code.
+export function appWindowHandles(id: string) {
+  const rec = processes.get(id);
+  if (!rec) return [];
+  const out: unknown[] = [];
   for (const w of rec.windows) {
     if (w.isConnected && !w.dataset.closed) out.push(w);
   }
@@ -1252,6 +1274,7 @@ export function appsByCategory(category: string) {
       kind: entry.kind,
       category: cat,
       icon: entry.icon,
+      formerLabels: entry.formerLabels,
     });
   }
   return out;

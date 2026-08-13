@@ -2,10 +2,10 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { handleConnection, resetGatewayHttpListenForTests } from "./proxy.ts";
 import type { ProxyConn } from "../vnet/proxy/types.ts";
-import { toIpv6, IDENTITY_NET_FS } from "../vnet/yore6-addr.ts";
+import { toIpv6, IDENTITY_YORE } from "../vnet/yore6-addr.ts";
 import { rebuildProxyTable, resetProxyRegistryForTests } from "../vnet/proxy/registry.ts";
 
-const KEY = "a1b2c3d4e5f6789012345678abcdef01";
+const KEY = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";
 
 function duplexFromRequest(req: string) {
   const readable = new ReadableStream<Uint8Array>({
@@ -56,7 +56,7 @@ beforeEach(() => {
   rebuildProxyTable({
     server: {
       proxy: {
-        identity: IDENTITY_NET_FS,
+        identity: IDENTITY_YORE,
         listen: [{ port: 80, protocol: "http" }],
         dns: { zone: "yore.internal" },
         module: async () => ({ handleConnection }),
@@ -83,7 +83,7 @@ describe("proxy directory fallback", () => {
   });
 
   test("yore6 literal Host serves the directory", async () => {
-    const v6 = toIpv6(IDENTITY_NET_FS, KEY);
+    const v6 = toIpv6(IDENTITY_YORE, KEY);
     const { conn, out } = connFor(`GET / HTTP/1.1\r\nHost: [${v6}]\r\n\r\n`, v6);
     await handleConnection(conn);
     expect(out()).toContain("Surf directory");

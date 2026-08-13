@@ -10,7 +10,7 @@
 //
 // Headless-importable per the bun-test rule: a bare `import` touches no
 // audio, DOM, or timers — the pattern signals, voice library, and the
-// js/audio.js seams are all injected through createSequencer(deps), and the
+// audio seams are all injected through createSequencer(deps), and the
 // engine only reaches them inside start/stop/toggleStepAudition.
 
 import { signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
@@ -41,7 +41,7 @@ export interface SequencerDeps {
   voices: readonly SequencerVoice[];
   /** Current BPM (the owner keeps the mutable value). */
   getBpm(): number;
-  /** js/audio.js seams, injected so a bare import stays headless. */
+  /** Audio seams, injected so a bare import stays headless. */
   ensureAudio(): void;
   getAudioCtx(): SequencerAudioContext;
   getMasterGain(): unknown;

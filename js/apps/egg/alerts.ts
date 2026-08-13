@@ -6,7 +6,7 @@
 // Three surfaces:
 //   1. tray icon attention dot — pulses in the taskbar tray. Reflects
 //      state.attention && !windowVisible.
-//   2. document.title — prepended "(!) " while document.hidden.
+//   2. tab title — prepended "(!) " while tab is hidden.
 //   3. periodic beep — every BEEP_INTERVAL_MS while attention is set
 //      AND the tab is visible (background tabs are quiet — the title
 //      prefix carries the signal there).
@@ -14,7 +14,13 @@
 import { subscribe, getState } from "./state.ts";
 import { beep } from "./sounds.ts";
 import { update as updateTray } from "../../taskbar/tray.ts";
-import { WINDOW_SEL } from "../../window-manager/window-el.ts";
+import { isAppWindowVisible } from "../../app-registry.ts";
+import {
+  getTabTitle,
+  setTabTitle,
+  isTabHidden,
+  onTabVisibilityChange,
+} from "../../../sdk/platform/tab.ts";
 
 const TITLE_PREFIX = "(!) ";
 const BEEP_INTERVAL_MS = 45_000;
@@ -23,14 +29,15 @@ let started = false;
 let originalTitle: string | null = null;
 let beepInterval: number | null = null;
 let unsubState: (() => void) | null = null;
+let unsubVisibility: (() => void) | null = null;
 
 export function startAlerts() {
   if (started) return;
   started = true;
-  originalTitle = document.title;
+  originalTitle = getTabTitle();
 
   unsubState = subscribe(applyAlerts);
-  document.addEventListener("visibilitychange", applyAlerts);
+  unsubVisibility = onTabVisibilityChange(applyAlerts);
   applyAlerts();
 }
 
@@ -41,14 +48,18 @@ export function stopAlerts() {
     unsubState();
     unsubState = null;
   }
-  document.removeEventListener("visibilitychange", applyAlerts);
+  if (unsubVisibility) {
+    unsubVisibility();
+    unsubVisibility = null;
+  }
   if (beepInterval != null) {
     clearInterval(beepInterval);
     beepInterval = null;
   }
   // Restore the tab title if we left a (!) prefix behind.
-  if (document.title.startsWith(TITLE_PREFIX)) {
-    document.title = document.title.slice(TITLE_PREFIX.length);
+  const currentTitle = getTabTitle();
+  if (currentTitle.startsWith(TITLE_PREFIX)) {
+    setTabTitle(currentTitle.slice(TITLE_PREFIX.length));
   }
 }
 
@@ -57,20 +68,20 @@ function applyAlerts() {
   const attention = !!(s && s.attention);
 
   // 1. Tray icon attention pulse — only when the window is not visible.
-  const eggWin = document.querySelector(`${WINDOW_SEL}[name="Egg"]`) as HTMLElement;
-  const windowVisible = eggWin && !eggWin.classList.contains("minimized") && !eggWin.dataset.closed;
+  const windowVisible = isAppWindowVisible("egg");
   updateTray("egg", { attention: attention && !windowVisible });
 
   // 2. Tab title — only when the tab is hidden.
-  if (originalTitle == null) originalTitle = document.title.replace(TITLE_PREFIX, "");
-  const wantPrefix = attention && document.hidden;
-  const current = document.title;
+  if (originalTitle == null) originalTitle = getTabTitle().replace(TITLE_PREFIX, "");
+  const tabHidden = isTabHidden();
+  const wantPrefix = attention && tabHidden;
+  const current = getTabTitle();
   const hasPrefix = current.startsWith(TITLE_PREFIX);
-  if (wantPrefix && !hasPrefix) document.title = TITLE_PREFIX + current;
-  else if (!wantPrefix && hasPrefix) document.title = current.slice(TITLE_PREFIX.length);
+  if (wantPrefix && !hasPrefix) setTabTitle(TITLE_PREFIX + current);
+  else if (!wantPrefix && hasPrefix) setTabTitle(current.slice(TITLE_PREFIX.length));
 
   // 3. Periodic beep while attention wanted + tab visible.
-  if (attention && !document.hidden) {
+  if (attention && !tabHidden) {
     if (beepInterval == null) {
       beepInterval = setInterval(() => beep(), BEEP_INTERVAL_MS);
     }

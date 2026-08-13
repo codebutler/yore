@@ -1,48 +1,32 @@
-// scummvm-window.ts — the DOM-owning driver for ScummVM. The toolkit view
-// (view.ts) builds the black stage host and hands it here via `.hostEl()`;
-// everything that genuinely needs DOM — the emscripten <canvas>, the
-// loading/error overlays, and the boot + external-sizing (user-resizable
-// window) lifecycle — lives here. Same seam as dosbox/dosbox-window.ts. DOM-typed
-// driver: checked with the real `dom` lib by tsconfig.drivers.json (whose
-// `files` list also exempts it from the no-DOM gate), zero `any` — the
-// `.hostEl()` element arrives as `unknown` and is cast once. engine.ts is
-// also a DOM-typed driver (its real exported types are imported here instead
-// of a cast); scummvm-worker.js / games.js stay `.js` modules (the worker +
-// bundled-game seeding).
+// scummvm-window.ts — the driver for ScummVM. The toolkit view (view.ts)
+// builds the black stage host and hands it here via `.hostEl()`; this file
+// owns the canvas + loading/error overlays and the boot/resize/teardown
+// lifecycle, driven entirely through `sdk/platform/engine-host.ts`'s
+// `EngineHost` (canvas creation/attrs, the getElementById shim, the
+// "external" (user-resizable) sizing + snug-fit choreography via
+// `fitToCanvas`, the refocus guard, title routing, and teardown). Same
+// `.hostEl()` seam as DOOM / Cam / ClassiCube / DOSBox.
 //
-// engine.ts transfers the canvas to the worker as an OffscreenCanvas; ScummVM
-// (running in the worker) drives its backing-store resolution, and the result
-// displays here scaled to the canvas's CSS box. So the CSS size is the on-screen
-// display size — resizing the yore-window just rescales it (SDL's resolution is
-// owned in the worker). See .claude/rules/sdl-emscripten.md § external sizing.
+// DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
+// tsconfig.nodom.json. Builds its own stage/canvas/placeholder markup with
+// `createEl`/`El` (never `wrapUnknown`, never a `.raw` read) — the ONE
+// unavoidable unknown→El bridge, mounting the built stage into the opaque
+// `.hostEl()` handout, goes through `mountHostChild`, a platform helper.
+// engine.ts (the worker boot/teardown state machine, also DOM-free now) is
+// imported for its real types; scummvm-worker.ts / games.ts stay classic/
+// program modules (the worker + bundled-game seeding).
+//
+// engine.ts hands the canvas to the worker as an OffscreenCanvas
+// (`EngineHost.transferToWorker()`); ScummVM (running in the worker) drives
+// its backing-store resolution, and the result displays here scaled to the
+// canvas's CSS box — "external" sizing. See
+// .claude/rules/sdl-emscripten.md § external sizing.
 
 import { isMobile } from "../../mobile.ts";
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { WINDOW_SEL } from "../../window-manager/window-el.ts";
-
-// The classic template.html stage, verbatim (SDL/emscripten looks the canvas up
-// by id; keep it stable).
-const STAGE_HTML = `
-  <div class="svm-stage" data-mode="loading">
-    <canvas class="svm-canvas" id="scummvm-canvas" width="640" height="480"
-            tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
-    <div class="svm-placeholder" data-state="empty">
-      <div class="svm-title">ScummVM</div>
-      <div class="svm-line">Engine artifacts not vendored.</div>
-      <div class="svm-line svm-hint">See <code>vendor/scummvm/README.md</code></div>
-    </div>
-    <div class="svm-placeholder" data-state="loading">
-      <div class="svm-title">ScummVM</div>
-      <div class="svm-line svm-progress-label">Loading…</div>
-      <progress class="svm-progress" max="100" value="0"></progress>
-      <div class="svm-line svm-hint">Freeware games distributed with ScummVM</div>
-    </div>
-    <div class="svm-placeholder" data-state="error">
-      <div class="svm-title">ScummVM</div>
-      <div class="svm-line">Failed to start — see console.</div>
-    </div>
-  </div>`;
+import { createEl, mountHostChild } from "../../../sdk/platform/dom.ts";
+import { createEngineHost } from "../../../sdk/platform/engine-host.ts";
 
 // The classic style.css, verbatim (bare selectors — the shadow is the scope).
 const STAGE_CSS = `
@@ -77,16 +61,6 @@ yore-body { padding: 0; }
 .svm-progress { width: 280px; }
 .svm-progress-label { min-height: 20px; }`;
 
-const styledRoots = new WeakSet<Node>();
-function ensureStyles(host: HTMLElement): void {
-  const root = host.getRootNode() as ShadowRoot | Document | null;
-  if (!root || styledRoots.has(root)) return;
-  styledRoots.add(root);
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(STAGE_CSS);
-  root.adoptedStyleSheets = [...(root.adoptedStyleSheets || []), sheet];
-}
-
 export interface ScummvmDriver {
   /** Start-menu launch / re-show: boot (or focus) the engine. */
   boot(): Promise<boolean>;
@@ -94,14 +68,100 @@ export interface ScummvmDriver {
 }
 
 export function createScummvmDriver(hostEl: unknown): ScummvmDriver {
-  const host = hostEl as HTMLElement;
-  ensureStyles(host);
-  host.innerHTML = STAGE_HTML;
+  const stage = createEl("div");
+  stage.addClass("svm-stage");
+  stage.setData("mode", "loading");
+  stage.adoptWhenRooted(STAGE_CSS);
 
-  // The owning yore-window (found via the shadow host) — used for the
-  // user-resize (yore-window-geom-changed) coupling below.
-  const canvasRoot = host.getRootNode() as ShadowRoot | null;
-  const win = ((canvasRoot?.host || host) as HTMLElement).closest<HTMLElement>(WINDOW_SEL);
+  // Engine host: owns the <canvas> element, its specialHTMLTargets/
+  // getElementById wiring, the resize/snug-fit choreography, the refocus
+  // guard, title routing, and the full teardown choreography. "external"
+  // sizing: ScummVM's worker-rendered content stretches to fit the canvas's
+  // CSS box (SDL never sees the main thread's real `resize` — it renders
+  // inside the worker against a fake `self.window`), so `fitToCanvas` keeps
+  // the stage + yore-window snug around it in both directions (see the
+  // sdl-emscripten rules doc's external-sizing section).
+  const host = createEngineHost({
+    canvasId: "scummvm-canvas",
+    sizing: "external",
+    attach: stage,
+    size: { width: 640, height: 480 },
+    tabIndex: -1,
+    // The original stage markup carried oncontextmenu="event.preventDefault()"
+    // — without it, right-click over the engine canvas pops the browser menu.
+    contextMenu: "suppress",
+    fitToCanvas: {
+      minWidth: 320,
+      minHeight: 200,
+      windowBorder: { width: 2, height: 22 }, // 1px borders / 20px titlebar + borders
+      resizeWindow: !isMobile(),
+      readyGate: () => stage.getData("mode") === "ready",
+    },
+  });
+  host.canvasEl().addClass("svm-canvas");
+
+  // Placeholder (empty state)
+  const placeholderEmpty = createEl("div");
+  placeholderEmpty.addClass("svm-placeholder");
+  placeholderEmpty.setData("state", "empty");
+  const titleEmpty = createEl("div");
+  titleEmpty.addClass("svm-title");
+  titleEmpty.text("ScummVM");
+  const lineEmpty = createEl("div");
+  lineEmpty.addClass("svm-line");
+  lineEmpty.text("Engine artifacts not vendored.");
+  const hintEmpty = createEl("div");
+  hintEmpty.addClass("svm-line");
+  hintEmpty.addClass("svm-hint");
+  const codeEmpty = createEl("code");
+  codeEmpty.text("vendor/scummvm/README.md");
+  hintEmpty.text("See ");
+  hintEmpty.append(codeEmpty);
+  placeholderEmpty.append(titleEmpty);
+  placeholderEmpty.append(lineEmpty);
+  placeholderEmpty.append(hintEmpty);
+  stage.append(placeholderEmpty);
+
+  // Placeholder (loading state)
+  const placeholderLoading = createEl("div");
+  placeholderLoading.addClass("svm-placeholder");
+  placeholderLoading.setData("state", "loading");
+  const titleLoading = createEl("div");
+  titleLoading.addClass("svm-title");
+  titleLoading.text("ScummVM");
+  const progressLabel = createEl("div");
+  progressLabel.addClass("svm-line");
+  progressLabel.addClass("svm-progress-label");
+  progressLabel.text("Loading…");
+  const progressBar = createEl("progress");
+  progressBar.addClass("svm-progress");
+  progressBar.attr("max", "100");
+  progressBar.setProgressValue(0);
+  const hintLoading = createEl("div");
+  hintLoading.addClass("svm-line");
+  hintLoading.addClass("svm-hint");
+  hintLoading.text("Freeware games distributed with ScummVM");
+  placeholderLoading.append(titleLoading);
+  placeholderLoading.append(progressLabel);
+  placeholderLoading.append(progressBar);
+  placeholderLoading.append(hintLoading);
+  stage.append(placeholderLoading);
+
+  // Placeholder (error state)
+  const placeholderError = createEl("div");
+  placeholderError.addClass("svm-placeholder");
+  placeholderError.setData("state", "error");
+  const titleError = createEl("div");
+  titleError.addClass("svm-title");
+  titleError.text("ScummVM");
+  const lineError = createEl("div");
+  lineError.addClass("svm-line");
+  lineError.text("Failed to start — see console.");
+  placeholderError.append(titleError);
+  placeholderError.append(lineError);
+  stage.append(placeholderError);
+
+  mountHostChild(hostEl, stage);
 
   let bootStarted = false;
 
@@ -133,13 +193,6 @@ export function createScummvmDriver(hostEl: unknown): ScummvmDriver {
     // bail-out. A live engine is released later by onQuit → shutdownEngine.
     let running = false;
     try {
-      const stage = host.querySelector<HTMLElement>(".svm-stage");
-      const canvas = host.querySelector<HTMLCanvasElement>(".svm-canvas");
-      if (!stage || !canvas) {
-        bootStarted = false;
-        return false;
-      }
-
       // Vendor probe — show the "not vendored" placeholder instead of a cryptic
       // fetch error if the artifacts are missing.
       let probe: Response | null;
@@ -149,62 +202,33 @@ export function createScummvmDriver(hostEl: unknown): ScummvmDriver {
         probe = null;
       }
       if (!probe?.ok) {
-        stage.setAttribute("data-mode", "empty");
+        stage.setData("mode", "empty");
         bootStarted = false;
         return false;
       }
 
       // The OffscreenCanvas is worker-owned; the CSS size is purely the
       // on-screen display size (resizing the yore-window rescales it).
-      canvas.style.width = "640px";
-      canvas.style.height = "480px";
+      host.setCssSize(640, 480);
 
-      stage.setAttribute("data-mode", "loading");
-      const label = stage.querySelector<HTMLElement>(".svm-progress-label");
-      const bar = stage.querySelector<HTMLProgressElement>(".svm-progress");
+      stage.setData("mode", "loading");
       try {
         const engine = await import("./engine.ts");
         await engine.bootEngine({
-          canvas,
+          host,
           onProgress: ({ label: text, received, total }) => {
-            if (label) label.textContent = text;
-            if (bar && total) bar.value = Math.min(100, Math.round((received / total) * 100));
+            progressLabel.text(text);
+            if (total)
+              progressBar.setProgressValue(Math.min(100, Math.round((received / total) * 100)));
           },
         });
-        stage.setAttribute("data-mode", "ready");
-        // Track the engine-driven display box; keep the yore-window snug around
-        // it. Skip while fullscreened (the canvas overlays the page).
-        const ro = new ResizeObserver(() => {
-          if (document.fullscreenElement) return;
-          const cw = canvas.offsetWidth;
-          const ch = canvas.offsetHeight;
-          if (cw < 320 || ch < 200) return;
-          stage.style.width = cw + "px";
-          stage.style.height = ch + "px";
-          if (win && !isMobile()) {
-            win.style.width = cw + 2 + "px"; // 1px borders
-            win.style.height = ch + 22 + "px"; // 20px titlebar + borders
-          }
-        });
-        ro.observe(canvas);
-        // User resize (end of drag) → rescale the displayed canvas to the new
-        // body size. ScummVM's worker-rendered content stretches to fit.
-        win?.addEventListener("yore-window-geom-changed", () => {
-          if (!win || stage.getAttribute("data-mode") !== "ready") return;
-          const cw = win.offsetWidth - 2; // 1px borders
-          const ch = win.offsetHeight - 22; // 20px titlebar + borders
-          if (cw < 320 || ch < 200) return;
-          stage.style.width = cw + "px";
-          stage.style.height = ch + "px";
-          canvas.style.width = cw + "px";
-          canvas.style.height = ch + "px";
-        });
-        queueMicrotask(() => canvas.focus({ preventScroll: true }));
+        stage.setData("mode", "ready");
+        queueMicrotask(() => host.focus());
         running = true;
         return true;
       } catch (e) {
         console.warn("[scummvm] boot failed:", e);
-        stage.setAttribute("data-mode", "error");
+        stage.setData("mode", "error");
         bootStarted = false;
         return false;
       }

@@ -15,8 +15,20 @@
 // AudioContext creation still needs a user gesture, so the actual
 // audioCtx.resume happens in start(), which any keystroke/click can
 // trigger.
+//
+// DOM-free (no-DOM gate, tsconfig.nodom.json): the real AudioContext/GainNode
+// live behind sdk/platform/audio.ts's ensureAudio/getAudioCtx/getMasterGain
+// seam. This module never names those DOM lib types. `ctx`/the freshly-created gain node
+// stay uninferred locals (no type annotation) inside each function — under
+// the real `dom` lib (tsconfig.json) they resolve to the genuine
+// AudioContext/GainNode and get real checking; under the no-DOM lib
+// (tsconfig.nodom.json) the DOM lib types themselves fail to resolve inside
+// sdk/platform/audio.ts, so nothing here ever needs to name them. The one
+// value that crosses a function boundary (`dest`, held across doInit()/setMuted()/
+// dispose()) gets a declared, DOM-name-free structural type instead —
+// mirrors groove/drums.ts's DrumDest pattern.
 
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
+import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
 import { FluidSynthBackend } from "../../midi-fluidsynth.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.ts";
 
@@ -28,10 +40,17 @@ const MIDI_URL = "music/tetris-theme-a.mid";
 // js/midi-fluidsynth.ts's loadMidi) this module touches.
 type MidiData = { duration: number; durationTicks?: number };
 
+/** The slice of GainNode this module holds onto across calls (`dest`). */
+interface TetrisGain {
+  gain: { value: number };
+  connect(dest: unknown): unknown;
+  disconnect(): void;
+}
+
 let backend: FluidSynthBackend | null = null;
 let midi: MidiData | null = null;
 let skipToSec = 0;
-let dest: GainNode | null = null;
+let dest: TetrisGain | null = null;
 let wantPlaying = false;
 let muted = false;
 let loop: ReturnType<typeof startPlaybackLoop> | null = null;
@@ -43,7 +62,7 @@ async function doInit() {
   // Don't await ctx.resume() here — autoplay policy may reject it before
   // the user gesture. start() resumes the context once the user toggles
   // music on; init can complete its async work without sound output.
-  const gain: GainNode = ctx.createGain();
+  const gain = ctx.createGain();
   dest = gain;
   gain.gain.value = muted ? 0 : 1;
   gain.connect(getMasterGain()!);

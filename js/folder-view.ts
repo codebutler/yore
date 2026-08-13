@@ -61,6 +61,7 @@ import { dropOnFolder } from "./drop-action.ts";
 import { extractDropFiles, importDropFilesInto } from "./external-drop.ts";
 import { openIconMenu, openFolderMenu } from "./icon-menu.ts";
 import { isDropletEntry } from "./scripting/droplet-manifest.ts";
+import { appendHostChild } from "../sdk/platform/dom.ts";
 // `sdk/gui/table-grid.ts` (list mode) and `sdk/gui/toolkit.ts` (icon mode's
 // IconGrid) are both loaded lazily (dynamic import, at the point of use
 // below), NOT a static top-level import: this module is reachable from
@@ -69,6 +70,25 @@ import { isDropletEntry } from "./scripting/droplet-manifest.ts";
 // before sw.js has claimed it — see CLAUDE.md's TypeScript section ("a page
 // must be SW-controlled before it imports .ts") and js/base-sheet.js's
 // header for the same constraint.
+
+export interface FolderViewHandle {
+  el: unknown; // opaque; use mountInto() in DOM-free contexts
+  mountInto: (host: unknown) => void;
+  refresh: () => void;
+  navigate: (path: string) => void;
+  setViewMode: (mode: string) => void;
+  getSelection: () => Set<string>;
+  setSelection: (paths: Set<string> | Iterable<string>) => void;
+  setEntries: (entries: unknown[] | null) => void;
+  handleArrowKey: (e: {
+    metaKey?: boolean;
+    ctrlKey?: boolean;
+    altKey?: boolean;
+    shiftKey?: boolean;
+    key: string;
+  }) => boolean;
+  destroy: () => void;
+}
 
 const FOLDER_VIEW_CSS = `
 .yore-folder-view {
@@ -256,7 +276,7 @@ export function createFolderView(opts: {
   onSelectionChange?: (paths: Set<string>) => void;
   onListChange?: (entries: FolderEntry[]) => void;
   entries?: unknown[] | null;
-}) {
+}): FolderViewHandle {
   let currentPath = opts.path;
   let mode = opts.viewMode === "list" ? "list" : "icons";
   /** @type {Set<string>} */
@@ -765,7 +785,13 @@ export function createFolderView(opts: {
   const arrowNav = arrowKeyTileNav({
     getTiles: () => [...root.querySelectorAll(".yore-folder-view-tile")],
   });
-  function handleArrowKey(e: KeyboardEvent) {
+  function handleArrowKey(e: {
+    metaKey?: boolean;
+    ctrlKey?: boolean;
+    altKey?: boolean;
+    shiftKey?: boolean;
+    key: string;
+  }): boolean {
     const consumed = arrowNav(e);
     if (consumed) {
       // IconGrid's own container class (see buildIconBody) — the widget no
@@ -839,7 +865,10 @@ export function createFolderView(opts: {
 
   render();
   return {
-    el: root,
+    el: root as unknown,
+    mountInto(host: unknown) {
+      appendHostChild(host, root);
+    },
     refresh,
     navigate,
     setViewMode,

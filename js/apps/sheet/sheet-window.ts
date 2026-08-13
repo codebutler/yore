@@ -17,6 +17,21 @@
 // paint/machines driver-owned-styles pattern). Pure logic is in
 // sheet-model.ts; formula.ts computes. overlay.ts is a sibling DOM-free module
 // (they read the shared `entry` + the model helpers).
+//
+// Two behavior changes ride this port, both deliberate and both measured
+// against the pre-port rev:
+//   1. **#880** — the cell editor gained an IME guard. The classic
+//      `handleGridKey` committed on Enter with no `isComposing` check, so
+//      confirming an IME candidate ended the edit and landed half-composed
+//      text. `KeySample.composing` (stage 1) plus the field's own tracked
+//      composition state now gate the whole editing branch.
+//   2. **Range-drag / fill-drag hit-testing now works inside the shadow
+//      root.** The classic driver resolved the cell under the pointer with
+//      `document.elementFromPoint(...)`, which returns the app's shadow HOST
+//      (measured: `YORE-BODY.yore-window-body`), never a `<td>` — so
+//      drag-to-select-a-range and the fill handle were silently dead in an
+//      isolated window. `El.closestUnderPoint` resolves against the
+//      element's OWN root, so both gestures work.
 
 import {
   createEl,

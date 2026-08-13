@@ -404,25 +404,100 @@ export function blankDoc(): string {
   );
 }
 
-/** Internal chrome page for toggling experimental Surf features. */
+/**
+ * Internal chrome page for toggling experimental Surf features.
+ * Built as its own document (not messageDoc's single `<p>`) so flag rows,
+ * links, and status are unmistakable in screenshots and at a glance.
+ */
 export function aboutFlagsDoc(geckoOn: boolean): string {
   const state = geckoOn ? "ON" : "OFF";
-  const toggle = geckoOn
-    ? `<a href="about:flags?gecko=0">Disable Gecko engine mode</a>`
-    : `<a href="about:flags?gecko=1">Enable Gecko engine mode</a>`;
-  return messageDoc(
-    "about:flags",
-    `Experimental features for this Surf window (and every Surf window — the flag is global).<br><br>` +
-      `<b>Gecko engine mode</b> — ${state}<br>` +
-      `When on, <code>yore://</code>, <code>file://</code>, and real <code>http(s)://</code> pages ` +
-      `render in Firefox's engine (compiled to WebAssembly) instead of the sandboxed iframe. ` +
-      `Pages can run JavaScript inside the engine; they are isolated from the desktop (pixels + strings only) ` +
-      `but reach the network through YoreNet (and the internet if the uplink is consented in Settings → Network). ` +
-      `This exposure already exists for guest VMs; Surf joins it when the flag is on.<br><br>` +
-      `${toggle}<br><br>` +
-      `<span style="opacity:.7">Known gaps: downloads, target=_blank, cert-error UX, touch input, ` +
-      `one ~150&nbsp;MB engine per flagged window, no persistent cookies yet.</span>`,
-  );
+  const stateColor = geckoOn ? "#1a7f37" : "#8a5010";
+  const toggleHref = geckoOn ? "about:flags?gecko=0" : "about:flags?gecko=1";
+  const toggleLabel = geckoOn ? "Disable" : "Enable";
+  // Same token-literal constraint as messageDoc (srcdoc iframe, no :root vars).
+  return `<!doctype html><html><head><meta charset="utf-8">
+<style>
+  body {
+    font-family: 'Geist Mono', monospace;
+    padding: 28px 36px 40px;
+    color: rgb(40 60 120 / 0.9);
+    background: #f2f6fa;
+    line-height: 1.5;
+    max-width: 720px;
+    margin: 0;
+  }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 8px; }
+  .lede { margin: 0 0 22px; opacity: 0.8; font-size: 14px; }
+  .flag {
+    border: 1px solid rgb(40 70 140 / 0.25);
+    background: #fff;
+    border-radius: 6px;
+    padding: 14px 16px;
+    margin: 0 0 14px;
+  }
+  .flag-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 0 0 8px;
+  }
+  .flag-name { font-weight: 600; font-size: 15px; }
+  .flag-state {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: ${stateColor};
+    border: 1px solid ${stateColor};
+    border-radius: 999px;
+    padding: 1px 10px;
+  }
+  .flag-desc { margin: 0 0 12px; font-size: 13px; opacity: 0.85; }
+  a.flag-toggle {
+    display: inline-block;
+    padding: 6px 14px;
+    border-radius: 4px;
+    background: rgb(40 70 140 / 0.12);
+    color: rgb(40 70 140);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 13px;
+    border: 1px solid rgb(40 70 140 / 0.35);
+  }
+  a.flag-toggle:hover { background: rgb(40 70 140 / 0.2); }
+  code { background: rgb(40 70 140 / 0.08); padding: 1px 5px; border-radius: 2px; }
+  .gaps { margin: 16px 0 0; font-size: 12px; opacity: 0.65; }
+  @media (prefers-color-scheme: dark) {
+    body { color: rgb(180 215 255 / 0.9); background: #151e2c; }
+    .flag { background: #1a2436; border-color: rgb(120 180 255 / 0.25); }
+    a.flag-toggle {
+      background: rgb(120 180 255 / 0.15);
+      color: rgb(180 215 255);
+      border-color: rgb(120 180 255 / 0.4);
+    }
+    code { background: rgb(120 180 255 / 0.12); }
+  }
+</style></head><body>
+  <h1>about:flags</h1>
+  <p class="lede">Experimental features for this Surf window (and every Surf window — the flag is global).</p>
+  <section class="flag" id="flag-gecko">
+    <div class="flag-head">
+      <span class="flag-name">Gecko engine mode</span>
+      <span class="flag-state">${state}</span>
+    </div>
+    <p class="flag-desc">
+      When on, <code>yore://</code>, <code>file://</code>, and real <code>http(s)://</code> pages
+      render in Firefox's engine (compiled to WebAssembly) instead of the sandboxed iframe.
+      Pages can run JavaScript inside the engine; they are isolated from the desktop
+      (pixels + strings only) but reach the network through YoreNet (and the internet if
+      the uplink is consented in Settings → Network). This exposure already exists for
+      guest VMs; Surf joins it when the flag is on.
+    </p>
+    <a class="flag-toggle" href="${toggleHref}">${toggleLabel}</a>
+  </section>
+  <p class="gaps">Known gaps: downloads, target=_blank, cert-error UX, touch input,
+    one ~150&nbsp;MB engine per flagged window, no persistent cookies yet.</p>
+</body></html>`;
 }
 
 // COLOR LITERALS — MUST stay in sync with css/tokens.css (the source of

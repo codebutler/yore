@@ -109,7 +109,6 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   /// A string denoting the runner name (same as Worker name), useful for debugging.
   let runner_name = "[Unknown]";
 
-<<<<<<< HEAD
   // pc (worker #7, xchat-irc-setup spawn-corruption investigation): gated debug
   // logging for the exec/task-creation path, OFF BY DEFAULT (same posture as
   // trace_syscalls above — this is a diagnostic aid, not a permanent trace).
@@ -129,8 +128,6 @@ import { SharedQueues } from "./virtio/shared-queues.js";
     if (SPAWN_DEBUG) console.error(`[spawn-dbg ${runner_name}]`, ...args);
   };
 
-=======
->>>>>>> origin/main
   /// pc (#128 MMU boot speed): content-keyed cache of compiled user-executable
   /// Modules, seeded from the host at worker creation (init message). Under the
   /// software MMU EVERY exec must instrument the binary (softmmu-pass over a

@@ -24,8 +24,6 @@
     "js/apps/page/page-window.ts",
     "js/apps/page/find.ts",
     "js/apps/page/float.ts",
-    "js/apps/paint/paint-window.ts",
-    "js/apps/paint/strokes.ts",
     "js/apps/sheet/sheet-window.ts",
     "js/apps/sheet/overlay.ts",
     "js/apps/slide/render.ts",
@@ -34,8 +32,6 @@
     "js/apps/slide/slide-window.ts",
     "js/apps/wine/wine-worker-shell.ts",
     "js/apps/wine/rootless-host.ts",
-    "js/apps/wine/engines/boxed/boxed-driver.ts",
-    "js/apps/paint/index.ts",
-    "js/apps/paint/share.ts"
+    "js/apps/wine/engines/boxed/boxed-driver.ts"
   ]
 }

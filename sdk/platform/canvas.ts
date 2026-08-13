@@ -266,3 +266,21 @@ export function dataUrlFromImageData(data: ImageData): string {
 export function mountCanvasToDocumentBody(c: CanvasEl): Dispose {
   return mountToDocumentBody(c.el);
 }
+
+/** Decode an image SOURCE URL (data:/blob:/http) to an `ImageBitmap` — the
+ *  DOM-free replacement for the `new Image()` + onload dance a canvas driver
+ *  runs to draw persisted bytes back onto a surface (#862 Decision 7: Paint's
+ *  file load + its collab baseline-stroke replay are the first consumers;
+ *  Burst's PNG export is the planned second). Decodes through a real `Image`
+ *  element — identical load semantics to the code it replaces — then hands
+ *  back the webworker-lib `ImageBitmap`, which `drawImage` accepts on an
+ *  `OffscreenCanvasRenderingContext2D`. Rejects when the source fails to
+ *  load/decode. */
+export function decodeImage(src: string): Promise<ImageBitmap> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => createImageBitmap(img).then(resolve, reject);
+    img.onerror = () => reject(new Error("decodeImage: image failed to load"));
+    img.src = src;
+  });
+}

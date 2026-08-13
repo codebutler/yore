@@ -30,8 +30,11 @@
 //   * `sdk/gui/**`      — the toolkit legitimately owns the elements it renders
 //                         and is the layer that hands handles OUT (`.hostEl()`).
 // Anywhere else — `js/**` (apps, DOM drivers, shared services), `scripts/`,
-// anything new — fails. Re-exporting the name from outside `sdk/platform/dom.ts`
-// also fails, since that would launder the mint into an allowed-looking module.
+// anything new — fails. EXPORTING the name is narrower still: only dom.ts may do
+// it, from ANY layer, since a re-export out of `sdk/gui/**` would launder the
+// mint into a module a program is allowed to import (`export { asHostEl } from
+// "…/dom.ts"`, a local `export { asHostEl }` over a static import, an alias in
+// either direction, and `export * from "…/dom.ts"` all fail there too).
 //
 // If you hit this gate: you do not need to mint a handle. A widget hands you one
 // through `.hostEl()`; hold it and pass it back to a platform seam. If a genuinely
@@ -40,10 +43,36 @@
 //
 // Mechanism mirrors `scripts/check-platform-imports.mjs`: TypeScript AST over
 // every `.ts`/`.tsx`/`.js`/`.mjs` under js/ and sdk/, resolving relative and
-// root-relative specifiers against the importing file / the repo root. Static
-// imports, `export … from`, and dynamic `import("…")` with a literal argument
-// are all covered; a namespace import of dom.ts is flagged only if it actually
-// reaches `.asHostEl`.
+// root-relative specifiers against the importing file / the repo root. Two
+// passes per file: the first records every local bound to dom.ts (static
+// `import * as`, and dynamic `import("…/dom.ts")` bound by `await`, by a
+// promise variable, or by a `.then(m => …)` callback) and reports the forms
+// that name the mint directly; the second reports any `<that local>.asHostEl`.
+// Concretely, all of these fail from a disallowed file:
+//
+//   import { asHostEl } from "…/dom.ts";            // static named
+//   import { asHostEl as mint } from "…/dom.ts";    // static named, aliased
+//   import * as dom from "…/dom.ts";  dom.asHostEl  // static namespace
+//   const { asHostEl } = await import("…/dom.ts");  // dynamic destructured
+//   (await import("…/dom.ts")).asHostEl             // dynamic, inline
+//   const dom = await import("…/dom.ts");  dom.asHostEl
+//   const p = import("…/dom.ts");  (await p).asHostEl
+//   import("…/dom.ts").then((m) => m.asHostEl)      // callback binding
+//
+// and these fail from EVERY file except dom.ts, allowed layers included:
+//
+//   export { asHostEl } from "…/dom.ts";            // re-export
+//   export { asHostEl };                            // local re-export
+//   export * from "…/dom.ts";                       // wildcard
+//
+// WHAT IT CANNOT SEE. Detection is syntactic and per-file, so a dynamic import
+// whose specifier is not a string literal (`import(someVar)`), or a module
+// namespace that reaches the call site through a function boundary rather than
+// a binding this file can follow (`const m = await loadDom(); m.asHostEl(…)`),
+// is invisible to it — as is any laundering through `eval`/`Function`. Those
+// forms are banned by rule 1 of `.claude/rules/platform-layering.md` and caught
+// in review, exactly like the `el as unknown as HostEl` cast above; nothing
+// mechanical stops them.
 
 import ts from "typescript";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -81,21 +110,63 @@ function resolvesToDom(file, spec) {
 
 const isAllowed = (file) => ALLOWED.some((d) => file === d || file.startsWith(d + "/"));
 
+/** `(((x)))` → `x`. Parentheses are syntax, never semantics — never match through them. */
+const unparen = (n) => (n && ts.isParenthesizedExpression(n) ? unparen(n.expression) : n);
+/** The first ancestor of `n` that is not a parenthesis around it. */
+const outerParent = (n) => {
+  let cur = n;
+  while (cur.parent && ts.isParenthesizedExpression(cur.parent)) cur = cur.parent;
+  return cur.parent;
+};
+
+/** Is `node` a dynamic `import("…")` whose literal specifier resolves to dom.ts? */
+const isDomImportCall = (file, node) =>
+  ts.isCallExpression(node) &&
+  node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+  node.arguments.length > 0 &&
+  ts.isStringLiteralLike(node.arguments[0]) &&
+  resolvesToDom(file, node.arguments[0].text);
+
 const findings = [];
 for (const file of files) {
   const rel = relative(root, file);
   const src = ts.createSourceFile(rel, readFileSync(file, "utf8"), ts.ScriptTarget.ES2022, true);
   const allowed = isAllowed(file);
+  const hits = [];
 
-  /** Namespace-import locals bound to dom.ts (`import * as dom from "…/dom.ts"`). */
+  /** Locals holding the dom.ts module NAMESPACE (`import * as dom`, `const dom = await import(…)`). */
   const domNamespaces = new Set();
+  /** Locals holding the unawaited dom.ts import PROMISE (`const p = import(…)`). */
+  const domPromises = new Set();
 
-  const report = (node, msg) => {
+  const reportAlways = (node, msg) => {
     const { line } = src.getLineAndCharacterOfPosition(node.getStart());
-    findings.push(`${rel}:${line + 1}: ${msg}`);
+    hits.push({ line: line + 1, text: `${rel}:${line + 1}: ${msg}` });
+  };
+  /** Importing/reaching the mint is fine inside the allowed layers; re-exporting it never is. */
+  const report = (node, msg) => {
+    if (!allowed) reportAlways(node, msg);
   };
 
-  const visit = (node) => {
+  /**
+   * A binding that receives the dom.ts module namespace: an identifier becomes a
+   * namespace local; an object pattern is checked for the mint (incl. aliases).
+   */
+  const bindNamespace = (name, at) => {
+    if (ts.isIdentifier(name)) {
+      domNamespaces.add(name.text);
+    } else if (ts.isObjectBindingPattern(name)) {
+      for (const el of name.elements) {
+        const prop = el.propertyName ?? el.name;
+        if (ts.isIdentifier(prop) && prop.text === MINT) {
+          report(at, `destructures \`${MINT}\` off a dynamic import of sdk/platform/dom.ts — only sdk/gui/** and sdk/platform/** may mint a HostEl`);
+        }
+      }
+    }
+  };
+
+  // ---- Pass 1: record dom.ts bindings; report the forms that name the mint.
+  const collect = (node) => {
     // import { asHostEl } from "…/dom.ts"  /  import * as dom from "…/dom.ts"
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
       const spec = node.moduleSpecifier.text;
@@ -105,7 +176,7 @@ for (const file of files) {
         if (b && ts.isNamedImports(b)) {
           for (const el of b.elements) {
             const imported = (el.propertyName ?? el.name).text;
-            if (imported === MINT && !allowed) {
+            if (imported === MINT) {
               report(node, `imports \`${MINT}\` from ${spec} — only sdk/gui/** and sdk/platform/** may mint a HostEl`);
             }
           }
@@ -115,55 +186,113 @@ for (const file of files) {
       }
     }
 
-    // export { asHostEl } from "…/dom.ts" — re-exporting laundered the mint
-    // into a module that looks allowed. Only dom.ts itself may export the name.
-    if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-      const spec = node.moduleSpecifier.text;
-      if (resolvesToDom(file, spec) && node.exportClause && ts.isNamedExports(node.exportClause)) {
+    // Re-exporting laundered the mint into a module that looks allowed — and an
+    // allowed module re-exporting it locally would launder it just as well. Only
+    // dom.ts may export the name, by any route: `export { asHostEl } from`,
+    // `export { asHostEl }` over a static import, an alias in either direction,
+    // or a wildcard `export * from "…/dom.ts"` that carries the name implicitly.
+    if (ts.isExportDeclaration(node) && file !== domModule) {
+      const spec =
+        node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : null;
+      if (!node.exportClause) {
+        // export * from "…"  /  export * as ns from "…"
+        if (spec && resolvesToDom(file, spec)) {
+          reportAlways(node, `wildcard re-export of ${spec} carries \`${MINT}\` — the mint is exported by sdk/platform/dom.ts and nowhere else`);
+        }
+      } else if (ts.isNamedExports(node.exportClause)) {
         for (const el of node.exportClause.elements) {
-          const imported = (el.propertyName ?? el.name).text;
-          if (imported === MINT && file !== domModule) {
-            report(node, `re-exports \`${MINT}\` from ${spec} — the mint is exported by sdk/platform/dom.ts and nowhere else`);
+          const local = (el.propertyName ?? el.name).text;
+          if (local === MINT || el.name.text === MINT) {
+            reportAlways(node, `exports the name \`${MINT}\`${spec ? ` from ${spec}` : ""} — the mint is exported by sdk/platform/dom.ts and nowhere else`);
+          }
+        }
+      } else if (ts.isNamespaceExport(node.exportClause) && spec && resolvesToDom(file, spec)) {
+        reportAlways(node, `namespace re-export of ${spec} carries \`${MINT}\` — the mint is exported by sdk/platform/dom.ts and nowhere else`);
+      }
+    }
+
+    // A dynamic import of dom.ts is not itself a mint — the module object is
+    // only a violation once the mint is pulled off it. So follow the binding.
+    if (isDomImportCall(file, node)) {
+      const up = outerParent(node);
+      const awaited = up && ts.isAwaitExpression(up) ? up : null;
+      const value = awaited ?? node; // the expression the binding receives
+      const p = outerParent(value);
+
+      if (ts.isVariableDeclaration(p) && unparen(p.initializer) === value) {
+        // const dom = await import(…)  |  const { asHostEl } = await import(…)
+        // const p   = import(…)        — a promise, resolved later
+        if (awaited) bindNamespace(p.name, node);
+        else if (ts.isIdentifier(p.name)) domPromises.add(p.name.text);
+      } else if (
+        ts.isBinaryExpression(p) &&
+        p.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        unparen(p.right) === value &&
+        ts.isIdentifier(p.left)
+      ) {
+        // dom = await import(…)  — assignment to an already-declared local
+        if (awaited) domNamespaces.add(p.left.text);
+        else domPromises.add(p.left.text);
+      } else if (
+        awaited &&
+        ts.isPropertyAccessExpression(p) &&
+        unparen(p.expression) === awaited &&
+        p.name.text === MINT
+      ) {
+        // (await import(…)).asHostEl — no binding at all
+        report(p, `reaches \`${MINT}\` off a dynamic import of sdk/platform/dom.ts — only sdk/gui/** and sdk/platform/** may mint a HostEl`);
+      } else if (!awaited && ts.isPropertyAccessExpression(p) && p.name.text === "then") {
+        // import(…).then((m) => m.asHostEl) — the callback param is the namespace
+        const call = outerParent(p);
+        if (ts.isCallExpression(call) && unparen(call.expression) === p) {
+          const cb = call.arguments[0];
+          if (cb && (ts.isArrowFunction(cb) || ts.isFunctionExpression(cb)) && cb.parameters.length) {
+            bindNamespace(cb.parameters[0].name, node);
           }
         }
       }
     }
 
-    // const { asHostEl } = await import("…/dom.ts")
-    if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      node.arguments.length &&
-      ts.isStringLiteralLike(node.arguments[0]) &&
-      resolvesToDom(file, node.arguments[0].text) &&
-      !allowed
-    ) {
-      // A dynamic import of dom.ts is only a violation if the mint is actually
-      // pulled off it; the whole module object is not itself a mint.
-      const text = node.parent?.parent?.getText?.() ?? "";
-      if (new RegExp(`\\b${MINT}\\b`).test(text)) {
-        report(node, `dynamically imports \`${MINT}\` from ${node.arguments[0].text}`);
+    // const { asHostEl } = await p  /  const dom = await p   (p a dom.ts promise)
+    if (ts.isVariableDeclaration(node) && node.initializer) {
+      const init = unparen(node.initializer);
+      if (
+        ts.isAwaitExpression(init) &&
+        ts.isIdentifier(unparen(init.expression)) &&
+        domPromises.has(unparen(init.expression).text)
+      ) {
+        bindNamespace(node.name, node);
       }
     }
 
-    // dom.asHostEl(...) through a namespace import.
-    if (
-      ts.isPropertyAccessExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      domNamespaces.has(node.expression.text) &&
-      node.name.text === MINT &&
-      !allowed
-    ) {
-      report(node, `reaches \`${node.expression.text}.${MINT}\` — only sdk/gui/** and sdk/platform/** may mint a HostEl`);
-    }
-
-    ts.forEachChild(node, visit);
+    ts.forEachChild(node, collect);
   };
-  visit(src);
+  collect(src);
+
+  // ---- Pass 2: report every reach for the mint through a recorded binding.
+  const check = (node) => {
+    if (ts.isPropertyAccessExpression(node) && node.name.text === MINT) {
+      const obj = unparen(node.expression);
+      if (ts.isIdentifier(obj) && domNamespaces.has(obj.text)) {
+        // dom.asHostEl(...)
+        report(node, `reaches \`${obj.text}.${MINT}\` — only sdk/gui/** and sdk/platform/** may mint a HostEl`);
+      } else if (ts.isAwaitExpression(obj) && ts.isIdentifier(unparen(obj.expression)) && domPromises.has(unparen(obj.expression).text)) {
+        // (await p).asHostEl(...)
+        report(node, `reaches \`${MINT}\` off the awaited dom.ts import \`${unparen(obj.expression).text}\` — only sdk/gui/** and sdk/platform/** may mint a HostEl`);
+      }
+    }
+    ts.forEachChild(node, check);
+  };
+  check(src);
+
+  hits.sort((a, b) => a.line - b.line);
+  for (const h of hits) findings.push(h.text);
 }
 
 if (findings.length) {
-  console.error(`✗ host-mint gate: \`${MINT}\` imported outside sdk/gui/** and sdk/platform/** (#627).\n`);
+  console.error(
+    `✗ host-mint gate: \`${MINT}\` reached outside sdk/gui/** and sdk/platform/**, or exported outside sdk/platform/dom.ts (#627).\n`,
+  );
   for (const f of findings) console.error("  " + f);
   console.error(
     `\n${findings.length} violation(s). \`${MINT}\` is the ONLY mint of the branded ` +
@@ -176,5 +305,5 @@ if (findings.length) {
   process.exit(1);
 }
 console.log(
-  `✓ host-mint gate: ${files.length} js/ + sdk/ files; \`${MINT}\` imported only inside sdk/gui/** and sdk/platform/**.`,
+  `✓ host-mint gate: ${files.length} js/ + sdk/ files; \`${MINT}\` reached only inside sdk/gui/** and sdk/platform/**, exported only by sdk/platform/dom.ts.`,
 );

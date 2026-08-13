@@ -37,7 +37,6 @@
     "js/apps/wine/engines/boxed/boxed-driver.ts",
     "js/apps/page/index.ts",
     "js/apps/paint/index.ts",
-    "js/apps/paint/share.ts",
-    "js/apps/slide/transition.ts"
+    "js/apps/paint/share.ts"
   ]
 }

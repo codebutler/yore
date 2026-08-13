@@ -264,6 +264,7 @@
     "js/apps/slide/index.ts",
     "js/apps/slide/view.ts",
     "js/apps/slide/slide-model.ts",
+    "js/apps/slide/transition.ts",
     "js/apps/text/index.ts",
     "js/apps/text/view.ts",
     "js/apps/text/text-model.ts",

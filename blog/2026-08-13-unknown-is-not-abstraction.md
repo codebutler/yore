@@ -312,6 +312,37 @@ Then the day's ordering flipped once more, because the review above landed on
 this very branch: the correction PR had to be corrected before it could ship the
 correction. Which is, I suppose, the epic working as intended.
 
+## The features the ports found already dead
+
+Two of the fleet's legs went looking for pixel parity and came back with bugs
+that predate the work entirely.
+
+**Sheet.** The stage-4 port's parity probe said drag-to-select-a-range selected
+nothing. The obvious read is "the port broke it" — except the same probe, run
+against a served `origin/main` worktree, failed identically: 0 selected cells
+where the port also gave 0, and a fill handle that wrote nothing on either rev.
+The cause is one of this codebase's oldest shadow-DOM traps:
+`document.elementFromPoint` retargets to the shadow HOST inside an app window,
+so the classic driver's `.closest("td.sheet-cell")` on that result never
+resolved a cell. Range drag and the fill handle have therefore been dead for as
+long as app bodies have been shadow-isolated. Review reproduced it
+independently — 0 cells vs 9, fill writing nothing vs filling.
+
+**Page.** Same shape, smaller surface: shift-paste is supposed to strip
+formatting, and `ClipboardEvent extends Event`, not `UIEvent`. So `e.shiftKey`
+is `undefined` at runtime, the branch never taken, and the feature has never
+worked in any released version of the app. Also proven by replaying the
+interaction against `origin/main` rather than by reading the source. (That's
+the Page half of issue #880.)
+
+The through-line is worth stating once, because it isn't about either app:
+three already-dead behaviors surfaced in a single session, and every one of them
+surfaced because a port compared itself against a reference revision instead of
+trusting that the current code "looks right." Nobody was looking for these. A
+port is just the rare occasion when someone actually runs the old behavior and
+the new one side by side — which is an argument for doing that comparison even
+when nothing is being ported.
+
 ## The lessons
 
 **A gate proves the thing it measures and nothing else.** `js/apps/**` is

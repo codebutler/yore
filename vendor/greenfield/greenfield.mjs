@@ -20866,9 +20866,20 @@ var XdgToplevel = class _XdgToplevel {
     if (this.xdgSurface.commit()) {
       return;
     }
-    if (this.xdgSurface.surface.state.buffer === void 0 && !this.added) {
+    // Native clients null-commit first (no buffer) so ensureAdded runs and
+    // returns. Rootless Xwayland's next toplevel already has a pixmap
+    // attached (same path as get_xdg_surface-with-buffer). Skipping
+    // ensureAdded there never fires surfaceCreated, so the yore-window
+    // never mounts even though set_title ran. Map whenever !added;
+    // only the no-buffer case returns before applying state.
+    if (!this.added) {
+      if (this.xdgSurface.surface.state.buffer !== void 0) {
+        this.session.logger.warn("Mapping xdg_toplevel that already has a buffer (Xwayland rootless next-toplevel)");
+      }
       this.ensureAdded();
-      return;
+      if (this.xdgSurface.surface.state.buffer === void 0) {
+        return;
+      }
     }
     this.current.state = { ...this.next.state };
     this.current.minSize = this.next.minSize;

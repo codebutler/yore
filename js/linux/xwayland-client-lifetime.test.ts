@@ -31,3 +31,12 @@ test("get_xdg_surface must not kill Xwayland when a buffer is already attached",
   const slice = gf.slice(idx, idx + 900);
   expect(slice).not.toMatch(/postError\(XdgWmBaseError\.invalidSurfaceState/);
 });
+
+test("xdg_toplevel onCommit maps even when a buffer is already attached", () => {
+  const gf = readFileSync(join(dir, "../../vendor/greenfield/greenfield.mjs"), "utf8");
+  expect(gf).toMatch(/Mapping xdg_toplevel that already has a buffer/);
+  expect(gf).not.toMatch(/if \(this\.xdgSurface\.surface\.state\.buffer === void 0 && !this\.added\)/);
+  expect(gf).toMatch(
+    /if \(!this\.added\) \{[\s\S]*?this\.ensureAdded\(\);[\s\S]*?if \(this\.xdgSurface\.surface\.state\.buffer === void 0\)/,
+  );
+});

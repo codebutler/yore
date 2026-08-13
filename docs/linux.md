@@ -8,13 +8,16 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-08-13 (**rootless next X toplevel**). XChat's GTK
-> warning maps; Network List maps; Connect then killed the X server.
-> Rootless Xwayland attaches the next window's pixmap *before*
-> `xdg_wm_base.get_xdg_surface`. Greenfield `postError(invalidSurfaceState)`
-> disconnected the one Wayland client that is the entire X server. Nested
-> Xwayland does not hit this (one root surface). The compositor now warns
-> and continues. Not an app special-case.
+> **Last updated:** 2026-08-13 (**rootless next X toplevel maps**). XChat's
+> GTK warning → Network List → Connect used to die after the first window
+> in rootless only (nested Xwayland is one root surface). Two compositor
+> bugs, both generic, neither an app special-case: (1) `get_xdg_surface`
+> `postError(invalidSurfaceState)` when a pixmap was already attached —
+> that disconnected the one Wayland client that is the entire X server;
+> (2) after skipping the error, `XdgToplevel.onCommit` still only called
+> `ensureAdded()` on a null commit, so `surfaceCreated` never fired and
+> the next yore-window never mounted. Both now warn-and-continue / map
+> whenever `!added`.
 >
 > **Last updated:** 2026-08-13 (**standing X server**). Xwayland 24.1 defaults
 > to `-terminate` (~1s after the last X client disconnects). Combined with

@@ -142,7 +142,13 @@ in cb-windows.
   Network List → main window). The error disconnects the one Wayland client
   that is the entire X server, so the new window never maps. Nested
   Xwayland does not hit this (one root surface). Warn and continue, same
-  as the first-buffer / unknown-serial patches. Apply upstream-side on
+  as the first-buffer / unknown-serial patches. **Follow-on:** skipping
+  that `postError` is not enough — `XdgToplevel.onCommit` only called
+  `ensureAdded()` on a null commit (`buffer === undefined`). A next
+  toplevel that already has a pixmap never fired `surfaceCreated`, so
+  titles updated and no yore-window appeared (XChat Network List →
+  Connect). `onCommit` now maps whenever `!added`, and only the
+  no-buffer case returns before applying state. Apply upstream-side on
   codebutler/greenfield before any rebuild.
 - **Local patch (CSD-by-default on xdg-decoration bind):**
   `getToplevelDecoration` used to `configure(serverSide)` without

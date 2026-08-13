@@ -4081,6 +4081,7 @@ export class WebView extends Widget {
       .set("width", "100%")
       .set("height", "100%")
       .set("flex", "1 1 auto");
+    this.el.dataset.yoreWebview = "1";
 
     const canvasEl = createEl("canvas");
     canvasEl.style("display", "block");
@@ -4109,18 +4110,54 @@ export class WebView extends Widget {
     this.el.appendChild(overlayEl.raw);
     this.#overlay = overlayEl.raw;
 
+    let roRaf = 0;
     const ro = new ResizeObserver(() => {
-      if (!this.#engine || this.#parked) return;
-      const w = this.el.clientWidth;
-      const h = this.el.clientHeight;
-      if (w > 0 && h > 0) void this.#engine.resize(w, h);
+      if (roRaf) cancelAnimationFrame(roRaf);
+      roRaf = requestAnimationFrame(() => {
+        roRaf = 0;
+        this.#syncEngineSize();
+      });
     });
     ro.observe(this.el);
-    this.disposers.push(() => ro.disconnect());
+    this.disposers.push(() => {
+      if (roRaf) cancelAnimationFrame(roRaf);
+      ro.disconnect();
+    });
     this.disposers.push(() => {
       this.#engine?.dispose();
       this.#engine = null;
     });
+  }
+
+  /**
+   * Push the host's content-box size into Gecko, then undo GPU mode's fixed-px
+   * canvas/glwrap styles so the surface keeps filling this host as the Surf
+   * window / sidebar layout changes. Docshell reflow still uses the numeric
+   * W×H from resize(); CSS 100% keeps the pixels covering the box.
+   */
+  #syncEngineSize(): void {
+    if (!this.#engine || this.#parked) return;
+    const w = Math.max(1, Math.round(this.el.clientWidth));
+    const h = Math.max(1, Math.round(this.el.clientHeight));
+    if (w < 2 || h < 2) return;
+    void this.#engine.resize(w, h).then(() => this.#fillHostCss());
+  }
+
+  #fillHostCss(): void {
+    const wrap = this.#canvas.parentElement as HTMLElement | null;
+    if (wrap?.dataset?.libxulGlwrap === "1") {
+      wrap.style.position = "absolute";
+      wrap.style.inset = "0";
+      wrap.style.width = "100%";
+      wrap.style.height = "100%";
+      wrap.style.display = "block";
+      wrap.style.lineHeight = "0";
+    }
+    this.#canvas.style.position = "absolute";
+    this.#canvas.style.inset = "0";
+    this.#canvas.style.width = "100%";
+    this.#canvas.style.height = "100%";
+    this.#canvas.style.display = "block";
   }
 
   #ensureEngine(): ReturnType<WebViewEngineFactory> {
@@ -4137,10 +4174,7 @@ export class WebView extends Widget {
         if (msg == null) {
           this.#overlay.style.display = "none";
           this.#canvas.style.visibility = "visible";
-          // Layout may have settled during boot — push size again.
-          const rw = this.el.clientWidth;
-          const rh = this.el.clientHeight;
-          if (rw > 0 && rh > 0) void this.#engine?.resize(rw, rh);
+          this.#syncEngineSize();
         } else {
           this.#overlay.style.display = "grid";
           this.#overlay.textContent = msg;
@@ -4191,9 +4225,7 @@ export class WebView extends Widget {
   unpark(): this {
     this.#parked = false;
     this.set("display", "");
-    const w = this.el.clientWidth;
-    const h = this.el.clientHeight;
-    if (this.#engine && w > 0 && h > 0) void this.#engine.resize(w, h);
+    this.#syncEngineSize();
     return this;
   }
 

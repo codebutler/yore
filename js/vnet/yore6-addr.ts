@@ -267,7 +267,12 @@ export function toLanPrefix(
   return { bytes: out, cidr: `${formatIp(out)}/64` };
 }
 
-/** The pc's own gateway address under its keyed LAN prefix (`<prefix>::1`). */
+/** The pc's own gateway address under its keyed LAN prefix (`<prefix>::1`).
+ *  Host id 1 is the conventional router IID on this /64 (same role as
+ *  10.0.2.1 on IPv4) — it is not IPv6 loopback (`::1/128`), and it is not
+ *  the yore6 identity /128. The PREFIX is what the key derives; the IID
+ *  stays 1 so guests have a stable on-LAN router, DNS, and service target.
+ */
 export function hostLanAddress(identity: string, pubkeyHex: string): string {
   const { bytes } = toLanPrefix(identity, pubkeyHex);
   const out = new Uint8Array(bytes);

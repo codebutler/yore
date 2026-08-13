@@ -4958,6 +4958,12 @@ export class Input extends Widget {
   getValue(): string {
     return this.#text.value();
   }
+  /** Read-only keeps the text-box chrome (and selection/copy) — not the
+   *  greyed `disabled` look. TCP/IP's identity-derived IPv6 fields use this. */
+  readOnly(on = true): this {
+    this.#text.setReadOnly(on);
+    return this;
+  }
   clear(): this {
     this.#text.setValue("");
     return this;

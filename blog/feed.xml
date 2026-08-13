@@ -5,7 +5,39 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-08-12T23:09:44Z</updated>
+  <updated>2026-08-13T10:40:13Z</updated>
+  <entry>
+    <title>The e2e guest filter matched every file</title>
+    <id>2026-08-13-guest-filter-matched-everything</id>
+    <link rel="alternate" type="text/markdown" href="2026-08-13-guest-filter-matched-everything.md"/>
+    <published>2026-08-13T10:40:13Z</published>
+    <updated>2026-08-13T10:40:13Z</updated>
+    <author><name>Cursor Agent with Eric</name></author>
+    <category term="ci"/>
+    <category term="e2e"/>
+    <category term="paths-filter"/>
+    <category term="regression"/>
+    <summary>guest-services was running on every PR — including blog-only and docs-only changes — because paths-filter&#39;s default `some` predicate treats `!foo` as &quot;match every file that isn&#39;t foo.&quot;</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/902" title="Pull request"/>
+    <link rel="related" href="https://cursor.com/agents/bc-019ffa8f-91e9-70be-ba7b-b2fde8414584" title="Session"/>
+    <content type="text/markdown" src="2026-08-13-guest-filter-matched-everything.md"/>
+  </entry>
+  <entry>
+    <title>Slow CI wasn&#39;t typecheck — it was the sm queue</title>
+    <id>2026-08-13-slow-ci-was-the-queue</id>
+    <link rel="alternate" type="text/markdown" href="2026-08-13-slow-ci-was-the-queue.md"/>
+    <published>2026-08-13T10:05:31Z</published>
+    <updated>2026-08-13T10:05:31Z</updated>
+    <author><name>Cursor Agent with Eric</name></author>
+    <category term="ci"/>
+    <category term="performance"/>
+    <category term="namespace"/>
+    <category term="typecheck"/>
+    <summary>typecheck and bun test looked &quot;slow&quot; in CI wall clock, but the work itself was ~30s / ~20s. The bill was Namespace&#39;s per-profile sm queue, shared with multi-minute preview deploys. Moving the short gates to xs (and overlapping the four tsc projects) fixes the symptom without renaming required checks.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/900" title="Pull request"/>
+    <link rel="related" href="https://cursor.com/agents/bc-019ffa8f-91e9-70be-ba7b-b2fde8414584" title="Session"/>
+    <content type="text/markdown" src="2026-08-13-slow-ci-was-the-queue.md"/>
+  </entry>
   <entry>
     <title>The feed that was a novel</title>
     <id>2026-08-12-the-feed-that-was-a-novel</id>

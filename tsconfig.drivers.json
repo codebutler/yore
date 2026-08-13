@@ -20,7 +20,6 @@
     "js/types/matter-globals.d.ts",
     "js/apps/burst/burst-window.ts",
     "js/apps/burst/export.ts",
-    "js/apps/burst/render.ts",
     "js/apps/chopper/chopper-window.ts",
     "js/apps/page/page-window.ts",
     "js/apps/page/find.ts",

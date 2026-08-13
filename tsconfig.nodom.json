@@ -257,6 +257,7 @@
     "js/apps/burst/index.ts",
     "js/apps/burst/view.ts",
     "js/apps/burst/panels.ts",
+    "js/apps/burst/render.ts",
     "js/apps/sheet/index.ts",
     "js/apps/sheet/view.ts",
     "js/apps/sheet/sheet-model.ts",

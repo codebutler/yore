@@ -399,7 +399,18 @@ export function createPageDriver(entry: PageEntry): PageDriver {
       surface.focus();
       return;
     }
-    const range = saved ?? { from: 0, to: 0 };
+    // No selection → END of the document, which is where the classic
+    // `insertNodeAtRange` fallback put it (`selectNodeContents(editor)` +
+    // `collapse(false)`). A `{ from: 0 }` fallback would silently retarget the
+    // link to the START of the document — a behavior change, not a port.
+    const end = surface.length();
+    // When the dialog was opened ON an existing link, address THAT anchor by
+    // its own span rather than by the caret offset: the caret may sit on the
+    // anchor's trailing boundary, an offset the map shares with the next leaf,
+    // and re-deriving the anchor from it would miss (edit/remove would then
+    // silently insert instead). The classic code held a live Range for the
+    // same reason.
+    const range = anchor ? { from: anchor.from, to: anchor.to } : (saved ?? { from: end, to: end });
     if (anchor && removeRequested) {
       surface.setLink(range, { href: null });
       scheduleSave();

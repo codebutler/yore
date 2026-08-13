@@ -594,8 +594,18 @@ export class RichTextSurface {
   /** The anchor covering `pos`, or null. */
   linkAt(pos: number): LinkInfo | null {
     const map = this.map();
-    const point = map.pointAt(pos, "start");
-    let cur: Node | null = asDomNode(point.node);
+    // An offset at an anchor's trailing edge is NUMERICALLY the same as the
+    // one starting the next leaf, so `pointAt(pos, "start")` resolves that
+    // following node and the anchor is lost — the caret sitting just after a
+    // link would open "Insert Link" instead of "Edit Link". The classic code
+    // walked the ancestors of the LIVE range's own startContainer, which keeps
+    // the affinity the browser recorded, so prefer that container whenever the
+    // live caret is the very position being asked about.
+    const live = liveRangeWithin(this.root, this.editor);
+    const liveAt = live ? map.offsetOf(asOffsetNode(live.startContainer), live.startOffset) : null;
+    const from: Node =
+      live && liveAt === pos ? live.startContainer : asDomNode(map.pointAt(pos, "start").node);
+    let cur: Node | null = from;
     while (cur && cur !== this.editor) {
       if (cur.nodeType === 1 && (cur as Element).tagName === "A") {
         const a = cur as HTMLAnchorElement;

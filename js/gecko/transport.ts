@@ -8,9 +8,11 @@
 // underlying hostConnect() is async and fires onConnected / onError when it
 // settles — matching how WISP optimistically opens, but with a real ready edge.
 //
-// No pc-specific imports inside the engine; this lives on the pc side only.
+// hostConnect is lazy-imported so bun tests that only inject a mock connect
+// never pull the full vnet/tcpip graph (which has been flaky under CI's
+// namespace-profile-sm with webstreams).
 
-import { hostConnect, type HostSocket } from "../vnet/index.ts";
+import type { HostSocket } from "../vnet/host-socket.ts";
 
 export interface TcpTransportHandlers {
   onData: (chunk: Uint8Array) => void;
@@ -29,11 +31,16 @@ const ECONNREFUSED = 111;
 
 type ConnectFn = (host: string, port: number) => Promise<HostSocket>;
 
+async function defaultConnect(host: string, port: number): Promise<HostSocket> {
+  const { hostConnect } = await import("../vnet/index.ts");
+  return hostConnect(host, port);
+}
+
 /**
  * Build a Module.tcpTransport factory. `connect` defaults to vnet.hostConnect;
  * inject a stub in tests.
  */
-export function createTcpTransport(connect: ConnectFn = hostConnect) {
+export function createTcpTransport(connect: ConnectFn = defaultConnect) {
   return function tcpTransport(
     host: string,
     port: number,

@@ -1,0 +1,42 @@
+// Mechanical forbid: the host must not type guest env or daemons onto an hvc.
+// Full rule: `.claude/rules/linux.md` ("NO host-typed guest input").
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const dir = dirname(fileURLToPath(import.meta.url));
+const kernel = readFileSync(join(dir, "kernel-service.ts"), "utf8");
+const linuxApp = readFileSync(join(dir, "../apps/linux/index.ts"), "utf8");
+
+test("kernel-service must not inject login-shell env or image-owned daemons", () => {
+  expect(kernel).not.toMatch(/seedDisplayEnv/);
+  expect(kernel).not.toMatch(/GUEST_DISPLAY_EXPORT/);
+  expect(kernel).not.toMatch(/seededDisplayEnv/);
+  expect(kernel).not.toMatch(/\/root\/\.profile/);
+  expect(kernel).not.toMatch(/GDK_USE_XSHM/);
+  expect(kernel).not.toMatch(/QT_X11_NO_MITSHM/);
+  expect(kernel).not.toMatch(/waylandproxyd/);
+});
+
+test("console.write payloads must not export env or prefix DISPLAY", () => {
+  const writes = [...kernel.matchAll(/\.write\(([^;]+)\)/g)].map((m) => m[1]);
+  expect(writes.length).toBeGreaterThan(0);
+  for (const w of writes) {
+    expect(w).not.toMatch(/export\s+/);
+    expect(w).not.toMatch(/DISPLAY\s*=/);
+    expect(w).not.toMatch(/WAYLAND_DISPLAY/);
+    expect(w).not.toMatch(/XDG_RUNTIME_DIR/);
+  }
+});
+
+test("launchGuestApp must be `( ${cmd} & )` with no env prefix", () => {
+  expect(kernel).toMatch(/\.write\(`\( \$\{cmd\} & \)\\n`\)/);
+});
+
+test("the Linux app must not grow its own typed-env workaround", () => {
+  expect(linuxApp).not.toMatch(/GDK_USE_XSHM/);
+  expect(linuxApp).not.toMatch(/QT_X11_NO_MITSHM/);
+  expect(linuxApp).not.toMatch(/export DISPLAY/);
+  expect(linuxApp).not.toMatch(/waylandproxyd/);
+});

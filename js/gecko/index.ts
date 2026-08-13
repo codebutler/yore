@@ -22,9 +22,11 @@ import {
   reverseContextMenuInfo,
   showContextMenu,
   displayUrlFromEngine,
+  handlePrompt,
   type GeckoChromeActions,
   type GeckoContextMenuInfo,
   type GeckoPopup,
+  type GeckoPromptReq,
 } from "./chrome.ts";
 import { createPopupHost } from "./popup-host.ts";
 
@@ -187,6 +189,7 @@ export function createGeckoEngine(
           if (handlers.onNewWindow) handlers.onNewWindow(display);
           else void navigate(info.url, "Loading…");
         },
+        onPrompt: (req) => handlePrompt(req as GeckoPromptReq, handlers.parent),
         onContextMenu: (raw) => {
           const info = reverseContextMenuInfo(raw as GeckoContextMenuInfo, zones());
           dbg("onContextMenu", info.flags, info.pageUrl, info.linkUrl);

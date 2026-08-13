@@ -192,7 +192,7 @@ already dedicated, so the `/packages/<id>/…` URL maps to the bucket key `<id>/
 ## Adding a new package
 
 1. **Build a deterministic `.iso`.** Write `scripts/build-<pkg>-iso-package.mjs`
-   using `buildIso` from `js/vfs/iso-builder.js` (a thin deterministic wrapper
+   using `buildIso` from `js/vfs/iso-builder.ts` (a thin deterministic wrapper
    around the `xorriso` CLI — issue #293; requires `apt-get install xorriso`
    locally and in CI; pattern: `scripts/build-sample-iso-package.mjs`). Add a
    determinism test (build twice → identical sha256). Run it; it prints the byte

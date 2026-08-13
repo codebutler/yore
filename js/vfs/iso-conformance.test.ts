@@ -1,6 +1,6 @@
 // @ts-nocheck
 // Conformance + laziness contract for the xorriso-built / JS-parsed ISO pair
-// (issue #293). The builder (iso-builder.js) shells out to xorriso; the parser
+// (issue #293). The builder (iso-builder.ts) shells out to xorriso; the parser
 // (iso9660.js) reads the result in the browser. These two halves MUST stay
 // compatible — this locks the coupling down with a deliberately gnarly disc:
 //   - deep nesting, a multi-sector directory (the bug that motivated #293),

@@ -24,14 +24,39 @@ They cut across `.claude/rules/gui-apps.md` (the `.hostEl()` driver seam),
 ## 1. An opaque handle is a REAL TYPE, never `unknown`
 
 Express it as a **branded (nominal) type** or a **class**. A program may hold
-one and hand it back; it may not inspect it, and it may not construct one.
+one and hand it back; it may not inspect it, and it may not construct one —
+though only the first two of those three are the type system's doing. Be precise
+about which mechanism carries which claim, because the first version of this
+file was not:
+
+| what is blocked | by what |
+|---|---|
+| **inspection** (`h.tagName`) | the brand — a compile error in every tsconfig |
+| **literal forgery** (`{ [BRAND]: true }`, `{}`, a string) | the brand — the key is a `declare`d-never-defined `unique symbol`, so no program can name it |
+| **minting** (calling `asHostEl` on your own element) | **a gate**, `scripts/check-host-mint.mjs` — NOT the type system |
+| **a deliberate `el as unknown as HostEl` cast** | nothing mechanical. Banned by this rule; caught in review |
+
+The minting row is the one that was overclaimed. ES modules have no
+module-private exports: `asHostEl` is exported from the same file as `createEl`,
+and program code already imports `createEl` (every DOM driver does), so
+`asHostEl(createEl("div"))` type-checked from a program with no cast at all —
+verified by probe. The gate closes it by allowing that import only from
+`sdk/gui/**` (the toolkit legitimately owns the elements it renders and is the
+layer that hands handles OUT) and `sdk/platform/**` (which declares the brand).
+Re-exporting the name from anywhere else fails the gate too, since that would
+launder the mint into an allowed-looking module.
+
+The cast row cannot be closed mechanically — TypeScript has no way to forbid
+`as unknown as`. It stays a rule, and it is at least loud at the call site in a
+way an innocent-looking `asHostEl(...)` call is not. Do not describe it as
+impossible anywhere.
 
 ```ts
 // sdk/platform/dom.ts — the branded form
 declare const HOST_EL_BRAND: unique symbol;     // declared, never defined
 export interface HostEl { readonly [HOST_EL_BRAND]: true }
 
-export function asHostEl(el: El): HostEl {      // the ONLY mint
+export function asHostEl(el: El): HostEl {      // the ONLY mint (import gated)
   return el.raw as unknown as HostEl;
 }
 function hostNode(h: HostEl): El {              // the ONLY unwrap
@@ -44,8 +69,10 @@ itself, so this costs nothing and changes no behavior. What it buys:
 
 | | element typed `unknown` | **branded nominal type** | class + interning |
 |---|---|---|---|
-| program forges one (`{}`, a `<div>`, a string) | permitted | **compile error** | compile error |
+| program forges one *literally* (`{}`, a `<div>`, a string) | permitted | **compile error** | compile error |
 | program reads `h.tagName` | permitted | **compile error** | compile error |
+| program calls the mint on its own element | permitted | gate-blocked (not a type check) | gate-blocked |
+| program writes `x as unknown as H` | permitted | permitted (rule-banned) | permitted (rule-banned) |
 | discoverable (IDE, jump-to-def, doc comment) | no | **yes** | yes |
 | typed per-handle state | no | **yes** | yes |
 | runtime `instanceof` narrowing | no | no | yes |
@@ -229,7 +256,9 @@ rather than citing it as if it ran.
 - **`sdk/gui/`** — holds `El`s, mints `HostEl`s for the elements its widgets
   own, hands them out through `.hostEl()`.
 - **Programs (`js/`, `js/apps/**`)** — hold handles. Pass them back to platform
-  seams. Never read them, never forge them, never cast them.
+  seams. Never read them, never forge them, never cast them, never mint them —
+  the reading and the literal forging are compile errors, the minting is gate
+  enforced (`scripts/check-host-mint.mjs`), and the cast is on you.
 - **DOM drivers (`tsconfig.drivers.json`)** — the one program-tier exception:
   they own a region's DOM outright, and they unwrap through platform's typed
   seam (`elOfHost(host)`), not `host as HTMLElement` (which the brand rejects).

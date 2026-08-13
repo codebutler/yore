@@ -301,17 +301,28 @@ whole point of the leg is to kill that file.
 > "Keep the element, typed `unknown`" and "a real branded nominal type" are not
 > the same proposal, and only the first one fails the three rules above:
 >
-> | | forgery | discoverable | typed per-window state |
+> | | literal forgery | discoverable | typed per-window state |
 > |---|---|---|---|
 > | element typed `unknown` | permitted | no | no |
 > | **branded nominal type** | **compile error** | **yes** | **yes** |
 > | class + interning | compile error | yes | yes |
 >
 > A brand is a `unique symbol` that is declared and never defined: the type
-> exists only at compile time, the runtime value is unchanged, and no value
-> outside the minting module can satisfy it. `El`, `CanvasEl`, and `WindowHandle`
+> exists only at compile time, the runtime value is unchanged, and no value a
+> program can *write* satisfies it. `El`, `CanvasEl`, and `WindowHandle`
 > itself are already right on this axis; `HostEl` (`sdk/platform/dom.ts`) is the
 > branded form, shipped and proven against all four tsconfigs.
+>
+> **Second correction (2026-08-13, same day):** the "forgery" column above is
+> about *literal* forgery only, and this box originally said "no value outside
+> the minting module can satisfy it" — which reads as a provenance guarantee the
+> brand does not give. The minting function is an ordinary export, so a program
+> could call it on an element it made (`asHostEl(createEl("div"))` type-checked,
+> verified by probe). Provenance is enforced by
+> `scripts/check-host-mint.mjs`, which restricts that import to `sdk/gui/**` and
+> `sdk/platform/**`; a deliberate `as unknown as` cast is still possible and is
+> banned by rule, not by a compiler. Overstating a mechanism is the same defect
+> this box exists to correct — see `.claude/rules/platform-layering.md` §1.
 >
 > The class is still the right call **for `WindowHandle` specifically** — but for
 > the reason stated above it (interning needs a runtime `instanceof`, and typed

@@ -466,9 +466,12 @@ export function attachRichText(
 > `elOfHost`, never a cast.
 >
 > An opaque handle is a REAL TYPE, never `unknown`: `unknown` permits forgery,
-> is undiscoverable, and defers the contract to a runtime throw. Canonical
-> statement, with the burn-down posture for the `unknown` seams still in the
-> tree: `.claude/rules/platform-layering.md`.
+> is undiscoverable, and defers the contract to a runtime throw. The brand
+> closes inspection and literal forgery; PROVENANCE (nobody outside `sdk/`
+> calling the mint) is closed by `scripts/check-host-mint.mjs`, not by the type
+> system, and a deliberate `as unknown as HostEl` cast remains possible and
+> rule-banned. Canonical statement, with the burn-down posture for the `unknown`
+> seams still in the tree: `.claude/rules/platform-layering.md`.
 
 **The paste path must carry a policy — this is a security correction, not an
 ergonomic one.** Page sanitizes pasted HTML today: `sanitizeFragment`

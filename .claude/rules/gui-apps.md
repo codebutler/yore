@@ -116,7 +116,7 @@ HTMLElement — using it fails the gate). What you use instead:
   a driver is exempt from the gate precisely because it's dom-typed and
   checked by the drivers unit instead (do NOT also list it in
   `tsconfig.nodom.json`). Inside the driver: **unwrap the `HostEl` ONCE at
-  entry through platform's typed seam** — `const wrap = elOfHost(host).raw;`
+  entry through platform's typed seam** — `const wrap = elOfHost(host);`
   (`js/apps/paint/paint-window.ts` is the reference) — then use real DOM types
   (`HTMLCanvasElement`, `CanvasRenderingContext2D`, `PointerEvent`, …) from
   there on. The old recipe was `const host = hostEl as HTMLElement`; the brand

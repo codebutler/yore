@@ -667,8 +667,13 @@ export class Widget {
    *  `unknown` (see `sdk/platform/dom.ts`'s HostEl header and
    *  `.claude/rules/platform-layering.md`). A program may hold the handle and
    *  hand it back to a `sdk/platform/` seam; reading a property off it is a
-   *  compile error, and forging one is impossible outside platform. This is
-   *  the seam for "the module renders into my box".
+   *  compile error, and a literal forgery cannot be written (the brand key is
+   *  a `declare`d-never-defined `unique symbol`). Minting one via `asHostEl` is
+   *  blocked by a gate rather than by the type system —
+   *  `scripts/check-host-mint.mjs` allows that import only from `sdk/gui/**`
+   *  and `sdk/platform/**`. A deliberate `el as unknown as HostEl` still
+   *  compiles; it is banned by rule 1 of `platform-layering.md`, not by a
+   *  compiler. This is the seam for "the module renders into my box".
    *
    *  A `HostEl` is assignable to `unknown`, so the not-yet-converted
    *  `host*(hostEl: unknown)` seams and drivers still accept it unchanged —
@@ -1712,17 +1717,28 @@ export class Img extends Widget {
     else this.node.attr("src", url);
     return this;
   }
-  /** Fires once the image has decoded (`load`) — the seam for reclaiming a
-   *  blob/object URL the caller minted for `src`. Added with its first
-   *  consumer (chirp's media grid), which until now re-typed the `.hostEl()`
+  /** Fires EVERY time the image decodes (`load`) — once per successful `src`,
+   *  for the widget's whole lifetime, exactly like every other `on*` handler
+   *  here. It is deliberately NOT `{ once: true }`: a caller that binds `src`
+   *  reactively (`bindAttr("src", sig)`) must keep hearing about later loads,
+   *  and a silently-one-shot event would be an undiscoverable footgun.
+   *
+   *  So a caller reclaiming a blob/object URL must make its reclaim
+   *  idempotent — close over the ONE url it owns and guard, rather than
+   *  assuming a single firing (chirp's media grid is the reference; its
+   *  pre-toolkit code used `{ once: true }` on a raw listener, and this doc
+   *  originally claimed the same semantics the implementation does not have).
+   *
+   *  Added with that first consumer, which until now re-typed the `.hostEl()`
    *  handout into a hand-declared `addEventListener` shape to do this; the
    *  typed `HostEl` handout rejects that, correctly. */
   onLoad(fn: () => void): this {
     this.disposers.push(this.node.on("load", () => fn()));
     return this;
   }
-  /** Fires if the image fails to load — the failure half of `onLoad`, so a
-   *  caller can release the same resource on either outcome. */
+  /** Fires every time the image fails to load — the failure half of `onLoad`,
+   *  same lifetime semantics, so a caller can release the same resource on
+   *  either outcome (idempotently — see `onLoad`). */
   onError(fn: () => void): this {
     this.disposers.push(this.node.on("error", () => fn()));
     return this;

@@ -1283,10 +1283,28 @@ export function wrapEl(el: HTMLElement): El {
 // nothing at runtime and the compiler enforces the whole thing.
 //
 // `HostEl` names "the element a widget handed out through `.hostEl()`". A
-// program may HOLD one and hand it back to platform; it may not read a
-// property off it (`h.tagName` is a compile error, in every tsconfig), and it
-// cannot mint one — the only mint is `asHostEl` below, and it takes an `El`,
-// which only platform and the toolkit can produce.
+// program may HOLD one and hand it back to platform. Three separate mechanisms
+// keep it from doing anything else, and they are NOT all the type system:
+//
+//   1. INSPECTION — blocked by the brand. `h.tagName` is a compile error, in
+//      every tsconfig.
+//   2. LITERAL FORGERY — blocked by the brand. The brand key is a `unique
+//      symbol` that is `declare`d and never defined, so no program can name it
+//      and `{ [BRAND]: true }` cannot be written.
+//   3. PROVENANCE (minting) — blocked by a GATE, not by the brand.
+//      `scripts/check-host-mint.mjs` restricts imports of `asHostEl` to
+//      `sdk/gui/**` and `sdk/platform/**`. Without it, nothing stopped a
+//      program: ES modules have no module-private exports, `asHostEl` sits in
+//      the same file as `createEl`, and every DOM driver already imports
+//      `createEl` — so `asHostEl(createEl("div"))` type-checks from a program
+//      with no cast at all. The earlier claim here that "only platform and the
+//      toolkit can produce an `El`" was simply false; the gate is what makes
+//      the restriction real.
+//
+// A deliberate `el as unknown as HostEl` still compiles and always will —
+// TypeScript cannot forbid it. That is banned by rule 1 of
+// `.claude/rules/platform-layering.md` and caught in review, not by a gate;
+// unlike an innocuous-looking `asHostEl(...)` call, it is loud at the call site.
 //
 // The brand is a `unique symbol` that is DECLARED but never defined, so the
 // type exists only at compile time — a `HostEl` value IS the raw element at
@@ -1311,8 +1329,9 @@ export interface HostEl {
 
 /** Mint the opaque host handle for an element platform (or the toolkit, the
  *  one layer above that still legitimately holds `El`s) owns. This is the ONLY
- *  way a `HostEl` comes into existence — a program cannot call it, because a
- *  program cannot produce an `El`. */
+ *  mint, and `scripts/check-host-mint.mjs` — not the type system — is what
+ *  keeps a program from calling it: the gate allows this import only from
+ *  `sdk/gui/**` and `sdk/platform/**`. */
 export function asHostEl(el: El): HostEl {
   return el.raw as unknown as HostEl;
 }
@@ -1334,14 +1353,20 @@ export function elOfHost(h: HostEl): El {
   return hostNode(h);
 }
 
-/** Wrap a node handed across an OPAQUE boundary — `.hostEl()` hands app code
- *  its element as `unknown` precisely so DOM-free files never name a DOM type.
- *  The unavoidable cast lives HERE, in the platform layer, so a migrated
- *  driver's entry line is `const host = wrapUnknown(el)` with zero DOM-type
- *  mentions on the caller's side (which must stay clean under the no-DOM
- *  gate's es2022+webworker lib). TRANSITIONAL (#627 Phase 3 spec §6): program
- *  code must not import this name directly — use `elFromHost` below, which is
- *  the sanctioned landing spot for the same cast. */
+/** Wrap a node handed across an OPAQUE boundary as an `El`, with the
+ *  unavoidable cast living HERE in the platform layer so the caller's side
+ *  names no DOM type (it must stay clean under the no-DOM gate's
+ *  es2022+webworker lib).
+ *
+ *  `.hostEl()` no longer feeds this — it hands out a typed `HostEl`, whose
+ *  unwrap is `elOfHost` above. What is left for `wrapUnknown` is the
+ *  UNCONVERTED half of the burn-down: the `host*(hostEl: unknown)` seams and
+ *  `.js`-sourced handles that still arrive untyped and have to be adopted
+ *  somewhere. It shrinks as those seams convert (see
+ *  `.claude/rules/platform-layering.md` §4) and should not gain new callers.
+ *  TRANSITIONAL (#627 Phase 3 spec §6): program code must not import this name
+ *  directly — use `elFromHost` below, the sanctioned landing spot for the same
+ *  cast. */
 export function wrapUnknown(el: unknown): El {
   return new El(el as HTMLElement);
 }

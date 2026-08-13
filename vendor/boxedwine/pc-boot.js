@@ -276,5 +276,15 @@
         self.postMessage({ type: "exited", code: code | 0 });
       } catch (_) {}
     },
+    onRuntimeInitialized: function () {
+      try {
+        if (typeof Module["_wasm_jit_set_persistence_active"] === "function") {
+          Module["_wasm_jit_set_persistence_active"]();
+          strace("jit_persist", "latch", "ok");
+        }
+      } catch (e) {
+        strace("jit_persist", "", "fail " + ((e && e.message) || e));
+      }
+    },
   });
 })();

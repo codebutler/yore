@@ -569,7 +569,8 @@ export function createBoxedWineDriver(
             args,
           ) ||
             /section \.[a-z]+ at 0x/i.test(args) ||
-            /WINEPC_CreateWindow hwnd/i.test(args))
+            /WINEPC_CreateWindow hwnd/i.test(args) ||
+            /\[WASM JIT (cache|merged profile|batching)\]/i.test(args))
         ) {
           /* skip */
         } else {

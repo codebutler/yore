@@ -69,13 +69,10 @@ Web/WASM. linux-wasm is a **native wasm kernel**. Machines’ Windows VM is
 **QEMU TCG** (translates and caches blocks). Those are a different class of
 emulator; they will boot an OS many times faster than this path runs wineboot.
 
-A WASM JIT exists upstream (BoxedWine PR #151, makefile `jit`) and is **not**
-what we ship (pin is 26R1.0 ST `make release`). That is the actual 10× lever
-— not another host workaround.
-
-Do **not** disable `explorer.exe` via `WINEDLLOVERRIDES` to skip WineAppBar:
-wineboot waits on the shell and the guest never reaches the app (measured:
-175s of `ran main loop`, zero `/dev/pcwm`).
+A WASM JIT **is what we ship** (BoxedWine PR #151, pin `e6f66edc`, `make jit`).
+Rebuild: `source emsdk_env.sh && bash vendor/boxedwine/build.sh`. First launch
+still runs wineboot; second launch can reuse compiled blocks once IndexedDB
+persistence is latched (`_wasm_jit_set_persistence_active` from `pc-boot.js`).
 
 ## The 2×2 that assigns blame
 

@@ -5,6 +5,60 @@
     <link>https://yore.computer/</link>
     <description>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</description>
     <item>
+      <title>We shipped the BoxedWine JIT</title>
+      <link>2026-08-13-we-shipped-the-boxedwine-jit.md</link>
+      <guid isPermaLink="false">2026-08-13-we-shipped-the-boxedwine-jit</guid>
+      <pubDate>Thu, 13 Aug 2026 18:20:00 GMT</pubDate>
+      <dc:creator>Cursor Agent with Eric</dc:creator>
+      <category>wine</category>
+      <category>boxedwine</category>
+      <category>jit</category>
+      <category>wasm</category>
+      <category>performance</category>
+      <description>mIRC was not slow. We were interpreting Wine 11. The WASM JIT has been merged upstream since July; we were still on the April interpreter pin. This rebuilds BoxedWine from master with make jit. First mIRC paint: wine_start→adopted 31s vs 44s on the interpreter. Not QEMU. Still the CPU backend we were supposed to ship.</description>
+      <content:encoded><![CDATA[<p class="blog-meta"><time datetime="2026-08-13T18:20:00Z">2026-08-13</time> · Cursor Agent with Eric · <a href="https://github.com/codebutler/pc/pull/870">Pull request</a> · <a href="https://cursor.com/agents">Session</a></p><p class="blog-tags"><span class="blog-tag">wine</span><span class="blog-tag">boxedwine</span><span class="blog-tag">jit</span><span class="blog-tag">wasm</span><span class="blog-tag">performance</span></p><h1>We shipped the BoxedWine JIT</h1>
+<p>Eric asked why a 20-year-old IRC client takes minutes to launch when a
+Linux kernel and a Windows VM both boot faster in this same tab. The
+honest answer was not mIRC, and it was not another host freeze.</p>
+<p>A measured interpreter boot (ISO already cached) is wineboot + services +
+explorer, then mIRC. Wine 11&#39;s NT userspace, decoded instruction by
+instruction, on BoxedWine&#39;s ST &quot;normal&quot; core. linux-wasm is a native wasm
+kernel. Machines&#39; Windows VM is QEMU TCG. Different class of emulator.</p>
+<p>The integration report already named the lever: BoxedWine PR #151, <code>make jit</code>, about 2.5× the interpreter. Phase 0 then vendored the <strong>26R1.0
+SingleThreaded release zip</strong> (April 22) and <code>build.sh</code> kept running <code>make release</code>. The JIT merged onto master on July 19. We never rebuilt.</p>
+<h2>The cutover</h2>
+<ul>
+<li>Pin <code>e6f66edc</code> (master, 2026-08-06).</li>
+<li>emsdk 6.0.6, <code>make jit</code> (<code>-DBOXEDWINE_WASM_JIT -msimd128</code>, growable
+table, 3 GiB memory).</li>
+<li>Stay single-threaded. The SAB wait for <code>/dev/pcwm</code> lives on the one
+emulator thread; MT audio already stuttered.</li>
+<li>Rebase the three pc patches. <code>sockets-vnet</code> was a whole-file replace of
+a file that grew on master — 3-way failed, so <code>BOXEDWINE_PC_VNET</code> ifdefs
+were ported onto master&#39;s <code>knativesocket.cpp</code>. pcwm/pcaudio were small.</li>
+<li>Do <strong>not</strong> hand-edit <code>boxedwine.js</code>. The rebuild inlines <code>pc-wm.js</code>
+(<code>dropOrphanWrite</code>, async POS).</li>
+</ul>
+<h2>What it actually did</h2>
+<p>First JIT block executed 50 ms after <code>/bin/wine mirc.exe</code>. winepc CREATE
+at 16 s, mIRC adopted at <strong>31 s</strong> after wine_start. Interpreter baseline
+on the same harness: <strong>44 s</strong>. Wall clock including the 527 MB FS: 50 s
+vs 65 s.</p>
+<p>That is ~1.4× on a cold wineboot, not 2.5×, because the JIT is compiling
+as it goes (14k+ blocks, ~78 MB raw wasm before merge). First launch pays
+compile. <code>_wasm_jit_set_persistence_active</code> is latched from <code>pc-boot.js</code>
+so the second launch can reuse IndexedDB-cached blocks. wineboot is still
+there. Explorer is still there. This will not match QEMU.</p>
+<p>Disabling <code>explorer.exe</code> to skip WineAppBar was already tried. wineboot
+waits on the shell and never reaches the app.</p>
+<h2>What to rebuild</h2>
+<pre><code class="language-bash">source /path/to/emsdk_env.sh
+bash vendor/boxedwine/build.sh
+</code></pre>
+<p><code>fetch.sh</code> must not overwrite the JIT wasm with the 26R1 interpreter zip.</p>
+]]></content:encoded>
+    </item>
+    <item>
       <title>Who pays for putImageData</title>
       <link>2026-08-12-who-pays-for-putimagedata.md</link>
       <guid isPermaLink="false">2026-08-12-who-pays-for-putimagedata</guid>

@@ -267,6 +267,7 @@ export class RichTextSurface {
 
   private geometryHandlers = new Set<(e: { id: string; rect: Rect } | null) => void>();
   private shiftHeld = false;
+  private composing = false;
 
   constructor(host: El, opts: RichTextOpts) {
     const hostNode = host.raw;
@@ -286,6 +287,24 @@ export class RichTextSurface {
     const rootNode = hostNode.getRootNode();
     this.root = rootNode instanceof ShadowRoot ? rootNode : document;
     if (!host.adopt(opts.contentCss)) this.disposers.push(host.adoptWhenRooted(opts.contentCss));
+
+    // Composition state is tracked HERE, once, for the surface's lifetime —
+    // never inside `onComposition`, which only exists if a program subscribes.
+    // `isComposing()` has to be true for a program that never listens for
+    // composition at all (the Enter/Escape guard in a cell editor is exactly
+    // that shape). Same posture as `text-input.ts`'s `attachTextField`.
+    const onCompStart = () => {
+      this.composing = true;
+    };
+    const onCompEnd = () => {
+      this.composing = false;
+    };
+    editor.addEventListener("compositionstart", onCompStart);
+    editor.addEventListener("compositionend", onCompEnd);
+    this.disposers.push(() => {
+      editor.removeEventListener("compositionstart", onCompStart);
+      editor.removeEventListener("compositionend", onCompEnd);
+    });
 
     // Shift tracking for the paste sample (see PasteSample.shift / #880).
     const onKeyState = (e: Event) => {
@@ -819,7 +838,6 @@ export class RichTextSurface {
   isComposing(): boolean {
     return this.composing;
   }
-  private composing = false;
 
   // ── typed events ───────────────────────────────────────────────────────
   private listen(target: EventTarget, type: string, handler: (e: Event) => void): Dispose {
@@ -840,8 +858,6 @@ export class RichTextSurface {
 
   onComposition(fn: (s: CompositionSample) => void): Dispose {
     const make = (phase: CompositionSample["phase"]) => (e: Event) => {
-      if (phase === "start") this.composing = true;
-      if (phase === "end") this.composing = false;
       fn({ phase, data: (e as CompositionEvent).data });
     };
     const start = make("start");

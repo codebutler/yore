@@ -253,6 +253,13 @@ export class RichTextSurface {
   private readonly policy: HtmlPolicy;
   private readonly rules: readonly EmbedRule[];
   private readonly embedSelector: string;
+  /** `embedSelector`, with each rule narrowed to its already-selected form —
+   *  the ONLY elements `setEmbedSelected` may clear. Clearing every
+   *  `.selected` in the editor would strip the class off unrelated markup the
+   *  document arrived with, and that drift would then persist through
+   *  `getHtml()` → save → collab → undo. Stays generic over the caller's
+   *  `EmbedRule`s: platform never names a specific app's embeds. */
+  private readonly selectedEmbedSelector: string;
   private readonly disposers: Dispose[] = [];
 
   // Session-scoped embed identity (Decision 2 — minted, never persisted).
@@ -274,6 +281,9 @@ export class RichTextSurface {
     this.policy = opts.policy;
     this.rules = opts.embeds ?? [];
     this.embedSelector = this.rules.map((r) => r.selector).join(", ");
+    this.selectedEmbedSelector = this.rules
+      .map((r) => `${r.selector}.${EMBED_SELECTED_CLASS}`)
+      .join(", ");
 
     const editor = document.createElement("div");
     editor.className = opts.className;
@@ -765,8 +775,10 @@ export class RichTextSurface {
   }
 
   setEmbedSelected(id: string | null): void {
-    for (const el of this.editor.querySelectorAll("." + EMBED_SELECTED_CLASS)) {
-      el.classList.remove(EMBED_SELECTED_CLASS);
+    if (this.selectedEmbedSelector) {
+      for (const el of this.editor.querySelectorAll(this.selectedEmbedSelector)) {
+        el.classList.remove(EMBED_SELECTED_CLASS);
+      }
     }
     this.selectedEmbedId = id;
     if (id) this.embedById.get(id)?.classList.add(EMBED_SELECTED_CLASS);

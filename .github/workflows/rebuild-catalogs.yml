@@ -1,0 +1,90 @@
+name: Rebuild catalogs
+
+# Regenerates the two committed generated catalogs — blog/feed.xml (Atom) and
+# js/apps/help/sdk-index.json — on main after a merge, then pushes the result
+# straight back to main. PRs no longer commit these files and no longer fail
+# CI when they are stale (the old check:blog-feed / check:help-index gates).
+#
+# Why main, not a PR: Git's merge unit is a path. Every PR that added a blog
+# post or an SDK module rewrote the same catalog and conflicted. Generating
+# after merge means the markdown / source files are the merge unit; the
+# catalog is a derivative the next job writes once.
+#
+# Concurrency: one job. A burst of merges cancels the in-flight rebuild and
+# starts over from the latest main, so we never push a catalog that missed a
+# commit that landed while we were running.
+#
+# SECURITY: this workflow has contents:write and pushes to main. It MUST stay
+# `on: push: main` (+ manual dispatch). Do NOT add pull_request or
+# pull_request_target — that would be a pwn-request that can push to main.
+# It only ever runs already-merged code.
+#
+# Pushing to main needs the Default Rules ruleset to list GitHub Actions as a
+# bypass actor. Required status checks attach to a SHA; a commit created in
+# this job has no checks yet, so without a bypass GitHub rejects the push
+# (GH013). See .claude/rules/ci-workflows.md.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rebuild-catalogs
+  cancel-in-progress: true
+
+jobs:
+  rebuild:
+    # Skip the bot's own catalog commit so we don't spend a runner on a no-op.
+    # workflow_dispatch always runs.
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message != 'chore: regenerate blog feed and help index'
+    runs-on: namespace-profile-xs
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          # The triggering SHA may already be behind if another merge landed
+          # while we were queued; the rebuild loop always resets to origin/main.
+          ref: main
+          fetch-depth: 1
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+      - run: bun install --frozen-lockfile
+      - name: Rebuild and push if stale
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Retry against latest main if a merge lands between generate and push.
+          # cancel-in-progress covers the common case; this covers the race
+          # where the cancelled job had already passed the cancel point.
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git reset --hard origin/main
+
+            bun run build:blog-feed
+            bun run build:help-index
+
+            git add blog/feed.xml js/apps/help/sdk-index.json
+            if git diff --cached --quiet; then
+              echo "Catalogs already up to date."
+              exit 0
+            fi
+
+            git commit -m "chore: regenerate blog feed and help index"
+
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "Push failed (attempt ${attempt}); retrying against latest main."
+            echo "If this is GH013 (required status checks), the Default Rules"
+            echo "ruleset needs GitHub Actions as a bypass actor — see"
+            echo ".claude/rules/ci-workflows.md § Catalog rebuild."
+          done
+          echo "Failed to push catalogs after 3 attempts."
+          exit 1

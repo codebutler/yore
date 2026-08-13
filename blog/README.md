@@ -79,14 +79,13 @@ reads as its built-in "Development Blog" subscription (the standalone Blog
 app was merged into Beacon). The XML is metadata only — title, date, author,
 tags, summary — and each entry points at its markdown file with
 `<content type="text/markdown" src="…"/>` (RFC 4287 §4.1.3.2). Beacon fetches
-that file and renders it. After adding a post (or changing its frontmatter),
-run:
+that file and renders it. Do **not** regenerate or commit `blog/feed.xml` in
+a PR — a `rebuild-catalogs` job on `main` rebuilds the Atom catalog after
+merge (one concurrent job; a newer main push cancels an in-flight rebuild).
+Editing a post's body alone does not change the feed. Local inspection:
 
 ```sh
 bun run build:blog-feed
 ```
 
-and commit the regenerated `blog/feed.xml` with the post. Editing a post's
-body alone does not change the feed. CI's `check:blog-feed` gate fails if the
-feed is stale. After merging parallel PRs that each added a post, regenerate
-once to combine them.
+Do not `git add` the XML on a feature branch.

@@ -88,7 +88,7 @@ the meta line — not the one-sentence summary. Search still AND-matches
 title plus HTML-stripped body because refresh still eager-fetches every
 `src`. That is 198 small GETs instead of one 1.9MB GET. Same three panes.
 
-## What this does not fix
+## What Atom alone did not fix
 
 It is still one shared file. Two PRs that each add a post can still conflict.
 They conflict on a small `<entry>` insert instead of a novel. Body-only edits
@@ -99,6 +99,33 @@ The thing that would actually make the conflicts go away is still: do not
 commit the catalog. Generate it where something can `readdir(blog/)` — deploy,
 preview overlay, `dev-server.py`. That is a different step. This one was
 "use the standard that already pointed at the files we had."
+
+## Then we stopped committing it
+
+Eric's next message, after the Atom PR merged: generate the catalogs on
+`main`. One dedicated job. If several commits land, cancel the older run
+and keep the newest. Push straight to main — no follow-up PR. And delete
+the PR gates that failed a branch for a stale `feed.xml` or
+`sdk-index.json`.
+
+That is the step the section above called "different." Help's index was the
+same class of file; it rides along.
+
+The job is `rebuild-catalogs.yml`. `push: main` only, `concurrency` group
+with `cancel-in-progress: true`, `namespace-profile-xs`. It checks out
+latest main, runs both builders, and if either file moved, commits
+`chore: regenerate blog feed and help index` and pushes. A no-op when the
+catalogs are already current, so the bot commit does not loop. A retry
+loop covers the race where a merge lands between generate and push.
+
+PRs go back to adding a markdown file. They do not touch `feed.xml`. Git's
+merge unit is a path again.
+
+The catch that is not in the YAML: main's ruleset requires status checks
+on the SHA being pushed, and a commit created in the job has no checks
+yet. GitHub Actions has to be a bypass actor or the push is GH013. The
+workflow never runs on `pull_request*` — it only ever executes
+already-merged main.
 
 ## Lessons
 
@@ -113,6 +140,9 @@ preview overlay, `dev-server.py`. That is a different step. This one was
 - **Help was the hint.** Metadata catalog, fetch the source, render in the
   client. The blog feed had been doing Help's job *and* the renderer's job
   in one committed blob.
+- **A PR gate on a generated file is a merge-conflict factory.** Failing
+  the branch until someone commits the catalog puts the shared path back
+  on every PR. Generate it after merge.
 
-The next person who adds a post still runs `bun run build:blog-feed`. The
-diff they commit is an `<entry>`, not a short story.
+The next person who adds a post adds a markdown file. Main writes the
+`<entry>`.

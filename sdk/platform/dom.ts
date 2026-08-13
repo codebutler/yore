@@ -516,6 +516,29 @@ export class El {
     if (first && first.nodeType === Node.TEXT_NODE) first.nodeValue = s;
     else this.raw.insertBefore(document.createTextNode(s), first);
   }
+  /** The element's LEADING text run — the read side of `setLeadingText()`, ""
+   *  when there is none. `readText()` would fold in a trailing marker span's
+   *  text (a titlebar label's `.yore-title-suffix`), which a rename edit must
+   *  never treat as part of the name. */
+  readLeadingText(): string {
+    const first = this.raw.firstChild;
+    return first && first.nodeType === Node.TEXT_NODE ? (first.nodeValue ?? "") : "";
+  }
+  /** Select just the element's LEADING text run (see `setLeadingText`) —
+   *  the select-all seed for a rename edit on a label that also carries a
+   *  trailing marker span, which `selectContents()` would sweep into the
+   *  selection (and the first keystroke would then delete). No-op when there
+   *  is no leading text node. Light-DOM only, same as `selectContents`. */
+  selectLeadingText(): void {
+    const first = this.raw.firstChild;
+    if (!first || first.nodeType !== Node.TEXT_NODE) return;
+    const sel = window.getSelection();
+    if (!sel) return;
+    const range = document.createRange();
+    range.selectNodeContents(first);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
   /** Select the element's entire text content (collapsing any prior
    *  selection) — a titlebar label entering rename seeds the edit with
    *  everything selected. Light-DOM only; a shadow-rooted editor uses

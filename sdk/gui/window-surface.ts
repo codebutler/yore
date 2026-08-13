@@ -792,6 +792,9 @@ export class WindowSurface extends Box {
   private titlebarEl: Widget | null = null;
   private bodyHost: El;
   private titleLabelSpan: Span | null = null;
+  /** The `.yore-title-suffix` span nested inside the label, when the mount
+   *  asked for one — held so a rename edit can guarantee it survives. */
+  private titleLabelSuffixSpan: Span | null = null;
   private mounted = false;
   private pendingBody: unknown[] = [];
   private collapseHandler: (() => void) | null = null;
@@ -1044,9 +1047,11 @@ export class WindowSurface extends Box {
       const labelText = new Span(opts.label ?? opts.name).cls("yore-title-label");
       this.titleLabelSpan = labelText;
       if (opts.labelSuffix) {
-        labelText.child(
-          new Span(opts.labelSuffix).cls("yore-title-suffix").cls("yore-window-title-suffix"),
-        );
+        const suffixSpan = new Span(opts.labelSuffix)
+          .cls("yore-title-suffix")
+          .cls("yore-window-title-suffix");
+        this.titleLabelSuffixSpan = suffixSpan;
+        labelText.child(suffixSpan);
       }
       titleSpan.child(labelText);
       if (opts.document) {
@@ -1299,10 +1304,18 @@ export class WindowSurface extends Box {
     const labelRaw = this.titleLabelSpan?.el;
     if (!labelRaw) return () => {};
     const label = wrapEl(labelRaw);
-    const priorText = label.readText();
-    label.text(opts.initial);
+    // Operate on the LEADING TEXT RUN throughout — seed, cancel-restore and
+    // commit-read. A `.yore-title-suffix` span lives INSIDE `.yore-title-label`
+    // (a document window's modified marker), so `readText()` would fold its
+    // text into the name and `text()` would delete the span outright — the same
+    // hazard setTitle documents right above. Selecting only the leading run
+    // also keeps the first keystroke from eating the suffix, and leaves it
+    // rendered for the whole edit (moving it out would flicker the titlebar).
+    const suffix = this.titleLabelSuffixSpan?.el ?? null;
+    const priorText = label.readLeadingText();
+    label.setLeadingText(opts.initial);
     label.attr("contenteditable", "plaintext-only");
-    label.selectContents();
+    label.selectLeadingText();
     label.focus();
 
     let done = false;
@@ -1310,6 +1323,10 @@ export class WindowSurface extends Box {
     let offBlur: Dispose = () => {};
     const teardown = () => {
       label.removeAttr("contenteditable");
+      // Belt and braces: an editing gesture that reached past the leading run
+      // (a select-all inside the editable, say) can still detach the suffix
+      // node. Put it back rather than leave the marker permanently lost.
+      if (suffix && suffix.parentNode !== labelRaw) labelRaw.appendChild(suffix);
       offKey();
       offBlur();
     };
@@ -1317,14 +1334,15 @@ export class WindowSurface extends Box {
       if (done) return;
       done = true;
       teardown();
-      label.text(priorText);
+      label.setLeadingText(priorText);
       opts.onCancel();
     };
     const commit = () => {
       if (done) return;
       done = true;
+      const next = label.readLeadingText().trim();
       teardown();
-      opts.onCommit(label.readText().trim());
+      opts.onCommit(next);
     };
     offKey = label.on("keydown", (e) => {
       const key = (e as KeyboardEvent).key;
@@ -1337,7 +1355,7 @@ export class WindowSurface extends Box {
       }
     });
     offBlur = label.on("blur", () => {
-      if (label.readText().trim() === opts.initial) cancel();
+      if (label.readLeadingText().trim() === opts.initial) cancel();
       else commit();
     });
     return () => cancel();

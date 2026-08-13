@@ -672,12 +672,14 @@ async function boot() {
     // GUEST client a graceful Wayland close (xdg_toplevel.close) so it runs its
     // own shutdown and EXITS; its surfaceDestroyed then does the real teardown.
     //
-    // Why not closeClient: that only tears down the SERVER side of the connection.
-    // Over the guest bridge there is no real socket between Greenfield and the
-    // guest (it's message-passing via feedFromGuest/pushIn), so closeClient never
-    // reaches the guest — the pc window vanished but the wl-eyes process kept
-    // running. requestSurfaceClose emits the protocol close event, which DOES flow
-    // to the guest (onFlush → pushIn), and the client quits like any Wayland app.
+    // Why not closeClient: (1) over the guest bridge that only tears down the
+    // Greenfield side — there is no real socket, so the guest process keeps
+    // running (wl-eyes used to leak this way). requestSurfaceClose emits the
+    // protocol close, which DOES flow to the guest (onFlush → pushIn).
+    // (2) Xwayland is one Wayland client for every X window. closeClient on
+    // that id drops DISPLAY=:1 for the whole guest; sommelier hangup-exits
+    // and inittab takes ~5s to respawn — "× on xeyes, then nothing else can
+    // open :1 until you open a new tab."
     win._closeAction = () => {
       if (record.destroying) {
         destroyNow();
@@ -691,17 +693,11 @@ async function boot() {
         destroyNow();
         return;
       }
-      // Safety net: if the client ignores the close (wedged, or no toplevel-close
-      // handler) force the connection down AND close the pc window after a grace
-      // period. closeClient here is the hard kill, not the primary path.
+      // Safety net: if the client ignores xdg_toplevel.close (wedged, or a
+      // silent X11 client with no WM_DELETE_WINDOW), drop THIS pc window
+      // after a grace period. Do not closeClient — see (2) above.
       setTimeout(() => {
         if (!surfaces.has(keyOf(record.cs as CompositorSurface))) return;
-        const id = record.clientId;
-        try {
-          if (id != null) session.userShell.actions.closeClient({ id: String(id) });
-        } catch (e) {
-          console.debug("[wayland] closeClient (safety net) failed", String(e));
-        }
         destroyNow();
       }, 2000);
     };

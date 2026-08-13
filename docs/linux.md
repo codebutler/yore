@@ -8,6 +8,16 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
+> **Last updated:** 2026-08-13 (**standing X server**). Xwayland 24.1 defaults
+> to `-terminate` (~1s after the last X client disconnects). Combined with
+> sommelier `-X` server-only mode (no session-leader client holding the
+> display), Ctrl-C of a foreground `xeyes` killed `:1`; the next `xeyes` in
+> the same shell got "X connection to :1 broken" then "Can't open display";
+> a new Terminal tab worked because inittab `sleep 5` + respawn had brought
+> X back. nix-wasm patch `0005-xwayland-noreset` passes `-noreset`. Host
+> compositor must not `closeClient` Xwayland when one yore-window's ×
+> safety net fires — that client is shared by every X window.
+>
 > **Last updated:** 2026-08-13 (**guest image owns DISPLAY / MIT-SHM flags**).
 > Host-typed `export DISPLAY=:1` into login consoles is **forbidden**
 > (`.claude/rules/linux.md`). `DISPLAY=:1`, `GDK_USE_XSHM=0`, and

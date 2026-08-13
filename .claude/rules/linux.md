@@ -18,12 +18,12 @@ drifts from reality:
   the `trans_cb` kernel patch, pc's thin `js/linux/` glue (`kernel-service.js` +
   `ctl-vsock.js`), the vendored artifacts) → update the matching **Architecture** /
   **Component reference** section.
-- **A phase moves (A–E)** → update the **Status at a glance** table *and* the
+- **A phase moves (A–E)** → update the **Status at a glance** table _and_ the
   **Remaining work** section together. Don't leave one stale.
 - **A deferred item ships** (multi-tty, `/Ctl` wiring, `cb_exec`, the Nix ladder)
   → move it out of **Remaining work** and reflect it in the status table.
 - **New pinned upstream commit or rebuilt artifact** → update the provenance
-  table here *and* `vendor/linux-wasm/SOURCE.md`.
+  table here _and_ `vendor/linux-wasm/SOURCE.md`.
 
 Bump the **Last updated** line at the top of `docs/linux.md`. Keep it honest —
 "partial" / "not started" are fine; overclaiming isn't.
@@ -66,7 +66,9 @@ prompt format changes.
 
 **What to do instead:** bake it in nix-wasm. `environment.variables.DISPLAY = ":1"`,
 `GDK_USE_XSHM=0`, `QT_X11_NO_MITSHM=1` in `userspace/system.nix` (and the
-matching `environment.etc."profile".text` exports). If the published ISO is
+matching `environment.etc."profile".text` exports). Xwayland's `-noreset` is
+the same class: sommelier patch `0005-xwayland-noreset`, not a typed
+`pkill`/`sommelier -X` restart after Ctrl-C. If the published ISO is
 stale, republish the linux channel — do not paper over it by typing. If you
 can't bake it yet, **leave the gap visible** (`cannot open display:`) and say
 so plainly.

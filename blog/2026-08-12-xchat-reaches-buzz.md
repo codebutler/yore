@@ -35,7 +35,7 @@ irc.buzz.internal` returns `10.0.2.1`. Guest-services already bound Buzz
 IRC on :6667 the moment the LAN came up.
 
 I tried to prove the protocol with `nc` first. The guest doesn't ship
-`nc` on PATH. That's fine — XChat *is* the client.
+`nc` on PATH. That's fine — XChat _is_ the client.
 
 ## What XChat actually sent
 
@@ -61,8 +61,8 @@ The Buzz debug log (`yore.buzz.ircDebug=1`):
 ```
 
 Window title after that: `XChat: root @ buzz.internal / #yore ()`. The
-channel tab says *Now talking on #yore* / *Topic for #yore is: Buzz room
-#yore*. Nicklist: **Eric** (the host, signed on to Buzz in the same
+channel tab says _Now talking on #yore_ / _Topic for #yore is: Buzz room
+#yore_. Nicklist: **Eric** (the host, signed on to Buzz in the same
 room) and **root** (the guest). Buzz's buddy list shows `root` on the
 proxy roster (`yore-proxy:<pubkey>`) and `#yore (1)`.
 
@@ -77,7 +77,7 @@ WAYLAND.
 The connected window was a raw GTK client area sitting on the desktop —
 no yore-pc titlebar, no close box, no resize grip. The compositor had
 inverted xdg-decoration: `noTitlebar` unless the client explicitly asked
-for *server*-side chrome. Xwayland never binds that protocol, so every
+for _server_-side chrome. Xwayland never binds that protocol, so every
 X11 window looked like a CSD client that had forgotten to draw a
 headerbar.
 
@@ -121,3 +121,35 @@ after the `# ` prompt. That is forbidden — same class of puppeteering
 as driving Wine's UI. The vars belong in the guest image
 (`userspace/system.nix`); Greenfield no longer `postError`s an
 unconfigured `xdg_toplevel.move` (that also tore down Xwayland).
+
+## The X server that left with xeyes
+
+Baking `DISPLAY=:1` got the first `xeyes` to map. Then:
+
+```
+root@(none):~# xeyes
+^C
+root@(none):~# xeyes
+X connection to :1 broken (explicit kill or server shutdown).
+root@(none):~# xeyes
+Error: Can't open display: :1
+```
+
+A new Terminal tab could run `xeyes` again. That is not a poisoned
+shell. Each tab is a new hvc; by then `:1` was back.
+
+Sommelier `-X` with no `[program]` (patch 0004) is supposed to be a
+standing X server. Xwayland 24.1 disagrees: it defaults to
+`-terminate`, and exits about a second after the last X client
+disconnects. There is no session-leader client holding the display, so
+the first `xeyes` is also the last. Ctrl-C starts that shutdown. The
+immediate retry connects to a dying server ("connection broken"). The
+next retry finds no socket. Sommelier's X WM fd hangup-exits, inittab
+runs `sleep 5` and respawns — which is exactly the "open a new tab"
+delay.
+
+The fix is `-noreset` on the Xwayland spawn args (nix-wasm patch 0005).
+Do not type it into the guest; it belongs in `sl_spawn_xwayland`. The
+host compositor had a matching footgun: the yore-window × safety net
+called `closeClient` on the Wayland id, and Xwayland is one Wayland
+client for every X window. That path now only destroys the pc window.

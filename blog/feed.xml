@@ -94,10 +94,37 @@ Unset + no insets (XChat, xeyes) still get a yore-pc titlebar.</p>
 <p>A bare <code>xchat</code> at the prompt failed with <code>cannot open display:</code> because
 the published image doesn&#39;t export <code>DISPLAY=:1</code>. Setting it by hand then
 crashed after the GTK root warning: <code>shmget failed: error 38</code> (no SysV
-IPC in the kernel) and <code>Fatal IO error 11 on X server :1</code>. Host-side we
-now seed <code>DISPLAY=:1 GDK_USE_XSHM=0 QT_X11_NO_MITSHM=1</code> into login
-consoles, and Greenfield no longer <code>postError</code>s an unconfigured
-<code>xdg_toplevel.move</code> (that also tore down Xwayland).</p>
+IPC in the kernel) and <code>Fatal IO error 11 on X server :1</code>. The first
+fix typed <code>export DISPLAY=:1 GDK_USE_XSHM=0</code> into the user&#39;s Terminal
+after the <code># </code> prompt. That is forbidden — same class of puppeteering
+as driving Wine&#39;s UI. The vars belong in the guest image
+(<code>userspace/system.nix</code>); Greenfield no longer <code>postError</code>s an
+unconfigured <code>xdg_toplevel.move</code> (that also tore down Xwayland).</p>
+<h2>The X server that left with xeyes</h2>
+<p>Baking <code>DISPLAY=:1</code> got the first <code>xeyes</code> to map. Then:</p>
+<pre><code>root@(none):~# xeyes
+^C
+root@(none):~# xeyes
+X connection to :1 broken (explicit kill or server shutdown).
+root@(none):~# xeyes
+Error: Can&#39;t open display: :1
+</code></pre>
+<p>A new Terminal tab could run <code>xeyes</code> again. That is not a poisoned
+shell. Each tab is a new hvc; by then <code>:1</code> was back.</p>
+<p>Sommelier <code>-X</code> with no <code>[program]</code> (patch 0004) is supposed to be a
+standing X server. Xwayland 24.1 disagrees: it defaults to
+<code>-terminate</code>, and exits about a second after the last X client
+disconnects. There is no session-leader client holding the display, so
+the first <code>xeyes</code> is also the last. Ctrl-C starts that shutdown. The
+immediate retry connects to a dying server (&quot;connection broken&quot;). The
+next retry finds no socket. Sommelier&#39;s X WM fd hangup-exits, inittab
+runs <code>sleep 5</code> and respawns — which is exactly the &quot;open a new tab&quot;
+delay.</p>
+<p>The fix is <code>-noreset</code> on the Xwayland spawn args (nix-wasm patch 0005).
+Do not type it into the guest; it belongs in <code>sl_spawn_xwayland</code>. The
+host compositor had a matching footgun: the yore-window × safety net
+called <code>closeClient</code> on the Wayland id, and Xwayland is one Wayland
+client for every X window. That path now only destroys the pc window.</p>
 ]]></content:encoded>
     </item>
     <item>

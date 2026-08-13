@@ -382,3 +382,80 @@ export function encodePopupProtocol(popups: GeckoPopup[]): Uint8Array {
   }
   return buf;
 }
+
+// ── Prompts (nsIPrompt → Yore dialogs) ──
+
+export type GeckoPromptKind = "alert" | "confirm" | "prompt" | "confirmEx" | "userPass";
+
+export interface GeckoPromptReq {
+  kind: GeckoPromptKind;
+  title?: string;
+  message?: string;
+  defaultValue?: string;
+  flags?: number;
+  button0?: string;
+  button1?: string;
+  button2?: string;
+  user?: string;
+  pass?: string;
+}
+
+export interface GeckoPromptReply {
+  ok: boolean;
+  value?: string;
+  button?: number;
+  user?: string;
+  pass?: string;
+}
+
+const TITLE_OK = 1,
+  TITLE_CANCEL = 2,
+  TITLE_YES = 3,
+  TITLE_NO = 4,
+  TITLE_SAVE = 5,
+  TITLE_DONT_SAVE = 6,
+  TITLE_REVERT = 7,
+  TITLE_IS_STRING = 127;
+
+function titleCode(code: number, custom?: string): string | null {
+  switch (code & 255) {
+    case 0:
+      return null;
+    case TITLE_OK:
+      return "OK";
+    case TITLE_CANCEL:
+      return "Cancel";
+    case TITLE_YES:
+      return "Yes";
+    case TITLE_NO:
+      return "No";
+    case TITLE_SAVE:
+      return "Save";
+    case TITLE_DONT_SAVE:
+      return "Don't Save";
+    case TITLE_REVERT:
+      return "Revert";
+    case TITLE_IS_STRING:
+      return custom || "OK";
+    default:
+      return null;
+  }
+}
+
+/** Decode nsIPrompt ConfirmEx buttonFlags into Yore extraButtons labels. */
+export function confirmExButtons(
+  flags: number,
+  button0?: string,
+  button1?: string,
+  button2?: string,
+): { okLabel: string; cancelLabel: string | null; extra: string[] } {
+  const t0 = titleCode(flags, button0) || "OK";
+  const t1 = titleCode(flags >> 8, button1);
+  const t2 = titleCode(flags >> 16, button2);
+  const labels = [t0, t1, t2].filter((x): x is string => !!x);
+  return {
+    okLabel: labels[0] || "OK",
+    cancelLabel: labels.length > 1 ? labels[labels.length - 1]! : null,
+    extra: labels.length > 2 ? labels.slice(1, -1) : [],
+  };
+}

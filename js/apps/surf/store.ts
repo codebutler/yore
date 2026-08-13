@@ -495,8 +495,9 @@ export function aboutFlagsDoc(geckoOn: boolean): string {
     </p>
     <a class="flag-toggle" href="${toggleHref}">${toggleLabel}</a>
   </section>
-  <p class="gaps">Known gaps: downloads, target=_blank, cert-error UX, touch input,
-    one ~150&nbsp;MB engine per flagged window, no persistent cookies yet.</p>
+  <p class="gaps">Known gaps: downloads, <code>window.open</code> return value, cert-error UX, touch input,
+    spellcheck suggestions on the context menu, one ~150&nbsp;MB engine per flagged window, no persistent cookies yet.
+    Right-click uses a Yore menu; <code>&lt;select&gt;</code> popups are Gecko-painted in a Yore popup window (disc v5+).</p>
 </body></html>`;
 }
 

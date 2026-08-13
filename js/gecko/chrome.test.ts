@@ -6,6 +6,7 @@ import {
   engineToViewport,
   decodePopupProtocol,
   encodePopupProtocol,
+  confirmExButtons,
   type GeckoChromeActions,
   type GeckoContextMenuInfo,
   type GeckoMenuItem,
@@ -251,5 +252,28 @@ describe("popup pixel protocol", () => {
     expect([...decoded[1]!.pixels]).toEqual([9, 10, 11, 12]);
     encoded.fill(0);
     expect(decoded[0]!.pixels[0]).toBe(1);
+  });
+});
+
+describe("confirmExButtons", () => {
+  test("STD_OK_CANCEL_BUTTONS → OK / Cancel", () => {
+    // BUTTON_TITLE_OK * POS_0 + BUTTON_TITLE_CANCEL * POS_1 = 1 + (2<<8)
+    const r = confirmExButtons(1 + (2 << 8));
+    expect(r.okLabel).toBe("OK");
+    expect(r.cancelLabel).toBe("Cancel");
+    expect(r.extra).toEqual([]);
+  });
+
+  test("Yes / No / Cancel", () => {
+    const r = confirmExButtons(3 + (4 << 8) + (2 << 16));
+    expect(r.okLabel).toBe("Yes");
+    expect(r.extra).toEqual(["No"]);
+    expect(r.cancelLabel).toBe("Cancel");
+  });
+
+  test("custom string titles", () => {
+    const r = confirmExButtons(127 + (127 << 8), "Keep", "Discard");
+    expect(r.okLabel).toBe("Keep");
+    expect(r.cancelLabel).toBe("Discard");
   });
 });

@@ -33,13 +33,14 @@ export interface BwStrace {
   onRec?: (line: string, rec: StraceRec) => void;
 }
 
-function formatRec(r: StraceRec): string {
+function formatRec(r: StraceRec, dMs?: number): string {
   const t = r.t.toFixed(1).padStart(8, " ");
   const side = r.side.padEnd(6, " ");
   const call = r.args ? `${r.op}(${r.args})` : `${r.op}()`;
   const res = r.result != null && r.result !== "" ? ` = ${r.result}` : "";
   const dt = r.dt != null && Number.isFinite(r.dt) ? ` <${r.dt.toFixed(1)}ms>` : "";
-  return `${t} ${side} ${call}${res}${dt}`;
+  const gap = dMs != null && Number.isFinite(dMs) ? ` Δ${dMs.toFixed(0)}ms` : "";
+  return `${t} ${side} ${call}${res}${dt}${gap}`;
 }
 
 function consoleMirror(): boolean {
@@ -81,7 +82,9 @@ export function createBwStrace(): BwStrace {
       };
       events.push(rec);
       if (events.length > MAX_EVENTS) events.splice(0, events.length - MAX_EVENTS);
-      const line = formatRec(rec);
+      const prev = events.length >= 2 ? events[events.length - 2] : undefined;
+      const gap = prev ? rec.t - prev.t : 0;
+      const line = formatRec(rec, gap);
       if (consoleMirror()) console.log(`[bw-strace] ${line}`);
       try {
         api.onRec?.(line, rec);
@@ -97,7 +100,8 @@ export function createBwStrace(): BwStrace {
     },
     dump() {
       const head = `# yoreBwStrace dump label=${label || "?"} events=${events.length} t0_ms=${t0.toFixed(1)}`;
-      return [head, ...events.map(formatRec)].join("\n");
+      const lines = events.map((e, i) => formatRec(e, i > 0 ? e.t - events[i - 1]!.t : 0));
+      return [head, ...lines].join("\n");
     },
     clear() {
       events.length = 0;

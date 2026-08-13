@@ -56,7 +56,16 @@
   // drive_c makes the same content addressable as plain `C:\files`.
   const appDir = "/home/username/.wine/drive_c/files";
   const ROOT = "/root";
+  const logT0 = Date.now();
+  let logLast = logT0;
 
+  function stamp() {
+    const now = Date.now();
+    const abs = now - logT0;
+    const d = now - logLast;
+    logLast = now;
+    return "+" + abs + "ms Δ" + d + "ms";
+  }
   function status(msg) {
     try {
       boot.onStatus && boot.onStatus(String(msg));
@@ -66,7 +75,7 @@
     try {
       boot.onLog && boot.onLog(String(msg));
     } catch (_) {}
-    console.log("[boxedwine]", msg);
+    console.log("[boxedwine " + stamp() + "]", msg);
   }
   function strace(op, args, result, dt) {
     try {
@@ -206,8 +215,8 @@
       if (t) strace("wine", t.slice(0, 200), "ok");
     },
     printErr: function (text) {
-      console.error("[boxedwine]", text);
       const t = String(text || "");
+      console.error("[boxedwine " + stamp() + "]", t);
       if (t.trim()) strace("wine_err", t.trim().slice(0, 200), "err");
       // wineboot is intentionally absent in the TinyCore web FS (.so.hide);
       // ntdll fails fast (c0000135). Only appears if WINEDEBUG isn't -all.

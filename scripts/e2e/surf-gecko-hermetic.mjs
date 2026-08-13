@@ -13,13 +13,13 @@ import { readFileSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 
 const BASE = process.env.BASE || "http://127.0.0.1:8000";
-const ISO = process.env.GECKO_ISO || "/tmp/gecko-3.iso";
+const ISO = process.env.GECKO_ISO || "/tmp/gecko-4.iso";
 const EXPECT_SHA =
-  process.env.GECKO_SHA || "8e771f163bbafcb62a03e82f06ef7c4205a67070b956c336ee34ca2d23647c70";
+  process.env.GECKO_SHA || "df80baa345f4f15bc74c1a3a9cc258f9d46906f82d74a3957aca2755be7250ce";
 const OUT = process.env.OUT || "/opt/cursor/artifacts";
 
 if (!existsSync(ISO)) {
-  console.error("missing ISO at", ISO, "— curl the published 3.iso first");
+  console.error("missing ISO at", ISO, "— curl the published gecko .iso first");
   process.exit(1);
 }
 const isoBuf = readFileSync(ISO);
@@ -31,9 +31,9 @@ if (sha !== EXPECT_SHA) {
 console.log("ISO ok", isoBuf.length, "bytes", sha.slice(0, 12) + "…");
 
 const latest = JSON.stringify({
-  version: 3,
+  version: 4,
   image: {
-    url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko/3.iso",
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko/4.iso",
     bytes: isoBuf.length,
     sha256: EXPECT_SHA,
   },
@@ -69,7 +69,7 @@ await page.route("**/packages/gecko/**", async (route) => {
       headers: { "access-control-allow-origin": "*", "cache-control": "no-store" },
     });
   }
-  if (url.includes("3.iso") || url.endsWith("/gecko.iso") || url.includes("gecko/3.iso")) {
+  if (url.includes(".iso") || url.endsWith("/gecko.iso")) {
     return route.fulfill({
       status: 200,
       contentType: "application/octet-stream",
@@ -102,10 +102,18 @@ const identity = await page.evaluate(async () => {
     }
   };
   await mkdirp("/Home/Documents");
-  const fileHtml = `<!doctype html><meta charset="utf-8"><title>Gecko File Probe</title>
-<style>html,body{margin:0;height:100%;background:#102040;color:#e8f0ff;font:20px/1.4 system-ui;display:grid;place-items:center}</style>
+  // High-contrast probe — dark navy fill, white headline (must stay visible
+  // in screenshots; do not rely on theme tokens).
+  const fileHtml = `<!doctype html><html><head><meta charset="utf-8"><title>Gecko File Probe</title>
+<style>
+  html,body{margin:0;height:100%;background:#0a1628;color:#ffffff;
+    font:28px/1.3 system-ui,sans-serif;display:grid;place-items:center}
+  h1{margin:0;padding:24px 32px;background:#1a6cff;border-radius:8px;
+    box-shadow:0 8px 24px rgba(0,0,0,.45)}
+</style></head><body>
 <h1 id="probe">Rendered by Gecko from file://</h1>
-<script>document.title = "Gecko File Probe OK";</script>`;
+<script>document.title="Gecko File Probe OK";</script>
+</body></html>`;
   await vfs.write("/Home/Documents/gecko-probe.html", {
     type: "webpage",
     name: "gecko-probe.html",
@@ -211,7 +219,11 @@ while (Date.now() < deadline) {
   console.log("title:", title, "sawLocalLoad=", sawLocalLoad);
   if (/Error:/i.test(title)) throw new Error("engine error in title: " + title);
   // Prefer title from the document; also accept Done once the local URL loaded.
-  if (/Gecko File Probe/i.test(title) || (title === "Done" && sawLocalLoad)) break;
+  if (/Gecko File Probe/i.test(title) || (title === "Done" && sawLocalLoad)) {
+    // Let firstPaint timeout / overlay clear so the screenshot shows pixels.
+    await page.waitForTimeout(8_000);
+    break;
+  }
   // Done + canvas visible is also a pass once we've seen the local gateway load.
   if (title === "Done" || title === "Surf") {
     const vis = await page.evaluate(() => {

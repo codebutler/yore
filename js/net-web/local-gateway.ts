@@ -125,12 +125,27 @@ async function servePage(
       post: opts.post,
     });
   }
-  const html = wrapPageDoc(body, { html: htmlPath || hasScript(text) });
+  // Full HTML documents (or .html pages) must NOT go through wrapPageDoc —
+  // that injects MARKDOWN_CSS (`body { background: #f2f6fa; … }`) and nests
+  // the author document inside `.md-doc`, which washes out engine-rendered
+  // pages under Surf's Gecko mode (#875). Markdown notes still get the chrome.
+  let html: string;
+  if (htmlPath || looksLikeFullHtmlDocument(body)) {
+    html = looksLikeFullHtmlDocument(body)
+      ? body
+      : `<!doctype html><html><head><meta charset="utf-8"></head><body>${body}</body></html>`;
+  } else {
+    html = wrapPageDoc(body, { html: false });
+  }
   return {
     status: 200,
     headers: { "content-type": "text/html; charset=utf-8" },
     body: opts.method === "HEAD" ? "" : html,
   };
+}
+
+function looksLikeFullHtmlDocument(text: string): boolean {
+  return /^\s*<(!doctype\b|html\b)/i.test(String(text || ""));
 }
 
 async function resolveLocalHome(folderPath: string): Promise<VfsEntry | null> {

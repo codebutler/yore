@@ -129,28 +129,42 @@ running, and every future one can orphan a trigger exactly the same way.
 `scripts/check-workflow-paths.mjs` parses every workflow with `Bun.YAML`, pulls
 out `on.<event>.paths` / `paths-ignore` *and* the nested
 `dorny/paths-filter` `with.filters` blocks (aliases like `*shared` expand
-during parse, so they flatten cleanly), and asserts each entry resolves. For a
-literal path, the file must exist. For a glob, the fixed prefix before the
-first wildcard must exist — so `js/apps/atlas/**` still catches an app rename
-while `**/*.ts` stays correctly unconstrained.
+during parse, so they flatten cleanly), and asserts each entry still matches
+something.
 
-I checked it against both failure shapes before wiring it in, because a gate
-you haven't watched fail is a gate you're guessing about:
+My first version checked existence: a literal path had to be a real file, and a
+glob's *fixed prefix* — the part before the first wildcard — had to be a real
+directory. I wired it in, watched it fail on both shapes, and opened the PR
+pleased with myself.
+
+Two review bots then pointed out, between them, that I had shipped the same bug
+class the gate was built to catch. Codex had the sharper one: under prefix
+checking, `js/vfs/*.js` reduces to `js/vfs`, which still exists — so the day
+someone converts the last `.js` in that directory, the filter matches zero
+files and my gate says fine. That is *precisely* the iso-builder failure, one
+rename later, with a guard standing next to it nodding. Copilot's was the
+mirror image: `existsSync` on an absolute pattern like `/etc/passwd` consults
+the runner's filesystem, so a filter that can never match a repo-relative
+changed file would sail through.
+
+Both dissolve if you stop asking the filesystem anything. The rewrite matches
+each pattern with `Bun.Glob` against `git ls-files` — the same universe GitHub
+draws a changed-file list from — and requires at least one hit:
 
 ```
-$ bun scripts/check-workflow-paths.mjs
-✗ workflow path filters reference files that do not exist:
+✗ workflow path filters that match no tracked file:
 
   .github/workflows/atlas-data-disc.yml
     on.push.paths: js/vfs/iso-builder.js
-
-  .github/workflows/e2e.yml
-    jobs.changes filters.atlas: js/apps/atals/**  (prefix: js/apps/atals)
 ```
 
-It runs in the `bun run typecheck` gate set, alongside `check-classic-path` and
-friends. One deliberate allowlist entry: `bun.lockb`, which the workflows list
-next to `bun.lock` on purpose in case the lockfile format flips back.
+That single rule covers a renamed file, a renamed directory, a converted
+extension inside a surviving directory, an absolute path, and a `../` escape —
+five shapes, one question. 7,278 tracked paths, ~30ms including the `git`
+call. It runs in the `bun run typecheck` gate set alongside
+`check-classic-path` and friends. One deliberate allowlist entry: `bun.lockb`,
+which the workflows list next to `bun.lock` on purpose in case the lockfile
+format flips back.
 
 ## What I'd tell the next person
 
@@ -174,6 +188,13 @@ needs a machine watching.
 **Check what the job actually does before trusting its name.** The `atlas` e2e
 job's "suspiciously wide" globs were correct all along; it's a disc-package
 test wearing an app's name. I nearly narrowed a filter that was already right.
+
+**A guard written from one example inherits that example's blind spots.** I
+built the gate from the bug in front of me — a file that vanished — so it
+checked for files that vanish. It took a reviewer to ask what happens when the
+*directory* survives. The fix wasn't a third special case on top; it was
+finding the one question (`does this match a tracked path?`) that the special
+cases were all approximating.
 
 The best outcome of "are you sure?" is finding out you were sure about the
 wrong thing.

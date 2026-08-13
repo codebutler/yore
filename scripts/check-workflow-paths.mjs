@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Gate: a workflow `paths:` filter must never name a file that doesn't exist.
+// Gate: a workflow `paths:` filter must never match zero files.
 //
 // Why this exists (the bug it was written for): the four disc-rebuild
 // workflows (atlas-data / atlas-terrain / atlas-vintage / omnia) auto-republish
@@ -20,37 +20,42 @@
 //      same rot, one layer down in a nested YAML string. Anchors/aliases
 //      (`&shared` / `*shared`) are expanded by the parser and flattened here.
 //
-// For a literal path, the file or directory must exist. For a glob, the fixed
-// prefix before the first wildcard segment must exist — so `js/apps/atlas/**`
-// still catches an app rename, while `**/*.js` is (correctly) unconstrained.
+// The test is "does this pattern match at least one TRACKED file" — matched
+// with Bun.Glob against `git ls-files`, the same universe GitHub draws a
+// changed-file list from. It deliberately does NOT stat the filesystem:
 //
-// If a workflow legitimately names a path that isn't in the tree, add it to
+//   * An earlier draft checked only a glob's fixed prefix (the part before the
+//     first wildcard). That passes `js/vfs/*.js` whenever `js/vfs/` still
+//     exists — reproducing the exact silent under-trigger this gate is for,
+//     one rename later. Matching real paths catches the file-level case too.
+//   * Statting also validates absolute (`/etc/…`) or traversing (`../…`)
+//     patterns against the runner's filesystem, so a filter that can never
+//     match a repo-relative changed file would pass. Against a tracked-file
+//     list those match nothing and fail, as they should.
+//
+// (Both refinements came from review on #909.)
+//
+// If a workflow legitimately names a path that isn't tracked, add it to
 // ALLOWED below WITH a reason. Do not delete the check.
 
-import { readdirSync, readFileSync, existsSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { execFileSync } from "node:child_process";
 
 const WORKFLOW_DIR = ".github/workflows";
 
-/** Paths that intentionally don't exist. Every entry needs a reason. */
+/** Patterns that intentionally match nothing. Every entry needs a reason. */
 const ALLOWED = new Map([
   // Bun's binary lockfile. The repo is on the text `bun.lock`, but workflows
   // list both so the filters keep working either way if the format flips back.
   ["bun.lockb", "bun's binary lockfile — listed alongside the text bun.lock"],
 ]);
 
-const WILDCARD = /[*?[\]]/;
-
-/** The fixed prefix of a glob: everything before the first wildcard segment. */
-function fixedPrefix(pattern) {
-  const parts = pattern.split("/");
-  const out = [];
-  for (const part of parts) {
-    if (WILDCARD.test(part)) break;
-    out.push(part);
-  }
-  return out.join("/");
-}
+/** Every tracked path — the universe GitHub's changed-file list is drawn from. */
+const tracked = execFileSync("git", ["ls-files", "-z"], { maxBuffer: 1 << 28 })
+  .toString()
+  .split("\0")
+  .filter(Boolean);
 
 /** Flatten a filter value, which may nest arrays via YAML aliases. */
 function flatten(value, out = []) {
@@ -62,20 +67,30 @@ function flatten(value, out = []) {
   return out;
 }
 
+/** Does `pattern` match any tracked path? Short-circuits on the first hit. */
+function matchesAny(pattern) {
+  let glob;
+  try {
+    glob = new Bun.Glob(pattern);
+  } catch {
+    return false; // an unparseable pattern matches nothing, which is the finding
+  }
+  for (const path of tracked) {
+    if (glob.match(path)) return true;
+  }
+  return false;
+}
+
 const findings = [];
 
 /** @param {string} file @param {string} where @param {string[]} patterns */
 function checkPatterns(file, where, patterns) {
   for (const raw of patterns) {
-    // dorny/paths-filter supports `!foo` negations; the path itself is what
-    // has to exist either way.
+    // dorny/paths-filter supports `!foo` negations; the path itself has to
+    // exist either way for the rule to mean anything.
     const pattern = raw.startsWith("!") ? raw.slice(1) : raw;
     if (!pattern || ALLOWED.has(pattern)) continue;
-    const target = WILDCARD.test(pattern) ? fixedPrefix(pattern) : pattern;
-    if (!target) continue; // leading wildcard, e.g. `**/*.ts` — nothing to pin
-    if (!existsSync(target)) {
-      findings.push({ file, where, pattern, target });
-    }
+    if (!matchesAny(pattern)) findings.push({ file, where, pattern });
   }
 }
 
@@ -86,7 +101,7 @@ for (const name of readdirSync(WORKFLOW_DIR).sort()) {
   try {
     doc = Bun.YAML.parse(readFileSync(file, "utf8"));
   } catch (err) {
-    findings.push({ file, where: "parse", pattern: String(err), target: "" });
+    findings.push({ file, where: "parse", pattern: String(err) });
     continue;
   }
   if (!doc || typeof doc !== "object") continue;
@@ -114,12 +129,7 @@ for (const name of readdirSync(WORKFLOW_DIR).sort()) {
       try {
         parsed = Bun.YAML.parse(filters);
       } catch (err) {
-        findings.push({
-          file,
-          where: `jobs.${jobId} paths-filter`,
-          pattern: String(err),
-          target: "",
-        });
+        findings.push({ file, where: `jobs.${jobId} paths-filter`, pattern: String(err) });
         continue;
       }
       for (const [filterName, value] of Object.entries(parsed ?? {})) {
@@ -130,10 +140,9 @@ for (const name of readdirSync(WORKFLOW_DIR).sort()) {
 }
 
 if (findings.length) {
-  console.error("✗ workflow path filters reference files that do not exist:\n");
+  console.error("✗ workflow path filters that match no tracked file:\n");
   for (const f of findings) {
-    const via = f.target && f.target !== f.pattern ? `  (prefix: ${f.target})` : "";
-    console.error(`  ${f.file}\n    ${f.where}: ${f.pattern}${via}`);
+    console.error(`  ${f.file}\n    ${f.where}: ${f.pattern}`);
   }
   console.error(
     "\nA filter that matches nothing silently disables its trigger — the workflow\n" +
@@ -143,4 +152,4 @@ if (findings.length) {
   process.exit(1);
 }
 
-console.log("✓ workflow path filters all resolve");
+console.log(`✓ workflow path filters all match tracked files (${tracked.length} tracked)`);

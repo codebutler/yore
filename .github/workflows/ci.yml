@@ -36,29 +36,40 @@ concurrency:
 
 jobs:
   # Four gates, four parallel jobs — each on a runner SIZED to its work. oxfmt is
-  # single-threaded and trivial (xxs = 1 vCPU); lint is light (xs); typecheck and
-  # test (test shells out to xorriso) get sm. fail-fast:false so a PR still
-  # surfaces every problem at once across the four check rows. Sizing spreads
-  # the gates across the xxs/xs/sm pools, and moving e2e / previews / disc-builds
-  # onto their own md / lg pools means a long build or a burst of preview deploys
-  # can no longer starve PR CI — that per-profile pool contention is what stuck
-  # PRs in the queue for hours.
+  # single-threaded and trivial (xxs = 1 vCPU); lint / typecheck / test share xs
+  # (2 vCPU). typecheck+test used to sit on sm next to pr-preview / deploy /
+  # preview-base-sync, and a single preview deploy (often 5–10 min) starved the
+  # ~30s typecheck behind an sm queue wait — wall-clock CI looked "slow" when the
+  # work itself was fine. xs only hosts these short bun gates + rebuild-catalogs,
+  # so a preview burst can no longer block them. fail-fast:false so a PR still
+  # surfaces every problem at once across the four check rows.
+  #
+  # `gate` is the SECOND token in the GitHub check name (`check (typecheck, sm)`).
+  # It is intentionally NOT always equal to `profile`: the Default Rules ruleset
+  # requires the historical `…, sm)` contexts for typecheck/test, and renaming
+  # them would park every open PR on "expected — waiting" until the ruleset is
+  # edited in lockstep. Profile = where it runs; gate = stable check identity.
   check:
+    name: check (${{ matrix.task }}, ${{ matrix.gate }})
     runs-on: namespace-profile-${{ matrix.profile }}
     strategy:
       fail-fast: false
       matrix:
         # task = a package.json script; profile = the t-shirt-sized Namespace
-        # runner it runs on (namespace-profile-<profile>).
+        # runner it runs on (namespace-profile-<profile>); gate = check-name token.
         include:
           - task: "format:check" # oxfmt --check
             profile: xxs
+            gate: xxs
           - task: "lint" # oxlint (zero warnings tolerated)
             profile: xs
-          - task: "typecheck" # tsc -p jsconfig.json (checked-JS)
-            profile: sm
+            gate: xs
+          - task: "typecheck" # parallel tsc projects + no-DOM / purity gates
+            profile: xs
+            gate: sm
           - task: "test" # bun test (pure-logic unit tests)
-            profile: sm
+            profile: xs
+            gate: sm
     steps:
       - uses: actions/checkout@v4.2.2
         with:

@@ -21,7 +21,9 @@ reads the CSS size back.
   adopts the CSS size as its window size — at creation AND again on
   every browser `resize` event (the glue registers a UI-event callback
   on `window`). This is what makes a user-resizable engine window
-  possible: on `yore-window-geom-changed` (end of resize drag), set the
+  possible: on the window handle's `onGeomSettled` (end of resize drag —
+  `windowHandle(win)` from sdk/platform/window.ts; the old
+  `yore-window-geom-changed` CustomEvent is deleted), set the
   canvas CSS size to the new body size and
   `window.dispatchEvent(new UIEvent("resize"))`. SDL may snap to a
   resolution the engine supports and re-asserts the result on the

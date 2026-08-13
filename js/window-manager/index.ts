@@ -14,8 +14,12 @@
 import { CELL } from "../state.ts";
 import { pushHandler } from "../keyboard.ts";
 import { emit as busEmit } from "../bus.ts";
+import { snapEnabled } from "../window-snap-prefs.ts";
 import { WINDOW_SEL, type WindowEl } from "./window-el.ts";
 import { windowHandle } from "../../sdk/platform/window.ts";
+// Type-only: the frame widget's intent/gesture surface. The runtime object
+// arrives as `bindWindowFrame`'s parameter — no runtime edge into sdk/gui.
+import type { WindowSurface } from "../../sdk/gui/window-surface.ts";
 
 // Bus topic for window register/unregister/class-change events.
 // Subscribers re-derive state from listWindows() / classList.
@@ -683,6 +687,103 @@ window.addEventListener("resize", () => {
   clampAllWindows();
   reapplyMaximized();
 });
+
+// ── Frame policy binding (#627 / #874 W2) ──────────────────────────────
+// `sdk/gui/window-surface.ts` is pure mechanics: its buttons/gestures emit
+// intents and value events, and the policies its gestures consult are
+// injected. This is the WM's half of that binding, called by app-mount's
+// `doMountWindow` for every window right after mount (js/window-actions.ts
+// binds the button intents; cluster.ts binds the drag carry for grouped
+// windows). Everything here used to be a lazy upward import inside the
+// frame itself.
+
+// Compiz wobble decoration on drag/resize gestures. Fire-and-forget and
+// lazily fetched on the FIRST gesture (a session that never drags a window
+// never loads the shader code — same posture the frame's own lazy seam had);
+// the first drag may start a frame or two into the gesture. `beginWobble`
+// self-gates (hosts off / effect disabled / window unwrapped → null) and the
+// window's real geometry is never touched by the effect.
+let wobblyMod: typeof import("../window-effects/wobbly.ts") | null = null;
+let wobblyLoad: Promise<void> | null = null;
+function wobbleGesture(win: HTMLElement, grab: { x: number; y: number } | null) {
+  let handle: { release(): void } | null = null;
+  let ended = false;
+  if (wobblyMod) {
+    handle = wobblyMod.beginWobble(win, grab);
+  } else {
+    wobblyLoad ??= import("../window-effects/wobbly.ts").then(
+      (m) => {
+        wobblyMod = m;
+      },
+      () => {
+        /* decoration — a failed load must not break dragging */
+      },
+    );
+    void wobblyLoad.then(() => {
+      if (!ended && wobblyMod) handle = wobblyMod.beginWobble(win, grab);
+    });
+  }
+  return {
+    end() {
+      ended = true;
+      handle?.release();
+    },
+  };
+}
+
+/**
+ * Bind the WM's policy onto a freshly-mounted window frame: the real
+ * monotonic z slot, registry membership (+ unregister on removal — the
+ * taskbar's entire source of truth), activation → `bringToFront`, the
+ * key-handler broker sync, the drag-time viewport clamp, the live
+ * snap-to-grid pref, and the wobble decoration. Call LAST among the mount
+ * binders so the wobble's gesture-end handler runs after the cluster
+ * policy's (release the springs only once the drop has fully settled).
+ */
+export function bindWindowFrame(surface: WindowSurface): void {
+  const el = surface.el as WindowEl;
+  const h = windowHandle(el);
+
+  // The frame constructor seeds only the band BASE z; assign the real next
+  // slot so this window lands in the same monotonic sequence as every other.
+  surface.z(
+    el.hasAttribute("sticky")
+      ? nextStickyZ()
+      : el.hasAttribute("always-on-top")
+        ? nextAlwaysOnTopZ()
+        : nextWindowZ(),
+  );
+
+  registerWindow(el);
+  h.onDisconnect(() => unregisterWindow(el));
+
+  surface.onActivateIntent(() => bringToFront(el));
+  // What the collapse button / titlebar double-click MEANS is policy; the
+  // window-shade mechanics stay the frame's.
+  surface.onCollapseIntent(() => surface.toggleCollapse());
+  surface.onKeyHandlerChanged(() => syncWindowKeyHandler(el));
+
+  surface.setDragClamp((left, top) => clampToViewport(el, left, top));
+  surface.setSnapToGrid(snapEnabled);
+
+  let wobble: { end(): void } | null = null;
+  surface.onDragStart((g) => {
+    wobble = wobbleGesture(el, { x: g.pointer.x, y: g.pointer.y });
+  });
+  surface.onDragEnd(() => {
+    wobble?.end();
+    wobble = null;
+  });
+  // A resize wobbles too (Compiz does), pinned at the ORIGIN corner — the
+  // one the user isn't moving; the dragged corner stretches.
+  surface.onResizeStart(() => {
+    wobble = wobbleGesture(el, null);
+  });
+  surface.onResizeEnd(() => {
+    wobble?.end();
+    wobble = null;
+  });
+}
 
 // ── Geometry: initial layout ───────────────────────────────────────────
 // Apps register their own layout callbacks via onLayout(). The WM owns

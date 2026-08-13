@@ -236,9 +236,12 @@
     "js/apps/butler/agent.ts",
     "js/apps/butler/models.ts",
     "js/apps/paint/palette.ts",
-
     "js/apps/paint/view.ts",
     "js/apps/paint/paint-model.ts",
+    "js/apps/paint/paint-window.ts",
+    "js/apps/paint/strokes.ts",
+    "js/apps/paint/share.ts",
+    "js/apps/paint/index.ts",
     "js/apps/page/index.ts",
     "js/apps/page/view.ts",
     "js/apps/page/page-model.ts",

@@ -49,7 +49,6 @@ function accentPicker(current: Signal<AccentId>): Box {
 
   for (const opt of ACCENT_SWATCHES) {
     const on = computed(() => current.get() === opt.id);
-    const ring = opt.id === "multicolor" ? "rgb(50 105 195)" : opt.swatch;
     // Outer GhostButton is the hit target + selected color ring (padding
     // around the fill). Inner Box is the color circle; selected paints a
     // thin white inset via border — StyleRefinement has no box-shadow.
@@ -76,7 +75,7 @@ function accentPicker(current: Signal<AccentId>): Box {
       )
       .hover((b) => b.bg("transparent"))
       .active((b) => b.bg("transparent"))
-      .focusStyle((b) => b.outline(`2px solid ${ring}`).outlineOffset(1), {
+      .focusStyle((b) => b.outline(`2px solid ${opt.swatch}`).outlineOffset(1), {
         visible: true,
       })
       .selected(on, (s) => s.bg(opt.swatch))

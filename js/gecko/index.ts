@@ -17,6 +17,13 @@ import {
 } from "./poller.ts";
 import { fromEngineUrl, toEngineUrl, type ReverseUrl } from "./url.ts";
 import { listProxyDnsZones } from "../vnet/proxy/index.ts";
+import {
+  dbg,
+  reverseContextMenuInfo,
+  showContextMenu,
+  type GeckoChromeActions,
+  type GeckoContextMenuInfo,
+} from "./chrome.ts";
 
 export {
   toEngineUrl,
@@ -51,6 +58,10 @@ export interface GeckoEngineHandlers {
   onOverlay?: (msg: string | null) => void;
   onLocation?: (info: ReverseUrl, kind: LocationChangeKind) => void;
   onTitle?: (title: string) => void;
+  /** App policy: open a URL in a new host window. Unset → navigate in this engine. */
+  onNewWindow?: (displayUrl: string) => void;
+  /** Optional opaque dialog parent (yore-window). */
+  parent?: unknown;
 }
 
 export interface GeckoEngineLoadOpts {
@@ -155,6 +166,78 @@ export function createGeckoEngine(
           if (kind === "redirect" || kind === "navigate" || kind === "seed") {
             handlers.onLocation?.(fromEngineUrl(href, zones()), kind);
           }
+        },
+        onContextMenu: (raw) => {
+          const info = reverseContextMenuInfo(raw as GeckoContextMenuInfo, zones());
+          dbg("onContextMenu", info.flags, info.pageUrl, info.linkUrl);
+          const actions: GeckoChromeActions = {
+            back: () => {
+              void (async () => {
+                if (!engine || disposed) return;
+                await engine.evalChrome('history.back(); ""');
+                await tickPoll();
+              })();
+            },
+            forward: () => {
+              void (async () => {
+                if (!engine || disposed) return;
+                await engine.evalChrome('history.forward(); ""');
+                await tickPoll();
+              })();
+            },
+            reload: () => {
+              if (lastEngineUrl) void navigate(lastEngineUrl, "Reloading…");
+            },
+            selectAll: () => {
+              void engine?.evalChrome('document.execCommand("selectAll"); ""');
+            },
+            copyText: (text) => {
+              void navigator.clipboard?.writeText(text).catch(() => {});
+            },
+            cut: () => {
+              void engine?.evalChrome('document.execCommand("cut"); ""');
+            },
+            paste: () => {
+              void (async () => {
+                try {
+                  const text = navigator.clipboard?.readText
+                    ? await navigator.clipboard.readText()
+                    : "";
+                  if (text) {
+                    const q = JSON.stringify(text);
+                    await engine?.evalChrome(
+                      `(function(){var t=${q};var s=document.getSelection();if(!s||!s.rangeCount)return"";var r=s.getRangeAt(0);r.deleteContents();r.insertNode(document.createTextNode(t));return""})()`,
+                    );
+                  }
+                } catch {
+                  /* clipboard denied */
+                }
+              })();
+            },
+            navigate: (displayUrl) => {
+              const engineUrl =
+                (displayUrl === info.linkUrl ? info.linkEngineUrl : undefined) ||
+                (displayUrl === info.imageUrl ? info.imageEngineUrl : undefined) ||
+                (displayUrl === info.mediaUrl ? info.mediaEngineUrl : undefined) ||
+                (displayUrl === info.pageUrl ? info.pageEngineUrl : undefined) ||
+                displayUrl;
+              void navigate(engineUrl, "Loading…");
+            },
+            newWindow: (displayUrl) => {
+              if (handlers.onNewWindow) handlers.onNewWindow(displayUrl);
+              else {
+                const engineUrl =
+                  (displayUrl === info.linkUrl ? info.linkEngineUrl : undefined) || displayUrl;
+                void navigate(engineUrl, "Loading…");
+              }
+            },
+            saveUrl: (displayUrl) => {
+              dbg("saveUrl (no picker yet)", displayUrl);
+            },
+          };
+          const w = Math.max(1, canvas.clientWidth || canvas.width || 1);
+          const h = Math.max(1, canvas.clientHeight || canvas.height || 1);
+          showContextMenu(info, canvas, actions, { w, h });
         },
       });
       await g.init();

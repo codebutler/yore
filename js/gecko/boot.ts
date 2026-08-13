@@ -53,6 +53,8 @@ export interface GeckoOptions {
   tcpTransport?: ReturnType<typeof createTcpTransport>;
   /** Optional — disc v4+ reports top-level location changes (kills poller later). */
   onLocationChange?: (url: string) => void;
+  /** Optional — disc v5+ fires on content contextmenu (host shows a Yore menu). */
+  onContextMenu?: (info: unknown) => void;
   print?: (s: string) => void;
   printErr?: (s: string) => void;
 }
@@ -89,6 +91,7 @@ export interface BootOpts {
   /** Abort check — throw if the host closed mid-boot. */
   isDisposed?: () => boolean;
   onLocationChange?: (url: string) => void;
+  onContextMenu?: (info: unknown) => void;
 }
 
 /**
@@ -120,6 +123,7 @@ export async function bootGecko(opts: BootOpts): Promise<GeckoInstance> {
     forwardInput: true,
     tcpTransport: createTcpTransport(),
     onLocationChange: opts.onLocationChange,
+    onContextMenu: opts.onContextMenu,
     print: (s) => console.log("[gecko]", s),
     printErr: (s) => console.warn("[gecko]", s),
   });

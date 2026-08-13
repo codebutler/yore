@@ -254,8 +254,17 @@ function surfView(cx: ViewCx): {
 
   async function loadInEngine(url: string, pubkey?: string | null): Promise<void> {
     useEngine.set(true);
+    // Unpark + hide the iframe SYNCHRONOUSLY. The useEngine effect also does
+    // this, but it runs after a microtask — if we boot the engine while still
+    // display:none, EnsureBrowser latches a tiny viewport (e.g. 589×295) and
+    // the page background never fills the content area.
+    engineView.unpark();
+    if (frameHost) setFrameDisplay(frameHost, "none");
     setLoading(true);
     try {
+      // Two rAFs: let flex/absolute layout assign the real content-box size
+      // before Gecko reads canvas.clientWidth/Height at boot.
+      await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
       await engineView.load({ url, pubkey: pubkey ?? null });
     } catch {
       // engineView reports status/overlay; keep the surface visible
@@ -581,9 +590,9 @@ function surfView(cx: ViewCx): {
   const frame = new ContentFrame()
     .attr("referrerpolicy", "no-referrer")
     .sandbox(ASSET_SANDBOX)
-    .grow()
+    .absolute()
+    .inset(0)
     .wFull()
-    .minH(0)
     .noBorder()
     .bg("var(--bg-window)");
   // Route in-page navigation through Surf: links go through the navigator,
@@ -612,11 +621,11 @@ function surfView(cx: ViewCx): {
   });
 
   // Gecko engine surface (#875). Injected factory keeps sdk/ free of js/ imports.
-  // Starts parked; loadInEngine unparks. Chrome/status pages keep the iframe.
+  // Absolute-fill pageSurface (same as the iframe) so the canvas isn't sized
+  // to an intrinsic stub height. Starts parked; loadInEngine unparks.
   const engineView = new WebView(createGeckoEngine)
-    .grow()
-    .wFull()
-    .minH(0)
+    .absolute()
+    .inset(0)
     .onStatus((msg) => {
       // Boot/load chatter in the titlebar; "Done" leaves the label to onTitle
       // (document title) or the hostname from history — don't stick on Loading.

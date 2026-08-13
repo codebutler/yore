@@ -4071,16 +4071,23 @@ export class WebView extends Widget {
   constructor(createEngine: WebViewEngineFactory) {
     super("div");
     this.#create = createEngine;
+    // Fill whatever box the host lays out (Surf uses absolute inset 0).
+    // Do NOT rely on flex-grow alone — without a flex parent the host
+    // collapses to the canvas intrinsic size and the page bg stops short.
     this.set("position", "relative")
       .set("overflow", "hidden")
       .set("min-width", "0")
       .set("min-height", "0")
+      .set("width", "100%")
+      .set("height", "100%")
       .set("flex", "1 1 auto");
 
     const canvasEl = createEl("canvas");
     canvasEl.style("display", "block");
     canvasEl.style("width", "100%");
     canvasEl.style("height", "100%");
+    canvasEl.style("position", "absolute");
+    canvasEl.style("inset", "0");
     // Hidden until the engine clears the overlay (firstPaint).
     canvasEl.style("visibility", "hidden");
     this.el.appendChild(canvasEl.raw);
@@ -4118,12 +4125,22 @@ export class WebView extends Widget {
 
   #ensureEngine(): ReturnType<WebViewEngineFactory> {
     if (this.#engine) return this.#engine;
+    // Push the laid-out CSS size into the canvas backing store *before* the
+    // factory boots Gecko — EnsureBrowser latches width/height at create time.
+    const w = Math.max(1, this.el.clientWidth || this.#canvas.clientWidth);
+    const h = Math.max(1, this.el.clientHeight || this.#canvas.clientHeight);
+    this.#canvas.width = w;
+    this.#canvas.height = h;
     this.#engine = this.#create(this.#canvas, {
       onStatus: (msg) => this.#onStatus?.(msg),
       onOverlay: (msg) => {
         if (msg == null) {
           this.#overlay.style.display = "none";
           this.#canvas.style.visibility = "visible";
+          // Layout may have settled during boot — push size again.
+          const rw = this.el.clientWidth;
+          const rh = this.el.clientHeight;
+          if (rw > 0 && rh > 0) void this.#engine?.resize(rw, rh);
         } else {
           this.#overlay.style.display = "grid";
           this.#overlay.textContent = msg;

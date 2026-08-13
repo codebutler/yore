@@ -406,6 +406,22 @@ export function createBoxedWineDriver(
     const wmSab = createWmSab();
     let firstCreate = false;
     let firstFlush = false;
+    const pcwmKind = { create: 0, flush: 0, pos: 0, destroy: 0, other: 0 };
+    let lastKindLog = 0;
+    function maybeLogPcwmKinds() {
+      const now = performance.now();
+      if (now - lastKindLog < 2000) return;
+      lastKindLog = now;
+      const s = wmServicer?.stats();
+      strace.rec({
+        side: "main",
+        op: "pcwm_counts",
+        args:
+          `CREATE=${pcwmKind.create} POS=${pcwmKind.pos} DESTROY=${pcwmKind.destroy} ` +
+          `FLUSH=${pcwmKind.flush} other=${pcwmKind.other} rounds=${s?.writes ?? 0}`,
+        result: "ok",
+      });
+    }
     rootless = createWineRootlessHost({
       mode: bootOpts.decorations || wineDecorations(),
       onStatus: callbacks.onStatus,
@@ -432,36 +448,43 @@ export function createBoxedWineDriver(
     wmServicer = createWmServicer(
       wmSab,
       (msg) => {
-        // A guest talking /dev/pcwm is ROOTLESS: its pixels arrive per-HWND and
-        // land in this window only when the rootless host adopts a primary view
-        // (above). The worker's `ready` (SDL "Showing Window") is the FRAMED
-        // display's signal and can fire first — treating it as adoption there
-        // would drop the boot panel while the body is still empty, i.e. the
-        // blank window this whole path exists to avoid.
         rootlessGuest = true;
         const t0 = performance.now();
-        let summary: string = msg.type;
         if (msg.type === "CREATE") {
-          summary = `CREATE hwnd=0x${msg.hwnd.toString(16)} ${msg.w}x${msg.h} "${(msg.title || "").slice(0, 40)}"`;
+          pcwmKind.create++;
           if (!firstCreate) {
             firstCreate = true;
+            const summary = `CREATE hwnd=0x${msg.hwnd.toString(16)} ${msg.w}x${msg.h} "${(msg.title || "").slice(0, 40)}"`;
             strace.rec({ side: "main", op: "pcwm_first_create", args: summary, result: "ok" });
           }
         } else if (msg.type === "SURFACE_FLUSH") {
-          summary = `FLUSH hwnd=0x${msg.hwnd.toString(16)} ${msg.w}x${msg.h}@${msg.x},${msg.y}`;
+          pcwmKind.flush++;
           if (!firstFlush) {
             firstFlush = true;
-            strace.rec({ side: "main", op: "pcwm_first_flush", args: summary, result: "ok" });
+            strace.rec({
+              side: "main",
+              op: "pcwm_first_flush",
+              args: `FLUSH hwnd=0x${msg.hwnd.toString(16)} ${msg.w}x${msg.h}`,
+              result: "ok",
+            });
           }
-        }
+        } else if (msg.type === "POS") pcwmKind.pos++;
+        else if (msg.type === "DESTROY") pcwmKind.destroy++;
+        else pcwmKind.other++;
         rootless?.handleGuestMessage(msg);
-        strace.rec({
-          side: "main",
-          op: "service",
-          args: "pcwm",
-          result: summary,
-          dt: performance.now() - t0,
-        });
+        maybeLogPcwmKinds();
+        const dt = performance.now() - t0;
+        // Do NOT strace every POS/CREATE — thousands of child POS rounds are
+        // the freeze; logging each one on main makes it worse. Count instead.
+        if (dt > 50) {
+          strace.rec({
+            side: "main",
+            op: "service",
+            args: "pcwm " + msg.type,
+            result: "slow",
+            dt,
+          });
+        }
       },
       { sabWake: true },
     );

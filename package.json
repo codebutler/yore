@@ -12,8 +12,9 @@
     "build:blog-feed": "bun scripts/build-blog-feed.mjs",
     "check:blog-feed": "bun run build:blog-feed && git diff --exit-code blog/feed.xml",
     "check:blog-index": "bun run check:blog-feed",
-    "test": "bun test js/ sdk/"
+    "test": "bun test js/ sdk/ scripts/e2e/check-guest-filter.test.js"
   },
+
   "devDependencies": {
     "@bjorn3/browser_wasi_shim": "0.4.2",
     "@browser-ai/web-llm": "2.1.7",

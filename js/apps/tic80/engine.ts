@@ -13,9 +13,10 @@
 //     `EngineHost.takeOffscreen()` (TIC-80 WebGL-renders into it),
 //   - forwards keyboard/mouse to the worker (DOM events don't fire in a worker),
 //   - plays the PCM the worker ships out on a real main-thread AudioContext
-//     (a worker has no AudioContext) — via `js/audio.ts`'s `createPcmStream`,
-//     the "loose js/ audio seam" this DOM-free file holds `AudioContext`
-//     behind (see `.claude/rules/gui-apps.md` §"Apps are DOM-free"),
+//     (a worker has no AudioContext) — via `sdk/platform/audio.ts`'s
+//     `createPcmStream`, the platform audio seam this DOM-free file holds
+//     `AudioContext` behind (see `.claude/rules/gui-apps.md` §"Apps are
+//     DOM-free"),
 //   - OWNS THE VFS SERVICER. TIC-80's filesystem is a live VFSFS mount in the
 //     worker (#660): its SyncVfsClient blocks the worker on Atomics.wait while
 //     THIS thread services the async desktop VFS over the shared SAB — no
@@ -38,7 +39,7 @@ import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
 import { routeByTopSegment } from "../../sync-fs/route-backing.ts";
 import * as vfs from "../../vfs/index.ts";
-import { createPcmStream } from "../../audio.ts";
+import { createPcmStream } from "../../../sdk/platform/audio.ts";
 import {
   onGlobalKeys,
   onGlobalPointerStream,

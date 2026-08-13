@@ -3,9 +3,9 @@
 // The qemu-wasm engine's `-audiodev wasm` backend (audio/wasm.c) writes the
 // guest's mixed PCM into a lock-free ring in wasm memory; qemu-worker's
 // pumpAudio drains it and posts fixed-format s16 interleaved frames here. This
-// bridge plays them on pc's shared AudioContext (js/audio.ts — master gain, so
-// desktop volume/mute apply), scheduling each chunk on a gapless running
-// cursor of AudioBufferSourceNodes (the v86-audio-bridge / wasm-worker
+// bridge plays them on pc's shared AudioContext (sdk/platform/audio.ts — master
+// gain, so desktop volume/mute apply), scheduling each chunk on a gapless
+// running cursor of AudioBufferSourceNodes (the v86-audio-bridge / wasm-worker
 // audio-bridge pattern).
 //
 // The backend paces its ring writes to real time (audio_rate_get_bytes), so
@@ -16,10 +16,10 @@
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. The actual Web Audio node graph (AudioContext/
 // GainNode/AudioBufferSourceNode — lib.dom.d.ts-only types) lives behind
-// `js/audio.ts`'s `createMixBus()` seam; this file only ever sees plain
-// numbers and typed arrays.
+// `sdk/platform/audio.ts`'s `createMixBus()` seam; this file only ever sees
+// plain numbers and typed arrays.
 
-import { createMixBus, type AudioMixBus } from "../../../audio.ts";
+import { createMixBus, type AudioMixBus } from "../../../../sdk/platform/audio.ts";
 
 /** Schedule chunks no more than this far ahead; also the first-chunk pad (s). */
 const START_PAD_S = 0.02;

@@ -158,6 +158,25 @@ deps `build-essential libsqlite3-dev zlib1g-dev`). Apt-shipped tools used elsewh
 **When you add a new workflow or a new `run: node …` / `bunx wrangler …` step,
 add the `setup-node@v4` pin and update this audit list.**
 
+## paths-filter `!` negations need `predicate-quantifier: some-with-excludes`
+
+`dorny/paths-filter`'s default predicate is `some`: a file matches a filter if it
+matches **any** rule. A rule like `!js/network/tray.ts` therefore matches
+*every file that isn't that path* — blog markdown, CSS, docs, the lot. Combined
+with a real glob (`js/network/**`), the filter still lights up for unrelated
+changes because the negated rule alone is enough.
+
+That bug kept E2E `guest-services` running on essentially every PR after #843
+added `!tray` / `!status-window` exclusions (meant to skip YoreNet chrome). Fix
+is either:
+
+1. **Prefer explicit positives** when the keep-list is small (what `e2e.yml`'s
+   `guest` filter does now: `js/network/index.ts` + `presence.ts`), or
+2. Set `predicate-quantifier: some-with-excludes` on the paths-filter step so
+   `!` rules actually exclude.
+
+Never add a `!` pattern to a filter under the default `some` predicate.
+
 ## Run an e2e suite in parallel, not as N serial steps
 
 `e2e.yml`'s guest-services job used to run its ~11 emulator scenarios as ~11

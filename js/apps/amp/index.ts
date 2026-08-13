@@ -32,16 +32,13 @@ import {
   TOPIC_WINDOWS_CHANGED,
 } from "../../window-manager/index.ts";
 import { on as busOn } from "../../bus.ts";
+import { getMasterVolume, setMasterVolume, isMuted, setMuted } from "../../audio.ts";
 import {
   ensureAudio,
   getAudioCtx,
   getMasterGain,
   getAnalyserFFT,
-  getMasterVolume,
-  setMasterVolume,
-  isMuted,
-  setMuted,
-} from "../../audio.ts";
+} from "../../../sdk/platform/audio.ts";
 import { isTextInput } from "../../keyboard.ts";
 import { isMobile } from "../../mobile.ts";
 import { pickPath } from "../../file-picker.ts";
@@ -144,8 +141,8 @@ interface AmpWorkArea {
 // signatures reference AudioContext/AudioNode and per-backend parsed-MIDI
 // shapes, none of which are declared under this file's no-DOM lib — so
 // audioCtx/destination/midi payloads stay opaque here, matching how
-// getAudioCtx()/getMasterGain() (untyped js/audio.js) already resolve under
-// this compilation. midiArrayBuffer stays a real ArrayBuffer (available in
+// getAudioCtx()/getMasterGain() (untyped sdk/platform/audio.ts) already
+// resolve under this compilation. midiArrayBuffer stays a real ArrayBuffer (available in
 // the "es2022" lib, no DOM needed).
 interface AmpBackend {
   playing: boolean;

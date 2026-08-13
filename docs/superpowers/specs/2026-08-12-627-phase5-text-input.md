@@ -1,14 +1,13 @@
 # #627 Phase 5: text input / selection / rich text platform primitive
 
 Design doc for the Phase 5 leg of epic #627 (ticket #862). Reviewed by Eric
-before any phase code lands (epic decision 4 + 7 — **numbering caveat:** the
-epic's decision numbers are cited inconsistently across this doc and #874's
-design doc. #874's header cites epic decision **7** as the review-before-code
-requirement; this header cites decision **4 + 7** for the same requirement; and
-this doc's body cites decision **7** as "one PR ships a phase". The substance of
-each citation is left exactly as written — the epic is the source and settling
-what it meant is not this doc's call — but the numbering should be pinned down
-in #627 before an implementer relies on it). Predecessors:
+before any phase code lands (epic decision 4, review-before-code —
+**numbering note:** #627 has since pinned the numbering: decision **4** is
+review-before-code, and decision **7** is execution ("fleet mega-push per
+layer, one PR per phase", with in-commit ledger flips) — the rule this doc's
+staged-execution section explicitly overrides. Earlier copies of this header
+cited decision 7, or hedged as "4 + 7", for the review requirement; that was
+citation drift, now corrected). Predecessors:
 `2026-07-22-627-phase3-capability-hosts.md` (the approved capability-host
 worked example) and `2026-08-11-627-phase4-card-engine.md` (the widget-family
 worked example, whose port shipped byte-identical across five scenes).
@@ -35,8 +34,7 @@ principled amendment is anticipated.
    **`format()` operates on the live selection**, so offsets are only ever used
    across an async gap in which no edit happens.
 2. **Eight staged PRs, not one.** This **overrides epic decision 7** ("one PR
-   ships a phase" — see the numbering caveat in this doc's header; the epic's
-   decision 7 is cited as a *different* rule by #874, and that is unresolved),
+   ships a phase" — the fleet-execution rule, as #627 has since pinned it),
    which this doc's staged-execution section originally held
    the line on — see that section for the amended reasoning. Staged units with
    in-commit ledger flips are exactly what let the Phase 4 card-engine port
@@ -788,9 +786,8 @@ cleanup that can only run after 2/3/4. So the count is **eight**, one per table
 row; an earlier "seven" here was an off-by-one that read the highest stage
 *number* as the stage *count*. That is an
 explicit, approved **override of epic decision 7** ("one PR ships a phase" —
-see the numbering caveat in this doc's header: #874 cites epic decision 7 as
-the review-before-code rule instead, and which reading is right is for #627 to
-pin down, not this doc), which this section previously held the line on. The reason is the Phase 4
+the fleet-execution reading, which #627 has since pinned as decision 7's
+meaning), which this section previously held the line on. The reason is the Phase 4
 evidence, not convenience: **staged units with in-commit ledger flips are what
 let the card-engine port land at zero pixel diff.** A stage that ports one
 surface, flips exactly its own ledger entries, and gets its own byte-diff is
@@ -985,8 +982,8 @@ alternatives — and why each lost — are not lost with them.
    string, and `format()` runs on the live selection — are part of the
    decision, not commentary.
 2. **Eight PRs, not one** — one per row of the stage table (stages 0 through
-   7) — an explicit override of epic decision 7 (numbering
-   caveat in this doc's header — #874 cites decision 7 as a different rule).
+   7) — an explicit override of epic decision 7 (fleet execution: "one PR
+   ships a phase").
    Stages 0,
    1, and 6 are independently mergeable (stage 0 is a four-file, small-diff
    ledger −3), and 4/5 parallelize after 1. The half of

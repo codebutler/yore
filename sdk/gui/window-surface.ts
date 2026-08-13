@@ -548,6 +548,11 @@ const FRAME_CSS = `
 .yore-window.wl-csd .yore-window-titlebar {
   display: none !important;
 }
+/* Late CSD flip (geometry insets after an SSD mount) must also drop pc's
+ * resize grip — it is created at mount when noResize is false. */
+.yore-window.wl-csd .yore-window-resize {
+  display: none !important;
+}
 /* The window's bottom edge. The frame border is committed inline with
  * border-bottom-width: 0 (mirroring the classic yore-window), and the bottom
  * line is drawn as a pseudo-element pinned INSIDE yore-body instead — so the

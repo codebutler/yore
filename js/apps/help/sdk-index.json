@@ -2690,6 +2690,19 @@
           "exports": ["getWaylandCompositor"]
         },
         {
+          "path": "js/linux/wl-map-policy.ts",
+          "title": "wl-map-policy",
+          "blurb": "when a guest Wayland toplevel becomes a yore-window.",
+          "exports": [
+            "clientDisplayTitle",
+            "bufferLooksLikeClient",
+            "shouldMapToplevel",
+            "hideFromTaskbar",
+            "geometryLooksLikeCsd",
+            "clientDrawsDecorations"
+          ]
+        },
+        {
           "path": "js/linux/wl-resize.ts",
           "title": "wl-resize",
           "blurb": "pure geometry for a guest-initiated (CSD) interactive resize.",

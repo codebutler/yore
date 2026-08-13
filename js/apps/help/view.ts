@@ -9,7 +9,7 @@
 //                  the Application Index and Scripting Reference generated
 //                  from the registry (content.js).
 //   System APIs  — every shared module in the js/ tree, grouped by directory
-//                  from the committed sdk-index.json; each page is generated
+//                  from the committed sdk-index.json (regenerated on main); each page is generated
 //                  from the module's own source at view time (api-doc.js).
 //
 // The data model — the SDK index loader, the Contents outline build, markdown

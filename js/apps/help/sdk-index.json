@@ -2786,8 +2786,14 @@
         {
           "path": "js/beacon/rss.ts",
           "title": "rss",
-          "blurb": "Beacon's RSS backend — parse an RSS 2.0 (or loose Atom-ish) document into the reader's BeaconEvent shape.",
-          "exports": ["looksLikeFeedUrl", "parseRssFeed", "absolutizeItemHtml", "fetchRssFeed"]
+          "blurb": "Beacon's RSS / Atom backend — parse an RSS 2.0 or Atom 1.0 document into the reader's BeaconEvent shape.",
+          "exports": [
+            "looksLikeFeedUrl",
+            "entryMetaHtml",
+            "parseRssFeed",
+            "absolutizeItemHtml",
+            "fetchRssFeed"
+          ]
         },
         {
           "path": "js/beacon/store.ts",
@@ -2831,14 +2837,8 @@
         {
           "path": "js/blog/feed.ts",
           "title": "feed",
-          "blurb": "RSS 2.0 feed generation for the development blog — pure string in/out so bun tests and `scripts/build-blog-feed.mjs` …",
-          "exports": [
-            "BLOG_FEED_PATH",
-            "BLOG_FEED_TITLE",
-            "rfc822FromIso",
-            "metaHeaderHtml",
-            "buildBlogFeedXml"
-          ]
+          "blurb": "Atom 1.0 feed generation for the development blog — pure string in/out so bun tests and `scripts/build-blog-feed.mjs`…",
+          "exports": ["BLOG_FEED_PATH", "BLOG_FEED_TITLE", "BLOG_FEED_ID", "buildBlogFeedXml"]
         },
         {
           "path": "js/blog/posts.ts",

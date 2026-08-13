@@ -7,8 +7,7 @@ and window placement.
 
 - **Color** — system-wide accent. Highlights, window chrome, selection, and
   body text follow the chosen hue. **Blue** is the default (the original
-  look). **Multicolor** keeps that same designed palette. The choice
-  persists in this browser and applies immediately.
+  look). The choice persists in this browser and applies immediately.
 
 ## Window effects
 

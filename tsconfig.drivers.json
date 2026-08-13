@@ -20,7 +20,6 @@
     "js/types/matter-globals.d.ts",
     "js/apps/burst/burst-window.ts",
     "js/apps/burst/export.ts",
-    "js/apps/burst/render.ts",
     "js/apps/chopper/chopper-window.ts",
     "js/apps/page/page-window.ts",
     "js/apps/page/find.ts",
@@ -36,9 +35,7 @@
     "js/apps/wine/wine-worker-shell.ts",
     "js/apps/wine/rootless-host.ts",
     "js/apps/wine/engines/boxed/boxed-driver.ts",
-    "js/apps/page/index.ts",
     "js/apps/paint/index.ts",
-    "js/apps/paint/share.ts",
-    "js/apps/slide/transition.ts"
+    "js/apps/paint/share.ts"
   ]
 }

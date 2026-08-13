@@ -139,11 +139,18 @@ export function create() {
         const entry = (win as WinHandle)._instance;
         if (!entry?.editor) return null;
         if (format === "pdf") {
-          const { pdfFromTallElement } = await import("../../export-pdf.ts");
-          return pdfFromTallElement(entry.editor, { background: "#ffffff" });
+          // pdfFromHost is export-pdf.ts's opaque-host door: this DOM-free
+          // lifecycle hands the editor across as `unknown`, and the one
+          // HTMLElement cast lives inside that fenced module (#627 Phase 5
+          // stage 0, design doc Decision 7 "Page's PDF export").
+          const { pdfFromHost } = await import("../../export-pdf.ts");
+          return pdfFromHost(entry.editor, { background: "#ffffff" });
         }
         const { toHtmlDocument, toMarkdown } = await import("./export.ts");
-        const readyEntry = entry as PageEntry & { editor: HTMLElement };
+        // Non-null the editor without naming a DOM type (this file compiles
+        // under the no-DOM gate's es2022+webworker lib, where `HTMLElement`
+        // does not exist) — the guard above already proved it present.
+        const readyEntry = entry as PageEntry & { editor: NonNullable<PageEntry["editor"]> };
         if (format === "html") return toHtmlDocument(readyEntry);
         // toMarkdown's walker takes a structural DOM-node view (export.ts
         // stays DOM-lib-independent — it's also reached from this DOM-free

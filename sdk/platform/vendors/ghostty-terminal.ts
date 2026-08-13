@@ -26,11 +26,12 @@
 // PLATFORM VENDOR WRAPPER (#627 Phase 3 §5): relocated from
 // js/apps/terminal/renderer-ghostty.ts — same rationale as xterm-terminal.ts's
 // header. `createGhosttyRenderer()` returns the DOM-free `TerminalRenderer`
-// contract (js/apps/terminal/renderer-types.ts): `open()` takes platform's
+// contract (./term/renderer-types.ts): `open()` takes platform's
 // opaque `El` node handle and `onKey()` delivers `KeySample`s — never a raw
 // `HTMLElement`/`KeyboardEvent` upward. term-protocol.ts/term-colors.ts/
-// term-marks.ts stay under js/apps/terminal/ (pure OSC/color/mark parsing,
-// zero DOM) and are imported from there unchanged.
+// term-marks.ts live in ./term/ (pure OSC/color/mark parsing, zero DOM) —
+// hoisted out of js/apps/terminal/ so platform never imports upward into
+// js/** (the check-platform-imports gate).
 //
 // Real `dom` lib (part of the strict `tsconfig.json` project like every other
 // sdk/platform/ file): the vendored ghostty-web bundle
@@ -52,12 +53,12 @@ import {
   createKittyNotifications,
   encodeMouse,
   mouseTrackingMode,
-} from "../../../js/apps/terminal/term-protocol.ts";
-import { ANSI_KEYS, createDynamicColors } from "../../../js/apps/terminal/term-colors.ts";
-import { createPromptMarks, parseOsc133 } from "../../../js/apps/terminal/term-marks.ts";
+} from "./term/term-protocol.ts";
+import { ANSI_KEYS, createDynamicColors } from "./term/term-colors.ts";
+import { createPromptMarks, parseOsc133 } from "./term/term-marks.ts";
 import { currentTheme, onThemeChange } from "./terminal-theme.ts";
 import { keySampleFrom, type El, type KeySample } from "../dom.ts";
-import type { TerminalRenderer, PromptMark } from "../../../js/apps/terminal/renderer-types.ts";
+import type { TerminalRenderer, PromptMark } from "./term/renderer-types.ts";
 
 const enc = new TextEncoder();
 

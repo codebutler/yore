@@ -1,16 +1,14 @@
 # #627 Phase 4: window mechanics (platform) / policy (program) split
 
 Design doc for ticket #874 — the window-system leg of epic #627 Phase 4.
-Reviewed by Eric before any phase code lands (epic decision 7 — **numbering
-caveat:** the epic's decision numbers are cited inconsistently across this doc
-and #862's Phase 5 design doc. This header cites epic decision **7** as the
-review-before-code requirement; #862's header cites decision **4 + 7** for the
-same requirement; and #862's body cites decision **7** as "one PR ships a
-phase". Compounding it, *this* doc also has its own internal "Decision 7" (the
-`check-gui-dom.mjs` allowlist) which is unrelated to the epic's. The substance
-of each citation is left exactly as written — the epic is the source and
-settling what it meant is not this doc's call — but the numbering should be
-pinned down in #627 before an implementer relies on it.)
+Reviewed by Eric before any phase code lands (epic decision 4,
+review-before-code — **numbering note:** #627 has since pinned the numbering:
+decision **4** is review-before-code, and decision **7** is execution ("fleet
+mega-push per layer, one PR per phase", with ledger flips in the same commit
+as the port that earns them). Earlier copies of this header cited decision 7
+for the review requirement; that was a citation drift, now corrected. Note
+that *this* doc also has its own internal "Decision 7" (the
+`check-gui-dom.mjs` allowlist), which is unrelated to the epic's.)
 
 Measured against `main` at `4e24ac6a` (post-#871). Every line count, symbol
 name, and gate observation below was re-measured for this doc; where it
@@ -785,6 +783,11 @@ do.
 **Six PRs — approved as staged, in this order.** Each is independently
 mergeable and green on all four gates; each adds its files to the new gate in
 the same commit. Ledger flips are noted, but see the honest accounting below.
+Shipping W1–W6 as six staged PRs rather than one is an explicit, approved
+**override of epic decision 7** ("one PR ships a phase" — the fleet-execution
+reading pinned in the header's numbering note), the same posture as the Phase
+5 doc's staged plan. The other half of decision 7 — every ledger flip lands
+**in the same commit** as the port that earns it — still binds, unchanged.
 
 | # | PR | Contents | Gate/ledger delta |
 |---|---|---|---|

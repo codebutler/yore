@@ -40,7 +40,7 @@ import { openSession } from "./session.ts";
 import { openShSession } from "../../ash/sh-session.ts";
 import { providerById } from "./terminal-model.ts";
 import type { TerminalStore } from "./store.ts";
-import type { TerminalRenderer as Renderer } from "./renderer-types.ts";
+import type { TerminalRenderer as Renderer } from "../../../sdk/platform/vendors/term/renderer-types.ts";
 
 const enc = new TextEncoder();
 

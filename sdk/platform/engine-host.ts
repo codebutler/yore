@@ -33,6 +33,7 @@
 // arbitrary.
 
 import { El, createEl, type Dispose } from "./dom.ts";
+import { windowHandle } from "./window.ts";
 
 // The window-manager's `.yore-window` selector (js/window-manager/window-el.ts's
 // `WINDOW_SEL`) — inlined as a literal rather than imported so
@@ -87,9 +88,9 @@ export interface EngineHostOpts {
    *  around the canvas in BOTH resize directions (ScummVM is the first real
    *  consumer; see the sdl-emscripten rules doc's "two canvas sizing modes"
    *  section):
-   *    - user resize (`yore-window-geom-changed`): the canvas + stage CSS
-   *      size follow the window's own content box (`windowBorder` is the
-   *      chrome's non-content pixels — border × 2, titlebar + borders).
+   *    - user resize (the window handle's `onGeomSettled`): the canvas +
+   *      stage CSS size follow the window's own content box (`windowBorder`
+   *      is the chrome's non-content pixels — border × 2, titlebar + borders).
    *    - engine resize (the canvas's OWN rendered size changes, e.g. the
    *      engine adopts a different resolution): the stage — and the
    *      yore-window frame, unless `resizeWindow` is false (the mobile
@@ -667,7 +668,7 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
       if (!canvas.isConnected) return;
       const winEl = ownerWin();
       if (!winEl) return;
-      winEl.addEventListener("yore-window-geom-changed", onGeomChanged);
+      windowHandle(winEl).onGeomSettled(onGeomChanged);
       attachRetry.disconnect();
     });
     attachRetry.observe(canvas);

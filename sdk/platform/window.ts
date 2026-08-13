@@ -49,12 +49,15 @@
 // ordinary style writes. Above this module the distinction is invisible.
 //
 // ── Not here yet (stated plainly) ────────────────────────────────────────────
-// `onFlagsChange`, `desktopRoot()`, `onDesktopPointerDown()`, the gesture/
-// intent value events, and the chrome setters are part of the handle's designed
-// surface but have NO caller until W2/W3 invert `sdk/gui/window-surface.ts` and
-// put the window-manager onto handles. They land in the wave that consumes
-// them, per this project's "widen the surface only when a real caller appears"
-// rule — an unused API here would be a guess at a shape, not a seam.
+// `onFlagsChange`, `onDesktopPointerDown()`, and the chrome setters are part
+// of the handle's designed surface but have NO caller until W3/W5 put the
+// window-manager and window-actions onto handles. They land in the wave that
+// consumes them, per this project's "widen the surface only when a real
+// caller appears" rule — an unused API here would be a guess at a shape, not
+// a seam. (W2 landed `onGeomSettled`'s listener registry + `emitGeomSettled`,
+// `onDisconnect`, and `desktopRoot()` — the frame inversion consumes all
+// three. The gesture/INTENT value events live on the frame widget itself,
+// `sdk/gui/window-surface.ts`, where the policy binders subscribe at mount.)
 
 import { El, wrapUnknown, pointerSampleFrom, type Dispose, type PointerSample } from "./dom.ts";
 
@@ -232,6 +235,20 @@ function requestHostPaints(host: HTMLCanvasElement) {
   if (screen instanceof HTMLCanvasElement && screen !== host) {
     (screen as { requestPaint?: () => void }).requestPaint?.();
   }
+}
+
+/** Options for `WindowHandle.beginTitleEdit` — in-place titlebar-label
+ *  editing (document rename). Platform/frame own the contenteditable,
+ *  select-all range, focus, and Enter/Escape/blur mechanics; the program
+ *  supplies the seed text and receives a string. */
+export interface TitleEditOpts {
+  /** Seed text, already stripped of the dirty marker by the program. */
+  initial: string;
+  /** Enter, or blur with a changed value. The label has already been
+   *  restored to a non-editable state before this fires. */
+  onCommit(next: string): void;
+  /** Escape, or blur with an unchanged value. */
+  onCancel(): void;
 }
 
 /**
@@ -516,6 +533,20 @@ export class WindowHandle {
     this.win.style.setProperty(name, value);
   }
 
+  /** In-place editing of the titlebar label — see `TitleEditOpts`. The
+   *  frame (`sdk/gui/window-surface.ts`, which owns the label DOM) registers
+   *  the implementation at construction; the handle is the program-facing
+   *  contract. A window with no titlebar label returns a no-op Dispose.
+   *  W6 converts `installDocumentRename` onto this. */
+  beginTitleEdit(opts: TitleEditOpts): Dispose {
+    return this.titleEditProvider ? this.titleEditProvider(opts) : () => {};
+  }
+  private titleEditProvider: ((opts: TitleEditOpts) => Dispose) | null = null;
+  /** @internal — the frame registers its label-edit implementation here. */
+  _setTitleEditProvider(fn: (opts: TitleEditOpts) => Dispose): void {
+    this.titleEditProvider = fn;
+  }
+
   // ── lifecycle ───────────────────────────────────────────────────────────
   /** Whether the window is still attached to the document. */
   isConnected(): boolean {
@@ -528,11 +559,52 @@ export class WindowHandle {
   }
 
   // ── events ──────────────────────────────────────────────────────────────
-  /** End-of-gesture geometry settle (the frame fires this once when a drag or
-   *  resize finishes, not per move). W2 replaces the underlying CustomEvent
-   *  with a direct emit from the frame; the handle method is the contract. */
-  onGeomSettled(fn: () => void): Dispose {
-    return this.node().on("yore-window-geom-changed", () => fn());
+  /** End-of-gesture geometry settle — fires once when a drag or resize
+   *  finishes (not per move), and when the cluster policy settles a carried
+   *  sibling. A direct listener registry on the interned handle: the
+   *  `yore-window-geom-changed` CustomEvent it replaced is DELETED (#874 W2 —
+   *  no string contract survives). The callback receives the settled frame. */
+  onGeomSettled(fn: (frame: FrameRect) => void): Dispose {
+    (this.geomSettleFns ??= new Set()).add(fn);
+    return () => {
+      this.geomSettleFns?.delete(fn);
+    };
+  }
+
+  /** @internal — the ANNOUNCE side of `onGeomSettled`. Called by the frame
+   *  (`sdk/gui/window-surface.ts`) at drag/resize settle, and by the cluster
+   *  drag policy for the sibling windows it carried. Programs OBSERVE
+   *  settles; they do not announce them. */
+  emitGeomSettled(): void {
+    if (!this.geomSettleFns?.size) return;
+    const frame = this.frame();
+    for (const fn of this.geomSettleFns) fn(frame);
+  }
+  private geomSettleFns: Set<(frame: FrameRect) => void> | null = null;
+
+  /** Fires ONCE when the window leaves the document for good. Backed by one
+   *  shared platform observer (see `sweepDisconnected`), with the same
+   *  deferred `isConnected` recheck the retired frame-side watcher had, so a
+   *  permanent wrap into a nested `yore-win-host` canvas (html-canvas's
+   *  `wrapWindow` — the element never leaves the document) can't false-fire.
+   *  The window-manager's registry uses this to unregister on removal. */
+  onDisconnect(fn: () => void): Dispose {
+    (this.disconnectFns ??= new Set()).add(fn);
+    disconnectWatched.add(this);
+    ensureDisconnectObserver();
+    return () => {
+      this.disconnectFns?.delete(fn);
+    };
+  }
+  private disconnectFns: Set<() => void> | null = null;
+
+  /** @internal — the shared disconnect observer's per-handle sweep step. */
+  _sweepDisconnect(): void {
+    if (this.win.isConnected) return;
+    disconnectWatched.delete(this);
+    const fns = this.disconnectFns;
+    this.disconnectFns = null;
+    if (fns) for (const fn of fns) fn();
   }
 
   /** Right-click anywhere inside the window, as a `PointerSample` (never a raw
@@ -540,6 +612,32 @@ export class WindowHandle {
   onContextMenu(fn: (p: PointerSample) => void): Dispose {
     return this.node().on("contextmenu", (e) => fn(pointerSampleFrom(e as MouseEvent)));
   }
+}
+
+// ── Disconnect watching (one observer for every watched window) ──────────────
+// A plain `.yore-window` div has no custom-element disconnectedCallback, so
+// removal is detected by re-checking every watched handle's `isConnected`
+// after any DOM mutation, deferred by a microtask — moved here from the
+// frame's own MutationObserver (#874 W2) so the frame never names the
+// observer and every consumer shares one. Lazily armed: a page that never
+// watches (headless bun tests import this module) never touches `document`.
+const disconnectWatched = new Set<WindowHandle>();
+let disconnectObserver: MutationObserver | null = null;
+function ensureDisconnectObserver(): void {
+  if (disconnectObserver) return;
+  disconnectObserver = new MutationObserver(() => {
+    queueMicrotask(() => {
+      for (const h of disconnectWatched) h._sweepDisconnect();
+    });
+  });
+  disconnectObserver.observe(document.body, { childList: true, subtree: true });
+}
+
+/** The desktop surface windows mount into — `#content`, falling back to the
+ *  body on a page without the desktop markup (harness pages). The frame's
+ *  mount target; programs place windows through the handle, never here. */
+export function desktopRoot(): HTMLElement {
+  return document.getElementById("content") ?? document.body;
 }
 
 const handles = new WeakMap<object, WindowHandle>();

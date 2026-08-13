@@ -1,0 +1,1027 @@
+// sdk/platform/rich-text.ts — the rich-text editing primitive (#627 Phase 5
+// stage 2, ticket #862; design: docs/superpowers/specs/2026-08-12-627-phase5-
+// text-input.md, Decisions 2/3/4).
+//
+// `RichTextSurface` owns ONE `contenteditable` region and everything the
+// browser does natively inside it — the caret, IME composition, spellcheck,
+// native undo, the clipboard, and `execCommand` formatting. Above this file
+// nothing holds a `Node`, a `Range`, a `Selection` or a DOM event: content
+// crosses as strings, positions cross as integer offsets into the flat text
+// space `text-offsets.ts` defines, and events cross as typed value samples.
+//
+// It is the sibling of `text-input.ts`'s `TextField` (Decision 1 — two
+// primitives, so the plain-text cases never carry the rich-text risk).
+// `js/apps/page/` is the first consumer; Slide's per-object runs are stage 3.
+//
+// ── Embeds are RECOGNIZED, never re-marked (the back-compat requirement) ──
+// An atomic embed is an element matching one of the caller's `EmbedRule`s —
+// for Page, exactly today's `svg.fancytext, img.clipart`. The surface NEVER
+// writes a marker attribute: stamping a synthetic id on load would leak into
+// `getHtml()`, which is simultaneously the persisted body, the collab payload
+// and the undo snapshot, so one leak rewrites the user's file and every peer's
+// copy. `EmbedInfo.id` is a SESSION-SCOPED runtime identity, re-minted after
+// every `setHtml`; a program must never persist or transmit it.
+//
+// ── Sanitizing is not optional ──
+// `attachRichText` REQUIRES an `HtmlPolicy`. Every markup entry point —
+// `setHtml`, `insertHtml`, `insertInline`, `replaceEmbed`, and the paste
+// verdict — runs it. There is no unsanitized path and "forgot the policy" is
+// not expressible.
+//
+// ── Deviations from the design doc, called out rather than buried ──
+//  * `attachRichText(host: El, …)` takes a REAL `El`, not the doc's
+//    `hostEl: unknown`. An `unknown` parameter is an untyped hole a caller can
+//    forge; `El` is an opaque handle a program can hold and hand back but not
+//    inspect. Nothing in this file's exported surface is `unknown`.
+//  * The doc's single `insertHtml(html, at?, policy?)` is split in two,
+//    because Page has two genuinely different insert behaviours today and the
+//    phase's bar is zero behaviour change: `insertHtml` is the PASTE shape
+//    (delete the range, insert, collapse after) and `insertInline` is the
+//    ATOMIC-EMBED shape (`insertNodeAtRange`'s zero-width-space sandwich, used
+//    by FancyText/Clipart/link insertion). Likewise `insertText` (caret,
+//    through `execCommand`, undoable, fires `input`) is separate from
+//    `replaceRange` (programmatic Range surgery, no `input` — what find's
+//    Replace does today).
+//  * `HtmlPolicy` grows `dropElement`. The doc's shape has only
+//    `allowUrl(attr, url)`, which can express "strip the attribute" but not
+//    "drop the whole element" — and Page REMOVES an `<img>` whose `src` is not
+//    allowed clipart rather than leaving a broken image behind.
+//  * `onEmbedClick` reports `null` for a click that landed outside every
+//    embed. The doc's signature only carries a hit, but Page's click handler
+//    must also DESELECT on a miss, and inventing a second click event for
+//    "no embed" would be worse than one nullable one.
+//  * `onOutsideClick` is new: `js/apps/page/float.ts` dismisses its popover on
+//    a document-level mousedown outside the editor, walking the composed path
+//    (a document `e.target` retargets to the shadow host). That listener is
+//    DOM and has to live here; it is parameterized by a SELECTOR STRING (a
+//    value), not by a node.
+//  * `plainText()` sits alongside `getText()`. They are different on purpose:
+//    `getText()` is the offset space's authority (Decision 2's traversal),
+//    while `plainText()` is `innerText` — the RENDERED text, which is what
+//    Page's word/character counts and its Butler awareness payload have always
+//    been computed from.
+
+import { buildOffsetMap, type OffsetMap, type OffsetNode } from "./text-offsets.ts";
+import { El, keySampleFrom, type Dispose, type KeySample, type Rect } from "./dom.ts";
+import type { CompositionSample, InputSample, TextRange, TextSelection } from "./text-input.ts";
+
+export type { TextRange, TextSelection, InputSample, CompositionSample };
+
+// ── policy + recognizer ──────────────────────────────────────────────────
+
+/** Declarative sanitize policy — plain data plus pure predicates. The DOM walk
+ *  that enforces it lives here; the POLICY is app domain (Page's
+ *  `isAllowedClipartSrc` / `sanitizeLinkUrl` stay in `page-model.ts`). */
+export interface HtmlPolicy {
+  /** Elements removed outright, by selector list (script, iframe, …). */
+  readonly dropTags: readonly string[];
+  /** Attribute-name prefixes stripped from every element (`["on"]`). */
+  readonly dropAttrPrefixes: readonly string[];
+  /** Attributes whose value is a URL and must pass `allowUrl`. */
+  readonly urlAttrs: readonly string[];
+  /** False → the ATTRIBUTE is removed; the element survives. */
+  allowUrl(attr: string, url: string): boolean;
+  /** True → the whole ELEMENT is removed. `attr` reads the candidate's own
+   *  attributes. Runs after `dropTags` and before the attribute scrub, which
+   *  is the order Page's sanitizer has always used. */
+  dropElement?(tagName: string, attr: (name: string) => string | null): boolean;
+}
+
+/** How to recognize an atomic embed in markup the surface did not author —
+ *  i.e. in every saved document. `selector` is matched with `Element.matches`;
+ *  `kind` is the label handed back on `EmbedInfo`. */
+export interface EmbedRule {
+  readonly selector: string;
+  readonly kind: string;
+}
+
+/** One atomic embed, addressed by a session-scoped runtime id. */
+export interface EmbedInfo {
+  readonly id: string;
+  readonly kind: string;
+  /** The embed's offset in `getText()`'s space (it occupies exactly one). */
+  readonly from: number;
+  /** Viewport-relative box, as of this read. */
+  readonly rect: Rect;
+}
+
+export interface LinkInfo {
+  readonly from: number;
+  readonly to: number;
+  readonly href: string;
+  readonly text: string;
+}
+
+/** A paste, flattened off `DataTransfer` — which never crosses. `shift` is
+ *  carried explicitly: `ClipboardEvent` genuinely has NO `shiftKey` (it
+ *  extends `Event`, not `UIEvent`), so the surface tracks the modifier off the
+ *  key events instead. Reading `(e as ClipboardEvent & {shiftKey?: boolean})
+ *  .shiftKey` — which is what Page did — is always `undefined` (#880). */
+export interface PasteSample {
+  readonly text: string;
+  readonly html: string;
+  readonly shift: boolean;
+}
+
+/** What the handler wants done. Returning nothing means "default".
+ *  ANY verdict other than "default" cancels the browser's own paste, so a
+ *  handler can never end up with the sanitized copy AND a raw one. */
+export type PasteVerdict =
+  | "default"
+  | "cancel"
+  | { insertText: string }
+  | { insertHtml: string; policy?: HtmlPolicy };
+
+/** A copy/cut, flattened. (Specified by Decision 3; no consumer intercepts
+ *  copy yet, so `onCopy` is not shipped — a capability lands with its first
+ *  consumer.) */
+export interface CopySample {
+  readonly range: TextRange;
+  readonly text: string;
+  readonly html: string;
+}
+
+/** A read-only structural view of the editor's content tree, for programs that
+ *  must WALK the document rather than re-parse its markup (Page's Markdown
+ *  exporter). Plain data — no DOM node crosses. */
+export interface HtmlNode {
+  readonly nodeType: number;
+  readonly nodeValue: string | null;
+  readonly tagName: string;
+  readonly textContent: string;
+  readonly childNodes: readonly HtmlNode[];
+  readonly children: readonly HtmlNode[];
+  readonly attrs: Readonly<Record<string, string>>;
+  readonly outerHTML: string;
+}
+
+export interface RichTextOpts {
+  /** Class placed on the contenteditable element (`contentCss` styles it). */
+  className: string;
+  /** The content micro-sheet, adopted into the surface's containing root. */
+  contentCss: string;
+  /** REQUIRED — the surface's default sanitize policy. */
+  policy: HtmlPolicy;
+  /** REQUIRED for a surface with embeds. */
+  embeds?: readonly EmbedRule[];
+  /** Mirrors the `spellcheck` content attribute (Page sets "false"). */
+  spellcheck?: boolean;
+}
+
+/** The class the surface wraps find matches in, and the modifier on the active
+ *  one. Exported so a caller's `contentCss` can style them by name — the
+ *  surface owns the paint (Decision 4: find highlighting stays span-wrapping,
+ *  inside platform, because `::highlight()` cannot do `border-radius`). */
+export const HIT_CLASS = "yore-rt-hit";
+export const HIT_ACTIVE_CLASS = "active";
+/** The class the surface puts on the SELECTED embed. */
+export const EMBED_SELECTED_CLASS = "selected";
+
+// ── implementation ───────────────────────────────────────────────────────
+
+type SelectionRoot = Document | ShadowRoot;
+
+// Chromium implements ShadowRoot.getSelection() (ranges scoped to the shadow);
+// Safari/Firefox share document.getSelection() and expose shadow-spanning
+// ranges only through Selection.getComposedRanges(). Moved down verbatim from
+// js/shadow-selection.ts, which stage 7 deletes once Sheet and Slide are off it.
+function rootSelection(root: SelectionRoot): Selection | null {
+  const get =
+    root instanceof ShadowRoot
+      ? (root as ShadowRoot & { getSelection?: () => Selection | null }).getSelection
+      : root.getSelection;
+  if (typeof get === "function") return get.call(root);
+  return document.getSelection();
+}
+
+function liveRangeWithin(root: SelectionRoot, container: HTMLElement): Range | null {
+  const sel = rootSelection(root);
+  if (!sel) return null;
+  if (sel.rangeCount > 0) {
+    const r = sel.getRangeAt(0);
+    if (container.contains(r.commonAncestorContainer)) return r.cloneRange();
+  }
+  if (typeof sel.getComposedRanges === "function") {
+    let composed: readonly StaticRange[] | null;
+    try {
+      composed = sel.getComposedRanges(root instanceof ShadowRoot ? { shadowRoots: [root] } : {});
+    } catch {
+      composed = null;
+    }
+    if (composed && composed.length) {
+      const sr = composed[0]!;
+      if (sr.startContainer && container.contains(sr.startContainer)) {
+        try {
+          const live = document.createRange();
+          live.setStart(sr.startContainer, sr.startOffset);
+          live.setEnd(sr.endContainer, sr.endOffset);
+          return live;
+        } catch {
+          return null;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function toRect(r: DOMRect): Rect {
+  return {
+    left: r.left,
+    top: r.top,
+    right: r.right,
+    bottom: r.bottom,
+    width: r.width,
+    height: r.height,
+  };
+}
+
+// A live DOM node satisfies `OffsetNode` structurally (nodeType/data/tagName/
+// childNodes are all present with compatible types), but `Node` does not
+// DECLARE the optional members, so TypeScript needs the bridge said out loud.
+// The cast lives here, inside platform, exactly as the epic requires.
+function asOffsetNode(n: Node): OffsetNode {
+  return n as unknown as OffsetNode;
+}
+function asDomNode(n: OffsetNode): Node {
+  return n as unknown as Node;
+}
+
+export class RichTextSurface {
+  private readonly editor: HTMLElement;
+  private readonly root: SelectionRoot;
+  private readonly policy: HtmlPolicy;
+  private readonly rules: readonly EmbedRule[];
+  private readonly embedSelector: string;
+  private readonly disposers: Dispose[] = [];
+
+  // Session-scoped embed identity (Decision 2 — minted, never persisted).
+  private embedIds = new WeakMap<Element, string>();
+  private embedById = new Map<string, Element>();
+  private embedSeq = 0;
+  private selectedEmbedId: string | null = null;
+
+  // Find highlights: one entry per RANGE, each holding the spans that paint it
+  // (a match can straddle inline elements, so a range may need several spans).
+  private hitSpans: HTMLSpanElement[][] = [];
+
+  private geometryHandlers = new Set<(e: { id: string; rect: Rect } | null) => void>();
+  private shiftHeld = false;
+
+  constructor(host: El, opts: RichTextOpts) {
+    const hostNode = host.raw;
+    this.policy = opts.policy;
+    this.rules = opts.embeds ?? [];
+    this.embedSelector = this.rules.map((r) => r.selector).join(", ");
+
+    const editor = document.createElement("div");
+    editor.className = opts.className;
+    editor.setAttribute("contenteditable", "true");
+    if (opts.spellcheck !== undefined) {
+      editor.setAttribute("spellcheck", opts.spellcheck ? "true" : "false");
+    }
+    hostNode.appendChild(editor);
+    this.editor = editor;
+
+    const rootNode = hostNode.getRootNode();
+    this.root = rootNode instanceof ShadowRoot ? rootNode : document;
+    if (!host.adopt(opts.contentCss)) this.disposers.push(host.adoptWhenRooted(opts.contentCss));
+
+    // Shift tracking for the paste sample (see PasteSample.shift / #880).
+    const onKeyState = (e: Event) => {
+      this.shiftHeld = (e as KeyboardEvent).shiftKey === true;
+    };
+    editor.addEventListener("keydown", onKeyState, true);
+    editor.addEventListener("keyup", onKeyState, true);
+    this.disposers.push(() => {
+      editor.removeEventListener("keydown", onKeyState, true);
+      editor.removeEventListener("keyup", onKeyState, true);
+    });
+
+    // The platform owns the selected embed's live geometry: the popover above
+    // must stay pinned to it through editor scroll and host resize.
+    const report = () => this.reportGeometry();
+    editor.addEventListener("scroll", report);
+    const ro = new ResizeObserver(report);
+    ro.observe(editor);
+    this.disposers.push(() => {
+      editor.removeEventListener("scroll", report);
+      ro.disconnect();
+    });
+  }
+
+  // ── offset space ───────────────────────────────────────────────────────
+  private map(): OffsetMap {
+    return buildOffsetMap(asOffsetNode(this.editor), {
+      isEmbed: (n) => {
+        if (!this.embedSelector) return false;
+        const node = asDomNode(n);
+        return node.nodeType === 1 && (node as Element).matches(this.embedSelector);
+      },
+    });
+  }
+
+  private rangeFor(map: OffsetMap, r: TextRange): Range | null {
+    const from = Math.min(r.from, r.to);
+    const to = Math.max(r.from, r.to);
+    const a = map.pointAt(from, "start");
+    const b = map.pointAt(to, "end");
+    try {
+      const range = document.createRange();
+      range.setStart(asDomNode(a.node), a.offset);
+      range.setEnd(asDomNode(b.node), b.offset);
+      return range;
+    } catch {
+      return null;
+    }
+  }
+
+  private applyRange(range: Range | null): void {
+    if (!range) return;
+    const sel = rootSelection(this.root);
+    if (!sel) return;
+    try {
+      sel.removeAllRanges();
+      sel.addRange(range);
+    } catch {
+      /* the range's nodes may have been replaced by an edit */
+    }
+  }
+
+  // ── sanitize ───────────────────────────────────────────────────────────
+  private sanitize(body: HTMLElement, policy: HtmlPolicy): void {
+    if (policy.dropTags.length) {
+      for (const node of body.querySelectorAll(policy.dropTags.join(", "))) node.remove();
+    }
+    if (policy.dropElement) {
+      for (const el of Array.from(body.querySelectorAll("*"))) {
+        if (policy.dropElement(el.tagName, (n) => el.getAttribute(n))) el.remove();
+      }
+    }
+    for (const el of body.querySelectorAll("*")) {
+      for (const attr of Array.from(el.attributes)) {
+        const name = attr.name.toLowerCase();
+        if (policy.dropAttrPrefixes.some((p) => name.startsWith(p))) {
+          el.removeAttribute(attr.name);
+          continue;
+        }
+        if (policy.urlAttrs.includes(name) && !policy.allowUrl(name, attr.value)) {
+          el.removeAttribute(attr.name);
+        }
+      }
+    }
+  }
+
+  private parse(html: string, policy?: HtmlPolicy): DocumentFragment {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    this.sanitize(doc.body, policy ?? this.policy);
+    const frag = document.createDocumentFragment();
+    for (const node of Array.from(doc.body.childNodes)) frag.appendChild(node);
+    return frag;
+  }
+
+  // ── content ────────────────────────────────────────────────────────────
+
+  /** The editor's markup, with find highlights stripped so they can never
+   *  reach the persisted body, the collab payload or an undo snapshot. */
+  getHtml(): string {
+    if (!this.editor.querySelector("span." + HIT_CLASS)) return this.editor.innerHTML;
+    const clone = this.editor.cloneNode(true) as HTMLElement;
+    for (const span of clone.querySelectorAll("span." + HIT_CLASS)) {
+      const parent = span.parentNode!;
+      while (span.firstChild) parent.insertBefore(span.firstChild, span);
+      parent.removeChild(span);
+    }
+    return clone.innerHTML;
+  }
+
+  /** Replace the content. Sanitizes with `policy` (or the surface's default),
+   *  and re-mints every embed identity. */
+  setHtml(html: string, policy?: HtmlPolicy): void {
+    while (this.editor.firstChild) this.editor.removeChild(this.editor.firstChild);
+    this.hitSpans = [];
+    this.embedById.clear();
+    this.embedIds = new WeakMap();
+    this.selectedEmbedId = null;
+    if (!html) return;
+    this.editor.appendChild(this.parse(html, policy));
+  }
+
+  /** The offset space's authority — see `text-offsets.ts`. */
+  getText(): string {
+    return this.map().text;
+  }
+
+  /** The RENDERED text (`innerText`) — what word/character counts and the
+   *  awareness payload are computed from. NOT the offset space. */
+  plainText(): string {
+    return this.editor.innerText || "";
+  }
+
+  length(): number {
+    return this.map().length;
+  }
+
+  /** A read-only structural walk of the content (Page's Markdown exporter). */
+  getNodes(): readonly HtmlNode[] {
+    return Array.from(this.editor.childNodes).map(toHtmlNode);
+  }
+
+  /** The editor element as a platform handle — for the one seam that still
+   *  needs a live element below the boundary (`js/export-pdf.ts` rasterizes it
+   *  for PDF export). A program passes it on; it cannot read it. */
+  contentHost(): El {
+    return new El(this.editor);
+  }
+
+  /** The host box's viewport rect — the positioning origin a program anchors
+   *  an in-editor popover against. */
+  hostRect(): Rect {
+    const parent = this.editor.parentElement ?? this.editor;
+    return toRect(parent.getBoundingClientRect());
+  }
+
+  // ── selection ──────────────────────────────────────────────────────────
+  selection(): TextSelection | null {
+    const live = liveRangeWithin(this.root, this.editor);
+    if (!live) return null;
+    const map = this.map();
+    const from = map.offsetOf(asOffsetNode(live.startContainer), live.startOffset);
+    const to = map.offsetOf(asOffsetNode(live.endContainer), live.endOffset);
+    if (from == null || to == null) return null;
+    const sel = rootSelection(this.root);
+    let direction: TextSelection["direction"] = from === to ? "none" : "forward";
+    if (sel && sel.anchorNode && sel.focusNode && from !== to) {
+      const anchor = map.offsetOf(asOffsetNode(sel.anchorNode), sel.anchorOffset);
+      const focus = map.offsetOf(asOffsetNode(sel.focusNode), sel.focusOffset);
+      if (anchor != null && focus != null && focus < anchor) direction = "backward";
+    }
+    return { from, to, direction };
+  }
+
+  select(r: TextRange): void {
+    this.applyRange(this.rangeFor(this.map(), r));
+  }
+
+  selectedText(): string {
+    const live = liveRangeWithin(this.root, this.editor);
+    return live ? live.toString() : "";
+  }
+
+  // ── editing ────────────────────────────────────────────────────────────
+
+  /** `document.execCommand`, wrapped. Deprecated and deliberately kept: it IS
+   *  the current behaviour, and reimplementing formatting above it would
+   *  guarantee behaviour change on a phase whose bar is zero behaviour change.
+   *  The `focus()` first is load-bearing — execCommand acts on the document
+   *  selection, which requires the editor to hold focus. */
+  format(cmd: string, value?: string): void {
+    this.editor.focus();
+    document.execCommand(cmd, false, value);
+  }
+
+  formatState(cmds: readonly string[]): { active: Set<string>; block: string } {
+    const active = new Set<string>();
+    for (const cmd of cmds) {
+      try {
+        if (document.queryCommandState(cmd)) active.add(cmd);
+      } catch {
+        /* unsupported */
+      }
+    }
+    let block = "";
+    try {
+      block = (document.queryCommandValue("formatBlock") || "").toUpperCase();
+    } catch {
+      /* swallow */
+    }
+    return { active, block: block.replace(/[<>]/g, "") };
+  }
+
+  /** Insert text at the caret through `execCommand` — undoable, and it fires
+   *  `input` exactly as typing does (the shift-paste path). */
+  insertText(text: string): void {
+    this.format("insertText", text);
+  }
+
+  /** Programmatic Range surgery over an offset range: delete it and put `text`
+   *  in its place. Deliberately does NOT fire `input` — find's Replace has
+   *  always scheduled its own save rather than going through the edit path. */
+  replaceRange(r: TextRange, text: string): void {
+    const range = this.rangeFor(this.map(), r);
+    if (!range) return;
+    range.deleteContents();
+    if (text) range.insertNode(document.createTextNode(text));
+    range.collapse(false);
+  }
+
+  /** Paste-shaped insert: replace `at` (or the live selection) with `html`. */
+  insertHtml(html: string, at?: TextRange, policy?: HtmlPolicy): void {
+    const frag = this.parse(html, policy);
+    if (!frag.firstChild) return;
+    const map = this.map();
+    const range = at ? this.rangeFor(map, at) : liveRangeWithin(this.root, this.editor);
+    if (!range) {
+      this.editor.appendChild(frag);
+      return;
+    }
+    range.deleteContents();
+    range.insertNode(frag);
+    range.collapse(false);
+    this.applyRange(range);
+  }
+
+  /** Atomic-embed-shaped insert — `insertNodeAtRange`'s zero-width-space
+   *  sandwich, so the caret can always be placed on either side of an
+   *  otherwise unselectable inline object, with the caret left after it. */
+  insertInline(html: string, at?: TextRange, policy?: HtmlPolicy): void {
+    const content = this.parse(html, policy);
+    if (!content.firstChild) return;
+    const map = this.map();
+    const sel = rootSelection(this.root);
+    if (!sel) return;
+    let target = at ? this.rangeFor(map, at) : liveRangeWithin(this.root, this.editor);
+    if (!target || !this.editor.contains(target.startContainer)) {
+      target = document.createRange();
+      target.selectNodeContents(this.editor);
+      target.collapse(false);
+    }
+    this.applyRange(target);
+    const before = document.createTextNode("​");
+    const after = document.createTextNode("​");
+    const frag = document.createDocumentFragment();
+    frag.appendChild(before);
+    frag.appendChild(content);
+    frag.appendChild(after);
+    const r = sel.getRangeAt(0);
+    r.deleteContents();
+    r.insertNode(frag);
+    const place = document.createRange();
+    place.setStartAfter(after);
+    place.collapse(true);
+    this.applyRange(place);
+  }
+
+  /** The anchor covering `pos`, or null. */
+  linkAt(pos: number): LinkInfo | null {
+    const map = this.map();
+    const point = map.pointAt(pos, "start");
+    let cur: Node | null = asDomNode(point.node);
+    while (cur && cur !== this.editor) {
+      if (cur.nodeType === 1 && (cur as Element).tagName === "A") {
+        const a = cur as HTMLAnchorElement;
+        const span = map.spanOf(asOffsetNode(a));
+        return {
+          from: span?.start ?? pos,
+          to: span?.end ?? pos,
+          href: a.getAttribute("href") ?? "",
+          text: a.textContent ?? "",
+        };
+      }
+      cur = cur.parentNode;
+    }
+    return null;
+  }
+
+  /** Create, retarget or remove a link over `r`. `href: null` unwraps an
+   *  existing anchor (leaving its text); otherwise an existing anchor is
+   *  retargeted in place and a fresh one is inserted when there is none. */
+  setLink(r: TextRange, link: { href: string | null; text?: string }): void {
+    const existing = this.anchorAt(r.from);
+    if (link.href === null) {
+      if (existing) existing.replaceWith(document.createTextNode(existing.textContent || ""));
+      return;
+    }
+    if (existing) {
+      existing.setAttribute("href", link.href);
+      existing.setAttribute("target", "_blank");
+      existing.setAttribute("rel", "noopener noreferrer");
+      const text = link.text;
+      if (text && text !== existing.textContent) existing.textContent = text;
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = link.href;
+    a.setAttribute("target", "_blank");
+    a.setAttribute("rel", "noopener noreferrer");
+    a.textContent = link.text ?? link.href;
+    this.insertInline(a.outerHTML, r);
+  }
+
+  private anchorAt(pos: number): HTMLAnchorElement | null {
+    const point = this.map().pointAt(pos, "start");
+    let cur: Node | null = asDomNode(point.node);
+    while (cur && cur !== this.editor) {
+      if (cur.nodeType === 1 && (cur as Element).tagName === "A") return cur as HTMLAnchorElement;
+      cur = cur.parentNode;
+    }
+    return null;
+  }
+
+  // ── find highlighting (the platform owns the paint) ────────────────────
+
+  setHighlights(ranges: readonly TextRange[], activeIndex: number): void {
+    this.clearHighlights();
+    if (ranges.length === 0) return;
+    const map = this.map();
+
+    // Group every range's per-text-node slices by node, so a text node is
+    // rebuilt exactly once even when several matches land in it.
+    interface Piece {
+      start: number;
+      end: number;
+      rangeIdx: number;
+    }
+    const byNode = new Map<Text, Piece[]>();
+    ranges.forEach((r, rangeIdx) => {
+      for (const slice of textSlices(map, r)) {
+        const list = byNode.get(slice.node) ?? [];
+        list.push({ start: slice.start, end: slice.end, rangeIdx });
+        byNode.set(slice.node, list);
+      }
+    });
+
+    const spansByRange: HTMLSpanElement[][] = ranges.map(() => []);
+    for (const [node, pieces] of byNode) {
+      pieces.sort((a, b) => a.start - b.start);
+      const value = node.nodeValue ?? "";
+      const frag = document.createDocumentFragment();
+      let cursor = 0;
+      for (const piece of pieces) {
+        if (piece.start < cursor || piece.end <= piece.start) continue;
+        if (piece.start > cursor) {
+          frag.appendChild(document.createTextNode(value.slice(cursor, piece.start)));
+        }
+        const span = document.createElement("span");
+        span.className = HIT_CLASS;
+        span.textContent = value.slice(piece.start, piece.end);
+        frag.appendChild(span);
+        spansByRange[piece.rangeIdx]!.push(span);
+        cursor = piece.end;
+      }
+      if (cursor === 0) continue;
+      if (cursor < value.length) frag.appendChild(document.createTextNode(value.slice(cursor)));
+      node.replaceWith(frag);
+    }
+
+    this.hitSpans = spansByRange;
+    this.markActive(activeIndex);
+  }
+
+  private markActive(index: number): void {
+    for (const spans of this.hitSpans) {
+      for (const span of spans) span.classList.remove(HIT_ACTIVE_CLASS);
+    }
+    for (const span of this.hitSpans[index] ?? []) span.classList.add(HIT_ACTIVE_CLASS);
+  }
+
+  clearHighlights(): void {
+    for (const span of this.editor.querySelectorAll("span." + HIT_CLASS)) {
+      const parent = span.parentNode!;
+      while (span.firstChild) parent.insertBefore(span.firstChild, span);
+      parent.removeChild(span);
+    }
+    this.editor.normalize();
+    this.hitSpans = [];
+  }
+
+  /** Make match `index` the active one: repaint it, scroll it into view, and
+   *  put the editor selection on it so a Replace acts on it. */
+  revealHighlight(index: number): void {
+    this.markActive(index);
+    const spans = this.hitSpans[index];
+    if (!spans || spans.length === 0) return;
+    spans[0]!.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const range = document.createRange();
+    range.setStartBefore(spans[0]!);
+    range.setEndAfter(spans[spans.length - 1]!);
+    this.applyRange(range);
+  }
+
+  // ── embeds ─────────────────────────────────────────────────────────────
+
+  private idFor(el: Element): string {
+    let id = this.embedIds.get(el);
+    if (!id) {
+      id = "e" + ++this.embedSeq;
+      this.embedIds.set(el, id);
+      this.embedById.set(id, el);
+    }
+    return id;
+  }
+
+  private kindFor(el: Element): string {
+    for (const rule of this.rules) {
+      if (el.matches(rule.selector)) return rule.kind;
+    }
+    return "";
+  }
+
+  private infoFor(el: Element, from: number): EmbedInfo {
+    return {
+      id: this.idFor(el),
+      kind: this.kindFor(el),
+      from,
+      rect: toRect(el.getBoundingClientRect()),
+    };
+  }
+
+  embedAt(pos: number): EmbedInfo | null {
+    const map = this.map();
+    for (const embed of map.embeds) {
+      if (embed.start === pos) return this.infoFor(asDomNode(embed.node) as Element, embed.start);
+    }
+    return null;
+  }
+
+  /** The embed currently marked selected, if it is still in the document. */
+  selectedEmbed(): EmbedInfo | null {
+    const el = this.selectedEmbedId ? this.embedById.get(this.selectedEmbedId) : null;
+    if (!el || !this.editor.contains(el)) return null;
+    return this.infoFor(el, this.offsetOfEmbed(el));
+  }
+
+  private offsetOfEmbed(el: Element): number {
+    return this.map().spanOf(asOffsetNode(el))?.start ?? 0;
+  }
+
+  setEmbedSelected(id: string | null): void {
+    for (const el of this.editor.querySelectorAll("." + EMBED_SELECTED_CLASS)) {
+      el.classList.remove(EMBED_SELECTED_CLASS);
+    }
+    this.selectedEmbedId = id;
+    if (id) this.embedById.get(id)?.classList.add(EMBED_SELECTED_CLASS);
+    this.reportGeometry();
+  }
+
+  replaceEmbed(id: string, html: string, policy?: HtmlPolicy): string | null {
+    const el = this.embedById.get(id);
+    if (!el) return null;
+    const frag = this.parse(html, policy);
+    const replacement = frag.firstElementChild;
+    if (!replacement) return null;
+    el.replaceWith(replacement);
+    this.embedById.delete(id);
+    return this.idFor(replacement);
+  }
+
+  removeEmbed(id: string): void {
+    const el = this.embedById.get(id);
+    if (!el) return;
+    el.remove();
+    this.embedById.delete(id);
+    if (this.selectedEmbedId === id) this.selectedEmbedId = null;
+    this.reportGeometry();
+  }
+
+  /** One-shot re-read of an embed's viewport box. */
+  embedRect(id: string): Rect | null {
+    const el = this.embedById.get(id);
+    if (!el || !this.editor.contains(el)) return null;
+    return toRect(el.getBoundingClientRect());
+  }
+
+  /** A single inline style property on an embed (Page's float layout, which
+   *  round-trips through the saved HTML). */
+  embedStyle(id: string, prop: string): string {
+    const el = this.embedById.get(id);
+    if (!el || !(el instanceof HTMLElement || el instanceof SVGElement)) return "";
+    return el.style.getPropertyValue(prop);
+  }
+
+  setEmbedStyle(id: string, prop: string, value: string): void {
+    const el = this.embedById.get(id);
+    if (!el || !(el instanceof HTMLElement || el instanceof SVGElement)) return;
+    if (value) el.style.setProperty(prop, value);
+    else el.style.removeProperty(prop);
+  }
+
+  /** One of the embed's own persisted attributes (FancyText's `data-text` /
+   *  `data-style`). Read-only — the surface never writes one. */
+  embedAttr(id: string, name: string): string | null {
+    return this.embedById.get(id)?.getAttribute(name) ?? null;
+  }
+
+  private reportGeometry(): void {
+    if (this.geometryHandlers.size === 0) return;
+    const info = this.selectedEmbed();
+    const payload = info ? { id: info.id, rect: info.rect } : null;
+    for (const fn of this.geometryHandlers) fn(payload);
+  }
+
+  // ── state ──────────────────────────────────────────────────────────────
+  setEditable(on: boolean): void {
+    this.editor.setAttribute("contenteditable", on ? "true" : "false");
+  }
+  focus(): void {
+    this.editor.focus();
+  }
+  isComposing(): boolean {
+    return this.composing;
+  }
+  private composing = false;
+
+  // ── typed events ───────────────────────────────────────────────────────
+  private listen(target: EventTarget, type: string, handler: (e: Event) => void): Dispose {
+    target.addEventListener(type, handler);
+    return () => target.removeEventListener(type, handler);
+  }
+
+  onInput(fn: (s: InputSample) => void): Dispose {
+    return this.listen(this.editor, "input", (e) => {
+      const ie = e as InputEvent;
+      fn({
+        inputType: typeof ie.inputType === "string" ? ie.inputType : "",
+        data: typeof ie.data === "string" ? ie.data : null,
+        composing: ie.isComposing === true,
+      });
+    });
+  }
+
+  onComposition(fn: (s: CompositionSample) => void): Dispose {
+    const make = (phase: CompositionSample["phase"]) => (e: Event) => {
+      if (phase === "start") this.composing = true;
+      if (phase === "end") this.composing = false;
+      fn({ phase, data: (e as CompositionEvent).data });
+    };
+    const start = make("start");
+    const update = make("update");
+    const end = make("end");
+    const offs = [
+      this.listen(this.editor, "compositionstart", start),
+      this.listen(this.editor, "compositionupdate", update),
+      this.listen(this.editor, "compositionend", end),
+    ];
+    return () => offs.forEach((off) => off());
+  }
+
+  onPaste(fn: (s: PasteSample) => PasteVerdict | void): Dispose {
+    return this.listen(this.editor, "paste", (evt) => {
+      const e = evt as ClipboardEvent;
+      const cd = e.clipboardData;
+      const verdict =
+        fn({
+          text: cd?.getData("text/plain") ?? "",
+          html: cd?.getData("text/html") ?? "",
+          shift: this.shiftHeld,
+        }) ?? "default";
+      if (verdict === "default") return;
+      // Any non-default verdict cancels the browser's own paste, so the
+      // sanitized copy can never be joined by a raw one.
+      e.preventDefault();
+      if (verdict === "cancel") return;
+      if ("insertText" in verdict) {
+        if (verdict.insertText) this.insertText(verdict.insertText);
+        return;
+      }
+      this.insertHtml(verdict.insertHtml, undefined, verdict.policy);
+    });
+  }
+
+  onSelectionChange(fn: (s: TextSelection | null) => void): Dispose {
+    return this.listen(document, "selectionchange", () => {
+      if (!this.editor.isConnected) return;
+      if (!liveRangeWithin(this.root, this.editor)) return;
+      fn(this.selection());
+    });
+  }
+
+  /** Every click inside the editor, carrying the embed under the pointer or
+   *  `null` — a program deselects on the miss. `double` is a dblclick. */
+  onEmbedClick(fn: (e: (EmbedInfo & { double: boolean }) | null) => void): Dispose {
+    const handle = (double: boolean) => (evt: Event) => {
+      const target = (evt as MouseEvent).target as HTMLElement | null;
+      const el = this.embedSelector ? target?.closest(this.embedSelector) : null;
+      if (double) {
+        if (!el) return;
+        evt.preventDefault();
+      }
+      fn(el ? { ...this.infoFor(el, this.offsetOfEmbed(el)), double } : null);
+    };
+    const click = handle(false);
+    const dbl = handle(true);
+    const offs = [
+      this.listen(this.editor, "click", click),
+      this.listen(this.editor, "dblclick", dbl),
+    ];
+    return () => offs.forEach((off) => off());
+  }
+
+  /** Geometry of the SELECTED embed, re-reported whenever it moves for any
+   *  reason (editor scroll, host resize, reflow) and `null` when it is
+   *  deselected or leaves the document. */
+  onEmbedGeometry(fn: (e: { id: string; rect: Rect } | null) => void): Dispose {
+    this.geometryHandlers.add(fn);
+    return () => this.geometryHandlers.delete(fn);
+  }
+
+  /** An `<a href>` click. `true` consumes it (the browser navigation and any
+   *  embed handling are both suppressed). */
+  onLinkClick(fn: (href: string) => boolean): Dispose {
+    return this.listen(this.editor, "click", (evt) => {
+      const target = (evt as MouseEvent).target as HTMLElement | null;
+      const anchor = target?.closest("a[href]");
+      if (!anchor) return;
+      const href = anchor.getAttribute("href")!;
+      if (fn(href)) {
+        evt.preventDefault();
+        evt.stopImmediatePropagation();
+      }
+    });
+  }
+
+  onKeys(fn: (k: KeySample) => void): Dispose {
+    return this.listen(this.editor, "keydown", (e) =>
+      fn(keySampleFrom(e as KeyboardEvent, "down")),
+    );
+  }
+
+  onBlur(fn: () => void): Dispose {
+    return this.listen(this.editor, "blur", () => fn());
+  }
+
+  /** A document-level mousedown that landed outside the editor and outside
+   *  anything matching `exemptSelector` — a program's in-editor popover
+   *  dismissal. Resolution walks the COMPOSED path, because a document-level
+   *  `e.target` retargets to the shadow host. */
+  onOutsideClick(opts: { exemptSelector?: string }, fn: () => void): Dispose {
+    return this.listen(document, "mousedown", (e) => {
+      const path = (e as MouseEvent).composedPath();
+      if (path.includes(this.editor)) return;
+      const exempt = opts.exemptSelector;
+      if (
+        exempt &&
+        path.some((n) => n instanceof Element && (n.matches(exempt) || n.closest(exempt)))
+      ) {
+        return;
+      }
+      fn();
+    });
+  }
+
+  dispose(): void {
+    for (const off of this.disposers) off();
+    this.disposers.length = 0;
+    this.geometryHandlers.clear();
+  }
+}
+
+/** Build a `RichTextSurface` inside `host` — see the class for the contract. */
+export function attachRichText(host: El, opts: RichTextOpts): RichTextSurface {
+  return new RichTextSurface(host, opts);
+}
+
+// ── helpers ──────────────────────────────────────────────────────────────
+
+/** Per-text-node slices of an offset range — how a highlight range is painted
+ *  when it straddles inline elements. */
+function textSlices(
+  map: OffsetMap,
+  r: TextRange,
+): Array<{ node: Text; start: number; end: number }> {
+  const from = Math.min(r.from, r.to);
+  const to = Math.max(r.from, r.to);
+  const out: Array<{ node: Text; start: number; end: number }> = [];
+  if (to <= from) return out;
+  // Walk the range's boundary points one leaf at a time by re-resolving the
+  // start each time: `pointAt` lands inside a text node, and `spanOf` tells us
+  // how far that node reaches.
+  let cursor = from;
+  let guard = 0;
+  while (cursor < to && guard++ < 10000) {
+    const point = map.pointAt(cursor, "start");
+    const dom = asDomNode(point.node);
+    if (dom.nodeType !== 3) {
+      cursor++;
+      continue;
+    }
+    const span = map.spanOf(point.node);
+    if (!span) break;
+    const end = Math.min(to, span.end);
+    if (end > cursor) {
+      out.push({ node: dom as Text, start: cursor - span.start, end: end - span.start });
+    }
+    cursor = Math.max(end, cursor + 1);
+  }
+  return out;
+}
+
+function toHtmlNode(node: ChildNode): HtmlNode {
+  const isElement = node.nodeType === 1;
+  const el = isElement ? (node as Element) : null;
+  const attrs: Record<string, string> = {};
+  if (el) {
+    for (const attr of Array.from(el.attributes)) attrs[attr.name] = attr.value;
+  }
+  const childNodes = Array.from(node.childNodes).map(toHtmlNode);
+  return {
+    nodeType: node.nodeType,
+    nodeValue: node.nodeValue,
+    tagName: el ? el.tagName : "",
+    textContent: node.textContent ?? "",
+    childNodes,
+    children: childNodes.filter((n) => n.nodeType === 1),
+    attrs,
+    outerHTML: el ? el.outerHTML : "",
+  };
+}

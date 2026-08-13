@@ -558,7 +558,6 @@ export class WindowHandle {
   }
 }
 
-
 /**
  * The handle for a window element — minting it on first call and returning the
  * SAME handle forever after (see the interning note in the module header).

@@ -30,14 +30,7 @@
 // `fitBackingToClientBox`, never the element attributes — those go through the
 // context's own `OffscreenCanvas`, which is what this handle mutates.
 
-import {
-  El,
-  createEl,
-  mountToDocumentBody,
-  wrapUnknown,
-  type Dispose,
-  type Rect,
-} from "./dom.ts";
+import { El, createEl, mountToDocumentBody, wrapUnknown, type Dispose, type Rect } from "./dom.ts";
 
 /** Forwarded to `getContext("2d", …)` when constructing a surface — the one
  *  option a scratch/sampling canvas needs (`willReadFrequently`, cam's sampler

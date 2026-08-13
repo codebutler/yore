@@ -70,7 +70,13 @@ import {
 // `El` per element; the core write path (style/class/text/attr/children/events/
 // adopted-sheets) delegates to it. `adoptMicroSheet` moved into platform with
 // the rest of the constructable-sheet capability.
-import { createEl, mountHostChild, type El, type PointerSample, type Rect } from "../platform/dom.ts";
+import {
+  createEl,
+  mountHostChild,
+  type El,
+  type PointerSample,
+  type Rect,
+} from "../platform/dom.ts";
 // #627 Phase 5 stage 1: Input/TextArea's text-editing internals (value,
 // selection, keys, composition) ride the platform's TextField primitive —
 // typed value samples instead of `as KeyboardEvent` casts in widget code.

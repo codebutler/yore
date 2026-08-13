@@ -3204,6 +3204,24 @@
           "exports": ["GECKO_PKG", "engineEnv", "bootGecko"]
         },
         {
+          "path": "js/gecko/chrome.ts",
+          "title": "chrome",
+          "blurb": "map Gecko embedder chrome syscalls onto Yore OS widgets.",
+          "exports": [
+            "chromeDebugEnabled",
+            "dbg",
+            "displayUrlFromEngine",
+            "reverseContextMenuInfo",
+            "engineToViewport",
+            "contextMenuItems",
+            "showContextMenu",
+            "decodePopupProtocol",
+            "encodePopupProtocol",
+            "confirmExButtons",
+            "handlePrompt"
+          ]
+        },
+        {
           "path": "js/gecko/index.ts",
           "title": "index",
           "blurb": "js/gecko/ — cross-app Gecko engine service (hoisted like js/mail/, js/buddies/).",
@@ -3222,6 +3240,12 @@
             "EVAL_LOCATION",
             "EVAL_TITLE"
           ]
+        },
+        {
+          "path": "js/gecko/popup-host.ts",
+          "title": "popup-host",
+          "blurb": "host nsMenuPopupFrame pixels in Yore Surfaces.",
+          "exports": ["createPopupHost"]
         },
         {
           "path": "js/gecko/transport.ts",

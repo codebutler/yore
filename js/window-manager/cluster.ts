@@ -18,18 +18,22 @@
 // close a regression: WindowSurface's own drag wiring (wireDrag() in
 // window-surface.ts) was deliberately non-cluster-aware when it replaced
 // yore-window's gesture handling, so dragging a cluster lead left its docked
-// subordinates behind until the next reflowCluster. window-surface.ts now
-// lazy-imports exactly these five exports (mirroring how it already
-// lazy-imports bringToFront from window-manager/index.js) to carry the dock
-// subtree live during a drag and re-run the classic re-dock-on-drop logic —
-// see that file's wireDrag() for the call sites. These functions already
-// query WINDOW_SEL (not a tag name), so porting them here needed no
-// selector rewrite — only the move.
+// subordinates behind until the next reflowCluster. Since #874 W2 the frame
+// no longer imports this module at all — it emits drag VALUE events
+// (onDragStart/onDragMove/onDragEnd) and `bindClusterDrag` below, bound by
+// app-mount at mount time for grouped windows, carries the dock subtree and
+// re-runs the classic re-dock-on-drop logic from the policy side. These
+// functions already query WINDOW_SEL (not a tag name), so porting them here
+// needed no selector rewrite — only the move.
 
 import { CELL } from "../state.ts";
 import { storage } from "../app-state.ts";
 import { WINDOW_SEL, type WindowEl } from "./window-el.ts";
 import { registerReflowCluster } from "./index.ts";
+import { windowHandle } from "../../sdk/platform/window.ts";
+// Type-only: the frame widget's drag value-event surface. The runtime
+// object arrives as `bindClusterDrag`'s parameter — no runtime sdk/gui edge.
+import type { WindowSurface } from "../../sdk/gui/window-surface.ts";
 
 // app-state.ts's setJson still carries a mechanically-inferred value union
 // from the JSDoc→TS conversion (fixed in its own batch); erase it at this
@@ -207,7 +211,13 @@ export function collectDockSubtree(node: WindowEl) {
 // to the right of target). Minimum perpendicular overlap prevents
 // barely-touching corners from registering as a dock. Ported verbatim
 // from yore-window.js@74837b40's `findDockTarget`.
-export function findDockTarget(dragged: HTMLElement) {
+// Explicit return type: `best` is only ever assigned inside the `tryEdge`
+// closure, so TS's control-flow analysis would otherwise infer the return
+// as bare `null` (closure assignments aren't tracked) — the pre-W2 caller
+// dodged this by declaring its own interface over the lazy import.
+export function findDockTarget(
+  dragged: HTMLElement,
+): { target: HTMLElement; side: string; dist: number } | null {
   const groupName = dragged.getAttribute("group");
   if (!groupName) return null;
   const candidates = queryMembers(`${WINDOW_SEL}[group="${groupName}"]`).filter(
@@ -266,6 +276,108 @@ export function saveClusterDocks(groupName: string) {
     };
   }
   setJson(DOCKS_KEY(groupName), snapshot);
+}
+
+// ── Drag-carry binding (#627 / #874 W2) ──────────────────────────────
+// Mirrors the frame's settle timing (window-surface.ts's SETTLE_MS).
+const SETTLE_MS = 200;
+
+/**
+ * Bind the cluster drag policy onto a grouped window's drag value events —
+ * the frame reports the gesture; this module moves the docked siblings.
+ * Called by app-mount's `doMountWindow` for windows mounted with a `group`.
+ *
+ * Classic parity (yore-window.js@74837b40's `_wireDrag`, formerly inlined in
+ * window-surface.ts): a drag carries the whole dock subtree live — the
+ * lead's subtree is the whole cluster, a subordinate's subtree is itself +
+ * its own docked descendants — and a subordinate's subtree is marked
+ * `data-detached` for the duration so `reflowCluster` ignores it mid-drag.
+ * On drop, a detached subtree head that's now flush against another
+ * (non-descendant) cluster member's edge re-docks there (`findDockTarget` +
+ * `saveClusterDocks` + `reflowCluster`); otherwise it stays a free-floating
+ * detached window. Members are carried by the APPLIED head delta the event
+ * reports (post-clamp, and at drag end post-release-snap), so "clamping the
+ * lead clamps the whole cluster" and the release snap carries too.
+ */
+export function bindClusterDrag(surface: WindowSurface): void {
+  const el = surface.el as WindowEl;
+  let headStart: { left: number; top: number } | null = null;
+  let starts: Array<{ el: WindowEl; left: number; top: number }> | null = null;
+
+  surface.onDragStart((g) => {
+    headStart = null;
+    starts = null;
+    const group = el.getAttribute("group");
+    if (!group) return;
+    ensureDefaultDocks(group);
+    const subtree = collectDockSubtree(el);
+    // A subordinate drag detaches its whole subtree from the cluster
+    // immediately — the lead never detaches (it has no dock-to to detach
+    // from; it's the tree root).
+    if (!el.hasAttribute("group-lead")) {
+      for (const m of subtree) {
+        if (!m.hasAttribute("group-lead")) m.dataset.detached = "1";
+      }
+    }
+    headStart = { left: g.frame.left, top: g.frame.top };
+    starts = subtree.map((m) => {
+      const p = windowHandle(m).frame();
+      return { el: m, left: p.left, top: p.top };
+    });
+    for (const s of starts) {
+      if (s.el === el) continue;
+      s.el.style.transition = "none";
+      s.el.classList.add("dragging");
+    }
+  });
+
+  surface.onDragMove((g) => {
+    if (!starts) return;
+    for (const s of starts) {
+      if (s.el === el) continue;
+      windowHandle(s.el).setFrame({ left: s.left + g.delta.x, top: s.top + g.delta.y });
+    }
+  });
+
+  surface.onDragEnd((g) => {
+    if (!starts || !headStart) return;
+    const captured = starts;
+    const dLeft = g.frame.left - headStart.left;
+    const dTop = g.frame.top - headStart.top;
+    starts = null;
+    headStart = null;
+    for (const s of captured) {
+      if (s.el === el) continue;
+      // Final absolute placement = start + the head's full applied delta
+      // (includes the release snap, so the docked topology stays flush).
+      windowHandle(s.el).setFrame({ left: s.left + dLeft, top: s.top + dTop });
+      s.el.style.transition = "";
+      s.el.classList.remove("dragging");
+      s.el.classList.add("settling");
+      setTimeout(() => s.el.classList.remove("settling"), SETTLE_MS);
+    }
+    // Re-attach: ask the dock-finder which existing cluster member edge the
+    // dropped head landed flush against. On a hit, dock the head only — its
+    // descendants keep pointing at it, so the whole subtree slots back in
+    // on the next reflowCluster.
+    const group = el.getAttribute("group");
+    if (el.dataset.detached && group) {
+      const hit = findDockTarget(el);
+      if (hit) {
+        el.dataset.dockTo = hit.target.getAttribute("name") ?? "";
+        el.dataset.dockSide = hit.side;
+        for (const s of captured) delete s.el.dataset.detached;
+        reflowCluster(group);
+        saveClusterDocks(group);
+      }
+    }
+    for (const s of captured) {
+      if (s.el === el) continue;
+      s.el.classList.remove("snapped");
+      windowHandle(s.el).setSnapRegion(null);
+      windowHandle(s.el).emitGeomSettled();
+    }
+  });
 }
 
 // Read measured size, falling back to inline style when the element is

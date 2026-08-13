@@ -59,6 +59,7 @@ const light = [
   ["bun", ["scripts/check-widget-docs.mjs"]],
   ["bun", ["scripts/check-ts-import-extensions.mjs"]],
   ["bun", ["scripts/check-window-policy-dom.mjs"]],
+  ["bun", ["scripts/check-workflow-paths.mjs"]],
 ];
 
 const concurrency = Math.max(1, cpus().length);

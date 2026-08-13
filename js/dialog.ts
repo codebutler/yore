@@ -14,7 +14,8 @@
 // full-screen slot).
 
 import { pushHandler } from "./keyboard.ts";
-import { isWindowEl, type WindowEl } from "./window-manager/window-el.ts";
+import { type WindowEl } from "./window-manager/window-el.ts";
+import { windowAt } from "../sdk/platform/window.ts";
 import { isMobile } from "./mobile.ts";
 
 // Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
@@ -67,9 +68,8 @@ function loadToolkit() {
 let screenDialog: { reject: () => void } | null = null;
 
 // A parent window carrying this module's per-window sheet slot. `_cbSheet`
-// is required-but-undefinable (not optional) so isWindowEl's `el is WindowEl`
-// predicate narrowing keeps the field in scope instead of collapsing the
-// type back to plain WindowEl.
+// is required-but-undefinable (not optional) so the field stays in scope on a
+// value narrowed back to plain WindowEl.
 type DialogParentWin = WindowEl & {
   _cbSheet: { reject: () => void } | null | undefined;
 };
@@ -141,11 +141,15 @@ function openDialog({
     // a standalone centered modal. There is deliberately NO fallback to the
     // most-recently-focused window: attaching a sheet to whatever happens to
     // be active makes the dialog look like it belongs to an unrelated window.
-    let parentWin = (parent ?? null) as DialogParentWin | null;
+    // `parent` arrives either as a raw window element (js/ callers) or as the
+    // interned `WindowHandle` an app got from `El.closestWindow()`; `windowAt`
+    // accepts both and rejects anything that isn't a window frame itself —
+    // exactly the old `isWindowEl` guard, handle-aware.
+    let parentWin = (windowAt(parent ?? null)?.node().raw ?? null) as DialogParentWin | null;
     // Mobile has no window metaphor — always full-screen, never a sheet.
     const mobile = isMobile();
     if (mobile) parentWin = null;
-    if (parentWin && (!isWindowEl(parentWin) || !document.body.contains(parentWin))) {
+    if (parentWin && !document.body.contains(parentWin)) {
       parentWin = null;
     }
     // Concurrency: replace any existing dialog on the same target.

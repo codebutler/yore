@@ -11,6 +11,7 @@ import {
   screensaverActive,
   TOPIC_SCREENSAVER_ACTIVE,
 } from "./screensaver-runner.ts";
+import { saverIdleSuppressed, saverOptedOut } from "./boot-flags.ts";
 
 // Re-export the runtime's surface so existing importers of this module keep
 // working (buzz subscribes to screensaverActive; others read the flags).
@@ -21,35 +22,26 @@ const DEFAULT_TIMEOUT_SEC = 120;
 const STORAGE_KEY = "yore.saver";
 // ─────────────────────────────────────────────────────────────────────
 
-// Headless/automation guard. Two ways the automatic idle-fire is suppressed:
+// Policy lives in js/boot-flags.ts (bun-tested leaf). Two layers:
 //
-//  1. Explicit opt-out — `?saver=0` in the URL, or
-//     localStorage["yore.saver.disabled"]="1". Works in ANY browser, driven or
-//     not; this is what an agent/manual session uses to be sure the saver can
-//     never take over mid-run.
-//  2. Automatic — Playwright/Puppeteer/Selenium set `navigator.webdriver`, so
-//     a driven browser is suppressed by default (visual-regression runs, CI
-//     screenshots) where the saver would otherwise take over the desktop after
-//     DEFAULT_TIMEOUT_SEC of no synthetic input.
+//  1. `?saver=0` / yore.saver.disabled — HARD block. startSaver no-ops, so
+//     idle-fire, Lock, Preview, and a double-clicked saver all refuse. This
+//     is the agent switch; the old idle-only guard left lockScreen /
+//     activateSaver / previewSaver able to paint a takeover on top of a
+//     `?saver=0` session, which is why the param looked broken.
+//  2. `navigator.webdriver` — idle-fire only. Playwright still needs
+//     previewSaver() for the screensaver-settings scene. Pass `?saver=0`
+//     anyway in headed/MCP Chrome, where webdriver may be absent.
 //
-// Only the AUTOMATIC path is suppressed — explicit activation (lockScreen /
-// double-click a saver / previewSaver) still works, so a test can exercise the
-// saver deliberately. Escape hatch for a test that wants the real idle timer
-// under automation: `?saver=1` or localStorage["yore.saver.forceIdle"]="1"
-// (the explicit opt-out in (1) still wins over both).
-function idleFireSuppressed() {
+// Escape hatch for the real idle timer under automation: `?saver=1` or
+// localStorage["yore.saver.forceIdle"]="1" (`?saver=0` still wins).
+// Flip localStorage["yore.saver.debug"]="1" to log every arm/start/block.
+
+function dbg(...args: unknown[]) {
   try {
-    const params = new URLSearchParams(location.search);
-    // getAll, not get: an explicit `saver=0` disables even if a `saver=1` also
-    // appears earlier in the query string (the off switch always wins).
-    if (params.getAll("saver").includes("0")) return true;
-    if (localStorage.getItem("yore.saver.disabled") === "1") return true;
-    if (navigator.webdriver !== true) return false;
-    if (params.get("saver") === "1") return false;
-    if (localStorage.getItem("yore.saver.forceIdle") === "1") return false;
-    return true;
+    if (localStorage.getItem("yore.saver.debug") === "1") console.log("[saver]", ...args);
   } catch {
-    return false;
+    /* private mode */
   }
 }
 
@@ -123,25 +115,50 @@ function clearIdleTimer() {
 
 function armIdleTimer() {
   clearIdleTimer();
-  if (isSaverActive()) return;
-  if (idleFireSuppressed()) return; // headless/automation — see idleFireSuppressed
-  if (state.timeoutSec == null) return; // "Never"
-  if (activeEligibleIds().length === 0) return; // empty pool
-  if (document.hidden) return; // visibility handler re-arms
+  if (isSaverActive()) {
+    dbg("armIdleTimer: skip, saver already active");
+    return;
+  }
+  if (saverIdleSuppressed()) {
+    dbg("armIdleTimer: skip, idle suppressed");
+    return;
+  }
+  if (state.timeoutSec == null) {
+    dbg("armIdleTimer: skip, timeout Never");
+    return;
+  }
+  if (activeEligibleIds().length === 0) {
+    dbg("armIdleTimer: skip, empty pool");
+    return;
+  }
+  if (document.hidden) {
+    dbg("armIdleTimer: skip, document hidden");
+    return;
+  }
+  dbg("armIdleTimer: armed", state.timeoutSec, "s");
   state.idleTimer = setTimeout(onIdleFired, state.timeoutSec * 1000);
 }
 
 function onIdleFired() {
   state.idleTimer = null;
   const id = pickRandomSaver();
+  dbg("onIdleFired: pick", id);
   if (id) startSaver(id);
 }
 
 // Start a saver via the runner, re-arming the idle timer when it dismisses.
 // Clearing the idle timer up front avoids a pending timer firing mid-run.
-function startSaver(id: string, { isPreview = false } = {}) {
+// `?saver=0` hard-blocks every caller (idle, Lock, Preview, VFS open).
+function startSaver(id: string, { isPreview = false } = {}): boolean {
+  if (saverOptedOut()) {
+    dbg("startSaver: blocked (opted out)", id, { isPreview });
+    clearIdleTimer();
+    return false;
+  }
+  dbg("startSaver: run", id, { isPreview });
   clearIdleTimer();
   runSaver(id, { isPreview, onDismiss: armIdleTimer });
+  return true;
 }
 
 // ── Idle-reset input listeners ───────────────────────────────────────
@@ -183,6 +200,11 @@ export function initScreensaver() {
     }
   }
   installIdleListeners();
+  dbg("initScreensaver", {
+    timeoutSec: state.timeoutSec,
+    idleSuppressed: saverIdleSuppressed(),
+    optedOut: saverOptedOut(),
+  });
   armIdleTimer();
 }
 
@@ -205,9 +227,9 @@ export function setConfig(partial: {
   armIdleTimer();
 }
 
-export function previewSaver(id: string) {
-  if (isSaverActive()) return;
-  startSaver(id, { isPreview: true });
+export function previewSaver(id: string): boolean {
+  if (isSaverActive()) return false;
+  return startSaver(id, { isPreview: true });
 }
 
 // Fire a specific saver as a proper takeover — same chrome as idle-fire and

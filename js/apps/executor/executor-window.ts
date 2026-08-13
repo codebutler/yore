@@ -55,7 +55,7 @@ import { createMacTcpServicer, type MacTcpServicer } from "./mactcp-servicer.ts"
 import { getSharedNetProvider } from "../../kernel/wasi/net-backend.ts";
 import { DATA_OFFSET } from "../../kernel/wasi/futex.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
-import { createPcmPlayer } from "../../audio.ts";
+import { createPcmPlayer } from "../../../sdk/platform/audio.ts";
 import { workingArea } from "../../window-manager/index.ts";
 import {
   createEl,

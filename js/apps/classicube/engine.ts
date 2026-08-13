@@ -181,12 +181,12 @@ export async function bootEngine({ host, onStatus = null }: BootEngineOptions): 
     // covers programmatic layout changes.
     const win = stageEl.closestWindow();
     if (win) {
-      const winEl = wrapUnknown(win);
-      const offGeom = winEl.on("yore-window-geom-changed", () => {
-        syncSize();
-        engineHost.notifyResize();
-      });
-      cleanups.push(offGeom);
+      cleanups.push(
+        win.onGeomSettled(() => {
+          syncSize();
+          engineHost.notifyResize();
+        }),
+      );
     }
     const offObserve = stageEl.observeSize(() => {
       syncSize();

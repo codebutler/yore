@@ -5,7 +5,7 @@
 // The two globals that lib genuinely can't type — `localStorage` and
 // `window` itself — are routed through the sdk/platform seam
 // (outside js/apps/, so it's exempt from the no-DOM gate — the same posture
-// js/audio.js's AudioContext/GainNode seam already uses); this file only
+// sdk/platform/audio.ts's AudioContext/GainNode seam already uses); this file only
 // ever calls its plain, DOM-free-signature functions, never `window`/
 // `localStorage` directly.
 

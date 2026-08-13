@@ -29,7 +29,11 @@ import {
   stripHostPort,
   type DirectoryServer,
 } from "./directory-page.ts";
-import { matchLocalFileHost, serveLocalFileRequest } from "./local-gateway.ts";
+// Host match is a pure leaf (safe under bun test). The VFS-touching serve
+// path is dynamically imported only when Host is local.<zone> — a static
+// import of local-gateway.ts pulls vfs and breaks proxy-*.test.ts via a
+// circular export (subscribe not yet bound).
+import { matchLocalFileHost } from "./local-gateway-host.ts";
 
 const HTTP_PORT = 80;
 
@@ -194,6 +198,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   // Checked before peer-key / directory routing so the reserved label never
   // falls through as an unknown Host.
   if (matchLocalFileHost(req.headers.host, listProxyDnsZones())) {
+    const { serveLocalFileRequest } = await import("./local-gateway.ts");
     const local = await serveLocalFileRequest({
       path: req.path,
       method: req.method,

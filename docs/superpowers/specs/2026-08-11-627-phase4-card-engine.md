@@ -1,7 +1,7 @@
 # #627 Phase 4: card-engine DOM half → the `CardTable` toolkit widget
 
 Design doc for the card-engine leg of epic #627 Phase 4 (ticket #864).
-Reviewed by Eric before any phase code lands (epic decision 7).
+Reviewed by Eric before any phase code lands (epic decision 4, review-before-code).
 
 ## Context
 

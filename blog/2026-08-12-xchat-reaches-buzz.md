@@ -90,6 +90,10 @@ GTK CSD apps keep drawing their own decorations; XChat gets ours.
 #yore (), close/min/max on the left, GTK menubar underneath. Still on
 #yore with Eric and root.](assets/xchat-reaches-buzz/xchat-yore-framed.png)
 
+![Active yore-pc titlebar on XChat: pinstripe chrome, close/min/max on
+the left, caption XChat: root @ buzz.internal / #yore
+().](assets/xchat-reaches-buzz/xchat-yore-titlebar.png)
+
 ## What this is not
 
 It is not a compositor special-case, not a seeded click on Connect, not

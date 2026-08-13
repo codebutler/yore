@@ -75,6 +75,9 @@ GTK CSD apps keep drawing their own decorations; XChat gets ours.</p>
 <p><img src="assets/xchat-reaches-buzz/xchat-yore-framed.png" alt="XChat in a yore-pc frame: titlebar reads XChat: root @ buzz.internal /
 #yore (), close/min/max on the left, GTK menubar underneath. Still on
 #yore with Eric and root."></p>
+<p><img src="assets/xchat-reaches-buzz/xchat-yore-titlebar.png" alt="Active yore-pc titlebar on XChat: pinstripe chrome, close/min/max on
+the left, caption XChat: root @ buzz.internal / #yore
+()."></p>
 <h2>What this is not</h2>
 <p>It is not a compositor special-case, not a seeded click on Connect, not
 injected IRC. The guest is a TCP client on a port the desktop already

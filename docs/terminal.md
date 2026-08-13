@@ -275,7 +275,6 @@ js/apps/terminal/
   index.ts  view.ts  store.ts  terminal-model.ts  terminal-window.ts
                                     sdk/gui toolkit port (no template.html/style.css),
                                     DOM-FREE (#627 Phase 3 §5)
-  renderer-types.ts     the DOM-free TerminalRenderer contract (El/KeySample)
   renderer-ghostty.ts   thin re-export of sdk/platform/vendors/ghostty-terminal.ts
   renderer-xterm.ts     thin re-export of sdk/platform/vendors/xterm-terminal.ts
 
@@ -283,6 +282,8 @@ sdk/platform/vendors/   #627 Phase 3 §5 — vendored DOM libs only import here
   ghostty-terminal.ts   the real GhosttyTerminal impl over vendor/ghostty (Phase 2)
   xterm-terminal.ts     the real xterm.js impl (Phase 1, §6) + xterm.css adoption
   terminal-theme.ts     desktop-token → terminal theme (matchMedia/getComputedStyle)
+  term/renderer-types.ts  the DOM-free TerminalRenderer contract (El/KeySample)
+  term/term-{protocol,colors,marks}.ts  pure OSC/color/mark parsing leaves (+ tests)
 
 vendor/wasi/            decoupled @bjorn3/browser_wasi_shim (Phase 1)
 vendor/coreutils/       uutils wasm32-wasi multicall binary (Phase 1)
@@ -299,7 +300,8 @@ the same kernel.
 ghostty-web are vendored, third-party DOM surfaces — element construction, CSS
 adoption, and mouse/keyboard DOM wiring now live in `sdk/platform/vendors/`
 (the only layer the epic allows to import a vendored DOM lib), behind the
-DOM-free `TerminalRenderer` contract (`renderer-types.ts`): `open()` takes
+DOM-free `TerminalRenderer` contract
+(`sdk/platform/vendors/term/renderer-types.ts`): `open()` takes
 platform's opaque `El` node handle and `onKey()` delivers `KeySample`s, never
 `HTMLElement`/`KeyboardEvent`. `terminal-window.ts` is DOM-free too — it never
 unwraps its opaque panes-host handle, going through `mountHostChild`/
@@ -307,8 +309,10 @@ unwraps its opaque panes-host handle, going through `mountHostChild`/
 `term-theme.js`'s theme-derivation logic relocated to
 `sdk/platform/vendors/terminal-theme.ts` for the same reason (it reads
 `matchMedia`/`getComputedStyle`). `term-protocol.ts`/`term-colors.ts`/
-`term-marks.ts` stay put under `js/apps/terminal/` — pure OSC/color/mark
-parsing, zero DOM — and are imported from there by the two vendor wrappers.
+`term-marks.ts` (pure OSC/color/mark parsing, zero DOM, bun-tested) live in
+`sdk/platform/vendors/term/` next to the two wrappers that consume them —
+hoisted out of `js/apps/terminal/` so platform never imports upward into
+`js/**` (the `check-platform-imports` gate enforces the direction).
 
 ---
 

@@ -132,6 +132,13 @@ export interface KeySample {
    *  computes it so the handler never reads `activeElement`/the event target,
    *  the same posture as the toolkit's `KeyInfo.inText`. */
   readonly inText: boolean;
+  /** Whether the key transition landed DURING an IME composition
+   *  (`KeyboardEvent.isComposing`) — same rationale as `inText`: the host
+   *  computes it so a program never asks the DOM. Required for the honest
+   *  handling of Enter and Escape in a text editor — a composition's
+   *  candidate-confirm Enter arrives with `composing: true` and must not be
+   *  treated as a commit (#627 Phase 5, Decision 3). */
+  readonly composing: boolean;
   /** `preventDefault()` alone (no `stopPropagation()`) — for a caller that
    *  must suppress the browser's default action for a shortcut (e.g. a
    *  terminal's ⌘T/⌘W tab commands, which would otherwise open/close a real
@@ -253,6 +260,7 @@ export function keySampleFrom(e: KeyboardEvent, kind: "down" | "up"): KeySample 
     ctrl: e.ctrlKey,
     meta: e.metaKey,
     inText: eventInText(e),
+    composing: e.isComposing,
     preventDefault: () => e.preventDefault(),
     consume: () => {
       e.preventDefault();

@@ -52,7 +52,11 @@ export function printDocument(opts: PrintDocumentOpts): void {
 
   const rootNode = node.getRootNode();
   const shadowHost = rootNode instanceof ShadowRoot ? rootNode.host : null;
-  const frame = node.closest(WINDOW_SEL);
+  // `closest()` does NOT cross a shadow boundary, and an app window's body
+  // lives inside one — so start the walk from the shadow HOST when there is
+  // one, or the window frame never gets its class and the document-level
+  // print sheet hides the very window being printed.
+  const frame = (shadowHost ?? node).closest(WINDOW_SEL);
 
   frame?.classList.add(printingClass);
   shadowHost?.classList.add(printingClass);

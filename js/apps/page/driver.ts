@@ -29,7 +29,7 @@ import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "../../url-schemes.ts";
 import { customDialog } from "../../dialog.ts";
 import { notify } from "../../notify.ts";
-import { Box, FieldLabel, Input } from "../../../sdk/gui/toolkit.ts";
+import { Box, Button, FieldLabel, Input } from "../../../sdk/gui/toolkit.ts";
 import type { PageViewHandle } from "./view.ts";
 import {
   SAVE_DEBOUNCE_MS,
@@ -378,23 +378,29 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     const textInput = field("Text", "text", anchor ? anchor.text : selectionText, "Link text");
     const urlInput = field("URL", "url", anchor?.href || "", "https://…");
 
-    // "Remove link" is a dialog BUTTON, not a body widget that synthesizes a
-    // click on OK — that old trick reached `document.querySelector` into the
-    // dialog's own chrome, which a DOM-free program cannot do and should not
-    // want to. `extraButtons` is the dialog layer's own seam for a third
-    // action; it moves the control from the body into the footer row, which
-    // is the one deliberate visual change in this port.
-    const result = await customDialog({
-      title: anchor ? "Edit Link" : "Insert Link",
-      body: wrap,
-      extraButtons: anchor ? [{ label: "Remove link", value: "remove" }] : undefined,
-    });
-    if (!result) {
+    // "Remove link" stays a BODY button, exactly where it painted before. It
+    // used to accept the dialog by `document.querySelector`-ing the primary
+    // button and clicking it — a global reach into the dialog's own chrome
+    // that a DOM-free program cannot do and should not want to. `customDialog`
+    // exposes `.primary.accept()` on the promise it returns for precisely this.
+    let removeRequested = false;
+    const pending = customDialog({ title: anchor ? "Edit Link" : "Insert Link", body: wrap });
+    if (anchor) {
+      wrap.child(
+        new Button("Remove link").minW(0).onClick(() => {
+          removeRequested = true;
+          pending.primary.accept();
+        }),
+      );
+    }
+
+    const ok = await pending;
+    if (!ok) {
       surface.focus();
       return;
     }
     const range = saved ?? { from: 0, to: 0 };
-    if (anchor && result === "remove") {
+    if (anchor && removeRequested) {
       surface.setLink(range, { href: null });
       scheduleSave();
       return;

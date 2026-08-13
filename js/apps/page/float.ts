@@ -171,8 +171,11 @@ function dismiss(entry: PageEntry, state: FloatState): void {
   // bounce off each other forever.
   if (state.hidden.get() && state.embedId === null) return;
   state.hidden.set(true);
-  entry.surface?.setEmbedSelected(null);
+  // Clear the local id BEFORE deselecting: `setEmbedSelected(null)` re-reports
+  // geometry, which lands right back here, and the guard above is only honest
+  // once both halves of the state say "already dismissed".
   state.embedId = null;
+  entry.surface?.setEmbedSelected(null);
 }
 
 function applyFloat(entry: PageEntry, id: string, mode: string): void {

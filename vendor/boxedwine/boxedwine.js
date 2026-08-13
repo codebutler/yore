@@ -5036,7 +5036,13 @@ var stringToUTF8Array = (str, heap, outIdx, maxBytesToWrite) => {
           return false;
         }
         if (op === 2 || op === 3 || op === 4 || op === 5) {
-          if (!this.topHwnds[hwnd]) return true;
+          if (!this.topHwnds[hwnd]) {
+            this.dropped = (this.dropped || 0) + 1;
+            if (this.dropped === 1 || this.dropped % 500 === 0) {
+              console.log("[bw-pcwm] dropOrphanWrite n=" + this.dropped + " lastOp=" + op);
+            }
+            return true;
+          }
           if (op === 2) delete this.topHwnds[hwnd];
           return false;
         }

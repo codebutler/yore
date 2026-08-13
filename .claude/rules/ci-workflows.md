@@ -59,10 +59,17 @@ long-hold heavy jobs can never block the PR path:
 | Profile | Shape (vCPU/GB) | Used by |
 |---|---|---|
 | `namespace-profile-xxs` | 1 / 2  | ci.yml's `format:check` (oxfmt — single-threaded, trivial) |
-| `namespace-profile-xs` | 2 / 4  | ci.yml's `lint`; e2e `changes` gate; rebuild-catalogs.yml |
-| `namespace-profile-sm` | 4 / 8  | ci.yml's `typecheck` + `test`; previews/deploys (pr-preview, deploy, deploy-preview-worker, preview-base-sync, sync-linux-engine) |
+| `namespace-profile-xs` | 2 / 4  | ci.yml's `lint` + `typecheck` + `test`; e2e `changes` gate; rebuild-catalogs.yml |
+| `namespace-profile-sm` | 4 / 8  | previews/deploys only (pr-preview, deploy, deploy-preview-worker, preview-base-sync, sync-linux-engine) |
 | `namespace-profile-md` | 8 / 16 | e2e.yml's atlas + guest-services (Playwright / v86 emulator) |
 | `namespace-profile-lg` | 16 / 32 | disc builds (omnia, atlas-*) + busybox-rebuild (CPU-heavy compiles) |
+
+`typecheck` and `test` moved off `sm` on purpose: their real work is ~20–35s, but
+sharing `sm` with multi-minute preview/deploy jobs meant the gates sat in the
+per-profile queue for 5–15 min and CI looked "slow." Keep long-hold deploy work
+on `sm`; keep the short bun gates on `xs`/`xxs`. The GitHub check *names* for
+typecheck/test still end in `, sm)` (`gate:` matrix field) so the Default Rules
+required-status contexts stay stable — see the comment in `ci.yml`.
 
 (`namespace-profile-xl` — 32 / 64 — exists as headroom for a future very heavy
 build; nothing routes to it yet.)

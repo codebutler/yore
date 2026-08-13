@@ -783,6 +783,11 @@ do.
 **Six PRs — approved as staged, in this order.** Each is independently
 mergeable and green on all four gates; each adds its files to the new gate in
 the same commit. Ledger flips are noted, but see the honest accounting below.
+Shipping W1–W6 as six staged PRs rather than one is an explicit, approved
+**override of epic decision 7** ("one PR ships a phase" — the fleet-execution
+reading pinned in the header's numbering note), the same posture as the Phase
+5 doc's staged plan. The other half of decision 7 — every ledger flip lands
+**in the same commit** as the port that earns it — still binds, unchanged.
 
 | # | PR | Contents | Gate/ledger delta |
 |---|---|---|---|

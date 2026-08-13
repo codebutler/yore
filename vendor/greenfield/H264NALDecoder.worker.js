@@ -1,4 +1,4 @@
-// ../../greenfield/libs/compositor-ffmpeg-h264/dist/H264Decoder.js
+// ../../../workspace/greenfield/libs/compositor-ffmpeg-h264/dist/H264Decoder.js
 var H264Decoder = class {
   constructor(libavH264Module, onPictureReady) {
     this.libavH264Module = libavH264Module;
@@ -49,7 +49,7 @@ var H264Decoder = class {
   }
 };
 
-// ../../greenfield/libs/compositor-ffmpeg-h264/dist/libav-h264.js
+// ../../../workspace/greenfield/libs/compositor-ffmpeg-h264/dist/libav-h264.js
 var Module = (() => {
   var _scriptDir = import.meta.url;
   return (function(moduleArg = {}) {
@@ -558,7 +558,7 @@ var Module = (() => {
 })();
 var libav_h264_default = Module;
 
-// ../../greenfield/libs/compositor-ffmpeg-h264/dist/H264Worker.js
+// ../../../workspace/greenfield/libs/compositor-ffmpeg-h264/dist/H264Worker.js
 var h264Decoders = {};
 function init() {
   return libav_h264_default().then((LibavH264) => {
@@ -605,5 +605,5 @@ function init() {
   });
 }
 
-// ../../greenfield/packages/compositor/dist/remote/H264NALDecoder.worker.js
+// ../../../workspace/greenfield/packages/compositor/dist/remote/H264NALDecoder.worker.js
 init();

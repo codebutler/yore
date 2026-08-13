@@ -13,7 +13,8 @@
 // createOscillator/createGain/… factory methods drum synthesis needs. `dest`
 // crosses the sequencer.ts boundary as `unknown` (SequencerVoice.play's
 // contract) and is narrowed once per call via a single `as DrumDest` — the
-// caller (js/audio.ts's real master gain) always satisfies it at runtime.
+// caller (sdk/platform/audio.ts's real master gain) always satisfies it at run
+// time.
 
 interface AudioParamLike {
   value: number;

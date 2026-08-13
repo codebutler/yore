@@ -1,7 +1,7 @@
 // audio-servicer.ts — main-thread peer for BoxedWine PCM SAB rounds (pc-audio.js).
 // DOM-free leaf except the optional sink factory injected by the driver (so this
 // file stays bun-testable / nodom-clean). Guest OSS /dev/dsp → bw_pcm_* → SAB
-// → createGuestAudioSink (js/linux/guest-audio.ts) → js/audio.ts master gain.
+// → createGuestAudioSink (js/linux/guest-audio.ts) → the shared master gain.
 
 const PCM_OP = { OPEN: 1, WRITE: 2, CLOSE: 3 } as const;
 const I_TURN = 0;

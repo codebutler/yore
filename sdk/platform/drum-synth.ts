@@ -1,26 +1,27 @@
-// js/apps/amp/drum-synth.ts — synthesized drum kit for the soundfont-player
-// backend (backend-soundfont.ts's GM soundfont set has no drum samples).
-// Extracted verbatim from backend-soundfont.ts's old `_play*` methods during
-// the #807 DOM-free port: each function takes the shared AudioContext +
-// destination node + the WebAudio time at which the hit should sound, and
-// schedules whatever oscillators/noise + envelopes the voice needs.
+// sdk/platform/drum-synth.ts — synthesized drum kit over the host Web Audio
+// API. Each voice takes the shared AudioContext + a destination node + the
+// WebAudio time at which the hit should sound, and schedules whatever
+// oscillators/noise + envelopes it needs. Extracted verbatim from
+// js/apps/amp/backend-soundfont.ts's old `_play*` methods during the #807
+// DOM-free port (that backend's GM soundfont set has no drum samples).
 //
-// Stays DOM-typed / not ported to the strict no-DOM .ts gate (mirrors
-// js/apps/groove/drums.ts's posture, #438 F3 audit precedent): every function
-// takes a live AudioContext/AudioNode — lib-dom types the no-DOM tsconfig
-// (tsconfig.nodom.json, lib es2022+webworker) deliberately excludes — so this
-// module registers in tsconfig.drivers.json instead (real `dom` lib, zero
-// `any`), which also exempts it from the no-DOM gate.
+// Lives HERE, under sdk/platform/, because every voice needs a live
+// AudioContext/AudioNode — lib-dom types, which #627's end state confines to
+// this directory. It sat at js/apps/amp/drum-synth.ts on
+// tsconfig.drivers.json's ledger until #877; a `tsconfig.nodom.json`
+// registration was never an option for it (the no-DOM lib, es2022+webworker,
+// declares no Web Audio types at all), so the file had to leave js/apps/ to
+// come off that ledger.
 //
-// The EXPORTED seam is opaque (`.claude/rules/gui-apps.md`: "keep the driver's
-// exported seam opaque — `unknown` params / structural interfaces"): the lone
-// export, `playDrumHit(dest, noteNum, when, velocity)`, takes `dest: unknown`
-// and casts it to `AudioNode` ONCE at its entry, then hands the real node to
-// the private voice functions below. backend-soundfont.ts (ported, DOM-free)
-// imports it directly — no cast at the call site — and gets back opaque
-// `Stoppable` handles to push onto its own scheduledNodes cleanup list.
+// The EXPORTED seam stays opaque so a DOM-free caller never names an audio
+// type: the lone export, `playDrumHit(dest, noteNum, when, velocity)`, takes
+// `dest: unknown` and casts it to `AudioNode` ONCE at its entry, then hands
+// the real node to the private voice functions below. js/apps/amp/
+// backend-soundfont.ts (ported, DOM-free) imports it directly — no cast at
+// the call site — and gets back opaque `Stoppable` handles to push onto its
+// own scheduledNodes cleanup list.
 
-import { getAudioCtx } from "../../audio.ts";
+import { getAudioCtx } from "./audio.ts";
 
 /** Anything schedulable-then-stoppable — mirrors backend-soundfont.ts's own
  *  `Stoppable` type (soundfont handles + raw source nodes share this shape). */

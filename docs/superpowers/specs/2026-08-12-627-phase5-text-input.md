@@ -34,7 +34,7 @@ principled amendment is anticipated.
    program must never index serialized markup with an offset), and
    **`format()` operates on the live selection**, so offsets are only ever used
    across an async gap in which no edit happens.
-2. **Seven staged PRs, not one.** This **overrides epic decision 7** ("one PR
+2. **Eight staged PRs, not one.** This **overrides epic decision 7** ("one PR
    ships a phase" — see the numbering caveat in this doc's header; the epic's
    decision 7 is cited as a *different* rule by #874, and that is unresolved),
    which this doc's staged-execution section originally held
@@ -56,8 +56,8 @@ contradicts them:**
    would require parsing HTML above the boundary.
 5. **`js/keyboard.ts`'s broker collapse belongs to #876, not this phase**
    (Decision 6). Phase 5 only removes the *editors'* dependence on the DOM
-   path; the broker's own collapse touches 26 importing modules, most outside
-   the editor fence.
+   path; the broker's own collapse reaches the 26 files that name
+   `keyboard.ts` in an import specifier, most outside the editor fence.
 6. **`CodeEditor` → `sdk/platform/vendors/codemirror.ts` now, in this phase**
    (Decision 5), consistent with the xterm/pdfjs precedent — even though it is
    not strictly required to unfence any of the 18 files.
@@ -109,7 +109,7 @@ Shared modules in scope:
 |---|---:|---|
 | `js/shadow-selection.ts` | 102 | 4 exports (`editorSelection`/`savedRangeWithin`/`restoreRange`/`selectionInside`). Bridges Chromium's `ShadowRoot.getSelection()` and standard `getComposedRanges()`. Consumers: page-window, page/find, sheet-window, slide-window. **Deleted by this phase.** |
 | `js/undo-history.ts` | 248 | Already pure and bun-tested (`undo-history.test.ts`, 315 lines). One residue: `historyKeydown` carries a `KeyboardEvent` overload alongside its `KeySample` one. |
-| `js/keyboard.ts` | 114 | A `window` capture-phase keydown broker + `isTextInput`, which has a `KeySample` fast path (`k.inText`) and a DOM path (`composedPath`, `Element`, `isContentEditable`). 13 modules call into it. |
+| `js/keyboard.ts` | 114 | A `window` capture-phase keydown broker + `isTextInput`, which has a `KeySample` fast path (`k.inText`) and a DOM path (`composedPath`, `Element`, `isContentEditable`). 25 files call one of its two exports, and 26 name it in an import specifier (the 26th, `js/main.ts`, imports it only for its side effect) — see Decision 6 for the breakdown and what each figure counts. |
 
 ### Corrections to #862 and to the epic
 
@@ -635,10 +635,34 @@ rebases onto `onGlobalKeys`, handlers take `KeySample`, and `isTextInput`
 collapses to `(k: KeySample) => k.inText` with its DOM path deleted.
 
 **Decided — the collapse belongs to #876, not this phase** (author's call,
-Decisions item 5; revisit if implementation contradicts it). 26 modules import
-`keyboard.ts`, 24 call `pushHandler`, and 14 touch `isTextInput`; most are
-outside the editor fence (window-shortcuts, desktop, virtual-desktops,
-gui-app, run-dialog, file-picker, mandelbrot, chopper, amp). Changing the
+Decisions item 5; revisit if implementation contradicts it).
+
+The scoping argument here is "the blast radius is mostly outside the editor
+fence", so the figures below say exactly what they count — a bare number for
+this surface is ambiguous three different ways (importers vs. call sites vs.
+files merely naming the symbol), and the earlier draft mixed all three.
+**Measured at `1035e55c`; re-measure before acting on them:**
+
+- **26 files name `js/keyboard.ts` in an import specifier.** 23 of those
+  statically import a binding; the other three are `js/main.ts`'s bare
+  side-effect `import "./keyboard.ts"` and the two lazy `import()` calls in
+  `sdk/gui/menu.ts` and `sdk/gui/surface.ts`.
+- **`pushHandler`: 24 call sites across 20 files** — 18 direct calls, plus 6
+  through a local `const pushKeyHandler = pushHandler as …` alias
+  (`js/desktop/index.ts`, `js/path-bar.ts`, `js/quick-look.ts`, and
+  `js/boot-session.ts` ×3). 23 files mention the name at all; the extra three
+  are comment-only (`js/icon-tile.ts`, `js/taskbar/start-menu.ts`) or a
+  commented-out call (`js/apps/crosshair/index.ts`). The alias exists
+  precisely *because* the handler signature is mid-conversion — those four
+  files are the ones a signature change hits hardest, and a count of direct
+  calls alone would miss every one of them.
+- **`isTextInput`: 12 call sites across 11 files** (`chopper-window.ts` has
+  two). 13 files mention it; the two extra are comments in
+  `sdk/platform/dom.ts` and `js/apps/chopper/input.ts`.
+
+Most of that is outside the editor fence (window-shortcuts, desktop,
+virtual-desktops, gui-app, run-dialog, file-picker, boot-session, path-bar,
+quick-look, mandelbrot, chopper, amp). Changing the
 handler signature touches all of them, which is #876's territory, not #862's.
 So Phase 5 stays inside its fence: it removes only the *editor* callers'
 dependence on the DOM path (they will all be feeding `KeySample`s after the
@@ -708,7 +732,9 @@ first time. `float.ts` positions its popover off `onEmbedGeometry` (its editor
 `scroll` listener and `ResizeObserver` move into the surface), with
 `embedRect(id)` for a one-shot re-read. The `CONTENT_CSS`
 micro-sheet is passed to `attachRichText` as `contentCss` and adopted by the
-surface. `index.ts` needs only the `pdfFromHost` change.
+surface. `index.ts` needs only the `pdfFromHost` change — paired, in the same
+stage, with adding `pdfFromHost` to `js/export-pdf.ts`, which does not export
+it today.
 
 **Slide** — `slide-window.ts` splits three ways: the stage/card SVG onto
 `SvgSurface`, the drag/resize/selection stack onto `El.onPointerStream`, and
@@ -753,9 +779,14 @@ byte-verified (it is the widest consumer of `CodeEditor`).
 | `paint/paint-window.ts` | **deleted** — canvas stack onto `CanvasEl` |
 | `paint/strokes.ts`, `share.ts`, `index.ts` | survive, retyped |
 
-## Staged execution plan — seven PRs (approved; overrides epic decision 7)
+## Staged execution plan — eight PRs (approved; overrides epic decision 7)
 
-**Decided: this phase ships as seven staged PRs, not one.** That is an
+**Decided: this phase ships as eight staged PRs, not one.** The stage table
+below enumerates stages **0 through 7**, and both endpoints are real,
+separately-reviewable PRs — stage 0 "should land on its own" and stage 7 is the
+cleanup that can only run after 2/3/4. So the count is **eight**, one per table
+row; an earlier "seven" here was an off-by-one that read the highest stage
+*number* as the stage *count*. That is an
 explicit, approved **override of epic decision 7** ("one PR ships a phase" —
 see the numbering caveat in this doc's header: #874 cites epic decision 7 as
 the review-before-code rule instead, and which reading is right is for #627 to
@@ -771,7 +802,7 @@ of decision 7 that still binds.
 
 | # | Stage | Flips | Ledger | Depends on |
 |---:|---|---|---:|---|
-| 0 | **Free flips.** `burst/render.ts` (zero code change), `slide/transition.ts` (→ `El.animate`), `page/index.ts` (→ `pdfFromHost`) | 3 | 26 → 23 | — |
+| 0 | **Cheap flips.** `burst/render.ts` (zero code change), `slide/transition.ts` (→ `El.animate`), `page/index.ts` (→ `pdfFromHost`) — **plus the supporting change to `js/export-pdf.ts`**, which must grow the host-taking `pdfFromHost` entry point that does not exist yet (see below) | 3 | 26 → 23 | — |
 | 1 | **`TextField` + toolkit rebase.** `sdk/platform/text-input.ts`; `Input`/`TextArea` internals move onto it; `KeySample.composing` added | 0 | 23 | — |
 | 2 | **`RichTextSurface` + Page.** `sdk/platform/rich-text.ts` (incl. the required `HtmlPolicy`, the `EmbedRule` recognizer, and `onEmbedGeometry`), `text-offsets.ts` (+ tests), `print.ts`, `fancytext` markup door; page-window/find/float ported. **Carries the back-compat requirement**: pre-port Page documents keep working and `getHtml()` round-trips them byte-identically | 3 | 23 → 20 | 1 |
 | 3 | **`SvgSurface` promotion + Slide.** `sdk/platform/svg.ts`; slide-window/render/present/rich ported | 4 | 20 → 16 | 2 |
@@ -780,8 +811,19 @@ of decision 7 that still binds.
 | 6 | **Paint.** `CanvasEl` + `PointerSample` | 4 | 12 → 8 | 0 |
 | 7 | **Cleanup.** delete `js/shadow-selection.ts`; delete `historyKeydown`'s `KeyboardEvent` overload; `CodeEditor` → `sdk/platform/vendors/codemirror.ts` | 0 | 8 | 2, 3, 4 |
 
+**Stage 0 is cheap, but it is not free.** Only `burst/render.ts` is a genuine
+zero-code-change flip. `slide/transition.ts` rewrites onto `El.animate`, and
+`page/index.ts` cannot flip at all until **`js/export-pdf.ts` grows a
+host-taking entry point**: that module exports `pdfFromText`,
+`pdfFromImageSources`, `pdfFromElementPages(els: HTMLElement[], …)` and
+`pdfFromTallElement(el: HTMLElement, …)` — the last two both take live
+elements, and **there is no `pdfFromHost` today**. Adding it is a fourth file
+in the stage (`export-pdf.ts` itself stays fenced for #876; this only opens the
+narrow door — see Decision 7's "Page's PDF export"). Budget stage 0 as three
+ledger flips across four touched files, not as a no-op.
+
 **Independently mergeable:** 0, 1, 6 (6 needs only 0) — stage 0 in particular
-is a three-file, near-zero-diff ledger −3 that should land on its own.
+is a four-file, small-diff ledger −3 that should land on its own.
 **Serial:** 2 → 3, and 7 last. **Parallelizable after 1:** 4 and 5 alongside
 2/3, in separate worktrees.
 
@@ -942,11 +984,12 @@ alternatives — and why each lost — are not lost with them.
    properties — the offset space is never required to agree with the HTML
    string, and `format()` runs on the live selection — are part of the
    decision, not commentary.
-2. **Seven PRs, not one** — an explicit override of epic decision 7 (numbering
+2. **Eight PRs, not one** — one per row of the stage table (stages 0 through
+   7) — an explicit override of epic decision 7 (numbering
    caveat in this doc's header — #874 cites decision 7 as a different rule).
    Stages 0,
-   1, and 6 are independently mergeable (stage 0 is a three-file,
-   near-zero-diff ledger −3), and 4/5 parallelize after 1. The half of
+   1, and 6 are independently mergeable (stage 0 is a four-file, small-diff
+   ledger −3), and 4/5 parallelize after 1. The half of
    decision 7 that still binds: every ledger flip lands in the same commit as
    the port that earns it.
 
@@ -961,9 +1004,10 @@ contradicts them:**
    would require parsing HTML above the boundary (a DOM parse, illegal there,
    or regex, a security hole).
 5. **`js/keyboard.ts`'s broker collapse goes to #876, not this phase**
-   (Decision 6). 26 modules import `keyboard.ts` and 14 touch `isTextInput`,
-   most outside the editor fence; Phase 5 removes only the editors' dependence
-   on the DOM path.
+   (Decision 6). 26 files name `keyboard.ts` in an import specifier and 11
+   call `isTextInput`, most outside the editor fence; Phase 5 removes only the
+   editors' dependence on the DOM path. Decision 6 carries the full breakdown
+   and states what each figure counts — quote it from there, not from here.
 6. **`CodeEditor` → `sdk/platform/vendors/codemirror.ts` in this phase**
    (Decision 5), consistent with the xterm/pdfjs precedent and narrowing a
    `toolkit.ts` allowlist entry — even though it is not strictly required to

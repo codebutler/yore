@@ -132,7 +132,7 @@ Three measurements shape everything below:
    two separate `MutationObserver`s exist purely to notice a class flip
    (`js/window-manager/index.ts:216` for the taskbar, `js/gui-app.ts:116` for
    the toolkit's `chrome.visible`).
-2. **18 `querySelector` calls for sets the WM already owns.** `window-manager`
+2. **18 `querySelector` calls for sets that the WM already owns.** `window-manager`
    holds a `Set<WindowEl>` registry and *still* runs
    `document.querySelectorAll(WINDOW_SEL…)` in eight places
    (`bringToFront`, `focusPrevious`, `activeWindowGroup`, `clampAllWindows`,
@@ -193,8 +193,36 @@ That sprawl is the strongest argument for the shape proposed next.
 
 ```ts
 // sdk/platform/window.ts — the ONLY module that knows a window is an element
-export interface WindowHandle { /* opaque to programs; identity-comparable */ }
+export class WindowHandle {
+  /** @internal — construct via `windowHandle()`, never directly: a second
+   *  handle for the same window would break every identity-keyed collection. */
+  private constructor(private readonly win: HTMLElement) {}
+  static _mint(win: HTMLElement): WindowHandle { return new WindowHandle(win); }
+  // …the surface below
+}
 ```
+
+**A `class`, not an `interface` — and the runtime guard is why.** The
+coercion helpers both narrow with `instanceof`, which only a class value
+supports; an interface is erased at compile time and has no runtime identity
+to test against:
+
+```ts
+export function windowHandle(win: unknown): WindowHandle {
+  if (win instanceof WindowHandle) return win;   // already a handle
+  /* …else intern the element through the WeakMap… */
+}
+export function windowAt(v: unknown): WindowHandle | null {
+  if (v instanceof WindowHandle) return v;
+  /* …else: a window frame element, or null… */
+}
+```
+
+Both need to accept "either a handle or the raw element" during the port and
+resolve to the one interned handle, so the guard is load-bearing rather than
+stylistic. A private constructor plus the `_mint` factory is what keeps
+interning enforceable — with an interface, any object literal could claim the
+type and defeat it.
 
 Two properties make it work as a drop-in for today's element:
 
@@ -242,7 +270,7 @@ export type SnapRegion =
   | "left" | "right" | "top" | "bottom"
   | "top-left" | "top-right" | "bottom-left" | "bottom-right";
 
-interface WindowHandle {
+declare class WindowHandle { // surface excerpt — the class declared above
   // identity (values, set at mount, never re-read from the DOM)
   readonly id: WindowId;
   readonly app: string;
@@ -372,7 +400,7 @@ the platform's own observer, with the program never seeing a `ResizeObserver`.
 **No DOM event type crosses upward.** Everything the frame reports is a value.
 
 ```ts
-interface WindowHandle {
+declare class WindowHandle { // surface excerpt — the class from Decision 1
   // gestures — Rect/Point values, never PointerEvent
   onDragStart(fn: (g: { pointer: Point; frame: Rect }) => void): Dispose;
   onDragMove (fn: (g: { pointer: Point; frame: Rect; delta: Point }) => void): Dispose;

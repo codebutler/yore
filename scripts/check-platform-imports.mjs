@@ -15,13 +15,17 @@
 //
 // Mechanism: parse every sdk/platform/**/*.ts with the TypeScript AST and
 // collect every module specifier — static imports, `export … from`, and
-// dynamic `import("…")` with a literal argument — then resolve it against the
-// importing file. Any specifier that resolves under <repo>/js/ fails. There
+// dynamic `import("…")` with a literal argument — then resolve it: relative
+// specifiers against the importing file, root-relative ones ("/js/…",
+// "/sdk/…") against the repo root (the served tree's root, so that is where
+// they load from). Any specifier that resolves under <repo>/js/ fails. There
 // is deliberately NO allowlist: the two violations that existed when this
 // gate landed were fixed by the hoist above, so the invariant starts (and
 // stays) absolute. If you are about to add one, hoist the shared leaf down
 // into sdk/ instead — or invert it behind a platform-declared interface the
-// program supplies.
+// program supplies. Remaining gap: tsconfig path aliases would not be
+// resolved here — the project defines none today, so nothing escapes through
+// that hole.
 
 import ts from "typescript";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -47,11 +51,15 @@ for (const file of files) {
 
   /** @param {ts.Node} node @param {string} spec */
   const check = (node, spec) => {
-    // Only relative specifiers can reach into the repo's js/ tree (there are
-    // no path aliases in this project; bare specifiers are node built-ins or
-    // devDeps, which don't ship).
-    if (!spec.startsWith(".")) return;
-    const resolved = resolve(dirname(file), spec);
+    // Relative specifiers resolve against the importing file; root-relative
+    // ones ("/js/…", "/sdk/…") resolve against the repo root (the served
+    // tree's root). Bare specifiers are node built-ins or devDeps, which
+    // don't ship (tsconfig path aliases would also land here unresolved —
+    // the project defines none).
+    let resolved;
+    if (spec.startsWith(".")) resolved = resolve(dirname(file), spec);
+    else if (spec.startsWith("/")) resolved = join(root, spec);
+    else return;
     if (resolved === join(root, "js") || resolved.startsWith(join(root, "js") + "/")) {
       const { line } = src.getLineAndCharacterOfPosition(node.getStart());
       findings.push(`${rel}:${line + 1}: imports ${spec} (resolves into js/**)`);

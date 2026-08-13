@@ -1377,10 +1377,15 @@ export function createWineWorkerDriver(
       // PuTTY Open to a loopback host failed with "Unknown network error"
       // whenever the uplink was off.
       const netSab = createSockSab();
-      netServicer = createSockServicer(netSab, makeHostBackend(), (fd, event, err) => {
-        // FD_READ / FD_CLOSE from the async stream → guest WSAAsyncSelect.
-        post({ type: "sock-notify", fd, event, err });
-      });
+      netServicer = createSockServicer(
+        netSab,
+        makeHostBackend(),
+        (fd, event, err) => {
+          // FD_READ / FD_CLOSE from the async stream → guest WSAAsyncSelect.
+          post({ type: "sock-notify", fd, event, err });
+        },
+        { sabWake: true },
+      );
 
       // Native mode: the guest screen == the real pc desktop, kept in sync
       // across viewport resizes (future maximizes fill the new size).

@@ -98,7 +98,10 @@ BOOL WINEPC_CreateWindow(HWND hwnd)
     char *title;
     INT w, h;
 
-    TRACE("hwnd %p\n", hwnd);
+    /* Don't TRACE every HWND: Wine calls this for every child control too,
+     * and with WINEDEBUG=+winepc each TRACE is a JS console/strace line.
+     * Thousands of those freeze the desktop (DevTools + main-thread ingest).
+     * Log only when we actually send CREATE below. */
     if (!winepc_pcwm_ensure())
         return TRUE; /* allow create even if host idle — framed fallback */
 
@@ -147,6 +150,8 @@ BOOL WINEPC_CreateWindow(HWND hwnd)
      * asking for the owner mid-creation is a query into a half-built window.
      * WindowPosChanged hands us win32u's own owner_hint instead, always before
      * the window can paint. */
+    TRACE("CreateWindow hwnd=%p owner=%p style=%08lx ex=%08lx %dx%d+%d+%d\n",
+          hwnd, parent, (long)style, (long)exstyle, w, h, rc.left, rc.top);
     winepc_send_create(hwnd, parent, style, exstyle, rc.left, rc.top, w, h,
                        title ? title : "");
     free(title);
@@ -155,6 +160,9 @@ BOOL WINEPC_CreateWindow(HWND hwnd)
 
 void WINEPC_DestroyWindow(HWND hwnd)
 {
+    DWORD style = NtUserGetWindowLongW(hwnd, GWL_STYLE);
+    if (style & WS_CHILD)
+        return;
     winepc_send_destroy(hwnd);
 }
 
@@ -174,9 +182,13 @@ void WINEPC_WindowPosChanged(HWND hwnd, HWND insert_after, HWND owner_hint, UINT
     INT w = window_rect->right - window_rect->left;
     INT h = window_rect->bottom - window_rect->top;
     HWND owner;
+    DWORD style;
     (void)insert_after;
     (void)owner_hint;
     (void)surface;
+    style = NtUserGetWindowLongW(hwnd, GWL_STYLE);
+    if (style & WS_CHILD)
+        return;
     /* Ownership for pc's window manager, which keeps an owned window stacked
      * above its owner so a modal dialog can't hide behind what it disables.
      *
@@ -207,7 +219,11 @@ UINT WINEPC_ShowWindow(HWND hwnd, INT cmd, RECT *rect, UINT swp)
 
 void WINEPC_SetWindowText(HWND hwnd, LPCWSTR text)
 {
-    char *utf8 = wchar_to_utf8(text, -1);
+    DWORD style = NtUserGetWindowLongW(hwnd, GWL_STYLE);
+    char *utf8;
+    if (style & WS_CHILD)
+        return;
+    utf8 = wchar_to_utf8(text, -1);
     if (!utf8) utf8 = hwnd_title_utf8(hwnd);
     winepc_send_title(hwnd, utf8 ? utf8 : "");
     free(utf8);

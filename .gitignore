@@ -107,3 +107,4 @@ vendor/qemu/guest/proxy-ca.crt
 # proxy CA that build.sh copies in for apt-over-https in a sandbox.
 vendor/qemu/rootfs-clip.bin
 scripts/e2e/clipboard-guest/ca-bundle.crt
+scripts/e2e/guest-probe/dist/

@@ -16,29 +16,33 @@
 // owned copy (`data.slice`), so the guest reusing the SAB data region after
 // the reply cannot corrupt it. A regression test pins the ordering.
 //
-// ── What this does NOT fix (measured — don't re-derive it) ─────────────────
-// This ordering is correct on its own merits, but it is NOT the cause of the
-// "mIRC is unresponsive after the nag closes" freeze, and changing it did not
-// resolve that freeze. Measuring the counter DELTAS across the stall window
-// (not the cumulative totals — that mistake is what made host round-trips look
-// guilty) shows the host is essentially idle throughout:
-//
-//   Δ across a 23.2s stall: go[wm]=116 net=0 audio=0 z=0 overlay=0
-//                           dispatch=6ms  gap=26959ms
-//   BoxedWine's own log:    "ran main loop in 24983ms"  ← ONE slice
-//
-// i.e. the guest spends ~25s inside a single BoxedWine main-loop pass, making
-// almost no host calls; the browser main thread is starved because the worker
-// is pegged, which is what makes the page look frozen. The lever is upstream
-// in BoxedWine's scheduler (kscheduler.cpp `runThreadSlice`), whose wall-clock
-// caps — runSlice's `elapsedTime<9000` and mainloop's `diff>10000` — plainly
-// are not bounding this build; that needs an emsdk rebuild to fix or confirm.
+// ── The #859 freeze, fully attributed (measured — don't re-derive it) ──────
+// The "ran main loop in 25s" stalls were guest SAB rounds sitting UNSERVICED,
+// three distinct mechanisms deep (an emulator-side fd/syscall probe + Chrome
+// traces named each one; earlier scheduler theories were all wrong):
+//   1. bindCanvas seeded view.image via ctx.getImageData — a GPU readback on
+//      the first flush of every guest window (31.9s under software GL).
+//      Fixed: construct the ImageData instead (rootless-host.ts).
+//   2. The postMessage "go" wake is deferred by Chromium while the worker
+//      never yields mid-round — every scheduled message sat until an
+//      incidental worker GC (25-38s). Fixed: guest bridges Atomics.notify
+//      the turn word and servicers arm an Atomics.waitAsync pump
+//      (sab-pump.ts); the go stays as fallback.
+//   3. Main-thread putImageData: GPU absorb time parked the renderer (A/B
+//      skipBlitUpload 29s → 0.6s). Coalescing on main could not fix it —
+//      same thread still paid. Fixed: rootless-paint-worker.ts owns each
+//      hwnd's OffscreenCanvas + conversion + upload; main only posts
+//      transferred BGRA copies. Queued-flush coalesce + scratch reuse below
+//      remain as host-side hygiene, not the freeze fix.
 //
 // The `dispatchMs` / `gapMs` / `serviceMs` counters and boxed-driver's
 // per-drive `go` counts exist to keep this measurable — see stats() and
-// `yore.wine.bwInputDebug`. Attribute a freeze with DELTAS across the window.
+// `yore.wine.bwInputDebug`. Attribute a freeze with DELTAS across the window,
+// and note gapMs includes guest execution time between rounds — it is NOT a
+// wake-latency metric.
 
 import { decodePcwmMessage, type DecodedPcwmMessage } from "../../winepc-abi.ts";
+import { armTurnPump } from "../../sab-pump.ts";
 
 const WM_OP = { WRITE: 1, READ: 2, POLL: 3 } as const;
 const I_TURN = 0;
@@ -59,6 +63,18 @@ const DEFAULT_DATA_BYTES = 512 * 1024;
 export function createWmSab(dataBytes = DEFAULT_DATA_BYTES): SharedArrayBuffer {
   return new SharedArrayBuffer(DATA_OFFSET + dataBytes);
 }
+
+/**
+ * Turn-word address, exported so an observer (freeze-watch) can read whether
+ * the guest is currently parked on a round WITHOUT going through service() —
+ * `Atomics.load(new Int32Array(sab, 0, WM_HEADER_SLOTS), WM_I_TURN) ===
+ * WM_TURN_SERVICER` means the guest is blocked in Atomics.wait on us right now.
+ * Duplicating these constants at the observer would let the protocol drift
+ * silently out from under it.
+ */
+export const WM_I_TURN = I_TURN;
+export const WM_TURN_SERVICER = TURN_SERVICER;
+export const WM_HEADER_SLOTS = HEADER_SLOTS;
 
 export interface WmStats {
   /** Guest→host frames decoded (CREATE / FLUSH / …). */
@@ -107,6 +123,14 @@ export interface WmServicer {
 export function createWmServicer(
   sab: SharedArrayBuffer,
   onGuestMessage: (msg: DecodedPcwmMessage) => void,
+  pumpOpts?: {
+    /**
+     * Arm the SAB-native wake (sab-pump.ts). Opt-in by the page driver only:
+     * an armed Atomics.waitAsync waiter keeps a Node/bun process alive, so
+     * headless tests (which call service() directly) must not arm one.
+     */
+    sabWake?: boolean;
+  },
 ): WmServicer {
   const ctrl = new Int32Array(sab, 0, HEADER_SLOTS);
   const data = new Uint8Array(sab, DATA_OFFSET);
@@ -124,6 +148,8 @@ export function createWmServicer(
   };
   let closed = false;
   let lastRoundEnd = 0;
+  /** Reused per-round frame copy — see the WRITE branch. */
+  let scratch = new Uint8Array(0);
   /**
    * Whether this round's turn has already been handed back. Load-bearing with
    * reply-first: once `reply()` runs, the SAB round belongs to the guest again
@@ -148,7 +174,7 @@ export function createWmServicer(
     Atomics.notify(ctrl, I_TURN, 1);
   }
 
-  return {
+  const api: WmServicer = {
     service() {
       if (closed) return;
       if (Atomics.load(ctrl, I_TURN) !== TURN_SERVICER) return;
@@ -161,14 +187,29 @@ export function createWmServicer(
           const len = Math.max(0, Math.min(ctrl[I_LEN] | 0, capacity));
           // Copy the frame out FIRST so the reply can release the guest before
           // the (expensive) host-side dispatch — see the reply-first note below.
-          const frame = data.slice(0, len);
+          // Into a REUSED scratch buffer, not a fresh slice(): a ~0.5MB
+          // allocation per flush (thousands per session) was gigabytes of
+          // main-thread GC churn (#859). The decoded message's `pixels` is a
+          // view into scratch, valid only until the NEXT round — the one
+          // consumer that retains frames (rootless-host queuedFlush) copies.
+          if (scratch.length < len) scratch = new Uint8Array(len);
+          const frame = scratch.subarray(0, len);
+          frame.set(data.subarray(0, len));
           const msg = decodePcwmMessage(frame);
           counters.writes++;
           reply(len);
           if (msg) {
             const tDispatch = performance.now();
             onGuestMessage(msg);
-            counters.dispatchMs += performance.now() - tDispatch;
+            const dms = performance.now() - tDispatch;
+            counters.dispatchMs += dms;
+            // A single dispatch this slow parks every subsequent guest SAB
+            // round behind it (the guest is single-threaded) — always worth a
+            // warn, this is never healthy (#859's 25.8s freeze was one of
+            // these hiding under a cumulative counter).
+            if (dms > 250) {
+              console.warn(`[bw-pcwm] SLOW dispatch ${msg.type} ${Math.round(dms)}ms`);
+            }
           }
         } else if (op === WM_OP.READ) {
           const maxlen = Math.max(0, Math.min(ctrl[I_A] | 0, capacity));
@@ -213,6 +254,19 @@ export function createWmServicer(
     close() {
       closed = true;
       outQ.length = 0;
+      // Release the pump's pending waitAsync waiter (it re-checks closed).
+      Atomics.notify(ctrl, I_TURN);
     },
   };
+  // SAB-native wake (see sab-pump.ts) — the postMessage go stays as fallback.
+  if (pumpOpts?.sabWake) {
+    armTurnPump(
+      ctrl,
+      I_TURN,
+      TURN_WORKER,
+      () => api.service(),
+      () => closed,
+    );
+  }
+  return api;
 }

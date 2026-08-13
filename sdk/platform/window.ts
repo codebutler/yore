@@ -234,9 +234,10 @@ function requestHostPaints(host: HTMLCanvasElement) {
   }
 }
 
-/** The intern cache: one handle per window element, forever. Both entry
- *  points (`windowHandle()` and `WindowHandle._mint`) consult and populate
- *  THIS map, so duplicate minting is impossible by construction. */
+/** The intern cache: one handle per window element for the element's lifetime
+ *  (WeakMap — entries are collectable once the element is unreachable). Both
+ *  entry points (`windowHandle()` and `WindowHandle._mint`) consult and
+ *  populate THIS map, so duplicate minting is impossible by construction. */
 const handles = new WeakMap<object, WindowHandle>();
 
 /**

@@ -1,11 +1,11 @@
 diff --git a/platform/sdl/kdspaudio.cpp b/platform/sdl/kdspaudio.cpp
-index 6797062..55e42f6 100644
+index 5d74f61..936084b 100644
 --- a/platform/sdl/kdspaudio.cpp
 +++ b/platform/sdl/kdspaudio.cpp
-@@ -18,6 +18,15 @@
- 
+@@ -19,6 +19,15 @@
  #include "boxedwine.h"
  #include "kdspaudio.h"
+ #include "kdspaudio_math.h"
 +
 +#ifdef BOXEDWINE_PC_AUDIO
 +// pc: SAB → js/audio.ts via vendor/boxedwine/pc-audio.js
@@ -16,16 +16,14 @@ index 6797062..55e42f6 100644
 +}
 +#endif
  #include <SDL.h>
+ #include <algorithm>
  #include "../../source/kernel/devs/oss.h"
- 
-@@ -204,6 +213,16 @@ void KDspAudioSdl::openAudio(U32 format, U32 freq, U32 channels) {
+@@ -357,6 +366,14 @@ void KDspAudioSdl::openAudio(U32 format, U32 freq, U32 channels) {
  	this->want.channels = channels;
  	this->openedFormat = format;
  
 +#ifdef BOXEDWINE_PC_AUDIO
-+	// Bypass SDL WebAudio — PCM goes to pc's master gain via SAB.
 +	(void)bw_pcm_open((int)format, (int)freq, (int)channels);
-+	sdlAudioOpen = true;
 +	this->open = true;
 +	this->sameFormat = true;
 +	klog_fmt("openAudio(pc): freq=%d format=%x channels=%d", freq, format, channels);
@@ -33,9 +31,9 @@ index 6797062..55e42f6 100644
 +#endif
 +
  	if (!KSystem::soundEnabled) {
- 		sdlAudioOpen = true;
  		this->open = true;
-@@ -245,6 +264,13 @@ void KDspAudioSdl::closeAudioFromAudioThread() {
+ 		this->lastNoSoundDrainTime = KSystem::getMilliesSinceStart();
+@@ -420,6 +437,13 @@ void KDspAudioSdl::openAudio(U32 format, U32 freq, U32 channels) {
  }
  
  void KDspAudioSdl::closeAudio() {
@@ -48,11 +46,11 @@ index 6797062..55e42f6 100644
 +#endif
  	if (!KSystem::soundEnabled) {
  		this->open = false;
- 		return;
-@@ -288,6 +314,17 @@ U32 KDspAudioSdl::writeAudio(U8* data, U32 len) {
- 	U32 bytesPerSecond = want.freq * want.channels * bytesPerSampleWant();
- 	U32 delay = bytesPerSecond / 8;
+ 		this->audioBuffer.clear();
+@@ -459,6 +483,16 @@ void KDspAudioSdl::setFragmentSize(U32 size) {
+ }
  
+ U32 KDspAudioSdl::writeAudio(U8* data, U32 len) {	
 +#ifdef BOXEDWINE_PC_AUDIO
 +	if (!this->open) {
 +		return 0;
@@ -63,7 +61,6 @@ index 6797062..55e42f6 100644
 +	}
 +	return (U32)wrote;
 +#endif
-+
  	if (!KSystem::soundEnabled) {
- 		static U32 timeSinceLastWrite;
- 
+ 		U32 capacity = getWriteCapacityWant();
+ 		this->drainNoSoundAudioBuffer();

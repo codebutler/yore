@@ -425,19 +425,28 @@ async function boot(msg) {
   // real OffscreenCanvas — Emscripten's JSEvents looks up "#canvas" by selector.
   elements.canvas = canvas;
 
-  // Don't reveal the host window until the guest SDL surface appears.
-  // importScripts(boxedwine.js) returns in ~1s; SkiFree needs ~15–25s more of
-  // ST wine init — posting ready immediately left users staring at a blank
-  // canvas while the progress dialog had already closed.
-  //
-  // Some titles (Write / WordPad under Wine6 ST) never log Showing Window and
-  // leave a black canvas if we "ready" on a blind timeout — fail instead.
+  // Don't reveal the host window until the guest SDL surface / first pcwm
+  // write. Never kill the launch on a blind timer — keep strace heartbeats
+  // until ready or the user closes the window (#870).
   let readySent = false;
   let failed = false;
   let showingWindow = false;
-  let launchStartedAt = 0;
+  let launchStartedAt = Date.now();
   let launchProg = String(msg.program || "").trim() || "program";
   let launchTick = null;
+  let lastWineLine = "";
+
+  const emitStrace = (side, op, args, result, dt) => {
+    self.postMessage({
+      type: "strace",
+      side: side || "worker",
+      op: String(op || ""),
+      args: args != null ? String(args) : "",
+      result: result != null ? String(result) : undefined,
+      dt: dt != null ? Number(dt) : undefined,
+      tWorker: Date.now(),
+    });
+  };
 
   const clearLaunchTick = () => {
     if (launchTick != null) {
@@ -450,7 +459,7 @@ async function boot(msg) {
     if (readySent || failed) return;
     readySent = true;
     clearLaunchTick();
-    self.clearTimeout(readyFallback);
+    emitStrace("worker", "ready", "why=" + (why || "show"), "ok");
     self.postMessage({ type: "status", message: "Ready" });
     self.postMessage({ type: "ready", why: why || "show" });
   };
@@ -459,40 +468,31 @@ async function boot(msg) {
     if (readySent || failed) return;
     failed = true;
     clearLaunchTick();
-    self.clearTimeout(readyFallback);
+    emitStrace("worker", "fatal", "", String(message || "fatal"));
     self.postMessage({ type: "status", message: message });
     self.postMessage({ type: "fatal", message });
   };
 
-  // Heartbeat so "Launching…" doesn't look wedged during the quiet ST stretch.
+  // strace heartbeat while waiting for first display / pcwm — never sendFail.
   const startLaunchTick = () => {
     launchStartedAt = Date.now();
     clearLaunchTick();
     launchTick = self.setInterval(() => {
       if (readySent || failed || showingWindow) return;
       const sec = Math.round((Date.now() - launchStartedAt) / 1000);
+      const detail = lastWineLine ? " last_wine=" + JSON.stringify(lastWineLine.slice(0, 80)) : "";
+      emitStrace("worker", "wait", "first_pcwm elapsed=" + sec + "s" + detail, "…");
       self.postMessage({
         type: "status",
-        message: "Launching " + launchProg + "… (" + sec + "s — Wine is still starting)",
-      });
-    }, 4000);
-  };
-
-  // No Showing Window → don't open a black framed window.
-  const bootTimeoutMs = Number(msg.bootTimeoutMs) > 0 ? Number(msg.bootTimeoutMs) : 45000;
-  const readyFallback = self.setTimeout(() => {
-    if (showingWindow) sendReady("timeout-after-show");
-    else {
-      sendFail(
-        "“" +
+        message:
+          "Wine 11 session (x86 interpreter)… " +
+          sec +
+          "s — not " +
           launchProg +
-          "” didn’t open a window under BoxedWine (no display after " +
-          Math.round(bootTimeoutMs / 1000) +
-          "s). Try Engine → Assembly, or a different program (SkiFree / Notepad work). " +
-          'A slow machine may just need longer — localStorage["yore.wine.bwBootTimeoutMs"].',
-      );
-    }
-  }, bootTimeoutMs);
+          " yet (wineboot/services first)",
+      });
+    }, 5000);
+  };
 
   self.BoxedWineBoot = {
     canvas,
@@ -507,12 +507,10 @@ async function boot(msg) {
     sound: !!msg.sound,
     wineDebug: msg.wineDebug,
     onStatus: (m) => self.postMessage({ type: "status", message: m }),
+    onStrace: (op, args, result, dt) => emitStrace("worker", op, args, result, dt),
     onLog: (m) => {
       const t = String(m || "");
       self.postMessage({ type: "log", message: t });
-      // Promote real BoxedWine milestones only (no invented stages). The long
-      // quiet stretch after Launching is emulator work — heartbeat updates the
-      // dialog so it doesn't look frozen.
       let status = "";
       if (/^Loaded .+ in \d+ ms/i.test(t) || /^Mounted .+ in \d+ ms/i.test(t)) {
         status = t.trim();
@@ -522,11 +520,18 @@ async function boot(msg) {
         launchProg = String(msg.program || "").trim() || "program";
         status = "Launching " + launchProg + "…";
         startLaunchTick();
+      } else if (/wineboot\.exe/i.test(t)) {
+        status = "Wine session: wineboot…";
+      } else if (/services\.exe/i.test(t)) {
+        status = "Wine session: services…";
+      } else if (/winedevice\.exe/i.test(t)) {
+        status = "Wine session: winedevice…";
+      } else if (/mirc\.exe/i.test(t) && /Loaded|files/i.test(t)) {
+        status = "Loading mirc.exe…";
       } else if (/Showing Window/i.test(t)) {
-        // knativescreenSDL — first emulated display. Keep Launching status;
-        // settle so first frames land before we un-minimize.
         showingWindow = true;
         clearLaunchTick();
+        emitStrace("worker", "showing_window", "", "ok");
         self.setTimeout(() => sendReady("showing-window"), 3000);
         return;
       }
@@ -539,52 +544,78 @@ async function boot(msg) {
   self.Module = self.Module || {};
   function applyPcHooks(mod) {
     if (!mod) return;
+    mod.bwStrace = (op, args, result, dt) => emitStrace("worker", op, args, result, dt);
     if (msg.netSab) {
       mod.bwNetSab = msg.netSab;
-      mod.bwNetOnGo = () => self.postMessage({ type: "go", drive: "net" });
+      mod.bwNetOnGo = () => self.postMessage({ type: "go", drive: "net", t: Date.now() });
       mod.bwNetHeartbeat = () => self.postMessage({ type: "heartbeat" });
       if (msg.bwNetDebug) mod.bwNetDebug = true;
     }
     if (msg.wmSab) {
       mod.bwWmSab = msg.wmSab;
       mod.bwWmOnGo = () => {
-        // Wine11 + winepc never logs SDL "Showing Window" — first /dev/pcwm
-        // write means the guest graphics driver is up (CREATE/POS/…).
         if (!showingWindow) {
           showingWindow = true;
           clearLaunchTick();
+          emitStrace("worker", "pcwm_first", "go", "ok");
           self.setTimeout(() => sendReady("pcwm-write"), 1500);
         }
-        self.postMessage({ type: "go", drive: "wm" });
+        self.postMessage({ type: "go", drive: "wm", t: Date.now() });
+      };
+      // POS/TITLE for published hwnds: copy to main without Atomics.wait.
+      // Guest write() returns like a local USER call; host applies when it can.
+      mod.bwWmPushWrite = (bytes: Uint8Array | ArrayBuffer) => {
+        const buf =
+          bytes instanceof ArrayBuffer
+            ? bytes
+            : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        self.postMessage({ type: "pcwm-async", bytes: buf }, [buf]);
       };
       mod.bwWmHeartbeat = () => self.postMessage({ type: "heartbeat" });
       if (msg.bwWmDebug) mod.bwWmDebug = true;
     }
     if (msg.audioSab) {
       mod.bwAudioSab = msg.audioSab;
-      mod.bwAudioOnGo = () => self.postMessage({ type: "go", drive: "audio" });
+      mod.bwAudioOnGo = () => self.postMessage({ type: "go", drive: "audio", t: Date.now() });
       mod.bwAudioHeartbeat = () => self.postMessage({ type: "heartbeat" });
       if (msg.bwAudioDebug) mod.bwAudioDebug = true;
     }
-    // Phase 2 SyncVfs SABs — ready for a guest yorevfs / Wine drive map.
     if (msg.hostSab) {
       mod.bwHostSab = msg.hostSab;
-      mod.bwHostOnGo = () => self.postMessage({ type: "go", drive: "z" });
+      mod.bwHostOnGo = () => self.postMessage({ type: "go", drive: "z", t: Date.now() });
     }
     if (msg.overlaySab) {
       mod.bwOverlaySab = msg.overlaySab;
-      mod.bwOverlayOnGo = () => self.postMessage({ type: "go", drive: "overlay" });
+      mod.bwOverlayOnGo = () => self.postMessage({ type: "go", drive: "overlay", t: Date.now() });
     }
     if (msg.overlayHost) mod.bwOverlayHost = msg.overlayHost;
     if (msg.zDriveHost) mod.bwZDriveHost = msg.zDriveHost;
   }
   applyPcHooks(self.Module);
 
+  // Capture Wine stderr/stdout into strace with side=wine (printErr path).
+  const prevEmit = emitStrace;
+  const wineAwareEmit = (side, op, args, result, dt) => {
+    if (op === "wine" || op === "wine_err") {
+      lastWineLine = String(args || "");
+      prevEmit("wine", op === "wine_err" ? "wine_err" : "wine", args, result, dt);
+      return;
+    }
+    prevEmit(side, op, args, result, dt);
+  };
+  // Rebind BoxedWineBoot.onStrace + Module.bwStrace to wine-aware emitter.
+  self.BoxedWineBoot.onStrace = (op, args, result, dt) =>
+    wineAwareEmit("worker", op, args, result, dt);
+
+  emitStrace("worker", "boot_enter", "program=" + launchProg, "ok");
   self.postMessage({ type: "status", message: "Loading BoxedWine…" });
+  const tBoot = Date.now();
   importScripts(msg.vendorBase + "pc-boot.js");
-  // pc-boot.js assigns self.Module = { preRun, canvas, … } — re-apply hooks
-  // after that overwrite so the js-libraries still see them.
+  emitStrace("worker", "importScripts", "pc-boot.js", "ok", Date.now() - tBoot);
   applyPcHooks(self.Module);
+  self.Module.bwStrace = (op, args, result, dt) => wineAwareEmit("worker", op, args, result, dt);
+  const tBw = Date.now();
   importScripts(msg.vendorBase + "boxedwine.js");
-  // ready is deferred until Showing Window (or readyFallback).
+  emitStrace("worker", "importScripts", "boxedwine.js", "ok", Date.now() - tBw);
+  startLaunchTick();
 }

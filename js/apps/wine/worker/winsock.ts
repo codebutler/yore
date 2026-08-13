@@ -27,6 +27,7 @@
 // drive it with a fake network and the real SAB codecs (winsock.test.ts). The
 // only live network (a WebSocket via js/vnet/wan/wisp-client.ts) is adapted
 // into a NetBackend on the main thread, never imported here.
+import { armTurnPump } from "../sab-pump.ts";
 
 // ── Wire constants ──────────────────────────────────────────────────────────
 
@@ -307,6 +308,10 @@ export class SyncSockClient {
   private _round(op: number, deferred: number): void {
     this.ctrl[I_OP] = op;
     Atomics.store(this.ctrl, I_TURN, TURN_SERVICER);
+    // Wake the servicer's Atomics.waitAsync pump (sab-pump.ts) via the SAB
+    // itself — the onGo postMessage below is unreliable from a blocked worker
+    // (Chromium defers outbound worker messages until yield/GC; #859).
+    Atomics.notify(this.ctrl, I_TURN);
     this.onGo();
     // Re-check the turn value (not the wait return): a servicer that finished
     // before we parked leaves "not-equal", and a spurious wake still loops.
@@ -379,6 +384,14 @@ export function createSockServicer(
   sab: SharedArrayBuffer,
   net: NetBackend,
   onSockEvent?: SockEventNotify,
+  opts?: {
+    /**
+     * Arm the SAB-native wake (sab-pump.ts). Opt-in by the page driver only:
+     * an armed Atomics.waitAsync waiter keeps a Node/bun process alive, so
+     * headless tests (which call service() directly) must not arm one.
+     */
+    sabWake?: boolean;
+  },
 ): SockServicer {
   const { ctrl, data, capacity } = viewsOf(sab);
   const fds = new Map<number, FdState>();
@@ -425,11 +438,13 @@ export function createSockServicer(
   }
 
   function respondInt(status: number): void {
+    servingToken = 0; // round is over the moment we respond (see service())
     ctrl[I_STATUS] = status;
     ctrl[I_LEN] = 0;
     flip();
   }
   function respondBytes(bytes: Uint8Array): void {
+    servingToken = 0; // round is over the moment we respond (see service())
     data.set(bytes, 0);
     ctrl[I_STATUS] = bytes.length;
     ctrl[I_LEN] = bytes.length;
@@ -440,7 +455,32 @@ export function createSockServicer(
     Atomics.notify(ctrl, I_TURN);
   }
 
+  /**
+   * Non-zero while a round is being served — the SAB-pump wake and the
+   * fallback postMessage go can both land for the same round, and a blocking
+   * RECV holds the turn across an await; a second entry would double-respond.
+   * The guard must CLEAR SYNCHRONOUSLY at respond time (not in a finally):
+   * the client protocol allows back-to-back synchronous rounds with no
+   * microtask checkpoint between them, and the client blocks its thread in
+   * Atomics.wait — a microtask-deferred release deadlocks it. The token lets
+   * the (still microtask-timed) finally detect that a NEWER round took the
+   * guard and leave it alone.
+   */
+  let servingToken = 0;
+  let tokenSeq = 0;
   async function service(): Promise<void> {
+    if (servingToken !== 0) return;
+    if (Atomics.load(ctrl, I_TURN) !== TURN_SERVICER) return;
+    const token = ++tokenSeq;
+    servingToken = token;
+    try {
+      await serviceLocked();
+    } finally {
+      if (servingToken === token) servingToken = 0;
+    }
+  }
+
+  async function serviceLocked(): Promise<void> {
     const op = ctrl[I_OP];
     const fd = ctrl[I_FD];
     switch (op) {
@@ -561,15 +601,21 @@ export function createSockServicer(
     }
   }
 
+  let servicerClosed = false;
   function closeAll(): void {
+    servicerClosed = true;
     for (const s of fds.values()) {
       s.stream?.close();
       s.closed = true;
       wake(s);
     }
     fds.clear();
+    // Release the pump's pending waitAsync waiter (it re-checks closed).
+    Atomics.notify(ctrl, I_TURN);
   }
 
+  // SAB-native wake (see sab-pump.ts) — the postMessage go stays as fallback.
+  if (opts?.sabWake) armTurnPump(ctrl, I_TURN, TURN_WORKER, service, () => servicerClosed);
   return { service, connectAsync, closeAll };
 }
 

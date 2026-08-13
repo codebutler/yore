@@ -30,6 +30,32 @@ addToLibrary({
     EIO: 5,
     ENODEV: 19,
     views: null,
+    /** hwnds that sent CREATE (top-level product windows). Child POS/FLUSH
+     *  must not wait on the host — that's a syscall per static control. */
+    topHwnds: null,
+
+    dropOrphanWrite(bytes) {
+      // Complete the write in-process (Win95-shaped) when this isn't a
+      // top-level we published. Avoids Atomics.wait for every child HWND.
+      if (!bytes || bytes.length < 16) return false;
+      if (bytes[0] !== 0x50 || bytes[1] !== 0x43 || bytes[2] !== 0x57 || bytes[3] !== 0x4d)
+        return false;
+      var op = bytes[6] | (bytes[7] << 8);
+      var hwnd =
+        (bytes[12] | (bytes[13] << 8) | (bytes[14] << 16) | (bytes[15] << 24)) >>> 0;
+      if (!this.topHwnds) this.topHwnds = Object.create(null);
+      if (op === 1) {
+        this.topHwnds[hwnd] = 1;
+        return false;
+      }
+      // DESTROY / POS / TITLE / SURFACE_FLUSH for an unpublished hwnd.
+      if (op === 2 || op === 3 || op === 4 || op === 5) {
+        if (!this.topHwnds[hwnd]) return true;
+        if (op === 2) delete this.topHwnds[hwnd];
+        return false;
+      }
+      return false;
+    },
 
     ensureViews() {
       if (this.views) return this.views;
@@ -140,6 +166,7 @@ addToLibrary({
     const n = Math.min(len, v.capacity);
     const copy = new Uint8Array(n);
     copy.set(HEAPU8.subarray(ptr | 0, (ptr | 0) + n));
+    if (BwPcwm.dropOrphanWrite(copy)) return n;
     const st = BwPcwm.round(BwPcwm.WM_OP.WRITE, 0, 0, 0, copy, 0);
     return st;
   },

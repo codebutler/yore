@@ -219,7 +219,11 @@ UINT WINEPC_ShowWindow(HWND hwnd, INT cmd, RECT *rect, UINT swp)
 
 void WINEPC_SetWindowText(HWND hwnd, LPCWSTR text)
 {
-    char *utf8 = wchar_to_utf8(text, -1);
+    DWORD style = NtUserGetWindowLongW(hwnd, GWL_STYLE);
+    char *utf8;
+    if (style & WS_CHILD)
+        return;
+    utf8 = wchar_to_utf8(text, -1);
     if (!utf8) utf8 = hwnd_title_utf8(hwnd);
     winepc_send_title(hwnd, utf8 ? utf8 : "");
     free(utf8);

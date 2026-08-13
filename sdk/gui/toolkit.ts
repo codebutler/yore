@@ -308,6 +308,16 @@ export type StyleRefinement = {
 // marker class and this constant must match exactly.
 const GROUP_CLASS = "group";
 
+/** True for the "there is no border here" keywords a caller may hand the
+ *  border family in place of a color. Composing one of these into the
+ *  shorthand (`border: 1px solid none`) yields an INVALID declaration that
+ *  the browser drops on the floor, silently leaving the previous border in
+ *  place — so the border methods detect them and emit `none` instead. */
+function isNoBorderValue(v: string): boolean {
+  const t = v.trim();
+  return t === "" || t === "none" || t === "0";
+}
+
 export class Widget {
   // The platform node handle backing this widget. All of the base class's DOM
   // writes go through it (#627 Phase 2). `el` is a TRANSITIONAL raw accessor
@@ -505,8 +515,16 @@ export class Widget {
   color(v: string): this {
     return this.set("color", v);
   }
+  /** 1px solid `<color>`. The border family composes its argument into a
+   *  shorthand, so a bare keyword that is NOT a color — `"none"`, `"0"`,
+   *  `""` — would build the invalid declaration `border: 1px solid none`,
+   *  which the browser silently DROPS: the widget keeps whatever border it
+   *  already had (a `Button`'s accent face, say) and the call looks like it
+   *  worked. Route those keywords to the real no-border form instead so the
+   *  mistake is impossible rather than merely unlikely; `noBorder()` /
+   *  `borderNone()` remain the intention-revealing spellings. */
   border(v: string): this {
-    return this.set("border", `1px solid ${v}`);
+    return this.set("border", isNoBorderValue(v) ? "none" : `1px solid ${v}`);
   }
   /** Remove the element's border entirely (a UA/base.css face reset — a
    *  chromeless statusbar button, a borderless iframe). */
@@ -519,16 +537,16 @@ export class Widget {
   /** `style` defaults to "solid"; pass "dashed" for a dashed rule (scribe's
    *  REPL prompt-row divider — the one caller so far that isn't solid). */
   borderTop(v: string, style: "solid" | "dashed" = "solid"): this {
-    return this.set("border-top", `1px ${style} ${v}`);
+    return this.set("border-top", isNoBorderValue(v) ? "none" : `1px ${style} ${v}`);
   }
   borderBottom(v: string, px = 1, style: "solid" | "dashed" | "dotted" = "solid"): this {
-    return this.set("border-bottom", `${px}px ${style} ${v}`);
+    return this.set("border-bottom", isNoBorderValue(v) ? "none" : `${px}px ${style} ${v}`);
   }
   borderLeft(v: string, px = 1): this {
-    return this.set("border-left", `${px}px solid ${v}`);
+    return this.set("border-left", isNoBorderValue(v) ? "none" : `${px}px solid ${v}`);
   }
   borderRight(v: string, px = 1): this {
-    return this.set("border-right", `${px}px solid ${v}`);
+    return this.set("border-right", isNoBorderValue(v) ? "none" : `${px}px solid ${v}`);
   }
   /** Border radius — number = px; string passes through (`"50%"`). */
   rounded(v: number | string = 2): this {

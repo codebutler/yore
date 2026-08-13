@@ -52,6 +52,13 @@ class NoCacheHandler(SimpleHTTPRequestHandler):
         # sw.js isolation stamp (see boot.js); this serves them directly.
         self.send_header('Cross-Origin-Opener-Policy', 'same-origin')
         self.send_header('Cross-Origin-Embedder-Policy', 'require-corp')
+        # JS Self-Profiling (#859): lets a page sample its OWN main thread with
+        # `new Profiler(...)`. This is the only way to attribute a multi-second
+        # main-thread stall from inside the page — nothing running ON the
+        # stalled thread can observe it, and the sampler runs outside it. A
+        # stall with no JS frames in the profile is native/IPC time, which is
+        # itself the answer. Dev-only; prod is unaffected.
+        self.send_header('Document-Policy', 'js-profiling')
         super().end_headers()
 
 

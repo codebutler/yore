@@ -76,10 +76,18 @@ export interface TextField {
   setValue(s: string): void;
 
   // ── selection (offsets in value()'s space — Decision 2) ──
-  /** The current selection/caret, or null when the control doesn't expose one
-   *  (some `<input>` types report no selection). NOT gated on focus — a
-   *  native input keeps its selection while blurred, and callers that save a
-   *  caret across an async gap (a dialog) read it after focus has moved. */
+  /** The current selection/caret, or null when the control doesn't expose one.
+   *  Null is reachable ONLY on the native-control flavor (`attachTextField`) —
+   *  some `<input>` types (email/number/…) report no selection at all. The
+   *  `contenteditable` flavor (`attachEditableText`) NEVER answers null: an
+   *  editable host always has a caret, so it degrades to a collapsed
+   *  `{ from: 0, to: 0, direction: "none" }` when the browser exposes no
+   *  usable range (see its own `selection()` doc for the shadow-root case that
+   *  forces this).
+   *
+   *  NOT gated on focus — a native input keeps its selection while blurred,
+   *  and callers that save a caret across an async gap (a dialog) read it
+   *  after focus has moved. */
   selection(): TextSelection | null;
   /** Set the selection/caret (`{ from: n, to: n }` is caret placement). */
   select(r: TextRange): void;
@@ -325,7 +333,10 @@ export function attachEditableText(el: El): TextField {
   /** The live range whose boundary points sit inside the host, or null. Tries
    *  the directly-addressable path first (Chromium's shadow-scoped selection
    *  and the plain document selection), then the standard `getComposedRanges`
-   *  path (Safari/Firefox shadow selections). */
+   *  path (Safari/Firefox shadow selections), then the bare anchor point.
+   *
+   *  Null here does NOT mean "no caret" — see `selection()`, which resolves a
+   *  null to the collapsed-at-zero caret a `contenteditable` always has. */
   const liveRange = (): { start: number; end: number; backward: boolean } | null => {
     const sel = rootSelection(root);
     if (!sel) return null;
@@ -357,6 +368,17 @@ export function attachEditableText(el: El): TextField {
         return { start, end, backward: false };
       }
     }
+    // No range from either path, but the selection may still carry a bare
+    // anchor point inside the host — a caret with no range object. Chromium
+    // reports `rangeCount === 0` for a focused, EMPTY `contenteditable` inside
+    // a shadow root whose box has no layout (the same host in light DOM
+    // reports a real collapsed range), and a browser is free to expose the
+    // caret as an anchor without a range in other states too. Derive the
+    // collapsed caret from it rather than reporting "no selection".
+    if (sel.anchorNode && node.contains(sel.anchorNode)) {
+      const at = pointToOffset(node, sel.anchorNode, sel.anchorOffset);
+      if (at !== null) return { start: at, end: at, backward: false };
+    }
     return null;
   };
 
@@ -384,9 +406,16 @@ export function attachEditableText(el: El): TextField {
       node.textContent = s;
     },
 
+    /** NEVER null for this flavor — a `contenteditable` always has a caret, so
+     *  when the browser exposes no usable range or anchor inside the host the
+     *  answer is the collapsed caret at offset 0, not "no selection". (Only
+     *  the native-control flavor can genuinely answer null: some `<input>`
+     *  types expose no selection API at all.) The nullable return type is
+     *  `TextField`'s shared one — a caller holding either flavor still has to
+     *  handle it, it just never fires here. */
     selection(): TextSelection | null {
       const r = liveRange();
-      if (!r) return null;
+      if (!r) return { from: 0, to: 0, direction: "none" };
       return {
         from: r.start,
         to: r.end,

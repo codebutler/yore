@@ -14,18 +14,19 @@
 // to hold is gone. The AudioContext/destination the caller passes into init()
 // stay OPAQUE (`unknown`) — this file never reads a member off them directly;
 // the numbers it needs (currentTime, sampleRate, latency) come from the loose
-// js/audio.ts seam (audioNow/audioSampleRate/workletLatencySec), and the one
-// call that genuinely needs the live context (loadWorkletModule) goes through
+// sdk/platform/audio.ts seam (audioNow/audioSampleRate/workletLatencySec), and
+// the one call that genuinely needs the live context (loadWorkletModule) goes
+// through
 // its no-context variant (loadSharedWorkletModule), which loads onto the same
 // shared context the caller handed us.
 
+import { loadScript } from "../../audio.ts";
 import {
-  loadScript,
   loadSharedWorkletModule,
   audioNow,
   audioSampleRate,
   workletLatencySec,
-} from "../../audio.ts";
+} from "../../../sdk/platform/audio.ts";
 import { storage } from "../../app-state.ts";
 
 // Structural view of the vendored js-synthesizer surface this backend uses

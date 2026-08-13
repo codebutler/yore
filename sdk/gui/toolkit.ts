@@ -71,6 +71,10 @@ import {
 // adopted-sheets) delegates to it. `adoptMicroSheet` moved into platform with
 // the rest of the constructable-sheet capability.
 import { createEl, mountHostChild, type El, type PointerSample, type Rect } from "../platform/dom.ts";
+// #627 Phase 5 stage 1: Input/TextArea's text-editing internals (value,
+// selection, keys, composition) ride the platform's TextField primitive —
+// typed value samples instead of `as KeyboardEvent` casts in widget code.
+import { attachTextField, type TextField } from "../platform/text-input.ts";
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
@@ -222,7 +226,7 @@ export interface DraggableOpts {
    *  number), `dx`/`dy` are run through the snap-to-cell + quadratic
    *  sub-cell elastic (`sdk/gui/drag-math.ts`) instead of reporting the
    *  raw pointer delta. A zero/undefined result disables snap. Re-read on
-   *  every move so a live preference toggle (Display → Snap windows to
+   *  every move so a live preference toggle (Appearance → Snap windows to
    *  grid) takes effect on the next gesture without rewiring. */
   snap?: number | (() => number | undefined);
   /** Cursor applied to the drag surface for the duration of the drag (e.g.
@@ -2866,7 +2870,7 @@ export class IconGrid extends Box {
 // `&:hover`/`&:active` CSS pseudo-selectors, built fresh per instance so a
 // caller's dividerColor/dividerHoverColor/dividerPx overrides (scribe's two
 // splitters use the classic fg-.15/accent-.4/5px recipe instead of the
-// fg-.18/accent-.6/1px default) land in the class instead of fighting
+// accent-.3/.6/1px default) land in the class instead of fighting
 // inline-style-vs-stylesheet specificity. `styleRule` dedups by content, so
 // every default-styled x-axis divider across the app shares ONE class. The
 // invisible ±4px grab-strip (paints nothing, `&::before`) rides in the same
@@ -2888,9 +2892,10 @@ export interface SplitViewOpts {
   defaultPx?: number;
   /** Divider thickness in px (default 1). */
   dividerPx?: number;
-  /** Divider resting fill (default `fg(0.18)`). */
+  /** Divider resting border color (default `accent(0.3)` — matches the other
+   *  chrome separators, e.g. Toolbar's borderBottom). */
   dividerColor?: string;
-  /** Divider hover/drag fill (default `accent(0.6)`). */
+  /** Divider hover/drag border color (default `accent(0.6)`). */
   dividerHoverColor?: string;
   /** px mode only: which pane carries the fixed px basis (default "a" — the
    *  near/left/top pane, a left rail). Pass "b" for a fixed RIGHT/bottom
@@ -2915,7 +2920,7 @@ export class SplitView extends Box {
     this.sizeOpts = opts;
     if (this.axis === "x") this.flexRow().items("stretch");
     else this.flexCol().items("stretch");
-    const divColor = opts.dividerColor ?? fg(0.18);
+    const divColor = opts.dividerColor ?? accent(0.3);
     const divHover = opts.dividerHoverColor ?? accent(0.6);
     const divPx = opts.dividerPx ?? 1;
     const borderProp = this.axis === "x" ? "border-left" : "border-bottom";
@@ -4292,9 +4297,15 @@ export class StatTile extends Box {
 // width, border-box); face/behavior styling is the caller's (the adopted base
 // sheet already gives it the OS control look).
 export class TextArea extends Widget {
+  // The platform text-input capability over this <textarea> (#627 Phase 5
+  // stage 1) — value/keys/input go through it; layout-only concerns
+  // (attributes, the auto-grow height math) stay on the `El` node.
+  #text: TextField;
   constructor() {
     super("textarea");
     this.wFull().boxBorder();
+    this.#text = attachTextField(this.node);
+    this.disposers.push(() => this.#text.dispose());
   }
   private get field(): El {
     return this.node;
@@ -4312,24 +4323,24 @@ export class TextArea extends Widget {
     return this;
   }
   value(s: string): this {
-    this.field.setValue(s);
+    this.#text.setValue(s);
     return this;
   }
   getValue(): string {
-    return this.field.getValue();
+    return this.#text.value();
   }
   /** Clear the field and collapse any auto-grow height back to one row. */
   clear(): this {
-    this.field.setValue("");
+    this.#text.setValue("");
     this.field.style("height", "auto");
     this.field.style("overflow-y", "hidden");
     return this;
   }
   onInput(fn: (value: string) => void): this {
-    return this.on("input", () => fn(this.field.getValue()));
+    return this.own(this.#text.onInput(() => fn(this.#text.value())));
   }
   focus(): this {
-    this.field.focus();
+    this.#text.focus();
     return this;
   }
   /** The browser's drag-to-resize handle direction (CSS `resize`) — a
@@ -4339,13 +4350,13 @@ export class TextArea extends Widget {
     return this.set("resize", mode);
   }
   disabled(on = true): this {
-    this.field.setDisabled(on);
+    this.#text.setDisabled(on);
     return this;
   }
   bindDisabled(src: ReadSignal<boolean>): this {
     return this.own(
       effect(() => {
-        this.field.setDisabled(src.get());
+        this.#text.setDisabled(src.get());
       }),
     );
   }
@@ -4354,17 +4365,19 @@ export class TextArea extends Widget {
   bindReadOnly(src: ReadSignal<boolean>): this {
     return this.own(
       effect(() => {
-        this.field.setReadOnly(src.get());
+        this.#text.setReadOnly(src.get());
       }),
     );
   }
   /** Keydown as a DOM-free info object (key + shift + preventDefault) — for a
    *  chat input's Enter-to-send / Shift+Enter-newline / Escape-cancel. */
   onKeyDown(fn: (info: { key: string; shift: boolean; preventDefault: () => void }) => void): this {
-    return this.on("keydown", (e) => {
-      const ke = e as KeyboardEvent;
-      fn({ key: ke.key, shift: ke.shiftKey, preventDefault: () => ke.preventDefault() });
-    });
+    return this.own(
+      this.#text.onKeys((k) => {
+        if (k.kind !== "down") return;
+        fn({ key: k.key, shift: k.shift, preventDefault: () => k.preventDefault() });
+      }),
+    );
   }
   /** Grow the textarea with its content up to `maxRows` lines, then scroll —
    *  the classic auto-growing single-line-to-multiline chat input. */
@@ -4378,7 +4391,7 @@ export class TextArea extends Widget {
       el.style("height", Math.min(scrollH, maxPx) + "px");
       el.style("overflow-y", scrollH > maxPx ? "auto" : "hidden");
     };
-    this.on("input", grow);
+    this.own(this.#text.onInput(grow));
     return this;
   }
 }
@@ -4896,12 +4909,17 @@ export class Select extends Widget {
 }
 
 export class Input extends Widget {
+  // The platform text-input capability over this <input> (#627 Phase 5
+  // stage 1) — value/selection/keys go through it; attributes stay on `El`.
+  #text: TextField;
   /** `bare: true` skips the default single-field chrome — for composite
    *  fields (an IP octet group) where the CONTAINER is the visual text box
    *  and each inner input is a chromeless cell. */
   constructor(opts: { bare?: boolean } = {}) {
     super("input");
     this.field.attr("type", "text");
+    this.#text = attachTextField(this.node);
+    this.disposers.push(() => this.#text.dispose());
     if (opts.bare) return;
     this.grow()
       .minW(0)
@@ -4922,7 +4940,7 @@ export class Input extends Widget {
     return this;
   }
   value(s: string): this {
-    this.field.setValue(s);
+    this.#text.setValue(s);
     return this;
   }
   /** Track a reactive value — re-sets the field whenever the signal changes
@@ -4933,15 +4951,15 @@ export class Input extends Widget {
     return this.own(
       effect(() => {
         const v = src.get();
-        if (this.field.getValue() !== v) this.field.setValue(v);
+        if (this.#text.value() !== v) this.#text.setValue(v);
       }),
     );
   }
   getValue(): string {
-    return this.field.getValue();
+    return this.#text.value();
   }
   clear(): this {
-    this.field.setValue("");
+    this.#text.setValue("");
     return this;
   }
   maxLen(n: number): this {
@@ -4949,58 +4967,64 @@ export class Input extends Widget {
     return this;
   }
   onInput(fn: (value: string) => void): this {
-    return this.on("input", () => fn(this.field.getValue()));
+    return this.own(this.#text.onInput(() => fn(this.#text.value())));
   }
   onEnter(fn: (value: string) => void): this {
-    return this.on("keydown", (e) => {
-      if ((e as KeyboardEvent).key === "Enter") {
-        e.preventDefault();
-        fn(this.field.getValue());
-      }
-    });
+    return this.own(
+      this.#text.onKeys((k) => {
+        if (k.kind === "down" && k.key === "Enter") {
+          k.preventDefault();
+          fn(this.#text.value());
+        }
+      }),
+    );
   }
   onEscape(fn: () => void): this {
-    return this.on("keydown", (e) => {
-      if ((e as KeyboardEvent).key === "Escape") {
-        e.preventDefault();
-        fn();
-      }
-    });
+    return this.own(
+      this.#text.onKeys((k) => {
+        if (k.kind === "down" && k.key === "Escape") {
+          k.preventDefault();
+          fn();
+        }
+      }),
+    );
   }
   onBlur(fn: (value: string) => void): this {
-    return this.on("blur", () => fn(this.field.getValue()));
+    return this.own(this.#text.onBlur(() => fn(this.#text.value())));
   }
   /** Raw key hook for editing behaviors the semantic hooks don't cover
    *  (auto-advance on "."). Receives the key string and a preventDefault. */
   onKey(fn: (key: string, preventDefault: () => void) => void): this {
-    return this.on("keydown", (e) => {
-      const ke = e as Event & { key: string };
-      fn(ke.key, () => e.preventDefault());
-    });
+    return this.own(
+      this.#text.onKeys((k) => {
+        if (k.kind !== "down") return;
+        fn(k.key, () => k.preventDefault());
+      }),
+    );
   }
   focus(): this {
-    this.field.focus();
+    this.#text.focus();
     return this;
   }
   /** Focus and select the whole value (the "rename this" affordance). */
   selectAll(): this {
-    this.field.focus();
-    this.field.selectAll();
+    this.#text.focus();
+    this.#text.selectAll();
     return this;
   }
   /** Set the selection/caret range (caret-to-end is `setSelectionRange(n, n)`) —
    *  the granular counterpart to `selectAll`, for a caller that focuses on its
    *  own schedule (path-bar's rAF, after the bar attaches). */
   setSelectionRange(start: number, end: number): this {
-    this.field.setSelectionRange(start, end);
+    this.#text.select({ from: start, to: end });
     return this;
   }
   /** Focus + caret-to-end on the next microtask (after the element mounts). */
   autofocus(): this {
     queueMicrotask(() => {
-      this.field.focus();
-      const v = this.field.getValue();
-      this.field.setSelectionRange(v.length, v.length);
+      this.#text.focus();
+      const n = this.#text.value().length;
+      this.#text.select({ from: n, to: n });
     });
     return this;
   }

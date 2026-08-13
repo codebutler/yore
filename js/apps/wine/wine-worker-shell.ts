@@ -35,7 +35,7 @@ import {
 import { bringToFront, removeFromActiveStack } from "../../window-manager/index.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
 import { pickPath } from "../../file-picker.ts";
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
+import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
 import { readBlob, write as vfsWrite } from "../../vfs/index.ts";
 import * as vfs from "../../vfs/index.ts";
 import { createSab, createServicer } from "../../kernel/wasi/futex.ts";

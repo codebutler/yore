@@ -1,17 +1,19 @@
-// js/apps/terminal/renderer-types.ts — the shared byte-duplex terminal
-// renderer contract both vendor wrappers (sdk/platform/vendors/xterm-terminal.ts
-// and sdk/platform/vendors/ghostty-terminal.ts) implement, and
-// terminal-window.ts consumes to drive whichever renderer a tab picked.
+// sdk/platform/vendors/term/renderer-types.ts — the shared byte-duplex
+// terminal renderer contract both vendor wrappers (../xterm-terminal.ts and
+// ../ghostty-terminal.ts) implement, and js/apps/terminal/terminal-window.ts
+// consumes to drive whichever renderer a tab picked. Hoisted out of
+// js/apps/terminal/ so the platform wrappers never import upward into js/**
+// (#627 — layering is about dependency direction; the app importing DOWN
+// from here is fine).
 //
-// DOM-FREE (#627 Phase 3 §5): checked with the no-DOM lib by
-// tsconfig.nodom.json. `open()` takes platform's opaque `El` node handle
-// (never `HTMLElement`) and `onKey()` delivers `KeySample`s (never a raw
+// DOM-FREE: `open()` takes platform's opaque `El` node handle (never
+// `HTMLElement`) and `onKey()` delivers `KeySample`s (never a raw
 // `KeyboardEvent`) — the two members that used to name DOM types directly.
 // The actual element construction, CSS adoption, and mouse/keyboard DOM
-// wiring live entirely inside the two vendor wrappers now; this file only
+// wiring live entirely inside the two vendor wrappers; this file only
 // types the contract between them and the DOM-free driver.
 
-import type { El, KeySample } from "../../../sdk/platform/dom.ts";
+import type { El, KeySample } from "../../dom.ts";
 
 export interface PromptMark {
   line: number;

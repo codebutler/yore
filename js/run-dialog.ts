@@ -549,10 +549,10 @@ export async function openRunDialog(initialValue = "") {
   // import: this file is in the pre-SW boot graph and can't statically pull
   // a `.ts` module.
   {
-    const { writeFrame, frameOf } = await import("./window-frame.ts");
-    const box = frameOf(win);
-    const h = box.offsetHeight || win.offsetHeight || 121;
-    writeFrame(win, {
+    const { windowHandle } = await import("../sdk/platform/window.ts");
+    const frame = windowHandle(win);
+    const h = frame.frameNode().offsetHeight() || win.offsetHeight || 121;
+    frame.setFrame({
       left: 16,
       top: Math.max(8, window.innerHeight - h - 56),
     });

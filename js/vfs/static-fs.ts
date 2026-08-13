@@ -105,7 +105,8 @@ export function staticFs({
 
     async list(sub: string) {
       const fn = subtree[sub];
-      const leaves = fn ? relativize(await fn()) : [];
+      // `hidden` leaves (former app labels) still stat, but stay out of listings.
+      const leaves = fn ? relativize(await fn()).filter((e) => !e.hidden) : [];
       const folders = [];
       for (const f of syntheticFolders(sub)) {
         const fSub = f.path || "/";

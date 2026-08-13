@@ -1,9 +1,9 @@
 // guest-audio.js — the Linux guest's speaker (nix-wasm#145). Bridges the
 // virtio-snd device model's PCM sink (vendor/linux-wasm/runtime/virtio/
 // snd-device.js, handed over via the `snd.onReady(device)` boot hook in
-// kernel-service.js) into an AudioWorklet fed through the shared js/audio.js
-// context — so guest ALSA sound (libcanberra game events, aplay, anything
-// /dev/snd) plays through the desktop's master gain (volume + mute apply).
+// kernel-service.js) into an AudioWorklet fed through the shared
+// sdk/platform/audio.ts context — so guest ALSA sound (libcanberra game
+// events, aplay, anything /dev/snd) plays through the desktop's master gain (volume + mute apply).
 //
 // The device model paces buffer completions against a real-time playback
 // clock and hands PCM here as it arrives (s16le interleaved, 48kHz, 1-2
@@ -12,7 +12,12 @@
 // Everything is lazy: the AudioContext + worklet module load on the first PCM
 // chunk (the guest may never make a sound), and chunks that arrive while the
 // worklet is still initializing are buffered and flushed in order.
-import { ensureAudio, getAudioCtx, getMasterGain, loadWorkletModule } from "../audio.ts";
+import {
+  ensureAudio,
+  getAudioCtx,
+  getMasterGain,
+  loadWorkletModule,
+} from "../../sdk/platform/audio.ts";
 
 const WORKLET_URL = new URL("./pcm-worklet.js", import.meta.url).href;
 

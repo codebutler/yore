@@ -105,22 +105,34 @@ jobs:
               - 'scripts/e2e/fixtures/guest-tcp6.mjs'
               - 'vendor/v86/**'
               - 'js/apps/machines/**'
-              - 'js/wasm-worker/**'
-              - 'js/wasm-canvas.js'
-              - 'js/network/**'
-              # …but not YoreNet's chrome. The fabric (index.ts, presence.ts) is
-              # what keyed-lan-cross-pc / v86-vsock / qemu-vnet ride; the tray
-              # icon and Status window can't affect guest networking, and used to
-              # cost a ~25-min emulator boot for a glyph swap (#840 → #843). This
-              # negation is only honest BECAUSE the module was split — never
-              # narrow this filter to individual files inside a mixed module.
-              - '!js/network/tray.ts'
-              - '!js/network/status-window.ts'
+              # YoreNet fabric only — not tray/Status chrome. paths-filter's
+              # default predicate (`some`) treats a rule `!foo` as "match every
+              # file that isn't foo", so the old `js/network/**` + `!tray` /
+              # `!status-window` list matched blog posts, docs, and CSS and ran
+              # guest-services on essentially every PR. Listing the fabric files
+              # is the honest form now that the module is split (#843). Do NOT
+              # reintroduce `!` negations here without also setting
+              # `predicate-quantifier: some-with-excludes` on the filter step.
+              - 'js/network/index.ts'
+              - 'js/network/presence.ts'
               - 'js/vnet/**'
-              - 'js/net-fs/**'
+              # keyed-lan-cross-pc / keyed-prefix-slaac / machines identity — not
+              # the whole Neighbors stack (peer-names, hostnames, …).
+              - 'js/net-fs/identity.ts'
+              - 'js/net-fs/guest-connect.ts'
+              - 'js/net-fs/guest-connect-engine.ts'
+              # keyed-prefix-slaac self-divert: ensureOnline → lobby → proxy
+              # plugin → host. Keep the glob — host/proxy pull most of the tree
+              # (render, config, protocol, proxy-http, directory-page, …).
               - 'js/net-web/**'
               - 'vendor/qemu/**'
               - 'vendor/tinyemu/**'
+              # Deliberately NOT here:
+              #   js/wasm-worker/**  — only minivmac/basiliskii backends; the
+              #     guest suite is v86/qemu/tinyemu (basiliskii-boot.mjs exists
+              #     but is not in the parallel job list).
+              #   js/wasm-canvas.*   — wine/executor; guest backends use
+              #     sdk/platform/engine-host. (Was also a dead .js path.)
             wine:
               - *shared
               - 'scripts/e2e/wine-ws2-surface.mjs'

@@ -1,6 +1,6 @@
-// Display settings (control panel) — lifecycle-only; the UI lives in
+// Appearance settings (control panel) — lifecycle-only; the UI lives in
 // ./view.ts (DOM-free, gate-checked). Singleton, fixed-size. onShow re-reads
-// fx + snap prefs so reopening reflects console / other-tab changes.
+// accent + fx + snap prefs so reopening reflects console / other-tab changes.
 
 import { toolkitApp } from "../../gui-app.ts";
 import { buildDisplayView, type DisplayView } from "./view.ts";
@@ -9,8 +9,8 @@ export function create() {
   const app = toolkitApp<DisplayView>(
     {
       app: "settings-display",
-      title: "Display",
-      label: "Display",
+      title: "Appearance",
+      label: "Appearance",
       singleton: true,
       minimized: true,
       // No width/height: noResize windows shrink-to-fit their content.

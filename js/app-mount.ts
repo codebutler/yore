@@ -220,7 +220,7 @@ import { APPS, registerWindow } from "./app-registry.ts";
 import { loadGeom, saveGeom } from "./window-geom-store.ts";
 import { DocumentCfg } from "./document-window.ts";
 import type { WindowEl } from "./window-manager/window-el.ts";
-import { readFrame, readFramePx, writeFrame } from "./window-frame.ts";
+import { windowHandle } from "../sdk/platform/window.ts";
 import { El } from "../sdk/platform/dom.ts";
 
 // The manifest shape mountWindow accepts — one field per documented option
@@ -523,7 +523,7 @@ async function doMountWindow(manifest: WindowManifest) {
   // The resize handler preserves the ratio from then on.
   const snapSize = manifest.aspectBody ? (v: number) => v : snap;
   if (manifest.width != null || manifest.height != null) {
-    writeFrame(win, {
+    windowHandle(win).setFrame({
       ...(manifest.width != null ? { width: snapSize(manifest.width) } : {}),
       ...(manifest.height != null ? { height: snapSize(manifest.height) } : {}),
     });
@@ -544,14 +544,14 @@ async function doMountWindow(manifest: WindowManifest) {
         if (Number.isFinite(saved.width)) geom.width = saved.width;
         if (Number.isFinite(saved.height)) geom.height = saved.height;
       }
-      writeFrame(win, geom);
+      windowHandle(win).setFrame(geom);
     }
   }
   if (manifest.width == null && manifest.height == null && !isMobile() && !manifest.noResize) {
     queueMicrotask(() => {
-      const f = readFrame(win);
+      const f = windowHandle(win).frameStyle();
       if (!f.width && !f.height) {
-        writeFrame(win, { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
+        windowHandle(win).setFrame({ width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
         console.warn(
           `[mountWindow] "${manifest.app}/${manifest.title}" has no width/height — using ${DEFAULT_WIDTH}x${DEFAULT_HEIGHT} fallback. Pass {width, height} to the manifest.`,
         );
@@ -688,7 +688,7 @@ async function doMountWindow(manifest: WindowManifest) {
       // can override the save key by setting win._geomKey. Falls back
       // to the initial cache-derived key.
       const saveKey = win._geomKey || pKey;
-      const px = readFramePx(win);
+      const px = windowHandle(win).frame();
       saveGeom(saveKey, {
         left: px.left,
         top: px.top,
@@ -707,7 +707,7 @@ async function doMountWindow(manifest: WindowManifest) {
   // Skip modals: the host centers them (the <dialog>'s margin:auto on
   // desktop, inset:0 on mobile), so an inline cascade left/top would
   // override that — on mobile the inline top beats the stylesheet inset:0.
-  const placed = readFrame(win);
+  const placed = windowHandle(win).frameStyle();
   if (!manifest.modal && !placed.left && !placed.top) {
     if (manifest.center) {
       // Centering needs the window's measured dimensions. Most center-
@@ -719,12 +719,12 @@ async function doMountWindow(manifest: WindowManifest) {
       // first successful center; subsequent shows keep wherever the
       // user has dragged it.
       const seed = cascadePosition();
-      writeFrame(win, { left: seed.left, top: seed.top });
+      windowHandle(win).setFrame({ left: seed.left, top: seed.top });
       const ro = new ResizeObserver(() => {
         const w = win.offsetWidth,
           h = win.offsetHeight;
         if (!w || !h) return;
-        writeFrame(win, {
+        windowHandle(win).setFrame({
           left: snap(Math.max(0, (window.innerWidth - w) / 2)),
           top: snap(Math.max(0, (window.innerHeight - h) / 2)),
         });
@@ -733,7 +733,7 @@ async function doMountWindow(manifest: WindowManifest) {
       ro.observe(win);
     } else {
       const { left, top } = cascadePosition();
-      writeFrame(win, { left, top });
+      windowHandle(win).setFrame({ left, top });
     }
   }
 

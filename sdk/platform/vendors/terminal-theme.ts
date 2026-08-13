@@ -4,7 +4,7 @@
 // renderer vendor wrappers (xterm-terminal.ts / ghostty-terminal.ts) build
 // their startup theme from `currentTheme()` and re-apply on
 // `onThemeChange()`; a program's own OSC 10/11/12/4 overrides
-// (js/apps/terminal/term-colors.ts) are layered on top and survive the flip.
+// (./term/term-colors.ts) are layered on top and survive the flip.
 //
 // fg / bg / cursor / selection come straight from the tokens (--c-fg,
 // --bg-input, --c-accent), so token edits propagate; the 16 ANSI slots are
@@ -97,11 +97,18 @@ export function currentTheme(): Record<string, string> {
 }
 
 /**
- * Subscribe to OS light/dark flips. Returns the unsubscribe.
+ * Subscribe to OS light/dark flips and to `data-accent` changes on <html>
+ * (Appearance → Color). Both rewrite --c-accent/--c-fg; currentTheme()
+ * re-reads computed style. Returns the unsubscribe.
  */
 export function onThemeChange(cb: () => void): () => void {
   const mq = darkQuery();
   const handler = () => cb();
   mq.addEventListener("change", handler);
-  return () => mq.removeEventListener("change", handler);
+  const mo = new MutationObserver(handler);
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-accent"] });
+  return () => {
+    mq.removeEventListener("change", handler);
+    mo.disconnect();
+  };
 }

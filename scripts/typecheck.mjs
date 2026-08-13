@@ -1,0 +1,86 @@
+#!/usr/bin/env bun
+// Parallel runner for `bun run typecheck`.
+//
+// The typecheck gate is four independent `tsc` projects (jsconfig, tsconfig,
+// drivers, nodom) plus a handful of cheap textual gates. Running the four
+// tscs serially was ~27s locally / ~33s on CI's sm runners; overlapping them
+// (bounded by CPU count so a 2-vCPU xs runner doesn't thrash) cuts that to
+// ~16s on 4 cores. The textual gates stay serial afterwards — they are
+// sub-second and several share walk-the-tree work that isn't worth forking.
+
+import { spawn } from "node:child_process";
+import { cpus } from "node:os";
+
+/** @param {string} cmd @param {string[]} args */
+function run(cmd, args) {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    child.stdout.on("data", (d) => {
+      out += d;
+    });
+    child.stderr.on("data", (d) => {
+      out += d;
+    });
+    child.on("close", (code) => resolve({ code: code ?? 1, out, cmd, args }));
+  });
+}
+
+/** Run at most `limit` promises from `factories` at a time. */
+async function pool(factories, limit) {
+  /** @type {Awaited<ReturnType<typeof run>>[]} */
+  const results = [];
+  let i = 0;
+  async function worker() {
+    while (i < factories.length) {
+      const idx = i++;
+      results[idx] = await factories[idx]();
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, factories.length) }, () => worker()));
+  return results;
+}
+
+const heavy = [
+  () => run("bunx", ["tsc", "-p", "jsconfig.json"]),
+  () => run("bunx", ["tsc", "-p", "tsconfig.json"]),
+  () => run("bunx", ["tsc", "-p", "tsconfig.drivers.json"]),
+  // check-app-nodom.mjs shells out to `tsc -p tsconfig.nodom.json` and
+  // filters diagnostics — treat it as a fourth tsc peer, not a light gate.
+  () => run("bun", ["scripts/check-app-nodom.mjs"]),
+];
+
+const light = [
+  ["bun", ["scripts/check-toyshell-dom.mjs"]],
+  ["bun", ["scripts/check-appjs-dom.mjs"]],
+  ["bun", ["scripts/check-gui-dom.mjs"]],
+  ["bun", ["scripts/check-toolkit-purity.mjs"]],
+  ["bun", ["scripts/check-classic-path.mjs"]],
+  ["bun", ["scripts/check-widget-docs.mjs"]],
+  ["bun", ["scripts/check-ts-import-extensions.mjs"]],
+  ["bun", ["scripts/check-window-policy-dom.mjs"]],
+  ["bun", ["scripts/check-platform-imports.mjs"]],
+  ["bun", ["scripts/check-sharedjs-dom.mjs"]],
+];
+
+const concurrency = Math.max(1, cpus().length);
+const heavyResults = await pool(heavy, concurrency);
+
+let failed = false;
+for (const r of heavyResults) {
+  if (r.out) process.stdout.write(r.out);
+  if (r.code !== 0) {
+    failed = true;
+    console.error(`✗ ${r.cmd} ${r.args.join(" ")} exited ${r.code}`);
+  }
+}
+if (failed) process.exit(1);
+
+for (const [cmd, args] of light) {
+  const r = await run(cmd, args);
+  if (r.out) process.stdout.write(r.out);
+  if (r.code !== 0) {
+    console.error(`✗ ${cmd} ${args.join(" ")} exited ${r.code}`);
+    process.exit(r.code);
+  }
+}

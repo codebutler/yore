@@ -1,7 +1,7 @@
 // Pure blog-post helpers — frontmatter parsing, date normalization, catalog
-// shaping. Build-time only since the Blog app merged into Beacon (the feed
-// builder `scripts/build-blog-feed.mjs` is the consumer), but kept under
-// `js/` so the strict tsconfig + bun tests cover it. Headless-importable
+// shaping. The feed builder (`scripts/build-blog-feed.mjs`) walks posts at
+// build time; Beacon's Atom `<content src>` fetch uses `parseFrontmatter`
+// at read time so YAML fences never paint in the article. Headless-importable
 // (no fetch/DOM).
 
 export interface BlogPostMeta {

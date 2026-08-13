@@ -1,4 +1,4 @@
-// js/apps/terminal/term-colors.js — dynamic-color (OSC 10/11/12, 4/104,
+// sdk/platform/vendors/term/term-colors.ts — dynamic-color (OSC 10/11/12, 4/104,
 // 110-112) state machine shared by the two renderer wrappers (§6.1 of
 // docs/terminal.md). Pure + dependency-light so it loads headless under
 // `bun test`: color-spec parsing/formatting, the xterm 256-color palette

@@ -18,6 +18,7 @@ import "./long-press.ts";
 import "./meta-tracker.ts";
 import { installCursorPaths } from "./cursor-paths.ts";
 import { installDocumentBaseSheets } from "./base-sheet.ts";
+import "./accent-prefs.ts";
 import "./canvas-grid.ts";
 import "./keyboard.ts";
 import "./anim-speed.ts";
@@ -121,6 +122,8 @@ async function startSession() {
   // the standard file-opener. Empty on a fresh install. Replaces the
   // per-app `eager: true` boot hook — apps no longer self-register at
   // boot; whatever the user drops in Startup gets launched.
+  // Skipped when welcomeSuppressed() (`?welcome=0` / webdriver) — agents
+  // must pass that unless they are explicitly testing the welcome chrome.
   await runStartupItems();
 
   // Now that every startup item has had a chance to register its tray

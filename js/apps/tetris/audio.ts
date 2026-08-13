@@ -17,18 +17,18 @@
 // trigger.
 //
 // DOM-free (no-DOM gate, tsconfig.nodom.json): the real AudioContext/GainNode
-// live behind js/audio.ts's ensureAudio/getAudioCtx/getMasterGain seam. This
-// module never names those DOM lib types. `ctx`/the freshly-created gain node
+// live behind sdk/platform/audio.ts's ensureAudio/getAudioCtx/getMasterGain
+// seam. This module never names those DOM lib types. `ctx`/the freshly-created gain node
 // stay uninferred locals (no type annotation) inside each function — under
 // the real `dom` lib (tsconfig.json) they resolve to the genuine
 // AudioContext/GainNode and get real checking; under the no-DOM lib
 // (tsconfig.nodom.json) the DOM lib types themselves fail to resolve inside
-// js/audio.ts, so nothing here ever needs to name them. The one value that
-// crosses a function boundary (`dest`, held across doInit()/setMuted()/
+// sdk/platform/audio.ts, so nothing here ever needs to name them. The one
+// value that crosses a function boundary (`dest`, held across doInit()/setMuted()/
 // dispose()) gets a declared, DOM-name-free structural type instead —
 // mirrors groove/drums.ts's DrumDest pattern.
 
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
+import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
 import { FluidSynthBackend } from "../../midi-fluidsynth.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.ts";
 

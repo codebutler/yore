@@ -1,4 +1,4 @@
-// js/apps/terminal/term-protocol.js — VT protocol helpers shared by the two
+// sdk/platform/vendors/term/term-protocol.ts — pure VT protocol helpers shared by the two
 // renderer wrappers (§6 of docs/terminal.md).
 //
 // Why this exists: ghostty-web only acts on a handful of escape features for

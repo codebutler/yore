@@ -18,9 +18,8 @@ EDIT-control clipboard to pc's clipboard. Ctrl+C in Wine Notepad landed text in
 pc Notes and the browser; Ctrl+V went the other way. It merged as
 [#665](https://github.com/codebutler/pc/pull/665). Then Eric tested it the way a
 real person tests it — not with a keyboard shortcut, but by opening the **Edit**
-menu and reaching for **Copy**:
-
-> when i test this i open notebad but the copy menu never turns on
+menu and reaching for **Copy**. The report: open Notepad, and the Copy item
+never turns on.
 
 The menu item was greyed. Not "greyed until you select text" — greyed always,
 selection or no selection, and inert even when you clicked it. The keyboard path

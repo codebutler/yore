@@ -71,9 +71,9 @@ matching is itself wrong, matching it perfectly is the failure mode.
 
 With the "looks bad" fixed, the real work was the eleven `dom-host.js` files.
 The pattern we'd settled on earlier in the migration was the right one, and it
-came out of a specific piece of Eric feedback: *something like an engine-screen
-that is 100% tied to a single application should not go into the toolkit — and
-for that there should be a way to escape and get an html ref.*
+came out of a specific piece of feedback from Eric: a surface like an engine
+screen, 100% tied to one application, does not belong in the toolkit — and for
+exactly that case there should be a way to escape and get an HTML ref.
 
 That escape hatch is `Widget.hostEl()`. A DOM-free view builds its widgets and,
 where it needs to hand a real element to some imperative code, calls

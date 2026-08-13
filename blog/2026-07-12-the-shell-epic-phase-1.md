@@ -28,17 +28,17 @@ The session started with a plan document, and the plan was wrong in ways
 that only came out under argument.
 
 First correction, from Eric: the toolkit's founding rule said pseudo-states
-are "JS-composed refinements, not CSS rules" — a purity stance. Eric flipped
-it: **we should still use CSS for transitions and hover states; it just has
-to be totally hidden from apps.** That reframing turned out to be the whole
+are "JS-composed refinements, not CSS rules" — a purity stance. That got
+flipped — **CSS is still the right tool for transitions and hover states; it
+just has to be totally hidden from apps.** That reframing turned out to be the whole
 phase. The invariant that matters is *apps author zero CSS*, not *no CSS
 exists*. CSS `:hover` is GPU-composited, visible to devtools and
 forced-colors, and free — hand-rolling it with pointerenter listeners was
 using the worse tool to prove a point.
 
 Second: Eric floated emotion for the serializer. My first take overcorrected
-("hand-roll a 150-line styleRule"), and he pushed back — *how is rolling it
-ourselves better than emotion?* He was right that the serializer is exactly
+("hand-roll a 150-line styleRule"), and that drew the obvious challenge: how is
+rolling it ourselves better than emotion? He was right that the serializer is exactly
 the kind of decade-of-edge-cases code you don't hand-roll. The landing spot:
 **vendor stylis** — emotion's own ~13KB serialization engine — and keep the
 injector ours, because the injector is where pc is genuinely different:

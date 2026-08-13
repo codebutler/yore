@@ -86,7 +86,7 @@ acceptance bar as the framed Phase 0 e2e, but on the host 2D canvas adopted by
 
 ![SkiFree snow on a rootless BoxedWine pc window](assets/2026-07-27-boxedwine-phases-1-3/skifree-rootless.png)
 
-## Then Eric said: install whatever you want
+## Then the toolchain constraint went away
 
 The "i386 build farm" was never a cluster. It was `apt-get install gcc-multilib
 mingw-w64-i686-dev` plus Wine's i386 `.pc` files on this Ubuntu box. We cloned

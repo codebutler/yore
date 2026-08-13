@@ -12,7 +12,7 @@ summary: >
   desktop already documents with items("stretch").
 ---
 
-Eric opened Wire, clicked Lobby, and the chat UI was "totally messed up."
+Eric opened Wire, clicked Lobby, and reported the chat UI as totally messed up.
 Not wrong fonts, not missing messages — the transcript and the member rail
 sat in the middle of the window as small white chips, with a huge empty
 halo above and below. Empty Lobby was worse: a one-pixel-tall white

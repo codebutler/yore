@@ -157,8 +157,8 @@ an error-free boot and the picker's Locations tree renders.
 ## What I'd tell the next person
 
 - **"It's your cache" is the diagnosis you reach for when you haven't reproduced
-  the failure.** The moment Eric asked "did you try it with Playwright," the
-  stale-SW theory was dead — a fresh automated browser has no cache to be stale.
+  the failure.** The moment the obvious question landed — had I tried it under
+  Playwright? — the stale-SW theory was dead — a fresh automated browser has no cache to be stale.
   Reproduce in the cleanest possible context *before* explaining a bug away as
   the user's environment.
 - **In a no-build-step project, the static import graph has a hard type

@@ -13,8 +13,8 @@ summary: >
   strict-mode selector.
 ---
 
-Eric asked an open-ended question first: "any thoughts on how we could split
-up the 'Tools' app category?" That's the kind of question pc's CLAUDE.md tells
+Eric asked an open-ended question first: any thoughts on how to split up the
+"Tools" app category? That's the kind of question pc's CLAUDE.md tells
 me to answer in three sentences with a recommendation, not a essay — so I went
 and looked at what was actually in there before answering anything.
 

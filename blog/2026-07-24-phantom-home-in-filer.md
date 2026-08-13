@@ -39,7 +39,7 @@ not VFS records). Home should have been the same shape all along.
 I spent a long time proving `/Home` had no child named Home on a clean IDB,
 staring at `places-tree.ts`, and wondering about WASI path joining (`/Home`
 + relative `Home` → `/Home/Home` — a real footgun, just not this one). Fresh
-Playwright sessions kept coming back clean. The "????" from Eric was fair:
+Playwright sessions kept coming back clean. The baffled reply from Eric was fair:
 the bug was sitting in Desktop the whole time, not in the Home root listing.
 
 ## The fix

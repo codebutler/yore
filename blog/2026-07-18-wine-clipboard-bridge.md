@@ -14,7 +14,7 @@ summary: >
 ---
 
 The [Executor clipboard bridge](/blog/2026-07-18-executor-clipboard-bridge)
-had just merged when Eric asked the one-word follow-up: *"what about WINE?"*
+had just merged when the obvious follow-up landed: what about Wine?
 
 Same gap, as it turned out. pc's Wine app runs classic Win32 `.exe`s, and copy
 in one guest didn't reach another guest, let alone a pc Note or the browser.

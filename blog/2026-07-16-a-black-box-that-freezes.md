@@ -18,8 +18,7 @@ The mouse cursor didn't move. And when you looked closely, the dialog box in the
 center had never finished drawing: a titlebar, an empty gray rectangle, no
 progress bar, no text. The window was painted halfway and then time stopped.
 
-"Can you explain how you'd debug this," he asked, "but don't actually start
-yet?"
+Explain how you'd debug this, he asked — but don't actually start yet.
 
 That constraint turned out to matter more than the bug.
 
@@ -56,17 +55,16 @@ to `i.copy.sh`, which under a burst of thousands of part requests is entirely
 plausible — the emulation thread parks *forever*. Framebuffer half-painted, mouse
 interrupts never serviced, status still says "running" because nothing crashed.
 
-Eric confirmed the tell from his side: "up until it died the network panel showed
-a LOT of disk activity. now nothing." That's the signature. The machine didn't
+Eric confirmed the tell from his side: right up until it died the network panel
+showed heavy disk activity, and then nothing at all. That's the signature. The machine didn't
 break; it went to sleep waiting for bytes that never came, mid-frame.
 
-He also made the real call, the one that reframes the whole thing: "we should
-*NOT* be streaming images directly from this remote server. we should be
-downloading into our VFS and streaming from that." Right — the freeze is a
+He also made the real call, the one that reframes the whole thing: we should
+*not* be streaming images directly off a remote server at all — download them
+into the VFS and stream from there. Right — the freeze is a
 symptom; the architecture is the disease. But that's a bigger change, and before
-any of it, he asked the question that became this PR:
-
-> "step 0 should be enabling qemu monitor / option to enable debugging / etc?"
+any of it, he asked the question that became this PR: shouldn't step 0 be
+enabling the QEMU monitor and an option to turn on debugging?
 
 Yes. Absolutely yes. Every theory above is *inference*. We were reasoning about a
 frozen machine from the outside because there was no way to ask it anything.

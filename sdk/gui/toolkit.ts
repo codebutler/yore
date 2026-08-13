@@ -70,7 +70,14 @@ import {
 // `El` per element; the core write path (style/class/text/attr/children/events/
 // adopted-sheets) delegates to it. `adoptMicroSheet` moved into platform with
 // the rest of the constructable-sheet capability.
-import { createEl, mountHostChild, type El, type PointerSample, type Rect } from "../platform/dom.ts";
+import {
+  createEl,
+  mountHostChild,
+  type El,
+  type KeySample,
+  type PointerSample,
+  type Rect,
+} from "../platform/dom.ts";
 // #627 Phase 5 stage 1: Input/TextArea's text-editing internals (value,
 // selection, keys, composition) ride the platform's TextField primitive —
 // typed value samples instead of `as KeyboardEvent` casts in widget code.
@@ -661,6 +668,21 @@ export class Widget {
   hostEl(fn: (el: unknown) => void): this {
     fn(this.el);
     return this;
+  }
+  /** Bind a `sdk/platform/` CAPABILITY to this widget's element and return
+   *  whatever it builds — the TYPED counterpart to `.hostEl()`, which hands
+   *  out an `unknown` the receiver has to cast. The `El` goes to the platform
+   *  attach function and never to the caller, so a DOM-free program gets the
+   *  capability's own typed surface (`RichTextSurface`, a `TextField`, …)
+   *  without an untyped hole in the middle.
+   *
+   *  This is the seam for a capability the toolkit has not (yet) wrapped in a
+   *  widget of its own. When one widget wants it — the way `Input` owns its
+   *  `TextField` — wrap it there instead; Page's rich-text body is explicitly
+   *  deferred (#862: a generic `RichTextBody` widget waits until Slide and
+   *  Burst prove the shape). */
+  attachPlatform<T>(attach: (el: El) => T): T {
+    return attach(this.node);
   }
   /** ESCAPE HATCH: the reverse of `.hostEl()` — append THIS widget's root as a
    *  child of a foreign `unknown` host the caller doesn't own (a DOM-free
@@ -4935,6 +4957,15 @@ export class Input extends Widget {
   private get field(): El {
     return this.node;
   }
+  /** The `<input type>` — "text" by default. The native pickers are a
+   *  documented toolkit gap (CLAUDE.md § "Known gaps"), so a caller that
+   *  genuinely wants one ("color" for Page's foreColor swatch, "search" for
+   *  a find field) selects it here rather than reaching for the element.
+   *  Value/selection/keys keep going through the `TextField` capability. */
+  type(t: string): this {
+    this.field.attr("type", t);
+    return this;
+  }
   placeholder(s: string): this {
     this.field.attr("placeholder", s);
     return this;
@@ -4991,6 +5022,14 @@ export class Input extends Widget {
   }
   onBlur(fn: (value: string) => void): this {
     return this.own(this.#text.onBlur(() => fn(this.#text.value())));
+  }
+  /** The platform key stream (`KeySample`: kind, key/code, modifiers,
+   *  `preventDefault`/`consume`) — for a field whose behavior needs a MODIFIER
+   *  chord the semantic hooks can't express (Page's find bar: Enter steps to
+   *  the next match, Shift+Enter to the previous). Prefer `onEnter`/`onEscape`/
+   *  `onKey` when the key alone is enough. */
+  onKeys(fn: (k: KeySample) => void): this {
+    return this.own(this.#text.onKeys(fn));
   }
   /** Raw key hook for editing behaviors the semantic hooks don't cover
    *  (auto-advance on "."). Receives the key string and a preventDefault. */

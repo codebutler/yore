@@ -5,11 +5,12 @@
 // Markdown writer is a small walker that knows the tag set the Write
 // toolbar produces.
 
+import type { HtmlNode } from "../../../sdk/platform/rich-text.ts";
+
 // Standalone, self-styled HTML document (Times body, sans headings) —
 // readable on its own, independent of the desktop's app CSS.
-export function toHtmlDocument(entry: { path: string | null; editor: { innerHTML: string } }) {
-  const title = stripExt(pathBase(entry.path)) || "Document";
-  const body = entry.editor.innerHTML;
+export function toHtmlDocument(path: string | null, body: string) {
+  const title = stripExt(pathBase(path)) || "Document";
   return [
     "<!doctype html>",
     '<html lang="en">',
@@ -29,8 +30,8 @@ export function toHtmlDocument(entry: { path: string | null; editor: { innerHTML
   ].join("\n");
 }
 
-export function toMarkdown(entry: { editor: { childNodes: Iterable<DomWalkNode> } }) {
-  return htmlToMarkdown(entry.editor).trim() + "\n";
+export function toMarkdown(nodes: readonly DomWalkNode[]) {
+  return htmlToMarkdown(nodes).trim() + "\n";
 }
 
 // ── Markdown writer ──────────────────────────────────────────────────
@@ -39,21 +40,15 @@ export function toMarkdown(entry: { editor: { childNodes: Iterable<DomWalkNode> 
 // Anything unrecognized falls through to its children's serialization,
 // so unknown wrappers don't lose content.
 //
-// A structural (not DOM-lib) node shape on purpose: this module is also
-// reached from page/index.ts's DOM-free lifecycle (the no-DOM gate compiles
-// that file without the `dom` lib), so real Node/Element types aren't
-// available here — the runtime value is always a genuine DOM node, this
-// interface just names the subset the walker reads.
-interface DomWalkNode {
-  nodeType: number;
-  nodeValue: string | null;
-  tagName: string;
-  textContent: string;
-  children: Iterable<DomWalkNode>;
-  childNodes: Iterable<DomWalkNode>;
-  getAttribute: (arg0: string) => string;
-  outerHTML: string;
-}
+// The walker reads `sdk/platform/rich-text.ts`'s `HtmlNode` — a PLAIN-DATA
+// read-only view of the editor's content tree, handed over by
+// `RichTextSurface.getNodes()`. No DOM node ever crosses, so the exported
+// seam is genuinely typed and page/index.ts calls it with no cast (it used to
+// need an `as unknown as Parameters<typeof toMarkdown>[0]` bridge, because a
+// live `HTMLElement` satisfies a structural DOM-node shape at RUNTIME but is
+// not structurally assignable to one — plain `Node.textContent` is nullable,
+// `getAttribute` returns `string | null`, and so on).
+type DomWalkNode = HtmlNode;
 
 // Walk state: the writer accumulates output pieces (all strings) into `out`,
 // threading list nesting depth + ordered/ordinal bookkeeping through `ctx`.
@@ -63,10 +58,9 @@ interface WalkCtx {
   ordinal?: number;
 }
 
-function htmlToMarkdown(root: { childNodes: Iterable<DomWalkNode> }) {
+function htmlToMarkdown(nodes: readonly DomWalkNode[]) {
   const out: string[] = [];
-  for (const child of root.childNodes)
-    walk(child, out, { listDepth: 0, ordered: false, ordinal: 1 });
+  for (const child of nodes) walk(child, out, { listDepth: 0, ordered: false, ordinal: 1 });
   return out.join("").replace(/\n{3,}/g, "\n\n");
 }
 
@@ -188,15 +182,15 @@ function walk(node: DomWalkNode, out: string[], ctx: WalkCtx) {
       out.push("\n");
       return;
     case "A": {
-      const href = node.getAttribute("href") || "";
+      const href = node.attrs["href"] || "";
       const inner: string[] = [];
       walkChildren(node, inner, ctx);
       out.push("[" + inner.join("") + "](" + href + ")");
       return;
     }
     case "IMG": {
-      const alt = node.getAttribute("alt") || "";
-      const src = node.getAttribute("src") || "";
+      const alt = node.attrs["alt"] || "";
+      const src = node.attrs["src"] || "";
       out.push("![" + escapeMd(alt) + "](" + src + ")");
       return;
     }
@@ -214,7 +208,7 @@ function walk(node: DomWalkNode, out: string[], ctx: WalkCtx) {
   }
 }
 
-function walkChildren(node: { childNodes: Iterable<DomWalkNode> }, out: string[], ctx: WalkCtx) {
+function walkChildren(node: { childNodes: readonly DomWalkNode[] }, out: string[], ctx: WalkCtx) {
   for (const child of node.childNodes) walk(child, out, ctx);
 }
 

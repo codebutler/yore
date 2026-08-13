@@ -34,7 +34,8 @@ type OutMsg =
   | { t: "sound"; freq: number }
   | { t: "state"; buf: ArrayBuffer; reason: "auto" | "request" };
 
-// Structural view of js/audio.js (typed at the import seam per gui-apps.md).
+// Structural view of sdk/platform/audio.ts (typed at the import seam per
+// gui-apps.md).
 interface AudioGraph {
   ctx: { createOscillator(): OscillatorNode; createGain(): GainNode; currentTime: number };
   master: GainNode;
@@ -260,7 +261,7 @@ export class TamaStore {
     if (this.#audio || this.#disposed) return;
     void (async () => {
       try {
-        const audio = (await import("../../audio.ts")) as unknown as {
+        const audio = (await import("../../../sdk/platform/audio.ts")) as unknown as {
           ensureAudio(): void;
           getAudioCtx(): AudioGraph["ctx"];
           getMasterGain(): GainNode;

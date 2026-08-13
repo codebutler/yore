@@ -56,3 +56,38 @@ describe("staticFs hideIfEmpty", () => {
     expect((await fs.list("/")).map((e) => e.name)).toContain("Plain");
   });
 });
+
+describe("staticFs hidden leaves", () => {
+  function makeFs() {
+    return staticFs({
+      mountPath: "/System",
+      subtree: {
+        "/Settings": () => [
+          { type: "app", name: "Appearance.app", path: "/System/Settings/Appearance.app" },
+          {
+            type: "alias",
+            name: "Display.app",
+            path: "/System/Settings/Display.app",
+            target: "/System/Settings/Appearance.app",
+            hidden: true,
+          },
+        ],
+      },
+    });
+  }
+
+  test("omits hidden leaves from list", async () => {
+    const names = (await makeFs().list("/Settings")).map((e) => e.name);
+    expect(names).toContain("Appearance.app");
+    expect(names).not.toContain("Display.app");
+  });
+
+  test("stat still resolves a hidden leaf", async () => {
+    const entry = await makeFs().stat("/Settings/Display.app");
+    expect(entry).toMatchObject({
+      type: "alias",
+      name: "Display.app",
+      target: "/System/Settings/Appearance.app",
+    });
+  });
+});

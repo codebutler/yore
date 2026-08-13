@@ -1,10 +1,10 @@
 // TIC-80 — the nesbox fantasy console, official Emscripten build vendored under
 // vendor/tic80/. Single yore-window that boots straight into the TIC-80 console.
 // This is an sdk/gui toolkit app: index.ts (lifecycle, DOM-free), view.ts
-// (window UI, DOM-free — just the letterboxed stage host), and tic80-driver.ts
-// (the DOM-owning wasm host + servicer driver behind the view's `.hostEl()`
-// host). engine.ts (host servicer) + tic80-worker.ts (the engine worker) round
-// it out.
+// (window UI, DOM-free — just the letterboxed stage host), and tic80-window.ts
+// (the window-chrome + boot/reboot driver behind the view's `.hostEl()` host,
+// DOM-free over sdk/platform/engine-host.ts). engine.ts (worker + servicer +
+// input/audio bridge) + tic80-worker.ts (the engine worker) round it out.
 //
 // The console's filesystem IS the VFS folder /Home/TIC-80, live: TIC-80's
 // persist dir is a VFSFS mount serviced by engine.ts (#660), so carts read/write
@@ -15,7 +15,7 @@
 
 import { toolkitApp } from "../../gui-app.ts";
 import { buildTic80View } from "./view.ts";
-import { createTic80Driver, type Tic80Driver } from "./tic80-driver.ts";
+import { createTic80Driver, type Tic80Driver } from "./tic80-window.ts";
 
 export function create() {
   // Held in the create() closure (not module-level) so openFile / onQuit reach

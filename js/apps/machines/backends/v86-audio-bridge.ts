@@ -5,8 +5,8 @@
 // every dac-*/pcspeaker-* bus event historically vanished — audio was a
 // documented v1 limitation. This bridge is the main-thread half of a bus
 // mirror: the worker taps those events and posts them here; this side plays
-// them on pc's shared AudioContext (js/audio.ts — master gain, so the
-// desktop's volume/mute apply) and posts the pull-model requests back.
+// them on pc's shared AudioContext (sdk/platform/audio.ts — master gain, so
+// the desktop's volume/mute apply) and posts the pull-model requests back.
 //
 // Two voices:
 //  - SB16 DAC: "dac-send-data" delivers [left, right] Float32Array blocks at
@@ -39,11 +39,11 @@
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. The actual Web Audio node graph (AudioContext/
 // GainNode/AudioBufferSourceNode/OscillatorNode — lib.dom.d.ts-only types)
-// lives behind `js/audio.ts`'s `createDacToneBus()` seam; this file only ever
-// sees plain numbers, typed arrays, and its own local `cursor`/`liveSources`-
+// lives behind `sdk/platform/audio.ts`'s `createDacToneBus()` seam; this file
+// only ever sees plain numbers, typed arrays, and its own local `cursor`/`liveSources`-
 // replacement bookkeeping (now owned by the bus).
 
-import { createDacToneBus, type DacToneBus } from "../../../audio.ts";
+import { createDacToneBus, type DacToneBus } from "../../../../sdk/platform/audio.ts";
 
 // `localStorage` only exists under lib.dom.d.ts — read through a minimal
 // structural cast, same pattern as mouse-debug.ts.
@@ -114,8 +114,9 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
   const stats = { dacBlocks: 0, speakerUpdates: 0, dacRequests: 0 };
 
   // The DAC block bookkeeping (in-flight sources + their start times) and the
-  // speaker oscillator/gain live behind this bus (js/audio.ts) — lazily built
-  // on the first audible event, same "never touch the AudioContext for a
+  // speaker oscillator/gain live behind this bus (sdk/platform/audio.ts) —
+  // lazily built on the first audible event, same "never touch the AudioContext
+  // for a
   // silent guest" posture the original hand-rolled graph()/speakerGraph() had.
   const bus: DacToneBus = createDacToneBus();
 

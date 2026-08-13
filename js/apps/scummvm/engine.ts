@@ -11,9 +11,9 @@
 //     (SDL renders into it; it displays on the <canvas> here automatically),
 //   - forwards keyboard/mouse to the worker (DOM events don't fire in a worker),
 //   - plays the PCM the worker ships out on a real main-thread AudioContext
-//     (a worker has no AudioContext) — via `js/audio.ts`'s `createPcmStream`,
-//     the "loose js/ audio seam" this DOM-free file holds `AudioContext`
-//     behind (see `.claude/rules/gui-apps.md` §"Apps are DOM-free"),
+//     (a worker has no AudioContext) — via `sdk/platform/audio.ts`'s
+//     `createPcmStream`, the "loose audio seam" this DOM-free file holds
+//     `AudioContext` behind (see `.claude/rules/gui-apps.md` §"Apps are DOM-free"),
 //   - owns lifecycle: teardown terminates the worker; relaunch spawns a fresh
 //     one (the wasm can't be re-instantiated in place; the OffscreenCanvas
 //     transfer is also one-shot per canvas — `EngineHost.teardown()`'s
@@ -42,7 +42,7 @@ import { releaseSlot } from "../../emscripten-slot.ts";
 import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
 import * as vfs from "../../vfs/index.ts";
-import { createPcmStream } from "../../audio.ts";
+import { createPcmStream } from "../../../sdk/platform/audio.ts";
 import { onGlobalKeys, type Dispose, type KeySample } from "../../../sdk/platform/dom.ts";
 import type { EngineHost } from "../../../sdk/platform/engine-host.ts";
 

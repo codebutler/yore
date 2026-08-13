@@ -1,14 +1,18 @@
 // Startup folder — /Home/Library/Startup. Every entry the user puts
 // here is opened at boot via the standard file-opener, so dropping in
 // an alias to an app, a folder, or a document makes it auto-launch on
-// next login. Default seed populated by js/system-defaults.js.
+// next login. Default seed populated by js/system-defaults.ts.
 //
 // Replaces the old `eager: true` manifest flag — apps no longer carry
 // a boot-time hook; the OS just opens whatever the user has placed in
 // the Startup folder.
+//
+// Skipped entirely when welcomeSuppressed() is true (`?welcome=0`,
+// webdriver, or the localStorage flags) — see js/boot-flags.ts.
 
 import { list as vfsList, mkdir as vfsMkdir } from "./vfs/index.ts";
 import { openEntry, type OpenableEntry } from "./file-opener.ts";
+import { welcomeSuppressed } from "./boot-flags.ts";
 
 // js/vfs's mkdir signature is mid-conversion (required opts) — retype to
 // the intended optional-opts contract.
@@ -35,6 +39,9 @@ async function ensureStartupFolder() {
 }
 
 export async function runStartupItems() {
+  // Skip Tip of the Day + welcome sticky (and anything else in Startup)
+  // under automation. See boot-flags.ts / CLAUDE.md ?welcome=0.
+  if (welcomeSuppressed()) return;
   await ensureStartupFolder();
   let items: OpenableEntry[] = [];
   try {

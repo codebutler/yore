@@ -37,13 +37,6 @@ import { confirmDialog } from "./dialog.ts";
 import { isMobile } from "./mobile.ts";
 import { emit as busEmit } from "./bus.ts";
 import { captureWindow, hostsEnabled, setWindowHostSkipped } from "./html-canvas.ts";
-import {
-  frameOf,
-  readFrame,
-  readFrameScreenRect,
-  frameScreenRectFromStyle,
-  writeFrame,
-} from "./window-frame.ts";
 import { animDuration } from "./anim-speed.ts";
 import { fxEnabled } from "./window-effects/prefs.ts";
 import {
@@ -52,6 +45,7 @@ import {
   isWindowEl,
   type WindowEl,
 } from "./window-manager/window-el.ts";
+import { windowHandle } from "../sdk/platform/window.ts";
 
 const FADE_MS = 150;
 const SHRINK_MS = 300;
@@ -112,7 +106,7 @@ function animateToTarget(
 ) {
   // FLIP the frame box (host when hosted) — transforming the child inside a
   // static host wouldn't move the painted host bitmap.
-  const box = frameOf(win);
+  const box = windowHandle(win).frameNode().raw;
   const transform = flipTransform(box.getBoundingClientRect(), targetRect);
   const ms = animDuration(SHRINK_MS);
 
@@ -141,7 +135,7 @@ function animateFromTarget(
   opts: { onComplete?: () => void } = {},
 ) {
   const ms = animDuration(SHRINK_MS);
-  const box = frameOf(win);
+  const box = windowHandle(win).frameNode().raw;
   box.style.transformOrigin = "center";
   box.style.transition = "none";
   box.style.transform = flipTransform(box.getBoundingClientRect(), targetRect);
@@ -176,7 +170,7 @@ async function genieMinimize(
   const { runGenie } = await import("./window-effects/genie.ts");
   // Host screen box — matches the captured host bitmap (not the child's
   // DPR² getBoundingClientRect).
-  const rect = readFrameScreenRect(win);
+  const rect = windowHandle(win).screenRect();
   const snapshot = await import("./html-canvas.ts").then((m) => m.captureWindow(win, { rect }));
   if (!snapshot) return false;
   win._genieSnapshot = snapshot;
@@ -227,7 +221,7 @@ async function genieRestore(
   // Prefer the live host screen box once layout is back; fall back to the
   // rect stashed on the snapshot (also a host box as of the minimize path).
   const rect = () => {
-    const live = readFrameScreenRect(win);
+    const live = windowHandle(win).screenRect();
     if (live.width > 0 && live.height > 0) return live;
     return snapshot.rect;
   };
@@ -276,7 +270,7 @@ function igniteClose(members: WindowEl[]) {
   > = [];
   for (const m of members) {
     if (m.classList.contains("minimized") || m.style.visibility === "hidden") continue;
-    const rect = readFrameScreenRect(m);
+    const rect = windowHandle(m).screenRect();
     if (!(rect.width > 0) || !(rect.height > 0)) continue;
     pending.push(
       captureWindow(m, { rect, fresh: false }).then((snap) =>
@@ -810,7 +804,7 @@ const MAXIMIZE_MS = 230;
 // snapshot can't be taken. Fire-and-forget.
 async function morphResize(win: WindowEl, applyGeometry: () => void) {
   const { captureWindow } = await import("./html-canvas.ts");
-  const fromRect = readFrameScreenRect(win);
+  const fromRect = windowHandle(win).screenRect();
   const snap = await captureWindow(win, { rect: fromRect });
   if (!snap) {
     applyGeometry();
@@ -824,7 +818,7 @@ async function morphResize(win: WindowEl, applyGeometry: () => void) {
   // styles × DPR — paint can't refresh the hit-test matrix while skipped.
   setWindowHostSkipped(win, true);
   applyGeometry();
-  const toRect = frameScreenRectFromStyle(win);
+  const toRect = windowHandle(win).styleRect();
 
   const canvas = snap.canvas;
   canvas.style.cssText =
@@ -868,14 +862,14 @@ export function maximizeWindow(winEl: unknown) {
   // _preMaxRect already holds the original floating geometry, so don't
   // overwrite it with the snapped rect.
   if (!win.classList.contains("snapped")) {
-    win._preMaxRect = { ...readFrame(win) };
+    win._preMaxRect = { ...windowHandle(win).frameStyle() };
   }
   win.classList.remove("snapped");
-  delete win.dataset.snapRegion;
+  windowHandle(win).setSnapRegion(null);
   const wa = workingArea();
   const apply = () => {
     win.classList.add("maximized");
-    writeFrame(win, {
+    windowHandle(win).setFrame({
       left: wa.left,
       top: wa.top,
       width: wa.width,
@@ -914,7 +908,7 @@ export function unmaximizeWindow(winEl: unknown) {
 // working area. Like maximize, the pre-snap rect is stashed (in the same
 // _preMaxRect slot, since a window is either floating, maximized, OR
 // snapped) so a later restore returns the window to its previous size.
-// The region is recorded in dataset.snapRegion so the window-manager can
+// The region is recorded on the handle (setSnapRegion) so the window-manager can
 // re-tile it when the working area changes (viewport resize / struts).
 
 export function snapWindow(win: unknown, region: string) {
@@ -925,19 +919,19 @@ export function snapWindow(win: unknown, region: string) {
   const r = snapRectFor(region, wa);
   if (!r) return;
   // Toggle off when re-snapping to the same region.
-  if (w.classList.contains("snapped") && w.dataset.snapRegion === region) {
+  if (w.classList.contains("snapped") && windowHandle(w).snapRegion() === region) {
     restoreWindowRect(w);
     w.classList.remove("snapped");
-    delete w.dataset.snapRegion;
+    windowHandle(w).setSnapRegion(null);
     return;
   }
   if (!w.classList.contains("snapped") && !w.classList.contains("maximized")) {
-    w._preMaxRect = { ...readFrame(w) };
+    w._preMaxRect = { ...windowHandle(w).frameStyle() };
   }
   w.classList.remove("maximized");
   w.classList.add("snapped");
-  w.dataset.snapRegion = region;
-  writeFrame(w, {
+  windowHandle(w).setSnapRegion(region);
+  windowHandle(w).setFrame({
     left: r.left,
     top: r.top,
     width: r.width,
@@ -951,7 +945,7 @@ export function snapWindow(win: unknown, region: string) {
 // maximized/snapped. Shared by unmaximizeWindow + snap toggle-off.
 function restoreWindowRect(win: WindowEl) {
   const r: Partial<NonNullable<WindowEl["_preMaxRect"]>> = win._preMaxRect || {};
-  writeFrame(win, {
+  windowHandle(win).setFrame({
     left: r.left || null,
     top: r.top || null,
     width: r.width || null,

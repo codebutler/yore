@@ -14,12 +14,9 @@
 // That covers the shared SDK surface (which is written in this plain style)
 // without dragging in a parser dependency.
 //
-// Stays .js (not ported to .ts, #438 F3 audit): `scripts/build-help-index.mjs`
-// imports this module directly under plain `node` (no transpile step — see
-// the TypeScript section of CLAUDE.md, "a page must be SW-controlled before
-// it imports .ts"), so a `.ts` extension here would break
-// `node scripts/build-help-index.mjs` / `bun run check:help-index`. Typed
-// tightly via JSDoc instead so it's still checked (loosely) by jsconfig.json.
+// `scripts/build-help-index.mjs` imports this module under bun, which reads
+// `.ts` natively. Typed tightly via JSDoc + the inline types below so it's
+// still checked (loosely) by jsconfig.json.
 
 /**
  * @typedef {{ name: string, kind: string, signature: string, doc: string }} ExportEntry

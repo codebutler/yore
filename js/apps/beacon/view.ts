@@ -3,7 +3,7 @@
 // pubkey, posts are signed events broadcast to online followers and
 // backfilled to offline ones on reconnect. RSS feeds: a "feed" is a URL
 // polled over plain fetch (the dev blog ships as the built-in
-// "Development Blog" subscription at blog/feed.xml). Three-pane reader:
+// "Development Blog" Atom subscription at blog/feed.xml). Three-pane reader:
 // subscription sidebar, headline list, reading pane. You can also publish
 // to your own (P2P) feed.
 //
@@ -752,7 +752,9 @@ function beaconView(
     }
     // Render Markdown in a sandboxed iframe (no scripts) — post bodies come
     // from untrusted peers, so raw-HTML passthrough must not execute.
-    // RSS-backend items arrive as prerendered HTML; P2P posts are markdown.
+    // RSS items arrive as prerendered HTML (inline content:encoded, or markdown
+    // fetched from Atom `<content src>` and rendered in fetchRssFeed); P2P posts
+    // are markdown. Both render in the same sandboxed iframe.
     // Both render in the same sandboxed iframe (RSS content is still remote/
     // untrusted in the general case), so scripts never execute either way.
     const bodyHtml = ev.format === "html" ? ev.body || "" : mdToHtml(ev.body || "");

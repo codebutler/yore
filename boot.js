@@ -39,6 +39,15 @@
 // desktop still boots) or show the error, never spin.
 
 (() => {
+  // Apply the persisted accent before CSS paints so a non-blue choice
+  // doesn't flash the default. Key MUST stay in sync with js/accent-prefs.ts.
+  try {
+    const accent = localStorage.getItem("yore.accent");
+    if (accent) document.documentElement.setAttribute("data-accent", accent);
+  } catch {
+    // private-mode / blocked storage — stay at the CSS default (blue)
+  }
+
   const script = document.currentScript;
   const base = script && script.src ? script.src : document.baseURI;
   const swUrl = new URL("sw.js", base).href;

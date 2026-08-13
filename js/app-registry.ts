@@ -48,6 +48,10 @@
 //
 // Manifest fields (see any apps/<id>/manifest.js for a concrete example):
 //   label       — Start menu / window title display name.
+//   formerLabels — previous `label` values after a rename. Canonical
+//                 `appPath()` stays on the current label; static VFS
+//                 still stats the old `.app` path as an unlisted alias
+//                 so existing Quick Launch / desktop pins keep working.
 //   kind        — 'app' | 'game' | 'wallpaper' | 'saver'.
 //   category    — VFS listing folder (defaults to `kind`). Used by
 //                 appsByCategory + appPath. 'shell' opts out of /Apps.
@@ -172,6 +176,8 @@ export interface AppCreateSpec {
 // ride along untyped via the index signature.
 export interface AppManifest {
   label: string;
+  /** Previous labels after a rename; old `.app` paths still stat. */
+  formerLabels?: string[];
   kind: string;
   category?: string;
   icon?: string;
@@ -1268,6 +1274,7 @@ export function appsByCategory(category: string) {
       kind: entry.kind,
       category: cat,
       icon: entry.icon,
+      formerLabels: entry.formerLabels,
     });
   }
   return out;

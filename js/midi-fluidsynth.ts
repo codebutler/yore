@@ -4,7 +4,8 @@
 // drags, viz spikes, layout thrash). We just hand the .mid bytes to the
 // SMF player and call playPlayer/stopPlayer/seekPlayer.
 
-import { getAudioCtx, loadScript, loadWorkletModule } from "./audio.ts";
+import { loadScript } from "./audio.ts";
+import { getAudioCtx, loadWorkletModule } from "../sdk/platform/audio.ts";
 
 // SoundFont can be overridden at runtime via localStorage. Read fresh on
 // each init() so a hot backend-swap picks up the new file without a full

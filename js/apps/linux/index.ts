@@ -214,11 +214,12 @@ export function create() {
     return loadAppModule("terminal").then((terminal) => terminal.openWith?.({ shell: "linux" }));
   }
 
-  // Published intent (Phase 4a): launch a guest Wayland GUI app. Boots the kernel
-  // on demand, auto-starts waylandproxyd (idempotent) + loads Greenfield, then
-  // runs the client in the guest — its toplevels surface as yore-windows that the
-  // host compositor maps. The tray "Wayland Eyes" item and any future launcher
-  // entry route here; surfaces a toast on failure (boot/compositor errors).
+  // Published intent (Phase 4a): launch a guest GUI app. Boots the kernel on
+  // demand, loads Greenfield, then runs the client in the guest — its toplevels
+  // surface as yore-windows that the host compositor maps. Guest Sommelier and
+  // login-shell env are image-owned (do not type them onto an hvc —
+  // `.claude/rules/linux.md`). Tray Applications entries route here; toast on
+  // failure (boot/compositor errors).
   async function launchGuestApp(cmd: string) {
     ensureTray();
     try {

@@ -234,6 +234,12 @@ function requestHostPaints(host: HTMLCanvasElement) {
   }
 }
 
+/** The intern cache: one handle per window element for the element's lifetime
+ *  (WeakMap — entries are collectable once the element is unreachable). Both
+ *  entry points (`windowHandle()` and `WindowHandle._mint`) consult and
+ *  populate THIS map, so duplicate minting is impossible by construction. */
+const handles = new WeakMap<object, WindowHandle>();
+
 /**
  * One mounted desktop window, as everything above `sdk/platform/` sees it.
  *
@@ -246,9 +252,19 @@ export class WindowHandle {
    *  handle for the same window would break every identity-keyed collection. */
   private constructor(private readonly win: HTMLElement) {}
 
-  /** @internal — the interning factory's only construction point. */
+  /** @internal — the interning factory's construction point. Interns HERE
+   *  (an @internal marker can't restrict a public static during the staged
+   *  migration), so even a stray direct call cannot mint a second handle for
+   *  an already-interned window: it returns the cached one. `windowHandle()`
+   *  remains the public entry — it adds the handle-passthrough and
+   *  non-object guards this raw path deliberately lacks. */
   static _mint(win: HTMLElement): WindowHandle {
-    return new WindowHandle(win);
+    let h = handles.get(win);
+    if (!h) {
+      h = new WindowHandle(win);
+      handles.set(win, h);
+    }
+    return h;
   }
 
   // ── node access (the platform boundary) ─────────────────────────────────
@@ -542,7 +558,6 @@ export class WindowHandle {
   }
 }
 
-const handles = new WeakMap<object, WindowHandle>();
 
 /**
  * The handle for a window element — minting it on first call and returning the
@@ -572,12 +587,7 @@ export function windowHandle(win: unknown): WindowHandle {
       `windowHandle: expected a window element, got ${win === null ? "null" : typeof win}`,
     );
   }
-  let h = handles.get(win);
-  if (!h) {
-    h = WindowHandle._mint(win as HTMLElement);
-    handles.set(win, h);
-  }
-  return h;
+  return WindowHandle._mint(win as HTMLElement);
 }
 
 /**

@@ -533,7 +533,8 @@ export function createBoxedWineDriver(
           (/map_image_into_view|FindResourceExW|LoadResource|LdrGetDllFullName|LdrAddRefDll|LdrUnloadDll END/i.test(
             args,
           ) ||
-            /section \.[a-z]+ at 0x/i.test(args))
+            /section \.[a-z]+ at 0x/i.test(args) ||
+            /WINEPC_CreateWindow hwnd/i.test(args))
         ) {
           /* skip */
         } else {

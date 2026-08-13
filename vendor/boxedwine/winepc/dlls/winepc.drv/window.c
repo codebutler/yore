@@ -98,7 +98,10 @@ BOOL WINEPC_CreateWindow(HWND hwnd)
     char *title;
     INT w, h;
 
-    TRACE("hwnd %p\n", hwnd);
+    /* Don't TRACE every HWND: Wine calls this for every child control too,
+     * and with WINEDEBUG=+winepc each TRACE is a JS console/strace line.
+     * Thousands of those freeze the desktop (DevTools + main-thread ingest).
+     * Log only when we actually send CREATE below. */
     if (!winepc_pcwm_ensure())
         return TRUE; /* allow create even if host idle — framed fallback */
 
@@ -157,6 +160,9 @@ BOOL WINEPC_CreateWindow(HWND hwnd)
 
 void WINEPC_DestroyWindow(HWND hwnd)
 {
+    DWORD style = NtUserGetWindowLongW(hwnd, GWL_STYLE);
+    if (style & WS_CHILD)
+        return;
     winepc_send_destroy(hwnd);
 }
 
@@ -176,9 +182,13 @@ void WINEPC_WindowPosChanged(HWND hwnd, HWND insert_after, HWND owner_hint, UINT
     INT w = window_rect->right - window_rect->left;
     INT h = window_rect->bottom - window_rect->top;
     HWND owner;
+    DWORD style;
     (void)insert_after;
     (void)owner_hint;
     (void)surface;
+    style = NtUserGetWindowLongW(hwnd, GWL_STYLE);
+    if (style & WS_CHILD)
+        return;
     /* Ownership for pc's window manager, which keeps an owned window stacked
      * above its owner so a modal dialog can't hide behind what it disables.
      *

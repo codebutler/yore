@@ -58,6 +58,9 @@
   const ROOT = "/root";
   const logT0 = Date.now();
   let logLast = logT0;
+  let cwBurst = 0;
+  let cwLast = "";
+  let cwFlushAt = 0;
 
   function stamp() {
     const now = Date.now();
@@ -71,11 +74,40 @@
       boot.onStatus && boot.onStatus(String(msg));
     } catch (_) {}
   }
-  function log(msg) {
+  function flushCreateWindowBurst() {
+    if (!cwBurst) return;
+    const n = cwBurst;
+    const last = cwLast;
+    cwBurst = 0;
+    cwLast = "";
+    const line = "WINEPC_CreateWindow x" + n + " last=" + last;
     try {
-      boot.onLog && boot.onLog(String(msg));
+      boot.onLog && boot.onLog(line);
     } catch (_) {}
-    console.log("[boxedwine " + stamp() + "]", msg);
+    console.log("[boxedwine " + stamp() + "]", line);
+    strace("winepc_create_burst", "n=" + n + " last=" + last, "ok");
+  }
+  function log(msg) {
+    const s = String(msg);
+    // Thousands of per-HWND CreateWindow TRACE lines freeze the page when
+    // DevTools is open (and flood the strace ring). Coalesce: the burst IS
+    // the signal, not each handle.
+    if (/trace:winepc:WINEPC_CreateWindow hwnd/.test(s)) {
+      cwBurst++;
+      const hm = /hwnd [0-9a-fxA-F]+/.exec(s);
+      if (hm) cwLast = hm[0];
+      const now = Date.now();
+      if (now - cwFlushAt >= 250) {
+        cwFlushAt = now;
+        flushCreateWindowBurst();
+      }
+      return;
+    }
+    flushCreateWindowBurst();
+    try {
+      boot.onLog && boot.onLog(s);
+    } catch (_) {}
+    console.log("[boxedwine " + stamp() + "]", s);
   }
   function strace(op, args, result, dt) {
     try {

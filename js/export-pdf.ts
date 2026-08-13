@@ -13,7 +13,9 @@
 //   pdfFromHost         pdfFromTallElement behind an OPAQUE host handle, for
 //                       DOM-free callers (Page's no-DOM lifecycle)
 //
-// All return a Blob (application/pdf).
+// All produce a Blob (application/pdf). pdfFromText and pdfFromImageSources
+// return the Blob synchronously; the html2canvas-backed helpers
+// (pdfFromElementPages, pdfFromTallElement, pdfFromHost) return Promise<Blob>.
 
 import { jsPDF, html2canvas } from "../vendor/pdf/pdf.mjs";
 

@@ -108,14 +108,45 @@ export function createKernelService(
   const seededDisplayEnv = new Set<number>();
   const GUEST_DISPLAY_EXPORT = "export DISPLAY=:1 GDK_USE_XSHM=0 QT_X11_NO_MITSHM=1\n";
 
-  function seedDisplayEnv(vt: number) {
-    if (!handle || seededDisplayEnv.has(vt)) return;
+  function seedDisplayEnv(vt: number, force = false) {
+    if (!handle) return;
+    if (!force && seededDisplayEnv.has(vt)) return;
     seededDisplayEnv.add(vt);
     try {
       handle.console(vt).write(GUEST_DISPLAY_EXPORT);
     } catch {
       seededDisplayEnv.delete(vt);
     }
+  }
+
+  /** Type the X11 env once this console's login shell is actually at a prompt.
+   *  Writing earlier races getty: the bytes show up as garbage before the
+   *  BusyBox banner and the new ash starts with a clean (empty) DISPLAY. */
+  function seedDisplayEnvOnPrompt(
+    session: { write(data: string): void; onData(cb: (b: Uint8Array) => void): () => void },
+    vt: number,
+  ) {
+    if (seededDisplayEnv.has(vt)) return;
+    const dec = new TextDecoder();
+    let buf = "";
+    let done = false;
+    const fire = () => {
+      if (done || seededDisplayEnv.has(vt)) return;
+      done = true;
+      seededDisplayEnv.add(vt);
+      try {
+        session.write(GUEST_DISPLAY_EXPORT);
+      } catch {
+        seedDisplayEnv(vt, true);
+      }
+    };
+    const off = session.onData((b) => {
+      buf += typeof b === "string" ? b : dec.decode(b);
+      if (buf.length > 4000) buf = buf.slice(-2000);
+      if (!/(?:#|\$) $/.test(buf.slice(-8))) return;
+      off();
+      fire();
+    });
   }
 
   // pc (#141): tool-loading activity, so the Linux app can show a tray/toast
@@ -292,22 +323,6 @@ export function createKernelService(
       const h = await Promise.race([booted, bootFailed]);
       bootDone = true; // boot settled — later per-task worker errors aren't boot failures
       handle = h;
-      // X11 env: the published guest image may not export DISPLAY=:1 (or
-      // GDK_USE_XSHM=0). Seed every user console once the getty/ash chain is
-      // up, and persist into /root/.profile for shells that respawn later.
-      // The kernel has no SysV IPC — GDK MIT-SHM's shmget() returns ENOSYS
-      // and then the X connection dies (`Fatal IO error 11 on X server :1`).
-      setTimeout(() => {
-        if (handle !== h) return;
-        for (let i = 0; i < userConsoleCount(); i++) seedDisplayEnv(i);
-        try {
-          h.console(h.consoleCount - 1).write(
-            "grep -q GDK_USE_XSHM /root/.profile 2>/dev/null || printf '%s\\n' 'export DISPLAY=:1' 'export GDK_USE_XSHM=0' 'export QT_X11_NO_MITSHM=1' >> /root/.profile\n",
-          );
-        } catch {
-          /* control console may not be ready */
-        }
-      }, 2500);
       // Wayland Phase 4f: wire the SINGLE async server→guest IN sink. EVERY event
       // Greenfield emits — replies, configure, pointer/keyboard, frame callbacks,
       // wl_buffer.release, and server→client fds (the keymap) — goes over the IN
@@ -401,9 +416,7 @@ export function createKernelService(
     ensureWaylandProxy().catch((e) =>
       console.warn("[linux] ensureWaylandProxy failed on console open:", e),
     );
-    // DISPLAY=:1 + no MIT-SHM: the live image's login profile may not export
-    // them yet. Seed this console so a bare `xchat` works.
-    seedDisplayEnv(vt);
+    seedDisplayEnvOnPrompt(session, vt);
 
     return session;
   }
@@ -442,6 +455,9 @@ export function createKernelService(
       c.write("export XDG_RUNTIME_DIR=/tmp\n");
       c.write("export WAYLAND_DISPLAY=wayland-0\n");
       c.write(GUEST_DISPLAY_EXPORT);
+      c.write(
+        "grep -q GDK_USE_XSHM /root/.profile 2>/dev/null || printf '%s\\n' 'export DISPLAY=:1' 'export GDK_USE_XSHM=0' 'export QT_X11_NO_MITSHM=1' >> /root/.profile\n",
+      );
       c.write("waylandproxyd >/var/log/waylandproxyd.log 2>&1 &\n");
       // Give the proxy a beat to bind wayland-0 before any client connects.
       await new Promise((r) => setTimeout(r, 1000));

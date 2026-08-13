@@ -871,7 +871,8 @@
             "toggleMaximize",
             "maximizeWindow",
             "unmaximizeWindow",
-            "snapWindow"
+            "snapWindow",
+            "bindWindowFrameActions"
           ]
         },
         {
@@ -1255,6 +1256,7 @@
             "collectDockSubtree",
             "findDockTarget",
             "saveClusterDocks",
+            "bindClusterDrag",
             "reflowCluster"
           ]
         },
@@ -1295,6 +1297,7 @@
             "notifyWindowDeactivated",
             "syncWindowKeyHandler",
             "clampToViewport",
+            "bindWindowFrame",
             "snap",
             "setWindowGeom",
             "getWindowsInGroup",

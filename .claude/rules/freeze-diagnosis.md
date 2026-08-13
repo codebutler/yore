@@ -40,10 +40,42 @@ localStorage["yore.wine.strace"] = "1";   // also mirror lines to the console
 yoreBwStrace.dump();                      // pasteable strace-like log
 ```
 
-Default in-Wine channels are `WINEDEBUG=+winepc,+loaddll,+tid` (override with
-`yore.wine.wineDebug`). There is **no** fatal “no display after Ns” kill — the
-trace keeps a `wait(first_pcwm)` heartbeat until winepc speaks or you close
-the window.
+Default in-Wine channels are **`WINEDEBUG=-all`**. TRACE (`+loaddll,+tid`) is a
+real tax on the ST interpreter — do not leave it on to “see what’s happening”
+during a speed investigation; use `yoreBwStrace` instead. Opt in with
+`localStorage["yore.wine.wineDebug"]="+winepc,+loaddll,+tid"`. There is **no**
+fatal “no display after Ns” kill — the trace keeps a `wait(first_pcwm)`
+heartbeat until winepc speaks or you close the window.
+
+## Why launch takes minutes (not “mIRC is slow”)
+
+A measured BoxedWine mIRC boot (ISO already cached) looks like this:
+
+| t | What is actually running |
+|---|---|
+| 0–20s | Fetch/mount **527 MB Wine 11 FS** (`boxedwine-fs`) |
+| 20s | `/bin/wine mirc.exe` — but Wine starts **wineboot.exe first** |
+| 20–40s | wineboot + `services.exe` + `winedevice.exe` + `plugplay.exe` + `rpcss.exe` |
+| 40s | **mirc.exe** finally maps |
+| 43s | **explorer.exe** (WineAppBar) unless disabled |
+| ~46s | first `/dev/pcwm` CREATE |
+| ~68s | first FLUSH — window paints |
+
+mIRC 6.35 is a small PE. **Wine 11’s NT userspace** is not. BoxedWine’s web
+build uses the **“normal” CPU core**: decode-x86-then-switch, no block cache,
+no WASM JIT (`docs/CPUemulation.md`: *“currently it is only used for the
+WASM/Emscripten build”*). 26R1’s “50% faster” changelog explicitly excludes
+Web/WASM. linux-wasm is a **native wasm kernel**. Machines’ Windows VM is
+**QEMU TCG** (translates and caches blocks). Those are a different class of
+emulator; they will boot an OS many times faster than this path runs wineboot.
+
+A WASM JIT exists upstream (BoxedWine PR #151, makefile `jit`) and is **not**
+what we ship (pin is 26R1.0 ST `make release`). That is the actual 10× lever
+— not another host workaround.
+
+Do **not** disable `explorer.exe` via `WINEDLLOVERRIDES` to skip WineAppBar:
+wineboot waits on the shell and the guest never reaches the app (measured:
+175s of `ran main loop`, zero `/dev/pcwm`).
 
 ## The 2×2 that assigns blame
 

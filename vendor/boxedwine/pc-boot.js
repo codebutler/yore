@@ -140,6 +140,10 @@
   }
 
   function buildArgs() {
+    // Launch is slow because this is Wine 11's session manager running on
+    // BoxedWine's ST "normal" core (decode-x86-then-switch — no WASM JIT).
+    // mIRC is not the work. wineboot + services + winedevice run first.
+    // linux-wasm / QEMU TCG are a different class of emulator.
     // Mirror upstream boxedwine-shell.js getEmulatorParams (app zip → c:/files,
     // scratch d: drive, optional -w). Missing -mount_drive is fine for ski32
     // but keep parity so demos that touch D: behave the same.
@@ -153,15 +157,16 @@
     }
     params.push("-resolution", resolution);
     if (!sound) params.push("-nosound");
-    // Quiet Wine by default historically (-all). Launch diagnosis needs
-    // in-Wine lines in the strace stream. Default is winepc + loaddll only —
-    // +module/+process flood the ring (thousands of map_image_into_view lines)
-    // and erase early boot from yoreBwStrace.dump(). Opt in via
-    // yore.wine.wineDebug (use "-all" to silence; "+relay" is ST-pathological).
-    const wineDebug =
-      boot.wineDebug != null ? String(boot.wineDebug) : "+winepc,+loaddll,+tid";
+    // Default WINEDEBUG=-all. +loaddll/+tid on the ST interpreter is a
+    // TRACE tax on every DLL in wineboot — it is not free. Opt in with
+    // localStorage yore.wine.wineDebug (e.g. "+winepc,+loaddll,+tid").
+    // +relay is ST-pathological.
+    const wineDebug = boot.wineDebug != null ? String(boot.wineDebug) : "-all";
     params.push("-env", "WINEDEBUG=" + wineDebug);
-    params.push("-env", "WINEDLLOVERRIDES=mscoree,mshtml=");
+    // mscoree/mshtml: skip Gecko/Mono prompts. winemenubuilder: menu scrape.
+    // Do NOT disable explorer.exe — Wine 11's wineboot waits on the shell and
+    // never reaches the app (measured: 175s of "ran main loop", no pcwm).
+    params.push("-env", "WINEDLLOVERRIDES=mscoree,mshtml,winemenubuilder.exe=");
     params.push("/bin/wine");
     if (program) {
       params.push(program);

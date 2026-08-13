@@ -45,7 +45,8 @@ function formatRec(r: StraceRec, dMs?: number): string {
 
 function consoleMirror(): boolean {
   try {
-    const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
+    const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } })
+      .localStorage;
     return ls?.getItem("yore.wine.strace") === "1";
   } catch {
     return false;

@@ -97,8 +97,16 @@ HTMLElement — using it fails the gate). What you use instead:
   a getUserMedia video pipeline, a live contenteditable with Range surgery — do
   NOT try to express it as widgets. The view builds the CHROME as widgets
   (toolbar, palette, statusbar) and hands out *one* empty host `Box` via
-  `.hostEl((el) => …)` (the element is typed `unknown`; never read/cast it in
-  the view). An app-local **`<name>-window.ts` driver** owns that element and
+  `.hostEl((el) => …)`. **The handout is a real type — `HostEl`** (a branded
+  opaque handle from `sdk/platform/dom.ts`), **not `unknown`.** Hold it, pass it
+  to a platform seam or your driver; reading a property off it or casting it to
+  a DOM type is a compile error, in every tsconfig. Do NOT re-declare a
+  structural stand-in (`interface ImgSrcEl { src: string }`) to get at the
+  element — that is a DOM type with the name filed off, it passes the no-DOM
+  gate while doing exactly what the gate forbids, and the fix is a toolkit seam
+  (chirp had two; they became `Img.bindAttr("src", …)` + `Img.onLoad`).
+  Full principle: **`.claude/rules/platform-layering.md`**.
+  An app-local **`<name>-window.ts` driver** owns that element and
   all its DOM. Drivers are **DOM-typed, zero `any`**: register the file in
   **`tsconfig.drivers.json`'s `files` list** (a standalone strict unit with the
   real `dom` lib — the old `const g: any = globalThis` dodge is retired and
@@ -107,12 +115,23 @@ HTMLElement — using it fails the gate). What you use instead:
   `scripts/check-app-nodom.mjs` ignores diagnostics in exactly those files, so
   a driver is exempt from the gate precisely because it's dom-typed and
   checked by the drivers unit instead (do NOT also list it in
-  `tsconfig.nodom.json`). Inside the driver: cast the `.hostEl()` element ONCE
-  at entry (`const host = hostEl as HTMLElement` — or the specific element
-  type) and use real DOM types (`HTMLCanvasElement`,
-  `CanvasRenderingContext2D`, `PointerEvent`, …) from there on; keep the
-  driver's EXPORTED seam opaque (`unknown` params / structural interfaces) so
-  the DOM-free view/index that import it stay clean under the no-DOM gate.
+  `tsconfig.nodom.json`). Inside the driver: **unwrap the `HostEl` ONCE at
+  entry through platform's typed seam** — `const wrap = elOfHost(host).raw;`
+  (`js/apps/paint/paint-window.ts` is the reference) — then use real DOM types
+  (`HTMLCanvasElement`, `CanvasRenderingContext2D`, `PointerEvent`, …) from
+  there on. The old recipe was `const host = hostEl as HTMLElement`; the brand
+  rejects that cast now, which is the point — "where DOM ownership begins" is a
+  checked boundary rather than a convention. Keep the driver's EXPORTED seam
+  typed-opaque (`HostEl` params, structural interfaces for `.js` seams) so the
+  DOM-free view/index that import it stay clean under the no-DOM gate.
+  **`unknown` is NOT the way to do that** — it permits forgery, is
+  undiscoverable, and defers the contract to a runtime throw. The tree still
+  has plenty of it (177 DOM-handle-shaped `unknown` params across `js/` +
+  `sdk/`, 27 exported `sdk/platform/**` functions with one — measured on this
+  branch; see `platform-layering.md` for the commands and the burn-down). That
+  is **debt being paid down, not a pattern to copy**: a `HostEl` is assignable
+  to `unknown`, so the unconverted seams keep working while the frontier only
+  ever advances.
   Type `.js` seams (engine glue, model modules) with small structural
   interfaces at the import site rather than `any`. This is the seam for the
   heavy imperative half of a port — reference drivers: `cam/cam-window.ts`
@@ -635,8 +654,9 @@ differs. Don't re-derive this — copy the spine and swap the body.
   `sdk/platform/dom.ts`/`engine-host.ts`/`pointer-lock.ts` opaque handles
   instead of an app-local DOM driver; `js/wasm-worker/`'s SAB-blit harness
   (`worker-host.ts`/`basilisk-host.ts`) is the one remaining DOM-typed layer,
-  outside `js/apps/` entirely (it takes platform's `El` directly, not a
-  `.hostEl()` `unknown`).
+  outside `js/apps/` entirely (it takes platform's `El` directly, rather than a
+  `.hostEl()` handout — both are real types, so this is a convenience, not a
+  layering difference).
 
 ## Prioritization (Eric's standing directive)
 

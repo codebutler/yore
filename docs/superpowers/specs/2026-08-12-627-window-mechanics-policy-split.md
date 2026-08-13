@@ -222,6 +222,49 @@ stylistic. A private constructor plus the `_mint` factory is what keeps
 interning enforceable — with an interface, any object literal could claim the
 type and defeat it.
 
+> **CORRECTION (2026-08-13) — the `unknown` overload is transitional debt with a
+> deletion requirement, not part of the design.**
+>
+> As written above and as shipped, `windowHandle(win: unknown)` accepts a raw
+> element. That signature contradicts this decision's own rejected-alternative
+> section three paragraphs down, which rejects the status quo *because* "a
+> program can pass a `<div>`" — which `windowHandle(win: unknown)` permits
+> exactly. Both cannot be true. The design is right; the signature is the wart.
+>
+> The end state is: **programs receive handles from the factory that creates the
+> window** (`mountWindow` hands back a `WindowHandle`), so no call site coerces
+> anything. `windowHandle` reduces to identity (`(h: WindowHandle) => h`) and is
+> then deleted. `windowAt` keeps a genuinely-unknown-input signature only for
+> its real job — resolving an arbitrary hit-test/DOM-event target — which is a
+> different contract from "re-derive the handle for a window I already hold".
+>
+> **Burn-down baseline, measured on `main` at `ddf3747`:**
+>
+> ```sh
+> grep -rn "windowHandle(" js sdk --include=*.ts \
+>   | grep -v "\.test\.ts" | grep -v "^sdk/platform/" \
+>   | grep -vE "^\S+:[0-9]+: *(\*|//)" | wc -l      # → 96
+> ```
+>
+> 96 program-layer call sites (plus 3 inside `sdk/platform/window.ts` itself,
+> 1 in `sdk/platform/dom.ts`, and 20 in `window.test.ts`). The heaviest are
+> `js/window-manager/dialog-host.ts` (26), `js/window-actions.ts` (16),
+> `js/window-manager/index.ts` (13), `sdk/gui/window-surface.ts` (11),
+> `js/apps/stickies/stickies-window.ts` (11), and **`js/app-mount.ts` (9)** —
+> app-mount coerces nine times because it holds `WindowEl extends HTMLElement`
+> rather than a handle, which is the shape the end state removes.
+>
+> **Added to the staged plan (see the wave table):**
+> - **W3 / W4 / W5 add NO new `windowHandle(<element>)` call sites.** A wave may
+>   delete them; it may not grow the count. The one-line grep above is the check.
+> - **W6 deletes the `unknown` overload** — `windowHandle` becomes
+>   `(h: WindowHandle) => WindowHandle` and then goes away, and `mountWindow`'s
+>   return type becomes the handle.
+>
+> This posture is the same one the epic already takes toward
+> `tsconfig.drivers.json` and the `check-gui-dom` allowlist: a ledgered
+> transitional entry with an owner and a deletion date, never a design.
+
 Two properties make it work as a drop-in for today's element:
 
 - **Interned.** Platform mints exactly one `WindowHandle` per window and
@@ -249,7 +292,33 @@ This was the cheaper option, and it is what exists today. It was considered and
 it forgery-permits any element (a program can pass a `<div>`), it gives no
 discoverable API (11 free functions and growing), and it cannot express typed
 per-window state — which is precisely what keeps `globals.d.ts` alive. The
-whole point of the leg is to kill that file; a branded `unknown` doesn't.
+whole point of the leg is to kill that file.
+
+> **CORRECTION (2026-08-13) — this paragraph originally ended "…; a branded
+> `unknown` doesn't", which conflated two different things and cost the epic
+> real ground.**
+>
+> "Keep the element, typed `unknown`" and "a real branded nominal type" are not
+> the same proposal, and only the first one fails the three rules above:
+>
+> | | forgery | discoverable | typed per-window state |
+> |---|---|---|---|
+> | element typed `unknown` | permitted | no | no |
+> | **branded nominal type** | **compile error** | **yes** | **yes** |
+> | class + interning | compile error | yes | yes |
+>
+> A brand is a `unique symbol` that is declared and never defined: the type
+> exists only at compile time, the runtime value is unchanged, and no value
+> outside the minting module can satisfy it. `El`, `CanvasEl`, and `WindowHandle`
+> itself are already right on this axis; `HostEl` (`sdk/platform/dom.ts`) is the
+> branded form, shipped and proven against all four tsconfigs.
+>
+> The class is still the right call **for `WindowHandle` specifically** — but for
+> the reason stated above it (interning needs a runtime `instanceof`, and typed
+> per-window state needs real members), not because brands are weak. Dismissing
+> "branded `unknown`" by name is how `unknown` kept getting treated as an
+> acceptable seam elsewhere in the tree. The canonical statement of the
+> principle is `.claude/rules/platform-layering.md`.
 
 ### The handle's surface (mechanics only)
 
@@ -797,6 +866,18 @@ reading pinned in the header's numbering note), the same posture as the Phase
 | **W4** | **effects host** | `js/html-canvas.ts` → `sdk/platform/compositor.ts`; the five effect modules → `sdk/platform/window-effects.ts`; `wobbly-model` stays as-is; `prefs` stays but is **routed** through `sdk/platform/storage.ts` + `setDevHook` first. `window-actions`'s FLIP moves in. | +2 files on the new gate (+`prefs` once routed) |
 | **W5** | **window-actions + shortcuts + virtual-desktops → policy** | Depends on W3+W4. 38 `classList` + 41 `dataset` writes → `setFlags`; `setMinimizeTargetResolver` lands and the taskbar registers it. Help overlay split to `js/shell/keyboard-help.ts`; buzz widget split to `js/taskbar/desktop-buzz.ts` (both handed to #876 as-is, still DOM-touching — **stated plainly, not hidden**). | +3 files on the new gate |
 | **W6** | **app-mount + gui-app + dialog-host + `globals.d.ts`** | The mount/cache/document-window policy; `gui-app`'s casts and MutationObserver deleted; `dialog-host` split into `sdk/platform/modal-host.ts` + `js/window-manager/sheet.ts` + bun-tested `sheet-geom.ts`; `window-state.ts` WeakMaps land; every `win._*` call site across the app tree converted; `globals.d.ts` deleted, split into `js/types/ambient.d.ts` + `sdk/platform/dev-hooks.ts` + `sdk/platform/types/`. | **`tsconfig.drivers.json` 26 → 25** (`globals.d.ts` line deleted in the same commit); +4 files on the new gate; **#877 item 3 unblocked** |
+
+**Ratchet across every wave (2026-08-13 correction, see Decision 1).** No wave
+may add a `windowHandle(<element>)` call site; **W3, W4 and W5 hold the count at
+or below the measured baseline of 96**, and **W6 deletes the `unknown` overload**
+(`windowHandle` → `(h: WindowHandle) => WindowHandle`, then gone) by making
+`mountWindow` return the handle. The check is one grep — the exact command and
+the per-file breakdown are in Decision 1's correction box. Coercion helpers that
+accept "a handle OR the raw element" are transitional debt with an owner, on the
+same footing as a `tsconfig.drivers.json` entry: ledgered, and deleted on
+schedule. A layering gate is never satisfied by weakening a signature; if
+platform cannot name a type it needs, the type belongs in platform
+(`.claude/rules/platform-layering.md`).
 
 **Honest accounting on the ledger.** The ticket's final-state rule 2 is about
 the `check-gui-dom.mjs` allowlist, and that is where this leg pays: one whole

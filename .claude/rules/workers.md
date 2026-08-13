@@ -44,6 +44,8 @@ owns the heavy state:
   OffscreenCanvas + AudioContext bridges.
 - DOOM/ScummVM — emscripten `PROXY_TO_PTHREAD` (the engine's own thread);
   see `.claude/rules/sdl-emscripten.md` § off-thread.
+- `js/apps/wine/rootless-paint-worker.ts` — BoxedWine rootless guest surfaces
+  (`transferControlToOffscreen` + BGRA→RGBA + `putImageData`; #859).
 
 ## When main-thread is acceptable
 

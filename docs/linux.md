@@ -8,6 +8,14 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
+> **Last updated:** 2026-08-13 (**kernel worker parse error**). The #896
+> squash left `<<<<<<< HEAD` conflict markers in
+> `vendor/linux-wasm/runtime/kernel-worker.js`. The worker is a module; those
+> tokens are a SyntaxError, so it dies during load — before the in-worker
+> `fatal` reporter registers — and `kernel-host.js` only sees
+> `[object Event] @ ?:0:0`. Strip the markers. Mechanical gate:
+> `js/linux/vendor-engine-clean.test.ts`.
+>
 > **Last updated:** 2026-08-13 (**rootless next X toplevel maps**). XChat's
 > GTK warning → Network List → Connect used to die after the first window
 > in rootless only (nested Xwayland is one root surface). Two compositor

@@ -6,10 +6,11 @@
 // title, one-line blurb, and exported names (used for cross-reference
 // linkifying in the Help app).
 //
-// No build step runs in CI, so this is committed like the icon manifest:
-// run `node scripts/build-help-index.mjs` after adding/removing/retitling a
-// shared module and commit the regenerated JSON. The script is deterministic
-// (sorted) so re-running on a clean tree produces no diff.
+// No build step runs in CI for the site itself. A `rebuild-catalogs` job on
+// main regenerates this file after merge — do not commit it from a PR.
+// `bun run build:help-index` still exists for local inspection.
+// The script is deterministic (sorted) so re-running on a clean tree
+// produces no diff.
 
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";

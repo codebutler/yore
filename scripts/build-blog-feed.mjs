@@ -6,12 +6,11 @@
 // feed. Each entry's body lives in the markdown file; the XML points at it
 // with `<content type="text/markdown" src="…"/>` (RFC 4287 §4.1.3.2).
 //
-// No build step runs in CI for the site itself, so this is committed like
-// the Help sdk-index: run `bun run build:blog-feed` after adding a post
-// (or changing its frontmatter) and commit the regenerated XML. Editing a
-// post's body alone does not change the feed. The script is deterministic
-// (sorted, no build timestamps) so re-running on a clean tree produces no
-// diff. After merging parallel PRs that each added a post, regenerate once.
+// No build step runs in CI for the site itself. A `rebuild-catalogs` job on
+// main regenerates this file after merge — do not commit it from a PR (that
+// is how parallel posts conflict). `bun run build:blog-feed` still exists
+// for local inspection. The script is deterministic (sorted, no build
+// timestamps) so re-running on a clean tree produces no diff.
 
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

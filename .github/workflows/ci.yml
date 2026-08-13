@@ -8,8 +8,9 @@ name: CI
 # up as a "failing" row on every PR. `pull_request_target` fires exactly once
 # for EVERY PR (app-created and normal alike — it's the event that already ran
 # on the app-created #427 via pr-preview.yml), so there is one CI run per PR and
-# no duplicate to cancel. `push: main` keeps post-merge coverage (catches
-# generated-file cross-merges like #431 that only surface on the main push run).
+# no duplicate to cancel. `push: main` keeps post-merge coverage. Generated
+# catalogs (blog/feed.xml, Help's sdk-index.json) are rebuilt on main by
+# rebuild-catalogs.yml — they are not PR gates.
 #
 # SECURITY: pull_request_target runs the workflow definition from the BASE
 # branch, but the checkout below pulls the PR HEAD, so PR code executes with the
@@ -34,14 +35,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Five gates, five parallel jobs — each on a runner SIZED to its work. oxfmt is
-  # single-threaded and trivial (xxs = 1 vCPU); lint + help-index are light (xs);
-  # typecheck and test (test shells out to xorriso) get sm. fail-fast:false so a
-  # PR still surfaces every problem at once across the five check rows. Sizing
-  # spreads the gates across the xxs/xs/sm pools, and moving e2e / previews /
-  # disc-builds onto their own md / lg pools means a long build or a burst of
-  # preview deploys can no longer starve PR CI — that per-profile pool contention
-  # is what stuck PRs in the queue for hours.
+  # Four gates, four parallel jobs — each on a runner SIZED to its work. oxfmt is
+  # single-threaded and trivial (xxs = 1 vCPU); lint is light (xs); typecheck and
+  # test (test shells out to xorriso) get sm. fail-fast:false so a PR still
+  # surfaces every problem at once across the four check rows. Sizing spreads
+  # the gates across the xxs/xs/sm pools, and moving e2e / previews / disc-builds
+  # onto their own md / lg pools means a long build or a burst of preview deploys
+  # can no longer starve PR CI — that per-profile pool contention is what stuck
+  # PRs in the queue for hours.
   check:
     runs-on: namespace-profile-${{ matrix.profile }}
     strategy:
@@ -54,10 +55,6 @@ jobs:
             profile: xxs
           - task: "lint" # oxlint (zero warnings tolerated)
             profile: xs
-          - task: "check:help-index" # Help app's sdk-index.json is up to date
-            profile: xs
-          - task: "check:blog-feed" # Dev-blog RSS feed (blog/feed.xml) is up to date
-            profile: xs
           - task: "typecheck" # tsc -p jsconfig.json (checked-JS)
             profile: sm
           - task: "test" # bun test (pure-logic unit tests)
@@ -69,11 +66,6 @@ jobs:
           # ref, so pull the PR head explicitly. Falls back to the pushed
           # commit for push:main (no pull_request payload there).
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      # Pin Node 22 LTS: the runner's ambient node is v20, but the
-      # check:help-index gate shells out to `node`. See .claude/rules/ci-workflows.md.
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.11

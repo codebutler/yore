@@ -22,6 +22,7 @@ import {
 import { startFreezeWatch } from "../../freeze-watch.ts";
 import { createAudioSab, createAudioServicer, type AudioServicer } from "./audio-servicer.ts";
 import { createWineRootlessHost, type WineRootlessHost } from "../../rootless-host.ts";
+import { decodePcwmMessage, type DecodedPcwmMessage } from "../../winepc-abi.ts";
 import { createBwStrace, installBwStraceGlobal } from "./bw-strace.ts";
 import { wineDecorations } from "../../settings.ts";
 import {
@@ -445,49 +446,60 @@ export function createBoxedWineDriver(
         });
       },
     });
-    wmServicer = createWmServicer(
-      wmSab,
-      (msg) => {
-        rootlessGuest = true;
-        const t0 = performance.now();
-        if (msg.type === "CREATE") {
-          pcwmKind.create++;
-          if (!firstCreate) {
-            firstCreate = true;
-            const summary = `CREATE hwnd=0x${msg.hwnd.toString(16)} ${msg.w}x${msg.h} "${(msg.title || "").slice(0, 40)}"`;
-            strace.rec({ side: "main", op: "pcwm_first_create", args: summary, result: "ok" });
-          }
-        } else if (msg.type === "SURFACE_FLUSH") {
-          pcwmKind.flush++;
-          if (!firstFlush) {
-            firstFlush = true;
-            strace.rec({
-              side: "main",
-              op: "pcwm_first_flush",
-              args: `FLUSH hwnd=0x${msg.hwnd.toString(16)} ${msg.w}x${msg.h}`,
-              result: "ok",
-            });
-          }
-        } else if (msg.type === "POS") pcwmKind.pos++;
-        else if (msg.type === "DESTROY") pcwmKind.destroy++;
-        else pcwmKind.other++;
-        rootless?.handleGuestMessage(msg);
-        maybeLogPcwmKinds();
-        const dt = performance.now() - t0;
-        // Do NOT strace every POS/CREATE — thousands of child POS rounds are
-        // the freeze; logging each one on main makes it worse. Count instead.
-        if (dt > 50) {
+    const pendingPos = new Map<number, DecodedPcwmMessage>();
+    let posRaf = 0;
+    const onGuestWm = (msg: DecodedPcwmMessage): void => {
+      rootlessGuest = true;
+      const t0 = performance.now();
+      if (msg.type === "CREATE") {
+        pcwmKind.create++;
+        if (!firstCreate) {
+          firstCreate = true;
+          const summary = `CREATE hwnd=0x${msg.hwnd.toString(16)} ${msg.w}x${msg.h} "${(msg.title || "").slice(0, 40)}"`;
+          strace.rec({ side: "main", op: "pcwm_first_create", args: summary, result: "ok" });
+        }
+      } else if (msg.type === "SURFACE_FLUSH") {
+        pcwmKind.flush++;
+        if (!firstFlush) {
+          firstFlush = true;
           strace.rec({
             side: "main",
-            op: "service",
-            args: "pcwm " + msg.type,
-            result: "slow",
-            dt,
+            op: "pcwm_first_flush",
+            args: `FLUSH hwnd=0x${msg.hwnd.toString(16)} ${msg.w}x${msg.h}`,
+            result: "ok",
           });
         }
-      },
-      { sabWake: true },
-    );
+      } else if (msg.type === "POS") pcwmKind.pos++;
+      else if (msg.type === "DESTROY") pcwmKind.destroy++;
+      else pcwmKind.other++;
+      rootless?.handleGuestMessage(msg);
+      maybeLogPcwmKinds();
+      const dt = performance.now() - t0;
+      if (dt > 50) {
+        strace.rec({
+          side: "main",
+          op: "service",
+          args: "pcwm " + msg.type,
+          result: "slow",
+          dt,
+        });
+      }
+    };
+    const onGuestWmMaybeCoalesce = (msg: DecodedPcwmMessage): void => {
+      if (msg.type !== "POS") {
+        onGuestWm(msg);
+        return;
+      }
+      pendingPos.set(msg.hwnd, msg);
+      if (posRaf) return;
+      posRaf = requestAnimationFrame(() => {
+        posRaf = 0;
+        const batch = [...pendingPos.values()];
+        pendingPos.clear();
+        for (const m of batch) onGuestWm(m);
+      });
+    };
+    wmServicer = createWmServicer(wmSab, onGuestWmMaybeCoalesce, { sabWake: true });
     // Objective freeze detection (#859) — off unless yore.wine.freezeWatch=1.
     // The turn word is read straight off the SAB so a stall can be blamed on
     // the host (guest parked waiting on us, counters flat) or the guest (never
@@ -613,6 +625,12 @@ export function createBoxedWineDriver(
           }
         }
         dispatchGo(drive);
+      } else if (msg.type === "pcwm-async") {
+        lastHeartbeat = Date.now();
+        const raw = msg.bytes;
+        if (!(raw instanceof ArrayBuffer)) return;
+        const decoded = decodePcwmMessage(new Uint8Array(raw));
+        if (decoded) onGuestWmMaybeCoalesce(decoded);
       } else if (msg.type === "heartbeat") {
         lastHeartbeat = Date.now();
       } else if (msg.type === "fatal") {
@@ -745,8 +763,10 @@ export function createBoxedWineDriver(
         bwNetDebug: localStorage.getItem("yore.wine.bwNetDebug") === "1",
         bwWmDebug: localStorage.getItem("yore.wine.bwWmDebug") === "1",
         bwAudioDebug: localStorage.getItem("yore.wine.bwAudioDebug") === "1",
-        // In-Wine strace: default +winepc/+loaddll/… (pc-boot). Override with
-        // localStorage yore.wine.wineDebug (use "-all" to silence).
+        // WINEDEBUG: default -all (pc-boot). Opt in with yore.wine.wineDebug
+        // (e.g. "+winepc,+loaddll,+tid"). +loaddll on the ST interpreter is a
+        // TRACE tax on every DLL wineboot loads — it is why a "tiny" app sat
+        // in wineboot for minutes with the panel looking idle.
         wineDebug: localStorage.getItem("yore.wine.wineDebug") || undefined,
       },
       transfer,

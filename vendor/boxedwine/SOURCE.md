@@ -11,8 +11,10 @@ browser (Emscripten / wasm). Powers the BoxedWine engine path in
   — emsdk ≥6 links C++ objects through `emcc`, and the makefile's `$(CC)` link
   otherwise drops libc++). Carries the SAB-notify wake + round-stall anomaly
   logging in the `pc-*.js` bridges (#859). `boxedwine.js` also carries
-  `dropOrphanWrite`: POS/TITLE/FLUSH/DESTROY for hwnds that never sent CREATE
-  complete in-process (no Atomics.wait) — child controls must not be syscalls.
+  `dropOrphanWrite` (child HWND writes complete in-process) and
+  `pushAsyncIfPosOrTitle` (published top-level POS/TITLE post to main without
+  Atomics.wait — Continue-dialog layout storms were parking the guest on
+  ~1200 SAB rounds).
 - Root FS: **Wine 11.0 + winepc.drv** (built by `winepc/build-fs.sh`; shipped
   as disc package `boxedwine-fs` on R2 via `ensurePackageBlob`, not as a git
   blob)

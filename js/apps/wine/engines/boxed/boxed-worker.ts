@@ -484,7 +484,12 @@ async function boot(msg) {
       emitStrace("worker", "wait", "first_pcwm elapsed=" + sec + "s" + detail, "…");
       self.postMessage({
         type: "status",
-        message: "Launching " + launchProg + "… (" + sec + "s — waiting for winepc / first window)",
+        message:
+          "Wine 11 session (x86 interpreter)… " +
+          sec +
+          "s — not " +
+          launchProg +
+          " yet (wineboot/services first)",
       });
     }, 5000);
   };
@@ -515,6 +520,14 @@ async function boot(msg) {
         launchProg = String(msg.program || "").trim() || "program";
         status = "Launching " + launchProg + "…";
         startLaunchTick();
+      } else if (/wineboot\.exe/i.test(t)) {
+        status = "Wine session: wineboot…";
+      } else if (/services\.exe/i.test(t)) {
+        status = "Wine session: services…";
+      } else if (/winedevice\.exe/i.test(t)) {
+        status = "Wine session: winedevice…";
+      } else if (/mirc\.exe/i.test(t) && /Loaded|files/i.test(t)) {
+        status = "Loading mirc.exe…";
       } else if (/Showing Window/i.test(t)) {
         showingWindow = true;
         clearLaunchTick();
@@ -541,8 +554,6 @@ async function boot(msg) {
     if (msg.wmSab) {
       mod.bwWmSab = msg.wmSab;
       mod.bwWmOnGo = () => {
-        // Wine11 + winepc never logs SDL "Showing Window" — first /dev/pcwm
-        // write means the guest graphics driver is up (CREATE/POS/…).
         if (!showingWindow) {
           showingWindow = true;
           clearLaunchTick();
@@ -550,6 +561,15 @@ async function boot(msg) {
           self.setTimeout(() => sendReady("pcwm-write"), 1500);
         }
         self.postMessage({ type: "go", drive: "wm", t: Date.now() });
+      };
+      // POS/TITLE for published hwnds: copy to main without Atomics.wait.
+      // Guest write() returns like a local USER call; host applies when it can.
+      mod.bwWmPushWrite = (bytes: Uint8Array | ArrayBuffer) => {
+        const buf =
+          bytes instanceof ArrayBuffer
+            ? bytes
+            : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        self.postMessage({ type: "pcwm-async", bytes: buf }, [buf]);
       };
       mod.bwWmHeartbeat = () => self.postMessage({ type: "heartbeat" });
       if (msg.bwWmDebug) mod.bwWmDebug = true;

@@ -63,6 +63,25 @@ addToLibrary({
       return false;
     },
 
+    /** POS/TITLE for a published top-level: don't Atomics.wait. */
+    pushAsyncIfPosOrTitle(bytes) {
+      if (!bytes || bytes.length < 16) return false;
+      if (bytes[0] !== 0x50 || bytes[1] !== 0x43 || bytes[2] !== 0x57 || bytes[3] !== 0x4d)
+        return false;
+      var op = bytes[6] | (bytes[7] << 8);
+      if (op !== 3 && op !== 4) return false;
+      var hwnd =
+        (bytes[12] | (bytes[13] << 8) | (bytes[14] << 16) | (bytes[15] << 24)) >>> 0;
+      if (!this.topHwnds || !this.topHwnds[hwnd]) return false;
+      try {
+        if (typeof Module !== "undefined" && typeof Module["bwWmPushWrite"] === "function") {
+          Module["bwWmPushWrite"](bytes.slice());
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    },
+
     ensureViews() {
       if (this.views) return this.views;
       const sab = typeof Module !== "undefined" && Module["bwWmSab"];
@@ -173,6 +192,7 @@ addToLibrary({
     const copy = new Uint8Array(n);
     copy.set(HEAPU8.subarray(ptr | 0, (ptr | 0) + n));
     if (BwPcwm.dropOrphanWrite(copy)) return n;
+    if (BwPcwm.pushAsyncIfPosOrTitle(copy)) return n;
     const st = BwPcwm.round(BwPcwm.WM_OP.WRITE, 0, 0, 0, copy, 0);
     return st;
   },

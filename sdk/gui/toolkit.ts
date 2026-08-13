@@ -70,7 +70,13 @@ import {
 // `El` per element; the core write path (style/class/text/attr/children/events/
 // adopted-sheets) delegates to it. `adoptMicroSheet` moved into platform with
 // the rest of the constructable-sheet capability.
-import { createEl, mountHostChild, type El, type PointerSample, type Rect } from "../platform/dom.ts";
+import {
+  createEl,
+  mountHostChild,
+  type El,
+  type PointerSample,
+  type Rect,
+} from "../platform/dom.ts";
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
@@ -245,6 +251,8 @@ export interface WindowChrome {
    *  (the host watches the yore-window's classes; clock's 1s tick is the
    *  reference user). */
   readonly visible: ReadSignal<boolean>;
+  /** Opaque host window token for sheeting dialogs (yore-window). */
+  readonly host?: unknown;
 }
 
 // No stylesheet. Pseudo-states (hover / press / focus / selected) are style
@@ -4048,6 +4056,8 @@ export type WebViewEngineFactory = (
     onOverlay?: (msg: string | null) => void;
     onLocation?: (info: unknown, kind: string) => void;
     onTitle?: (title: string) => void;
+    onNewWindow?: (url: string) => void;
+    parent?: unknown;
   },
 ) => {
   load(opts: { url: string; pubkey?: string | null; zone?: string }): Promise<void>;
@@ -4066,6 +4076,8 @@ export class WebView extends Widget {
   #onStatus: ((msg: string) => void) | null = null;
   #onLocation: ((info: unknown, kind: string) => void) | null = null;
   #onTitle: ((title: string) => void) | null = null;
+  #onNewWindow: ((url: string) => void) | null = null;
+  #parent: unknown = null;
   #parked = false;
 
   constructor(createEngine: WebViewEngineFactory) {
@@ -4186,6 +4198,8 @@ export class WebView extends Widget {
       },
       onLocation: (info, kind) => this.#onLocation?.(info, kind),
       onTitle: (title) => this.#onTitle?.(title),
+      onNewWindow: (url) => this.#onNewWindow?.(url),
+      parent: this.#parent,
     });
     return this.#engine;
   }
@@ -4200,6 +4214,14 @@ export class WebView extends Widget {
   }
   onTitle(fn: (title: string) => void): this {
     this.#onTitle = fn;
+    return this;
+  }
+  onNewWindow(fn: (url: string) => void): this {
+    this.#onNewWindow = fn;
+    return this;
+  }
+  sheetParent(parent: unknown): this {
+    this.#parent = parent;
     return this;
   }
 

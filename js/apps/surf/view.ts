@@ -108,7 +108,10 @@ export interface SurfView {
   dispose(): void;
 }
 
-function surfView(cx: ViewCx): {
+function surfView(
+  cx: ViewCx,
+  hooks: { openWindow?: (url: string) => void } = {},
+): {
   root: Window;
   navigate(url: string): Promise<void>;
   goBack(): Promise<void>;
@@ -641,6 +644,8 @@ function surfView(cx: ViewCx): {
     .onTitle((title) => {
       if (title) setLabel(title);
     })
+    .onNewWindow((url) => hooks.openWindow?.(url))
+    .sheetParent(cx.chrome.host)
     .park();
 
   const pageSurface = new Box().grow().minH(0).minW(0).relative().child(frame).child(engineView);
@@ -830,6 +835,9 @@ function surfView(cx: ViewCx): {
   };
 }
 
-export function buildSurfView(chrome: WindowChrome): SurfView {
-  return mountView(chrome, surfView);
+export function buildSurfView(
+  chrome: WindowChrome,
+  hooks: { openWindow?: (url: string) => void } = {},
+): SurfView {
+  return mountView(chrome, (cx) => surfView(cx, hooks));
 }

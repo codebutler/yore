@@ -142,6 +142,7 @@ export function windowChrome(win: CbWindow, mount: HTMLElement): WindowChrome {
       ),
     activate: () => activateWindow(win as unknown as Element),
     visible,
+    host: win,
   };
 }
 

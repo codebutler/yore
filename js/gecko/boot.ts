@@ -56,6 +56,7 @@ export interface GeckoOptions {
   /** Optional — disc v5+ fires on content contextmenu (host shows a Yore menu). */
   onContextMenu?: (info: unknown) => void;
   onPopups?: (popups: unknown) => void;
+  onNewWindow?: (info: { url: string; features?: string }) => void;
   print?: (s: string) => void;
   printErr?: (s: string) => void;
 }
@@ -111,6 +112,7 @@ export interface BootOpts {
   onLocationChange?: (url: string) => void;
   onContextMenu?: (info: unknown) => void;
   onPopups?: (popups: unknown) => void;
+  onNewWindow?: (info: { url: string; features?: string }) => void;
 }
 
 /**
@@ -144,6 +146,7 @@ export async function bootGecko(opts: BootOpts): Promise<GeckoInstance> {
     onLocationChange: opts.onLocationChange,
     onContextMenu: opts.onContextMenu,
     onPopups: opts.onPopups,
+    onNewWindow: opts.onNewWindow,
     print: (s) => console.log("[gecko]", s),
     printErr: (s) => console.warn("[gecko]", s),
   });

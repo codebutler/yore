@@ -21,6 +21,7 @@ import {
   dbg,
   reverseContextMenuInfo,
   showContextMenu,
+  displayUrlFromEngine,
   type GeckoChromeActions,
   type GeckoContextMenuInfo,
   type GeckoPopup,
@@ -179,6 +180,12 @@ export function createGeckoEngine(
         },
         onPopups: (popups) => {
           popupHost.sync(popups as GeckoPopup[]);
+        },
+        onNewWindow: (info) => {
+          const display = displayUrlFromEngine(info.url, zones());
+          dbg("onNewWindow", info.url, "→", display);
+          if (handlers.onNewWindow) handlers.onNewWindow(display);
+          else void navigate(info.url, "Loading…");
         },
         onContextMenu: (raw) => {
           const info = reverseContextMenuInfo(raw as GeckoContextMenuInfo, zones());

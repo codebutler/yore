@@ -459,3 +459,66 @@ export function confirmExButtons(
     extra: labels.length > 2 ? labels.slice(1, -1) : [],
   };
 }
+
+/** Show a Yore dialog for an nsIPrompt request. Dynamic-imports dialog.ts. */
+export async function handlePrompt(
+  req: GeckoPromptReq,
+  parent?: unknown,
+): Promise<GeckoPromptReply> {
+  dbg("prompt", req.kind, req.title, req.message);
+  const [{ alertDialog, confirmDialog, promptDialog, customDialog }, tk] = await Promise.all([
+    import("../dialog.ts"),
+    import("../../sdk/gui/toolkit.ts"),
+  ]);
+  const title = req.title || undefined;
+  const message = req.message || "";
+  switch (req.kind) {
+    case "alert":
+      await alertDialog(message, { title, parent });
+      return { ok: true };
+    case "confirm": {
+      const ok = await confirmDialog(message, { title, parent });
+      return { ok: !!ok };
+    }
+    case "prompt": {
+      const value = await promptDialog(message, {
+        title,
+        defaultValue: req.defaultValue,
+        parent,
+      });
+      return { ok: value != null, value: value ?? "" };
+    }
+    case "confirmEx": {
+      const btns = confirmExButtons(req.flags || 0, req.button0, req.button1, req.button2);
+      const body = new tk.Label().text(message);
+      const extra = btns.extra.map((label, i) => ({ label, value: i + 1 }));
+      const result = await customDialog({
+        title,
+        body,
+        okLabel: btns.okLabel,
+        cancelLabel: btns.cancelLabel || undefined,
+        extraButtons: extra,
+        parent,
+      });
+      if (result === true) return { ok: true, button: 0 };
+      if (result === false || result == null) return { ok: false, button: extra.length + 1 };
+      return { ok: true, button: Number(result) };
+    }
+    case "userPass": {
+      const user = new tk.Input({ bare: true }).cls("yore-input-flat").w("100%");
+      const pass = new tk.Input({ bare: true }).cls("yore-input-flat").w("100%");
+      pass.attr("type", "password");
+      if (req.user) user.value(req.user);
+      const body = new tk.Box().child(new tk.Label().text(message)).child(user).child(pass);
+      const ok = await customDialog({
+        title: title || "Authentication",
+        body,
+        parent,
+      });
+      if (!ok) return { ok: false };
+      return { ok: true, user: user.getValue(), pass: pass.getValue() };
+    }
+    default:
+      return { ok: false };
+  }
+}

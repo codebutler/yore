@@ -233,6 +233,7 @@
 
     "js/apps/paint/view.ts",
     "js/apps/paint/paint-model.ts",
+    "js/apps/page/index.ts",
     "js/apps/page/view.ts",
     "js/apps/page/page-model.ts",
     "js/apps/mail/index.ts",

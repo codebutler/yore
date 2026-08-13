@@ -5,11 +5,13 @@
 // exporter.build() — i.e. the first time the user actually exports a PDF.
 // Nothing here runs on the boot path.
 //
-// Four entry points, one per content shape:
+// Five entry points, one per content shape:
 //   pdfFromText        plain text → crisp, selectable monospace pages (Text)
 //   pdfFromImageSources one image → one fitted page (Paint)
 //   pdfFromElementPages each element → its own fitted page (Slide cards)
-//   pdfFromTallElement  one tall element, sliced across letter pages (Page, Sheet)
+//   pdfFromTallElement  one tall element, sliced across letter pages (Sheet)
+//   pdfFromHost         pdfFromTallElement behind an OPAQUE host handle, for
+//                       DOM-free callers (Page's no-DOM lifecycle)
 //
 // All return a Blob (application/pdf).
 
@@ -96,7 +98,7 @@ export async function pdfFromElementPages(els: HTMLElement[], opts: RasterOpts =
   return finalize(doc).output("blob");
 }
 
-// ── One tall element, paginated (Page, Sheet) ────────────────────────
+// ── One tall element, paginated (Sheet; Page via pdfFromHost) ────────
 // Rasterizes the whole element to one tall canvas, then slices it into
 // page-height strips so long documents flow across multiple pages.
 export async function pdfFromTallElement(el: HTMLElement, opts: RasterOpts = {}) {
@@ -126,6 +128,17 @@ export async function pdfFromTallElement(el: HTMLElement, opts: RasterOpts = {})
     y += sliceH;
   }
   return doc.output("blob");
+}
+
+// ── One tall element, via an opaque host handle (Page) ───────────────
+// The narrow door for DOM-free program code (#627 Phase 5 stage 0 —
+// design doc Decision 7, "Page's PDF export"): a caller compiled without
+// the `dom` lib cannot name `HTMLElement`, so it hands the editor host
+// across as `unknown` and the one cast lives HERE, inside this fenced
+// DOM-typed module (itself on #876's tail). Same contract as
+// pdfFromTallElement in every other respect.
+export function pdfFromHost(hostEl: unknown, opts: RasterOpts = {}) {
+  return pdfFromTallElement(hostEl as HTMLElement, opts);
 }
 
 // ── internals ─────────────────────────────────────────────────────────

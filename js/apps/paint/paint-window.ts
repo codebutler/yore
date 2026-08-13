@@ -1,15 +1,30 @@
-// paint-window.ts — Paint's DOM driver. The view (view.ts) builds the toolbox/
-// palette/statusbar as toolkit widgets and hands out ONE empty host box (the
-// canvas-wrap) via `.hostEl()`; this file owns that element and everything
-// genuinely DOM about a paint window: the stacked base/preview/cursor canvases,
-// the resize handles, pointer drawing, the undo history, file load/save, and
-// the collab canvas prep. DOM-typed driver: checked with the real `dom` lib
-// by tsconfig.drivers.json (whose `files` list also exempts it from the no-DOM
-// gate), zero `any` — `.hostEl()` elements are cast once at entry. Pure logic
-// lives in paint-model.ts; index.ts drives the lifecycle over this driver + the
-// shared mutable `entry`, which share.js also reads (entry.base/baseCtx/cursors/
-// share) — so share.js stays untouched.
+// paint-window.ts — Paint's canvas driver, DOM-FREE (#627 Phase 5 stage 6).
+// The view (view.ts) builds the toolbox/palette/statusbar as toolkit widgets
+// and hands out ONE empty host box (the canvas-wrap) via `.hostEl()`; this
+// file owns that region through platform seams only: the stacked base/preview/
+// cursor canvases ride `sdk/platform/canvas.ts` (`asCanvas` — a genuine
+// `OffscreenCanvasRenderingContext2D` per the platform's typing trick), the
+// resize handles/outline are `El` nodes, pointer drawing is
+// `El.onPointerStream` / `PointerSample`, and the window key handler is
+// `setOpaqueWindowKeyHandler` / `KeySample` — no DOM type is named anywhere
+// (checked by the no-DOM gate via tsconfig.nodom.json). Pure logic lives in
+// paint-model.ts; index.ts drives the lifecycle over this driver + the shared
+// mutable `entry`, which share.ts also reads (entry.baseCtx/share/win).
+//
+// Save/snapshot note: an offscreen-transferred canvas has no synchronous
+// `toDataURL` — `convertToBlob` snapshots the bitmap at call time and encodes
+// async, so `flushSave()`/`snapshot()` resolve the same PNG data-URL body the
+// classic path produced, one microtask later.
 
+import {
+  createEl,
+  elFromHost,
+  setOpaqueWindowKeyHandler,
+  type El,
+  type KeySample,
+  type PointerSample,
+} from "../../../sdk/platform/dom.ts";
+import { asCanvas, decodeImage } from "../../../sdk/platform/canvas.ts";
 import {
   stampLine,
   strokeRect,
@@ -22,7 +37,6 @@ import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
 import { activateWindow } from "../../windows.ts";
 import { tooltip } from "../../tooltip.ts";
-import { isTextInput } from "../../keyboard.ts";
 import { newStrokeId } from "./strokes.ts";
 import type { PaintViewHandle } from "./view.ts";
 import {
@@ -38,35 +52,31 @@ import {
   TOOL_KEYS,
 } from "./paint-model.ts";
 
-// Flush pending debounced saves when the page unloads (reload/tab close). The
-// one genuine `window` global Paint needs, parked here behind a callback (same
-// as text-window.ts) so index.ts stays free of it.
-export function bindPageHide(fn: () => void): () => void {
-  window.addEventListener("pagehide", fn);
-  return () => window.removeEventListener("pagehide", fn);
-}
+// Flush pending debounced saves when the page unloads (reload/tab close) —
+// the platform's pagehide seam re-exported under Paint's historical name
+// (same shape as text-window.ts).
+export { onPageHide as bindPageHide } from "../../../sdk/platform/dom.ts";
 
-// The yore-window handle as Paint uses it (setTitle/setKeyHandler/_history/
-// _revert are stamped by app-mount / index.ts; the shared optional
-// declarations live in js/types/globals.d.ts).
-export interface PaintWin extends HTMLElement {
+// The yore-window handle as Paint uses it — the shared document-window shape
+// (js/document-window.ts's DocWin carries dataset/_history/_revert; no local
+// redeclaration) plus the members Paint drives that DocWin leaves optional or
+// doesn't model (`_instance` has no shared home yet — it moves onto #874 W6's
+// window-state accessors when those land).
+export interface PaintWin extends DocWin {
   setTitle(label: string): void;
-  // Declared explicitly (not just inherited) so the DOM-free index.ts — which
-  // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
-  // fails to resolve — still sees the members it drives on the opaque handle.
-  dataset: Record<string, string | undefined>;
-  _history?: DocWin["_history"];
-  _revert?: DocWin["_revert"];
+  getAttribute(name: string): string | null;
+  classList: { contains(name: string): boolean };
+  _instance?: PaintEntry;
 }
 
-// Structural slices of the .js seams (share.js / share-dialogs.js /
-// undo-history.js are checkJs:false).
+// Structural slice of the lazily-imported collab module (./share.ts) the
+// driver calls through — index.ts stashes the module on entry.shareMod.
 export interface PaintShareModule {
   broadcastStroke(entry: PaintEntry, stroke: PaintDraft): void;
   broadcastCursor(entry: PaintEntry, x: number, y: number): void;
   stopSharing(entry: PaintEntry): unknown;
-  startCursorLoop(entry: PaintEntry, cursors: HTMLCanvasElement): void;
-  stopCursorLoop(entry: PaintEntry, cursors: HTMLCanvasElement): void;
+  startCursorLoop(entry: PaintEntry, cursorsCtx: OffscreenCanvasRenderingContext2D): void;
+  stopCursorLoop(entry: PaintEntry, cursorsCtx: OffscreenCanvasRenderingContext2D): void;
 }
 export interface PaintShareInfo {
   open(): void;
@@ -87,19 +97,18 @@ export interface PaintDraft {
   dataURL?: string;
 }
 
-// The shared mutable per-window record. share.js reads/writes
-// .base/.baseCtx/.cursors/.share/.win off this same object.
+// The shared mutable per-window record. share.ts reads/writes
+// .baseCtx/.share/.win off this same object (its own structural slice).
 export interface PaintEntry {
   win: PaintWin;
   view: PaintViewHandle;
   driver: PaintDriver | null;
   id: string | null;
   path: string | null;
-  base: HTMLCanvasElement | null;
-  baseCtx: CanvasRenderingContext2D | null;
-  preview: HTMLCanvasElement | null;
-  previewCtx: CanvasRenderingContext2D | null;
-  cursors: HTMLCanvasElement | null;
+  /** The base canvas's 2D context — share.ts replays remote strokes onto it.
+   *  (The canvases themselves are driver-closure locals now; nothing outside
+   *  the driver touches them.) */
+  baseCtx: OffscreenCanvasRenderingContext2D | null;
   tool: string;
   size: number;
   fg: string;
@@ -130,13 +139,16 @@ export interface PaintDriver {
   setBg(hex: string): void;
   swapColors(): void;
   clearAll(): void;
-  onKey(e: KeyboardEvent): boolean;
+  onKey(k: KeySample): boolean;
   flushSave(): Promise<unknown> | void;
   scheduleSave(): void;
   loadInto(): Promise<void>;
   pushUndo(): void;
-  /** PNG data URL of the current base canvas (collab baseline + revert). */
-  snapshot(): string;
+  /** PNG data URL of the current base canvas (collab baseline + exports).
+   *  Async: the bitmap is snapshotted at call time, encoded off a Blob. */
+  snapshot(): Promise<string>;
+  /** The base canvas's backing-store size in pixels (PDF export page size). */
+  canvasSize(): { width: number; height: number };
   /** Collab: normalize to the shared board size, keep the artist's pixels. */
   prepCanvas(): void;
   onShareStart(mod: PaintShareModule): void;
@@ -144,31 +156,52 @@ export interface PaintDriver {
   onShareStatus(s: unknown): void;
 }
 
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error ?? new Error("failed to read blob"));
+    reader.readAsDataURL(blob);
+  });
+}
+
 // Build the canvas machinery into `host` (the view's canvas-wrap) and return
 // the driver. Mirrors the classic wirePaintWindow, minus the chrome (now
 // widgets) — display updates go through `entry.view`, not querySelector.
 export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver {
-  const wrap = host as HTMLElement;
+  const wrap = elFromHost(host);
   const view = entry.view;
 
-  const mkCanvas = (extra: string): HTMLCanvasElement => {
-    const c = document.createElement("canvas");
-    c.width = 480;
-    c.height = 320;
-    c.style.cssText =
-      "position:absolute;top:1px;left:1px;display:block;image-rendering:pixelated;image-rendering:crisp-edges;" +
-      extra;
+  const mkCanvas = (extra: Record<string, string>): El => {
+    const c = createEl("canvas");
+    // Attributes set BEFORE the offscreen transfer so the placeholder (and
+    // the transferred OffscreenCanvas) starts at the classic 480×320.
+    c.attr("width", "480");
+    c.attr("height", "320");
+    c.style("position", "absolute");
+    c.style("top", "1px");
+    c.style("left", "1px");
+    c.style("display", "block");
+    // Same fallback pair the classic cssText carried, in the same order.
+    c.style("image-rendering", "pixelated");
+    c.style("image-rendering", "crisp-edges");
+    for (const [prop, value] of Object.entries(extra)) c.style(prop, value);
     return c;
   };
-  const base = mkCanvas("cursor:var(--cursor-crosshair);touch-action:none;");
-  const preview = mkCanvas("pointer-events:none;");
-  const cursors = mkCanvas("pointer-events:none;");
-  cursors.hidden = true;
+  const baseEl = mkCanvas({ cursor: "var(--cursor-crosshair)", "touch-action": "none" });
+  const previewEl = mkCanvas({ "pointer-events": "none" });
+  const cursorsEl = mkCanvas({ "pointer-events": "none" });
+  cursorsEl.setHidden(true);
 
-  const outline = document.createElement("div");
-  outline.style.cssText =
-    "position:absolute;top:1px;left:1px;border:1px dashed rgb(var(--c-accent));box-sizing:border-box;pointer-events:none;z-index:4;";
-  outline.hidden = true;
+  const outline = createEl("div");
+  outline.style("position", "absolute");
+  outline.style("top", "1px");
+  outline.style("left", "1px");
+  outline.style("border", "1px dashed rgb(var(--c-accent))");
+  outline.style("box-sizing", "border-box");
+  outline.style("pointer-events", "none");
+  outline.style("z-index", "4");
+  outline.setHidden(true);
 
   const HANDLE_CURSOR: Record<string, string> = {
     right: "var(--cursor-ew-resize)",
@@ -180,62 +213,76 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     bottom: "Resize height",
     corner: "Resize canvas",
   };
-  const handles: HTMLElement[] = ["right", "bottom", "corner"].map((edge) => {
-    const h = document.createElement("div");
-    h.dataset.edge = edge;
-    h.style.cssText =
-      "position:absolute;width:7px;height:7px;background:rgb(var(--c-fg) / 0.85);border:1px solid var(--bg-window);" +
-      "box-sizing:content-box;z-index:5;touch-action:none;opacity:0;pointer-events:none;transition:opacity 80ms linear;cursor:" +
-      HANDLE_CURSOR[edge];
+  const handles: El[] = ["right", "bottom", "corner"].map((edge) => {
+    const h = createEl("div");
+    h.setData("edge", edge);
+    h.style("position", "absolute");
+    h.style("width", "7px");
+    h.style("height", "7px");
+    h.style("background", "rgb(var(--c-fg) / 0.85)");
+    h.style("border", "1px solid var(--bg-window)");
+    h.style("box-sizing", "content-box");
+    h.style("z-index", "5");
+    h.style("touch-action", "none");
+    h.style("opacity", "0");
+    h.style("pointer-events", "none");
+    h.style("transition", "opacity 80ms linear");
+    h.style("cursor", HANDLE_CURSOR[edge]);
     tooltip(h, HANDLE_TIP[edge]);
     return h;
   });
 
-  wrap.append(base, preview, cursors, outline, ...handles);
+  wrap.append(baseEl);
+  wrap.append(previewEl);
+  wrap.append(cursorsEl);
+  wrap.append(outline);
+  for (const h of handles) wrap.append(h);
 
-  const baseCtx = base.getContext("2d")!;
-  const previewCtx = preview.getContext("2d")!;
-  entry.base = base;
+  const base = asCanvas(baseEl);
+  const preview = asCanvas(previewEl);
+  const cursors = asCanvas(cursorsEl);
+  const baseCtx = base.ctx();
+  const previewCtx = preview.ctx();
+  const cursorsCtx = cursors.ctx();
   entry.baseCtx = baseCtx;
-  entry.preview = preview;
-  entry.previewCtx = previewCtx;
-  entry.cursors = cursors;
   baseCtx.imageSmoothingEnabled = false;
   previewCtx.imageSmoothingEnabled = false;
 
   // White ground so saves/picks see solid pixels; replaced by loadInto if the
   // file already has bytes.
   baseCtx.fillStyle = entry.bg;
-  baseCtx.fillRect(0, 0, base.width, base.height);
+  baseCtx.fillRect(0, 0, baseCtx.canvas.width, baseCtx.canvas.height);
 
   // ── geometry ────────────────────────────────────────────────────────────
   function positionHandles(): void {
-    const w = base.width;
-    const h = base.height;
+    const w = baseCtx.canvas.width;
+    const h = baseCtx.canvas.height;
     for (const handle of handles) {
-      const edge = handle.dataset.edge;
+      const edge = handle.getData("edge");
       if (edge === "right") {
-        handle.style.left = CANVAS_INSET + w - HANDLE_HALF + "px";
-        handle.style.top = CANVAS_INSET + Math.round(h / 2) - HANDLE_HALF + "px";
+        handle.style("left", CANVAS_INSET + w - HANDLE_HALF + "px");
+        handle.style("top", CANVAS_INSET + Math.round(h / 2) - HANDLE_HALF + "px");
       } else if (edge === "bottom") {
-        handle.style.left = CANVAS_INSET + Math.round(w / 2) - HANDLE_HALF + "px";
-        handle.style.top = CANVAS_INSET + h - HANDLE_HALF + "px";
+        handle.style("left", CANVAS_INSET + Math.round(w / 2) - HANDLE_HALF + "px");
+        handle.style("top", CANVAS_INSET + h - HANDLE_HALF + "px");
       } else {
-        handle.style.left = CANVAS_INSET + w - HANDLE_HALF + "px";
-        handle.style.top = CANVAS_INSET + h - HANDLE_HALF + "px";
+        handle.style("left", CANVAS_INSET + w - HANDLE_HALF + "px");
+        handle.style("top", CANVAS_INSET + h - HANDLE_HALF + "px");
       }
     }
   }
 
   function resizeCanvas(w: number, h: number): void {
-    if (base.width !== w) base.width = w;
-    if (base.height !== h) base.height = h;
-    if (preview.width !== w) preview.width = w;
-    if (preview.height !== h) preview.height = h;
-    if (cursors.width !== w) cursors.width = w;
-    if (cursors.height !== h) cursors.height = h;
-    cursors.style.width = w + "px";
-    cursors.style.height = h + "px";
+    // Guarded per-dimension writes (a canvas dimension write CLEARS the
+    // bitmap, so a same-size write must stay a no-op — the classic guards).
+    if (baseCtx.canvas.width !== w) baseCtx.canvas.width = w;
+    if (baseCtx.canvas.height !== h) baseCtx.canvas.height = h;
+    if (previewCtx.canvas.width !== w) previewCtx.canvas.width = w;
+    if (previewCtx.canvas.height !== h) previewCtx.canvas.height = h;
+    if (cursorsCtx.canvas.width !== w) cursorsCtx.canvas.width = w;
+    if (cursorsCtx.canvas.height !== h) cursorsCtx.canvas.height = h;
+    cursorsEl.style("width", w + "px");
+    cursorsEl.style("height", h + "px");
     baseCtx.imageSmoothingEnabled = false;
     previewCtx.imageSmoothingEnabled = false;
     entry.history?.clear();
@@ -245,8 +292,8 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
   function preserveResize(w: number, h: number): void {
     if (entry.readOnly) return;
     pushUndo();
-    const oldW = base.width;
-    const oldH = base.height;
+    const oldW = baseCtx.canvas.width;
+    const oldH = baseCtx.canvas.height;
     const stash = baseCtx.getImageData(0, 0, oldW, oldH);
     resizeCanvas(w, h);
     baseCtx.fillStyle = entry.bg;
@@ -256,46 +303,68 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
   }
 
   function showOutline(w: number, h: number): void {
-    outline.hidden = false;
-    outline.style.width = w + "px";
-    outline.style.height = h + "px";
+    outline.setHidden(false);
+    outline.style("width", w + "px");
+    outline.style("height", h + "px");
   }
+
+  // True while a handle drag is in flight — pauses the proximity toggling
+  // (the classic `resizing` flag; reset in the drag's own up/cancel, which
+  // pointer capture makes reliable — the classic window-level pointerup
+  // listener existed only as belt-and-braces for the same condition).
+  let resizing = false;
 
   function wireResize(): void {
     for (const handle of handles) {
-      const edge = handle.dataset.edge;
-      handle.addEventListener("pointerdown", (e: PointerEvent) => {
-        e.preventDefault();
-        activateWindow(entry.win);
-        handle.setPointerCapture(e.pointerId);
-        const startW = base.width;
-        const startH = base.height;
-        const startX = e.clientX;
-        const startY = e.clientY;
-        let newW = startW;
-        let newH = startH;
-        for (const h of handles) h.style.opacity = "1";
-        showOutline(newW, newH);
-        const onMove = (ev: PointerEvent) => {
-          const dx = ev.clientX - startX;
-          const dy = ev.clientY - startY;
-          if (edge === "right" || edge === "corner") newW = clampDim(startW + dx);
-          if (edge === "bottom" || edge === "corner") newH = clampDim(startH + dy);
-          showOutline(newW, newH);
-          view.setCoords(`${newW}, ${newH}`);
-        };
-        const onUp = (ev: PointerEvent) => {
-          handle.removeEventListener("pointermove", onMove);
-          handle.removeEventListener("pointerup", onUp);
-          handle.removeEventListener("pointercancel", onUp);
-          handle.releasePointerCapture?.(ev.pointerId);
-          outline.hidden = true;
-          for (const h of handles) h.style.opacity = "0";
-          if (newW !== startW || newH !== startH) preserveResize(newW, newH);
-        };
-        handle.addEventListener("pointermove", onMove);
-        handle.addEventListener("pointerup", onUp);
-        handle.addEventListener("pointercancel", onUp);
+      const edge = handle.getData("edge");
+      let drag: {
+        pointerId: number;
+        startW: number;
+        startH: number;
+        startX: number;
+        startY: number;
+        newW: number;
+        newH: number;
+      } | null = null;
+      const end = (ev: PointerSample): void => {
+        if (!drag || ev.pointerId !== drag.pointerId) return;
+        outline.setHidden(true);
+        for (const h of handles) h.style("opacity", "0");
+        const { startW, startH, newW, newH } = drag;
+        drag = null;
+        resizing = false;
+        if (newW !== startW || newH !== startH) preserveResize(newW, newH);
+      };
+      handle.onPointerStream({
+        onDown(p, ctl) {
+          if (drag) return;
+          p.preventDefault();
+          activateWindow(entry.win);
+          ctl.capture();
+          resizing = true;
+          drag = {
+            pointerId: p.pointerId,
+            startW: baseCtx.canvas.width,
+            startH: baseCtx.canvas.height,
+            startX: p.clientX,
+            startY: p.clientY,
+            newW: baseCtx.canvas.width,
+            newH: baseCtx.canvas.height,
+          };
+          for (const h of handles) h.style("opacity", "1");
+          showOutline(drag.newW, drag.newH);
+        },
+        onMove(p) {
+          if (!drag || p.pointerId !== drag.pointerId) return;
+          const dx = p.clientX - drag.startX;
+          const dy = p.clientY - drag.startY;
+          if (edge === "right" || edge === "corner") drag.newW = clampDim(drag.startW + dx);
+          if (edge === "bottom" || edge === "corner") drag.newH = clampDim(drag.startH + dy);
+          showOutline(drag.newW, drag.newH);
+          view.setCoords(`${drag.newW}, ${drag.newH}`);
+        },
+        onUp: end,
+        onCancel: end,
       });
     }
   }
@@ -303,30 +372,25 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
   // Show a handle only when the pointer comes within HANDLE_NEAR_PX of it —
   // replaces the classic `.paint-handle.is-near` CSS with an inline toggle.
   function wireProximity(): void {
-    let resizing = false;
-    wrap.addEventListener("pointermove", (e: PointerEvent) => {
-      if (resizing) return;
+    wrap.onPointerStream({
+      onMove(p) {
+        if (resizing) return;
+        for (const h of handles) {
+          const r = h.measure();
+          const dx = p.clientX - (r.left + r.width / 2);
+          const dy = p.clientY - (r.top + r.height / 2);
+          const near = dx * dx + dy * dy < HANDLE_NEAR_PX * HANDLE_NEAR_PX;
+          h.style("opacity", near ? "1" : "0");
+          h.style("pointer-events", near ? "auto" : "none");
+        }
+      },
+    });
+    wrap.on("pointerleave", () => {
       for (const h of handles) {
-        const r = h.getBoundingClientRect();
-        const dx = e.clientX - (r.left + r.width / 2);
-        const dy = e.clientY - (r.top + r.height / 2);
-        const near = dx * dx + dy * dy < HANDLE_NEAR_PX * HANDLE_NEAR_PX;
-        h.style.opacity = near ? "1" : "0";
-        h.style.pointerEvents = near ? "auto" : "none";
+        h.style("opacity", "0");
+        h.style("pointer-events", "none");
       }
     });
-    wrap.addEventListener("pointerleave", () => {
-      for (const h of handles) {
-        h.style.opacity = "0";
-        h.style.pointerEvents = "none";
-      }
-    });
-    // Keep handles interactive while resizing (the resize handler sets a
-    // capture, so proximity toggling is paused for that drag).
-    for (const h of handles) {
-      h.addEventListener("pointerdown", () => (resizing = true));
-      window.addEventListener("pointerup", () => (resizing = false));
-    }
   }
 
   // ── persistence ───────────────────────────────────────────────────────
@@ -339,22 +403,20 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
       body = "";
     }
     if (!body) return;
-    await new Promise<void>((resolve) => {
-      const img = new Image();
-      img.onload = () => {
-        try {
-          resizeCanvas(img.naturalWidth, img.naturalHeight);
-          baseCtx.fillStyle = entry.bg;
-          baseCtx.fillRect(0, 0, base.width, base.height);
-          baseCtx.drawImage(img, 0, 0);
-        } catch (err) {
-          console.error("[paint] draw failed:", err);
-        }
-        resolve();
-      };
-      img.onerror = () => resolve();
-      img.src = body;
-    });
+    let img: ImageBitmap;
+    try {
+      img = await decodeImage(body);
+    } catch {
+      return; // same silence as the classic img.onerror path
+    }
+    try {
+      resizeCanvas(img.width, img.height);
+      baseCtx.fillStyle = entry.bg;
+      baseCtx.fillRect(0, 0, baseCtx.canvas.width, baseCtx.canvas.height);
+      baseCtx.drawImage(img, 0, 0);
+    } catch (err) {
+      console.error("[paint] draw failed:", err);
+    }
   }
 
   function flushSave(): Promise<unknown> | void {
@@ -362,13 +424,20 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
       clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
     }
-    if (!entry.base || !entry.path || !entry.id) return;
+    if (!entry.path || !entry.id) return;
     if (!isWritablePath(entry.path)) return;
     if (entry.share) return;
-    const body = base.toDataURL("image/png");
-    return writeById(entry.id, { type: "image", creator: "paint", body }).catch((err: unknown) => {
-      console.error("[paint] save failed:", err);
-    });
+    // convertToBlob copies the bitmap synchronously at call time (so a
+    // resize right after this call can't leak into the saved bytes) and
+    // encodes async — the body persisted is the same PNG data URL the
+    // classic toDataURL path wrote.
+    return baseCtx.canvas
+      .convertToBlob({ type: "image/png" })
+      .then(blobToDataUrl)
+      .then((body) => writeById(entry.id!, { type: "image", creator: "paint", body }))
+      .catch((err: unknown) => {
+        console.error("[paint] save failed:", err);
+      });
   }
 
   function scheduleSave(): void {
@@ -387,7 +456,7 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     if (entry.readOnly) return;
     pushUndo();
     baseCtx.fillStyle = entry.bg;
-    baseCtx.fillRect(0, 0, base.width, base.height);
+    baseCtx.fillRect(0, 0, baseCtx.canvas.width, baseCtx.canvas.height);
     if (entry.share && entry.shareMod) {
       entry.shareMod.broadcastStroke(entry, {
         strokeId: newStrokeId(),
@@ -398,15 +467,15 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     }
   }
   function clearPreview(): void {
-    previewCtx.clearRect(0, 0, preview.width, preview.height);
+    previewCtx.clearRect(0, 0, previewCtx.canvas.width, previewCtx.canvas.height);
   }
 
   // ── pointer drawing ──────────────────────────────────────────────────────
-  function px(e: PointerEvent): { x: number; y: number } {
-    const r = base.getBoundingClientRect();
+  function px(p: PointerSample): { x: number; y: number } {
+    const r = base.clientRect();
     return {
-      x: Math.floor(((e.clientX - r.left) * base.width) / r.width),
-      y: Math.floor(((e.clientY - r.top) * base.height) / r.height),
+      x: Math.floor(((p.clientX - r.left) * baseCtx.canvas.width) / r.width),
+      y: Math.floor(((p.clientY - r.top) * baseCtx.canvas.height) / r.height),
     };
   }
   function activeColor(): string {
@@ -420,13 +489,13 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     if (entry.share && entry.shareMod) entry.shareMod.broadcastStroke(entry, draft);
   }
 
-  function onPointerDown(e: PointerEvent): void {
+  function onPointerDown(p: PointerSample, capture: () => void): void {
     if (entry.readOnly) return;
-    if (e.button !== 0 && e.button !== 2) return;
-    base.setPointerCapture(e.pointerId);
+    if (p.button !== 0 && p.button !== 2) return;
+    capture();
     entry.drawing = true;
-    entry.button = e.button;
-    const { x, y } = px(e);
+    entry.button = p.button;
+    const { x, y } = px(p);
     entry.startX = entry.lastX = x;
     entry.startY = entry.lastY = y;
     const color = activeColor();
@@ -465,8 +534,8 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     }
   }
 
-  function onPointerMove(e: PointerEvent): void {
-    const { x, y } = px(e);
+  function onPointerMove(p: PointerSample): void {
+    const { x, y } = px(p);
     view.setCoords(`${x}, ${y}`);
     if (entry.share && entry.shareMod) entry.shareMod.broadcastCursor(entry, x, y);
     if (!entry.drawing) return;
@@ -492,12 +561,12 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     if (entry.draft) entry.draft.end = { x, y };
   }
 
-  function onPointerUp(e: PointerEvent): void {
+  function onPointerUp(): void {
     if (!entry.drawing) return;
     entry.drawing = false;
-    base.releasePointerCapture?.(e.pointerId);
+    // (pointer capture is auto-released by the stream on up/cancel)
     if (entry.tool === "line" || entry.tool === "rect" || entry.tool === "ellipse") {
-      baseCtx.drawImage(preview, 0, 0);
+      baseCtx.drawImage(previewCtx.canvas, 0, 0);
       clearPreview();
       scheduleSave();
     }
@@ -510,14 +579,16 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
   // ── tool / color state (display via the view) ────────────────────────────
   function setTool(tool: string): void {
     entry.tool = tool;
-    base.style.cursor =
+    baseEl.style(
+      "cursor",
       tool === "fill"
         ? "var(--cursor-cell)"
         : tool === "picker"
           ? "var(--cursor-copy)"
           : tool === "eraser"
             ? "var(--cursor-not-allowed)"
-            : "var(--cursor-crosshair)";
+            : "var(--cursor-crosshair)",
+    );
     view.setActiveTool(tool); // also sets the statusbar to toolLabel(tool)
   }
   function setSize(size: number): void {
@@ -538,54 +609,55 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     setBg(t);
   }
 
-  function onKey(e: KeyboardEvent): boolean {
-    if (isTextInput(e)) return false;
-    if (e.metaKey || e.ctrlKey) return historyKeydown(entry.history!, e) ? true : false;
-    if (e.altKey) return false;
-    const k = e.key.toLowerCase();
-    if (TOOL_KEYS[k]) {
-      setTool(TOOL_KEYS[k]);
+  function onKey(k: KeySample): boolean {
+    if (k.inText) return false;
+    if (k.meta || k.ctrl) return historyKeydown(entry.history!, k) ? true : false;
+    if (k.alt) return false;
+    const key = k.key.toLowerCase();
+    if (TOOL_KEYS[key]) {
+      setTool(TOOL_KEYS[key]);
       return true;
     }
-    if (k === "delete" || k === "backspace") {
+    if (key === "delete" || key === "backspace") {
       clearAll();
       return true;
     }
     return false;
   }
 
-  // ── collab canvas prep (share.js drives status through these) ────────────
-  function snapshot(): string {
-    return base.toDataURL("image/png");
+  // ── collab canvas prep (share.ts drives status through these) ────────────
+  function snapshot(): Promise<string> {
+    return baseCtx.canvas.convertToBlob({ type: "image/png" }).then(blobToDataUrl);
+  }
+  function canvasSize(): { width: number; height: number } {
+    return { width: baseCtx.canvas.width, height: baseCtx.canvas.height };
   }
 
   function prepCanvas(): void {
     flushSave();
-    const stash = document.createElement("canvas");
-    stash.width = base.width;
-    stash.height = base.height;
-    stash.getContext("2d")!.drawImage(base, 0, 0);
+    const stash = new OffscreenCanvas(baseCtx.canvas.width, baseCtx.canvas.height);
+    const stashCtx = stash.getContext("2d");
+    stashCtx?.drawImage(baseCtx.canvas, 0, 0);
     resizeCanvas(SHARE_W, SHARE_H);
     baseCtx.fillStyle = "#ffffff";
-    baseCtx.fillRect(0, 0, base.width, base.height);
+    baseCtx.fillRect(0, 0, baseCtx.canvas.width, baseCtx.canvas.height);
     baseCtx.drawImage(stash, 0, 0);
     clearPreview();
     setBg("#ffffff");
-    cursors.width = base.width;
-    cursors.height = base.height;
-    cursors.style.width = base.width + "px";
-    cursors.style.height = base.height + "px";
-    cursors.hidden = false;
+    cursors.setBacking(baseCtx.canvas.width, baseCtx.canvas.height);
+    cursorsEl.style("width", baseCtx.canvas.width + "px");
+    cursorsEl.style("height", baseCtx.canvas.height + "px");
+    cursorsEl.setHidden(false);
   }
 
   function onShareStart(mod: PaintShareModule): void {
-    mod.startCursorLoop(entry, cursors);
+    mod.startCursorLoop(entry, cursorsCtx);
   }
   function onShareStop(mod: PaintShareModule): void {
-    mod.stopCursorLoop(entry, cursors);
+    mod.stopCursorLoop(entry, cursorsCtx);
     entry.shareMod = null;
     entry.readOnly = false;
-    cursors.hidden = true;
+    cursorsEl.setHidden(true);
     try {
       entry.shareInfo?.close();
     } catch {}
@@ -617,23 +689,25 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
   }
 
   // ── wire pointer + keyboard, seed defaults, build undo, load ─────────────
-  base.addEventListener("pointerdown", (e: PointerEvent) => {
-    activateWindow(entry.win);
-    onPointerDown(e);
+  baseEl.onPointerStream({
+    onDown(p, ctl) {
+      activateWindow(entry.win);
+      onPointerDown(p, () => ctl.capture());
+    },
+    onMove: onPointerMove,
+    onUp: onPointerUp,
+    onCancel: onPointerUp,
+    onContextMenu: (p) => p.preventDefault(),
   });
-  base.addEventListener("pointermove", (e: PointerEvent) => onPointerMove(e));
-  base.addEventListener("pointerup", (e: PointerEvent) => onPointerUp(e));
-  base.addEventListener("pointercancel", (e: PointerEvent) => onPointerUp(e));
-  base.addEventListener("contextmenu", (e: MouseEvent) => e.preventDefault());
   wireResize();
   wireProximity();
   positionHandles();
-  entry.win.setKeyHandler!((e: KeyboardEvent) => onKey(e));
+  setOpaqueWindowKeyHandler(entry.win, (k) => onKey(k));
 
   const ready = (async () => {
     if (!entry.isPeer) await loadInto();
     entry.history = createHistory({
-      snapshot: () => baseCtx.getImageData(0, 0, base.width, base.height),
+      snapshot: () => baseCtx.getImageData(0, 0, baseCtx.canvas.width, baseCtx.canvas.height),
       restore: (img: ImageData) => {
         baseCtx.putImageData(img, 0, 0);
         clearPreview();
@@ -663,6 +737,7 @@ export function createPaintDriver(host: unknown, entry: PaintEntry): PaintDriver
     loadInto,
     pushUndo,
     snapshot,
+    canvasSize,
     prepCanvas,
     onShareStart,
     onShareStop,

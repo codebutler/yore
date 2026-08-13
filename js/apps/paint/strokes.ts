@@ -4,10 +4,11 @@
 // apply it on receive, so what the artist sees is exactly what arrives
 // for everyone else.
 //
-// DOM-typed driver: strokes.ts + palette.ts are the DOM surfaces of the
-// paint-window.ts driver (canvas replay / swatch DOM), checked with the
-// real `dom` lib by tsconfig.drivers.json (whose `files` list also exempts
-// them from the no-DOM gate), zero `any`.
+// DOM-free (#627 Phase 5 stage 6): replay draws onto the webworker-lib
+// `OffscreenCanvasRenderingContext2D` the paint driver hands out (a platform
+// `CanvasEl.ctx()`), and the baseline-image blit decodes through the
+// platform's `decodeImage` — no DOM type is named (no-DOM gate,
+// tsconfig.nodom.json).
 //
 // Wire format:
 //   { strokeId, fromPubkey, fromName, ts, tool, color, size, ...op }
@@ -20,6 +21,7 @@
 //     image               → { dataURL }  (full-canvas baseline blit — the
 //                            host's pre-share artwork, seeded once at start)
 
+import { decodeImage } from "../../../sdk/platform/canvas.ts";
 import { stampLine, strokeRect, strokeEllipse, floodFill } from "../../pixel-draw.ts";
 import type { PaintDraft } from "./paint-window.ts";
 
@@ -34,7 +36,10 @@ export interface StrokeEnvelope extends PaintDraft {
   ts?: number;
 }
 
-export function applyStroke(stroke: StrokeEnvelope, baseCtx: CanvasRenderingContext2D): void {
+export function applyStroke(
+  stroke: StrokeEnvelope,
+  baseCtx: OffscreenCanvasRenderingContext2D,
+): void {
   const color = stroke.tool === "eraser" ? ERASER_COLOR : stroke.color;
   const size = stroke.tool === "pencil" ? 1 : stroke.size || 1;
 
@@ -97,12 +102,13 @@ export function applyStroke(stroke: StrokeEnvelope, baseCtx: CanvasRenderingCont
       return;
     case "image": {
       // Baseline full-canvas blit (host's pre-share artwork). Image decode
-      // is async; draw on load. Idempotent — replaying it again just
+      // is async; draw on load (decode failures stay silent, same as the
+      // classic img.onerror path). Idempotent — replaying it again just
       // re-stamps the same pixels.
       if (!stroke.dataURL) return;
-      const img = new Image();
-      img.onload = () => baseCtx.drawImage(img, 0, 0);
-      img.src = stroke.dataURL;
+      decodeImage(stroke.dataURL)
+        .then((img) => baseCtx.drawImage(img, 0, 0))
+        .catch(() => {});
       return;
     }
   }

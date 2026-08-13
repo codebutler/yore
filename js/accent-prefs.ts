@@ -19,16 +19,7 @@
 //
 // Kept DOM-light so it imports clean under `bun test`.
 
-export type AccentId =
-  | "multicolor"
-  | "blue"
-  | "purple"
-  | "pink"
-  | "red"
-  | "orange"
-  | "yellow"
-  | "green"
-  | "gray";
+export type AccentId = "blue" | "purple" | "pink" | "red" | "orange" | "yellow" | "green" | "gray";
 
 export const DEFAULT_ACCENT: AccentId = "blue";
 
@@ -45,12 +36,6 @@ export interface AccentSwatch {
 // Swatch fills are the picker UI, not the live tokens — tokens.css owns
 // --c-accent / --c-fg per id. Keep this id list in sync with that file.
 export const ACCENT_SWATCHES: readonly AccentSwatch[] = [
-  {
-    id: "multicolor",
-    label: "Multicolor",
-    swatch:
-      "conic-gradient(#e44 0deg, #e80 50deg, #dc0 100deg, #4b4 150deg, #48c 210deg, #84c 270deg, #c4a 320deg, #e44 360deg)",
-  },
   { id: "blue", label: "Blue", swatch: "rgb(50 105 195)" },
   { id: "purple", label: "Purple", swatch: "rgb(140 75 195)" },
   { id: "pink", label: "Pink", swatch: "rgb(220 75 140)" },
@@ -103,10 +88,18 @@ export function setAccent(id: AccentId | string): AccentId {
   return next;
 }
 
-/** Re-apply the stored choice to <html>. Safe to call more than once. */
+/** Re-apply the stored choice to <html>. Safe to call more than once.
+ *  Retired ids (e.g. the old "multicolor" swatch) parse as blue and get
+ *  rewritten so boot.js doesn't stamp a dead attribute next load. */
 export function applyStoredAccent(): AccentId {
   const id = load();
   apply(id);
+  try {
+    const raw = localStorage.getItem(ACCENT_KEY);
+    if (raw != null && raw !== id) localStorage.setItem(ACCENT_KEY, id);
+  } catch {
+    // ignore
+  }
   return id;
 }
 

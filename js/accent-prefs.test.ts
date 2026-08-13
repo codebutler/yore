@@ -46,6 +46,12 @@ describe("accent-prefs", () => {
     const ids = accentList().map((s) => s.id);
     expect(ids).toEqual(ACCENT_SWATCHES.map((s) => s.id));
     expect(ids).toContain("blue");
-    expect(ids).toContain("multicolor");
+    expect(ids).not.toContain("multicolor");
+  });
+
+  test("retired multicolor id falls back to blue", () => {
+    expect(parseAccentId("multicolor")).toBe("blue");
+    expect(setAccent("multicolor")).toBe("blue");
+    expect(accentId()).toBe("blue");
   });
 });

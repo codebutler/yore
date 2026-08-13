@@ -45,7 +45,7 @@ interface PaintShareState {
 // field to a concrete type PaintEntry doesn't actually promise.
 interface PaintShareEntry {
   share?: unknown;
-  baseCtx?: CanvasRenderingContext2D | null;
+  baseCtx?: OffscreenCanvasRenderingContext2D | null;
   win?: { getAttribute: (name: string) => string | null } | null;
 }
 
@@ -130,11 +130,12 @@ export function broadcastCursor(entry: PaintShareEntry, x: number, y: number): v
   });
 }
 
-export function startCursorLoop(entry: PaintShareEntry, cursorCanvas: HTMLCanvasElement): void {
+export function startCursorLoop(
+  entry: PaintShareEntry,
+  cursorsCtx: OffscreenCanvasRenderingContext2D,
+): void {
   const share = shareState(entry);
   if (!share || share.rafId) return;
-  const ctx = cursorCanvas.getContext("2d");
-  if (!ctx) return;
   const tick = () => {
     // Self-terminate if the session ended. stopSharing nulls entry.share
     // before onStop runs stopCursorLoop (intentional, so scheduleSave's
@@ -144,27 +145,23 @@ export function startCursorLoop(entry: PaintShareEntry, cursorCanvas: HTMLCanvas
     const s = shareState(entry);
     if (!s) return;
     s.rafId = requestAnimationFrame(tick);
-    renderCursors(entry, cursorCanvas, ctx);
+    renderCursors(entry, cursorsCtx);
   };
   share.rafId = requestAnimationFrame(tick);
 }
 
-export function stopCursorLoop(entry: PaintShareEntry, cursorCanvas: HTMLCanvasElement): void {
+export function stopCursorLoop(
+  entry: PaintShareEntry,
+  cursorsCtx: OffscreenCanvasRenderingContext2D,
+): void {
   const share = shareState(entry);
   if (share?.rafId) cancelAnimationFrame(share.rafId);
   if (share) share.rafId = null;
-  if (cursorCanvas) {
-    const ctx = cursorCanvas.getContext("2d");
-    ctx?.clearRect(0, 0, cursorCanvas.width, cursorCanvas.height);
-  }
+  cursorsCtx.clearRect(0, 0, cursorsCtx.canvas.width, cursorsCtx.canvas.height);
 }
 
-function renderCursors(
-  entry: PaintShareEntry,
-  canvas: HTMLCanvasElement,
-  ctx: CanvasRenderingContext2D,
-): void {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+function renderCursors(entry: PaintShareEntry, ctx: OffscreenCanvasRenderingContext2D): void {
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   const share = shareState(entry);
   if (!share) return;
   const awareness = share.awareness;

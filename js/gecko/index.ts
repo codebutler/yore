@@ -23,7 +23,9 @@ import {
   showContextMenu,
   type GeckoChromeActions,
   type GeckoContextMenuInfo,
+  type GeckoPopup,
 } from "./chrome.ts";
+import { createPopupHost } from "./popup-host.ts";
 
 export {
   toEngineUrl,
@@ -105,6 +107,14 @@ export function createGeckoEngine(
   let lastEngineUrl: string | null = null;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   const poll = createPollState();
+  const popupHost = createPopupHost({
+    canvas,
+    engine: () => engine,
+    engineSize: () => ({
+      w: Math.max(1, canvas.width || canvas.clientWidth || 1),
+      h: Math.max(1, canvas.height || canvas.clientHeight || 1),
+    }),
+  });
 
   const status = (msg: string) => handlers.onStatus?.(msg);
   const overlay = (msg: string | null) => handlers.onOverlay?.(msg);
@@ -166,6 +176,9 @@ export function createGeckoEngine(
           if (kind === "redirect" || kind === "navigate" || kind === "seed") {
             handlers.onLocation?.(fromEngineUrl(href, zones()), kind);
           }
+        },
+        onPopups: (popups) => {
+          popupHost.sync(popups as GeckoPopup[]);
         },
         onContextMenu: (raw) => {
           const info = reverseContextMenuInfo(raw as GeckoContextMenuInfo, zones());
@@ -332,6 +345,7 @@ export function createGeckoEngine(
     dispose() {
       disposed = true;
       stopPoll();
+      popupHost.destroy();
       engine?.destroy();
       engine = null;
       booting = null;

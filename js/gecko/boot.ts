@@ -55,6 +55,7 @@ export interface GeckoOptions {
   onLocationChange?: (url: string) => void;
   /** Optional — disc v5+ fires on content contextmenu (host shows a Yore menu). */
   onContextMenu?: (info: unknown) => void;
+  onPopups?: (popups: unknown) => void;
   print?: (s: string) => void;
   printErr?: (s: string) => void;
 }
@@ -67,6 +68,23 @@ export interface GeckoInstance {
   evalChrome(js: string): Promise<string>;
   /** Optional: absent on discs built before firstPaint landed. */
   firstPaint?: Promise<void>;
+  rollup?: () => Promise<void>;
+  sendMouse?: (opts: {
+    evType: number;
+    x: number;
+    y: number;
+    button?: number;
+    buttons?: number;
+    modifiers?: number;
+    clickCount?: number;
+  }) => Promise<void>;
+  sendWheel?: (opts: {
+    x: number;
+    y: number;
+    deltaX: number;
+    deltaY: number;
+    modifiers?: number;
+  }) => Promise<void>;
 }
 
 interface GeckoExports {
@@ -92,6 +110,7 @@ export interface BootOpts {
   isDisposed?: () => boolean;
   onLocationChange?: (url: string) => void;
   onContextMenu?: (info: unknown) => void;
+  onPopups?: (popups: unknown) => void;
 }
 
 /**
@@ -124,6 +143,7 @@ export async function bootGecko(opts: BootOpts): Promise<GeckoInstance> {
     tcpTransport: createTcpTransport(),
     onLocationChange: opts.onLocationChange,
     onContextMenu: opts.onContextMenu,
+    onPopups: opts.onPopups,
     print: (s) => console.log("[gecko]", s),
     printErr: (s) => console.warn("[gecko]", s),
   });

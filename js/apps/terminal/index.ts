@@ -33,6 +33,9 @@ export function create() {
   // Live drivers, for the force-quit teardown path (normal closes tear down via
   // onWindowClose below). Not keyed by DOM — this file can't hold DOM handles.
   const drivers = new Set<TerminalDriver>();
+  // Per-window store id prefix (tab ids must be unique across ALL windows —
+  // a dragged tab keeps its id when it lands in another window's store).
+  let windowSeq = 0;
 
   // A tab dropped on `dest`'s strip after being dragged out of another Terminal
   // window: find the window that still owns it, lift it out alive (its shell
@@ -120,7 +123,7 @@ export function create() {
         minHeight: 220,
       },
       (chrome) => {
-        store = createTerminalStore();
+        store = createTerminalStore(`w${++windowSeq}`);
         const view = buildTerminalView(chrome, store, {
           onActivate: (id) => driver.activate(id),
           onCloseTab: (id) => driver.closeTab(id),

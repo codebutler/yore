@@ -97,6 +97,32 @@ tab 2` was typed in the *left* window before the drag; it's still there, in the
 right window's scrollback, in a shell that never restarted — and the source
 window, having lost its last tab, closed itself.
 
+## What the review caught: closures that belong to a window
+
+I'd been thinking about the *objects* that move — session, renderer, screen —
+and not about the *closures* pointing at them. Code review (Codex's bot, of all
+things) found two places where that gap bites, and both were real.
+
+`newTab` registers `renderer.onTitle(...)`, and mine wrote the new title via
+`store.getTab(id)` — the store of the window the tab was created in. After a
+move, that lookup returns undefined and the tab silently stops tracking its
+shell's title. The fix is to stop looking it up at all: the tab *record* travels
+with the tab, so write through it. Same class of problem, worse blast radius,
+with `renderer.onKey(handleKey)`: `handleKey` closes over one driver, so after a
+move ⌘W tried to close the tab in the window it came from, and ⌘T opened tabs
+there. Adoption now re-binds the key handler to the receiving driver.
+
+The second one is a race I would not have thought to look for. Drag a tab out
+while its shell is still opening — easy with a Linux or remote session, which
+take seconds — and the donor's `await OPENERS[shell](...)` eventually resumes,
+checks `heavy.has(id)`, sees the tab is gone, and helpfully kills the session and
+renderer that the *other* window is now displaying. "Not in my map" was standing
+in for "closed," and after this change those are different things. The record
+carries an explicit `closed` flag now, set only by the kill path.
+
+The rule underneath both: when a thing can change owners, audit every callback
+registered against it for which owner it captured.
+
 ## Lessons
 
 - **A boolean flag about an in-flight interaction is a liability if the
@@ -109,6 +135,8 @@ window, having lost its last tab, closed itself.
 - **"Looks slightly off" is measurable.** `getComputedStyle(win).opacity` →
   `0.92` → grep → an inactive-window rule → a missing `chrome.activate()`. Don't
   theorize about a rendering artifact you can read a number for.
+- **When a thing can change owners, audit every callback registered against it.**
+  Objects move easily; the closures pointing at them do not.
 - **Widen the shared primitive, not the app.** The cross-strip hand-off lives in
   `drag-reorder.ts` with a documented opt-in, so the next app with two tab bars
   gets it for free — and a strip that doesn't pass `onAdopt` still rejects

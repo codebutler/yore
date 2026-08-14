@@ -1340,9 +1340,17 @@ same cam/machines seam. Pure metadata + the defaults parser are the bun-tested
   renderer keep running, scrollback intact) and `driver.adoptTab()` re-mounts it
   in the receiving window, which raises itself (`chrome.activate()`) and focuses
   the tab. Emptying the source window closes it, browser-style. Tab ids are
-  therefore minted per-store with a window prefix (`w<seq>t<n>`) so an adopted
-  tab can't collide with its new home's ids, and `store.reserveNumber` keeps the
-  numeric fallback labels distinct.
+  therefore minted per-store with a window prefix (`w<seq>t<n>`, the prefix
+  handed in from the app's `create()` closure) so an adopted tab can't collide
+  with its new home's ids. Tab NUMBERS are per-window: on adopt, a number the
+  destination already shows is replaced with a fresh one (re-labelling the tab
+  if it was still wearing the number as its fallback title), otherwise
+  `store.reserveNumber` just stops that number being re-issued later. Callbacks
+  that must follow the tab rather than the window are bound accordingly — the
+  OSC title writes through the tab record (not a store lookup) and the keyboard
+  shortcuts are re-bound to the receiving driver — and a tab detached while its
+  shell is still opening finishes wiring in its new home instead of being killed
+  by the donor's continuation (`rec.closed` distinguishes "left" from "closed").
 - **`create()`** (in the DOM-free `index.ts`) returns `{ show, hide, isVisible,
   onQuit, openWith }`:
   - `show()` → `mountToolkitWindow({ app:"terminal", width:720, height:440 },

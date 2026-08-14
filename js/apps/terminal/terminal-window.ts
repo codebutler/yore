@@ -149,6 +149,14 @@ interface TabHeavy {
   screen: El;
   gutter: El;
   cwd?: string;
+  /** The tab's model record — carried on the heavy record so window-agnostic
+   *  callbacks (the OSC title) write to it directly instead of looking it up
+   *  in the store that owned the tab when the callback was registered. */
+  tab: TerminalTab;
+  /** Set once the tab is really gone (killed). A tab that merely LEFT this
+   *  window (detached for another one) is not closed — the distinction is
+   *  what keeps an in-flight `newTab` from killing a tab it just donated. */
+  closed?: boolean;
 }
 
 export function createTerminalDriver(
@@ -160,6 +168,7 @@ export function createTerminalDriver(
   let disposed = false;
 
   function killHeavy(rec: TabHeavy): void {
+    rec.closed = true;
     rec.session?.kill();
     rec.renderer?.dispose();
   }
@@ -235,8 +244,22 @@ export function createTerminalDriver(
     }
     mountHostChild(hostEl, det.heavy.screen);
     heavy.set(det.tab.id, det.heavy);
-    store.reserveNumber(det.tab.n);
+    // Numbering is per-window, so an adopted tab can arrive with a number this
+    // window already shows — give it a fresh one (and re-label it if it was
+    // still wearing the number as its fallback title, i.e. the shell never set
+    // one). Otherwise just make sure this window never re-issues its number.
+    if (store.tabs.get().some((t) => t.n === det.tab.n)) {
+      const wasFallback = det.tab.title.get() === String(det.tab.n);
+      det.tab.n = store.nextNumber();
+      if (wasFallback) det.tab.title.set(String(det.tab.n));
+    } else {
+      store.reserveNumber(det.tab.n);
+    }
     store.insertTab(det.tab, targetId, after);
+    // The tab's keyboard shortcuts (new/close/cycle) act on the window that
+    // owns it — rebind them to THIS driver, or ⌘W would try to close it in the
+    // window it came from (and ⌘T would open a tab there).
+    det.heavy.renderer.onKey(handleKey);
     activate(det.tab.id);
   }
 
@@ -339,13 +362,16 @@ export function createTerminalDriver(
     gutter.style("display", "none");
     screen.append(gutter);
 
-    const rec: TabHeavy = { id, renderer, session: null, screen, gutter, cwd: undefined };
+    const tab: TerminalTab = { id, n, shell, rendererKind, title: signal(String(n)) };
+    const rec: TabHeavy = { id, renderer, session: null, screen, gutter, cwd: undefined, tab };
     heavy.set(id, rec);
-    store.addTab({ id, n, shell, rendererKind, title: signal(String(n)) });
+    store.addTab(tab);
 
-    // The tab label tracks the shell's OSC title; number fallback.
+    // The tab label tracks the shell's OSC title; number fallback. Written
+    // through the tab RECORD, not a store lookup — the record travels with the
+    // tab when it's dragged into another window, a store lookup would not.
     renderer.onTitle?.((title: string) => {
-      store.getTab(id)?.title.set(title?.trim() || String(n));
+      tab.title.set(title?.trim() || String(tab.n));
     });
     // Bell (BEL / OSC visual bell): a short beep + a one-shot pane flash.
     renderer.onBell?.(() => {
@@ -415,9 +441,11 @@ export function createTerminalDriver(
         cwd: provider?.cwd ? opts.cwd : undefined,
         peer: opts.peer,
       });
-      if (disposed || !heavy.has(id)) {
+      // `rec.closed` — NOT `heavy.has(id)`: the tab may have been dragged into
+      // another window while the shell was opening, in which case it is very
+      // much alive and this wiring (all window-agnostic) still belongs to it.
+      if (rec.closed) {
         session.kill();
-        renderer.dispose();
         return;
       }
       rec.session = session;
@@ -425,7 +453,7 @@ export function createTerminalDriver(
       session.onData((bytes: Uint8Array) => renderer.write(bytes));
       renderer.onResize((cols: number, rows: number) => session.resize(cols, rows));
       renderer.fit();
-      if (store.activeId.get() === id) renderer.focus();
+      if (heavy.get(id) === rec && store.activeId.get() === id) renderer.focus();
     } catch (err) {
       const msg = (err as { message?: unknown } | null)?.message ?? err;
       renderer.write(enc.encode(`\r\n\x1b[31mterminal: ${msg}\x1b[0m\r\n`));

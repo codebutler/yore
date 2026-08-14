@@ -17,7 +17,7 @@
 #                               tsNoCheck prepends `// @ts-nocheck`
 #                               to the bundled output (opt-in).
 #
-# Behavioral patches to upstream packages: use `bun patch <pkg>` ONLY when
+# Behavioral patches to third-party packages: use `bun patch <pkg>` ONLY when
 # the published package ships readable (unminified) source. Edit, then
 # `bun patch --commit <pkg>` to write patches/<pkg>+<ver>.patch and add
 # `patchedDependencies` to package.json. Patches auto-apply on every
@@ -25,10 +25,9 @@
 #
 # NEVER bun-patch (or hand-edit) a minified dist blob — the diff is
 # unreviewable and silently bitrots on the next upstream bump. If the
-# package only publishes minified output, clone the tagged upstream
-# source, patch the TypeScript/JS source, rebuild, and vendor the
-# result (see vendor/tcpip/JS-PATCH.md + build-js.sh for @tcpip/dhcp,
-# and vendor/tcpip/WASM-PATCH.md for the wasm analogue). Do NOT
+# package only publishes minified output, clone its source, patch the readable
+# source, rebuild, and vendor the result. Dependencies with an Eric-owned fork
+# are rebuilt from that fork instead (see vendor/tcpip/build-js.sh). Do NOT
 # post-process the bundled .mjs with sed either — that loses on re-vendor.
 #
 # Doesn't touch sub-vendors that don't ship a build.json — vendor/doom
@@ -72,16 +71,11 @@ for build_json in */build.json; do
 
   out="$subdir/$name.mjs"
 
-  # Source-rebuilt JS overlays (readable upstream .ts patches → rebuilt dist).
-  # Mirrors the tcpip.wasm pattern: bun install would otherwise give us the
-  # pristine npm package, so copy our overlay over node_modules before bundling.
-  # See vendor/tcpip/JS-PATCH.md. Rebuild the overlay with
-  # `bash vendor/tcpip/build-js.sh --no-bundle`.
-  if [[ "$subdir" == "tcpip" && -d "$subdir/dhcp-overlay" ]]; then
-    dest="node_modules/@tcpip/dhcp/dist"
-    [[ -d "$dest" ]] || die "tcpip dhcp overlay present but $dest missing — run bun install first"
-    log "applying $subdir/dhcp-overlay → $dest (source-patched @tcpip/dhcp)"
-    cp "$subdir/dhcp-overlay/"* "$dest/"
+  # tcpip.js is maintained in Eric's downstream fork. Replace the npm bootstrap
+  # packages with builds from the exact fork commit before bundling.
+  if [[ "$subdir" == "tcpip" && "${TCPIP_FORK_OVERLAY_READY:-0}" != "1" ]]; then
+    log "building exact codebutler/tcpip.js fork commit"
+    bash "$subdir/build-js.sh" --no-bundle
   fi
 
   # A subvendor may ship its own build.mjs (programmatic Bun.build) when the
@@ -143,55 +137,14 @@ for build_json in */build.json; do
     fi
   done
 
-  # tcpip: the dhcp-overlay INFORM handler must survive the bundle. A
-  # re-vendor that somehow skipped the overlay would silently regress to
-  # throwing on DHCPINFORM (Windows guests).
-  #
-  # Also bind Stack.disableRouterAdvertisements → wasm `pc_ra_disable`
-  # (settings-network RA toggle; see vendor/tcpip/WASM-PATCH.md §0007).
-  # Not a behavioral patch of upstream JS — a one-line binding to our wasm
-  # export. Re-applied here so a plain `vendor/build.sh tcpip` can't drop it.
+  # These symbols prove that the fork build, not the npm bootstrap packages,
+  # made it into the self-contained bundle.
   if [[ "$subdir" == "tcpip" ]]; then
     if ! grep -q 'case"INFORM"' "$out"; then
-      die "$out missing DHCP INFORM handler — re-run: bash vendor/tcpip/build-js.sh"
+      die "$out missing fork DHCP INFORM handler"
     fi
-    if ! grep -q 'disableRouterAdvertisements' "$out"; then
-      python3 - "$out" <<'PY'
-import sys
-from pathlib import Path
-p = Path(sys.argv[1])
-t = p.read_text()
-old = "this.#t=Number(setInterval(()=>{n.exports.process_queued_packets(),n.exports.process_timeouts()},100))"
-new = old + ";this.disableRouterAdvertisements=()=>{try{n.exports.pc_ra_disable()}catch{}}"
-if old not in t:
-    sys.exit("tcpip.mjs: RA-disable anchor not found — Stack.#d shape changed?")
-p.write_text(t.replace(old, new, 1))
-PY
-      log "bound Stack.disableRouterAdvertisements → pc_ra_disable"
-    fi
-    if ! grep -q 'disableRouterAdvertisements' "$out"; then
-      die "$out missing disableRouterAdvertisements — RA toggle binding failed"
-    fi
-    # Bind Stack.setLan6Prefix → wasm `pc_set_lan6_prefix` (keyed LAN /64,
-    # see vendor/tcpip/WASM-PATCH.md §0008). 16 address bytes → four u32
-    # ip6_addr words: little-endian reads of the big-endian byte sequence,
-    # so the wasm's little-endian store reproduces the bytes verbatim.
-    if ! grep -q 'setLan6Prefix' "$out"; then
-      python3 - "$out" <<'PY'
-import sys
-from pathlib import Path
-p = Path(sys.argv[1])
-t = p.read_text()
-old = "this.disableRouterAdvertisements=()=>{try{n.exports.pc_ra_disable()}catch{}}"
-new = old + ';this.setLan6Prefix=(b)=>{if(!(b instanceof Uint8Array)||b.length!==16)throw new Error("setLan6Prefix expects Uint8Array(16)");const d=new DataView(b.buffer,b.byteOffset,16);try{n.exports.pc_set_lan6_prefix(d.getUint32(0,!0),d.getUint32(4,!0),d.getUint32(8,!0),d.getUint32(12,!0))}catch{}}'
-if old not in t:
-    sys.exit("tcpip.mjs: setLan6Prefix anchor (RA-disable binding) not found")
-p.write_text(t.replace(old, new, 1))
-PY
-      log "bound Stack.setLan6Prefix → pc_set_lan6_prefix"
-    fi
-    if ! grep -q 'setLan6Prefix' "$out"; then
-      die "$out missing setLan6Prefix — LAN prefix binding failed"
+    if ! grep -q 'setRouterAdvertisements' "$out" || ! grep -q 'routes' "$out"; then
+      die "$out missing generic fork interface/routing APIs"
     fi
   fi
 
@@ -263,19 +216,17 @@ vendor/build.sh
     fs.writeFileSync('$subdir/LICENSE', licenses.trim() + '\\n');
   "
 
-  # tcpip carries source-rebuilt artifacts beyond the plain npm bundle — point
-  # readers at the patch docs (SOURCE.md itself is regenerated above).
+  # tcpip replaces the npm bootstrap packages with an exact downstream-fork
+  # build. SOURCE.md itself is regenerated above.
   if [[ "$subdir" == "tcpip" ]]; then
     cat >> "$subdir/SOURCE.md" <<'EOF'
 
-## Local source patches (not plain npm)
+## Downstream fork build
 
-- **wasm:** `tcpip.wasm` is rebuilt from upstream C with lwIP fixes — see
-  `WASM-PATCH.md` + `build-wasm.sh` + `wasm-patches/`.
-- **JS (`@tcpip/dhcp`):** DHCPINFORM/DECLINE support is a TypeScript source
-  patch, not a minified `bun patch` — see `JS-PATCH.md` + `build-js.sh` +
-  `js-patches/` + `dhcp-overlay/`. `vendor/build.sh` applies the overlay
-  before bundling.
+The npm versions above only bootstrap dependency installation. `build-js.sh`
+replaces their dist directories with builds from Eric's `codebutler/tcpip.js`
+fork at the exact commit recorded in that script. `build-wasm.sh` builds the
+same commit. pc applies no local tcpip.js source or binary patch stack.
 
 EOF
   fi

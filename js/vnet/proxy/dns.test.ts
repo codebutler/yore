@@ -7,7 +7,6 @@ import {
   looksLikeProxyZoneName,
   formatProxyNodeUrl,
   sanitizeDnsLabel,
-  setRemoteVmNameResolver,
 } from "./index.ts";
 import { toIpv6, IDENTITY_YORE } from "../yore6-addr.ts";
 
@@ -161,51 +160,9 @@ describe("vm names left of the key (L6)", () => {
     expect(ans).toBeUndefined();
   });
 
-  test("foreign key calls the remote seam (opts injection)", async () => {
-    const calls: [string, string][] = [];
-    const ans = await answerProxyDns(`dos622.${nodeName("bob", OTHER)}.yore.internal`, "AAAA", {
-      ownPubkey: KEY,
-      resolveVmLabel: () => {
-        throw new Error("local resolver must not run for a foreign key");
-      },
-      resolveRemoteVmName: async (pubkey, vmLabel) => {
-        calls.push([pubkey, vmLabel]);
-        return "fdcb:afff:b2c3:d4e5::1";
-      },
-    });
-    expect(ans).toEqual({ type: "AAAA", ip: "fdcb:afff:b2c3:d4e5::1", ttl: 30 });
-    expect(calls).toEqual([[OTHER, "dos622"]]);
-  });
-
-  test("foreign key: remote null/rejection/absence → undefined (NXDOMAIN)", async () => {
+  test("foreign guest names are not advertised out of band", () => {
     const q = `dos622.${nodeName("bob", OTHER)}.yore.internal`;
-    expect(
-      await answerProxyDns(q, "AAAA", { ownPubkey: KEY, resolveRemoteVmName: async () => null }),
-    ).toBeUndefined();
-    expect(
-      await answerProxyDns(q, "AAAA", {
-        ownPubkey: KEY,
-        resolveRemoteVmName: async () => {
-          throw new Error("timeout");
-        },
-      }),
-    ).toBeUndefined();
-    // No resolver registered/injected at all.
-    expect(await answerProxyDns(q, "AAAA", { ownPubkey: KEY })).toBeUndefined();
-  });
-
-  test("module-registered remote resolver is used and clearable", async () => {
-    setRemoteVmNameResolver(async () => "fdcb:afff::2");
-    const ans = await answerProxyDns(`vm.${nodeName("bob", OTHER)}.yore.internal`, "AAAA", {
-      ownPubkey: KEY,
-    });
-    expect(ans?.ip).toBe("fdcb:afff::2");
-    setRemoteVmNameResolver(null);
-    expect(
-      await answerProxyDns(`vm.${nodeName("bob", OTHER)}.yore.internal`, "AAAA", {
-        ownPubkey: KEY,
-      }),
-    ).toBeUndefined();
+    expect(answerProxyDns(q, "AAAA", { ownPubkey: KEY })).toBeUndefined();
   });
 
   test("sanitizeDnsLabel", () => {

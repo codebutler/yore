@@ -1,8 +1,6 @@
-// dispatch.ts — accepted yore6 TCP → plugin handleConnection.
-import { formatIp } from "../wan/codecs.ts";
-import type { TCPConnection } from "../wan/slirp.ts";
+// dispatch.ts — accepted lwIP TCP connection → proxy plugin.
 import { fromIpv6, isYore6Address } from "../yore6-addr.ts";
-import { getProxyBinding, loadProxy } from "./registry.ts";
+import { loadProxy } from "./registry.ts";
 import type { ProxyConn } from "./types.ts";
 import type { TcpConn } from "../services.ts";
 
@@ -23,45 +21,27 @@ export function yore6ActiveConnections(): number {
   return activeConns;
 }
 
-/**
- * If dest is yore6 and a plugin claims destPort, accept and dispatch.
- * Returns true when handled (caller must not open Wisp).
- */
-export function tryHandleYore6Tcp(
-  conn: TCPConnection,
-  destIp: Uint8Array,
-  destPort: number,
-): boolean {
-  if (!isYore6Address(destIp)) return false;
-
-  const destAddr = formatIp(destIp);
-  const decoded = fromIpv6(destIp);
-  if (!decoded) {
-    dbg("rst: outside known identity", destAddr);
-    conn.close();
-    return true;
+/** Dispatch one connection accepted by the generic lwIP service listener. */
+export function dispatchProxyConnection(
+  socket: TcpConn,
+  binding: { appId: string; identity: string; port: number; protocol: string },
+): void {
+  const destAddr = socket.local?.address ?? "";
+  if (isYore6Address(destAddr)) {
+    const decoded = fromIpv6(destAddr);
+    if (!decoded || decoded.identity !== binding.identity) {
+      dbg("close: identity mismatch", binding.identity, destAddr);
+      void socket.writable.close().catch(() => {});
+      return;
+    }
   }
 
-  const binding = getProxyBinding(destPort);
-  if (!binding) {
-    dbg("rst: no plugin for port", destPort, destAddr);
-    conn.close();
-    return true;
-  }
-  if (binding.identity !== decoded.identity) {
-    dbg("rst: identity mismatch", binding.identity, decoded.identity);
-    conn.close();
-    return true;
-  }
-
-  dbg("accept", destAddr, "port", destPort, "app", binding.appId);
-  const socket = adaptTcpConnection(conn);
-  conn.accept();
+  dbg("accept", destAddr || "gateway", "port", binding.port, "app", binding.appId);
   activeConns++;
 
   const proxyConn: ProxyConn = {
     peerKey: "", // HTTP plugin fills from Host (full key)
-    port: destPort,
+    port: binding.port,
     protocol: binding.protocol,
     destAddr,
     socket,
@@ -74,7 +54,7 @@ export function tryHandleYore6Tcp(
     } catch (err) {
       console.warn("[vnet-yore6] plugin error:", err);
       try {
-        conn.close();
+        await socket.writable.close();
       } catch {
         /* ignore */
       }
@@ -82,62 +62,4 @@ export function tryHandleYore6Tcp(
       activeConns = Math.max(0, activeConns - 1);
     }
   })();
-
-  return true;
-}
-
-/** Map slirp TCPConnection ↔ WHATWG streams (TcpConn). */
-export function adaptTcpConnection(conn: TCPConnection): TcpConn {
-  let dataHandler: ((d: Uint8Array) => void) | null = null;
-  let closeHandler: (() => void) | null = null;
-  const queue: Uint8Array[] = [];
-
-  conn.onData = (data) => {
-    const copy = data instanceof Uint8Array ? data : new Uint8Array(data);
-    if (dataHandler) dataHandler(copy);
-    else queue.push(copy);
-  };
-  const onEnd = () => {
-    closeHandler?.();
-  };
-  conn.onShutdown = onEnd;
-  conn.onClose = onEnd;
-
-  const readable = new ReadableStream<Uint8Array>({
-    start(controller) {
-      dataHandler = (d) => {
-        try {
-          controller.enqueue(d);
-        } catch {
-          /* closed */
-        }
-      };
-      closeHandler = () => {
-        try {
-          controller.close();
-        } catch {
-          /* ignore */
-        }
-      };
-      while (queue.length) dataHandler(queue.shift()!);
-    },
-    cancel() {
-      conn.close();
-    },
-  });
-
-  const writable = new WritableStream<Uint8Array>({
-    write(chunk) {
-      const u8 = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk as ArrayBuffer);
-      conn.write(u8);
-    },
-    close() {
-      conn.close();
-    },
-    abort() {
-      conn.close();
-    },
-  });
-
-  return { readable, writable };
 }

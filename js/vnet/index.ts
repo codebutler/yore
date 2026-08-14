@@ -22,26 +22,24 @@ import {
   resolveGatewayCidr6,
   migrateGatewayCidr6,
   GATEWAY_CIDR6_AUTO,
+  LEGACY_GATEWAY_CIDR6,
 } from "./config.ts";
 import { toIpv6, IDENTITY_YORE } from "./yore6-addr.ts";
 import { getIdentity, getIdentitySync } from "../net-fs/identity.ts";
 import { formatIp, parseIpv6Text } from "./wan/codecs.ts";
-import { getOriginator } from "./slirp-originate.ts";
 import type { VnetConfig } from "./config.ts";
 import { makeSlot } from "./tap-pool.ts";
 import { createAddrLearner, type AddrLearner, type AddrLearnEntry } from "./addr-learn.ts";
 import { resolveVmLabel } from "./vm-names.ts";
-import { classifyDest, adaptByteStream, parseV6Literal, type HostSocket } from "./host-socket.ts";
+import { adaptByteStream, type HostSocket } from "./host-socket.ts";
 import * as services from "./services.ts";
 import { emit } from "../bus.ts";
 import { enableWan, type WanHandle } from "./wan/wan.ts";
 import {
   enableProxy,
   disableProxy,
-  listProxyBindings,
   answerProxyDns,
   looksLikeProxyZoneName,
-  enableYore6Sink,
   proxyStatus,
 } from "./proxy/index.ts";
 import {
@@ -59,19 +57,44 @@ import {
 import { getProvider, type ResolvedProvider } from "./wan/providers.ts";
 import { encodeQuery, parseFirstA, parseFirstAAAA, DNS_TYPE_A, DNS_TYPE_AAAA } from "./wan/dns.ts";
 import { dbg } from "./wan/debug.ts";
+import { attachYoreNetTun, type YoreNetTunHandle } from "./yorenet-tun.ts";
 
-export { registerService } from "./services.ts";
+export { registerService, registerUdpService } from "./services.ts";
 export type { HostSocket } from "./host-socket.ts";
 
 /** A paired readable/writable of ethernet frames (a tap) or bytes (a TCP conn). */
 type StreamPair = { readable: ReadableStream; writable: WritableStream };
 
+interface NetworkInterface {
+  readonly addresses: readonly string[];
+  readonly mtu: number;
+  addAddress(cidr: string): Promise<void>;
+  removeAddress(cidr: string): Promise<void>;
+  setMtu(mtu: number): Promise<void>;
+  setRouterAdvertisements(
+    options: {
+      prefixes: readonly {
+        prefix: string;
+        validLifetime?: number;
+        preferredLifetime?: number;
+        initialOnly?: boolean;
+      }[];
+    } | null,
+  ): Promise<void>;
+}
+
 /** A leasable network interface as tcpip.js hands it back (tap or bridge). */
-type TapInterface = StreamPair;
+type TapInterface = StreamPair & NetworkInterface;
 
 /** Opaque bridge handle — only ever round-tripped back to interfaces.remove(). */
-interface BridgeInterface {
+interface BridgeInterface extends NetworkInterface {
   readonly type: string;
+}
+
+type TunInterface = TapInterface & { readonly type: "tun" };
+
+interface RouteHandle {
+  dispose(): void;
 }
 
 interface DhcpLease {
@@ -91,6 +114,19 @@ interface PingSession {
   close(): Promise<void>;
 }
 
+interface UdpDatagram {
+  host: string;
+  port: number;
+  local?: { address: string; port: number };
+  data: Uint8Array;
+}
+
+interface UdpSocket {
+  readonly readable: ReadableStream<UdpDatagram>;
+  readonly writable: WritableStream<UdpDatagram>;
+  close(): Promise<void>;
+}
+
 /**
  * The subset of tcpip.js's NetworkStack this module drives. Hand-declared —
  * tcpip.js is vendored/minified with no shipped .d.ts and `vendor/` is
@@ -102,10 +138,7 @@ interface PingSession {
 interface NetworkStack {
   interfaces: {
     createTap(opts: { mac: string }): Promise<TapInterface>;
-    // An L3 (routed) interface carrying raw IP packets — the wan0 uplink. Given
-    // a non-zero IP with a /0 netmask it becomes lwIP's catch-all default route,
-    // so every off-LAN guest packet is forwarded out its readable (pc#714).
-    createTun(opts: { ip: string }): Promise<TapInterface>;
+    createTun(opts: { ip?: string }): Promise<TunInterface>;
     createBridge(opts: {
       ports: TapInterface[];
       mac: string;
@@ -113,21 +146,21 @@ interface NetworkStack {
     }): Promise<BridgeInterface | undefined>;
     remove(iface: BridgeInterface): Promise<void>;
   };
-  udp: unknown;
+  routes: {
+    add(opts: { destination: string; via: NetworkInterface; metric?: number }): RouteHandle;
+    list(): readonly { destination: string }[];
+    lookup(address: string): unknown | null;
+  };
+  udp: {
+    open(opts?: { host?: string; port?: number }): Promise<UdpSocket>;
+  };
   tcp: {
-    listen(opts: { port: number }): Promise<AsyncIterable<StreamPair>>;
+    listen(opts: { host?: string; port: number }): Promise<AsyncIterable<StreamPair>>;
     connect(opts: { host: string; port: number }): Promise<StreamPair>;
   };
   ping: {
     createSession(opts: { host: string; timeout: number }): Promise<PingSession>;
   };
-  /** Stop ICMPv6 RAs on the LAN bridge (wasm `pc_ra_disable`). Optional for
-   *  older builds that lack the export. */
-  disableRouterAdvertisements?: () => void;
-  /** Set the LAN /64 ULA prefix (16 bytes, host bits zero) BEFORE createBridge
-   *  (wasm patch 0008, `pc_set_lan6_prefix`). Optional: older builds keep the
-   *  compile-time legacy prefix. */
-  setLan6Prefix?: (prefix: Uint8Array) => void;
 }
 
 /** A registered tap port (addPort's bookkeeping record). */
@@ -159,11 +192,12 @@ let dhcpServer: DhcpServer | null = null;
 // DnsServer handle — never read after creation (dns.serve()'s only role is
 // keeping the server alive), so there's nothing to type beyond "opaque".
 let _dnsServer: unknown = null;
-// The wan0 uplink handle, non-null while the (opt-in) Wisp bridge is up. The
-// DNS request handler reads this live to forward unknown names over Wisp UDP.
+// The optional Wisp terminator handle. Route selection never reads this;
+// default-gateway state comes from the FIB's ordinary /0 entry.
 let wanHandle: WanHandle | null = null;
-/** yore6-only TUN terminator when clearnet uplink is off but proxy bindings exist. */
-let cb6SinkHandle: { disable(): void } | null = null;
+/** Raw YoreNet TUN pump. */
+let yoreNetTunHandle: YoreNetTunHandle | null = null;
+let routeHandles: RouteHandle[] = [];
 // The last provider-resolve error (e.g. a bad Puter token) — surfaced in
 // getStatus() so the panel can show why the uplink didn't come up. The LAN
 // still comes up when the uplink can't; a failed uplink is non-fatal.
@@ -171,6 +205,10 @@ let wanError: string | null = null;
 let enabled = false;
 const ports = new Map<string, PortRecord>();
 let nextPortId = 1;
+
+function hasDefaultGateway(): boolean {
+  return stack?.routes.list().some((route) => route.destination === "0.0.0.0/0") ?? false;
+}
 
 // How many guests can be bridged at once. Each pool slot is an lwIP tap netif
 // created at enable; a guest leases one for its lifetime on the LAN. v86 VMs
@@ -182,7 +220,7 @@ let nextPortId = 1;
 // pumpWaiting.
 const POOL_SIZE = 8;
 /** @type {Array<ReturnType<typeof makeSlot>>} */
-let tapPool: Array<ReturnType<typeof makeSlot>> = [];
+let tapPool: Array<ReturnType<typeof makeSlot<TapInterface>>> = [];
 
 function loadConfig() {
   try {
@@ -320,6 +358,7 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   // through our own hand-declared interface.
   const netStack = (await createStack()) as NetworkStack;
   stack = netStack;
+  routeHandles = [];
 
   // The tap pool + bridge, created ONCE for this stack's lifetime (see the
   // TAP POOL note in the header — the live stack never removes an interface).
@@ -360,27 +399,31 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
       }
     }
   }
-  // Create the TUN BEFORE the bridge: lwIP routes to the FIRST netif whose
-  // subnet matches (no longest-prefix), and creating the bridge last puts it
-  // ahead of the /0 TUN in that scan — so on-LAN return traffic (a Wisp reply
-  // written to the TUN, destined for a guest) routes through the bridge to the
-  // guest, while off-LAN traffic falls through to the TUN. Reversing the order
-  // makes the /0 TUN shadow the LAN and the return path dies (pc#714).
-  //
-  // Also create the TUN when yore6 proxy bindings exist (even with uplink off) so
-  // fdcb:0000:0009::/48 reaches the sink terminator (js/vnet/proxy/DIVERT.md).
+  // Each external path gets its own L3 interface. Route selection is entirely
+  // in tcpip.js/lwIP's FIB: YoreNet owns two IPv6 prefixes, while Wisp installs
+  // ordinary /0 routes only for the lifetime of an enabled clearnet adapter.
   await enableProxy();
-  const needTun = !!wanResolved || listProxyBindings().length > 0;
-  const wanTun = needTun ? await netStack.interfaces.createTun({ ip: `${WAN_ROUTER_IP}/0` }) : null;
+  const yoreTun = await netStack.interfaces.createTun({});
+  await yoreTun.setMtu(1280);
+  const identity = identityPubkeySync();
+  if (identity) {
+    await yoreTun.addAddress(`${toIpv6(IDENTITY_YORE, identity)}/128`);
+  }
+  routeHandles.push(
+    netStack.routes.add({ destination: "fdcb:0:9::/48", via: yoreTun }),
+    netStack.routes.add({ destination: "fdcb:a000::/20", via: yoreTun }),
+  );
+  yoreNetTunHandle = attachYoreNetTun(yoreTun);
 
-  // Program the keyed LAN /64 into lwIP BEFORE the bridge exists (the L2
-  // contract, wasm patch 0008): the bridge netif's ULA and the RA Prefix Info
-  // option both read it. Optional-chained — a build without the export keeps
-  // the compile-time legacy prefix.
-  try {
-    netStack.setLan6Prefix?.(parseCidr6(cidr6Text).network);
-  } catch (err) {
-    dbg("setLan6Prefix failed", err);
+  let wanTun: TunInterface | null = null;
+  if (wanResolved) {
+    wanTun = await netStack.interfaces.createTun({});
+    await wanTun.addAddress(`${WAN_ROUTER_IP}/32`);
+    await wanTun.addAddress(`${formatIp(wanUla6Bytes(cidr6Text))}/128`);
+    routeHandles.push(
+      netStack.routes.add({ destination: "0.0.0.0/0", via: wanTun }),
+      netStack.routes.add({ destination: "::/0", via: wanTun }),
+    );
   }
 
   bridge =
@@ -390,10 +433,29 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
       ip: `${gw}/${prefix}`,
     })) ?? null;
 
-  // Bridge create auto-starts ICMPv6 RAs (wasm patch 0007). If the user turned
-  // Router Advertisements off, stop them immediately so guests don't SLAAC.
-  if (config.routerAdvertisementsEnabled === false) {
-    netStack.disableRouterAdvertisements?.();
+  if (bridge) {
+    await bridge.addAddress(cidr6Text);
+    const cidr6 = parseCidr6(cidr6Text);
+    if (config.routerAdvertisementsEnabled !== false) {
+      const prefixes: Array<{
+        prefix: string;
+        validLifetime?: number;
+        preferredLifetime?: number;
+        initialOnly?: boolean;
+      }> = [{ prefix: `${cidr6.networkText}/${cidr6.prefix}` }];
+      const legacy = parseCidr6(LEGACY_GATEWAY_CIDR6);
+      if (cidr6.networkText !== legacy.networkText) {
+        prefixes.push({
+          prefix: `${legacy.networkText}/${legacy.prefix}`,
+          validLifetime: 0,
+          preferredLifetime: 0,
+          initialOnly: true,
+        });
+      }
+      await bridge.setRouterAdvertisements({
+        prefixes,
+      });
+    }
   }
 
   // DHCP: createDhcp(transport) → { serve(options) }. The default route
@@ -427,7 +489,6 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
   });
 
   // Bring the uplink / yore6 sink up now that the TUN is a live routed interface.
-  cb6SinkHandle = null;
   if (wanTun && wanResolved) {
     const cidr = parseCidr(config.gatewayCidr);
     const cidr6 = parseCidr6(cidr6Text);
@@ -448,16 +509,6 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
       onStatusChange: () => {
         if (enabled) announce();
       },
-    });
-  } else if (wanTun && listProxyBindings().length > 0) {
-    const cidr = parseCidr(config.gatewayCidr);
-    const cidr6 = parseCidr6(cidr6Text);
-    cb6SinkHandle = enableYore6Sink(wanTun, {
-      routerMac: macBytes(WAN_ROUTER_MAC),
-      routerIp: ipBytes(WAN_ROUTER_IP),
-      routerIp6: wanUla6Bytes(cidr6Text),
-      lan: { network: ipBytes(cidr.network), mask: ipBytes(cidr.netmask) },
-      lan6: { network: cidr6.network, prefixLen: cidr6.prefix },
     });
   }
 
@@ -510,10 +561,11 @@ export async function disable({ persist: persistPref = true }: { persist?: boole
     wanHandle.disable();
     wanHandle = null;
   }
-  if (cb6SinkHandle) {
-    cb6SinkHandle.disable();
-    cb6SinkHandle = null;
-  }
+  yoreNetTunHandle?.close();
+  yoreNetTunHandle = null;
+  void import("../net-fs/overlay.ts").then((overlay) => overlay.clearOverlayFlowState());
+  for (const route of routeHandles) route.dispose();
+  routeHandles = [];
   disableProxy();
   wanError = null;
 
@@ -551,8 +603,8 @@ let egressPrompted = false;
  * then resolves over it. The DOM prompt is dynamically imported so this module
  * stays headless-importable.
  */
-async function maybeOfferUplinkOnEgress(name: string) {
-  if (wanHandle || egressConsentBusy || egressPrompted) return;
+async function maybeOfferDefaultGateway(name: string) {
+  if (hasDefaultGateway() || egressConsentBusy || egressPrompted) return;
   egressConsentBusy = true;
   try {
     const consent = await import("./wan/consent.ts");
@@ -562,7 +614,7 @@ async function maybeOfferUplinkOnEgress(name: string) {
     }
     egressPrompted = true;
     const consented = await consent.promptUplinkConsent(name);
-    if (consented && enabled && !wanHandle) {
+    if (consented && enabled && !hasDefaultGateway()) {
       await disable({ persist: false });
       await enable({ persist: false });
     }
@@ -649,7 +701,7 @@ async function forwardUpstream(
   name: string,
   qtype: number = DNS_TYPE_A,
 ): Promise<{ ip: string; ttl: number; type: string } | null> {
-  if (!wanHandle) return null;
+  if (!hasDefaultGateway()) return null;
   try {
     dbg("dns forward (tcp, via stack)", name, "type", qtype, "→", WAN_DNS_UPSTREAM);
     const resp = await dnsQueryOverStack(name, 5000, hostConnect, qtype);
@@ -702,7 +754,7 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG, cidr6Text: string): 
     // A and AAAA: local A records win for type A; AAAA has no local map yet
     // (dnsRecords are IPv4) so it always forwards. Unknown names go over the
     // uplink when it's up. Local records (default `*.internal`) stay authoritative.
-    dbg("dns query", name, type, "wanUp?", !!wanHandle);
+    dbg("dns query", name, type, "defaultGateway?", hasDefaultGateway());
 
     // Classic AIM hostname hijack — login.oscar.aol.com etc. → gateway.
     // Must run before wan0 forward so Mac AIM 4.x never egresses clearnet.
@@ -722,11 +774,8 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG, cidr6Text: string): 
     if (looksLikeProxyZoneName(name)) {
       const gw4 = parseCidr(cfg.gatewayCidr).ip;
       const gw6 = parseCidr6(cidr6Text).ip;
-      // VM names (plan L6): own-key answers resolve from the per-port
-      // learning table; foreign keys go through the remote resolver seam
-      // (setRemoteVmNameResolver, registered by the guest-connect client —
-      // L7). answerProxyDns may return a Promise for that path; this
-      // handler is async so awaiting covers both.
+      // VM names for our own key resolve from the per-port learning table.
+      // Foreign guest names are not advertised out of band.
       const ans = await answerProxyDns(name, type, {
         gatewayIp: gw4,
         gatewayIp6: gw6,
@@ -749,11 +798,11 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG, cidr6Text: string): 
         return { type: "A", ip: local, ttl: 300 };
       }
     }
-    if (!wanHandle) {
-      dbg("dns no uplink → NXDOMAIN", name);
+    if (!hasDefaultGateway()) {
+      dbg("dns no default gateway → NXDOMAIN", name);
       // On-demand dial: the first off-LAN name lookup while the uplink is off is
       // the first real internet-access attempt — pop the one-time consent prompt.
-      if (looksLikeInternetName(name)) void maybeOfferUplinkOnEgress(name);
+      if (looksLikeInternetName(name)) void maybeOfferDefaultGateway(name);
       return undefined;
     }
     const answer = await forwardUpstream(name, type === "AAAA" ? DNS_TYPE_AAAA : DNS_TYPE_A);
@@ -998,30 +1047,11 @@ export async function pingEcho(
   }
 }
 
-/** Local DNS records (name→ip) as a lowercased Map, for classifyDest. */
+/** Local DNS records (name→ip) as a lowercased Map. */
 function recordMap(cfg: typeof DEFAULT_CONFIG): Map<string, string> {
   const m = new Map<string, string>();
   for (const r of cfg.dnsRecords || []) m.set(r.name.toLowerCase(), r.ip);
   return m;
-}
-
-/** The live DestClassifier (v4 subnet + the resolved v6 LAN /64). */
-function destClassifier() {
-  const cidr = parseCidr(config.gatewayCidr);
-  const c: import("./host-socket.ts").DestClassifier = {
-    lanNetwork: cidr.network,
-    lanNetmask: cidr.netmask,
-    gatewayIp: cidr.ip,
-    localRecords: recordMap(config),
-  };
-  try {
-    const v6 = parseCidr6(activeCidr6());
-    c.lan6Network = v6.network;
-    c.lan6PrefixLen = v6.prefix;
-  } catch {
-    /* v6 config unusable — classify without it */
-  }
-  return c;
 }
 
 /**
@@ -1041,36 +1071,62 @@ export function findGuestPortByIp6(ip6Text: string): { portId: string; mac: stri
 /**
  * Resolve a host FROM pc, exactly the way the gateway resolves for a guest — the
  * one host-side name-resolution seam (curl's getaddrinfo, any pure-JS resolver).
- * A literal IPv4 or a local DNS record answers without leaving; anything else
- * forwards over the wan uplink (bringing it up on demand). Returns a dotted IPv4
- * or null (unresolvable / no uplink / declined). Never opens a second Wisp
- * client — resolution rides the single gateway resolver (forwardUpstream).
+ * IP literals and local records answer without leaving; anything else uses the
+ * configured resolver through the stack (bringing its default adapter up on
+ * demand). Returns an IPv4/IPv6 literal or null. It never opens a side-channel
+ * transport: DNS packets use the same FIB as every other packet.
  */
 export async function hostResolve(host: string): Promise<string | null> {
   if (!enabled || !stack) return null;
-  const dest = classifyDest(host, destClassifier());
-  // A literal IP or a local record is already an address (classifyDest returns
-  // the resolved IP as dest.ip for lan, and passes a literal IP through as
-  // dest.host for an off-LAN literal).
-  if (dest.kind === "lan" || dest.kind === "lan6") return dest.ip;
-  if (dest.kind === "reject") return null;
-  if (ipLiteral(dest.host)) return dest.host;
-  // Proxy-zone names (yore.internal / local.<zone> / name-<key>.…) are
-  // gateway-authoritative — same as the guest DNS path. Never wan0, never
-  // an uplink prompt (#875 Surf/Gecko file:// + yore:// via hostConnect).
-  if (looksLikeProxyZoneName(dest.host)) {
-    const ans = await answerProxyDns(dest.host, "A", {
+  const name = host.trim();
+  if (name.toLowerCase() === "localhost") return "127.0.0.1";
+  const yoreAddress = await resolveYoreNetHost(host);
+  if (yoreAddress) return yoreAddress;
+  const literal = normalizeIpLiteral(name);
+  if (literal) return literal;
+  const local = recordMap(config).get(name.toLowerCase());
+  if (local) return normalizeIpLiteral(local);
+  if (looksLikeProxyZoneName(name)) {
+    const answer = answerProxyDns(name, "AAAA", {
       gatewayIp: parseCidr(config.gatewayCidr).ip,
       gatewayIp6: parseCidr6(activeCidr6()).ip,
       ownPubkey: identityPubkeySync() ?? undefined,
       resolveVmLabel: (label) => resolveVmLabel(label, getPortAddrs),
     });
-    if (ans?.ip) return ans.ip;
-    return null;
+    return answer?.ip ?? null;
   }
-  await ensureUplink(dest.host);
-  const answer = await forwardUpstream(dest.host);
+  await ensureDefaultGateway(name);
+  const answer = await forwardUpstream(name);
   return answer?.ip ?? null;
+}
+
+/** Resolve online YoreNet names/keys to their node /128. Routing remains a
+ * separate FIB lookup after this function returns the literal address. */
+async function resolveYoreNetHost(host: string): Promise<string | null> {
+  const name = host.trim();
+  const me = getIdentitySync();
+  const lobby = await import("../net-fs/lobby.ts");
+  const roster = lobby.isStarted() ? lobby.getRoster() : [];
+  const keys = [me?.pubkey, ...roster.map((peer) => peer.pubkey)].filter(
+    (key): key is string => typeof key === "string",
+  );
+  if (/^[0-9a-f]{64}$/i.test(name)) {
+    const key = keys.find((candidate) => candidate.toLowerCase() === name.toLowerCase());
+    return key ? toIpv6(IDENTITY_YORE, key) : null;
+  }
+  const { buildNameIndex, listingPeers } = await import("../net-fs/peer-names.ts");
+  const index = buildNameIndex(
+    listingPeers(
+      roster.map((peer) => ({ hostname: peer.hostname, pubkey: peer.pubkey })),
+      me ? { hostname: me.hostname, pubkey: me.pubkey } : null,
+    ),
+  );
+  for (const [displayName, peer] of index) {
+    if (displayName.toLowerCase() === name.toLowerCase()) {
+      return toIpv6(IDENTITY_YORE, peer.pubkey);
+    }
+  }
+  return null;
 }
 
 /**
@@ -1099,10 +1155,9 @@ export function hostAddress(): string | null {
  * path: names resolve through the gateway resolver (hostResolve), the resulting
  * literal IP is handed to the stack, and the stack decides the route.
  *
- * `host` may be a hostname or a dotted IP. Rejects when the network is down,
+ * `host` may be a hostname or an IP literal. Rejects when the network is down,
  * when an off-LAN destination has no internet uplink, or when a name can't be
- * resolved. Loopback (`127.0.0.1` / `localhost` / `::1`) is rewritten to the
- * gateway by classifyDest — same "this pc" meaning Executor/Flynn use.
+ * resolved. Loopback is an ordinary connected interface in lwIP.
  */
 /** Bound on stack.tcp.connect. lwIP hairpin/WAN connects that never complete
  *  (nothing listening, black-hole route) would otherwise park a sync guest
@@ -1112,59 +1167,15 @@ const HOST_CONNECT_MS = 15_000;
 
 export async function hostConnect(host: string, port: number): Promise<HostSocket> {
   if (!enabled || !stack) throw new Error("vnet: network is down");
-  const cidr = parseCidr(config.gatewayCidr);
-  const dest = classifyDest(host, destClassifier());
-  if (dest.kind === "reject") {
-    // Foreign keyed-overlay v6 — never egress from a host socket (would loop
-    // divert-only traffic through the relay). Host-side cross-pc dials are
-    // future work; guests already reach these via the TUN divert.
-    throw new Error(`vnet: destination not routable from host sockets: ${host}`);
+  const ip = await hostResolve(host);
+  if (!ip) throw new Error(`vnet: cannot resolve ${host}`);
+  let liveStack = stack;
+  if (!liveStack.routes.lookup(ip)) {
+    await ensureDefaultGateway(host);
+    liveStack = stack;
+    if (!liveStack?.routes.lookup(ip)) throw new Error(`vnet: no route to ${ip}`);
   }
-  if (dest.kind === "lan6") {
-    return hostConnect6(dest.ip, port);
-  }
-  let ip: string;
-  if (dest.kind === "lan") {
-    ip = dest.ip;
-  } else {
-    // On-demand dial: an off-LAN connect with the uplink off is a real
-    // internet-access attempt, so pop the same one-time cross-guest consent
-    // prompt (#694) the DNS path uses. hostConnect is the first internet touch
-    // for a runtime that never hit vnet's DNS handler, so the offer lives here
-    // too. Already-decided (enabled or previously declined) resolves without a
-    // prompt; a decline leaves wanHandle null and we surface "no uplink".
-    // Off-LAN IPv6 literals can't be dialed from a host socket: the vendored
-    // tcpip.mjs stack.tcp.connect only parses IPv4 (see slirp-originate.ts).
-    if (parseV6Literal(dest.host)) {
-      throw new Error(`vnet: IPv6 WAN connect unsupported from host sockets: ${dest.host}`);
-    }
-    // Proxy-zone names resolve to the gateway without wan0 (hostResolve).
-    // Real internet names still need the uplink consent / wanHandle path.
-    if (looksLikeProxyZoneName(dest.host)) {
-      const resolved = await hostResolve(dest.host);
-      if (!resolved) throw new Error(`vnet: cannot resolve ${dest.host}`);
-      ip = resolved;
-    } else {
-      await ensureUplink(dest.host);
-      if (!wanHandle) throw new Error("vnet: no internet uplink");
-      // Resolve the name to a literal so the stack routes it out wan0 (its own
-      // resolver points at 127.0.0.1 by default and can't reach the gateway DNS).
-      const resolved = ipLiteral(dest.host) ? dest.host : await hostResolve(dest.host);
-      if (!resolved) throw new Error(`vnet: cannot resolve ${dest.host}`);
-      ip = resolved;
-    }
-  }
-  // Host services (shell-server :23/:22, 9P, /Ctl, …) listen via registerService.
-  // A connect TO the gateway's own address from a socket that also originates
-  // there never completes — lwIP won't handshake with itself (same class of
-  // bug as DNS-to-own-IP). Guests on a real lease reach those listeners fine;
-  // hostConnect (Wine / ash / curl) short-circuits to the service handler with
-  // a paired stream. classifyDest already rewrote 127.0.0.1/localhost → gateway,
-  // so this path covers both the literal gateway and "localhost" dials.
-  if (ip === cidr.ip) {
-    return adaptByteStream(services.connectLocalService(port));
-  }
-  const duplexP = stack.tcp.connect({ host: ip, port });
+  const duplexP = liveStack.tcp.connect({ host: ip, port });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = await Promise.race([
     duplexP.then((d) => ({ ok: true as const, d })),
@@ -1195,66 +1206,17 @@ export async function hostConnect(host: string, port: number): Promise<HostSocke
   return adaptByteStream(timedOut.d);
 }
 
-/**
- * Connected UDP for Wine SOCK_DGRAM (Phase 2). Opens stack.udp, sends every
- * `send()` to host:port, and delivers inbound payloads whose source matches
- * (best-effort — unmatched datagrams are dropped). Same HostSocket shape as
- * TCP so createSockServicer can reuse attachStream.
- */
-/**
- * Host-side TCP connect to an ON-LAN IPv6 destination (this pc's keyed /64 or
- * the legacy shared ULA). The vendored tcpip.mjs stack.tcp.connect cannot
- * dial v6 (IPv4-only parser + 4-byte create_tcp_connection — audited in
- * slirp-originate.ts), so the connect is a host-originated TCP injected onto
- * the wan0 TUN via the slirp originator; lwIP routes it across the bridge to
- * the guest. `<prefix>::1` (the gateway's own v6) hairpins to the local
- * service table like the v4 gateway does. Requires the TUN terminator (wan
- * uplink or yore6 sink) to be up; the source address is this pc's identity
- * /128 (off-LAN for the guest, so replies route back out the TUN).
- */
-async function hostConnect6(ipText: string, port: number): Promise<HostSocket> {
-  // Gateway hairpin (`<prefix>::1` — and the legacy fdcb:0:0:2::1).
-  try {
-    const gw6 = parseCidr6(activeCidr6()).ip;
-    if (formatIp(parseIpv6Text(ipText)) === formatIp(parseIpv6Text(gw6))) {
-      return adaptByteStream(services.connectLocalService(port));
-    }
-  } catch {
-    /* fall through to the guest path */
-  }
-  const orig = getOriginator();
-  if (!orig) throw new Error("vnet: no IPv6 path (wan0 TUN terminator is down)");
-  const me = identityPubkeySync();
-  if (!me) throw new Error("vnet: no identity for an IPv6 source address");
-  const src = parseIpv6Text(toIpv6(IDENTITY_YORE, me));
-  const duplex = await orig.connect6({ srcIp: src, dstIp: parseIpv6Text(ipText), dstPort: port });
-  return adaptByteStream(duplex);
-}
-
 export async function hostUdpConnect(host: string, port: number): Promise<HostSocket> {
   if (!enabled || !stack) throw new Error("vnet: network is down");
-  const dest = classifyDest(host, destClassifier());
-  if (dest.kind === "lan6" || dest.kind === "reject") {
-    throw new Error(`vnet: IPv6 UDP not supported from host sockets: ${host}`);
+  const ip = await hostResolve(host);
+  if (!ip) throw new Error(`vnet: cannot resolve ${host}`);
+  let liveStack = stack;
+  if (!liveStack.routes.lookup(ip)) {
+    await ensureDefaultGateway(host);
+    liveStack = stack;
+    if (!liveStack?.routes.lookup(ip)) throw new Error(`vnet: no route to ${ip}`);
   }
-  let ip: string;
-  if (dest.kind === "lan") {
-    ip = dest.ip;
-  } else {
-    await ensureUplink(dest.host);
-    if (!wanHandle) throw new Error("vnet: no internet uplink");
-    const resolved = ipLiteral(dest.host) ? dest.host : await hostResolve(dest.host);
-    if (!resolved) throw new Error(`vnet: cannot resolve ${dest.host}`);
-    ip = resolved;
-  }
-  type UdpDatagram = { host: string; port: number; data: Uint8Array };
-  type UdpSock = {
-    readable: ReadableStream<UdpDatagram>;
-    writable: WritableStream<UdpDatagram>;
-    close?: () => Promise<void>;
-  };
-  const udpApi = stack.udp as { open: (opts?: { port?: number }) => Promise<UdpSock> };
-  const raw = await udpApi.open();
+  const raw = await liveStack.udp.open();
   const writer = raw.writable.getWriter();
   const reader = raw.readable.getReader();
   let closed = false;
@@ -1269,7 +1231,7 @@ export async function hostUdpConnect(host: string, port: number): Promise<HostSo
       closed = true;
       writer.close().catch(() => {});
       reader.cancel().catch(() => {});
-      void raw.close?.();
+      void raw.close();
     },
   };
   queueMicrotask(async () => {
@@ -1300,7 +1262,19 @@ function ipLiteral(host: string): boolean {
   return !!m && m.slice(1).every((o) => Number(o) <= 255);
 }
 
-/** Bring the wan uplink up on demand (consent + dial), idempotent. */
-async function ensureUplink(name: string): Promise<void> {
-  if (!wanHandle) await maybeOfferUplinkOnEgress(name);
+function normalizeIpLiteral(host: string): string | null {
+  const name = host.trim();
+  if (ipLiteral(name)) return name;
+  const unwrapped = name.startsWith("[") && name.endsWith("]") ? name.slice(1, -1) : name;
+  if (!unwrapped.includes(":")) return null;
+  try {
+    return formatIp(parseIpv6Text(unwrapped));
+  } catch {
+    return null;
+  }
+}
+
+/** Request a default gateway on demand (consent + configured adapter), idempotent. */
+async function ensureDefaultGateway(name: string): Promise<void> {
+  if (!hasDefaultGateway()) await maybeOfferDefaultGateway(name);
 }

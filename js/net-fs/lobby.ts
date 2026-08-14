@@ -1,5 +1,6 @@
 // Net-fs lobby. Joins the `yore-netfs` Trystero room, broadcasts our
-// `hello` (hostname + pubkey) on join + heartbeat + peer-join, and
+// a signed `hello` (hostname + pubkey bound to the transport peer id) on join
+// + heartbeat + peer-join, and
 // maintains the host roster.
 //
 // Independent from Buzz — same Trystero singleton, separate room.
@@ -10,7 +11,9 @@
 import { getTrystero, noteActivity, SELF } from "../network/index.ts";
 import type { Room } from "../../vendor/trystero/trystero.mjs";
 import { installPresenceProtocol } from "../network/presence.ts";
+import { loadOrCreate } from "../identity.ts";
 import { getIdentity } from "./identity.ts";
+import { signHello, verifyHello } from "./hello.ts";
 import { emit as busEmit } from "../bus.ts";
 import {
   ROOM,
@@ -18,13 +21,11 @@ import {
   ACT_HELLO,
   ACT_REQ,
   ACT_RESP,
-  ACT_GC,
+  ACT_IP6,
   HEARTBEAT_MS,
   STALE_MS,
   PROTOCOL_VERSION,
 } from "./protocol.ts";
-import { lanPrefixCache } from "../vnet/proxy/prefix-cache.ts";
-import { toLanPrefix, IDENTITY_YORE } from "../vnet/yore6-addr.ts";
 
 // Bus topic for roster changes. Subscribers re-query getRoster().
 export const TOPIC_ROSTER_CHANGED = "yore.netfs.roster-changed";
@@ -41,9 +42,9 @@ export interface LobbyActions {
   recvReq<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
   sendResp(payload: unknown, target?: PeerTarget): unknown;
   recvResp<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
-  /** guest-connect sub-protocol (plan L7/L8) — see protocol.ts's ACT_GC. */
-  sendGc(payload: unknown, target?: PeerTarget): unknown;
-  recvGc<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
+  /** Raw IPv6 overlay packets; payload is an ArrayBuffer/Uint8Array. */
+  sendIp6(payload: Uint8Array | ArrayBuffer, target?: PeerTarget): void | Promise<void>;
+  recvIp6<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
 }
 
 interface RosterEntry {
@@ -63,6 +64,8 @@ let _identity: import("./identity.ts").NetFsIdentity | null = null;
 const roster = new Map<string, RosterEntry>();
 // pubkey → peerId (most-recent connection wins on multi-tab)
 const byPubkey = new Map<string, string>();
+// Async signature checks that finish after a peer leaves must not resurrect it.
+const peerEpochs = new Map<string, number>();
 
 function notify() {
   busEmit(TOPIC_ROSTER_CHANGED);
@@ -86,15 +89,16 @@ export function isStarted() {
 
 export async function start() {
   if (room) return;
-  const id = await getIdentity();
+  const [id, machineIdentity] = await Promise.all([getIdentity(), loadOrCreate()]);
   _identity = id;
   const trystero = getTrystero();
+  const selfPeerId = String(trystero.selfId);
   const joined = trystero.joinRoom({ appId: APP_ID }, ROOM);
   room = joined;
 
   const [sendReq, recvReq] = joined.makeAction(ACT_REQ);
   const [sendResp, recvResp] = joined.makeAction(ACT_RESP);
-  const [sendGc, recvGc] = joined.makeAction(ACT_GC);
+  const [sendIp6, recvIp6] = joined.makeAction(ACT_IP6);
   // Cast: Trystero's TargetPeers is string-only; our wrapped senders also
   // accept SELF (handled by the network layer's makeAction proxy).
   actions = {
@@ -102,8 +106,8 @@ export async function start() {
     recvReq: recvReq as unknown as LobbyActions["recvReq"],
     sendResp: wrapSend(sendResp) as LobbyActions["sendResp"],
     recvResp: recvResp as unknown as LobbyActions["recvResp"],
-    sendGc: wrapSend(sendGc) as LobbyActions["sendGc"],
-    recvGc: recvGc as unknown as LobbyActions["recvGc"],
+    sendIp6: wrapSend(sendIp6) as LobbyActions["sendIp6"],
+    recvIp6: recvIp6 as unknown as LobbyActions["recvIp6"],
   };
 
   // Hello broadcast + heartbeat + on-join retries are all handled by
@@ -112,22 +116,29 @@ export async function start() {
   presence = installPresenceProtocol(joined, {
     action: ACT_HELLO,
     heartbeatMs: HEARTBEAT_MS,
-    build: () => ({
-      v: PROTOCOL_VERSION,
-      hostname: id.hostname,
-      pubkey: id.pubkey,
-      ts: Date.now(),
-    }),
+    build: () =>
+      signHello(
+        {
+          v: PROTOCOL_VERSION,
+          hostname: id.hostname,
+          pubkey: id.pubkey,
+          peerId: selfPeerId,
+          ts: Date.now(),
+        },
+        machineIdentity.signingPrivateKey,
+      ),
     recv: (payload, peerId) => {
       noteActivity("rx");
-      handleHello(payload, peerId);
+      const epoch = peerEpochs.get(peerId) ?? 0;
+      void handleHello(payload, peerId, epoch);
     },
   });
 
   joined.onPeerLeave((peerId) => {
+    peerEpochs.set(peerId, (peerEpochs.get(peerId) ?? 0) + 1);
     const rec = roster.get(peerId);
     roster.delete(peerId);
-    if (rec && byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
+    if (rec) refreshPubkeyOwner(rec.pubkey);
     notify();
   });
 
@@ -165,14 +176,13 @@ export function stop() {
   _identity = null;
   roster.clear();
   byPubkey.clear();
+  peerEpochs.clear();
   notify();
 }
 
-function handleHello(payload: unknown, peerId: string) {
-  if (!payload || typeof payload !== "object") return;
-  const p = payload as { v?: unknown; hostname?: unknown; pubkey?: unknown };
-  if (p.v !== PROTOCOL_VERSION) return;
-  if (typeof p.hostname !== "string" || typeof p.pubkey !== "string") return;
+async function handleHello(payload: unknown, peerId: string, epoch: number) {
+  const p = await verifyHello(payload, peerId);
+  if (!p || (peerEpochs.get(peerId) ?? 0) !== epoch) return;
   // Ignore our own broadcast if it loops back somehow (Trystero shouldn't,
   // but cheap to guard). Self is surfaced in /Neighbors via identity, not
   // the remote roster — see netFS.list + listingPeers().
@@ -185,16 +195,18 @@ function handleHello(payload: unknown, peerId: string) {
     ts: Date.now(),
   };
   roster.set(peerId, rec);
-  byPubkey.set(p.pubkey, peerId);
-  // Seed the keyed-LAN `prefix → fullkey` cache (plan L7): a hello carries a
-  // verified-enough full key for routing, and re-seeds each heartbeat so the
-  // TTL tracks liveness. Malformed keys are skipped.
-  try {
-    lanPrefixCache.seed(toLanPrefix(IDENTITY_YORE, p.pubkey).bytes, p.pubkey);
-  } catch {
-    /* not a 64-hex identity key */
-  }
+  if (prev?.pubkey && prev.pubkey !== p.pubkey) refreshPubkeyOwner(prev.pubkey);
+  refreshPubkeyOwner(p.pubkey);
   if (!prev || prev.hostname !== rec.hostname || prev.pubkey !== rec.pubkey) notify();
+}
+
+function refreshPubkeyOwner(pubkey: string) {
+  let newest: RosterEntry | null = null;
+  for (const rec of roster.values()) {
+    if (rec.pubkey === pubkey && (!newest || rec.ts >= newest.ts)) newest = rec;
+  }
+  if (newest) byPubkey.set(pubkey, newest.peerId);
+  else byPubkey.delete(pubkey);
 }
 
 function sweepStale() {
@@ -203,7 +215,7 @@ function sweepStale() {
   for (const [peerId, rec] of Array.from(roster.entries())) {
     if (now - rec.ts > STALE_MS) {
       roster.delete(peerId);
-      if (byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
+      refreshPubkeyOwner(rec.pubkey);
       changed = true;
     }
   }

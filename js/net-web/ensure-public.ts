@@ -9,8 +9,21 @@
 // index when present so authoring and deploy stay in sync until the first
 // Publish. Leaf-safe under bun test (VFS calls only).
 
-import { mkdir, stat, write, appFolderIcon } from "../vfs/index.ts";
 import { SITE_ROOT, PUBLIC_ROOT } from "./config.ts";
+
+export interface PublicVfs {
+  mkdir(path: string, opts?: { icon?: unknown }): Promise<unknown>;
+  stat(path: string): Promise<Record<string, unknown> | null>;
+  write(path: string, record: object): Promise<unknown>;
+  appFolderIcon(inside: string): unknown;
+}
+
+async function defaultVfs(): Promise<PublicVfs> {
+  // Keep this leaf module safe to import in headless tests. The VFS barrel is
+  // browser-owned and eventually reaches keyboard.ts; callers only need it
+  // when they actually seed the browser filesystem.
+  return import("../vfs/index.ts");
+}
 
 const PUBLIC_INDEX = PUBLIC_ROOT + "/index.md";
 const SITE_INDEX = SITE_ROOT + "/index.md";
@@ -26,18 +39,9 @@ Edit this page in **Weave**, then **Publish** so peers see your changes.
 `;
 }
 
-/** Lazy — identity pulls network/keyboard; keep this module bun-testable. */
-async function hostnameForSeed(): Promise<string> {
-  try {
-    const { getIdentitySync } = await import("../net-fs/identity.ts");
-    return getIdentitySync()?.hostname || "MY-COMPUTER";
-  } catch {
-    return "MY-COMPUTER";
-  }
-}
-
 /** True when Public already has a recognizable landing page. */
-export async function publicHasIndex(): Promise<boolean> {
+export async function publicHasIndex(vfs?: PublicVfs): Promise<boolean> {
+  const { stat } = vfs ?? (await defaultVfs());
   for (const name of INDEX_NAMES) {
     if (await stat(`${PUBLIC_ROOT}/${name}`).catch(() => null)) return true;
   }
@@ -50,7 +54,8 @@ export async function publicHasIndex(): Promise<boolean> {
 // Skip `/Home` itself — it's the userFS mount root (icon comes from mount
 // xattrs). mkdir("/Home", { icon }) used to backfill via write("/") and mint
 // a phantom empty-named child under ROOT (blank Filer row / Home>Home tree).
-async function mkdirp(path: string, leafIcon: string): Promise<void> {
+async function mkdirp(path: string, leafIcon: string, vfs: PublicVfs): Promise<void> {
+  const { mkdir, appFolderIcon } = vfs;
   const parts = path.split("/").filter(Boolean);
   let acc = "";
   for (let i = 0; i < parts.length; i++) {
@@ -72,14 +77,19 @@ async function mkdirp(path: string, leafIcon: string): Promise<void> {
  * @returns true if a seed write happened
  * @throws if Public still has no index after the attempt (so callers can retry)
  */
-export async function ensurePublicIndex(): Promise<boolean> {
+export async function ensurePublicIndex({
+  hostname = "MY-COMPUTER",
+  vfs,
+}: { hostname?: string; vfs?: PublicVfs } = {}): Promise<boolean> {
+  const fs = vfs ?? (await defaultVfs());
+  const { stat, write } = fs;
   try {
-    await mkdirp(PUBLIC_ROOT, "px-globe");
+    await mkdirp(PUBLIC_ROOT, "px-globe", fs);
   } catch (err) {
     console.warn("[net-web] public mkdirp failed:", err);
     throw err;
   }
-  if (await publicHasIndex()) return false;
+  if (await publicHasIndex(fs)) return false;
 
   // Prefer the authoring tree's index so "never published" still matches Site.
   const site = (await stat(SITE_INDEX).catch(() => null)) as Record<string, unknown> | null;
@@ -96,7 +106,6 @@ export async function ensurePublicIndex(): Promise<boolean> {
     }
   }
 
-  const hostname = await hostnameForSeed();
   try {
     await write(PUBLIC_INDEX, {
       type: "webpage",
@@ -109,7 +118,7 @@ export async function ensurePublicIndex(): Promise<boolean> {
     throw err;
   }
 
-  if (!(await publicHasIndex())) {
+  if (!(await publicHasIndex(fs))) {
     throw new Error("[net-web] Public still has no index after seed");
   }
   return true;

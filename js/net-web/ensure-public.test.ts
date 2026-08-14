@@ -2,13 +2,14 @@
 // VFS mkdir is not recursive; a single mkdir(PUBLIC_ROOT) is what left Serving
 // ENOENT until Weave Publish (which uses its own mkdirp).
 
-import { describe, expect, test, mock, beforeEach } from "bun:test";
+import { describe, expect, test, beforeEach } from "bun:test";
+import type { PublicVfs } from "./ensure-public.ts";
 
 const mkdirCalls: string[] = [];
 const written: { path: string; payload: Record<string, unknown> }[] = [];
 const existing = new Map<string, Record<string, unknown>>();
 
-mock.module("../vfs/index.ts", () => ({
+const vfs: PublicVfs = {
   mkdir: async (path: string) => {
     mkdirCalls.push(path);
     if (existing.has(path)) {
@@ -34,7 +35,7 @@ mock.module("../vfs/index.ts", () => ({
     return existing.get(path);
   },
   appFolderIcon: (icon: string) => ({ kind: "icon", icon }),
-}));
+};
 
 const { ensurePublicIndex, publicHasIndex } = await import("./ensure-public.ts");
 const { PUBLIC_ROOT } = await import("./config.ts");
@@ -50,10 +51,10 @@ describe("ensurePublicIndex", () => {
   });
 
   test("mkdirp creates Web + Public, then writes index.md", async () => {
-    const seeded = await ensurePublicIndex();
+    const seeded = await ensurePublicIndex({ vfs });
     expect(seeded).toBe(true);
     expect(mkdirCalls).toEqual(["/Home/Library", "/Home/Library/Web", "/Home/Library/Web/Public"]);
-    expect(await publicHasIndex()).toBe(true);
+    expect(await publicHasIndex(vfs)).toBe(true);
     expect(written.some((w) => w.path === PUBLIC_ROOT + "/index.md")).toBe(true);
   });
 
@@ -66,7 +67,7 @@ describe("ensurePublicIndex", () => {
       path: "/Home/Site/index.md",
       id: "site-id",
     });
-    await ensurePublicIndex();
+    await ensurePublicIndex({ vfs });
     const pub = written.find((w) => w.path === PUBLIC_ROOT + "/index.md");
     expect(pub?.payload.body).toBe("# From Site\n");
     expect(pub?.payload.id).toBeUndefined();
@@ -79,7 +80,7 @@ describe("ensurePublicIndex", () => {
       body: "already",
       path: PUBLIC_ROOT + "/index.md",
     });
-    const seeded = await ensurePublicIndex();
+    const seeded = await ensurePublicIndex({ vfs });
     expect(seeded).toBe(false);
     expect(written.length).toBe(0);
   });

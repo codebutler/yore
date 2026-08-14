@@ -7,6 +7,7 @@
 import { test, expect, describe, beforeAll, beforeEach } from "bun:test";
 import {
   registerService,
+  registerUdpService,
   setServiceHandler,
   attachAll,
   detachAll,
@@ -118,6 +119,50 @@ describe("vnet services registry", () => {
       .getWriter()
       .close()
       .catch(() => {});
+  });
+
+  test("UDP service receives endpoint metadata and replies through lwIP", async () => {
+    const stack = await createStack();
+    const seen = [];
+    const svc = registerUdpService({
+      port: 7803,
+      label: "UDP echo",
+      async onDatagram(datagram) {
+        seen.push({
+          host: datagram.host,
+          port: datagram.port,
+          local: datagram.local,
+          data: dec.decode(datagram.data),
+        });
+        await datagram.reply(datagram.data);
+      },
+    });
+    await attachAll(stack);
+    const status = listServices().find((s) => s.protocol === "udp" && s.port === 7803);
+    expect(status).toMatchObject({ label: "UDP echo", listening: true });
+
+    const client = await stack.udp.open();
+    await client.writable.getWriter().write({
+      host: "::1",
+      port: 7803,
+      data: enc.encode("udp-loopback"),
+    });
+    const reply = await Promise.race([
+      client.readable.getReader().read(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("UDP reply timeout")), 1000)),
+    ]);
+    expect(dec.decode(reply.value.data)).toBe("udp-loopback");
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({
+      host: "::1",
+      local: { address: "::1", port: 7803 },
+      data: "udp-loopback",
+    });
+
+    svc.unregister();
+    expect(listServices().some((s) => s.protocol === "udp" && s.port === 7803)).toBe(false);
+    detachAll();
+    await client.close();
   });
 });
 

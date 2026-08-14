@@ -43,9 +43,11 @@ describe("guest paths-filter", () => {
     for (const p of [
       "js/apps/machines/store.ts",
       "js/network/index.ts",
-      "js/vnet/lan-inbound.ts",
+      "js/vnet/yorenet-tun.ts",
       "js/net-fs/identity.ts",
-      "js/net-fs/guest-connect-engine.ts",
+      "js/net-fs/overlay.ts",
+      "js/net-fs/lobby.ts",
+      "js/net-fs/protocol.ts",
       "js/net-web/proxy.ts",
       "scripts/e2e/machines-guest-services.mjs",
     ]) {

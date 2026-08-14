@@ -8,11 +8,9 @@
 //       0008's active deprecation), and an RS is answered with a keyed RA;
 //   (b) getStatus().prefix6 / gateway6 / identityAddress match the pure
 //       yore6-addr derivations for the pinned key;
-//   (c) self-divert end to end: the guest opens a real TCP connection through
-//       the bridge → wan0 TUN → yore6 sink to the host's OWN identity /128
-//       (the REAL system identity — the proxy plugin's SELF check reads it)
-//       and an HTTP GET over that stream gets an HTTP response back — the
-//       full frame → lwIP → slirp → net-web plugin splice, zero peers online.
+//   (c) local delivery end to end: the guest opens a real TCP connection to
+//       the pinned identity /128 assigned to the YoreNet TUN and an HTTP GET
+//       over that stream gets a response back through lwIP, zero peers online.
 //
 // Run: node scripts/e2e/keyed-prefix-slaac.mjs [port]   (dev-server.py <port>)
 
@@ -34,7 +32,7 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 // clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
 await suppressBootWindows(page);
 page.on("pageerror", (e) => console.log("[pageerror]", e.message));
-await page.goto(`http://localhost:${PORT}/?user=Test&mocknet=1`, {
+await page.goto(`http://localhost:${PORT}/?user=Test&mocknet=1&saver=0&welcome=0`, {
   waitUntil: "domcontentloaded",
 });
 await page.evaluate(async () => {
@@ -157,15 +155,11 @@ check(
   JSON.stringify(phase1.status.yore6Bindings),
 );
 
-// ── Phase 2: self-divert — guest HTTP GET to the host's OWN identity /128 ──
-// The proxy plugin's SELF check reads the REAL system identity (not the vnet
-// test seam), so dial toIpv6 of the real key: bridge → TUN → sink →
-// tryHandleYore6Tcp → net-web plugin → resolvePeer(SELF) → local site.
-const phase2 = await page.evaluate(async () => {
-  const { guest, vnet, addr } = window.__e2e;
-  const id = await import("/js/net-fs/identity.ts");
-  const me = await id.getIdentity();
-  const myV6 = addr.toIpv6(addr.IDENTITY_YORE, me.pubkey);
+// ── Phase 2: local delivery — guest HTTP GET to the pinned identity /128 ──
+// The test identity is the address assigned to the YoreNet TUN. Dial that
+// exact local address so this exercises ordinary lwIP local delivery.
+const phase2 = await page.evaluate(async (myV6) => {
+  const { guest, vnet } = window.__e2e;
 
   // Bring the network state machine online (?mocknet=1 short-circuits the
   // probes) so the net-web lobby starts and the SELF loopback answers —
@@ -192,12 +186,16 @@ const phase2 = await page.evaluate(async () => {
   // Wait for the response (FIN via Connection: close, or 6s of quiet).
   await Promise.race([conn.closed, new Promise((r) => setTimeout(r, 6000))]);
   return { myV6, opened, response: conn.text() };
-});
+}, phase1.expectedIdentityAddr);
 
-check("guest TCP connect to own identity /128 established", phase2.opened === "open", phase2.myV6);
+check(
+  "guest TCP connect to local identity /128 established",
+  phase2.opened === "open",
+  phase2.myV6,
+);
 const statusLine = phase2.response.split("\r\n")[0] || "";
 check(
-  "HTTP 200 (own site) received over the self-diverted stream",
+  "HTTP 200 (own site) received over the local lwIP stream",
   /^HTTP\/1\.[01] 200 /.test(statusLine),
   statusLine || "(no bytes)",
 );
@@ -206,6 +204,6 @@ console.log("response head:", phase2.response.slice(0, 300).replace(/\r\n/g, " |
 
 await browser.close();
 console.log(
-  failures ? `\n${failures} check(s) FAILED` : "\nE2E PASS: keyed-prefix SLAAC + self-divert",
+  failures ? `\n${failures} check(s) FAILED` : "\nE2E PASS: keyed-prefix SLAAC + local delivery",
 );
 process.exit(failures ? 1 : 0);

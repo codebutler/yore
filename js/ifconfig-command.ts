@@ -3,8 +3,7 @@
 // BSD-style interfaces. It never brings anything up — every line reflects
 // live state at the moment it runs:
 //
-//   lo0    loopback — 127.0.0.1 / ::1 (classifyDest rewrites loopback to the
-//          gateway, so "this pc" connects genuinely work).
+//   lo0    lwIP loopback — 127.0.0.1 / ::1.
 //   lan0   the vnet gateway (js/vnet lwIP stack): IPv4 gateway + netmask from
 //          the configured CIDR, IPv6 gateway under the LAN /64, attached tap
 //          ports + DHCP leases. DOWN when the virtual network is off.
@@ -84,8 +83,7 @@ interface Iface {
 export function buildInterfaces(snap: IfconfigSnapshot): Iface[] {
   const ifaces: Iface[] = [];
 
-  // Loopback is implemented by the vnet gateway rewrite (classifyDest), so
-  // it is only genuinely reachable while the stack is up — flags say so.
+  // Loopback belongs to the lwIP stack, so it is reachable while that stack is up.
   ifaces.push({
     name: "lo0",
     flags: snap.vnet.enabled ? ["UP", "LOOPBACK", "RUNNING"] : ["LOOPBACK"],

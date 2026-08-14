@@ -34,9 +34,6 @@ import { Slirp, type WanCtx, type TCPConnection, type UdpDatagram } from "./slir
 import { UdpConntrack } from "./udp.ts";
 import { dbg, wanDebugEnabled, tcpSynDetail } from "./debug.ts";
 import { formatIp, ETHERTYPE_IPV4, ETHERTYPE_IPV6 } from "./codecs.ts";
-import { tryHandleYore6Tcp } from "../proxy/dispatch.ts";
-import { tryHandleKeyedLanTcp } from "../proxy/lan-divert.ts";
-import { makeSlirpOriginator, setOriginator } from "../slirp-originate.ts";
 
 // The synthetic guest source MAC for the L3→L2 wrap (see the header note). It
 // never reaches the wire — the slirp echoes it into replies, which are then
@@ -197,10 +194,6 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
       writer.write(frame.subarray(14)).catch(() => {});
     },
     onTcpConnect(conn: TCPConnection, destIp, destPort) {
-      // yore6 sink prefix — never Wisp (see js/vnet/proxy/DIVERT.md).
-      if (tryHandleYore6Tcp(conn, destIp, destPort)) return;
-      // Keyed LAN block (fdcb:a000::/20) — cross-pc guest connect, never Wisp.
-      if (tryHandleKeyedLanTcp(conn, destIp, destPort)) return;
       const host = formatIp(destIp);
       const dest = `${host}:${destPort}`;
       dbg("tcp connect", dest, "connected?", client.connected);
@@ -230,16 +223,12 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
   };
 
   const slirp = new Slirp(ctx);
-  // Host-originated v6 connects (inbound guestConnect serving, plan L8) ride
-  // this terminator — register it as the active originator for its lifetime.
-  setOriginator(makeSlirpOriginator(slirp));
   const conntrack = new UdpConntrack({
     openUdpStream: (host, port) => client.open("udp", host, port),
     deliverReply: (dg, data) => slirp.deliverUdp(dg, data),
     now: deps.now,
     idleMs: cfg.idleMs,
   });
-
   // Pump the TUN: every off-LAN IP packet lwIP forwards goes through the
   // terminator, wrapped in synthetic ethernet so the slirp can parse it.
   const reader = tun.readable.getReader();
@@ -266,7 +255,6 @@ export function enableWan(tun: WanTun, cfg: WanConfig, deps: WanDeps = {}): WanH
     disable() {
       if (!up) return;
       up = false;
-      setOriginator(null);
       clearIntervalFn(reapTimer);
       reader.cancel().catch(() => {});
       conntrack.clear();

@@ -1,11 +1,10 @@
 // host-connect.test.ts — coverage for the vnet host-socket seam's wiring that
 // needs the heavy singleton module (kept apart from host-socket.test.ts's pure
-// leaf coverage of classifyDest + adaptByteStream).
+// byte-duplex adapter coverage).
 //
 // Live gateway round-trip: enable() → hostConnect("10.0.2.1", port) → a
-// registerService listener. That path used to hang (lwIP self-connect); it now
-// short-circuits via connectLocalService. The off-LAN half — stack.tcp.connect
-// out wan0 to a fake Wisp terminator — is in js/vnet/wan/integration.test.ts.
+// normal lwIP registerService listener. The off-LAN half is covered in
+// js/vnet/wan/integration.test.ts.
 
 import { test, expect, beforeAll, afterEach } from "bun:test";
 import type * as Vnet from "./index.ts";
@@ -82,7 +81,7 @@ test(
 );
 
 test(
-  "hostConnect to 127.0.0.1 / localhost reaches the same local service (loopback→gateway)",
+  "hostConnect reaches a wildcard local service through real IPv4/IPv6 loopback",
   async () => {
     await vnet.enable({ persist: false });
     const port = 17924;
@@ -99,6 +98,7 @@ test(
       await new Promise((r) => setTimeout(r, 50));
       await expectServiceBanner("127.0.0.1", port, banner);
       await expectServiceBanner("localhost", port, banner);
+      await expectServiceBanner("::1", port, banner);
     } finally {
       handle.unregister();
     }

@@ -521,7 +521,7 @@ web server.*
   }
   // Re-run after Site exists so Public can copy the authoring index.
   try {
-    await ensurePublicIndex();
+    await ensurePublicIndex({ hostname });
   } catch (err) {
     console.warn("[system-defaults] public seed failed:", err);
   }

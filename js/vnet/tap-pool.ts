@@ -57,8 +57,10 @@ function frameSummary(f: Uint8Array): string | null {
  * @param {FrameStream} tap
  * @returns {{ tap: FrameStream, leased: () => boolean, lease: (stream: FrameStream) => () => void }}
  */
-export function makeSlot(tap: FrameStream): {
-  tap: FrameStream;
+export function makeSlot<T extends FrameStream>(
+  tap: T,
+): {
+  tap: T;
   leased: () => boolean;
   lease: (stream: FrameStream) => () => void;
 } {

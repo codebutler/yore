@@ -317,7 +317,7 @@ export function buildMachinesView(
       .size(13)
       .grow()
       .minW(0)
-      .tooltip("Comma/space-separated TCP ports; empty = all ports");
+      .tooltip("Comma/space-separated TCP/UDP ports; empty = all ports");
     // Input has no disabled() helper; the section rebuilds on policy change,
     // so a static attribute is enough.
     if (!net.reachable) portsInput.attr("disabled", "");

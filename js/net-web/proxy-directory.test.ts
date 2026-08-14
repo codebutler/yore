@@ -1,6 +1,6 @@
 // Integration: unknown / IP Host → directory HTML; known Host still routes.
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
-import { handleConnection, resetGatewayHttpListenForTests } from "./proxy.ts";
+import { handleConnection } from "./proxy.ts";
 import type { ProxyConn } from "../vnet/proxy/types.ts";
 import { toIpv6, IDENTITY_YORE } from "../vnet/yore6-addr.ts";
 import { rebuildProxyTable, resetProxyRegistryForTests } from "../vnet/proxy/registry.ts";
@@ -66,7 +66,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  resetGatewayHttpListenForTests();
   resetProxyRegistryForTests();
 });
 

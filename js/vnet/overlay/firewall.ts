@@ -1,0 +1,180 @@
+// Stateful inbound policy for packets targeting a local guest. Routing has
+// already selected the YoreNet interface; this layer decides only whether the
+// packet may cross from a remote peer into a guest subnet.
+
+import type { ReachPolicy } from "../reach-policy.ts";
+import { isPortAllowed } from "../reach-policy.ts";
+import { parseIpv6Packet } from "./packet.ts";
+
+const ICMPV6 = 58;
+const TCP = 6;
+const UDP = 17;
+const ECHO_REQUEST = 128;
+const ECHO_REPLY = 129;
+const TCP_FIN = 0x01;
+const TCP_RST = 0x04;
+
+const ICMP_TTL = 30_000;
+const UDP_TTL = 60_000;
+const TCP_TTL = 5 * 60_000;
+const TCP_CLOSING_TTL = 30_000;
+
+type Flow = {
+  protocol: number;
+  src: Uint8Array;
+  dest: Uint8Array;
+  srcPort?: number;
+  destPort?: number;
+  identifier?: number;
+  icmpType?: number;
+  tcpFlags?: number;
+};
+
+type Entry = { expiresAt: number; protocol: number };
+
+export class GuestFlowTable {
+  private readonly entries = new Map<string, Entry>();
+
+  constructor(private readonly options: { maxEntries?: number; now?: () => number } = {}) {}
+
+  observeOutbound(packet: Uint8Array): void {
+    const flow = parseFlow(packet);
+    if (!flow) return;
+    const now = this.now();
+    this.prune(now);
+    const key = reverseKey(flow);
+    if (!key) return;
+    const ttl = flow.protocol === ICMPV6 ? ICMP_TTL : flow.protocol === UDP ? UDP_TTL : TCP_TTL;
+    this.entries.delete(key);
+    this.entries.set(key, { protocol: flow.protocol, expiresAt: now + ttl });
+    this.enforceLimit();
+  }
+
+  allowsReturn(packet: Uint8Array): boolean {
+    const flow = parseFlow(packet);
+    if (!flow) return false;
+    const now = this.now();
+    this.prune(now);
+    const key = directKey(flow);
+    if (!key) return false;
+    const entry = this.entries.get(key);
+    if (!entry) return false;
+
+    if (flow.protocol === ICMPV6) {
+      this.entries.delete(key);
+    } else if (flow.protocol === UDP) {
+      entry.expiresAt = now + UDP_TTL;
+    } else if (flow.tcpFlags! & TCP_RST) {
+      this.entries.delete(key);
+    } else {
+      entry.expiresAt = now + (flow.tcpFlags! & TCP_FIN ? TCP_CLOSING_TTL : TCP_TTL);
+    }
+    return true;
+  }
+
+  clear(): void {
+    this.entries.clear();
+  }
+
+  get size(): number {
+    this.prune(this.now());
+    return this.entries.size;
+  }
+
+  private now(): number {
+    return this.options.now?.() ?? Date.now();
+  }
+
+  private prune(now: number): void {
+    for (const [key, entry] of this.entries) {
+      if (entry.expiresAt <= now) this.entries.delete(key);
+    }
+  }
+
+  private enforceLimit(): void {
+    const max = Math.max(1, this.options.maxEntries ?? 4096);
+    while (this.entries.size > max) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest === undefined) return;
+      this.entries.delete(oldest);
+    }
+  }
+}
+
+export function allowsUnsolicitedGuestPacket(
+  packet: Uint8Array,
+  policy: ReachPolicy | null | undefined,
+): boolean {
+  if (!policy?.reachable) return false;
+  const flow = parseFlow(packet);
+  if (!flow) return false;
+  if (flow.protocol === ICMPV6) return flow.icmpType === ECHO_REQUEST;
+  if (flow.protocol === TCP || flow.protocol === UDP) {
+    return isPortAllowed(policy, flow.destPort!);
+  }
+  return false;
+}
+
+function parseFlow(packet: Uint8Array): Flow | null {
+  const parsed = parseIpv6Packet(packet);
+  if (!parsed) return null;
+  const base = {
+    protocol: parsed.nextHeader,
+    src: parsed.src,
+    dest: parsed.dest,
+  };
+  if (parsed.nextHeader === ICMPV6) {
+    if (parsed.payload.length < 8) return null;
+    const type = parsed.payload[0]!;
+    if (type !== ECHO_REQUEST && type !== ECHO_REPLY) return null;
+    return {
+      ...base,
+      icmpType: type,
+      identifier: (parsed.payload[4]! << 8) | parsed.payload[5]!,
+    };
+  }
+  if (parsed.nextHeader === UDP) {
+    if (parsed.payload.length < 8) return null;
+    return {
+      ...base,
+      srcPort: read16(parsed.payload, 0),
+      destPort: read16(parsed.payload, 2),
+    };
+  }
+  if (parsed.nextHeader === TCP) {
+    if (parsed.payload.length < 20) return null;
+    return {
+      ...base,
+      srcPort: read16(parsed.payload, 0),
+      destPort: read16(parsed.payload, 2),
+      tcpFlags: parsed.payload[13]!,
+    };
+  }
+  return null;
+}
+
+function directKey(flow: Flow): string | null {
+  if (flow.protocol === ICMPV6) {
+    if (flow.icmpType !== ECHO_REPLY) return null;
+    return `${ICMPV6}|${hex(flow.src)}|${hex(flow.dest)}|${flow.identifier}`;
+  }
+  if (flow.protocol !== TCP && flow.protocol !== UDP) return null;
+  return `${flow.protocol}|${hex(flow.src)}:${flow.srcPort}|${hex(flow.dest)}:${flow.destPort}`;
+}
+
+function reverseKey(flow: Flow): string | null {
+  if (flow.protocol === ICMPV6) {
+    if (flow.icmpType !== ECHO_REQUEST) return null;
+    return `${ICMPV6}|${hex(flow.dest)}|${hex(flow.src)}|${flow.identifier}`;
+  }
+  if (flow.protocol !== TCP && flow.protocol !== UDP) return null;
+  return `${flow.protocol}|${hex(flow.dest)}:${flow.destPort}|${hex(flow.src)}:${flow.srcPort}`;
+}
+
+function read16(bytes: Uint8Array, offset: number): number {
+  return (bytes[offset]! << 8) | bytes[offset + 1]!;
+}
+
+function hex(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}

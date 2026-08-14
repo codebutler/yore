@@ -27,24 +27,19 @@ import * as lobby from "./lobby.ts";
 import { TOPIC_ROSTER_CHANGED } from "./lobby.ts";
 import * as host from "./host.ts";
 import * as client from "./client.ts";
-import * as guestConnect from "./guest-connect.ts";
-import { hasAnyReachable, TOPIC_REACH_CHANGED } from "../vnet/reach-policy.ts";
+import * as overlay from "./overlay.ts";
 
 let booted = false;
 let _unsubLobby = null;
 let _unsubNetwork = null;
 let _unsubEnabled = null;
-let _unsubReach = null;
 let pendingEnsure: Promise<void> | null = null;
 
 // ── Lobby lifetime = a reason set, not the Sharing switch (plan L7) ─────────
 // The lobby (presence/transport) must be up whenever ANY of these needs it:
 //   "sharing"  — the file-sharing master switch is on (peers browse us);
-//   "reach"    — at least one VM's reachability toggle is on (peers' guests
-//                may dial ours → we must be resolvable + serving);
-//   "connect"  — an outbound keyed-LAN connect / remote VM-name resolve was
-//                attempted this session (held for the rest of the session —
-//                releasing on idle would flap the roster under retries).
+//   "overlay"  — YoreNet is online.  Node reachability is automatic; this is
+//                intentionally independent of file sharing and VM reach policy.
 // The Sharing switch keeps gating ONLY file access: host.ts refuses every
 // nfsReq with EOFFLINE while sharing is disabled, lobby up or not.
 const lobbyReasons = new Set<string>();
@@ -66,13 +61,9 @@ function recomputeLobby() {
   }
 }
 
-/**
- * Transport needed for cross-pc guest connectivity (called by the keyed-LAN
- * divert / remote VM-name resolution). Latches the "connect" reason and (if
- * online) brings the lobby up so a RETRY of the failed connect can succeed.
- */
-export function ensureGuestConnectTransport() {
-  syncReason("connect", true);
+/** Ensure the packet overlay's room is available for a future retry. */
+export function ensureOverlayTransport() {
+  syncReason("overlay", true);
 }
 
 // "Service active" = the user has the master switch on AND the network
@@ -87,7 +78,6 @@ function isSharingActive() {
 export async function start() {
   if (booted) return;
   booted = true;
-
   // Warm the machine identity so self-listing under /Neighbors and
   // client.resolvePeer → SELF work before the first announce.
   await getIdentity().catch((e) => console.warn("[net-fs] identity load failed:", e));
@@ -106,14 +96,10 @@ export async function start() {
   // (prev is undefined on the first fire).
   _unsubNetwork = networkState.on((next: string, prev: string) => {
     if (prev === undefined) return;
-    if (next !== prev) recomputeLobby();
+    if (next !== prev) syncReason("overlay", next === "online");
   });
 
-  // Any VM reachability toggle keeps the lobby up even with Sharing off
-  // (plan L7 lifecycle decoupling). Seed from the persisted policy now, and
-  // track changes.
-  syncReason("reach", hasAnyReachable());
-  _unsubReach = busOn(TOPIC_REACH_CHANGED, () => syncReason("reach", hasAnyReachable()));
+  syncReason("overlay", getState() === "online");
 
   // React to the user enabling/disabling the service. When toggled on
   // while the network is up, bring the lobby back. When toggled off,
@@ -130,7 +116,7 @@ export async function start() {
     notifyServicesChanged();
     vfsInvalidate("/Neighbors");
     // The toggle only adds/removes the "sharing" REASON — the lobby stays up
-    // when another reason (reach/connect) still holds it; file access itself
+    // while YoreNet's packet overlay remains online; file access itself
     // is refused by host.ts while sharing is off.
     syncReason("sharing", enabled);
   });
@@ -148,7 +134,7 @@ async function startLobby() {
     await lobby.start();
     host.start();
     client.start();
-    guestConnect.start();
+    overlay.start();
     // Roster may already have entries (peers' hellos arrive between
     // joinRoom and our first listener firing) — kick a re-render.
     vfsInvalidate("/Neighbors");
@@ -160,7 +146,7 @@ async function startLobby() {
 
 function stopLobby() {
   try {
-    guestConnect.stop();
+    overlay.stop();
   } catch {}
   try {
     client.stop();

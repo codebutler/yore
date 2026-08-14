@@ -38,7 +38,9 @@ let publicReady: Promise<void> | null = null;
 function ensurePublicReady(): Promise<void> {
   // Only cache a *successful* seed. Soft failures used to resolve the promise
   // with public still empty, and every later GET skipped the heal forever.
-  return (publicReady ??= ensurePublicIndex()
+  return (publicReady ??= getWebIdentity()
+    .catch(() => ({ hostname: "MY-COMPUTER", pubkey: "" }))
+    .then((identity) => ensurePublicIndex({ hostname: identity.hostname }))
     .then(() => {})
     .catch((err) => {
       console.warn("[net-web/host] ensurePublicIndex failed:", err);

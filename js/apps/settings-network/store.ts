@@ -177,25 +177,19 @@ export { isEnabled, getStatus };
 
 // ── the service list ────────────────────────────────────────────────────────
 //
-// "Host services" and "the YoreNet proxy" are the same listeners reached two
-// ways, not two kinds of thing: an app like net-web or buzz registers a
-// gateway listener (js/vnet/services.ts — addressed by LOCATION, the router's
-// IPv4/ULA) AND declares a `proxy:` manifest (js/vnet/proxy/ — addressed by
-// IDENTITY, a keyed yore6 /128 + its DNS zone), both landing in the same
-// handleConnection. So the panel shows ONE row per service carrying both
-// addresses, built here. Services with no `proxy:` manifest (9P, /Ctl) simply
-// have no keyed address; that absence is the real distinction.
+// The Services tab is the TCP/IP view of listeners on this machine. Each row
+// carries the IPv4 and IPv6 socket addresses for the same listener.
 
-/** One merged row: a listener plus the keyed address it also answers on. */
+/** One service listener and its addresses on both IP families. */
 export interface ServiceRow {
   /** Stable row identity (the gateway port — one service per port). */
   id: number;
   label: string;
   port: number;
   /** `<gateway>:<port>` — always present. */
-  gateway: string;
-  /** Keyed yore6 address for this machine, or "" when the app declares none. */
-  yore: string;
+  ipv4: string;
+  /** Bracketed IPv6 gateway and port, or "" while IPv6 is unavailable. */
+  ipv6: string;
   listening: boolean;
 }
 
@@ -209,6 +203,7 @@ export interface ServiceBinding {
 
 /** Gateway listeners as `getStatus().services` yields them. */
 export interface ServiceListener {
+  protocol?: "tcp" | "udp";
   port: number;
   label: string;
   listening: boolean;
@@ -238,25 +233,18 @@ export function yoreAddressFor(
   return scheme ? `${scheme}://${host}:${b.port}` : `${host}:${b.port}`;
 }
 
-/** Merge gateway listeners + yore6 bindings into one row per service. */
+/** Build one dual-stack display row per listener. */
 export function buildServiceRows(input: {
   gateway: string;
+  gateway6?: string | null;
   services: ServiceListener[];
-  bindings: ServiceBinding[];
-  keys: Record<string, string>;
-  hostname: string;
 }): ServiceRow[] {
-  const byPort = new Map<number, ServiceBinding>();
-  for (const b of input.bindings) byPort.set(b.port, b);
-  return input.services.map((svc) => {
-    const b = byPort.get(svc.port);
-    return {
-      id: svc.port,
-      label: svc.label,
-      port: svc.port,
-      gateway: `${input.gateway}:${svc.port}`,
-      yore: b ? yoreAddressFor(b, input.keys, input.hostname) : "",
-      listening: svc.listening,
-    };
-  });
+  return input.services.map((svc) => ({
+    id: svc.port,
+    label: svc.label,
+    port: svc.port,
+    ipv4: `${input.gateway}:${svc.port}`,
+    ipv6: input.gateway6 ? `[${input.gateway6}]:${svc.port}` : "",
+    listening: svc.listening,
+  }));
 }

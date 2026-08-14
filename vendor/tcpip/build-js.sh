@@ -1,30 +1,18 @@
 #!/usr/bin/env bash
-# Rebuild the patched @tcpip/dhcp dist from upstream TypeScript source.
-#
-# `@tcpip/dhcp` publishes only a minified `dist/` — we do NOT bun-patch that
-# blob. Instead: clone the tagged source, apply readable patches under
-# js-patches/, rebuild with tsup, and write the result to dhcp-overlay/.
-# vendor/build.sh copies that overlay over node_modules before bundling
-# tcpip.mjs. See JS-PATCH.md.
-#
-# Usage (from repo root or anywhere):
-#   bash vendor/tcpip/build-js.sh
-# then (if you didn't pass --no-bundle):
-#   vendor/tcpip/tcpip.mjs is refreshed automatically.
+# Build the JS packages from Eric's downstream tcpip.js fork, install their
+# dist directories over vendor/node_modules, and bundle vendor/tcpip/tcpip.mjs.
 set -euo pipefail
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"          # vendor/tcpip
-VENDOR="$(cd "$HERE/.." && pwd)"                               # vendor/
-OVERLAY="$HERE/dhcp-overlay"
-PATCH_DIR="$HERE/js-patches"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VENDOR="$(cd "$HERE/.." && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-UPSTREAM_REPO="https://github.com/chipmk/tcpip.js"
-# Tag that published @tcpip/dhcp@0.3.0 (matches vendor/package.json).
-UPSTREAM_REF="@tcpip/dhcp-v0.3.0"
-
+TCPIP_REPO="${TCPIP_REPO:-https://github.com/codebutler/tcpip.js.git}"
+TCPIP_REF="d4fd734b619fab2c19151187e813c8a3629186f7"
+PNPM="bunx --bun pnpm@10.33.0"
 NO_BUNDLE=0
+
 for arg in "$@"; do
   case "$arg" in
     --no-bundle) NO_BUNDLE=1 ;;
@@ -32,60 +20,48 @@ for arg in "$@"; do
   esac
 done
 
-echo "[tcpip-js] cloning upstream @ $UPSTREAM_REF"
-git -c advice.detachedHead=false clone -q --depth 1 --branch "$UPSTREAM_REF" "$UPSTREAM_REPO" "$WORK/tcpip.js"
-PKG="$WORK/tcpip.js/packages/dhcp"
+echo "[tcpip-js] cloning downstream fork @ $TCPIP_REF"
+git clone -q "$TCPIP_REPO" "$WORK/tcpip.js"
+git -C "$WORK/tcpip.js" checkout -q "$TCPIP_REF"
 
-echo "[tcpip-js] applying js-patches"
-for p in "$PATCH_DIR"/*.patch; do
-  [[ -f "$p" ]] || continue
-  echo "[tcpip-js]   $(basename "$p")"
-  git -C "$WORK/tcpip.js" apply "$p"
-done
-
-echo "[tcpip-js] rewriting workspace:* deps to published versions for a standalone build"
-PKG_JSON="$PKG/package.json" node <<'NODE'
-const fs = require("fs");
-const path = process.env.PKG_JSON;
-const pkg = JSON.parse(fs.readFileSync(path, "utf8"));
-// Published versions that @tcpip/dhcp@0.3.0 depended on (see its npm metadata).
-pkg.dependencies = {
-  "@tcpip/transport": "0.1.0",
-  "@tcpip/wire": "0.1.4",
-};
-pkg.devDependencies = {
-  tsup: "8.3.5",
-  typescript: "5.8.3",
-  "@total-typescript/tsconfig": "1.0.4",
-};
-delete pkg.scripts.prepublishOnly;
-fs.writeFileSync(path, JSON.stringify(pkg, null, 2) + "\n");
-NODE
-
-echo "[tcpip-js] installing build deps + building"
-(
-  cd "$PKG"
-  bun install --no-save >/dev/null
-  bun run build >/dev/null
-)
-
-echo "[tcpip-js] writing overlay → $OVERLAY"
-mkdir -p "$OVERLAY"
-cp "$PKG/dist/index.js" "$PKG/dist/index.cjs" \
-   "$PKG/dist/index.d.ts" "$PKG/dist/index.d.cts" \
-   "$PKG/dist/index.js.map" "$PKG/dist/index.cjs.map" \
-   "$OVERLAY/"
-
-# Stage into the live node_modules so a follow-up bundle sees the patch.
-DEST="$VENDOR/node_modules/@tcpip/dhcp/dist"
-if [[ -d "$DEST" ]]; then
-  echo "[tcpip-js] installing overlay into $DEST"
-  cp "$OVERLAY/"* "$DEST/"
+if [[ ! -d "$VENDOR/node_modules/tcpip" ]]; then
+  echo "[tcpip-js] installing vendor bootstrap dependencies"
+  (cd "$VENDOR" && bun install --no-save)
 fi
+
+echo "[tcpip-js] installing the pinned fork workspace"
+(cd "$WORK/tcpip.js" && $PNPM install --frozen-lockfile)
+
+echo "[tcpip-js] building fork packages"
+for package in @tcpip/wire @tcpip/transport @tcpip/dns @tcpip/dhcp; do
+  (cd "$WORK/tcpip.js" && $PNPM --filter "$package" build)
+done
+(cd "$WORK/tcpip.js" && $PNPM --filter tcpip build:js)
+(cd "$WORK/tcpip.js" && $PNPM --filter @tcpip/v86 build)
+
+install_dist() {
+  local source="$1"
+  local destination="$2"
+  [[ -d "$destination" ]] || {
+    echo "[tcpip-js] missing $destination; run vendor/build.sh so bun installs dependencies" >&2
+    exit 1
+  }
+  rm -rf "$destination/dist"
+  mkdir -p "$destination/dist"
+  cp -R "$source/dist/." "$destination/dist/"
+}
+
+echo "[tcpip-js] installing fork builds into vendor/node_modules"
+install_dist "$WORK/tcpip.js/packages/wire" "$VENDOR/node_modules/@tcpip/wire"
+install_dist "$WORK/tcpip.js/packages/transport" "$VENDOR/node_modules/@tcpip/transport"
+install_dist "$WORK/tcpip.js/packages/dns" "$VENDOR/node_modules/@tcpip/dns"
+install_dist "$WORK/tcpip.js/packages/dhcp" "$VENDOR/node_modules/@tcpip/dhcp"
+install_dist "$WORK/tcpip.js/packages/tcpip" "$VENDOR/node_modules/tcpip"
+install_dist "$WORK/tcpip.js/packages/v86" "$VENDOR/node_modules/@tcpip/v86"
 
 if [[ "$NO_BUNDLE" -eq 0 ]]; then
-  echo "[tcpip-js] rebundling vendor/tcpip/tcpip.mjs"
-  ( cd "$VENDOR" && bash build.sh tcpip )
+  echo "[tcpip-js] bundling vendor/tcpip/tcpip.mjs"
+  (cd "$VENDOR" && TCPIP_FORK_OVERLAY_READY=1 bash build.sh tcpip)
 fi
 
-echo "[tcpip-js] done — overlay sha256 index.js=$(sha256sum "$OVERLAY/index.js" | cut -c1-16)"
+echo "[tcpip-js] done"

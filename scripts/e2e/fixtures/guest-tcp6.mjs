@@ -22,6 +22,9 @@ import {
   ETHERTYPE_IPV6,
   IPV6_NEXT_ICMPV6,
   IPV6_NEXT_TCP,
+  IPV6_NEXT_UDP,
+  ICMPV6_ECHO_REQUEST,
+  ICMPV6_ECHO_REPLY,
   ICMPV6_ROUTER_SOLICIT,
   ICMPV6_ROUTER_ADVERT,
   ICMPV6_NEIGHBOR_SOLICIT,
@@ -94,6 +97,9 @@ export function makeGuest({ mac, addr }) {
   const ras = []; // [{ prefixes: raPrefixInfos(p) }]
   const conns = new Map(); // `${local}|${remoteIp}|${remotePort}` → state
   const listeners = new Map(); // port → { echo }
+  const udpListeners = new Set();
+  const udpPending = new Map();
+  const icmpPending = new Map();
 
   const send = (spec) => push(makePacket(enc, spec));
 
@@ -123,6 +129,14 @@ export function makeGuest({ mac, addr }) {
         options: flags.mss ? { mss: flags.mss } : undefined,
       },
       tcp_data: data,
+    });
+  }
+
+  function sendUdp(dest, sport, dport, data) {
+    send({
+      eth: { ethertype: ETHERTYPE_IPV6, src: macB, dest: gwMacB },
+      ipv6: { nextHeader: IPV6_NEXT_UDP, src: addrB, dest, hopLimit: 64 },
+      udp: { sport, dport, data },
     });
   }
 
@@ -239,6 +253,29 @@ export function makeGuest({ mac, addr }) {
           body.set(macB, 22);
           icmpTo(p.ipv6.src, ICMPV6_NEIGHBOR_ADVERT, body);
         }
+      } else if (p.icmp.type === ICMPV6_ECHO_REQUEST && formatIp(p.ipv6.dest) === addrText) {
+        icmpTo(p.ipv6.src, ICMPV6_ECHO_REPLY, p.icmp.data, 64);
+      } else if (p.icmp.type === ICMPV6_ECHO_REPLY && formatIp(p.ipv6.dest) === addrText) {
+        const key = `${(p.icmp.data[0] << 8) | p.icmp.data[1]}:${
+          (p.icmp.data[2] << 8) | p.icmp.data[3]
+        }`;
+        const pending = icmpPending.get(key);
+        if (pending) {
+          icmpPending.delete(key);
+          pending(true);
+        }
+      }
+      return;
+    }
+    if (p.udp && formatIp(p.ipv6.dest) === addrText) {
+      if (udpListeners.has(p.udp.dport)) {
+        sendUdp(p.ipv6.src, p.udp.dport, p.udp.sport, p.udp.data.slice());
+      } else {
+        const pending = udpPending.get(p.udp.dport);
+        if (pending) {
+          udpPending.delete(p.udp.dport);
+          pending(p.udp.data.slice());
+        }
       }
       return;
     }
@@ -314,6 +351,38 @@ export function makeGuest({ mac, addr }) {
     /** Passive echo listener: every payload byte is written straight back. */
     listen(port) {
       listeners.set(port, { echo: true });
+    },
+    listenUdp(port) {
+      udpListeners.add(port);
+    },
+    udpEcho({ dst, dport, sport }) {
+      const local = sport || 49000 + Math.floor(Math.random() * 5000);
+      const reply = new Promise((resolve) => udpPending.set(local, resolve));
+      sendUdp(parseIpv6Text(dst), local, dport, new TextEncoder().encode("udp-echo"));
+      return reply;
+    },
+    /** Send one real ICMPv6 echo request and resolve true on its matching reply. */
+    ping({ dst, timeoutMs = 2000 }) {
+      const identifier = 0xcb06;
+      const sequence = 1 + Math.floor(Math.random() * 0xfffe);
+      const data = new Uint8Array(12);
+      data[0] = identifier >> 8;
+      data[1] = identifier & 0xff;
+      data[2] = sequence >> 8;
+      data[3] = sequence & 0xff;
+      data.set(new TextEncoder().encode("guest-v6"), 4);
+      const key = `${identifier}:${sequence}`;
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          icmpPending.delete(key);
+          resolve(false);
+        }, timeoutMs);
+        icmpPending.set(key, (ok) => {
+          clearTimeout(timer);
+          resolve(ok);
+        });
+        icmpTo(parseIpv6Text(dst), ICMPV6_ECHO_REQUEST, data, 64);
+      });
     },
     /** All connection states (for asserting SYN/ACK-then-FIN shapes). */
     conns,

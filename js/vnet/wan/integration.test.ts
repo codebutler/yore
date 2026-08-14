@@ -142,9 +142,9 @@ function guestNic(tap: Tap) {
 test("guest off-LAN frame is forwarded to the wan0 TUN and the reply routes back (pc#714)", async () => {
   const stack = await tcpip.createStack();
   const guestTap = await stack.interfaces.createTap({ mac: GUEST_MAC });
-  // TUN BEFORE the bridge (order is load-bearing — see index.ts): the /0 TUN is
-  // the catch-all default route, the bridge wins on-LAN return traffic.
-  const wanTun = await stack.interfaces.createTun({ ip: `${WAN_ROUTER_IP}/0` });
+  const wanTun = await stack.interfaces.createTun({});
+  await wanTun.addAddress(`${WAN_ROUTER_IP}/32`);
+  stack.routes.add({ destination: "0.0.0.0/0", via: wanTun });
   const bridge = await stack.interfaces.createBridge({
     ports: [guestTap],
     mac: GW_MAC,
@@ -211,7 +211,9 @@ test("guest off-LAN frame is forwarded to the wan0 TUN and the reply routes back
 // dials Wisp — with no separate host-socket Wisp path (openTcp is gone, pc#714).
 test("a host-originated stack.tcp.connect to an off-LAN IP egresses the wan0 TUN over Wisp", async () => {
   const stack = await tcpip.createStack();
-  const wanTun = await stack.interfaces.createTun({ ip: `${WAN_ROUTER_IP}/0` });
+  const wanTun = await stack.interfaces.createTun({});
+  await wanTun.addAddress(`${WAN_ROUTER_IP}/32`);
+  stack.routes.add({ destination: "0.0.0.0/0", via: wanTun });
   await stack.interfaces.createBridge({ ports: [], mac: GW_MAC, ip: "10.0.2.1/24" });
 
   const fc = new FakeClient();
@@ -251,12 +253,17 @@ test("a host-originated stack.tcp.connect to an off-LAN IP egresses the wan0 TUN
 test("guest IPv6 off-LAN SYN egresses wan0 over Wisp with a compressed IPv6 host", async () => {
   const stack = await tcpip.createStack();
   const guestTap = await stack.interfaces.createTap({ mac: GUEST_MAC });
-  const wanTun = await stack.interfaces.createTun({ ip: `${WAN_ROUTER_IP}/0` });
-  await stack.interfaces.createBridge({
+  const wanTun = await stack.interfaces.createTun({});
+  await wanTun.addAddress(`${WAN_ROUTER_IP}/32`);
+  await wanTun.addAddress(`${WAN_ROUTER_IP6}/128`);
+  stack.routes.add({ destination: "0.0.0.0/0", via: wanTun });
+  stack.routes.add({ destination: "::/0", via: wanTun });
+  const bridge = await stack.interfaces.createBridge({
     ports: [guestTap],
     mac: GW_MAC,
     ip: "10.0.2.1/24",
   });
+  await bridge.addAddress("fdcb:0:0:2::1/64");
 
   const fc = new FakeClient();
   const wan = enableWan(

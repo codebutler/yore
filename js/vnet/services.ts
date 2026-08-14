@@ -1,6 +1,6 @@
 // services.js — host services on the virtual LAN (js/vnet).
 //
-// A service is a TCP listener on the vnet stack that guests reach at the
+// A service is a TCP or UDP listener on the vnet stack that guests reach at the
 // gateway IP (the 9P VFS export on 564, the /Ctl desktop-control bridge on
 // 1024, …). This is the seam that turns "guests have IP addresses" into
 // "guests have things to connect to" — any guest OS with a TCP stack gets the
@@ -16,6 +16,10 @@
 export interface TcpConn {
   readable: ReadableStream;
   writable: WritableStream;
+  /** Endpoints supplied by tcpip.js for real lwIP connections. Synthetic
+   * local-service pairs omit them. */
+  readonly local?: { address: string; port: number };
+  readonly remote?: { address: string; port: number };
 }
 
 interface ServiceEntry {
@@ -32,6 +36,35 @@ interface ServiceEntry {
   listenEpoch: number;
 }
 
+/** A UDP datagram delivered by tcpip.js, including its receiving endpoint. */
+export interface UdpDatagram {
+  readonly host: string;
+  readonly port: number;
+  readonly local?: { address: string; port: number };
+  readonly data: Uint8Array;
+}
+
+export interface UdpServiceDatagram extends UdpDatagram {
+  /** Send a datagram back to this datagram's source through the same socket. */
+  reply(data: Uint8Array): Promise<void>;
+}
+
+interface UdpSocket {
+  readonly readable: ReadableStream<UdpDatagram>;
+  readonly writable: WritableStream<UdpDatagram>;
+  close(): Promise<void>;
+}
+
+interface UdpServiceEntry {
+  port: number;
+  label: string;
+  onDatagram: (datagram: UdpServiceDatagram) => void | Promise<void>;
+  listening: boolean;
+  listenStarting: boolean;
+  listenEpoch: number;
+  socket: UdpSocket | null;
+}
+
 /**
  * The subset of tcpip.js's NetworkStack this module drives — just enough to
  * open a listener. tcpip.js is vendored/minified with no shipped .d.ts and
@@ -40,17 +73,22 @@ interface ServiceEntry {
  * NetworkStack interface, kept separate here to avoid a cross-module type
  * dependency between the two leaf modules).
  */
-interface TcpStack {
+interface ServiceStack {
   tcp: {
-    listen(opts: { port: number }): Promise<AsyncIterable<TcpConn>>;
+    listen(opts: { host?: string; port: number }): Promise<AsyncIterable<TcpConn>>;
+  };
+  udp: {
+    open(opts?: { host?: string; port?: number }): Promise<UdpSocket>;
   };
 }
 
 /** Map<port, ServiceEntry> — one service per port. */
 const services: Map<number, ServiceEntry> = new Map();
+/** UDP has its own port namespace, just as it does in an OS socket table. */
+const udpServices: Map<number, UdpServiceEntry> = new Map();
 
 /** The live tcpip.js stack while attached, else null. */
-let liveStack: TcpStack | null = null;
+let liveStack: ServiceStack | null = null;
 // Bumped on every attach/detach so a stale accept loop from a torn-down stack
 // can notice and stop dispatching (the old stack object is discarded wholesale
 // on disable; its listeners die with it, but the for-await may still be
@@ -107,8 +145,58 @@ export function registerService({
   };
 }
 
-/** @param {TcpStack} stack @param {ServiceEntry} entry @param {number} gen */
-async function startListener(stack: TcpStack, entry: ServiceEntry, gen: number) {
+/**
+ * Register a UDP host service. Registration follows the same stack-lifetime
+ * rules as registerService(), but occupies the UDP rather than TCP namespace.
+ */
+export function registerUdpService({
+  port,
+  label,
+  onDatagram,
+}: {
+  port: number;
+  label: string;
+  onDatagram: (datagram: UdpServiceDatagram) => void | Promise<void>;
+}): { port: number; unregister: () => void } {
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
+    throw new Error(`vnet UDP service: invalid port ${port}`);
+  }
+  if (udpServices.has(port)) {
+    throw new Error(
+      `vnet UDP service: port ${port} already registered (${udpServices.get(port)!.label})`,
+    );
+  }
+  const entry: UdpServiceEntry = {
+    port,
+    label: label || `UDP port ${port}`,
+    onDatagram,
+    listening: false,
+    listenStarting: false,
+    listenEpoch: 0,
+    socket: null,
+  };
+  udpServices.set(port, entry);
+  if (liveStack) {
+    void startUdpListener(liveStack, entry, generation).catch((err) => {
+      console.warn(`vnet: UDP service ${entry.label} failed to listen on :${port}:`, err);
+    });
+  }
+  return {
+    port,
+    unregister() {
+      if (udpServices.get(port) !== entry) return;
+      udpServices.delete(port);
+      entry.listenEpoch++;
+      entry.listening = false;
+      const socket = entry.socket;
+      entry.socket = null;
+      void socket?.close().catch(() => {});
+    },
+  };
+}
+
+/** @param {ServiceStack} stack @param {ServiceEntry} entry @param {number} gen */
+async function startListener(stack: ServiceStack, entry: ServiceEntry, gen: number) {
   if (entry.listening || entry.listenStarting) return;
   // Claim this listen epoch BEFORE await listen() so a concurrent startListener
   // on the same entry (register-while-up racing attachAll) loses the dispatch
@@ -155,6 +243,71 @@ async function startListener(stack: TcpStack, entry: ServiceEntry, gen: number) 
   })();
 }
 
+async function startUdpListener(stack: ServiceStack, entry: UdpServiceEntry, gen: number) {
+  if (entry.listening || entry.listenStarting) return;
+  const epoch = ++entry.listenEpoch;
+  entry.listenStarting = true;
+  let socket: UdpSocket;
+  try {
+    socket = await stack.udp.open({ port: entry.port });
+  } finally {
+    entry.listenStarting = false;
+  }
+  if (gen !== generation || entry.listenEpoch !== epoch || udpServices.get(entry.port) !== entry) {
+    await socket.close().catch(() => {});
+    return;
+  }
+  entry.socket = socket;
+  entry.listening = true;
+  const writer = socket.writable.getWriter();
+  void (async () => {
+    try {
+      for await (const datagram of streamValues(socket.readable)) {
+        if (gen !== generation) return;
+        const current = udpServices.get(entry.port);
+        if (current !== entry || current.listenEpoch !== epoch) continue;
+        const delivered: UdpServiceDatagram = {
+          ...datagram,
+          reply(data) {
+            return writer.write({
+              host: datagram.host,
+              port: datagram.port,
+              data,
+            });
+          },
+        };
+        void Promise.resolve(current.onDatagram(delivered)).catch((err) => {
+          console.warn(`vnet: UDP service ${entry.label} datagram handler threw:`, err);
+        });
+      }
+    } catch (err) {
+      if (gen === generation && entry.listenEpoch === epoch) {
+        console.warn(`vnet: UDP service ${entry.label} receive loop ended:`, err);
+      }
+    } finally {
+      writer.releaseLock();
+      if (gen === generation && entry.listenEpoch === epoch) {
+        entry.listening = false;
+        entry.socket = null;
+      }
+    }
+  })();
+}
+
+/** Iterate a ReadableStream without depending on browser async-iterator support. */
+async function* streamValues<T>(stream: ReadableStream<T>): AsyncGenerator<T> {
+  const reader = stream.getReader();
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return;
+      yield value;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 /**
  * Replace the connection handler for an already-registered port without
  * opening another lwIP listen. Used by telnetd/sshd stop→start so we don't
@@ -177,9 +330,9 @@ export function setServiceHandler(
  * Start listeners for every registered service on a freshly-enabled stack.
  * Called by index.js enable(); failures are per-service (a bad service must
  * not take the LAN down).
- * @param {TcpStack} stack the live tcpip.js stack
+ * @param {ServiceStack} stack the live tcpip.js stack
  */
-export async function attachAll(stack: TcpStack) {
+export async function attachAll(stack: ServiceStack) {
   liveStack = stack;
   const gen = ++generation;
   for (const entry of services.values()) {
@@ -193,6 +346,14 @@ export async function attachAll(stack: TcpStack) {
       console.warn(`vnet: service ${entry.label} failed to listen on :${entry.port}:`, err);
     }
   }
+  for (const entry of udpServices.values()) {
+    if (entry.listening || entry.listenStarting) continue;
+    try {
+      await startUdpListener(stack, entry, gen);
+    } catch (err) {
+      console.warn(`vnet: UDP service ${entry.label} failed to listen on :${entry.port}:`, err);
+    }
+  }
 }
 
 /** Drop the stack reference; listeners die with the stack. Called by disable(). */
@@ -200,6 +361,13 @@ export function detachAll() {
   liveStack = null;
   generation++;
   for (const entry of services.values()) entry.listening = false;
+  for (const entry of udpServices.values()) {
+    entry.listenEpoch++;
+    entry.listening = false;
+    const socket = entry.socket;
+    entry.socket = null;
+    void socket?.close().catch(() => {});
+  }
 }
 
 /**
@@ -263,41 +431,20 @@ export function connSurface(conn: TcpConn) {
 
 /** Public status shape for getStatus()/control panels. */
 export function listServices() {
-  return [...services.values()].map((s) => ({
-    port: s.port,
-    label: s.label,
-    listening: s.listening,
-  }));
-}
-
-/**
- * Open a connection to a registered host service without going through lwIP.
- * Used by hostConnect when the destination is the gateway's own address —
- * stack.tcp.connect to self never completes in Chromium (bun's browser-mode
- * path happens to allow 127.0.0.1 loopback; real Chrome does not).
- *
- * Returns a TcpConn for the *client* side; the service's onConnection receives
- * the peer. Throws if nothing is registered on `port`.
- */
-export function connectLocalService(port: number): TcpConn {
-  const entry = services.get(port);
-  if (!entry) throw new Error(`vnet: connection refused (no service on :${port})`);
-  // Crossed streams: client writable → server readable, and vice versa.
-  const toServer = new TransformStream<Uint8Array, Uint8Array>();
-  const toClient = new TransformStream<Uint8Array, Uint8Array>();
-  try {
-    entry.onConnection({
-      readable: toServer.readable,
-      writable: toClient.writable,
-    });
-  } catch (err) {
-    console.warn(`vnet: service ${entry.label} connection handler threw:`, err);
-    throw err;
-  }
-  return {
-    readable: toClient.readable,
-    writable: toServer.writable,
-  };
+  return [
+    ...[...services.values()].map((s) => ({
+      protocol: "tcp" as const,
+      port: s.port,
+      label: s.label,
+      listening: s.listening,
+    })),
+    ...[...udpServices.values()].map((s) => ({
+      protocol: "udp" as const,
+      port: s.port,
+      label: s.label,
+      listening: s.listening,
+    })),
+  ];
 }
 
 /** Drop a single registration (idempotent). */
@@ -313,6 +460,8 @@ export function unregisterService(port: number): void {
  */
 export function resetServicesForTests(): void {
   services.clear();
+  for (const entry of udpServices.values()) void entry.socket?.close().catch(() => {});
+  udpServices.clear();
   liveStack = null;
   generation++;
 }

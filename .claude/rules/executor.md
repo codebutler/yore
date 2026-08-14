@@ -27,7 +27,7 @@ apps on it (`js/apps/executor/`). Same two rules as Wine (#802):
   behaviour patch. If you're about to add a `.patch` here, stop: it goes in
   the fork (or it is a real pc-only host bridge that a standalone build could
   not want — and today there is none).
-- MacTCP (`.IPP` veneer), the rootless `pcbridge`, scrap ↔ clipboard, colour
+- MacTCP (`.IPP` veneer), the rootless `yorebridge`, scrap ↔ clipboard, colour
   dialogs, menubar gap, TextEdit metrics, Platinum AM, wasm submodule patches —
   **already live in the fork**. Do not reintroduce them as pc patches.
 

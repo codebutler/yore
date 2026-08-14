@@ -1,5 +1,5 @@
 // rootless-window.ts — the Yore-side compositor for Executor's rootless
-// (frameless) window mode. The engine's `pcbridge` patch (see
+// (frameless) window mode. The engine's `yorebridge` patch (see
 // vendor/executor SOURCE.md) gives every Mac window a PRIVATE 32bpp
 // backing buffer and publishes a seqlock'd snapshot table + per-window
 // dirty rects into wasm memory; input flows back through an SPSC ring.
@@ -39,10 +39,10 @@ import {
 import { windowHandle } from "../../../sdk/platform/window.ts";
 import { createCanvas, dataUrlFromImageData, type CanvasEl } from "../../../sdk/platform/canvas.ts";
 
-// ── wasm ABI (byte-for-byte sync with vendor/executor pcbridge.cpp) ──────
+// ── wasm ABI (byte-for-byte sync with vendor/executor yorebridge.cpp) ──────
 
-const PC_MAGIC = 0x70435257; // 'pCRW'
-const PC_VERSION = 4;
+const YORE_MAGIC = 0x45524f59; // 'YORE'
+const YORE_VERSION = 4;
 const HDR_WORDS = 16;
 const SLOT_WORDS = 32;
 const MAX_WINS = 64;
@@ -110,8 +110,8 @@ const IN_MOVE = 0,
 interface RootlessModule {
   HEAPU8: Uint8Array;
   HEAPU32: Uint32Array;
-  _pc_rootless_table(): number;
-  _pc_rootless_ring(): number;
+  _yore_rootless_table(): number;
+  _yore_rootless_ring(): number;
 }
 
 // NOTE: view.gx/gy/w/h are the STRUCT (buffer) rect — frame + content.
@@ -260,8 +260,8 @@ export function createRootlessCompositor(
   opts: CompositorOpts,
 ): RootlessCompositor {
   const { group, appLabel, appIcon } = opts;
-  const tableByte = mod._pc_rootless_table();
-  const ringByte = mod._pc_rootless_ring();
+  const tableByte = mod._yore_rootless_table();
+  const ringByte = mod._yore_rootless_ring();
   const tableW = tableByte >> 2;
   const ringW = ringByte >> 2;
 
@@ -970,8 +970,8 @@ export function createRootlessCompositor(
     raf = requestAnimationFrame(tick);
     const U = u32();
     if (rootlessDebug && ++dbgTicks % 60 === 0) {
-      const magicOk = U[tableW + H_MAGIC] === PC_MAGIC;
-      const verOk = U[tableW + H_VERSION] === PC_VERSION;
+      const magicOk = U[tableW + H_MAGIC] === YORE_MAGIC;
+      const verOk = U[tableW + H_VERSION] === YORE_VERSION;
       let vis = 0;
       if (magicOk && verOk) {
         for (let i = 0; i < MAX_WINS; i++) {
@@ -982,11 +982,11 @@ export function createRootlessCompositor(
       console.log(
         `[executor-rootless] tick#${dbgTicks} magic=${magicOk} ver=${verOk} ` +
           `mbarH=${U[tableW + H_MBAR] | 0} menus=${U[tableW + H_MENUCOUNT] | 0} ` +
-          `front=${U[tableW + H_FRONT]} guestVisibleWindows=${vis} pcWindows=${views.size}`,
+          `front=${U[tableW + H_FRONT]} guestVisibleWindows=${vis} yoreWindows=${views.size}`,
       );
     }
-    if (U[tableW + H_MAGIC] !== PC_MAGIC) return; // engine not up yet
-    if (U[tableW + H_VERSION] !== PC_VERSION) return; // ABI mismatch
+    if (U[tableW + H_MAGIC] !== YORE_MAGIC) return; // engine not up yet
+    if (U[tableW + H_VERSION] !== YORE_VERSION) return; // ABI mismatch
 
     // Menu bar strip + dropdown overlay (the Classic-style global bar).
     const mbarH = U[tableW + H_MBAR] | 0;

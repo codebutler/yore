@@ -39,7 +39,7 @@ import { createXtermRenderer } from "./renderer-xterm.ts";
 import { openSession } from "./session.ts";
 import { openShSession } from "../../ash/sh-session.ts";
 import { providerById } from "./terminal-model.ts";
-import type { TerminalStore } from "./store.ts";
+import type { TerminalStore, TerminalTab } from "./store.ts";
 import type { TerminalRenderer as Renderer } from "../../../sdk/platform/vendors/term/renderer-types.ts";
 
 const enc = new TextEncoder();
@@ -113,9 +113,25 @@ export interface NewTabOpts {
   peer?: string;
 }
 
+/** A tab lifted out of one window's driver, still fully alive (its shell
+ *  session and renderer are untouched — only its screen element is unmounted),
+ *  on its way into another window's driver via `adoptTab`. */
+export interface DetachedTab {
+  tab: TerminalTab;
+  heavy: TabHeavy;
+}
+
 export interface TerminalDriver {
   newTab(opts?: NewTabOpts): Promise<void>;
   closeTab(id: string): void;
+  /** Does this window own the tab? (Which driver a dragged tab came from.) */
+  hasTab(id: string): boolean;
+  /** Lift a live tab out of this window for `adoptTab` elsewhere. Never kills
+   *  the shell. Closes this window when it was the last tab. */
+  detachTab(id: string): DetachedTab | null;
+  /** Take in a tab detached from another window, landing it before/after
+   *  `targetId` (null → append at the end), and focus it. */
+  adoptTab(det: DetachedTab, targetId: string | null, after: boolean): void;
   activate(id: string): void;
   cycle(dir: number): void;
   focusActive(): void;
@@ -171,24 +187,57 @@ export function createTerminalDriver(
     activate(ids[(i + dir + ids.length) % ids.length]);
   }
 
-  function closeTab(id: string): void {
-    const rec = heavy.get(id);
-    if (!rec) return;
-    const ids = store.ids();
-    const idx = ids.indexOf(id);
-    const wasActive = store.activeId.get() === id;
-    killHeavy(rec);
+  /** Drop a tab from this window's model + DOM (the shared half of closing a
+   *  tab and detaching one for another window) and settle what's left. */
+  function removeTab(rec: TabHeavy, closeWindow: () => void): void {
+    const idx = store.ids().indexOf(rec.id);
+    const wasActive = store.activeId.get() === rec.id;
     rec.screen.remove();
-    heavy.delete(id);
-    store.removeTab(id);
+    heavy.delete(rec.id);
+    store.removeTab(rec.id);
     if (store.count() === 0) {
-      cb.onEmpty();
+      closeWindow();
       return;
     }
     if (wasActive) {
       const rest = store.ids();
       activate(rest[Math.min(idx, rest.length - 1)]);
     }
+  }
+
+  function closeTab(id: string): void {
+    const rec = heavy.get(id);
+    if (!rec) return;
+    killHeavy(rec);
+    removeTab(rec, cb.onEmpty);
+  }
+
+  function hasTab(id: string): boolean {
+    return heavy.has(id);
+  }
+
+  function detachTab(id: string): DetachedTab | null {
+    const rec = heavy.get(id);
+    const tab = store.getTab(id);
+    if (!rec || !tab) return null;
+    // The session and renderer keep running — only the screen leaves the DOM,
+    // to be re-mounted by the receiving window's adoptTab. Closing an emptied
+    // source window is deferred a microtask so the adopt (which runs right
+    // after this returns) completes before the window teardown sweep.
+    removeTab(rec, () => queueMicrotask(() => cb.onEmpty()));
+    return { tab, heavy: rec };
+  }
+
+  function adoptTab(det: DetachedTab, targetId: string | null, after: boolean): void {
+    if (disposed) {
+      killHeavy(det.heavy);
+      return;
+    }
+    mountHostChild(hostEl, det.heavy.screen);
+    heavy.set(det.tab.id, det.heavy);
+    store.reserveNumber(det.tab.n);
+    store.insertTab(det.tab, targetId, after);
+    activate(det.tab.id);
   }
 
   function activeCwd(): string | undefined {
@@ -257,7 +306,7 @@ export function createTerminalDriver(
     const shell = providerById(opts.shell ?? "") ? (opts.shell as string) : defs.shell;
     const provider = providerById(shell);
     const n = store.nextNumber();
-    const id = `t${n}`;
+    const id = store.mintId(n);
 
     const screen = createEl("div");
     screen.style("position", "absolute");
@@ -401,6 +450,9 @@ export function createTerminalDriver(
   return {
     newTab,
     closeTab,
+    hasTab,
+    detachTab,
+    adoptTab,
     activate,
     cycle,
     focusActive,

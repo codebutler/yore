@@ -1329,6 +1329,20 @@ same cam/machines seam. Pure metadata + the defaults parser are the bun-tested
 - **Caching:** *no* singleton/instanceKey — each launch opens a **new**
   terminal window (its own tab set), via `mountToolkitWindow`, like Filer's
   new-folder-per-launch. Multiple terminals are independent sessions.
+- **Tabs drag within a window and BETWEEN windows.** The strip rides the shared
+  toolkit primitive (`sdk/gui/drag-reorder.ts`, `Widget.reorderable()` /
+  `.reorderItem()`); every Terminal window's strip passes the same drag mime
+  (`application/x-yore-terminal-tab`) plus an `onAdopt` handler, so a drop whose
+  drag started in another window is a cross-window MOVE instead of a reorder —
+  dropped on a tab it lands on that half, dropped on the strip's empty space it
+  appends. The move TRANSFERS THE LIVE TAB, it does not re-spawn:
+  `driver.detachTab(id)` unmounts only the screen element (the shell session and
+  renderer keep running, scrollback intact) and `driver.adoptTab()` re-mounts it
+  in the receiving window, which raises itself (`chrome.activate()`) and focuses
+  the tab. Emptying the source window closes it, browser-style. Tab ids are
+  therefore minted per-store with a window prefix (`w<seq>t<n>`) so an adopted
+  tab can't collide with its new home's ids, and `store.reserveNumber` keeps the
+  numeric fallback labels distinct.
 - **`create()`** (in the DOM-free `index.ts`) returns `{ show, hide, isVisible,
   onQuit, openWith }`:
   - `show()` → `mountToolkitWindow({ app:"terminal", width:720, height:440 },

@@ -31,7 +31,15 @@ export interface TerminalStore {
   activeId: Signal<string | null>;
   /** Allocate the next 1-based tab number (per window, never reused). */
   nextNumber(): number;
+  /** Mint a tab id unique across ALL Terminal windows (tabs move between
+   *  them, so a per-window `t<n>` would collide on adoption). */
+  mintId(n: number): string;
+  /** Raise the number counter past an adopted tab's number so this window
+   *  never mints a duplicate fallback label for it. */
+  reserveNumber(n: number): void;
   addTab(tab: TerminalTab): void;
+  /** Insert an adopted tab before/after `targetId` (null → append). */
+  insertTab(tab: TerminalTab, targetId: string | null, after: boolean): void;
   removeTab(id: string): void;
   /** Drag-reorder: move `srcId` before/after `targetId` (see applyReorder). */
   reorderTab(srcId: string, targetId: string, after: boolean): void;
@@ -42,9 +50,15 @@ export interface TerminalStore {
   setTabDefault(key: keyof TabDefaults, value: string): void;
 }
 
+/** Per-window id prefix. Module-level because tab ids must be unique across
+ *  every open Terminal window (a dragged tab keeps its id when it lands in
+ *  another window's store) — a monotonic counter, not app state. */
+let storeSeq = 0;
+
 export function createTerminalStore(): TerminalStore {
   const tabs = signal<TerminalTab[]>([]);
   const activeId = signal<string | null>(null);
+  const uid = `w${++storeSeq}`;
   let counter = 0;
 
   function tabDefaults(): TabDefaults {
@@ -55,7 +69,18 @@ export function createTerminalStore(): TerminalStore {
     tabs,
     activeId,
     nextNumber: () => ++counter,
+    mintId: (n) => `${uid}t${n}`,
+    reserveNumber: (n) => {
+      if (n > counter) counter = n;
+    },
     addTab: (tab) => tabs.set([...tabs.get(), tab]),
+    insertTab: (tab, targetId, after) => {
+      const list = tabs.get().filter((t) => t.id !== tab.id);
+      const at = targetId ? list.findIndex((t) => t.id === targetId) : -1;
+      if (at < 0) list.push(tab);
+      else list.splice(after ? at + 1 : at, 0, tab);
+      tabs.set(list);
+    },
     removeTab: (id) => tabs.set(tabs.get().filter((t) => t.id !== id)),
     reorderTab: (srcId, targetId, after) =>
       tabs.set(applyReorder(tabs.get(), (t) => t.id, srcId, targetId, after)),

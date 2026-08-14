@@ -27,7 +27,6 @@
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))
   )
-
   ;; 720: _mbsrchr(str, ch) — cdecl, find last occurrence of byte in MBCS string
   (func $handle__mbsrchr (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $wa i32) (local $last i32) (local $ch i32) (local $cur i32)
@@ -455,8 +454,8 @@
 
   ;; fallback: unknown API — crash with full details
   (func $handle_fallback (param $name_ptr i32) (param $api_id i32)
-    ;; pc-local (winsock surface): route unimplemented ws2_32 names to the soft
-    ;; stub (host_sock_api) before crashing. The #798 surface (stub2) goes FIRST
+    ;; Route unimplemented ws2_32 names to the soft stub (host_sock_api) before
+    ;; crashing. The extended surface (stub2) goes FIRST
     ;; so that where the two overlap (getservbyname) its real implementation wins
     ;; over the older "return NULL" stub. Both read args off the guest stack and
     ;; stdcall-clean $esp themselves, so the fallback just returns on a hit.
@@ -641,17 +640,16 @@
     (i32.const 0)
   )
 
-  ;; ══ pc-local (zz-winsock-surface.patch, issue #798) ═══════════════════════
+  ;; ══ Optional Winsock host surface ════════════════════════════════════════
   ;; The rest of the ws2_32 surface a period program reaches for. Before this,
   ;; anything outside api_table.json + $winsock_soft_stub above TRAPPED — the
   ;; runtime printed "UNIMPLEMENTED API: <name>" to a console nobody had open
-  ;; and executed `unreachable`, so the guest just died (that's how #798's
-  ;; inet_ntoa was found, and #797 now turns every such trap into a dialog).
+  ;; and executed `unreachable`, so the guest just died.
   ;;
   ;; These entries do the two things WAT must own — read the stdcall args and
   ;; clean the guest stack — and hand the work to ONE host import,
-  ;; $host_sock_api(op, …). The op codes and every struct layout live in
-  ;; js/apps/wine/worker/ws2-api.ts (WS2_OP), where they're unit-tested.
+  ;; $host_sock_api(op, …). The host implementation owns the op codes and
+  ;; struct layouts.
   ;; Pointer args go through $g2w_or0 (NULL-safe guest→wasm).
 
   (func $winsock_hash_is_soft2 (param $h i32) (result i32)
@@ -887,7 +885,7 @@
         (return (i32.const 1))))
 
     ;; WSASocketA/W(af, type, proto, lpProtocolInfo, g, flags) — 6 args. The
-    ;; winsock2 spelling of socket(); the extras don't apply to a Wisp stream.
+    ;; winsock2 spelling of socket(); the optional host transport owns it.
     (if (i32.or (i32.eq (local.get $h) (i32.const 0x94a923e6))
                  (i32.eq (local.get $h) (i32.const 0xa6a9403c)))
       (then
@@ -897,7 +895,7 @@
         (return (i32.const 1))))
 
     ;; The Winsock 1.1 blocking-hook family. We never block the guest behind a
-    ;; hook (a blocking recv parks on the SAB instead), so the honest answers
+    ;; hook (a blocking recv is owned by the host), so the honest answers
     ;; are: not blocking, no previous hook, nothing to cancel.
     ;; WSAIsBlocking() / WSAUnhookBlockingHook() — 0 args
     (if (i32.or (i32.eq (local.get $h) (i32.const 0xbc9b094d))
@@ -922,4 +920,3 @@
 
     (i32.const 0)
   )
-

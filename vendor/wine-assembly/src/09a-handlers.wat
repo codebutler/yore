@@ -10844,7 +10844,7 @@
     (global.set $esp (i32.add (global.get $esp) (i32.const 8)))
   )
 
-  ;; pc-local (winsock-wisp.patch): NULL-safe guest→wasm address — g2w(0) would
+  ;; NULL-safe guest→wasm address — g2w(0) would
   ;; hit g2w's out-of-range sentinel path, so pass 0 through untouched (select's
   ;; fd_set pointers are optionally NULL).
   (func $g2w_or0 (param $ga i32) (result i32)
@@ -10852,9 +10852,8 @@
       (then (call $g2w (local.get $ga)))
       (else (i32.const 0))))
 
-  ;; 926: socket(af, type, protocol) — 3 args stdcall. Bridged to Wisp: a real
-  ;; AF_INET/SOCK_STREAM socket over the usermode shim, or INVALID_SOCKET when
-  ;; the Internet uplink is off (host returns -1).
+  ;; 926: socket(af, type, protocol) — 3 args stdcall. The optional host
+  ;; transport returns a socket handle, or INVALID_SOCKET when unavailable.
   (func $handle_socket (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $eax (call $host_sock_socket (local.get $arg0) (local.get $arg1) (local.get $arg2)))
     (global.set $esp (i32.add (global.get $esp) (i32.const 16)))
@@ -10867,7 +10866,7 @@
   )
 
   ;; 928: connect(s, name, namelen) — 3 args stdcall. Host reads the sockaddr_in
-  ;; (port + address) and opens the Wisp stream; returns 0 or SOCKET_ERROR.
+  ;; (port + address) and opens the transport; returns 0 or SOCKET_ERROR.
   (func $handle_connect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $eax (call $host_sock_connect
       (local.get $arg0) (call $g2w (local.get $arg1)) (local.get $arg2)))
@@ -10891,8 +10890,8 @@
 
   ;; 931: gethostbyname(name) — 1 arg stdcall. The host fills a lazily-allocated
   ;; static hostent (winsock's per-thread-static contract) and we return a
-  ;; pointer to it, or NULL on lookup failure. The address is synthetic — connect
-  ;; maps it back to the name so the Wisp gateway does the real DNS.
+  ;; pointer to it, or NULL on lookup failure. Hosts may return a synthetic
+  ;; address and resolve the original name when connect runs.
   (func $handle_gethostbyname (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $buf i32)
     (if (i32.eqz (global.get $winsock_hostent))
@@ -10931,8 +10930,7 @@
   )
 
   ;; 935: setsockopt(s, level, optname, optval, optlen) — 5 args stdcall.
-  ;; Accepted and ignored (SO_REUSEADDR/TCP_NODELAY/etc. don't apply to a Wisp
-  ;; stream) — return success so apps that check the result proceed.
+  ;; Accepted and ignored — return success so apps that check the result proceed.
   (func $handle_setsockopt (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (global.set $eax (i32.const 0))
     (global.set $esp (i32.add (global.get $esp) (i32.const 24)))
@@ -10976,7 +10974,7 @@
 
   ;; 925: WSAGetLastError() — 0 args stdcall
   (func $handle_WSAGetLastError (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; pc-local (winsock): read the host-side per-thread last-error the socket
+    ;; Read the host-side per-thread last-error the socket
     ;; bridge / WSASetLastError store, instead of hard-coding 0.
     (global.set $eax (call $host_sock_last_error))
     (global.set $esp (i32.add (global.get $esp) (i32.const 4)))

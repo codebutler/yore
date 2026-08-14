@@ -2,27 +2,14 @@
 # Re-vendor the wine-assembly runtime from the codebutler fork.
 # Usage: bash vendor/wine-assembly/fetch.sh
 #
-# Source of record is the codebutler/wine-assembly fork (NOT the upstream
-# author's demo host — pc never contacts that). The fork is a git repo, so we
-# shallow-clone it and copy the runtime files pc vendors (host.js + the lib
-# subset + the src/*.wat listed by compile-wat.js).
-#
-# !! PARITY CAVEAT — READ BEFORE RUNNING !!
-# The fork's `main` is ahead of the tree currently vendored here, and it does
-# NOT yet carry pc's generic Win32 fixes (TreeView items, dialog cbWndExtra /
-# SetWindowLong positive offsets, config-panel repaint, ExtTextOut ETO_* flags,
-# caret APIs, MapDialogRect, menubar tracking, keyboard state). Running this
-# today therefore REGRESSES the shipped PuTTY demo to a mostly-empty dialog
-# (verified: the Category tree, both radio groups and every push button
-# disappear). Those fixes are generic and are being pushed UP to the fork; once
-# the fork carries them, re-vendoring is a clean no-patch swap. Until then this
-# script will move you onto an unvalidated tree — check the PuTTY config dialog
-# renders in full before committing the result.
+# Source of record is the codebutler/wine-assembly fork (NOT the original
+# upstream repo or demo host — pc never contacts either). Copy the runtime from
+# the exact reviewed fork commit below so a re-vendor is reproducible.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 FORK_URL="${WINE_ASSEMBLY_FORK_URL:-https://github.com/codebutler/wine-assembly}"
-FORK_REF="${WINE_ASSEMBLY_FORK_REF:-main}"
+FORK_REF="${WINE_ASSEMBLY_FORK_REF:-0a5e2958da502aeb0be09d01d4a6450d024aef85}"
 
 LIB_FILES=(
   mem-utils.js dib.js resources-icon.js renderer-input.js renderer.js
@@ -32,8 +19,12 @@ LIB_FILES=(
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-echo "Cloning $FORK_URL ($FORK_REF)…"
-git clone --depth 1 --branch "$FORK_REF" "$FORK_URL" "$TMP/fork"
+echo "Fetching $FORK_URL ($FORK_REF)…"
+mkdir "$TMP/fork"
+git -C "$TMP/fork" init -q
+git -C "$TMP/fork" remote add origin "$FORK_URL"
+git -C "$TMP/fork" fetch --depth 1 origin "$FORK_REF"
+git -C "$TMP/fork" checkout --detach -q FETCH_HEAD
 SRC="$TMP/fork"
 
 mkdir -p lib/vendor src
@@ -45,25 +36,14 @@ done
 
 # The WAT file list is owned by compile-wat.js (WAT_FILES) — read the fork's
 # own list so a newly added source file is picked up automatically.
-( cd "$SRC" && node -e '
+( cd "$SRC" && OUT="$TMP/wat-files.txt" node -e '
   const fs = require("fs");
   const { WAT_FILES } = require("./lib/compile-wat.js");
   fs.writeFileSync(process.env.OUT, WAT_FILES.concat("api_table.json").join("\n"));
-' ) OUT="$TMP/wat-files.txt"
+' )
 while read -r f; do
   [ -n "$f" ] || continue
   cp "$SRC/src/$f" "src/$f"
 done < "$TMP/wat-files.txt"
 
-# Reapply pc-local source patches — the copy above overwrites the WAT/JS with
-# the fork's version, so tracked patches must go back on top. See patches/ +
-# SOURCE.md ("pc-local patches"). Patches are compiled at runtime by
-# lib/compile-wat.js, so there is no separate wasm rebuild step.
-REPO_ROOT="$(git rev-parse --show-toplevel)"
-for p in patches/*.patch; do
-  [ -e "$p" ] || continue
-  echo "Applying $(basename "$p")"
-  git -C "$REPO_ROOT" apply "vendor/wine-assembly/$p"
-done
-
-echo "Vendored $(grep -o "SOURCE_VERSION = '[0-9]*'" host.js) from fork $FORK_REF. Update SOURCE.md's fetched date/version."
+echo "Vendored $(grep -o "SOURCE_VERSION = '[0-9]*'" host.js) from fork $FORK_REF."

@@ -1,0 +1,29 @@
+CLAUDE.md
+  s_d1cc044e620963::t_9d382156336c92 31
+.gitignore
+  s_d1cc044e620963::t_97bbac36101120 8
+.claude/rules/blog-posts.md
+  s_d1cc044e620963::t_f85be44b5f7d5b 1-40
+.claude/skills/session-blog-post/SKILL.md
+  s_d1cc044e620963::t_0ae49cf1e184c0 1-66
+blog/2026-07-08-resurrecting-macintalk.md
+  s_d1cc044e620963::t_86255c5ef3933e 1-141
+blog/README.md
+  s_d1cc044e620963::t_645af479f99d7c 1-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "28771cd1461469d02ed866a9afe6845fcb4b76c7",
+  "prompts": {},
+  "sessions": {
+    "s_d1cc044e620963": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7de9f7e7-ee50-4acb-9815-f99d7901a16d",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

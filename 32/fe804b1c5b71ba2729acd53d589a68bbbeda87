@@ -1,0 +1,21 @@
+js/packages/install.js
+  s_1ca52140da503a::t_95555c7df0026f 76
+scripts/e2e/disc-wizard-shot.mjs
+  s_1ca52140da503a::t_bd55658cacd238 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.11",
+  "base_commit_sha": "32fe804b1c5b71ba2729acd53d589a68bbbeda87",
+  "prompts": {},
+  "sessions": {
+    "s_1ca52140da503a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0e819025-62e8-48b0-9093-b6a923fad08c",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+research/macintalk/05-emulation-harness.md
+  s_d1cc044e620963::t_dbd2a78edeb92e 394-437
+research/macintalk/emulator/disasm/magic.py
+  s_d1cc044e620963::t_9a61650e389e9f 1-23
+research/macintalk/emulator/disasm/seltab.py
+  s_d1cc044e620963::t_2f84004a3299c8 1-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "c78852e4b892df1e35851d95309fc5913323c07f",
+  "prompts": {},
+  "sessions": {
+    "s_d1cc044e620963": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7de9f7e7-ee50-4acb-9815-f99d7901a16d",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

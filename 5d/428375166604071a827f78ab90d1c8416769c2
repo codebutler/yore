@@ -1,0 +1,25 @@
+scripts/build-omnia-images-iso-package.mjs
+  s_f997fdd91696c6::t_c4e4c75fc8ec4e 26-31
+  s_f997fdd91696c6::t_be9ef5c97dd198 3-4
+  s_f997fdd91696c6::t_7018119f987279 50
+js/apps/omnia/index.js
+  s_f997fdd91696c6::t_c6c866a0209c52 593,596-598
+scripts/omnia/fetch-commons-images.js
+  s_f997fdd91696c6::t_77d3856b42cd7a 2-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.5",
+  "base_commit_sha": "5d428375166604071a827f78ab90d1c8416769c2",
+  "prompts": {},
+  "sessions": {
+    "s_f997fdd91696c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "399adb5d-0684-4d3f-8352-b909fa3676a0",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

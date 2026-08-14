@@ -1,0 +1,19 @@
+.gitignore
+  s_9997096d90456d::t_34655a10354566 26-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "ff9926993e59e98a1a329f79f3d9dc00a5fd2142",
+  "prompts": {},
+  "sessions": {
+    "s_9997096d90456d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97fe9a68-c473-4901-97f0-70ae484d7254",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

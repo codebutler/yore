@@ -1,0 +1,29 @@
+js/packages/linux-channel.test.js
+  s_21419a5db8af1c::t_dfe0eb2aa37962 60-62,67-69
+  s_21419a5db8af1c::t_37ab2e7d4d624e 31-33,35-37
+  s_21419a5db8af1c::t_a6fc5d557ce299 1-15,19-30,34,41-46,50,54-59,63-66,70-71
+  s_21419a5db8af1c::t_6219e68b3b851c 16-18
+  s_21419a5db8af1c::t_203c04dc27f3b0 38,40
+  s_21419a5db8af1c::t_b8839a7adde7fb 47-49,51-53
+js/packages/linux-channel.js
+  s_21419a5db8af1c::t_a4515242f73674 1-37,42-88,99-101,108-163
+  s_21419a5db8af1c::t_6c780d07f8295b 89-98
+  s_21419a5db8af1c::t_edb16357740af6 102-107
+  s_21419a5db8af1c::t_3341a42b4e805c 38-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "5ae299799b7f5f7e138fb0ff339fb338d284a2eb",
+  "prompts": {},
+  "sessions": {
+    "s_21419a5db8af1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "959963a1-433c-4e2b-9aea-1b890ee5c25e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

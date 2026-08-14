@@ -1,0 +1,24 @@
+css/cb-dialog.css
+  s_232f8ba7c83e90::t_dccf6feba5fad3 197-200,202-206
+  s_232f8ba7c83e90::t_95a53fb3472643 50-53
+js/window-actions.js
+  s_232f8ba7c83e90::t_19c58761fed6eb 271-276
+js/window-manager/dialog-host.js
+  s_232f8ba7c83e90::t_c84115f982ed11 29-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "02364e03b18705aa82c142e24ed0755b20dd7e53",
+  "prompts": {},
+  "sessions": {
+    "s_232f8ba7c83e90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23698ff9-f125-461b-a66b-ba8596fe8a3e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

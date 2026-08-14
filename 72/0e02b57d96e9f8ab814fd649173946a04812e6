@@ -1,0 +1,21 @@
+js/wasm-worker/emulator-worker.js
+  s_232f8ba7c83e90::t_4d15cdd38ad6ce 77-94
+scripts/wasm-worker-spike.html
+  s_232f8ba7c83e90::t_64665d7b754cf0 1-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "720e02b57d96e9f8ab814fd649173946a04812e6",
+  "prompts": {},
+  "sessions": {
+    "s_232f8ba7c83e90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23698ff9-f125-461b-a66b-ba8596fe8a3e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+.screenshots/feat-disc-package-system/setup-wizard.md
+  s_1ca52140da503a::t_087e4e9e7bd4e0 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.11",
+  "base_commit_sha": "9a58697483c864fc2fce45f7617ded5b29611afe",
+  "prompts": {},
+  "sessions": {
+    "s_1ca52140da503a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0e819025-62e8-48b0-9093-b6a923fad08c",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

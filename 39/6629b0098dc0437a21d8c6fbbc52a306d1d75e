@@ -1,0 +1,39 @@
+research/macintalk/05-emulation-harness.md
+  s_d1cc044e620963::t_93e78fb757e869 300-374
+research/macintalk/emulator/disasm/README.md
+  s_d1cc044e620963::t_b8eceb8f38ad6f 1-24
+research/macintalk/emulator/disasm/findw.py
+  s_d1cc044e620963::t_d6a39995ca533e 1-29
+research/macintalk/emulator/disasm/inspect.py
+  s_d1cc044e620963::t_aa20313af73006 1-23
+research/macintalk/emulator/disasm/mtcallers.py
+  s_d1cc044e620963::t_e0b7993e3360a9 1-19
+research/macintalk/emulator/disasm/mtdis.py
+  s_d1cc044e620963::t_1ae872ca034435 1-13
+research/macintalk/emulator/disasm/mtscan.py
+  s_d1cc044e620963::t_f517bace0eb8b7 1-33
+research/macintalk/emulator/disasm/stubdis.py
+  s_d1cc044e620963::t_d60faf5afa08a1 1-12
+research/macintalk/emulator/disasm/voicetab.py
+  s_d1cc044e620963::t_fa94047bc11118 1-26
+research/macintalk/emulator/disasm/vt.py
+  s_d1cc044e620963::t_d4dbe22f0056c3 1-22
+research/macintalk/emulator/harness.c
+  s_d1cc044e620963::t_23b573a6a953fa 137,367-369,455-468,612,614-615,617-641
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "396629b0098dc0437a21d8c6fbbc52a306d1d75e",
+  "prompts": {},
+  "sessions": {
+    "s_d1cc044e620963": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7de9f7e7-ee50-4acb-9815-f99d7901a16d",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

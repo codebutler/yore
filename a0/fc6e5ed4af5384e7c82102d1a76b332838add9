@@ -1,0 +1,25 @@
+js/apps/machines/manager.js
+  s_232f8ba7c83e90::t_72f100947d7615 124-127,129,135-144,151-155,168-169
+js/apps/machines/style.css
+  s_232f8ba7c83e90::t_d097a43bd5fa03 222-243
+js/apps/machines/template.html
+  s_232f8ba7c83e90::t_d9110743cea93a 46-49
+js/apps/machines/index.js
+  s_232f8ba7c83e90::t_7bce7619e9464b 93-107,110-112,114,116-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "a0fc6e5ed4af5384e7c82102d1a76b332838add9",
+  "prompts": {},
+  "sessions": {
+    "s_232f8ba7c83e90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23698ff9-f125-461b-a66b-ba8596fe8a3e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

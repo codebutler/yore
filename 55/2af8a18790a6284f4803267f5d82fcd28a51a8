@@ -1,0 +1,28 @@
+js/main.js
+  s_b4d72e76f6797a::t_54fbf106b6a8cc 55-58,60-61,64
+.screenshots/v2-extract-ts-pipeline/sw-boot.md
+  s_b4d72e76f6797a::t_b60b1369670cd9 1-15
+sw.js
+  s_b4d72e76f6797a::t_7bc24c5a43b82b 1-2,4-16,18-27,40-54,57-87
+js/system/transpile.ts
+  s_b4d72e76f6797a::t_d4849a462a5815 9
+  s_b4d72e76f6797a::t_8e116e3ea1ef3b 1-8,10-30
+js/system/transpile.test.ts
+  s_b4d72e76f6797a::t_3fa13b39d3ea6f 1-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "552af8a18790a6284f4803267f5d82fcd28a51a8",
+  "prompts": {},
+  "sessions": {
+    "s_b4d72e76f6797a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e1c95934-d5cd-497f-a891-e47b60927330",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

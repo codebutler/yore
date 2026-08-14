@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-06-23-disc-package-system.md
+  s_1ca52140da503a::t_08976af073c288 1-1340
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.11",
+  "base_commit_sha": "62f16a112125cb6643de040ebbe1a0707f1d4e95",
+  "prompts": {},
+  "sessions": {
+    "s_1ca52140da503a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0e819025-62e8-48b0-9093-b6a923fad08c",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

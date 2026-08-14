@@ -1,0 +1,30 @@
+js/apps/installer/template.html
+  s_1ca52140da503a::t_cdc26144473471 3-5,8,10-14,16-19,21
+js/apps/installer/index.js
+  s_1ca52140da503a::t_3a4857877c9fce 108-109
+  s_1ca52140da503a::t_a35bd03055285c 24-25
+  s_1ca52140da503a::t_08d2e734cf81d5 126
+  s_1ca52140da503a::t_4f765620c470b9 57-58,60-61
+  s_1ca52140da503a::t_eab47e3b0d41e1 85
+  s_1ca52140da503a::t_cc1067c40f62fc 97
+js/apps/installer/style.css
+  s_1ca52140da503a::t_933ef21476cb25 1-90
+.screenshots/feat-disc-package-system/setup-wizard.md
+  s_1ca52140da503a::t_104c15ae609e52 3,5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.11",
+  "base_commit_sha": "5f2e9f1deabd9a1beb0a7495f302737ad0645fad",
+  "prompts": {},
+  "sessions": {
+    "s_1ca52140da503a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0e819025-62e8-48b0-9093-b6a923fad08c",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

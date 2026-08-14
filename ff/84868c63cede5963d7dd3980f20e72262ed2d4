@@ -1,0 +1,21 @@
+scripts/wl-selfwake-verify.mjs
+  s_2759e1f8dbb051::t_8f94552fc4d920 1-147
+.screenshots/wayland-phase2/4f-cursor-selfwake.md
+  s_2759e1f8dbb051::t_05cf7da684d707 1-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "ff84868c63cede5963d7dd3980f20e72262ed2d4",
+  "prompts": {},
+  "sessions": {
+    "s_2759e1f8dbb051": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8228b50b-0db4-4cce-bcbf-adbba2856d3b",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

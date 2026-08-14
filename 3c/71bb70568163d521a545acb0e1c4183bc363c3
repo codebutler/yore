@@ -1,0 +1,21 @@
+js/apps/installer/style.css
+  s_1ca52140da503a::t_40691257531962 57-58,61-80
+.screenshots/feat-disc-package-system/setup-wizard.md
+  s_1ca52140da503a::t_1b4105dc85159e 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.11",
+  "base_commit_sha": "3c71bb70568163d521a545acb0e1c4183bc363c3",
+  "prompts": {},
+  "sessions": {
+    "s_1ca52140da503a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0e819025-62e8-48b0-9093-b6a923fad08c",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

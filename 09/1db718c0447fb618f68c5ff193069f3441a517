@@ -1,0 +1,25 @@
+scripts/chirp/verify-interactions.mjs
+  s_9855a6b995fb7d::t_18d99e8acd9a8a 1-27
+js/chirp/net.js
+  s_9855a6b995fb7d::t_36fcabd8541fe4 17
+  s_9855a6b995fb7d::t_4cf9c6ed0e4199 130-165,172-177,185-204
+  s_9855a6b995fb7d::t_62ffc877ac8dfd 74
+  s_9855a6b995fb7d::t_266ba624359b9a 114
+  s_9855a6b995fb7d::t_299de7b166d4e0 178-184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "091db718c0447fb618f68c5ff193069f3441a517",
+  "prompts": {},
+  "sessions": {
+    "s_9855a6b995fb7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9dd715a8-9aad-4ba1-8356-e2af50623e25",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

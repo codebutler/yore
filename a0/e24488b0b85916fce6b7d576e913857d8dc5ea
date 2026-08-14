@@ -1,0 +1,22 @@
+js/apps/doom/template.html
+  s_b859bf901ad836::t_a7bc769817174d 5-11
+js/apps/doom/engine.js
+  s_b859bf901ad836::t_c6461f848ea378 346-353,356
+  s_b859bf901ad836::t_be455f0f890067 63-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "a0e24488b0b85916fce6b7d576e913857d8dc5ea",
+  "prompts": {},
+  "sessions": {
+    "s_b859bf901ad836": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5e610330-6ea2-42d9-b86f-3689ad1929c3",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

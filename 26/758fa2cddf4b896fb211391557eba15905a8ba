@@ -1,0 +1,22 @@
+js/apps/machines/backends/v86.js
+  s_232f8ba7c83e90::t_f3958a3b9c0acc 14
+  s_232f8ba7c83e90::t_44ee236c2bd904 70-78,84-89
+  s_232f8ba7c83e90::t_1628a8247734a6 1-13,15-50,52-69,79-83,90-94
+  s_232f8ba7c83e90::t_8a07c1dfefcc1a 51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "26758fa2cddf4b896fb211391557eba15905a8ba",
+  "prompts": {},
+  "sessions": {
+    "s_232f8ba7c83e90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23698ff9-f125-461b-a66b-ba8596fe8a3e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

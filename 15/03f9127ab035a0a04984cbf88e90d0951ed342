@@ -1,0 +1,21 @@
+.screenshots/linux-revendor-tab-completion/tab-completion.md
+  s_87398fb56b87fb::t_7d578f5c86a989 1-8
+docs/linux.md
+  s_87398fb56b87fb::t_895fce6e76e0fe 11-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "1503f9127ab035a0a04984cbf88e90d0951ed342",
+  "prompts": {},
+  "sessions": {
+    "s_87398fb56b87fb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c5adb66f-828d-43a8-98e0-0c8a607a8a6c",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

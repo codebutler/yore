@@ -1,0 +1,27 @@
+js/apps/machines/backends/registry.test.js
+  s_232f8ba7c83e90::t_b8ef37f91cbf82 1-22
+js/apps/machines/backends/mock.js
+  s_232f8ba7c83e90::t_eacb5386bbb119 1-13,21-36,57-59
+  s_232f8ba7c83e90::t_1f040b30d79264 14-20,37-56
+js/apps/machines/backends/backend-types.js
+  s_232f8ba7c83e90::t_486c6ca8cd8956 1-26
+js/apps/machines/backends/registry.js
+  s_232f8ba7c83e90::t_60ac1a357cdb9a 1-6,8-25
+  s_232f8ba7c83e90::t_b299ffcc56f354 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "c52066036ed0780678fa70b42fe0e80e4fa5978e",
+  "prompts": {},
+  "sessions": {
+    "s_232f8ba7c83e90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23698ff9-f125-461b-a66b-ba8596fe8a3e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

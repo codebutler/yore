@@ -1,0 +1,24 @@
+infra/preview-worker/wrangler.toml
+  s_9997096d90456d::t_f811c780c9630f 18-24
+infra/preview-worker/src/index.js
+  s_9997096d90456d::t_a4c7a0b7d6d31f 18-19
+  s_9997096d90456d::t_869d9e316be7f7 157-159
+  s_9997096d90456d::t_c4db869cb0e9e2 109-112
+  s_9997096d90456d::t_d63ce49187beba 143-145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "e3be3bbce3958a7745e371ea8715282ee44c5649",
+  "prompts": {},
+  "sessions": {
+    "s_9997096d90456d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97fe9a68-c473-4901-97f0-70ae484d7254",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+.screenshots/feat/emulators-off-main-thread/v86-msdos-offthread.md
+  s_b859bf901ad836::t_d87c40dd9ced73 1-8
+js/apps/machines/backends/v86-keymap.js
+  s_b859bf901ad836::t_1dca4653bec5f8 1-89,93-96
+  s_b859bf901ad836::t_948973ed619830 90-92
+js/apps/machines/backends/v86-worker.js
+  s_b859bf901ad836::t_639f2ac981e2f4 1-22,27-29,42-152,154-201,210-281
+  s_b859bf901ad836::t_8f0a126f722835 202-209
+  s_b859bf901ad836::t_792079a7bc7ff3 30-41
+  s_b859bf901ad836::t_9f9fe243d8d6e6 23-26
+js/apps/machines/backends/v86.js
+  s_b859bf901ad836::t_a57bfe5a1d37e1 1-14,17,21-27,41-46,48,66-68,71-87,91-113,115-116,118-131,133-207,212,215,218,221-227,231,233-254
+  s_b859bf901ad836::t_4143c64f4fbac3 88-90
+  s_b859bf901ad836::t_20ca29b007e1da 50-65
+.screenshots/feat/emulators-off-main-thread/v86-86dos-input.md
+  s_b859bf901ad836::t_3f866a2da5fd21 1-13
+js/apps/machines/backends/v86-keymap.test.js
+  s_b859bf901ad836::t_a55dcf3484b5a4 1-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "381b5df4f484b081886329bb1357ee04197c7bec",
+  "prompts": {},
+  "sessions": {
+    "s_b859bf901ad836": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5e610330-6ea2-42d9-b86f-3689ad1929c3",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

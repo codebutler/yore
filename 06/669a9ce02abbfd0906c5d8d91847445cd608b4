@@ -1,0 +1,25 @@
+scripts/wl-anim-drive.mjs
+  s_2759e1f8dbb051::t_58b177630e01d5 1-95
+.screenshots/wayland-phase2/4f-wl-anim.md
+  s_2759e1f8dbb051::t_db8878290dc516 1-31
+scripts/weston-wire-diag.mjs
+  s_2759e1f8dbb051::t_041ec5a1b2068d 1-70
+scripts/wl-anim-motion-shot.mjs
+  s_2759e1f8dbb051::t_f6a20f774e18eb 1-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "06669a9ce02abbfd0906c5d8d91847445cd608b4",
+  "prompts": {},
+  "sessions": {
+    "s_2759e1f8dbb051": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8228b50b-0db4-4cce-bcbf-adbba2856d3b",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

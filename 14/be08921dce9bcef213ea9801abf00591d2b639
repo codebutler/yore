@@ -1,0 +1,19 @@
+docs/superpowers/specs/2026-06-24-linux-disc-boot-cc-e2e-design.md
+  s_57801c40f480a9::t_59fa512b8cbc61 1-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "14be08921dce9bcef213ea9801abf00591d2b639",
+  "prompts": {},
+  "sessions": {
+    "s_57801c40f480a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "595819fc-3faa-4b95-ae8f-6ad4537e2b82",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

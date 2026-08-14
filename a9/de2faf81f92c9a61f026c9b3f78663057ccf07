@@ -1,0 +1,108 @@
+.screenshots/claude-gifted-darwin-se50ax/omnia-figures-installed.md
+  s_57801c40f480a9::t_0b56af04979563 1-8
+js/chirp/lists.js
+  s_57801c40f480a9::t_0b56af04979563 109-157
+.github/workflows/omnia-disc.yml
+  s_57801c40f480a9::t_0b56af04979563 35-42,65,122-181
+scripts/build-omnia-iso-package.mjs
+  s_57801c40f480a9::t_0b56af04979563 22,25-27,30-40,43-44
+js/packages/registry.js
+  s_57801c40f480a9::t_0b56af04979563 48-62
+.screenshots/feat/emulators-off-main-thread/v86-86dos-input.md
+  s_57801c40f480a9::t_0b56af04979563 1-13
+js/apps/omnia/manifest.js
+  s_57801c40f480a9::t_0b56af04979563 23-25
+.screenshots/claude-gifted-darwin-se50ax/omnia-figures-not-installed.md
+  s_57801c40f480a9::t_0b56af04979563 1-8
+js/apps/omnia/template.html
+  s_57801c40f480a9::t_0b56af04979563 26-29
+.screenshots/claude/hopeful-mayer-s2kvjy/omnia-anatomy-article.md
+  s_57801c40f480a9::t_0b56af04979563 1-8
+js/apps/omnia/index.js
+  s_57801c40f480a9::t_0b56af04979563 22-23,51-69,98-128,152-179,340-345,360-361,472-488,490,492,494-519,521-525,528-534,554-608,749,855-858,860
+scripts/omnia/build-fts-index.mjs
+  s_57801c40f480a9::t_0b56af04979563 1-126
+js/omnia/fts.js
+  s_57801c40f480a9::t_0b56af04979563 1-125
+scripts/omnia/ingest-eb1911.mjs
+  s_57801c40f480a9::t_0b56af04979563 26,111,116-120,348,352,371-378,381-382
+js/apps/chirp/style.css
+  s_57801c40f480a9::t_0b56af04979563 103,105-118
+.screenshots/claude/beautiful-franklin-hgm1ud/omnia-fts-article.md
+  s_57801c40f480a9::t_0b56af04979563 1-8
+.screenshots/claude-wizardly-knuth-xunf9g/relay-tab.md
+  s_57801c40f480a9::t_0b56af04979563 1-8
+js/apps/machines/backends/v86-keymap.js
+  s_57801c40f480a9::t_0b56af04979563 1-96
+scripts/build-omnia-images-iso-package.mjs
+  s_57801c40f480a9::t_0b56af04979563 1-62
+js/apps/machines/backends/v86-net-bridge.test.js
+  s_57801c40f480a9::t_0b56af04979563 1-59
+js/apps/help/sdk-index.json
+  s_57801c40f480a9::t_0b56af04979563 1285-1291,1309-1312,1352-1353,1361-1369,2132-2148
+js/apps/machines/backends/v86-keymap.test.js
+  s_57801c40f480a9::t_0b56af04979563 1-61
+scripts/omnia/ingest-gray.mjs
+  s_57801c40f480a9::t_0b56af04979563 1-208
+.screenshots/feat/emulators-off-main-thread/v86-msdos-offthread.md
+  s_57801c40f480a9::t_0b56af04979563 1-8
+.screenshots/claude/beautiful-franklin-hgm1ud/omnia-fulltext.md
+  s_57801c40f480a9::t_0b56af04979563 1-22
+js/apps/machines/backends/v86-net-bridge.js
+  s_57801c40f480a9::t_0b56af04979563 1-39
+.screenshots/claude/beautiful-franklin-hgm1ud/omnia-titles.md
+  s_57801c40f480a9::t_0b56af04979563 1-8
+js/apps/omnia/style.css
+  s_57801c40f480a9::t_0b56af04979563 61-99,196-238
+data/omnia/_sources/gray-anatomy-1918.txt
+  s_57801c40f480a9::t_0b56af04979563 1-112403
+.screenshots/claude-wizardly-knuth-xunf9g/mute.md
+  s_57801c40f480a9::t_0b56af04979563 1-18
+scripts/omnia/fetch-eb1911-images.mjs
+  s_57801c40f480a9::t_0b56af04979563 1-99
+scripts/omnia/build-fts-index.test.js
+  s_57801c40f480a9::t_0b56af04979563 1-64
+scripts/omnia/wiki-images.test.js
+  s_57801c40f480a9::t_0b56af04979563 1-49
+scripts/omnia/wiki-images.js
+  s_57801c40f480a9::t_0b56af04979563 1-188
+js/chirp/store.js
+  s_57801c40f480a9::t_0b56af04979563 2-18,22-23,26-31,116-199
+.gitignore
+  s_57801c40f480a9::t_0b56af04979563 44-56
+  s_57801c40f480a9::t_6abcf23ec608cc 43
+js/apps/chirp/help.md
+  s_57801c40f480a9::t_0b56af04979563 27-35,41-50
+CLAUDE.md
+  s_57801c40f480a9::t_0b56af04979563 162-163
+js/chirp/net.js
+  s_57801c40f480a9::t_0b56af04979563 19-32,50-56,82,124-129,133-136,140-148,179-181,198,211-219,224-248,254-298
+js/apps/chirp/template.html
+  s_57801c40f480a9::t_0b56af04979563 8,44-65
+js/apps/machines/backends/v86.js
+  s_57801c40f480a9::t_0b56af04979563 1-14,17-30,34-40,54-59,61-74,76-81,84-133,135-136,138-151,153-246,251,254,257,260-266,270,273,275-296
+js/apps/machines/backends/v86-worker.js
+  s_57801c40f480a9::t_0b56af04979563 1-296
+.screenshots/claude/hopeful-mayer-s2kvjy/omnia-anatomy-list.md
+  s_57801c40f480a9::t_0b56af04979563 1-8
+js/omnia/fts.test.js
+  s_57801c40f480a9::t_0b56af04979563 1-85
+js/apps/chirp/index.js
+  s_57801c40f480a9::t_0b56af04979563 23-26,45,59-63,123,335-336,343-353,507-509,511-512,526-527,551-567,588-603,610,624,676-684,740,854,1033,1082-1083,1107,1109-1116,1165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "a9de2faf81f92c9a61f026c9b3f78663057ccf07",
+  "prompts": {},
+  "sessions": {
+    "s_57801c40f480a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "595819fc-3faa-4b95-ae8f-6ad4537e2b82",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

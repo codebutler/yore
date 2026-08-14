@@ -1,0 +1,21 @@
+.screenshots/v2-extract-cursor-fix/subpath-cursors.md
+  s_b4d72e76f6797a::t_607ee00f329722 1-14
+index.html
+  s_b4d72e76f6797a::t_0a8ef88782066b 13-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "9b2121f5ce5b6311f7829e3fc6c9146793b4770e",
+  "prompts": {},
+  "sessions": {
+    "s_b4d72e76f6797a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e1c95934-d5cd-497f-a891-e47b60927330",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+js/apps/machines/backends/minivmac.js
+  s_232f8ba7c83e90::t_1835cdb2d95ebc 16-19
+js/apps/machines/backends/registry.js
+  s_232f8ba7c83e90::t_aeed57d31a59d1 25
+  s_232f8ba7c83e90::t_b8fcafb9067cff 8
+js/apps/machines/backends/registry.test.js
+  s_232f8ba7c83e90::t_9f3bc382350ade 25-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "f456ac5dfc68357c026d2d4d91df34e23e403603",
+  "prompts": {},
+  "sessions": {
+    "s_232f8ba7c83e90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23698ff9-f125-461b-a66b-ba8596fe8a3e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

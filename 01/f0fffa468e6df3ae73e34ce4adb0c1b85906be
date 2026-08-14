@@ -1,0 +1,37 @@
+js/apps/chirp/index.js
+  s_9855a6b995fb7d::t_9b56afa117f5e5 642
+  s_9855a6b995fb7d::t_2a6ce13e8b6605 280
+  s_9855a6b995fb7d::t_327f918aca24fa 114-117,220-222
+  s_9855a6b995fb7d::t_946eca69db480c 41-43
+  s_9855a6b995fb7d::t_518af0bdbf2f14 237-278
+  s_9855a6b995fb7d::t_568d8a43ac445a 20-21
+  s_9855a6b995fb7d::t_755cfea4e5a8bf 612-614
+  s_9855a6b995fb7d::t_1688dc4967c1b6 481
+  s_9855a6b995fb7d::t_40f6c2a25ad893 345
+  s_9855a6b995fb7d::t_346f044475e51a 40,44-80
+  s_9855a6b995fb7d::t_285982735af0c1 744
+  s_9855a6b995fb7d::t_1fc716d3048c7c 394
+  s_9855a6b995fb7d::t_d0b619fc3daca0 95-113,118-168,170-176,179-219,223-236
+  s_9855a6b995fb7d::t_2dab3ab28e82f7 169,177-178
+  s_9855a6b995fb7d::t_cd5e78f66d31bd 756-757
+js/apps/chirp/style.css
+  s_9855a6b995fb7d::t_82888410ddaff3 54-56
+scripts/chirp/verify-mentions.mjs
+  s_9855a6b995fb7d::t_83edffc29351ae 1-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "01f0fffa468e6df3ae73e34ce4adb0c1b85906be",
+  "prompts": {},
+  "sessions": {
+    "s_9855a6b995fb7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9dd715a8-9aad-4ba1-8356-e2af50623e25",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

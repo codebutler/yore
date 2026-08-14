@@ -1,0 +1,136 @@
+docs/superpowers/specs/2026-06-21-machines-vm-app-design.md
+  s_232f8ba7c83e90::t_b976c78b823479 1-38,45-149,151-152,194-261
+  s_232f8ba7c83e90::t_e839dc40a6e19e 150,153-193
+  s_232f8ba7c83e90::t_53dae4ddd2ab21 39-44
+docs/superpowers/plans/2026-06-21-machines-vm-app.md
+  s_232f8ba7c83e90::t_f99e305a87e0c3 1-6,8-13,16-39,41-52,54,56-65,68,72-79,82,84,86,88-92,94-102,104-107,109,111-112,118-119,122-126,128-132,170-171,172-176,178-191,193-201,203,205-206,208-524,529-1126,1128,1130-1138,1140-1145,1147-1150
+  s_232f8ba7c83e90::t_8d2d5326915bc6 7
+  s_232f8ba7c83e90::t_d381cb3075e4c8 40,1139,1146
+  s_232f8ba7c83e90::t_311aa4cf9d5d57 53,55
+  s_232f8ba7c83e90::t_ad77c2e28a8b7e 525-528
+  s_232f8ba7c83e90::t_ac72cb44f4bda2 1129
+  s_232f8ba7c83e90::t_f1e79b68c065f1 66-67,69-71,80-81,83,85,87,93,103,108,110,113-117,120-121,127,133-169,177,192,202,204,207
+  s_232f8ba7c83e90::t_f8f10b74caad85 1127
+  s_232f8ba7c83e90::t_453b1e5397303e 14-15
+js/apps/machines/backends/v86-catalog.js
+  s_232f8ba7c83e90::t_6fc9458fe21bdc 9-10,11-12,625-627,660-661,805-807,809,825-826,833-835,837,839-840,848-850,1113,1833-1834,1842-1846
+  s_232f8ba7c83e90::t_23edeed4fa382b 1-8,13-624,628-659,662-804,808,810-824,827-832,836,838,841-847,851-1112,1114-1832,1835-1841
+js/apps/machines/backends/v86-catalog.test.js
+  s_232f8ba7c83e90::t_e90dc18a8cc08f 2-4,9-15,38,45-50
+  s_232f8ba7c83e90::t_ca61edae5b0fb0 1
+  s_232f8ba7c83e90::t_2a07f457a4be15 5-8,16-23,26-37,39
+  s_232f8ba7c83e90::t_2ffc39d673e982 24-25
+  s_232f8ba7c83e90::t_aaa8410850b91f 40-44
+package.json
+  s_232f8ba7c83e90::t_a8a973a1fc90bb 32
+js/apps/machines/backends/backend-types.js
+  s_232f8ba7c83e90::t_bc6c83007e092b 27-29
+  s_232f8ba7c83e90::t_486c6ca8cd8956 1-26
+css/icons.css
+  s_232f8ba7c83e90::t_040a01c2470ee4 243
+js/apps/machines/store.test.js
+  s_232f8ba7c83e90::t_62332613b99552 1-28
+js/apps/machines/store.js
+  s_232f8ba7c83e90::t_6a260d42b3c52a 1-13,19-85
+  s_232f8ba7c83e90::t_6ee6ea8e50fabe 14-18
+js/apps/machines/backends/registry.test.js
+  s_232f8ba7c83e90::t_b8ef37f91cbf82 1-4,6-23
+  s_232f8ba7c83e90::t_094ca7cea03fdb 5
+  s_232f8ba7c83e90::t_41a6741e5ee603 24-28
+js/apps/machines/backends/mock.js
+  s_232f8ba7c83e90::t_eacb5386bbb119 1-13,21-28,30-37,58-60
+  s_232f8ba7c83e90::t_1f040b30d79264 14-20,38-57
+  s_232f8ba7c83e90::t_3e168ca4250d54 29
+js/apps/machines/backends/registry.js
+  s_232f8ba7c83e90::t_60ac1a357cdb9a 1-6,7-24
+js/apps/machines/backends/v86.js
+  s_232f8ba7c83e90::t_f3958a3b9c0acc 15
+  s_232f8ba7c83e90::t_44ee236c2bd904 78-86,95-100
+  s_232f8ba7c83e90::t_1628a8247734a6 1,8-14,16-23,24-43,49-52,55-59,61-62,76-77,87-91,101-105
+  s_232f8ba7c83e90::t_8a07c1dfefcc1a 48
+  s_232f8ba7c83e90::t_c2cfa843808ab4 60
+  s_232f8ba7c83e90::t_17efcee4d1e949 53
+  s_232f8ba7c83e90::t_5c490a4cf77a94 2-7,44-47,54
+  s_232f8ba7c83e90::t_92e18a577f8610 63-75
+  s_232f8ba7c83e90::t_3d080b489f36eb 93-94
+js/apps/machines/manifest.js
+  s_232f8ba7c83e90::t_312dcd56bad801 1-9
+js/apps/machines/template.html
+  s_232f8ba7c83e90::t_d7041dd1cffd0e 1-2,18,30-33,52-58,60
+  s_232f8ba7c83e90::t_229274a822a4b2 59
+  s_232f8ba7c83e90::t_c3dc9229ca54bd 3-17,19-29,34-45
+  s_232f8ba7c83e90::t_d9110743cea93a 46-49
+js/apps/machines/manager.js
+  s_232f8ba7c83e90::t_7060f8f598bad0 6,37-40,42,45-46,56-58,64
+  s_232f8ba7c83e90::t_f6f819c877d118 62-63
+  s_232f8ba7c83e90::t_2b3adbab3b0d7d 65,106-107,133,146,156,174
+  s_232f8ba7c83e90::t_d3e82dddc35c40 1-5,7-36,41,43-44,47-55,59-61,66-120,123,128,130-132,134,145,147-150,157-167,170-173
+  s_232f8ba7c83e90::t_72f100947d7615 124-127,129,135-144,151-155,168-169
+js/app-registry.js
+  s_232f8ba7c83e90::t_13dcff5bb848ec 263
+  s_232f8ba7c83e90::t_7c343d5520d24b 144
+js/apps/machines/index.js
+  s_232f8ba7c83e90::t_f6f819c877d118 24-26,49,51-57,209-210,212-213
+  s_232f8ba7c83e90::t_0a7cbf78bb5672 1-4,12,17-20,23,27-31,41-42,44,63-64,156-157,159-171,176-182,184-186,188-202,214-218
+  s_232f8ba7c83e90::t_90074d28ad7fbc 66-71,139-140,155
+  s_232f8ba7c83e90::t_8066ccbd679da5 15
+  s_232f8ba7c83e90::t_7748810052318d 5-10
+  s_232f8ba7c83e90::t_9462e9dcb59a02 123-131,133-140,142-150
+  s_232f8ba7c83e90::t_915e1f3d63b1a3 11,13,16
+  s_232f8ba7c83e90::t_a94ed48ad19e9a 22
+  s_232f8ba7c83e90::t_431618f75b459a 132,141
+  s_232f8ba7c83e90::t_a49a10029a4c4d 203-209,211
+  s_232f8ba7c83e90::t_c7a4e0861de765 14,21,32-40,43,45-48,50,58-62,65,67-70,79-80,85,87-90,108-109,113,115,118-120,122,152-156,158,172-175,183,187-188
+  s_232f8ba7c83e90::t_1e8ac5dcd3f1bd 82
+  s_232f8ba7c83e90::t_4e19e15be10e03 78
+  s_232f8ba7c83e90::t_9dfcf21d25af40 72-77,81,83-84,86,91-92
+  s_232f8ba7c83e90::t_7bce7619e9464b 93-107,110-112,114,116-117
+js/apps/machines/vm-window.js
+  s_232f8ba7c83e90::t_d827ca555b7b47 1-10,38-47,49-56,67,69-76,78-107
+  s_232f8ba7c83e90::t_dc881e615e659a 48
+  s_232f8ba7c83e90::t_d281642d399339 57-66
+  s_232f8ba7c83e90::t_b304acc7006799 77
+  s_232f8ba7c83e90::t_b387af7636905d 68
+  s_232f8ba7c83e90::t_bd824e4a04afa6 11-37
+.screenshots/worktree-machines-vm-app/library.md
+  s_232f8ba7c83e90::t_1f2aa5d7eaa705 2,4,6-7
+.screenshots/worktree-machines-vm-app/manager-empty.md
+  s_232f8ba7c83e90::t_18fdcf158acb0f 2,4,6-7
+.screenshots/worktree-machines-vm-app/gallery.md
+  s_232f8ba7c83e90::t_eb19c5862842a7 2,4,6-7
+index.html
+  s_232f8ba7c83e90::t_190ad9087f73f2 6-11
+js/apps/machines/style.css
+  s_232f8ba7c83e90::t_aa0a06e27f287b 218-221
+  s_232f8ba7c83e90::t_89979e64b042f6 1-217,244-259,262-264,267-269,274,277-280,284-286,289-291,298
+  s_232f8ba7c83e90::t_e59c76ccf1b230 265,287-288
+  s_232f8ba7c83e90::t_fddf1ae1465a11 266,270-273,275-276,281-283,292-297
+  s_232f8ba7c83e90::t_ad119a19e8642c 260-261
+  s_232f8ba7c83e90::t_d097a43bd5fa03 222-243
+css/cb-dialog.css
+  s_232f8ba7c83e90::t_dccf6feba5fad3 197-200,202-206
+  s_232f8ba7c83e90::t_95a53fb3472643 50-53
+js/window-actions.js
+  s_232f8ba7c83e90::t_19c58761fed6eb 277
+  s_232f8ba7c83e90::t_21fa3a7cf9782c 272-276,278
+js/window-manager/dialog-host.js
+  s_232f8ba7c83e90::t_c84115f982ed11 29-46
+docs/superpowers/specs/2026-06-21-machines-minivmac-backend-design.md
+  s_232f8ba7c83e90::t_e0f3070bd30c2f 1-206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "3297da49b2bf5278d75158474f4340b63f413d24",
+  "prompts": {},
+  "sessions": {
+    "s_232f8ba7c83e90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23698ff9-f125-461b-a66b-ba8596fe8a3e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

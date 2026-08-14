@@ -1,0 +1,29 @@
+js/wasm-worker/worker-host.js
+  s_232f8ba7c83e90::t_de416e64e33769 100,102,104-105
+  s_232f8ba7c83e90::t_260dabb680f2d9 196,199
+  s_232f8ba7c83e90::t_011979783c7d28 41-42
+  s_232f8ba7c83e90::t_9d4e449594b028 101
+js/wasm-worker/keymap.test.js
+  s_232f8ba7c83e90::t_46de5966a8eddd 33
+  s_232f8ba7c83e90::t_dd8e8063f00671 3,15-32,34-38
+js/wasm-worker/keymap.js
+  s_232f8ba7c83e90::t_c8c12823d181d3 65-69
+  s_232f8ba7c83e90::t_b1cf52e98d7a4c 112
+  s_232f8ba7c83e90::t_c9ff048711d9c3 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "adc0b0a2d119f3f779d5f53f5ddeecf24ea33483",
+  "prompts": {},
+  "sessions": {
+    "s_232f8ba7c83e90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23698ff9-f125-461b-a66b-ba8596fe8a3e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

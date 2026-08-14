@@ -1,0 +1,20 @@
+js/linux/kernel-service.js
+  s_2759e1f8dbb051::t_01993a7bbd56a1 223-225
+  s_2759e1f8dbb051::t_be9b39cd150659 255-257
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "bf5dd9365de2cb25fabd131f8ed186805351b747",
+  "prompts": {},
+  "sessions": {
+    "s_2759e1f8dbb051": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8228b50b-0db4-4cce-bcbf-adbba2856d3b",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

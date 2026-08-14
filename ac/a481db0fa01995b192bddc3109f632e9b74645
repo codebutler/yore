@@ -1,0 +1,27 @@
+scripts/atlas/build-tiger-edition.mjs
+  s_d89b0926b7b410::t_05b3bd8a09faf3 8-12
+  s_d89b0926b7b410::t_711808d6c8562d 188,195-196,204,207
+  s_d89b0926b7b410::t_77352791e41a09 33-34,38-89
+  s_d89b0926b7b410::t_6e5a9268011b44 222,225
+  s_d89b0926b7b410::t_ce8608e8742385 163-169,174,177-179,182
+  s_d89b0926b7b410::t_93bd772839a362 363
+  s_d89b0926b7b410::t_f7213bb78d7e2f 344
+  s_d89b0926b7b410::t_748991a9fa897e 237
+  s_d89b0926b7b410::t_0846d681d72fe2 297-311,313-320,323,326-329
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.3",
+  "base_commit_sha": "aca481db0fa01995b192bddc3109f632e9b74645",
+  "prompts": {},
+  "sessions": {
+    "s_d89b0926b7b410": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c117ada2-a4ef-413b-a80f-fdd4ec285945",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

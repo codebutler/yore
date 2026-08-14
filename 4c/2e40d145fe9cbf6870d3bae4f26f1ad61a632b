@@ -1,0 +1,30 @@
+scripts/omnia/wikitext-tokenizer.js
+  s_f997fdd91696c6::t_7fbe0646598ef6 147-150
+  s_f997fdd91696c6::t_bc12085b587e6a 1-146,151-232
+scripts/omnia/wiki-images.test.js
+  s_f997fdd91696c6::t_7fbe0646598ef6 59-61
+  s_f997fdd91696c6::t_885cf306392d3d 50-58,62-105
+scripts/omnia/ingest-eb1911.mjs
+  s_f997fdd91696c6::t_06f61645273d71 114-119,121-122
+scripts/omnia/wiki-images.js
+  s_f997fdd91696c6::t_cae2c67fdf3863 1-4,6-15,92-113,116-121,124-137,140,144-146,153-180
+scripts/omnia/wikitext-tokenizer.test.js
+  s_f997fdd91696c6::t_16172aaa76f591 1-21,26-60,63-93
+  s_f997fdd91696c6::t_7fbe0646598ef6 22-25,61-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.5",
+  "base_commit_sha": "4c2e40d145fe9cbf6870d3bae4f26f1ad61a632b",
+  "prompts": {},
+  "sessions": {
+    "s_f997fdd91696c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "399adb5d-0684-4d3f-8352-b909fa3676a0",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+docs/superpowers/specs/2026-06-21-guest-networking-design.md
+  s_8dd181a5441a15::t_684f00a2c33893 1-243
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "2915237833f22734006aba245383d09c66020ae7",
+  "prompts": {},
+  "sessions": {
+    "s_8dd181a5441a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e05b01a6-a947-47a6-9771-6c8f9aaf43e7",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

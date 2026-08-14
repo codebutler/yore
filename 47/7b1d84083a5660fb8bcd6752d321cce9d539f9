@@ -1,0 +1,24 @@
+js/apps/sampledisc/style.css
+  s_1ca52140da503a::t_a91df79ba8d0e0 14-15
+js/apps/sampledisc/index.js
+  s_1ca52140da503a::t_b4c5c6f9a6e38f 23
+  s_1ca52140da503a::t_0e906064526a0d 11
+scripts/e2e/sample-demo.mjs
+  s_1ca52140da503a::t_d094ddf46e5a6e 49-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.11",
+  "base_commit_sha": "477b1d84083a5660fb8bcd6752d321cce9d539f9",
+  "prompts": {},
+  "sessions": {
+    "s_1ca52140da503a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0e819025-62e8-48b0-9093-b6a923fad08c",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

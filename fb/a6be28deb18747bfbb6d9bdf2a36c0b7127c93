@@ -1,0 +1,23 @@
+js/apps/butler/voices/macintalk-worker.js
+  s_d1cc044e620963::t_fdb3991ecce91a 100,102
+  s_d1cc044e620963::t_929cebae6a479f 1-81,86-99,101,103-104
+  s_d1cc044e620963::t_42008407c5b3cd 82-85
+js/apps/butler/voices/macintalk.js
+  s_d1cc044e620963::t_5d428ddd66e0e2 7-12,16-18,21-39,41,44-50,59-60,62,69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "fba6be28deb18747bfbb6d9bdf2a36c0b7127c93",
+  "prompts": {},
+  "sessions": {
+    "s_d1cc044e620963": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7de9f7e7-ee50-4acb-9815-f99d7901a16d",
+        "model": "claude-fable-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

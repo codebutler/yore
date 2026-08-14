@@ -1,0 +1,22 @@
+js/packages/linux-channel.js
+  s_21419a5db8af1c::t_dcbd37498ce373 100-103,105,107,112-116
+js/packages/linux-channel.test.js
+  s_21419a5db8af1c::t_abed1b2aefec58 70-73
+  s_21419a5db8af1c::t_bdb1264088be72 75-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "d5b884a58d5d3a98248244a8f7e57ac5f3cceced",
+  "prompts": {},
+  "sessions": {
+    "s_21419a5db8af1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "959963a1-433c-4e2b-9aea-1b890ee5c25e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

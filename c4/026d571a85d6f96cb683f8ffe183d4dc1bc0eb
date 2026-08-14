@@ -1,0 +1,21 @@
+js/apps/settings-network/style.css
+  s_8dd181a5441a15::t_2c7984a9b58208 51-53,57-59
+js/apps/settings-network/index.js
+  s_8dd181a5441a15::t_1690ba9e2df4ff 35-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "c4026d571a85d6f96cb683f8ffe183d4dc1bc0eb",
+  "prompts": {},
+  "sessions": {
+    "s_8dd181a5441a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e05b01a6-a947-47a6-9771-6c8f9aaf43e7",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

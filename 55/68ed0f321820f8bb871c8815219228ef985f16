@@ -1,0 +1,23 @@
+js/apps/doom/net.js
+  s_b859bf901ad836::t_0ab95a711f3c33 9-15
+js/apps/doom/engine.js
+  s_b859bf901ad836::t_0a660ef9b652f4 63-69
+.screenshots/feat/doom-off-main-thread/doom-offthread.md
+  s_b859bf901ad836::t_5d5906c3ba8756 14-17,19,22-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "5568ed0f321820f8bb871c8815219228ef985f16",
+  "prompts": {},
+  "sessions": {
+    "s_b859bf901ad836": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5e610330-6ea2-42d9-b86f-3689ad1929c3",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

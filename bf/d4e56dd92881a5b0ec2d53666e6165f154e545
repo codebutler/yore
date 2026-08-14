@@ -1,0 +1,22 @@
+js/apps/machines/backends/mock.js
+  s_232f8ba7c83e90::t_3e168ca4250d54 29
+js/apps/machines/backends/registry.test.js
+  s_232f8ba7c83e90::t_094ca7cea03fdb 5
+  s_232f8ba7c83e90::t_41a6741e5ee603 24-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "bfd4e56dd92881a5b0ec2d53666e6165f154e545",
+  "prompts": {},
+  "sessions": {
+    "s_232f8ba7c83e90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23698ff9-f125-461b-a66b-ba8596fe8a3e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

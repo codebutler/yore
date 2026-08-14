@@ -1,0 +1,22 @@
+js/apps/machines/backends/minivmac.js
+  s_232f8ba7c83e90::t_bf8686dc990fa4 62-65
+  s_232f8ba7c83e90::t_cade26c7cc3e5a 1-15,17-61,66-80,85-97
+  s_232f8ba7c83e90::t_dfe64fe593f54d 16
+  s_232f8ba7c83e90::t_8da860683e2abf 81-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.9",
+  "base_commit_sha": "66978d6d3e8dfcbd682f9a05e77b1b8061613706",
+  "prompts": {},
+  "sessions": {
+    "s_232f8ba7c83e90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23698ff9-f125-461b-a66b-ba8596fe8a3e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

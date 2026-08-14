@@ -1,0 +1,19 @@
+infra/preview-worker/src/index.js
+  s_21419a5db8af1c::t_1bf454f04af8be 115-118,120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "846e09b96d6afe6fe4c1e2a0e5c0d726259ae736",
+  "prompts": {},
+  "sessions": {
+    "s_21419a5db8af1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "959963a1-433c-4e2b-9aea-1b890ee5c25e",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

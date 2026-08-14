@@ -35,7 +35,9 @@ const ONLY = arg('only', '');
 // `<id>-app` and shoot normally.
 const SKIP = new Set((arg('skip', 'doom,linux,snake,arkanoid,chomp,invaders,mines,walls') || '').split(',').filter(Boolean));
 const SCREEN_NAME = 'Screenshot Bot';
-const MOCK_PUBKEY = 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2'; // 64 hex
+// NB: a mock 64-hex pubkey can't live up here as a shared constant — the
+// window openers below are stringified and evaluated in the PAGE, so they
+// can't close over anything Node-side. Each one inlines its own literal.
 const FREEZE = `*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}::selection{background:transparent!important;color:inherit!important}`;
 
 await mkdir(OUT, { recursive: true });
@@ -159,7 +161,7 @@ async function shootEl(handle, name, { solo = false } = {}) {
     // roots — document.activeElement only sees the host) so a native field
     // selection highlight, which FREEZE's caret rule can't hide, doesn't show.
     await page.evaluate(() => {
-      const clearSel = (s) => { try { s && s.removeAllRanges(); } catch {} };
+      const clearSel = (s) => { try { if (s) s.removeAllRanges(); } catch {} };
       const defocus = (root) => {
         const ae = root.activeElement;
         if (ae && ae !== document.body) {

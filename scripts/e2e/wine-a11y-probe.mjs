@@ -171,7 +171,7 @@ await page.waitForSelector("yore-taskbar", { timeout: 60000 });
 // them together as C:\files, with program=wineprobe.exe. The probe then
 // CreateProcess()es mirc.exe from that same directory.
 const openPromise = page.evaluate(async (files) => {
-  for (const w of [...document.querySelectorAll(".yore-window")]) {
+  for (const w of document.querySelectorAll(".yore-window")) {
     const app = w.getAttribute("app") || "";
     if (app === "stickies" || app === "tips") w.querySelector("yore-close,.yore-close")?.click();
   }

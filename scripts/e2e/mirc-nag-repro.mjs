@@ -248,7 +248,7 @@ await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {
 await page.waitForSelector("yore-taskbar", { timeout: 60000 });
 
 const openPromise = page.evaluate(async () => {
-  for (const w of [...document.querySelectorAll(".yore-window")]) {
+  for (const w of document.querySelectorAll(".yore-window")) {
     const app = w.getAttribute("app") || "";
     if (app === "stickies" || app === "tips") w.querySelector("yore-close,.yore-close")?.click();
   }

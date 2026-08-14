@@ -201,7 +201,7 @@ try {
   const wlWin = page.locator('.yore-window[app="linux"]').last();
   await wlWin.screenshot({ path: OUT });
   console.log("window screenshot:", OUT);
-} catch (e) {
+} catch {
   await page.screenshot({ path: OUT, fullPage: false });
 }
 

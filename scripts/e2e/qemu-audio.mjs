@@ -154,14 +154,9 @@ console.log("guest shell interactive");
 // ~1 kHz, then raise the port-61h gate. QEMU's pcspk device (routed to the
 // `snd` wasm audiodev via -machine pcspk-audiodev) then generates the tone into
 // the PCM ring. dd seek=<port> addresses the byte at that I/O port.
-const SHIFTED = {
-  "|": "Backslash",
-  "=": "Equal",
-  ";": "Semicolon",
-  "/": "Slash",
-  "'": "Quote",
-  "\\": "Backslash",
-};
+// (A `SHIFTED` lookup table used to sit here, dead since guestType grew the
+// explicit chain below. It was also WRONG — it mapped "|" to a bare
+// "Backslash", so wiring it back in would type `\` instead of `|`.)
 async function guestType(s) {
   for (const ch of s) {
     if (/[A-Z]/.test(ch)) await page.keyboard.press(`Shift+Key${ch}`);

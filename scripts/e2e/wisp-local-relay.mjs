@@ -125,7 +125,7 @@ function openTcp(ws, streams, id, entry, host) {
       entry.sock = s;
       s.on("data", (d) => { dbg("resp", id, d.length, "b:", JSON.stringify(d.subarray(0, 24).toString("latin1"))); try { ws.sendBinary(encodeData(id, d)); } catch {} });
       s.on("close", () => { try { ws.sendBinary(encodeClose(id, 0x02)); } catch {}; streams.delete(id); });
-      s.on("error", (e) => { try { ws.sendBinary(encodeClose(id, 0x03)); } catch {}; streams.delete(id); });
+      s.on("error", (_e) => { try { ws.sendBinary(encodeClose(id, 0x03)); } catch {}; streams.delete(id); });
       for (const p of entry.pending) s.write(p);
       entry.pending = [];
     },

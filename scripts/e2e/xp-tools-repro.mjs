@@ -518,7 +518,8 @@ log("silent mouse-only install…");
 // ADDLOCAL=Mouse can leave the INF registered without the service started.
 const silentCmd = 'd:\\setup.exe /S /v"/qn REBOOT=R ADDLOCAL=ALL REMOVE=SVGA,Hgfs"';
 let sawWizard = false;
-let installStarted = true; // silent path counts as started once Run submits
+// (No `installStarted` flag: on the silent path it was a constant `true` from
+// the moment Run submits, so it carried no signal and nothing ever read it.)
 let installFinished = false;
 await guestRun(silentCmd);
 await shot("04-silent-launched");

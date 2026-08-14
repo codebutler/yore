@@ -391,7 +391,7 @@ for (const g of [...groups.values()].sort((a, b) => a.name.localeCompare(b.name)
   if (num === undefined) { noNumber.push(g); continue; }
   const entry = numToEntry.get(num);
   if (!entry || entry === "sys_ni_syscall") { notWired.push({ ...g, num }); continue; }
-  if (/_time32$/.test(entry)) {
+  if (entry.endsWith("_time32")) {
     // Wired to a time32 entry point, which is only built under
     // CONFIG_COMPAT_32BIT_TIME (=n here) — COND_SYSCALL weak-aliases it to
     // sys_ni_syscall, so this is -ENOSYS at runtime. musl only reaches these

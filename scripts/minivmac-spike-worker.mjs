@@ -4,7 +4,6 @@
 // keep the proof's moving parts minimal; the production harness uses a SAB.
 import emulator from "../vendor/minivmac/minivmac.mjs";
 
-let mod = null;
 let disks = [];
 const yield_ = new Int32Array(new SharedArrayBuffer(4));
 
@@ -25,7 +24,6 @@ self.onmessage = (e) => {
       },
     ],
   };
-  mod = module;
 
   self.workerApi = {
     InputBufferAddresses: { a: 0 },

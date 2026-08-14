@@ -122,6 +122,9 @@ console.log("\n==== M4 RESULT ====");
 console.log(JSON.stringify({ ok: result.ok, count: result.count, globals: result.globals }, null, 2));
 if (result.lines) {
   console.log("\n-- handshake transcript lines --");
+  // Stripping the ESC (\x1b) SGR colour codes out of the transcript is exactly
+  // what this regex is for, so the control character is deliberate.
+  // oxlint-disable-next-line no-control-regex
   for (const l of result.lines) console.log("  " + l.replace(/\x1b\[[0-9;]*m/g, "").trim());
 }
 if (!result.ok) {

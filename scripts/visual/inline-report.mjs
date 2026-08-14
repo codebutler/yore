@@ -21,7 +21,7 @@ const after = new Set(await list('after'));
 const b64 = async (d, f) => `data:image/png;base64,${(await readFile(`${SHOTS}/${d}/${f}`)).toString('base64')}`;
 
 const rows = [];
-for (const f of [...new Set([...before, ...after])]) {
+for (const f of new Set([...before, ...after])) {
   if (!before.has(f) || !after.has(f)) {
     rows.push({ f, status: !before.has(f) ? 'added' : 'removed', score: 1 });
     continue;

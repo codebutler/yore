@@ -1767,14 +1767,28 @@ export class Img extends Widget {
    *  handout into a hand-declared `addEventListener` shape to do this; the
    *  typed `HostEl` handout rejects that, correctly. */
   onLoad(fn: () => void): this {
-    this.disposers.push(this.node.on("load", () => fn()));
+    let fired = false;
+    this.disposers.push(
+      this.node.on("load", () => {
+        if (fired) return;
+        fired = true;
+        fn();
+      }),
+    );
     return this;
   }
   /** Fires every time the image fails to load — the failure half of `onLoad`,
    *  same lifetime semantics, so a caller can release the same resource on
    *  either outcome (idempotently — see `onLoad`). */
   onError(fn: () => void): this {
-    this.disposers.push(this.node.on("error", () => fn()));
+    let fired = false;
+    this.disposers.push(
+      this.node.on("error", () => {
+        if (fired) return;
+        fired = true;
+        fn();
+      }),
+    );
     return this;
   }
 }

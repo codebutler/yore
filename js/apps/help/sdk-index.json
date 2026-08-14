@@ -792,7 +792,13 @@
           "path": "js/tooltip.ts",
           "title": "tooltip",
           "blurb": "Global hover-tooltip manager.",
-          "exports": ["refreshIfShowing", "tooltip", "installTooltipManager"]
+          "exports": [
+            "showTooltipAt",
+            "hideTooltip",
+            "refreshIfShowing",
+            "tooltip",
+            "installTooltipManager"
+          ]
         },
         {
           "path": "js/type-detect.ts",
@@ -2120,7 +2126,12 @@
           "path": "js/net-web/local-gateway-host.ts",
           "title": "local-gateway-host",
           "blurb": "pure Host/path helpers for the file:// gateway.",
-          "exports": ["LOCAL_FILE_LABEL", "matchLocalFileHost", "vfsPathFromRequestPath"]
+          "exports": [
+            "LOCAL_FILE_LABEL",
+            "matchLocalFileHost",
+            "vfsPathFromRequestPath",
+            "isSameLocalOrigin"
+          ]
         },
         {
           "path": "js/net-web/protocol.ts",

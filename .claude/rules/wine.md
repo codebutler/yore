@@ -18,12 +18,12 @@ else in this area, and both were learned the expensive way (PR #802):
   `fetch.sh` used to curl). Don't "report it upstream" — fix it in the fork.
 - **Push generic fixes directly to the fork's `main`. Do NOT open PRs on the
   fork.** Commit, verify (below), push.
-- **The fork is where a generic emulator fix belongs — not `patches/`.** pc's
-  `patches/` is only for genuinely pc-specific integration. Today that is
-  exactly one patch: `winsock.patch` (the `sock_*` / `sock_api` bridge and the
-  `ws2_32` surface, which route into pc's SharedArrayBuffer → Wisp JS, so they
-  cannot live in a standalone emulator). If you're about to add a patch, ask
-  whether a standalone build of the emulator would want it. If yes → fork.
+- **The fork is where emulator fixes belong — never a pc-local Wine patch
+  stack.** The fork exposes generic optional `sock_*` / `sock_api` imports and
+  the `ws2_32` surface; pc supplies their SharedArrayBuffer → Wisp behavior as
+  app-layer JavaScript overrides under `js/apps/wine/worker/`. Keep
+  `vendor/wine-assembly/patches/` absent. If standalone behavior must change,
+  change the fork first.
 - **Order matters: fork-first.** Land the fix upstream in the fork, then
   re-vendor. Re-vendoring first and re-porting fixes as pc patches is backwards
   (it strands generic work in pc and invites regressions).
@@ -120,18 +120,16 @@ that entry point did on the *new* version — the contract can grow.
 
 ## Re-vendoring
 
-`bash vendor/wine-assembly/fetch.sh` clones the fork, copies `host.js` + the
-`lib/` subset + the `src/*.wat` in `compile-wat.js`'s `WAT_FILES`, then reapplies
-`patches/*.patch`. Afterwards:
+`bash vendor/wine-assembly/fetch.sh` fetches the exact fork commit pinned in the
+script, then copies `host.js` + the `lib/` subset + the `src/*.wat` in
+`compile-wat.js`'s `WAT_FILES`. It does not apply local patches. Afterwards:
 
 - Bump the provenance block in `SOURCE.md` (version + date + what moved).
 - Run the wine e2e (`scripts/e2e/wine-ws2-surface.mjs`) **and** eyeball PuTTY
   against a reference render. `wine-ws2` is the only CI-gated wine test, so a
   green CI does not mean the UI still renders.
-- `patches/pending-v167/` holds fixes not yet re-established on the current
-  vendored version (Notepad's Edit-menu enable, a paint-yield band-aid). They
-  are parked out of the `patches/*.patch` glob deliberately; don't assume the
-  new version needs them — test first.
+- Confirm `vendor/wine-assembly/patches/` remains absent; any emulator change
+  belongs in the fork before the pinned commit is advanced.
 
 **Do not triage patches by grepping the new tree for marker strings.** That
 method reported "already upstream" twice while being wrong — it missed ~18

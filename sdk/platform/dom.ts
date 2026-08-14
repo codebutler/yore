@@ -29,6 +29,12 @@
 // where `Node` is a global DOM type — a class named `Node` here would shadow it.
 
 import { windowHandle, type WindowHandle } from "./window.ts";
+// Circular by design, same posture as the `window.ts` import above: canvas.ts
+// imports `El`/`createEl` from this file, and `Host.canvas()` (below) needs
+// canvas.ts's `CanvasEl` to hand back a real drawing surface. Both sides only
+// touch the other's exports from inside function/method bodies, never at
+// module-top-level, so the live-binding ES-module cycle resolves cleanly.
+import { asCanvas, type CanvasEl, type CanvasContextOptions } from "./canvas.ts";
 
 export type Dispose = () => void;
 
@@ -1349,56 +1355,215 @@ export function wrapEl(el: HTMLElement): El {
   return new El(el);
 }
 
-// ── the opaque host handle (#627 — the abstraction-principle correction) ──
+// ── the opaque host handle (#627 — Cut 1: the coercion seams deleted) ──────
 // An opaque handle is a REAL TYPE, never `unknown`. `unknown` is not
 // abstraction: it permits forgery (a program can pass a `<div>`, a string, or
 // another app's element), it is undiscoverable (no IDE surface, no compile-time
-// contract), and it defers the contract to a runtime throw. A brand costs
-// nothing at runtime and the compiler enforces the whole thing.
+// contract), and it defers the contract to a runtime throw.
 //
-// `HostEl` names "the element a widget handed out through `.hostEl()`". A
-// program may HOLD one and hand it back to platform. Three separate mechanisms
-// keep it from doing anything else, and they are NOT all the type system:
+// `Host` names "the element a widget handed out through `.hostEl()`", and
+// unlike its predecessor (the brand-only `HostEl` interface + 17 free
+// functions operating on an `unknown`), IT HAS METHODS. That used to be two
+// design gaps seen from two sides: the handle had no methods, so every
+// operation had to be a free function, and a free function crossing the
+// layer boundary could not name a type (`unknown` all the way down). Giving
+// the handle its own surface deletes both at once.
 //
-//   1. INSPECTION — blocked by the brand. `h.tagName` is a compile error, in
-//      every tsconfig.
-//   2. LITERAL FORGERY — blocked by the brand. The brand key is a `unique
-//      symbol` that is `declare`d and never defined, so no program can name it
-//      and `{ [BRAND]: true }` cannot be written.
-//   3. PROVENANCE (minting) — blocked by a GATE, not by the brand.
-//      `scripts/check-host-mint.mjs` restricts imports of `asHostEl` to
-//      `sdk/gui/**` and `sdk/platform/**`. Without it, nothing stopped a
-//      program: ES modules have no module-private exports, `asHostEl` sits in
+// A program may HOLD a `Host` and hand it back to platform. Three separate
+// mechanisms keep it from doing anything else, and they are NOT all the type
+// system:
+//
+//   1. INSPECTION — blocked by TypeScript's nominal typing for classes with a
+//      private constructor: `host.el` is a compile error, in every tsconfig
+//      (there is no public field to read).
+//   2. LITERAL FORGERY — blocked the same way. `{}` or `{ el: someEl }` is
+//      not assignable to `Host` without a cast (no public shape to match).
+//   3. PROVENANCE (minting) — blocked by a GATE, not by the type system.
+//      `scripts/check-host-mint.mjs` restricts imports of `asHost` to
+//      `sdk/gui/**` and `sdk/platform/**`. Without it, nothing would stop a
+//      program: ES modules have no module-private exports, `asHost` sits in
 //      the same file as `createEl`, and every DOM driver already imports
-//      `createEl` — so `asHostEl(createEl("div"))` type-checks from a program
-//      with no cast at all. The earlier claim here that "only platform and the
-//      toolkit can produce an `El`" was simply false; the gate is what makes
-//      the restriction real.
+//      `createEl` — so `asHost(createEl("div"))` would type-check from a
+//      program with no cast at all. (This was the exact hole in the
+//      predecessor's brand-only design; a private constructor closes
+//      "construct one directly" but a public mint function is still a public
+//      function, and the gate is what keeps THAT restricted.)
 //
-// A deliberate `el as unknown as HostEl` still compiles and always will —
+// A deliberate `el as unknown as Host` still compiles and always will —
 // TypeScript cannot forbid it. That is banned by rule 1 of
 // `.claude/rules/platform-layering.md` and caught in review, not by a gate;
-// unlike an innocuous-looking `asHostEl(...)` call, it is loud at the call site.
+// unlike an innocuous-looking `asHost(...)` call, it is loud at the call site.
 //
-// The brand is a `unique symbol` that is DECLARED but never defined, so the
-// type exists only at compile time — a `HostEl` value IS the raw element at
-// runtime, exactly as `.hostEl()` has always handed out. The two casts that
-// bridge the brand live in this file and nowhere else (`asHostEl`, `hostNode`).
-//
-// MIGRATION STATUS (honest): the `host*(hostEl: unknown)` family below is
-// mid-conversion. The functions already converted take `HostEl`; the rest still
-// take `unknown` and are TRANSITIONAL DEBT with a burn-down, not a design — see
-// `.claude/rules/platform-layering.md`. A `HostEl` is assignable to `unknown`,
-// so a converted producer feeds an unconverted consumer without a cast; the
-// reverse is (correctly) an error, which is what makes the burn-down monotone.
-declare const HOST_EL_BRAND: unique symbol;
+// The private constructor + `_mint` factory is the same shape
+// `sdk/platform/window.ts`'s `WindowHandle` already uses. `Host` does not
+// intern (no identity-comparison caller has appeared — `WindowHandle` interns
+// because five identity-keyed collections depend on `a === b`; nothing here
+// does), so `_mint` is a plain `new Host(el)`, not a `WeakMap` lookup.
 
 /** An opaque handle to an element a widget owns and handed out through
  *  `.hostEl()`. Hold it, hand it back to a `sdk/platform/` seam — never read
- *  it, never construct one. Compile-time only; the runtime value is the
- *  element itself. */
-export interface HostEl {
-  readonly [HOST_EL_BRAND]: true;
+ *  it, never construct one. The runtime value IS the element (wrapped in an
+ *  `El`); the class exists so an operation on it is a METHOD, not a free
+ *  function taking `unknown`. */
+export class Host {
+  /** @internal — construct via `asHost()`, never directly (the private
+   *  constructor blocks `new Host(...)` from every file but this one; `asHost`
+   *  itself is gated by `scripts/check-host-mint.mjs`, not by TypeScript — see
+   *  the module note above). */
+  private constructor(private readonly el: El) {}
+
+  /** @internal — the sole construction point, called only from `asHost()`
+   *  below (in this same module, outside the class body, which is why this
+   *  factory must be public: a private `_mint` couldn't be reached even from
+   *  this file's own top-level code). */
+  static _mint(el: El): Host {
+    return new Host(el);
+  }
+
+  // ── structure ──
+  /** Append `child` into this host — the "the module renders into my box"
+   *  seam (a canvas driver, a playback backend, an emscripten engine
+   *  building its own subtree and mounting it once). */
+  mount(child: El): void {
+    this.el.append(child);
+  }
+  /** Append one host-or-node as a child of this host — the general form of
+   *  `mount`, for a caller that may be handed either another `.hostEl()`
+   *  handout or a plain `El` it built itself (a shared system module that
+   *  deliberately exposes its own raw element for a DOM-owning host to
+   *  adopt — Filer's path-bar/folder-view adoption is the reference shape). */
+  append(child: Host | El): void {
+    this.el.append(child instanceof Host ? child.el : child);
+  }
+  /** Remove every child of this host (a preview body clearing between
+   *  messages, a Tree rebuilding its rows). */
+  clear(): void {
+    this.el.clearChildren();
+  }
+  /** Clear this host and apply inline styles — the template-rendering
+   *  layer's reset-for-reuse shape (invite-card.ts and similar renderers
+   *  publishing into a shared preview host). */
+  reset(styles?: Record<string, string>): void {
+    this.el.clearChildren();
+    for (const [prop, value] of Object.entries(styles ?? {})) {
+      this.el.style(prop, value);
+    }
+  }
+  /** Set this host's text content (a preview body falling back to plain
+   *  text when a message has no registered custom-kind renderer). */
+  text(s: string): void {
+    this.el.text(s);
+  }
+  /** Set an inline style property on this host (Mail's preview body sets
+   *  `white-space`/`word-break` once at construction; a guest-resolution
+   *  re-fit writes it live). */
+  style(prop: string, value: string): void {
+    this.el.style(prop, value);
+  }
+  /** Add/remove a state class on this host (Amp's `is-overflowing` marquee
+   *  state). */
+  toggleClass(cls: string, on: boolean): void {
+    this.el.toggleClass(cls, on);
+  }
+  /** This host's content-box width in CSS px — the one-shot read a driver
+   *  needs when its host is also the measured surface (Amp's marquee
+   *  compares its text's `scrollWidth` against it to decide whether to
+   *  scroll); `onResize` is the reactive counterpart. */
+  clientWidth(): number {
+    return this.el.clientWidth();
+  }
+  /** First descendant of this host matching `selector`, wrapped as `El`
+   *  (null if none) — for a driver that never unwraps its host itself
+   *  (Machines' `screen-host.ts` locating the guest canvas a backend
+   *  mounted into its `.hostEl()` screen host). */
+  query(selector: string): El | null {
+    return this.el.query(selector);
+  }
+  /** This host's OWN already-attached shadow content root (null if none) —
+   *  for a driver that never unwraps its host itself (Omnia's reader-host,
+   *  handed the `WebView` widget's element, whose content shadow root the
+   *  widget attaches in its own constructor). */
+  shadowContent(): ElRoot | null {
+    return this.el.shadowContent();
+  }
+
+  // ── CSS ──
+  /** Adopt a micro-sheet into this host's containing root as soon as it
+   *  lands in one, retrying until it does — how a driver gets the CSS-only
+   *  rules inline styles can't express (`@keyframes`, `::-webkit-scrollbar`,
+   *  `:host(...)`) into its window's shadow root without ever unwrapping the
+   *  host. Returns the observer's disposer. */
+  adoptSheet(css: string): Dispose {
+    return this.el.adoptWhenRooted(css);
+  }
+
+  // ── events ──
+  /** Observe this host's content-box size — for a driver that never unwraps
+   *  its host itself (the terminal driver's "refit the active tab as the
+   *  window resizes" watch). Owns the observer; the returned disposer stops
+   *  it. */
+  onResize(fn: (w: number, h: number) => void): Dispose {
+    return this.el.observeSize(fn);
+  }
+  /** Fire `fn` on any `pointerdown` anywhere inside this host — the
+   *  terminal driver's "any click in the panes refocuses the active tab"
+   *  watch, for a driver that never unwraps its host itself. */
+  onPointerDown(fn: () => void): Dispose {
+    return this.el.on("pointerdown", fn);
+  }
+  /** Watch until this host is removed from the document (or its shadow
+   *  root) entirely, firing `fn` exactly once when it happens — a
+   *  MutationObserver-based "was this window closed" watch, for a window
+   *  lifecycle that isn't otherwise hooked into `TOPIC_BEFORE_CLOSE` (Filer's
+   *  per-window teardown: unfollow/unsubscribe/tree-destroy once its
+   *  `.tk-window` leaves the document). Owns the observer; the returned
+   *  disposer stops it early without firing. */
+  onDisconnect(fn: () => void): Dispose {
+    const el = this.el;
+    const obs = new MutationObserver(() => {
+      if (!el.isConnected()) {
+        fn();
+        obs.disconnect();
+      }
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }
+  /** Delegated listener on this host — same contract as `El.onDelegated`
+   *  (DOM-free target + event views, composed-path resolution), for a
+   *  driver that never unwraps its host (Amp's right-click-anywhere backend
+   *  menu, wired identically on all four of its surfaces). */
+  onDelegated(
+    event: string,
+    handler: (target: DelegatedTarget, e: DelegatedEvent) => void,
+    opts?: { capture?: boolean },
+  ): Dispose {
+    return this.el.onDelegated(event, handler, opts);
+  }
+
+  // ── canvas ──
+  /** Create a fresh `<canvas>`, attach it as a child of this host, and hand
+   *  back the `CanvasEl` — the seam a driver reaches when its whole body IS
+   *  a canvas (a game playfield, a MIDI piano-roll, a guest VM screen). */
+  canvas(contextOptions?: CanvasContextOptions): CanvasEl {
+    const el = createEl("canvas");
+    this.el.append(el);
+    return asCanvas(el, contextOptions);
+  }
+
+  // ── escape hatch ──
+  /** The full `El` node handle underneath this host — append/text/measure/
+   *  style/query/listeners, the whole surface. For a DOM-typed DRIVER
+   *  (`tsconfig.drivers.json`) that owns the element's DOM outright, or
+   *  platform-internal code that genuinely needs more than the narrow
+   *  surface above (butler's character/reply hosts; window-positioning
+   *  reads/writes off a `closestWindow()` result). Prefer the named methods
+   *  above when they cover the need — this is the one place the brand's
+   *  "never read it" posture is deliberately lifted, for the caller that is
+   *  allowed to own the DOM outright. */
+  node(): El {
+    return this.el;
+  }
 }
 
 /** Mint the opaque host handle for an element platform (or the toolkit, the
@@ -1406,56 +1571,8 @@ export interface HostEl {
  *  mint, and `scripts/check-host-mint.mjs` — not the type system — is what
  *  keeps a program from calling it: the gate allows this import only from
  *  `sdk/gui/**` and `sdk/platform/**`. */
-export function asHostEl(el: El): HostEl {
-  return el.raw as unknown as HostEl;
-}
-
-/** Unwrap a host handle to platform's own node handle. Platform-internal: the
- *  inverse of `asHostEl`, and the reason the `host*()` seams below need no
- *  runtime validation — the type system already proved the caller was handed
- *  this by `asHostEl`. */
-function hostNode(h: HostEl): El {
-  return new El(h as unknown as HTMLElement);
-}
-
-/** Unwrap a host handle to platform's node handle, for a DOM-typed DRIVER
- *  (`tsconfig.drivers.json`) that owns the element's DOM outright — the
- *  sanctioned replacement for a driver's `host as HTMLElement` entry cast,
- *  which the brand now (correctly) rejects. `elFromHost` is the `unknown`-
- *  taking predecessor and is transitional; this one is typed. */
-export function elOfHost(h: HostEl): El {
-  return hostNode(h);
-}
-
-/** Wrap a node handed across an OPAQUE boundary as an `El`, with the
- *  unavoidable cast living HERE in the platform layer so the caller's side
- *  names no DOM type (it must stay clean under the no-DOM gate's
- *  es2022+webworker lib).
- *
- *  `.hostEl()` no longer feeds this — it hands out a typed `HostEl`, whose
- *  unwrap is `elOfHost` above. What is left for `wrapUnknown` is the
- *  UNCONVERTED half of the burn-down: the `host*(hostEl: unknown)` seams and
- *  `.js`-sourced handles that still arrive untyped and have to be adopted
- *  somewhere. It shrinks as those seams convert (see
- *  `.claude/rules/platform-layering.md` §4) and should not gain new callers.
- *  TRANSITIONAL (#627 Phase 3 spec §6): program code must not import this name
- *  directly — use `elFromHost` below, the sanctioned landing spot for the same
- *  cast. */
-export function wrapUnknown(el: unknown): El {
-  return new El(el as HTMLElement);
-}
-
-/** Adopt an opaque handle — a `.hostEl()` handout, or the (possibly-null)
- *  result of `El.closestWindow()` — as a full `El` node handle: append/text/
- *  measure/style/query/listeners, the whole surface. For a driver that only
- *  needs ONE narrow operation on a host, prefer the single-purpose seams
- *  below (`mountHostChild`/`observeHostSize`/`onHostPointerDown`) instead —
- *  this is for a driver that genuinely needs the full `El` surface (butler's
- *  character/reply hosts; window-positioning reads/writes off a
- *  `closestWindow()` result). The cast still lives here, inside platform —
- *  `wrapUnknown` just isn't the name a DOM-free call site imports. */
-export function elFromHost(hostEl: unknown): El {
-  return wrapUnknown(hostEl);
+export function asHost(el: El): Host {
+  return Host._mint(el);
 }
 
 /** Open the native OS file picker via a transient hidden `<input type=file>`,
@@ -1791,198 +1908,27 @@ export function whenElementDefined(tag: string): Promise<void> {
   return customElements.whenDefined(tag).then(() => undefined);
 }
 
-/** Append `child` into an opaque `.hostEl()` handout (`unknown`) — the single
- *  unavoidable unknown→`El` bridge for a driver being ported OFF `wrapUnknown`
- *  itself (#627 Phase 3 §3's `EngineHost` consumers: the driver builds its own
- *  subtree with `createEl`/`El` methods same as always, but never unwraps the
- *  opaque host handle it was handed — this does that once, here, so the call
- *  site never names `wrapUnknown`). */
-export function mountHostChild(hostEl: unknown, child: El): void {
-  wrapUnknown(hostEl).append(child);
+/** Adopt a micro-sheet into a host's containing root IMMEDIATELY (no retry) —
+ *  distinct from `Host.adoptSheet`, which retries until the host lands in a
+ *  root. Returns false if the host hasn't landed in a shadow root / the
+ *  document yet (the caller's own responsibility to retry, or to know the
+ *  host is already rooted). */
+export function adoptHostStyles(host: Host, css: string): boolean {
+  return host.node().adopt(css);
 }
 
-/** Adopt a micro-sheet into an opaque `.hostEl()` handout's containing root —
- *  the module-level counterpart to `El.adopt` for a driver being ported OFF
- *  `wrapUnknown` itself (same posture as `mountHostChild`). Returns false if
- *  the host hasn't landed in a shadow root / the document yet. */
-export function adoptHostStyles(hostEl: HostEl, css: string): boolean {
-  return hostNode(hostEl).adopt(css);
+/** Set the `class` attribute on a host — the module-level counterpart to
+ *  `El.attr("class", …)` for a driver that styles the host element it was
+ *  handed without ever unwrapping it via `.node()` at the call site. */
+export function setHostClass(host: Host, cls: string): void {
+  host.node().attr("class", cls);
 }
 
-/** Set the `class` attribute on an opaque `.hostEl()` handout — the
- *  module-level counterpart to `El.attr("class", …)` for a driver being
- *  ported OFF `wrapUnknown` itself (same posture as `mountHostChild`). */
-export function setHostClass(hostEl: HostEl, cls: string): void {
-  hostNode(hostEl).attr("class", cls);
-}
-
-/** Clear an opaque `.hostEl()` handout and apply inline styles — the unknown→`El`
- *  bridge so invite-card.ts (and similar template-rendering layers) never need to
- *  name `wrapUnknown` themselves. The returned host is consumed by `Widget.mountInto`
- *  or never re-read; the host element is reset for reuse. */
-export function resetHost(hostEl: unknown, styles?: Record<string, string>): void {
-  const el = wrapUnknown(hostEl);
-  el.clearChildren();
-  for (const [prop, value] of Object.entries(styles ?? {})) {
-    el.style(prop, value);
-  }
-}
-
-/** Mount an opaque element built by a js/ DOM component (`createSeekBar().el`,
- *  …) into an opaque `.hostEl()` handout. Both casts stay inside platform, so
- *  a DOM-free driver can host a classic component without ever naming
- *  `wrapUnknown` or an element type — #627/#807. */
-export function mountHostNode(hostEl: unknown, node: unknown): void {
-  wrapUnknown(hostEl).append(wrapUnknown(node));
-}
-
-/** Adopt a micro-sheet into the root containing an opaque `.hostEl()` handout,
- *  as soon as it lands in one (`El.adoptWhenRooted`) — how a driver ported off
- *  `wrapUnknown` gets the CSS-only rules inline styles can't express
- *  (`@keyframes`, `::-webkit-scrollbar`, `:host(...)`) into its window's shadow
- *  root without ever unwrapping the host. Returns the observer's disposer. */
-export function adoptHostSheetWhenRooted(hostEl: unknown, css: string): Dispose {
-  return wrapUnknown(hostEl).adoptWhenRooted(css);
-}
-
-/** Add/remove a state class on an opaque `.hostEl()` handout (the toggle form
- *  of `addHostClass` — Amp's `is-overflowing` marquee state). */
-export function toggleHostClass(hostEl: unknown, cls: string, on: boolean): void {
-  wrapUnknown(hostEl).toggleClass(cls, on);
-}
-
-/** The opaque `.hostEl()` handout's content-box width in CSS px — the one-shot
- *  read a driver needs when its host is also the measured surface (Amp's
- *  marquee compares its text's `scrollWidth` against it to decide whether to
- *  scroll); `observeHostSize` is the reactive counterpart. */
-export function hostClientWidth(hostEl: unknown): number {
-  return wrapUnknown(hostEl).clientWidth();
-}
-
-/** Delegated listener on an opaque `.hostEl()` handout — same contract as
- *  `El.onDelegated` (DOM-free target + event views, composed-path resolution),
- *  for a driver that never unwraps its host (Amp's right-click-anywhere backend
- *  menu, wired identically on all four of its surfaces). */
-export function onHostDelegated(
-  hostEl: unknown,
-  event: string,
-  handler: (target: DelegatedTarget, e: DelegatedEvent) => void,
-  opts?: { capture?: boolean },
-): Dispose {
-  return wrapUnknown(hostEl).onDelegated(event, handler, opts);
-}
-
-/** Append one opaque host-shaped value as a child of ANOTHER opaque
- *  `.hostEl()` handout — the fully-untyped counterpart to `mountHostChild`
- *  for a caller that holds neither side as a typed `El` (a shared system
- *  module like js/path-bar.ts / js/folder-view.ts that deliberately exposes
- *  its own raw element for a DOM-owning host to adopt, mounted into a
- *  toolkit `.hostEl()` host by a DOM-free driver — Filer's path-bar/
- *  folder-view adoption is the reference caller). */
-export function appendHostChild(hostEl: unknown, child: unknown): void {
-  wrapUnknown(hostEl).append(wrapUnknown(child));
-}
-
-/** Observe an opaque `.hostEl()` handout's content-box size — the module-level
- *  counterpart to `El.observeSize` for a driver that never unwraps its host
- *  itself (the terminal driver's "refit the active tab as the window resizes"
- *  watch). Owns the observer; the returned disposer stops it. */
-export function observeHostSize(hostEl: unknown, fn: (w: number, h: number) => void): Dispose {
-  return wrapUnknown(hostEl).observeSize(fn);
-}
-
-/** Fire `fn` on any `pointerdown` anywhere inside an opaque `.hostEl()`
- *  handout — the terminal driver's "any click in the panes refocuses the
- *  active tab" (doom-style) watch, for a driver that never unwraps its host
- *  itself. */
-export function onHostPointerDown(hostEl: unknown, fn: () => void): Dispose {
-  return wrapUnknown(hostEl).on("pointerdown", fn);
-}
-
-/** The first descendant of an opaque handle matching `selector`, wrapped as
- *  `El` (null if none) — the query-family counterpart to `mountHostChild`,
- *  for a driver that never unwraps its host/window handle itself (Machines'
- *  `screen-host.ts` locating the guest canvas a backend mounted into its
- *  `.hostEl()` screen host). */
-export function queryHostChild(hostEl: unknown, selector: string): El | null {
-  return wrapUnknown(hostEl).query(selector);
-}
-
-/** Set an inline style property on an opaque handle — a `.hostEl()` handout,
- *  or any other element a DOM-free caller was only ever given as `unknown`
- *  (a yore-window handle, for `screen-host.ts`'s guest-resolution re-fit). */
-export function setHostStyle(hostEl: unknown, prop: string, value: string): void {
-  wrapUnknown(hostEl).style(prop, value);
-}
-
-/** Add a class to an opaque `.hostEl()` handout — the module-level counterpart
- *  to `El.addClass` for a driver that styles the host element it was handed
- *  without ever unwrapping it. */
-export function addHostClass(hostEl: HostEl, cls: string): void {
-  hostNode(hostEl).addClass(cls);
-}
-
-/** Bind a full `El` handle onto an opaque `.hostEl()` handout that IS itself
- *  the element a driver must read/write directly — distinct from
- *  `mountHostChild`'s "build my own subtree, mount it into an empty host"
- *  shape. For a driver bound to an ALREADY-BUILT interactive control the
- *  view constructed (a toolkit `TextArea`/`Input` widget's own element,
- *  handed out via `.hostEl()`) that needs the full `El` surface — value,
- *  selection, keys, inline style (buzz-window.ts's composer textarea/color
- *  input are the reference callers). The unavoidable unknown→El cast lives
- *  here so the call site never touches `wrapUnknown` itself. */
-export function bindHostEl(hostEl: unknown): El {
-  return wrapUnknown(hostEl);
-}
-
-/** An opaque `.hostEl()` handout's OWN already-attached shadow content root
- *  (null if none) — the module-level counterpart to `El.shadowContent` for a
- *  driver that never unwraps its host itself (Omnia's reader-host, handed the
- *  `WebView` widget's element, whose content shadow root the widget attaches
- *  in its own constructor). */
-export function hostShadowContent(hostEl: unknown): ElRoot | null {
-  return wrapUnknown(hostEl).shadowContent();
-}
-
-/** Set an inline style property on an opaque `.hostEl()` handout — the
- *  module-level counterpart to `El.style` for a driver that never unwraps
- *  its host itself (Mail's preview body sets `white-space`/`word-break`
- *  once at construction). */
-export function styleHost(hostEl: unknown, prop: string, value: string): void {
-  wrapUnknown(hostEl).style(prop, value);
-}
-
-/** Remove every child of an opaque `.hostEl()` handout — the module-level
- *  counterpart to `El.clearChildren` (Mail's preview body clearing between
- *  messages). */
-export function clearHostChildren(hostEl: unknown): void {
-  wrapUnknown(hostEl).clearChildren();
-}
-
-/** Set an opaque `.hostEl()` handout's text content — the module-level
- *  counterpart to `El.text` (Mail's preview body falling back to plain
- *  text when a message has no registered custom-kind renderer). */
-export function setHostText(hostEl: unknown, text: string): void {
-  wrapUnknown(hostEl).text(text);
-}
-
-/** Watch until an opaque host element is removed from the document (or its
- *  shadow root) entirely, firing `fn` exactly once when it happens — a
- *  MutationObserver-based "was this window closed" watch, for a window
- *  lifecycle that isn't otherwise hooked into `TOPIC_BEFORE_CLOSE` (Filer's
- *  per-window teardown: unfollow/unsubscribe/tree-destroy once its
- *  `.tk-window` leaves the document). Owns the observer; the returned
- *  disposer stops it early without firing. */
-export function onHostDisconnected(hostEl: unknown, fn: () => void): Dispose {
-  const el = wrapUnknown(hostEl);
-  const obs = new MutationObserver(() => {
-    if (!el.isConnected()) {
-      fn();
-      obs.disconnect();
-    }
-  });
-  obs.observe(document.body, { childList: true, subtree: true });
-  return () => obs.disconnect();
+/** Add a class to a host — the module-level counterpart to `El.addClass`
+ *  for a driver that styles the host element it was handed without ever
+ *  unwrapping it via `.node()` at the call site. */
+export function addHostClass(host: Host, cls: string): void {
+  host.node().addClass(cls);
 }
 
 /** Register a DevTools-only global hook (`window.<name> = fn`) — for the

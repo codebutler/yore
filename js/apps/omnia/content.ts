@@ -28,6 +28,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { isMobile } from "../../mobile.ts";
 import { escapeHtml } from "./sections.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 import { homeSplashHtml } from "./store.ts";
 
 export { homeSplashHtml };
@@ -267,9 +268,9 @@ export interface OmniaContent {
   /** True while the WebView (vs. the empty placeholder) is showing. */
   shown: ReadSignal<boolean>;
   /** Hand a DOM-side host module the WebView's raw host element (`.hostEl`
-   *  escape hatch) — `el.shadowRoot` is the nested content root to
+   *  escape hatch) — `el.shadowContent()` is the nested content root to
    *  query/mutate/append into. */
-  hostEl(fn: (el: unknown) => void): void;
+  hostEl(fn: (el: Host) => void): void;
   /** Render a section entry: title + body HTML, scrolled to the top. */
   loadEntry(title: string, html: string): void;
   /** Render the Home splash. */

@@ -15,19 +15,13 @@
 import {
   createEl,
   mountToDocumentBody,
-  mountHostChild,
-  adoptHostSheetWhenRooted,
   addHostClass,
-  toggleHostClass,
-  setHostStyle,
-  hostClientWidth,
-  onHostDelegated,
   fontsReady,
   setBodyCursor,
   type El,
-  type HostEl,
+  type Host,
 } from "../../../sdk/platform/dom.ts";
-import { createCanvas, attachCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
+import { createCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
 import { ditherPattern } from "../../../sdk/gui/dither.ts";
 import { prefersDark } from "../../../sdk/gui/toolkit.ts";
 import { hasAnalysers, readFrequencyData, readWaveData } from "../../../sdk/platform/audio.ts";
@@ -225,11 +219,11 @@ export interface AmpDriverCallbacks {
 }
 
 export interface AmpDriver {
-  attachNowPlaying(host: unknown): void;
-  attachSeek(host: unknown): void;
-  attachViz(host: unknown): void;
-  attachPlaylist(host: unknown): void;
-  attachSequencer(host: unknown): void;
+  attachNowPlaying(host: Host): void;
+  attachSeek(host: Host): void;
+  attachViz(host: Host): void;
+  attachPlaylist(host: Host): void;
+  attachSequencer(host: Host): void;
 
   setNowPlaying(text: string): void;
   renderPlaylist(): void;
@@ -259,7 +253,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   // (the marquee box itself is the styled/measured surface, so the driver marks
   // it up through the platform's host helpers rather than unwrapping it);
   // `nowPlayingText` is the one child span it owns.
-  let nowPlayingHost: unknown = null;
+  let nowPlayingHost: Host | null = null;
   let nowPlayingText: El | null = null;
   let vizCanvas: CanvasEl | null = null;
   let playlistEl: El | null = null;
@@ -278,8 +272,8 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
 
   // Right-click anywhere over a driven surface opens the backend menu. Takes
   // the OPAQUE host handle — all four surfaces wire it identically.
-  function wireContextMenu(hostEl: HostEl): void {
-    onHostDelegated(hostEl, "contextmenu", (_target, e) => {
+  function wireContextMenu(hostEl: Host): void {
+    hostEl.onDelegated("contextmenu", (_target, e) => {
       if (store.audioMode.get()) return;
       e.preventDefault();
       cb.onBackendMenu(e.x, e.y);
@@ -287,8 +281,8 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   }
 
   // ── now-playing marquee ─────────────────────────────────────────────────
-  function attachNowPlaying(hostEl: HostEl): void {
-    adoptHostSheetWhenRooted(hostEl, BODY_CSS);
+  function attachNowPlaying(hostEl: Host): void {
+    hostEl.adoptSheet(BODY_CSS);
     addHostClass(hostEl, "amp-now-playing");
     nowPlayingHost = hostEl;
     wireContextMenu(hostEl);
@@ -304,28 +298,28 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     const span = createEl("span");
     span.addClass("amp-now-playing-text");
     span.text(text);
-    mountHostChild(host, span);
+    host.mount(span);
     nowPlayingText = span;
     const measure = (): void => {
       const singleW = span.scrollWidth();
-      if (singleW <= hostClientWidth(host) + 2) {
-        toggleHostClass(host, "is-overflowing", false);
+      if (singleW <= host.clientWidth() + 2) {
+        host.toggleClass("is-overflowing", false);
         return;
       }
       span.text(text + NOW_PLAYING_SEPARATOR);
       const unitW = span.scrollWidth();
       span.text(text + NOW_PLAYING_SEPARATOR + text + NOW_PLAYING_SEPARATOR);
-      toggleHostClass(host, "is-overflowing", true);
+      host.toggleClass("is-overflowing", true);
       const charCount = (text + NOW_PLAYING_SEPARATOR).length;
-      setHostStyle(host, "--scroll-distance", unitW + "px");
-      setHostStyle(host, "--scroll-steps", String(charCount));
-      setHostStyle(host, "--scroll-duration", (charCount * STEP_MS) / 1000 + "s");
+      host.style("--scroll-distance", unitW + "px");
+      host.style("--scroll-steps", String(charCount));
+      host.style("--scroll-duration", (charCount * STEP_MS) / 1000 + "s");
     };
     fontsReady().then(() => requestAnimationFrame(measure));
   }
 
   // ── seek bar ────────────────────────────────────────────────────────────
-  function attachSeek(hostEl: unknown): void {
+  function attachSeek(hostEl: Host): void {
     seek = createSeekBar({
       ariaLabel: "Track position",
       onScrub: (ms: number) => cb.onSeek(ms * 0.001),
@@ -334,14 +328,14 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   }
 
   // ── playlist ────────────────────────────────────────────────────────────
-  function attachPlaylist(hostEl: HostEl): void {
-    adoptHostSheetWhenRooted(hostEl, BODY_CSS);
+  function attachPlaylist(hostEl: Host): void {
+    hostEl.adoptSheet(BODY_CSS);
     addHostClass(hostEl, "amp-body--playlist");
-    setHostStyle(hostEl, "height", "100%");
-    setHostStyle(hostEl, "min-height", "0");
+    hostEl.style("height", "100%");
+    hostEl.style("min-height", "0");
     const ol = createEl("ol");
     ol.addClass("amp-playlist");
-    mountHostChild(hostEl, ol);
+    hostEl.mount(ol);
     playlistEl = ol;
     wireContextMenu(hostEl);
     renderPlaylist();
@@ -454,8 +448,8 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   }
 
   // ── sequencer (delegated to sequencer.ts) ───────────────────────────────
-  function attachSequencer(hostEl: HostEl): void {
-    adoptHostSheetWhenRooted(hostEl, BODY_CSS);
+  function attachSequencer(hostEl: Host): void {
+    hostEl.adoptSheet(BODY_CSS);
     seqHandle = mountSequencer(hostEl);
     wireContextMenu(hostEl);
   }
@@ -479,9 +473,9 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   }
 
   // ── visualizer ──────────────────────────────────────────────────────────
-  function attachViz(hostEl: HostEl): void {
-    adoptHostSheetWhenRooted(hostEl, BODY_CSS);
-    const canvas = attachCanvas(hostEl);
+  function attachViz(hostEl: Host): void {
+    hostEl.adoptSheet(BODY_CSS);
+    const canvas = hostEl.canvas();
     canvas.addClass("amp-viz");
     canvas.style("cursor", "var(--cursor-pointer)");
     vizCanvas = canvas;

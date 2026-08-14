@@ -25,13 +25,7 @@
 // would throw on the second load. State is closure-local per mount, not a
 // WeakMap<HTMLElement,…> keyed by a root the no-DOM gate can't name.
 
-import {
-  createEl,
-  addHostClass,
-  mountHostChild,
-  type El,
-  type HostEl,
-} from "../../../sdk/platform/dom.ts";
+import { createEl, addHostClass, type El, type Host } from "../../../sdk/platform/dom.ts";
 import { asCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
 
 const PX_PER_SEC = 60;
@@ -105,7 +99,7 @@ interface SeqState {
 
 /** Build the two-pane sequencer DOM inside `hostEl` (an opaque `.hostEl()`
  *  handout) and return a handle to drive it. Call once per panel mount. */
-export function mountSequencer(hostEl: HostEl): SequencerHandle {
+export function mountSequencer(hostEl: Host): SequencerHandle {
   addHostClass(hostEl, "amp-sequencer");
 
   const labels = createEl("div");
@@ -124,9 +118,9 @@ export function mountSequencer(hostEl: HostEl): SequencerHandle {
   const playhead = createEl("div");
   playhead.addClass("amp-sequencer-playhead");
 
-  mountHostChild(hostEl, labels);
-  mountHostChild(hostEl, scroll);
-  mountHostChild(hostEl, playhead);
+  hostEl.mount(labels);
+  hostEl.mount(scroll);
+  hostEl.mount(playhead);
 
   let st: SeqState | null = null;
 

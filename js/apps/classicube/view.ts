@@ -4,7 +4,7 @@
 // DOM-owning wasm host (engine.js) mounts its <canvas> into it and binds
 // emscripten there. Same `.hostEl()` escape-hatch pattern as Surf's iframe
 // (iframe-driver.ts) and Machines' guest screen (screen-host.ts): the host
-// element is an opaque `unknown` here, passed straight to engine.js.
+// element is an opaque `Host` here, passed straight to engine.js.
 
 import {
   Window,
@@ -17,14 +17,15 @@ import {
   type Signal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 export type CcState = "idle" | "ready" | "error";
 
 export interface ClassicubeView {
   root: Window;
-  /** Opaque host element (see `Widget.hostEl`) — engine.js mounts the WebGL
-   *  <canvas> into this. Never read/cast in .ts app code; pass through. */
-  screenHost: unknown;
+  /** Opaque host handle (see `Widget.hostEl`) — engine.js mounts the WebGL
+   *  <canvas> into this. Never read/unwrapped in .ts app code; pass through. */
+  screenHost: Host;
   state: Signal<CcState>;
   statusText: Signal<string>;
 }
@@ -35,7 +36,7 @@ export function buildClassicubeView(chrome: WindowChrome): ClassicubeView {
 
   // The stage host: engine.js mounts its <canvas> into this box.
   const hostBox = new Box().absolute().inset(0);
-  let screenHost: unknown = null;
+  let screenHost: Host | null = null;
   hostBox.hostEl((el) => {
     screenHost = el;
   });
@@ -75,5 +76,7 @@ export function buildClassicubeView(chrome: WindowChrome): ClassicubeView {
     .children([hostBox, overlay]);
 
   const root = new Window(chrome).fill().child(stage);
-  return { root, screenHost, state, statusText };
+  // `.hostEl()` above fires synchronously, so this is set by now — TS
+  // control-flow narrowing doesn't reach across that closure boundary.
+  return { root, screenHost: screenHost!, state, statusText };
 }

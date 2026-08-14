@@ -22,13 +22,17 @@
 // exists; this file needs no per-root stylesheet adoption at all.
 //
 // The container arrives as an opaque `unknown` handout (Mail's own driver
-// hands it over via its preview-renderer registry) — wrapped once via
-// `wrapUnknown`, and the built widget tree is handed back through it via
-// `Widget.mountInto`, so this file is DOM-free end to end (#627 Phase 3):
-// checked with the no-DOM lib by tsconfig.nodom.json.
+// hands it over via its preview-renderer registry — `PreviewRenderer`'s
+// signature stays `unknown` on both sides by design, since the registry is
+// envelope/host-shape-agnostic; see js/mail/preview-renderers.ts) — narrowed
+// once to `Host` (it genuinely IS one: Mail's `createMailPreview` receives it
+// from `.hostEl()` and forwards it straight through), and the built widget
+// tree is handed back through it via `Widget.mountInto`, so this file is
+// DOM-free end to end (#627 Phase 3): checked with the no-DOM lib by
+// tsconfig.nodom.json.
 
 import { Box, Span, Label, Button, type Widget } from "../../../sdk/gui/toolkit.ts";
-import { resetHost } from "../../../sdk/platform/dom.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 import {
   requireCurrent as currentMailIdentity,
   loadOrCreate as loadMailIdentity,
@@ -68,7 +72,8 @@ function appendRow(card: Box, label: string, value: Widget): void {
 
 export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): void {
   const env = envUnknown as EnvelopeSlice | null | undefined;
-  resetHost(hostUnknown, { padding: "8px 0" });
+  const host = hostUnknown as Host;
+  host.reset({ padding: "8px 0" });
 
   let payload: InvitePayload | null = null;
   try {
@@ -82,7 +87,7 @@ export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): voi
       .text("(Could not parse invite payload.)")
       .color("rgb(201 58 58)")
       .italic();
-    err.mountInto(hostUnknown);
+    err.mountInto(host);
     return;
   }
   const invite = payload;
@@ -208,5 +213,5 @@ export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): voi
 
   card.child(new Box().flexRow().gap(6).mT(4).children([acceptBtn, declineBtn]));
 
-  card.mountInto(hostUnknown);
+  card.mountInto(host);
 }

@@ -30,7 +30,7 @@
 // `fitBackingToClientBox`, never the element attributes — those go through the
 // context's own `OffscreenCanvas`, which is what this handle mutates.
 
-import { El, createEl, mountToDocumentBody, wrapUnknown, type Dispose, type Rect } from "./dom.ts";
+import { El, createEl, mountToDocumentBody, type Dispose, type Rect } from "./dom.ts";
 
 /** Forwarded to `getContext("2d", …)` when constructing a surface — the one
  *  option a scratch/sampling canvas needs (`willReadFrequently`, cam's sampler
@@ -199,18 +199,6 @@ export function createCanvas(contextOptions?: CanvasContextOptions): CanvasEl {
  *  a canvas becomes a `CanvasEl` at most once. */
 export function asCanvas(el: El, contextOptions?: CanvasContextOptions): CanvasEl {
   return new CanvasEl(el, contextOptions);
-}
-
-/** Create a fresh `<canvas>`, attach it as a child of `hostEl` — an OPAQUE
- *  handle (a `.hostEl()` handout) — and hand back the `CanvasEl`. The
- *  `wrapUnknown` cast lives HERE, inside platform, so a DOM-free caller
- *  (cam-window.ts) never imports `wrapUnknown`/`El` itself — it just passes
- *  the opaque host straight through (#627 Phase 3 §4). */
-export function attachCanvas(hostEl: unknown, contextOptions?: CanvasContextOptions): CanvasEl {
-  const host = wrapUnknown(hostEl);
-  const surface = new CanvasEl(createEl("canvas"), contextOptions);
-  host.append(surface.el);
-  return surface;
 }
 
 /** Transfer `el`'s rendering control to a fresh OffscreenCanvas for handoff

@@ -12,11 +12,10 @@
 // dynamic-imports vendor/tuxracer/tuxracer.mjs and calls startGame() directly.
 //
 // DOM-free (#627 Phase 3 §3): checked with the no-DOM lib by
-// tsconfig.nodom.json. Never a `.raw` read — the one unavoidable unknown→El
-// bridge, mounting the built stage into the opaque `.hostEl()` handout, goes
-// through `mountHostChild`, a platform helper.
+// tsconfig.nodom.json. Never a `.raw` read — mounting the built stage into
+// the opaque `.hostEl()` handout goes through `Host.mount`.
 
-import { createEl, mountHostChild } from "../../../sdk/platform/dom.ts";
+import { createEl, type Host } from "../../../sdk/platform/dom.ts";
 import { createEngineHost } from "../../../sdk/platform/engine-host.ts";
 
 // The classic style.css, verbatim — the game's own stylesheet styles a
@@ -64,7 +63,7 @@ export interface TuxRacerDriver {
   teardown(): void;
 }
 
-export function createTuxRacerDriver(hostEl: unknown): TuxRacerDriver {
+export function createTuxRacerDriver(hostEl: Host): TuxRacerDriver {
   const stage = createEl("div");
   stage.addClass("stage");
   stage.attr("id", "game");
@@ -166,7 +165,7 @@ export function createTuxRacerDriver(hostEl: unknown): TuxRacerDriver {
   loadingOverlay.append(loadingSpan);
   stage.append(loadingOverlay);
 
-  mountHostChild(hostEl, stage);
+  hostEl.mount(stage);
 
   let gameHandle: { stop(): void } | null = null;
   let booting = false;

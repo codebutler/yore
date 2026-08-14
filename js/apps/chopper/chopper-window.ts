@@ -1089,7 +1089,7 @@ export function createChopperDriver(hostEl: unknown): ChopperDriver {
   camera.x = 0;
   camera.y = 0;
 
-  input = attachInput(canvas, {
+  input = attachInput(wrapEl(canvas), {
     getCamera: () => camera,
     getCanvasSize: () => ({ cw: canvasSize.w, ch: canvasSize.h }),
     onMissileLaunch: () => game!.launchSmartMissile("player"),

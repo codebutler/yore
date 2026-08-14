@@ -33,6 +33,7 @@ import { FRAME_ROWS } from "./asciimation.ts";
 import { createAsciimationBackend } from "./asciimation-backend.ts";
 import { createVideoBackend } from "./video-backend.ts";
 import type { PlaybackBackend } from "./backend-types.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 // Canonical ASCIImation viewport. Jansen's original player ran at a fixed
 // 67×13 grid; locking the on-screen <pre> to those dimensions keeps content
@@ -85,8 +86,8 @@ function flickView(
   const progressText = signal("— / —");
   const screenShown = signal(true); // hidden while the video backend owns the stage
   // Opaque element handles for the DOM-owning backends (hostEl escape hatch).
-  let stageEl: unknown = null;
-  let screenEl: unknown = null;
+  let stageEl: Host | null = null;
+  let screenEl: Host | null = null;
 
   // ── Stage ───────────────────────────────────────────────────────────
   const screen = new CodeBlock()

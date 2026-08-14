@@ -71,11 +71,10 @@ import {
 // adopted-sheets) delegates to it. `adoptMicroSheet` moved into platform with
 // the rest of the constructable-sheet capability.
 import {
-  asHostEl,
+  asHost,
   createEl,
-  mountHostChild,
   type El,
-  type HostEl,
+  type Host,
   type KeySample,
   type PointerSample,
   type Rect,
@@ -682,23 +681,19 @@ export class Widget {
   }
   /** ESCAPE HATCH: hand the widget's element to a DOM-owning module (a
    *  playback backend, an emscripten engine, an app-local `-window.ts` driver)
-   *  as an OPAQUE, TYPED handle — `HostEl`, a branded nominal type, NOT
-   *  `unknown` (see `sdk/platform/dom.ts`'s HostEl header and
-   *  `.claude/rules/platform-layering.md`). A program may hold the handle and
-   *  hand it back to a `sdk/platform/` seam; reading a property off it is a
-   *  compile error, and a literal forgery cannot be written (the brand key is
-   *  a `declare`d-never-defined `unique symbol`). Minting one via `asHostEl` is
-   *  blocked by a gate rather than by the type system —
-   *  `scripts/check-host-mint.mjs` allows that import only from `sdk/gui/**`
-   *  and `sdk/platform/**`. A deliberate `el as unknown as HostEl` still
-   *  compiles; it is banned by rule 1 of `platform-layering.md`, not by a
-   *  compiler. This is the seam for "the module renders into my box".
-   *
-   *  A `HostEl` is assignable to `unknown`, so the not-yet-converted
-   *  `host*(hostEl: unknown)` seams and drivers still accept it unchanged —
-   *  the conversion is a monotone burn-down, not a flag day. */
-  hostEl(fn: (el: HostEl) => void): this {
-    fn(asHostEl(this.node));
+   *  as an OPAQUE, TYPED handle — `Host`, a class with its own methods (mount/
+   *  append/style/query/…), NOT `unknown` (see `sdk/platform/dom.ts`'s `Host`
+   *  header and `.claude/rules/platform-layering.md`). A program may hold the
+   *  handle and hand it back to a `sdk/platform/` seam, or call its methods
+   *  directly; reading a private field off it is a compile error, and a
+   *  literal forgery cannot be written (no public shape to match without a
+   *  cast). Minting one via `asHost` is blocked by a gate rather than by the
+   *  type system — `scripts/check-host-mint.mjs` allows that import only from
+   *  `sdk/gui/**` and `sdk/platform/**`. A deliberate `el as unknown as Host`
+   *  still compiles; it is banned by rule 1 of `platform-layering.md`, not by
+   *  a compiler. This is the seam for "the module renders into my box". */
+  hostEl(fn: (el: Host) => void): this {
+    fn(asHost(this.node));
     return this;
   }
   /** Bind a `sdk/platform/` CAPABILITY to this widget's element and return
@@ -717,13 +712,13 @@ export class Widget {
     return attach(this.node);
   }
   /** ESCAPE HATCH: the reverse of `.hostEl()` — append THIS widget's root as a
-   *  child of a foreign `unknown` host the caller doesn't own (a DOM-free
-   *  renderer that builds a Widget tree and must hand it back through
-   *  someone else's `.hostEl()` handout — e.g. Mail's preview-renderer
-   *  registry passing Calendar's invite-card renderer its raw preview
-   *  container). Never a DOM type on the caller's side. */
-  mountInto(host: unknown): this {
-    mountHostChild(host, this.node);
+   *  child of a foreign `Host` the caller doesn't own (a DOM-free renderer
+   *  that builds a Widget tree and must hand it back through someone else's
+   *  `.hostEl()` handout — e.g. Mail's preview-renderer registry passing
+   *  Calendar's invite-card renderer its raw preview container). Never a DOM
+   *  type on the caller's side. */
+  mountInto(host: Host): this {
+    host.mount(this.node);
     return this;
   }
   /** ESCAPE HATCH: adopt a host-created element (an OS component like the
@@ -1767,7 +1762,7 @@ export class Img extends Widget {
    *
    *  Added with that first consumer, which until now re-typed the `.hostEl()`
    *  handout into a hand-declared `addEventListener` shape to do this; the
-   *  typed `HostEl` handout rejects that, correctly. */
+   *  typed `Host` handout rejects that, correctly. */
   onLoad(fn: () => void): this {
     this.disposers.push(this.node.on("load", fn));
     return this;

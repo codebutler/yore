@@ -155,13 +155,15 @@
 // ── DOM-FREE (#627 Phase 3 §3) ───────────────────────────────────────────────
 //
 // Checked with the no-DOM lib by tsconfig.nodom.json. `Backend.boot`'s
-// `container` parameter is opaque `unknown` end-to-end — the manager's
+// `container` parameter is an opaque `Host` handle end-to-end — the manager's
 // `.hostEl()` handout for the guest screen, forwarded untouched from
 // screen-host.ts through every backend's `boot()`. Nothing in this file (or
 // any backend) unwraps it directly: each backend passes it straight to
 // `screen.ts`'s `mountGuestScreen(container, canvasEl)`, which does the one
-// unavoidable cast. `VmHandle`'s methods are likewise plain data/functions —
-// no DOM type is named anywhere in this contract.
+// unavoidable `.mount()` call. `VmHandle`'s methods are likewise plain
+// data/functions — no DOM type is named anywhere in this contract.
+
+import type { Host } from "../../../../sdk/platform/dom.ts";
 
 /** Stable gallery entry for one bootable OS/config. `config` is
  *  backend-private: the manager persists it opaquely and hands it back to
@@ -336,7 +338,7 @@ export interface Backend {
   /** optional: the profile's downloadable part-streamed OS images (see header) */
   imageAssets?(profile: Profile): ImageAsset[];
   boot(
-    container: unknown,
+    container: Host,
     profile: Profile,
     savedState?: Blob,
     onProgress?: (p: BootProgress) => void,

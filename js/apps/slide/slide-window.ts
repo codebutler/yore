@@ -38,6 +38,7 @@ import type { SlideViewHandle } from "./view.ts";
 import { SAVE_DEBOUNCE_MS, UNDO_MAX, stripSlideNav, truncate } from "./slide-model.ts";
 import { createSelect } from "../../components/yore-select.ts";
 import { Box, FieldLabel, Input, TextArea, Button } from "../../../sdk/gui/toolkit.ts";
+import { wrapEl } from "../../../sdk/platform/dom.ts";
 
 const ERASER = "#ffffff";
 
@@ -1132,7 +1133,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
       });
       if (stack.current !== p) {
         const { playTransition } = await import("./transition.ts");
-        playTransition(cardEl, card.transition || "none");
+        playTransition(wrapEl(cardEl), card.transition || "none");
       }
     }
 

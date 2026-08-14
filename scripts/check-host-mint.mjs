@@ -1,39 +1,45 @@
 #!/usr/bin/env bun
 // Handle-provenance gate for #627 — only sdk/gui/** and sdk/platform/** may
-// import `asHostEl`, the sole mint of the branded `HostEl` handle.
+// import `asHost`, the sole mint of the `Host` handle class.
 //
-// WHY THIS EXISTS AT ALL. `sdk/platform/dom.ts` declares `HostEl` as a branded
-// nominal type and mints it in exactly one place, `asHostEl(el: El)`. The brand
-// buys two things on its own, and the compiler enforces both everywhere:
+// WHY THIS EXISTS AT ALL. `sdk/platform/dom.ts` declares `Host` as a class
+// with a PRIVATE constructor and mints it in exactly one place, `asHost(el:
+// El)` (itself just a thin call to the class's own `_mint` static). The
+// private constructor buys two things on its own, and the compiler enforces
+// both everywhere:
 //
-//   * INSPECTION is blocked — `h.tagName` is a compile error, in every tsconfig.
-//   * LITERAL FORGERY is blocked — `{ [BRAND]: true }` cannot be written, because
-//     the brand symbol is `declare`d and never defined, so no program can name it.
+//   * INSPECTION is blocked — `h.el`/`h.node` (a private field) is a compile
+//     error, in every tsconfig (there is no public shape to read).
+//   * LITERAL FORGERY is blocked — `{}` or `{ el: someEl }` is not assignable
+//     to `Host` without a cast: TypeScript typechecks classes with private
+//     members nominally, so nothing but `Host`'s own methods can produce one.
 //
-// What the brand does NOT buy is PROVENANCE. ES modules have no module-private
-// exports: `asHostEl` is exported from the same file as `createEl`, and program
+// What neither buys is PROVENANCE. ES modules have no module-private
+// exports: `asHost` is exported from the same file as `createEl`, and program
 // code already imports `createEl` (every DOM driver does), so
-// `asHostEl(createEl("div"))` type-checks from a program with no cast at all.
-// The claim "a program cannot mint one" was therefore FALSE as a pure type-system
-// claim. It is true now because this gate makes it true. If you are reading a
-// comment in dom.ts or a table row in `.claude/rules/platform-layering.md` that
-// says a program cannot construct a handle, it is this script it is relying on.
+// `asHost(createEl("div"))` type-checks from a program with no cast at all —
+// a private constructor blocks `new Host(el)` directly, but `asHost` is still
+// a public function like any other export. The claim "a program cannot mint
+// one" was therefore FALSE as a pure type-system claim. It is true now
+// because this gate makes it true. If you are reading a comment in dom.ts or
+// a table row in `.claude/rules/platform-layering.md` that says a program
+// cannot construct a handle, it is this script it is relying on.
 //
-// (A deliberate `el as unknown as HostEl` cast still compiles and always will —
+// (A deliberate `el as unknown as Host` cast still compiles and always will —
 // TypeScript has no way to forbid it. That is not this gate's job: it is banned
 // by rule 1 of `.claude/rules/platform-layering.md`, enforced by review, and is
-// at least loud at the call site in a way an innocent-looking `asHostEl(...)`
+// at least loud at the call site in a way an innocent-looking `asHost(...)`
 // call is not.)
 //
-// THE RULE. An import of `asHostEl` is permitted from:
-//   * `sdk/platform/**` — the layer that declares the brand and owns both casts.
+// THE RULE. An import of `asHost` is permitted from:
+//   * `sdk/platform/**` — the layer that declares `Host` and owns its class.
 //   * `sdk/gui/**`      — the toolkit legitimately owns the elements it renders
 //                         and is the layer that hands handles OUT (`.hostEl()`).
 // Anywhere else — `js/**` (apps, DOM drivers, shared services), `scripts/`,
 // anything new — fails. EXPORTING the name is narrower still: only dom.ts may do
 // it, from ANY layer, since a re-export out of `sdk/gui/**` would launder the
-// mint into a module a program is allowed to import (`export { asHostEl } from
-// "…/dom.ts"`, a local `export { asHostEl }` over a static import, an alias in
+// mint into a module a program is allowed to import (`export { asHost } from
+// "…/dom.ts"`, a local `export { asHost }` over a static import, an alias in
 // either direction, and `export * from "…/dom.ts"` all fail there too).
 //
 // If you hit this gate: you do not need to mint a handle. A widget hands you one
@@ -47,31 +53,31 @@
 // passes per file: the first records every local bound to dom.ts (static
 // `import * as`, and dynamic `import("…/dom.ts")` bound by `await`, by a
 // promise variable, or by a `.then(m => …)` callback) and reports the forms
-// that name the mint directly; the second reports any `<that local>.asHostEl`.
+// that name the mint directly; the second reports any `<that local>.asHost`.
 // Concretely, all of these fail from a disallowed file:
 //
-//   import { asHostEl } from "…/dom.ts";            // static named
-//   import { asHostEl as mint } from "…/dom.ts";    // static named, aliased
-//   import * as dom from "…/dom.ts";  dom.asHostEl  // static namespace
-//   const { asHostEl } = await import("…/dom.ts");  // dynamic destructured
-//   (await import("…/dom.ts")).asHostEl             // dynamic, inline
-//   const dom = await import("…/dom.ts");  dom.asHostEl
-//   const p = import("…/dom.ts");  (await p).asHostEl
-//   import("…/dom.ts").then((m) => m.asHostEl)      // callback binding
+//   import { asHost } from "…/dom.ts";            // static named
+//   import { asHost as mint } from "…/dom.ts";    // static named, aliased
+//   import * as dom from "…/dom.ts";  dom.asHost  // static namespace
+//   const { asHost } = await import("…/dom.ts");  // dynamic destructured
+//   (await import("…/dom.ts")).asHost             // dynamic, inline
+//   const dom = await import("…/dom.ts");  dom.asHost
+//   const p = import("…/dom.ts");  (await p).asHost
+//   import("…/dom.ts").then((m) => m.asHost)      // callback binding
 //
 // and these fail from EVERY file except dom.ts, allowed layers included:
 //
-//   export { asHostEl } from "…/dom.ts";            // re-export
-//   export { asHostEl };                            // local re-export
+//   export { asHost } from "…/dom.ts";            // re-export
+//   export { asHost };                            // local re-export
 //   export * from "…/dom.ts";                       // wildcard
 //
 // WHAT IT CANNOT SEE. Detection is syntactic and per-file, so a dynamic import
 // whose specifier is not a string literal (`import(someVar)`), or a module
 // namespace that reaches the call site through a function boundary rather than
-// a binding this file can follow (`const m = await loadDom(); m.asHostEl(…)`),
+// a binding this file can follow (`const m = await loadDom(); m.asHost(…)`),
 // is invisible to it — as is any laundering through `eval`/`Function`. Those
 // forms are banned by rule 1 of `.claude/rules/platform-layering.md` and caught
-// in review, exactly like the `el as unknown as HostEl` cast above; nothing
+// in review, exactly like the `el as unknown as Host` cast above; nothing
 // mechanical stops them.
 
 import ts from "typescript";
@@ -79,7 +85,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, dirname } from "node:path";
 
 const root = process.cwd();
-const MINT = "asHostEl";
+const MINT = "asHost";
 const domModule = join(root, "sdk/platform/dom.ts");
 
 /** Directories whose files may import the mint. */
@@ -161,7 +167,7 @@ for (const file of files) {
         if (ts.isIdentifier(prop) && prop.text === MINT) {
           report(
             at,
-            `destructures \`${MINT}\` off a dynamic import of sdk/platform/dom.ts — only sdk/gui/** and sdk/platform/** may mint a HostEl`,
+            `destructures \`${MINT}\` off a dynamic import of sdk/platform/dom.ts — only sdk/gui/** and sdk/platform/** may mint a Host`,
           );
         }
       }
@@ -170,7 +176,7 @@ for (const file of files) {
 
   // ---- Pass 1: record dom.ts bindings; report the forms that name the mint.
   const collect = (node) => {
-    // import { asHostEl } from "…/dom.ts"  /  import * as dom from "…/dom.ts"
+    // import { asHost } from "…/dom.ts"  /  import * as dom from "…/dom.ts"
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
       const spec = node.moduleSpecifier.text;
       const clause = node.importClause;
@@ -182,7 +188,7 @@ for (const file of files) {
             if (imported === MINT) {
               report(
                 node,
-                `imports \`${MINT}\` from ${spec} — only sdk/gui/** and sdk/platform/** may mint a HostEl`,
+                `imports \`${MINT}\` from ${spec} — only sdk/gui/** and sdk/platform/** may mint a Host`,
               );
             }
           }
@@ -194,8 +200,8 @@ for (const file of files) {
 
     // Re-exporting laundered the mint into a module that looks allowed — and an
     // allowed module re-exporting it locally would launder it just as well. Only
-    // dom.ts may export the name, by any route: `export { asHostEl } from`,
-    // `export { asHostEl }` over a static import, an alias in either direction,
+    // dom.ts may export the name, by any route: `export { asHost } from`,
+    // `export { asHost }` over a static import, an alias in either direction,
     // or a wildcard `export * from "…/dom.ts"` that carries the name implicitly.
     if (ts.isExportDeclaration(node) && file !== domModule) {
       const spec =
@@ -237,7 +243,7 @@ for (const file of files) {
       const p = outerParent(value);
 
       if (ts.isVariableDeclaration(p) && unparen(p.initializer) === value) {
-        // const dom = await import(…)  |  const { asHostEl } = await import(…)
+        // const dom = await import(…)  |  const { asHost } = await import(…)
         // const p   = import(…)        — a promise, resolved later
         if (awaited) bindNamespace(p.name, node);
         else if (ts.isIdentifier(p.name)) domPromises.add(p.name.text);
@@ -256,13 +262,13 @@ for (const file of files) {
         unparen(p.expression) === awaited &&
         p.name.text === MINT
       ) {
-        // (await import(…)).asHostEl — no binding at all
+        // (await import(…)).asHost — no binding at all
         report(
           p,
-          `reaches \`${MINT}\` off a dynamic import of sdk/platform/dom.ts — only sdk/gui/** and sdk/platform/** may mint a HostEl`,
+          `reaches \`${MINT}\` off a dynamic import of sdk/platform/dom.ts — only sdk/gui/** and sdk/platform/** may mint a Host`,
         );
       } else if (!awaited && ts.isPropertyAccessExpression(p) && p.name.text === "then") {
-        // import(…).then((m) => m.asHostEl) — the callback param is the namespace
+        // import(…).then((m) => m.asHost) — the callback param is the namespace
         const call = outerParent(p);
         if (ts.isCallExpression(call) && unparen(call.expression) === p) {
           const cb = call.arguments[0];
@@ -277,7 +283,7 @@ for (const file of files) {
       }
     }
 
-    // const { asHostEl } = await p  /  const dom = await p   (p a dom.ts promise)
+    // const { asHost } = await p  /  const dom = await p   (p a dom.ts promise)
     if (ts.isVariableDeclaration(node) && node.initializer) {
       const init = unparen(node.initializer);
       if (
@@ -287,13 +293,13 @@ for (const file of files) {
       ) {
         bindNamespace(node.name, node);
       } else if (ts.isIdentifier(init) && domNamespaces.has(init.text)) {
-        // const { asHostEl } = dom  /  const d2 = dom   — destructuring or
+        // const { asHost } = dom  /  const d2 = dom   — destructuring or
         // re-aliasing an ALREADY-recorded namespace binding. Without this,
-        // `const dom = await import("…/dom.ts"); const { asHostEl } = dom;`
+        // `const dom = await import("…/dom.ts"); const { asHost } = dom;`
         // walked straight through: pass 2 only reports property ACCESS
-        // (`dom.asHostEl`), and a bare `asHostEl(...)` call is an Identifier,
+        // (`dom.asHost`), and a bare `asHost(...)` call is an Identifier,
         // not a PropertyAccessExpression. Re-aliasing is covered too — the
-        // new name joins domNamespaces, so `d2.asHostEl` still reports.
+        // new name joins domNamespaces, so `d2.asHost` still reports.
         bindNamespace(node.name, node);
       }
     }
@@ -307,20 +313,20 @@ for (const file of files) {
     if (ts.isPropertyAccessExpression(node) && node.name.text === MINT) {
       const obj = unparen(node.expression);
       if (ts.isIdentifier(obj) && domNamespaces.has(obj.text)) {
-        // dom.asHostEl(...)
+        // dom.asHost(...)
         report(
           node,
-          `reaches \`${obj.text}.${MINT}\` — only sdk/gui/** and sdk/platform/** may mint a HostEl`,
+          `reaches \`${obj.text}.${MINT}\` — only sdk/gui/** and sdk/platform/** may mint a Host`,
         );
       } else if (
         ts.isAwaitExpression(obj) &&
         ts.isIdentifier(unparen(obj.expression)) &&
         domPromises.has(unparen(obj.expression).text)
       ) {
-        // (await p).asHostEl(...)
+        // (await p).asHost(...)
         report(
           node,
-          `reaches \`${MINT}\` off the awaited dom.ts import \`${unparen(obj.expression).text}\` — only sdk/gui/** and sdk/platform/** may mint a HostEl`,
+          `reaches \`${MINT}\` off the awaited dom.ts import \`${unparen(obj.expression).text}\` — only sdk/gui/** and sdk/platform/** may mint a Host`,
         );
       }
     }
@@ -338,12 +344,12 @@ if (findings.length) {
   );
   for (const f of findings) console.error("  " + f);
   console.error(
-    `\n${findings.length} violation(s). \`${MINT}\` is the ONLY mint of the branded ` +
-      "`HostEl` handle, and handle PROVENANCE is what this gate enforces — the brand " +
-      "itself only blocks inspection and literal forgery, not a program calling the " +
-      "mint on an element it made. You almost certainly do not need to mint one: a " +
-      "widget hands you a handle through `.hostEl()`; hold it and pass it back to a " +
-      "platform seam. See `.claude/rules/platform-layering.md`.",
+    `\n${findings.length} violation(s). \`${MINT}\` is the ONLY mint of the ` +
+      "`Host` handle class, and handle PROVENANCE is what this gate enforces — the " +
+      "private constructor itself only blocks inspection and literal forgery, not a " +
+      "program calling the mint on an element it made. You almost certainly do not " +
+      "need to mint one: a widget hands you a handle through `.hostEl()`; hold it and " +
+      "pass it back to a platform seam. See `.claude/rules/platform-layering.md`.",
   );
   process.exit(1);
 }

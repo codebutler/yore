@@ -35,6 +35,7 @@ import {
   type SheetWin,
 } from "./sheet-window.ts";
 import { pathLabel, emptyBody, emptyBodyJson, toCsv } from "./sheet-model.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 // The yore-window handle this DOM-free lifecycle drives is sheet-window.ts's
 // `SheetWin` (itself the shared `DocWin` shape plus Sheet's own members) — no
@@ -118,15 +119,18 @@ function newEntry(path: string | null, win: unknown, view: SheetViewHandle): She
 }
 
 function attachDriver(entry: SheetEntry): Promise<void> {
-  let gridHost: unknown = null;
-  let formulaHost: unknown = null;
+  let gridHost: Host | null = null;
+  let formulaHost: Host | null = null;
   entry.view.withGridHost((el) => {
     gridHost = el;
   });
   entry.view.withFormulaHost((el) => {
     formulaHost = el;
   });
-  entry.driver = createSheetDriver(gridHost, formulaHost, entry);
+  // Both `.hostEl()` calls above fire synchronously, so both are set by
+  // now — TS control-flow narrowing doesn't reach across that closure
+  // boundary.
+  entry.driver = createSheetDriver(gridHost!, formulaHost!, entry);
   return entry.driver.ready;
 }
 

@@ -23,7 +23,7 @@ import { createNetBridge } from "./v86-net-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { createRawXtermTerminal } from "../../../../sdk/platform/vendors/xterm-terminal.ts";
-import { createEl, mountHostChild } from "../../../../sdk/platform/dom.ts";
+import { createEl, type Host } from "../../../../sdk/platform/dom.ts";
 import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 
 // Guest NIC MAC allocation on the shared vnet bridge — a module-level counter
@@ -99,7 +99,7 @@ export const tinyemuBackend: Backend = {
   catalog(): Profile[] {
     return TINYEMU_PROFILES;
   },
-  async boot(container: unknown, profile, _savedState, onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(container: Host, profile, _savedState, onProgress, diskOverlay): Promise<VmHandle> {
     const config = profile.config as unknown as TinyEmuConfig;
 
     // Native virtio-9p pc-VFS bridge (#658): raw 9P T-messages from the
@@ -126,7 +126,7 @@ export const tinyemuBackend: Backend = {
     mount.style("background", "#000");
     mount.style("padding", "4px");
     mount.style("boxSizing", "border-box");
-    mountHostChild(container, mount);
+    container.mount(mount);
 
     const term = createRawXtermTerminal({
       fontFamily: "'VT323', monospace",

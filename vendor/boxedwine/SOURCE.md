@@ -27,6 +27,7 @@ browser (Emscripten / wasm). Powers the BoxedWine engine path in
 | `mirc.zip` | mIRC 6.35 — IRC client (Buzz at `irc.buzz.internal:6667`) |
 | `boxedwine-shell.js` | Upstream HTML shell (reference only — pc uses `pc-boot.js`) |
 | `pc-boot.js` | **pc-authored** embed shim: Worker-safe Module + zip load + argv |
+| `pc-jit-cache.js` | **pc-authored** IndexedDB bootstrap for cross-launch WASM JIT block reuse |
 | `pc-net.js` | **pc-authored** Emscripten js-library: SAB ↔ `bw_vnet_*` |
 | `pc-wm.js` | **pc-authored** Emscripten js-library: SAB ↔ `bw_pcwm_*` (`/dev/pcwm`) |
 | `pc-audio.js` | **pc-authored** Emscripten js-library: SAB ↔ `bw_pcm_*` (OSS → `js/audio.ts`) |
@@ -64,6 +65,12 @@ First BoxedWine launch runs the disc Setup wizard for `boxedwine-fs` (same
 `ensurePackageBlob` seam as Linux / Machines tools discs). Override for local
 experiments only: `localStorage["cb.wine.boxedRootZip"]="some.zip"` under
 `vendor/boxedwine/`.
+
+The generated JIT glue looks up compiled blocks synchronously. Before loading
+that glue, `boxed-worker.ts` uses `pc-jit-cache.js` to hydrate its in-memory
+indexes from IndexedDB and leaves the database attached for new block writes.
+The database name includes the BoxedWine source pin; bump it whenever the
+emulator is rebuilt so ABI-incompatible cached wasm cannot cross builds.
 
 ### Rootless (`/dev/pcwm` + `winepc.drv`)
 

@@ -593,6 +593,24 @@ async function boot(msg) {
   }
   applyPcHooks(self.Module);
 
+  // The generated JIT glue only performs synchronous cache lookups. Populate
+  // its maps before loading boxedwine.js, and leave the database attached so
+  // newly compiled blocks are written for the next launch. The database name
+  // includes the emulator pin because cached wasm blocks are build-ABI-bound.
+  const tJitCache = Date.now();
+  importScripts(msg.vendorBase + "pc-jit-cache.js");
+  const jitCache = await self.BoxedWineJitCache.open(self.Module, {
+    indexedDB: self.indexedDB,
+    name: "yore-boxedwine-jit-e6f66edc-v5",
+  });
+  emitStrace(
+    "worker",
+    "jit_cache",
+    "blocks=" + jitCache.blocks,
+    jitCache.available ? "ready" : "unavailable",
+    Date.now() - tJitCache,
+  );
+
   // Capture Wine stderr/stdout into strace with side=wine (printErr path).
   const prevEmit = emitStrace;
   const wineAwareEmit = (side, op, args, result, dt) => {

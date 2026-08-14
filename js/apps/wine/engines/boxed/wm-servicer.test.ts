@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { encodeGuestMessage } from "../../winepc-abi.ts";
+import { encodeGuestMessage } from "../../yorewm-abi.ts";
 import { createWmSab, createWmServicer } from "./wm-servicer.ts";
 
 const I_TURN = 0;
@@ -94,7 +94,7 @@ describe("createWmServicer", () => {
 
 describe("reply-first ordering (freeze regression guard)", () => {
   // The guest blocks in a synchronous Atomics.wait for the WHOLE round
-  // (pc-wm.js `round()`), and BoxedWine's scheduler quantum is counted in
+  // (yore-wm.js `round()`), and BoxedWine's scheduler quantum is counted in
   // instructions, not wall-clock — so any host work done BEFORE the reply is
   // time the entire emulator is frozen and cannot yield. mIRC's post-nag
   // dialog build spent ~41s in one such slice. The turn MUST already be
@@ -172,7 +172,7 @@ describe("dispatch failure must not double-reply", () => {
   // With reply-first the turn is already back with the guest by the time
   // onGuestMessage runs, so a throw there must NOT trigger a second reply:
   // the guest may already have written its NEXT request into the SAB, and
-  // clobbering its status/turn corrupts the pcwm protocol (worse than the
+  // clobbering its status/turn corrupts the yorewm protocol (worse than the
   // dispatch failure itself). Reported by Codex review on PR #857.
   test("a throwing onGuestMessage leaves the accepted WRITE status intact", () => {
     const sab = createWmSab(64 * 1024);

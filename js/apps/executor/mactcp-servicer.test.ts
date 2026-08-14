@@ -158,7 +158,7 @@ describe("createMacTcpServicer", () => {
     servicer.stop();
   });
 
-  test("LOCAL_ADDR answers with pc's gateway IP (ipctlGetAddr)", async () => {
+  test("LOCAL_ADDR answers with Yore's gateway IP (ipctlGetAddr)", async () => {
     const ring = makeRing();
     const { backend } = fakeBackend();
     const servicer = createMacTcpServicer(backend, {

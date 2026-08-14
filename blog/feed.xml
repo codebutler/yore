@@ -40,6 +40,27 @@
     <content type="text/markdown" src="2026-08-14-four-patches-walk-into-a-fork.md"/>
   </entry>
   <entry>
+    <title>Drawing the ABI line</title>
+    <id>2026-08-14-drawing-the-abi-line</id>
+    <link rel="alternate" type="text/markdown" href="2026-08-14-drawing-the-abi-line.md"/>
+    <published>2026-08-14T14:36:05Z</published>
+    <updated>2026-08-14T14:36:05Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="rename"/>
+    <category term="wine"/>
+    <category term="executor"/>
+    <category term="boxedwine"/>
+    <category term="emscripten"/>
+    <category term="wasm"/>
+    <category term="ci"/>
+    <category term="testing"/>
+    <category term="playwright"/>
+    <summary>Finishing the pc → Yore rename meant deciding, file by file, which &quot;pc&quot; was a leftover word and which one was a byte a vendored wasm binary checks — then, once the safe slice shipped, actually doing the unsafe slice: rebuilding a Wine driver and an Emscripten module from source to prove the renamed wire protocol still works.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/930" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01KwqPVPmWwzepEDg9KhmYWk" title="Session"/>
+    <content type="text/markdown" src="2026-08-14-drawing-the-abi-line.md"/>
+  </entry>
+  <entry>
     <title>Dragging a live shell between windows</title>
     <id>2026-08-14-dragging-a-live-shell-between-windows</id>
     <link rel="alternate" type="text/markdown" href="2026-08-14-dragging-a-live-shell-between-windows.md"/>

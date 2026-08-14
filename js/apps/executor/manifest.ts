@@ -1,7 +1,7 @@
 // Executor — classic Mac OS (System 6/7-era) API reimplementation running
 // 68k Mac apps with NO Apple ROM or system software, via the vendored
 // Executor 2000 wasm build (vendor/executor/). The Wine of classic Mac OS:
-// pc's third "runs another OS's programs" app, next to Wine (Win98) and
+// Yore's third "runs another OS's programs" app, next to Wine (Win98) and
 // DOSBox (DOS). Full-machine 68k emulation lives in Machines (Mini vMac) —
 // this one reimplements the Toolbox instead and needs no ROM.
 export const manifest = {

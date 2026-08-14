@@ -28,5 +28,5 @@ ls -lh boxedwine.js boxedwine.wasm ski32.zip
 
 curl -sL "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt" -o LICENSE
 
-echo "Done. pc-boot.js / SOURCE.md are pc-authored — do not overwrite from upstream."
+echo "Done. yore-boot.js / SOURCE.md are pc-authored — do not overwrite from upstream."
 ls -lh boxedwine.js boxedwine.wasm boxedwine.zip ski32.zip

@@ -1,5 +1,5 @@
-// boxedwine-rootless-abi.mjs — Phase 1: /dev/pcwm SAB + ABI round-trip in-page.
-// Full HWND rootless needs winepc.drv in the FS (not shipped); this proves the
+// boxedwine-rootless-abi.mjs — Phase 1: /dev/yorewm SAB + ABI round-trip in-page.
+// Full HWND rootless needs wineyore.drv in the FS (not shipped); this proves the
 // host servicer + codec path the driver will use.
 // Usage: node scripts/e2e/boxedwine-rootless-abi.mjs [baseUrl]
 import { chromium } from "playwright";
@@ -13,7 +13,7 @@ await page.goto(`${BASE}/?user=e2e&mocknet=1`, { waitUntil: "networkidle" });
 await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 60000 });
 
 const result = await page.evaluate(async () => {
-  const { encodeGuestMessage, decodePcwmMessage } = await import("/js/apps/wine/winepc-abi.ts");
+  const { encodeGuestMessage, decodeYoreMessage } = await import("/js/apps/wine/yorewm-abi.ts");
   const { createWmSab, createWmServicer } =
     await import("/js/apps/wine/engines/boxed/wm-servicer.ts");
   const sab = createWmSab(64 * 1024);
@@ -39,7 +39,7 @@ const result = await page.evaluate(async () => {
   ctrl[7] = frame.length;
   Atomics.store(ctrl, 0, 1); // TURN_SERVICER
   svc.service();
-  const back = decodePcwmMessage(frame);
+  const back = decodeYoreMessage(frame);
   svc.close();
   return {
     status: ctrl[6],

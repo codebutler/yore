@@ -14,7 +14,7 @@
  *
  * SCOPE: this is a test artifact, not shipped code. It is launched only by the
  * e2e harness, which supplies it as app-zip bytes at boot. Nothing in the
- * emulator, the winepc driver, or the pc app layer knows it exists — the
+ * emulator, the wineyore driver, or the pc app layer knows it exists — the
  * no-app-specific-hacks rule (.claude/rules/wine.md) is about SHIPPED code
  * detecting/driving a guest program; a test tool that drives an app the way a
  * user would is exactly what a harness is for.

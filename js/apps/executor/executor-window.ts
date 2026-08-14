@@ -9,7 +9,7 @@
 // the engine's "main runtime thread": every proxied FS syscall and SDL canvas
 // op lands there instead of on the desktop's main thread, and — because
 // Atomics.wait is legal on a worker — the FS can block synchronously against
-// the pc VFS (docs/vfs-sync-api-plan.md § Executor). This page half never
+// the Yore VFS (docs/vfs-sync-api-plan.md § Executor). This page half never
 // touches the module object; it talks to the worker over messages and reads
 // the engine's SharedArrayBuffer heap directly (rootless snapshot table,
 // input ring, futex rings) — the same cross-thread SAB seams as before, just
@@ -26,12 +26,12 @@
 //
 // Filesystem: MEMFS in the worker. ~/.executor (System Folder, prefs, cnid
 // map) is an IDBFS mount restored before main() runs and flushed periodically
-// + at teardown (IndexedDB works in a worker). Pc's ENTIRE VFS appears to the
-// guest at /pc — ONE VFSFS root mount in the worker (Strategy A, #660/#711 —
+// + at teardown (IndexedDB works in a worker). Yore's ENTIRE VFS appears to the
+// guest at /yore — ONE VFSFS root mount in the worker (Strategy A, #660/#711 —
 // the worker's createVfsFs node_ops park in Atomics.wait on a standalone
 // futex SAB) serviced on THIS thread by mac-volume-servicer.ts against the
 // async VFS without ever blocking the page. A Mac app reads/writes exactly
-// where a native pc app can (the VFS's own EROFS policy applies); every guest
+// where a native Yore app can (the VFS's own EROFS policy applies); every guest
 // FS path — raw fopen/boost-stream syscalls included — is caught at the FS
 // layer; the old pc_vfs C bridge (libc-symbol overrides) is retired. Sidecar
 // (.finf/.rsrc) Mac metadata synthesizes from records in the backing.
@@ -70,19 +70,22 @@ import {
 } from "../../../sdk/platform/dom.ts";
 import { transferCanvasToWorker } from "../../../sdk/platform/canvas.ts";
 
-// The /pc futex ring's data region — the per-round read/write chunk cap for
+// The /yore futex ring's data region — the per-round read/write chunk cap for
 // the standalone SAB the worker's VFSFS root mount blocks on (the worker
-// chunks larger writes under it).
-const PC_VFS_DATA_BYTES = 256 * 1024;
+// chunks larger writes under it). Host-side sizing only, no ABI/wasm-symbol
+// counterpart to keep in sync (unlike PC_MACTCP_DATA_BYTES below).
+const YORE_VFS_DATA_BYTES = 256 * 1024;
 
 // The pc_mactcp ring's data region (#711) — MUST match PC_MACTCP_DATA_BYTES in
-// codebutler/executor src/wind/mactcp_bridge.cpp. A SEPARATE ring from /pc so a
-// blocking TCPRcv parked on the net futex never stalls a guest file call.
+// codebutler/executor src/wind/mactcp_bridge.cpp (the exported wasm symbol
+// name is fork ABI and stays pc_mactcp until that's renamed there too). A
+// SEPARATE ring from /yore so a blocking TCPRcv parked on the net futex
+// never stalls a guest file call.
 const PC_MACTCP_DATA_BYTES = 64 * 1024;
 
-// Rootless (frameless) window mode — each Mac window becomes a real pc
-// window via the engine's pc-bridge (see rootless-window.ts). The DEFAULT;
-// "framed" (settings.ts) keeps the whole Mac screen in one pc window.
+// Rootless (frameless) window mode — each Mac window becomes a real Yore
+// window via the engine's pcbridge (see rootless-window.ts). The DEFAULT;
+// "framed" (settings.ts) keeps the whole Mac screen in one Yore window.
 function rootlessEnabled(): boolean {
   return executorDecorations() === "frameless";
 }
@@ -96,12 +99,12 @@ const SCREEN_H = 480;
 // moves it on boot.
 const USER_DIR = MAC_DIR;
 const LEGACY_USER_DIR = "/Home/Mac";
-// The ONE guest mount: pc's ENTIRE VFS appears at /pc (a VFSFS root mount).
-// No keyhole — a Mac app reads and writes exactly where a native pc app can,
+// The ONE guest mount: Yore's ENTIRE VFS appears at /yore (a VFSFS root mount).
+// No keyhole — a Mac app reads and writes exactly where a native Yore app can,
 // and the VFS's own policy decides writability (EROFS outside /Home + its
 // carve-outs), forwarded to the guest as real errnos. This replaced the old
 // /mac (Mac-disk-only) + read-only /ext (run-from-anywhere) mount pair.
-const GUEST_ROOT = "/pc";
+const GUEST_ROOT = "/yore";
 const IDBFS_DIR = "/home/web_user/.executor";
 // HFS disk images dropped in the Mac folder's Disks/ mount as real Mac volumes:
 // MacVolumes (env override, see fileMisc.cpp InitPaths) points at the guest
@@ -150,12 +153,12 @@ export interface ExecutorDriver {
 
 /** Options for the driver. `onGuestExit` fires once when the guest OS itself
  *  quits (e.g. the Browser's File ▸ Quit → ExitToShell → process exit), as
- *  opposed to a pc-side Shut Down. The app routes it to `killApp` so the pc
- *  window/tray tear down cleanly. */
+ *  opposed to a Yore-side Shut Down. The app routes it to `killApp` so the
+ *  Yore window/tray tear down cleanly. */
 export interface ExecutorDriverOptions {
   onGuestExit?: () => void;
   /** Startup-app hook (issue #638): return the VFS path (anywhere — the guest
-   *  sees the whole VFS at /pc) of a classic application to launch as
+   *  sees the whole VFS at /yore) of a classic application to launch as
    *  Executor's startup app on THIS boot, or null for a normal Browser boot.
    *  Called once at boot; the app clears its pending launch when read. */
   startupApp?: () => string | null;
@@ -310,7 +313,7 @@ export function createExecutorDriver(
   let sabModule: ReturnType<typeof makeSabModule> | null = null;
 
   // ── servicers (page main thread; never block — Atomics.waitAsync drain) ──
-  // The /pc servicer owns a STANDALONE SAB (created here, shared to the
+  // The /yore servicer owns a STANDALONE SAB (created here, shared to the
   // worker in the boot message): the worker's VFSFS node_ops park in
   // Atomics.wait on it while this thread answers against the async VFS.
   // Created BEFORE the worker spawns, so the mounts are serviceable the
@@ -319,7 +322,7 @@ export function createExecutorDriver(
     const initial: MacMount[] = [{ prefix: GUEST_ROOT, rootDir: "/" }];
     macServicer = createMacVolumeServicer(vfs as unknown as SubscribableMacVfs, {
       mounts: initial,
-      dataBytes: PC_VFS_DATA_BYTES,
+      dataBytes: YORE_VFS_DATA_BYTES,
     });
     return macServicer.sab;
   }
@@ -436,8 +439,8 @@ export function createExecutorDriver(
 
   // The guest OS exited itself (Browser File ▸ Quit → ExitToShell). The
   // worker filters the boot-time PROXY_TO_PTHREAD stub exit and posts
-  // {type:"exit"} only for a genuine post-boot quit; here we tear the pc side
-  // down so a dead Mac doesn't linger as a frozen window + tray icon.
+  // {type:"exit"} only for a genuine post-boot quit; here we tear the Yore
+  // side down so a dead Mac doesn't linger as a frozen window + tray icon.
   function handleGuestExit(): void {
     if (exited) return;
     exited = true;
@@ -452,7 +455,7 @@ export function createExecutorDriver(
     if (onExit) setTimeout(onExit, 0);
   }
 
-  // Page-side teardown common to guest-exit and pc-side Shut Down: listeners,
+  // Page-side teardown common to guest-exit and Yore-side Shut Down: listeners,
   // compositor, servicers, timers. (Servicer stop also wakes any parked
   // guest wait so a blocked pthread never outlives the servicer.)
   function pageTeardown(): void {
@@ -550,7 +553,7 @@ export function createExecutorDriver(
       // Host provided → framed (the canvas IS the Mac screen), even when the
       // global decoration preference is frameless.
       const rootless = hostEl == null && rootlessEnabled();
-      // Rootless: the guest screen IS the pc desktop (identity coordinate
+      // Rootless: the guest screen IS the Yore desktop (identity coordinate
       // map) — size it to the viewport minus the taskbar. Whole-screen apps
       // (MacPaint's gray "desk" window with its palettes) then fill the
       // screen like on a real Mac; windowed apps (Geomys) still float.
@@ -580,13 +583,13 @@ export function createExecutorDriver(
       // Mac application is what boots the Mac, hand Executor the app's guest
       // path as a positional argument. Executor's main() collects it into
       // remainingArgs → InitAppFiles → executor_main Launch()es the APPL
-      // instead of the Browser. The whole VFS is the /pc root mount, so ANY
+      // instead of the Browser. The whole VFS is the /yore root mount, so ANY
       // VFS path translates uniformly (run-from-anywhere is not a special
-      // case: /Home/Documents/Game.app → /pc/Home/Documents/Game.app).
+      // case: /Home/Documents/Game.app → /yore/Home/Documents/Game.app).
       const startVfs = opts.startupApp?.() ?? null;
       if (startVfs) args.push(GUEST_ROOT + startVfs);
 
-      // Stand up the /pc servicer + its standalone futex SAB BEFORE the
+      // Stand up the /yore servicer + its standalone futex SAB BEFORE the
       // worker exists — the worker's VFSFS mounts are serviceable from their
       // first syscall, no handshake needed for the FS.
       const vfsSab = startMacServicer(vfsMod);
@@ -607,7 +610,7 @@ export function createExecutorDriver(
         const m = e.data;
         switch (m.type) {
           case "rings":
-            // preRun handshake: map the MacTCP futex ring (the /pc servicer
+            // preRun handshake: map the MacTCP futex ring (the /yore servicer
             // was created before the worker spawned), then release main().
             startMacTcpServicer(m.sab, m.tcpRing);
             w.postMessage({ type: "servicers-ready" });
@@ -667,7 +670,7 @@ export function createExecutorDriver(
       }
       w.postMessage(bootMsg, transfer);
 
-      // pc clipboard → guest Scrap mirror: the guest's paste reads the
+      // Yore clipboard → guest Scrap mirror: the guest's paste reads the
       // worker-cached text synchronously, so push it whenever it changes.
       let lastScrap = getClipboardText();
       scrapTimer = setInterval(() => {

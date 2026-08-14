@@ -13,7 +13,7 @@ import type { WineDemo } from "./catalog.ts";
 import { DEMO_COMPANION_REMOTES } from "./companions.ts";
 
 // The upstream demo site sends neither CORS nor CORP headers, so the page
-// (COEP require-corp) can't fetch it directly — the pc preview Worker proxies
+// (COEP require-corp) can't fetch it directly — the Yore preview Worker proxies
 // it with both stamped on (infra/preview-worker). Overridable for tests/dev.
 const DEFAULT_BASE = "https://pc-previews.eric-c6b.workers.dev/wine-assembly/";
 const BASE_OVERRIDE_KEY = "yore.wineDemos.base";

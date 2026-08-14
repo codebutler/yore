@@ -1,9 +1,10 @@
 // mactcp-servicer.ts — the browser-main half of Executor's MacTCP `.IPP`
 // networking veneer (issue #711). It is the SECOND consumer of the shared
-// "pc host-socket" seam (js/vnet, `hostConnect`/`HostSocket`) — Wine's winsock
-// was the first (#703). Executor apps are treated as pc apps: their sockets
-// originate from pc's own network identity (the gateway, 10.0.2.1) and route
-// through the ONE lwIP stack — no per-runtime DHCP lease or virtual NIC.
+// "Yore host-socket" seam (js/vnet, `hostConnect`/`HostSocket`) — Wine's
+// winsock was the first (#703). Executor apps are treated as Yore apps:
+// their sockets originate from Yore's own network identity (the gateway,
+// 10.0.2.1) and route through the ONE lwIP stack — no per-runtime DHCP
+// lease or virtual NIC.
 //
 // Shape: this is deliberately the SAME machinery the terminal's curl/wget net
 // bridge uses. The guest-side C driver (codebutler/executor mactcp_bridge.cpp)

@@ -58,14 +58,14 @@ The catalog toolbar **Engine** menu chooses the backend (persisted as
   windows.
 - **BoxedWine** — real 32-bit Wine under a usermode x86 shim. The exe folder is
   packed into a zip and mounted as `C:\files`. SkiFree / PuTTY use vendored
-  zips (★ in the Engine column) and skip download. Display is still the framed
-  SDL desktop until `winepc.drv` is built into the Wine FS zip; TCP/UDP use the
+  zips (★ in the Engine column) and skip download. Rootless windows use the
+  guest `wineyore.drv` (one pc window per top-level HWND); TCP/UDP use the
   desktop vnet stack; PCM audio goes through the system master gain. Overlay
   dirs live under `/Home/Library/Wine/Boxed/<instance>/` (SyncVfs host ready;
   guest drive map waits on the FS bridge).
 
-See `docs/boxedwine-integration-report.md` for the full plan (`winepc.drv`,
-`/dev/pcwm`, mounts, hardening).
+See `docs/boxedwine-integration-report.md` for the full plan (`wineyore.drv`,
+`/dev/yorewm`, mounts, hardening).
 
 ## Limits
 
@@ -77,7 +77,7 @@ See `docs/boxedwine-integration-report.md` for the full plan (`winepc.drv`,
 - wine-assembly is an interpreter, not a full Windows: most era-typical
   programs work, some of the ambitious ones (big game demos, installers) are
   experiments.
-- BoxedWine rootless windows need the guest `winepc.drv` PE (sources under
-  `vendor/boxedwine/winepc/`; not in the shipped Wine6 zip yet).
+- BoxedWine rootless windows use the guest `wineyore.drv` PE (sources under
+  `vendor/boxedwine/wineyore/`), shipped in the default Wine 11 FS zip.
 - Only one BoxedWine session by default (memory cap); override with
   `localStorage["yore.wine.boxedAllowMulti"]="1"`.

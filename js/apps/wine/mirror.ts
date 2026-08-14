@@ -3,8 +3,8 @@
 // no DOM, no runtime imports — just the `c:\…` ⇄ rel-path translation and the
 // win98-plumbing exclusion filter.
 //
-// Path model: the guest C:\ IS the exe's pc folder, so a guest path
-// `c:\sub\f.txt` maps to the rel path `sub/f.txt` under the pc folder. The fake
+// Path model: the guest C:\ IS the exe's Yore folder, so a guest path
+// `c:\sub\f.txt` maps to the rel path `sub/f.txt` under the Yore folder. The fake
 // Win98 system tree and the exe alias never persist (MIRROR_EXCLUDE) — the folder
 // collects only real files the program saves, not Windows plumbing.
 //

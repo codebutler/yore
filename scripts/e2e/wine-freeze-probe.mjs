@@ -8,7 +8,7 @@
 //
 //   HOST  js/apps/wine/freeze-watch.ts — a 100ms main-thread heartbeat. Its
 //         lateness IS the user-visible freeze, on any GPU, with no
-//         interpretation. It also samples the /dev/pcwm turn word, so it knows
+//         interpretation. It also samples the /dev/yorewm turn word, so it knows
 //         whether the guest was parked waiting on us across each stall.
 //   GUEST scripts/e2e/guest-probe/wineprobe.exe — runs INSIDE the VM and
 //         reports SendMessageTimeout(WM_NULL) latency against mIRC's window,
@@ -102,7 +102,7 @@ page.on("console", (m) => {
       console.log("  guest: " + line);
     }
   }
-  if (/\[bw-freeze\]|\[bw-pcwm\] SLOW|round PENDING/.test(t)) console.log("  " + t.slice(0, 200));
+  if (/\[bw-freeze\]|\[bw-yorewm\] SLOW|round PENDING/.test(t)) console.log("  " + t.slice(0, 200));
 });
 page.on("pageerror", (e) => console.log("PAGEERROR", e.message));
 
@@ -168,7 +168,7 @@ if (CONTROL) {
       .on("end", res);
   });
   const isoMeta = { bytes: isoStat.size, sha256: h.digest("hex") };
-  const SERVED_REL = "vendor/boxedwine/Wine-11.0-winepc.zip";
+  const SERVED_REL = "vendor/boxedwine/Wine-11.0-wineyore.zip";
   const servedPath = join(REPO, SERVED_REL);
   let ok = false;
   try {

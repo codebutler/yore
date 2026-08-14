@@ -75,7 +75,7 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 page.setDefaultTimeout(120000);
 
-const SERVED_REL = "vendor/boxedwine/Wine-11.0-winepc.zip";
+const SERVED_REL = "vendor/boxedwine/Wine-11.0-wineyore.zip";
 const servedPath = join(REPO, SERVED_REL);
 let servedOk = false;
 try {

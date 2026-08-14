@@ -425,7 +425,7 @@ async function boot(msg) {
   // real OffscreenCanvas — Emscripten's JSEvents looks up "#canvas" by selector.
   elements.canvas = canvas;
 
-  // Don't reveal the host window until the guest SDL surface / first pcwm
+  // Don't reveal the host window until the guest SDL surface / first yorewm
   // write. Never kill the launch on a blind timer — keep strace heartbeats
   // until ready or the user closes the window (#870).
   let readySent = false;
@@ -473,7 +473,7 @@ async function boot(msg) {
     self.postMessage({ type: "fatal", message });
   };
 
-  // strace heartbeat while waiting for first display / pcwm — never sendFail.
+  // strace heartbeat while waiting for first display / yorewm — never sendFail.
   const startLaunchTick = () => {
     launchStartedAt = Date.now();
     clearLaunchTick();
@@ -481,7 +481,7 @@ async function boot(msg) {
       if (readySent || failed || showingWindow) return;
       const sec = Math.round((Date.now() - launchStartedAt) / 1000);
       const detail = lastWineLine ? " last_wine=" + JSON.stringify(lastWineLine.slice(0, 80)) : "";
-      emitStrace("worker", "wait", "first_pcwm elapsed=" + sec + "s" + detail, "…");
+      emitStrace("worker", "wait", "first_yorewm elapsed=" + sec + "s" + detail, "…");
       self.postMessage({
         type: "status",
         message:
@@ -539,10 +539,10 @@ async function boot(msg) {
     },
   };
 
-  // pc-net / pc-wm / pc-audio js-libraries read these off Module before any
+  // yore-net / yore-wm / yore-audio js-libraries read these off Module before any
   // guest syscall. SABs are optional only if the main driver omitted them.
   self.Module = self.Module || {};
-  function applyPcHooks(mod) {
+  function applyYoreHooks(mod) {
     if (!mod) return;
     mod.bwStrace = (op, args, result, dt) => emitStrace("worker", op, args, result, dt);
     if (msg.netSab) {
@@ -557,8 +557,8 @@ async function boot(msg) {
         if (!showingWindow) {
           showingWindow = true;
           clearLaunchTick();
-          emitStrace("worker", "pcwm_first", "go", "ok");
-          self.setTimeout(() => sendReady("pcwm-write"), 1500);
+          emitStrace("worker", "yorewm_first", "go", "ok");
+          self.setTimeout(() => sendReady("yorewm-write"), 1500);
         }
         self.postMessage({ type: "go", drive: "wm", t: Date.now() });
       };
@@ -569,7 +569,7 @@ async function boot(msg) {
           bytes instanceof ArrayBuffer
             ? bytes
             : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-        self.postMessage({ type: "pcwm-async", bytes: buf }, [buf]);
+        self.postMessage({ type: "yorewm-async", bytes: buf }, [buf]);
       };
       mod.bwWmHeartbeat = () => self.postMessage({ type: "heartbeat" });
       if (msg.bwWmDebug) mod.bwWmDebug = true;
@@ -591,7 +591,7 @@ async function boot(msg) {
     if (msg.overlayHost) mod.bwOverlayHost = msg.overlayHost;
     if (msg.zDriveHost) mod.bwZDriveHost = msg.zDriveHost;
   }
-  applyPcHooks(self.Module);
+  applyYoreHooks(self.Module);
 
   // Capture Wine stderr/stdout into strace with side=wine (printErr path).
   const prevEmit = emitStrace;
@@ -610,9 +610,9 @@ async function boot(msg) {
   emitStrace("worker", "boot_enter", "program=" + launchProg, "ok");
   self.postMessage({ type: "status", message: "Loading BoxedWine…" });
   const tBoot = Date.now();
-  importScripts(msg.vendorBase + "pc-boot.js");
-  emitStrace("worker", "importScripts", "pc-boot.js", "ok", Date.now() - tBoot);
-  applyPcHooks(self.Module);
+  importScripts(msg.vendorBase + "yore-boot.js");
+  emitStrace("worker", "importScripts", "yore-boot.js", "ok", Date.now() - tBoot);
+  applyYoreHooks(self.Module);
   self.Module.bwStrace = (op, args, result, dt) => wineAwareEmit("worker", op, args, result, dt);
   const tBw = Date.now();
   importScripts(msg.vendorBase + "boxedwine.js");

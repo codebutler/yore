@@ -5,11 +5,11 @@ describe("bw-strace", () => {
   test("records ops with relative t and formats strace-like lines", () => {
     const s = createBwStrace();
     s.begin("test");
-    s.rec({ side: "worker", op: "pcwm_write", args: "len=40", result: "40", dt: 12.1 });
-    s.rec({ side: "wine", op: "winepc", args: 'CreateWindow hwnd=0x1 "mIRC"' });
+    s.rec({ side: "worker", op: "yorewm_write", args: "len=40", result: "40", dt: 12.1 });
+    s.rec({ side: "wine", op: "yorewm", args: 'CreateWindow hwnd=0x1 "mIRC"' });
     const lines = s.dump().split("\n");
     expect(lines[0]).toContain("yoreBwStrace dump");
-    expect(lines.some((l) => l.includes("pcwm_write(len=40) = 40") && l.includes("ms>"))).toBe(
+    expect(lines.some((l) => l.includes("yorewm_write(len=40) = 40") && l.includes("ms>"))).toBe(
       true,
     );
     expect(lines.some((l) => l.includes("wine") && l.includes("CreateWindow"))).toBe(true);

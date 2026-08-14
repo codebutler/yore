@@ -1,7 +1,9 @@
 // view.ts — the Terminal window chrome as toolkit widgets: the tab strip (an
 // `each()` row of tab widgets over the store's reactive tab list, each with a
 // glyph + live-title label + close affordance; drag-reorderable via the shared
-// toolkit `.reorderable()` / `.reorderItem()` pair) and a "+" button, above ONE
+// toolkit `.reorderable()` / `.reorderItem()` pair — and, because every
+// Terminal window's strip shares one drag mime, a tab can be dragged from one
+// Terminal window straight into another's strip) and a "+" button, above ONE
 // `.hostEl()` panes host that terminal-window.ts (the DOM driver) fills with the
 // per-tab renderer screens. Zero app CSS — fluent widget styles + token colors
 // only. The heavy half (renderers, WASI sessions, keyboard, focus, gutter) lives
@@ -31,9 +33,18 @@ export interface MenuBounds {
   bottom: number;
 }
 
+/** Shared across every Terminal window's tab strip (rather than the
+ *  auto-minted per-strip mime) so a tab dragged out of one window is a legal
+ *  drop in another's strip — and still never collides with a VFS/file drag or
+ *  another app's reorderable strip. */
+const TAB_DRAG_MIME = "application/x-yore-terminal-tab";
+
 export interface TerminalViewOpts {
   onActivate(id: string): void;
   onCloseTab(id: string): void;
+  /** A tab dragged in from ANOTHER Terminal window landed here (targetId null
+   *  = dropped past the last tab). */
+  onAdoptTab(srcId: string, targetId: string | null, after: boolean): void;
   /** "+" left-click — open the new-tab provider menu at these bounds. */
   onNewTab(bounds: MenuBounds): void;
   /** "+" right-click — open the persisted defaults menu at these bounds. */
@@ -108,7 +119,14 @@ export function buildTerminalView(
     .minW(0)
     .clip()
     .reorderable({
+      mime: TAB_DRAG_MIME,
       onReorder: (srcId, targetId, after) => store.reorderTab(srcId, targetId, after),
+      onAdopt: (srcId, targetId, after) => {
+        // Dropping a tab here is an interaction with THIS window — raise it,
+        // or the tab lands in a still-inactive (dimmed, unfocused) window.
+        chrome.activate();
+        opts.onAdoptTab(srcId, targetId, after);
+      },
     });
   each(store.tabs, renderTab, tabsHost);
 

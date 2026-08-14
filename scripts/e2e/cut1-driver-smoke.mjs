@@ -43,10 +43,13 @@
 //    `ensurePackage`, .claude/rules/disc-packages.md). In a sandbox with no
 //    reachable CORP host, those fetches fail — normally as a caught rejection
 //    (console noise / a wizard error state), not a `pageerror`. They still
-//    get a real disposition (PASS if the window painted with zero
-//    `pageerror`s, EXCLUDED if it didn't AND the console shows a network
-//    signal, FAIL only on an actual uncaught exception) — never silently
-//    dropped.
+//    get a real disposition, never silently dropped: PASS if the window
+//    painted with zero `pageerror`s; EXCLUDED **only** if it didn't paint AND
+//    the console/open error carries a network signal; FAIL otherwise. That
+//    last clause is load-bearing — EXCLUDED does not affect the exit code, so
+//    excluding a non-network failure would exit 0 on a real regression, the
+//    same "green while broken" outcome Cut 1 shipped. Do not soften it back to
+//    EXCLUDED to quiet a red run.
 //
 // 3. wine / executor are heavy emulators. Their DEFAULT `show()` opens a hub/
 //    catalog window (a toolkit picker, not a guest boot — see wine/index.ts's
@@ -172,6 +175,30 @@ async function openAndCheck(page, id, { timeout = 20000, settleMs = 1200 } = {})
   let info = { ok: false, why: "no window" };
   try {
     await page.locator(`.yore-window[app="${id}"]:not(.minimized)`).first().waitFor({ timeout });
+    // POLL for a resting opacity rather than sampling once after a fixed wait.
+    // `freezeTransitions` removes the ~200ms fade for windows that exist when
+    // it runs, but a fixed settle still races anything that re-triggers the
+    // transition or mounts late, and the margin shrinks on a slow/GPU-less
+    // box. A single sample gave 15 false "did not paint" failures under
+    // SwiftShader, and still flaked 1-of-37 intermittently after freezing —
+    // an intermittently-red CI job is worse than none, so wait for the value
+    // to actually settle. Resting states are 1 (focused) and 0.92 (the
+    // deliberate inactive dim); anything below means still in flight.
+    await page
+      .waitForFunction(
+        (appId) => {
+          const wins = document.querySelectorAll(`.yore-window[app="${appId}"]`);
+          const win = [...wins].find((w) => !w.classList.contains("minimized")) ?? wins[0];
+          if (!win) return false;
+          return parseFloat(getComputedStyle(win).opacity) >= 0.9;
+        },
+        id,
+        { timeout: 10000 },
+      )
+      // Don't throw on timeout — fall through and let the real check below
+      // report the actual opacity, so a genuinely-unpainted window is
+      // diagnosed with its measurements rather than a bare Playwright error.
+      .catch(() => {});
     await page.waitForTimeout(settleMs);
     info = await page.evaluate((appId) => {
       const wins = document.querySelectorAll(`.yore-window[app="${appId}"]`);
@@ -231,6 +258,36 @@ async function bootDesktop(page) {
   await page.goto(BASE + URL_PARAMS, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("yore-taskbar", { timeout: 60000 });
   await page.waitForTimeout(2000);
+  await freezeTransitions(page);
+}
+
+/** Collapse every transition/animation to zero duration.
+ *
+ *  A `.yore-window` rests at `opacity: 0` and is painted by the `.fade-in` +
+ *  `.visible` class PAIR, animating up over ~200ms with a `scale(0.98)`
+ *  transform. Sampling opacity mid-flight reads 0 (or 0.68 / 0.77) on a window
+ *  that is perfectly healthy, and the transform also reports a slightly
+ *  undersized rect (627 vs 640). That is pure timing, and it gets much worse
+ *  under software GL: with `--use-angle=swiftshader` on this box, 15 of 37 apps
+ *  reported "did not paint" with ZERO pageerrors and full node counts — every
+ *  one a false failure. Since CI is GPU-less, that flake would have been the
+ *  normal state there.
+ *
+ *  Freezing durations makes a window jump straight to its resting state, so the
+ *  opacity read is deterministic on any hardware. NOTE: this must not touch the
+ *  `.fade-in`/`.visible` CLASSES themselves — stripping `.fade-in` leaves the
+ *  window at `opacity: 0` forever, which is a documented way to make an entire
+ *  screenshot harness silently compare two blank frames (see CLAUDE.md). Only
+ *  the durations change. */
+async function freezeTransitions(page) {
+  await page.addStyleTag({
+    content: `*, *::before, *::after {
+      transition-duration: 0s !important;
+      animation-duration: 0s !important;
+      animation-delay: 0s !important;
+      transition-delay: 0s !important;
+    }`,
+  });
 }
 
 const NETWORK_NOISE = /fetch|network|NetworkError|ERR_|CORS|Failed to load|WebSocket|relay/i;
@@ -251,7 +308,17 @@ const CHIRP_HOOKS_RACE = /Cannot read properties of null \(reading 'onRoster'\)/
 
 // ── Run ──────────────────────────────────────────────────────────────────
 
-const browser = await chromium.launch({ args: ["--no-sandbox"], headless: true });
+// SwiftShader flags are REQUIRED, not optional: this now runs on a GPU-less CI
+// runner, and the suite includes WebGL-backed apps (classicube, tuxracer,
+// machines, doom). Without a software-GL fallback their canvases stay blank or
+// their contexts fail to create, so a run there measures the absence of a GPU
+// rather than the state of the code. Prescribed by CLAUDE.md's Playwright
+// notes; the exact flags drift by Chromium rev (recent builds gate SwiftShader
+// behind --enable-unsafe-swiftshader).
+const browser = await chromium.launch({
+  args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  headless: true,
+});
 /** @type {{id:string, status:"PASS"|"FAIL"|"EXCLUDED", detail:string}[]} */
 const results = [];
 /** Pre-existing-race pageerrors seen, misattributed to whatever app was open
@@ -344,10 +411,18 @@ for (const id of PACKAGE) {
         `package host unreachable in this sandbox (0 pageerrors): ${r.newConsoleErrors.find((e) => NETWORK_NOISE.test(e)) || r.openErr}`,
       );
     } else {
+      // FAIL, not EXCLUDED. EXCLUDED is reserved for a failure positively
+      // attributable to an unreachable package host, because only exit code
+      // 0/1 is read by CI and exclusions do NOT affect it. A package app that
+      // dies for any OTHER reason — a module init/syntax error, a broken
+      // `.hostEl()` handout, a driver casting a handle — is exactly the
+      // regression this script exists to catch, and excluding it would exit 0
+      // on a real break. That is the same "green while broken" failure Cut 1
+      // shipped; do not soften this back to EXCLUDED to quiet a red run.
       record(
         id,
-        "EXCLUDED",
-        `did not paint, no clear network signal — inspect manually: ${JSON.stringify(r.info)}`,
+        "FAIL",
+        `did not paint and no network signal — treated as a real failure: ${JSON.stringify(r.info)}`,
       );
     }
   }

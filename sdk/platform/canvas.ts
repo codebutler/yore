@@ -241,7 +241,7 @@ export function dataUrlFromImageData(data: ImageData): string {
 /** Append a `CanvasEl` straight to `document.body` — the body-mounted
  *  fullscreen-layer pattern (a wallpaper's `position: fixed; inset: 0` canvas
  *  at its own z-index), returning a disposer that removes it. Same posture as
- *  `attachCanvas`: the `.el` reach lives HERE, inside platform, so a DOM-free
+ *  `Host.canvas()`: the `.el` reach lives HERE, inside platform, so a DOM-free
  *  caller composes its layer through `createCanvas` + `style()` + this and
  *  never touches the element handle. */
 export function mountCanvasToDocumentBody(c: CanvasEl): Dispose {

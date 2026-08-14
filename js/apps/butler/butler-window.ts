@@ -196,9 +196,10 @@ export function createButlerDriver(
   zzz.text("zZz");
 
   face.append(character);
-  // attachCanvas appends the canvas straight onto charHostEl (the same host
-  // `face` wraps) — call it between the character/zzz appends so the child
-  // order comes out character → mouth → zzz without a redundant re-append.
+  // Host.canvas() appends the canvas straight onto charHostEl (the same
+  // host `face` wraps) — call it between the character/zzz appends so the
+  // child order comes out character → mouth → zzz without a redundant
+  // re-append.
   const mouth = charHostEl.canvas();
   mouth.addClass("butler-mouth");
   mouth.attr("aria-hidden", "true");

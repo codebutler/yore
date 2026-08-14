@@ -107,4 +107,8 @@ vendor/qemu/guest/proxy-ca.crt
 # proxy CA that build.sh copies in for apt-over-https in a sandbox.
 vendor/qemu/rootfs-clip.bin
 scripts/e2e/clipboard-guest/ca-bundle.crt
+
+# Local staging for the Gecko engine disc (241 MB .iso + engine binaries),
+# built out of tree — never committed.
+.gecko-tmp/
 scripts/e2e/guest-probe/dist/

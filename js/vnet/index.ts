@@ -1055,6 +1055,19 @@ export async function hostResolve(host: string): Promise<string | null> {
   if (dest.kind === "lan" || dest.kind === "lan6") return dest.ip;
   if (dest.kind === "reject") return null;
   if (ipLiteral(dest.host)) return dest.host;
+  // Proxy-zone names (yore.internal / local.<zone> / name-<key>.…) are
+  // gateway-authoritative — same as the guest DNS path. Never wan0, never
+  // an uplink prompt (#875 Surf/Gecko file:// + yore:// via hostConnect).
+  if (looksLikeProxyZoneName(dest.host)) {
+    const ans = await answerProxyDns(dest.host, "A", {
+      gatewayIp: parseCidr(config.gatewayCidr).ip,
+      gatewayIp6: parseCidr6(activeCidr6()).ip,
+      ownPubkey: identityPubkeySync() ?? undefined,
+      resolveVmLabel: (label) => resolveVmLabel(label, getPortAddrs),
+    });
+    if (ans?.ip) return ans.ip;
+    return null;
+  }
   await ensureUplink(dest.host);
   const answer = await forwardUpstream(dest.host);
   return answer?.ip ?? null;
@@ -1125,13 +1138,21 @@ export async function hostConnect(host: string, port: number): Promise<HostSocke
     if (parseV6Literal(dest.host)) {
       throw new Error(`vnet: IPv6 WAN connect unsupported from host sockets: ${dest.host}`);
     }
-    await ensureUplink(dest.host);
-    if (!wanHandle) throw new Error("vnet: no internet uplink");
-    // Resolve the name to a literal so the stack routes it out wan0 (its own
-    // resolver points at 127.0.0.1 by default and can't reach the gateway DNS).
-    const resolved = ipLiteral(dest.host) ? dest.host : await hostResolve(dest.host);
-    if (!resolved) throw new Error(`vnet: cannot resolve ${dest.host}`);
-    ip = resolved;
+    // Proxy-zone names resolve to the gateway without wan0 (hostResolve).
+    // Real internet names still need the uplink consent / wanHandle path.
+    if (looksLikeProxyZoneName(dest.host)) {
+      const resolved = await hostResolve(dest.host);
+      if (!resolved) throw new Error(`vnet: cannot resolve ${dest.host}`);
+      ip = resolved;
+    } else {
+      await ensureUplink(dest.host);
+      if (!wanHandle) throw new Error("vnet: no internet uplink");
+      // Resolve the name to a literal so the stack routes it out wan0 (its own
+      // resolver points at 127.0.0.1 by default and can't reach the gateway DNS).
+      const resolved = ipLiteral(dest.host) ? dest.host : await hostResolve(dest.host);
+      if (!resolved) throw new Error(`vnet: cannot resolve ${dest.host}`);
+      ip = resolved;
+    }
   }
   // Host services (shell-server :23/:22, 9P, /Ctl, …) listen via registerService.
   // A connect TO the gateway's own address from a socket that also originates

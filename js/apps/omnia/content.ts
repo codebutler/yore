@@ -2,26 +2,26 @@
 // everything that turns corpus/store data into the reading pane's rendered
 // HTML: the content stylesheet (article/figure/quote/definition-popover/
 // splash rules — previously a chunk of view.ts's OMNIA_CSS, adopted at the
-// whole-app-shadow level), the WebView widget that hosts that content inside
-// its OWN nested shadow root, and mapping the WebView's delegated click
+// whole-app-shadow level), the HtmlView widget that hosts that content inside
+// its OWN nested shadow root, and mapping the HtmlView's delegated click
 // intents back to the view's navigation callbacks. Splash HTML *assembly*
 // (the data side — article counts, the Article of the Day pick) stays in
 // store.ts; this module just wraps it for rendering.
 //
 // Real DOM work the click/HTML model can't express — figure/nation-media
 // hydration off the disc, the definition popover's DOM lifecycle, dblclick
-// word lookup — stays in reader-host.js, which now operates on this WebView's
+// word lookup — stays in reader-host.js, which now operates on this HtmlView's
 // nested content root (via the inherited `.hostEl()` escape hatch) instead of
 // the app's own shadow root, so the popover's DOM AND its CSS both live
 // inside the same isolated boundary. This module is DOM-free like the rest
 // of the app (see .claude/rules/gui-apps.md) — HTML is handed to
-// `WebView.loadHtml()` as a string; nothing here touches `document` or a
+// `HtmlView.loadHtml()` as a string; nothing here touches `document` or a
 // widget's `.el`.
 
 import {
   Box,
   EmptyState,
-  WebView,
+  HtmlView,
   signal,
   computed,
   type ReadSignal,
@@ -35,7 +35,7 @@ export { homeSplashHtml };
 // Content-driven styling the fluent methods can't express: the rendered
 // corpus markup (article/figure/quote/definition/ingredients/chronicle),
 // the Home splash, and the definition popover. A straight carry of the
-// classic sheet's content rules, now adopted into the WebView's own nested
+// classic sheet's content rules, now adopted into the HtmlView's own nested
 // shadow root instead of the whole app's — so it can no longer leak onto (or
 // be leaked onto by) anything outside the reading pane's rendered content.
 const CONTENT_CSS = `
@@ -264,9 +264,9 @@ export interface OmniaContentHooks {
 export interface OmniaContent {
   /** Mount this in the reading-pane layout. */
   pane: Box;
-  /** True while the WebView (vs. the empty placeholder) is showing. */
+  /** True while the HtmlView (vs. the empty placeholder) is showing. */
   shown: ReadSignal<boolean>;
-  /** Hand a DOM-side host module the WebView's raw host element (`.hostEl`
+  /** Hand a DOM-side host module the HtmlView's raw host element (`.hostEl`
    *  escape hatch) — `el.shadowRoot` is the nested content root to
    *  query/mutate/append into. */
   hostEl(fn: (el: unknown) => void): void;
@@ -285,7 +285,7 @@ function wrapArticle(inner: string): string {
 export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
   const shown = signal(false);
 
-  const webview = new WebView()
+  const webview = new HtmlView()
     .css(CONTENT_CSS)
     .when(isMobile(), (w) => w.attr("mobile", ""))
     .bindHidden(computed(() => !shown.get()))

@@ -86,7 +86,12 @@ await page.evaluate(async () => {
     },
   });
 
-  window.__handle = await qemuBackend.boot(container, profile, null, () => {});
+  // `boot()` takes a `Host` handle, not a raw element (#627 Cut 1) — this
+  // script stands in for the toolkit, which is the legitimate minter, so it
+  // mints one the same way `Widget.hostEl()` does. Passing the bare div used
+  // to work only because the old seam took `unknown` and wrapped anything.
+  const { wrapEl, asHost } = await import("/sdk/platform/dom.ts");
+  window.__handle = await qemuBackend.boot(asHost(wrapEl(container)), profile, null, () => {});
   window.__container = container;
   window.__canvas = container.querySelector("canvas");
 });

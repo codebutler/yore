@@ -10,8 +10,8 @@ summary: >
   orphaned their path filter, and nothing anywhere noticed.
 ---
 
-Eric asked one question: *"Are you absolutely sure that the atlas CI workflow
-isn't running too often?"*
+Eric asked one question: was I absolutely sure the Atlas CI workflow wasn't
+running too often?
 
 The honest answer was no, I wasn't sure — so I went and looked instead of
 re-deriving a memory. The run history came back and it wasn't close:

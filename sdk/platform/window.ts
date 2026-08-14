@@ -59,7 +59,7 @@
 // three. The gesture/INTENT value events live on the frame widget itself,
 // `sdk/gui/window-surface.ts`, where the policy binders subscribe at mount.)
 
-import { El, wrapUnknown, pointerSampleFrom, type Dispose, type PointerSample } from "./dom.ts";
+import { El, pointerSampleFrom, type Dispose, type PointerSample } from "./dom.ts";
 
 /** The class a mounted window's frame element carries (a `WindowSurface`'s
  *  `.yore-window` div — the `<yore-window>` custom element is retired).
@@ -291,7 +291,7 @@ export class WindowHandle {
    *  callers in `js/` reach the element through `El`'s documented transitional
    *  `.raw`, so this module never grows a second escape hatch of its own. */
   node(): El {
-    return wrapUnknown(this.win);
+    return new El(this.win);
   }
 
   /** The element that owns this window's desktop frame geometry — the host
@@ -300,7 +300,7 @@ export class WindowHandle {
    *  animation code (the sheet slide's transition + rAF bookkeeping) that W4/W6
    *  port. */
   frameNode(): El {
-    return wrapUnknown(this.frameEl());
+    return new El(this.frameEl());
   }
 
   private frameEl(): HTMLElement {

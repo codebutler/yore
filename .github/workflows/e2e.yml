@@ -45,6 +45,7 @@ jobs:
       atlas: ${{ steps.filter.outputs.atlas }}
       guest: ${{ steps.filter.outputs.guest }}
       wine: ${{ steps.filter.outputs.wine }}
+      hostdriver: ${{ steps.filter.outputs.hostdriver }}
     steps:
       # Check out the PR head, SHALLOW. Under pull_request_target the default
       # checkout is the base ref (HEAD == base → zero changes detected → the
@@ -80,6 +81,21 @@ jobs:
               # change to one of them has to re-run the scenarios themselves.
               - 'scripts/e2e/run-parallel.mjs'
               - 'scripts/e2e/lib/**'
+            # The `.hostEl()` → driver handout path (#627). A change to what a
+            # widget hands out, or to a driver that receives it, can break apps
+            # at RUNTIME while every type gate stays green — `unknown` accepts
+            # the new handle silently, so a driver that casts it to an
+            # HTMLElement compiles clean and throws on construction. Cut 1
+            # shipped exactly that: four green gates, five dead apps. Scoped to
+            # the seam (platform + the toolkit's handout + the driver files
+            # that consume it) rather than all of js/apps/**, so an ordinary
+            # app tweak still skips.
+            hostdriver:
+              - *shared
+              - 'scripts/e2e/cut1-driver-smoke.mjs'
+              - 'sdk/platform/**'
+              - 'sdk/gui/toolkit.ts'
+              - 'js/apps/**/*-window.ts'
             atlas:
               - *shared
               - 'scripts/e2e/disc-install.mjs'
@@ -181,6 +197,46 @@ jobs:
           name: atlas-e2e-shots
           path: shots/
           if-no-files-found: ignore
+
+  # Every app whose driver receives a `.hostEl()` handout, opened for real and
+  # asserted to paint with zero `pageerror`s (#627 Cut 1). This is the gate the
+  # TYPE checker cannot be: an `unknown` parameter accepts a newly-typed handle
+  # silently, so a driver that casts it to an HTMLElement compiles clean and
+  # then throws on construction. Cut 1 shipped with four green gates and five
+  # dead apps. The app list is ENUMERATED inside the script, never sampled — a
+  # sampled run of 8 of 37 apps once reported "8/8 painted" while five were
+  # broken. Traps (emscripten-slot exclusivity, package hosts, heavy emulators)
+  # are documented in the script's header.
+  host-drivers:
+    needs: changes
+    if: ${{ needs.changes.outputs.hostdriver == 'true' }}
+    runs-on: namespace-profile-md # 37 app boots across several browser contexts
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          # Run the PR's own code (pull_request_target defaults to base).
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      # Pin Node 22: the e2e scripts run under ambient `node`.
+      # See .claude/rules/ci-workflows.md.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+      - run: bun install --frozen-lockfile
+      - name: Install Playwright Chromium
+        run: bunx playwright install --with-deps chromium
+      - name: Start dev server
+        run: |
+          python3 dev-server.py 8199 &
+          for i in $(seq 1 30); do
+            curl -sf -o /dev/null http://localhost:8199/ && break
+            sleep 1
+          done
+      - name: Host-driver smoke (every app with a .hostEl() handout)
+        run: node scripts/e2e/cut1-driver-smoke.mjs http://127.0.0.1:8199/
 
   # Machines guest ↔ host integration over the virtual LAN (issue #437): boots
   # the real Buildroot profile in v86 and exercises vnet TCP + /Ctl + a 9P

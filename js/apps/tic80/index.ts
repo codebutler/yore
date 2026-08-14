@@ -24,6 +24,7 @@ export function create() {
   // onQuit iterates appWindows and would miss it — leaking the emulator + a
   // half-flushed VFS mirror + the held emulator slot). Same reasoning as DOSBox.
   let driver: Tic80Driver | null = null;
+  let pendingFileOpen = 0;
 
   const app = toolkitApp<{ driver: () => Tic80Driver }>(
     {
@@ -49,7 +50,10 @@ export function create() {
       return { driver: () => driver! };
     },
     {
-      onShow: (inst) => void inst.driver().boot(),
+      onShow: (inst) => {
+        if (pendingFileOpen > 0) return;
+        void inst.driver().boot();
+      },
     },
   );
 
@@ -57,8 +61,13 @@ export function create() {
     ...app,
     async openFile(entry: { path?: string } | null | undefined): Promise<void> {
       if (!entry?.path) return;
-      await app.show();
-      await driver?.openFile(entry);
+      pendingFileOpen += 1;
+      try {
+        await app.show();
+        await driver?.openFile(entry);
+      } finally {
+        pendingFileOpen = Math.max(0, pendingFileOpen - 1);
+      }
     },
     onQuit(): void {
       void driver?.teardown();

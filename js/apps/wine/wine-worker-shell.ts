@@ -24,6 +24,7 @@
 // DOM-typed, zero `any`, registered in tsconfig.drivers.json (which also
 // exempts it from the no-DOM gate).
 
+import type { Host } from "../../../sdk/platform/dom.ts";
 import { mountToolkitWindow } from "../../gui-app.ts";
 import {
   closeWindow,
@@ -168,13 +169,13 @@ interface ShellView {
 }
 
 export function createWineWorkerDriver(
-  hostEl: unknown,
+  hostEl: Host,
   cb: WineCallbacks,
   mode: WineDecorations = "managed",
   /** Per-instance WM group (taskbar cluster + independent-stack siblings). */
   group = "wine",
 ): WineDriver {
-  const host = hostEl as HTMLElement;
+  const host = hostEl.node().raw;
   const native = mode === "native";
   const focusDebug = wineFocusDebug();
 
@@ -393,7 +394,7 @@ export function createWineWorkerDriver(
         }
         const frame = buildGuestFrame(chrome, native);
         frame.withHost((el) => {
-          const hostBox = el as HTMLElement;
+          const hostBox = el.node().raw;
           const canvas = makeViewCanvas(view);
           hostBox.appendChild(canvas);
           view.host = hostBox;

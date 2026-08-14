@@ -9,7 +9,7 @@
 // for free); the Win95 bevels are inset box-shadows off the accent token, same
 // values the old style.css used.
 
-import type { HostEl } from "../../../sdk/platform/dom.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 import {
   Window,
   Box,
@@ -42,7 +42,7 @@ export interface PaintViewOpts {
 export interface PaintViewHandle {
   root: Window;
   /** Hand the canvas-wrap host element to the driver (paint-window.ts). */
-  withCanvasHost(fn: (el: HostEl) => void): void;
+  withCanvasHost(fn: (el: Host) => void): void;
   setActiveTool(tool: string): void;
   setActiveSize(size: number): void;
   setFg(hex: string): void;

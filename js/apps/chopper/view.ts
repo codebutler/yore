@@ -9,11 +9,12 @@
 // styling is the driver's adopted sheet (the classic style.css, verbatim).
 
 import { Window, Box, fg, bgWindow, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
 export interface ChopperView {
   root: Window;
-  withStageHost(fn: (el: unknown) => void): void;
+  withStageHost(fn: (el: Host) => void): void;
   dispose(): void;
 }
 

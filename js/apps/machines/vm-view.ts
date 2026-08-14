@@ -50,6 +50,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { TOOLS_DISCS } from "./tools-discs.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 // XP/VirtualBox-style activity LED — brief brightness pop. One-shot via
 // Widget.play() so it still fires under prefers-reduced-motion (same rule as
@@ -106,10 +107,10 @@ export interface VmViewHandle {
    *  only the matching device glyph flashes; otherwise every glyph of that
    *  kind flashes (single-device backends). */
   noteActivity: (key: DeviceActivityKey) => void;
-  /** Opaque host element (see `Widget.hostEl`) — dom-host.js mounts the
-   *  backend's guest screen (a `<canvas>` etc.) into this. Never read/cast
-   *  in .ts app code — pass straight through to dom-host.js. */
-  screenHost: unknown;
+  /** Opaque host handle (see `Widget.hostEl`) — screen-host.ts mounts the
+   *  backend's guest screen (a `<canvas>` etc.) into this. Never read/unwrapped
+   *  in .ts app code — pass straight through to screen-host.ts. */
+  screenHost: Host;
 }
 
 export interface VmViewOpts {
@@ -218,7 +219,7 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   // The guest screen (backends/screen.ts's centered letterbox wrapper) is
   // absolute-positioned, so this host stays `relative` and clipped.
   const screenHostBox = new Box().flex("1 1 auto").minH(0).minW(0).relative().bg("#000").clip();
-  let screenHost: unknown = null;
+  let screenHost: Host | null = null;
   screenHostBox.hostEl((el) => {
     screenHost = el;
   });
@@ -390,6 +391,8 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
     monitorLines,
     monitorPartial,
     noteActivity,
-    screenHost,
+    // `.hostEl()` above fires synchronously, so this is set by now — TS
+    // control-flow narrowing doesn't reach across that closure boundary.
+    screenHost: screenHost!,
   };
 }

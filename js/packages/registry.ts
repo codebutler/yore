@@ -110,6 +110,29 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Sample Disc",
   },
+  gecko: {
+    pkgId: "gecko",
+    title: "Gecko Engine",
+    isoName: "gecko.iso",
+    // CHANNEL package: the live version + digest come from
+    // packages/gecko/latest.json on R2 (js/packages/channel.js); the fields
+    // below are only the seed / offline fallback. The "Rebuild Gecko engine
+    // disc" workflow (.github/workflows/gecko-disc.yml) builds the engine out
+    // of codebutler/firefox-wasm, packages it with
+    // scripts/build-gecko-iso-package.mjs, and publishes both the versioned
+    // .iso and the pointer — so a republish is pure R2 writes, with no
+    // commit-back here and no redeploy. The seed below MUST match the object
+    // currently at the seed url — keep it in sync whenever the seed url moves.
+    // Current 7.iso is the RELEASE build of fork commit 04d149a — geckoOnContextMenu
+    // is always on Module (pthread-visible). Popup Surfaces + target=_blank too.
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko/7.iso",
+    bytes: 38666240,
+    sha256: "d006cb9d61f68c63bd58bc50f52e599274ca8e40184268aefdc72f9f6957e52c",
+    version: 7,
+    volumeName: "Gecko Engine",
+    icon: "px-frame",
+  },
   omnia: {
     pkgId: "omnia",
     title: "Omnia Reference",

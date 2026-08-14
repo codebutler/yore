@@ -6,17 +6,15 @@ JS host that renders GDI to a canvas and services filesystem / registry /
 audio / threading imports.
 
 - **Source of record: the `codebutler/wine-assembly` fork** (MIT) —
-  https://github.com/codebutler/wine-assembly. `fetch.sh` clones the fork; pc
-  does not contact the original author's demo host. Generic emulator fixes pc
-  develops are pushed **up to the fork**, not kept as pc-local hacks.
-- Vendored snapshot: fork `SOURCE_VERSION = '169'` (see `host.js`) + the
-  `patches/` below. v169 is a selective bring-up on top of v168 for mIRC 6.35
-  (QueryDosDeviceA/W, LoadLibraryExA/W, IsMenu, ImageList_ReplaceIcon,
-  TVM_GET/SETIMAGELIST, GetClassNameA/W, GetMenuStringA/W, GetFileTime,
-  TranslateMDISysAccel, minimal DDE) — not a full `fetch.sh` re-vendor (see
-  parity caveat in `fetch.sh`). Fork commit `f38b45b` is ready on the local
-  clone; this agent token cannot push to `codebutler/wine-assembly` (403) —
-  re-push that commit to fork `main` before the next full `fetch.sh`.
+  https://github.com/codebutler/wine-assembly. `fetch.sh` fetches an exact
+  commit from that fork; pc does not contact the original upstream repository,
+  author, or demo host. Generic emulator fixes pc develops are pushed to the
+  fork, not kept as pc-local hacks.
+- Vendored snapshot: fork commit
+  `0a5e2958da502aeb0be09d01d4a6450d024aef85`, fetched 2026-08-14,
+  `SOURCE_VERSION = '169'` (see `host.js`). This includes the former Winsock,
+  run-slice budget, post-paint yield, and Edit-menu patches. There are no local
+  Wine source patches to reapply.
 
 ### Comic Chat generic Win32 fixes (2026-08-04, issue #804)
 
@@ -150,38 +148,18 @@ Upstream's `index.html` page shell (desktop icons, debug toolbar, its own
 input wiring) and `lib/recorder.js` (debug session recorder) are NOT vendored
 — pc's `js/apps/wine/` owns the window, canvas input, and lifecycle.
 
-## pc-local patches (`patches/`)
+## Fork-owned integration surface
 
-`fetch.sh` copies the fork's tree, then reapplies every `patches/*.patch` on
-top (`git apply`). There is NO separate wasm build — `lib/compile-wat.js`
-compiles the patched `src/*.wat` at runtime — so a patch takes effect on the
-next launch with no rebuild.
+`fetch.sh` copies the exact pinned fork tree without applying a pc-local patch
+stack. The fork owns the optional `sock_*` / `sock_api` host imports, the
+`ws2_32` resolver and format surface, bounded run slices, post-paint yielding,
+and live Edit-menu enablement. pc supplies its SharedArrayBuffer → Wisp socket
+transport by overriding the generic imports in `js/apps/wine/worker/`; that
+app-layer integration does not modify the emulator sources.
 
-**After the v167 move, `patches/` holds exactly one patch: `winsock.patch`.**
-It is pc's winsock integration — the `sock_*` / `sock_api` host imports, the
-socket handler bridge, the `ws2_32` resolver/format soft-stub surface hung off
-`$handle_fallback`, and `WSAGetLastError` reading the host's last-error. This
-one is genuinely pc-specific (the WAT routes into pc's SharedArrayBuffer → Wisp
-JS under `js/apps/wine/worker/`), so it stays here rather than going upstream.
-It is gated green by the `wine-ws2` e2e (the whole `ws2_32` surface, issue
-\#798). No app detection, no window-title matching.
-
-**`patches/` (active, applied by `fetch.sh`):** `winsock.patch` (pc-specific
-Wisp bridge), plus two watchdog patches restored after the v167 re-vendor
-dropped the old ~21-patch stack — without them a heavy guest init (mIRC 6.35)
-pins one `run(100000)` for ~12s and trips the shell's freeze dialog before the
-first window:
-
-- `z-run-slice-budget.patch` — wall-clock chunk `host.js` `run()` (≤100ms /
-  500-step sub-slices) and pulse `onSliceHeartbeat`.
-- `z-yield-after-paint.patch` — `GetMessageA`/`W` set `$yield_flag` after
-  posted messages and each `WM_PAINT` (same as `WM_TIMER`).
-
-**`patches/pending-v167/`** still holds the Notepad Edit-menu enable (not yet
-re-established against v167). Parked out of the `patches/*.patch` glob; not
-gated by CI. Everything else from the old ~21-patch stack either already
-existed in the fork's lineage or was pushed up to it; the per-patch notes
-below are kept as history.
+There is no separate wasm build in pc: `lib/compile-wat.js` compiles the
+vendored `src/*.wat` at runtime. The per-patch notes below are historical
+provenance for behavior now present in the fork, not files to reapply.
 
 - **`nc-active-focus.patch`** (pc Wine host-focus captions) — replaces the
   hard-coded active caption flag in `$defwndproc_do_ncpaint`
@@ -453,14 +431,14 @@ below are kept as history.
 
 ## Refresh
 
-Run `bash fetch.sh` (re-downloads every file above from the live demo site).
-Then re-check: `host.js`'s `SOURCE_VERSION`, the `WAT_FILES` list in
-`lib/compile-wat.js` (fetch.sh reads the live list — a new `.wat` file is
-picked up automatically), and the integration points pc relies on
+Run `bash fetch.sh` (fetches the exact `codebutler/wine-assembly` commit pinned
+in the script). Then re-check: `host.js`'s `SOURCE_VERSION`, the `WAT_FILES`
+list in `lib/compile-wat.js` (the script reads the fork's list, so a new `.wat`
+file is picked up automatically), and the integration points pc relies on
 (documented in `js/apps/wine/worker/guest-main.ts`): `WineAssembly.getWasmModule`
 (overridden), `apiTable` preload, `loadExe`'s fetch (bytes variant
 reimplemented app-side), `_extraArgs` / `set_winver` hooks.
 
-Do not hand-edit the fetched files here — re-run `fetch.sh`. Intentional local
-changes go through `patches/` (reapplied by `fetch.sh`), never as a raw edit to
-a fetched file, which the next fetch would silently clobber.
+Do not hand-edit the fetched files here. Change the fork, push its `main`, pin
+the reviewed commit in `fetch.sh`, and re-run the script. Keep pc free of local
+Wine source patches.

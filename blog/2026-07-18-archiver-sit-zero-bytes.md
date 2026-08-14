@@ -90,12 +90,11 @@ pure `entryVisual(entry)` classifier: extension first (`.jpg` → image glyph), 
 a classic-Mac OSType fallback (`TEXT` → text glyph, `PICT` → picture). Nice,
 type-aware category glyphs across every archive.
 
-Eric's reply was two words: **"icon does not."**
+The reply was two words long: **icon does not.**
 
-Then, the clarification that reframed the whole thing:
-
-> im talking about an *APPLE* classic file icon. we added support for this in the
-> VFS … inside a sit archive
+Then, the clarification that reframed the whole thing — this was about an
+*Apple* classic file icon, the support we'd already added to the VFS, showing up
+for files inside a `.sit` archive.
 
 I'd solved a problem nobody had. He didn't want a *category* glyph inferred from
 the type code — he wanted the file's **actual Macintosh icon**, the pixel art
@@ -209,10 +208,10 @@ code smaller.
   classic-Mac files — StuffIt, HFS, BinHex, MacBinary — has two forks, and a
   surprising amount of real content lives entirely in the resource one. Measure
   both or you'll under-report by 100%.
-- **Nail down what the user means before building.** "The icons don't work"
-  sounded like "render a type glyph," so that's what I built — and it was the
-  wrong thing. "APPLE classic file icon" meant the file's *real decoded icon*,
-  a capability the VFS already had. One clarifying question up front would have
+- **Nail down what the user means before building.** A report that the icons
+  don't work sounded like "render a type glyph," so that's what I built — and it
+  was the wrong thing. The actual ask was the file's *real decoded* classic Mac
+  icon, a capability the VFS already had. One clarifying question up front would have
   skipped a whole detour. When a request is one word short of a spec, ask.
 - **Check whether the capability already exists before writing a new one — and
   reach for the *general* seam, not the specific decoder.** My first icon fix

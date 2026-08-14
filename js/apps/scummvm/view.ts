@@ -7,11 +7,12 @@
 // `.hostEl()` seam as Cam / ClassiCube / DOSBox.
 
 import { Window, Box, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface ScummvmView {
   root: Window;
   /** Hand the stage host element to the DOM driver (scummvm-window.ts). */
-  withHost(fn: (el: unknown) => void): void;
+  withHost(fn: (el: Host) => void): void;
 }
 
 export function buildScummvmView(chrome: WindowChrome): ScummvmView {

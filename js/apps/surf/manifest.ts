@@ -12,6 +12,10 @@ export const manifest = {
   help: "js/apps/surf/help.md",
   module: () => import("./index.ts"),
 
+  // Optional Gecko engine disc — Add/Remove owner after the standalone WebView
+  // app was deleted (#875). Installed on demand when yore.surf.gecko is on.
+  packages: [{ id: "gecko", optional: true }],
+
   // Scriptable surface — see docs/cross-app-scripting.md §7. Navigation
   // verbs act on the frontmost Surf window; `open` reuses it (or opens a
   // fresh window when none is up).

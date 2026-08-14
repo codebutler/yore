@@ -43,12 +43,7 @@
 // accepted fire/bomb clicks anyway, so the reticle simply stops updating at
 // the canvas edge instead of continuing to update behind those panels.
 
-import {
-  wrapUnknown,
-  type El,
-  type KeySample,
-  type PointerSample,
-} from "../../../sdk/platform/dom.ts";
+import { type El, type KeySample, type PointerSample } from "../../../sdk/platform/dom.ts";
 import { pointerLock, type PointerLock } from "../../../sdk/platform/pointer-lock.ts";
 
 export interface ChopperInputHandlers {
@@ -80,7 +75,7 @@ export interface ChopperInput {
 }
 
 export function attachInput(
-  canvas: unknown,
+  canvas: El,
   {
     onPauseToggle,
     onMissileLaunch,
@@ -90,7 +85,7 @@ export function attachInput(
     getCanvasSize,
   }: ChopperInputHandlers = {},
 ): ChopperInput {
-  const canvasEl: El = wrapUnknown(canvas);
+  const canvasEl: El = canvas;
   const pl: PointerLock = pointerLock(canvasEl);
 
   const state: ChopperInputState = {

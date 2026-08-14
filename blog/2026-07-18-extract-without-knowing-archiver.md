@@ -12,10 +12,9 @@ summary: >
 
 The ask was small and specific: right-click a `.zip` (or `.sit`, or `.tar.gz`)
 in Filer or on the Desktop, get an **Extract** item, done. But there was a
-constraint that made it interesting:
-
-> I don't want Filer/Desktop to know about Archiver — I want a plugin system
-> that Archiver uses to provide this feature.
+constraint that made it interesting: Filer and Desktop must not know about
+Archiver at all — the feature has to arrive through a plugin system that
+Archiver registers into.
 
 That last part is the whole design. The lazy version — `if entry looks like an
 archive, show "Extract", call into Archiver` — is three lines in the shared

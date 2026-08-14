@@ -10,8 +10,8 @@
 // only calls it and paints the result.
 //
 // DOM-free (#627 Phase 3 §5): checked by tsconfig.nodom.json against the
-// no-DOM gate. The `.hostEl()` handout stays an opaque `unknown` — mounted
-// through `mountHostChild` — and the canvas/pointer/wheel work goes through
+// no-DOM gate. The `.hostEl()` handout stays an opaque `Host` — mounted
+// through `Host.mount` — and the canvas/pointer/wheel work goes through
 // `sdk/platform/canvas.ts`'s `CanvasSurface` + `sdk/platform/dom.ts`'s
 // `onPointerStream`/`onWheel` seams, never a named DOM type. The dataset
 // shapes from data-source.js (checkJs:false) are typed structurally at the
@@ -20,7 +20,7 @@
 import { promptDialog } from "../../dialog.ts";
 import * as vfs from "../../vfs/index.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
-import { mountHostChild } from "../../../sdk/platform/dom.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 import { createCanvas } from "../../../sdk/platform/canvas.ts";
 import {
   worldX,
@@ -144,7 +144,7 @@ export interface AtlasEngine {
  * AtlasState signals). Returns the plain-function handle view.ts's toolbar
  * calls drive.
  */
-export function mountAtlasEngine(hostEl: unknown, state: AtlasState): AtlasEngine {
+export function mountAtlasEngine(hostEl: Host, state: AtlasState): AtlasEngine {
   const canvasEl = createCanvas();
   const el = canvasEl.el;
   el.addClass("atlas-canvas");
@@ -164,7 +164,7 @@ export function mountAtlasEngine(hostEl: unknown, state: AtlasState): AtlasEngin
   el.style("--atlas-border", "rgb(var(--c-fg) / 0.35)");
   el.style("--atlas-road", "rgb(var(--c-accent) / 0.85)");
   el.style("--atlas-ink", "rgb(var(--c-fg))");
-  mountHostChild(hostEl, el);
+  hostEl.mount(el);
 
   const ctx = canvasEl.ctx();
   let data: AtlasData | null = null;

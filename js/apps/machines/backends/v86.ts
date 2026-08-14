@@ -32,6 +32,7 @@ import { createKeyTranslator } from "./v86-keymap.ts";
 import { mouseDbg } from "./mouse-debug.ts";
 import { v86AbsPayload } from "./v86-abs-pointer.ts";
 import { mountGuestScreen } from "./screen.ts";
+import type { Host } from "../../../../sdk/platform/dom.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge, createVirtioSerialBridge } from "./v86-serial-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
@@ -238,7 +239,7 @@ export const v86Backend: Backend = {
       },
     ];
   },
-  async boot(container: unknown, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(container: Host, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
     const cv = createBlitCanvas();
     // Seed an initial size so fitWindowToGuest has dimensions before the first
     // frame; the worker reports the real resolution on the first ImageBitmap.

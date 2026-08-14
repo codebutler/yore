@@ -28,8 +28,8 @@ The first plan proposed Server's shape for the merged app — a sidebar with six
 rows. Before writing any code I built a throwaway HTML mockup on the real
 `tokens.css` values and sent it over. Eric's response reshaped the whole thing:
 **tabs, one per service, with each service's enable checkbox at the top of its
-own tab** — and then, on the second look, *"keep the fabric stats only in the
-statusbar."*
+own tab** — and then, on the second look, the fabric stats belonged in the
+statusbar and nowhere else.
 
 ![The approved mockup: tab strip with per-service LEDs](assets/three-apps-one-yorenet-window/mockup-status.png)
 

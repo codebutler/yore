@@ -21,6 +21,7 @@ import {
   signal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface CamViewOpts {
   /** The filter button was clicked — open the filter menu anchored at these
@@ -33,7 +34,7 @@ export interface CamViewOpts {
 export interface CamViewHandle {
   root: Window;
   /** Hand the `.cam-view` host element to the platform-backed driver. */
-  withHost(fn: (el: unknown) => void): void;
+  withHost(fn: (el: Host) => void): void;
   setStatus(msg: string): void;
   setFilterLabel(label: string): void;
   /** Show/relabel the "NO SIGNAL"-style overlay; `null` hides it — mirrors

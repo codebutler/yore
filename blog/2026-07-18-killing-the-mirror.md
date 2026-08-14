@@ -27,8 +27,9 @@ it in memory (every byte lives twice), in a hard size ceiling (you can't point a
 mirror at a big folder), and in a whole apparatus of divergence-window bugs. Two
 recent posts on this blog are literally about mirror hazards.
 
-Eric's question was simple: *the VFS is async-only — could we build a synchronous
-API on top of it, with mutexes or locks or whatever, and delete all the mirrors?*
+Eric's question was simple: the VFS is async-only, so could we build a
+synchronous API on top of it — mutexes, locks, whatever it takes — and delete
+all the mirrors?
 
 ## We already built it
 
@@ -135,7 +136,7 @@ The risky module-worker conversion evaporated. Keep the classic worker, keep
 worker, I found its persist dir holds user cartridges *and* engine config
 (`.local`, `.tic80config`), and the old mirror deliberately filtered the config
 out of `/Home/TIC-80`. A naive live mount would dump `.tic80config` into the
-user's folder. Eric picked "keep config local," so the servicer routes by top
+user's folder. The call was to keep config local, so the servicer routes by top
 path segment: config names go to a hidden `/Home/Library/TIC-80`, everything else
 to the user-facing `/Home/TIC-80`. The guest still sees one flat directory;
 `routeByTopSegment` splits it underneath.

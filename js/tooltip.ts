@@ -137,6 +137,32 @@ function hideNow() {
   currentTarget = null;
 }
 
+/** Viewport-point tooltip for engine content (Gecko title/tooltip listener). */
+export function showTooltipAt(x: number, y: number, text: string): void {
+  if (!shouldShow() || !text) {
+    hideNow();
+    return;
+  }
+  const el = ensureEl();
+  el.textContent = text;
+  el.classList.add("measuring");
+  el.classList.add("open");
+  const tw = el.offsetWidth;
+  const th = el.offsetHeight;
+  let left = x - tw / 2;
+  left = Math.max(4, Math.min(window.innerWidth - tw - 4, left));
+  let top = y - th - GAP_PX;
+  if (top < 4) top = y + GAP_PX;
+  el.style.left = left + "px";
+  el.style.top = top + "px";
+  el.classList.remove("measuring");
+  currentTarget = null;
+}
+
+export function hideTooltip(): void {
+  hideNow();
+}
+
 // If the tooltip is currently showing for `target`, refresh its text
 // in-place from target.dataset.tooltip. Used by sources whose label
 // changes live (e.g. Amp's now-playing title) so updates don't wait

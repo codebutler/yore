@@ -48,6 +48,12 @@ export async function resetGuestServicesForTests(): Promise<void> {
   } catch {
     /* ignore */
   }
+  try {
+    const { resetGatewayBuzzListenForTests } = await import("./buzz/proxy/index.ts");
+    resetGatewayBuzzListenForTests();
+  } catch {
+    /* ignore */
+  }
 }
 
 // ---- The shared 9P server + cid namespace -------------------------------

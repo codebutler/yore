@@ -9,14 +9,15 @@
 // now live behind sdk/platform/media-host.ts's `MediaHost` — this file only
 // ever holds the opaque handle it hands back. Reached from the DOM-free
 // view.ts through the toolkit's `.hostEl()` escape hatch, same as the
-// asciimation backend (an opaque `unknown` handle, no cast needed either
-// side — `MediaHost.attach` already takes `unknown`).
+// asciimation backend (an opaque `Host` handle, no cast needed either side —
+// `MediaHost.attach` takes it directly).
 
 import { createMediaHost } from "../../../sdk/platform/media-host.ts";
 import type { PlaybackBackend, PlaybackCallbacks } from "./backend-types.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface VideoBackendOpts {
-  stage: unknown;
+  stage: Host | null;
   callbacks: PlaybackCallbacks;
 }
 
@@ -24,7 +25,10 @@ export function createVideoBackend({ stage, callbacks }: VideoBackendOpts): Play
   // Inline (was .flick-video in the classic app stylesheet — the toolkit
   // window has no app CSS): fill the stage, letterbox with contain.
   const media = createMediaHost({
-    attach: stage,
+    // `.hostEl()` fires synchronously during view construction, well before
+    // a backend is ever created (on the user's first play action) — same
+    // guaranteed-non-null posture as the asciimation backend's `screen`.
+    attach: stage!,
     className: "flick-video",
     layout: "block",
     objectFit: "contain",

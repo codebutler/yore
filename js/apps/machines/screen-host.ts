@@ -6,18 +6,19 @@
 // its `name` attribute, for the gallery sheet's `sheet:` anchor.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
-// tsconfig.nodom.json. Every yore-window/host handle this file touches stays
-// `unknown`; the platform helpers (`queryHostChild`/`setHostStyle`/
-// `El.observeAttrs`/`El.canvasSize`, `sdk/platform/dom.ts`) do the actual DOM
-// work without this file ever naming a DOM type. `appWindows()` (js/app-
-// registry.ts, a DOM-typed module outside js/apps/) returns real elements,
-// but its own return-type errors under the no-DOM lib don't count against
-// this file's gate (only js/apps/** diagnostics do) — same tolerated pattern
-// archiver/index.ts already rides for the identical `appWindows(...).find(w
-// => w.classList...)` shape.
+// tsconfig.nodom.json. The screen container arrives as a `Host` handle
+// (`host.query`, `sdk/platform/dom.ts`); the yore-window stays `unknown` and
+// is resized through `windowHandle(win).setFrame(...)` (`sdk/platform/
+// window.ts`) — neither side of this file ever names a DOM type. `appWindows()`
+// (js/app-registry.ts, a DOM-typed module outside js/apps/) returns real
+// elements, but its own return-type errors under the no-DOM lib don't count
+// against this file's gate (only js/apps/** diagnostics do) — same tolerated
+// pattern archiver/index.ts already rides for the identical
+// `appWindows(...).find(w => w.classList...)` shape.
 
 import { appWindows } from "../../app-registry.ts";
-import { queryHostChild, setHostStyle, viewport } from "../../../sdk/platform/dom.ts";
+import { viewport, type Host } from "../../../sdk/platform/dom.ts";
+import { windowHandle } from "../../../sdk/platform/window.ts";
 import type { BootProgress } from "./backends/backend-types.ts";
 
 // The VM backend seam (js/apps/machines/backends/*.js — checkJs:false, so the
@@ -48,11 +49,11 @@ export function findManagerWindow(): unknown {
 // changes video mode, so we watch those and re-fit; the inline letterbox
 // sizing from backends/screen.ts scales the screen to contain within the
 // host, so it's never clipped or scrolled. Ported from the classic
-// vm-window.js. `win`/`host` are opaque handles (the yore-window, the
-// screenHost `.hostEl()` box) — `queryHostChild`/`setHostStyle`/
-// `El.observeAttrs`/`El.canvasSize` do the actual DOM work.
-function fitWindowToGuest(win: unknown, host: unknown): void {
-  const canvas = queryHostChild(host, "canvas");
+// vm-window.js. `win` is an opaque yore-window handle, resized through
+// `windowHandle(win).setFrame(...)`; `host` is the screenHost `.hostEl()`
+// box — `host.query`/`El.observeAttrs`/`El.canvasSize` do the actual DOM work.
+function fitWindowToGuest(win: unknown, host: Host): void {
+  const canvas = host.query("canvas");
   if (!canvas) return;
   const CHROME_W = 6; // borders
   const CHROME_H = 58; // toolbar + statusbar + borders
@@ -62,8 +63,7 @@ function fitWindowToGuest(win: unknown, host: unknown): void {
     const vp = viewport();
     const w = Math.min(gw + CHROME_W, Math.round(vp.width * 0.95));
     const h = Math.min(gh + CHROME_H, Math.round(vp.height * 0.92));
-    setHostStyle(win, "width", w + "px");
-    setHostStyle(win, "height", h + "px");
+    windowHandle(win).setFrame({ width: w, height: h });
   };
   apply();
   // Re-fit when the guest switches resolution (e.g. text → graphical).
@@ -76,7 +76,7 @@ function fitWindowToGuest(win: unknown, host: unknown): void {
  * booted. Returns the backend's `VmHandle` (opaque to the DOM-free caller).
  */
 export async function bootGuestScreen(
-  hostEl: unknown,
+  hostEl: Host,
   winEl: unknown,
   backend: unknown,
   profile: unknown,

@@ -14,6 +14,7 @@ import {
   danger,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface CalendarEditorViewOpts {
   isNew: boolean;
@@ -25,7 +26,7 @@ export interface CalendarEditorViewOpts {
 export interface CalendarEditorViewHandle {
   root: Window;
   /** Hand the scrollable form host to the driver. */
-  withFormHost: (fn: (el: unknown) => void) => void;
+  withFormHost: (fn: (el: Host) => void) => void;
   setDeleteEnabled: (on: boolean) => void;
 }
 

@@ -3,14 +3,15 @@
 // view builds only a Window + one `.hostEl()` host Box (the black stage), and
 // hands that host to tuxracer-window.ts (the DOM driver), which builds the game
 // canvases + HUD DOM the vendored engine expects and boots it. Same `.hostEl()`
-// seam as ClassiCube / Cam: the host element is opaque `unknown` here.
+// seam as ClassiCube / Cam: the host element is an opaque `Host` here.
 
 import { Window, Box, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface TuxRacerView {
   root: Window;
   /** Hand the stage host element to the DOM driver (tuxracer-window.ts). */
-  withHost(fn: (el: unknown) => void): void;
+  withHost(fn: (el: Host) => void): void;
 }
 
 export function buildTuxRacerView(chrome: WindowChrome): TuxRacerView {

@@ -6,13 +6,13 @@
 // window key handler (arrow nav / Enter / Space / Quick Look / Ctrl-F), and
 // the recursive Find walk driving the toolkit SearchField. view.ts builds
 // the reactive chrome; this file is the only place that creates/destroys
-// the adopted DOM-owning children — but every DOM touch now goes through
-// sdk/platform's opaque-host seams (`appendHostChild`/`clearHostChildren`/
-// `setOpaqueWindowKeyHandler`/`onHostDisconnected`) or a window-manager seam
-// that already accepts `unknown` (`isWindowMinimized`/`activateWindow`/
-// `showWindowGroup`/`minimizeWindow`) — this file never names a DOM type,
-// reads `.el`/`.raw`, or calls `wrapUnknown` itself. Checked with the
-// no-DOM lib by tsconfig.nodom.json.
+// the adopted DOM-owning children — but every DOM touch now goes through the
+// `Host` handle's own methods (`.clear`) or `sdk/platform`'s opaque-window
+// seams (`setOpaqueWindowKeyHandler`/`windowHandle(win).onDisconnect`) or a
+// window-manager seam that already accepts `unknown`
+// (`isWindowMinimized`/`activateWindow`/`showWindowGroup`/`minimizeWindow`) —
+// this file never names a DOM type, reads `.el`/`.raw`, or calls
+// `wrapUnknown` itself. Checked with the no-DOM lib by tsconfig.nodom.json.
 //
 // Adopted into this window's shadow root (mountToolkitInstanceWindow's
 // `styles` passthrough — see js/gui-app.ts). iconTileSheet() styles the tile
@@ -52,11 +52,8 @@ import { createPathBar } from "../../path-bar.ts";
 import type { PathBarHandle } from "../../path-bar.ts";
 import { iconTileSheet } from "../../icon-tile.ts";
 import { effect } from "../../../sdk/gui/toolkit.ts";
-import {
-  clearHostChildren,
-  onHostDisconnected,
-  setOpaqueWindowKeyHandler,
-} from "../../../sdk/platform/dom.ts";
+import { setOpaqueWindowKeyHandler } from "../../../sdk/platform/dom.ts";
+import { windowHandle } from "../../../sdk/platform/window.ts";
 import { buildFilerView, refreshTreeWidget } from "./view.ts";
 import {
   createNav,
@@ -98,8 +95,8 @@ interface FilerEntry {
 // are imported directly (both types match their real createX() return shape
 // exactly, so no local narrowing/duplication is needed here). `el` on each is
 // the module's own documented "one deliberate `.el` boundary" (a raw element
-// handed to a DOM-owning host) — treated here as an opaque `unknown` and
-// passed straight to `appendHostChild`, never read as a DOM type.
+// handed to a DOM-owning host) — never read as a DOM type here; this file only
+// ever calls `.mountInto(host)`, which mounts it through the `Host` handle.
 
 function findFilerForId(id: string): unknown | null {
   for (const win of appWindowHandles("filer")) {
@@ -281,10 +278,10 @@ export async function openFiler(path = "/"): Promise<unknown> {
       canGoForward: nav.canGoForward,
       canGoUp: nav.canGoUp,
     });
-    // pathBarHost/bodyHost are opaque `unknown` handles (Widget.hostEl) —
+    // pathBarHost/bodyHost are opaque `Host` handles (Widget.hostEl) —
     // mountInto is the seam that mounts a foreign module's own element into
     // a host without either side ever being read as a DOM type in this file.
-    clearHostChildren(v.pathBarHost);
+    v.pathBarHost.clear();
     pathBar.mountInto(v.pathBarHost);
 
     folderView?.destroy();
@@ -309,7 +306,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
         );
       },
     });
-    clearHostChildren(v.bodyHost);
+    v.bodyHost.clear();
     folderView.mountInto(v.bodyHost);
 
     v.root.title(pathLabel(path));
@@ -474,7 +471,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
     await refresh(current, w._filerCurrentId ?? undefined);
   });
 
-  onHostDisconnected(win, () => {
+  windowHandle(win).onDisconnect(() => {
     unfollow?.();
     unsub();
     tree.destroy();

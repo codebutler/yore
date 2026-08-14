@@ -12,9 +12,8 @@
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. It builds its own stage/overlay markup with
-// `createEl`/`El` (never `wrapEl`/`.raw`) — the ONE unavoidable unknown→El
-// bridge, mounting the built stage into the opaque `.hostEl()` handout, goes
-// through `mountHostChild`, a platform helper. Same posture as
+// `createEl`/`El` (never `wrapEl`/`.raw`) — mounting the built stage into the
+// opaque `.hostEl()` handout goes through `Host.mount`. Same posture as
 // `js/apps/doom/doom-window.ts`.
 //
 // Launched from the Start menu it mounts a persistent C: drive that is a LIVE
@@ -28,7 +27,7 @@
 // be reused, so a rebooted host always gets a brand-new canvas element).
 
 import { readBlob } from "../../vfs/index.ts";
-import { createEl, mountHostChild } from "../../../sdk/platform/dom.ts";
+import { createEl, type Host } from "../../../sdk/platform/dom.ts";
 import { createEngineHost, type EngineHost } from "../../../sdk/platform/engine-host.ts";
 import type { DosProgram as BootProgram } from "./engine.ts";
 
@@ -67,7 +66,7 @@ export interface DosboxDriver {
 }
 
 export function createDosboxDriver(
-  hostEl: unknown,
+  hostEl: Host,
   chrome: { setTitle(t: string): void },
 ): DosboxDriver {
   // Build the stage structure. STAGE_CSS is adopted onto the stage box
@@ -108,7 +107,7 @@ export function createDosboxDriver(
   errorOverlay.append(errorMsg);
   stage.append(errorOverlay);
 
-  mountHostChild(hostEl, stage);
+  hostEl.mount(stage);
 
   // The live EngineHost/canvas for the current boot — reassigned on every
   // (re)boot, since DOSBox's wasm can't be re-instantiated in place and a

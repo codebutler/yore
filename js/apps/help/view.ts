@@ -18,12 +18,12 @@
 // construction, signal wiring, and the render calls that consume store
 // results — see .claude/rules/gui-apps.md "Views are UI-only" (issue #438 W4).
 //
-// The article pane is a WebView (in-process nested shadow root) inside an
+// The article pane is an HtmlView (in-process nested shadow root) inside an
 // ordinary scrollY() Box, NOT a sandboxed iframe — Help renders trusted
 // in-app content (repo docs + registry-generated pages, no scripts), and the
 // Box scrolling in the app shadow root picks up the OS custom scrollbar for
 // free (issue #510; omnia's reader is the sibling shape). Links come back as
-// values via WebView.onLink — no contentDocument wiring.
+// values via HtmlView.onLink — no contentDocument wiring.
 
 import {
   Window,
@@ -31,7 +31,7 @@ import {
   Label,
   Icon,
   TabbedPane,
-  WebView,
+  HtmlView,
   Toolbar,
   NavGroup,
   Tree,
@@ -107,9 +107,9 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
   }
 
   // help:// links inside the rendered page route back into the tree; http(s)
-  // links open in the browser. WebView.onLink hands back href VALUES (and
+  // links open in the browser. HtmlView.onLink hands back href VALUES (and
   // always consumes the click — an in-process <a> must never really navigate).
-  const article = new WebView().css(MARKDOWN_CSS).onLink((href) => {
+  const article = new HtmlView().css(MARKDOWN_CSS).onLink((href) => {
     if (href.startsWith("help://")) {
       select(href.slice("help://".length));
     } else if (/^https?:\/\//.test(href)) {

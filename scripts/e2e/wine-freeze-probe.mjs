@@ -202,60 +202,64 @@ if (CONTROL) {
       }),
   );
 
-  const openPromise = page.evaluate(async ({ files, noProbe }) => {
-    for (const w of [...document.querySelectorAll(".yore-window")]) {
-      const app = w.getAttribute("app") || "";
-      if (app === "stickies" || app === "tips") w.querySelector("yore-close,.yore-close")?.click();
-    }
-    const vfs = await import("/js/vfs/index.ts");
-    const dir = noProbe
-      ? "/Home/Library/Wine/Programs/mirc"
-      : "/Home/Library/Wine/Programs/freezeprobe";
-    for (const d of ["/Home/Library", "/Home/Library/Wine", "/Home/Library/Wine/Programs", dir]) {
-      try {
-        await vfs.mkdir(d);
-      } catch {
-        /* exists */
+  const openPromise = page.evaluate(
+    async ({ files, noProbe }) => {
+      for (const w of document.querySelectorAll(".yore-window")) {
+        const app = w.getAttribute("app") || "";
+        if (app === "stickies" || app === "tips")
+          w.querySelector("yore-close,.yore-close")?.click();
       }
-    }
-    const subdirs = new Set();
-    for (const f of files) {
-      const cut = f.rel.lastIndexOf("/");
-      if (cut > 0) subdirs.add(f.rel.slice(0, cut));
-    }
-    for (const s of [...subdirs].sort()) {
-      try {
-        await vfs.mkdir(`${dir}/${s}`);
-      } catch {
-        /* exists */
+      const vfs = await import("/js/vfs/index.ts");
+      const dir = noProbe
+        ? "/Home/Library/Wine/Programs/mirc"
+        : "/Home/Library/Wine/Programs/freezeprobe";
+      for (const d of ["/Home/Library", "/Home/Library/Wine", "/Home/Library/Wine/Programs", dir]) {
+        try {
+          await vfs.mkdir(d);
+        } catch {
+          /* exists */
+        }
       }
-    }
-    const wine = await (await import("/js/app-registry.ts")).loadAppModule("wine");
-    if (noProbe) {
-      // The vendored-zip fast path: appZip mirc.zip + program mirc.exe, exactly
-      // what a user double-clicking mIRC gets.
-      await vfs.write(`${dir}/.boxed`, {
-        type: "file",
-        blob: new Blob([new Uint8Array([0])]),
-        mime: "application/octet-stream",
-        size: 1,
-        origName: ".boxed",
-      });
-      await wine.openExe(`${dir}/.boxed`, { demoId: "mirc" });
-      return;
-    }
-    for (const f of files) {
-      const bin = Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0));
-      await vfs.write(`${dir}/${f.rel}`, {
-        type: "file",
-        blob: new Blob([bin]),
-        mime: "application/octet-stream",
-        size: bin.length,
-        origName: f.rel.slice(f.rel.lastIndexOf("/") + 1),
-      });
-    }
-    await wine.openExe(`${dir}/wineprobe.exe`, { args: "--settle=300000" });
-  }, { files: payload, noProbe: NO_PROBE });
+      const subdirs = new Set();
+      for (const f of files) {
+        const cut = f.rel.lastIndexOf("/");
+        if (cut > 0) subdirs.add(f.rel.slice(0, cut));
+      }
+      for (const s of [...subdirs].sort()) {
+        try {
+          await vfs.mkdir(`${dir}/${s}`);
+        } catch {
+          /* exists */
+        }
+      }
+      const wine = await (await import("/js/app-registry.ts")).loadAppModule("wine");
+      if (noProbe) {
+        // The vendored-zip fast path: appZip mirc.zip + program mirc.exe, exactly
+        // what a user double-clicking mIRC gets.
+        await vfs.write(`${dir}/.boxed`, {
+          type: "file",
+          blob: new Blob([new Uint8Array([0])]),
+          mime: "application/octet-stream",
+          size: 1,
+          origName: ".boxed",
+        });
+        await wine.openExe(`${dir}/.boxed`, { demoId: "mirc" });
+        return;
+      }
+      for (const f of files) {
+        const bin = Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0));
+        await vfs.write(`${dir}/${f.rel}`, {
+          type: "file",
+          blob: new Blob([bin]),
+          mime: "application/octet-stream",
+          size: bin.length,
+          origName: f.rel.slice(f.rel.lastIndexOf("/") + 1),
+        });
+      }
+      await wine.openExe(`${dir}/wineprobe.exe`, { args: "--settle=300000" });
+    },
+    { files: payload, noProbe: NO_PROBE },
+  );
 
   const clickNext = async (timeoutMs) => {
     const deadline = Date.now() + timeoutMs;
@@ -287,14 +291,15 @@ if (CONTROL) {
   let count = 0;
   let firstWindowAt = 0;
   while (Date.now() < deadline) {
-    count = await page.evaluate(
-      () => document.querySelectorAll('.yore-window[app="wine"]').length,
-    );
+    count = await page.evaluate(() => document.querySelectorAll('.yore-window[app="wine"]').length);
     if (count >= 1 && !firstWindowAt) firstWindowAt = Date.now();
     // Guest telemetry is a bonus, not a gate: if the in-guest probe died the
     // host-side heartbeat still measures the freezes, and blocking on pump
     // samples that will never arrive just burns the whole run's budget.
-    if (count >= (NO_PROBE ? 2 : 1) && (NO_PROBE || pump.length > 0 || Date.now() - firstWindowAt > 60000))
+    if (
+      count >= (NO_PROBE ? 2 : 1) &&
+      (NO_PROBE || pump.length > 0 || Date.now() - firstWindowAt > 60000)
+    )
       break;
     await page.waitForTimeout(2000);
   }

@@ -1,7 +1,10 @@
 // scripts/chirp/verify-tray.mjs
 import { chromium } from "playwright";
 const port = process.argv[2] || "8099";
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"] });
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH,
+  args: ["--no-sandbox"],
+});
 const page = await browser.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
@@ -24,7 +27,9 @@ await page.evaluate(async () => {
   tray.update("chirp", { attention: true });
 });
 await page.waitForSelector('yore-tray-icon[data-id="chirp"][attention]', { timeout: 3000 });
-await page.locator("yore-tray").screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-tray.png" });
+await page
+  .locator("yore-tray")
+  .screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-tray.png" });
 
 // Click the tray icon → window shows on Notifications, attention cleared.
 await page.locator('yore-tray-icon[data-id="chirp"]').click();
@@ -36,7 +41,8 @@ const onNotifTab = await page.evaluate(() => {
   return v && !v.hidden;
 });
 if (!onNotifTab) throw new Error("tray click did not open Notifications tab");
-if (await page.$('yore-tray-icon[data-id="chirp"][attention]')) throw new Error("attention not cleared after view");
+if (await page.$('yore-tray-icon[data-id="chirp"][attention]'))
+  throw new Error("attention not cleared after view");
 
 // Quit removes the icon.
 await page.evaluate(async () => {

@@ -68,7 +68,10 @@ for (const file of srcFiles) {
   }
 }
 
-if (existsSync(join(root, "js/template-loader.ts")) || existsSync(join(root, "js/template-loader.js"))) {
+if (
+  existsSync(join(root, "js/template-loader.ts")) ||
+  existsSync(join(root, "js/template-loader.js"))
+) {
   findings.push(
     "js/template-loader.*: the classic template loader is retired — do not reintroduce it.",
   );

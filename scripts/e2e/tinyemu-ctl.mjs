@@ -35,7 +35,8 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 await suppressBootWindows(page);
 page.on("console", (m) => {
   const t = m.text();
-  if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t)) console.log(`[page:${m.type()}] ${t}`);
+  if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t))
+    console.log(`[page:${m.type()}] ${t}`);
 });
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
 await page.evaluate(async () => {
@@ -61,7 +62,11 @@ await page.evaluate(async () => {
 });
 await page.evaluate(async () => {
   const store = await import("/js/apps/machines/store.ts");
-  await store.createVm({ name: "E2E TinyCtl", backendId: "tinyemu", profileId: "tinyemu-linux-riscv64" });
+  await store.createVm({
+    name: "E2E TinyCtl",
+    backendId: "tinyemu",
+    profileId: "tinyemu-linux-riscv64",
+  });
   const reg = await import("/js/app-registry.ts");
   await reg.openApp("machines");
 });
@@ -69,7 +74,9 @@ await page.evaluate(async () => {
 // the manager — hard-remove them from the DOM before each click.
 const nukeTips = () =>
   page.evaluate(() => {
-    for (const w of document.querySelectorAll('.yore-window[app="tips"], .yore-window[app="stickies"]'))
+    for (const w of document.querySelectorAll(
+      '.yore-window[app="tips"], .yore-window[app="stickies"]',
+    ))
       w.remove();
   });
 const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
@@ -109,7 +116,8 @@ async function readHostFile(path) {
 }
 const readClip = () =>
   page.evaluate(async () => (await import("/js/clipboard.ts")).getClipboardText());
-const setClip = (t) => page.evaluate(async (v) => (await import("/js/clipboard.ts")).copyText(v), t);
+const setClip = (t) =>
+  page.evaluate(async (v) => (await import("/js/clipboard.ts")).copyText(v), t);
 
 // Gate: shell up AND /mnt/yore mounted (a ping write through the native 9p mount).
 let pinged = false;
@@ -149,7 +157,9 @@ for (let attempt = 0; attempt < 4 && clip !== T1; attempt++) {
 }
 if (clip !== T1) {
   await term.screenshot({ path: `${SHOT_DIR}/tinyemu-ctl-clipset-fail.png` });
-  fail(`guest→browser: clipboard is ${JSON.stringify(clip)}, wanted ${T1} (see tinyemu-ctl-clipset-fail.png)`);
+  fail(
+    `guest→browser: clipboard is ${JSON.stringify(clip)}, wanted ${T1} (see tinyemu-ctl-clipset-fail.png)`,
+  );
 }
 console.log(`OK: guest→browser clipboard over TCP /Ctl → ${JSON.stringify(clip)}`);
 
@@ -184,14 +194,19 @@ for (let attempt = 0; attempt < 4 && got.trim() !== T2; attempt++) {
 const vmWin = page.locator('.yore-window[app="machines"]').last();
 await vmWin.screenshot({ path: `${SHOT_DIR}/tinyemu-ctl-verified.png` });
 if (got.trim() !== T2) {
-  fail(`browser→guest: guest read back ${JSON.stringify(got)}, wanted ${JSON.stringify(T2)} — see tinyemu-ctl-verified.png`);
+  fail(
+    `browser→guest: guest read back ${JSON.stringify(got)}, wanted ${JSON.stringify(T2)} — see tinyemu-ctl-verified.png`,
+  );
 }
 console.log(`OK: browser→guest clipboard over TCP /Ctl → guest read back ${JSON.stringify(T2)}`);
 
 await page.evaluate(async () => {
   const vfs = await import("/js/vfs/index.ts");
-  for (const f of ["tc-ping.txt", "tc-net.txt", "tc-got.txt"]) await vfs.remove(`/Home/${f}`).catch(() => {});
+  for (const f of ["tc-ping.txt", "tc-net.txt", "tc-got.txt"])
+    await vfs.remove(`/Home/${f}`).catch(() => {});
 });
-console.log("E2E PASS: TinyEMU desktop control + bidirectional clipboard over TCP /Ctl (no vsock needed)");
+console.log(
+  "E2E PASS: TinyEMU desktop control + bidirectional clipboard over TCP /Ctl (no vsock needed)",
+);
 await browser.close();
 process.exit(0);

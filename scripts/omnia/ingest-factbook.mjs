@@ -63,11 +63,7 @@ function flatten(val) {
 
 function countryName(d) {
   const cn = d?.Government?.["Country name"];
-  return (
-    cn?.["conventional short form"]?.text ||
-    cn?.["conventional long form"]?.text ||
-    null
-  );
+  return cn?.["conventional short form"]?.text || cn?.["conventional long form"]?.text || null;
 }
 
 function profileHtml(d) {
@@ -77,7 +73,8 @@ function profileHtml(d) {
     let inner = "";
     for (const [field, val] of Object.entries(body)) {
       const text = flatten(val).trim();
-      if (text) inner += `<p class="omnia-fb-field"><strong>${esc(field)}.</strong> ${esc(text)}</p>`;
+      if (text)
+        inner += `<p class="omnia-fb-field"><strong>${esc(field)}.</strong> ${esc(text)}</p>`;
     }
     if (inner) html += `<h2>${esc(section)}</h2>${inner}`;
   }

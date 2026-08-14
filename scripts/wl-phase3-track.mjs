@@ -91,7 +91,10 @@ for (let r = 0; r < 5; r++) {
   await pointAt(0.1, 0.1);
   await pump(2, 450);
 }
-await page.locator('.yore-window[app="linux"]').first().screenshot({ path: `${PREFIX}-A-topleft.png` });
+await page
+  .locator('.yore-window[app="linux"]')
+  .first()
+  .screenshot({ path: `${PREFIX}-A-topleft.png` });
 console.log("shot A:", `${PREFIX}-A-topleft.png`);
 
 // Position B: bottom-right → pupils point down-right.

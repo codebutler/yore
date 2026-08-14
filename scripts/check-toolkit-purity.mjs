@@ -42,7 +42,9 @@ for (const file of tsFiles(APPS_DIR)) {
 }
 
 if (offenders.length) {
-  console.error("✗ toolkit-purity gate: raw `new Widget(tag)` / app-side `.rootCss()` in app code — use a named toolkit component instead (add one to sdk/gui/toolkit.ts if it's missing):");
+  console.error(
+    "✗ toolkit-purity gate: raw `new Widget(tag)` / app-side `.rootCss()` in app code — use a named toolkit component instead (add one to sdk/gui/toolkit.ts if it's missing):",
+  );
   for (const o of offenders) console.error("  " + o);
   process.exit(1);
 }
@@ -62,7 +64,9 @@ for (const name of readdirSync(APPS_DIR)) {
   }
 }
 if (domHosts.length) {
-  console.error("✗ no-dom-host gate: classic dom-host.js DOM bridges are retired — convert to a typed app-local .ts driver over `.hostEl()` (see js/apps/filer/filer-window.ts):");
+  console.error(
+    "✗ no-dom-host gate: classic dom-host.js DOM bridges are retired — convert to a typed app-local .ts driver over `.hostEl()` (see js/apps/filer/filer-window.ts):",
+  );
   for (const d of domHosts) console.error("  " + d);
   process.exit(1);
 }

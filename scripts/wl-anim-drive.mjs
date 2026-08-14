@@ -73,7 +73,7 @@ console.log(
   `IDLE-DELTA: frame counter advanced ${f1 - f0} (${c1 - c0} new frame-log lines) during 8s of ZERO shell activity`,
 );
 console.log(
-  (f1 - f0) > 0
+  f1 - f0 > 0
     ? "RESULT wl-anim PASS — self-sustaining animation via host self-wake"
     : "RESULT wl-anim FAIL — animation did NOT advance while idle",
 );

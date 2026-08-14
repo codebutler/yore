@@ -54,7 +54,8 @@ const SOURCES = {
 // CONUS clip for the --sample fixture (keeps the committed test .iso small).
 const SAMPLE_BBOX = [-128, 22, -66, 50.5];
 const inBox = (b, lon, lat) => lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3];
-const anyIn = (b, c) => (typeof c[0] === "number" ? inBox(b, c[0], c[1]) : c.some((x) => anyIn(b, x)));
+const anyIn = (b, c) =>
+  typeof c[0] === "number" ? inBox(b, c[0], c[1]) : c.some((x) => anyIn(b, x));
 
 async function fetchSource(dir, name) {
   const dest = join(dir, `${name}.geojson`);
@@ -104,11 +105,15 @@ async function tileTerrain(work, layerArgs, maxZoom) {
   await execFileP(
     "tippecanoe",
     [
-      "-o", pmtiles,
+      "-o",
+      pmtiles,
       "--force",
-      "-Z", "0",
-      "-z", String(maxZoom),
-      "-j", riverFilter(),
+      "-Z",
+      "0",
+      "-z",
+      String(maxZoom),
+      "-j",
+      riverFilter(),
       "--drop-rate=1",
       "--no-feature-limit",
       "--no-tile-size-limit",
@@ -125,7 +130,14 @@ async function tileTerrain(work, layerArgs, maxZoom) {
 // via readMaybeGzText — matches the vintage disc layout so openTerrainSource's
 // readShard("/meta.json") + meta.tiles resolves the archive).
 export function packTerrainIso(pmtilesBytes, bbox, builtFrom) {
-  const meta = { version: 1, volumeLabel: VOLUME_LABEL, format: "pmtiles", tiles: "/terrain.pmtiles", bbox, builtFrom };
+  const meta = {
+    version: 1,
+    volumeLabel: VOLUME_LABEL,
+    format: "pmtiles",
+    tiles: "/terrain.pmtiles",
+    bbox,
+    builtFrom,
+  };
   const files = {
     "/terrain.pmtiles": pmtilesBytes,
     "/meta.json": new Uint8Array(gzipSync(Buffer.from(JSON.stringify(meta), "utf8"), { level: 9 })),
@@ -148,7 +160,11 @@ export async function buildTerrainIso({ srcDir, sample }) {
   }
   const pmtiles = await tileTerrain(work, layerArgs, sample ? 5 : 9);
   const bbox = sample ? SAMPLE_BBOX : [-180, -85, 180, 85];
-  const iso = packTerrainIso(pmtiles, bbox, sample ? "ne_10m (CONUS sample)" : "ne_10m (worldwide)");
+  const iso = packTerrainIso(
+    pmtiles,
+    bbox,
+    sample ? "ne_10m (CONUS sample)" : "ne_10m (worldwide)",
+  );
   rmSync(work, { recursive: true, force: true });
   return { iso, counts };
 }
@@ -160,7 +176,12 @@ async function main() {
   const srcDir = srcArg >= 0 ? argv[srcArg + 1] : mkdtempSync(join(tmpdir(), "atlas-terrain-"));
   mkdirSync(srcDir, { recursive: true });
   const outArg = argv.indexOf("--out");
-  const out = outArg >= 0 ? argv[outArg + 1] : sample ? join(HERE, "../../test-fixtures/atlas-terrain-sample.iso") : join(HERE, "../../data/atlas/_dist/atlas-terrain.iso");
+  const out =
+    outArg >= 0
+      ? argv[outArg + 1]
+      : sample
+        ? join(HERE, "../../test-fixtures/atlas-terrain-sample.iso")
+        : join(HERE, "../../data/atlas/_dist/atlas-terrain.iso");
   mkdirSync(dirname(out), { recursive: true });
 
   console.log(`sources: ${srcDir}${sample ? " (CONUS sample)" : " (worldwide)"}`);
@@ -170,9 +191,14 @@ async function main() {
   // Digest sidecar for the publish workflow (mirrors atlas-data.iso.json).
   writeFileSync(
     `${out}.json`,
-    JSON.stringify({ bytes: iso.length, sha256, format: "pmtiles", layers: counts }, null, 2) + "\n",
+    JSON.stringify({ bytes: iso.length, sha256, format: "pmtiles", layers: counts }, null, 2) +
+      "\n",
   );
-  console.log(`  layers: ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(", ")}`);
+  console.log(
+    `  layers: ${Object.entries(counts)
+      .map(([k, v]) => `${k} ${v}`)
+      .join(", ")}`,
+  );
   console.log(`\n${out}\n  ${iso.length.toLocaleString()} bytes  sha256=${sha256}`);
 }
 

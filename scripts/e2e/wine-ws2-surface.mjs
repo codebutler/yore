@@ -43,7 +43,10 @@ if (!arg("exe", "")) {
     { encoding: "utf8" },
   );
   if (cc.status !== 0) {
-    console.error("FAIL: could not build ws2probe.exe (need i686-w64-mingw32-gcc):", cc.stderr || cc.error);
+    console.error(
+      "FAIL: could not build ws2probe.exe (need i686-w64-mingw32-gcc):",
+      cc.stderr || cc.error,
+    );
     process.exit(1);
   }
 }
@@ -61,7 +64,9 @@ page.on("console", (m) => {
 
 console.log("[e2e] boot pc…");
 await page.goto(BASE + "/?user=E2E");
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 60000 });
+await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+  timeout: 60000,
+});
 
 // A known hostname so the gethostname assertion is deterministic.
 await page.evaluate(async () => {
@@ -75,11 +80,18 @@ await page.evaluate(
   async ({ b64 }) => {
     const vfs = await import("/js/vfs/index.ts");
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-    try { await vfs.mkdir("/Home/Programs"); } catch {}
-    try { await vfs.remove("/Home/ws2probe.txt"); } catch {}
+    try {
+      await vfs.mkdir("/Home/Programs");
+    } catch {}
+    try {
+      await vfs.remove("/Home/ws2probe.txt");
+    } catch {}
     await vfs.write("/Home/Programs/ws2probe.exe", {
-      type: "file", blob: new Blob([bytes]), mime: "application/octet-stream",
-      size: bytes.length, origName: "ws2probe.exe",
+      type: "file",
+      blob: new Blob([bytes]),
+      mime: "application/octet-stream",
+      size: bytes.length,
+      origName: "ws2probe.exe",
     });
   },
   { b64: exeBytes.toString("base64") },
@@ -154,9 +166,12 @@ const EXPECT = [
 
 const missing = EXPECT.filter((re) => !re.test(transcript)).map((re) => String(re));
 if (unimplemented.length) {
-  console.error(`FAIL: the guest trapped on unimplemented ws2_32 APIs: ${unimplemented.join(", ")}`);
+  console.error(
+    `FAIL: the guest trapped on unimplemented ws2_32 APIs: ${unimplemented.join(", ")}`,
+  );
 }
-if (missing.length) console.error("FAIL: missing/incorrect transcript lines:\n  " + missing.join("\n  "));
+if (missing.length)
+  console.error("FAIL: missing/incorrect transcript lines:\n  " + missing.join("\n  "));
 
 const ok = !missing.length && !unimplemented.length;
 console.log(ok ? "RESULT: PASS — the whole ws2_32 surface answered ✓" : "RESULT: FAIL");

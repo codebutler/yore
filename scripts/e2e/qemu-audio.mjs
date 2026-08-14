@@ -32,7 +32,8 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 await suppressBootWindows(page);
 page.on("console", (m) => {
   const t = m.text();
-  if (/error/i.test(m.type()) && !/favicon|Autoplay/.test(t)) console.log(`[page:${m.type()}] ${t}`);
+  if (/error/i.test(m.type()) && !/favicon|Autoplay/.test(t))
+    console.log(`[page:${m.type()}] ${t}`);
 });
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
 await page.evaluate(async () => {
@@ -99,7 +100,11 @@ await page.evaluate(async () => {
 // Boot the vendored x86_64 QEMU guest (all assets local).
 await page.evaluate(async () => {
   const store = await import("/js/apps/machines/store.ts");
-  await store.createVm({ name: "E2E QemuAudio", backendId: "qemu", profileId: "qemu-linux-x86_64" });
+  await store.createVm({
+    name: "E2E QemuAudio",
+    backendId: "qemu",
+    profileId: "qemu-linux-x86_64",
+  });
   const reg = await import("/js/app-registry.ts");
   await reg.openApp("machines");
 });
@@ -154,14 +159,9 @@ console.log("guest shell interactive");
 // ~1 kHz, then raise the port-61h gate. QEMU's pcspk device (routed to the
 // `snd` wasm audiodev via -machine pcspk-audiodev) then generates the tone into
 // the PCM ring. dd seek=<port> addresses the byte at that I/O port.
-const SHIFTED = {
-  "|": "Backslash",
-  "=": "Equal",
-  ";": "Semicolon",
-  "/": "Slash",
-  "'": "Quote",
-  "\\": "Backslash",
-};
+// (A `SHIFTED` lookup table used to sit here, dead since guestType grew the
+// explicit chain below. It was also WRONG — it mapped "|" to a bare
+// "Backslash", so wiring it back in would type `\` instead of `|`.)
 async function guestType(s) {
   for (const ch of s) {
     if (/[A-Z]/.test(ch)) await page.keyboard.press(`Shift+Key${ch}`);

@@ -11,7 +11,10 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
 await page.evaluate(() => {
   localStorage.setItem("yore.tips.disabled", "1");
   // Keep WAN off for the first probe — match the headless unit-test stack shape.
-  localStorage.setItem("yore.vnet.wan", JSON.stringify({ enabled: false, provider: "wisp-cloudflare" }));
+  localStorage.setItem(
+    "yore.vnet.wan",
+    JSON.stringify({ enabled: false, provider: "wisp-cloudflare" }),
+  );
   localStorage.setItem("yore.shellServer.serving", "0");
 });
 await page.reload({ waitUntil: "domcontentloaded" });

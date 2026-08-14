@@ -44,11 +44,18 @@ if (!exePath) {
   const src = path.join(HERE, "fixtures", "httpget.c");
   exePath = path.join(SHOTS, "httpget.exe");
   console.log("[e2e] building the guest exe with mingw…");
-  const cc = spawnSync("i686-w64-mingw32-gcc", ["-O2", "-mwindows", src, "-o", exePath, "-lws2_32"], {
-    encoding: "utf8",
-  });
+  const cc = spawnSync(
+    "i686-w64-mingw32-gcc",
+    ["-O2", "-mwindows", src, "-o", exePath, "-lws2_32"],
+    {
+      encoding: "utf8",
+    },
+  );
   if (cc.status !== 0) {
-    console.error("FAIL: could not build httpget.exe (need i686-w64-mingw32-gcc):", cc.stderr || cc.error);
+    console.error(
+      "FAIL: could not build httpget.exe (need i686-w64-mingw32-gcc):",
+      cc.stderr || cc.error,
+    );
     process.exit(1);
   }
 }
@@ -63,12 +70,19 @@ const relayPort = await new Promise((res, rej) => {
   relay.stdout.on("data", (d) => {
     buf += d;
     const m = buf.match(/RELAY LISTENING (\d+)/);
-    if (m) { clearTimeout(t); res(Number(m[1])); }
+    if (m) {
+      clearTimeout(t);
+      res(Number(m[1]));
+    }
   });
   relay.on("error", rej);
 });
 console.log(`[e2e] local Wisp relay on ws://127.0.0.1:${relayPort}`);
-const cleanup = () => { try { relay.kill("SIGKILL"); } catch {} };
+const cleanup = () => {
+  try {
+    relay.kill("SIGKILL");
+  } catch {}
+};
 process.on("exit", cleanup);
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
@@ -82,20 +96,28 @@ page.on("console", (m) => {
 
 console.log("[e2e] boot pc…");
 await page.goto(BASE + "/?user=E2E");
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 30000 });
+await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+  timeout: 30000,
+});
 
 // Point the uplink at the local relay through the PRODUCT's own seam — the
 // `custom` provider (pc#799) — rather than monkey-patching the registry.
 await page.evaluate((relayUrl) => {
   localStorage.setItem(
     "yore.vnet.wan",
-    JSON.stringify({ enabled: true, provider: "custom", custom: { url: relayUrl, wispVersion: 1 } }),
+    JSON.stringify({
+      enabled: true,
+      provider: "custom",
+      custom: { url: relayUrl, wispVersion: 1 },
+    }),
   );
   localStorage.setItem("yore.vnet.uplinkOffered", "1");
   localStorage.setItem("yore.vnet.enabled", "1");
 }, `ws://127.0.0.1:${relayPort}/`);
 await page.reload();
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 30000 });
+await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+  timeout: 30000,
+});
 
 console.log("[e2e] enable vnet + wait for uplink…");
 const up = await page.evaluate(async () => {
@@ -117,28 +139,55 @@ const hostProbe = await page.evaluate(async () => {
     const sock = await vnet.hostConnect("example.com", 80);
     return await new Promise((resolve) => {
       let got = "";
-      sock.onData = (d) => { got += new TextDecoder().decode(d); if (got.length > 200) { sock.close(); resolve(got); } };
+      sock.onData = (d) => {
+        got += new TextDecoder().decode(d);
+        if (got.length > 200) {
+          sock.close();
+          resolve(got);
+        }
+      };
       sock.onClose = () => resolve(got);
-      sock.send(new TextEncoder().encode("GET / HTTP/1.0\r\nHost: example.com\r\nConnection: close\r\n\r\n"));
-      setTimeout(() => { try { sock.close(); } catch {} resolve(got || "(timeout)"); }, 12000);
+      sock.send(
+        new TextEncoder().encode(
+          "GET / HTTP/1.0\r\nHost: example.com\r\nConnection: close\r\n\r\n",
+        ),
+      );
+      setTimeout(() => {
+        try {
+          sock.close();
+        } catch {}
+        resolve(got || "(timeout)");
+      }, 12000);
     });
-  } catch (e) { return "ERR " + (e?.message || e); }
+  } catch (e) {
+    return "ERR " + (e?.message || e);
+  }
 });
 console.log("[e2e] host hostConnect probe →", hostProbe.split("\r\n")[0]);
 
 // ── Inject and run the real Win32 exe through Wine ─────────────────────────
 const exeBytes = await readFile(exePath);
-await page.evaluate(async ({ b64 }) => {
-  const vfs = await import("/js/vfs/index.ts");
-  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-  try { await vfs.mkdir("/Home/Programs"); } catch {}
-  // Clear any stale result from a prior run.
-  try { await vfs.remove("/Home/wine-httpget-result.txt"); } catch {}
-  await vfs.write("/Home/Programs/httpget.exe", {
-    type: "file", blob: new Blob([bytes]), mime: "application/octet-stream",
-    size: bytes.length, origName: "httpget.exe",
-  });
-}, { b64: exeBytes.toString("base64") });
+await page.evaluate(
+  async ({ b64 }) => {
+    const vfs = await import("/js/vfs/index.ts");
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    try {
+      await vfs.mkdir("/Home/Programs");
+    } catch {}
+    // Clear any stale result from a prior run.
+    try {
+      await vfs.remove("/Home/wine-httpget-result.txt");
+    } catch {}
+    await vfs.write("/Home/Programs/httpget.exe", {
+      type: "file",
+      blob: new Blob([bytes]),
+      mime: "application/octet-stream",
+      size: bytes.length,
+      origName: "httpget.exe",
+    });
+  },
+  { b64: exeBytes.toString("base64") },
+);
 
 console.log("[e2e] wine.openExe httpget.exe…");
 await page.evaluate(async () => {
@@ -147,13 +196,17 @@ await page.evaluate(async () => {
   await wine.openExe("/Home/Programs/httpget.exe");
 });
 
-await page.waitForFunction(() => {
-  const win = document.querySelector('.yore-window[app="wine"]');
-  const cv = win?.$root?.querySelector("canvas");
-  if (!cv) return false;
-  const r = cv.getBoundingClientRect();
-  return r.width > 100 && r.height > 80;
-}, null, { timeout: 120000, polling: 300 });
+await page.waitForFunction(
+  () => {
+    const win = document.querySelector('.yore-window[app="wine"]');
+    const cv = win?.$root?.querySelector("canvas");
+    if (!cv) return false;
+    const r = cv.getBoundingClientRect();
+    return r.width > 100 && r.height > 80;
+  },
+  null,
+  { timeout: 120000, polling: 300 },
+);
 console.log("[e2e] guest window painted; waiting for the fetch transcript…");
 
 let transcript = "";
@@ -163,7 +216,9 @@ for (let i = 0; i < 60; i++) {
       const vfs = await import("/js/vfs/index.ts");
       const blob = await vfs.readBlob("/Home/wine-httpget-result.txt");
       return await blob.text();
-    } catch { return ""; }
+    } catch {
+      return "";
+    }
   });
   if (/total \d+ bytes received/.test(transcript)) break;
   await page.waitForTimeout(1000);
@@ -184,8 +239,13 @@ console.log("\n===== GUEST TRANSCRIPT (Z:\\Home\\wine-httpget-result.txt) ====="
 console.log(transcript.slice(0, 1400));
 console.log("===============================================================\n");
 
-const ok = /connect ok/.test(transcript) && /HTTP\/1\.[01] 200/.test(transcript) && /Example Domain/.test(transcript);
-console.log(ok ? "RESULT: PASS — real Win32 winsock EXE reached the real internet ✓" : "RESULT: FAIL");
+const ok =
+  /connect ok/.test(transcript) &&
+  /HTTP\/1\.[01] 200/.test(transcript) &&
+  /Example Domain/.test(transcript);
+console.log(
+  ok ? "RESULT: PASS — real Win32 winsock EXE reached the real internet ✓" : "RESULT: FAIL",
+);
 await browser.close();
 cleanup();
 process.exit(ok ? 0 : 1);

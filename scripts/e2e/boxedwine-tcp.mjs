@@ -130,7 +130,12 @@ for (let i = 0; i < 60; i++) {
     const { getStatus } = await import("/js/shell-server/index.ts");
     return { wins, sessions: getStatus().sessions.length };
   });
-  console.log(`t=${i + 1}s`, JSON.stringify(last.wins.map((w) => w.label)), "sessions", last.sessions);
+  console.log(
+    `t=${i + 1}s`,
+    JSON.stringify(last.wins.map((w) => w.label)),
+    "sessions",
+    last.sessions,
+  );
   if (last.sessions > 0) {
     sawSession = true;
     await page.waitForTimeout(2500);

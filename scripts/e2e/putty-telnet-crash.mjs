@@ -28,7 +28,10 @@ await page.evaluate(() => {
   localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   localStorage.setItem("yore.tips.disabled", "1");
   localStorage.setItem("yore.wine.verbose", "1");
-  localStorage.setItem("yore.vnet.wan", JSON.stringify({ enabled: true, provider: "wisp-cloudflare" }));
+  localStorage.setItem(
+    "yore.vnet.wan",
+    JSON.stringify({ enabled: true, provider: "wisp-cloudflare" }),
+  );
   localStorage.setItem("yore.shellServer.serving", "1");
 });
 await page.reload();

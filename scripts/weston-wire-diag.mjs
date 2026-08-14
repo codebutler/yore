@@ -65,6 +65,8 @@ const out = await page.evaluate(() => window.__wlOut || "");
 console.log("===== GUEST CONSOLE (full) =====");
 console.log(out);
 console.log("===== END GUEST CONSOLE =====");
-console.log(`IDLE-WINDOW: console grew ${afterIdle - beforeIdle} bytes during the 6s no-pump idle window`);
+console.log(
+  `IDLE-WINDOW: console grew ${afterIdle - beforeIdle} bytes during the 6s no-pump idle window`,
+);
 
 await browser.close();

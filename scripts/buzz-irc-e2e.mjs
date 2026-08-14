@@ -136,7 +136,10 @@ async function main() {
     const presence = await import("/js/buzz/presence.ts");
     const roster = presence.getRoster();
     const mac = roster.find((r) => r.screenName === "mac");
-    if (!mac) throw new Error("mac missing from roster: " + JSON.stringify(roster.map((r) => r.screenName)));
+    if (!mac)
+      throw new Error(
+        "mac missing from roster: " + JSON.stringify(roster.map((r) => r.screenName)),
+      );
     if (mac.pubkey === hostPk) throw new Error("mac pubkey === host");
     if (!mac.pubkey.startsWith(guestPkPrefix)) throw new Error("roster pk mismatch notice");
     if (!String(mac.peerId).startsWith("yore-proxy:")) {

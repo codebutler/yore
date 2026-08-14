@@ -103,4 +103,6 @@ if (findings.length) {
   );
   process.exit(1);
 }
-console.log(`✓ platform-imports gate: ${files.length} sdk/platform files import nothing from js/**.`);
+console.log(
+  `✓ platform-imports gate: ${files.length} sdk/platform files import nothing from js/**.`,
+);

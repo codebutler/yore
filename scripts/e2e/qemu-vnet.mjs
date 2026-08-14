@@ -37,7 +37,8 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 await suppressBootWindows(page);
 page.on("console", (m) => {
   const t = m.text();
-  if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t)) console.log(`[page:${m.type()}] ${t}`);
+  if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t))
+    console.log(`[page:${m.type()}] ${t}`);
 });
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
 // Machines is a .ts app — the page must be SW-controlled before openApp fires
@@ -62,8 +63,7 @@ await page.waitForTimeout(1500);
 const status = await page.evaluate(async () => {
   const vnet = await import("/js/vnet/index.ts");
   await vnet.enable({ persist: false });
-  const listening = (s) =>
-    Object.fromEntries((s.services || []).map((x) => [x.port, x.listening]));
+  const listening = (s) => Object.fromEntries((s.services || []).map((x) => [x.port, x.listening]));
   let s = vnet.getStatus();
   for (let i = 0; i < 60 && !listening(s)[564]; i++) {
     await new Promise((r) => setTimeout(r, 250));
@@ -180,7 +180,10 @@ await canvas.screenshot({ path: `${SHOT_DIR}/qemu-net-dhcp.png` });
 // a file through it and confirm the host VFS sees it (proves 9p-over-TCP end
 // to end AND the zero-config auto-mount).
 await guestRun("mount | grep /mnt/yore || echo NOT-YET", 2000);
-await guestRun(`echo ${FILE_TOKEN} > /mnt/yore/Home/from-qemu-net.txt && echo WROTE || echo NO-MOUNT`, 4000);
+await guestRun(
+  `echo ${FILE_TOKEN} > /mnt/yore/Home/from-qemu-net.txt && echo WROTE || echo NO-MOUNT`,
+  4000,
+);
 
 let text = null;
 const deadline = Date.now() + 40_000;
@@ -213,7 +216,9 @@ console.log(`OK: guest wrote ${JSON.stringify(text)} into pc's VFS via the /mnt/
 // text rather than a tag.
 const statusText = () => page.evaluate(() => window.__vmWin?.$root?.textContent ?? "");
 // Scope to the VM window — the manager window has its own power button.
-await page.locator('.yore-window[app="machines"]:not([name="Machines"]) button:has(.px-power)').click();
+await page
+  .locator('.yore-window[app="machines"]:not([name="Machines"]) button:has(.px-power)')
+  .click();
 let sawShutdown = false;
 for (const end = Date.now() + 15_000; Date.now() < end; ) {
   const s = await statusText();
@@ -260,7 +265,9 @@ const clipOwns = await page.evaluate(async (token) => {
   for (let i = 0; i < 10 && !owns; i++) {
     // The backend consumes the platform PointerSample stream (pointerdown) —
     // a real user click fires pointer events; mirror that here (#807 port).
-    canvas.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1 }));
+    canvas.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1 }),
+    );
     await new Promise((r) => setTimeout(r, 700));
     owns = await handle.clipboardOwnsProbe();
   }

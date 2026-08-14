@@ -49,7 +49,11 @@ const relay = spawn("bun", [path.join(HERE, "wisp-local-relay.mjs"), "--port", "
   // Seed the placeholder self-test IP → the real host, so the relay connects
   // immediately (no Host-peek deferral → no SYN retransmit → the full response
   // arrives in order). See wisp-local-relay.mjs's RELAY_STATIC_MAP comment.
-  env: { ...process.env, RELAY_DEBUG: process.env.RELAY_DEBUG || "", RELAY_STATIC_MAP: "198.51.100.9=example.com" },
+  env: {
+    ...process.env,
+    RELAY_DEBUG: process.env.RELAY_DEBUG || "",
+    RELAY_STATIC_MAP: "198.51.100.9=example.com",
+  },
 });
 const relayPort = await new Promise((res, rej) => {
   let buf = "";
@@ -57,12 +61,19 @@ const relayPort = await new Promise((res, rej) => {
   relay.stdout.on("data", (d) => {
     buf += d;
     const m = buf.match(/RELAY LISTENING (\d+)/);
-    if (m) { clearTimeout(t); res(Number(m[1])); }
+    if (m) {
+      clearTimeout(t);
+      res(Number(m[1]));
+    }
   });
   relay.on("error", rej);
 });
 console.log(`[e2e] local Wisp relay on ws://127.0.0.1:${relayPort}`);
-const cleanup = () => { try { relay.kill("SIGKILL"); } catch {} };
+const cleanup = () => {
+  try {
+    relay.kill("SIGKILL");
+  } catch {}
+};
 process.on("exit", cleanup);
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
@@ -71,13 +82,18 @@ const trace = [];
 page.on("pageerror", (e) => console.log("[pageerror]", e.message.slice(0, 200)));
 page.on("console", (m) => {
   const t = m.text();
-  if (/mactcp|SELFTEST/i.test(t)) { trace.push(t); console.log("[mactcp]", t.slice(0, 200)); }
-  else if (/vnet|wan|wisp|relay|hostConnect|ERROR/i.test(t)) console.log("[console]", t.slice(0, 180));
+  if (/mactcp|SELFTEST/i.test(t)) {
+    trace.push(t);
+    console.log("[mactcp]", t.slice(0, 200));
+  } else if (/vnet|wan|wisp|relay|hostConnect|ERROR/i.test(t))
+    console.log("[console]", t.slice(0, 180));
 });
 
 console.log("[e2e] boot pc…");
 await page.goto(BASE + "/?user=E2E");
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 30000 });
+await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+  timeout: 30000,
+});
 
 // Point the uplink at the local relay through the PRODUCT's own seam — the
 // `custom` provider (pc#799) — rather than monkey-patching the registry.
@@ -85,7 +101,11 @@ await page.evaluate(
   ({ selftest, relayUrl }) => {
     localStorage.setItem(
       "yore.vnet.wan",
-      JSON.stringify({ enabled: true, provider: "custom", custom: { url: relayUrl, wispVersion: 1 } }),
+      JSON.stringify({
+        enabled: true,
+        provider: "custom",
+        custom: { url: relayUrl, wispVersion: 1 },
+      }),
     );
     localStorage.setItem("yore.vnet.uplinkOffered", "1");
     localStorage.setItem("yore.vnet.enabled", "1");
@@ -95,7 +115,9 @@ await page.evaluate(
   { selftest: SELFTEST, relayUrl: `ws://127.0.0.1:${relayPort}/` },
 );
 await page.reload();
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 30000 });
+await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+  timeout: 30000,
+});
 
 console.log("[e2e] enable vnet (relay uplink) + wait for connection…");
 await page.evaluate(async () => {
@@ -131,7 +153,9 @@ while (Date.now() < deadline) {
   await page.waitForTimeout(1000);
 }
 await page.waitForTimeout(1500);
-try { await page.screenshot({ path: path.join(SHOTS, "executor-wan.png") }); } catch {}
+try {
+  await page.screenshot({ path: path.join(SHOTS, "executor-wan.png") });
+} catch {}
 
 console.log("\n===== MacTCP SELF-TEST TRACE =====");
 for (const l of trace) console.log(l);
@@ -146,12 +170,15 @@ console.log("==================================\n");
 // e2e is below: the driver connected, and TCPRcv returned a genuine
 // "HTTP/1.1 200 OK" from the internet.
 const joined = trace.join("\n");
-const gotResponse = /TCPRcv[^\n]*data='HTTP\/1\.[01] 200/i.test(joined) || /data='HTTP\/1\.[01] 200/i.test(joined);
+const gotResponse =
+  /TCPRcv[^\n]*data='HTTP\/1\.[01] 200/i.test(joined) || /data='HTTP\/1\.[01] 200/i.test(joined);
 const connected = /TCPActiveOpen err=0/.test(joined);
 const ok = connected && gotResponse;
-console.log(ok
-  ? "RESULT: PASS — Executor MacTCP .IPP driver reached the real internet ✓"
-  : "RESULT: FAIL — connected=" + connected + " gotResponse=" + gotResponse);
+console.log(
+  ok
+    ? "RESULT: PASS — Executor MacTCP .IPP driver reached the real internet ✓"
+    : "RESULT: FAIL — connected=" + connected + " gotResponse=" + gotResponse,
+);
 await browser.close();
 cleanup();
 process.exit(ok ? 0 : 1);

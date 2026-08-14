@@ -8,7 +8,7 @@
 // SELF target (same pattern as net-web/client.ts) so browsing
 // /Neighbors/<me> exercises the full host path without a special case.
 
-import { getActions, findPeerByPubkey } from "./lobby.ts";
+import { getActions, findPeerByPubkey, getRoster } from "./lobby.ts";
 import { getIdentitySync } from "./identity.ts";
 import { SELF } from "../network/index.ts";
 import {
@@ -59,6 +59,7 @@ export function start() {
     pending.delete(resp.reqId);
     entry.resolve(resp);
   });
+  actions.recvEvt(handleEvent);
   started = true;
 }
 
@@ -188,6 +189,39 @@ export function invalidate(pubkey: string, remotePath: string) {
   listCache.delete(key);
   statCache.delete(key);
   readCache.delete(key);
+}
+
+export function evictPath(pubkey: string, remotePath: string) {
+  const exact = pubkey + "|" + remotePath;
+  const prefix = exact === pubkey + "|/" ? exact : exact + "/";
+  for (const cache of [listCache, statCache, readCache]) {
+    for (const key of Array.from(cache.keys())) {
+      if (key === exact || key.startsWith(prefix)) cache.delete(key);
+    }
+  }
+}
+
+async function handleEvent(payload: unknown, peerId: string | typeof SELF) {
+  if (!payload || typeof payload !== "object") return;
+  const event = payload as { v?: unknown; t?: unknown; dir?: unknown; kind?: unknown };
+  if (
+    event.v !== PROTOCOL_VERSION ||
+    event.t !== "chg" ||
+    typeof event.dir !== "string" ||
+    typeof event.kind !== "string"
+  )
+    return;
+  const identity = getIdentitySync();
+  const sender =
+    peerId === SELF
+      ? identity && { pubkey: identity.pubkey, hostname: identity.hostname }
+      : getRoster().find((entry) => entry.peerId === peerId);
+  if (!sender) return;
+  evictPath(sender.pubkey, event.dir);
+  const { invalidate: vfsInvalidate } = await import("../vfs/index.ts");
+  vfsInvalidate("/Neighbors/" + sender.hostname + (event.dir === "/" ? "" : event.dir), {
+    kind: "remote-change",
+  });
 }
 
 function makeErr(code: string | undefined, path: string) {

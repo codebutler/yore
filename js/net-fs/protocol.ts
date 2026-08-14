@@ -7,6 +7,7 @@ export const APP_ID = "yore-netfs";
 export const ACT_HELLO = "hello";
 export const ACT_REQ = "nfsReq";
 export const ACT_RESP = "nfsResp";
+export const ACT_EVT = "nfsEvt";
 /** Raw IPv6 packet overlay. Binary ArrayBuffer payloads only; never JSON/base64. */
 export const ACT_IP6 = "nfs6";
 
@@ -19,6 +20,7 @@ export const KIND_WRITE = "write";
 
 export const MAX_BYTES = 1024 * 1024;
 export const REQ_TIMEOUT_MS = 8000;
+export const EVT_DEBOUNCE_MS = 250;
 
 export const HEARTBEAT_MS = 60 * 1000;
 export const STALE_MS = 5 * 60 * 1000;

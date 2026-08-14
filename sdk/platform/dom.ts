@@ -1971,7 +1971,7 @@ export function setHostText(hostEl: unknown, text: string): void {
  *  MutationObserver-based "was this window closed" watch, for a window
  *  lifecycle that isn't otherwise hooked into `TOPIC_BEFORE_CLOSE` (Filer's
  *  per-window teardown: unfollow/unsubscribe/tree-destroy once its
- *  `.tk-window` leaves the document). Owns the observer; the returned
+ *  `.yore-window` leaves the document). Owns the observer; the returned
  *  disposer stops it early without firing. */
 export function onHostDisconnected(hostEl: unknown, fn: () => void): Dispose {
   const el = wrapUnknown(hostEl);

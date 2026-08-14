@@ -1534,28 +1534,6 @@ export class Host {
   onPointerDown(fn: () => void): Dispose {
     return this.el.on("pointerdown", fn);
   }
-  /** Watch until this host is removed from the document (or its shadow
-   *  root) entirely, firing `fn` exactly once when it happens — a
-   *  MutationObserver-based "was this window closed" watch, for a window
-   *  lifecycle that isn't otherwise hooked into `TOPIC_BEFORE_CLOSE` (Filer's
-   *  per-window teardown: unfollow/unsubscribe/tree-destroy once its
-   *  `.tk-window` leaves the document). Owns the observer; the returned
-   *  disposer stops it early without firing. */
-  onDisconnect(fn: () => void): Dispose {
-    const el = this.el;
-    const obs = new MutationObserver(() => {
-      if (!el.isConnected()) {
-        fn();
-        obs.disconnect();
-      }
-    });
-    const root = el.raw.getRootNode();
-    obs.observe(root instanceof ShadowRoot ? root : document.body, {
-      childList: true,
-      subtree: true,
-    });
-    return () => obs.disconnect();
-  }
   /** Delegated listener on this host — same contract as `El.onDelegated`
    *  (DOM-free target + event views, composed-path resolution), for a
    *  driver that never unwraps its host (Amp's right-click-anywhere backend

@@ -72,7 +72,7 @@ const TRAY_ID = "butler";
 function proactiveDebug(...args: unknown[]): void {
   try {
     const g = globalThis as unknown as { localStorage?: { getItem(k: string): string | null } };
-    if (g.localStorage?.getItem("cb.butler.proactiveDebug") === "1") {
+    if (g.localStorage?.getItem("yore.butler.proactiveDebug") === "1") {
       console.log("[butler-proactive]", ...args);
     }
   } catch {

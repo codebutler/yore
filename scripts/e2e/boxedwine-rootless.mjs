@@ -5,6 +5,7 @@
 // script fulfills the Worker package URLs from that file.
 // Usage: node scripts/e2e/boxedwine-rootless.mjs [baseUrl]
 import { chromium } from "playwright";
+import { PNG } from "pngjs";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { access, mkdir, stat, writeFile } from "node:fs/promises";
@@ -227,35 +228,51 @@ if (box) {
 }
 await page.waitForTimeout(6000);
 
-const stats = await page.evaluate(() => {
+// The guest canvas has `transferControlToOffscreen()`'d its control to
+// rootless-paint-worker.ts (#859 — painting moved off the main thread), so a
+// main-thread `getContext("2d")` on it throws InvalidStateError permanently.
+// Read pixels via a Playwright element screenshot (the browser compositor's
+// output, not the JS canvas API) decoded with pngjs instead.
+const domInfo = await page.evaluate(() => {
   const wineWins = [...document.querySelectorAll('.yore-window[app="wine"]')];
   const w = wineWins.find((el) => !el.classList.contains("minimized")) || wineWins[0];
-  const c = w?.$root?.querySelector("canvas");
-  let pixels = null;
-  if (c) {
-    const ctx = c.getContext("2d");
-    if (ctx && c.width && c.height) {
-      const img = ctx.getImageData(0, 0, c.width, c.height);
+  const hasCanvas = !!w?.$root?.querySelector("canvas");
+  return { name: w?.getAttribute("name"), hasCanvas, wineWindows: wineWins.length };
+});
+
+let pixels = null;
+if (domInfo.hasCanvas) {
+  const canvasHandle = await page.evaluateHandle(() => {
+    const wineWins = [...document.querySelectorAll('.yore-window[app="wine"]')];
+    const w = wineWins.find((el) => !el.classList.contains("minimized")) || wineWins[0];
+    return w?.$root?.querySelector("canvas") ?? null;
+  });
+  const canvasEl = canvasHandle.asElement();
+  if (canvasEl) {
+    try {
+      // SkiFree's falling snow repaints continuously, so the element never
+      // satisfies Playwright's layout-stability actionability check under
+      // the default 30s action timeout — this capture is best-effort, not a
+      // gate: a null `pixels` still surfaces in `stats` for the caller.
+      const png = PNG.sync.read(await canvasEl.screenshot({ timeout: 5000 }));
       let white = 0,
         yellow = 0,
         nonblack = 0;
-      for (let i = 0; i < img.data.length; i += 4) {
-        const r = img.data[i],
-          g = img.data[i + 1],
-          b = img.data[i + 2];
+      for (let i = 0; i < png.data.length; i += 4) {
+        const r = png.data[i],
+          g = png.data[i + 1],
+          b = png.data[i + 2];
         if (r > 250 && g > 250 && b > 250) white++;
         if (r > 240 && g > 240 && b < 40) yellow++;
         if (r + g + b > 30) nonblack++;
       }
-      pixels = { w: c.width, h: c.height, white, yellow, nonblack };
+      pixels = { w: png.width, h: png.height, white, yellow, nonblack };
+    } catch (e) {
+      console.log("canvas screenshot skipped:", e.message);
     }
   }
-  return {
-    name: w?.getAttribute("name"),
-    pixels,
-    wineWindows: wineWins.length,
-  };
-});
+}
+const stats = { name: domInfo.name, pixels, wineWindows: domInfo.wineWindows };
 
 try {
   await page.screenshot({

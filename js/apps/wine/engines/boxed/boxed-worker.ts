@@ -518,6 +518,11 @@ async function boot(msg) {
   // strace heartbeat while waiting for first display / yorewm — never sendFail.
   const startLaunchTick = () => {
     launchStartedAt = Date.now();
+    lastLaunchSampleAt = launchStartedAt;
+    const stats = self.Module && self.Module.wasmJitStats;
+    lastFreshCompiled = Number(stats && stats.freshCompiled) || 0;
+    lastCacheHits = Number(stats && stats.hits) || 0;
+    lastCacheMisses = Number(stats && stats.misses) || 0;
     clearLaunchTick();
     launchTick = self.setInterval(() => {
       if (readySent || failed || showingWindow) return;

@@ -1,191 +1,223 @@
-// Image float popover — when a clipart <img> or FancyText <svg> is
-// selected in the editor, a small toolbar appears above it with
-// Float-left / Inline / Float-right buttons. Applies the choice as
-// inline style so it round-trips through the saved HTML.
+// Image float popover — when a clipart <img> or FancyText <svg> is selected in
+// the editor, a small toolbar appears above it with Float-left / Inline /
+// Float-right. The choice is applied as an inline style so it round-trips
+// through the saved HTML.
 //
-// One popover per Write window, lazily created and parked inside the
-// .write-body container (which is the editor's positioned ancestor).
-// Repositioned on selection change, on editor scroll, and on window
-// resize.
+// One popover per Page window, parked in the editor host's absolute layer
+// (view.ts's `mountFloat`), which is the editor's positioned ancestor.
 //
-// DOM-typed driver: checked with the real `dom` lib by tsconfig.drivers.json
-// (whose `files` list also exempts it from the no-DOM gate), zero `any`.
-// `entry` is the shared PageEntry from page-window.ts.
+// It used to hold the embed ELEMENT and re-read `getBoundingClientRect()` off
+// an editor `scroll` listener plus a `ResizeObserver` it owned. Both listeners
+// now live in the platform (#627 Phase 5 stage 2): the surface reports the
+// SELECTED embed's live geometry through `onEmbedGeometry`, and this file only
+// re-anchors on each report. It holds an embed ID (a session-scoped value) and
+// a `Rect` — never a node.
 
-import { tooltip } from "../../tooltip.ts";
-import type { PageEntry } from "./page-window.ts";
+import {
+  Box,
+  Button,
+  Icon,
+  accent,
+  bgWindow,
+  computed,
+  fg,
+  signal,
+  type Signal,
+} from "../../../sdk/gui/toolkit.ts";
+import type { Rect } from "../../../sdk/platform/dom.ts";
+import type { PageEntry } from "./driver.ts";
 
 const FLOAT_LEFT = "left";
 const FLOAT_RIGHT = "right";
 const FLOAT_NONE = "none";
 
-// The float target is either a clipart <img> or a FancyText <svg>.
-type FloatTarget = HTMLElement | SVGElement;
+// Also the `onOutsideClick` exemption selector — the dismissal listener is
+// parameterized by a SELECTOR STRING (a value) rather than by a node.
+const POPOVER_CLASS = "write-float-popover";
 
 interface FloatState {
-  popover: HTMLDivElement;
-  target: FloatTarget | null;
-  host: HTMLElement;
+  popover: Box;
+  hidden: Signal<boolean>;
+  current: Signal<string>;
+  embedId: string | null;
 }
 
 const popovers = new WeakMap<PageEntry, FloatState>();
 
-export function showFloatPopover(entry: PageEntry, element: FloatTarget): void {
+export function showFloatPopover(entry: PageEntry, embedId: string): void {
   const state = ensurePopover(entry);
-  state.target = element;
-  state.popover.hidden = false;
-  syncActive(state);
-  position(state);
+  state.embedId = embedId;
+  state.hidden.set(false);
+  syncActive(entry, state);
+  const rect = entry.surface?.embedRect(embedId);
+  if (rect) position(entry, state, rect);
 }
 
 export function hideFloatPopover(entry: PageEntry): void {
   const state = popovers.get(entry);
   if (!state) return;
-  dismiss(state);
+  dismiss(entry, state);
+}
+
+// The classic rule (`.write-float-btn`) set neither padding nor a border, so
+// what PAINTED was base.css's button face minus those two: its `3px 12px`
+// padding applied, and inside the 26px border-box width that padding is what
+// places the chevron glyphs. Hence no `.p(0)` here (it would re-center them
+// 6px left of where the classic app draws them), and `borderNone()` rather
+// than `border("none")` — the border family composes a shorthand, so the
+// latter used to build `border: 1px solid none`, an invalid declaration the
+// browser drops, silently leaving Button's default accent border in place.
+function floatButton(key: string, current: Signal<string>) {
+  return new Button()
+    .cls(`${POPOVER_CLASS}-btn`)
+    .minW(0)
+    .w(26)
+    .h(24)
+    .borderNone()
+    .bg("transparent")
+    .color(fg(0.85))
+    .size(14)
+    .lineHeight(1)
+    .rounded(3)
+    .cursor("pointer")
+    .hover((s) => s.bg(accent(0.15)).color(fg()))
+    .selected(
+      computed(() => current.get() === key),
+      (s) => s.bg(accent(0.3)).color(fg()),
+    );
 }
 
 function ensurePopover(entry: PageEntry): FloatState {
   const existing = popovers.get(entry);
   if (existing) return existing;
 
-  const popover = document.createElement("div");
-  popover.className = "write-float-popover";
-  popover.hidden = true;
+  const hidden = signal(true);
+  const current = signal(FLOAT_NONE);
 
-  const mk = (key: string, label: string | null, title: string, iconClass?: string) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "write-float-btn";
-    b.dataset.float = key;
-    // Shadow-aware tooltip — the global data-tooltip/native-title scraper
-    // can't see buttons inside the window's shadow root.
-    tooltip(b, title);
-    if (iconClass) {
-      const ic = document.createElement("span");
-      ic.className = "px-icon " + iconClass;
-      b.appendChild(ic);
-    } else {
-      b.textContent = label;
-    }
-    return b;
-  };
-  const leftBtn = mk(FLOAT_LEFT, null, "Float left", "px-chevron-left");
-  const noneBtn = mk(FLOAT_NONE, "·", "Inline (no float)");
-  const rightBtn = mk(FLOAT_RIGHT, null, "Float right", "px-chevron-right");
-  popover.append(leftBtn, noneBtn, rightBtn);
+  const leftBtn = floatButton(FLOAT_LEFT, current)
+    .tooltip("Float left")
+    .child(new Icon("chevron-left"));
+  const noneBtn = floatButton(FLOAT_NONE, current).tooltip("Inline (no float)").text("·");
+  const rightBtn = floatButton(FLOAT_RIGHT, current)
+    .tooltip("Float right")
+    .child(new Icon("chevron-right"));
 
-  // Anchor inside .write-body so positioning is relative to a known
-  // local origin (not the document, which shifts when yore-windows move).
-  const editor = entry.editor!;
-  const host = editor.parentNode as HTMLElement;
-  if (getComputedStyle(host).position === "static") {
-    host.style.position = "relative";
-  }
-  host.appendChild(popover);
+  const popover = new Box()
+    .cls(POPOVER_CLASS)
+    .absolute()
+    .z(5)
+    .flexRow()
+    .gap(2)
+    .p(2)
+    .bg(bgWindow())
+    .border(accent(0.5))
+    .rounded(4)
+    .shadow("0 2px 8px rgb(0 0 0 / 0.3)")
+    .color(fg())
+    .bindHidden(hidden)
+    .children([leftBtn, noneBtn, rightBtn]);
 
-  const state: FloatState = { popover, target: null, host };
+  const state: FloatState = { popover, hidden, current, embedId: null };
   popovers.set(entry, state);
 
-  // Button clicks: pointerdown so the editor doesn't lose its selection
-  // before we read state.target.
-  popover.addEventListener("pointerdown", (e) => {
-    const target = e.target as HTMLElement;
-    const btn = target.closest<HTMLButtonElement>("button[data-float]");
-    if (!btn || !state.target) return;
-    e.preventDefault();
-    applyFloat(state.target, btn.dataset.float!);
-    syncActive(state);
-    position(state);
+  // pointerdown (not click) so the editor doesn't lose its selection before
+  // the handler reads state.embedId.
+  const apply = (mode: string) => {
+    if (!state.embedId) return;
+    applyFloat(entry, state.embedId, mode);
+    current.set(mode);
+    const rect = entry.surface?.embedRect(state.embedId);
+    if (rect) position(entry, state, rect);
     entry.scheduleSaveOnFloat?.();
-  });
-
-  // Reposition on editor scroll + window resize so the popover stays
-  // glued to its target. Selection-change/click paths refresh too,
-  // but scroll happens without a fresh click.
-  const onScroll = () => {
-    if (!state.popover.hidden) position(state);
   };
-  editor.addEventListener("scroll", onScroll);
-  const ro = new ResizeObserver(() => {
-    if (!state.popover.hidden) position(state);
-  });
-  ro.observe(editor);
+  for (const [btn, mode] of [
+    [leftBtn, FLOAT_LEFT],
+    [noneBtn, FLOAT_NONE],
+    [rightBtn, FLOAT_RIGHT],
+  ] as const) {
+    btn.on("pointerdown", (e) => {
+      e.preventDefault();
+      apply(mode);
+    });
+  }
 
-  // Document-level dismissal: clicks inside the editor are already
-  // handled by page-window.ts's click listener. This catches clicks
-  // outside the editor (toolbar, status bar, other windows, desktop) so
-  // the popover doesn't linger when focus moves elsewhere. Clicks inside
-  // the popover itself are exempt.
-  //
-  // The popover + editor live inside the window's shadow root, so a
-  // document-level e.target retargets to the shadow HOST — contains()
-  // on the in-shadow nodes would then miss every in-editor click and
-  // dismiss the popover the instant it opens. Walk the composed path
-  // (which crosses the boundary and carries the real target) instead.
-  document.addEventListener("mousedown", (e) => {
-    if (state.popover.hidden) return;
-    const path = e.composedPath();
-    if (path.includes(state.popover)) return;
-    if (path.includes(editor)) return;
-    dismiss(state);
-  });
+  const surface = entry.surface;
+  if (surface) {
+    // The platform owns the editor scroll listener and the ResizeObserver; a
+    // null report means the embed was deselected or left the document.
+    surface.onEmbedGeometry((g) => {
+      if (!g) {
+        dismiss(entry, state);
+        return;
+      }
+      state.embedId = g.id;
+      if (!hidden.get()) position(entry, state, g.rect);
+    });
+    // Clicks outside the editor (toolbar, statusbar, another window, the
+    // desktop) dismiss; clicks inside the editor are already routed through
+    // the driver's embed-click handler, and the popover itself is exempt.
+    surface.onOutsideClick({ exemptSelector: `.${POPOVER_CLASS}` }, () => {
+      if (!hidden.get()) dismiss(entry, state);
+    });
+    // Any non-modifier key in the editor means the caret moved or the user
+    // started typing — either way the embed is no longer the focus.
+    surface.onKeys((k) => {
+      if (hidden.get()) return;
+      if (k.key === "Shift" || k.key === "Control" || k.key === "Meta" || k.key === "Alt") return;
+      dismiss(entry, state);
+    });
+  }
 
-  // Any keydown in the editor implies the user moved the caret or
-  // started typing — either way the image is no longer the focus, so
-  // drop the selection + hide. Pure modifier presses (Shift on its own,
-  // Ctrl/Cmd/Alt for a pending shortcut) don't qualify; wait for the next
-  // key. Backspace/Delete on a selected image is handled by the editor's
-  // own keydown in page-window.ts — that runs first and removes the
-  // element, so dismiss() here is a no-op cleanup.
-  editor.addEventListener("keydown", (e) => {
-    if (state.popover.hidden) return;
-    if (e.key === "Shift" || e.key === "Control" || e.key === "Meta" || e.key === "Alt") return;
-    dismiss(state);
-  });
-
+  entry.view.mountFloat(popover);
   return state;
 }
 
-function dismiss(state: FloatState): void {
-  state.popover.hidden = true;
-  state.target?.classList.remove("selected");
-  state.target = null;
+function dismiss(entry: PageEntry, state: FloatState): void {
+  // Idempotent: `setEmbedSelected(null)` re-reports geometry, which lands back
+  // in the `onEmbedGeometry(null)` handler — without this guard the two would
+  // bounce off each other forever.
+  if (state.hidden.get() && state.embedId === null) return;
+  state.hidden.set(true);
+  // Clear the local id BEFORE deselecting: `setEmbedSelected(null)` re-reports
+  // geometry, which lands right back here, and the guard above is only honest
+  // once both halves of the state say "already dismissed".
+  state.embedId = null;
+  entry.surface?.setEmbedSelected(null);
 }
 
-function applyFloat(el: FloatTarget, mode: string): void {
+function applyFloat(entry: PageEntry, id: string, mode: string): void {
+  const surface = entry.surface;
+  if (!surface) return;
   if (mode === FLOAT_LEFT) {
-    el.style.float = "left";
-    el.style.margin = "0 12px 8px 0";
+    surface.setEmbedStyle(id, "float", "left");
+    surface.setEmbedStyle(id, "margin", "0 12px 8px 0");
   } else if (mode === FLOAT_RIGHT) {
-    el.style.float = "right";
-    el.style.margin = "0 0 8px 12px";
+    surface.setEmbedStyle(id, "float", "right");
+    surface.setEmbedStyle(id, "margin", "0 0 8px 12px");
   } else {
-    el.style.float = "";
-    el.style.margin = "";
+    surface.setEmbedStyle(id, "float", "");
+    surface.setEmbedStyle(id, "margin", "");
   }
-  el.classList.add("selected");
+  surface.setEmbedSelected(id);
 }
 
-function syncActive(state: FloatState): void {
-  if (!state.target) return;
-  const current = state.target.style.float || FLOAT_NONE;
-  for (const btn of state.popover.querySelectorAll<HTMLElement>("[data-float]")) {
-    btn.dataset.active = String(btn.dataset.float === current);
-  }
+function syncActive(entry: PageEntry, state: FloatState): void {
+  if (!state.embedId) return;
+  state.current.set(entry.surface?.embedStyle(state.embedId, "float") || FLOAT_NONE);
 }
 
-function position(state: FloatState): void {
-  if (!state.target || state.popover.hidden) return;
-  const targetRect = state.target.getBoundingClientRect();
-  const hostRect = state.host.getBoundingClientRect();
-  // Offset relative to host. Place above the target; if there's no
-  // room (target near the top of the editor), drop below it.
-  const popH = state.popover.offsetHeight || 28;
-  const popW = state.popover.offsetWidth || 110;
-  let top = targetRect.top - hostRect.top - popH - 4;
-  if (top < 4) top = targetRect.bottom - hostRect.top + 4;
-  let left = targetRect.left - hostRect.left + targetRect.width / 2 - popW / 2;
-  left = Math.max(4, Math.min(hostRect.width - popW - 4, left));
-  state.popover.style.top = top + "px";
-  state.popover.style.left = left + "px";
+function position(entry: PageEntry, state: FloatState, target: Rect): void {
+  const surface = entry.surface;
+  if (!surface || state.hidden.get()) return;
+  const host = surface.hostRect();
+  const box = state.popover.rect();
+  // Offset relative to the host. Place above the target; if there's no room
+  // (target near the top of the editor), drop below it.
+  const popH = box.height || 28;
+  const popW = box.width || 110;
+  let top = target.top - host.top - popH - 4;
+  if (top < 4) top = target.bottom - host.top + 4;
+  let left = target.left - host.left + target.width / 2 - popW / 2;
+  left = Math.max(4, Math.min(host.width - popW - 4, left));
+  state.popover.top(top).left(left);
 }

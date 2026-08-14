@@ -76,6 +76,7 @@ import {
   mountHostChild,
   type El,
   type HostEl,
+  type KeySample,
   type PointerSample,
   type Rect,
 } from "../platform/dom.ts";
@@ -309,6 +310,16 @@ export type StyleRefinement = {
 // marker class and this constant must match exactly.
 const GROUP_CLASS = "group";
 
+/** True for the "there is no border here" keywords a caller may hand the
+ *  border family in place of a color. Composing one of these into the
+ *  shorthand (`border: 1px solid none`) yields an INVALID declaration that
+ *  the browser drops on the floor, silently leaving the previous border in
+ *  place — so the border methods detect them and emit `none` instead. */
+function isNoBorderValue(v: string): boolean {
+  const t = v.trim();
+  return t === "" || t === "none" || t === "0";
+}
+
 export class Widget {
   // The platform node handle backing this widget. All of the base class's DOM
   // writes go through it (#627 Phase 2). `el` is a TRANSITIONAL raw accessor
@@ -506,8 +517,16 @@ export class Widget {
   color(v: string): this {
     return this.set("color", v);
   }
+  /** 1px solid `<color>`. The border family composes its argument into a
+   *  shorthand, so a bare keyword that is NOT a color — `"none"`, `"0"`,
+   *  `""` — would build the invalid declaration `border: 1px solid none`,
+   *  which the browser silently DROPS: the widget keeps whatever border it
+   *  already had (a `Button`'s accent face, say) and the call looks like it
+   *  worked. Route those keywords to the real no-border form instead so the
+   *  mistake is impossible rather than merely unlikely; `noBorder()` /
+   *  `borderNone()` remain the intention-revealing spellings. */
   border(v: string): this {
-    return this.set("border", `1px solid ${v}`);
+    return this.set("border", isNoBorderValue(v) ? "none" : `1px solid ${v}`);
   }
   /** Remove the element's border entirely (a UA/base.css face reset — a
    *  chromeless statusbar button, a borderless iframe). */
@@ -520,16 +539,16 @@ export class Widget {
   /** `style` defaults to "solid"; pass "dashed" for a dashed rule (scribe's
    *  REPL prompt-row divider — the one caller so far that isn't solid). */
   borderTop(v: string, style: "solid" | "dashed" = "solid"): this {
-    return this.set("border-top", `1px ${style} ${v}`);
+    return this.set("border-top", isNoBorderValue(v) ? "none" : `1px ${style} ${v}`);
   }
   borderBottom(v: string, px = 1, style: "solid" | "dashed" | "dotted" = "solid"): this {
-    return this.set("border-bottom", `${px}px ${style} ${v}`);
+    return this.set("border-bottom", isNoBorderValue(v) ? "none" : `${px}px ${style} ${v}`);
   }
   borderLeft(v: string, px = 1): this {
-    return this.set("border-left", `${px}px solid ${v}`);
+    return this.set("border-left", isNoBorderValue(v) ? "none" : `${px}px solid ${v}`);
   }
   borderRight(v: string, px = 1): this {
-    return this.set("border-right", `${px}px solid ${v}`);
+    return this.set("border-right", isNoBorderValue(v) ? "none" : `${px}px solid ${v}`);
   }
   /** Border radius — number = px; string passes through (`"50%"`). */
   rounded(v: number | string = 2): this {
@@ -681,6 +700,21 @@ export class Widget {
   hostEl(fn: (el: HostEl) => void): this {
     fn(asHostEl(this.node));
     return this;
+  }
+  /** Bind a `sdk/platform/` CAPABILITY to this widget's element and return
+   *  whatever it builds — the TYPED counterpart to `.hostEl()`, which hands
+   *  out an `unknown` the receiver has to cast. The `El` goes to the platform
+   *  attach function and never to the caller, so a DOM-free program gets the
+   *  capability's own typed surface (`RichTextSurface`, a `TextField`, …)
+   *  without an untyped hole in the middle.
+   *
+   *  This is the seam for a capability the toolkit has not (yet) wrapped in a
+   *  widget of its own. When one widget wants it — the way `Input` owns its
+   *  `TextField` — wrap it there instead; Page's rich-text body is explicitly
+   *  deferred (#862: a generic `RichTextBody` widget waits until Slide and
+   *  Burst prove the shape). */
+  attachPlatform<T>(attach: (el: El) => T): T {
+    return attach(this.node);
   }
   /** ESCAPE HATCH: the reverse of `.hostEl()` — append THIS widget's root as a
    *  child of a foreign `unknown` host the caller doesn't own (a DOM-free
@@ -4981,6 +5015,15 @@ export class Input extends Widget {
   private get field(): El {
     return this.node;
   }
+  /** The `<input type>` — "text" by default. The native pickers are a
+   *  documented toolkit gap (CLAUDE.md § "Known gaps"), so a caller that
+   *  genuinely wants one ("color" for Page's foreColor swatch, "search" for
+   *  a find field) selects it here rather than reaching for the element.
+   *  Value/selection/keys keep going through the `TextField` capability. */
+  type(t: string): this {
+    this.field.attr("type", t);
+    return this;
+  }
   placeholder(s: string): this {
     this.field.attr("placeholder", s);
     return this;
@@ -5037,6 +5080,14 @@ export class Input extends Widget {
   }
   onBlur(fn: (value: string) => void): this {
     return this.own(this.#text.onBlur(() => fn(this.#text.value())));
+  }
+  /** The platform key stream (`KeySample`: kind, key/code, modifiers,
+   *  `preventDefault`/`consume`) — for a field whose behavior needs a MODIFIER
+   *  chord the semantic hooks can't express (Page's find bar: Enter steps to
+   *  the next match, Shift+Enter to the previous). Prefer `onEnter`/`onEscape`/
+   *  `onKey` when the key alone is enough. */
+  onKeys(fn: (k: KeySample) => void): this {
+    return this.own(this.#text.onKeys(fn));
   }
   /** Raw key hook for editing behaviors the semantic hooks don't cover
    *  (auto-advance on "."). Receives the key string and a preventDefault. */

@@ -5,11 +5,12 @@
 // structural `WinHandle` at each point of use, the same opaque-handle posture
 // as text/paint document towards a DOM boundary — just spelled with a real
 // type instead of `any`. The two format toolbars + statusbar chrome are
-// toolkit widgets (view.ts); the contenteditable editor + all
-// execCommand/Range/sanitize/print/link/fancytext/clipart/find/float logic live
-// in the page-window.ts DOM driver behind an editor-host `.hostEl()`. Pure logic
-// is in page-model.ts; find.js/float.js/export.js/share.js stay .js (they read
-// the shared `entry`). Mirrors the document-editor spine (see
+// toolkit widgets (view.ts); the editing surface is
+// `sdk/platform/rich-text.ts`'s `RichTextSurface`, wired by driver.ts —
+// which, since #627 Phase 5 stage 2, is DOM-FREE like this file (the old
+// page-window.ts DOM driver is gone, and with it Page's last ledger entries).
+// Pure logic is in page-model.ts; find.ts/float.ts/export.ts/share.ts read the
+// shared `entry`. Mirrors the document-editor spine (see
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
 import {
@@ -26,7 +27,8 @@ import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { buildPageView, type PageViewHandle, type PageViewOpts } from "./view.ts";
-import { createPageDriver, bindPageHide, type PageEntry, type PageWin } from "./page-window.ts";
+import { createPageDriver, type PageEntry, type PageWin } from "./driver.ts";
+import { onPageHide } from "../../../sdk/platform/dom.ts";
 import { pathLabel } from "./page-model.ts";
 import { clearDocumentContext } from "../../awareness-state.ts";
 
@@ -98,8 +100,7 @@ function newEntry(path: string | null, win: unknown, view: PageViewHandle): Page
     driver: null,
     id: null,
     path,
-    editor: null,
-    root: null,
+    surface: null,
     history: null,
     saveTimer: null,
     writable: true,
@@ -113,15 +114,7 @@ function newEntry(path: string | null, win: unknown, view: PageViewHandle): Page
 }
 
 function attachDriver(entry: PageEntry): Promise<void> {
-  let editorHost: unknown = null;
-  let colorHost: unknown = null;
-  entry.view.withEditorHost((el) => {
-    editorHost = el;
-  });
-  entry.view.withColorHost((el) => {
-    colorHost = el;
-  });
-  entry.driver = createPageDriver(editorHost, colorHost, entry);
+  entry.driver = createPageDriver(entry);
   return entry.driver.ready;
 }
 
@@ -137,28 +130,23 @@ export function create() {
       formats: ["pdf", "html", "md"],
       async build(win: unknown, format: string) {
         const entry = (win as WinHandle)._instance;
-        if (!entry?.editor) return null;
+        const surface = entry?.surface;
+        if (!surface) return null;
         if (format === "pdf") {
-          // pdfFromHost is export-pdf.ts's opaque-host door: this DOM-free
-          // lifecycle hands the editor across as `unknown`, and the one
-          // HTMLElement cast lives inside that fenced module (#627 Phase 5
-          // stage 0, design doc Decision 7 "Page's PDF export").
+          // pdfFromHost is export-pdf.ts's host-handle door: the surface hands
+          // over its content host as a platform `El`, and the one `.raw` read
+          // lives inside that fenced module (design doc Decision 7, "Page's
+          // PDF export").
           const { pdfFromHost } = await import("../../export-pdf.ts");
-          return pdfFromHost(entry.editor, { background: "#ffffff" });
+          return pdfFromHost(surface.contentHost(), { background: "#ffffff" });
         }
         const { toHtmlDocument, toMarkdown } = await import("./export.ts");
-        // Non-null the editor without naming a DOM type (this file compiles
-        // under the no-DOM gate's es2022+webworker lib, where `HTMLElement`
-        // does not exist) — the guard above already proved it present.
-        const readyEntry = entry as PageEntry & { editor: NonNullable<PageEntry["editor"]> };
-        if (format === "html") return toHtmlDocument(readyEntry);
-        // toMarkdown's walker takes a structural DOM-node view (export.ts
-        // stays DOM-lib-independent — it's also reached from this DOM-free
-        // lifecycle); a real HTMLElement's .childNodes satisfies that walk
-        // contract at runtime (every DOM node has nodeType/textContent/etc.)
-        // but isn't structurally identical to it (e.g. plain DOM textContent
-        // is nullable, Node lacks Element-only members) — bridge via unknown.
-        return toMarkdown(readyEntry as unknown as Parameters<typeof toMarkdown>[0]);
+        if (format === "html") return toHtmlDocument(entry.path, surface.getHtml());
+        // A plain-data read-only view of the content tree — no DOM node
+        // crosses, so no cast is needed (this call carried an
+        // `as unknown as Parameters<typeof toMarkdown>[0]` bridge until
+        // export.ts's seam was typed against it).
+        return toMarkdown(surface.getNodes());
       },
     },
     extraMenuItems: (win: unknown) => {
@@ -193,6 +181,7 @@ export function create() {
       onClipart: () => getEntry()?.driver?.insertClipart(),
       onFind: () => getEntry()?.driver?.openFind(false),
       onPrint: () => getEntry()?.driver?.print(),
+      onColor: (v) => getEntry()?.driver?.setColor(v),
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
     };
   }
@@ -231,7 +220,7 @@ export function create() {
     if (role !== "peer") return;
     if (hostDocName && entry.win) entry.win.setTitle(hostDocName);
     const editable = state === "connected";
-    if (entry.editor) entry.editor.setAttribute("contenteditable", editable ? "true" : "false");
+    entry.surface?.setEditable(editable);
     entry.view.setBanner(
       state === "connected"
         ? null
@@ -343,7 +332,7 @@ export function create() {
       if (entry.shareMod?.isSharing(entry)) entry.shareMod.stopSharing(entry);
       clearDocumentContext("page");
     });
-    unbindPageHide = bindPageHide(() => {
+    unbindPageHide = onPageHide(() => {
       for (const win of livePages()) (win as WinHandle)._instance?.driver?.flushSave();
     });
   }

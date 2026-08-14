@@ -2,7 +2,7 @@
 // counters the statusbar shows, and the link/clipart sanitize predicates.
 // No widget, no `document` — importable headless under `bun test`
 // (page-model.test.ts) and by the no-DOM gate. The contenteditable editor +
-// execCommand/Range/sanitize/print live in page-window.ts; chrome in view.ts.
+// rich-text surface + its wiring live in driver.ts; chrome in view.ts.
 
 export const SAVE_DEBOUNCE_MS = 400;
 

@@ -864,6 +864,13 @@ export class El {
   offsetLeft(): number {
     return this.raw.offsetLeft;
   }
+  /** Border-box top offset relative to the nearest positioned ancestor
+   *  (`HTMLElement.offsetTop`) — the vertical counterpart of `offsetLeft`,
+   *  read by an absolutely-positioned overlay item (Sheet's floating clipart/
+   *  FancyText images) that drags in its container's own coordinate space. */
+  offsetTop(): number {
+    return this.raw.offsetTop;
+  }
   /** Whether the element currently carries class `c` (a window frame branches on
    *  its own `collapsed`/`maximized`/`active` state marker). */
   hasClass(c: string): boolean {
@@ -926,6 +933,24 @@ export class El {
     let hit: Element | null = root.elementFromPoint(x, y);
     while (hit && hit !== this.raw) {
       if (hit.matches(selector) && hit.parentNode === this.raw) return new El(hit as HTMLElement);
+      hit = hit.parentElement;
+    }
+    return null;
+  }
+  /** Hit-test at viewport coordinates against this element's own root, then
+   *  walk up from the hit to the nearest ancestor-or-self matching `selector`,
+   *  bounded by this element (the match must be a DESCENDANT of it — any
+   *  depth, unlike `elementUnderPoint`'s direct-child rule). Returns that
+   *  descendant as an `El`, or null. The DOM-free form of
+   *  `document.elementFromPoint(x, y)?.closest(sel)`: a drag that tracks
+   *  "which grid cell is under the pointer now" (Sheet's range-select and
+   *  fill-handle gestures) needs the coordinate hit-test, and its cells sit
+   *  two levels down (`table > tbody > tr > td`). */
+  closestUnderPoint(x: number, y: number, selector: string): El | null {
+    const root = this.raw.getRootNode() as Document | ShadowRoot;
+    let hit: Element | null = root.elementFromPoint(x, y);
+    while (hit && hit !== this.raw) {
+      if (hit.matches(selector) && this.raw.contains(hit)) return new El(hit as HTMLElement);
       hit = hit.parentElement;
     }
     return null;
@@ -1707,7 +1732,12 @@ export function onGlobalPointerStream(opts: PointerStreamOpts): Dispose {
   if (opts.onDown) {
     // No owning element globally → per-gesture capture is a no-op here.
     const onDown = opts.onDown;
-    bind(host, mouse ? "mousedown" : "pointerdown", (p) => onDown(p, NOOP_STREAM_CTL), capturePhase);
+    bind(
+      host,
+      mouse ? "mousedown" : "pointerdown",
+      (p) => onDown(p, NOOP_STREAM_CTL),
+      capturePhase,
+    );
   }
   if (opts.onMove) bind(host, mouse ? "mousemove" : "pointermove", opts.onMove, capturePhase);
   if (opts.onUp) bind(host, mouse ? "mouseup" : "pointerup", opts.onUp, capturePhase);
@@ -1815,13 +1845,11 @@ export function adoptHostSheetWhenRooted(hostEl: unknown, css: string): Dispose 
   return wrapUnknown(hostEl).adoptWhenRooted(css);
 }
 
-
 /** Add/remove a state class on an opaque `.hostEl()` handout (the toggle form
  *  of `addHostClass` — Amp's `is-overflowing` marquee state). */
 export function toggleHostClass(hostEl: unknown, cls: string, on: boolean): void {
   wrapUnknown(hostEl).toggleClass(cls, on);
 }
-
 
 /** The opaque `.hostEl()` handout's content-box width in CSS px — the one-shot
  *  read a driver needs when its host is also the measured surface (Amp's
@@ -1830,7 +1858,6 @@ export function toggleHostClass(hostEl: unknown, cls: string, on: boolean): void
 export function hostClientWidth(hostEl: unknown): number {
   return wrapUnknown(hostEl).clientWidth();
 }
-
 
 /** Delegated listener on an opaque `.hostEl()` handout — same contract as
  *  `El.onDelegated` (DOM-free target + event views, composed-path resolution),

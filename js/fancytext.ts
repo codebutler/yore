@@ -565,6 +565,18 @@ export function renderFancyText(text: string, styleId: number | string) {
   return svg;
 }
 
+/** The same FancyText as MARKUP rather than a live `SVGElement` — the door a
+ *  DOM-free caller needs (#627 Phase 5 stage 2): `RichTextSurface` takes
+ *  embeds as strings, so Page can no longer receive an element. Returns null
+ *  for an unknown style id, exactly like `renderFancyText`.
+ *
+ *  The serialized attributes (`class="fancytext"`, `data-style`, `data-text`)
+ *  are the ones this module has always written, and are what makes a saved
+ *  document round-trip verbatim through the VFS — do not add or reorder any. */
+export function renderFancyTextMarkup(text: string, styleId: number | string): string | null {
+  return renderFancyText(text, styleId)?.outerHTML ?? null;
+}
+
 // ── Picker dialog ────────────────────────────────────────────────────
 
 export async function openFancyTextPicker({ initialText = "", initialStyle = null } = {}) {

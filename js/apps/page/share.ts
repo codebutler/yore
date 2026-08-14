@@ -12,7 +12,7 @@
 import { createYoreLink } from "../../yorelink/yorelink-doc.ts";
 import { applyTextDiff } from "../../yorelink/text-diff.ts";
 
-// Structural slice of PageEntry (js/apps/page/page-window.ts) this binding
+// Structural slice of PageEntry (js/apps/page/driver.ts) this binding
 // needs — kept local (not imported) so this module doesn't reach into the
 // app's DOM-adjacent types.
 interface PageShareEntry {

@@ -1,15 +1,16 @@
 // Sheet — spreadsheet on the sdk/gui toolkit. One window per open file, keyed by
 // VFS inode (survives renames via followById). This file is the DOM-free
 // lifecycle (the no-DOM gate): every yore-window handle is typed `unknown`
-// (never introspected as a DOM element) and narrowed to a local structural
-// `WinHandle` at each point of use, the same opaque-handle posture as
+// (never introspected as a DOM element) and narrowed to the shared `SheetWin`
+// shape at each point of use, the same opaque-handle posture as
 // text/page/paint towards a DOM boundary — just spelled with a real type
 // instead of `any`. The format toolbar + formula bar + statusbar chrome are
 // toolkit widgets (view.ts); the `<table>` grid, the floating-image overlay,
 // and all cell/selection/edit/fill/resize/formula logic live in the
-// sheet-window.ts DOM driver behind a grid-host + formula-host `.hostEl()`. Pure
-// logic is in sheet-model.ts; formula.js/overlay.js stay .js (they read the
-// shared `entry`); share.ts is a per-cell CRDT binding over
+// sheet-window.ts grid driver (DOM-free since #627 Phase 5 stage 4) behind a
+// grid-host + formula-host `.hostEl()`. Pure
+// logic is in sheet-model.ts; overlay.ts renders the floating images (it reads
+// the shared `entry`); share.ts is a per-cell CRDT binding over
 // js/yorelink/yorelink-doc.ts. Mirrors the document-editor spine (see
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
@@ -35,16 +36,11 @@ import {
 } from "./sheet-window.ts";
 import { pathLabel, emptyBody, emptyBodyJson, toCsv } from "./sheet-model.ts";
 
-// Minimal, DOM-lib-independent view of the members this DOM-free lifecycle
-// file touches on a yore-window element — same posture as text/page/paint
-// towards the DOM boundary, spelled with a real type instead of `any`.
-interface WinHandle {
-  classList: { contains(name: string): boolean };
-  dataset: Record<string, string | undefined>;
-  getAttribute(name: string): string | null;
-  setTitle(label: string): void;
-  _instance?: SheetEntry;
-}
+// The yore-window handle this DOM-free lifecycle drives is sheet-window.ts's
+// `SheetWin` (itself the shared `DocWin` shape plus Sheet's own members) — no
+// second local declaration of the same window, and no `_history`/`_revert`
+// redeclaration (the epic's silent-failure trap).
+type WinHandle = SheetWin;
 
 // The lazily-imported collab module (./share.ts), typed off its own exports
 // rather than duplicating yorelink/yorelink-doc.ts's unexported hook/status
@@ -99,7 +95,6 @@ function newEntry(path: string | null, win: unknown, view: SheetViewHandle): She
     driver: null,
     id: null,
     path,
-    root: null,
     history: null,
     saveTimer: null,
     writable: true,
@@ -113,8 +108,8 @@ function newEntry(path: string | null, win: unknown, view: SheetViewHandle): She
     grid: null,
     scroller: null,
     overlay: null,
-    formulaInput: null,
-    editingTd: null,
+    formula: null,
+    editing: null,
     editingPrev: null,
     scheduleSave: () => {},
     recordHistory: () => {},
@@ -149,8 +144,10 @@ export function create() {
         const entry = (win as WinHandle)._instance;
         if (!entry?.driver) return null;
         if (format === "csv") return toCsv(entry.state);
-        const { pdfFromTallElement } = await import("../../export-pdf.ts");
-        return pdfFromTallElement(entry.driver.buildExportTable(), { background: "#ffffff" });
+        // pdfFromHost, not pdfFromTallElement: the driver is DOM-free now and
+        // hands over a platform `El`, never an `HTMLElement` (#627 stage 4).
+        const { pdfFromHost } = await import("../../export-pdf.ts");
+        return pdfFromHost(entry.driver.buildExportTable(), { background: "#ffffff" });
       },
     },
     extraMenuItems: (win: unknown) => {

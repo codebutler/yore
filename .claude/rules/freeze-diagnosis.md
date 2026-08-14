@@ -40,6 +40,22 @@ localStorage["yore.wine.strace"] = "1";   // also mirror lines to the console
 yoreBwStrace.dump();                      // pasteable strace-like log
 ```
 
+While the first guest window is pending, the trace records a `launch_sample`
+every five seconds. Its cumulative counters and per-sample deltas distinguish
+the common launch bottlenecks without enabling expensive `WINEDEBUG` channels:
+
+- `sample` is worker timer latency. A value far above five seconds means the
+  emulator worker itself did not return to its event loop.
+- `jitFresh` versus `cacheHit` / `cacheMiss` separates cold compilation from a
+  warm persisted JIT cache; `cacheEntries`, `installed`, and `groups` show the
+  corresponding live cache state.
+- `heapMiB` exposes memory growth/pressure, and `lastWine` identifies the last
+  guest milestone seen before the sample.
+
+Worker records carry their producer timestamp. If the browser delivers several
+messages after a main-thread stall, `yoreBwStrace.dump()` retains when they were
+observed instead of falsely assigning the whole burst the delivery time.
+
 Default in-Wine channels are **`WINEDEBUG=-all`**. TRACE (`+loaddll,+tid`) is a
 real tax on the ST interpreter — do not leave it on to “see what’s happening”
 during a speed investigation; use `yoreBwStrace` instead. Opt in with

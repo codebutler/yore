@@ -435,6 +435,7 @@ async function boot(msg) {
   let launchProg = String(msg.program || "").trim() || "program";
   let launchTick = null;
   let lastWineLine = "";
+  const traceWallStart = Number(msg.traceWallStart) || Date.now();
 
   const emitStrace = (side, op, args, result, dt) => {
     self.postMessage({
@@ -444,8 +445,49 @@ async function boot(msg) {
       args: args != null ? String(args) : "",
       result: result != null ? String(result) : undefined,
       dt: dt != null ? Number(dt) : undefined,
+      elapsedMs: Math.max(0, Date.now() - traceWallStart),
       tWorker: Date.now(),
     });
+  };
+
+  // A launch can take minutes on some machines. Record enough state on every
+  // heartbeat to distinguish slow guest execution, cold JIT compilation,
+  // cache misses, memory pressure, and a worker event loop that did not get a
+  // turn. This is deliberately always-on in the bounded strace ring: the slow
+  // machine is usually not the developer machine, so opt-in-after-repro loses
+  // the evidence we need (#859).
+  let lastLaunchSampleAt = Date.now();
+  let lastFreshCompiled = 0;
+  let lastCacheHits = 0;
+  let lastCacheMisses = 0;
+  const launchTelemetry = (elapsedSec) => {
+    const now = Date.now();
+    const stats = self.Module && self.Module.wasmJitStats;
+    const fresh = Number(stats && stats.freshCompiled) || 0;
+    const hits = Number(stats && stats.hits) || 0;
+    const misses = Number(stats && stats.misses) || 0;
+    const cache = self.Module && self.Module.wasmJitCache;
+    const installed = self.Module && self.Module.wasmJitInstalledCache;
+    const groups = self.Module && self.Module.wasmJitRuntimeGroups;
+    const heap = self.Module && self.Module.HEAPU8;
+    const sampleMs = now - lastLaunchSampleAt;
+    const args = [
+      "elapsed=" + elapsedSec + "s",
+      "sample=" + sampleMs + "ms",
+      "jitFresh=" + fresh + "(+" + (fresh - lastFreshCompiled) + ")",
+      "cacheHit=" + hits + "(+" + (hits - lastCacheHits) + ")",
+      "cacheMiss=" + misses + "(+" + (misses - lastCacheMisses) + ")",
+      "cacheEntries=" + (cache && typeof cache.size === "number" ? cache.size : 0),
+      "installed=" + (installed && typeof installed.size === "number" ? installed.size : 0),
+      "groups=" + (groups && typeof groups.size === "number" ? groups.size : 0),
+      "heapMiB=" + (heap && heap.buffer ? Math.round(heap.buffer.byteLength / 1048576) : 0),
+      "lastWine=" + JSON.stringify(lastWineLine.slice(0, 80)),
+    ].join(" ");
+    emitStrace("worker", "launch_sample", args, "waiting");
+    lastLaunchSampleAt = now;
+    lastFreshCompiled = fresh;
+    lastCacheHits = hits;
+    lastCacheMisses = misses;
   };
 
   const clearLaunchTick = () => {
@@ -480,6 +522,7 @@ async function boot(msg) {
     launchTick = self.setInterval(() => {
       if (readySent || failed || showingWindow) return;
       const sec = Math.round((Date.now() - launchStartedAt) / 1000);
+      launchTelemetry(sec);
       const detail = lastWineLine ? " last_wine=" + JSON.stringify(lastWineLine.slice(0, 80)) : "";
       emitStrace("worker", "wait", "first_yorewm elapsed=" + sec + "s" + detail, "…");
       self.postMessage({
@@ -608,6 +651,17 @@ async function boot(msg) {
     wineAwareEmit("worker", op, args, result, dt);
 
   emitStrace("worker", "boot_enter", "program=" + launchProg, "ok");
+  emitStrace(
+    "worker",
+    "environment",
+    "cores=" +
+      (self.navigator && self.navigator.hardwareConcurrency
+        ? self.navigator.hardwareConcurrency
+        : 0) +
+      " ua=" +
+      JSON.stringify((self.navigator && self.navigator.userAgent) || "unknown"),
+    "ok",
+  );
   self.postMessage({ type: "status", message: "Loading BoxedWine…" });
   const tBoot = Date.now();
   importScripts(msg.vendorBase + "yore-boot.js");

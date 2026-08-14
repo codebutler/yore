@@ -14,9 +14,9 @@ so the desktop boots from nothing.
   "Executor 2000" fork of ARDI's Executor, open-sourced 2008, MIT — see
   LICENSE; the optional cxmon debugger is GPLv2+, which makes the combined
   binary GPL-terms in practice, same as vendor/doom).
-- Pinned revision: `09fd2994b8c3be304fcb2422b951600ba88459b0` (codebutler/executor —
-  `cursor/rootless-copybits-winbuf-depth-76be`; rootless CopyBits winbuf
-  depth fix for B&W-port text / Wallops blank panes)
+- Pinned revision: `9e011b22f3ab4a6f46106cf1562342cc3522a9d2` (codebutler/executor —
+  `master`; Yore host-ABI rename (`yorebridge`, `yore_*` exports, and
+  `YORE_*` environment variables)
   + the submodule SHAs recorded by that revision.
 - Built with emscripten 3.1.74, boost 1.86.0, SDL2 port 2.32.10.
 - **No app-specific hacks.** An emulator must behave the same no matter which
@@ -39,7 +39,7 @@ so the desktop boots from nothing.
 
 The wasm port, wasm submodule patches (`patches/wasm/` +
 `scripts/apply-wasm-patches.sh`), Mac Scrap ↔ clipboard bridge, always-colour
-`GetNewDialog`, menubar gap fix, rootless 1-bit screen + `pcbridge`, MacTCP
+`GetNewDialog`, menubar gap fix, rootless 1-bit screen + `yorebridge`, MacTCP
 `.IPP` veneer, TextEdit fixes, Platinum AM, Dialog/rootless chrome — all live
 on https://github.com/codebutler/executor. **Do not reintroduce them as pc
 patches.** `vendor/executor/patches/` stays empty.

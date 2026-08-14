@@ -131,8 +131,8 @@ await page.evaluate(async () => {
 
 // Boot the EMULATOR (not just the hub): show() opens the hub + seeds the
 // bundled TeachText, then openFile(TeachText) cold-boots the engine — and
-// pc_mactcp_init() runs the self-test during that boot.
-console.log("[e2e] boot the Executor engine via TeachText (self-test fires in pc_mactcp_init)…");
+// yore_mactcp_init() runs the self-test during that boot.
+console.log("[e2e] boot the Executor engine via TeachText (self-test fires in yore_mactcp_init)…");
 await page.evaluate(async () => {
   const reg = await import("/js/app-registry.ts");
   const executor = await reg.loadAppModule("executor");

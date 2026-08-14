@@ -9,7 +9,7 @@
 //                 with its own Platinum frame (CSD), the menubar is a strip
 //                 at the top of the Yore desktop while Executor is focused,
 //                 and dropdowns overlay the desktop. The engine runs with
-//                 per-window backing buffers (PC_ROOTLESS_WINDOWS=1).
+//                 per-window backing buffers (YORE_ROOTLESS_WINDOWS=1).
 //   "framed"    — the whole 640×480 Mac screen lives inside one Yore window
 //                 (the classic mode; also the fallback for software that
 //                 draws straight to screen memory).

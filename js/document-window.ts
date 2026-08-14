@@ -54,7 +54,7 @@ import { buildExportMenuItem } from "./doc-export.ts";
 // app (Page, Sheet, Text, Paint, …) passes through this module. Each app's
 // own window type is a superset of this — document-window.ts only ever
 // touches the fields below, so a single loose interface (rather than a
-// per-app one like page-window.ts's PageWin) is the right level of typing
+// per-app one like page/driver.ts's PageWin) is the right level of typing
 // here: this module is app-agnostic plumbing, not a Page-specific driver.
 export interface DocWin {
   dataset: Record<string, string | undefined>;

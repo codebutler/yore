@@ -565,16 +565,16 @@ export function renderFancyText(text: string, styleId: number | string) {
   return svg;
 }
 
-// The same render, serialized to markup — the narrow door for DOM-FREE
-// callers (#627 Phase 5: "embeds cross as markup, not nodes"; Sheet's image
-// overlay is the first consumer, Page's is next). This module itself stays
-// DOM-ful and unported (it is on #876's tail); only this string-returning
-// entry point exists for callers below the boundary. The serialized element
-// carries the same `class="fancytext"` / `data-text` / `data-style` markers
-// `renderFancyText` stamps, so it round-trips through the VFS verbatim.
+/** The same FancyText as MARKUP rather than a live `SVGElement` — the door a
+ *  DOM-free caller needs (#627 Phase 5 stage 2): `RichTextSurface` takes
+ *  embeds as strings, so Page can no longer receive an element. Returns null
+ *  for an unknown style id, exactly like `renderFancyText`.
+ *
+ *  The serialized attributes (`class="fancytext"`, `data-style`, `data-text`)
+ *  are the ones this module has always written, and are what makes a saved
+ *  document round-trip verbatim through the VFS — do not add or reorder any. */
 export function renderFancyTextMarkup(text: string, styleId: number | string): string | null {
-  const svg = renderFancyText(text, styleId);
-  return svg ? new XMLSerializer().serializeToString(svg) : null;
+  return renderFancyText(text, styleId)?.outerHTML ?? null;
 }
 
 // ── Picker dialog ────────────────────────────────────────────────────

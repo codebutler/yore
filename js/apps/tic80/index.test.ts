@@ -7,7 +7,11 @@ const calls = {
 };
 
 mock.module("../../gui-app.ts", () => ({
-  toolkitApp: (_opts: unknown, build: (chrome: unknown) => unknown, hooks: { onShow?: (value: unknown) => void }) => {
+  toolkitApp: (
+    _opts: unknown,
+    build: (chrome: unknown) => unknown,
+    hooks: { onShow?: (value: unknown) => void },
+  ) => {
     const inst = build({});
     return {
       async show() {

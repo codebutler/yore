@@ -1341,8 +1341,8 @@ same cam/machines seam. Pure metadata + the defaults parser are the bun-tested
   in the receiving window, which raises itself (`chrome.activate()`) and focuses
   the tab. Emptying the source window closes it, browser-style. Tab ids are
   therefore minted per-store with a window prefix (`w<seq>t<n>`) so an adopted
-  tab can't collide with its new home's ids, and `store.reserveNumber` keeps the
-  numeric fallback labels distinct.
+  tab can't collide with its new home's ids, and `store.reserveNumber` prevents
+  future `nextNumber()` allocations from reusing adopted tab numbers.
 - **`create()`** (in the DOM-free `index.ts`) returns `{ show, hide, isVisible,
   onQuit, openWith }`:
   - `show()` → `mountToolkitWindow({ app:"terminal", width:720, height:440 },

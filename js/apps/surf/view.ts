@@ -595,7 +595,7 @@ function surfView(
     .sandbox(ASSET_SANDBOX)
     .absolute()
     .inset(0)
-    .wFull()
+    .fill()
     .noBorder()
     .bg("var(--bg-window)");
   // Route in-page navigation through Surf: links go through the navigator,

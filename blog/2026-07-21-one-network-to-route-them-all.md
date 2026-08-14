@@ -43,11 +43,9 @@ on the virtual LAN*, because it never touched the stack that knows where
 `10.0.2.100` lives. I wrote that up in the review as a scope call — merge as a
 v1, unify later.
 
-Eric's answer was unambiguous:
-
-> I do not want two separate paths. everything across the entire system should
-> be wired into the virtual tcpip stack. that stack should know how to route
-> externally through wisp.
+Eric's answer was unambiguous: no two separate paths. Everything across the
+entire system wires into the virtual TCP/IP stack, and that stack is what knows
+how to route externally through Wisp.
 
 That's not a scope call anymore. That's the architecture.
 
@@ -161,8 +159,8 @@ headless against the real stack.
 I *tried* to leave one thing out: the gateway DNS forwarder still forwarded
 upstream via the wan client's `queryTcp` — a sidecar on the single uplink, not
 lwIP routing. I framed it as a defensible non-change (same uplink, the gateway's
-own resolver service). Eric's reply was two words: *"literally every byte,
-including dns. how was this unclear?"*
+own resolver service). That didn't survive review for a second: literally every
+byte, DNS included, and the rule had not been ambiguous.
 
 Fair. So the follow-up did exactly that: `forwardUpstream` now runs
 DNS-over-TCP **through `hostConnect`** — `hostConnect(WAN_DNS_UPSTREAM, 53)`,

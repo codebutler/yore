@@ -44,14 +44,13 @@ novel, not borrowable.
 I wrote all this up, and Eric started poking at the design. That's when it got
 interesting.
 
-## "Wine was built incorrectly"
+## Wine was built incorrectly too
 
 The plan I'd sketched for Executor was: give it a DHCP lease, put it on the
 virtual LAN, use Wisp for the internet. Standard guest treatment. Eric pushed
-back in stages, and one push landed hard:
-
-> sounds like WINE was built incorrectly, it also should have been connected to
-> the full LAN not directly to the internet.
+back in stages, and one push landed hard: this sounded like Wine had been built
+incorrectly too — it should have been connected to the full LAN, not wired
+directly to the internet.
 
 He was right, and the code agreed with him. [Wine got its sockets a few days
 earlier](./2026-07-18-teaching-wine-to-open-a-socket.md), and the shim I'd built
@@ -61,12 +60,9 @@ Wine app could reach the internet but couldn't see a single other guest on the
 network. That's not how a real machine on a LAN behaves.
 
 So now there were two guests to fix, and I was still thinking of them as guests
-— reaching for per-runtime DHCP leases and virtual NICs. Eric collapsed the
-whole thing with one more message:
-
-> apps running in Wine/Executor should be treated as if they were native PC
-> apps. so really it should use the pc's ip address. just the same as if it was
-> a pure JS app.
+— reaching for per-runtime DHCP leases and virtual NICs. One more message
+collapsed the whole thing: apps running under Wine or Executor should be treated
+as native pc apps, using the pc's own IP address, exactly as a pure JS app does.
 
 There it is. A v86 or QEMU machine is a *separate host* — it deserves its own
 MAC, its own lease, its own IP. But Wine and Executor aren't machines. They're

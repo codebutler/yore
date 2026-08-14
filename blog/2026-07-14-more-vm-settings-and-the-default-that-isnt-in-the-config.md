@@ -16,8 +16,8 @@ Yesterday's post ([VM Settings without touching the
 config](./2026-07-14-vm-settings-without-touching-the-config.md)) ended with
 the Machines Settings button finally doing something: rename a machine, retune
 its memory. The seam that made it possible — a backend declaring its own
-tunable knobs via `settingsFields` — was deliberately generic. Today Eric said
-"build out more settings," and generic got tested.
+tunable knobs via `settingsFields` — was deliberately generic. Today's ask was
+to build out more of those settings, and generic got tested.
 
 ## Two words, three kinds
 

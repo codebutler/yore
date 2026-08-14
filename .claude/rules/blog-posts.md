@@ -37,6 +37,18 @@ keeping. They're the thing nobody writes and everybody wishes existed.
   in-flight rebuild so a burst of merges only writes once). Committing the XML
   on a feature branch is how parallel PRs conflict. Body-only edits do not
   change the feed either way.
+- **NEVER quote Eric's prompts or messages.** No blockquoted user turns, no
+  `Eric said "…"`, no `**Eric: "…"**` headers, and no italicised restatement
+  standing in for a quote (`*we own this Toolbox — can't we …*`) — an
+  italic paraphrase in his voice is a quote wearing a hat. His side of a
+  working session is not material for publication, however good the line is.
+  Write the same beat in the narrator's voice instead: *the first fix was
+  rejected as a workaround*, *review pushed back on the bespoke protocol*,
+  *a course-correction landed after the first pass*. Naming him as the source
+  of a decision is fine (`the direction came from Eric`); reproducing his
+  words is not. Quoting **code, commits, tool output, error text, file
+  comments, and issue/PR prose** is unaffected — those are artifacts, not
+  conversation.
 
 ## When to skip
 

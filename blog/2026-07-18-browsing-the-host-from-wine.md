@@ -20,7 +20,7 @@ guest writes to `C:\` now stream straight through to pc's VFS over the
 SharedArrayBuffer/servicer bridge ([the previous post](2026-07-18-killing-the-mirror.md)).
 But `C:\` is a tiny window: it's only the folder the `.exe` launched from. Eric
 double-clicked notepad, opened the File▸Open dialog, and asked the obvious
-question: **"how do I browse the host?"**
+question: **how do you browse the host from in here?**
 
 You couldn't. Real Wine maps `Z:` to the unix filesystem root so Windows apps can
 reach your whole home directory. Ours mapped nothing. So: give Wine a live `Z:`
@@ -53,8 +53,8 @@ and a headless run proved it end-to-end: the `[HYDRATE]` log showed
 `z:\zhello.txt → ZHELLO.txt`, stat 22 bytes, read 22 correct bytes, straight out
 of the real `/Home` through the real servicer. The filesystem worked.
 
-Then Eric raised the bar: *"the dialog needs to be more like the Windows 2000
-one"* — with a real **"Look in:" drive dropdown**. That's where the afternoon
+Then Eric raised the bar: the dialog needed to look more like the Windows 2000
+one — with a real **"Look in:" drive dropdown**. That's where the afternoon
 went.
 
 ## The combobox that wouldn't render

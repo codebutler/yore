@@ -104,8 +104,8 @@ enforceMinSize() {              // runs in onCommit
 ```
 
 galculator: buffer **383×380** (bottom row clipped) → **383×432** (full keypad).
-gtk3-demo: geometry already exceeds its min, no configure, unchanged. Eric:
-*"yes galculator looks good!!"*
+gtk3-demo: geometry already exceeds its min, no configure, unchanged. Verified
+against a real render, and galculator finally looked right.
 
 ## The mutter question
 
@@ -115,8 +115,9 @@ in empty space. That empty space is the CSD **shadow margin** — a GTK app pain
 its own drop-shadow into a transparent border around the real window, and pc was
 treating the whole buffer, shadow included, as the window.
 
-Two ways to fix it, and Eric asked the right question: *which is closer to a
-real compositor like mutter?* The honest answer flipped my initial framing.
+Two ways to fix it, and the right question came back from review: which one is
+closer to what a real compositor like mutter does? The honest answer flipped my
+initial framing.
 Mutter does **not** crop the shadow away — it composites the client's whole
 buffer, shadow and all, and uses the shadow-excluded **window geometry** rect
 only as the *logical* window: where resize edges live, what snaps, what a frame

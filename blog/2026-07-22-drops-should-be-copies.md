@@ -63,8 +63,9 @@ The intent was sync-with-original. The effect was nagware.
 
 ## The fix is a subtraction
 
-The question answered itself once Eric said it: "drop the handle completely.
-We already have a way to mount the host. This should be a full copy."
+The question answered itself once it was said out loud: drop the handle
+completely. We already have a way to mount the host — a drop should be a full
+copy.
 
 That last part is the important design line. pc *does* have a live-host-files
 feature — `host-mount.ts`, backed by the File System Access API's directory

@@ -48,7 +48,7 @@ loses its position. The fix is one line — read `positions.neighbors ||
 positions.network`, write the new key — but it's the class of bug that ships
 clean through every gate and only shows up as a vague "huh, my icon moved."
 
-## "Aren't those built-in special cases?"
+## Aren't those built-in special cases?
 
 Mid-verification, Eric asked the better question: why are Home and Neighbors
 hard-coded desktop builtins instead of standard alias files?

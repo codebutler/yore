@@ -92,7 +92,7 @@ and a live status line bound to a signal. `onStatus` already existed to feed the
 progress dialog; it now feeds the panel. `onAdopted` calls `clearLoading()`.
 
 My first pass kept the progress dialog *and* added the panel, and Eric's
-response was immediate and correct: "now we have two loading dialogs tho?" Two
+response was immediate and correct: that left two loading dialogs. Two
 surfaces narrating one boot, one of which the window manager could out-live —
 which is the whole bug. So the dialog went away. The window opens straight
 away carrying the panel and becomes the guest surface at adoption; its × is the

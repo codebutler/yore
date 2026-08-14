@@ -1,5 +1,5 @@
 ---
-title: "\"How much bigger would it be?\" — sizing the Atlas base map"
+title: "Sizing the Atlas base map before designing its delivery"
 date: 2026-07-01T03:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_014esVFM6ub2b83ehS87UJAp
@@ -77,7 +77,7 @@ failed request is a fact about a request, not a fact about the world.
   and nothing else; guessing produces confident plans built on nothing.
 - **Simplification is a habit from the era of loading everything.** Once you
   tile, per-feature minzoom does level-of-detail for you — keep the full data.
-- **"How much bigger would it be?" is the whole review.** If the answer is
-  "slightly," the debate is over.
+- **Asking how much bigger it would be is the whole review.** If the answer
+  is "slightly," the debate is over.
 - **A 404 is one bad URL.** Don't promote it to an unavailable dataset without
   checking.

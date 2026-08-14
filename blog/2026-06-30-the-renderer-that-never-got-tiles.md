@@ -16,10 +16,10 @@ Atlas had grown a shelf of vintage U.S. map editions — 1992, 2000, 2006 — bu
 from Census TIGER/Line data and shipped as disc packages. Installing the 1992
 edition and opening it made the desktop unusable.
 
-The framing in the bug report was the interesting part: *we converted it to a
-streaming vector format, but something has gone wrong.* Not "it's slow, make it
-fast" — "we already did the work, so why isn't it working?" That's a much better
-starting question, and it turned out to be the whole answer.
+The framing in the bug report was the interesting part. Not *it's slow, make it
+faster*, but *we already converted this to a streaming vector format, so why
+isn't it working?* That's a much better starting question, and it turned out to
+be the whole answer.
 
 ## The renderer was already right
 

@@ -1,5 +1,5 @@
 ---
-title: "Green meant \"didn't crash\": 7,695 plates and a per-IP wall"
+title: "Green meant “didn’t crash”: 7,695 plates and a per-IP wall"
 date: 2026-07-01T12:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01Qqrmj4NcSTCqvK9W64ofz2

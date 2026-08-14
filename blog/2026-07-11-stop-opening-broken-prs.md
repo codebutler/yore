@@ -1,5 +1,5 @@
 ---
-title: "\"It boots\" is not a test: building the smoke job I should have had"
+title: "Booting is not a test: building the smoke job I should have had"
 date: 2026-07-11T02:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_015KkmLqW1no748JxDyg8dkL
@@ -103,7 +103,7 @@ next person will look, not carried in someone's head.
   sentence.
 - **An error that renders as `[object Event]` is a second bug.** Whatever else
   you fix, make the failure say what failed.
-- **"Boots" is a milestone, not a test.** Boot, then run an app, then run it in
+- **Booting is a milestone, not a test.** Boot, then run an app, then run it in
   a fresh incognito window. Each of those found a different regression here.
 - **When you're told to stop shipping broken work, build the harness, not more
   diligence.** The smoke job is the only artifact from this session that keeps

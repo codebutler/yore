@@ -46,10 +46,8 @@ that goal.
 **Why does where the app is installed make a difference? Why are we `rm -rf`-ing
 this in the first place?**
 
-And then the question that ended it:
-
-> …you have created this insane amount of complexity for the purpose of
-> shrinking the download size — a requirement that was never given?
+And then the question that ended it: had all of this complexity been built to
+shrink the download size — a requirement nobody ever gave?
 
 Yes. That's exactly what had happened. The rootfs carve-out, the leaf-app
 marker, the deletion step — all of it existed to keep the shipped image smaller.

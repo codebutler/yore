@@ -85,8 +85,8 @@ the freedom that made the position ambiguous.
   approach.
 - **Ask for a reference image.** "Like VirtualBox" is a mood; a screenshot is a
   spec, and reviewing against it is objective.
-- **When a report says "not specific to this app," believe it and go up a
-  layer.** The modal jitter was every modal, and fixing it in Machines would
+- **When a report says the bug isn't specific to this app, believe it and go up
+  a layer.** The modal jitter was every modal, and fixing it in Machines would
   have left it everywhere else.
 - **Two systems positioning one element will fight.** Centring transform plus
   drag offsets equals sub-pixel disagreement per frame. Anchoring the element to

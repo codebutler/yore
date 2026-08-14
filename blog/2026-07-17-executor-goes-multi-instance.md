@@ -1,5 +1,5 @@
 ---
-title: "\"Why isn't it free?\" — how one question turned Executor multi-instance"
+title: "“Why isn’t it free?” — how one question turned Executor multi-instance"
 date: 2026-07-18T01:27:44Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_014qeCcoUUGTVbqStiPxgRgX

@@ -1,11 +1,24 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
-  // Markdown under scripts/ is excluded because oxfmt 0.52.0's markdown
-  // formatter CORRUPTS prose. On scripts/linux-audit/README.md it rewrites the
-  // contents of an inline code span (`sys_wasm32_*` -> `sys_wasm32*\*`), turns
-  // a literal intraword underscore into an asterisk (COND_SYSCALL ->
-  // COND*SYSCALL), and eats the spaces on either side of a code span. The
-  // output is stable across passes, so it is a wrong fixed point, not a
-  // convergence artifact. Re-check on an oxfmt upgrade before removing this.
-  "ignorePatterns": ["**/*.css", "**/*.html", "scripts/**/*.md"]
+  // ALL markdown is excluded because oxfmt 0.52.0's markdown formatter
+  // CORRUPTS prose (#926). On scripts/linux-audit/README.md it rewrites the
+  // contents of an inline code span (`sys_wasm32_*` -> `sys_wasm32*\*` — code
+  // spans are literal by CommonMark, so nothing may touch them), turns a
+  // literal intraword underscore into an asterisk (COND_SYSCALL ->
+  // COND*SYSCALL, which changes the RENDERED text), and eats the spaces on
+  // either side of a code span, welding words together. The output is stable
+  // across passes, so it is a wrong fixed point, not a convergence artifact.
+  //
+  // The scope is repo-wide rather than scripts-only because the gate PUSHES
+  // files toward the corrupted form: format:check demands oxfmt's fixed point,
+  // and the corrupted output IS that fixed point. So a contributor edits a
+  // help.md, the gate fails, they run `bun run format` as the error tells them
+  // to, the prose is corrupted, and CI then certifies it. The 76 markdown files
+  // under js/ and sdk/ (mostly the Help app's user-facing help.md) were checked
+  // and are undamaged today — they simply contain no triggering construct. That
+  // is luck, not safety.
+  //
+  // Formatting markdown bought us nothing here in the first place, so the
+  // exclusion costs nothing. Re-check on an oxfmt upgrade before removing this.
+  "ignorePatterns": ["**/*.css", "**/*.html", "**/*.md"]
 }

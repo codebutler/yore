@@ -31,12 +31,7 @@
 // timing/easing constants are the old anim.ts verbatim; all motion respects
 // prefers-reduced-motion through the toolkit's central gate.
 
-import {
-  createEl,
-  type El,
-  type PointerSample,
-  type PointerStreamCtl,
-} from "../platform/dom.ts";
+import { createEl, type El, type PointerSample, type PointerStreamCtl } from "../platform/dom.ts";
 import { prefersReducedMotion, Widget } from "./toolkit.ts";
 import {
   CARD_H,
@@ -475,9 +470,7 @@ export class CardTable extends Widget {
   moveCards(cardIds: CardId[], toPile: PileId): Promise<void> {
     const to = this.tPiles.get(toPile);
     if (!to) return Promise.resolve();
-    const moving = cardIds
-      .map((id) => this.tCards.get(id))
-      .filter((c): c is TCard => Boolean(c));
+    const moving = cardIds.map((id) => this.tCards.get(id)).filter((c): c is TCard => Boolean(c));
     const sources = new Set<TPile>();
     for (const c of moving) {
       if (c.pileId && c.pileId !== toPile) {
@@ -852,7 +845,10 @@ export class CardTable extends Widget {
 
   private pointerMove(p: PointerSample): void {
     if (this.tapOnly) {
-      if (Math.hypot(p.clientX - this.tapOnly.startX, p.clientY - this.tapOnly.startY) > DRAG_THRESHOLD) {
+      if (
+        Math.hypot(p.clientX - this.tapOnly.startX, p.clientY - this.tapOnly.startY) >
+        DRAG_THRESHOLD
+      ) {
         this.tapOnly = null;
       }
     }

@@ -212,7 +212,11 @@ export function pileFootprintRect(pile: GeomPile): SlotRect {
 /** The drop target under board-coordinate point (x,y): any pile whose
  *  footprint (± a 12px margin) contains the point, preferring the pile whose
  *  footprint center is closest. Null when the point misses every pile. */
-export function pickHitPile<T extends GeomPile>(piles: Iterable<T>, x: number, y: number): T | null {
+export function pickHitPile<T extends GeomPile>(
+  piles: Iterable<T>,
+  x: number,
+  y: number,
+): T | null {
   let best: T | null = null;
   let bestDist = -1;
   for (const p of piles) {

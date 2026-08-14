@@ -15,7 +15,6 @@
 import {
   createEl,
   mountToDocumentBody,
-  addHostClass,
   fontsReady,
   setBodyCursor,
   type El,
@@ -283,7 +282,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   // ── now-playing marquee ─────────────────────────────────────────────────
   function attachNowPlaying(hostEl: Host): void {
     hostEl.adoptSheet(BODY_CSS);
-    addHostClass(hostEl, "amp-now-playing");
+    hostEl.addClass("amp-now-playing");
     nowPlayingHost = hostEl;
     wireContextMenu(hostEl);
   }
@@ -330,7 +329,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   // ── playlist ────────────────────────────────────────────────────────────
   function attachPlaylist(hostEl: Host): void {
     hostEl.adoptSheet(BODY_CSS);
-    addHostClass(hostEl, "amp-body--playlist");
+    hostEl.addClass("amp-body--playlist");
     hostEl.style("height", "100%");
     hostEl.style("min-height", "0");
     const ol = createEl("ol");

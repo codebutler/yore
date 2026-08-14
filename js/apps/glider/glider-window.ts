@@ -5,8 +5,8 @@
 // 512×342 1-bit canvas, the game-over/pause overlay, the physics step, the
 // rAF loop, and the keyboard input — lives here, expressed entirely through
 // `sdk/platform/dom.ts` + `canvas.ts`'s opaque handles (the `Host` methods
-// `.mount`, the module-level `adoptHostStyles`/`addHostClass`, plus `asCanvas`
-// and `onGlobalKeys`). No DOM type is named anywhere in this file — it's checked
+// `.mount`/`.adoptStyles`/`.addClass`, plus `asCanvas` and `onGlobalKeys`).
+// No DOM type is named anywhere in this file — it's checked
 // DOM-free by tsconfig.nodom.json, same gate as every other toolkit app. (It
 // used to be a
 // DOM-typed `tsconfig.drivers.json` driver, back when `.hostEl()` handed out
@@ -20,8 +20,6 @@
 
 import {
   createEl,
-  adoptHostStyles,
-  addHostClass,
   onGlobalKeys,
   type Dispose,
   type Host,
@@ -109,8 +107,8 @@ export interface GliderDriver {
 }
 
 export function createGliderDriver(host: Host, sink: GliderSink): GliderDriver {
-  adoptHostStyles(host, STAGE_CSS);
-  addHostClass(host, "glider-stage");
+  host.adoptStyles(STAGE_CSS);
+  host.addClass("glider-stage");
 
   const canvas = createEl("canvas");
   canvas.addClass("glider-canvas");

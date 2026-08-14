@@ -1465,6 +1465,19 @@ export class Host {
   toggleClass(cls: string, on: boolean): void {
     this.el.toggleClass(cls, on);
   }
+  /** Add a class to this host — for a driver that styles the host element
+   *  it was handed without ever unwrapping it via `.node()` at the call
+   *  site (Amp's now-playing/playlist body states, the sequencer's own
+   *  root class). */
+  addClass(cls: string): void {
+    this.el.addClass(cls);
+  }
+  /** Set (replace) the `class` attribute on this host — for a driver that
+   *  stamps its host's whole class list in one shot rather than adding to
+   *  whatever's already there (Egg's tama-body class, set once at boot). */
+  setClass(cls: string): void {
+    this.el.attr("class", cls);
+  }
   /** This host's content-box width in CSS px — the one-shot read a driver
    *  needs when its host is also the measured surface (Amp's marquee
    *  compares its text's `scrollWidth` against it to decide whether to
@@ -1495,6 +1508,15 @@ export class Host {
    *  host. Returns the observer's disposer. */
   adoptSheet(css: string): Dispose {
     return this.el.adoptWhenRooted(css);
+  }
+  /** Adopt a micro-sheet into this host's containing root IMMEDIATELY (no
+   *  retry) — distinct from `adoptSheet`, which retries until the host
+   *  lands in a root. Returns false if the host hasn't landed in a shadow
+   *  root / the document yet (the caller's own responsibility to retry, or
+   *  to know the host is already rooted — Glider's stage CSS, adopted right
+   *  after the driver mounts its host into an already-rooted window). */
+  adoptStyles(css: string): boolean {
+    return this.el.adopt(css);
   }
 
   // ── events ──
@@ -1906,29 +1928,6 @@ export function mountToDocumentBody(el: El): Dispose {
  *  driver constructs/appends an instance of it. */
 export function whenElementDefined(tag: string): Promise<void> {
   return customElements.whenDefined(tag).then(() => undefined);
-}
-
-/** Adopt a micro-sheet into a host's containing root IMMEDIATELY (no retry) —
- *  distinct from `Host.adoptSheet`, which retries until the host lands in a
- *  root. Returns false if the host hasn't landed in a shadow root / the
- *  document yet (the caller's own responsibility to retry, or to know the
- *  host is already rooted). */
-export function adoptHostStyles(host: Host, css: string): boolean {
-  return host.node().adopt(css);
-}
-
-/** Set the `class` attribute on a host — the module-level counterpart to
- *  `El.attr("class", …)` for a driver that styles the host element it was
- *  handed without ever unwrapping it via `.node()` at the call site. */
-export function setHostClass(host: Host, cls: string): void {
-  host.node().attr("class", cls);
-}
-
-/** Add a class to a host — the module-level counterpart to `El.addClass`
- *  for a driver that styles the host element it was handed without ever
- *  unwrapping it via `.node()` at the call site. */
-export function addHostClass(host: Host, cls: string): void {
-  host.node().addClass(cls);
 }
 
 /** Register a DevTools-only global hook (`window.<name> = fn`) — for the

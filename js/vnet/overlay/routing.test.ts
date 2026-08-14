@@ -36,6 +36,19 @@ describe("overlay ownership", () => {
     });
   });
 
+  test("treats duplicate connections for one full key as one owner", () => {
+    expect(
+      resolveOverlayDestination(parseIpv6Text(toIpv6(IDENTITY_YORE, PEER)), OWN, [PEER, PEER]),
+    ).toMatchObject({ kind: "node", pubkey: PEER, local: false });
+
+    const guest = parseIpv6Text(toLanPrefix(IDENTITY_YORE, PEER).cidr.replace("::/64", "::2"));
+    expect(resolveOverlayDestination(guest, OWN, [PEER, PEER])).toMatchObject({
+      kind: "guest",
+      pubkey: PEER,
+      local: false,
+    });
+  });
+
   test("rejects a source that does not belong to the authenticated sender", () => {
     expect(sourceMatchesPeer(parseIpv6Text(toIpv6(IDENTITY_YORE, PEER)), PEER)).toBe(true);
     expect(sourceMatchesPeer(parseIpv6Text(toIpv6(IDENTITY_YORE, PEER)), OWN)).toBe(false);

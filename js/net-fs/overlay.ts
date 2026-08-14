@@ -7,7 +7,7 @@ import { getReachPolicy } from "../vnet/reach-policy.ts";
 import { formatIp } from "../vnet/wan/codecs.ts";
 import { injectYoreNetPacket, setYoreNetOutbound } from "../vnet/yorenet-tun.ts";
 import { getIdentitySync } from "./identity.ts";
-import { getActions, getRoster } from "./lobby.ts";
+import { findPeerByPubkey, getActions, getRoster } from "./lobby.ts";
 
 let started = false;
 
@@ -23,9 +23,12 @@ function dbg(message: string, ...details: unknown[]): void {
 
 const transport = createOverlayTransport({
   ownPubkey: () => getIdentitySync()?.pubkey ?? null,
-  peers: () => getRoster().map((peer) => ({ peerId: String(peer.peerId), pubkey: peer.pubkey })),
+  peers: () =>
+    getRoster()
+      .filter((peer) => findPeerByPubkey(peer.pubkey) === peer.peerId)
+      .map((peer) => ({ peerId: String(peer.peerId), pubkey: peer.pubkey })),
   send(packet, peerId) {
-    getActions()?.sendIp6(packet, peerId);
+    return getActions()?.sendIp6(packet, peerId);
   },
   inject: injectYoreNetPacket,
   findGuest: (address) => findGuestPortByIp6(formatIp(address)),

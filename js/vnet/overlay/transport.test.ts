@@ -67,4 +67,24 @@ describe("overlay packet transport", () => {
     transport.inbound(udp(aGuest, bGuest, 9, 5000), "a");
     expect(injected).toHaveLength(2);
   });
+
+  test("propagates send backpressure to the TUN reader", async () => {
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const backpressured = createOverlayTransport({
+      ownPubkey: () => B,
+      peers: () => [{ peerId: "a", pubkey: A }],
+      send: () => blocked,
+      inject: () => {},
+      findGuest: () => null,
+      policy: () => null,
+    });
+
+    const result = backpressured.outbound(udp(bNode, aNode, 1000, 1001));
+    expect(result).toBe(blocked);
+    release();
+    await result;
+  });
 });

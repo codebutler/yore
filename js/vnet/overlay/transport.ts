@@ -33,7 +33,7 @@ export function createOverlayTransport(deps: OverlayTransportDeps) {
   const dbg = (message: string, ...details: unknown[]) => deps.debug?.(message, ...details);
 
   return {
-    outbound(packet: Uint8Array): void {
+    outbound(packet: Uint8Array): void | Promise<void> {
       const parsed = parseIpv6Packet(packet);
       const own = deps.ownPubkey();
       if (!parsed || !own || !sourceMatchesPeer(parsed.src, own)) {
@@ -61,7 +61,7 @@ export function createOverlayTransport(deps: OverlayTransportDeps) {
         return;
       }
       dbg("tx", packet.length, destination.pubkey.slice(0, 8));
-      void deps.send(new Uint8Array(packet), peer.peerId);
+      return deps.send(new Uint8Array(packet), peer.peerId);
     },
 
     inbound(payload: unknown, peerId: string): void {

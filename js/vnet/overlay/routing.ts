@@ -30,7 +30,9 @@ export function resolveOverlayDestination(
   ownPubkey: string,
   peerPubkeys: Iterable<string>,
 ): OverlayDestination {
-  const keys = [ownPubkey, ...peerPubkeys];
+  // Multiple live tabs may advertise the same authenticated machine key.
+  // They are alternate connections to one owner, not an address collision.
+  const keys = [...new Set([ownPubkey, ...peerPubkeys])];
   if (isYore6Address(addr)) {
     const decoded = fromIpv6(addr);
     if (!decoded || decoded.identity !== IDENTITY_YORE)

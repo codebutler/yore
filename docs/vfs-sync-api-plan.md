@@ -4,7 +4,7 @@ Status: **plan / pre-code**. Branch `claude/vfs-sync-api-ticket-660`.
 
 ## The problem
 
-Every emscripten/interpreter guest that needs to see pc's files today **mirrors**
+Every emscripten/interpreter guest that needs to see Yore's files today **mirrors**
 a VFS folder into a private, synchronous filesystem: bulk-copy the whole subtree
 in at boot (`readVfsTree` → `writeTree`), run the guest against that RAM copy,
 then reconcile changes back asynchronously (`createVfsMirror`: debounced outbound
@@ -192,7 +192,7 @@ three cases, not one:
 - **Strategy C — synchronous write-through over a non-emscripten guest FS.**
   **Wine** has no emscripten FS; it uses a vendored Map-based `VirtualFS`
   (`vendor/wine-assembly/lib/filesystem.js`) inside its worker. ✅ **Shipped
-  (this branch):** every guest mutation writes straight through to pc's VFS via
+  (this branch):** every guest mutation writes straight through to Yore's VFS via
   the `SyncVfsClient` (`js/apps/wine/live-fs.ts`'s `wrapVfsWriteThrough`) — the
   debounced two-way `createVfsMirror`/`mirror-ops`/`persistMirrorOps` apparatus
   is gone, saves land live/synchronously, same futex substrate underneath.
@@ -210,14 +210,14 @@ three cases, not one:
   `createVfsMirror` outside Executor.
 
   ✅ **Live `Z:` host drive (follow-up branch):** a *second* drive maps onto
-  pc's `/Home`, browsable in place (like real Wine's `Z:` → the unix root), and
+  Yore's `/Home`, browsable in place (like real Wine's `Z:` → the unix root), and
   here reads DO go live — the drive is new so nothing depends on the fragile read
   path. `wrapLiveFs` (`live-fs.ts`) generalizes the write-through to route by
   drive and adds Z: read-hydration: on demand it `list`/`stat`/`read`s `/Home`
   through a second client (a servicer rooted at `/Home`; the `go` wake carries a
   `drive` tag) and injects the results into the vendored Map, so the same read
   path runs on real bytes. A case map (lowercase guest path → real
-  case-sensitive VFS path) bridges the VirtualFS's lowercasing to pc's
+  case-sensitive VFS path) bridges the VirtualFS's lowercasing to Yore's
   case-sensitive VFS. The dialog UI is a vendored-WAT patch
   (`patches/drive-hop.patch`): a `[Z:]`/`[C:]` drive-hop entry at each drive
   root, plus a full-path fix in the IDOK handler so a Save names the right drive;
@@ -284,7 +284,7 @@ capability staging — every consumer gets full live read+write.
    watchdog heartbeat, so a slow write never reads as a freeze). The debounced
    `mirror-ops`/`persistMirrorOps` path is deleted. Reads stay the `importSiblings`
    boot seed (see Strategy C for why). Headless-verified: notepad `File → Save`
-   lands live in `/Home/Programs/note.txt`, read straight back from the pc VFS.
+   lands live in `/Home/Programs/note.txt`, read straight back from the Yore VFS.
    The main-thread runner (legacy escape hatch) stays on `createVfsMirror`.
 5. **DOSBox** — ✅ done (Strategy A). Ported to `dosbox-worker.ts`
    (`transferControlToOffscreen` + servicer), C:\ remounted onto a `VFSFS` view of
@@ -581,7 +581,7 @@ debounced `mirror-ops`/`persistMirrorOps` write-back is deleted; reads stay the
 `importSiblings` boot seed (Strategy C explains why the fragile vendored read
 path is left untouched). The watchdog counts servicing as liveness. Verified
 headless (SwiftShader): booted notepad on a seeded file, `File → Save`, and read
-the typed bytes straight back out of the pc VFS. The legacy main-thread runner
+the typed bytes straight back out of the Yore VFS. The legacy main-thread runner
 stays on `createVfsMirror`.
 
 Remaining consumers, each its own atomic in-browser-verified pass (the engine

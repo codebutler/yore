@@ -73,18 +73,18 @@ import { transferCanvasToWorker } from "../../../sdk/platform/canvas.ts";
 // The /yore futex ring's data region — the per-round read/write chunk cap for
 // the standalone SAB the worker's VFSFS root mount blocks on (the worker
 // chunks larger writes under it). Host-side sizing only, no ABI/wasm-symbol
-// counterpart to keep in sync (unlike PC_MACTCP_DATA_BYTES below).
+// counterpart to keep in sync (unlike YORE_MACTCP_DATA_BYTES below).
 const YORE_VFS_DATA_BYTES = 256 * 1024;
 
-// The pc_mactcp ring's data region (#711) — MUST match PC_MACTCP_DATA_BYTES in
+// The yore_mactcp ring's data region (#711) — MUST match YORE_MACTCP_DATA_BYTES in
 // codebutler/executor src/wind/mactcp_bridge.cpp (the exported wasm symbol
-// name is fork ABI and stays pc_mactcp until that's renamed there too). A
+// name is part of the synchronized Yore host ABI). A
 // SEPARATE ring from /yore so a blocking TCPRcv parked on the net futex
 // never stalls a guest file call.
-const PC_MACTCP_DATA_BYTES = 64 * 1024;
+const YORE_MACTCP_DATA_BYTES = 64 * 1024;
 
 // Rootless (frameless) window mode — each Mac window becomes a real Yore
-// window via the engine's pcbridge (see rootless-window.ts). The DEFAULT;
+// window via the engine's yorebridge (see rootless-window.ts). The DEFAULT;
 // "framed" (settings.ts) keeps the whole Mac screen in one Yore window.
 function rootlessEnabled(): boolean {
   return executorDecorations() === "frameless";
@@ -306,8 +306,8 @@ export function createExecutorDriver(
       get HEAPU32(): Uint32Array {
         return u32;
       },
-      _pc_rootless_table: () => table,
-      _pc_rootless_ring: () => inputRing,
+      _yore_rootless_table: () => table,
+      _yore_rootless_ring: () => inputRing,
     };
   }
   let sabModule: ReturnType<typeof makeSabModule> | null = null;
@@ -333,7 +333,7 @@ export function createExecutorDriver(
       ring: {
         buffer: sab,
         byteOffset: ringAddr,
-        byteLength: DATA_OFFSET + PC_MACTCP_DATA_BYTES,
+        byteLength: DATA_OFFSET + YORE_MACTCP_DATA_BYTES,
       },
     });
   }
@@ -501,7 +501,7 @@ export function createExecutorDriver(
   // in preRun). Built page-side: localStorage isn't reachable in a worker.
   function buildEnv(rootless: boolean): Record<string, string> {
     const env: Record<string, string> = {};
-    if (rootless) env.PC_ROOTLESS_WINDOWS = "1";
+    if (rootless) env.YORE_ROOTLESS_WINDOWS = "1";
     // SDL2's emscripten backend attaches keyboard listeners to the element
     // this hint names — '#canvas' (resolved to Module.canvas by the patched
     // glue), the worker's stub canvas our injected events dispatch on.
@@ -523,15 +523,15 @@ export function createExecutorDriver(
     env.MacVolumes = idbfsDir + "/images:" + GUEST_DISKS;
     // localStorage["yore.executor.netDebug"]="1" → the MacTCP `.IPP` driver
     // narrates every socket call it services ([mactcp] lines, #711).
-    if (debugFlag("yore.executor.netDebug")) env.PC_MACTCP_DEBUG = "1";
+    if (debugFlag("yore.executor.netDebug")) env.YORE_MACTCP_DEBUG = "1";
     // localStorage["yore.executor.netSelfTest"]="<host>:<port>:<msg>" → the
     // in-engine MacTCP boot self-test (#711). Test harness only.
     const selftest = localStorageGet("yore.executor.netSelfTest");
     if (selftest) {
       const [sHost, sPort, ...sMsg] = selftest.split(":");
-      env.PC_MACTCP_SELFTEST_HOST = sHost || "10.0.2.1";
-      env.PC_MACTCP_SELFTEST_PORT = sPort || "7";
-      if (sMsg.length) env.PC_MACTCP_SELFTEST_MSG = sMsg.join(":");
+      env.YORE_MACTCP_SELFTEST_HOST = sHost || "10.0.2.1";
+      env.YORE_MACTCP_SELFTEST_PORT = sPort || "7";
+      if (sMsg.length) env.YORE_MACTCP_SELFTEST_MSG = sMsg.join(":");
     }
     return env;
   }

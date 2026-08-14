@@ -29,6 +29,7 @@ import {
   type ShareStatusInfo,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 // Tool ids match the classic data-tool values / setTool names. Glyphs are BARE
 // px- names (IconButton prepends `px-`), same sprites the classic template used.
@@ -54,9 +55,9 @@ export interface BurstViewOpts {
 export interface BurstViewHandle {
   root: Window;
   /** Hand the canvas stage host (SplitView pane A) to the driver. */
-  withStageHost(fn: (el: unknown) => void): void;
+  withStageHost(fn: (el: Host) => void): void;
   /** Hand the Properties/Layers rail host (SplitView pane B) to the driver. */
-  withRailHost(fn: (el: unknown) => void): void;
+  withRailHost(fn: (el: Host) => void): void;
   setActiveTool(tool: string): void;
   setSnap(on: boolean): void;
   setStatus(text: string): void;

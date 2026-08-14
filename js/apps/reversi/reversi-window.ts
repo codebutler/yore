@@ -8,7 +8,7 @@
 // nodom-checked (`tsconfig.nodom.json`). The pure board rules live in
 // reversi-model.ts (bun-tested).
 
-import { createEl, mountHostChild, type El, type Dispose } from "../../../sdk/platform/dom.ts";
+import { createEl, type El, type Dispose, type Host } from "../../../sdk/platform/dom.ts";
 import {
   EMPTY,
   BLACK,
@@ -94,9 +94,9 @@ export interface ReversiDriver {
   unmount(): void;
 }
 
-export function createReversiDriver(host: unknown, callbacks: ReversiCallbacks): ReversiDriver {
+export function createReversiDriver(host: Host, callbacks: ReversiCallbacks): ReversiDriver {
   const boardEl = createEl("div");
-  mountHostChild(host, boardEl);
+  host.mount(boardEl);
   boardEl.adopt(REVERSI_CSS);
   boardEl.addClass("reversi-board");
 

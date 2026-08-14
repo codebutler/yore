@@ -4,6 +4,7 @@
 // Guest winepc.drv (Wine 11 FS) emits CREATE/FLUSH on /dev/pcwm; host adopts.
 
 import type { WineBootInput, WineCallbacks, WineDriver } from "../../wine-common.ts";
+import type { Host } from "../../../../../sdk/platform/dom.ts";
 import {
   createSockSab,
   createSockServicer,
@@ -100,11 +101,11 @@ function makeHostBackend(): NetBackend {
 }
 
 export function createBoxedWineDriver(
-  hostEl: unknown,
+  hostEl: Host,
   callbacks: WineCallbacks,
   bootOpts: BoxedBootOpts = {},
 ): WineDriver {
-  const host = hostEl as HTMLElement;
+  const host = hostEl.node().raw;
   host.replaceChildren();
   // Transparent host — a black fill showed as L-gutters around the rootless
   // canvas whenever the boot window size didn't match the guest HWND.

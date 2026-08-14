@@ -61,7 +61,7 @@ import { dropOnFolder } from "./drop-action.ts";
 import { extractDropFiles, importDropFilesInto } from "./external-drop.ts";
 import { openIconMenu, openFolderMenu } from "./icon-menu.ts";
 import { isDropletEntry } from "./scripting/droplet-manifest.ts";
-import { appendHostChild } from "../sdk/platform/dom.ts";
+import { wrapEl, type Host } from "../sdk/platform/dom.ts";
 // `sdk/gui/table-grid.ts` (list mode) and `sdk/gui/toolkit.ts` (icon mode's
 // IconGrid) are both loaded lazily (dynamic import, at the point of use
 // below), NOT a static top-level import: this module is reachable from
@@ -73,7 +73,7 @@ import { appendHostChild } from "../sdk/platform/dom.ts";
 
 export interface FolderViewHandle {
   el: unknown; // opaque; use mountInto() in DOM-free contexts
-  mountInto: (host: unknown) => void;
+  mountInto: (host: Host) => void;
   refresh: () => void;
   navigate: (path: string) => void;
   setViewMode: (mode: string) => void;
@@ -866,8 +866,8 @@ export function createFolderView(opts: {
   render();
   return {
     el: root as unknown,
-    mountInto(host: unknown) {
-      appendHostChild(host, root);
+    mountInto(host: Host) {
+      host.mount(wrapEl(root));
     },
     refresh,
     navigate,

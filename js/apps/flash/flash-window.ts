@@ -7,9 +7,9 @@
 //
 // DOM-FREE (#627 Phase 3 §5): checked with the no-DOM lib by
 // tsconfig.nodom.json. It builds its own stage/catalog/player markup with
-// `createEl`/`El` (never `wrapUnknown`, never a `.raw` read — the ONE
-// unavoidable unknown→El bridge, mounting the built stage into the opaque
-// `.hostEl()` handout, goes through `mountHostChild`). The movie iframe
+// `createEl`/`El` (never `wrapUnknown`, never a `.raw` read — mounting the
+// built stage into the opaque `.hostEl()` handout goes through `Host.mount`).
+// The movie iframe
 // itself — element creation, mount/removal, and the postMessage handshake's
 // origin + source-window verification — is owned by
 // `sdk/platform/iframe-host.ts`'s `PlayerFrameHost`, the "ContentFrame/
@@ -21,7 +21,7 @@ import { alertDialog } from "../../dialog.ts";
 import { pickPath } from "../../file-picker.ts";
 import { readBlob, stat } from "../../vfs/index.ts";
 import { entryFilename } from "../../file-handlers.ts";
-import { createEl, mountHostChild, type El } from "../../../sdk/platform/dom.ts";
+import { createEl, type El, type Host } from "../../../sdk/platform/dom.ts";
 import { createPlayerFrameHost, type FramePost } from "../../../sdk/platform/iframe-host.ts";
 import { searchGames, resolveSwf, thumbUrl, type CatalogGame } from "./store.ts";
 
@@ -278,7 +278,7 @@ function buildStage(): Stage {
   };
 }
 
-export function createFlashDriver(host: unknown, sink: FlashSink): FlashDriver {
+export function createFlashDriver(host: Host, sink: FlashSink): FlashDriver {
   const {
     stage,
     gridEl,
@@ -291,7 +291,7 @@ export function createFlashDriver(host: unknown, sink: FlashSink): FlashDriver {
     errBackBtn,
   } = buildStage();
   stage.adoptWhenRooted(STAGE_CSS);
-  mountHostChild(host, stage);
+  host.mount(stage);
 
   const frames = createPlayerFrameHost(playerEl, "fl-frame");
   let framePost: FramePost | null = null;

@@ -11,7 +11,7 @@
 import { alertDialog, confirmDialog, customDialog } from "../../dialog.ts";
 import { current, setScreenName } from "../../identity.ts";
 import { identiconSvg } from "../../identicon.ts";
-import { pickLocalFile } from "../../../sdk/platform/dom.ts";
+import { pickLocalFile, type Host } from "../../../sdk/platform/dom.ts";
 import { attachInlineCompletion } from "../../../sdk/gui/inline-completion.ts";
 import {
   Box,
@@ -83,7 +83,7 @@ export interface AutocompleteHost {
  *  own `@`-trigger + screen-name-list instantiation of the app-neutral
  *  `sdk/gui/inline-completion.ts` widget. Returns a disposer that removes
  *  the listeners and the shared popover. */
-export function attachAutocomplete(hostEl: unknown, host: AutocompleteHost): () => void {
+export function attachAutocomplete(hostEl: Host, host: AutocompleteHost): () => void {
   return attachInlineCompletion<string>(hostEl, {
     trigger: "@",
     getCandidates: (fragment) => host.getCandidates(fragment),

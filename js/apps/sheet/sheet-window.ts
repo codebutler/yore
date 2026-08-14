@@ -35,11 +35,11 @@
 
 import {
   createEl,
-  elFromHost,
   onGlobalPointerStream,
   setBodyCursor,
   type Dispose,
   type El,
+  type Host,
   type KeySample,
   type PointerSample,
 } from "../../../sdk/platform/dom.ts";
@@ -259,11 +259,11 @@ function styleAll(el: El, props: Record<string, string>): void {
 }
 
 export function createSheetDriver(
-  gridHost: unknown,
-  formulaHost: unknown,
+  gridHost: Host,
+  formulaHost: Host,
   entry: SheetEntry,
 ): SheetDriver {
-  const host = elFromHost(gridHost);
+  const host = gridHost.node();
   const view = entry.view;
 
   // Adopt the grid content sheet into this window's shadow root (once).
@@ -294,7 +294,7 @@ export function createSheetDriver(
   const inputEl = createEl("input");
   inputEl.attr("type", "text");
   inputEl.addClass("sheet-formula-input");
-  elFromHost(formulaHost).append(inputEl);
+  formulaHost.mount(inputEl);
   const formula = attachTextField(inputEl);
   entry.formula = formula;
 

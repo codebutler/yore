@@ -22,6 +22,7 @@ import {
   resolveGatewayCidr6,
   migrateGatewayCidr6,
   GATEWAY_CIDR6_AUTO,
+  LEGACY_GATEWAY_CIDR6,
 } from "./config.ts";
 import { toIpv6, IDENTITY_YORE } from "./yore6-addr.ts";
 import { getIdentity, getIdentitySync } from "../net-fs/identity.ts";
@@ -70,7 +71,16 @@ interface NetworkInterface {
   addAddress(cidr: string): Promise<void>;
   removeAddress(cidr: string): Promise<void>;
   setMtu(mtu: number): Promise<void>;
-  setRouterAdvertisements(options: { prefix: string } | null): Promise<void>;
+  setRouterAdvertisements(
+    options: {
+      prefixes: readonly {
+        prefix: string;
+        validLifetime?: number;
+        preferredLifetime?: number;
+        initialOnly?: boolean;
+      }[];
+    } | null,
+  ): Promise<void>;
 }
 
 /** A leasable network interface as tcpip.js hands it back (tap or bridge). */
@@ -427,8 +437,23 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
     await bridge.addAddress(cidr6Text);
     const cidr6 = parseCidr6(cidr6Text);
     if (config.routerAdvertisementsEnabled !== false) {
+      const prefixes: Array<{
+        prefix: string;
+        validLifetime?: number;
+        preferredLifetime?: number;
+        initialOnly?: boolean;
+      }> = [{ prefix: `${cidr6.networkText}/${cidr6.prefix}` }];
+      const legacy = parseCidr6(LEGACY_GATEWAY_CIDR6);
+      if (cidr6.networkText !== legacy.networkText) {
+        prefixes.push({
+          prefix: `${legacy.networkText}/${legacy.prefix}`,
+          validLifetime: 0,
+          preferredLifetime: 0,
+          initialOnly: true,
+        });
+      }
       await bridge.setRouterAdvertisements({
-        prefix: `${cidr6.networkText}/${cidr6.prefix}`,
+        prefixes,
       });
     }
   }

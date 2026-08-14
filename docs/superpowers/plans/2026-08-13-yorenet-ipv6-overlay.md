@@ -479,7 +479,7 @@ Final verification on 2026-08-14:
 
 - tcpip.js fork: 77 wire tests and 68 stack tests pass; changed packages pass
   TypeScript and Biome checks. The fork worktree is clean at
-  `368939602f35be97cd2e35ee3300af2c3ca61f3a`.
+  `d4fd734b619fab2c19151187e813c8a3629186f7`.
 - pc: lint, formatting, typecheck (including the route-name source guard), and
   all 2,403 unit/integration tests pass on the merge with current `main`.
 - Two-browser acceptance: all 18 mesh checks pass, including node and keyed

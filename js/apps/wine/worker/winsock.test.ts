@@ -106,7 +106,7 @@ describe("worker-side DNS (gethostbyname ⇄ connect)", () => {
     expect(a1).not.toBe(a3);
     expect(addrToDotted(a1).startsWith("10.255.")).toBe(true);
     // connect() recovers the original hostname from the synthetic address; the
-    // host-socket seam (hostConnect) then routes it — a name in pc's local DNS
+    // host-socket seam (hostConnect) then routes it — a name in Yore's local DNS
     // records resolves on-LAN, any other name is resolved by the Wisp relay.
     expect(c.hostForAddr(a1)).toBe("example.com");
     expect(c.hostForAddr(a3)).toBe("other.net");

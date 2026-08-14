@@ -10,7 +10,7 @@
 // Protocol (postMessage from rootless-paint.ts):
 //   adopt / flush / resize / drop / dispose / setSkipUpload
 
-import { blitBgraToRgba } from "./pcwm-blit.ts";
+import { blitBgraToRgba } from "./yorewm-blit.ts";
 
 interface PaintView {
   canvas: OffscreenCanvas;

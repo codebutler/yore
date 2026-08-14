@@ -1,14 +1,14 @@
-// rootless-window.ts — the pc-side compositor for Executor's rootless
-// (frameless) window mode. The engine patch (vendor/executor SOURCE.md §
-// "pc rootless-windows bridge") gives every Mac window a PRIVATE 32bpp
+// rootless-window.ts — the Yore-side compositor for Executor's rootless
+// (frameless) window mode. The engine's `pcbridge` patch (see
+// vendor/executor SOURCE.md) gives every Mac window a PRIVATE 32bpp
 // backing buffer and publishes a seqlock'd snapshot table + per-window
 // dirty rects into wasm memory; input flows back through an SPSC ring.
-// This driver polls the table each rAF and keeps one pc yore-window per
+// This driver polls the table each rAF and keeps one Yore window per
 // visible Mac window: mounts on create, closes on dispose, follows
 // move/resize/retitle, and blits dirty buffer regions into each window's
-// canvas. Guest global coordinates are identity-mapped to pc desktop
-// coordinates (#content is inset:0), so a Mac window at (gx,gy) IS the pc
-// window at left:gx top:gy.
+// canvas. Guest global coordinates are identity-mapped to Yore desktop
+// coordinates (#content is inset:0), so a Mac window at (gx,gy) IS the
+// Yore window at left:gx top:gy.
 //
 // Mount vs blit (#734): toolkit setup creates the canvas before winEl is
 // assigned. Dirty must not be acked until the host window is shown, and a
@@ -141,7 +141,7 @@ interface GuestView {
   dead: boolean;
   // Shell strip (bridge flag bit 2): the Browser's launcher band. System
   // chrome, not a document window — no taskbar button, menubar-style
-  // focus gating, and exempt from the guest→pc raise mirror.
+  // focus gating, and exempt from the guest→Yore raise mirror.
   shell: boolean;
 }
 
@@ -287,7 +287,7 @@ export function createRootlessCompositor(
   // localStorage["yore.executor.rootlessDebug"]="1" makes the poll loop narrate
   // what the guest's window-snapshot table publishes each ~second — the
   // magic/ABI handshake, the menubar height, and how many VISIBLE windows the
-  // guest reports vs how many pc windows the compositor has mounted. Left
+  // guest reports vs how many Yore windows the compositor has mounted. Left
   // in-tree so a "nothing appears / black screen" report can be diagnosed from
   // a real session (flip the flag, relaunch, paste the [executor-rootless]
   // lines): the loop runs on the page rAF, so it ticks even when the guest's
@@ -431,7 +431,7 @@ export function createRootlessCompositor(
         noResize: true,
         noMaximize: true,
         minimized: true,
-        // CSD: no pc frame — the window's own Platinum chrome is the frame
+        // CSD: no Yore frame — the window's own Platinum chrome is the frame
         // and its close box posts through the normal guest event path.
         noTitlebar: true,
         // The Browser's launcher band is system chrome, like the menubar
@@ -473,7 +473,7 @@ export function createRootlessCompositor(
       view.win = win;
       const winEl = windowHandle(win).node();
       view.winEl = winEl;
-      // Strip pc's frame (background/border/shadow): Platinum IS the frame.
+      // Strip Yore's frame (background/border/shadow): Platinum IS the frame.
       winEl.addClass("wl-csd");
       // Click-to-raise among sibling Mac windows (WM group stacking otherwise
       // freezes z by shadow/position — Amp wants that; Mac windows don't).
@@ -537,7 +537,7 @@ export function createRootlessCompositor(
     };
   }
 
-  // Size the pc window to the VISIBLE (cropped) buffer — residual chrome
+  // Size the Yore window to the VISIBLE (cropped) buffer — residual chrome
   // inset (dw/dh) is added to the frame, never clipped off the canvas.
   // Always write style width/height (even before the window is measurable):
   // mountToolkitWindow keeps the INITIAL mount size, and a guest struct-rect
@@ -570,7 +570,7 @@ export function createRootlessCompositor(
     const winEl = view.winEl;
     if (!winEl) return;
     // Identity map clipped to the desktop below the menubar: guest global
-    // == pc desktop, CSD frame IS the struct rect — but rows under the
+    // == Yore desktop, CSD frame IS the struct rect — but rows under the
     // Platinum bar (or off the top of the Mac screen) stay hidden.
     const vis = visibleHostSize(view);
     view.cropLeft = Math.max(0, vis.x - view.gx);
@@ -664,7 +664,7 @@ export function createRootlessCompositor(
     mountCatchupTimer = setTimeout(pulse, 0);
   }
 
-  // ── the Platinum menu bar strip (top of the pc desktop, on focus) ──────
+  // ── the Platinum menu bar strip (top of the Yore desktop, on focus) ──────
 
   let strip: {
     win: unknown;
@@ -832,7 +832,7 @@ export function createRootlessCompositor(
   function ensureOverlay(): void {
     if (overlay) return;
     const el = createEl("div");
-    // Above every pc window (the documented full-desktop overlay band) and
+    // Above every Yore window (the documented full-desktop overlay band) and
     // capturing ALL pointer input while a menu is tracked — MenuSelect owns
     // the mouse, exactly like the real Mac.
     el.style("position", "fixed");
@@ -944,7 +944,7 @@ export function createRootlessCompositor(
   }
 
   // ── desktop-resize → guest screen follows (debounced) ─────────────────
-  // The guest screen tracks the pc viewport so whole-screen apps keep
+  // The guest screen tracks the Yore viewport so whole-screen apps keep
   // filling it as the window resizes.
 
   let resizeTimer = 0;
@@ -1002,8 +1002,8 @@ export function createRootlessCompositor(
     // AND the Browser's launcher band (shell views below) show only while
     // an Executor window is focused (or a menu is down).
     const chromeShown = stripVisible(menuCount > 0);
-    // Tell the guest when THIS instance is no longer the active pc app
-    // (desktop click / another pc window) — and when it becomes active
+    // Tell the guest when THIS instance is no longer the active Yore app
+    // (desktop click / another Yore window) — and when it becomes active
     // again. Menus-open counts as focused (chromeShown already includes
     // that); without this, Mac windows stay hilited after the host leaves.
     syncHostFocus(chromeShown);
@@ -1117,8 +1117,8 @@ export function createRootlessCompositor(
       blit(view, slotW);
     }
 
-    // Guest → pc raise: when the GUEST brings a window forward (an app's
-    // own SelectWindow), the pc window follows. Host pointerdown already
+    // Guest → Yore raise: when the GUEST brings a window forward (an app's
+    // own SelectWindow), the Yore window follows. Host pointerdown already
     // activate()s; with independent-stack that puts the clicked window on
     // top of its siblings. This path covers guest-initiated raises too —
     // showWindowGroup → bringToFront is idempotent when already frontmost
@@ -1130,7 +1130,7 @@ export function createRootlessCompositor(
       // Shell strip exemption: the Browser re-fronts its launcher band
       // after every close/launch (in its native single-screen world that
       // was invisible — nothing could overlap the band). Mirroring that as
-      // a pc raise trampled unrelated pc apps and stole focus, so system
+      // a Yore raise trampled unrelated Yore apps and stole focus, so system
       // chrome never rides the raise mirror.
       if (fv?.win && !fv.shell) {
         showWindowGroup(fv.win);

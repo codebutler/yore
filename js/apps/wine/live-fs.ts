@@ -1,9 +1,9 @@
-// The Wine⇄pc-VFS live-filesystem adapter (#660) — the pure, DOM-free half of
+// The Wine⇄YoreFS live-filesystem adapter (#660) — the pure, DOM-free half of
 // the worker runner's guest filesystem. Two drives ride the same
 // SharedArrayBuffer/servicer substrate TIC-80 and ScummVM use (a SyncVfsClient
 // per drive, js/kernel/wasi/futex.ts, over js/sync-fs/vfs-backing.ts):
 //
-//   • C:\  = the exe's pc folder. WRITE-THROUGH only: every guest mutation
+//   • C:\  = the exe's Yore folder. WRITE-THROUGH only: every guest mutation
 //     persists straight to YoreFS (replacing the old debounced createVfsMirror
 //     / mirror-ops / persistMirrorOps write-back). READS stay the importSiblings
 //     boot seed — Wine's guest FS is the vendored Map-based VirtualFS
@@ -13,14 +13,14 @@
 //     across the whole game matrix headless. Seeding runs it on byte-identical
 //     data, so it can't regress; only the OUTBOUND mirror is replaced.
 //
-//   • Z:\  = pc's WHOLE VFS root, browsable LIVE (like real Wine's Z: → the
+//   • Z:\  = Yore's WHOLE VFS root, browsable LIVE (like real Wine's Z: → the
 //     unix root). This drive is NEW — no shipped game depends on it — so live
 //     reads are safe here: on demand the adapter lists / stats / reads through
 //     the client and injects the results into the vendored Map, so that same
 //     fragile read path runs against real bytes. Writes persist through the
 //     VFS, whose own policy decides writability (EROFS outside /Home + its
 //     carve-outs) — a guest is no more and no less restricted than a native
-//     pc app. Because YoreFS is
+//     Yore app. Because YoreFS is
 //     CASE-SENSITIVE ("/Home/Documents") while the VirtualFS lowercases every
 //     path, a case map (lowercase guest path → real VFS rel path) is built during
 //     enumeration and consulted for every stat/read/write.

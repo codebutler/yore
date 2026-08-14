@@ -43,9 +43,9 @@ yoreBwStrace.dump();                      // pasteable strace-like log
 Default in-Wine channels are **`WINEDEBUG=-all`**. TRACE (`+loaddll,+tid`) is a
 real tax on the ST interpreter — do not leave it on to “see what’s happening”
 during a speed investigation; use `yoreBwStrace` instead. Opt in with
-`localStorage["yore.wine.wineDebug"]="+winepc,+loaddll,+tid"`. There is **no**
-fatal “no display after Ns” kill — the trace keeps a `wait(first_pcwm)`
-heartbeat until winepc speaks or you close the window.
+`localStorage["yore.wine.wineDebug"]="+yore,+loaddll,+tid"`. There is **no**
+fatal “no display after Ns” kill — the trace keeps a `wait(first_yorewm)`
+heartbeat until yorewm speaks or you close the window.
 
 ## Why launch takes minutes (not “mIRC is slow”)
 
@@ -58,7 +58,7 @@ A measured BoxedWine mIRC boot (ISO already cached) looks like this:
 | 20–40s | wineboot + `services.exe` + `winedevice.exe` + `plugplay.exe` + `rpcss.exe` |
 | 40s | **mirc.exe** finally maps |
 | 43s | **explorer.exe** (WineAppBar) unless disabled |
-| ~46s | first `/dev/pcwm` CREATE |
+| ~46s | first `/dev/yorewm` CREATE |
 | ~68s | first FLUSH — window paints |
 
 mIRC 6.35 is a small PE. **Wine 11’s NT userspace** is not. BoxedWine’s web
@@ -93,7 +93,7 @@ amount of reading our own source will explain it.
 ## What #859 turned out to be (measured, twice, then A/B-proven)
 
 - 27.9 s and 29.3 s main-thread freezes at first guest-window materialize, with
-  a **40-byte** `/dev/pcwm` round left unserviced for 25 s.
+  a **40-byte** `/dev/yorewm` round left unserviced for 25 s.
 - Attribution: **`js=1` sample vs `native=2856`** — 28.6 s of a 29.3 s stall
   inside browser-native code with no JavaScript on the stack.
 - Causal A/B (`yore.wine.skipBlitUpload=1`, which drops ONLY the GPU-touching
@@ -112,7 +112,7 @@ Guest painting left the main thread, per `.claude/rules/workers.md`:
   rootless host; owns each hwnd's `OffscreenCanvas` + `ImageData`
 - `rootless-host.ts` calls `transferControlToOffscreen` at bind time and posts
   transferred BGRA copies; main never `getContext`/`putImageData`s guest pixels
-- Conversion (`pcwm-blit.ts`) + coalesced upload run in the worker
+- Conversion (`yorewm-blit.ts`) + coalesced upload run in the worker
 
 **Verify** (SwiftShader sandbox, same harness that measured 29 s):
 

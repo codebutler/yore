@@ -76,10 +76,10 @@ Executor targets roughly **System 6 / early System 7-era** software:
 well-behaved 68k applications and games. There is no serial port, no
 AppleTalk, no INITs/CDEVs (system extensions), and PowerPC support is
 minimal. **TCP networking works** via a from-scratch MacTCP `.IPP` driver
-that talks to pc's host sockets — MacTCP apps (like the bundled
+that talks to Yore's host sockets — MacTCP apps (like the bundled
 [Flynn](https://github.com/ecliptik/flynn) Telnet client,
 [Geomys](https://github.com/ecliptik/geomys) Gopher browser, and
-[Wallops](https://jcs.org/wallops) IRC client) reach the internet as pc
+[Wallops](https://jcs.org/wallops) IRC client) reach the internet as Yore
 apps, not as a guest host. Programs that poke undocumented
 parts of the system will not run — that's the nature of an API
 reimplementation. For real full-machine emulation with genuine Apple
@@ -103,12 +103,12 @@ details and comments.
 ## Compatibility notes
 
 - Frameless mode sizes the 1-bit Mac screen to your desktop: windowed apps
-  (like Geomys) float as individual pc windows, while whole-screen apps
+  (like Geomys) float as individual Yore windows, while whole-screen apps
   (like MacPaint, whose tool and pattern palettes live in a full-screen
   gray "desk" window) fill the screen the way they did on a real Mac. Color
   windows still get private 32bpp buffers; B&W ports stay screen-backed so
   classic screen-smashers keep working; host windows are identity-mapped and
   clipped below the Platinum menubar. Framed mode is a fixed 640×480 screen
-  inside one pc window.
+  inside one Yore window.
 - A first launch extracts Executor's own minimal System file — no Apple
   software is downloaded or bundled.

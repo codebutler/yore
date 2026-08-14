@@ -79,7 +79,7 @@ export function boxedRootZipOverride(): string | null {
   return null;
 }
 
-/** Package id for the Wine 11 + winepc.drv root FS on R2 (pc-packages). */
+/** Package id for the Wine 11 + wineyore.drv root FS on R2 (pc-packages). */
 export const BOXEDWINE_FS_PKG = "boxedwine-fs";
 
 /**

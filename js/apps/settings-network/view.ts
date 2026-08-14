@@ -736,7 +736,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .color(fg(0.55))
             .mT(2)
             .text(
-              "This PC's keyed /128. Surf answers here with no DNS name involved — from a guest, from this PC, or from a peer's guest alike.",
+              "This computer's keyed /128. Surf answers here with no DNS name involved — from a guest, from this computer, or from a peer's guest alike.",
             ),
         ),
     );

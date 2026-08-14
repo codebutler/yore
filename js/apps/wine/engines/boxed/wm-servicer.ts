@@ -1,13 +1,13 @@
-// wm-servicer.ts — main-thread peer for /dev/pcwm SAB rounds (pc-wm.js).
+// wm-servicer.ts — main-thread peer for /dev/yorewm SAB rounds (yore-wm.js).
 // DOM-free leaf (SharedArrayBuffer + Atomics only). Decodes guest frames with
-// winepc-abi and fans them out; host→guest replies sit in a queue drained by READ.
+// yorewm-abi and fans them out; host→guest replies sit in a queue drained by READ.
 //
 // READ must never hold the SAB turn while empty: WRITE (CREATE/FLUSH) shares
 // the same turn protocol, so a blocking empty-READ starves guest painting.
 //
 // ── REPLY FIRST, DISPATCH SECOND — do not reorder ──────────────────────────
 // Every round is a SYNCHRONOUS `Atomics.wait` on the guest's only thread
-// (pc-wm.js `round()`), so any host work done before the reply is time the
+// (yore-wm.js `round()`), so any host work done before the reply is time the
 // whole emulator is parked. Complete the SAB round (copy the frame out,
 // `reply()`) BEFORE running `onGuestMessage`, which does the expensive
 // host-side window/compositing work. The guest's write() only needs "bytes
@@ -41,7 +41,7 @@
 // and note gapMs includes guest execution time between rounds — it is NOT a
 // wake-latency metric.
 
-import { decodePcwmMessage, type DecodedPcwmMessage } from "../../winepc-abi.ts";
+import { decodeYoreMessage, type DecodedYoreMessage } from "../../yorewm-abi.ts";
 import { armTurnPump } from "../../sab-pump.ts";
 
 const WM_OP = { WRITE: 1, READ: 2, POLL: 3 } as const;
@@ -92,7 +92,7 @@ export interface WmStats {
   /**
    * Wall ms spent inside `onGuestMessage` (host-side window/compositing work).
    * Every SAB round is a blocking `Atomics.wait` on the guest's ONLY thread
-   * (pc-wm.js `round()`), so until #the reply-first change this was time the
+   * (yore-wm.js `round()`), so until #the reply-first change this was time the
    * whole emulator sat frozen. Kept as a counter so a repro can attribute a
    * long BoxedWine "ran main loop in Nms" slice to host work vs guest compute.
    */
@@ -122,7 +122,7 @@ export interface WmServicer {
 
 export function createWmServicer(
   sab: SharedArrayBuffer,
-  onGuestMessage: (msg: DecodedPcwmMessage) => void,
+  onGuestMessage: (msg: DecodedYoreMessage) => void,
   pumpOpts?: {
     /**
      * Arm the SAB-native wake (sab-pump.ts). Opt-in by the page driver only:
@@ -195,7 +195,7 @@ export function createWmServicer(
           if (scratch.length < len) scratch = new Uint8Array(len);
           const frame = scratch.subarray(0, len);
           frame.set(data.subarray(0, len));
-          const msg = decodePcwmMessage(frame);
+          const msg = decodeYoreMessage(frame);
           counters.writes++;
           reply(len);
           if (msg) {
@@ -208,7 +208,7 @@ export function createWmServicer(
             // warn, this is never healthy (#859's 25.8s freeze was one of
             // these hiding under a cumulative counter).
             if (dms > 250) {
-              console.warn(`[bw-pcwm] SLOW dispatch ${msg.type} ${Math.round(dms)}ms`);
+              console.warn(`[bw-yorewm] SLOW dispatch ${msg.type} ${Math.round(dms)}ms`);
             }
           }
         } else if (op === WM_OP.READ) {
@@ -233,7 +233,7 @@ export function createWmServicer(
           reply(-EINVAL);
         }
       } catch (e) {
-        console.error("[bw-pcwm] service error", e);
+        console.error("[bw-yorewm] service error", e);
         // A throw from onGuestMessage lands here AFTER the turn was released
         // (reply-first). Replying again would clobber a round the guest may
         // already own — report the dispatch failure and leave the SAB alone.

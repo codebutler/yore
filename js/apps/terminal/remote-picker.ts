@@ -1,12 +1,13 @@
-// remote-picker.ts — the "Remote…" server chooser. A dialog listing the pcs
-// currently announcing a shell on the YoreNet lobby, plus a manual pubkey
-// field for a peer that isn't announcing (or is announcing from a room this
-// machine can't see yet).
+// remote-picker.ts — the "Remote…" server chooser. A dialog listing the
+// computers currently announcing a shell on the YoreNet lobby, plus a manual
+// pubkey field for a peer that isn't announcing (or is announcing from a
+// room this machine can't see yet).
 //
 // It NEVER auto-connects. The previous behavior — connect straight to
 // roster[0] whenever exactly one peer was announcing — dialed whichever
 // stranger happened to be the only one serving, since `yore-shell` is a
-// single global Trystero room with no pairing: "one result" is not "my pc".
+// single global Trystero room with no pairing: "one result" is not "my
+// computer".
 // Opening a shell on someone else's machine is not a thing to do implicitly,
 // and it also made a bad roster entry impossible to diagnose (the failure
 // surfaced as a validator error from a key the user never typed).
@@ -30,8 +31,8 @@ interface ServerRow {
 }
 
 /**
- * Ask the user which pc to open a shell on. Resolves to a 64-hex system
- * pubkey, or null if they cancelled / picked nothing.
+ * Ask the user which computer to open a shell on. Resolves to a 64-hex
+ * system pubkey, or null if they cancelled / picked nothing.
  */
 export async function pickRemoteServer(): Promise<string | null> {
   const servers = signal<ServerRow[]>([]);
@@ -91,7 +92,7 @@ export async function pickRemoteServer(): Promise<string | null> {
   );
 
   const list = new SelectList<string>(items, selected, {
-    empty: "No pcs are announcing a shell.",
+    empty: "No computers are announcing a shell.",
     onChange: (id) => {
       clicked.set(id);
       typed.set("");
@@ -127,7 +128,7 @@ export async function pickRemoteServer(): Promise<string | null> {
         .size(14)
         .child(
           new Span(
-            "The other pc must have Settings ▸ Sharing ▸ “Allow remote shell” on, " +
+            "The other computer must have Settings ▸ Sharing ▸ “Allow remote shell” on, " +
               "and someone there has to approve the connection.",
           ),
         ),

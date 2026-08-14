@@ -465,7 +465,7 @@ export function create() {
     entry.view.setStatus(statusCounts(entry.view.editor.getValue(), sel.line, sel.col));
   }
 
-  // Push the focused Text buffer onto cb.awareness for Butler tips.
+  // Push the focused Text buffer onto yore.awareness for Butler tips.
   let awarenessTimer: ReturnType<typeof setTimeout> | null = null;
   function publishAwareness(entry: TextEntry): void {
     if (awarenessTimer) clearTimeout(awarenessTimer);

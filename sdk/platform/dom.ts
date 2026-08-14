@@ -1648,7 +1648,12 @@ export function onGlobalPointerStream(opts: PointerStreamOpts): Dispose {
   if (opts.onDown) {
     // No owning element globally → per-gesture capture is a no-op here.
     const onDown = opts.onDown;
-    bind(host, mouse ? "mousedown" : "pointerdown", (p) => onDown(p, NOOP_STREAM_CTL), capturePhase);
+    bind(
+      host,
+      mouse ? "mousedown" : "pointerdown",
+      (p) => onDown(p, NOOP_STREAM_CTL),
+      capturePhase,
+    );
   }
   if (opts.onMove) bind(host, mouse ? "mousemove" : "pointermove", opts.onMove, capturePhase);
   if (opts.onUp) bind(host, mouse ? "mouseup" : "pointerup", opts.onUp, capturePhase);
@@ -1756,13 +1761,11 @@ export function adoptHostSheetWhenRooted(hostEl: unknown, css: string): Dispose 
   return wrapUnknown(hostEl).adoptWhenRooted(css);
 }
 
-
 /** Add/remove a state class on an opaque `.hostEl()` handout (the toggle form
  *  of `addHostClass` — Amp's `is-overflowing` marquee state). */
 export function toggleHostClass(hostEl: unknown, cls: string, on: boolean): void {
   wrapUnknown(hostEl).toggleClass(cls, on);
 }
-
 
 /** The opaque `.hostEl()` handout's content-box width in CSS px — the one-shot
  *  read a driver needs when its host is also the measured surface (Amp's
@@ -1771,7 +1774,6 @@ export function toggleHostClass(hostEl: unknown, cls: string, on: boolean): void
 export function hostClientWidth(hostEl: unknown): number {
   return wrapUnknown(hostEl).clientWidth();
 }
-
 
 /** Delegated listener on an opaque `.hostEl()` handout — same contract as
  *  `El.onDelegated` (DOM-free target + event views, composed-path resolution),

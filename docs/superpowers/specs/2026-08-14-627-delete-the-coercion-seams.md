@@ -346,21 +346,44 @@ sites. Final `scripts/**` grep for expando names.
 
 ---
 
-### Cut 5 — retire `Widget.hostEl()` *(the endgame; needs Cut 1)*
+### Cut 5 — gate the UNWRAP; retire the handout where a widget or capability fits *(the endgame; needs Cut 1)*
 
-**`.hostEl()` is the real hole, and the driver ledger was never measuring it.**
+**The mint is gated. The unwrap is not. That is backwards.**
+
+`asHost` — where a handle comes FROM — is guarded by
+`scripts/check-host-mint.mjs`. `Host.node()` — which turns the opaque handle
+back into a raw DOM element a program can do anything with — has **no gate**.
+Provenance is guarded; capability is not.
 
 | | |
 |---|---|
-| files calling `.hostEl(` | **97** |
+| files calling `.hostEl(` | 97 — 35 `view.ts` (forwarders), 23 `*-window.ts`, 39 other |
 | of those, ledgered DOM drivers | **6** |
-| not on the ledger | **91** |
+| `.node()` calls in `js/apps` | **15** |
+| files calling `.node()` that are **not** on the ledger | **8** |
 | callers of `attachPlatform` | **1** |
 
-(Some of the 91 only *forward* the handout — `withStageHost: (fn) =>
-host.hostEl(fn)` — so 91 overstates "files doing DOM". The ratio is the point:
-`tsconfig.drivers.json` enumerates 6 files while the handout spans 97, so
-"ledger → 0" is not the finish line.)
+The 8: `butler-window`, `buzz-window`, `classicube/engine`,
+`executor/rootless-window`, `flick/asciimation-backend`, `paint-window`,
+`pinball-window`, `sheet-window`.
+
+Note what the 23-vs-6 split does *not* mean. A `*-window.ts` that drives DOM
+purely through `Host` methods and never unwraps is legitimately DOM-free — that
+is the design working, and it is how the ledger got from 24 to 12. The problem
+is not files holding handles; it is **unwrapping without being ledgered**.
+
+**The fix is one gate: restrict `Host.node()` to `tsconfig.drivers.json`.**
+That single change
+
+- makes Cut 1's P1 class impossible for the 91 non-ledgered files — they cannot
+  reach DOM at all, so they cannot cast a handle to `HTMLElement`;
+- makes the ledger *mean* what the epic always claimed: the enumeration of who
+  may touch the DOM;
+- forces the classification below, because "just unwrap it" stops being
+  available without a reviewed ledger entry.
+
+Then burn down the 8: each either **joins the ledger** (a genuine DOM driver —
+`paint-window`, `sheet-window` plausibly qualify) or **converts**.
 
 The replacement already exists and is already the documented right answer:
 **`Widget.attachPlatform((el) => attachX(el, …))`** (`.claude/rules/gui-apps.md`).

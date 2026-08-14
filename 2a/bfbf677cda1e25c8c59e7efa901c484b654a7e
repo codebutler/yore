@@ -1,0 +1,34 @@
+js/apps/wine/engines/boxed/boxed-worker.ts
+  s_28e8ee7cf0b286::t_236526cc016c47 439-442,467-468,478-480,485,489-491,495,498-500,508-509,584-613
+  s_28e8ee7cf0b286::t_35c7874d449256 482-484,545-547
+.claude/rules/freeze-diagnosis.md
+  s_28e8ee7cf0b286::t_236526cc016c47 49-52,55-58
+vendor/boxedwine/boxedwine.js
+  s_28e8ee7cf0b286::t_8a4e1a8812a182 1
+vendor/boxedwine/SOURCE.md
+  s_28e8ee7cf0b286::t_ea002e53e85ade 11,15-18,42
+vendor/boxedwine/boxedwine-instrumentation.test.ts
+  s_28e8ee7cf0b286::t_3da67327c7214e 1-16
+vendor/boxedwine/build.sh
+  s_28e8ee7cf0b286::t_fc565efceecb37 26-29
+vendor/boxedwine/patches/launch-diagnostics.patch
+  s_28e8ee7cf0b286::t_822901ddce3e86 1-75
+vendor/boxedwine/patches/makefile-jit-yore.patch
+  s_28e8ee7cf0b286::t_73d072d80ab7e6 10,17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "2abfbf677cda1e25c8c59e7efa901c484b654a7e",
+  "prompts": {},
+  "sessions": {
+    "s_28e8ee7cf0b286": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0020e-2db2-7ef0-abe5-fc99f2e3150f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -9,8 +9,6 @@ import { handleOscarConnection } from "./oscar/session.ts";
 
 export const IRC_PORT = 6667;
 export const OSCAR_PORT = 5190;
-/** Companion ports some classic clients probe after auth. */
-export const OSCAR_COMPANION_PORTS = [5191, 5192, 5193] as const;
 
 function dbg(...args: unknown[]): void {
   try {
@@ -33,8 +31,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   }
   if (
     conn.protocol === "oscar" ||
-    conn.port === OSCAR_PORT ||
-    (OSCAR_COMPANION_PORTS as readonly number[]).includes(conn.port)
+    conn.port === OSCAR_PORT
   ) {
     await handleOscarConnection(conn.socket);
     return;
@@ -81,9 +78,18 @@ function listenGateway(port: number, protocol: "irc" | "oscar", label: string): 
 export function ensureGatewayBuzzListen(): void {
   listenGateway(IRC_PORT, "irc", "Buzz IRC");
   listenGateway(OSCAR_PORT, "oscar", "Buzz AIM/OSCAR");
-  for (const p of OSCAR_COMPANION_PORTS) {
-    listenGateway(p, "oscar", `Buzz AIM/OSCAR :${p}`);
+}
+
+/** Test-only: clear listener memoization for deterministic re-registration. */
+export function resetGatewayBuzzListenForTests(): void {
+  for (const handle of gatewayListens.values()) {
+    try {
+      handle.unregister();
+    } catch {
+      /* already dropped */
+    }
   }
+  gatewayListens.clear();
 }
 
 export function listDnsNames(): { name: string; pubkey: string }[] {

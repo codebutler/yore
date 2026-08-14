@@ -16,10 +16,15 @@ call coerces:
 | Seam | Exported fns | Program call sites |
 |---|---|---|
 | `windowHandle(win: unknown)` | 1 | **108** across 14 files |
-| the `host*(hostEl: unknown)` family (`dom.ts`) | 20 | 58 |
-| `wrapUnknown` / `elFromHost` | 2 | 15 |
-| `attachCanvas(hostEl: unknown)` | 1 | 7 |
-| **Total** | **24** | **188** |
+| `windowAt(v: unknown)` | 1 | 1 |
+| the `host*(hostEl: unknown)` operations (`dom.ts`) | 17 | 58 |
+| `wrapUnknown` / `elFromHost` (`dom.ts`) | 2 | 15 |
+| `attachCanvas(hostEl: unknown)` (`canvas.ts`) | 1 | 7 |
+| **Total (handle-shaped)** | **22** | **189** |
+
+Plus two genuine payload seams that are **not** in scope and stay as they are:
+`sendToParent(msg: unknown)` and `onParentMessage` in `iframe-host.ts`. That is
+24 exported `unknown` parameters under `sdk/platform/**` in total.
 
 Two facts keep it that way, and neither is fixed by converting call sites:
 
@@ -103,7 +108,7 @@ const entry = pageEntry.get(win);          // PageEntry | undefined
 
 ### 2.2 `Host` — the `.hostEl()` handout gets a surface
 
-The inert `HostEl` and the 20 free functions that operate on it are one design
+The inert `HostEl` and the 17 free functions that operate on it are one design
 gap seen from two sides: the handle had no methods, so every operation had to be
 a free function, and a free function crossing the layer boundary could not name
 a type. Give the handle its methods and both disappear.
@@ -140,7 +145,7 @@ hostEl(fn: (h: Host) => void): this;   // hands out the Host, not an inert HostE
 | `windowHandle(win: unknown)` | producers mint; nothing to convert |
 | `windowAt(v: unknown)` | its one program caller (`js/dialog.ts:148`) is `windowAt(parent)?.node().raw`; typing `dialog`'s `parent` as `WindowHandle \| null` deletes it. Stays module-private inside platform for hit-testing. |
 | `wrapUnknown` / `elFromHost` | `Host.node()` |
-| the 20 `host*(hostEl: unknown)` | `Host` methods |
+| the 17 `host*(hostEl: unknown)` operations | `Host` methods |
 | `attachCanvas(hostEl: unknown)` | `Host.canvas()` |
 | `WindowEl extends HTMLElement` | programs hold handles |
 | `globals.d.ts`'s `HTMLElement` block | `WindowHandle` methods + `windowSlot` |
@@ -217,8 +222,9 @@ commit, drive `tsc` to zero.**
 
 ### Cut 1 — `Host` *(independent; do this first)*
 
-Add `Host`; change `Widget.hostEl()` to hand it out; delete the 20 `host*`
-functions, `attachCanvas`, `elFromHost`, `wrapUnknown`.
+Add `Host`; change `Widget.hostEl()` to hand it out; delete **20 symbols** — the
+17 `host*` operations in `dom.ts`, plus `wrapUnknown`, `elFromHost`
+(`dom.ts`) and `attachCanvas` (`canvas.ts`).
 
 - **Errors generated:** ~80 (`mountHostChild` 24, `wrapUnknown` 10, `setHostStyle`
   7, `attachCanvas` 7, `elFromHost` 5, `clearHostChildren` 4,

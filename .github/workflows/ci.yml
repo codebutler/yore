@@ -35,41 +35,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Four gates, four parallel jobs — each on a runner SIZED to its work. oxfmt is
-  # single-threaded and trivial (xxs = 1 vCPU); lint / typecheck / test share xs
-  # (2 vCPU). typecheck+test used to sit on sm next to pr-preview / deploy /
-  # preview-base-sync, and a single preview deploy (often 5–10 min) starved the
-  # ~30s typecheck behind an sm queue wait — wall-clock CI looked "slow" when the
-  # work itself was fine. xs only hosts these short bun gates + rebuild-catalogs,
-  # so a preview burst can no longer block them. fail-fast:false so a PR still
-  # surfaces every problem at once across the four check rows.
-  #
-  # `gate` is the SECOND token in the GitHub check name (`check (typecheck, sm)`).
-  # It is intentionally NOT always equal to `profile`: the Default Rules ruleset
-  # requires the historical `…, sm)` contexts for typecheck/test, and renaming
-  # them would park every open PR on "expected — waiting" until the ruleset is
-  # edited in lockstep. Profile = where it runs; gate = stable check identity.
-  check:
-    name: check (${{ matrix.task }}, ${{ matrix.gate }})
-    runs-on: namespace-profile-${{ matrix.profile }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # task = a package.json script; profile = the t-shirt-sized Namespace
-        # runner it runs on (namespace-profile-<profile>); gate = check-name token.
-        include:
-          - task: "format:check" # oxfmt --check
-            profile: xxs
-            gate: xxs
-          - task: "lint" # oxlint (zero warnings tolerated)
-            profile: xs
-            gate: xs
-          - task: "typecheck" # parallel tsc projects + no-DOM / purity gates
-            profile: xs
-            gate: sm
-          - task: "test" # bun test (pure-logic unit tests)
-            profile: xs
-            gate: sm
+  # oxfmt is single-threaded and trivial (xxs = 1 vCPU) and has its own pool,
+  # so it never contends with anything below — kept as its own job.
+  format:
+    name: check (format:check, xxs)
+    runs-on: namespace-profile-xxs
     steps:
       - uses: actions/checkout@v4.2.2
         with:
@@ -81,8 +51,43 @@ jobs:
         with:
           bun-version: 1.3.11
       - run: bun install --frozen-lockfile
+      - run: bun run format:check
+
+  # lint / typecheck / test used to be three separate matrix jobs sharing the
+  # xs pool (2 vCPU). Each individually runs in well under a minute, but under
+  # concurrent-PR load the xs pool — also shared with e2e.yml's `changes` gate
+  # and rebuild-catalogs.yml — queued each one for 5-6+ minutes waiting on a
+  # free runner: the bottleneck was queue depth (one runner request per job),
+  # not job runtime. Merged into one job so a push costs the pool one queue
+  # slot instead of three. Each gate step runs `if: always()` so, e.g., a lint
+  # failure doesn't hide a typecheck/test failure in the same run — they still
+  # all surface, just in one job's log instead of three separate check rows.
+  #
+  # NOTE: this retires the `check (lint, xs)` / `check (typecheck, sm)` /
+  # `check (test, sm)` required-status contexts in favor of one
+  # `check (checks, xs)` context. The Default Rules ruleset's required checks
+  # list must be updated by hand to match (drop the three old contexts, add
+  # this one) or PRs will park on "expected — waiting" forever.
+  checks:
+    name: check (checks, xs)
+    runs-on: namespace-profile-xs
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+      - run: bun install --frozen-lockfile
       # The ISO builder (js/vfs/iso-builder.ts) shells out to xorriso, so the
-      # disc-package round-trip tests need the CLI present.
-      - if: matrix.task == 'test'
-        run: sudo apt-get update && sudo apt-get install -y xorriso
-      - run: bun run ${{ matrix.task }}
+      # disc-package round-trip tests need the CLI present. Unconditional now
+      # that this job always reaches the test step.
+      - run: sudo apt-get update && sudo apt-get install -y xorriso
+      - name: lint # oxlint (zero warnings tolerated)
+        run: bun run lint
+      - name: typecheck # parallel tsc projects + no-DOM / purity gates
+        if: always()
+        run: bun run typecheck
+      - name: test # bun test (pure-logic unit tests)
+        if: always()
+        run: bun run test

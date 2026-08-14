@@ -82,6 +82,16 @@ const DOM_FILES = new Set([
   "js/file-opener.ts",
   "js/folder-sync/status-window.ts",
   "js/folder-view.ts",
+  // js/gecko/ is a cross-app service (hoisted like js/mail/, js/buddies/ —
+  // the toolkit WebView widget injects createGeckoEngine()), not an app, so
+  // it falls outside the js/apps/ skip above. These three own the one
+  // irreducibly-imperative surface (the injected engine's canvas + its popup
+  // surfaces) — the same DOM-typed-driver shape as a js/apps/**/*-window.ts
+  // driver, just organized under js/gecko/ because the engine is shared.
+  // boot.ts + index.ts are also listed in tsconfig.drivers.json.
+  "js/gecko/boot.ts",
+  "js/gecko/index.ts",
+  "js/gecko/popup-host.ts",
   "js/gui-app.ts",
   "js/html-canvas.ts",
   "js/icon-glyph.ts",

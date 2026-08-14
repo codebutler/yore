@@ -6,8 +6,7 @@
 
 import { chromium } from "playwright";
 
-const PREVIEW =
-  process.env.PREVIEW || "https://pc-previews.eric-c6b.workers.dev/pr-860/";
+const PREVIEW = process.env.PREVIEW || "https://pc-previews.eric-c6b.workers.dev/pr-860/";
 const OUT = process.env.OUT || "/opt/cursor/artifacts";
 const TARGET = process.env.HTTPS_TARGET || "https://example.com/";
 
@@ -29,9 +28,6 @@ await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {
   timeout: 90_000,
 });
 await page.waitForTimeout(2000);
-
-const importAppRegistry = () =>
-  `import(new URL('js/app-registry.ts', location.href).href)`;
 
 await page.evaluate(async () => {
   const { loadAppModule } = await import(new URL("js/app-registry.ts", location.href).href);

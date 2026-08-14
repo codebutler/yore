@@ -183,15 +183,21 @@ await page.mouse.click(hit.x, hit.y, { button: "right" });
 await page.waitForTimeout(600);
 
 const menuCount = await page.locator(".yore-context-menu").count();
-const labels = await page.locator(".yore-context-menu").innerText().catch(() => "");
+const labels = await page
+  .locator(".yore-context-menu")
+  .innerText()
+  .catch(() => "");
 console.log("yore-context-menu count:", menuCount);
 console.log("menu text:", labels.slice(0, 400));
 
 await page.screenshot({ path: `${OUT}/real-rightclick-desktop.png`, fullPage: true });
 if (menuCount) {
-  await page.locator(".yore-context-menu").first().screenshot({
-    path: `${OUT}/real-rightclick-menu.png`,
-  });
+  await page
+    .locator(".yore-context-menu")
+    .first()
+    .screenshot({
+      path: `${OUT}/real-rightclick-menu.png`,
+    });
 }
 
 if (!menuCount) {

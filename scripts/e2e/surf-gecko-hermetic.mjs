@@ -311,7 +311,9 @@ if (!/Gecko Yore Probe/i.test(yoreTitle)) {
   });
   console.log("yore fallback:", state);
   if (!(sawYoreLoad && state.canvasVisible === "visible")) {
-    throw new Error("engine did not paint yore:// self: " + JSON.stringify({ yoreTitle, sawYoreLoad, state }));
+    throw new Error(
+      "engine did not paint yore:// self: " + JSON.stringify({ yoreTitle, sawYoreLoad, state }),
+    );
   }
 }
 

@@ -175,41 +175,25 @@ describe("service rows", () => {
     { port: 564, label: "9P file sharing", listening: true },
     { port: 6667, label: "Buzz IRC", listening: false },
   ];
-  const bindings = [
-    { identity: "yore", port: 80, protocol: "http", dnsZone: "yore.internal" },
-    { identity: "yore", port: 6667, protocol: "irc", dnsZone: "buzz.internal" },
-  ];
-  const keys = { yore: KEY };
-
-  test("one row per listener, carrying both addresses", () => {
+  test("one row per listener, carrying both IP addresses", () => {
     const rows = buildServiceRows({
       gateway: "10.0.2.1",
+      gateway6: "fdcb:0:0:2::1",
       services: listeners,
-      bindings,
-      keys,
-      hostname: "buttercup",
     });
     expect(rows.map((r) => r.label)).toEqual(["Surf HTTP", "9P file sharing", "Buzz IRC"]);
-    // Every service is reachable at the gateway...
-    expect(rows.map((r) => r.gateway)).toEqual(["10.0.2.1:80", "10.0.2.1:564", "10.0.2.1:6667"]);
-    // ...but only the ones whose app declares a `proxy:` manifest have a keyed
-    // address. 9P registers a gateway listener only — that absence is the real
-    // difference between the two, and the reason they're one table now.
-    expect(rows[0].yore).toBe(`http://buttercup-${KEY_LABELS}.yore.internal/`);
-    expect(rows[1].yore).toBe("");
-    expect(rows[2].yore).toBe(`irc://buttercup-${KEY_LABELS}.buzz.internal:6667`);
+    expect(rows.map((r) => r.ipv4)).toEqual(["10.0.2.1:80", "10.0.2.1:564", "10.0.2.1:6667"]);
+    expect(rows.map((r) => r.ipv6)).toEqual([
+      "[fdcb:0:0:2::1]:80",
+      "[fdcb:0:0:2::1]:564",
+      "[fdcb:0:0:2::1]:6667",
+    ]);
     expect(rows.map((r) => r.listening)).toEqual([true, true, false]);
   });
 
-  test("a keyless identity family yields no keyed address (not a broken one)", () => {
-    const rows = buildServiceRows({
-      gateway: "10.0.2.1",
-      services: listeners,
-      bindings,
-      keys: {},
-      hostname: "buttercup",
-    });
-    expect(rows.every((r) => r.yore === "")).toBe(true);
+  test("an unavailable IPv6 interface leaves its address blank", () => {
+    const rows = buildServiceRows({ gateway: "10.0.2.1", services: listeners });
+    expect(rows.every((r) => r.ipv6 === "")).toBe(true);
   });
 
   test("the protocol picks the scheme; an unknown one falls back to host:port", () => {

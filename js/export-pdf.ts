@@ -18,7 +18,7 @@
 // (pdfFromElementPages, pdfFromTallElement, pdfFromHost) return Promise<Blob>.
 
 import { jsPDF, html2canvas } from "../vendor/pdf/pdf.mjs";
-import { El } from "../sdk/platform/dom.ts";
+import type { El } from "../sdk/platform/dom.ts";
 
 // The vendored bundle ships with `// @ts-nocheck`, so its exports carry no
 // usable type info — describe the slice of the jsPDF/html2canvas surface
@@ -133,21 +133,20 @@ export async function pdfFromTallElement(el: HTMLElement, opts: RasterOpts = {})
   return doc.output("blob");
 }
 
-// ── One tall element, via an opaque host handle (Page) ───────────────
-// The narrow door for DOM-free program code (#627 Phase 5 stage 0 —
-// design doc Decision 7, "Page's PDF export"): a caller compiled without
-// the `dom` lib cannot name `HTMLElement`, so it hands the editor host
-// across as `unknown` and the one cast lives HERE, inside this fenced
-// DOM-typed module (itself on #876's tail). Same contract as
-// pdfFromTallElement in every other respect.
-export function pdfFromHost(hostEl: unknown, opts: RasterOpts = {}) {
-  // A DOM-free caller that BUILT its own subtree hands over a real platform
-  // `El` (Sheet's detached export table) rather than an opaque `.hostEl()`
-  // handout — a typed handle, not an untyped hole, so prefer it where the
-  // caller has one. The `.raw` reach lives here, at the DOM boundary (same
-  // posture as js/tooltip.ts's `El` overload).
-  const el = hostEl instanceof El ? hostEl.raw : (hostEl as HTMLElement);
-  return pdfFromTallElement(el, opts);
+// ── One tall element, via a platform node handle (Page) ──────────────
+// The narrow door for DOM-free program code (#627 Phase 5 — design doc
+// Decision 7, "Page's PDF export"): a caller compiled without the `dom` lib
+// cannot name `HTMLElement`, so it hands over the `El` its rich-text surface
+// exposes (`RichTextSurface.contentHost()`) and the one `.raw` read lives
+// HERE, inside this fenced DOM-typed module (itself on #876's tail).
+//
+// It took `unknown` when stage 0 opened the door and Page still had a DOM
+// driver to hand an element from. `El` is the same opacity for the CALLER —
+// it can hold and pass the handle, never inspect it — without being a hole
+// any value at all can be poured into. Same contract as pdfFromTallElement in
+// every other respect.
+export function pdfFromHost(host: El, opts: RasterOpts = {}) {
+  return pdfFromTallElement(host.raw, opts);
 }
 
 // ── internals ─────────────────────────────────────────────────────────

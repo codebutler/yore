@@ -93,9 +93,9 @@ function refreshFocus(): void {
 
 function refreshModal(): void {
   const open = !!(
-    document.querySelector(".cb-modal-host") ||
-    document.querySelector("dialog.cb-dialog") ||
-    document.querySelector(".cb-dialog-sheet-dim")
+    document.querySelector(".yore-modal-host") ||
+    document.querySelector(".yore-window.yore-dialog") ||
+    document.querySelector(".yore-dialog-sheet-dim")
   );
   const cur = awarenessProp.get();
   if (cur.modalOpen === open) return;
@@ -111,7 +111,7 @@ function tickIdle(): void {
 }
 
 /**
- * Wire shell signals into `cb.awareness`. Safe to call once from boot
+ * Wire shell signals into `yore.awareness`. Safe to call once from boot
  * (`main.ts`). Idempotent.
  */
 export function installAwareness(): () => void {

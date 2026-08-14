@@ -5,15 +5,14 @@
 // invite that owns its own DOM) and the two rich dialogs (paste-pubkey with
 // an optional Address-Book save, and the "save sender as a card" prompt)
 // that need more than a single text field. Every DOM touch now goes through
-// sdk/platform's opaque-host seams (`styleHost`/`clearHostChildren`/
-// `setHostText`/`mountHostChild`) or toolkit widgets — this file never
-// names a DOM type, reads `.el`/`.raw`, or calls `wrapUnknown` itself.
-// Checked with the no-DOM lib by tsconfig.nodom.json.
+// the `Host` handle's own methods (`.style`/`.clear`/`.text`/`.mount`) or
+// toolkit widgets — this file never names a DOM type, reads `.el`/`.raw`, or
+// unwraps the host itself. Checked with the no-DOM lib by tsconfig.nodom.json.
 
 import { getPreviewRenderer } from "../../mail/preview-renderers.ts";
 import { customDialog } from "../../dialog.ts";
 import { Box, Input, Checkbox, Span, FieldLabel } from "../../../sdk/gui/toolkit.ts";
-import { styleHost, clearHostChildren, setHostText } from "../../../sdk/platform/dom.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 // The slice of a mail envelope this driver reads (the full protocol shape
 // lives in js/mail/protocol.js; payload typing is a separate burn-down).
@@ -32,28 +31,28 @@ export interface MailPreview {
 // plain text body. Mirrors the classic mail preview body path. `getPreviewRenderer`
 // already hands the renderer an opaque `unknown` host (js/mail/preview-renderers.ts
 // is itself DOM-free by design), so this file passes `hostEl` straight through
-// without ever unwrapping it.
-export function createMailPreview(hostEl: unknown): MailPreview {
-  styleHost(hostEl, "white-space", "pre-wrap");
-  styleHost(hostEl, "word-break", "break-word");
+// without ever unwrapping it (a `Host` is assignable to `unknown`).
+export function createMailPreview(hostEl: Host): MailPreview {
+  hostEl.style("white-space", "pre-wrap");
+  hostEl.style("word-break", "break-word");
   return {
     setBody(env: unknown) {
       const e = env as EnvelopeSlice | null | undefined;
-      clearHostChildren(hostEl);
+      hostEl.clear();
       const renderer = e?.kind ? getPreviewRenderer(e.kind) : null;
       if (renderer) {
         try {
           renderer(env, hostEl);
         } catch (err) {
           console.error("[mail] preview renderer threw:", err);
-          setHostText(hostEl, e?.body || "");
+          hostEl.text(e?.body || "");
         }
       } else {
-        setHostText(hostEl, e?.body || "");
+        hostEl.text(e?.body || "");
       }
     },
     clear() {
-      clearHostChildren(hostEl);
+      hostEl.clear();
     },
   };
 }

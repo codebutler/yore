@@ -203,7 +203,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     // the author's uploaded avatar once their profile carries one. Both async
     // resolutions land in a signal the widget binds — NOT a re-typed
     // `.hostEl()` handout driving `el.src` directly (that shape only compiled
-    // because the old handout was `unknown`; `HostEl` rejects it, correctly —
+    // because the old handout was `unknown`; `Host` rejects it, correctly —
     // see `.claude/rules/platform-layering.md`).
     const srcSig = signal<string | null>(null);
     const img = new Img()

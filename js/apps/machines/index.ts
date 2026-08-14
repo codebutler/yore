@@ -961,9 +961,9 @@ export function createMachines() {
     });
 
     try {
-      // vmView.screenHost is Widget.hostEl's opaque `unknown` — cast at this
-      // DOM boundary (screen-host.ts), same as filer's pathBarHost/bodyHost
-      // casts.
+      // vmView.screenHost is Widget.hostEl's opaque `Host` — passed straight
+      // through to this DOM boundary (screen-host.ts), same as filer's
+      // pathBarHost/bodyHost.
       handle = (await bootGuestScreen(
         vmView.screenHost,
         win,

@@ -11,6 +11,7 @@
 // nav rail, so there's nothing to resize.
 
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 import {
   Window,
   Box,
@@ -34,7 +35,7 @@ export interface ButlerViewOpts {
   onSend: (text: string) => void;
   onEscape: () => void;
   // Hand the two host elements (character face, reply area) to the DOM driver.
-  makeDriver: (charEl: unknown, replyEl: unknown) => void;
+  makeDriver: (charEl: Host, replyEl: Host) => void;
 }
 
 export interface ButlerViewHandle {

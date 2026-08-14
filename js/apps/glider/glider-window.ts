@@ -4,9 +4,9 @@
 // stage host element via `.hostEl()`; everything genuinely per-frame — the
 // 512×342 1-bit canvas, the game-over/pause overlay, the physics step, the
 // rAF loop, and the keyboard input — lives here, expressed entirely through
-// `sdk/platform/dom.ts` + `canvas.ts`'s opaque handles (the module-level host
-// seams `adoptHostStyles`/`addHostClass`/`mountHostChild`, plus `asCanvas` and
-// `onGlobalKeys`). No DOM type is named anywhere in this file — it's checked
+// `sdk/platform/dom.ts` + `canvas.ts`'s opaque handles (the `Host` methods
+// `.mount`/`.adoptStyles`/`.addClass`, plus `asCanvas` and `onGlobalKeys`).
+// No DOM type is named anywhere in this file — it's checked
 // DOM-free by tsconfig.nodom.json, same gate as every other toolkit app. (It
 // used to be a
 // DOM-typed `tsconfig.drivers.json` driver, back when `.hostEl()` handed out
@@ -20,12 +20,9 @@
 
 import {
   createEl,
-  mountHostChild,
-  adoptHostStyles,
-  addHostClass,
   onGlobalKeys,
   type Dispose,
-  type HostEl,
+  type Host,
   type KeySample,
 } from "../../../sdk/platform/dom.ts";
 import { asCanvas } from "../../../sdk/platform/canvas.ts";
@@ -109,13 +106,13 @@ export interface GliderDriver {
   stop(): void;
 }
 
-export function createGliderDriver(host: HostEl, sink: GliderSink): GliderDriver {
-  adoptHostStyles(host, STAGE_CSS);
-  addHostClass(host, "glider-stage");
+export function createGliderDriver(host: Host, sink: GliderSink): GliderDriver {
+  host.adoptStyles(STAGE_CSS);
+  host.addClass("glider-stage");
 
   const canvas = createEl("canvas");
   canvas.addClass("glider-canvas");
-  mountHostChild(host, canvas);
+  host.mount(canvas);
   const canvasEl = asCanvas(canvas);
   canvasEl.setBacking(W, H);
   const ctx = canvasEl.ctx();
@@ -123,7 +120,7 @@ export function createGliderDriver(host: HostEl, sink: GliderSink): GliderDriver
 
   const overlayEl = createEl("div");
   overlayEl.addClass("glider-overlay");
-  mountHostChild(host, overlayEl);
+  host.mount(overlayEl);
 
   let rafId: number | null = null;
   let lastT = 0;

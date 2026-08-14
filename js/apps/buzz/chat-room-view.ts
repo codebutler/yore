@@ -28,6 +28,7 @@ import { alertDialog, promptDialog } from "../../dialog.ts";
 import { current as currentIdentity } from "../../identity.ts";
 import { isOwnerOrOpOf, roomTopic, setTopic, kickFromRoom } from "./rooms.ts";
 import { createComposer, scrollToBottom } from "./buzz-window.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 import { clockLabel, containsMentionOf, messageTokens } from "./buzz-model.ts";
 import type { Body, BuzzStore, RoomMsg } from "./store.ts";
 
@@ -202,7 +203,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     return row;
   }
 
-  let logEl: unknown = null;
+  let logEl: Host | null = null;
   const log = new Box()
     .grow()
     .minH(0)

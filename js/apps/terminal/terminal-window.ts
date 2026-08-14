@@ -12,14 +12,14 @@
 // themselves vendored DOM surfaces (#627 Phase 3 §5).
 //
 // DOM-FREE (#627 Phase 3 §5): checked with the no-DOM lib by
-// tsconfig.nodom.json. The panes host arrives as an opaque `unknown` and is
-// never unwrapped here — new panes mount via `mountHostChild`, the resize
-// watch via `observeHostSize`, the refocus-on-click watch via
-// `onHostPointerDown` (all sdk/platform/dom.ts seams that keep the
-// unknown→El cast inside platform). Tab/gutter/bell markup is built with
-// `createEl`/`El`; renderer keyboard shortcuts arrive as `KeySample`s. The
-// renderers + shell sessions + term-* modules stay untouched .js/.ts behind
-// this boundary (typed structurally at the seam below).
+// tsconfig.nodom.json. The panes host arrives as a `Host` handle and is
+// never unwrapped here — new panes mount via `hostEl.mount`, the resize
+// watch via `hostEl.onResize`, the refocus-on-click watch via
+// `hostEl.onPointerDown` (all `Host` methods that keep the unwrap inside
+// platform). Tab/gutter/bell markup is built with `createEl`/`El`; renderer
+// keyboard shortcuts arrive as `KeySample`s. The renderers + shell sessions +
+// term-* modules stay untouched .js/.ts behind this boundary (typed
+// structurally at the seam below).
 
 import { signal } from "../../../sdk/gui/reactive.ts";
 import { loadAppModule } from "../../app-registry.ts";
@@ -27,14 +27,7 @@ import { dispatchUrl, isInternalUrl } from "../../url-schemes.ts";
 import { notify } from "../../notify.ts";
 import { beep } from "../../audio.ts";
 import { tooltip } from "../../tooltip.ts";
-import {
-  createEl,
-  mountHostChild,
-  observeHostSize,
-  onHostPointerDown,
-  type El,
-  type KeySample,
-} from "../../../sdk/platform/dom.ts";
+import { createEl, type El, type Host, type KeySample } from "../../../sdk/platform/dom.ts";
 import { createXtermRenderer } from "./renderer-xterm.ts";
 import { openSession } from "./session.ts";
 import { openShSession } from "../../ash/sh-session.ts";
@@ -160,7 +153,7 @@ interface TabHeavy {
 }
 
 export function createTerminalDriver(
-  hostEl: unknown,
+  hostEl: Host,
   store: TerminalStore,
   cb: TerminalDriverCallbacks,
 ): TerminalDriver {
@@ -242,7 +235,7 @@ export function createTerminalDriver(
       killHeavy(det.heavy);
       return;
     }
-    mountHostChild(hostEl, det.heavy.screen);
+    hostEl.mount(det.heavy.screen);
     heavy.set(det.tab.id, det.heavy);
     // Numbering is per-window, so an adopted tab can arrive with a number this
     // window already shows — give it a fresh one (and re-label it if it was
@@ -335,7 +328,7 @@ export function createTerminalDriver(
     screen.style("position", "absolute");
     screen.style("inset", "0");
     screen.style("background", "var(--bg-input)");
-    mountHostChild(hostEl, screen);
+    hostEl.mount(screen);
 
     // Build the renderer (Ghostty's is async — it compiles WASM the first time).
     let renderer: Renderer;
@@ -469,8 +462,8 @@ export function createTerminalDriver(
 
   // Refocus the active tab on any pointer activity in the panes (doom-style),
   // and keep the active grid fitted as the window resizes.
-  onHostPointerDown(hostEl, () => focusActive());
-  const stopObserveSize = observeHostSize(hostEl, () => {
+  hostEl.onPointerDown(() => focusActive());
+  const stopObserveSize = hostEl.onResize(() => {
     const id = store.activeId.get();
     if (id) heavy.get(id)?.renderer.fit();
   });

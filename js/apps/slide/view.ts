@@ -31,6 +31,7 @@ import {
   type ShareStatusInfo,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 import { TOOLS, PAINT_TOOLS } from "./slide-model.ts";
 
 export interface SlideViewOpts {
@@ -57,9 +58,9 @@ export interface SlideViewHandle {
   root: Window;
   /** Hand the stage host element to the driver (it builds the card DOM +
    *  adopts the card-content sheet inside). */
-  withStageHost(fn: (el: unknown) => void): void;
+  withStageHost(fn: (el: Host) => void): void;
   /** Hand the paint color-slot to the driver (it owns `<input type=color>`). */
-  withPaintColorHost(fn: (el: unknown) => void): void;
+  withPaintColorHost(fn: (el: Host) => void): void;
   setActiveTool(tool: string): void;
   setActivePaintTool(tool: string): void;
   setPaintActive(active: boolean): void;

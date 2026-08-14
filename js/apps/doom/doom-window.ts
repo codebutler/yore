@@ -11,9 +11,8 @@
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. It builds its own stage/picker markup with
-// `createEl`/`El` (never `wrapUnknown`, never a `.raw` read — the ONE
-// unavoidable unknown→El bridge, mounting the built stage into the opaque
-// `.hostEl()` handout, goes through `mountHostChild`, a platform helper).
+// `createEl`/`El` (never `wrapUnknown`, never a `.raw` read — mounting the
+// built stage into the opaque `.hostEl()` handout goes through `Host.mount`).
 // engine.ts (wasm boot/teardown state machine, also DOM-free now) is
 // imported for its real types; net.js (Trystero + WebSocket polyfill) and
 // buzz-bridge.js stay `.js`/`.ts` program modules.
@@ -24,7 +23,7 @@
 
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { createEl, mountHostChild, setDevHook, type El } from "../../../sdk/platform/dom.ts";
+import { createEl, setDevHook, type El, type Host } from "../../../sdk/platform/dom.ts";
 import { createEngineHost } from "../../../sdk/platform/engine-host.ts";
 import * as net from "./net.ts";
 
@@ -111,7 +110,7 @@ export interface DoomDriver {
   teardown(): Promise<void>;
 }
 
-export function createDoomDriver(hostEl: unknown): DoomDriver {
+export function createDoomDriver(hostEl: Host): DoomDriver {
   // Build the stage structure. STAGE_CSS is adopted onto the stage box
   // itself (adoptWhenRooted retries until it lands in a real root — the
   // stage isn't mounted yet at this point); no buttons are ever disabled in
@@ -239,7 +238,7 @@ export function createDoomDriver(hostEl: unknown): DoomDriver {
   modesPlaceholder.append(joinButtons);
 
   stage.append(modesPlaceholder);
-  mountHostChild(hostEl, stage);
+  hostEl.mount(stage);
 
   // Mode lock — first caller wins; the wasm can't be re-instantiated in
   // place. Reset by teardown().

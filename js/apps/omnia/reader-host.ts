@@ -12,16 +12,10 @@
 import { readURL } from "../../vfs/index.ts";
 import { CancelError } from "../../packages/install.ts";
 import { corpusBase, imagesBase, imagesInstalled, escapeHtml } from "./sections.ts";
-import {
-  createEl,
-  hostShadowContent,
-  wordAtPoint,
-  viewport,
-  type El,
-} from "../../../sdk/platform/dom.ts";
+import { createEl, wordAtPoint, viewport, type El, type Host } from "../../../sdk/platform/dom.ts";
 
 export function createReaderHost(
-  webviewEl: unknown,
+  webviewEl: Host | null,
   hooks: {
     lookup: (word: string) => Promise<{ html: string } | null>;
     isCurrent: (token: number) => boolean;
@@ -35,8 +29,10 @@ export function createReaderHost(
   // narrowed non-null — TS control-flow narrowing doesn't reach into the
   // nested functions below that close over it, but a `const` whose own
   // inferred type is already non-null needs no narrowing there.
-  const maybeRoot = hostShadowContent(webviewEl);
+  if (!webviewEl) throw new Error("[omnia] reader host: no HtmlView host");
+  const maybeRoot = webviewEl.shadowContent();
   if (!maybeRoot) throw new Error("[omnia] reader host: HtmlView has no content root");
+
   const root = maybeRoot;
 
   function closePopover() {

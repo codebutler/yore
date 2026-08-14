@@ -7,9 +7,9 @@
 //
 // DOM-FREE (#627 Phase 3 §5): checked with the no-DOM lib by
 // tsconfig.nodom.json. It builds its own stage/launch markup with
-// `createEl`/`El` (never `wrapUnknown`, never a `.raw` read — the ONE
-// unavoidable unknown→El bridge, mounting the built stage into the opaque
-// `.hostEl()` handout, goes through `mountHostChild`). The iframe itself —
+// `createEl`/`El` (never `wrapUnknown`, never a `.raw` read — mounting the
+// built stage into the opaque `.hostEl()` handout goes through `Host.mount`).
+// The iframe itself —
 // element creation, mount/removal, and the postMessage handshake's origin +
 // source-window verification — is owned by `sdk/platform/iframe-host.ts`'s
 // `PlayerFrameHost`, the new "ContentFrame/iframe" platform capability this
@@ -25,7 +25,7 @@ import { pickPath } from "../../file-picker.ts";
 import { readBlob, stat } from "../../vfs/index.ts";
 import { entryFilename } from "../../file-handlers.ts";
 import { SYSTEMS, systemForFilename } from "./manifest.ts";
-import { createEl, mountHostChild } from "../../../sdk/platform/dom.ts";
+import { createEl, type Host } from "../../../sdk/platform/dom.ts";
 import { createPlayerFrameHost, type FramePost } from "../../../sdk/platform/iframe-host.ts";
 
 // One row of manifest.js's SYSTEMS table (checkJs:false — typed at the seam).
@@ -146,11 +146,10 @@ export interface RetroDriver {
   teardown(): void;
 }
 
-export function createRetroDriver(host: unknown, sink: RetroSink): RetroDriver {
+export function createRetroDriver(host: Host, sink: RetroSink): RetroDriver {
   // This driver never unwraps the opaque `.hostEl()` handout itself — it
   // builds its own stage subtree with createEl/El and hands the finished
-  // tree to `mountHostChild`, the one sanctioned unknown→El bridge (same
-  // posture as doom-window.ts).
+  // tree to `Host.mount` (same posture as doom-window.ts).
   const stage = createEl("div");
   stage.style("position", "relative");
   stage.style("width", "100%");
@@ -186,7 +185,7 @@ export function createRetroDriver(host: unknown, sink: RetroSink): RetroDriver {
   launch.append(hint);
   launch.append(list);
   stage.append(launch);
-  mountHostChild(host, stage);
+  host.mount(stage);
 
   const frames = createPlayerFrameHost(stage, "retro-frame");
   let framePost: FramePost | null = null;

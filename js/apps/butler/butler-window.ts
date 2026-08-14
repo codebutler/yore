@@ -17,8 +17,7 @@ import { createAgent, STANDARD_ANIMATIONS } from "./agent.ts";
 import { splitStageDirections } from "./butler-model.ts";
 import { effect } from "../../../sdk/gui/reactive.ts";
 import type { ButlerStore } from "./store.ts";
-import { createEl, elFromHost, type El } from "../../../sdk/platform/dom.ts";
-import { attachCanvas } from "../../../sdk/platform/canvas.ts";
+import { createEl, type El, type Host } from "../../../sdk/platform/dom.ts";
 
 // The character surface CSS the toolkit can't express: the mask sprite, the
 // mouth cut-out geometry, the asleep/thought chrome, and the gesture keyframes
@@ -177,13 +176,13 @@ interface RenderSegment {
 }
 
 export function createButlerDriver(
-  charHostEl: unknown,
-  replyHostEl: unknown,
+  charHostEl: Host,
+  replyHostEl: Host,
   opts: ButlerDriverOpts,
 ): ButlerDriver {
   const { store } = opts;
-  const face = elFromHost(charHostEl);
-  const reply = elFromHost(replyHostEl);
+  const face = charHostEl.node();
+  const reply = replyHostEl.node();
 
   face.addClass("butler-face");
   reply.addClass("butler-reply");
@@ -197,10 +196,11 @@ export function createButlerDriver(
   zzz.text("zZz");
 
   face.append(character);
-  // attachCanvas appends the canvas straight onto charHostEl (the same host
-  // `face` wraps) — call it between the character/zzz appends so the child
-  // order comes out character → mouth → zzz without a redundant re-append.
-  const mouth = attachCanvas(charHostEl);
+  // Host.canvas() appends the canvas straight onto charHostEl (the same
+  // host `face` wraps) — call it between the character/zzz appends so the
+  // child order comes out character → mouth → zzz without a redundant
+  // re-append.
+  const mouth = charHostEl.canvas();
   mouth.addClass("butler-mouth");
   mouth.attr("aria-hidden", "true");
   face.append(zzz);

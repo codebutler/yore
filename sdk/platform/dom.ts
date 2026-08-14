@@ -1349,14 +1349,98 @@ export function wrapEl(el: HTMLElement): El {
   return new El(el);
 }
 
-/** Wrap a node handed across an OPAQUE boundary — `.hostEl()` hands app code
- *  its element as `unknown` precisely so DOM-free files never name a DOM type.
- *  The unavoidable cast lives HERE, in the platform layer, so a migrated
- *  driver's entry line is `const host = wrapUnknown(el)` with zero DOM-type
- *  mentions on the caller's side (which must stay clean under the no-DOM
- *  gate's es2022+webworker lib). TRANSITIONAL (#627 Phase 3 spec §6): program
- *  code must not import this name directly — use `elFromHost` below, which is
- *  the sanctioned landing spot for the same cast. */
+// ── the opaque host handle (#627 — the abstraction-principle correction) ──
+// An opaque handle is a REAL TYPE, never `unknown`. `unknown` is not
+// abstraction: it permits forgery (a program can pass a `<div>`, a string, or
+// another app's element), it is undiscoverable (no IDE surface, no compile-time
+// contract), and it defers the contract to a runtime throw. A brand costs
+// nothing at runtime and the compiler enforces the whole thing.
+//
+// `HostEl` names "the element a widget handed out through `.hostEl()`". A
+// program may HOLD one and hand it back to platform. Three separate mechanisms
+// keep it from doing anything else, and they are NOT all the type system:
+//
+//   1. INSPECTION — blocked by the brand. `h.tagName` is a compile error, in
+//      every tsconfig.
+//   2. LITERAL FORGERY — blocked by the brand. The brand key is a `unique
+//      symbol` that is `declare`d and never defined, so no program can name it
+//      and `{ [BRAND]: true }` cannot be written.
+//   3. PROVENANCE (minting) — blocked by a GATE, not by the brand.
+//      `scripts/check-host-mint.mjs` restricts imports of `asHostEl` to
+//      `sdk/gui/**` and `sdk/platform/**`. Without it, nothing stopped a
+//      program: ES modules have no module-private exports, `asHostEl` sits in
+//      the same file as `createEl`, and every DOM driver already imports
+//      `createEl` — so `asHostEl(createEl("div"))` type-checks from a program
+//      with no cast at all. The earlier claim here that "only platform and the
+//      toolkit can produce an `El`" was simply false; the gate is what makes
+//      the restriction real.
+//
+// A deliberate `el as unknown as HostEl` still compiles and always will —
+// TypeScript cannot forbid it. That is banned by rule 1 of
+// `.claude/rules/platform-layering.md` and caught in review, not by a gate;
+// unlike an innocuous-looking `asHostEl(...)` call, it is loud at the call site.
+//
+// The brand is a `unique symbol` that is DECLARED but never defined, so the
+// type exists only at compile time — a `HostEl` value IS the raw element at
+// runtime, exactly as `.hostEl()` has always handed out. The two casts that
+// bridge the brand live in this file and nowhere else (`asHostEl`, `hostNode`).
+//
+// MIGRATION STATUS (honest): the `host*(hostEl: unknown)` family below is
+// mid-conversion. The functions already converted take `HostEl`; the rest still
+// take `unknown` and are TRANSITIONAL DEBT with a burn-down, not a design — see
+// `.claude/rules/platform-layering.md`. A `HostEl` is assignable to `unknown`,
+// so a converted producer feeds an unconverted consumer without a cast; the
+// reverse is (correctly) an error, which is what makes the burn-down monotone.
+declare const HOST_EL_BRAND: unique symbol;
+
+/** An opaque handle to an element a widget owns and handed out through
+ *  `.hostEl()`. Hold it, hand it back to a `sdk/platform/` seam — never read
+ *  it, never construct one. Compile-time only; the runtime value is the
+ *  element itself. */
+export interface HostEl {
+  readonly [HOST_EL_BRAND]: true;
+}
+
+/** Mint the opaque host handle for an element platform (or the toolkit, the
+ *  one layer above that still legitimately holds `El`s) owns. This is the ONLY
+ *  mint, and `scripts/check-host-mint.mjs` — not the type system — is what
+ *  keeps a program from calling it: the gate allows this import only from
+ *  `sdk/gui/**` and `sdk/platform/**`. */
+export function asHostEl(el: El): HostEl {
+  return el.raw as unknown as HostEl;
+}
+
+/** Unwrap a host handle to platform's own node handle. Platform-internal: the
+ *  inverse of `asHostEl`, and the reason the `host*()` seams below need no
+ *  runtime validation — the type system already proved the caller was handed
+ *  this by `asHostEl`. */
+function hostNode(h: HostEl): El {
+  return new El(h as unknown as HTMLElement);
+}
+
+/** Unwrap a host handle to platform's node handle, for a DOM-typed DRIVER
+ *  (`tsconfig.drivers.json`) that owns the element's DOM outright — the
+ *  sanctioned replacement for a driver's `host as HTMLElement` entry cast,
+ *  which the brand now (correctly) rejects. `elFromHost` is the `unknown`-
+ *  taking predecessor and is transitional; this one is typed. */
+export function elOfHost(h: HostEl): El {
+  return hostNode(h);
+}
+
+/** Wrap a node handed across an OPAQUE boundary as an `El`, with the
+ *  unavoidable cast living HERE in the platform layer so the caller's side
+ *  names no DOM type (it must stay clean under the no-DOM gate's
+ *  es2022+webworker lib).
+ *
+ *  `.hostEl()` no longer feeds this — it hands out a typed `HostEl`, whose
+ *  unwrap is `elOfHost` above. What is left for `wrapUnknown` is the
+ *  UNCONVERTED half of the burn-down: the `host*(hostEl: unknown)` seams and
+ *  `.js`-sourced handles that still arrive untyped and have to be adopted
+ *  somewhere. It shrinks as those seams convert (see
+ *  `.claude/rules/platform-layering.md` §4) and should not gain new callers.
+ *  TRANSITIONAL (#627 Phase 3 spec §6): program code must not import this name
+ *  directly — use `elFromHost` below, the sanctioned landing spot for the same
+ *  cast. */
 export function wrapUnknown(el: unknown): El {
   return new El(el as HTMLElement);
 }
@@ -1721,15 +1805,15 @@ export function mountHostChild(hostEl: unknown, child: El): void {
  *  the module-level counterpart to `El.adopt` for a driver being ported OFF
  *  `wrapUnknown` itself (same posture as `mountHostChild`). Returns false if
  *  the host hasn't landed in a shadow root / the document yet. */
-export function adoptHostStyles(hostEl: unknown, css: string): boolean {
-  return wrapUnknown(hostEl).adopt(css);
+export function adoptHostStyles(hostEl: HostEl, css: string): boolean {
+  return hostNode(hostEl).adopt(css);
 }
 
 /** Set the `class` attribute on an opaque `.hostEl()` handout — the
  *  module-level counterpart to `El.attr("class", …)` for a driver being
  *  ported OFF `wrapUnknown` itself (same posture as `mountHostChild`). */
-export function setHostClass(hostEl: unknown, cls: string): void {
-  wrapUnknown(hostEl).attr("class", cls);
+export function setHostClass(hostEl: HostEl, cls: string): void {
+  hostNode(hostEl).attr("class", cls);
 }
 
 /** Clear an opaque `.hostEl()` handout and apply inline styles — the unknown→`El`
@@ -1834,8 +1918,8 @@ export function setHostStyle(hostEl: unknown, prop: string, value: string): void
 /** Add a class to an opaque `.hostEl()` handout — the module-level counterpart
  *  to `El.addClass` for a driver that styles the host element it was handed
  *  without ever unwrapping it. */
-export function addHostClass(hostEl: unknown, cls: string): void {
-  wrapUnknown(hostEl).addClass(cls);
+export function addHostClass(hostEl: HostEl, cls: string): void {
+  hostNode(hostEl).addClass(cls);
 }
 
 /** Bind a full `El` handle onto an opaque `.hostEl()` handout that IS itself

@@ -48,6 +48,7 @@ import { createButlerStore } from "./store.ts";
 import { formatSize } from "./butler-model.ts";
 import { buildButlerView, buildButlerSettingsView } from "./view.ts";
 import { createButlerDriver, type ButlerDriver } from "./butler-window.ts";
+import { presentProactiveTip } from "./proactive-present.ts";
 import type { ButlerViewHandle, ButlerSettingsHandle } from "./view.ts";
 import type { ModelMessage, JSONValue } from "ai";
 
@@ -216,16 +217,19 @@ export function create() {
     tray.update(TRAY_ID, { attention: true, label: "B.U.T.L.E.R. — tip waiting" });
     await app.show();
     if (tip.animation) await driver?.play(tip.animation);
-    driver?.showTipBalloon({
-      prompt: tip.text,
-      choices: tip.choices.map((c) => ({ id: c.id, label: c.label })),
+    const prefs = store.loadPrefs();
+    const speak = tip.speak !== false && prefs.proactiveVoice !== false && store.voiceOn();
+    await presentProactiveTip({
+      driver,
+      tip,
+      speak,
       onChoice: (choiceId, dontShowAgain) => {
         void onTipChoice(tip, choiceId, dontShowAgain);
       },
+      onSpeakError: (error) => {
+        console.error("[butler] proactive tip speech failed", error);
+      },
     });
-    const prefs = store.loadPrefs();
-    const speak = tip.speak !== false && prefs.proactiveVoice !== false && store.voiceOn();
-    if (speak) void driver?.speak(tip.text);
   }
 
   async function onTipChoice(

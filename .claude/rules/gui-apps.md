@@ -211,7 +211,7 @@ unwound into stores — the audit that closed it is the reference for what
   (`Tree`), a resizable split (`SplitView`), a tabbed pane (`TabbedPane`), a
   search field (`SearchField`), a select-list (`SelectList`), a sidebar rail
   (`Sidebar`), a sandboxed iframe (`ContentFrame`) or in-process HTML host
-  (`WebView`). Hand-rolling one that exists is a defect (internals' first port
+  (`HtmlView`). Hand-rolling one that exists is a defect (internals' first port
   hand-rolled a `TreeView` + a bespoke table that both already existed — it was
   rejected and redone). If it genuinely doesn't exist, ADD it to the toolkit
   with your caller — never work around the gate with a raw `Box`/`.cls()`.
@@ -296,7 +296,7 @@ unwound into stores — the audit that closed it is the reference for what
   helpers directly. `js/folder-view.js`'s icon mode is the reference
   consumer, shared by Filer and the file picker),
   `SearchField` (the toolbar/rail search input — atlas/filer), `SelectList` (the
-  scrolling single-select list — cards), `WebView` (an in-process own-content
+  scrolling single-select list — cards),   `HtmlView` (an in-process own-content
   HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/
   `.onIntent(fn)`/`.onLink(fn)` (delegated `<a href>` click → href value,
   always consumed — for rendered-markdown links; help's article pane); for
@@ -304,7 +304,12 @@ unwound into stores — the audit that closed it is the reference for what
   `ContentFrame`'s sandboxed iframe for foreign/untrusted content or content
   that must run its own scripts — omnia's reader and help's articles (#510).
   Sit it inside an ordinary `scrollY()` Box so the app-shadow custom
-  scrollbar applies for free — no iframe, no injected scrollbar CSS). **Unification-pass primitives (audit #420):** `ListRow` (the one
+  scrollbar applies for free — no iframe, no injected scrollbar CSS),
+  `WebView` (a real browser-engine surface — injected `createGeckoEngine`
+  factory, canvas + boot overlay, `.load({url,pubkey?})`/`.reload()`/
+  `.park()`/`.unpark()`/`.disposeEngine()`; sdk must not import js/, so the
+  engine supply is always injected — Surf's experimental Gecko mode, #875).
+  **Unification-pass primitives (audit #420):** `ListRow` (the one
   selectable-row recipe — leading/trailing slots, baked hover+selected+pointer;
   the ~8-app row hand-roll), `ListDetail` (a `SplitView`-based master/detail
   frame — list pane + detail pane, replaces internals' `detailSplit` and

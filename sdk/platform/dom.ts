@@ -681,7 +681,7 @@ export class El {
   /** This element's OWN already-attached shadow root, wrapped as an
    *  `ElRoot` (null if none) — the read-only counterpart to `attachShadow`
    *  (which CREATES one) for a driver that was handed an already-shadow-
-   *  hosting widget's element via `.hostEl()` (e.g. the toolkit `WebView`
+   *  hosting widget's element via `.hostEl()` (e.g. the toolkit `HtmlView`
    *  widget, which attaches its content shadow root in its own
    *  constructor). */
   shadowContent(): ElRoot | null {
@@ -1264,9 +1264,9 @@ export class El {
 /** A DOM-free handle onto a shadow-root CONTENT SCOPE — the same query/
  *  mutate/delegate vocabulary `El` exposes for a single element, but for a
  *  root that OWNS a subtree rather than being an element itself. Reached via
- *  `El.shadowContent()` (an already-attached shadow root, e.g. a `WebView`
+ *  `El.shadowContent()` (an already-attached shadow root, e.g. an `HtmlView`
  *  widget's nested content root handed out through `.hostEl()`) — never
- *  constructed directly by a driver. Content-rendering (`WebView.loadHtml`)
+ *  constructed directly by a driver. Content-rendering (`HtmlView.loadHtml`)
  *  stays on the toolkit widget; this is for the imperative DOM-side work a
  *  widget's declarative API can't express (Omnia's reader-host: figure/
  *  nation-media hydration, the dblclick definition popover). */
@@ -1938,7 +1938,7 @@ export function bindHostEl(hostEl: unknown): El {
 /** An opaque `.hostEl()` handout's OWN already-attached shadow content root
  *  (null if none) — the module-level counterpart to `El.shadowContent` for a
  *  driver that never unwraps its host itself (Omnia's reader-host, handed the
- *  `WebView` widget's element, whose content shadow root the widget attaches
+ *  `HtmlView` widget's element, whose content shadow root the widget attaches
  *  in its own constructor). */
 export function hostShadowContent(hostEl: unknown): ElRoot | null {
   return wrapUnknown(hostEl).shadowContent();

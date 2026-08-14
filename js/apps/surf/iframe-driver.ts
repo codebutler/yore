@@ -28,3 +28,9 @@ export function wireFrameNav(hostEl: unknown, handlers: FrameNavHandlers): void 
   // is never checked here — only the local `unknown → cast` boundary matters.
   wireIframeNav(hostEl as Parameters<typeof wireIframeNav>[0], handlers);
 }
+
+/** Show/hide the ContentFrame host (iframe) without naming DOM types in the view. */
+export function setFrameDisplay(hostEl: unknown, display: string): void {
+  const el = hostEl as { style?: { display?: string } } | null;
+  if (el?.style) el.style.display = display;
+}

@@ -33,7 +33,7 @@ describe("unimplementedApiMessage", () => {
 });
 
 describe("cursorTokenForHandle", () => {
-  test("maps stock IDC ids to pc cursor tokens", () => {
+  test("maps stock IDC ids to Yore cursor tokens", () => {
     expect(cursorTokenForHandle(0x7f00)).toBe("default"); // IDC_ARROW
     expect(cursorTokenForHandle(0x7f01)).toBe("text"); // IDC_IBEAM
     expect(cursorTokenForHandle(0x7f84)).toBe("ew-resize"); // IDC_SIZEWE

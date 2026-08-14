@@ -39,7 +39,7 @@ scope.onmessage = async (e: MessageEvent) => {
         if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);
         return r.text();
       });
-    const bytes = await scope.compileWat(loadSource, { tailCalls, sourceVersion: "pc" });
+    const bytes = await scope.compileWat(loadSource, { tailCalls, sourceVersion: "yore" });
     const module = await WebAssembly.compile(bytes);
     scope.postMessage({ module });
   } catch (err) {

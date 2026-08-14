@@ -12,7 +12,7 @@ import {
   type AwarenessSnapshot,
 } from "./awareness-model.ts";
 
-export const TOPIC_AWARENESS = "cb.awareness";
+export const TOPIC_AWARENESS = "yore.awareness";
 
 export const awarenessProp = busProperty(TOPIC_AWARENESS, emptySnapshot());
 

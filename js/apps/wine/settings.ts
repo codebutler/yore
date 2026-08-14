@@ -1,12 +1,12 @@
-// Wine decoration mode — how a guest window is framed on the pc desktop.
-// Mirrors the two modes a real Wayland desktop (and pc's own Greenfield
+// Wine decoration mode — how a guest window is framed on the Yore desktop.
+// Mirrors the two modes a real Wayland desktop (and Yore's own Greenfield
 // compositor) negotiates per client:
 //
 //   "native"  — (default) client-side decorations: the guest's Win98
 //               titlebar/border ARE the frame, mounted in a chromeless
-//               (no-titlebar, wl-csd) pc window with no pc frame at all. Like
-//               pc's CSD Wayland clients — the authentic Win98 look.
-//   "managed" — pc is the window manager: pc's titlebar is the frame, the
+//               (no-titlebar, wl-csd) Yore window with no Yore frame at all. Like
+//               Yore's CSD Wayland clients — the authentic Win98 look.
+//   "managed" — Yore is the window manager: Yore's titlebar is the frame, the
 //               guest's own Win98 caption/border are never drawn. (Real
 //               Wine's default under X11/macOS.)
 //
@@ -53,7 +53,7 @@ export function wineCursorDebug(): boolean {
 }
 
 // localStorage["yore.wine.focusDebug"] = "1" → narrate host-focus edges
-// ([wine-focus] lines) when the Wine group loses/gains pc activation.
+// ([wine-focus] lines) when the Wine group loses/gains Yore activation.
 export function wineFocusDebug(): boolean {
   const ls = (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage;
   try {
@@ -107,6 +107,6 @@ export function setWineEngine(engine: WineEngine): void {
 /** One-line hint for the catalog status bar. */
 export function wineEngineStatus(engine: WineEngine = wineEngine()): string {
   return engine === "boxed"
-    ? "Engine: BoxedWine — any PE; framed until winepc.drv FS zip; TCP/UDP + SyncVfs host ready"
+    ? "Engine: BoxedWine — any PE; framed until wineyore.drv FS zip; TCP/UDP + SyncVfs host ready"
     : "Engine: Assembly — wine-assembly (default)";
 }

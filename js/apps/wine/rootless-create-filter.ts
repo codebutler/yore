@@ -1,6 +1,6 @@
 // rootless-create-filter.ts — pure policy for which guest CREATE frames become
 // host yore-windows. DOM-free; bun-tested. Used by rootless-host (and mirrors
-// the guest winepc.drv CreateWindow skip rules).
+// the guest wineyore.drv CreateWindow skip rules).
 
 const WS_CHILD = 0x40000000;
 const WS_CAPTION = 0x00c00000;

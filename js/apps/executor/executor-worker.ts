@@ -11,8 +11,8 @@
 // Why a worker: Executor is a PROXY_TO_PTHREAD build, so emscripten proxies
 // every FS syscall to the *instantiating* thread (the "main runtime thread").
 // Instantiated on the page, that thread is the browser main thread — where
-// Atomics.wait is illegal, so the emscripten FS can never block on the pc VFS
-// (which is why the pc_vfs C bridge intercepts libc symbols on the pthread
+// Atomics.wait is illegal, so the emscripten FS can never block on the Yore
+// VFS (which is why the pc_vfs C bridge intercepts libc symbols on the pthread
 // instead, and why stdio streams slipped under it — #711). Instantiated HERE,
 // the main runtime thread is this worker: Atomics.wait is legal, an FS.mount
 // backend can service /mac synchronously against the desktop VFS, and the
@@ -33,7 +33,7 @@
 //        this worker's VFSFS mounts block on it, the page services it.
 //   →  { type:"servicers-ready" }   page mapped the MacTCP ring; releases main()
 //   →  { type:"input", ev:"mouse"|"key", ... }   framed-mode input injection
-//   →  { type:"scrap", text }       pc clipboard mirror push (guest paste reads it)
+//   →  { type:"scrap", text }       Yore clipboard mirror push (guest paste reads it)
 //   →  { type:"quit" }              flush + terminate threads + close
 //   ←  { type:"rings", sab, tcpRing }            preRun: map the MacTCP ring
 //   ←  { type:"ready", sab, table, inputRing }   factory resolved (boot done)
@@ -345,7 +345,7 @@ let exited = false;
 let syncTimer = null;
 let sabTimer = null;
 let servicersReady = null; // resolver for the rings handshake
-let scrapText = ""; // pc clipboard mirror (page pushes; guest paste reads)
+let scrapText = ""; // Yore clipboard mirror (page pushes; guest paste reads)
 
 function flush(m) {
   return new Promise((resolve) => m.FS.syncfs(false, () => resolve()));
@@ -406,7 +406,7 @@ async function boot(msg) {
     onGo: () => Atomics.notify(vfsCtrl, futex.I_TURN),
   });
   // localStorage["yore.executor.vfsDebug"]="1" (page-read, passed in the boot
-  // msg) → narrate every VFSFS client round + its result/errno ([pc-vfs]
+  // msg) → narrate every VFSFS client round + its result/errno ([yore-vfs]
   // lines) — the successor of the retired C bridge's PC_VFS_DEBUG, kept
   // in-tree per the instrument-before-theorizing rule.
   const rawClient = msg.vfsDebug
@@ -417,11 +417,11 @@ async function boot(msg) {
             try {
               const r = vfsClient[op](...a);
               console.log(
-                `[pc-vfs] ${op} ${a[0]} -> ${op === "stat" ? JSON.stringify(r) : op === "list" ? (r?.length ?? 0) + " items" : op === "read" ? (r?.length ?? 0) + "b" : "ok"}`,
+                `[yore-vfs] ${op} ${a[0]} -> ${op === "stat" ? JSON.stringify(r) : op === "list" ? (r?.length ?? 0) + " items" : op === "read" ? (r?.length ?? 0) + "b" : "ok"}`,
               );
               return r;
             } catch (e) {
-              console.warn(`[pc-vfs] ${op} ${a[0]} !! ${(e && (e.code || e.errno)) ?? e}`);
+              console.warn(`[yore-vfs] ${op} ${a[0]} !! ${(e && (e.code || e.errno)) ?? e}`);
               throw e;
             }
           };
@@ -511,8 +511,8 @@ async function boot(msg) {
         // acks so the guest driver's first socket call can't beat it. (Static
         // C data sits well below the initial memory size, so the boot-time
         // SAB stays valid for the ring even after memory growth.)
-        m.addRunDependency("pc-servicers");
-        servicersReady = () => m.removeRunDependency("pc-servicers");
+        m.addRunDependency("yore-servicers");
+        servicersReady = () => m.removeRunDependency("yore-servicers");
         self.postMessage({
           type: "rings",
           sab: m.HEAPU8.buffer,
@@ -522,7 +522,7 @@ async function boot(msg) {
     ],
     print: (t) => console.log("[executor]", t),
     printErr: (t) => console.warn("[executor]", t),
-    // Mac Scrap ↔ pc clipboard bridge (#659). The SDL2 vdriver's putScrap/
+    // Mac Scrap ↔ Yore clipboard bridge (#659). The SDL2 vdriver's putScrap/
     // getScrap call these via MAIN_THREAD_EM_ASM — on THIS thread now. Put
     // posts to the page (async is fine); Get must return synchronously, so it
     // reads the mirror the page pushes ({type:"scrap"}).

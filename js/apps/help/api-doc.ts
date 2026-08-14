@@ -282,7 +282,7 @@ export function systemApiIndexMarkdown(
   const lines = [
     "# System APIs",
     "",
-    "These are the shared `pc` modules an app can import from the `js/` tree —",
+    "These are the shared Yore modules an app can import from the `js/` tree —",
     "window creation, dialogs, notifications, the filesystem, the event bus,",
     "and more. Each page is generated from the module's own source: its header",
     "comment plus the signatures of everything it exports.",

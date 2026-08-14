@@ -7,7 +7,7 @@
 // one of two decoration modes (settings.ts):
 //
 //   frameless (default) — ROOTLESS: the engine boots on a detached canvas and
-//     every Mac window mounts as its own chromeless pc window
+//     every Mac window mounts as its own chromeless Yore window
 //     (rootless-window.ts); the menubar strip is the instance's primary window.
 //   framed — the classic single 640×480 screen window; also the fallback for
 //     software that draws straight to screen memory. Single-instance.
@@ -508,7 +508,7 @@ function createManager() {
 
   async function openFileImpl(entry: object): Promise<void> {
     // Run-from-anywhere (#660): a classic APPLICATION living OUTSIDE the Mac
-    // folder runs IN PLACE. The guest sees the WHOLE pc VFS at /pc (one root
+    // folder runs IN PLACE. The guest sees the WHOLE Yore VFS at /yore (one root
     // mount — see executor-window.ts), so any path is directly launchable; no
     // extra mount, no forced copy/move into the Mac disk. (Documents + disk
     // images still take the organize-into-Mac path below, and "Move to Mac"
@@ -522,7 +522,7 @@ function createManager() {
       if (rec && (rec as { macType?: string }).macType === "APPL") {
         const appIcon = await iconForApp(path);
         // The instance key is the source path (dedup); startupApp is the VFS
-        // path (the driver translates it onto the /pc root mount).
+        // path (the driver translates it onto the /yore root mount).
         launch(path, path, appNameFromPath(path), appIcon);
         return;
       }

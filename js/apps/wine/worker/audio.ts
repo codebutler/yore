@@ -5,7 +5,7 @@
 // shim installs THIS proxy as the worker-global `AudioContext`. Every graph
 // mutation (node create, param automation, connect, start/stop) serializes to
 // a protocol AudioOp; the main-thread shell replays the ops against the real
-// shared AudioContext, routed through pc's master gain so system volume/mute
+// shared AudioContext, routed through Yore's master gain so system volume/mute
 // apply. Buffers created worker-side (PCM decoded from guest memory) upload
 // their channel data when first attached to a source; decodeAudioData round-
 // trips the encoded bytes to main.

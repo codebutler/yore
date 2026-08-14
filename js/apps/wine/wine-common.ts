@@ -16,7 +16,7 @@ export interface WineBootInput {
   /** Guest-visible exe name, e.g. "calc.exe". */
   name: string;
   bytes: Uint8Array;
-  /** The exe's pc-VFS sibling files (rel path from the exe's folder → bytes),
+  /** The exe's YoreFS sibling files (rel path from the exe's folder → bytes),
    *  mapped into the guest as c:\<relpath> for data/DLL lookups. */
   siblings: Array<{ relPath: string; bytes: Uint8Array }>;
   /** Extra command line, e.g. "/s" for screensavers. */
@@ -25,7 +25,7 @@ export interface WineBootInput {
   winver?: number;
   /** DLL basenames to force-load (beyond import-table detection). */
   dlls?: string[];
-  /** Writable pc-VFS folder backing the guest C:\ — the program's own folder,
+  /** Writable YoreFS folder backing the guest C:\ — the program's own folder,
    *  when writable. Set → live write-through (guest writes/saves land here and
    *  persist, visible in Filer). Undefined → transient in-memory C:\ only
    *  (read-only locations, e.g. a mounted disc). */
@@ -34,9 +34,9 @@ export interface WineBootInput {
 
 export interface WineDriver {
   boot(input: WineBootInput): Promise<void>;
-  /** pc titlebar × on the primary window. Returns true when translated into
+  /** Yore titlebar × on the primary window. Returns true when translated into
    *  a guest WM_CLOSE (window stays open until the guest closes); false when
-   *  there's no live guest window and the pc window should just close. */
+   *  there's no live guest window and the Yore window should just close. */
   requestClose(): boolean;
   teardown(): void;
   isRunning(): boolean;
@@ -92,7 +92,7 @@ export const WORKER_RUNTIME_SCRIPTS = RUNTIME_SCRIPTS.filter(
 
 // Managed mode keeps a fixed guest screen (windows are cropped + re-hosted, so
 // the guest's own coordinate space is invisible). Native mode instead makes the
-// guest screen == the real pc desktop so window coordinates ARE pc-desktop
+// guest screen == the real Yore desktop so window coordinates ARE Yore-desktop
 // coordinates.
 export const GUEST_W = 640;
 export const GUEST_H = 480;
@@ -103,13 +103,13 @@ export const SC_RESTORE = 0xf120;
 const WS_CAPTION = 0x00c00000;
 const WS_BORDER = 0x00800000;
 
-// ── Guest cursor → pc cursor theme token ───────────────────────────────────
+// ── Guest cursor → Yore cursor theme token ──────────────────────────────────
 // The guest's WM_SETCURSOR flow (defwndproc maps HT codes to IDC_SIZE* over
 // the resize borders, apps SetCursor their own stock cursors) lands on the
 // `set_cursor` host import with an IDC handle. Both drivers override that
 // import (the vendored one writes to a canvas that's detached on main /
 // offscreen in the worker — dead either way) and translate the handle to one
-// of pc's cursor THEME TOKENS (css/cursors.css `--cursor-<token>`), so guest
+// of Yore's cursor THEME TOKENS (css/cursors.css `--cursor-<token>`), so guest
 // cursors — including the frame resize arrows — render as the pixelart set,
 // not bare browser cursors. Low 16 bits of the handle = the IDC resource id.
 const IDC_CURSOR_TOKENS: Record<number, string> = {
@@ -135,7 +135,7 @@ const IDC_CURSOR_TOKENS: Record<number, string> = {
 export const CURSOR_TOKENS: ReadonlySet<string> = new Set(Object.values(IDC_CURSOR_TOKENS));
 
 /** Map a guest cursor handle (load_cursor's `0x60000 | IDC id`, or a WAT
- *  stock-handle like 0x67F84) to a pc cursor theme token. Unknown / custom
+ *  stock-handle like 0x67F84) to a Yore cursor theme token. Unknown / custom
  *  cursor handles fall back to the arrow. */
 export function cursorTokenForHandle(hcur: number): string {
   return IDC_CURSOR_TOKENS[hcur & 0xffff] ?? "default";
@@ -174,7 +174,7 @@ export interface WineExports {
   get_capture_hwnd?(): number;
   // Clipboard bridge (patches/clipboard-exports.patch). The system EDIT control
   // keeps one in-guest plaintext buffer shared by Ctrl+C/X/V and the
-  // WM_COPY/WM_CUT/WM_PASTE the Edit menu sends; these read/replace it so pc can
+  // WM_COPY/WM_CUT/WM_PASTE the Edit menu sends; these read/replace it so Yore can
   // mirror it to js/clipboard.ts. Optional — a runtime re-vendored without the
   // patch simply disables the bridge.
   get_clipboard_ptr?(): number;
@@ -193,7 +193,7 @@ export const HTCLIENT = 1;
 // 64-slot post queue (laggy under an interpreted-x86 pump, silently dropped
 // when full), and the WAT never routes WM_SETCURSOR to child controls at all
 // — so an EDIT's I-beam never fired and border resize cursors raced host
-// resets. pc IS the window manager: it already hit-tests every move
+// resets. Yore IS the window manager: it already hit-tests every move
 // (hittest_sync) and can resolve the control under the pointer
 // (wnd_child_from_point_deep + ctrl_get_class), so it applies the Win98
 // class cursor directly — instant, raceless. The guest's own SetCursor
@@ -230,7 +230,7 @@ export function latin1Encode(s: string): Uint8Array {
 }
 
 /** One tick of the bidirectional clipboard sync. `guest`/`host` are the current
- *  guest-buffer and pc-clipboard texts (both LF-normalized); `lastSynced` is the
+ *  guest-buffer and Yore-clipboard texts (both LF-normalized); `lastSynced` is the
  *  text both sides last agreed on. A non-empty guest change wins (a copy just
  *  happened in the guest); otherwise a host change flows in. Returning the text
  *  the caller should propagate keeps the memory/DOM glue out of the decision. */
@@ -291,7 +291,7 @@ export interface WineExeHost {
  *      menu bar stays). Matches `_computeClientRect`'s fallback metrics (3px
  *      frame, 19px caption, 4px bottom band).
  *    native  — the WHOLE window (caption + border included): the guest's own
- *      Win98 decoration IS the frame, shown in a chromeless pc window. */
+ *      Win98 decoration IS the frame, shown in a chromeless Yore window. */
 export function contentCrop(
   win: { style: number; w: number; h: number },
   mode: WineDecorations,
@@ -338,8 +338,8 @@ export function unimplementedApiMessage(exeName: string, api: string): string {
   const name = (api || "").trim();
   const named = name && name !== "(null/ordinal)" && !name.startsWith("(ordinal");
   const what = named
-    ? `a Windows function pc’s Wine doesn’t implement yet:\n\n${name}`
-    : `a Windows function pc’s Wine doesn’t implement yet — imported by ordinal, so the program doesn’t name it${name ? ` (${name})` : ""}.`;
+    ? `a Windows function Yore’s Wine doesn’t implement yet:\n\n${name}`
+    : `a Windows function Yore’s Wine doesn’t implement yet — imported by ordinal, so the program doesn’t name it${name ? ` (${name})` : ""}.`;
   return (
     `${exeName} stopped: it called ${what}\n\n` +
     `Please report it at github.com/codebutler/pc/issues — the browser console has the full register dump.`
@@ -371,7 +371,7 @@ export function loadExeBytes(wine: WineExeHost, bytes: Uint8Array, name: string)
   return entry;
 }
 
-/** Map the exe's pc-VFS sibling files into the guest C:\ (lowercased backslash
+/** Map the exe's YoreFS sibling files into the guest C:\ (lowercased backslash
  *  paths, parent dirs registered so GetFileAttributes(dir) sees a directory —
  *  mirrors host.js loadFiles()). */
 export function importSiblings(

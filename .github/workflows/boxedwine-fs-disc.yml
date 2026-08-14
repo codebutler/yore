@@ -1,4 +1,4 @@
-# Publish the BoxedWine Wine 11 + winepc.drv root FS zip to the pc-packages
+# Publish the BoxedWine Wine 11 + wineyore.drv root FS zip to the pc-packages
 # R2 bucket as channel package `boxedwine-fs` (issue #297 channel pointer).
 #
 # The object is a zip (not an ISO filesystem) — Wine boots it via
@@ -7,9 +7,9 @@
 #
 # Sources (first match):
 #   1. inputs.source_url
-#   2. inject_winepc=true → download current channel zip, replace winepc
-#      binaries from vendor/boxedwine/winepc/dist/, bump version
-#   3. vendor/boxedwine/Wine-11.0-winepc.zip / boxedwine.zip (local)
+#   2. inject_wineyore=true → download current channel zip, replace wineyore
+#      binaries from vendor/boxedwine/wineyore/dist/, bump version
+#   3. vendor/boxedwine/Wine-11.0-wineyore.zip / boxedwine.zip (local)
 #
 # Required repo secrets: R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY,
 # CLOUDFLARE_ACCOUNT_ID (rclone → R2; zip is ~504 MiB → S3 multipart).
@@ -20,20 +20,20 @@ on:
   workflow_dispatch:
     inputs:
       source_url:
-        description: "Optional URL of Wine-*-winepc.zip (overrides other sources)"
+        description: "Optional URL of Wine-*-wineyore.zip (overrides other sources)"
         required: false
         type: string
       version:
-        description: "Channel version (ignored when inject_winepc auto-bumps)"
+        description: "Channel version (ignored when inject_wineyore auto-bumps)"
         required: false
         default: "1"
         type: string
-      inject_winepc:
-        description: "Download current R2 FS and inject vendor/.../winepc/dist binaries"
+      inject_wineyore:
+        description: "Download current R2 FS and inject vendor/.../wineyore/dist binaries"
         required: false
         default: false
         type: boolean
-  # Auto-republish when the prebuilt winepc binaries change. main ONLY — the
+  # Auto-republish when the prebuilt wineyore binaries change. main ONLY — the
   # channel this writes is what production installs, so a feature branch
   # rebuilding the driver must not push a guest binary to every user before the
   # PR merges (dist/README.md always described this as the main-push path).
@@ -41,8 +41,8 @@ on:
     branches:
       - main
     paths:
-      - "vendor/boxedwine/winepc/dist/winepc.so"
-      - "vendor/boxedwine/winepc/dist/winepc.drv"
+      - "vendor/boxedwine/wineyore/dist/wineyore.so"
+      - "vendor/boxedwine/wineyore/dist/wineyore.drv"
 
 concurrency: boxedwine-fs-disc
 
@@ -62,7 +62,7 @@ jobs:
         id: src
         env:
           SOURCE_URL: ${{ github.event.inputs.source_url }}
-          INJECT: ${{ github.event.inputs.inject_winepc || (github.event_name == 'push' && 'true') || 'false' }}
+          INJECT: ${{ github.event.inputs.inject_wineyore || (github.event_name == 'push' && 'true') || 'false' }}
           VERSION_IN: ${{ github.event.inputs.version || '1' }}
         run: |
           set -euo pipefail
@@ -76,9 +76,9 @@ jobs:
             curl -fsSL "$SOURCE_URL" -o disc.iso
             echo "version=${VERSION_IN}" >> "$GITHUB_OUTPUT"
           elif [ "$inject" = true ]; then
-            echo "Injecting winepc dist into current channel zip…"
-            test -f vendor/boxedwine/winepc/dist/winepc.so
-            test -f vendor/boxedwine/winepc/dist/winepc.drv
+            echo "Injecting wineyore dist into current channel zip…"
+            test -f vendor/boxedwine/wineyore/dist/wineyore.so
+            test -f vendor/boxedwine/wineyore/dist/wineyore.drv
             curl -fsSL "https://pc-previews.eric-c6b.workers.dev/packages/boxedwine-fs/latest.json" -o latest-prev.json
             cat latest-prev.json
             prev_ver=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("latest-prev.json","utf8")).version)')
@@ -88,38 +88,38 @@ jobs:
             mkdir -p inject/home/username/.wine/drive_c/windows/system32
             mkdir -p inject/opt/wine/lib/wine/i386-unix
             mkdir -p inject/opt/wine/lib/wine/i386-windows
-            cp vendor/boxedwine/winepc/dist/winepc.drv inject/home/username/.wine/drive_c/windows/system32/winepc.drv
-            cp vendor/boxedwine/winepc/dist/winepc.so inject/opt/wine/lib/wine/i386-unix/winepc.so
-            cp vendor/boxedwine/winepc/dist/winepc.drv inject/opt/wine/lib/wine/i386-windows/winepc.drv
+            cp vendor/boxedwine/wineyore/dist/wineyore.drv inject/home/username/.wine/drive_c/windows/system32/wineyore.drv
+            cp vendor/boxedwine/wineyore/dist/wineyore.so inject/opt/wine/lib/wine/i386-unix/wineyore.so
+            cp vendor/boxedwine/wineyore/dist/wineyore.drv inject/opt/wine/lib/wine/i386-windows/wineyore.drv
             # Guest resolver → the vnet gateway. The upstream TinyCore base ships
             # `nameserver 8.8.8.8`, which sends every lookup off-LAN and makes the
             # manifest-driven internal zones (irc.buzz.internal, aim.buzz.internal)
             # unresolvable — pc raises the relay prompt instead of answering from
-            # its own DNS server. Injected here as well as in winepc/build-fs.sh so
+            # its own DNS server. Injected here as well as in wineyore/build-fs.sh so
             # the ALREADY-PUBLISHED image is corrected without a full Wine rebuild.
             mkdir -p inject/etc
             printf 'nameserver 10.0.2.1\n' > inject/etc/resolv.conf
             (cd inject && zip -u ../disc.iso \
               etc/resolv.conf \
-              home/username/.wine/drive_c/windows/system32/winepc.drv \
-              opt/wine/lib/wine/i386-unix/winepc.so \
-              opt/wine/lib/wine/i386-windows/winepc.drv)
+              home/username/.wine/drive_c/windows/system32/wineyore.drv \
+              opt/wine/lib/wine/i386-unix/wineyore.so \
+              opt/wine/lib/wine/i386-windows/wineyore.drv)
             next_ver=$((prev_ver + 1))
             echo "version=${next_ver}" >> "$GITHUB_OUTPUT"
-            echo "Injected winepc → channel v${next_ver}"
-          elif [ -f vendor/boxedwine/Wine-11.0-winepc.zip ]; then
-            cp -f vendor/boxedwine/Wine-11.0-winepc.zip disc.iso
+            echo "Injected wineyore → channel v${next_ver}"
+          elif [ -f vendor/boxedwine/Wine-11.0-wineyore.zip ]; then
+            cp -f vendor/boxedwine/Wine-11.0-wineyore.zip disc.iso
             echo "version=${VERSION_IN}" >> "$GITHUB_OUTPUT"
           elif [ -f vendor/boxedwine/boxedwine.zip ]; then
             bytes=$(stat -c%s vendor/boxedwine/boxedwine.zip)
             if [ "$bytes" -lt 1000000 ]; then
-              echo "::error::boxedwine.zip too small ($bytes); provide source_url or inject_winepc."
+              echo "::error::boxedwine.zip too small ($bytes); provide source_url or inject_wineyore."
               exit 1
             fi
             cp -f vendor/boxedwine/boxedwine.zip disc.iso
             echo "version=${VERSION_IN}" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::No FS zip. Use source_url, inject_winepc, or a tree-local Wine-*-winepc.zip."
+            echo "::error::No FS zip. Use source_url, inject_wineyore, or a tree-local Wine-*-wineyore.zip."
             exit 1
           fi
           ls -l disc.iso

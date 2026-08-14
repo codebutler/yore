@@ -5,12 +5,12 @@
 //
 // Window mode mirrors Wine's settings seam (js/apps/wine/settings.ts):
 //
-//   "frameless" — (default) rootless: every Mac window is a real pc window
+//   "frameless" — (default) rootless: every Mac window is a real Yore window
 //                 with its own Platinum frame (CSD), the menubar is a strip
-//                 at the top of the pc desktop while Executor is focused,
+//                 at the top of the Yore desktop while Executor is focused,
 //                 and dropdowns overlay the desktop. The engine runs with
 //                 per-window backing buffers (PC_ROOTLESS_WINDOWS=1).
-//   "framed"    — the whole 640×480 Mac screen lives inside one pc window
+//   "framed"    — the whole 640×480 Mac screen lives inside one Yore window
 //                 (the classic mode; also the fallback for software that
 //                 draws straight to screen memory).
 //
@@ -53,7 +53,7 @@ export interface ExecutorPrefs {
   sound: boolean;
 }
 
-// The Mac's disk in the pc VFS (mirrored into the guest as vol:/mac).
+// The Mac's disk in the Yore VFS (mirrored into the guest as vol:/mac).
 // Lives here (DOM-free, bun-importable) so the lifecycle (index.ts) and
 // the driver (executor-window.ts) share one definition without index.ts
 // importing the DOM-typed driver. App-managed Library location — see the

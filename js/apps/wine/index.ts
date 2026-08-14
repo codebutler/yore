@@ -58,7 +58,7 @@ import { hlpBootInput, loadWinHlp32 } from "./hlp-open.ts";
 
 const RUNTIME_DLL_BASE = new URL("../../../vendor/wine-runtime/", import.meta.url).href;
 
-/** Upstream demos + pc-local entries (PuTTY, mIRC, …). Locals first so Internet
+/** Upstream demos + Yore-local entries (PuTTY, mIRC, …). Locals first so Internet
  *  shows up near the top of the category rail. */
 const ALL_DEMOS: WineDemo[] = [...WINE_LOCAL_DEMOS, ...WINE_DEMOS];
 const ALL_DEMO_GROUPS: string[] = [
@@ -280,7 +280,7 @@ export function create() {
       }
     }
 
-    // winepc.drv paints the full HWND (incl. Win98 NC). Match Assembly: default
+    // wineyore.drv paints the full HWND (incl. Win98 NC). Match Assembly: default
     // native/CSD so guest chrome IS the frame. Forcing managed here while the
     // rootless host used wineDecorations() (native) produced double titlebars
     // + black gutters. User can still pick managed via cb.wine.decorations.
@@ -307,7 +307,7 @@ export function create() {
         // guest surface at adoption — no separate progress dialog, which the
         // WM could out-live anyway (a taskbar-button click un-minimizes a
         // booting window whether or not a dialog is up, which is how the blank
-        // frameless box got on screen). pc chrome stays until adoption even in
+        // frameless box got on screen). Yore chrome stays until adoption even in
         // native/CSD mode so the boot panel is titled, draggable and
         // cancellable via ×; the driver strips it by tagging `wl-csd`, which
         // hides the titlebar (window-surface.ts).
@@ -322,7 +322,7 @@ export function create() {
       },
       (chrome) => {
         // Native/CSD hands the frame to the guest at adoption and never
-        // updates the pc title after that, so keep it the bare program label —
+        // updates the Yore title after that, so keep it the bare program label —
         // it's what the taskbar button shows for the rest of the session.
         chrome.setTitle(native ? label : useBoxed ? title : labelName + " — Wine");
         const view = buildWineView(

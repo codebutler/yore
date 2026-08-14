@@ -1,4 +1,4 @@
-// pc-local Wine demos that aren't on the upstream wine-assembly site.
+// Yore-local Wine demos that aren't on the upstream wine-assembly site.
 // Merged into the catalog at runtime (see index.ts). Keep this hand-edited —
 // `scripts/build-wine-catalog.mjs` only regenerates catalog.ts from upstream.
 

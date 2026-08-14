@@ -1,4 +1,4 @@
-// Proactive tip engine for Butler. Subscribes to cb.awareness, runs a cheap
+// Proactive tip engine for Butler. Subscribes to yore.awareness, runs a cheap
 // gate, then either fires a canned tip or (when the model is warm + a focused
 // document looks tip-worthy) a short constrained completion.
 //

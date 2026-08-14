@@ -1,17 +1,17 @@
 // Wine body views. Two decoration modes (see wine-worker-shell.ts + settings.ts):
 //
 //   native (default) — client-side decorations: the guest's own Win98
-//     titlebar/border are the frame, in a chromeless pc window. The frame
+//     titlebar/border are the frame, in a chromeless Yore window. The frame
 //     widgets add NO border/background/padding (`bare: true`) so nothing
 //     frames the guest, and the canvas fills edge-to-edge (the wl-csd class
 //     strips the yore-window's own chrome — see wine-worker-shell.ts).
-//   managed — the pc window IS the program's frame.
+//   managed — the Yore window IS the program's frame.
 //
 // THE WINDOW IS THE LOADING UI. It opens immediately, carrying a BOOT PANEL —
 // program name, indeterminate bar, live status off the driver's onStatus feed —
 // while the interpreter compiles and the program boots; the driver clears it on
 // adoption (`clearLoading`) and the guest canvas takes over the body. index.ts
-// keeps pc chrome until then even in native/CSD mode, so the booting window is
+// keeps Yore chrome until then even in native/CSD mode, so the booting window is
 // titled, draggable, and cancellable via ×.
 //
 // This replaced a hidden window + a separate progress dialog. "Minimized" is

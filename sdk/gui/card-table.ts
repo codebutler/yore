@@ -118,7 +118,7 @@ const DOUBLE_TAP_MS = 280;
 // center). The felt background is NOT here — hearts paints it via `.bg()`,
 // solitaire's lives on its Window.
 const CARD_TABLE_CSS = `
-.tk-cardtable .pile {
+.yore-cardtable .pile {
   position: absolute;
   box-sizing: border-box;
   border: 1px dashed rgb(var(--c-accent) / 0.35);
@@ -126,9 +126,9 @@ const CARD_TABLE_CSS = `
   background: rgb(var(--c-accent) / 0.03);
   touch-action: none;
 }
-.tk-cardtable .pile.pile-trick { border: none; background: transparent; }
-.tk-cardtable .pile.pile-hand { border: none; background: transparent; }
-.tk-cardtable .pile-label {
+.yore-cardtable .pile.pile-trick { border: none; background: transparent; }
+.yore-cardtable .pile.pile-hand { border: none; background: transparent; }
+.yore-cardtable .pile-label {
   position: absolute;
   inset: 0;
   display: flex;
@@ -139,7 +139,7 @@ const CARD_TABLE_CSS = `
   color: rgb(var(--c-fg) / 0.35);
   pointer-events: none;
 }
-.tk-cardtable .card {
+.yore-cardtable .card {
   position: absolute;
   box-sizing: border-box;
   border: 1px solid rgb(20 30 60 / 0.55);
@@ -152,23 +152,23 @@ const CARD_TABLE_CSS = `
   transition: box-shadow 0.12s ease;
   touch-action: none;
 }
-.tk-cardtable .card.red    { color: #b8202a; }
-.tk-cardtable .card.black  { color: #0d0f1a; }
-.tk-cardtable .card.dragging { box-shadow: 0 6px 14px rgb(0 0 0 / 0.35); cursor: var(--cursor-grabbing); }
-.tk-cardtable .card.selected { outline: 2px solid rgb(var(--c-accent) / 1); outline-offset: 1px; }
-.tk-cardtable .card.covered { cursor: var(--cursor-default); }
-.tk-cardtable .card.raised {
+.yore-cardtable .card.red    { color: #b8202a; }
+.yore-cardtable .card.black  { color: #0d0f1a; }
+.yore-cardtable .card.dragging { box-shadow: 0 6px 14px rgb(0 0 0 / 0.35); cursor: var(--cursor-grabbing); }
+.yore-cardtable .card.selected { outline: 2px solid rgb(var(--c-accent) / 1); outline-offset: 1px; }
+.yore-cardtable .card.covered { cursor: var(--cursor-default); }
+.yore-cardtable .card.raised {
   outline: 2px solid rgb(var(--c-accent) / 0.9);
   outline-offset: 1px;
   transform: translateY(-8px);
   transition: transform 0.12s ease;
 }
 @media (prefers-color-scheme: dark) {
-  .tk-cardtable .card { background: #efeee8; border-color: rgb(220 230 245 / 0.4); }
-  .tk-cardtable .card.red { color: #c63a44; }
-  .tk-cardtable .card.black { color: #0d0f1a; }
+  .yore-cardtable .card { background: #efeee8; border-color: rgb(220 230 245 / 0.4); }
+  .yore-cardtable .card.red { color: #c63a44; }
+  .yore-cardtable .card.black { color: #0d0f1a; }
 }
-.tk-cardtable .card-corner {
+.yore-cardtable .card-corner {
   position: absolute;
   font-size: 11px;
   line-height: 1.05;
@@ -177,9 +177,9 @@ const CARD_TABLE_CSS = `
   font-weight: 700;
   padding: 2px 3px 0;
 }
-.tk-cardtable .card-corner.tl { top: 0; left: 0; }
-.tk-cardtable .card-corner.br { bottom: 0; right: 0; transform: rotate(180deg); transform-origin: center; }
-.tk-cardtable .card-pip {
+.yore-cardtable .card-corner.tl { top: 0; left: 0; }
+.yore-cardtable .card-corner.br { bottom: 0; right: 0; transform: rotate(180deg); transform-origin: center; }
+.yore-cardtable .card-pip {
   position: absolute;
   inset: 0;
   display: flex;
@@ -188,8 +188,8 @@ const CARD_TABLE_CSS = `
   font-size: 28px;
   pointer-events: none;
 }
-.tk-cardtable .card.down { background: transparent; }
-.tk-cardtable .card.down .card-back {
+.yore-cardtable .card.down { background: transparent; }
+.yore-cardtable .card.down .card-back {
   position: absolute;
   inset: 2px;
   background:
@@ -202,7 +202,7 @@ const CARD_TABLE_CSS = `
     rgb(var(--c-accent) / 0.6);
   border-radius: 3px;
 }
-.tk-cardtable-status {
+.yore-cardtable-status {
   position: absolute;
   left: 0;
   right: 0;
@@ -254,7 +254,7 @@ export class CardTable extends Widget {
 
   constructor() {
     super("div");
-    this.cls("tk-cardtable").rootCss(CARD_TABLE_CSS);
+    this.cls("yore-cardtable").rootCss(CARD_TABLE_CSS);
     // The classic `.solitaire-board`/`.hearts-board` box, inline: a fixed-size
     // content-box board (games size it via `.w()/.h()` to their MIN_W/MIN_H)
     // whose 14px padding does NOT offset the absolutely-positioned cards.
@@ -690,7 +690,7 @@ export class CardTable extends Widget {
     if (!this.statusEl) {
       if (!text) return;
       this.statusEl = createEl("div");
-      this.statusEl.addClass("tk-cardtable-status");
+      this.statusEl.addClass("yore-cardtable-status");
       this.node.append(this.statusEl);
     }
     this.statusEl.text(text);

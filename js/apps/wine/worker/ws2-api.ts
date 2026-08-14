@@ -123,7 +123,7 @@ export interface Ws2Deps {
   mem(): ArrayBufferLike;
   /** The live socket client, or null when the Internet uplink is off. */
   sock(): Ws2Sock | null;
-  /** This machine's name, for gethostname (pc's net-fs hostname). */
+  /** This machine's name, for gethostname (Yore's net-fs hostname). */
   hostname(): string;
 }
 

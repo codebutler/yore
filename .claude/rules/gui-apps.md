@@ -122,6 +122,16 @@ HTMLElement — using it fails the gate). What you use instead:
   `.hostEl()` boundary is where "toolkit widgets" ends and "the app's own DOM"
   begins — draw it at the single region that genuinely can't be widgets, not
   around chrome that can.
+- **A platform CAPABILITY bound to a widget you already composed** →
+  `Widget.attachPlatform((el) => attachX(el, …))`, the TYPED counterpart to
+  `.hostEl()`. The `El` goes to the platform attach function and never to the
+  caller, so the app gets the capability's own typed surface instead of an
+  `unknown` it has to cast. Page's rich-text body is the reference use
+  (`view.editorHost.attachPlatform((el) => attachRichText(el, …))` →
+  `RichTextSurface`). When ONE widget wants a capability, own it inside that
+  widget instead (`Input` owns its `TextField`); `attachPlatform` is for a
+  capability the toolkit hasn't wrapped yet — a generic `RichTextBody` widget
+  is deliberately deferred until Slide and Burst prove the shape (#862).
 - **OS chrome custom elements** (yore-sidebar etc.) → wrapped by toolkit widgets;
   the custom-element *registration* import lives in `js/gui-app.ts` (the DOM
   boundary), never in sdk/ or the app.

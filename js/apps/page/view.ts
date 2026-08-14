@@ -1,17 +1,21 @@
 // Page body view — the toolkit chrome for ONE page window: the read-only
-// banner, two format yore-toolbars (block/font/size selects + execCommand icon
-// buttons + a color slot), the contenteditable editor host, and the
-// yore-statusbar (word/char/reading-time counts, path, collab chip). The editor
-// itself + all execCommand/Range/sanitize/print/link/fancytext/clipart/find/
-// float logic live in page-window.ts (the DOM driver), which builds the
-// `.write-editor` into the editor host and adopts the rich-text content sheet.
-// The color picker is a known toolkit gap (`<input type=color>`), so the driver
-// owns it inside the `.hostEl()` color slot. Zero app CSS in the view: fluent
-// widget styles; the editor's content styling is the driver's adopted sheet.
+// banner, two format toolbars (block/font/size selects + format icon buttons +
+// the color swatch), the editor host, and the yore-statusbar (word/char/
+// reading-time counts, path, collab chip). The editing surface itself —
+// formatting, selection, sanitize, paste, links, embeds, find highlighting —
+// is `sdk/platform/rich-text.ts`'s `RichTextSurface`, attached to the editor
+// host by the DOM-free driver (driver.ts). The color swatch is a native picker
+// (a documented toolkit gap), reached through `Input.type("color")` rather
+// than a `.hostEl()` slot, so nothing in Page owns an element any more.
+//
+// The editor host also hosts two program-owned regions the driver mounts into:
+// the find panel (above the editor) and the float popover (absolutely
+// positioned over it). Both are toolkit widgets built by find.ts / float.ts.
 
 import {
   Window,
   Box,
+  Input,
   Label,
   Toolbar,
   ToolButton,
@@ -25,6 +29,7 @@ import {
   accent,
   fg,
   type ShareStatusInfo,
+  type Widget,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 
@@ -93,6 +98,7 @@ export interface PageViewOpts {
   onClipart: () => void;
   onFind: () => void;
   onPrint: () => void;
+  onColor: (value: string) => void;
   onShareStatusClick: () => void;
 }
 
@@ -105,11 +111,14 @@ export interface PageStatus {
 
 export interface PageViewHandle {
   root: Window;
-  /** Hand the editor host element to the driver (it builds `.write-editor`
-   *  inside + adopts the content sheet). find/float insert siblings here. */
-  withEditorHost(fn: (el: unknown) => void): void;
-  /** Hand the color-slot element to the driver (it owns `<input type=color>`). */
-  withColorHost(fn: (el: unknown) => void): void;
+  /** The box the `RichTextSurface` attaches into (it builds `.write-editor`
+   *  inside + adopts the content sheet). Also the positioning origin for the
+   *  float popover. */
+  editorHost: Box;
+  /** Park the find panel above the editor (once — find.ts builds it lazily). */
+  mountFind(panel: Widget): void;
+  /** Park the float popover in the editor host's absolute layer. */
+  mountFloat(popover: Widget): void;
   /** Reflect the caret's active execCommand states (bold/italic/…). */
   setActiveCmds(active: ReadonlySet<string>): void;
   /** Reflect the caret's current block style in the block Select. */
@@ -150,8 +159,17 @@ export function buildPageView(chrome: WindowChrome, opts: PageViewOpts): PageVie
     .onChange((v) => opts.onFontFamily(v));
   const sizeSel = new Select(SIZE_OPTS).value("3").onChange((v) => opts.onFontSize(v));
 
-  // Color-picker slot — the driver mounts `<input type=color>` here.
-  const colorHost = new Box().w(30).h(22);
+  // Color swatch — a native picker, which the toolkit deliberately doesn't
+  // wrap yet (CLAUDE.md § "Known gaps"). `bare: true` + the classic metrics
+  // reproduce what the driver's own `<input type=color>` painted.
+  const colorInput = new Input({ bare: true })
+    .type("color")
+    .value("#000000")
+    .w(30)
+    .h(22)
+    .p(1)
+    .tooltip("Color")
+    .onInput((v) => opts.onColor(v));
 
   const toolbar1 = new Toolbar()
     .flexWrap("wrap")
@@ -161,7 +179,7 @@ export function buildPageView(chrome: WindowChrome, opts: PageViewOpts): PageVie
     .child(new ToolbarSeparator())
     .children(FORMAT_CMDS.map(cmdButton))
     .child(new ToolbarSeparator())
-    .child(colorHost);
+    .child(colorInput);
 
   const toolbar2 = new Toolbar()
     .flexWrap("wrap")
@@ -189,9 +207,19 @@ export function buildPageView(chrome: WindowChrome, opts: PageViewOpts): PageVie
     .borderBottom(accent(0.3))
     .bindHidden(bannerHidden);
 
-  // The editor host: `.write-editor` + find panel + float popover live inside
-  // (built by the driver). grow so it fills; the driver's sheet styles it.
-  const editorHost = new Box().grow().flexCol().minH(0);
+  // The editor host: the find panel, then `.write-editor` (appended by the
+  // surface at attach time), plus the absolutely-positioned float layer. grow
+  // so it fills; `relative()` is the float popover's positioning origin (the
+  // driver used to set `position: relative` imperatively for the same reason).
+  const findSlot = new Box();
+  const floatLayer = new Box();
+  const editorHost = new Box()
+    .grow()
+    .flexCol()
+    .minH(0)
+    .relative()
+    .child(findSlot)
+    .child(floatLayer);
 
   const statusWords = new Label().text("0 words").color(fg(0.85));
   const statusChars = new Label().text("0 chars").color(fg(0.85));
@@ -213,8 +241,9 @@ export function buildPageView(chrome: WindowChrome, opts: PageViewOpts): PageVie
 
   return {
     root,
-    withEditorHost: (fn) => editorHost.hostEl(fn),
-    withColorHost: (fn) => colorHost.hostEl(fn),
+    editorHost,
+    mountFind: (panel) => findSlot.child(panel),
+    mountFloat: (popover) => floatLayer.child(popover),
     setActiveCmds: (active) => activeCmds.set(active),
     setBlockStyle: (value) => blockSel.value(value),
     setStatus: (status) => {

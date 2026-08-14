@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-08-13T20:47:06Z</updated>
+  <updated>2026-08-13T21:56:00Z</updated>
+  <entry>
+    <title>Three em below the baseline</title>
+    <id>2026-08-13-three-em-below-the-baseline</id>
+    <link rel="alternate" type="text/markdown" href="2026-08-13-three-em-below-the-baseline.md"/>
+    <published>2026-08-13T21:56:00Z</published>
+    <updated>2026-08-13T21:56:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="buzz"/>
+    <category term="toolkit"/>
+    <category term="css"/>
+    <category term="typescript"/>
+    <category term="ui"/>
+    <summary>Buzz&#39;s chat avatars were floating a full line below the messages they belonged to. The cause was a units mismatch hiding in plain sight in a perfectly type-safe call — plus two smaller layout bugs in the same window.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01UVFCua3dtWroTDj4fp7XHV" title="Session"/>
+    <content type="text/markdown" src="2026-08-13-three-em-below-the-baseline.md"/>
+  </entry>
   <entry>
     <title>Five branches, one merge train: running the #627 fleet</title>
     <id>2026-08-13-orchestrating-the-627-fleet</id>

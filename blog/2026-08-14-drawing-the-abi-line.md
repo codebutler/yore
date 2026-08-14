@@ -316,3 +316,28 @@ live infrastructure, a real migration rather than a text edit. Everything
 else this post described as deferred is done: the driver rebuilt, the
 wasm rebuilt, the wire format actually renamed on both ends and proven
 to agree.
+
+## Closing the last guest path
+
+Two coordinated ABI rebuilds still left one misleadingly small checkbox open:
+Linux mounted the host filesystem at `/mnt/pc`. That path was baked into the
+`nix-wasm` image, while the engine advertised the matching virtio-9P tag
+`pcroot`. Changing only the documentation would have produced a guest that
+could not discover its filesystem. Changing only the init script would have
+produced the same failure with a newer spelling.
+
+The final cut therefore happened in the source-of-record repository first. The
+guest now mounts `/mnt/yore`, the engine publishes `yoreroot`, the reverse-9P
+recursion guard hides `/mnt/yore`, and the boot mirror writes through the same
+path. Because the tag is an engine/image contract, the change became Linux ABI
+13 rather than pretending to be compatible. The guest utilities moved with it:
+`pcctl` became `yorectl`, and `pc-bootloader` became `yore-bootloader`. Runtime
+interop tests caught one useful mechanical-renaming miss immediately: the test
+description said `/mnt/yore`, but its fixture still created and walked
+`/mnt/pc`. The real C daemon exposed the discrepancy instead of letting a prose
+rename masquerade as coverage.
+
+After the fork change merged, the runtime was synced back into YoreOS from the
+merged revision rather than patched locally. That ordering is the durable part
+of this work: when a name crosses a guest boundary, rename the producer, bump
+the contract, rebuild the consumer, and only then declare the grep clean.

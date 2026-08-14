@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-08-14T15:08:00Z</updated>
+  <updated>2026-08-14T15:57:15Z</updated>
+  <entry>
+    <title>Delete first: `unknown` was keeping the compiler quiet</title>
+    <id>2026-08-14-delete-first-unknown-was-keeping-the-compiler-quiet</id>
+    <link rel="alternate" type="text/markdown" href="2026-08-14-delete-first-unknown-was-keeping-the-compiler-quiet.md"/>
+    <published>2026-08-14T15:57:15Z</published>
+    <updated>2026-08-14T15:57:15Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="typescript"/>
+    <category term="architecture"/>
+    <category term="refactoring"/>
+    <category term="platform-layering"/>
+    <category term="epic-627"/>
+    <summary>Thirteen merged PRs moved the headline metric of a layering epic by exactly one. The reason was a design that made coercion comfortable — and a migration method where the type checker had been told, in the most literal way, not to say anything.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/933" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01Xng8Wzs1gGSq9iWRZzZ7qL" title="Session"/>
+    <content type="text/markdown" src="2026-08-14-delete-first-unknown-was-keeping-the-compiler-quiet.md"/>
+  </entry>
   <entry>
     <title>Four patches walk into a fork</title>
     <id>2026-08-14-four-patches-walk-into-a-fork</id>

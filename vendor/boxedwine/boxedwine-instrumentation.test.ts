@@ -13,4 +13,6 @@ test("BoxedWine artifacts retain bounded launch diagnostics", () => {
   expect(wasm.includes("[YORE PROC] exec pid=%u ppid=%u exe=%s")).toBe(true);
   expect(wasm.includes("[YORE PROC] exit pid=%u code=%u")).toBe(true);
   expect(wasm.includes("[YORE SYSCALL] slow pid=%u")).toBe(true);
+  expect(wasm.includes("[YORE CPU] pid=%u tid=%u exe=%s")).toBe(true);
+  expect(wasm.includes("[YORE SYSCALLS] hotPid=%u hotTotal=%u")).toBe(true);
 });

@@ -439,6 +439,8 @@ async function boot(msg) {
   const activeProcesses = new Map();
   let lastProcessEvent = "";
   let lastSlowSyscall = "";
+  let lastCpuSample = "";
+  let lastSyscallSummary = "";
   let jitBatching = null;
 
   const emitStrace = (side, op, args, result, dt) => {
@@ -498,6 +500,8 @@ async function boot(msg) {
       "activeProc=" + JSON.stringify(processList),
       "lastProc=" + JSON.stringify(lastProcessEvent.slice(0, 120)),
       "lastSlowSyscall=" + JSON.stringify(lastSlowSyscall.slice(0, 160)),
+      "lastCpu=" + JSON.stringify(lastCpuSample.slice(0, 160)),
+      "lastSyscalls=" + JSON.stringify(lastSyscallSummary.slice(0, 160)),
       "lastWine=" + JSON.stringify(lastWineLine.slice(0, 80)),
     ].join(" ");
     emitStrace("worker", "launch_sample", args, "waiting");
@@ -595,6 +599,10 @@ async function boot(msg) {
           lastProcessEvent = t;
         } else if (/^\[YORE SYSCALL\] slow\b/.test(t)) {
           lastSlowSyscall = t;
+        } else if (/^\[YORE CPU\] /.test(t)) {
+          lastCpuSample = t;
+        } else if (/^\[YORE SYSCALLS\] /.test(t)) {
+          lastSyscallSummary = t;
         }
       }
       match =

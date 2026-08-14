@@ -7,13 +7,13 @@ function tab(n: number, id: string): TerminalTab {
 }
 
 test("tab ids are unique across windows (tabs move between them)", () => {
-  const a = createTerminalStore();
-  const b = createTerminalStore();
+  const a = createTerminalStore("w1");
+  const b = createTerminalStore("w2");
   expect(a.mintId(a.nextNumber())).not.toBe(b.mintId(b.nextNumber()));
 });
 
 test("insertTab lands before/after a target, or appends when targetless", () => {
-  const s = createTerminalStore();
+  const s = createTerminalStore("w1");
   const t1 = tab(1, "w1t1");
   const t2 = tab(2, "w1t2");
   s.addTab(t1);
@@ -35,7 +35,7 @@ test("insertTab lands before/after a target, or appends when targetless", () => 
 });
 
 test("reserveNumber keeps an adopted tab's number from being reissued", () => {
-  const s = createTerminalStore();
+  const s = createTerminalStore("w1");
   expect(s.nextNumber()).toBe(1);
   s.reserveNumber(5);
   expect(s.nextNumber()).toBe(6);

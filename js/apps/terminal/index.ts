@@ -30,6 +30,8 @@ interface TerminalWindow {
 }
 
 export function create() {
+  let storeSeq = 0;
+
   // Live drivers, for the force-quit teardown path (normal closes tear down via
   // onWindowClose below). Not keyed by DOM — this file can't hold DOM handles.
   const drivers = new Set<TerminalDriver>();
@@ -120,7 +122,7 @@ export function create() {
         minHeight: 220,
       },
       (chrome) => {
-        store = createTerminalStore();
+        store = createTerminalStore(`w${++storeSeq}`);
         const view = buildTerminalView(chrome, store, {
           onActivate: (id) => driver.activate(id),
           onCloseTab: (id) => driver.closeTab(id),

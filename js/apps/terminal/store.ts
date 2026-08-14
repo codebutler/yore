@@ -50,15 +50,9 @@ export interface TerminalStore {
   setTabDefault(key: keyof TabDefaults, value: string): void;
 }
 
-/** Per-window id prefix. Module-level because tab ids must be unique across
- *  every open Terminal window (a dragged tab keeps its id when it lands in
- *  another window's store) — a monotonic counter, not app state. */
-let storeSeq = 0;
-
-export function createTerminalStore(): TerminalStore {
+export function createTerminalStore(uid: string): TerminalStore {
   const tabs = signal<TerminalTab[]>([]);
   const activeId = signal<string | null>(null);
-  const uid = `w${++storeSeq}`;
   let counter = 0;
 
   function tabDefaults(): TabDefaults {

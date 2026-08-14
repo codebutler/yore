@@ -214,7 +214,54 @@ first, to stop the 96→108 drift. Deletion removes the thing being counted: you
 cannot regress a call site for a symbol that does not exist. The gate shrinks to
 guarding the two surviving payload seams, and is no longer a prerequisite.
 
-### 3.5 Verified blind spots
+### 3.5 The runtime blind spot — delete-first does NOT cover the consumer side
+
+**This cost five broken apps on Cut 1 and will recur on every cut. Read it before starting one.**
+
+Deleting a symbol enumerates its **callers**. It says nothing about **consumers
+of the value that symbol used to produce**. When a producer starts handing out a
+real type, every downstream seam still typed `unknown` accepts it silently — and
+if that seam casts to a DOM type and calls DOM methods, it breaks at runtime with
+a fully green typecheck.
+
+Cut 1 changed `Widget.hostEl()` to hand out `Host`. Ten-plus DOM drivers still
+declared their seam as `unknown` and did `hostEl as HTMLElement`. Result:
+
+```
+chopper   body.getRootNode is not a function
+burst     appendChild: parameter 1 is not of type 'Node'
+surf      iframe.addEventListener is not a function
+```
+
+`Host.append` even *exists*, so burst half-worked and then threw on a
+raw-element argument — a worse failure than a clean one. Four gates were green
+throughout. A sampled smoke test (8 of 37 apps) reported "8/8 painted", because
+every sampled app happened to have a converted driver.
+
+**So each cut has two obligations, not one:**
+
+1. Delete the symbol → fix the compiler's caller list. (`tsc` gives you this.)
+2. **Enumerate every consumer of the newly-typed value and convert it in the
+   same change.** `tsc` will NOT give you this. Grep for the handout
+   (`.hostEl(`, `mountWindow(`, `appWindows(`) and check each destination
+   parameter — any `unknown`/`any`/structural stand-in that gets cast to a DOM
+   type is a runtime break waiting to happen.
+
+**Cut 2 has exactly this hazard**: `mountWindow` returning a `WindowHandle`
+means every consumer taking `win: unknown` and reaching for `.classList` /
+`.dataset` / `.querySelector` breaks. Convert them in the same commit.
+
+**Acceptance is runtime, not gates.** `scripts/e2e/host-handout-smoke.mjs` opens
+every app with a host handout and fails on any `pageerror`; keep it green and
+extend it per cut. Enumerate, don't sample — the complete app list comes from
+`grep -rl "\.hostEl(" js/apps --include=*.ts` folded to the app dir (37 today).
+Three traps when running it: `classicube`/`doom`/`machines`/`scummvm`/`tic80`
+hold the exclusive emscripten slot and are mutually exclusive by design;
+`atlas`/`butler`/`omnia` pull disc packages and fail on an unreachable host, not
+on the handle; `wine`/`executor` need long timeouts. Whatever is excluded must
+be named in the result — a silently-absent app reads as coverage.
+
+### 3.6 Verified blind spots (compile-time)
 
 Three ways the compiler could have lied here. All three were checked on
 `main` @ `708d6af`:
@@ -298,6 +345,49 @@ sites. Final `scripts/**` grep for expando names.
   (12 → 11 entries).
 
 ---
+
+### Cut 5 — retire `Widget.hostEl()` *(the endgame; needs Cut 1)*
+
+**`.hostEl()` is the real hole, and the driver ledger was never measuring it.**
+
+| | |
+|---|---|
+| files calling `.hostEl(` | **97** |
+| of those, ledgered DOM drivers | **6** |
+| not on the ledger | **91** |
+| callers of `attachPlatform` | **1** |
+
+(Some of the 91 only *forward* the handout — `withStageHost: (fn) =>
+host.hostEl(fn)` — so 91 overstates "files doing DOM". The ratio is the point:
+`tsconfig.drivers.json` enumerates 6 files while the handout spans 97, so
+"ledger → 0" is not the finish line.)
+
+The replacement already exists and is already the documented right answer:
+**`Widget.attachPlatform((el) => attachX(el, …))`** (`.claude/rules/gui-apps.md`).
+The `El` goes to the platform attach function and **never to the caller**, so
+the app receives a typed capability surface rather than a handle it must
+promise not to inspect.
+
+**This is what makes Cut 1's P1 structurally impossible.** Chopper, Burst,
+Slide, Surf and Weave broke because `.hostEl()` hands a program a DOM region
+and five drivers cast it to `HTMLElement`. Under `attachPlatform` there is no
+handout to mis-type. Every remaining `.hostEl()` is a latent instance of that
+same bug.
+
+Classify all 97 into three buckets and convert:
+
+1. **Missing widget.** `host.text(s)` is a `Label`; `host.addClass()`/`style()`
+   is a `Box`; `host.canvas()` is the existing `Canvas` widget. These should
+   never have been handouts.
+2. **A platform capability.** `attachPlatform` returning a typed surface —
+   `RichTextSurface` (Page's body) is the model.
+3. **Genuinely irreducible engine host.** Emscripten/WebGL canvases,
+   third-party mount nodes (pdfjs, CodeMirror). These stay, stay ledgered, and
+   *this* is the ledger that shrinks to near-zero.
+
+Cut 1 is the enabler: before it the handout was an inert `HostEl`/`unknown` and
+consumers could not be found mechanically. Now every handout is a typed `Host`,
+so the classification is compiler-driven like the rest of this spec.
 
 ## 5. Definition of done
 

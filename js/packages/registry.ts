@@ -88,7 +88,7 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: "0",
     // Install-time engine-ABI guard (#401): channel.js carries the channel's
     // minEngine onto the resolved entry; a mismatch fails HERE (a clear
-    // "reload pc" / "image needs a rebuild" error in the panel) instead of at
+    // "reload YoreOS" / "image needs a rebuild" error in the panel) instead of at
     // first boot. Offline resolves have no minEngine → skip (best-effort; the
     // boot path in linux-channel.js still guards).
     preflight: async (entry: PackageEntry & { minEngine?: number }) => {

@@ -24,7 +24,7 @@ export const TOOLS = {
 
   list_apps: tool({
     description:
-      "List every app available on this pc, with id, human label, description, and search keywords. Call this first if you are unsure which id to pass to open_app — match the user's request against the label, description, and keywords (e.g. 'browser' → surf, 'word processor' → doc).",
+      "List every app available on this Yore computer, with id, human label, description, and search keywords. Call this first if you are unsure which id to pass to open_app — match the user's request against the label, description, and keywords (e.g. 'browser' → surf, 'word processor' → doc).",
     inputSchema: z.object({}),
     execute: async () => {
       const { APPS } = await import("../../app-registry.ts");
@@ -64,7 +64,7 @@ export const TOOLS = {
   }),
 
   open_app: tool({
-    description: "Launch a pc app by id. If you do not know the exact id, call list_apps first.",
+    description: "Launch a Yore app by id. If you do not know the exact id, call list_apps first.",
     inputSchema: z.object({
       app: z.string().describe("The app id (not the human label). Use list_apps to look up."),
     }),

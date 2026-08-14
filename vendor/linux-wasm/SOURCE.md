@@ -43,7 +43,7 @@ are still available for inspection and local dev in nix-wasm.
 
 ## Republish the guest (end-to-end runbook)
 
-A guest change reaches the live site WITHOUT a pc deploy — it republishes the
+A guest change reaches the live site WITHOUT a YoreOS deploy — it republishes the
 `linux` channel on R2:
 
 1. **Build** (nix-wasm): `nix build .#linux-image` and `nix build .#wasm-binary-cache`.
@@ -71,10 +71,10 @@ A guest change reaches the live site WITHOUT a pc deploy — it republishes the
    installed clients see the Setup "Update" prompt on next open.
 4. **Bump `ENGINE_ABI`** (nix-wasm `runtime/abi.js`) ONLY when
    the change is an incompatible engine↔guest ABI break — then the engine JS must
-   also be synced (`runtime/sync-to-pc.sh`) and pc deployed, because `minEngine`
-   will exceed older cached engines (which now show "reload pc").
+   also be synced (`runtime/sync-to-pc.sh`) and YoreOS deployed, because `minEngine`
+   will exceed older cached engines (which now show "reload YoreOS").
 
-No pc code change is needed for a normal guest republish (steps 1–3).
+No YoreOS code change is needed for a normal guest republish (steps 1–3).
 
 **Which artifact carries a guest change?** The inittab and guest `/etc` live in
 `base.squashfs` (via `userspace/init.nix → toplevel.nix → base-squashfs.nix`),
@@ -94,14 +94,14 @@ Upstream is dual-author work (Joel Severin's port rebased on 7.0, with parts
 from Tom Bell's https://github.com/tombl/linux). GPL-2.0; `LICENSE` is the
 kernel's COPYING.
 
-## What pc adds — the 9P transport (kernel)
+## What YoreOS adds — the 9P transport (kernel)
 
-The design (`docs/linux.md` §9) mounts pc's VFS into Linux over **9P**. The
+The design (`docs/linux.md` §9) mounts Yore's VFS into Linux over **9P**. The
 kernel reuses its in-tree `v9fs` client; nix-wasm's `patches/kernel/0001-9p-trans_cb.patch`
 adds only the transport — `net/9p/trans_cb.c`, a `p9_trans_module` named `cb`
 whose `.request()` calls one Wasm host import, `wasm_driver_9p_request(cid, …)`.
 Each mount is its own `p9_client` tagged with a unique connection id (`cid`), so
-several mounts sharing the one ring (`/mnt/pc` + `/nix`) get isolated 9P state.
+several mounts sharing the one ring (`/mnt/yore` + `/nix`) get isolated 9P state.
 The blocking and the real 9P work happen JS-side, in the vendored `runtime/ninep/`:
 `host-call.js` (the import → `ring.clientRequest`), `transport.js` + `ring.js`
 (the SAB ring + 9P-server worker loop), `server.js` (9P2000.L ↔ `vfs.*`, keyed
@@ -122,13 +122,13 @@ The JS↔kernel contract is unit-tested in the **nix-wasm** repo's `runtime/`
 package (`bun test`): 9P codec, VFS-backed server, ring + transport loop,
 host-call marshalling, and the `/Ctl` bridge. The kernel boots and exercises the
 9P bridge via nix-wasm's `runtime/node/smoke.mjs` (full nix system boot over a
-real VFS mount) and the `runtime/web/` browser demo. pc's surviving checks are
+real VFS mount) and the `runtime/web/` browser demo. YoreOS's surviving checks are
 `js/linux/ctl-bridge.test.js` (ctl-device↔9P-server bridge, runs under
 `bun test js/`) and the app-level Playwright harnesses in
 `scripts/linux-demo/` (`close-crash.mjs`, `survives-close.mjs`,
 `shoot-newtab-menu.mjs`).
 
-<!-- runtime-sync --> Engine synced from nix-wasm@b431e6f on 2026-08-12.
+<!-- runtime-sync --> Engine synced from nix-wasm@ef7e64d on 2026-08-14.
 
 > Local-ahead (Phase 4e, 2026-06-19): `boot.js` (expose `pushIn` on the handle —
 > surfaces `os.wayland_push_in` for async server→guest events) and `kernel-worker.js`

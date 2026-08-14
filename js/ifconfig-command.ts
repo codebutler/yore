@@ -10,7 +10,7 @@
 //   wan0   the opt-in Wisp uplink TUN: its ULA (<prefix>::2) and the endpoint
 //          / flow status. Shown only while the vnet is up (the TUN doesn't
 //          exist otherwise); DOWN when no uplink is configured.
-//   yore0  the YoreNet bridge identity: this pc's yore6 sink /128, its keyed-LAN
+//   yore0  the YoreNet bridge identity: this Yore computer's yore6 sink /128, its keyed-LAN
 //          /64 gateway address, the net-fs hostname + machine key, and the
 //          live peer count. RUNNING while the net-fs lobby is up.
 //

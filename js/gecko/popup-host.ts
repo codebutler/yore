@@ -75,12 +75,12 @@ export function createPopupHost(opts: {
     if (rollingUp) return;
     rollingUp = true;
     destroyAll();
-    void opts
-      .engine()
-      ?.rollup?.()
-      .finally(() => {
-        rollingUp = false;
-      });
+    // engine()/rollup are both optional (no engine, or a disc that hasn't
+    // implemented rollup yet) — Promise.resolve(undefined) still gives us a
+    // real promise to .finally() on, so the latch always clears.
+    void Promise.resolve(opts.engine()?.rollup?.()).finally(() => {
+      rollingUp = false;
+    });
   };
 
   function destroyAll(): void {

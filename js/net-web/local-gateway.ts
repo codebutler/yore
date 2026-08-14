@@ -10,11 +10,12 @@ import { resolveAlias, stat as vfsStat, list as vfsList, readBlob } from "../vfs
 import { mimeForName } from "../vfs/mime.ts";
 import { isHtmlPath, wrapPageDoc } from "../markdown.ts";
 import { hasScript, renderPage } from "./render.ts";
-import { vfsPathFromRequestPath } from "./local-gateway-host.ts";
+import { isSameLocalOrigin, vfsPathFromRequestPath } from "./local-gateway-host.ts";
 
 export {
   matchLocalFileHost,
   vfsPathFromRequestPath,
+  isSameLocalOrigin,
   LOCAL_FILE_LABEL,
 } from "./local-gateway-host.ts";
 
@@ -42,10 +43,21 @@ export async function serveLocalFileRequest(opts: {
   method: string;
   query?: Record<string, string>;
   post?: Record<string, string>;
+  /** The Host header that matched this gateway (`local.<zone>`) — the
+   *  expected same-origin target for `origin`/`referer` below. */
+  host?: string;
+  origin?: string;
+  referer?: string;
 }): Promise<LocalFileResponse> {
   const method = opts.method.toUpperCase();
   if (method !== "GET" && method !== "HEAD" && method !== "POST") {
     return { status: 405, body: "Method Not Allowed" };
+  }
+  if (
+    opts.host &&
+    (!isSameLocalOrigin(opts.host, opts.origin) || !isSameLocalOrigin(opts.host, opts.referer))
+  ) {
+    return { status: 403, body: "Forbidden" };
   }
 
   const vfsPath = vfsPathFromRequestPath(opts.path);
@@ -117,7 +129,9 @@ async function servePage(
 
   const htmlPath = isHtmlPath(entry.path || entry.name || opts.path);
   let body = text;
-  if (hasScript(body)) {
+  // HEAD must not run Wren scripts — renderPage has real side effects
+  // (Store.set, counters); a probe/crawler HEAD shouldn't trigger them.
+  if (opts.method !== "HEAD" && hasScript(body)) {
     body = await renderPage(body, {
       path: opts.path,
       method: opts.method,

@@ -204,6 +204,9 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       method: req.method,
       query: req.query,
       post: req.method === "POST" ? bodyToPostFields(req.body) : undefined,
+      host: req.headers.host,
+      origin: req.headers.origin,
+      referer: req.headers.referer,
     });
     await writeHttpResponse(conn.socket.writable, local);
     return;

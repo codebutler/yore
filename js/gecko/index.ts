@@ -19,13 +19,13 @@ import { fromEngineUrl, toEngineUrl, type ReverseUrl } from "./url.ts";
 import { listProxyDnsZones } from "../vnet/proxy/index.ts";
 import {
   dbg,
+  decodePopupProtocol,
   reverseContextMenuInfo,
   showContextMenu,
   displayUrlFromEngine,
   handlePrompt,
   type GeckoChromeActions,
   type GeckoContextMenuInfo,
-  type GeckoPopup,
   type GeckoPromptReq,
 } from "./chrome.ts";
 import { createPopupHost } from "./popup-host.ts";
@@ -181,7 +181,10 @@ export function createGeckoEngine(
           }
         },
         onPopups: (popups) => {
-          popupHost.sync(popups as GeckoPopup[]);
+          // The embedder protocol is a packed binary buffer (chrome.ts's
+          // g_cmd->result layout), not an array of popup objects — it must
+          // go through decodePopupProtocol before popupHost sees it.
+          popupHost.sync(decodePopupProtocol(popups as ArrayBuffer | Uint8Array | null));
         },
         onNewWindow: (info) => {
           const display = displayUrlFromEngine(info.url, zones());

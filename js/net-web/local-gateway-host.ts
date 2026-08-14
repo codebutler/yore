@@ -23,7 +23,16 @@ export function matchLocalFileHost(
   return null;
 }
 
-/** Normalize the HTTP path to an absolute VFS path. */
+/**
+ * Normalize the HTTP path to an absolute VFS path — collapses `//` and
+ * resolves `..` segments (popping the preceding segment, clamped at root).
+ * This does NOT scope the result to any subtree: the gateway intentionally
+ * serves the whole VFS namespace by design (mirroring real file:// browsing),
+ * and every path this can produce is already directly reachable by its own
+ * plain request path with no `..` involved — resolving `..` grants no wider
+ * access than the gateway already exposes. Access control (who may reach
+ * this host at all) is `isSameLocalOrigin` below, not path shape.
+ */
 export function vfsPathFromRequestPath(path: string): string {
   let p = String(path || "/");
   try {
@@ -32,7 +41,6 @@ export function vfsPathFromRequestPath(path: string): string {
     /* keep raw */
   }
   if (!p.startsWith("/")) p = "/" + p;
-  // Collapse // and reject .. traversal.
   const parts: string[] = [];
   for (const seg of p.split("/")) {
     if (!seg || seg === ".") continue;
@@ -43,4 +51,32 @@ export function vfsPathFromRequestPath(path: string): string {
     parts.push(seg);
   }
   return "/" + parts.join("/");
+}
+
+/**
+ * True if a same-origin-relevant request header (`Origin` or `Referer`), when
+ * PRESENT, names this local gateway host itself. Absence is allowed — a real
+ * top-level navigation (the user typing/selecting a `file://` URL, which is
+ * how Surf drives this) carries neither header, same as address-bar entry in
+ * a real browser.
+ *
+ * Mapping `file://` to a plain `http://local.<zone>/…` origin (#875) loses
+ * Gecko's native file-scheme isolation: to the engine's own security model
+ * this now looks like an ordinary web origin, so arbitrary content loaded
+ * elsewhere (another engine origin, real internet content once the flag is
+ * on) could otherwise navigate or fetch straight into it and read/exfiltrate
+ * local VFS content. The gateway enforces the isolation itself: reject a
+ * request whose Origin/Referer names a DIFFERENT origin; allow one with no
+ * such header, or one that already IS this origin (same-origin subresource
+ * fetches from content this gateway itself served).
+ */
+export function isSameLocalOrigin(expectedHost: string, headerValue: string | undefined): boolean {
+  if (!headerValue) return true;
+  let host: string;
+  try {
+    host = stripHostPort(new URL(headerValue).host);
+  } catch {
+    return false;
+  }
+  return host === stripHostPort(expectedHost).toLowerCase();
 }

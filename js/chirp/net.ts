@@ -51,10 +51,17 @@ let handle: NostrHandle | null = null;
 let unsubs: Array<() => void> = [];
 let hooks: NetHooks | null = null;
 let started = false;
+// Invalidates async start/ingest work when Chirp stops (or starts again).
+// A relay connection can outlive the window that requested it, so `started`
+// alone cannot distinguish the continuation of an old start from the current
+// lifecycle.
+let lifecycle = 0;
 
-async function ingestNote(note: NostrNote): Promise<void> {
-  if (!hooks) return;
+async function ingestNote(note: NostrNote, run = lifecycle): Promise<void> {
+  const runHooks = hooks;
+  if (!runHooks || run !== lifecycle) return;
   const blocks = await getBlocks();
+  if (run !== lifecycle) return;
   const blockSet = new Set(blocks.map((b) => b.pubkey));
   if (blockSet.has(note.pubkey)) return;
 
@@ -62,7 +69,8 @@ async function ingestNote(note: NostrNote): Promise<void> {
     const profile = noteToProfile(note);
     if (profile) {
       await putProfile(profile);
-      hooks.onProfile(profile);
+      if (run !== lifecycle) return;
+      runHooks.onProfile(profile);
     }
     return;
   }
@@ -87,7 +95,7 @@ async function ingestNote(note: NostrNote): Promise<void> {
     // deletedIds set on hooks via a dedicated path. For now drop silently
     // after caching the delete event id list on the event as kind "delete".
     const ids = note.tags.filter((t) => t[0] === "e").map((t) => t[1]);
-    hooks.onEvent({
+    runHooks.onEvent({
       id: note.id,
       kind: "delete",
       author: note.pubkey,
@@ -100,19 +108,26 @@ async function ingestNote(note: NostrNote): Promise<void> {
   const ev = noteToChirpEvent(note);
   if (!ev) return;
   await putSeen(ev);
+  if (run !== lifecycle) return;
   const me = current();
   if (me && ev.author === me.signingPubkey) await putMyEvent(ev);
-  hooks.onEvent(ev);
+  if (run !== lifecycle) return;
+  runHooks.onEvent(ev);
 }
 
 export async function start(h: NetHooks): Promise<void> {
   if (started) return;
   started = true;
   hooks = h;
+  const run = ++lifecycle;
   await loadOrCreate();
-  handle = await ensureNostr();
+  if (run !== lifecycle) return;
+  const nextHandle = await ensureNostr();
+  if (run !== lifecycle) return;
+  handle = nextHandle;
   const me = current()!;
   const follows = await getFollows();
+  if (run !== lifecycle) return;
   const followPks = follows.map((f) => f.pubkey).filter(Boolean);
 
   // Own timeline + metadata + contacts + notifications (#p)
@@ -141,7 +156,7 @@ export async function start(h: NetHooks): Promise<void> {
       limit: 300,
     });
   }
-  unsubs.push(handle.subscribe(baseFilters, (ev) => void ingestNote(ev)));
+  unsubs.push(handle.subscribe(baseFilters, (ev) => void ingestNote(ev, run)));
 
   // Network sample — separate throttled public kind:1 subscription.
   let networkLeft = NETWORK_SAMPLE_CAP;
@@ -149,17 +164,17 @@ export async function start(h: NetHooks): Promise<void> {
   unsubs.push(
     handle.subscribe([{ kinds: [NIP.TEXT], limit: NETWORK_SAMPLE_CAP }], (ev) => {
       if (followSet.has(ev.pubkey) || ev.pubkey === me.signingPubkey) {
-        void ingestNote(ev);
+        void ingestNote(ev, run);
         return;
       }
       if (networkLeft <= 0) return;
       networkLeft -= 1;
-      void ingestNote(ev);
+      void ingestNote(ev, run);
     }),
   );
 
   // Seed roster from follows (Nostr has no live presence).
-  hooks.onRoster?.(follows.map((f) => ({ pubkey: f.pubkey, screenName: f.screenName })));
+  h.onRoster?.(follows.map((f) => ({ pubkey: f.pubkey, screenName: f.screenName })));
 
   unsubs.push(
     busOn(TOPIC_BLOCKS_CHANGED, () => {
@@ -169,6 +184,7 @@ export async function start(h: NetHooks): Promise<void> {
 }
 
 export function stop(): void {
+  lifecycle += 1;
   for (const u of unsubs) {
     try {
       u();

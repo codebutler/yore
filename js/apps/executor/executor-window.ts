@@ -72,8 +72,9 @@ import { transferCanvasToWorker } from "../../../sdk/platform/canvas.ts";
 
 // The /yore futex ring's data region — the per-round read/write chunk cap for
 // the standalone SAB the worker's VFSFS root mount blocks on (the worker
-// chunks larger writes under it).
-const PC_VFS_DATA_BYTES = 256 * 1024;
+// chunks larger writes under it). Host-side sizing only, no ABI/wasm-symbol
+// counterpart to keep in sync (unlike PC_MACTCP_DATA_BYTES below).
+const YORE_VFS_DATA_BYTES = 256 * 1024;
 
 // The pc_mactcp ring's data region (#711) — MUST match PC_MACTCP_DATA_BYTES in
 // codebutler/executor src/wind/mactcp_bridge.cpp (the exported wasm symbol
@@ -321,7 +322,7 @@ export function createExecutorDriver(
     const initial: MacMount[] = [{ prefix: GUEST_ROOT, rootDir: "/" }];
     macServicer = createMacVolumeServicer(vfs as unknown as SubscribableMacVfs, {
       mounts: initial,
-      dataBytes: PC_VFS_DATA_BYTES,
+      dataBytes: YORE_VFS_DATA_BYTES,
     });
     return macServicer.sab;
   }

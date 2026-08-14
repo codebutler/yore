@@ -92,10 +92,17 @@ function refreshFocus(): void {
 }
 
 function refreshModal(): void {
+  // Only the two actual modality markers: `.yore-modal-host` (alertDialog/
+  // confirmDialog/customDialog's `modal: true` path, js/dialog.ts) and
+  // `.yore-dialog-sheet-dim` (their `sheet: parentWin` path, always inserted
+  // alongside `.yore-dialog-sheet` — js/window-manager/dialog-host.ts
+  // attachSheet). Bare `.yore-dialog` is NOT a modality signal: progressDialog
+  // (js/dialog.ts) uses that same class for a deliberately non-modal floating
+  // window ("please wait" with no backdrop, desktop stays interactive) — an
+  // earlier version of this selector matched it too and wrongly gated
+  // Butler's proactive tips for the whole duration of background work.
   const open = !!(
-    document.querySelector(".yore-modal-host") ||
-    document.querySelector(".yore-window.yore-dialog") ||
-    document.querySelector(".yore-dialog-sheet-dim")
+    document.querySelector(".yore-modal-host") || document.querySelector(".yore-dialog-sheet-dim")
   );
   const cur = awarenessProp.get();
   if (cur.modalOpen === open) return;

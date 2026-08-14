@@ -6,9 +6,10 @@
 import { chromium } from "playwright";
 
 const PORT = process.argv[2] || "8099";
-const OUT =
-  process.argv[3] ||
-  "/home/vbvntv/Code/pc-worktrees/wayland-phase2/.screenshots/wayland-phase2/4d-terminal-autostart.png";
+// Default to a temp path, not the repo: screenshots are never committed (see
+// CLAUDE.md), and the previous default was an absolute path into one
+// developer's worktree, so it was dead everywhere else. Override with argv[3].
+const OUT = process.argv[3] || "/tmp/4d-terminal-autostart.png";
 const URL = `http://localhost:${PORT}/index.html?user=eyes&mocknet=1`;
 
 const browser = await chromium.launch({ args: ["--no-sandbox"], headless: true });

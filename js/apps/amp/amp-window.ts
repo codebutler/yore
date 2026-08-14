@@ -25,6 +25,7 @@ import {
   fontsReady,
   setBodyCursor,
   type El,
+  type HostEl,
 } from "../../../sdk/platform/dom.ts";
 import { createCanvas, attachCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
 import { ditherPattern } from "../../../sdk/gui/dither.ts";
@@ -277,7 +278,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
 
   // Right-click anywhere over a driven surface opens the backend menu. Takes
   // the OPAQUE host handle — all four surfaces wire it identically.
-  function wireContextMenu(hostEl: unknown): void {
+  function wireContextMenu(hostEl: HostEl): void {
     onHostDelegated(hostEl, "contextmenu", (_target, e) => {
       if (store.audioMode.get()) return;
       e.preventDefault();
@@ -286,7 +287,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   }
 
   // ── now-playing marquee ─────────────────────────────────────────────────
-  function attachNowPlaying(hostEl: unknown): void {
+  function attachNowPlaying(hostEl: HostEl): void {
     adoptHostSheetWhenRooted(hostEl, BODY_CSS);
     addHostClass(hostEl, "amp-now-playing");
     nowPlayingHost = hostEl;
@@ -333,7 +334,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   }
 
   // ── playlist ────────────────────────────────────────────────────────────
-  function attachPlaylist(hostEl: unknown): void {
+  function attachPlaylist(hostEl: HostEl): void {
     adoptHostSheetWhenRooted(hostEl, BODY_CSS);
     addHostClass(hostEl, "amp-body--playlist");
     setHostStyle(hostEl, "height", "100%");
@@ -453,7 +454,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   }
 
   // ── sequencer (delegated to sequencer.ts) ───────────────────────────────
-  function attachSequencer(hostEl: unknown): void {
+  function attachSequencer(hostEl: HostEl): void {
     adoptHostSheetWhenRooted(hostEl, BODY_CSS);
     seqHandle = mountSequencer(hostEl);
     wireContextMenu(hostEl);
@@ -478,7 +479,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   }
 
   // ── visualizer ──────────────────────────────────────────────────────────
-  function attachViz(hostEl: unknown): void {
+  function attachViz(hostEl: HostEl): void {
     adoptHostSheetWhenRooted(hostEl, BODY_CSS);
     const canvas = attachCanvas(hostEl);
     canvas.addClass("amp-viz");

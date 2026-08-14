@@ -17,6 +17,7 @@ import {
   adoptHostStyles,
   setHostClass,
   mountHostChild,
+  type HostEl,
 } from "../../../sdk/platform/dom.ts";
 import { asCanvas } from "../../../sdk/platform/canvas.ts";
 import { drawLCD, startRenderLoop, stopRenderLoop } from "./render.ts";
@@ -151,7 +152,7 @@ export interface EggDriver {
   paint(): void;
 }
 
-export function createEggDriver(host: unknown, sink: EggSink): EggDriver {
+export function createEggDriver(host: HostEl, sink: EggSink): EggDriver {
   adoptHostStyles(host, DEVICE_CSS);
   setHostClass(host, "tama-body");
 

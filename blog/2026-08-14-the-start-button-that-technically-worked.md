@@ -80,7 +80,7 @@ needed, no loss of the relative-color lightness/chroma work the original
 comment already justified. Dark mode gets a slightly stronger wash (0.10)
 since the base is already darker and needs more contrast to read.
 
-![Start button background across blue/green/purple, before (flat) and after (tinted)](./assets/start-button-accent/before-after.png)
+![Start button background across blue/green/purple, before (flat) and after (tinted)](./assets/the-start-button-that-technically-worked/before-after.png)
 
 Hover (0.12) and active (0.18) already used flat accent backgrounds and
 didn't need touching — the new resting-state wash just gives them

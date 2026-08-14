@@ -2925,6 +2925,17 @@
           ]
         },
         {
+          "path": "js/buzz/proxy/gateway-listeners.ts",
+          "title": "gateway-listeners",
+          "blurb": "",
+          "exports": [
+            "IRC_PORT",
+            "OSCAR_PORT",
+            "ensureGatewayBuzzListen",
+            "resetGatewayBuzzListenForTests"
+          ]
+        },
+        {
           "path": "js/buzz/proxy/guest-identity.ts",
           "title": "guest-identity",
           "blurb": "ephemeral Buzz identities for IRC/OSCAR proxy sessions.",
@@ -2934,14 +2945,7 @@
           "path": "js/buzz/proxy/index.ts",
           "title": "index",
           "blurb": "Buzz yore6/gateway proxy plugin (IRC + OSCAR).",
-          "exports": [
-            "IRC_PORT",
-            "OSCAR_PORT",
-            "OSCAR_COMPANION_PORTS",
-            "handleConnection",
-            "ensureGatewayBuzzListen",
-            "listDnsNames"
-          ]
+          "exports": ["handleConnection", "ensureGatewayBuzzListen", "listDnsNames"]
         },
         {
           "path": "js/buzz/proxy/nicks.ts",

@@ -58,30 +58,47 @@ long-hold heavy jobs can never block the PR path:
 
 | Profile | Shape (vCPU/GB) | Used by |
 |---|---|---|
-| `namespace-profile-xxs` | 1 / 2  | ci.yml's `format:check` (oxfmt — single-threaded, trivial) |
-| `namespace-profile-xs` | 2 / 4  | ci.yml's `lint` + `typecheck` + `test`; e2e `changes` gate; rebuild-catalogs.yml |
+| `namespace-profile-xxs` | 1 / 2  | ci.yml's `format` job (oxfmt — single-threaded, trivial) |
+| `namespace-profile-xs` | 2 / 4  | ci.yml's `checks` job (lint+typecheck+test); e2e `changes` gate; rebuild-catalogs.yml |
 | `namespace-profile-sm` | 4 / 8  | previews/deploys only (pr-preview, deploy, deploy-preview-worker, preview-base-sync, sync-linux-engine) |
 | `namespace-profile-md` | 8 / 16 | e2e.yml's atlas + guest-services (Playwright / v86 emulator) |
 | `namespace-profile-lg` | 16 / 32 | disc builds (omnia, atlas-*) + busybox-rebuild (CPU-heavy compiles) |
 
-`typecheck` and `test` moved off `sm` on purpose: their real work is ~20–35s, but
-sharing `sm` with multi-minute preview/deploy jobs meant the gates sat in the
-per-profile queue for 5–15 min and CI looked "slow." Keep long-hold deploy work
-on `sm`; keep the short bun gates on `xs`/`xxs`. The GitHub check *names* for
-typecheck/test still end in `, sm)` (`gate:` matrix field) so the Default Rules
-required-status contexts stay stable — see the comment in `ci.yml`.
-
 (`namespace-profile-xl` — 32 / 64 — exists as headroom for a future very heavy
 build; nothing routes to it yet.)
 
-ci.yml sizes each gate via a matrix `include` (`profile:` per task →
-`runs-on: namespace-profile-${{ matrix.profile }}`). Rules of thumb for a NEW
-workflow: pick the SMALLEST profile that fits (most jobs are `xs`/`sm`); put
-anything CPU-heavy or long-running (>~5 min) on `md`/`lg` so it stays off the
-PR-path pools; never route a heavy/long job to `xs`/`sm` (it would hold a
-PR-path slot for minutes). The profiles are defined on the Namespace side
-(Profiles page); the label must match a profile name exactly, or jobs queue
-forever waiting for a runner that never provisions.
+**Queue depth on a shared profile matters more than any individual job's
+runtime.** `lint`/`typecheck`/`test` used to be three separate matrix jobs all
+targeting `xs`; each finishes in under a minute of real work, but every
+concurrently-running PR contributes 3 more queued runner *requests* to that
+one pool. Under a burst of parallel pushes this measured as 5-6+ minute queue
+waits for jobs that ran in 20-40s once they got a runner — the bottleneck was
+request count against the pool's concurrency cap, not job cost. Fixed by
+merging them into ONE `checks` job (steps run with `if: ${{ !cancelled() }}`
+so a lint failure doesn't hide a typecheck/test failure — but a *cancelled*
+run, e.g. superseded by a rapid second push, still tears down instead of
+burning more `xs` time; `always()` would keep running through a cancellation,
+which is exactly the concurrent-push case this change targets) — same total
+`xs` work, one queued request instead of three. Prefer this shape for any new xs/xxs-pool
+gate: minimize the *number* of jobs hitting a shared pool per push, not just
+their individual size. The GitHub check name changed from three contexts
+(`check (lint, xs)` / `check (typecheck, sm)` / `check (test, sm)`) to one
+(`check (checks, xs)`) — the Default Rules ruleset's required-checks list had
+to be updated by hand to match (this is a real gotcha: renaming/merging a
+required check silently parks every open PR on "expected — waiting" until the
+ruleset is edited in lockstep — there is no tool-based way to update it from
+here, it's a manual GitHub Settings → Rules edit).
+
+ci.yml sizes each job by its `runs-on: namespace-profile-<size>`. Rules of
+thumb for a NEW workflow: pick the SMALLEST profile that fits (most jobs are
+`xs`/`sm`); put anything CPU-heavy or long-running (>~5 min) on `md`/`lg` so it
+stays off the PR-path pools; never route a heavy/long job to `xs`/`sm` (it
+would hold a PR-path slot for minutes); and don't split cheap, fast gates into
+separate jobs on a shared pool just for parallelism — each extra job is an
+extra queue ticket other PRs' pushes have to wait behind. The profiles are
+defined on the Namespace side (Profiles page); the label must match a profile
+name exactly, or jobs queue forever waiting for a runner that never
+provisions.
 
 ## When you do NOT need it
 
@@ -114,10 +131,11 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   R2 secrets as preview-base-sync). The Node pin remains for the `node -e` step.
 
 No pin needed (no ambient-node step):
-- `ci.yml` (bun-only gates: format, lint, typecheck, test), `rebuild-catalogs.yml`
-  (bun builders), `deploy.yml` (JS action), `pr-preview.yml` (rclone + JS
-  action), `preview-base-sync.yml` (rclone), `busybox-rebuild.yml` (no node),
-  `sync-linux-engine.yml` (git/grep + `peter-evans/create-pull-request` JS action).
+- `ci.yml` (bun-only jobs: `format` (oxfmt), `checks` (lint+typecheck+test)),
+  `rebuild-catalogs.yml` (bun builders), `deploy.yml` (JS action),
+  `pr-preview.yml` (rclone + JS action), `preview-base-sync.yml` (rclone),
+  `busybox-rebuild.yml` (no node), `sync-linux-engine.yml` (git/grep +
+  `peter-evans/create-pull-request` JS action).
 
 ## Catalog rebuild (blog feed + help index)
 

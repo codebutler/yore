@@ -53,8 +53,8 @@ sommelier **exec'd the program** — the one I'd asserted it never runs — got
 ENOENT on my placeholder, asserted, and died, taking Xwayland with it. The
 `[program]` positional isn't filler at all; it's the X session leader.
 
-I swapped in `/bin/sleep`, and the daemon stayed up. Eric's reply: *"also wtf
-are we doing with sleep here seems like a hack."*
+I swapped in `/bin/sleep`, and the daemon stayed up — which drew an immediate
+and justified objection that parking a `sleep` there smelled like a hack.
 
 He was right, and the honest fix was better than a tidier placeholder. We
 already vendor and patch sommelier, so I added a real feature: with `-X` and no
@@ -66,7 +66,7 @@ server.
 ## Act two: it works, and every window is one pixel
 
 With the daemon surviving boot, `DISPLAY=:1 xeyes` connected and mapped a
-window. A tiny one. Eric: *"wayland is a tiny little window so cant see eyes."*
+window. A tiny one — too small, per the report, to see any eyes in it at all.
 
 My first theory was that this was correct behaviour. A manually launched
 Xwayland runs *rootful* — one big root-window surface with clients drawn inside
@@ -183,7 +183,7 @@ wrong config proves nothing at all.
 
 **Look at the picture.** I reported GTK2 as working by quoting the smoke test's
 assertions — "non-flat pixels, 1024×768×24" — without ever viewing the image.
-Eric: *"you saw gtk rendered? show me."* I hadn't. So I booted the guest, ran
+Asked to actually show the rendered GTK output, I couldn't — I hadn't looked. So I booted the guest, ran
 it under Xvfb, dumped the framebuffer with `xwd`, pulled it over 9P and encoded
 the pixels to PNG:
 

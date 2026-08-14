@@ -171,8 +171,7 @@ once. And there's a precise reason nobody noticed: the loopback path
 machines could show it, and until this session nobody had put two machines in
 front of it.
 
-Eric's question, when I explained: *why was this not caught by the
-typechecker?*
+Eric's question, when I explained: why hadn't the typechecker caught this?
 
 Because the type was a claim about a boundary the compiler can't see.
 `makeAction<T>(name)` is a generic **the caller instantiates** — we told it

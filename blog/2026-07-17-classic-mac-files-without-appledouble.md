@@ -17,8 +17,8 @@ and a resource fork — plus a type/creator pair and Finder flags, and the
 host VFS knew about none of it. `%MyApp` AppleDouble siblings sat in
 Filer as meaningless second files; renaming one half orphaned the other;
 everything painted the same generic page icon. Eric asked for a plan:
-make classic Mac files first-class in the VFS, "entirely through a plugin
-architecture so VFS core code knows nothing of macOS details."
+make classic Mac files first-class in the VFS, entirely through a plugin
+architecture, so VFS core code knows nothing of macOS details.
 
 This is a post about how the plan got *better by shrinking*. The version
 that shipped is the fourth draft, and every draft was smaller than the
@@ -35,7 +35,7 @@ move/copy/rename/trash carry the sibling along, with rename mapping
 (`%Old` → `%New`). Three core hooks, a hiding convention across every
 shell surface, and a whole class of orphaning bugs to design against.
 
-**Eric: "Do we have to support AppleDouble? Could we use xattrs?"**
+**First challenge: do we have to support AppleDouble at all — could xattrs do the job?**
 
 Right. userFS records are schemaless IDB objects — stickies already hang
 `x/y/w/h/color` on them, Blobs structured-clone in. A Mac file could be
@@ -55,8 +55,7 @@ ingest folding, export, read-only mounts, and the Executor mirror
 (materialize `forks.rsrc` → `%Name` going in, fold `%` writes coming
 out).
 
-**Eric: "I don't want any AppleDouble support at all if we can avoid
-it."**
+**Second challenge: no AppleDouble support whatsoever, if it can be avoided.**
 
 Could we? The one place fork bytes *must* be files is inside Executor's
 guest MEMFS. But Executor understands a second layout — the BasiliskII
@@ -71,8 +70,8 @@ single-file, so it folds to one record with no sibling semantics.)
 
 ## Draft three: the engine already has the socket
 
-**Eric: "If Executor supports pluggable metadata, can we implement one
-that uses xattrs?"**
+**Third challenge: if Executor supports pluggable metadata, why not implement
+one that uses xattrs?**
 
 Executor 2000's local volume resolves each file's Mac metadata through a
 pluggable `ItemFactory` — upstream ships four (`appledouble.cpp`,
@@ -189,8 +188,8 @@ until I read my own fixture builder instead of suspecting the decoder.
    only exists because foreign filesystems lack xattrs — and ours
    doesn't. The right question for any interop format: is this the data
    model, or the shipping container?
-2. **Design review by deletion works.** Each of Eric's questions was
-   shaped "do we need X?" — and the honest answer deleted a subsystem.
+2. **Design review by deletion works.** Each challenge took the same shape —
+   do we need X? — and the honest answer deleted a subsystem.
    The final design is stronger *because* the first draft existed to be
    argued against; write the over-built plan fast, then let it lose
    pieces.

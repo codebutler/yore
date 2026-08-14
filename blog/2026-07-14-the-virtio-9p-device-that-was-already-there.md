@@ -37,9 +37,9 @@ too).
 
 But the Arch episode stuck. Every fix was teaching the *user's shell* to
 compensate for the transport: bring up a NIC, lease an address, find the
-gateway, then tunnel a filesystem over TCP. Eric's question cut through it:
-**"I want this to work exactly like UTM/VirtualBox/KVM. UTM has a directory
-share option called VirtFS."**
+gateway, then tunnel a filesystem over TCP. The framing that cut through it came
+from review: **this should work exactly like UTM, VirtualBox, or KVM — UTM has a
+directory-share option called VirtFS.**
 
 ## Act II: what the grown-ups do
 

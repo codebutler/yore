@@ -35,7 +35,7 @@ function, upstream, looks like this:
 Every winsock call — `socket`, `connect`, `send`, `recv`, `gethostbyname` — is a
 hardcoded failure. No host import, no JS seam, nothing to hook. This is why the
 original plan filed Wine egress as a "fast-follow, designed not built." This
-session was the build. Eric's instruction was two words: "finish the wine work."
+session was the build, and the instruction was four words long: finish the Wine work.
 
 ## The shape of the problem
 

@@ -87,7 +87,7 @@ disagree with it.
 ## The tenant that didn't belong
 
 With the redesign in place, Eric asked the question the new layout had made
-obvious: *"Does the script section belong in here?"*
+obvious: does the script section belong in this panel at all?
 
 It didn't. The Script Permissions table is `js/scripting/permissions.ts`'s
 macOS-Automation-style gate — which apps *Wren scripts* may control. Nothing

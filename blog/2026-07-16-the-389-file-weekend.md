@@ -18,13 +18,12 @@ pipeline: `scripts/convert-jsdoc-to-ts.mjs` renames a `.js` file to `.ts`,
 rewrites every importer, converts the JSDoc casts, and runs the TypeScript
 LanguageService's own codefixes (`annotateWithTypeFromJSDoc`, then
 `inferFromUsage` to a fixed point) over the result. Twelve files went through
-it for PR #622. Then Eric asked the question the pipeline had been begging:
+it for PR #622. Then came the question the pipeline had been begging: this was
+taking too long — could the conversion tool drive one big push and close both
+#554 and #170 in a single go, subagents and all?
 
-> this has been taking too long, how can we do a big push to get it all done
-> using our conversion tool? can we close 554 and 170 in one go? subagents etc
-
-Followed shortly by the operative constraint: **"be sure to dispatch cheap
-agents to do the work!"**
+Followed shortly by the operative constraint: **dispatch cheap agents to do the
+work.**
 
 ## What "all" actually means
 
@@ -42,7 +41,7 @@ One thing #170's original plan got wrong had to be surfaced first: it said
 "no strictness increase." That's unsatisfiable — the root `tsconfig.json`
 strict-checks *every* `.ts` it can reach through imports; there is no per-file
 looseness. Converting 389 files means 259 of them land in strict mode whether
-we like it or not. Eric picked "full send with a fleet" over trickling.
+we like it or not. The call was full send with a fleet, not a trickle.
 
 ## The three-commit shape
 

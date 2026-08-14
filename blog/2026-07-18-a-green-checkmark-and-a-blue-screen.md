@@ -48,7 +48,7 @@ checked the same job on `main` at the commit that landed the TypeScript refactor
 enough to say "pre-existing, not my diff" and I very nearly wrote it up as
 someone else's problem and left.
 
-Eric's reply was two words: **"no investigate the issue."**
+The reply was two words long and entirely correct: **investigate the issue.**
 
 ## The 404 had a name
 

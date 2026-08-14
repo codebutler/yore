@@ -117,6 +117,18 @@ Most classic x86 systems in the gallery can run on QEMU too — picking one
 that supports several engines asks which to use. Expect old Windows to
 boot slowly — a full PC is being emulated an instruction at a time.
 
+**Windows 2000** is the curated guest-tools profile. Choose QEMU when starting
+it, wait for the desktop, then use the CD indicator to insert **VirtIO Drivers**
+or **SPICE Guest Tools**. The QEMU variant starts with Windows 2000's built-in
+AMD PCnet adapter so networking works before any extra driver is installed;
+the tools drive is a separate CD-ROM and never replaces the system disk.
+Windows 2000 predates current VirtIO releases, so use the drivers on the
+offered archive-line disc rather than downloading a current ISO. Install only
+drivers that explicitly list Windows 2000 support. The SPICE agent supplies
+automatic guest-to-desktop clipboard updates; the QXL, network, and block
+drivers appear in Device Manager after their installers finish and Windows is
+restarted.
+
 QEMU also powers the non-x86 machines: **Linux (aarch64)** (64-bit ARM) and
 **Linux (riscv64)** (64-bit RISC-V), each a `virt` board with a virtio-gpu
 console. They join the virtual network and mount Yore's files at `/mnt/yore`
@@ -134,9 +146,12 @@ other machine. Yore's files are **mounted at `/mnt/yore` automatically over nati
 virtio-9p** — a direct device-to-desktop bridge, so your files are there even
 with networking off. The guest also joins the desktop's virtual network with
 its own DHCP lease, so several TinyEMU machines can run side by side. It also
-carries a bundled **`pcctl`** for desktop control over the network — its 2018
-kernel has no virtio-vsock, so `pcctl` talks to the gateway's `/Ctl` listener
-over plain TCP instead of vsock, but the verbs are identical:
+carries a bundled **`pcctl`** for desktop control over the network. TinyEMU's
+small device model and its 2018 kernel do not implement virtio-vsock, so this
+backend deliberately uses the gateway's TCP `/Ctl` listener instead. This is
+the complete desktop-control transport for TinyEMU (not a reduced fallback):
+it exposes the same protocol, verbs, and bidirectional clipboard behavior as
+the vsock-backed guests without adding a second emulated control device:
 
 ```
 pcctl open calc         # launch a pc app

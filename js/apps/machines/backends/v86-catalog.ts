@@ -1663,7 +1663,7 @@ export const V86_PROFILES: Profile[] = [
   {
     id: "windows2000-boot",
     name: "Windows 2000",
-    description: "x86 guest in v86",
+    description: "Windows 2000 — curated for v86 and QEMU with period-correct guest tools",
     icon: "px-dosbox",
     config: {
       memory_size: 536870912,

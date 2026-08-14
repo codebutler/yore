@@ -192,6 +192,8 @@ describe("qemu-catalog", () => {
     // Windows guests (the whole point) must carry it.
     const win2k = derived.find((p) => p.id === "windows2000-boot");
     expect((win2k?.config as { opticalDrive?: boolean } | undefined)?.opticalDrive).toBe(true);
+    expect(win2k?.description).toContain("curated");
+    expect(win2k?.description).toContain("guest tools");
   });
 
   test("multi-engine ids exist (the gallery grouping has something to group)", () => {

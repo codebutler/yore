@@ -159,7 +159,10 @@ for (const file of files) {
       for (const el of name.elements) {
         const prop = el.propertyName ?? el.name;
         if (ts.isIdentifier(prop) && prop.text === MINT) {
-          report(at, `destructures \`${MINT}\` off a dynamic import of sdk/platform/dom.ts — only sdk/gui/** and sdk/platform/** may mint a HostEl`);
+          report(
+            at,
+            `destructures \`${MINT}\` off a dynamic import of sdk/platform/dom.ts — only sdk/gui/** and sdk/platform/** may mint a HostEl`,
+          );
         }
       }
     }
@@ -177,7 +180,10 @@ for (const file of files) {
           for (const el of b.elements) {
             const imported = (el.propertyName ?? el.name).text;
             if (imported === MINT) {
-              report(node, `imports \`${MINT}\` from ${spec} — only sdk/gui/** and sdk/platform/** may mint a HostEl`);
+              report(
+                node,
+                `imports \`${MINT}\` from ${spec} — only sdk/gui/** and sdk/platform/** may mint a HostEl`,
+              );
             }
           }
         } else if (b && ts.isNamespaceImport(b)) {
@@ -193,21 +199,32 @@ for (const file of files) {
     // or a wildcard `export * from "…/dom.ts"` that carries the name implicitly.
     if (ts.isExportDeclaration(node) && file !== domModule) {
       const spec =
-        node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : null;
+        node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)
+          ? node.moduleSpecifier.text
+          : null;
       if (!node.exportClause) {
         // export * from "…"  /  export * as ns from "…"
         if (spec && resolvesToDom(file, spec)) {
-          reportAlways(node, `wildcard re-export of ${spec} carries \`${MINT}\` — the mint is exported by sdk/platform/dom.ts and nowhere else`);
+          reportAlways(
+            node,
+            `wildcard re-export of ${spec} carries \`${MINT}\` — the mint is exported by sdk/platform/dom.ts and nowhere else`,
+          );
         }
       } else if (ts.isNamedExports(node.exportClause)) {
         for (const el of node.exportClause.elements) {
           const local = (el.propertyName ?? el.name).text;
           if (local === MINT || el.name.text === MINT) {
-            reportAlways(node, `exports the name \`${MINT}\`${spec ? ` from ${spec}` : ""} — the mint is exported by sdk/platform/dom.ts and nowhere else`);
+            reportAlways(
+              node,
+              `exports the name \`${MINT}\`${spec ? ` from ${spec}` : ""} — the mint is exported by sdk/platform/dom.ts and nowhere else`,
+            );
           }
         }
       } else if (ts.isNamespaceExport(node.exportClause) && spec && resolvesToDom(file, spec)) {
-        reportAlways(node, `namespace re-export of ${spec} carries \`${MINT}\` — the mint is exported by sdk/platform/dom.ts and nowhere else`);
+        reportAlways(
+          node,
+          `namespace re-export of ${spec} carries \`${MINT}\` — the mint is exported by sdk/platform/dom.ts and nowhere else`,
+        );
       }
     }
 
@@ -240,13 +257,20 @@ for (const file of files) {
         p.name.text === MINT
       ) {
         // (await import(…)).asHostEl — no binding at all
-        report(p, `reaches \`${MINT}\` off a dynamic import of sdk/platform/dom.ts — only sdk/gui/** and sdk/platform/** may mint a HostEl`);
+        report(
+          p,
+          `reaches \`${MINT}\` off a dynamic import of sdk/platform/dom.ts — only sdk/gui/** and sdk/platform/** may mint a HostEl`,
+        );
       } else if (!awaited && ts.isPropertyAccessExpression(p) && p.name.text === "then") {
         // import(…).then((m) => m.asHostEl) — the callback param is the namespace
         const call = outerParent(p);
         if (ts.isCallExpression(call) && unparen(call.expression) === p) {
           const cb = call.arguments[0];
-          if (cb && (ts.isArrowFunction(cb) || ts.isFunctionExpression(cb)) && cb.parameters.length) {
+          if (
+            cb &&
+            (ts.isArrowFunction(cb) || ts.isFunctionExpression(cb)) &&
+            cb.parameters.length
+          ) {
             bindNamespace(cb.parameters[0].name, node);
           }
         }
@@ -262,6 +286,15 @@ for (const file of files) {
         domPromises.has(unparen(init.expression).text)
       ) {
         bindNamespace(node.name, node);
+      } else if (ts.isIdentifier(init) && domNamespaces.has(init.text)) {
+        // const { asHostEl } = dom  /  const d2 = dom   — destructuring or
+        // re-aliasing an ALREADY-recorded namespace binding. Without this,
+        // `const dom = await import("…/dom.ts"); const { asHostEl } = dom;`
+        // walked straight through: pass 2 only reports property ACCESS
+        // (`dom.asHostEl`), and a bare `asHostEl(...)` call is an Identifier,
+        // not a PropertyAccessExpression. Re-aliasing is covered too — the
+        // new name joins domNamespaces, so `d2.asHostEl` still reports.
+        bindNamespace(node.name, node);
       }
     }
 
@@ -275,10 +308,20 @@ for (const file of files) {
       const obj = unparen(node.expression);
       if (ts.isIdentifier(obj) && domNamespaces.has(obj.text)) {
         // dom.asHostEl(...)
-        report(node, `reaches \`${obj.text}.${MINT}\` — only sdk/gui/** and sdk/platform/** may mint a HostEl`);
-      } else if (ts.isAwaitExpression(obj) && ts.isIdentifier(unparen(obj.expression)) && domPromises.has(unparen(obj.expression).text)) {
+        report(
+          node,
+          `reaches \`${obj.text}.${MINT}\` — only sdk/gui/** and sdk/platform/** may mint a HostEl`,
+        );
+      } else if (
+        ts.isAwaitExpression(obj) &&
+        ts.isIdentifier(unparen(obj.expression)) &&
+        domPromises.has(unparen(obj.expression).text)
+      ) {
         // (await p).asHostEl(...)
-        report(node, `reaches \`${MINT}\` off the awaited dom.ts import \`${unparen(obj.expression).text}\` — only sdk/gui/** and sdk/platform/** may mint a HostEl`);
+        report(
+          node,
+          `reaches \`${MINT}\` off the awaited dom.ts import \`${unparen(obj.expression).text}\` — only sdk/gui/** and sdk/platform/** may mint a HostEl`,
+        );
       }
     }
     ts.forEachChild(node, check);

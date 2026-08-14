@@ -1760,35 +1760,23 @@ export class Img extends Widget {
    *  So a caller reclaiming a blob/object URL must make its reclaim
    *  idempotent — close over the ONE url it owns and guard, rather than
    *  assuming a single firing (chirp's media grid is the reference; its
-   *  pre-toolkit code used `{ once: true }` on a raw listener, and this doc
-   *  originally claimed the same semantics the implementation does not have).
+   *  pre-toolkit code used `{ once: true }` on a raw listener). This method
+   *  shipped with an internal `fired` latch that made it one-shot after all,
+   *  contradicting the paragraph above; the latch is gone, and the caller's
+   *  own guard — which it needs regardless — is the only one.
    *
    *  Added with that first consumer, which until now re-typed the `.hostEl()`
    *  handout into a hand-declared `addEventListener` shape to do this; the
    *  typed `HostEl` handout rejects that, correctly. */
   onLoad(fn: () => void): this {
-    let fired = false;
-    this.disposers.push(
-      this.node.on("load", () => {
-        if (fired) return;
-        fired = true;
-        fn();
-      }),
-    );
+    this.disposers.push(this.node.on("load", fn));
     return this;
   }
   /** Fires every time the image fails to load — the failure half of `onLoad`,
    *  same lifetime semantics, so a caller can release the same resource on
    *  either outcome (idempotently — see `onLoad`). */
   onError(fn: () => void): this {
-    let fired = false;
-    this.disposers.push(
-      this.node.on("error", () => {
-        if (fired) return;
-        fired = true;
-        fn();
-      }),
-    );
+    this.disposers.push(this.node.on("error", fn));
     return this;
   }
 }

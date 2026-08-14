@@ -1,0 +1,19 @@
+docs/superpowers/specs/2026-08-14-retained-ui-kernel-design.md
+  s_d4e1c28afa6ce7::t_446a41e3c8caaf 1-301
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "2b060179220be4e94113f097e91ae49cd3034637",
+  "prompts": {},
+  "sessions": {
+    "s_d4e1c28afa6ce7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0021e-3fc4-74e0-85fe-c9943b56b7bb",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

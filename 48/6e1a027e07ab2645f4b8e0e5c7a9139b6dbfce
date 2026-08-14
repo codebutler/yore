@@ -1,0 +1,40 @@
+js/apps/wine/engines/boxed/boxed-worker.ts
+  s_28e8ee7cf0b286::t_7bba7b4a75a478 602,604
+  s_28e8ee7cf0b286::t_a24ca1ad84cba2 442-443,503-504,603,605
+vendor/boxedwine/boxedwine.js
+  s_28e8ee7cf0b286::t_857e15c42211eb 1
+vendor/boxedwine/patches/launch-hotloop-diagnostics.patch
+  s_28e8ee7cf0b286::t_b3cecf1ee7076d 1-133
+vendor/boxedwine/patches/launch-hotloop-hook.patch
+  s_5c319dde45a577::t_206405e501d945 1-14
+vendor/boxedwine/boxedwine-instrumentation.test.ts
+  s_28e8ee7cf0b286::t_596b477c22e46d 16-17
+vendor/boxedwine/build.sh
+  s_28e8ee7cf0b286::t_b670ee73176af1 26,28-29,31
+vendor/boxedwine/patches/launch-diagnostics.patch
+  s_28e8ee7cf0b286::t_9e762f9c0ee277 46,49,52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "486e1a027e07ab2645f4b8e0e5c7a9139b6dbfce",
+  "prompts": {},
+  "sessions": {
+    "s_28e8ee7cf0b286": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0020e-2db2-7ef0-abe5-fc99f2e3150f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

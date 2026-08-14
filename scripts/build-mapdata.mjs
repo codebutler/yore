@@ -63,7 +63,8 @@ function simplify(points, tol) {
     }
   }
   const out = [];
-  for (let i = 0; i < points.length; i++) if (keep[i]) out.push([round(points[i][0]), round(points[i][1])]);
+  for (let i = 0; i < points.length; i++)
+    if (keep[i]) out.push([round(points[i][0]), round(points[i][1])]);
   return out;
 }
 
@@ -77,7 +78,8 @@ for (const f of statesRaw.features) {
   const p = f.properties;
   if (p.iso_a2 !== "US") continue;
   if (p.type === "Lease") continue;
-  const polys = f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates];
+  const polys =
+    f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates];
   const rings = [];
   for (const poly of polys) {
     for (const ring of poly) {
@@ -87,14 +89,21 @@ for (const f of statesRaw.features) {
     }
   }
   if (!rings.length) continue;
-  states.push({ name: p.name, abbr: p.postal, lat: round(p.latitude), lon: round(p.longitude), rings });
+  states.push({
+    name: p.name,
+    abbr: p.postal,
+    lat: round(p.latitude),
+    lon: round(p.longitude),
+    rings,
+  });
 }
 
 // ---- Lakes -----------------------------------------------------------------
 const lakesRaw = read("ne_50m_lakes.json");
 const lakes = [];
 for (const f of lakesRaw.features) {
-  const polys = f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates];
+  const polys =
+    f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates];
   const rings = [];
   for (const poly of polys) {
     for (const ring of poly) {
@@ -136,7 +145,8 @@ for (const f of roadsRaw.features) {
   const p = f.properties;
   if (p.sov_a3 !== "USA") continue;
   if (!KEEP_TYPE.has(p.type)) continue;
-  const coords = f.geometry.type === "MultiLineString" ? f.geometry.coordinates.flat() : f.geometry.coordinates;
+  const coords =
+    f.geometry.type === "MultiLineString" ? f.geometry.coordinates.flat() : f.geometry.coordinates;
   if (!coords.some(([lon, lat]) => inBox(lon, lat))) continue;
   const pts = simplify(coords, 0.015);
   if (pts.length < 2) continue;
@@ -147,5 +157,7 @@ const out = { bbox: BBOX, states, lakes, cities, roads };
 const path = join("js", "apps", "atlas", "us.json");
 writeFileSync(path, JSON.stringify(out));
 const kb = (s) => (s / 1024).toFixed(0) + "KB";
-console.log(`states ${states.length}, lakes ${lakes.length}, cities ${cities.length}, roads ${roads.length}`);
+console.log(
+  `states ${states.length}, lakes ${lakes.length}, cities ${cities.length}, roads ${roads.length}`,
+);
 console.log(`wrote ${path} — ${kb(readFileSync(path).length)}`);

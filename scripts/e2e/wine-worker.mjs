@@ -102,7 +102,9 @@ await page.waitForTimeout(1500);
 // Assert NO vendored classic scripts were loaded on the MAIN thread (the
 // whole stack must be in the worker).
 const mainThreadLeak = await page.evaluate(
-  () => typeof globalThis.WineAssembly !== "undefined" || typeof globalThis.Win98Renderer !== "undefined",
+  () =>
+    typeof globalThis.WineAssembly !== "undefined" ||
+    typeof globalThis.Win98Renderer !== "undefined",
 );
 if (mainThreadLeak) fail("vendored wine runtime leaked onto the main thread");
 
@@ -149,7 +151,8 @@ await page.evaluate(async () => {
 const t0 = Date.now();
 await page.evaluate(() => 1 + 1);
 const mainThreadLatency = Date.now() - t0;
-if (mainThreadLatency > 1000) fail(`main thread janked during guest freeze (${mainThreadLatency}ms)`);
+if (mainThreadLatency > 1000)
+  fail(`main thread janked during guest freeze (${mainThreadLatency}ms)`);
 console.log(`[e2e] main thread responsive during freeze (${mainThreadLatency}ms) ✓`);
 
 // Watchdog dialog appears (heartbeats stop → ~4s timeout + 1s poll). The
@@ -174,11 +177,13 @@ await page.evaluate(() => {
   const end = btns.find((b) => /end/i.test(b.textContent || ""));
   end.click();
 });
-await page.waitForFunction(
-  () => document.querySelectorAll('.yore-window[app="wine"] canvas').length === 0,
-  null,
-  { timeout: 10000, polling: 250 },
-).catch(() => {});
+await page
+  .waitForFunction(
+    () => document.querySelectorAll('.yore-window[app="wine"] canvas').length === 0,
+    null,
+    { timeout: 10000, polling: 250 },
+  )
+  .catch(() => {});
 await page.waitForTimeout(500);
 await page.screenshot({ path: path.join(SHOTS, `wine-worker-${MODE}-killed.png`) });
 console.log("[e2e] frozen guest terminated ✓");

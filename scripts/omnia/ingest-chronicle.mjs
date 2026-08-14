@@ -38,7 +38,8 @@ text = text.replace(/\*\*\* END OF[\s\S]*$/, "");
 
 // Split on date headers: a line that is exactly ~Month D.~ (PG emphasis around
 // the day heading). The capture keeps month + day so we can label each chunk.
-const HEADER = /^~(January|February|March|April|May|June|July|August|September|October|November|December) (\d{1,2})\.~\s*$/gm;
+const HEADER =
+  /^~(January|February|March|April|May|June|July|August|September|October|November|December) (\d{1,2})\.~\s*$/gm;
 
 const marks = [];
 let m;
@@ -112,7 +113,10 @@ function toHtml(raw) {
 }
 
 function slug(t) {
-  return t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return t
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 }
 
 // Build one entry per (month, day). If a date header recurs, concatenate the

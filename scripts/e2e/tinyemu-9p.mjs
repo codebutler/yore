@@ -170,7 +170,14 @@ const vmWin = page.locator('.yore-window[app="machines"]').last();
 await vmWin.screenshot({ path: `${SHOT_DIR}/tinyemu-9p-verified.png` });
 await page.evaluate(async () => {
   const vfs = await import("/js/vfs/index.ts");
-  for (const f of ["t9-ping.txt", "t9-mounts.txt", "t9-write.txt", "t9-host.txt", "t9-round.txt", "t9-net.txt"]) {
+  for (const f of [
+    "t9-ping.txt",
+    "t9-mounts.txt",
+    "t9-write.txt",
+    "t9-host.txt",
+    "t9-round.txt",
+    "t9-net.txt",
+  ]) {
     await vfs.remove(`/Home/${f}`).catch(() => {});
   }
 });

@@ -129,44 +129,54 @@ const service = ts.createLanguageService(host, ts.createDocumentRegistry());
 //      hand-typing; residue it can't infer stays for the hand pass.
 const PASSES = [
   { fixId: "annotateWithTypeFromJSDoc", source: "suggestions", codes: [80004] },
-  { fixId: "inferFromUsage", source: "semantic", codes: [7005, 7006, 7008, 7010, 7019, 7032, 7034, 7043, 7044, 7045, 7046, 7047, 7048, 7049, 7050] },
+  {
+    fixId: "inferFromUsage",
+    source: "semantic",
+    codes: [
+      7005, 7006, 7008, 7010, 7019, 7032, 7034, 7043, 7044, 7045, 7046, 7047, 7048, 7049, 7050,
+    ],
+  },
 ];
 
 for (const f of files) {
   for (const pass of PASSES) {
-  let rounds = 0;
-  try {
-  for (;;) {
-    const diags = pass.source === "suggestions"
-      ? service.getSuggestionDiagnostics(f)
-      : service.getSemanticDiagnostics(f);
-    const sugg = diags.filter((d) => pass.codes.includes(d.code));
-    if (sugg.length === 0) break;
-    const combined = service.getCombinedCodeFix(
-      { type: "file", fileName: f },
-      pass.fixId,
-      ts.getDefaultFormatCodeSettings("\n"),
-      {},
-    );
-    const edits = combined.changes.filter((c) => c.fileName === f);
-    if (edits.length === 0) break;
-    let text = fileText.get(f);
-    // apply text changes back-to-front
-    const all = edits.flatMap((c) => c.textChanges).sort((a, b) => b.span.start - a.span.start);
-    for (const ch of all) {
-      text = text.slice(0, ch.span.start) + ch.newText + text.slice(ch.span.start + ch.span.length);
+    let rounds = 0;
+    try {
+      for (;;) {
+        const diags =
+          pass.source === "suggestions"
+            ? service.getSuggestionDiagnostics(f)
+            : service.getSemanticDiagnostics(f);
+        const sugg = diags.filter((d) => pass.codes.includes(d.code));
+        if (sugg.length === 0) break;
+        const combined = service.getCombinedCodeFix(
+          { type: "file", fileName: f },
+          pass.fixId,
+          ts.getDefaultFormatCodeSettings("\n"),
+          {},
+        );
+        const edits = combined.changes.filter((c) => c.fileName === f);
+        if (edits.length === 0) break;
+        let text = fileText.get(f);
+        // apply text changes back-to-front
+        const all = edits.flatMap((c) => c.textChanges).sort((a, b) => b.span.start - a.span.start);
+        for (const ch of all) {
+          text =
+            text.slice(0, ch.span.start) + ch.newText + text.slice(ch.span.start + ch.span.length);
+        }
+        fileText.set(f, text);
+        fileVersions.set(f, fileVersions.get(f) + 1);
+        if (++rounds > 10) break; // safety
+      }
+    } catch (err) {
+      // A codefix crash (compiler bug on one construct) must not abort the
+      // whole batch — keep the file's last good text and move on; whatever
+      // the fix couldn't express is hand-pass residue anyway.
+      console.log(
+        `${relative(process.cwd(), f)}: ${pass.fixId} CRASHED (${String((err && err.message) || err).slice(0, 120)})`,
+      );
     }
-    fileText.set(f, text);
-    fileVersions.set(f, fileVersions.get(f) + 1);
-    if (++rounds > 10) break; // safety
-  }
-  } catch (err) {
-    // A codefix crash (compiler bug on one construct) must not abort the
-    // whole batch — keep the file's last good text and move on; whatever
-    // the fix couldn't express is hand-pass residue anyway.
-    console.log(`${relative(process.cwd(), f)}: ${pass.fixId} CRASHED (${String(err && err.message || err).slice(0, 120)})`);
-  }
-  console.log(`${relative(process.cwd(), f)}: ${pass.fixId} (${rounds} round(s))`);
+    console.log(`${relative(process.cwd(), f)}: ${pass.fixId} (${rounds} round(s))`);
   }
   writeFileSync(f, fileText.get(f));
 }

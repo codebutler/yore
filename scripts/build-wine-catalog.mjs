@@ -54,16 +54,16 @@ for (const m of selMatch[1].matchAll(
 const candidates = Object.entries(apps)
   .filter(([id]) => labels[id])
   .map(([id, app]) => {
-  const out = {
-    id,
-    label: labels[id] || id,
-    group: groups[id] || "Other",
-    exe: app.exe,
-  };
-  if (app.dlls?.length) out.dlls = app.dlls;
-  if (app.files?.length) out.files = app.files;
-  if (app.args) out.args = app.args;
-  if (app.winver) out.winver = app.winver;
+    const out = {
+      id,
+      label: labels[id] || id,
+      group: groups[id] || "Other",
+      exe: app.exe,
+    };
+    if (app.dlls?.length) out.dlls = app.dlls;
+    if (app.files?.length) out.files = app.files;
+    if (app.args) out.args = app.args;
+    if (app.winver) out.winver = app.winver;
     if (app.requiredFiles) out.requiredFiles = true;
     return out;
   });

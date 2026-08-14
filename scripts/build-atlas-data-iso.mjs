@@ -104,7 +104,8 @@ function simplify(points, tol) {
 export function buildAtlasDiscFiles(dataset) {
   const files = {};
   const layers = {};
-  const gz = (obj) => new Uint8Array(gzipSync(Buffer.from(JSON.stringify(obj), "utf8"), { level: 9 }));
+  const gz = (obj) =>
+    new Uint8Array(gzipSync(Buffer.from(JSON.stringify(obj), "utf8"), { level: 9 }));
 
   const put = (path, key, value) => {
     files[path] = gz(value);
@@ -115,7 +116,8 @@ export function buildAtlasDiscFiles(dataset) {
   if (dataset.counties) put("/geometry/counties.json", "counties", dataset.counties);
   put("/water/lakes.json", "lakes", dataset.lakes || []);
   put("/roads/primary.json", "roads", dataset.roads || []);
-  if (dataset.secondaryRoads) put("/roads/secondary.json", "secondaryRoads", dataset.secondaryRoads);
+  if (dataset.secondaryRoads)
+    put("/roads/secondary.json", "secondaryRoads", dataset.secondaryRoads);
   put("/places/cities.json", "cities", dataset.cities || []);
 
   // meta.json is written LAST so its layer counts reflect everything above. It
@@ -302,7 +304,11 @@ async function main() {
   // channel pointer (packages/atlas-data/latest.json), exactly like Omnia's.
   writeFileSync(
     `${out}.json`,
-    JSON.stringify({ bytes: image.length, sha256, version: DISC_VERSION, layers: meta.layers }, null, 2) + "\n",
+    JSON.stringify(
+      { bytes: image.length, sha256, version: DISC_VERSION, layers: meta.layers },
+      null,
+      2,
+    ) + "\n",
   );
 
   const layerSummary = Object.entries(meta.layers)

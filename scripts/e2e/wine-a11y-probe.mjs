@@ -54,10 +54,7 @@ const payload = walk(stage).map((p) => ({
   b64: readFileSync(p).toString("base64"),
   size: statSync(p).size,
 }));
-console.log(
-  "Guest payload:",
-  payload.map((f) => `${f.rel}(${f.size})`).join(" "),
-);
+console.log("Guest payload:", payload.map((f) => `${f.rel}(${f.size})`).join(" "));
 
 // ── serve the Wine FS disc from the local cache (same trick as mirc-nag) ────
 const ISO_PATH = process.env.BOXEDWINE_FS_ISO || "/tmp/boxedwine-cache/boxedwine-fs.iso";
@@ -171,7 +168,7 @@ await page.waitForSelector("yore-taskbar", { timeout: 60000 });
 // them together as C:\files, with program=wineprobe.exe. The probe then
 // CreateProcess()es mirc.exe from that same directory.
 const openPromise = page.evaluate(async (files) => {
-  for (const w of [...document.querySelectorAll(".yore-window")]) {
+  for (const w of document.querySelectorAll(".yore-window")) {
     const app = w.getAttribute("app") || "";
     if (app === "stickies" || app === "tips") w.querySelector("yore-close,.yore-close")?.click();
   }
@@ -243,10 +240,14 @@ const named = acc.filter((l) => {
 });
 
 console.log("\n================ VERDICT ================");
-console.log(`probe lines : ${probeLines.length}${sawDone ? "" : "  (NO 'DONE' — probe incomplete)"}`);
+console.log(
+  `probe lines : ${probeLines.length}${sawDone ? "" : "  (NO 'DONE' — probe incomplete)"}`,
+);
 console.log(`HWND nodes  : ${hwnds.length}`);
 console.log(`menu items  : ${menus.length}`);
-console.log(`MSAA roots  : ${roots.length}  (${roots.filter((l) => /hr=0x0\b/.test(l)).length} ok)`);
+console.log(
+  `MSAA roots  : ${roots.length}  (${roots.filter((l) => /hr=0x0\b/.test(l)).length} ok)`,
+);
 console.log(`MSAA nodes  : ${acc.length}  (${named.length} with a name)`);
 console.log(`failures    : ${failures.length}`);
 if (roleCounts.size) {

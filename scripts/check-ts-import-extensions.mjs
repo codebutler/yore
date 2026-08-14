@@ -88,10 +88,16 @@ if (problems.length) {
       `  doesn't exist, while a .ts/.tsx twin does — these typecheck but 404 in the browser.\n`,
   );
   for (const p of problems) {
-    console.error(`  ${p.file}\n    import "${p.spec}"  →  no such .js; use the .ts twin (${p.twin})`);
+    console.error(
+      `  ${p.file}\n    import "${p.spec}"  →  no such .js; use the .ts twin (${p.twin})`,
+    );
   }
-  console.error(`\n  Fix: change the specifier's extension from .js to .ts (see sw.js / the no-build rule).`);
+  console.error(
+    `\n  Fix: change the specifier's extension from .js to .ts (see sw.js / the no-build rule).`,
+  );
   process.exit(1);
 }
 
-console.log(`✓ TS import-extension gate: ${files.length} .ts/.tsx files — no phantom-.js runtime imports.`);
+console.log(
+  `✓ TS import-extension gate: ${files.length} .ts/.tsx files — no phantom-.js runtime imports.`,
+);

@@ -24,7 +24,9 @@ await page.waitForTimeout(1500);
 // Freeze animations + hide boot windows (welcome sticky / tips) for clean shots.
 await page.evaluate(() => {
   const sheet = new CSSStyleSheet();
-  sheet.replaceSync("*, *::before, *::after { animation: none !important; transition: none !important; }");
+  sheet.replaceSync(
+    "*, *::before, *::after { animation: none !important; transition: none !important; }",
+  );
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   for (const w of document.querySelectorAll(".yore-window")) w.style.display = "none";
 });
@@ -46,16 +48,38 @@ const mounted = await page.evaluate(async () => {
         "0g1k-gnome-games-7.0": {
           share: {
             applications: {
-              "gnome-mahjongg.desktop": desktop("Mahjongg", "gnome-mahjongg", "GNOME;GTK;Game;LogicGame;", "Disassemble a pile of tiles by removing matching pairs"),
+              "gnome-mahjongg.desktop": desktop(
+                "Mahjongg",
+                "gnome-mahjongg",
+                "GNOME;GTK;Game;LogicGame;",
+                "Disassemble a pile of tiles by removing matching pairs",
+              ),
               "gnome-mines.desktop": desktop("Mines", "gnome-mines", "GNOME;GTK;Game;LogicGame;"),
-              "gnome-sudoku.desktop": desktop("Sudoku", "gnome-sudoku", "GNOME;GTK;Game;LogicGame;"),
-              "gnome-klotski.desktop": desktop("Klotski", "gnome-klotski", "GNOME;GTK;Game;LogicGame;"),
-              "gcalctool.desktop": desktop("Calculator", "gcalctool", "GNOME;GTK;Utility;Calculator;"),
+              "gnome-sudoku.desktop": desktop(
+                "Sudoku",
+                "gnome-sudoku",
+                "GNOME;GTK;Game;LogicGame;",
+              ),
+              "gnome-klotski.desktop": desktop(
+                "Klotski",
+                "gnome-klotski",
+                "GNOME;GTK;Game;LogicGame;",
+              ),
+              "gcalctool.desktop": desktop(
+                "Calculator",
+                "gcalctool",
+                "GNOME;GTK;Utility;Calculator;",
+              ),
               "galculator.desktop": desktop("galculator", "galculator", "GTK;Utility;Calculator;"),
               "wl-eyes.desktop": desktop("Eyes", "wl-eyes", "Utility;"),
-              "gimp.desktop": desktop("GNU Image Manipulation Program", "gimp", "Graphics;2DGraphics;"),
+              "gimp.desktop": desktop(
+                "GNU Image Manipulation Program",
+                "gimp",
+                "Graphics;2DGraphics;",
+              ),
               "mystery.desktop": desktop("Mystery App", "mystery", ""),
-              "hidden.desktop": "[Desktop Entry]\nType=Application\nName=Hidden\nExec=h\nNoDisplay=true\n",
+              "hidden.desktop":
+                "[Desktop Entry]\nType=Application\nName=Hidden\nExec=h\nNoDisplay=true\n",
             },
           },
         },

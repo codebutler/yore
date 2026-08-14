@@ -85,7 +85,11 @@ for (let i = 0; i < blocks.length; i++) {
   // Ingredients: the immediately-following block if it's all centered lines.
   let j = i + 1;
   let ingredients = [];
-  if (j < blocks.length && blocks[j].every(isCentered) && !blocks[j].some((l) => isTitle(l) && blocks[j].length === 1)) {
+  if (
+    j < blocks.length &&
+    blocks[j].every(isCentered) &&
+    !blocks[j].some((l) => isTitle(l) && blocks[j].length === 1)
+  ) {
     ingredients = blocks[j].map((l) => l.trim()).filter(Boolean);
     j++;
   }

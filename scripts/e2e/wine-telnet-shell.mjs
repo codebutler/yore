@@ -26,20 +26,28 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 page.on("console", (m) => {
   const t = m.text();
-  if (/sock_|hostConnect|shell-server|WSA|connect|FATAL|telnet/i.test(t)) console.log("[c]", t.slice(0, 300));
+  if (/sock_|hostConnect|shell-server|WSA|connect|FATAL|telnet/i.test(t))
+    console.log("[c]", t.slice(0, 300));
 });
 
 await page.goto(BASE + "/?user=WineTelnet&mocknet=1");
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 60000 });
+await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+  timeout: 60000,
+});
 await page.evaluate(() => {
   localStorage.setItem("yore.wine.decorations", "managed");
   localStorage.setItem("yore.tips.disabled", "1");
-  localStorage.setItem("yore.vnet.wan", JSON.stringify({ enabled: true, provider: "wisp-cloudflare" }));
+  localStorage.setItem(
+    "yore.vnet.wan",
+    JSON.stringify({ enabled: true, provider: "wisp-cloudflare" }),
+  );
   localStorage.setItem("yore.shellServer.serving", "1");
   localStorage.setItem("yore.wine.verbose", "1");
 });
 await page.reload();
-await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 60000 });
+await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
+  timeout: 60000,
+});
 await page.waitForTimeout(2000);
 
 const prep = await page.evaluate(async () => {
@@ -74,7 +82,9 @@ const prep = await page.evaluate(async () => {
 console.log("prep", JSON.stringify(prep));
 
 if (!telnetPath) {
-  console.log("No telnet.exe vendored — hostConnect path verified; skipping Wine telnet.exe launch");
+  console.log(
+    "No telnet.exe vendored — hostConnect path verified; skipping Wine telnet.exe launch",
+  );
   await page.screenshot({ path: path.join(SHOTS, "shell-hostconnect-ok.png") });
   await browser.close();
   process.exit(prep.greeting[0] === 0xff ? 0 : 1);

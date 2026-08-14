@@ -13,7 +13,12 @@
 // than a literal " ", so that pair has to be translated before the general
 // escape strip, or every field runs together.
 
+// no-control-regex is disabled for the next two lines on purpose: matching the
+// ESC (\x1b) control character IS the job here — stripping it is the whole
+// point of this module. Rewriting these to dodge the lint would break them.
+// oxlint-disable-next-line no-control-regex
 const CSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+// oxlint-disable-next-line no-control-regex
 const SPACE_PAIR = /\x1b\[K\x1b\[1C/g;
 
 /** Strip terminal escapes from one console line, restoring spaces. */

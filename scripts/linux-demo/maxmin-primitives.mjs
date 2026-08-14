@@ -67,7 +67,12 @@ const r = await page.evaluate(async () => {
   win.style.opacity = "1";
   const rect = () => {
     const b = win.getBoundingClientRect();
-    return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) };
+    return {
+      x: Math.round(b.x),
+      y: Math.round(b.y),
+      w: Math.round(b.width),
+      h: Math.round(b.height),
+    };
   };
   const settle = () => new Promise((res) => setTimeout(res, 450)); // past the maximize morph
 
@@ -95,8 +100,7 @@ const r = await page.evaluate(async () => {
   // surfaceMinimizeRequested → minimizeWindow
   wa.minimizeWindow(win);
   await settle();
-  const minimized =
-    win.classList.contains("minimized") || getComputedStyle(win).display === "none";
+  const minimized = win.classList.contains("minimized") || getComputedStyle(win).display === "none";
 
   return {
     before,
@@ -125,7 +129,9 @@ console.log("[maxmin] (3) minimize hides the window => " + (r.minimized ? "✓" 
 const pass = r.maximized && r.fillsArea && r.restoredOk && r.minimized;
 console.log(
   "[maxmin] RESULT: " +
-    (pass ? "ALL PASS — pc max/min handler targets verified on a wl-csd window" : "PARTIAL — see above"),
+    (pass
+      ? "ALL PASS — pc max/min handler targets verified on a wl-csd window"
+      : "PARTIAL — see above"),
 );
 await browser.close();
 process.exit(0);

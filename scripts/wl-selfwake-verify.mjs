@@ -27,7 +27,11 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const keep = [];
 page.on("console", (m) => {
   const t = m.text();
-  if (/host idle-wake armed|pushIn client|IN push|wl-eyes|wasm_raised_irqs_ptr|push_in dropped/.test(t))
+  if (
+    /host idle-wake armed|pushIn client|IN push|wl-eyes|wasm_raised_irqs_ptr|push_in dropped/.test(
+      t,
+    )
+  )
     keep.push(t);
 });
 page.on("pageerror", (e) => console.log("PAGEERR>", e.message));
@@ -81,7 +85,13 @@ async function pointAt(fracX, fracY) {
       const cy = r.top + r.height * fracY;
       for (const type of ["pointerenter", "pointermove"]) {
         c.dispatchEvent(
-          new PointerEvent(type, { clientX: cx, clientY: cy, bubbles: true, composed: true, pointerId: 1 }),
+          new PointerEvent(type, {
+            clientX: cx,
+            clientY: cy,
+            bubbles: true,
+            composed: true,
+            pointerId: 1,
+          }),
         );
       }
     },

@@ -2,7 +2,7 @@
 // Pass 2: Yore6, icons/yore, yorelink, C cb_*→yore_* string rewrite (files
 // renamed separately via git mv / copy). Keeps fdcb: wire prefix bytes unchanged.
 import { readFileSync, writeFileSync, readdirSync, statSync } from "fs";
-import { join, relative } from "path";
+import { join } from "path";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const SKIP = new Set(["node_modules", ".git", "blog", ".screenshots", "shots"]);

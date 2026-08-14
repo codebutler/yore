@@ -17,7 +17,11 @@ const pageLogs = [];
 page.on("console", (msg) => {
   const t = msg.text();
   pageLogs.push(t);
-  if (/RESULT|wlhandshake:|waylandproxyd:|\[greenfield\]|\[virtio-wl\]|\[wayland\]|\[wl-bridge\]|BRIDGE_ERR|HSDONE|GLOBALS/.test(t)) {
+  if (
+    /RESULT|wlhandshake:|waylandproxyd:|\[greenfield\]|\[virtio-wl\]|\[wayland\]|\[wl-bridge\]|BRIDGE_ERR|HSDONE|GLOBALS/.test(
+      t,
+    )
+  ) {
     console.log("PAGE>", t);
   }
 });
@@ -95,11 +99,13 @@ const result = await page.evaluate(async () => {
     await waitFor(/FLUSHDONE/, 10000);
 
     // Parse globals the client saw.
-    const lines = transcript.split("\n").filter((l) => /wlhandshake:|RESULT wl-handshake|HSDONE/.test(l));
+    const lines = transcript
+      .split("\n")
+      .filter((l) => /wlhandshake:|RESULT wl-handshake|HSDONE/.test(l));
     const passM = transcript.match(/RESULT wl-handshake PASS (\d+)/);
-    const globals = [...transcript.matchAll(/wlhandshake: global #\d+ name=\d+ interface=(\S+) version=(\d+)/g)].map(
-      (m) => `${m[1]}@${m[2]}`,
-    );
+    const globals = [
+      ...transcript.matchAll(/wlhandshake: global #\d+ name=\d+ interface=(\S+) version=(\d+)/g),
+    ].map((m) => `${m[1]}@${m[2]}`);
     const handle_kill = () => {
       try {
         handle.kill();
@@ -119,9 +125,14 @@ const result = await page.evaluate(async () => {
 });
 
 console.log("\n==== M4 RESULT ====");
-console.log(JSON.stringify({ ok: result.ok, count: result.count, globals: result.globals }, null, 2));
+console.log(
+  JSON.stringify({ ok: result.ok, count: result.count, globals: result.globals }, null, 2),
+);
 if (result.lines) {
   console.log("\n-- handshake transcript lines --");
+  // Stripping the ESC (\x1b) SGR colour codes out of the transcript is exactly
+  // what this regex is for, so the control character is deliberate.
+  // oxlint-disable-next-line no-control-regex
   for (const l of result.lines) console.log("  " + l.replace(/\x1b\[[0-9;]*m/g, "").trim());
 }
 if (!result.ok) {
@@ -135,7 +146,9 @@ const greenfieldSeen = expected.filter((e) => seen.includes(e));
 if (result.ok && greenfieldSeen.length >= 1) {
   console.log(`\nRESULT phase2-handshake PASS ${greenfieldSeen.join(",")}`);
 } else {
-  console.log(`\nRESULT phase2-handshake FAIL (ok=${result.ok}, greenfield-globals=${greenfieldSeen.join(",")})`);
+  console.log(
+    `\nRESULT phase2-handshake FAIL (ok=${result.ok}, greenfield-globals=${greenfieldSeen.join(",")})`,
+  );
 }
 
 await browser.close();

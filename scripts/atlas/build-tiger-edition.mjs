@@ -45,7 +45,15 @@ import { VOLUME_LABEL } from "../build-atlas-data-iso.mjs";
 import { buildIso } from "../../js/vfs/iso-builder.ts";
 import { sha256Hex } from "../../js/packages/verify.ts";
 import { execFile } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, appendFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  rmSync,
+  existsSync,
+  appendFileSync,
+} from "node:fs";
 import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -105,11 +113,57 @@ function logp(msg) {
 
 // FIPS state code → USPS abbreviation (the 2000/2006 archives are keyed by it).
 const FIPS_ABBR = {
-  "01":"al","02":"ak","04":"az","05":"ar","06":"ca","08":"co","09":"ct","10":"de","11":"dc","12":"fl",
-  "13":"ga","15":"hi","16":"id","17":"il","18":"in","19":"ia","20":"ks","21":"ky","22":"la","23":"me",
-  "24":"md","25":"ma","26":"mi","27":"mn","28":"ms","29":"mo","30":"mt","31":"ne","32":"nv","33":"nh",
-  "34":"nj","35":"nm","36":"ny","37":"nc","38":"nd","39":"oh","40":"ok","41":"or","42":"pa","44":"ri",
-  "45":"sc","46":"sd","47":"tn","48":"tx","49":"ut","50":"vt","51":"va","53":"wa","54":"wv","55":"wi","56":"wy",
+  "01": "al",
+  "02": "ak",
+  "04": "az",
+  "05": "ar",
+  "06": "ca",
+  "08": "co",
+  "09": "ct",
+  10: "de",
+  11: "dc",
+  12: "fl",
+  13: "ga",
+  15: "hi",
+  16: "id",
+  17: "il",
+  18: "in",
+  19: "ia",
+  20: "ks",
+  21: "ky",
+  22: "la",
+  23: "me",
+  24: "md",
+  25: "ma",
+  26: "mi",
+  27: "mn",
+  28: "ms",
+  29: "mo",
+  30: "mt",
+  31: "ne",
+  32: "nv",
+  33: "nh",
+  34: "nj",
+  35: "nm",
+  36: "ny",
+  37: "nc",
+  38: "nd",
+  39: "oh",
+  40: "ok",
+  41: "or",
+  42: "pa",
+  44: "ri",
+  45: "sc",
+  46: "sd",
+  47: "tn",
+  48: "tx",
+  49: "ut",
+  50: "vt",
+  51: "va",
+  53: "wa",
+  54: "wv",
+  55: "wi",
+  56: "wy",
 };
 
 // Legacy archive layout on the Census FTP, per year. The three vintages differ:
@@ -218,11 +272,16 @@ function extendBbox(box, g) {
 function roadClass(cfcc) {
   if (cfcc[0] !== "A") return null;
   switch (cfcc[1]) {
-    case "1": return "P"; // primary / interstate
-    case "2": return "S"; // secondary / US-state highway
-    case "3": return "A"; // arterial / connecting
-    case "4": return "L"; // local neighborhood street
-    default: return "O"; // other (ramps, 4WD, trails…)
+    case "1":
+      return "P"; // primary / interstate
+    case "2":
+      return "S"; // secondary / US-state highway
+    case "3":
+      return "A"; // arterial / connecting
+    case "4":
+      return "L"; // local neighborhood street
+    default:
+      return "O"; // other (ramps, 4WD, trails…)
   }
 }
 
@@ -240,7 +299,14 @@ const PLACE_MINZOOM = 7;
 // PLACE_MINZOOM. `$zoom` is tippecanoe's per-tile zoom variable.
 function roadPlaceFilter() {
   return JSON.stringify({
-    roads: ["any", ...Object.entries(ROAD_MINZOOM).map(([c, z]) => ["all", ["==", "cls", c], [">=", "$zoom", z]])],
+    roads: [
+      "any",
+      ...Object.entries(ROAD_MINZOOM).map(([c, z]) => [
+        "all",
+        ["==", "cls", c],
+        [">=", "$zoom", z],
+      ]),
+    ],
     places: [">=", "$zoom", PLACE_MINZOOM],
   });
 }
@@ -304,16 +370,21 @@ async function ingestCountyRaw(dir, box) {
 // stays on — that shrinks geometry without dropping whole roads.
 export async function tippecanoeToPmtiles({ roadsNdjson, placesNdjson, out, maxZoom = 14 }) {
   const args = [
-    "-o", out,
+    "-o",
+    out,
     "--force",
-    "-Z", "0",
-    "-z", String(maxZoom),
-    "-j", roadPlaceFilter(),
+    "-Z",
+    "0",
+    "-z",
+    String(maxZoom),
+    "-j",
+    roadPlaceFilter(),
     "--drop-rate=1",
     "--no-feature-limit",
     "--no-tile-size-limit",
     "--hilbert",
-    "-L", `roads:${roadsNdjson}`,
+    "-L",
+    `roads:${roadsNdjson}`,
   ];
   // Skip an empty places layer — tippecanoe errors on a zero-feature input file.
   if (placesNdjson && existsSync(placesNdjson) && readFileSync(placesNdjson, "utf8").length > 0)
@@ -350,7 +421,9 @@ async function main() {
   const year = Number(arg("--year"));
   const statesArg = arg("--states", "");
   if (!ARCHIVES[year] || !statesArg) {
-    console.error("usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|2000|2006 --states <fips,fips|all> [--out <path>] [--ndjson <dir>]");
+    console.error(
+      "usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|2000|2006 --states <fips,fips|all> [--out <path>] [--ndjson <dir>]",
+    );
     process.exit(2);
   }
   const states = statesArg === "all" ? allStateFips() : statesArg.split(",");
@@ -380,7 +453,9 @@ async function main() {
   await pool(states, POOL, async (st) => {
     const counties = await countiesOf(year, st);
     for (const cty of counties) tasks.push({ st, cty });
-    logp(`[${year}] state ${st}: ${counties.length} counties (${++listed}/${states.length} states)`);
+    logp(
+      `[${year}] state ${st}: ${counties.length} counties (${++listed}/${states.length} states)`,
+    );
   });
   const attempted = tasks.length;
   logp(`[${year}] fetching ${attempted} counties (pool=${POOL}, net=${NET})…`);
@@ -403,7 +478,9 @@ async function main() {
       }
       done++;
       if (done % 150 === 0 || done === attempted)
-        logp(`[${year}]   …${done}/${attempted} counties (${totalRoads} roads, ${skipped} skipped)`);
+        logp(
+          `[${year}]   …${done}/${attempted} counties (${totalRoads} roads, ${skipped} skipped)`,
+        );
     });
   } finally {
     rmSync(work, { recursive: true, force: true });
@@ -419,9 +496,14 @@ async function main() {
         `Aborting rather than publish an incomplete ${year} disc.`,
     );
   }
-  if (totalRoads === 0) throw new Error(`No roads ingested for ${year} — check the OGR TIGER driver (needs GDAL ≤3.10).`);
+  if (totalRoads === 0)
+    throw new Error(
+      `No roads ingested for ${year} — check the OGR TIGER driver (needs GDAL ≤3.10).`,
+    );
 
-  logp(`[${year}] counties: ${attempted - skipped}/${attempted} ingested (${skipped} skipped); tiling ${totalRoads} roads with tippecanoe…`);
+  logp(
+    `[${year}] counties: ${attempted - skipped}/${attempted} ingested (${skipped} skipped); tiling ${totalRoads} roads with tippecanoe…`,
+  );
 
   const pmtilesOut = join(ndjsonDir, `roads-${year}.pmtiles`);
   await tippecanoeToPmtiles({ roadsNdjson: roadsPath, placesNdjson: placesPath, out: pmtilesOut });
@@ -434,19 +516,90 @@ async function main() {
     volumeLabel: `${VOLUME_LABEL} ${year}`,
   });
 
-  const out = arg("--out", fileURLToPath(new URL(`../../data/atlas/_dist/atlas-${year}.iso`, import.meta.url)));
+  const out = arg(
+    "--out",
+    fileURLToPath(new URL(`../../data/atlas/_dist/atlas-${year}.iso`, import.meta.url)),
+  );
   mkdirSync(join(out, ".."), { recursive: true });
   writeFileSync(out, image);
   const sha256 = await sha256Hex(image);
-  writeFileSync(`${out}.json`, JSON.stringify({ year, bytes: image.length, sha256, roads: totalRoads, places: totalPlaces, format: "pmtiles" }, null, 2) + "\n");
-  logp(`[${year}] WROTE ${out} ${(image.length / 1048576).toFixed(1)}MB — roads:${totalRoads} places:${totalPlaces} sha:${sha256.slice(0, 12)}`);
+  writeFileSync(
+    `${out}.json`,
+    JSON.stringify(
+      {
+        year,
+        bytes: image.length,
+        sha256,
+        roads: totalRoads,
+        places: totalPlaces,
+        format: "pmtiles",
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  logp(
+    `[${year}] WROTE ${out} ${(image.length / 1048576).toFixed(1)}MB — roads:${totalRoads} places:${totalPlaces} sha:${sha256.slice(0, 12)}`,
+  );
 
   if (!keepNdjson) rmSync(ndjsonDir, { recursive: true, force: true });
 }
 
 // 50 states + DC (FIPS), skipping territories for the vintage tiers.
 function allStateFips() {
-  return ["01","02","04","05","06","08","09","10","11","12","13","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","33","34","35","36","37","38","39","40","41","42","44","45","46","47","48","49","50","51","53","54","55","56"];
+  return [
+    "01",
+    "02",
+    "04",
+    "05",
+    "06",
+    "08",
+    "09",
+    "10",
+    "11",
+    "12",
+    "13",
+    "15",
+    "16",
+    "17",
+    "18",
+    "19",
+    "20",
+    "21",
+    "22",
+    "23",
+    "24",
+    "25",
+    "26",
+    "27",
+    "28",
+    "29",
+    "30",
+    "31",
+    "32",
+    "33",
+    "34",
+    "35",
+    "36",
+    "37",
+    "38",
+    "39",
+    "40",
+    "41",
+    "42",
+    "44",
+    "45",
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51",
+    "53",
+    "54",
+    "55",
+    "56",
+  ];
 }
 
 if (import.meta.main) await main();

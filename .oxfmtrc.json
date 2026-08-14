@@ -1,4 +1,11 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
-  "ignorePatterns": ["**/*.css", "**/*.html"]
+  // Markdown under scripts/ is excluded because oxfmt 0.52.0's markdown
+  // formatter CORRUPTS prose. On scripts/linux-audit/README.md it rewrites the
+  // contents of an inline code span (`sys_wasm32_*` -> `sys_wasm32*\*`), turns
+  // a literal intraword underscore into an asterisk (COND_SYSCALL ->
+  // COND*SYSCALL), and eats the spaces on either side of a code span. The
+  // output is stable across passes, so it is a wrong fixed point, not a
+  // convergence artifact. Re-check on an oxfmt upgrade before removing this.
+  "ignorePatterns": ["**/*.css", "**/*.html", "scripts/**/*.md"]
 }

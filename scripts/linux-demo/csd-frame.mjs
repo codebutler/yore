@@ -100,7 +100,12 @@ const out = await page.evaluate(async () => {
       background: cs.backgroundColor,
       borderTopWidth: cs.borderTopWidth,
       boxShadow: cs.boxShadow,
-      rect: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) },
+      rect: {
+        x: Math.round(r.x),
+        y: Math.round(r.y),
+        w: Math.round(r.width),
+        h: Math.round(r.height),
+      },
       connected: w.isConnected,
       display: cs.display,
       visibility: cs.visibility,

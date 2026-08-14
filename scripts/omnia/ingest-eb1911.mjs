@@ -105,7 +105,11 @@ function stripTemplates(wt) {
 }
 
 function esc(t) {
-  return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return t
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 function wikiToHtml(wt, collect) {
@@ -162,7 +166,9 @@ function articleTitle(full) {
   return full.startsWith(PREFIX) ? full.slice(PREFIX.length) : full;
 }
 function isStructural(t) {
-  return /^(Volume|Index|Classified|Preface|Initials|Contributors|Maps|Errata|List of|Notice)/i.test(t);
+  return /^(Volume|Index|Classified|Preface|Initials|Contributors|Maps|Errata|List of|Notice)/i.test(
+    t,
+  );
 }
 function bucketOf(t) {
   const c = t[0]?.toLowerCase() ?? "_";
@@ -227,7 +233,10 @@ function parsePageList(spec) {
 
 function sectionBody(text, label) {
   const m = text.match(
-    new RegExp(`<section\\s+begin\\s*=\\s*"?${label}"?\\s*/>([\\s\\S]*?)<section\\s+end\\s*=\\s*"?${label}"?\\s*/>`, "i"),
+    new RegExp(
+      `<section\\s+begin\\s*=\\s*"?${label}"?\\s*/>([\\s\\S]*?)<section\\s+end\\s*=\\s*"?${label}"?\\s*/>`,
+      "i",
+    ),
   );
   return m ? m[1] : null;
 }
@@ -314,7 +323,9 @@ async function build() {
         buf = buf.slice(end + 7);
         scanned++;
         if (scanned % 200000 === 0)
-          process.stdout.write(`\rscanned ${scanned} pages, stubs ${stubs.length}, pages ${pageMap.size}…`);
+          process.stdout.write(
+            `\rscanned ${scanned} pages, stubs ${stubs.length}, pages ${pageMap.size}…`,
+          );
 
         const tm = block.match(/<title>([^<]*)<\/title>/);
         if (!tm) continue;

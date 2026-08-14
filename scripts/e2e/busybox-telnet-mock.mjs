@@ -98,7 +98,11 @@ console.log("Running committed busybox.wasm telnet against a mock yore.sock_* ne
 
 const named = runTelnet(["gateway.local"]);
 check("named host resolves via yore.sock_resolve", named.log.resolve >= 1);
-check("connects via yore.sock_connect", named.log.connect >= 1, `hosts=${JSON.stringify(named.log.hosts)}`);
+check(
+  "connects via yore.sock_connect",
+  named.log.connect >= 1,
+  `hosts=${JSON.stringify(named.log.hosts)}`,
+);
 check("reads the banner via yore.sock_recv", named.log.recv >= 1);
 check("socket fd is in the busybox SOCK_FD_BASE range (≥700)", named.log.hosts[0]?.fd >= 700);
 

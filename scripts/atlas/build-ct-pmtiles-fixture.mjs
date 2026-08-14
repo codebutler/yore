@@ -69,7 +69,12 @@ async function main() {
     // lean while still exercising streaming + the class LOD. The national build
     // uses full z14 on raw-resolution TIGER.
     const pmtilesOut = join(work, "roads.pmtiles");
-    await tippecanoeToPmtiles({ roadsNdjson: roadsPath, placesNdjson: placesPath, out: pmtilesOut, maxZoom: 12 });
+    await tippecanoeToPmtiles({
+      roadsNdjson: roadsPath,
+      placesNdjson: placesPath,
+      out: pmtilesOut,
+      maxZoom: 12,
+    });
     const pmtilesBytes = readFileSync(pmtilesOut);
 
     const image = packPmtilesIso({

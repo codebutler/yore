@@ -7,48 +7,77 @@
 // Includes every window whose dimensions changed or whose changed-pixel
 // percentage is >= minPct. Sorted by severity.
 
-import { readdir, readFile, writeFile } from 'node:fs/promises';
-import { PNG } from 'pngjs';
-import pixelmatch from 'pixelmatch';
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { PNG } from "pngjs";
+import pixelmatch from "pixelmatch";
 
-const SHOTS = process.argv[2] || './shots';
-const MIN = parseFloat(process.argv[3] || '0.2') / 100;
+const SHOTS = process.argv[2] || "./shots";
+const MIN = parseFloat(process.argv[3] || "0.2") / 100;
 const OUT = process.argv[4] || `${SHOTS}/report-inline.html`;
 
-const list = async (d) => (await readdir(`${SHOTS}/${d}`).catch(() => [])).filter((f) => f.endsWith('.png'));
-const before = new Set(await list('before'));
-const after = new Set(await list('after'));
-const b64 = async (d, f) => `data:image/png;base64,${(await readFile(`${SHOTS}/${d}/${f}`)).toString('base64')}`;
+const list = async (d) =>
+  (await readdir(`${SHOTS}/${d}`).catch(() => [])).filter((f) => f.endsWith(".png"));
+const before = new Set(await list("before"));
+const after = new Set(await list("after"));
+const b64 = async (d, f) =>
+  `data:image/png;base64,${(await readFile(`${SHOTS}/${d}/${f}`)).toString("base64")}`;
 
 const rows = [];
-for (const f of [...new Set([...before, ...after])]) {
+for (const f of new Set([...before, ...after])) {
   if (!before.has(f) || !after.has(f)) {
-    rows.push({ f, status: !before.has(f) ? 'added' : 'removed', score: 1 });
+    rows.push({ f, status: !before.has(f) ? "added" : "removed", score: 1 });
     continue;
   }
   const a = PNG.sync.read(await readFile(`${SHOTS}/before/${f}`));
   const c = PNG.sync.read(await readFile(`${SHOTS}/after/${f}`));
   if (a.width !== c.width || a.height !== c.height) {
-    rows.push({ f, status: 'size', score: Infinity, detail: `${a.width}×${a.height} → ${c.width}×${c.height}` });
+    rows.push({
+      f,
+      status: "size",
+      score: Infinity,
+      detail: `${a.width}×${a.height} → ${c.width}×${c.height}`,
+    });
     continue;
   }
   const diff = new PNG({ width: a.width, height: a.height });
-  const changed = pixelmatch(a.data, c.data, diff.data, a.width, a.height, { threshold: 0.1, includeAA: false });
+  const changed = pixelmatch(a.data, c.data, diff.data, a.width, a.height, {
+    threshold: 0.1,
+    includeAA: false,
+  });
   const pct = changed / (a.width * a.height);
-  if (pct >= MIN) rows.push({ f, status: 'diff', score: pct, detail: `${(pct * 100).toFixed(2)}%`, diffPng: PNG.sync.write(diff) });
+  if (pct >= MIN)
+    rows.push({
+      f,
+      status: "diff",
+      score: pct,
+      detail: `${(pct * 100).toFixed(2)}%`,
+      diffPng: PNG.sync.write(diff),
+    });
 }
 
 const rank = { size: 3, diff: 2, added: 1, removed: 1 };
-rows.sort((x, y) => (rank[y.status] - rank[x.status]) || (y.score - x.score));
+rows.sort((x, y) => rank[y.status] - rank[x.status] || y.score - x.score);
 
-const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const esc = (s) =>
+  String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
 const imgs = [];
 for (const r of rows) {
   const cells = [];
-  if (before.has(r.f)) cells.push(`<figure><figcaption>before</figcaption><img src="${await b64('before', r.f)}"></figure>`);
-  if (after.has(r.f)) cells.push(`<figure><figcaption>after</figcaption><img src="${await b64('after', r.f)}"></figure>`);
-  if (r.diffPng) cells.push(`<figure><figcaption>diff</figcaption><img src="data:image/png;base64,${Buffer.from(r.diffPng).toString('base64')}"></figure>`);
-  imgs.push(`<section class="${r.status}"><h2>${esc(r.f)} <small>${r.status}${r.detail ? ' · ' + esc(r.detail) : ''}</small></h2><div class=row>${cells.join('')}</div></section>`);
+  if (before.has(r.f))
+    cells.push(
+      `<figure><figcaption>before</figcaption><img src="${await b64("before", r.f)}"></figure>`,
+    );
+  if (after.has(r.f))
+    cells.push(
+      `<figure><figcaption>after</figcaption><img src="${await b64("after", r.f)}"></figure>`,
+    );
+  if (r.diffPng)
+    cells.push(
+      `<figure><figcaption>diff</figcaption><img src="data:image/png;base64,${Buffer.from(r.diffPng).toString("base64")}"></figure>`,
+    );
+  imgs.push(
+    `<section class="${r.status}"><h2>${esc(r.f)} <small>${r.status}${r.detail ? " · " + esc(r.detail) : ""}</small></h2><div class=row>${cells.join("")}</div></section>`,
+  );
 }
 
 const html = `<!doctype html><meta charset=utf8><title>visual regression — isolation</title>
@@ -62,8 +91,10 @@ const html = `<!doctype html><meta charset=utf8><title>visual regression — iso
  figure{margin:0} figcaption{color:#8aa;font-size:11px;margin-bottom:3px}
  img{max-width:380px;background:#fff;border:1px solid #333;image-rendering:pixelated;display:block}
 </style>
-<h1>Visual regression — shadow-DOM isolation (${rows.length} windows shown, ≥${(MIN*100)}% or size change)</h1>
+<h1>Visual regression — shadow-DOM isolation (${rows.length} windows shown, ≥${MIN * 100}% or size change)</h1>
 <div class=sub>before = 26e5fc5 (pre-isolation) · after = 31d1282 (isolation tip). Smaller sub-pixel diffs omitted.</div>
-${imgs.join('\n')}`;
+${imgs.join("\n")}`;
 await writeFile(OUT, html);
-console.log(`wrote ${OUT} (${rows.length} windows, ${(Buffer.byteLength(html)/1e6).toFixed(2)} MB)`);
+console.log(
+  `wrote ${OUT} (${rows.length} windows, ${(Buffer.byteLength(html) / 1e6).toFixed(2)} MB)`,
+);

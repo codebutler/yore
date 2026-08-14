@@ -106,13 +106,13 @@ await page.evaluate(async () => {
 const manager2 = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager2.getByText("Persist Smoke").first().click({ timeout: 15_000 });
 await page.evaluate(() => {
-  (globalThis).__mockLastDiskOverlaySize = 0;
+  globalThis.__mockLastDiskOverlaySize = 0;
 });
 await manager2.getByText("Start", { exact: true }).click({ timeout: 15_000 });
 await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 15_000 });
 
 const bootOverlay = await page.evaluate(() => {
-  return (globalThis).__mockLastDiskOverlaySize ?? 0;
+  return globalThis.__mockLastDiskOverlaySize ?? 0;
 });
 console.log("boot() received overlay bytes:", bootOverlay);
 

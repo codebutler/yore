@@ -58,7 +58,9 @@ await page.evaluate(async () => {
 
 const nukeTips = () =>
   page.evaluate(() => {
-    for (const w of document.querySelectorAll('.yore-window[app="tips"], .yore-window[app="stickies"]'))
+    for (const w of document.querySelectorAll(
+      '.yore-window[app="tips"], .yore-window[app="stickies"]',
+    ))
       w.remove();
   });
 const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
@@ -90,7 +92,8 @@ for (let i = 0; i < 120; i++) {
     return wins.map((w) => {
       const root = w.$root || w.shadowRoot;
       const cv = root?.querySelector?.("canvas");
-      if (!cv) return { name: w.getAttribute("name"), label: w.getAttribute("label"), canvas: false };
+      if (!cv)
+        return { name: w.getAttribute("name"), label: w.getAttribute("label"), canvas: false };
       const ctx = cv.getContext("2d");
       const sampleW = Math.min(80, cv.width);
       const sampleH = Math.min(80, cv.height);
@@ -114,9 +117,7 @@ for (let i = 0; i < 120; i++) {
     });
   });
   console.log(`t=${i * 2}s`, JSON.stringify(lastInfo));
-  const ready = lastInfo.find(
-    (x) => x.w >= 640 && x.nonzero > 50 && (x.uniqueColors || 0) >= 15,
-  );
+  const ready = lastInfo.find((x) => x.w >= 640 && x.nonzero > 50 && (x.uniqueColors || 0) >= 15);
   if (ready) {
     // Give the desktop a few more seconds to finish drawing Finder icons.
     if (i >= 5 || (ready.uniqueColors || 0) >= 25) {
@@ -131,7 +132,10 @@ for (let i = 0; i < 120; i++) {
   }
 }
 
-const vmWin = page.locator('.yore-window[app="machines"]').filter({ hasNotText: "Machines" }).last();
+const vmWin = page
+  .locator('.yore-window[app="machines"]')
+  .filter({ hasNotText: "Machines" })
+  .last();
 try {
   await vmWin.screenshot({ path: OUT });
 } catch {

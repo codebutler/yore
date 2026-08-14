@@ -792,7 +792,13 @@
           "path": "js/tooltip.ts",
           "title": "tooltip",
           "blurb": "Global hover-tooltip manager.",
-          "exports": ["refreshIfShowing", "tooltip", "installTooltipManager"]
+          "exports": [
+            "showTooltipAt",
+            "hideTooltip",
+            "refreshIfShowing",
+            "tooltip",
+            "installTooltipManager"
+          ]
         },
         {
           "path": "js/type-detect.ts",
@@ -2111,6 +2117,23 @@
           ]
         },
         {
+          "path": "js/net-web/local-gateway.ts",
+          "title": "local-gateway",
+          "blurb": "serve VFS content at http://local.<zone>/<vfs-path> for Surf's Gecko mode (#875).",
+          "exports": ["serveLocalFileRequest"]
+        },
+        {
+          "path": "js/net-web/local-gateway-host.ts",
+          "title": "local-gateway-host",
+          "blurb": "pure Host/path helpers for the file:// gateway.",
+          "exports": [
+            "LOCAL_FILE_LABEL",
+            "matchLocalFileHost",
+            "vfsPathFromRequestPath",
+            "isSameLocalOrigin"
+          ]
+        },
+        {
           "path": "js/net-web/protocol.ts",
           "title": "protocol",
           "blurb": "Wire protocol for the net-web subsystem — the in-world web.",
@@ -3191,6 +3214,81 @@
           "title": "tray",
           "blurb": "Tray icon while any sync share is configured.",
           "exports": ["syncTray"]
+        }
+      ]
+    },
+    {
+      "id": "js/gecko",
+      "label": "js/gecko",
+      "modules": [
+        {
+          "path": "js/gecko/boot.ts",
+          "title": "boot",
+          "blurb": "install the gecko disc, load the bundle, construct a Gecko instance with Module.tcpTransport wired to vnet hostConnect.",
+          "exports": ["GECKO_PKG", "engineEnv", "bootGecko"]
+        },
+        {
+          "path": "js/gecko/chrome.ts",
+          "title": "chrome",
+          "blurb": "map Gecko embedder chrome syscalls onto Yore OS widgets.",
+          "exports": [
+            "chromeDebugEnabled",
+            "dbg",
+            "displayUrlFromEngine",
+            "reverseContextMenuInfo",
+            "engineToViewport",
+            "contextMenuItems",
+            "showContextMenu",
+            "decodePopupProtocol",
+            "encodePopupProtocol",
+            "confirmExButtons",
+            "handlePrompt"
+          ]
+        },
+        {
+          "path": "js/gecko/index.ts",
+          "title": "index",
+          "blurb": "js/gecko/ — cross-app Gecko engine service (hoisted like js/mail/, js/buddies/).",
+          "exports": ["createGeckoEngine"]
+        },
+        {
+          "path": "js/gecko/poller.ts",
+          "title": "poller",
+          "blurb": "location/title polling heuristics for the MVP.",
+          "exports": [
+            "createPollState",
+            "noteLoadStarted",
+            "noteLoadSettled",
+            "classifyLocationChange",
+            "noteTitle",
+            "EVAL_LOCATION",
+            "EVAL_TITLE"
+          ]
+        },
+        {
+          "path": "js/gecko/popup-host.ts",
+          "title": "popup-host",
+          "blurb": "host nsMenuPopupFrame pixels in Yore Surfaces.",
+          "exports": ["createPopupHost"]
+        },
+        {
+          "path": "js/gecko/transport.ts",
+          "title": "transport",
+          "blurb": "Module.tcpTransport adapter onto vnet hostConnect.",
+          "exports": ["createTcpTransport"]
+        },
+        {
+          "path": "js/gecko/url.ts",
+          "title": "url",
+          "blurb": "pure display↔engine URL translation for Surf's Gecko mode.",
+          "exports": [
+            "LOCAL_FILE_HOST",
+            "parseDisplayUrl",
+            "yoreToEngineUrl",
+            "fileToEngineUrl",
+            "toEngineUrl",
+            "fromEngineUrl"
+          ]
         }
       ]
     },

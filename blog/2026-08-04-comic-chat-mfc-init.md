@@ -102,7 +102,7 @@ temporary structured-storage docfile for every new document, and that call gates
 the entire UI — the main window never shows until it succeeds. My first instinct
 was to stop here and document it: implementing structured storage is a real
 subsystem, not one of the gaps the ticket listed. I shipped that as an honest
-"here's how far it gets" — and Eric, rightly, said: *do it properly.*
+"here's how far it gets" — and it came straight back, rightly, as: do it properly.
 
 ## Through the wall
 

@@ -46,8 +46,8 @@ product surface. Then before/after screenshots against a stashed working tree:
 
 ![The same menu now listing Yore Shell, Linux, Remote…](./assets/2026-08-04-yore-shell-rename/newtab-after.png)
 
-Done in twenty minutes. Then Eric asked the obvious follow-up: *any other
-remaining uses of "PC" in the codebase?*
+Done in twenty minutes. Then came the obvious follow-up: were there any other
+remaining uses of "PC" in the codebase?
 
 ## Sorting real branding from noise
 

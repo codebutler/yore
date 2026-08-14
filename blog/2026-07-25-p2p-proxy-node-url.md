@@ -24,7 +24,7 @@ Server  http :80, http :8080  surf.internal  (net-fs)  ready
 That is exactly what `listProxyBindings()` knows. It is also exactly what a
 human does not want. Why two ports? What is `net-fs`? Where is *my* URL?
 
-Eric: expand the section — show this node's URL, with Copy. And drop the
+The ask: expand the section — show this node's URL, with Copy. And drop the
 jargon.
 
 ## What guests actually need

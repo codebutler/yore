@@ -257,6 +257,8 @@ export interface WindowChrome {
    *  (the host watches the yore-window's classes; clock's 1s tick is the
    *  reference user). */
   readonly visible: ReadSignal<boolean>;
+  /** Opaque host window token for sheeting dialogs (yore-window). */
+  readonly host?: unknown;
 }
 
 // No stylesheet. Pseudo-states (hover / press / focus / selected) are style
@@ -4005,7 +4007,7 @@ export class ContentFrame extends Widget {
 // SECOND, NESTED shadow root of its own. Unlike ContentFrame's real
 // `<iframe>` (a genuine document boundary: separate browsing context, its own
 // script/navigation, for content that might run scripts or needs real
-// navigation/history), WebView renders in-process: no separate browsing
+// navigation/history), HtmlView renders in-process: no separate browsing
 // context, no navigation — just a second shadow boundary around plain markup
 // you already trust enough to parse in-process (your own app's rendered
 // corpus/preview HTML). Reach for ContentFrame instead when the content is
@@ -4040,9 +4042,9 @@ export class ContentFrame extends Widget {
 // escape hatch hands a DOM-side host module this widget's host element;
 // `el.shadowRoot` IS the nested content root to query/mutate/append into
 // (omnia's reader-host.js is the reference: it renders figures/popovers
-// straight into the WebView's own content root, so both the DOM and the CSS
+// straight into the HtmlView's own content root, so both the DOM and the CSS
 // that styles it live inside the same isolated boundary).
-export class WebView extends Widget {
+export class HtmlView extends Widget {
   private content: ShadowRoot;
   constructor() {
     super("div");
@@ -4105,6 +4107,233 @@ export class WebView extends Widget {
     };
     this.content.addEventListener("click", handler);
     this.disposers.push(() => this.content.removeEventListener("click", handler));
+    return this;
+  }
+}
+
+// A real browser-engine surface — Gecko (or any injected engine) presenting
+// into a <canvas>. Distinct from HtmlView (in-process nested-shadow HTML with
+// no scripts) and ContentFrame (sandboxed iframe). The toolkit must not import
+// js/, so the engine is INJECTED:
+//
+//   import { createGeckoEngine } from "../../gecko/index.ts";
+//   new WebView(createGeckoEngine)
+//     .onStatus(fn).onLocation(fn).onTitle(fn)
+//     .load({ url: "yore://alice/" })
+//
+// Owns: host box, engine canvas, boot/status overlay, ResizeObserver→resize(),
+// reveal gated on the engine clearing the overlay (firstPaint happens inside
+// the factory). park()/unpark() hide or show the surface without disposing
+// the engine; dispose() tears it down (also on widget dispose).
+export type WebViewEngineFactory = (
+  canvas: HTMLCanvasElement,
+  handlers: {
+    onStatus?: (msg: string) => void;
+    onOverlay?: (msg: string | null) => void;
+    onLocation?: (info: unknown, kind: string) => void;
+    onTitle?: (title: string) => void;
+    onNewWindow?: (url: string) => void;
+    parent?: unknown;
+  },
+) => {
+  load(opts: { url: string; pubkey?: string | null; zone?: string }): Promise<void>;
+  reload(): Promise<void>;
+  back?: () => Promise<void>;
+  forward?: () => Promise<void>;
+  resize(width: number, height: number): Promise<void>;
+  dispose(): void;
+};
+
+export class WebView extends Widget {
+  #create: WebViewEngineFactory;
+  #canvas: HTMLCanvasElement;
+  #overlay: HTMLElement;
+  #engine: ReturnType<WebViewEngineFactory> | null = null;
+  #onStatus: ((msg: string) => void) | null = null;
+  #onLocation: ((info: unknown, kind: string) => void) | null = null;
+  #onTitle: ((title: string) => void) | null = null;
+  #onNewWindow: ((url: string) => void) | null = null;
+  #parent: unknown = null;
+  #parked = false;
+
+  constructor(createEngine: WebViewEngineFactory) {
+    super("div");
+    this.#create = createEngine;
+    // Fill whatever box the host lays out (Surf uses absolute inset 0).
+    // Do NOT rely on flex-grow alone — without a flex parent the host
+    // collapses to the canvas intrinsic size and the page bg stops short.
+    this.set("position", "relative")
+      .set("overflow", "hidden")
+      .set("min-width", "0")
+      .set("min-height", "0")
+      .set("width", "100%")
+      .set("height", "100%")
+      .set("flex", "1 1 auto");
+    this.el.dataset.yoreWebview = "1";
+
+    const canvasEl = createEl("canvas");
+    canvasEl.style("display", "block");
+    canvasEl.style("width", "100%");
+    canvasEl.style("height", "100%");
+    canvasEl.style("position", "absolute");
+    canvasEl.style("inset", "0");
+    // Hidden until the engine clears the overlay (firstPaint).
+    canvasEl.style("visibility", "hidden");
+    this.el.appendChild(canvasEl.raw);
+    this.#canvas = canvasEl.raw as HTMLCanvasElement;
+
+    const overlayEl = createEl("div");
+    overlayEl.style("position", "absolute");
+    overlayEl.style("inset", "0");
+    overlayEl.style("display", "grid");
+    overlayEl.style("place-items", "center");
+    overlayEl.style("padding", "16px");
+    overlayEl.style("text-align", "center");
+    overlayEl.style("font", "14px/1.4 VT323,monospace");
+    overlayEl.style("color", "rgb(var(--c-fg)/0.7)");
+    overlayEl.style("background", "rgb(var(--c-bg-window)/1)");
+    overlayEl.style("pointer-events", "none");
+    overlayEl.style("white-space", "pre-wrap");
+    overlayEl.text("Starting…");
+    this.el.appendChild(overlayEl.raw);
+    this.#overlay = overlayEl.raw;
+
+    let roRaf = 0;
+    const ro = new ResizeObserver(() => {
+      if (roRaf) cancelAnimationFrame(roRaf);
+      roRaf = requestAnimationFrame(() => {
+        roRaf = 0;
+        this.#syncEngineSize();
+      });
+    });
+    ro.observe(this.el);
+    this.disposers.push(() => {
+      if (roRaf) cancelAnimationFrame(roRaf);
+      ro.disconnect();
+    });
+    this.disposers.push(() => {
+      this.#engine?.dispose();
+      this.#engine = null;
+    });
+  }
+
+  /**
+   * Push the host's content-box size into Gecko, then undo GPU mode's fixed-px
+   * canvas/glwrap styles so the surface keeps filling this host as the Surf
+   * window / sidebar layout changes. Docshell reflow still uses the numeric
+   * W×H from resize(); CSS 100% keeps the pixels covering the box.
+   */
+  #syncEngineSize(): void {
+    if (!this.#engine || this.#parked) return;
+    const w = Math.max(1, Math.round(this.el.clientWidth));
+    const h = Math.max(1, Math.round(this.el.clientHeight));
+    if (w < 2 || h < 2) return;
+    void this.#engine.resize(w, h).then(() => this.#fillHostCss());
+  }
+
+  #fillHostCss(): void {
+    const wrap = this.#canvas.parentElement as HTMLElement | null;
+    if (wrap?.dataset?.libxulGlwrap === "1") {
+      wrap.style.position = "absolute";
+      wrap.style.inset = "0";
+      wrap.style.width = "100%";
+      wrap.style.height = "100%";
+      wrap.style.display = "block";
+      wrap.style.lineHeight = "0";
+    }
+    this.#canvas.style.position = "absolute";
+    this.#canvas.style.inset = "0";
+    this.#canvas.style.width = "100%";
+    this.#canvas.style.height = "100%";
+    this.#canvas.style.display = "block";
+  }
+
+  #ensureEngine(): ReturnType<WebViewEngineFactory> {
+    if (this.#engine) return this.#engine;
+    // Push the laid-out CSS size into the canvas backing store *before* the
+    // factory boots Gecko — EnsureBrowser latches width/height at create time.
+    const w = Math.max(1, this.el.clientWidth || this.#canvas.clientWidth);
+    const h = Math.max(1, this.el.clientHeight || this.#canvas.clientHeight);
+    this.#canvas.width = w;
+    this.#canvas.height = h;
+    this.#engine = this.#create(this.#canvas, {
+      onStatus: (msg) => this.#onStatus?.(msg),
+      onOverlay: (msg) => {
+        if (msg == null) {
+          this.#overlay.style.display = "none";
+          this.#canvas.style.visibility = "visible";
+          this.#syncEngineSize();
+        } else {
+          this.#overlay.style.display = "grid";
+          this.#overlay.textContent = msg;
+          // Keep the prior frame visible during reload; only hide on first boot.
+          if (this.#canvas.style.visibility !== "visible") {
+            this.#canvas.style.visibility = "hidden";
+          }
+        }
+      },
+      onLocation: (info, kind) => this.#onLocation?.(info, kind),
+      onTitle: (title) => this.#onTitle?.(title),
+      onNewWindow: (url) => this.#onNewWindow?.(url),
+      parent: this.#parent,
+    });
+    return this.#engine;
+  }
+
+  onStatus(fn: (msg: string) => void): this {
+    this.#onStatus = fn;
+    return this;
+  }
+  onLocation(fn: (info: unknown, kind: string) => void): this {
+    this.#onLocation = fn;
+    return this;
+  }
+  onTitle(fn: (title: string) => void): this {
+    this.#onTitle = fn;
+    return this;
+  }
+  onNewWindow(fn: (url: string) => void): this {
+    this.#onNewWindow = fn;
+    return this;
+  }
+  sheetParent(parent: unknown): this {
+    this.#parent = parent;
+    return this;
+  }
+
+  load(opts: { url: string; pubkey?: string | null; zone?: string }): Promise<void> {
+    return this.#ensureEngine().load(opts);
+  }
+  reload(): Promise<void> {
+    return this.#engine?.reload() ?? Promise.resolve();
+  }
+  back(): Promise<void> {
+    return this.#engine?.back?.() ?? Promise.resolve();
+  }
+  forward(): Promise<void> {
+    return this.#engine?.forward?.() ?? Promise.resolve();
+  }
+
+  /** Hide the surface without disposing the engine (Surf parks between uses). */
+  park(): this {
+    this.#parked = true;
+    this.set("display", "none");
+    return this;
+  }
+  unpark(): this {
+    this.#parked = false;
+    this.set("display", "");
+    this.#syncEngineSize();
+    return this;
+  }
+
+  /** Tear down the engine early (also runs on widget dispose). */
+  disposeEngine(): this {
+    this.#engine?.dispose();
+    this.#engine = null;
+    this.#canvas.style.visibility = "hidden";
+    this.#overlay.style.display = "grid";
+    this.#overlay.textContent = "Starting…";
     return this;
   }
 }

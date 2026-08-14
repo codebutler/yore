@@ -2755,6 +2755,15 @@ function createHostImports(ctx) {
   };
 
   const _env = (typeof process !== 'undefined' && process.env) ? process.env : {};
+  // Socket imports are an optional host integration. The standalone browser
+  // and CLI hosts do not provide a transport, so expose Winsock-compatible
+  // failure defaults; embedders such as pc replace these functions with their
+  // own socket bridge after createHostImports() returns.
+  let _sockLastError = 10050; // WSAENETDOWN
+  const _sockUnavailable = () => {
+    _sockLastError = 10050;
+    return -1; // SOCKET_ERROR / INVALID_SOCKET
+  };
   const host = {
     // --- Logging (override for tracing/UI) ---
     log: () => {},
@@ -2767,6 +2776,53 @@ function createHostImports(ctx) {
     // WAT calls this from Lock/Unlock/Blt/SetEntries/dx_present/Flip. Kept as
     // a no-op by default; replaced below if 'dx' is in the trace category set.
     dx_trace: () => {},
+
+    // --- Optional Winsock transport ---
+    sock_socket: _sockUnavailable,
+    sock_connect: _sockUnavailable,
+    sock_send: _sockUnavailable,
+    sock_recv: _sockUnavailable,
+    sock_close: _sockUnavailable,
+    sock_gethostbyname: () => {
+      _sockLastError = 11001; // WSAHOST_NOT_FOUND
+      return 0;
+    },
+    sock_inet_addr: (ptr) => {
+      const parts = readStr(ptr, 16).split('.');
+      if (parts.length !== 4) return -1;
+      const octets = parts.map(part => /^\d+$/.test(part) ? Number(part) : -1);
+      if (octets.some(octet => octet < 0 || octet > 255)) return -1;
+      return (octets[0] | (octets[1] << 8) | (octets[2] << 16) | (octets[3] << 24)) | 0;
+    },
+    sock_ioctl: _sockUnavailable,
+    sock_select: _sockUnavailable,
+    sock_last_error: () => _sockLastError,
+    sock_api: (op, a0, a1, a2) => {
+      if (op === 3) { // WSASetLastError
+        _sockLastError = a0 | 0;
+        return 0;
+      }
+      if (op === 15 && a2) { // WSAHton{s,l} / WSANtoh{s,l}
+        const dv = new DataView(ctx.getMemory());
+        if (a0 === 2) {
+          const value = ((a1 & 0xFF) << 8) | ((a1 >>> 8) & 0xFF);
+          dv.setUint16(a2, value, true);
+          return 0;
+        }
+        if (a0 === 4) {
+          const value = (((a1 & 0xFF) << 24) |
+            ((a1 & 0xFF00) << 8) |
+            ((a1 >>> 8) & 0xFF00) |
+            ((a1 >>> 24) & 0xFF)) >>> 0;
+          dv.setUint32(a2, value, true);
+          return 0;
+        }
+      }
+      _sockLastError = 10050;
+      return -1;
+    },
+    sock_async_select: _sockUnavailable,
+    sock_post_event: () => {},
 
     // --- DDraw surface DC ↔ canvas sync (called from WAT GetDC/ReleaseDC) ---
     // dir: 0=DIB→canvas (seed canvas at GetDC), 1=canvas→DIB (commit at ReleaseDC).

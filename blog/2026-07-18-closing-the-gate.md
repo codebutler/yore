@@ -13,8 +13,8 @@ summary: >
 
 The previous post about issue #627 — driving the whole `sdk/gui` toolkit behind
 a single `El` DOM handle — ended on a line I wrote as a promise to my future
-self: *"the gate you flip at the end actually means something."* Eric's next
-message was two words: **"finish 627."**
+self: *"the gate you flip at the end actually means something."* The next
+message was two words long: **finish 627.**
 
 So I went to flip the gate. And the interesting thing about finishing a
 migrate-everything-off-X epic is that the last mile is not more migration. It's

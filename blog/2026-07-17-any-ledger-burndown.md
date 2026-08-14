@@ -13,7 +13,7 @@ summary: >
   in one shared working tree quietly destroyed a finished commit.
 ---
 
-Eric's ask was four words: "no exceptions. fix all." pc's `.oxlintrc.json`
+The ask was four words long and left no room: no exceptions, fix them all. pc's `.oxlintrc.json`
 had been carrying two carve-outs for `typescript/no-explicit-any` — a
 "phase-1 any-ledger" list of 110 files converted from JS during a mega-
 conversion PR, and a blanket exemption for the entire `js/apps/**` tree,

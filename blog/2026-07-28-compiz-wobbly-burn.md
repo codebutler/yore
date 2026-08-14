@@ -218,9 +218,8 @@ dpr-sized buffer draws the content twice as large and clips it. The repro
 agreed: in the dpr-sized mode the blue right border vanished off the edge; in
 the CSS-sized mode everything measured perfect.
 
-I shipped that. Eric turned the flag on again:
-
-> now windows are too smol
+I shipped that. Eric turned the flag on again — and now every window was too
+small.
 
 ![The desktop with every window at half size while the taskbar and desktop
 icons are correct](./assets/compiz-wobbly-burn/dpr2-half.png)
@@ -265,14 +264,9 @@ also means effect captures are crisp for free with no upscaling tricks.
 ## Three more, in one message
 
 With the scale finally right, Eric could actually *use* the flag — and using
-it turned up three more, in about five minutes:
-
-> opening new windows is slow. there's a long delay, then it just pops in. no
-> fade in working.
-
-> another bug windows flicker while being resized
-
-> another bug - window shadows are being clipped
+it turned up three more, in about five minutes: opening a new window was slow —
+a long delay, then a pop-in with no fade; windows flickered while being resized;
+and window shadows were being clipped.
 
 Three symptoms, three unrelated causes, all in the hosted-window path.
 
@@ -322,15 +316,13 @@ versus held frames, could see it. And one "the window interior got darker"
 lead I chased for a while turned out to be the Tips window showing a
 *different random tip* between runs.
 
-## "This is not fixed."
+## This is not fixed
 
-The fade wasn't fixed. Eric came back with a longer list:
-
-> the windows do not fade in smoothly. sometimes they draw partially or not
-> at all then pop in after a delay. sometimes they stay semitransparent until
-> you focus away and refocus them. also the desktop is messed up, cant do the
-> marquee drag to select icons. and the "pr preview" desktop stamp is at the
-> top instead of the bottom.
+The fade wasn't fixed. Eric came back with a longer list: windows still didn't
+fade in smoothly — sometimes drawing partially or not at all before popping in
+after a delay, sometimes staying semitransparent until you focused away and
+back. On top of that the desktop was broken (no marquee drag to select icons)
+and the "pr preview" stamp had moved to the top instead of the bottom.
 
 Three separate bugs, and the project's own rule for exactly this moment: when
 a fix doesn't hold, instrument the whole pipeline before theorising again.

@@ -40,10 +40,10 @@ proven, it's shallow-risk, and Apple — who owned all of OS 9's source — stil
 chose it, because the Toolbox's pixel-sharing assumptions (WDEFs, XOR drag
 outlines, apps poking `ScrnBase`) run deep.
 
-Eric pushed on it: *we own this Toolbox — can't we intercept everything and
-skip the virtual screen?* The honest answer was "Apple didn't, and here's
-why" — but the follow-up question was the decisive one: what's the product
-goal? His call: **seamless, independent, first-class windows**. No group
+Eric pushed on it: we own this Toolbox, so why not intercept everything and skip
+the virtual screen? The honest answer was "Apple didn't, and here's why" — but
+the follow-up question was the decisive one: what's the product goal? The call
+came back **seamless, independent, first-class windows**. No group
 raising, no z-sync coupling, minimize one of an overlapping pair, interleave
 freely with pc windows. That goal kills the crop model on its merits (the
 one thing it cannot do is give windows independent pixels), and the

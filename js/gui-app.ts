@@ -101,6 +101,15 @@ export interface ToolkitAppHooks<T> {
   /** Runs when the app's windows hide (minimize-style hide, not close) — for
    *  memory strategies like parking a huge grid while invisible. */
   onHide?: (value: T) => void;
+  /** Runs when ONE window is closed, just before its teardown — for per-window
+   *  resources that must not outlive it (an emulator instance, a worker, an
+   *  observer). `onQuit` cannot cover this: it iterates the app's LIVE windows,
+   *  and a closed window is already detached and unregistered by the time
+   *  `maybeQuit` calls it, so its value would never be visited. Multi-instance
+   *  apps that own something heavy per window want this one. Called at most
+   *  once per window; pair it with an idempotent teardown, since `onQuit` may
+   *  also fire for windows still live at app shutdown. */
+  onClose?: (value: T) => void;
   onQuit?: (value: T) => void;
 }
 
@@ -133,6 +142,7 @@ export function windowChrome(win: CbWindow, mount: HTMLElement): WindowChrome {
       ),
     activate: () => activateWindow(win as unknown as Element),
     visible,
+    host: win,
   };
 }
 
@@ -164,7 +174,10 @@ export function toolkitApp<T>(
       setup(win: CbWindow, root: ParentNode) {
         const mount = root.querySelector(".yore-mount");
         if (mount instanceof HTMLElement) {
-          instances.set(win as unknown as Element, build(windowChrome(win, mount)));
+          const el = win as unknown as Element;
+          const value = build(windowChrome(win, mount));
+          instances.set(el, value);
+          if (hooks.onClose) onWindowClose(el, () => hooks.onClose?.(value));
         }
       },
     });

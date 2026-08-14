@@ -8,7 +8,7 @@
 // history, the Article of the Day picker, list status/hint formatting, and
 // the Home splash HTML — lives in store.ts (also pure; see .claude/rules/
 // gui-apps.md "Views are UI-only", issue #438 W4). The reading pane's
-// content itself — a WebView widget rendering rendered corpus/splash HTML
+// content itself — an HtmlView widget rendering rendered corpus/splash HTML
 // inside its own nested shadow root, styled by a content-scoped stylesheet —
 // lives in content.ts; its raw-DOM work (figure hydration, the definition
 // popover, dblclick word lookup) lives in reader-host.js. This file keeps
@@ -270,7 +270,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     .child(vlist);
 
   // ── Reader pane ─────────────────────────────────────────────────────
-  // content.ts owns the WebView + empty-placeholder pane; this view only
+  // content.ts owns the HtmlView + empty-placeholder pane; this view only
   // consumes it (mount + render calls) and hands reader-host.js the raw DOM
   // handle it needs for figure/nation-media hydration, the definition
   // popover, and dblclick word lookup.

@@ -1,5 +1,5 @@
 ---
-title: "\"auto\" is not an IPv6 address"
+title: "“auto” is not an IPv6 address"
 date: 2026-08-13T21:13:15Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-051d5cc1-697d-4aae-ab15-6a88c4395cd0

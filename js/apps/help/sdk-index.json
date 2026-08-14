@@ -2158,14 +2158,7 @@
           "path": "js/net-web/proxy.ts",
           "title": "proxy",
           "blurb": "Server's HTTP plugin: guest HTTP ↔ net-web webReq.",
-          "exports": [
-            "setSelfKeyForTests",
-            "setNetWebForTests",
-            "handleConnection",
-            "listDnsNames",
-            "ensureGatewayHttpListen",
-            "resetGatewayHttpListenForTests"
-          ]
+          "exports": ["setSelfKeyForTests", "setNetWebForTests", "handleConnection", "listDnsNames"]
         },
         {
           "path": "js/net-web/proxy-http.ts",
@@ -2218,7 +2211,7 @@
           "path": "js/net-fs/bootstrap.ts",
           "title": "bootstrap",
           "blurb": "Net-fs bootstrap.",
-          "exports": ["ensureGuestConnectTransport", "start", "ensureNetworkForBrowse"]
+          "exports": ["ensureOverlayTransport", "start", "ensureNetworkForBrowse"]
         },
         {
           "path": "js/net-fs/client.ts",
@@ -2237,23 +2230,10 @@
           ]
         },
         {
-          "path": "js/net-fs/guest-connect.ts",
-          "title": "guest-connect",
-          "blurb": "LIVE wiring of the guest-connect engine (plan L7/L8) onto the net-fs lobby actions.",
-          "exports": [
-            "start",
-            "stop",
-            "resolvePeerByLanPrefix",
-            "openGuestStream",
-            "resolveRemoteVmName",
-            "pingPeer"
-          ]
-        },
-        {
-          "path": "js/net-fs/guest-connect-engine.ts",
-          "title": "guest-connect-engine",
-          "blurb": "the PURE guest-connect engine (no lobby/DOM imports, headless bun-testable).",
-          "exports": ["bytesToB64", "b64ToBytes", "createGuestConnectEngine"]
+          "path": "js/net-fs/hello.ts",
+          "title": "hello",
+          "blurb": "Authenticated net-fs/YoreNet roster announcements.",
+          "exports": ["signHello", "verifyHello"]
         },
         {
           "path": "js/net-fs/host.ts",
@@ -2294,12 +2274,6 @@
           "exports": ["netFS"]
         },
         {
-          "path": "js/net-fs/lan-prefix.ts",
-          "title": "lan-prefix",
-          "blurb": "resolve a keyed-LAN /64 prefix back to a peer pubkey by scanning a roster (plan L7's `resolvePeerByLanPrefix` seam, p…",
-          "exports": ["resolveByLanPrefixIn"]
-        },
-        {
           "path": "js/net-fs/lobby.ts",
           "title": "lobby",
           "blurb": "Net-fs lobby.",
@@ -2313,6 +2287,12 @@
             "broadcastHello",
             "stop"
           ]
+        },
+        {
+          "path": "js/net-fs/overlay.ts",
+          "title": "overlay",
+          "blurb": "Live Trystero wiring for the generic YoreNet raw-IPv6 packet transport.",
+          "exports": ["start", "stop", "clearOverlayFlowState", "isOverlayStarted"]
         },
         {
           "path": "js/net-fs/peer-names.ts",
@@ -2330,6 +2310,7 @@
             "ACT_HELLO",
             "ACT_REQ",
             "ACT_RESP",
+            "ACT_IP6",
             "PROTOCOL_VERSION",
             "KIND_LIST",
             "KIND_STAT",
@@ -2340,17 +2321,6 @@
             "HEARTBEAT_MS",
             "STALE_MS",
             "DEFAULT_SHARED",
-            "ACT_GC",
-            "GC_OPEN",
-            "GC_OPEN_RESP",
-            "GC_DATA",
-            "GC_CLOSE",
-            "GC_RESOLVE",
-            "GC_RESOLVE_RESP",
-            "GC_PING",
-            "GC_PING_RESP",
-            "GC_CHUNK",
-            "GC_RESOLVE_TTL_MS",
             "newReqId"
           ]
         }
@@ -2387,8 +2357,8 @@
         {
           "path": "js/vnet/host-socket.ts",
           "title": "host-socket",
-          "blurb": "the shared \"pc host-socket\" seam for app runtimes (Wine's winsock, Executor's MacTCP .ipp, the terminal's curl, any p…",
-          "exports": ["parseV6Literal", "isLoopbackHost", "classifyDest", "adaptByteStream"]
+          "blurb": "Callback-shaped adapter for host applications using the shared lwIP stack.",
+          "exports": ["adaptByteStream"]
         },
         {
           "path": "js/vnet/index.ts",
@@ -2417,12 +2387,6 @@
           ]
         },
         {
-          "path": "js/vnet/lan-inbound.ts",
-          "title": "lan-inbound",
-          "blurb": "the SERVING half of cross-pc guest reachability (plan L8).",
-          "exports": ["serveGuestConnect"]
-        },
-        {
           "path": "js/vnet/reach-policy.ts",
           "title": "reach-policy",
           "blurb": "per-VM cross-pc reachability policy (plan L8, decided shape: toggle + port allowlist, default OFF).",
@@ -2443,21 +2407,15 @@
           "blurb": "host services on the virtual LAN (js/vnet).",
           "exports": [
             "registerService",
+            "registerUdpService",
             "setServiceHandler",
             "attachAll",
             "detachAll",
             "connSurface",
             "listServices",
-            "connectLocalService",
             "unregisterService",
             "resetServicesForTests"
           ]
-        },
-        {
-          "path": "js/vnet/slirp-originate.ts",
-          "title": "slirp-originate",
-          "blurb": "host-ORIGINATED TCP over the wan0 TUN slirp.",
-          "exports": ["makeSlirpOriginator", "setOriginator", "getOriginator"]
         },
         {
           "path": "js/vnet/tap-pool.ts",
@@ -2504,6 +2462,17 @@
             "isKeyedLanAddress",
             "fromLanAddress",
             "matchesLanPrefix"
+          ]
+        },
+        {
+          "path": "js/vnet/yorenet-tun.ts",
+          "title": "yorenet-tun",
+          "blurb": "The raw IPv6 packet boundary between lwIP and YoreNet.",
+          "exports": [
+            "attachYoreNetTun",
+            "setYoreNetOutbound",
+            "injectYoreNetPacket",
+            "resetYoreNetTunForTests"
           ]
         }
       ]
@@ -2925,17 +2894,6 @@
           ]
         },
         {
-          "path": "js/buzz/proxy/gateway-listeners.ts",
-          "title": "gateway-listeners",
-          "blurb": "",
-          "exports": [
-            "IRC_PORT",
-            "OSCAR_PORT",
-            "ensureGatewayBuzzListen",
-            "resetGatewayBuzzListenForTests"
-          ]
-        },
-        {
           "path": "js/buzz/proxy/guest-identity.ts",
           "title": "guest-identity",
           "blurb": "ephemeral Buzz identities for IRC/OSCAR proxy sessions.",
@@ -2945,7 +2903,7 @@
           "path": "js/buzz/proxy/index.ts",
           "title": "index",
           "blurb": "Buzz yore6/gateway proxy plugin (IRC + OSCAR).",
-          "exports": ["handleConnection", "ensureGatewayBuzzListen", "listDnsNames"]
+          "exports": ["IRC_PORT", "OSCAR_PORT", "handleConnection", "listDnsNames"]
         },
         {
           "path": "js/buzz/proxy/nicks.ts",
@@ -4037,14 +3995,44 @@
       ]
     },
     {
+      "id": "js/vnet/overlay",
+      "label": "js/vnet/overlay",
+      "modules": [
+        {
+          "path": "js/vnet/overlay/firewall.ts",
+          "title": "firewall",
+          "blurb": "Stateful inbound policy for packets targeting a local guest.",
+          "exports": ["GuestFlowTable", "allowsUnsolicitedGuestPacket"]
+        },
+        {
+          "path": "js/vnet/overlay/packet.ts",
+          "title": "packet",
+          "blurb": "Strict raw-IPv6 framing at the YoreNet TUN boundary.",
+          "exports": ["OVERLAY_MTU", "IPV6_HEADER_BYTES", "parseIpv6Packet", "makeIpv6Packet"]
+        },
+        {
+          "path": "js/vnet/overlay/routing.ts",
+          "title": "routing",
+          "blurb": "Pure ownership and anti-spoof rules for raw YoreNet IPv6 packets.",
+          "exports": ["isOverlayAddress", "resolveOverlayDestination", "sourceMatchesPeer"]
+        },
+        {
+          "path": "js/vnet/overlay/transport.ts",
+          "title": "transport",
+          "blurb": "Authenticated raw-packet forwarding and guest policy at the YoreNet TUN.",
+          "exports": ["createOverlayTransport"]
+        }
+      ]
+    },
+    {
       "id": "js/vnet/proxy",
       "label": "js/vnet/proxy",
       "modules": [
         {
           "path": "js/vnet/proxy/dispatch.ts",
           "title": "dispatch",
-          "blurb": "accepted yore6 TCP → plugin handleConnection.",
-          "exports": ["yore6ActiveConnections", "tryHandleYore6Tcp", "adaptTcpConnection"]
+          "blurb": "accepted lwIP TCP connection → proxy plugin.",
+          "exports": ["yore6ActiveConnections", "dispatchProxyConnection"]
         },
         {
           "path": "js/vnet/proxy/dns.ts",
@@ -4053,7 +4041,6 @@
           "exports": [
             "sanitizeDnsLabel",
             "formatProxyNodeUrl",
-            "setRemoteVmNameResolver",
             "answerProxyDns",
             "isProxyDnsName",
             "looksLikeProxyZoneName",
@@ -4063,7 +4050,7 @@
         {
           "path": "js/vnet/proxy/index.ts",
           "title": "index",
-          "blurb": "enable/disable yore6 proxy (registry + status).",
+          "blurb": "enable/disable proxy listeners on the ordinary lwIP TCP stack.",
           "exports": [
             "enableProxy",
             "disableProxy",
@@ -4071,18 +4058,6 @@
             "proxyStatus",
             "resetProxyForTests"
           ]
-        },
-        {
-          "path": "js/vnet/proxy/lan-divert.ts",
-          "title": "lan-divert",
-          "blurb": "outbound keyed-LAN divert (plan L7 client half).",
-          "exports": ["tryHandleKeyedLanTcp"]
-        },
-        {
-          "path": "js/vnet/proxy/prefix-cache.ts",
-          "title": "prefix-cache",
-          "blurb": "TTL-bound `keyed-LAN /64 prefix → full pubkey` cache.",
-          "exports": ["PREFIX_CACHE_TTL_MS", "prefixKey", "createPrefixCache", "lanPrefixCache"]
         },
         {
           "path": "js/vnet/proxy/registry.ts",
@@ -4099,12 +4074,6 @@
             "loadProxy",
             "resetProxyRegistryForTests"
           ]
-        },
-        {
-          "path": "js/vnet/proxy/sink.ts",
-          "title": "sink",
-          "blurb": "wan0 TUN without Wisp: terminate yore6 TCP, drop/close the rest.",
-          "exports": ["enableYore6Sink"]
         },
         {
           "path": "js/vnet/proxy/types.ts",

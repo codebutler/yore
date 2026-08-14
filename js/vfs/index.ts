@@ -18,6 +18,7 @@ import { staticFs } from "./static-fs.ts";
 import { netFS } from "../net-fs/index.ts";
 import { appEntries, wpEntry, saverEntry, type VfsEntry } from "./entries.ts";
 import { getSharedPathsSync } from "../net-fs/identity.ts";
+import { createVfsBroadcast } from "./broadcast.ts";
 import {
   createWriter,
   recordParts,
@@ -273,6 +274,10 @@ export function listMounts() {
 // (current folder), trash-icon glyph (/Home/Trash), etc.
 
 const subscribers = new Set<{ prefix: string; fn: VfsListener }>();
+const postBroadcast = createVfsBroadcast(
+  typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("yore-vfs"),
+  (event) => notifyChange(event.path, event, true),
+);
 
 export function subscribe(prefix: string, fn: VfsListener) {
   const entry = { prefix, fn };
@@ -291,7 +296,7 @@ export function invalidate(path: string, extra: VfsEvent = {}) {
 // event payload so callers can distinguish kinds. Modern subscribers
 // look at `id` (the inode) for rename-tolerant tracking; `kind: 'move'`
 // events carry both fromId/toId (same inode) for legacy bandaid code.
-function notifyChange(path: string, extra: VfsEvent = {}) {
+function notifyChange(path: string, extra: VfsEvent = {}, remoteTab = false) {
   for (const s of subscribers) {
     if (path.startsWith(s.prefix)) {
       try {
@@ -301,6 +306,7 @@ function notifyChange(path: string, extra: VfsEvent = {}) {
       }
     }
   }
+  if (!remoteTab) postBroadcast({ path, ...extra });
 }
 
 // True when every field named in `partial` already holds an equivalent

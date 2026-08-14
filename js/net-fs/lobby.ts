@@ -21,6 +21,7 @@ import {
   ACT_HELLO,
   ACT_REQ,
   ACT_RESP,
+  ACT_EVT,
   ACT_IP6,
   HEARTBEAT_MS,
   STALE_MS,
@@ -42,6 +43,8 @@ export interface LobbyActions {
   recvReq<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
   sendResp(payload: unknown, target?: PeerTarget): unknown;
   recvResp<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
+  sendEvt(payload: unknown, target?: PeerTarget): unknown;
+  recvEvt<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
   /** Raw IPv6 overlay packets; payload is an ArrayBuffer/Uint8Array. */
   sendIp6(payload: Uint8Array | ArrayBuffer, target?: PeerTarget): void | Promise<void>;
   recvIp6<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
@@ -64,6 +67,12 @@ let _identity: import("./identity.ts").NetFsIdentity | null = null;
 const roster = new Map<string, RosterEntry>();
 // pubkey → peerId (most-recent connection wins on multi-tab)
 const byPubkey = new Map<string, string>();
+const peerLeaveListeners = new Set<(peerId: string) => void>();
+
+export function onPeerLeave(fn: (peerId: string) => void) {
+  peerLeaveListeners.add(fn);
+  return () => peerLeaveListeners.delete(fn);
+}
 // Async signature checks that finish after a peer leaves must not resurrect it.
 const peerEpochs = new Map<string, number>();
 
@@ -98,6 +107,7 @@ export async function start() {
 
   const [sendReq, recvReq] = joined.makeAction(ACT_REQ);
   const [sendResp, recvResp] = joined.makeAction(ACT_RESP);
+  const [sendEvt, recvEvt] = joined.makeAction(ACT_EVT);
   const [sendIp6, recvIp6] = joined.makeAction(ACT_IP6);
   // Cast: Trystero's TargetPeers is string-only; our wrapped senders also
   // accept SELF (handled by the network layer's makeAction proxy).
@@ -106,6 +116,8 @@ export async function start() {
     recvReq: recvReq as unknown as LobbyActions["recvReq"],
     sendResp: wrapSend(sendResp) as LobbyActions["sendResp"],
     recvResp: recvResp as unknown as LobbyActions["recvResp"],
+    sendEvt: wrapSend(sendEvt) as LobbyActions["sendEvt"],
+    recvEvt: recvEvt as unknown as LobbyActions["recvEvt"],
     sendIp6: wrapSend(sendIp6) as LobbyActions["sendIp6"],
     recvIp6: recvIp6 as unknown as LobbyActions["recvIp6"],
   };
@@ -135,6 +147,7 @@ export async function start() {
   });
 
   joined.onPeerLeave((peerId) => {
+    for (const fn of peerLeaveListeners) fn(peerId);
     peerEpochs.set(peerId, (peerEpochs.get(peerId) ?? 0) + 1);
     const rec = roster.get(peerId);
     roster.delete(peerId);

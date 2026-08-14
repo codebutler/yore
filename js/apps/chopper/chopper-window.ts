@@ -33,7 +33,7 @@ import { createGame, WORLD_H, WORLD_W } from "./game.ts";
 import { createAI } from "./ai.ts";
 import { renderFrame, createTheme, renderRadar, type ChopperTheme } from "./render.ts";
 import { attachInput, type ChopperInput } from "./input.ts";
-import { wrapEl, type KeySample } from "../../../sdk/platform/dom.ts";
+import { wrapEl, type Host, type KeySample } from "../../../sdk/platform/dom.ts";
 import { asCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
 import { createAlerts } from "./alerts.ts";
 import * as sound from "./sound.ts";
@@ -402,9 +402,9 @@ export interface ChopperDriver {
   stop(): void;
 }
 
-export function createChopperDriver(hostEl: unknown): ChopperDriver {
+export function createChopperDriver(hostEl: Host): ChopperDriver {
   const proc = getProc("chopper");
-  const body = hostEl as HTMLElement;
+  const body = hostEl.node().raw;
   const rootNode = body.getRootNode() as ShadowRoot | null;
   ensureStyles(rootNode);
   body.className = "chopper-body";

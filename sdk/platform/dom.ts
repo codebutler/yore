@@ -1394,17 +1394,19 @@ export function wrapEl(el: HTMLElement): El {
 // `.claude/rules/platform-layering.md` and caught in review, not by a gate;
 // unlike an innocuous-looking `asHost(...)` call, it is loud at the call site.
 //
-// The private constructor + `_mint` factory is the same shape
+// The private constructor + module-private symbol factory is the same shape
 // `sdk/platform/window.ts`'s `WindowHandle` already uses. `Host` does not
 // intern (no identity-comparison caller has appeared — `WindowHandle` interns
 // because five identity-keyed collections depend on `a === b`; nothing here
-// does), so `_mint` is a plain `new Host(el)`, not a `WeakMap` lookup.
+// does), so the symbol-keyed factory is a plain `new Host(el)`, not a `WeakMap` lookup.
 
 /** An opaque handle to an element a widget owns and handed out through
  *  `.hostEl()`. Hold it, hand it back to a `sdk/platform/` seam — never read
  *  it, never construct one. The runtime value IS the element (wrapped in an
  *  `El`); the class exists so an operation on it is a METHOD, not a free
  *  function taking `unknown`. */
+const HOST_MINT = Symbol("Host mint");
+
 export class Host {
   /** @internal — construct via `asHost()`, never directly (the private
    *  constructor blocks `new Host(...)` from every file but this one; `asHost`
@@ -1412,11 +1414,10 @@ export class Host {
    *  the module note above). */
   private constructor(private readonly el: El) {}
 
-  /** @internal — the sole construction point, called only from `asHost()`
+  /** @internal — the sole symbol-keyed construction point, called only from `asHost()`
    *  below (in this same module, outside the class body, which is why this
-   *  factory must be public: a private `_mint` couldn't be reached even from
-   *  this file's own top-level code). */
-  static _mint(el: El): Host {
+   *  symbol is module-private, so program code cannot name this method). */
+  static [HOST_MINT](el: El): Host {
     return new Host(el);
   }
 
@@ -1548,7 +1549,11 @@ export class Host {
         obs.disconnect();
       }
     });
-    obs.observe(document.body, { childList: true, subtree: true });
+    const root = el.raw.getRootNode();
+    obs.observe(root instanceof ShadowRoot ? root : document.body, {
+      childList: true,
+      subtree: true,
+    });
     return () => obs.disconnect();
   }
   /** Delegated listener on this host — same contract as `El.onDelegated`
@@ -1594,7 +1599,7 @@ export class Host {
  *  keeps a program from calling it: the gate allows this import only from
  *  `sdk/gui/**` and `sdk/platform/**`. */
 export function asHost(el: El): Host {
-  return Host._mint(el);
+  return Host[HOST_MINT](el);
 }
 
 /** Open the native OS file picker via a transient hidden `<input type=file>`,

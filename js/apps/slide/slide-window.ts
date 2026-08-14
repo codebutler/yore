@@ -38,7 +38,7 @@ import type { SlideViewHandle } from "./view.ts";
 import { SAVE_DEBOUNCE_MS, UNDO_MAX, stripSlideNav, truncate } from "./slide-model.ts";
 import { createSelect } from "../../components/yore-select.ts";
 import { Box, FieldLabel, Input, TextArea, Button } from "../../../sdk/gui/toolkit.ts";
-import { wrapEl } from "../../../sdk/platform/dom.ts";
+import { wrapEl, type Host } from "../../../sdk/platform/dom.ts";
 
 const ERASER = "#ffffff";
 
@@ -242,8 +242,8 @@ function adoptCardSheet(rootNode: ShadowRoot | Document): void {
   rootNode.adoptedStyleSheets = [...rootNode.adoptedStyleSheets, sheet];
 }
 
-export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver {
-  const stage = host as HTMLElement;
+export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
+  const stage = host.node().raw;
   const view = entry.view;
 
   // Build the stage → frame → card DOM inside the view's host box.
@@ -270,7 +270,7 @@ export function createSlideDriver(host: unknown, entry: SlideEntry): SlideDriver
     input.value = paintColor;
     input.style.cssText = "width:28px;height:22px;padding:1px;";
     input.addEventListener("input", () => (paintColor = input.value));
-    (el as HTMLElement).appendChild(input);
+    el.node().raw.appendChild(input);
   });
 
   // ── author + paint tool state ────────────────────────────────────────────

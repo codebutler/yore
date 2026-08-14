@@ -90,6 +90,11 @@ const domModule = join(root, "sdk/platform/dom.ts");
 
 /** Directories whose files may import the mint. */
 const ALLOWED = ["sdk/platform", "sdk/gui"].map((p) => join(root, p));
+// These browser-driving probes stand in for toolkit-owned VM hosts. Keep the
+// exceptions exact so adding another script-side mint requires review.
+const ALLOWED_FILES = ["scripts/e2e/qemu-clipboard.mjs", "scripts/e2e/qemu-vnet.mjs"].map((p) =>
+  join(root, p),
+);
 
 const files = [];
 const walk = (p) => {
@@ -102,6 +107,7 @@ const walk = (p) => {
 };
 walk(join(root, "js"));
 walk(join(root, "sdk"));
+walk(join(root, "scripts"));
 
 /** Does `spec`, imported from `file`, resolve to sdk/platform/dom.ts? */
 function resolvesToDom(file, spec) {
@@ -114,7 +120,8 @@ function resolvesToDom(file, spec) {
   return base === domModule || base === domModule.replace(/\.ts$/, "");
 }
 
-const isAllowed = (file) => ALLOWED.some((d) => file === d || file.startsWith(d + "/"));
+const isAllowed = (file) =>
+  ALLOWED_FILES.includes(file) || ALLOWED.some((d) => file === d || file.startsWith(d + "/"));
 
 /** `(((x)))` → `x`. Parentheses are syntax, never semantics — never match through them. */
 const unparen = (n) => (n && ts.isParenthesizedExpression(n) ? unparen(n.expression) : n);

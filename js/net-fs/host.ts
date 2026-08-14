@@ -16,6 +16,7 @@ import {
   stat as vfsStat,
   write as vfsWrite,
   isWritablePath,
+  subscribe as vfsSubscribe,
 } from "../vfs/index.ts";
 import {
   KIND_LIST,
@@ -24,10 +25,17 @@ import {
   KIND_WRITE,
   MAX_BYTES,
   PROTOCOL_VERSION,
+  EVT_DEBOUNCE_MS,
 } from "./protocol.ts";
-import { getActions } from "./lobby.ts";
-import { getSharedPaths, getSharingEnabled } from "./identity.ts";
+import { getActions, onPeerLeave } from "./lobby.ts";
+import {
+  getSharedPaths,
+  getSharingEnabled,
+  sharingEnabledProp,
+  sharedPathsProp,
+} from "./identity.ts";
 import { SELF } from "../network/index.ts";
+import { EventCoalescer, WatchTable } from "./watch-table.ts";
 
 const HOME = "/Home";
 
@@ -70,17 +78,37 @@ interface SanitizedEntry {
 }
 
 let started = false;
+const watches = new WatchTable();
+const coalescer = new EventCoalescer(EVT_DEBOUNCE_MS, (peerId, dir, kind) => {
+  getActions()?.sendEvt({ v: PROTOCOL_VERSION, t: "chg", dir, kind }, peerTarget(peerId));
+});
+let unsubVfs: (() => void) | null = null;
+let unsubLeave: (() => void) | null = null;
+let unsubEnabled: (() => void) | null = null;
+let unsubShared: (() => void) | null = null;
 
 export function start() {
   if (started) return;
   const actions = getActions();
   if (!actions) return;
   actions.recvReq(handleRequest);
+  unsubVfs = vfsSubscribe(HOME, handleLocalChange);
+  unsubLeave = onPeerLeave((peerId) => watches.purgePeer(peerId));
+  unsubEnabled = sharingEnabledProp.on((enabled) => {
+    if (!enabled) clearPushState();
+  });
+  unsubShared = sharedPathsProp.on(() => watches.clear());
   started = true;
 }
 
 export function stop() {
   started = false;
+  unsubVfs?.();
+  unsubLeave?.();
+  unsubEnabled?.();
+  unsubShared?.();
+  unsubVfs = unsubLeave = unsubEnabled = unsubShared = null;
+  clearPushState();
   // Trystero's makeAction doesn't expose an unbind; the lobby tearing
   // down the room invalidates the handlers, so we just flip the flag.
 }
@@ -114,8 +142,11 @@ async function handleRequest(payload: ReqPayload, peerId: string | typeof SELF) 
     const shared = await getSharedPaths();
 
     switch (payload.kind) {
-      case KIND_LIST:
-        return respond(await doList(remotePath, shared));
+      case KIND_LIST: {
+        const result = await doList(remotePath, shared);
+        if (result.ok) watches.watch(peerKey(peerId), remotePath);
+        return respond(result);
+      }
       case KIND_STAT:
         return respond(await doStat(remotePath, shared));
       case KIND_READ:
@@ -128,6 +159,40 @@ async function handleRequest(payload: ReqPayload, peerId: string | typeof SELF) 
   } catch (e) {
     console.warn("[net-fs/host] handler threw:", e);
     respond({ ok: false, error: "EINTERNAL" });
+  }
+}
+
+function peerKey(peerId: string | typeof SELF) {
+  return peerId === SELF ? "__self__" : peerId;
+}
+
+function peerTarget(peerId: string) {
+  return peerId === "__self__" ? SELF : peerId;
+}
+
+function clearPushState() {
+  watches.clear();
+  coalescer.clear();
+}
+
+async function handleLocalChange(event: {
+  path?: string;
+  kind?: string;
+  from?: string;
+  to?: string;
+}) {
+  if (!started || !(await getSharingEnabled())) return;
+  const shared = await getSharedPaths();
+  const paths = event.kind === "move" ? [event.from, event.to] : [event.path];
+  for (const localPath of new Set(paths.filter((path): path is string => !!path))) {
+    if (localPath !== HOME && !localPath.startsWith(HOME + "/")) continue;
+    const remotePath = localPath.slice(HOME.length) || "/";
+    if (!isVisible(remotePath, shared)) continue;
+    const dir = remotePath.slice(0, remotePath.lastIndexOf("/")) || "/";
+    for (const peerId of watches.peersWatching(dir)) {
+      const target = peerTarget(peerId);
+      coalescer.push(peerKey(target), dir, event.kind || "change");
+    }
   }
 }
 

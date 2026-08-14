@@ -7,9 +7,8 @@
 // couple of program-level document seams on `sdk/platform/engine-host.ts`.
 // Same seam as doom-window.ts: DOM-FREE (#627 Phase 3 §3), checked with the
 // no-DOM lib by tsconfig.nodom.json — it builds its own stage markup with
-// `createEl`/`El` (never a raw DOM type, never `.raw`); the one unavoidable
-// unknown→El bridge (mounting the built stage into the opaque `.hostEl()`
-// handout) goes through `mountHostChild`, a platform helper.
+// `createEl`/`El` (never a raw DOM type, never `.raw`); mounting the built
+// stage into the opaque `.hostEl()` handout goes through `Host.mount`.
 //
 // Shadow DOM notes:
 //  - <wasm4-app> is a Lit custom element that mounts its OWN shadow root; its
@@ -23,11 +22,11 @@ import { readBlob } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
 import {
   createEl,
-  mountHostChild,
   mountToDocumentBody,
   whenElementDefined,
   type El,
   type Dispose,
+  type Host,
 } from "../../../sdk/platform/dom.ts";
 import {
   loadClassicScript,
@@ -163,7 +162,7 @@ export interface Wasm4Driver {
   teardown(): void;
 }
 
-export function createWasm4Driver(hostEl: unknown): Wasm4Driver {
+export function createWasm4Driver(hostEl: Host): Wasm4Driver {
   // Build the stage structure (the classic template.html stage, verbatim:
   // data-state: picker|loading|playing|error). STAGE_CSS is adopted onto the
   // stage box itself (adoptWhenRooted retries until it lands in a real root
@@ -249,7 +248,7 @@ export function createWasm4Driver(hostEl: unknown): Wasm4Driver {
   errorOverlay.append(errBackBtn);
   stage.append(errorOverlay);
 
-  mountHostChild(hostEl, stage);
+  hostEl.mount(stage);
 
   // ── Wire the picker chrome ────────────────────────────────────────────
   searchEl.on("input", () => filterCatalog(searchEl.getValue()));

@@ -3,19 +3,20 @@
 // deterministically. Hidden from the production gallery (see registry.js).
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
-// tsconfig.nodom.json. `container` (the boot() handout) stays opaque
-// `unknown` — `screen.ts`'s `mountGuestScreen` does the one unavoidable cast.
-// The canvas itself is `sdk/platform/canvas.ts`'s `CanvasEl` (this backend
-// draws directly with `ctx()`, never hands the element to code that would
-// call `getContext` on it a second time, so transferring control offscreen
-// is safe here — unlike minivmac/basiliskii, which hand their canvas to
-// `js/wasm-worker/`'s own `getContext` call).
+// tsconfig.nodom.json. `container` (the boot() handout) stays an opaque
+// `Host` — `screen.ts`'s `mountGuestScreen` does the one unavoidable
+// `.mount()` call. The canvas itself is `sdk/platform/canvas.ts`'s `CanvasEl`
+// (this backend draws directly with `ctx()`, never hands the element to code
+// that would call `getContext` on it a second time, so transferring control
+// offscreen is safe here — unlike minivmac/basiliskii, which hand their
+// canvas to `js/wasm-worker/`'s own `getContext` call).
 
 import { createCanvas } from "../../../../sdk/platform/canvas.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { packDiskOverlay, V86_BLOCK_SIZE } from "../disk-overlay.ts";
 import type { Backend, MachineDeviceKind, VmHandle } from "./backend-types.ts";
+import type { Host } from "../../../../sdk/platform/dom.ts";
 
 /** Deterministic one-block CBHD so pagehide / Power Off persistence is testable. */
 function mockDiskOverlay(): Blob {
@@ -42,13 +43,7 @@ export const mockBackend: Backend = {
       },
     ];
   },
-  async boot(
-    container: unknown,
-    profile,
-    _savedState,
-    _onProgress,
-    diskOverlay,
-  ): Promise<VmHandle> {
+  async boot(container: Host, profile, _savedState, _onProgress, diskOverlay): Promise<VmHandle> {
     const cv = createCanvas();
     cv.setBacking(320, 200);
 

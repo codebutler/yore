@@ -33,7 +33,7 @@
 //     of a raw `MediaStreamConstraints` (a DOM type program code — and even
 //     this file's own public signature — must not name).
 
-import { createEl, wrapUnknown, type El, type Dispose } from "./dom.ts";
+import { createEl, type El, type Host, type Dispose } from "./dom.ts";
 import type { CanvasSurface } from "./canvas.ts";
 
 /** The platform-owned <video> element, narrowed to the two live reads a
@@ -55,8 +55,8 @@ export interface CameraConstraints {
 }
 
 export interface MediaHostOpts {
-  /** Opaque host element the <video> mounts into (a `.hostEl()` handout). */
-  attach: unknown;
+  /** Opaque host handle the <video> mounts into (a `.hostEl()` handout). */
+  attach: Host;
   className?: string;
   /** false = fully transparent + non-interactive: cam's hidden frame source,
    *  drawn FROM but never shown directly. Default true (flick's visible
@@ -147,7 +147,7 @@ function createVideoHandle(): { handle: El; raw: HTMLVideoElement } {
 }
 
 export function createMediaHost(opts: MediaHostOpts): MediaHost {
-  const host = wrapUnknown(opts.attach);
+  const host = opts.attach;
   const { handle, raw } = createVideoHandle();
   if (opts.className) raw.className = opts.className;
   const objectFit = opts.objectFit ?? "contain";

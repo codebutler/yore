@@ -25,6 +25,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import type { AmpStore, PanelId } from "./store.ts";
 import type { AmpDriver } from "./amp-window.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface ControlsCallbacks {
   onPlay: () => void;
@@ -270,7 +271,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
 }
 
 // ── single-host companion windows ────────────────────────────────────────────
-function hostWindow(chrome: WindowChrome, attach: (el: unknown) => void): ViewHandle {
+function hostWindow(chrome: WindowChrome, attach: (el: Host) => void): ViewHandle {
   return mountView(chrome, (cx) => {
     const host = new Box().grow().fill().minW(0).minH(0).relative();
     const root = new Window(cx.chrome).flexCol().fill().bg("var(--bg-window)").child(host);

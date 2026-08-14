@@ -17,13 +17,13 @@
 // lives in sdk/gui (an app-neutral widget layer, same posture as
 // `openListbox`/`openMenu`), not sdk/platform (the DOM-capability boundary).
 //
-// The host element is taken as `unknown` and wrapped via `wrapUnknown`
-// (sdk/platform/dom.ts) — same posture as every other `.hostEl()` consumer —
-// so a DOM-free caller never holds a DOM type or calls `wrapUnknown` itself.
+// The host element arrives as a `Host` handle and is unwrapped via
+// `Host.node()` (sdk/platform/dom.ts) — same posture as every other
+// `.hostEl()` consumer — so a DOM-free caller never holds a DOM type itself.
 
 import { Box, type Widget } from "./toolkit.ts";
 import { openListbox, type ListboxHandle } from "./listbox.ts";
-import { wrapUnknown, type Dispose } from "../platform/dom.ts";
+import type { Host, Dispose } from "../platform/dom.ts";
 
 export interface InlineCompletionOpts<T> {
   /** The single character that starts a completion fragment (e.g. "@"). */
@@ -48,8 +48,8 @@ function escapeRegExp(s: string): string {
 /** Attach trigger-character inline completion to an opaque `.hostEl()`
  *  textarea/input handout. Returns a disposer that removes the listeners and
  *  closes any open popover. */
-export function attachInlineCompletion<T>(hostEl: unknown, opts: InlineCompletionOpts<T>): Dispose {
-  const el = wrapUnknown(hostEl);
+export function attachInlineCompletion<T>(hostEl: Host, opts: InlineCompletionOpts<T>): Dispose {
+  const el = hostEl.node();
   const triggerRe = new RegExp(escapeRegExp(opts.trigger) + "([A-Za-z0-9_]*)$");
   const label = opts.label ?? ((item: T) => String(item));
   const insertText = opts.insertText ?? label;

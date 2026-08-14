@@ -18,10 +18,9 @@
 
 import {
   createEl,
-  elOfHost,
   setOpaqueWindowKeyHandler,
   type El,
-  type HostEl,
+  type Host,
   type KeySample,
   type PointerSample,
 } from "../../../sdk/platform/dom.ts";
@@ -169,12 +168,13 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 // Build the canvas machinery into `host` (the view's canvas-wrap) and return
 // the driver. Mirrors the classic wirePaintWindow, minus the chrome (now
 // widgets) — display updates go through `entry.view`, not querySelector.
-export function createPaintDriver(host: HostEl, entry: PaintEntry): PaintDriver {
+export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
   // A DOM-typed driver unwraps the TYPED host handle through platform's own
   // seam — `host as HTMLElement` no longer compiles, and that is the point:
-  // the brand makes "where DOM ownership begins" a checked boundary rather
-  // than a convention (see `.claude/rules/platform-layering.md`).
-  const wrap = elOfHost(host);
+  // the class's private constructor makes "where DOM ownership begins" a
+  // checked boundary rather than a convention (see
+  // `.claude/rules/platform-layering.md`).
+  const wrap = host.node();
   const view = entry.view;
 
   const mkCanvas = (extra: Record<string, string>): El => {

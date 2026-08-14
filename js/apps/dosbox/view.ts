@@ -6,11 +6,12 @@
 // and drives boot/reboot/the sync-VFS servicer. Same `.hostEl()` seam as DOOM.
 
 import { Window, Box, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface DosboxView {
   root: Window;
   /** Hand the stage host element to the DOM driver (dosbox-window.ts). */
-  withHost(fn: (el: unknown) => void): void;
+  withHost(fn: (el: Host) => void): void;
 }
 
 export function buildDosboxView(chrome: WindowChrome): DosboxView {

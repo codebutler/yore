@@ -56,6 +56,7 @@ import {
   monoFont,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { storage } from "../../app-state.ts";
 import { promptDialog, confirmDialog, alertDialog, textFieldDialog } from "../../dialog.ts";
@@ -162,7 +163,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .noBorder()
     .boxBorder()
     .bg("var(--bg-window)");
-  let frameEl: unknown = null;
+  let frameEl: Host | null = null;
   previewFrame.hostEl((el) => (frameEl = el));
 
   const devViewBox = () =>
@@ -531,6 +532,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
 
   // Forms inside the preview iframe go nowhere on their own (the srcdoc doc
   // has no real URL) — intercept and route into the request simulator.
+  if (!frameEl) throw new Error("Weave preview host was not provided");
   wireFrame(frameEl, {
     onPost: (fields: Record<string, string>, action: string) =>
       routeFormToSimulator("POST", fields, action),

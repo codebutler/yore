@@ -7,11 +7,12 @@
 // ClassiCube / DOSBox.
 
 import { Window, Box, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface Tic80View {
   root: Window;
   /** Hand the stage host element to the DOM driver (tic80-window.ts). */
-  withHost(fn: (el: unknown) => void): void;
+  withHost(fn: (el: Host) => void): void;
 }
 
 export function buildTic80View(chrome: WindowChrome): Tic80View {

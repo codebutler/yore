@@ -35,6 +35,7 @@ import {
   type BurstShareModule,
 } from "./burst-window.ts";
 import type { BurstShareStatus, BurstShareEntry } from "./share.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 // The lazily-loaded share.ts module's exported surface — typed off the real
 // module (erased at compile time; does NOT force an eager import, so Burst
@@ -132,14 +133,15 @@ function newEntry(path: string | null, win: BurstWinHandle, view: BurstViewHandl
 // Build the driver over the view's two host boxes (stage + rail) + run its
 // ready (load + panels + history).
 function attachDriver(entry: BurstEntry): Promise<void> {
-  let stageEl: unknown = null;
-  let railEl: unknown = null;
+  let stageEl: Host | null = null;
+  let railEl: Host | null = null;
   entry.view.withStageHost((el) => {
     stageEl = el;
   });
   entry.view.withRailHost((el) => {
     railEl = el;
   });
+  if (!stageEl || !railEl) throw new Error("Burst hosts were not provided");
   entry.driver = createBurstDriver({ stage: stageEl, rail: railEl }, entry);
   return entry.driver.ready;
 }

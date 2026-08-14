@@ -27,6 +27,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { CATEGORIES } from "./categories.ts";
 import { VIEW_NAMES, VIEW_LABELS, type ViewName } from "./calendar-model.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface CalendarViewOpts {
   onSelectView: (name: ViewName) => void;
@@ -42,7 +43,7 @@ export interface CalendarViewHandle {
   /** Reflect the active view in the tab strip. */
   setActiveView: (name: ViewName) => void;
   /** Hand the mini-month host to the driver. */
-  withMiniMonthHost: (fn: (el: unknown) => void) => void;
+  withMiniMonthHost: (fn: (el: Host) => void) => void;
   /** Swap the rendered grid/list content for the active view — a fresh
    *  widget tree per render (see views/index.ts); the previous one disposes
    *  automatically via the reactive slot underneath. */

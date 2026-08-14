@@ -4,8 +4,8 @@
 // host element via `.hostEl()`; everything genuinely per-frame — the 2D
 // canvas, the game-over overlay, the hand-rolled arcade physics, and the rAF
 // loop — lives here, expressed entirely through `sdk/platform/dom.ts` +
-// `canvas.ts`'s opaque handles (`El`/`CanvasEl`, `wrapUnknown`, the
-// module-level `onGlobalKeys`). No DOM type is named anywhere in this file —
+// `canvas.ts`'s opaque handles (`El`/`CanvasEl`/`Host`, the module-level
+// `onGlobalKeys`). No DOM type is named anywhere in this file —
 // it's checked DOM-free by tsconfig.nodom.json, same gate as every other
 // toolkit app. (It used to be a DOM-typed `tsconfig.drivers.json` driver, back
 // when `.hostEl()` handed out a raw `HTMLElement` and keyup only had
@@ -22,10 +22,10 @@
 
 import {
   createEl,
-  wrapUnknown,
   onGlobalKeys,
   type El,
   type Dispose,
+  type Host,
   type KeySample,
 } from "../../../sdk/platform/dom.ts";
 import { asCanvas } from "../../../sdk/platform/canvas.ts";
@@ -225,8 +225,8 @@ export interface PinballDriver {
   stop(): void;
 }
 
-export function createPinballDriver(host: unknown, sink: PinballSink): PinballDriver {
-  const stage = wrapUnknown(host);
+export function createPinballDriver(host: Host, sink: PinballSink): PinballDriver {
+  const stage = host.node();
   ensureStyles(stage);
   stage.addClass("pinball-stage");
 

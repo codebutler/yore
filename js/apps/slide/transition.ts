@@ -2,13 +2,15 @@
 // card element through the platform's `El.animate` (Web Animations API one
 // layer down — no DOM Keyframe type crosses the boundary); the effect ids
 // come from model.js's TRANSITIONS. Used by play.js + present.js after they
-// render the destination card, which hand the card element across as an
-// opaque handle. clip-path / opacity only — no box movement — so the card's
+// render the destination card, which hand the card element across as a typed
+// `El` (both are true DOM drivers, `tsconfig.drivers.json` — they build the
+// card with `document.createElement` and wrap it once via `wrapEl` before
+// calling in). clip-path / opacity only — no box movement — so the card's
 // own `overflow: hidden` clipping is unaffected.
 
-import { elFromHost, type AnimFrame } from "../../../sdk/platform/dom.ts";
+import { type AnimFrame, type El } from "../../../sdk/platform/dom.ts";
 
-export function playTransition(cardEl: unknown, effect: string) {
+export function playTransition(cardEl: El | null, effect: string) {
   if (!cardEl || !effect || effect === "none") return;
   let frames: AnimFrame[];
   if (effect === "dissolve") {
@@ -21,7 +23,7 @@ export function playTransition(cardEl: unknown, effect: string) {
     return;
   }
   try {
-    void elFromHost(cardEl).animate(frames, { duration: 320, easing: "ease-out" });
+    void cardEl.animate(frames, { duration: 320, easing: "ease-out" });
   } catch {
     /* Web Animations unavailable — fall back to an instant cut. */
   }

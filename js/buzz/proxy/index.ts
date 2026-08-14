@@ -29,10 +29,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     await handleIrcConnection(conn.socket);
     return;
   }
-  if (
-    conn.protocol === "oscar" ||
-    conn.port === OSCAR_PORT
-  ) {
+  if (conn.protocol === "oscar" || conn.port === OSCAR_PORT) {
     await handleOscarConnection(conn.socket);
     return;
   }

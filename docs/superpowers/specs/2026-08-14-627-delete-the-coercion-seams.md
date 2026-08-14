@@ -17,14 +17,30 @@ call coerces:
 |---|---|---|
 | `windowHandle(win: unknown)` | 1 | **108** across 14 files |
 | `windowAt(v: unknown)` | 1 | 1 |
-| the `host*(hostEl: unknown)` operations (`dom.ts`) | 17 | 58 |
+| `setOpaqueWindowKeyHandler(win: unknown)` (`dom.ts`) | 1 | — |
+| the `host*(hostEl: unknown)` operations (`dom.ts`) | 18 | 59 |
 | `wrapUnknown` / `elFromHost` (`dom.ts`) | 2 | 15 |
 | `attachCanvas(hostEl: unknown)` (`canvas.ts`) | 1 | 7 |
-| **Total (handle-shaped)** | **22** | **189** |
+| `createPdfPageHost(scrollHost, thumbsHost)` (`vendors/pdfjs.ts`) | 1 | 1 |
+| **Total (handle-shaped)** | **25** | **191** |
 
-Plus two genuine payload seams that are **not** in scope and stay as they are:
-`sendToParent(msg: unknown)` and `onParentMessage` in `iframe-host.ts`. That is
-24 exported `unknown` parameters under `sdk/platform/**` in total.
+Plus three seams that are **not** handle-shaped and stay as they are:
+`sendToParent(msg: unknown)` / `onParentMessage` (`iframe-host.ts`, postMessage
+payloads) and `playDrumHit(dest: unknown)` (`drum-synth.ts`, deliberate per
+CLAUDE.md so a DOM-free app never names an audio type — revisit separately).
+**28 exported `unknown` parameters under `sdk/platform/**` in total.**
+
+> **Counting note.** An earlier revision of this table said 22 and 24. Both were
+> wrong: the inventory was built with a single-line `grep`, which silently
+> misses every signature that wraps across lines (`onHostDelegated`,
+> `setOpaqueWindowKeyHandler`, `playDrumHit`), and it never scanned
+> `sdk/platform/vendors/` at all (`createPdfPageHost`). Measure this with a
+> multiline scan over the whole of `sdk/platform/**`, not a line grep:
+> ```
+> rg -U --glob '*.ts' 'export function \w+\([^)]*: unknown' sdk/platform
+> ```
+> The same class of error (a `grep` that looks authoritative and is not) has now
+> cost this epic twice. Prefer the compiler to any count.
 
 Two facts keep it that way, and neither is fixed by converting call sites:
 
@@ -108,7 +124,7 @@ const entry = pageEntry.get(win);          // PageEntry | undefined
 
 ### 2.2 `Host` — the `.hostEl()` handout gets a surface
 
-The inert `HostEl` and the 17 free functions that operate on it are one design
+The inert `HostEl` and the 18 free functions that operate on it are one design
 gap seen from two sides: the handle had no methods, so every operation had to be
 a free function, and a free function crossing the layer boundary could not name
 a type. Give the handle its methods and both disappear.
@@ -145,7 +161,8 @@ hostEl(fn: (h: Host) => void): this;   // hands out the Host, not an inert HostE
 | `windowHandle(win: unknown)` | producers mint; nothing to convert |
 | `windowAt(v: unknown)` | its one program caller (`js/dialog.ts:148`) is `windowAt(parent)?.node().raw`; typing `dialog`'s `parent` as `WindowHandle \| null` deletes it. Stays module-private inside platform for hit-testing. |
 | `wrapUnknown` / `elFromHost` | `Host.node()` |
-| the 17 `host*(hostEl: unknown)` operations | `Host` methods |
+| the 18 `host*(hostEl: unknown)` operations | `Host` methods |
+| `adoptHostStyles` / `setHostClass` / `addHostClass` (took `HostEl`, correctly typed — but still free functions on a handle) | `Host` methods |
 | `attachCanvas(hostEl: unknown)` | `Host.canvas()` |
 | `WindowEl extends HTMLElement` | programs hold handles |
 | `globals.d.ts`'s `HTMLElement` block | `WindowHandle` methods + `windowSlot` |
@@ -222,9 +239,13 @@ commit, drive `tsc` to zero.**
 
 ### Cut 1 — `Host` *(independent; do this first)*
 
-Add `Host`; change `Widget.hostEl()` to hand it out; delete **20 symbols** — the
-17 `host*` operations in `dom.ts`, plus `wrapUnknown`, `elFromHost`
-(`dom.ts`) and `attachCanvas` (`canvas.ts`).
+Add `Host`; change `Widget.hostEl()` to hand it out; delete **24 symbols** — the
+18 `host*` operations in `dom.ts`, plus `wrapUnknown`, `elFromHost`
+(`dom.ts`), `attachCanvas` (`canvas.ts`), and the three already-`HostEl`-typed
+free functions `adoptHostStyles` / `setHostClass` / `addHostClass` (they are not
+`unknown`, but a free function operating on a handle is the shape this cut
+exists to remove). Retype `createPdfPageHost` (`vendors/pdfjs.ts`) to take
+`Host`.
 
 - **Errors generated:** ~80 (`mountHostChild` 24, `wrapUnknown` 10, `setHostStyle`
   7, `attachCanvas` 7, `elFromHost` 5, `clearHostChildren` 4,
@@ -238,8 +259,9 @@ Add `Host`; change `Widget.hostEl()` to hand it out; delete **20 symbols** — t
 
 Flip `mountWindow` / `appWindows` / `getSingletonWindow` /
 `getAllInstanceWindows` to return handles, add `windowsInGroup` / `allWindows` /
-`activeWindow`, **and delete `windowHandle` + unexport `windowAt` in the same
-commit.**
+`activeWindow`, **and delete `windowHandle` + `setOpaqueWindowKeyHandler` and
+unexport `windowAt`, in the same commit.** (`setOpaqueWindowKeyHandler` becomes
+`WindowHandle.setKeyHandler`, which Cut 3 needs anyway.)
 
 - **Errors generated:** 108 coercion sites, plus every site treating a producer
   result as an element.
@@ -284,8 +306,18 @@ Per cut: the deleted symbol does not appear in `sdk/platform/**`'s exports,
 (no visual change) except where a cut touches a rendered surface, per CLAUDE.md.
 
 For the whole spec: `grep -rn "windowHandle(\|wrapUnknown(\|elFromHost(" js sdk
---include=*.ts` returns nothing, and the exported-`unknown` count under
-`sdk/platform/**` is 2 (`sendToParent`, `onParentMessage`).
+--include=*.ts` returns nothing, and the **multiline** scan below reports
+exactly 3 — `sendToParent`, `onParentMessage`, `playDrumHit`:
+
+```
+rg -U --glob '*.ts' 'export function \w+\([^)]*: unknown' sdk/platform
+```
+
+**Cut 2's `windowHandle` baseline is 112, not 108.** Cut 1 moved four call sites
+onto it (`filer-window.ts` ×1, `executor/rootless-window.ts` ×2,
+`machines/screen-host.ts` ×1) — those had been passing *window* handles to
+`host*()` functions, which was type confusion, and routing them to the window
+API is the correct fix. The rise is self-liquidating: Cut 2 deletes the symbol.
 
 ---
 

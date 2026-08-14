@@ -44,6 +44,7 @@ import {
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { on } from "../../bus.ts";
 import { TOPIC_VNET_STATE } from "../../vnet/index.ts";
+import { GATEWAY_CIDR6_AUTO } from "../../vnet/config.ts";
 import { IDENTITY_YORE } from "../../vnet/yore6-addr.ts";
 import { getIdentity } from "../../net-fs/identity.ts";
 import {
@@ -108,8 +109,6 @@ interface VnetStatus {
   prefix6?: string | null;
   /** wan0 TUN ULA (`<prefix>::2`). */
   wan6?: string | null;
-  /** True when IPv6 addressing is identity-derived ("auto"), not manual. */
-  gateway6Auto?: boolean;
   /** This pc's yore6 identity /128, null before identity loads. */
   identityAddress?: string | null;
   ports: VnetPort[];
@@ -203,29 +202,34 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   const alternateDnsInput = new IpInput("0.0.0.0");
   const dhcpStartInput = new IpInput("0.0.0.0");
   const dhcpEndInput = new IpInput("0.0.0.0");
+  // IPv6 is identity-derived (`gatewayCidr6: "auto"`). The boxes show the
+  // live LAN address + prefix; Apply keeps storing the sentinel so a displayed
+  // literal is never snapshotted as a manual override.
   const ip6Input = new Input()
-    .placeholder("auto")
+    .readOnly(true)
     .size(16)
-    .color(fg(0.95))
+    .color(fg(0.85))
     .bg("var(--bg-input)")
     .border(accent(0.4))
     .padY(2)
     .padX(4)
     .outline("none")
     .grow()
+    .attr("aria-label", "IPv6 address")
+    .bindValue(computed(() => vstatus.get().gateway6 || ""))
     .focusStyle((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
   const prefix6Input = new Input()
-    .placeholder("64")
+    .readOnly(true)
     .size(16)
-    .color(fg(0.95))
+    .color(fg(0.85))
     .bg("var(--bg-input)")
     .border(accent(0.4))
     .padY(2)
     .padX(4)
-    .w(48)
-    .maxLen(3)
-    .attr("inputmode", "numeric")
     .outline("none")
+    .grow()
+    .attr("aria-label", "IPv6 prefix")
+    .bindValue(computed(() => vstatus.get().prefix6 || ""))
     .focusStyle((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
 
   // ── helpers ──
@@ -283,8 +287,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     return {
       ip: ipInput.getValue(),
       mask: subnetMaskInput.getValue(),
-      ip6: ip6Input.getValue(),
-      prefix6: prefix6Input.getValue(),
+      // IPv6 is always identity-derived; the boxes are live read-outs.
+      ip6: GATEWAY_CIDR6_AUTO,
+      prefix6: "64",
       preferredDns: preferredDnsInput.getValue(),
       alternateDns: alternateDnsInput.getValue(),
       dhcpStart: dhcpStartInput.getValue(),
@@ -299,8 +304,6 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   function applyFields(f: NetFormFields): void {
     ipInput.setValue(f.ip);
     subnetMaskInput.setValue(f.mask);
-    ip6Input.value(f.ip6);
-    prefix6Input.value(f.prefix6);
     preferredDnsInput.setValue(f.preferredDns);
     alternateDnsInput.setValue(f.alternateDns);
     dhcpStartInput.setValue(f.dhcpStart);
@@ -392,33 +395,12 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       ),
     )
     .child(
-      groupBox("IPv6 address")
-        .child(
-          alignedRows([
-            ["IP address:", ip6Input],
-            ["Subnet prefix length:", prefix6Input],
-          ]),
-        )
-        .child(
-          // "auto" derives this PC's keyed /64 from its identity; surface the
-          // derived values so the sentinel isn't a mystery. Empty when manual.
-          new Span()
-            .size(13)
-            .color(fg(0.6))
-            .bindText(
-              computed(() => {
-                const s = vstatus.get();
-                if (!s.gateway6Auto) return "";
-                const parts: string[] = [];
-                if (s.gateway6) parts.push(`gateway ${s.gateway6}`);
-                if (s.prefix6) parts.push(`prefix ${s.prefix6}`);
-                if (s.identityAddress) parts.push(`this PC ${s.identityAddress}`);
-                return parts.length
-                  ? `Automatic (this PC's address): ${parts.join(" · ")}`
-                  : "Automatic (this PC's address)";
-              }),
-            ),
-        ),
+      groupBox("IPv6 address").child(
+        alignedRows([
+          ["IP address:", ip6Input],
+          ["Prefix:", prefix6Input],
+        ]),
+      ),
     )
     .child(
       groupBox("DNS server addresses").child(

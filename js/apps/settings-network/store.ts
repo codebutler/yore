@@ -49,8 +49,9 @@ export interface NetFormFields {
 export function fieldsToConfig(f: NetFormFields): VnetConfig {
   const prefix = maskToPrefix(f.mask);
   const p6 = Number(String(f.prefix6).trim()) || 64;
-  // "auto" (or an empty field) keeps the identity-derived addressing; an
-  // explicit literal is a manual override CIDR.
+  // The TCP/IP panel's IPv6 boxes are live read-outs of the identity-derived
+  // LAN address; they always submit "auto". An explicit literal is still
+  // accepted here as a manual override (tests / older saved configs).
   const ip6 = f.ip6.trim().toLowerCase();
   return {
     gatewayCidr: `${f.ip}/${prefix}`,

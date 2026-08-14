@@ -212,9 +212,17 @@ export function createTuxRacerDriver(hostEl: unknown): TuxRacerDriver {
       console.warn("[tuxracer] stop failed:", e);
     }
     gameHandle = null;
-    engineHost.teardown().catch((e: unknown) => {
-      console.warn("[tuxracer] engine-host teardown failed:", e);
-    });
+    // Belt-and-suspenders: a stale HUD resize tick can run right after stop()
+    // while the window is tearing down, which has thrown arc(-2) from
+    // vendor/tuxracer/tuxracer.mjs in multi-app open/close sequences.
+    engineHost
+      .teardown({
+        suppressErrorsMatching: "tuxracer.mjs",
+        suppressErrorsMs: 2500,
+      })
+      .catch((e: unknown) => {
+        console.warn("[tuxracer] engine-host teardown failed:", e);
+      });
   }
 
   return { boot, teardown };

@@ -226,6 +226,7 @@ export function create() {
       onChoice: (choiceId, dontShowAgain) => {
         void onTipChoice(tip, choiceId, dontShowAgain);
       },
+      isPending: () => proactive?.pending() === tip,
       onSpeakError: (error) => {
         console.error("[butler] proactive tip speech failed", error);
       },

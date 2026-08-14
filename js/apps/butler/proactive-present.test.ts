@@ -72,3 +72,26 @@ test("shows proactive tip balloon immediately when speech is disabled", async ()
   });
   expect(order).toEqual(["balloon"]);
 });
+
+test("does not restore a tip dismissed while speech is running", async () => {
+  let finishSpeech: (() => void) | undefined;
+  let pending = true;
+  let shown = false;
+  const presentation = presentProactiveTip({
+    driver: {
+      speak: () => new Promise<void>((resolve) => (finishSpeech = resolve)),
+      showTipBalloon: () => {
+        shown = true;
+      },
+    },
+    tip: sampleTip(),
+    speak: true,
+    onChoice: () => {},
+    isPending: () => pending,
+  });
+
+  pending = false;
+  finishSpeech?.();
+  await presentation;
+  expect(shown).toBe(false);
+});

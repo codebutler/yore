@@ -8,6 +8,7 @@ export type PresentProactiveTipOpts = {
   tip: TipPresentation;
   speak: boolean;
   onChoice: (choiceId: string, dontShowAgain: boolean) => void;
+  isPending?: () => boolean;
   onSpeakError?: (error: unknown) => void;
 };
 
@@ -16,6 +17,7 @@ export async function presentProactiveTip({
   tip,
   speak,
   onChoice,
+  isPending,
   onSpeakError,
 }: PresentProactiveTipOpts): Promise<void> {
   if (speak) {
@@ -25,6 +27,7 @@ export async function presentProactiveTip({
       onSpeakError?.(error);
     }
   }
+  if (isPending && !isPending()) return;
   driver?.showTipBalloon({
     prompt: tip.text,
     choices: tip.choices.map((c) => ({ id: c.id, label: c.label })),

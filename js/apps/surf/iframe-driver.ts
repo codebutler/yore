@@ -10,6 +10,7 @@
 // file under js/.
 
 import { wireIframeNav } from "../../net-web/iframe-nav.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface FrameNavHandlers {
   onLink: (href: string) => void;
@@ -18,7 +19,7 @@ export interface FrameNavHandlers {
 }
 
 /** Route in-page navigation (link clicks, POST/GET forms) through Surf. */
-export function wireFrameNav(hostEl: unknown, handlers: FrameNavHandlers): void {
+export function wireFrameNav(hostEl: Host, handlers: FrameNavHandlers): void {
   // This module is still pulled into the DOM-free apps' `tsconfig.nodom.json`
   // program (view.ts imports it), so it can't name a DOM lib type like
   // HTMLIFrameElement directly even though it's excluded from that config's
@@ -26,7 +27,7 @@ export function wireFrameNav(hostEl: unknown, handlers: FrameNavHandlers): void 
   // not just root files. `wireIframeNav`'s own JSDoc types the parameter as
   // HTMLIFrameElement; since it's a .js file (checkJs:false), that type name
   // is never checked here — only the local `unknown → cast` boundary matters.
-  wireIframeNav(hostEl as Parameters<typeof wireIframeNav>[0], handlers);
+  wireIframeNav(hostEl.node().raw as Parameters<typeof wireIframeNav>[0], handlers);
 }
 
 /** Show/hide the ContentFrame host (iframe) without naming DOM types in the view. */

@@ -8,11 +8,11 @@
 // it: it builds the seed, creates the driver against the form host, and on Save
 // reads driver.collect() + driver.getInvites(). DOM-free (#627 Phase 3):
 // checked with the no-DOM lib by tsconfig.nodom.json, built entirely on the
-// `sdk/platform/dom.ts` `El` handle — the `.hostEl()` element arrives as
-// `unknown`.
+// `sdk/platform/dom.ts` `El` handle — the `.hostEl()` element arrives as a
+// `Host`.
 
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
-import { createEl, mountHostChild, type El } from "../../../sdk/platform/dom.ts";
+import { createEl, type El, type Host } from "../../../sdk/platform/dom.ts";
 import {
   parseDateInput,
   parseTimeInput,
@@ -107,14 +107,14 @@ export interface EditorDriver {
   focusTitle(): void;
 }
 
-export function createEditorDriver(formHostEl: unknown, seedVal: unknown): EditorDriver {
+export function createEditorDriver(formHostEl: Host, seedVal: unknown): EditorDriver {
   const seed = seedVal as EventSeed;
   const n = ++counter;
 
   const root = createEl("div");
   root.addClass("cal-editor-body");
   root.adoptWhenRooted(EDITOR_CONTENT_CSS);
-  mountHostChild(formHostEl, root);
+  formHostEl.mount(root);
 
   const { els, bydayBoxes } = buildForm(root, n);
 

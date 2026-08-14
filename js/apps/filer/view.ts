@@ -31,16 +31,18 @@ import {
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
 import type { TreeNodeData } from "./store.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 export type FilerViewMode = "icons" | "list";
 
 export interface FilerViewHandle {
   root: Window;
-  /** Opaque host elements (see `Widget.hostEl`) — dom-host.js appends the
+  /** Opaque host handles (see `Widget.hostEl`) — filer-window.ts appends the
    *  real path-bar.js / folder-view.js elements into these on build. Never
-   *  read/cast in .ts app code — pass straight through to dom-host.js. */
-  pathBarHost: unknown;
-  bodyHost: unknown;
+   *  read/unwrapped in .ts app code — pass straight through to
+   *  filer-window.ts via `.mountInto`. */
+  pathBarHost: Host;
+  bodyHost: Host;
   tree: Tree;
   viewMode: Signal<FilerViewMode>;
   sidebarVisible: Signal<boolean>;
@@ -133,7 +135,7 @@ export function buildFilerView(
     .onClick(() => findVisible.set(!findVisible.get()));
 
   const pathBarHostBox = new Box().grow().minW(0);
-  let pathBarHost: unknown = null;
+  let pathBarHost: Host | null = null;
   pathBarHostBox.hostEl((el) => {
     pathBarHost = el;
   });
@@ -177,7 +179,7 @@ export function buildFilerView(
   });
 
   const bodyHostBox = new Box().flexCol().grow().minW(0).minH(0);
-  let bodyHost: unknown = null;
+  let bodyHost: Host | null = null;
   bodyHostBox.hostEl((el) => {
     bodyHost = el;
   });
@@ -218,8 +220,11 @@ export function buildFilerView(
 
   return {
     root,
-    pathBarHost,
-    bodyHost,
+    // `.hostEl()` above fires synchronously, so both are set by now — TS
+    // control-flow narrowing doesn't reach across that closure boundary
+    // (same posture as omnia/reader-host.ts's explicit null-checked variant).
+    pathBarHost: pathBarHost!,
+    bodyHost: bodyHost!,
     tree,
     viewMode,
     sidebarVisible,

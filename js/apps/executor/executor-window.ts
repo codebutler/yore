@@ -59,11 +59,11 @@ import { createPcmPlayer } from "../../../sdk/platform/audio.ts";
 import { workingArea } from "../../window-manager/index.ts";
 import {
   createEl,
-  wrapUnknown,
   onGlobalKeys,
   onGlobalPointerStream,
   installFocusGuard,
   type El,
+  type Host,
   type PointerSample,
   type KeySample,
   type Dispose,
@@ -203,7 +203,7 @@ function debugFlag(key: string): boolean {
  *  canvas exists at all (the SDL screen canvas is a dummy OffscreenCanvas in
  *  the worker; input arrives via the bridge ring, never a canvas). */
 export function createExecutorDriver(
-  hostEl: unknown,
+  hostEl: Host | null,
   opts: ExecutorDriverOptions = {},
 ): ExecutorInstance {
   // Per-instance identity (docs/executor-per-instance-plan.md). The default
@@ -223,8 +223,8 @@ export function createExecutorDriver(
   // that forward into the worker.
   let canvasEl: El | null = null;
   if (hostEl != null) {
-    const host = wrapUnknown(hostEl);
-    host.clearChildren();
+    const host = hostEl;
+    host.clear();
     const stage = createEl("div");
     stage.style("position", "relative");
     stage.style("width", "100%");
@@ -246,7 +246,7 @@ export function createExecutorDriver(
     cv.style("outline", "0");
     cv.onPointerStream({ onContextMenu: (p) => p.preventDefault() });
     stage.append(cv);
-    host.append(stage);
+    host.mount(stage);
     canvasEl = cv;
   }
 

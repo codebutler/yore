@@ -3,11 +3,11 @@
 // interface used by view.ts. Constructed once per loaded movie and disposed
 // when the movie changes.
 //
-// DOM-typed driver (real `dom` lib via tsconfig.drivers.json, zero `any`):
-// reached from the DOM-free view.ts through the toolkit's `.hostEl()` escape
-// hatch (an opaque `unknown` handle — see view.ts's comment), wrapped via El.
+// DOM-free (checked with the no-DOM lib by tsconfig.nodom.json): reached from
+// the DOM-free view.ts through the toolkit's `.hostEl()` escape hatch (an
+// opaque `Host` handle — see view.ts's comment), unwrapped via `Host.node()`.
 
-import { wrapUnknown, type El } from "../../../sdk/platform/dom.ts";
+import type { El, Host } from "../../../sdk/platform/dom.ts";
 import {
   parseAsciimation,
   totalDurationMs,
@@ -17,7 +17,7 @@ import {
 import type { PlaybackBackend, PlaybackCallbacks } from "./backend-types.ts";
 
 export interface AsciimationBackendOpts {
-  screen: unknown;
+  screen: Host | null;
   callbacks: PlaybackCallbacks;
 }
 
@@ -30,7 +30,10 @@ export function createAsciimationBackend({
   screen: screenEl,
   callbacks,
 }: AsciimationBackendOpts): AsciimationBackend {
-  const screen: El = wrapUnknown(screenEl);
+  // `.hostEl()` fires synchronously during view construction, well before a
+  // backend is ever created (on the user's first play action) — same
+  // guaranteed-non-null posture as every other `.hostEl()` consumer.
+  const screen: El = screenEl!.node();
   let frames: AsciimationFrame[] | null = null;
   let idx = 0;
   let totalMs = 0;

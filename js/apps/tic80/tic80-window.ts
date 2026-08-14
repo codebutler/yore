@@ -14,9 +14,8 @@
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. It builds its own stage/overlay markup with
-// `createEl`/`El` (never `wrapUnknown`, never a `.raw` read) — the ONE
-// unavoidable unknown→El bridge, mounting the built stage into the opaque
-// `.hostEl()` handout, goes through `mountHostChild`, a platform helper.
+// `createEl`/`El` (never `wrapUnknown`, never a `.raw` read) — mounting the
+// built stage into the opaque `.hostEl()` handout goes through `Host.mount`.
 //
 // The console's filesystem IS the VFS folder /Home/TIC-80, live: TIC-80's
 // persist dir is a VFSFS mount serviced by engine.ts (#660), so `dir` lists the
@@ -29,7 +28,7 @@ import { write, readBlob } from "../../vfs/index.ts";
 import { readVfsTree, ensureVfsDir } from "../../wasm-fs/index.ts";
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { createEl, mountHostChild, type Dispose } from "../../../sdk/platform/dom.ts";
+import { createEl, type Dispose, type Host } from "../../../sdk/platform/dom.ts";
 import { createEngineHost, type EngineHost } from "../../../sdk/platform/engine-host.ts";
 import { bootEngine, shutdownEngine, getInstance, typeCommand } from "./engine.ts";
 
@@ -80,7 +79,7 @@ export interface Tic80Driver {
   teardown(): Promise<void>;
 }
 
-export function createTic80Driver(hostEl: unknown): Tic80Driver {
+export function createTic80Driver(hostEl: Host): Tic80Driver {
   const stage = createEl("div");
   stage.addClass("tic80-stage");
   stage.setData("state", "idle");
@@ -116,7 +115,7 @@ export function createTic80Driver(hostEl: unknown): Tic80Driver {
   errorOverlay.append(errorMsg);
   stage.append(errorOverlay);
 
-  mountHostChild(hostEl, stage);
+  hostEl.mount(stage);
 
   // The live EngineHost/canvas for the current boot — rebuilt on every (re)boot,
   // since a transferred canvas can't be transferred a second time (openFile

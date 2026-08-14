@@ -18,6 +18,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface FlashViewOpts {
   fileMenuItems(): unknown[];
@@ -27,7 +28,7 @@ export interface FlashViewOpts {
 
 export interface FlashView {
   root: Window;
-  withStageHost(fn: (el: unknown) => void): void;
+  withStageHost(fn: (el: Host) => void): void;
   setStatus(text: string): void;
   dispose(): void;
 }

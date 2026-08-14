@@ -11,7 +11,7 @@
 //
 // DOM-free: uses El primitives from sdk/platform/dom.ts.
 
-import { createEl, wrapUnknown, type El } from "../../../../sdk/platform/dom.ts";
+import { createEl, type El, type Host } from "../../../../sdk/platform/dom.ts";
 
 import { ATTR_CAPTURE_INPUT } from "../../../input-capture.ts";
 
@@ -19,10 +19,10 @@ import { ATTR_CAPTURE_INPUT } from "../../../input-capture.ts";
  * Wrap `canvas` in a centering letterbox and mount it into `container`
  * (vm-view's screen host — an opaque `.hostEl()` handout). `canvas` is a
  * platform `El` (every caller now builds its guest-screen canvas through
- * `sdk/platform/dom.ts`/`engine-host.ts`, never a raw element), so only
- * `container` needs the `wrapUnknown` cast. Returns the wrapper element.
+ * `sdk/platform/dom.ts`/`engine-host.ts`, never a raw element). Returns the
+ * wrapper element.
  */
-export function mountGuestScreen(container: unknown, canvas: El): El {
+export function mountGuestScreen(container: Host, canvas: El): El {
   const screen = createEl("div");
   screen.style("position", "absolute");
   screen.style("inset", "0");
@@ -42,6 +42,6 @@ export function mountGuestScreen(container: unknown, canvas: El): El {
   canvasEl.attr(ATTR_CAPTURE_INPUT, "");
 
   screen.append(canvasEl);
-  wrapUnknown(container).append(screen);
+  container.mount(screen);
   return screen;
 }

@@ -39,6 +39,7 @@ import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.ts";
 import { mouseDbg } from "./mouse-debug.ts";
 import { qcodeForKeyEvent } from "./qemu-keymap.ts";
 import { mountGuestScreen } from "./screen.ts";
+import type { Host } from "../../../../sdk/platform/dom.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge } from "./v86-serial-bridge.ts";
 import { createAudioBridge, type QemuAudioBridge } from "./qemu-audio-bridge.ts";
@@ -241,7 +242,7 @@ export const qemuBackend: Backend = {
       },
     ];
   },
-  async boot(container: unknown, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(container: Host, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
     const config = profile.config as unknown as QemuConfig;
 
     // Everything the guest needs is vendored (all three arches under

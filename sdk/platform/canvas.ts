@@ -30,7 +30,7 @@
 // `fitBackingToClientBox`, never the element attributes — those go through the
 // context's own `OffscreenCanvas`, which is what this handle mutates.
 
-import { El, createEl, mountToDocumentBody, wrapUnknown, type Dispose, type Rect } from "./dom.ts";
+import { El, createEl, mountToDocumentBody, type Dispose, type Rect } from "./dom.ts";
 
 /** Forwarded to `getContext("2d", …)` when constructing a surface — the one
  *  option a scratch/sampling canvas needs (`willReadFrequently`, cam's sampler
@@ -201,18 +201,6 @@ export function asCanvas(el: El, contextOptions?: CanvasContextOptions): CanvasE
   return new CanvasEl(el, contextOptions);
 }
 
-/** Create a fresh `<canvas>`, attach it as a child of `hostEl` — an OPAQUE
- *  handle (a `.hostEl()` handout) — and hand back the `CanvasEl`. The
- *  `wrapUnknown` cast lives HERE, inside platform, so a DOM-free caller
- *  (cam-window.ts) never imports `wrapUnknown`/`El` itself — it just passes
- *  the opaque host straight through (#627 Phase 3 §4). */
-export function attachCanvas(hostEl: unknown, contextOptions?: CanvasContextOptions): CanvasEl {
-  const host = wrapUnknown(hostEl);
-  const surface = new CanvasEl(createEl("canvas"), contextOptions);
-  host.append(surface.el);
-  return surface;
-}
-
 /** Transfer `el`'s rendering control to a fresh OffscreenCanvas for handoff
  *  to a WORKER-hosted engine that calls `getContext` on it ITSELF (Executor's
  *  model: the emscripten glue instantiates entirely inside a dedicated Worker
@@ -253,7 +241,7 @@ export function dataUrlFromImageData(data: ImageData): string {
 /** Append a `CanvasEl` straight to `document.body` — the body-mounted
  *  fullscreen-layer pattern (a wallpaper's `position: fixed; inset: 0` canvas
  *  at its own z-index), returning a disposer that removes it. Same posture as
- *  `attachCanvas`: the `.el` reach lives HERE, inside platform, so a DOM-free
+ *  `Host.canvas()`: the `.el` reach lives HERE, inside platform, so a DOM-free
  *  caller composes its layer through `createCanvas` + `style()` + this and
  *  never touches the element handle. */
 export function mountCanvasToDocumentBody(c: CanvasEl): Dispose {

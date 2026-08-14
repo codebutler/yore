@@ -24,6 +24,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { createComposer, scrollToBottom } from "./buzz-window.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 import { receiptGlyph, smileyTokens } from "./buzz-model.ts";
 import type { Body, ImMsg, BuzzStore } from "./store.ts";
 
@@ -123,7 +124,7 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
   }
 
   // ── message log ────────────────────────────────────────────────────────
-  let logEl: unknown = null;
+  let logEl: Host | null = null;
   function renderMsg(m: ImMsg): Box {
     if (m.system) {
       return new Box()

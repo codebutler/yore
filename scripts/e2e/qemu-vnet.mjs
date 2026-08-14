@@ -256,7 +256,12 @@ const clipOwns = await page.evaluate(async (token) => {
     configurable: true,
     value: { readText: async () => token, writeText: async () => {} },
   });
-  const handle = await qemuBackend.boot(container, profile, null, () => {});
+  // `boot()` takes a `Host` handle, not a raw element (#627 Cut 1) — this
+  // script stands in for the toolkit, which is the legitimate minter, so it
+  // mints one the same way `Widget.hostEl()` does. Passing the bare div used
+  // to work only because the old seam took `unknown` and wrapped anything.
+  const { wrapEl, asHost } = await import("/sdk/platform/dom.ts");
+  const handle = await qemuBackend.boot(asHost(wrapEl(container)), profile, null, () => {});
   const canvas = container.querySelector("canvas");
   canvas.focus();
   // Retry: re-click (each is a fresh clipboard pull) and re-probe until the

@@ -10,7 +10,7 @@
 // `sdk/platform/canvas.ts`'s `CanvasEl`) — `js/wasm-worker/basilisk-host.ts`
 // calls `getContext("2d")` on it itself, same reason as minivmac.ts.
 
-import { createEl } from "../../../../sdk/platform/dom.ts";
+import { createEl, type Host } from "../../../../sdk/platform/dom.ts";
 import { BASILISKII_PROFILES } from "./basiliskii-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startBasiliskEngine } from "../../../wasm-worker/basilisk-host.ts";
@@ -132,7 +132,7 @@ export const basiliskiiBackend: Backend = {
   catalog(): Profile[] {
     return BASILISKII_PROFILES;
   },
-  async boot(container: unknown, profile, savedState, _onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(container: Host, profile, savedState, _onProgress, diskOverlay): Promise<VmHandle> {
     acquireSlot("basiliskii", "Basilisk II");
     try {
       const config = profile.config as unknown as BasiliskConfig;

@@ -8,9 +8,9 @@
 // CSS (the classic style.css rules that PAINTED) into the window's shadow
 // root. DOM-free (#627 Phase 3): checked with the no-DOM lib by
 // tsconfig.nodom.json, built entirely on the `sdk/platform/dom.ts` `El`
-// handle — the `.hostEl()` element arrives as `unknown`.
+// handle — the `.hostEl()` element arrives as a `Host`.
 
-import { createEl, mountHostChild, type El } from "../../../sdk/platform/dom.ts";
+import { createEl, type El, type Host } from "../../../sdk/platform/dom.ts";
 import {
   addMonths,
   monthGridDays,
@@ -33,10 +33,7 @@ export interface CalendarDriver {
   refreshMini(): void;
 }
 
-export function createCalendarDriver(
-  miniHostEl: unknown,
-  opts: CalendarDriverOpts,
-): CalendarDriver {
+export function createCalendarDriver(miniHostEl: Host, opts: CalendarDriverOpts): CalendarDriver {
   let browsing = startOfMonth(opts.getFocus());
 
   // ── mini-month (ported from sidebar.js) ──────────────────────────────────
@@ -64,7 +61,7 @@ export function createCalendarDriver(
   mm.append(head);
   mm.append(grid);
   mm.adoptWhenRooted(MAIN_CONTENT_CSS);
-  mountHostChild(miniHostEl, mm);
+  miniHostEl.mount(mm);
 
   prev.on("click", () => {
     browsing = addMonths(browsing, -1);

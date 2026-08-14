@@ -33,6 +33,7 @@ import { buildCalendarView, type CalendarViewHandle } from "./view.ts";
 import { createCalendarDriver, type CalendarDriver } from "./calendar-window.ts";
 import { buildView } from "./views/index.ts";
 import type { CalEvent } from "./views/common.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 import { buildCalendarEditorView } from "./editor-view.ts";
 import { createEditorDriver, type EditorDriver } from "./calendar-editor-window.ts";
 
@@ -107,9 +108,11 @@ export function create() {
 
   function ensureDriver(): void {
     if (driver || !view) return;
-    let miniEl: unknown = null;
+    let miniEl: Host | null = null;
     view.withMiniMonthHost((el) => (miniEl = el));
-    driver = createCalendarDriver(miniEl, {
+    // `.hostEl()` above fires synchronously, so this is set by now — TS
+    // control-flow narrowing doesn't reach across that closure boundary.
+    driver = createCalendarDriver(miniEl!, {
       onPickDay: (d) => {
         focusDate = d;
         renderCurrentView();

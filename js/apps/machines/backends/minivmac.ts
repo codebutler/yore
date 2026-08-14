@@ -15,7 +15,7 @@
 // engine host (js/wasm-worker/worker-host.ts) calls `getContext("2d")` on it
 // itself, which throws on a transferred-offscreen canvas.
 
-import { createEl } from "../../../../sdk/platform/dom.ts";
+import { createEl, type Host } from "../../../../sdk/platform/dom.ts";
 import { MINIVMAC_PROFILES } from "./minivmac-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startEngine } from "../../../wasm-worker/worker-host.ts";
@@ -56,7 +56,7 @@ export const minivmacBackend: Backend = {
   catalog(): Profile[] {
     return MINIVMAC_PROFILES;
   },
-  async boot(container: unknown, profile, savedState, _onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(container: Host, profile, savedState, _onProgress, diskOverlay): Promise<VmHandle> {
     // Acquire before any await so two near-simultaneous launches can't both pass.
     acquireSlot("minivmac", "Mini vMac");
     try {

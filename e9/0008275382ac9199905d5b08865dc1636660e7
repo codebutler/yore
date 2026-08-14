@@ -1,0 +1,32 @@
+.github/workflows/boxedwine-fs-disc.yml
+  s_28e8ee7cf0b286::t_71250c2f3513a2 126,157,162
+  s_28e8ee7cf0b286::t_79572aee607ec4 151-156,158-161,163-165
+  s_28e8ee7cf0b286::t_4e12b5249c1c9a 10-11,91,95-104,115,119-125,127-129
+  s_28e8ee7cf0b286::t_02ef60367baf83 166
+vendor/boxedwine/boxedwine-instrumentation.test.ts
+  s_28e8ee7cf0b286::t_d189f06e9b20cd 19-29
+vendor/boxedwine/boxedwine.js
+  s_28e8ee7cf0b286::t_51347ec5b0240f 1
+vendor/boxedwine/wineyore/BUILD.md
+  s_28e8ee7cf0b286::t_3186c4a0b82765 38,47-48,50-51,66-70
+vendor/boxedwine/wineyore/build-fs.sh
+  s_28e8ee7cf0b286::t_e419d63cb32608 4,77-81,148,150-152,189-215
+vendor/boxedwine/patches/launch-hotloop-diagnostics.patch
+  s_28e8ee7cf0b286::t_3d8331a5235b3f 77,83-91,107-138,147,160,172-178,182-185
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "e90008275382ac9199905d5b08865dc1636660e7",
+  "prompts": {},
+  "sessions": {
+    "s_28e8ee7cf0b286": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0020e-2db2-7ef0-abe5-fc99f2e3150f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

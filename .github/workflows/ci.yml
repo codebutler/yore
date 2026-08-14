@@ -59,9 +59,12 @@ jobs:
   # and rebuild-catalogs.yml — queued each one for 5-6+ minutes waiting on a
   # free runner: the bottleneck was queue depth (one runner request per job),
   # not job runtime. Merged into one job so a push costs the pool one queue
-  # slot instead of three. Each gate step runs `if: always()` so, e.g., a lint
-  # failure doesn't hide a typecheck/test failure in the same run — they still
-  # all surface, just in one job's log instead of three separate check rows.
+  # slot instead of three. Each gate step runs `if: ${{ !cancelled() }}` so,
+  # e.g., a lint failure doesn't hide a typecheck/test failure in the same
+  # run — they still all surface, just in one job's log instead of three
+  # separate check rows. NOT `if: always()`: that also runs on cancellation,
+  # so a superseded run (the exact concurrent-push scenario this change
+  # targets) would still burn xs-pool time instead of tearing down cleanly.
   #
   # NOTE: this retires the `check (lint, xs)` / `check (typecheck, sm)` /
   # `check (test, sm)` required-status contexts in favor of one
@@ -82,15 +85,15 @@ jobs:
       - name: lint # oxlint (zero warnings tolerated)
         run: bun run lint
       - name: typecheck # parallel tsc projects + no-DOM / purity gates
-        if: always()
+        if: ${{ !cancelled() }}
         run: bun run typecheck
       # The ISO builder (js/vfs/iso-builder.ts) shells out to xorriso, so the
       # disc-package round-trip tests need the CLI present. Installed right
       # before the step that needs it (not up front) so an apt transient
       # can't block lint/typecheck from running and reporting.
       - name: Install xorriso
-        if: always()
+        if: ${{ !cancelled() }}
         run: sudo apt-get update && sudo apt-get install -y xorriso
       - name: test # bun test (pure-logic unit tests)
-        if: always()
+        if: ${{ !cancelled() }}
         run: bun run test

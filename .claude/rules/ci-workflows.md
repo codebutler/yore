@@ -74,9 +74,12 @@ concurrently-running PR contributes 3 more queued runner *requests* to that
 one pool. Under a burst of parallel pushes this measured as 5-6+ minute queue
 waits for jobs that ran in 20-40s once they got a runner — the bottleneck was
 request count against the pool's concurrency cap, not job cost. Fixed by
-merging them into ONE `checks` job (steps run with `if: always()` so a lint
-failure doesn't hide a typecheck/test failure) — same total `xs` work, one
-queued request instead of three. Prefer this shape for any new xs/xxs-pool
+merging them into ONE `checks` job (steps run with `if: ${{ !cancelled() }}`
+so a lint failure doesn't hide a typecheck/test failure — but a *cancelled*
+run, e.g. superseded by a rapid second push, still tears down instead of
+burning more `xs` time; `always()` would keep running through a cancellation,
+which is exactly the concurrent-push case this change targets) — same total
+`xs` work, one queued request instead of three. Prefer this shape for any new xs/xxs-pool
 gate: minimize the *number* of jobs hitting a shared pool per push, not just
 their individual size. The GitHub check name changed from three contexts
 (`check (lint, xs)` / `check (typecheck, sm)` / `check (test, sm)`) to one

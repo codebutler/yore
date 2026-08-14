@@ -4,7 +4,7 @@
 import { parseIpv6Text, formatIp } from "./wan/codecs.ts";
 import { hostLanAddress, IDENTITY_YORE } from "./yore6-addr.ts";
 
-/** Sentinel: derive the IPv6 gateway/prefix from this pc's identity key. */
+/** Sentinel: derive the IPv6 gateway/prefix from this Yore computer's identity key. */
 export const GATEWAY_CIDR6_AUTO = "auto";
 
 /** The pre-keyed shared LAN ULA — the old default, now the no-identity fallback. */

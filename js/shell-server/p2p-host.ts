@@ -47,7 +47,7 @@ async function handleOffer(payload: OfferPayload, peerId: string | typeof SELF) 
 
   let ok = false;
   try {
-    ok = !!(await confirmDialog(`${who} wants a remote shell on this pc.`, {
+    ok = !!(await confirmDialog(`${who} wants a remote shell on this Yore computer.`, {
       title: "Remote shell",
       okLabel: "Allow",
       cancelLabel: "Deny",

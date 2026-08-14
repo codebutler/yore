@@ -79,7 +79,7 @@ const resolveWith =
     offline,
   });
 
-test("ensureLinuxImage throws EngineTooOldError when image ABI > ENGINE_ABI (pc behind)", async () => {
+test("ensureLinuxImage throws EngineTooOldError when image ABI > ENGINE_ABI (YoreOS behind)", async () => {
   await expect(
     ensureLinuxImage({ _resolve: resolveWith(ENGINE_ABI + 1), vfs: minimalVfs() }),
   ).rejects.toBeInstanceOf(EngineTooOldError);

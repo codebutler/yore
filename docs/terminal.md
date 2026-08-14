@@ -1575,7 +1575,7 @@ in-session; the artifacts (uutils, Ghostty) gate only the final wiring.
 ### 21.1 V2 — real Linux (linux-wasm), VFS over 9P, Nix on demand
 
 A real Linux kernel ([linux-wasm](https://joelseverin.github.io/linux-wasm/))
-as a pc app, with pc's VFS mounted into it over **9P** and **Nix** for
+as a Yore app, with Yore's VFS mounted into it over **9P** and **Nix** for
 compile-on-demand "run anything," **reusing the V1 terminal app** via the
 `TerminalSession` seam (§16). Real kernel ⇒ real `fork`/`exec`/`clone` (the WASI
 fork wall, §10.0, simply doesn't exist). Shares the VFS and the #72 cross-origin
@@ -2479,7 +2479,7 @@ The `remote` provider (§23.8's table) opens a peer's `ash` over YoreNet:
 `js/shell-server/lobby.ts` joins the `yore-shell` Trystero room and keeps a
 roster of peers announcing `{hostname, pubkey, serving}`; `p2p-client.ts`'s
 `openRemoteSession({pubkey})` offers a session to one of them, and the host
-side consent-gates it (`p2p-host.ts` — "…wants a remote shell on this pc",
+side consent-gates it (`p2p-host.ts` — "…wants a remote shell on this Yore computer",
 rejected outright with `EDISABLED` when Settings ▸ Sharing ▸ "Allow remote
 shell" is off).
 

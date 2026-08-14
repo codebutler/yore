@@ -84,7 +84,7 @@ export class EngineTooOldError extends Error {
   /** @param {number} have engine ABI @param {number} need image ABI */
   constructor(have: number, need: number) {
     super(
-      `A newer Linux system is available — reload pc to update. ` +
+      `A newer Linux system is available — reload YoreOS to update. ` +
         `(engine ABI ${have}, image needs ${need})`,
     );
     this.name = "EngineTooOldError";

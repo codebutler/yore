@@ -73,7 +73,7 @@ function ownKey(): string | null {
 }
 
 /**
- * Self-divert (L4): when the request addresses this pc's OWN yore6 /128 by
+ * Self-divert (L4): when the request addresses this Yore computer's OWN yore6 /128 by
  * address literal (no Host, raw [v6] Host, or the yore6 dest itself), serve
  * as SELF instead of falling to the directory. Verified with matches() —
  * a truncated hint alone never selects a key.
@@ -165,7 +165,7 @@ async function directoryHtml(): Promise<string> {
     servers,
     zone,
     gatewayIp: parseCidr(DEFAULT_CONFIG.gatewayCidr).ip,
-    // "auto" resolves via this pc's key (legacy shared ULA before identity).
+    // "auto" resolves via this Yore computer's key (legacy shared ULA before identity).
     gatewayIp6: parseCidr6(resolveGatewayCidr6(DEFAULT_CONFIG, ownKey())).ip,
   });
 }

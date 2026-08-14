@@ -4,13 +4,13 @@
 // lives in ONE dedicated Worker (./worker/guest-worker.js); this driver is a
 // thin shell implementing the WineDriver surface (wine-common.ts) that:
 //
-//   - mounts/adopts a pc window per guest top-level window and hands each
+//   - mounts/adopts a Yore window per guest top-level window and hands each
 //     one's canvas to the worker via transferControlToOffscreen — the worker
 //     owns the bitmap from then on. After the transfer, reading OR writing
 //     canvas.width/height on the placeholder element THROWS, so the shell
 //     tracks each view's logical size itself (lastW/lastH, fed by view-open /
 //     view-geom) and only ever touches style.width/height (CSS px).
-//   - forwards DOM input as canvas-local device px (or absolute pc-desktop
+//   - forwards DOM input as canvas-local device px (or absolute Yore-desktop
 //     coords in native mode, whose mapping is window-independent) — the guest
 //     mapping, Win32 modal blocking, and z-raise all live worker-side.
 //   - services the worker's synchronous guest-C:\ write-through (#660: the "go"
@@ -127,7 +127,7 @@ function ensureApiTable(): Promise<unknown> {
   return apiTablePromise;
 }
 
-// The usable pc desktop (#content is fixed inset:0, so its origin is the
+// The usable Yore desktop (#content is fixed inset:0, so its origin is the
 // viewport; subtract the taskbar so a maximized guest window doesn't hide under
 // it). This is the guest's screen size in native mode. (Replicates the
 // unexported helper in wine-window.ts — both files are DOM drivers.)
@@ -140,7 +140,7 @@ function desktopSize(): { w: number; h: number } {
   };
 }
 
-// One pc yore-window presenting one guest top-level window. lastW/lastH are the
+// One Yore window presenting one guest top-level window. lastW/lastH are the
 // tracked logical (device-px) canvas size — the ONLY size source after the
 // canvas transfers its control (the element's width/height attrs are frozen
 // and throw on access). lastX/lastY are guest-desktop coords (native-mode
@@ -160,9 +160,9 @@ interface ShellView {
   title: string;
   fitted: boolean;
   unwire: (() => void) | null;
-  /** The guest minimized this window: its pc window is in the taskbar. */
+  /** The guest minimized this window: its Yore window is in the taskbar. */
   minimized: boolean;
-  /** Watches the pc window's `.minimized` class so a user taskbar restore is
+  /** Watches the Yore window's `.minimized` class so a user taskbar restore is
    *  relayed to the guest (restore-request). Live only while minimized. */
   restoreObserver: MutationObserver | null;
 }
@@ -196,7 +196,7 @@ export function createWineWorkerDriver(
   let unsubExeCache: (() => void) | null = null;
   let unsubHostCache: (() => void) | null = null;
   // Wine usermode socket egress: the servicer the worker's SyncSockClient blocks
-  // on, driven against pc's shared vnet host-socket seam. Null unless the
+  // on, driven against Yore's shared vnet host-socket seam. Null unless the
   // Internet uplink was enabled when this guest launched.
   let netServicer: SockServicer | null = null;
   let primaryAssigned = false;
@@ -220,8 +220,8 @@ export function createWineWorkerDriver(
 
   let shutdownTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // Clipboard bridge (shell half): pc's clipboard lives on the main thread, the
-  // guest EDIT buffer in the worker. We forward pc→worker on change
+  // Clipboard bridge (shell half): Yore's clipboard lives on the main thread, the
+  // guest EDIT buffer in the worker. We forward Yore→worker on change
   // (clipboard-host) and apply the worker's guest-copies (clipboard-copy). The
   // worker owns the sync decision (it holds the guest buffer). `clipHostSent`
   // is the last text we forwarded, so applying a guest-copy doesn't echo back.
@@ -256,7 +256,7 @@ export function createWineWorkerDriver(
   // ── Guest cursor (worker `cursor` messages) ──────────────────────────────
   // Win32 has ONE screen cursor, so apply the guest's choice to every view
   // canvas — only the one under the pointer shows it. Tokens resolve through
-  // pc's cursor theme vars so guest cursors (frame resize arrows included)
+  // Yore's cursor theme vars so guest cursors (frame resize arrows included)
   // match the desktop's pixelart set. `name` is guest-driven: validate against
   // the fixed token set before it touches style.
   let guestCursor = "default";
@@ -301,7 +301,7 @@ export function createWineWorkerDriver(
     canvas.style.width = view.lastW + "px";
     canvas.style.height = view.lastH + "px";
     // Native (CSD): the guest's own titlebar handles dragging — mark the canvas
-    // [data-no-drag] so pc's whole-window drag never hijacks a guest click
+    // [data-no-drag] so Yore's whole-window drag never hijacks a guest click
     // (same seam the Wayland compositor uses for CSD clients).
     if (native) canvas.setAttribute("data-no-drag", "");
     return canvas;
@@ -320,9 +320,9 @@ export function createWineWorkerDriver(
     if (primary) winEl.setAttribute("group-lead", "");
   }
 
-  // Guest caption hilite rides pc activation of this instance's group.
+  // Guest caption hilite rides Yore activation of this instance's group.
   // Edges post host-focus so DefWindowProc NC paint unhilites when another
-  // pc app (or another Wine instance) is frontmost.
+  // Yore app (or another Wine instance) is frontmost.
   let hostFocused: boolean | null = null;
   function syncHostFocus(): void {
     const active = document.querySelector(".yore-window.active");
@@ -354,7 +354,7 @@ export function createWineWorkerDriver(
     view.unwire = wireViewInput(view);
     cb.onAdopted();
     if (!native) view.setTitle(view.title || exeName);
-    // Native: strip pc's own frame (background/border/shadow) so only the
+    // Native: strip Yore's own frame (background/border/shadow) so only the
     // guest's Win98 decoration shows.
     if (view.winEl) {
       if (native) view.winEl.classList.add("wl-csd");
@@ -380,8 +380,8 @@ export function createWineWorkerDriver(
         noResize: true,
         noMaximize: true,
         minimized: true,
-        // Native (CSD): no pc frame — the guest's Win98 titlebar is the frame,
-        // and its own × posts WM_CLOSE. Managed: pc's × asks the guest to close.
+        // Native (CSD): no Yore frame — the guest's Win98 titlebar is the frame,
+        // and its own × posts WM_CLOSE. Managed: Yore's × asks the guest to close.
         ...(native
           ? { noTitlebar: true }
           : { onClose: () => post({ type: "close-request", hwnd }) }),
@@ -410,14 +410,14 @@ export function createWineWorkerDriver(
       // drop the orphan. `views.has(hwnd)` alone is not enough: PuTTY's config
       // → terminal path view-closes this secondary then view-rebinds the
       // primary onto the same hwnd, which would re-pass a has() check and
-      // leave a second pc window on screen.
+      // leave a second Yore window on screen.
       if (tornDown || views.get(hwnd) !== view) {
         closeWindow(el);
         return;
       }
       const winEl = el as HTMLElement;
       view.winEl = winEl;
-      // Native: strip pc's own frame so only the guest's Win98 decoration
+      // Native: strip Yore's own frame so only the guest's Win98 decoration
       // shows — the compositor's CSD class.
       if (native) winEl.classList.add("wl-csd");
       stampStackAttrs(winEl, false);
@@ -455,9 +455,9 @@ export function createWineWorkerDriver(
 
   // ── Minimize / restore ───────────────────────────────────────────────────
   // The guest's own Win98 minimize button (native mode) or an SC_MINIMIZE from
-  // the program routes here: minimize the pc window to the taskbar rather than
+  // the program routes here: minimize the Yore window to the taskbar rather than
   // freezing it (the old behavior — the compositor stopped painting a hidden
-  // window but never told the shell, so the pc window sat dead). Restoring from
+  // window but never told the shell, so the Yore window sat dead). Restoring from
   // the taskbar posts restore-request back so the guest un-minimizes and paints.
 
   function stopRestoreWatch(view: ShellView): void {
@@ -540,7 +540,7 @@ export function createWineWorkerDriver(
     }
   }
 
-  // Size the pc window so its body exactly fits the view's content region
+  // Size the Yore window so its body exactly fits the view's content region
   // (the tracked lastW/lastH — the canvas attrs are unreadable post-transfer).
   function fitView(view: ShellView): void {
     const { winEl, host: hostBox, canvasEl } = view;
@@ -557,8 +557,8 @@ export function createWineWorkerDriver(
     }
   }
 
-  // Native (CSD): the guest screen == the pc desktop, so a guest window at
-  // (x, y) sits at exactly that pc-desktop coordinate — an identity map.
+  // Native (CSD): the guest screen == the Yore desktop, so a guest window at
+  // (x, y) sits at exactly that Yore-desktop coordinate — an identity map.
   // (#content is fixed inset:0, so its child windows' left/top ARE viewport
   // coordinates.) The worker streams view-position during caption drags.
   function positionNative(view: ShellView): void {
@@ -901,7 +901,7 @@ export function createWineWorkerDriver(
 
   // ── Audio bridge (worker proxy ops → the real shared AudioContext) ───────
   // The worker's audio.ts proxy serializes every WebAudio mutation; this side
-  // replays them on pc's shared context, routed through a per-driver master
+  // replays them on Yore's shared context, routed through a per-driver master
   // gain into getMasterGain() so system volume/mute apply and teardown can
   // silence everything with one disconnect.
 
@@ -1158,7 +1158,7 @@ export function createWineWorkerDriver(
       case "running":
         armWatchdog();
         settleBootResolve();
-        // Seed the worker with pc's current clipboard, then poll for changes.
+        // Seed the worker with Yore's current clipboard, then poll for changes.
         pushHostClipboard();
         clipHostWatch ??= setInterval(pushHostClipboard, 250);
         break;
@@ -1170,7 +1170,7 @@ export function createWineWorkerDriver(
         break;
       case "view-geom": {
         // The worker already resized the transferred bitmap; main tracks the
-        // logical size and refits the CSS box + pc window around it.
+        // logical size and refits the CSS box + Yore window around it.
         const v = views.get(m.hwnd);
         if (v) {
           v.lastW = m.w;
@@ -1280,7 +1280,7 @@ export function createWineWorkerDriver(
         void handleFileDownload(m.name, m.bytes);
         break;
       case "clipboard-copy":
-        // A copy happened in the guest — mirror it to pc's clipboard. Record it
+        // A copy happened in the guest — mirror it to Yore's clipboard. Record it
         // as already-sent so the change-poll doesn't bounce it back to the worker.
         void copyText(m.text);
         clipHostSent = normalizeNewlines(m.text);
@@ -1357,9 +1357,9 @@ export function createWineWorkerDriver(
           if (e.path) backing.invalidatePath(e.path);
         });
       }
-      // The Z:\ drive is a live window onto pc's WHOLE VFS (like real Wine's
+      // The Z:\ drive is a live window onto Yore's WHOLE VFS (like real Wine's
       // Z: → the unix root) — always available, even from a read-only exe
-      // location, so a guest can Open/Save anywhere a native pc app could.
+      // location, so a guest can Open/Save anywhere a native Yore app could.
       // No keyhole: write policy is the VFS's own (EROFS outside /Home + its
       // carve-outs), which the backing forwards as real errnos.
       const hostSab = createSab();
@@ -1369,7 +1369,7 @@ export function createWineWorkerDriver(
         if (e.path) hostBacking.invalidatePath(e.path);
       });
 
-      // Wine usermode socket egress (winsock → pc's vnet seam). Always wire
+      // Wine usermode socket egress (winsock → Yore's vnet seam). Always wire
       // netSab: hostConnect routes LAN-local destinations (shell-server on
       // 10.0.2.1 / 127.0.0.1) over the bridge without needing the Internet
       // uplink, and WAN destinations use the same Wisp path the control panel
@@ -1387,7 +1387,7 @@ export function createWineWorkerDriver(
         { sabWake: true },
       );
 
-      // Native mode: the guest screen == the real pc desktop, kept in sync
+      // Native mode: the guest screen == the real Yore desktop, kept in sync
       // across viewport resizes (future maximizes fill the new size).
       const screen = native ? desktopSize() : { w: GUEST_W, h: GUEST_H };
       if (native) {
@@ -1412,7 +1412,7 @@ export function createWineWorkerDriver(
         hostSab,
         netSab,
         mode,
-        // The guest's gethostname() answers with pc's own machine name (the one
+        // The guest's gethostname() answers with Yore's own machine name (the one
         // net-fs publishes under /Neighbors), not a synthetic one. Sync read: the
         // identity record is loaded during boot, long before a Wine launch.
         hostname: getIdentitySync()?.hostname,
@@ -1474,9 +1474,9 @@ export function createWineWorkerDriver(
     return true;
   }
 
-  /** A NetBackend backed by pc's shared vnet host-socket seam (js/vnet's
-   *  hostConnect). Wine apps are treated as pc apps: their sockets originate
-   *  from pc's network identity (the gateway) and route centrally — LAN-local
+  /** A NetBackend backed by Yore's shared vnet host-socket seam (js/vnet's
+   *  hostConnect). Wine apps are treated as Yore apps: their sockets originate
+   *  from Yore's network identity (the gateway) and route centrally — LAN-local
    *  destinations reach other guests over the bridge, everything else egresses
    *  via the SAME Wisp uplink the Internet control panel configures (shared
    *  with every other guest, not a Wine-private client). The vnet module is

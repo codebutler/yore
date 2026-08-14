@@ -288,8 +288,8 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "VMware Tools",
   },
-  // BoxedWine root FS — Wine 11.0 TinyCore + winepc.drv (Graphics=pc). Built by
-  // vendor/boxedwine/winepc/build-fs.sh; published to R2 by the
+  // BoxedWine root FS — Wine 11.0 TinyCore + wineyore.drv (Graphics=yore). Built by
+  // vendor/boxedwine/wineyore/build-fs.sh; published to R2 by the
   // "Rebuild BoxedWine FS disc" workflow. Not a real ISO filesystem — the
   // object is a zip; Wine consumes it via ensurePackageBlob (identity mount,
   // same seam as linux's squashfs). Channel package: live version + digest

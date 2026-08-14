@@ -2,7 +2,7 @@
 // (wine-worker-shell.ts, main thread) and the guest worker (guest-worker.js +
 // guest-main.ts), issue #594. The whole interpreter stack — wasm run loop,
 // renderer, managed compositor, input handling, guest VFS — lives in ONE
-// dedicated worker; the main thread is a thin shell that owns the pc windows,
+// dedicated worker; the main thread is a thin shell that owns the Yore windows,
 // transfers their canvases (transferControlToOffscreen), forwards input, and
 // watchdogs the worker's heartbeat.
 //
@@ -31,7 +31,7 @@ export interface BootSibling {
 // The worker runs the vendored WebAudio code (voices, MIDI oscillator synth,
 // beeps) against a PROXY node graph (worker/audio.ts); each proxy mutation
 // serializes to one of these ops, applied to the real AudioContext on main
-// (routed through pc's master gain so volume/mute apply). Node ids are
+// (routed through Yore's master gain so volume/mute apply). Node ids are
 // worker-allocated ints; target 0 is the driver's master gain.
 
 export type AudioNodeKind = "gain" | "osc" | "src" | "pan";
@@ -75,7 +75,7 @@ export interface BootMessage {
    *  async VFS. Absent for a read-only exe location (transient C:\, no persist).
    *  Shared by structured clone (a SharedArrayBuffer isn't transferable). */
   sab?: SharedArrayBuffer;
-  /** #660: the Z:\ (host) drive's SAB — a live window onto pc's /Home, always
+  /** #660: the Z:\ (host) drive's SAB — a live window onto Yore's /Home, always
    *  present (browse the host from inside Windows apps). The worker's Z: client
    *  lists/reads/writes /Home through it; the shell services it against a
    *  vfsSyncBacking rooted at /Home. */
@@ -86,10 +86,10 @@ export interface BootMessage {
    *  (settings-network) is enabled at launch — absent ⇒ sockets fail as before. */
   netSab?: SharedArrayBuffer;
   mode: WineRunMode;
-  /** This machine's name as pc knows it (net-fs identity) — what the guest's
+  /** This machine's name as Yore knows it (net-fs identity) — what the guest's
    *  gethostname() reports. Absent ⇒ "pc". */
   hostname?: string;
-  /** Guest screen size (fixed 640×480 managed; the pc desktop in native). */
+  /** Guest screen size (fixed 640×480 managed; the Yore desktop in native). */
   screen: { w: number; h: number };
   /** Session-cached compiled interpreter module; null on the first boot —
    *  the worker then compiles the WAT itself and posts `compiled` back. */
@@ -110,7 +110,7 @@ export interface BootMessage {
   verbose?: boolean;
 }
 
-/** Reply to view-open: the pc window's canvas, control transferred. */
+/** Reply to view-open: the Yore window's canvas, control transferred. */
 export interface CanvasMessage {
   type: "canvas";
   hwnd: number;
@@ -142,22 +142,22 @@ export interface InputMessage {
   dbl?: boolean;
 }
 
-/** pc titlebar × — ask the guest window to close (WM_CLOSE). */
+/** Yore titlebar × — ask the guest window to close (WM_CLOSE). */
 export interface CloseRequestMessage {
   type: "close-request";
   hwnd: number;
 }
 
-/** Native mode: the pc desktop resized — the guest screen follows. */
+/** Native mode: the Yore desktop resized — the guest screen follows. */
 export interface ScreenResizeMessage {
   type: "screen-resize";
   w: number;
   h: number;
 }
 
-/** The user restored the (minimized) pc window from the taskbar — ask the
+/** The user restored the (minimized) Yore window from the taskbar — ask the
  *  guest to un-minimize its window (WM_SYSCOMMAND / SC_RESTORE) so it paints
- *  again. Without this the guest window stays hidden and the restored pc
+ *  again. Without this the guest window stays hidden and the restored Yore
  *  window shows a dead frame. */
 export interface RestoreRequestMessage {
   type: "restore-request";
@@ -171,7 +171,7 @@ export interface ShutdownMessage {
 
 /** TEST ONLY: spin forever inside the worker — proves the freeze watchdog
  *  end-to-end without needing a wedging guest program. */
-/** pc's clipboard changed — worker installs it into the guest EDIT buffer so a
+/** Yore's clipboard changed — worker installs it into the guest EDIT buffer so a
  *  Ctrl+V / Edit▸Paste inside the guest yields the host text. */
 export interface ClipboardHostMessage {
   type: "clipboard-host";
@@ -205,7 +205,7 @@ export interface AudioDecodedMessage {
   duration: number;
 }
 
-/** Reply to pick-file: the chosen pc file's basename + bytes (both null on
+/** Reply to pick-file: the chosen Yore file's basename + bytes (both null on
  *  cancel). The worker writes it into the guest C:\ and refreshes the guest
  *  Open dialog's listbox. */
 export interface PickedFileMessage {
@@ -225,8 +225,8 @@ export interface SockNotifyMessage {
   err?: number;
 }
 
-/** Main→worker: the Wine instance's pc window group gained/lost host focus
- *  (another pc app is active). Guest NC paint uses this so Win98 titlebars
+/** Main→worker: the Wine instance's Yore window group gained/lost host focus
+ *  (another Yore app is active). Guest NC paint uses this so Win98 titlebars
  *  unhilite — matching Executor's IN_SUSPEND/IN_RESUME. */
 export interface HostFocusMessage {
   type: "host-focus";
@@ -272,7 +272,7 @@ export interface RunningMessage {
 /** #660: a worker SyncVfsClient parked on Atomics.wait for an FS request — the
  *  shell services it against the async VFS and notifies back. `drive` selects
  *  which servicer's SAB has the pending request: "c" = the exe folder (C:\
- *  write-through), "z" = pc's /Home (the Z:\ live drive). Absent ⇒ "c". */
+ *  write-through), "z" = Yore's /Home (the Z:\ live drive). Absent ⇒ "c". */
 export interface GoMessage {
   type: "go";
   drive?: "c" | "z" | "net";
@@ -282,7 +282,7 @@ export interface HeartbeatMessage {
   type: "heartbeat";
 }
 
-/** A guest top-level window appeared: mount a pc window (or adopt the boot
+/** A guest top-level window appeared: mount a Yore window (or adopt the boot
  *  panel when `primary`), create a w×h canvas, transfer it back (`canvas`).
  *  x/y are guest-desktop coords (used by native mode positioning). */
 export interface ViewOpenMessage {
@@ -297,7 +297,7 @@ export interface ViewOpenMessage {
 }
 
 /** The view's content crop changed size — the worker already resized the
- *  transferred canvas bitmap; main updates CSS size + refits the pc window. */
+ *  transferred canvas bitmap; main updates CSS size + refits the Yore window. */
 export interface ViewGeomMessage {
   type: "view-geom";
   hwnd: number;
@@ -312,7 +312,7 @@ export interface ViewTitleMessage {
 }
 
 /** Native mode: guest window moved (program move, caption drag) — main moves
- *  the pc window to these guest==desktop coords. */
+ *  the Yore window to these guest==desktop coords. */
 export interface ViewPositionMessage {
   type: "view-position";
   hwnd: number;
@@ -320,7 +320,7 @@ export interface ViewPositionMessage {
   y: number;
 }
 
-/** The guest window is gone — close its pc window (primary only when the
+/** The guest window is gone — close its Yore window (primary only when the
  *  program exited; the app session owns the primary frame). */
 export interface ViewCloseMessage {
   type: "view-close";
@@ -337,7 +337,7 @@ export interface ViewRebindMessage {
 }
 
 /** The guest minimized its window (WM_SYSCOMMAND / SC_MINIMIZE) — minimize the
- *  pc window to the taskbar instead of destroying/freezing it. The view stays
+ *  Yore window to the taskbar instead of destroying/freezing it. The view stays
  *  alive; a taskbar restore round-trips back as restore-request. */
 export interface ViewMinimizeMessage {
   type: "view-minimize";
@@ -345,13 +345,13 @@ export interface ViewMinimizeMessage {
 }
 
 /** The guest window is no longer minimized (restored by the program or in
- *  response to a restore-request) — un-minimize the pc window so it paints. */
+ *  response to a restore-request) — un-minimize the Yore window so it paints. */
 export interface ViewRestoreMessage {
   type: "view-restore";
   hwnd: number;
 }
 
-/** The guest set the mouse cursor (WM_SETCURSOR / SetCursor): `name` is a pc
+/** The guest set the mouse cursor (WM_SETCURSOR / SetCursor): `name` is a Yore
  *  cursor theme token from wine-common.ts's cursorTokenForHandle (the shell
  *  re-validates against CURSOR_TOKENS before styling — worker messages are
  *  guest-driven). Applied to every view canvas: Win32 has one screen cursor,
@@ -419,7 +419,7 @@ export interface ShutdownDoneMessage {
 }
 
 /** The guest EDIT clipboard changed (a copy happened in the guest) — main
- *  mirrors it to pc's clipboard (js/clipboard.ts). */
+ *  mirrors it to Yore's clipboard (js/clipboard.ts). */
 export interface ClipboardCopyMessage {
   type: "clipboard-copy";
   text: string;
@@ -439,14 +439,14 @@ export interface AudioDecodeMessage {
   bytes: Uint8Array;
 }
 
-/** The guest Open dialog's Upload button — main shows the pc file picker and
+/** The guest Open dialog's Upload button — main shows the Yore file picker and
  *  replies picked-file. */
 export interface PickFileMessage {
   type: "pick-file";
   reqId: number;
 }
 
-/** The guest Save dialog's Download button — main asks for a pc folder and
+/** The guest Save dialog's Download button — main asks for a Yore folder and
  *  writes the bytes there. Name is sanitized main-side. */
 export interface FileDownloadMessage {
   type: "file-download";

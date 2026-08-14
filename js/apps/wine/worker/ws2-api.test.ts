@@ -49,7 +49,7 @@ function harness(opts: { hostname?: string; sock?: Ws2Sock | null } = {}) {
 }
 
 describe("gethostname", () => {
-  test("writes pc's machine name", () => {
+  test("writes Yore's machine name", () => {
     const h = harness({ hostname: "buttercup" });
     expect(h.api(WS2_OP.GETHOSTNAME, 100, 64, 0, 0, 0)).toBe(0);
     expect(h.str(100)).toBe("buttercup");

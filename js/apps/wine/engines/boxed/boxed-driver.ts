@@ -1,7 +1,7 @@
 // boxed-driver.ts — main-thread shell for the BoxedWine worker.
 // netSab + wmSab + audioSab → createSockServicer / createWmServicer /
 // createAudioServicer → vnet / WineRootlessHost / sdk/platform/audio.ts.
-// Guest winepc.drv (Wine 11 FS) emits CREATE/FLUSH on /dev/pcwm; host adopts.
+// Guest wineyore.drv (Wine 11 FS) emits CREATE/FLUSH on /dev/yorewm; host adopts.
 
 import type { WineBootInput, WineCallbacks, WineDriver } from "../../wine-common.ts";
 import {
@@ -22,7 +22,7 @@ import {
 import { startFreezeWatch } from "../../freeze-watch.ts";
 import { createAudioSab, createAudioServicer, type AudioServicer } from "./audio-servicer.ts";
 import { createWineRootlessHost, type WineRootlessHost } from "../../rootless-host.ts";
-import { decodePcwmMessage, type DecodedPcwmMessage } from "../../winepc-abi.ts";
+import { decodeYoreMessage, type DecodedYoreMessage } from "../../yorewm-abi.ts";
 import { createBwStrace, installBwStraceGlobal } from "./bw-strace.ts";
 import { wineDecorations } from "../../settings.ts";
 import {
@@ -54,7 +54,7 @@ export interface BoxedBootOpts {
    */
   rootZip?: string;
   /**
-   * In-memory root FS zip (Wine 11 + winepc). When set, pc-boot writes them
+   * In-memory root FS zip (Wine 11 + wineyore). When set, yore-boot writes them
    * to MEMFS and skips the vendor fetch. Production fills this via
    * ensurePackageBlob; e2e may pass bytes directly.
    */
@@ -62,7 +62,7 @@ export interface BoxedBootOpts {
   /** App content zip mounted as C:\files (basename in MEMFS / fetch name). */
   appZip?: string;
   /**
-   * Optional in-memory zip bytes (any PE launch). When set, pc-boot writes
+   * Optional in-memory zip bytes (any PE launch). When set, yore-boot writes
    * them to MEMFS as `appZip` and skips the vendor fetch.
    */
   appZipBytes?: Uint8Array;
@@ -122,7 +122,7 @@ export function createBoxedWineDriver(
 
   let worker: Worker | null = null;
   let running = false;
-  /** Guest is driving /dev/pcwm (rootless) rather than the framed SDL display. */
+  /** Guest is driving /dev/yorewm (rootless) rather than the framed SDL display. */
   let rootlessGuest = false;
   let booted = false;
   let counted = false;
@@ -141,7 +141,7 @@ export function createBoxedWineDriver(
   /**
    * Per-bridge SAB round counts. EVERY host bridge (wm / net / audio / Z: /
    * overlay) parks the guest's single thread in a blocking Atomics.wait, so
-   * "the guest is frozen" can mean it is stuck on ANY of them — the pcwm
+   * "the guest is frozen" can mean it is stuck on ANY of them — the yorewm
    * counters alone can't tell "guest is computing" from "guest is blocked on
    * winsock". Counting `go` by drive here (one place, all bridges) is what
    * separates those: a long freeze with every counter flat is genuine guest
@@ -156,7 +156,7 @@ export function createBoxedWineDriver(
   };
 
   /**
-   * `localStorage["yore.wine.bwInputDebug"] = "1"` → print the /dev/pcwm round
+   * `localStorage["yore.wine.bwInputDebug"] = "1"` → print the /dev/yorewm round
    * counters every 2s alongside rootless-host's per-event lines. Flat `reads`
    * with a growing `queued` means the guest message loop never drains
    * host→guest INPUT (see .claude/rules/wine.md).
@@ -169,7 +169,7 @@ export function createBoxedWineDriver(
       const s = wmServicer?.stats();
       if (!s) return;
       const line =
-        `[wine-input] pcwm writes=${s.writes} reads=${s.reads} (empty ${s.readsEmpty}) ` +
+        `[wine-input] yorewm writes=${s.writes} reads=${s.reads} (empty ${s.readsEmpty}) ` +
         `polls=${s.polls} delivered=${s.delivered} queued=${s.queued} ` +
         // Round cost: dispatch = host window/compositing work, gap =
         // guest-resume + postMessage + main-thread scheduling per round.
@@ -407,7 +407,7 @@ export function createBoxedWineDriver(
     const wmSab = createWmSab();
     let firstCreate = false;
     let firstFlush = false;
-    const pcwmKind = { create: 0, flush: 0, pos: 0, destroy: 0, other: 0 };
+    const yoreKind = { create: 0, flush: 0, pos: 0, destroy: 0, other: 0 };
     let lastKindLog = 0;
     function maybeLogPcwmKinds() {
       const now = performance.now();
@@ -416,10 +416,10 @@ export function createBoxedWineDriver(
       const s = wmServicer?.stats();
       strace.rec({
         side: "main",
-        op: "pcwm_counts",
+        op: "yorewm_counts",
         args:
-          `CREATE=${pcwmKind.create} POS=${pcwmKind.pos} DESTROY=${pcwmKind.destroy} ` +
-          `FLUSH=${pcwmKind.flush} other=${pcwmKind.other} rounds=${s?.writes ?? 0}`,
+          `CREATE=${yoreKind.create} POS=${yoreKind.pos} DESTROY=${yoreKind.destroy} ` +
+          `FLUSH=${yoreKind.flush} other=${yoreKind.other} rounds=${s?.writes ?? 0}`,
         result: "ok",
       });
     }
@@ -446,32 +446,32 @@ export function createBoxedWineDriver(
         });
       },
     });
-    const pendingPos = new Map<number, DecodedPcwmMessage>();
+    const pendingPos = new Map<number, DecodedYoreMessage>();
     let posRaf = 0;
-    const onGuestWm = (msg: DecodedPcwmMessage): void => {
+    const onGuestWm = (msg: DecodedYoreMessage): void => {
       rootlessGuest = true;
       const t0 = performance.now();
       if (msg.type === "CREATE") {
-        pcwmKind.create++;
+        yoreKind.create++;
         if (!firstCreate) {
           firstCreate = true;
           const summary = `CREATE hwnd=0x${msg.hwnd.toString(16)} ${msg.w}x${msg.h} "${(msg.title || "").slice(0, 40)}"`;
-          strace.rec({ side: "main", op: "pcwm_first_create", args: summary, result: "ok" });
+          strace.rec({ side: "main", op: "yorewm_first_create", args: summary, result: "ok" });
         }
       } else if (msg.type === "SURFACE_FLUSH") {
-        pcwmKind.flush++;
+        yoreKind.flush++;
         if (!firstFlush) {
           firstFlush = true;
           strace.rec({
             side: "main",
-            op: "pcwm_first_flush",
+            op: "yorewm_first_flush",
             args: `FLUSH hwnd=0x${msg.hwnd.toString(16)} ${msg.w}x${msg.h}`,
             result: "ok",
           });
         }
-      } else if (msg.type === "POS") pcwmKind.pos++;
-      else if (msg.type === "DESTROY") pcwmKind.destroy++;
-      else pcwmKind.other++;
+      } else if (msg.type === "POS") yoreKind.pos++;
+      else if (msg.type === "DESTROY") yoreKind.destroy++;
+      else yoreKind.other++;
       rootless?.handleGuestMessage(msg);
       maybeLogPcwmKinds();
       const dt = performance.now() - t0;
@@ -479,13 +479,13 @@ export function createBoxedWineDriver(
         strace.rec({
           side: "main",
           op: "service",
-          args: "pcwm " + msg.type,
+          args: "yorewm " + msg.type,
           result: "slow",
           dt,
         });
       }
     };
-    const onGuestWmMaybeCoalesce = (msg: DecodedPcwmMessage): void => {
+    const onGuestWmMaybeCoalesce = (msg: DecodedYoreMessage): void => {
       if (msg.type !== "POS") {
         onGuestWm(msg);
         return;
@@ -527,7 +527,7 @@ export function createBoxedWineDriver(
     );
 
     // Phase 2 SyncVfs SABs — Z: → /Home, overlay → per-instance Library path.
-    // Guest Wine maps these once winepc FS / yorevfs lands; host servicers are live.
+    // Guest Wine maps these once wineyore FS / yorevfs lands; host servicers are live.
     const vfs = await import("../../../../vfs/index.ts");
     const hostSab = createSab();
     hostFsServicer = createServicer(hostSab, vfsSyncBacking(vfs, drives.zDriveHost));
@@ -539,7 +539,7 @@ export function createBoxedWineDriver(
     // placeholder couples main-thread compositing to a worker that blocks
     // for whole guest slices — suspected trigger of the 20-38s renderer
     // suspensions at window-reveal moments. Rootless guests never paint the
-    // SDL canvas anyway (pixels arrive via /dev/pcwm).
+    // SDL canvas anyway (pixels arrive via /dev/yorewm).
     const offscreen =
       localStorage.getItem("yore.wine.boxedDetachedCanvas") === "1"
         ? new OffscreenCanvas(canvas.width, canvas.height)
@@ -569,7 +569,7 @@ export function createBoxedWineDriver(
             args,
           ) ||
             /section \.[a-z]+ at 0x/i.test(args) ||
-            /WINEPC_CreateWindow hwnd/i.test(args) ||
+            /YOREWM_CreateWindow hwnd/i.test(args) ||
             /\[WASM JIT (cache|merged profile|batching)\]/i.test(args))
         ) {
           /* skip */
@@ -626,11 +626,11 @@ export function createBoxedWineDriver(
           }
         }
         dispatchGo(drive);
-      } else if (msg.type === "pcwm-async") {
+      } else if (msg.type === "yorewm-async") {
         lastHeartbeat = Date.now();
         const raw = msg.bytes;
         if (!(raw instanceof ArrayBuffer)) return;
-        const decoded = decodePcwmMessage(new Uint8Array(raw));
+        const decoded = decodeYoreMessage(new Uint8Array(raw));
         if (decoded) onGuestWmMaybeCoalesce(decoded);
       } else if (msg.type === "heartbeat") {
         lastHeartbeat = Date.now();
@@ -764,8 +764,8 @@ export function createBoxedWineDriver(
         bwNetDebug: localStorage.getItem("yore.wine.bwNetDebug") === "1",
         bwWmDebug: localStorage.getItem("yore.wine.bwWmDebug") === "1",
         bwAudioDebug: localStorage.getItem("yore.wine.bwAudioDebug") === "1",
-        // WINEDEBUG: default -all (pc-boot). Opt in with yore.wine.wineDebug
-        // (e.g. "+winepc,+loaddll,+tid"). +loaddll on the ST interpreter is a
+        // WINEDEBUG: default -all (yore-boot). Opt in with yore.wine.wineDebug
+        // (e.g. "+yorewm,+loaddll,+tid"). +loaddll on the ST interpreter is a
         // TRACE tax on every DLL wineboot loads — it is why a "tiny" app sat
         // in wineboot for minutes with the panel looking idle.
         wineDebug: localStorage.getItem("yore.wine.wineDebug") || undefined,

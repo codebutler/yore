@@ -1,14 +1,14 @@
 # BoxedWine integration report — real Wine, usermode, on pc
 
 **Status:** Phase 0 green; Phase 1 host seams landed (TCP ✅, PCM bridge ✅,
-`/dev/pcwm` + `WineRootlessHost` + ABI ✅). **Default root FS is Wine 11 +
-`winepc.drv`** (R2 package `boxedwine-fs` via `ensurePackageBlob`) with
-`Graphics=pc`.
-X11→PCWM bridge **removed**. `/dev/pcwm` reassembles page-split guest writes.
+`/dev/yorewm` + `WineRootlessHost` + ABI ✅). **Default root FS is Wine 11 +
+`wineyore.drv`** (R2 package `boxedwine-fs` via `ensurePackageBlob`) with
+`Graphics=yore`.
+X11→YORE bridge **removed**. `/dev/yorewm` reassembles page-split guest writes.
 Phase 2: any PE zip-on-the-fly; SyncVfs host SABs; UDP via `hostUdpConnect`;
 watchdog; owned-popup / clipboard / cursor / fullscreen. Phase 3: DirectDraw =
 one maximized pc window; single-instance memory cap.
-**Date:** 2026-07-27 (rev 12 — winepc default; X11 bridge deleted)
+**Date:** 2026-07-27 (rev 12 — wineyore default; X11 bridge deleted)
 **Context:** pc’s Wine app today is [wine-assembly](https://github.com/vgrichina/wine-assembly)
 (MIT i486 PE interpreter + Win32 HLE). Compatibility is thin even for Win95-era
 apps. This report answers: what would it take to integrate **BoxedWine**
@@ -18,7 +18,7 @@ into pc.
 
 **Hard product requirements** (same bar as today’s Wine / Executor / Linux app):
 
-1. **Rootless** — each top-level HWND is a real pc window (`winepc.drv`).
+1. **Rootless** — each top-level HWND is a real pc window (`wineyore.drv`).
 2. **TCP/IP on the existing vnet stack** — guest sockets → `vnet.hostConnect`
    (LAN + wan0), not a private Wisp client and not “offline only.”
 3. **Ship-quality audio** — not upstream’s “improved, still not perfect” web
@@ -38,11 +38,11 @@ into pc.
 | Does it run real Wine? | **Yes.** Unmodified i386 Wine 3.1–11.0 as guest ELFs. |
 | Run Wine on pc’s linux-wasm kernel instead? | **No.** That kernel is `wasm32-linux-musl`; Wine needs x86. Steal its *seams*, not its process model (§3.4). |
 | Rootless out of the box? | **No.** Stock build = one SDL “emulated desktop.” |
-| Preferred rootless path | **`winepc.drv`** (Wine user driver) — same *product* shape as linux-wasm’s Wayland→one-yore-window-per-toplevel. |
+| Preferred rootless path | **`wineyore.drv`** (Wine user driver) — same *product* shape as linux-wasm’s Wayland→one-yore-window-per-toplevel. |
 | TCP out of the box (web)? | **No.** Emscripten → `ENETUNREACH`. **Required:** → `vnet.hostConnect` (linux-wasm uses virtio-net→vnet; we use host-socket seam). |
 | Audio out of the box (web)? | **Poor.** **Required:** PCM→`js/audio.ts` (mirror `js/linux/guest-audio.ts`). |
 | Should it replace wine-assembly? | **Not as default.** Dual-engine; assembly stays light MIT path. |
-| Biggest costs | `winepc.drv` + `/dev/pcwm`; socket→vnet; audio rewrite; pinned Wine FS; GPLv2; ~35–50 MB FS. |
+| Biggest costs | `wineyore.drv` + `/dev/yorewm`; socket→vnet; audio rewrite; pinned Wine FS; GPLv2; ~35–50 MB FS. |
 
 **Product shape:** dual-engine `wine` app. Assembly stays default opener.
 BoxedWine path **ships** rootless + vnet TCP + decent audio. A single framed
@@ -82,7 +82,7 @@ lifecycle, progress/watchdog.
 
 Do **not** overload wine-assembly’s WAT-specific protocol forever — but the
 **compositor contract** (hwnd-keyed view-open / geom / paint / input) is the
-right shape for `winepc.drv` to target. Prefer a shared `WineRootlessHost`
+right shape for `wineyore.drv` to target. Prefer a shared `WineRootlessHost`
 interface both engines can drive.
 
 ---
@@ -138,7 +138,7 @@ pc already ships a **real Linux** compiled to WebAssembly
 | Guest ISA | **`wasm32-linux-musl`** | **i386** |
 | How programs run | `binfmt_wasm` + `dylink.0` modules | ELF32 + Wine PE loader |
 | Stock i386 Wine? | **Cannot execute** | **Designed for this** |
-| UI today | Wayland → Greenfield → one pc window / toplevel | SDL one desktop (we replace with `winepc.drv`) |
+| UI today | Wayland → Greenfield → one pc window / toplevel | SDL one desktop (we replace with `wineyore.drv`) |
 | Net / audio | virtio-net→vnet, virtio-snd→`guest-audio` | Must be patched to the same pc sinks |
 
 Wine needs **x86 for the PE** (and normally i386 unixlibs) **plus** a
@@ -152,7 +152,7 @@ the process model:
 
 | Seam | linux-wasm prior art | BoxedWine plan |
 |------|----------------------|----------------|
-| Rootless windows | `js/linux/wayland-compositor.ts` — one `yore-window` per Wayland toplevel | `winepc.drv` + `WineRootlessHost` — one window per HWND |
+| Rootless windows | `js/linux/wayland-compositor.ts` — one `yore-window` per Wayland toplevel | `wineyore.drv` + `WineRootlessHost` — one window per HWND |
 | Network | virtio-net attached to vnet bridge (`kernel-service.ts`) | Native sockets → **`vnet.hostConnect`** (same stack; host-socket seam, not a second NIC) |
 | Audio | `js/linux/guest-audio.ts` — virtio-snd PCM → `js/audio.ts` | OSS/`/dev/dsp` → PCM bridge → **same** `js/audio.ts` |
 | Host files | 9P `/mnt/yore` → `js/vfs` | Mount exe dir + `/Home` as Wine drives (SyncVfs / Strategy A); same VFS truth |
@@ -165,11 +165,11 @@ usermode Win32 on the desktop.
 
 ---
 
-## 4. Rootless architecture — `winepc.drv` (preferred)
+## 4. Rootless architecture — `wineyore.drv` (preferred)
 
 ### 4.1 Why a proper driver beats an X11 bridge
 
-| | X11 bridge (rejected for shipping) | `winepc.drv` |
+| | X11 bridge (rejected for shipping) | `wineyore.drv` |
 |--|-----------------------------------|--------------|
 | Semantics | Infer HWND life from X Map/Configure/Damage | `pCreateWindow` / `pWindowPosChanged` / `pCreateWindowSurface` — native Wine |
 | Popups / owned / layered | Heuristics against X transient hints | Driver decides with Win32 style bits |
@@ -202,9 +202,9 @@ Also relevant:
 ```
 Win32 app
   → Wine user32 / win32u
-    → winepc.drv  (PE)  +  winepc.so unixlib  (ELF, guest)
+    → wineyore.drv  (PE)  +  wineyore.so unixlib  (ELF, guest)
          │
-         │  ioctl / read / write on /dev/pcwm
+         │  ioctl / read / write on /dev/yorewm
          │  (or SEQPACKET unix socket to a BoxedWine “host” endpoint)
          ▼
 BoxedWine kernel device  (new, ~like /dev/dsp)
@@ -249,7 +249,7 @@ from exactly one place, `process_driver_events()`
 (`dlls/win32u/message.c`), and only when the queue's internal `QS_DRIVER` bit
 is set. The server sets that bit in exactly one place too,
 `msg_queue_poll_event()` (`server/queue.c`) — i.e. when the fd a driver handed
-to `set_queue_fd()` becomes readable. winepc.drv cannot register `/dev/pcwm`
+to `set_queue_fd()` becomes readable. wineyore.drv cannot register `/dev/yorewm`
 that way (wineserver polling a SAB device that shares its turn with the guest's
 own SURFACE_FLUSH writes wedges the single-threaded emulator before any HWND
 exists), so `QS_DRIVER` is never set and the hook never fires.
@@ -274,7 +274,7 @@ maximized pc window (still “a real window,” not a nested virtual desktop of
 many apps). Document as the fullscreen policy; multi-HWND rootless remains
 the default for overlapped GDI.
 
-### 4.5 Host device ABI (`/dev/pcwm`)
+### 4.5 Host device ABI (`/dev/yorewm`)
 
 Keep the guest driver dumb: it only marshals Wine callbacks. BoxedWine grows
 a virtual character device (pattern: `/dev/dsp`, `/dev/fb0`, `/dev/input/event*`
@@ -311,7 +311,7 @@ Pin the ABI in `docs/` + a bun-tested codec module (same discipline as
 Extract a small **`WineRootlessHost`** used by:
 
 1. today’s wine-assembly shell (adapter over existing `view-open` protocol), and
-2. the BoxedWine `/dev/pcwm` servicer.
+2. the BoxedWine `/dev/yorewm` servicer.
 
 Responsibilities (already exist in spirit in `wine-worker-shell.ts`):
 
@@ -337,12 +337,12 @@ servers for no ISA win.
 BoxedWine’s Wine zips are built with `tools/buildWine/buildAll.sh` (Debian 11
 i386 VM). Our pipeline:
 
-1. Fork/patch that recipe to build **`winepc.drv` + `winepc.so`** against a
+1. Fork/patch that recipe to build **`wineyore.drv` + `wineyore.so`** against a
    **pinned Wine tag** (start with **Wine 11.0** to match current BoxedWine FS).
 2. Install driver into the zip; set registry so Wine loads `pc` instead of `x11`.
 3. Publish as pc disc/files package (`ensurePackage`), not as a git blob if
    multi-version; keep build scripts + driver source in-repo
-   (`vendor/boxedwine/winepc/` or `js/apps/wine/winepc-drv/`).
+   (`vendor/boxedwine/wineyore/` or `js/apps/wine/wineyore-drv/`).
 4. `fetch.sh` rebuilds emulator wasm; separate job rebuilds Wine FS when the
    driver or Wine pin moves.
 
@@ -365,14 +365,14 @@ A hack that intercepts winex11’s X calls still leaves X semantics in the middl
 ```
 js/apps/wine/
   engines/assembly/          # today’s stack (moved)
-  engines/boxed/             # BoxedWine worker + /dev/pcwm servicer
+  engines/boxed/             # BoxedWine worker + /dev/yorewm servicer
   rootless-host.ts           # shared compositor
-  winepc-abi.ts              # bun-tested host↔guest codec
+  yorewm-abi.ts              # bun-tested host↔guest codec
 vendor/boxedwine/
   SOURCE.md, LICENSE, fetch.sh
   boxedwine.{js,wasm}        # JIT build from master
-  patches/                   # /dev/pcwm, sockets→vnet, PCM audio, …
-  winepc/                    # driver sources + Wine FS build notes
+  patches/                   # /dev/yorewm, sockets→vnet, PCM audio, …
+  wineyore/                    # driver sources + Wine FS build notes
 ```
 
 ### 5.2 Engine selection
@@ -380,7 +380,7 @@ vendor/boxedwine/
 | Trigger | Engine |
 |---------|--------|
 | Default `.exe` | wine-assembly |
-| Catalog `engine: "boxed"` / pref / Open With | BoxedWine + winepc |
+| Catalog `engine: "boxed"` / pref / Open With | BoxedWine + wineyore |
 | DOS MZ | DOSBox |
 | Future: NE / Win16 | Prefer BoxedWine (assembly can’t) |
 
@@ -475,7 +475,7 @@ Work items:
 ### Phase 0 — Boot spike (framed OK, not shippable UX) ✅
 
 - Vendor BoxedWine **26R1 ST** wasm + Wine6 FS + `ski32.zip` under
-  `vendor/boxedwine/` (`pc-boot.js` embed shim).
+  `vendor/boxedwine/` (`yore-boot.js` embed shim).
 - Dual-engine pref: `localStorage["yore.wine.engine"]="boxed"`; catalog launches
   packaged demos without VFS install.
 - Worker DOM shims: `#canvas` querySelector, real OffscreenCanvas scratch
@@ -488,30 +488,30 @@ Work items:
 Ship blockers in one milestone (can sequence internally, but none are
 “Phase 2 nice-to-haves”):
 
-1. **`winepc.drv` MVP** — §4.4 hooks; `/dev/pcwm`; `WineRootlessHost`;
+1. **`wineyore.drv` MVP** — §4.4 hooks; `/dev/yorewm`; `WineRootlessHost`;
    Wine11 FS; `native` chrome; Notepad + Solitaire as separate pc windows.
-   **Host done:** `winepc-abi.ts`, `rootless-host.ts`, `wm-servicer.ts`,
-   `BOXEDWINE_PC_WM` + `pc-wm.js`.
-   **Guest sources done:** `dlls/winepc.drv/{init,window,surface,pcwm_io,unix_pcwm}.c`
-   + Makefile.in / .spec (`winepc/BUILD.md`).
+   **Host done:** `yorewm-abi.ts`, `rootless-host.ts`, `wm-servicer.ts`,
+   `BOXEDWINE_YORE_WM` + `yore-wm.js`.
+   **Guest sources done:** `dlls/wineyore.drv/{init,window,surface,yore_io,unix_yore}.c`
+   + Makefile.in / .spec (`wineyore/BUILD.md`).
    **Guest PE shipping:** `build-fs.sh` → R2 channel `boxedwine-fs` (Wine 11.0
-   + winepc, `ensurePackageBlob`). E2E: `scripts/e2e/boxedwine-rootless.mjs`.
-   X11→PCWM bridge deleted.
+   + wineyore, `ensurePackageBlob`). E2E: `scripts/e2e/boxedwine-rootless.mjs`.
+   X11→YORE bridge deleted.
 2. **Sockets → `vnet.hostConnect`** — **done** (TCP). **UDP:** `hostUdpConnect` +
-   `NetBackend.udpConnect` + `pc-net.js` SOCK_DGRAM. Select ≈ per-fd
+   `NetBackend.udpConnect` + `yore-net.js` SOCK_DGRAM. Select ≈ per-fd
    `bw_vnet_poll` (guest).
-3. **PCM audio bridge** — **done (host + emulator):** `BOXEDWINE_PC_AUDIO` +
-   `pc-audio.js` + `audio-servicer.ts` → `guest-audio` / `js/audio.ts`.
+3. **PCM audio bridge** — **done (host + emulator):** `BOXEDWINE_YORE_AUDIO` +
+   `yore-audio.js` + `audio-servicer.ts` → `guest-audio` / `js/audio.ts`.
    Acceptance demos still need a sounding title under the new path.
 
-**Exit (partial):** TCP + UDP host + PCM + rootless host + winepc **in the
+**Exit (partial):** TCP + UDP host + PCM + rootless host + wineyore **in the
 default FS zip** (X11 bridge gone).
 
 ### Phase 2 — Product completeness
 
-- `managed` chrome — **host supports** via `yore.wine.decorations` (needs winepc).
+- `managed` chrome — **host supports** via `yore.wine.decorations` (needs wineyore).
 - Owned popups / menus / cursors / clipboard / fullscreen — **host + ABI done**;
-  guest emits once winepc PE loads.
+  guest emits once wineyore PE loads.
 - Exe-folder mount + Z: + overlay — helpers + `ensureBoxedOverlay`; host SyncVfs
   SABs wired (`hostSab` / `overlaySab`); guest FS bridge still needed.
 - UDP / poll — **done** (connected UDP); unbound sendto/listen still out.
@@ -528,7 +528,7 @@ default FS zip** (X11 bridge gone).
 - Audio MIDI / multi-stream mixing if needed — deferred.
 - Multi-instance memory cap — **one** BoxedWine session (`BOXED_MAX_CONCURRENT`;
   override `yore.wine.boxedAllowMulti`).
-- Optional: strip unused X11 server from BoxedWine build (after winepc is
+- Optional: strip unused X11 server from BoxedWine build (after wineyore is
   default and winex11 is unused).
 - GL/WebGPU — only if a real title demands it; separate design.
 - Wine pin bumps.
@@ -553,7 +553,7 @@ default FS zip** (X11 bridge gone).
 
 ## 8. Comparison matrix
 
-| | wine-assembly | BoxedWine + winepc | linux-wasm | Machines |
+| | wine-assembly | BoxedWine + wineyore | linux-wasm | Machines |
 |--|---------------|--------------------|------------|----------|
 | Role | Light Win32 HLE | **Real i386 Wine** | wasm32 Linux workstation | Full VM |
 | Guest ISA | i486 interp | i386 | **wasm32** | Guest arch |
@@ -579,7 +579,7 @@ default FS zip** (X11 bridge gone).
    assembly canary.
 5. **Audio clocking** — match `guest-audio` / Executor cadence; measure under
    load.
-6. **GPL patches** (`/dev/pcwm`, sockets, audio) — reapply via `patches/` on
+6. **GPL patches** (`/dev/yorewm`, sockets, audio) — reapply via `patches/` on
    every fetch.
 7. **JIT maturity** — pin commit; demo matrix (UI + TCP + audio) before
    Phase 1 done.
@@ -597,7 +597,7 @@ default FS zip** (X11 bridge gone).
 4. **Flush strategy:** copy-out v1 OK?
 5. **Fullscreen DDraw:** single maximized pc window OK as policy?
 
-**Not questions** (requirements): rootless via `winepc.drv`; TCP via
+**Not questions** (requirements): rootless via `wineyore.drv`; TCP via
 `vnet.hostConnect`; improved PCM audio bridge; **not** hosted on linux-wasm.
 
 ---

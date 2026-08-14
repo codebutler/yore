@@ -1,8 +1,8 @@
 // guest-main.ts — the engine half of the Wine worker split (issue #594): the
 // whole vendored wine-assembly stack — wasm run loop, Win98Renderer, managed
 // compositor, input mapping, guest C:\ — runs HERE, in one dedicated worker,
-// so a busy (or wedged) guest can never jank the pc desktop. The main-thread
-// shell (wine-worker-shell.ts) owns the pc windows and talks to us only
+// so a busy (or wedged) guest can never jank the Yore desktop. The main-thread
+// shell (wine-worker-shell.ts) owns the Yore windows and talks to us only
 // through worker/protocol.ts messages; every canvas we paint is an
 // OffscreenCanvas the shell transferred (transferControlToOffscreen).
 //
@@ -94,7 +94,7 @@ interface GuestWin {
   title?: string;
   /** Set by host_sys_command on SC_MINIMIZE (cleared on SC_RESTORE): the
    *  window is hidden because it's minimized, NOT destroyed — the compositor
-   *  minimizes the pc window rather than closing it. */
+   *  minimizes the Yore window rather than closing it. */
   _minimized?: boolean;
   wasm?: { exports: WineExports } | null;
   wasmMemory?: unknown;
@@ -175,7 +175,7 @@ interface WineInstance {
   init(canvas?: unknown): Promise<void>;
   loadDlls(dlls: Array<{ name: string; bytes: Uint8Array }>): Promise<void>;
   run(stepsPerSlice?: number): void;
-  /** pc-local: host.js calls this between inner run chunks (freeze watchdog). */
+  /** Yore-local: host.js calls this between inner run chunks (freeze watchdog). */
   onSliceHeartbeat?: () => void;
 }
 
@@ -211,7 +211,7 @@ declare const compileWat: (
   opts: { tailCalls: boolean; sourceVersion: string },
 ) => Promise<Uint8Array<ArrayBuffer>>;
 
-// One transferred pc-window canvas presenting one guest top-level window.
+// One transferred Yore-window canvas presenting one guest top-level window.
 interface View {
   hwnd: number;
   primary: boolean;
@@ -224,7 +224,7 @@ interface View {
   lastTitle: string | null;
   lastX: number | null;
   lastY: number | null;
-  /** The guest window is minimized (its pc window is in the taskbar). Kept so
+  /** The guest window is minimized (its Yore window is in the taskbar). Kept so
    *  the minimize/restore edges are each narrated to the shell exactly once. */
   minimized: boolean;
 }
@@ -247,7 +247,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   let renderer: Renderer | null = null;
   let mode: WineRunMode = "managed";
   let exeName = "program.exe";
-  /** This machine's name, for the guest's gethostname (pc's net-fs hostname). */
+  /** This machine's name, for the guest's gethostname (Yore's net-fs hostname). */
   let hostname = "pc";
   let exited = false;
   let primaryAssigned = false;
@@ -266,12 +266,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   let exitWatch: ReturnType<typeof setInterval> | null = null;
   // Clipboard bridge state: what both clipboards last agreed on, and the latest
-  // pc-clipboard text the shell forwarded (clipboard-host). See syncClipboardOnce.
+  // Yore-clipboard text the shell forwarded (clipboard-host). See syncClipboardOnce.
   let clipWatch: ReturnType<typeof setInterval> | null = null;
   let clipLastSynced = "";
   let clipHostText = "";
-  // Host-app focus (pc window group active). NC paint's active caption bit
-  // gates on this — false when another pc app is frontmost.
+  // Host-app focus (Yore window group active). NC paint's active caption bit
+  // gates on this — false when another Yore app is frontmost.
   let hostAppActive = true;
   // Last guest frontmost top-level — compose diffs this so opening/closing a
   // dialog (Help → About) re-paints both captions (survivor goes active again).
@@ -294,8 +294,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     h: 0,
   };
 
-  // #660 live filesystem: guest C:\ mutations to the exe's folder land in pc's
-  // VFS synchronously (over msg.sab), and the Z:\ drive browses pc's /Home live
+  // #660 live filesystem: guest C:\ mutations to the exe's folder land in Yore's
+  // VFS synchronously (over msg.sab), and the Z:\ drive browses Yore's /Home live
   // (over msg.hostSab) — each a SyncVfsClient blocked on Atomics.wait while the
   // shell's matching servicer runs the op. `flush()` drains still-open files on
   // exit/shutdown. See live-fs.ts.
@@ -324,7 +324,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // Ctrl+C/X/V and the Edit menu's WM_COPY/WM_CUT/WM_PASTE — so syncing that
   // buffer, not the stubbed Win32 clipboard API, covers every editor
   // (notepad/wordpad/write/calc/…). A guest copy is posted out
-  // (clipboard-copy → js/clipboard.ts on main); a pc copy the shell forwarded
+  // (clipboard-copy → js/clipboard.ts on main); a Yore copy the shell forwarded
   // via clipboard-host is written in. Runs between run slices, so guest memory
   // is never read mid-mutation.
   function syncClipboardOnce(): void {
@@ -739,7 +739,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       let view = views.get(win.hwnd);
       if (!view) {
         // If the primary's guest window just died (PuTTY config → terminal),
-        // rebind it onto this hwnd instead of spawning a secondary pc window
+        // rebind it onto this hwnd instead of spawning a secondary Yore window
         // that we'd immediately close. Avoids a mount race where the
         // secondary's async toolkit window survives the close/rebind.
         const zombiePrimary = [...views.values()].find(
@@ -759,7 +759,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           view = zombiePrimary;
         } else {
           // First-ever window adopts the shell's boot panel (primary); later
-          // ones get sibling pc windows. Painting starts once the shell
+          // ones get sibling Yore windows. Painting starts once the shell
           // transfers the canvas back (the `canvas` reply).
           const crop = contentCrop(win, mode);
           view = {
@@ -789,7 +789,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         }
       }
       // This window is visible again: if it was minimized, tell the shell to
-      // restore its pc window (guest-initiated restore, or the follow-up to a
+      // restore its Yore window (guest-initiated restore, or the follow-up to a
       // taskbar restore-request). Narrated once per minimize/restore edge.
       if (view.minimized) {
         view.minimized = false;
@@ -798,7 +798,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       if (!view.canvas || !view.ctx) continue; // canvas transfer still in flight
 
       // Geometry: crop (content-only managed, whole-window native) → resize
-      // the transferred bitmap here, tell the shell to refit CSS/pc window.
+      // the transferred bitmap here, tell the shell to refit CSS/Yore window.
       const crop = contentCrop(win, mode);
       if (crop.w !== view.crop.w || crop.h !== view.crop.h || !view.sized) {
         view.crop = crop;
@@ -810,7 +810,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         view.crop = crop;
       }
 
-      // Native: guest coords ARE pc-desktop coords — land the pc window on
+      // Native: guest coords ARE Yore-desktop coords — land the Yore window on
       // the guest position (live pending position while THIS window is
       // mid-caption-drag, so compose agrees with the drag sync instead of
       // snapping the window back each frame). Only narrated on change.
@@ -892,8 +892,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
     // Views whose guest window dropped out of the visible set. A MINIMIZED
     // window (still in r.windows, hidden by SC_MINIMIZE) is not gone: keep the
-    // view and minimize the pc window instead of closing/freezing it. A truly
-    // gone (destroyed or SW_HIDE) window closes its pc window — except the
+    // view and minimize the Yore window instead of closing/freezing it. A truly
+    // gone (destroyed or SW_HIDE) window closes its Yore window — except the
     // primary frame, which the app session owns until the program exits.
     // When the primary guest window dies while a sibling still lives (PuTTY's
     // config dialog → terminal), rebind the primary view onto that sibling so
@@ -1158,7 +1158,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           });
         const bytes = await compileWat(loadSource, {
           tailCalls: W.supportsWasmTailCalls(),
-          sourceVersion: "pc",
+          sourceVersion: "yore",
         });
         const module = await WebAssembly.compile(bytes);
         post({ type: "compiled", module });
@@ -1170,7 +1170,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
       // The renderer's canvas is the guest's virtual screen (nothing
       // composites to it — compose() replaces _repaintOnce wholesale). Its
-      // SIZE is the guest screen: fixed 640×480 managed, the pc desktop in
+      // SIZE is the guest screen: fixed 640×480 managed, the Yore desktop in
       // native (screen-resize keeps it current).
       const screen = new OffscreenCanvas(msg.screen.w, msg.screen.h);
       const r = new Win98Renderer(screen);
@@ -1181,14 +1181,14 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       // Bridge the guest Open/Save dialog's Upload/Download buttons to the
       // main thread (host.js's own overrides use document.createElement —
       // dead behind the shim). has_dom → 1 keeps the buttons rendered; the
-      // replacements round-trip through the shell's pc file picker / VFS.
+      // replacements round-trip through the shell's Yore file picker / VFS.
       // Runtime override of vendored behavior — same spirit as the
       // _repaintOnce/logToUI replacements; the vendored file is untouched.
       const origGetImports = W.prototype.getImports;
       W.prototype.getImports = function (this: unknown, opts?: unknown): HostImports {
         const im = origGetImports.call(this, opts);
         im.host.has_dom = () => 1;
-        // Upload: ask the shell to pick a pc file; picked-file writes it into
+        // Upload: ask the shell to pick a Yore file; picked-file writes it into
         // the guest C:\ at the dialog's current folder and refreshes the
         // listbox (the worker half of host.js's pick_file_upload).
         im.host.pick_file_upload = (dlgHwnd: number, destDirWa: number) => {
@@ -1201,13 +1201,13 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         };
         // Cursor: the vendored set_cursor writes canvas.style — dead on an
         // OffscreenCanvas. Translate the guest cursor handle (WM_SETCURSOR's
-        // IDC_SIZE* over resize borders, apps' own SetCursor) to a pc cursor
+        // IDC_SIZE* over resize borders, apps' own SetCursor) to a Yore cursor
         // theme token and let the shell style the view canvases (deduped —
         // the guest re-posts WM_SETCURSOR on every mouse move).
         im.host.set_cursor = (hcur: number) => onGuestSetCursor(hcur);
         // Caption active bit: host-app focused AND this hwnd is the guest's
         // frontmost top-level. Vendored default only checks zOrder; we also
-        // gate on hostAppActive so another pc app unhilites every Wine window.
+        // gate on hostAppActive so another Yore app unhilites every Wine window.
         im.host.is_window_active = (hwnd: number): number => {
           if (!hostAppActive) return 0;
           const top = topLevelOf(hwnd >>> 0);
@@ -1216,7 +1216,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           return front === top ? 1 : 0;
         };
         // Download: read the guest file and hand the bytes to the shell,
-        // which asks for a pc folder and writes it there.
+        // which asks for a Yore folder and writes it there.
         im.host.file_download = (pathWa: number) => {
           const w = wine;
           const vfs = w?.hostCtx?.vfs;
@@ -1388,7 +1388,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     if (renderer) renderer.invalidate(msg.hwnd);
   }
 
-  // picked-file reply: write the chosen pc file into the guest C:\ at the
+  // picked-file reply: write the chosen Yore file into the guest C:\ at the
   // Open dialog's folder and refresh its listbox — the worker half of
   // host.js's pick_file_upload onchange.
   function onPickedFile(reqId: number, name: string | null, bytes: Uint8Array | null): void {
@@ -1446,7 +1446,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         break;
       }
       case "screen-resize":
-        // Native mode: the guest screen follows the pc desktop
+        // Native mode: the guest screen follows the Yore desktop
         // (get_screen_size + SC_MAXIMIZE read canvas.width/height live).
         if (renderer) {
           if (renderer.canvas.width !== msg.w) renderer.canvas.width = msg.w;
@@ -1469,7 +1469,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         onPickedFile(msg.reqId, msg.name, msg.bytes);
         break;
       case "clipboard-host":
-        // pc's clipboard changed; remember it and reconcile now so a paste
+        // Yore's clipboard changed; remember it and reconcile now so a paste
         // right after a cross-app copy sees the text without waiting a tick.
         clipHostText = normalizeNewlines(msg.text);
         syncClipboardOnce();

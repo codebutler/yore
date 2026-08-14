@@ -5,7 +5,7 @@
 //   rootless (shipping)    — each top-level HWND → a real `.yore-window`.
 //
 // wine-assembly paints via transferred OffscreenCanvas in its guest worker
-// (wine-worker-shell.ts). BoxedWine `/dev/pcwm` delivers SURFACE_FLUSH on the
+// (wine-worker-shell.ts). BoxedWine `/dev/yorewm` delivers SURFACE_FLUSH on the
 // main thread (SAB copy-out), but the GPU-touching upload must NOT stay here:
 // main-thread putImageData was #859's ~29s freeze under software GL (A/B:
 // yore.wine.skipBlitUpload). This host owns DOM / input / window lifecycle,
@@ -13,7 +13,7 @@
 // never calls getContext / putImageData / holds ImageData for guest surfaces.
 //
 // DOM-typed, zero `any`, registered in tsconfig.drivers.json (exempt from the
-// no-DOM gate). Assembly protocol adapter comes later; BoxedWine pcwm is first.
+// no-DOM gate). Assembly protocol adapter comes later; BoxedWine yorewm is first.
 
 import {
   closeWindow,
@@ -25,10 +25,10 @@ import {
   encodeChrome,
   encodeClipboard,
   encodeInput,
-  type DecodedPcwmMessage,
-  type PcwmInputKind,
-  PCWM_FMT,
-} from "./winepc-abi.ts";
+  type DecodedYoreMessage,
+  type YoreInputKind,
+  YORE_FMT,
+} from "./yorewm-abi.ts";
 import { acceptGuestCreate, isTransientPopup } from "./rootless-create-filter.ts";
 import { createRootlessPaintClient } from "./rootless-paint.ts";
 import { clearWindowOwner, setWindowOwner } from "../../window-manager/index.ts";
@@ -57,7 +57,7 @@ export interface WineRootlessHostOpts {
 }
 
 export interface WineRootlessHost {
-  handleGuestMessage(msg: DecodedPcwmMessage): void;
+  handleGuestMessage(msg: DecodedYoreMessage): void;
   /** Push host clipboard text into the guest (H2G CLIPBOARD). */
   pushClipboard(text: string): void;
   dispose(): void;
@@ -106,7 +106,7 @@ interface HostView {
   /** Owned popup / dialog / menu at mount time (the guest reported an owner). */
   owned: boolean;
   /**
-   * This window carries no pc titlebar — the guest paints its own frame. Fixed
+   * This window carries no Yore titlebar — the guest paints its own frame. Fixed
    * at mount, because chrome can't be grown onto a live window: everything that
    * asks "does this have a frame?" (sizing, the host-driven caption band) must
    * read THIS and not `owned`, which tracks a relation the guest can change
@@ -123,7 +123,7 @@ interface HostView {
    * A window that keeps repainting never noticed; a Win32 menu, which paints
    * exactly once and then waits for the user, came up blank white forever.
    */
-  queuedFlush: Extract<DecodedPcwmMessage, { type: "SURFACE_FLUSH" }>[];
+  queuedFlush: Extract<DecodedYoreMessage, { type: "SURFACE_FLUSH" }>[];
 }
 
 /** Cap the pre-mount flush queue (~480KB a frame) — a menu needs one. */
@@ -133,7 +133,7 @@ const MAX_QUEUED_FLUSH = 16;
  * Input pipeline tracing — `localStorage["yore.wine.bwInputDebug"] = "1"`.
  * Prints every host→guest INPUT frame with the hwnd it targets, so a dead
  * click can be told apart from a click that was never encoded (the driver
- * pairs this with the /dev/pcwm READ counters — see wm-servicer's stats()).
+ * pairs this with the /dev/yorewm READ counters — see wm-servicer's stats()).
  */
 function inputDebug(): boolean {
   try {
@@ -204,7 +204,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
   const appId = opts.appId ?? "wine";
   const views = new Map<number, HostView>();
   /** CREATE seen but not yet painted — avoids white ghost shells for IME/OLE/etc. */
-  const pending = new Map<number, Extract<DecodedPcwmMessage, { type: "CREATE" }>>();
+  const pending = new Map<number, Extract<DecodedYoreMessage, { type: "CREATE" }>>();
   let primaryAssigned = false;
   let disposed = false;
   const paint = createRootlessPaintClient();
@@ -212,7 +212,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
 
   function sendInput(partial: {
     hwnd: number;
-    kind: PcwmInputKind;
+    kind: YoreInputKind;
     x?: number;
     y?: number;
     abs?: boolean;
@@ -305,7 +305,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     canvas.style.width = view.lastW + "px";
     canvas.style.height = view.lastH + "px";
     if (!winEl || !hostBox) return;
-    // Native/CSD: the guest bitmap IS the frame — size the chromeless pc
+    // Native/CSD: the guest bitmap IS the frame — size the chromeless Yore
     // window to the HWND exactly. Measuring titlebar/border deltas here left
     // grey gutters (boot size 820×660 vs SkiFree 800×800).
     if (view.chromeless) {
@@ -336,7 +336,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     const cv = view.canvas!;
     const hwnd = view.hwnd;
     /** Win98-ish caption band for host-driven native drag (guest modal move
-     *  loops don't wake reliably on the shared /dev/pcwm SAB). */
+     *  loops don't wake reliably on the shared /dev/yorewm SAB). */
     const NATIVE_CAPTION_H = 28;
 
     const coords = (clientX: number, clientY: number): { x: number; y: number; abs?: boolean } => {
@@ -356,7 +356,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       };
     };
 
-    const mouse = (kind: PcwmInputKind, e: MouseEvent): void => {
+    const mouse = (kind: YoreInputKind, e: MouseEvent): void => {
       sendInput({
         hwnd,
         kind,
@@ -406,7 +406,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       cv.focus();
       const local = coords(e.clientX, e.clientY);
       // Native CSD: host owns caption drag so the window moves even when the
-      // guest move-loop can't wake on /dev/pcwm mid-gesture.
+      // guest move-loop can't wake on /dev/yorewm mid-gesture.
       // `owned` (mount-time), NOT `chromeless`: in native mode every window is
       // chromeless, so testing that here would disable the caption band on the
       // very windows it exists for. What's excluded is owned popups/menus,
@@ -642,9 +642,9 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
 
   function blitFlush(
     view: HostView,
-    msg: Extract<DecodedPcwmMessage, { type: "SURFACE_FLUSH" }>,
+    msg: Extract<DecodedYoreMessage, { type: "SURFACE_FLUSH" }>,
   ): void {
-    if (msg.format !== PCWM_FMT.BGRA32) return;
+    if (msg.format !== YORE_FMT.BGRA32) return;
     if (!view.paintReady || !view.canvas) {
       // Still mounting — hold the pixels for bindCanvas to replay. COPY the
       // pixels: the servicer reuses one scratch buffer across rounds (GC
@@ -679,7 +679,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     );
   }
 
-  function materialize(msg: Extract<DecodedPcwmMessage, { type: "CREATE" }>): HostView | null {
+  function materialize(msg: Extract<DecodedYoreMessage, { type: "CREATE" }>): HostView | null {
     if (views.has(msg.hwnd)) return views.get(msg.hwnd) ?? null;
     if (!acceptGuestCreate(msg)) return null;
 
@@ -731,7 +731,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     return view;
   }
 
-  function onCreate(msg: Extract<DecodedPcwmMessage, { type: "CREATE" }>): void {
+  function onCreate(msg: Extract<DecodedYoreMessage, { type: "CREATE" }>): void {
     if (views.has(msg.hwnd) || pending.has(msg.hwnd)) return;
     if (!acceptGuestCreate(msg)) return;
     // Defer host yore-window until first SURFACE_FLUSH. Wine creates many
@@ -743,7 +743,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
   function applyFullscreen(hwnd: number, enter: boolean): void {
     const v = views.get(hwnd);
     if (!v?.winEl) return;
-    // Phase 3 DirectDraw policy: one maximized pc window (still a real
+    // Phase 3 DirectDraw policy: one maximized Yore window (still a real
     // .yore-window), not a nested multi-app desktop.
     if (enter) maximizeWindow(v.winEl);
     else unmaximizeWindow(v.winEl);
@@ -757,16 +757,16 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     }
   }
 
-  function handleGuestMessage(msg: DecodedPcwmMessage): void {
+  function handleGuestMessage(msg: DecodedYoreMessage): void {
     if (disposed) return;
     try {
       const ls = (globalThis as { localStorage?: Storage }).localStorage;
       if (ls?.getItem("yore.wine.bwWmDebug") === "1") {
         if (msg.type === "CREATE") {
-          console.log(`pcwm: CREATE id=${msg.hwnd} ${msg.w}x${msg.h} "${msg.title || ""}"`);
+          console.log(`yorewm: CREATE id=${msg.hwnd} ${msg.w}x${msg.h} "${msg.title || ""}"`);
         } else if (msg.type === "SURFACE_FLUSH") {
           console.log(
-            `pcwm: FLUSH id=${msg.hwnd} ${msg.w}x${msg.h} @${msg.x},${msg.y} bytes=${msg.pixels?.byteLength ?? 0}`,
+            `yorewm: FLUSH id=${msg.hwnd} ${msg.w}x${msg.h} @${msg.x},${msg.y} bytes=${msg.pixels?.byteLength ?? 0}`,
           );
         }
       }
@@ -854,7 +854,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         const tEnd = performance.now();
         if (tEnd - tFlush > 250) {
           console.warn(
-            `[bw-pcwm] SLOW flush hwnd=${msg.hwnd.toString(16)} total=${Math.round(tEnd - tFlush)}ms ` +
+            `[bw-yorewm] SLOW flush hwnd=${msg.hwnd.toString(16)} total=${Math.round(tEnd - tFlush)}ms ` +
               `materialize=${Math.round(tMat - tFlush)}ms blit=${Math.round(tEnd - tMat)}ms ` +
               `rect=${msg.w}x${msg.h}@${msg.x},${msg.y}`,
           );

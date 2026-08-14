@@ -49,8 +49,8 @@ index a9d6824..014e11d 100644
 +
 +#include "knativesocket.h"
 +
-+#ifdef BOXEDWINE_PC_VNET
-+// pc: SAB → vnet.hostConnect (vendor/boxedwine/pc-net.js)
++#ifdef BOXEDWINE_YORE_VNET
++// Yore: SAB → vnet.hostConnect (vendor/boxedwine/yore-net.js)
 +extern "C" {
 +    int bw_vnet_socket(int type, int protocol);
 +    int bw_vnet_connect(int fd, const char* host, int port);
@@ -1079,7 +1079,7 @@ index a9d6824..014e11d 100644
 +    if (this->error) {
 +        return;
 +    }
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    {
 +        int fd = bw_vnet_socket((int)nativeType, (int)nativeProtocol);
 +        if (fd < 0) {
@@ -1089,7 +1089,7 @@ index a9d6824..014e11d 100644
 +        }
 +        this->nativeSocket = fd;
 +        this->error = 0;
-+        LOG_SOCK("%x pc-vnet socket: %x open nativeType=%x nativeProtocol=%x", KThread::currentThread()->id, nativeSocket, nativeType, nativeProtocol);
++        LOG_SOCK("%x vnet socket: %x open nativeType=%x nativeProtocol=%x", KThread::currentThread()->id, nativeSocket, nativeType, nativeProtocol);
 +        return;
 +    }
 +#endif
@@ -1107,7 +1107,7 @@ index a9d6824..014e11d 100644
 +KNativeSocketObject::~KNativeSocketObject() {
 +    LOG_SOCK("native socket: %x close", nativeSocket);
 +    if (this->nativeSocket >= 0) {
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +        bw_vnet_close(this->nativeSocket);
 +#else
 +        closesocket(this->nativeSocket);
@@ -1231,7 +1231,7 @@ index a9d6824..014e11d 100644
 +
 +U32 KNativeSocketObject::ioctl(KThread* thread, U32 request) {
 +    CPU* cpu = thread->cpu;
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    (void)cpu;
 +    if (request == 0x541b) { // FIONREAD
 +        int value = 0;
@@ -1452,7 +1452,7 @@ index a9d6824..014e11d 100644
 +}
 +
 +bool KNativeSocketObject::isPriorityReadReady() {
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    return false;
 +#endif
 +    if (this->nativeSocket < 0) {
@@ -1473,7 +1473,7 @@ index a9d6824..014e11d 100644
 +}
 +
 +bool KNativeSocketObject::isReadReady() {
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    if (this->nativeSocket <= 0) {
 +        return false;
 +    }
@@ -1499,7 +1499,7 @@ index a9d6824..014e11d 100644
 +}
 +
 +bool KNativeSocketObject::isWriteReady() {
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    if (this->nativeSocket <= 0) {
 +        return false;
 +    }
@@ -1524,7 +1524,7 @@ index a9d6824..014e11d 100644
 +}
 +
 +void KNativeSocketObject::waitForEvents(BOXEDWINE_CONDITION& parentCondition, U32 events) {
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    (void)parentCondition;
 +    (void)events;
 +    return;
@@ -1554,13 +1554,13 @@ index a9d6824..014e11d 100644
 +}
 +
 +U32 KNativeSocketObject::writeNative(U8* buffer, U32 len) {
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    if (this->nativeSocket <= 0) {
 +        this->error = K_ENETUNREACH;
 +        return -K_ENETUNREACH;
 +    }
 +    S32 result = (S32)bw_vnet_send(this->nativeSocket, buffer, (int)len);
-+    LOG_SOCK("pc-vnet socket: %x writeNative len=%d result=%x", nativeSocket, len, result);
++    LOG_SOCK("vnet socket: %x writeNative len=%d result=%x", nativeSocket, len, result);
 +    if (result >= 0) {
 +        this->error = 0;
 +        return (U32)result;
@@ -1584,7 +1584,7 @@ index a9d6824..014e11d 100644
 +}
 +
 +U32 KNativeSocketObject::readNative(U8* buffer, U32 len) {
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    if (this->nativeSocket <= 0) {
 +        this->error = K_ENETUNREACH;
 +        return -K_ENETUNREACH;
@@ -1592,7 +1592,7 @@ index a9d6824..014e11d 100644
 +    BOXEDWINE_CRITICAL_SECTION_WITH_CONDITION(readingCond);
 +    int nonblock = this->blocking ? 0 : 1;
 +    S32 result = (S32)bw_vnet_recv(this->nativeSocket, buffer, (int)len, nonblock);
-+    LOG_SOCK("%x pc-vnet socket: %x readNative len=%d result=%x", KThread::currentThread()->id, nativeSocket, len, result);
++    LOG_SOCK("%x vnet socket: %x readNative len=%d result=%x", KThread::currentThread()->id, nativeSocket, len, result);
 +    if (result >= 0) {
 +        this->error = 0;
 +        return (U32)result;
@@ -1651,7 +1651,7 @@ index a9d6824..014e11d 100644
 +
 +    U32 family = memory->readw(address);
 +    if (family == K_AF_INET) {
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +        if (this->nativeSocket <= 0) {
 +            return -K_ENOTSOCK;
 +        }
@@ -1787,7 +1787,7 @@ index a9d6824..014e11d 100644
 +}
 +
 +U32 KNativeSocketObject::connect(KThread* thread, const KFileDescriptorPtr& fd, U32 address, U32 len) {
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    (void)fd;
 +    (void)len;
 +    if (this->nativeSocket <= 0) {
@@ -1810,7 +1810,7 @@ index a9d6824..014e11d 100644
 +    char host[16];
 +    snprintf(host, sizeof(host), "%u.%u.%u.%u", (unsigned)a, (unsigned)b, (unsigned)c, (unsigned)d);
 +    int r = bw_vnet_connect(this->nativeSocket, host, (int)port);
-+    LOG_SOCK("pc-vnet socket: %x connect %s:%u result=%x", nativeSocket, host, (unsigned)port, r);
++    LOG_SOCK("vnet socket: %x connect %s:%u result=%x", nativeSocket, host, (unsigned)port, r);
 +    if (r == 0) {
 +        this->connected = true;
 +        this->error = 0;
@@ -1922,7 +1922,7 @@ index a9d6824..014e11d 100644
 +}
 +
 +U32 KNativeSocketObject::listen(KThread* thread, const KFileDescriptorPtr& fd, U32 backlog) {
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    (void)thread;
 +    (void)fd;
 +    (void)backlog;
@@ -1946,7 +1946,7 @@ index a9d6824..014e11d 100644
 +}
 +
 +U32 KNativeSocketObject::accept(KThread* thread, const KFileDescriptorPtr& fd, U32 address, U32 len, U32 flags) {
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    (void)thread;
 +    (void)fd;
 +    (void)address;
@@ -1998,7 +1998,7 @@ index a9d6824..014e11d 100644
 +}
 +
 +U32 KNativeSocketObject::getsockname(KThread* thread, const KFileDescriptorPtr& fd, U32 address, U32 plen) {
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    {
 +        (void)fd;
 +        KMemory* memory = thread->memory;
@@ -2032,7 +2032,7 @@ index a9d6824..014e11d 100644
 +}
 +
 +U32 KNativeSocketObject::getpeername(KThread* thread, const KFileDescriptorPtr& fd, U32 address, U32 plen) {
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    {
 +        (void)fd;
 +        KMemory* memory = thread->memory;
@@ -2074,7 +2074,7 @@ index a9d6824..014e11d 100644
 +}
 +
 +U32 KNativeSocketObject::shutdown(KThread* thread, const KFileDescriptorPtr& fd, U32 how) {
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    (void)thread;
 +    (void)fd;
 +    (void)how;
@@ -2944,7 +2944,7 @@ index a9d6824..014e11d 100644
 +
 +U32 KNativeSocketObject::setsockopt(KThread* thread, const KFileDescriptorPtr& fd, U32 level, U32 name, U32 value, U32 len) {
 +    KMemory* memory = thread->memory;
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    (void)fd;
 +    (void)level;
 +    (void)name;
@@ -3285,7 +3285,7 @@ index a9d6824..014e11d 100644
 +
 +U32 KNativeSocketObject::getsockopt(KThread* thread, const KFileDescriptorPtr& fd, U32 level, U32 name, U32 value, U32 len_address) {
 +    KMemory* memory = thread->memory;
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    {
 +        (void)fd;
 +        socklen_t len = (socklen_t)memory->readd(len_address);
@@ -3671,7 +3671,7 @@ index a9d6824..014e11d 100644
 +}
 +
 +U32 KNativeSocketObject::sendmsg(KThread* thread, const KFileDescriptorPtr& fd, U32 address, U32 flags) {
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    (void)fd;
 +    (void)flags;
 +    MsgHdr hdr = {};
@@ -3968,7 +3968,7 @@ index a9d6824..014e11d 100644
 -}
 +
 +U32 KNativeSocketObject::sendto(KThread* thread, const KFileDescriptorPtr& fd, U32 message, U32 length, U32 flags, U32 dest_addr, U32 dest_len) {
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    {
 +        (void)fd;
 +        (void)flags;
@@ -4020,7 +4020,7 @@ index a9d6824..014e11d 100644
 +}
 +
 +U32 KNativeSocketObject::recvfrom(KThread* thread, const KFileDescriptorPtr& fd, U32 buffer, U32 length, U32 flags, U32 address, U32 address_len) {
-+#ifdef BOXEDWINE_PC_VNET
++#ifdef BOXEDWINE_YORE_VNET
 +    (void)fd;
 +    (void)flags;
 +    (void)address;

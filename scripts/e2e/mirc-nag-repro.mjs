@@ -7,7 +7,7 @@
 //
 // ── ROOT CAUSE — fully attributed 2026-08 (supersedes every earlier theory
 // in this header's history, including the BoxedWine-scheduler one) ─────────
-// The freezes were guest /dev/pcwm SAB rounds sitting UNSERVICED on the main
+// The freezes were guest /dev/yorewm SAB rounds sitting UNSERVICED on the main
 // thread. Three mechanisms, each named by measurement (emulator-side
 // fd/syscall probes + Chrome traces), fixed/mitigated in js/apps/wine/:
 //   1. ctx.getImageData seeding view.image at window materialize — a GPU
@@ -31,7 +31,7 @@
 // with syscall wall-time in syscall.cpp — its huge values were blocked
 // syscall TIME, not executed instructions; the contextTime ratchet is real
 // but was not this bug); DNS/socket blocking (fd probe: every slow fd was
-// /dev/pcwm); the transferred OffscreenCanvas; screenshot/tracing overhead
+// /dev/yorewm); the transferred OffscreenCanvas; screenshot/tracing overhead
 // (stalls persisted with both disabled).
 //
 // Verify a fix by re-running THIS script: worst `ran main loop in …` after
@@ -111,7 +111,7 @@ await page.addInitScript(() => {
 // Playwright route.fulfill body — fulfill() (even path-based) base64-encodes
 // through the CDP protocol and hits ERR_STRING_TOO_LONG past ~512MB (see
 // boxedwine-rootless.mjs's comment). So the bytes must be reachable under the
-// served tree at vendor/boxedwine/Wine-11.0-winepc.zip (gitignored).
+// served tree at vendor/boxedwine/Wine-11.0-wineyore.zip (gitignored).
 //
 // The installer verifies the DOWNLOADED url against the bytes/sha256 we
 // advertise below, and those are computed from ISO_PATH — so the served file
@@ -121,7 +121,7 @@ await page.addInitScript(() => {
 // a 404 or a digest error long before mIRC boots. Link the served path at
 // ISO_PATH so "serve what we hashed" is true by construction.
 const pkgBase = "https://pc-previews.eric-c6b.workers.dev/packages/boxedwine-fs";
-const SERVED_REL = "vendor/boxedwine/Wine-11.0-winepc.zip";
+const SERVED_REL = "vendor/boxedwine/Wine-11.0-wineyore.zip";
 const servedPath = new URL(`../../${SERVED_REL}`, import.meta.url).pathname;
 if (resolve(servedPath) !== resolve(ISO_PATH)) {
   let servedOk = false;
@@ -183,7 +183,7 @@ page.on("console", (m) => {
     // "ran main loop in Nms" is BoxedWine's OWN scheduler reporting how long it
     // ran the guest before returning to the browser — the single most important
     // line for this bug, and it was being filtered out.
-    /ran main loop|pcwm:|bw-pcwm|winepc|wine-input|Loaded boxedwine|Launching|working directory|fatal|Failed|BoxedWine Wine FS|Installing|\[sched\]|\[longtask\]|\[bw-go\]|\[sab-pump\]/i.test(
+    /ran main loop|yorewm:|bw-yorewm|wineyore|wine-input|Loaded boxedwine|Launching|working directory|fatal|Failed|BoxedWine Wine FS|Installing|\[sched\]|\[longtask\]|\[bw-go\]|\[sab-pump\]/i.test(
       t,
     )
   ) {
@@ -221,7 +221,7 @@ await page.evaluate(async () => {
   localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   localStorage.setItem("yore.tips.disabled", "1");
   localStorage.setItem("yore.wine.engine", "boxed");
-  // Both bwWmDebug (every /dev/pcwm read, every 4-20ms) AND bwInputDebug
+  // Both bwWmDebug (every /dev/yorewm read, every 4-20ms) AND bwInputDebug
   // (every POS message, and the Options dialog alone fires ~50 of them on
   // open) turned out to flood the renderer with console-message IPC and
   // made page.screenshot()/evaluate() start timing out mid-test — a
@@ -230,7 +230,7 @@ await page.evaluate(async () => {
   // OFF for this run so the timing measured is the real, unaided app.
   //
   // EXCEPTION: bwInputDebug is a 2s *summary* (one deduped line per interval),
-  // not a per-op flood like bwWmDebug — it is the only way to read the pcwm
+  // not a per-op flood like bwWmDebug — it is the only way to read the yorewm
   // round counters (writes / dispatchMs / gapMs) that attribute a long
   // BoxedWine slice to host round-trips vs guest compute. Its volume is ~1
   // line/2s, far below the IPC level that confounded the earlier runs.

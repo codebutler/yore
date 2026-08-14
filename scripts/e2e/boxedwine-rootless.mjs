@@ -1,7 +1,7 @@
-// boxedwine-rootless.mjs — winepc.drv rootless: SkiFree CREATE + snow.
+// boxedwine-rootless.mjs — wineyore.drv rootless: SkiFree CREATE + snow.
 // Root FS comes from the boxedwine-fs disc package (R2). For offline/local
-// runs, set BOXEDWINE_FS_ZIP to a Wine-*-winepc.zip (or leave unset to use
-// vendor/boxedwine/Wine-11.0-winepc.zip / boxedwine.zip when present) — the
+// runs, set BOXEDWINE_FS_ZIP to a Wine-*-wineyore.zip (or leave unset to use
+// vendor/boxedwine/Wine-11.0-wineyore.zip / boxedwine.zip when present) — the
 // script fulfills the Worker package URLs from that file.
 // Usage: node scripts/e2e/boxedwine-rootless.mjs [baseUrl]
 import { chromium } from "playwright";
@@ -17,7 +17,7 @@ await mkdir(OUT, { recursive: true });
 async function resolveLocalZip() {
   const candidates = [
     process.env.BOXEDWINE_FS_ZIP,
-    "vendor/boxedwine/Wine-11.0-winepc.zip",
+    "vendor/boxedwine/Wine-11.0-wineyore.zip",
     "vendor/boxedwine/boxedwine.zip",
   ].filter(Boolean);
   for (const c of candidates) {
@@ -61,8 +61,8 @@ if (localMeta) {
   // Point the channel at the same-origin vendored zip (dev-server serves it).
   // Do NOT route.fulfill the 504MB body — Playwright base64-encodes path
   // fulfills and hits ERR_STRING_TOO_LONG.
-  const rel = localMeta.path.includes("Wine-11.0-winepc.zip")
-    ? "vendor/boxedwine/Wine-11.0-winepc.zip"
+  const rel = localMeta.path.includes("Wine-11.0-wineyore.zip")
+    ? "vendor/boxedwine/Wine-11.0-wineyore.zip"
     : "vendor/boxedwine/boxedwine.zip";
   const zipUrl = `${BASE.replace(/\/$/, "")}/${rel}`;
   const pkgBase = "https://pc-previews.eric-c6b.workers.dev/packages/boxedwine-fs";
@@ -92,7 +92,7 @@ const logs = [];
 const marks = {
   loadedZip: false,
   skiFreeCreate: false,
-  pcwmFlush: 0,
+  yorewmFlush: 0,
   workingDirFail: false,
   fatal: null,
 };
@@ -100,8 +100,8 @@ page.on("console", (m) => {
   const t = m.text();
   logs.push(t);
   if (/Loaded boxedwine\.zip/i.test(t)) marks.loadedZip = true;
-  if (/pcwm:\s*CREATE.*SkiFree/i.test(t)) marks.skiFreeCreate = true;
-  if (/pcwm:\s*FLUSH/i.test(t)) marks.pcwmFlush++;
+  if (/yorewm:\s*CREATE.*SkiFree/i.test(t)) marks.skiFreeCreate = true;
+  if (/yorewm:\s*FLUSH/i.test(t)) marks.yorewmFlush++;
   if (/could not open working directory/i.test(t)) marks.workingDirFail = true;
   if (
     (/didn.t open a window|Failed to start/i.test(t) || /\bfatal\b/i.test(t)) &&
@@ -111,7 +111,7 @@ page.on("console", (m) => {
     marks.fatal = t.slice(0, 200);
   }
   if (
-    /pcwm:|bw-pcwm|winepc|Loaded boxedwine|Launching|working directory|fatal|Failed|BoxedWine Wine FS|Installing/i.test(
+    /yorewm:|bw-yorewm|wineyore|Loaded boxedwine|Launching|working directory|fatal|Failed|BoxedWine Wine FS|Installing/i.test(
       t,
     )
   ) {
@@ -205,7 +205,7 @@ void (async () => {
 await openPromise.catch((e) => console.log("openExe error:", e.message));
 
 const deadline = Date.now() + 300000;
-while (Date.now() < deadline && !(marks.skiFreeCreate && marks.pcwmFlush > 0)) {
+while (Date.now() < deadline && !(marks.skiFreeCreate && marks.yorewmFlush > 0)) {
   await page.waitForTimeout(500);
 }
 await page.waitForTimeout(3000);
@@ -279,6 +279,6 @@ const ok =
   marks.loadedZip &&
   !marks.workingDirFail &&
   marks.skiFreeCreate &&
-  marks.pcwmFlush > 0 &&
+  marks.yorewmFlush > 0 &&
   (stats.pixels?.white || 0) > 10000;
 process.exit(ok ? 0 : 1);

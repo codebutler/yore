@@ -17,7 +17,7 @@
 //   - document — just enough surface for host.js (getElementById('log' /
 //     'compile-status') → null; ensureUiFontsReady → the worker's real
 //     FontFaceSet, which resolves empty exactly like the main-thread path
-//     since pc ships no W95FA font — metrics parity holds because renderer.js
+//     since Yore ships no W95FA font — metrics parity holds because renderer.js
 //     draws with a system font stack).
 //   - localStorage — the registry/INI backend (storage.js). Its OWN ENUMERABLE
 //     properties ARE the entries (storage.js enumerates Object.keys(localStorage)),
@@ -88,7 +88,7 @@ export function installWorkerShim(opts: WorkerShimOpts): void {
       classList: { add() {}, remove() {}, contains: () => false },
     },
     // host.js ensureUiFontsReady does document.fonts.load('11px "W95FA"') etc.
-    // The worker's real FontFaceSet resolves those loads empty (pc ships no
+    // The worker's real FontFaceSet resolves those loads empty (Yore ships no
     // such fonts) — identical to the main-thread path.
     fonts: (globalThis as { fonts?: unknown }).fonts ?? {
       load: async () => [],

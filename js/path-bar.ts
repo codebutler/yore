@@ -69,11 +69,11 @@
 import { stat as vfsStat, list as vfsList } from "./vfs/index.ts";
 import type { VfsEntry } from "./vfs/entries.ts";
 import { pushHandler } from "./keyboard.ts";
-import { appendHostChild } from "../sdk/platform/dom.ts";
+import { wrapEl, type Host } from "../sdk/platform/dom.ts";
 
 export interface PathBarHandle {
   el: unknown; // opaque; use mountInto() in DOM-free contexts
-  mountInto: (host: unknown) => void;
+  mountInto: (host: Host) => void;
   setPath: (next: string) => void;
   destroy: () => void;
 }
@@ -629,8 +629,8 @@ export async function createPathBar({
     el: root.el as unknown,
     /** Mount this path-bar into a host element (the file picker's topbar
      *  or Filer's window content pane). */
-    mountInto(host: unknown) {
-      appendHostChild(host, root.el);
+    mountInto(host: Host) {
+      host.mount(wrapEl(root.el));
     },
     /** Reflect a host-driven navigation: re-render crumbs + nav disabled state. */
     setPath(next: string) {

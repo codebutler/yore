@@ -15,8 +15,8 @@ summary: >
 
 The session started as paperwork. We'd just built a feature matrix of pc's
 four Machines emulator backends — v86, QEMU, TinyEMU, Mini vMac — turned the
-gaps into a tracking epic (#727), and then Eric said the four best words a
-planning doc can hear: "ok lets start fixing."
+gaps into a tracking epic (#727), and then got the four best words a planning
+doc can hear: time to start fixing.
 
 Three tickets fell in one sitting. Two went smoothly and taught the same
 lesson from different angles. The third ate an afternoon on a bug that turned

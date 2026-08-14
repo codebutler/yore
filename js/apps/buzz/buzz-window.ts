@@ -10,10 +10,10 @@
 //
 // DOM-FREE (#627 Phase 3): checked with the no-DOM lib by
 // tsconfig.nodom.json. The `.hostEl()` handouts (the textarea/color-input
-// elements the VIEW already built as toolkit widgets) are bound to a full
-// `El` via `bindHostEl` (sdk/platform/dom.ts) — the one unavoidable
-// unknown→El cast, living in platform, never `wrapUnknown` at this call
-// site. The smiley grid + @mention row are built as toolkit widgets
+// elements the VIEW already built as toolkit widgets) arrive as `Host`
+// handles (sdk/platform/dom.ts) and are unwrapped to a full `El` via
+// `Host.node()` — the one unavoidable driver-only escape hatch, living in
+// platform. The smiley grid + @mention row are built as toolkit widgets
 // (`GhostButton`/`Img`/`Box`/`Span`) rather than raw markup, since
 // `openPopover`/`openListbox` both take widget content.
 //
@@ -34,7 +34,7 @@ import { identiconSvg } from "../../identicon.ts";
 import { openPopover, type PopoverHandle, type Bounds } from "../../../sdk/gui/surface.ts";
 import { openListbox, type ListboxHandle } from "../../../sdk/gui/listbox.ts";
 import { Box, Span, Img, GhostButton, Widget, accent, bgWindow } from "../../../sdk/gui/toolkit.ts";
-import { createEl, bindHostEl, type El, type KeySample } from "../../../sdk/platform/dom.ts";
+import { createEl, type El, type Host, type KeySample } from "../../../sdk/platform/dom.ts";
 
 interface MentionCandidate {
   pubkey: string;
@@ -105,8 +105,8 @@ export interface ComposerOpts {
 }
 
 export interface ComposerHandle {
-  bindTextarea: (el: unknown) => void;
-  bindColor: (el: unknown) => void;
+  bindTextarea: (el: Host) => void;
+  bindColor: (el: Host) => void;
   getText(): string;
   clear(): void;
   focus(): void;
@@ -270,8 +270,8 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     }
   }
 
-  function bindTextarea(raw: unknown): void {
-    ta = bindHostEl(raw);
+  function bindTextarea(raw: Host): void {
+    ta = raw.node();
     ta.attr("rows", String(opts.rows ?? 3));
 
     ta.onKeys((k) => {
@@ -303,11 +303,11 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     }
   }
 
-  function bindColor(host: unknown): void {
+  function bindColor(host: Host): void {
     // The toolkit has no color widget; create the <input type=color> and
     // inline-style it to the classic swatch, mounted into the host slot the
     // view hands us.
-    const hostHandle = bindHostEl(host);
+    const hostHandle = host.node();
     colorEl = createEl("input");
     colorEl.attr("type", "color");
     colorEl.setValue(opts.format().color || "#000000");
@@ -384,8 +384,8 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
 }
 
 // Scroll a log container (captured via `.hostEl()`) to the bottom.
-export function scrollToBottom(raw: unknown): void {
+export function scrollToBottom(raw: Host | null): void {
   if (raw == null) return;
-  const el = bindHostEl(raw);
+  const el = raw.node();
   el.setScrollTop(el.scrollHeight());
 }

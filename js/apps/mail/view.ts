@@ -27,6 +27,7 @@ import {
   type SidebarGroup,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 import { fromText, relTime, shortPub, type MailItem, type MailEnvelope } from "./mail-model.ts";
 
 export interface MailViewOpts {
@@ -54,7 +55,7 @@ export interface MailViewHandle {
   clearPreview(): void;
   /** Hand the preview-body host to the driver (it renders plain text or a
    *  custom-kind renderer into it). */
-  withPreviewBodyHost(fn: (el: unknown) => void): void;
+  withPreviewBodyHost(fn: (el: Host) => void): void;
   /** The From/Copy elements for direct tooltip wiring (shadow scraper can't). */
   idValueEl(fn: (el: unknown) => void): void;
 }

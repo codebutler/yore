@@ -481,7 +481,7 @@ Final verification on 2026-08-14:
   TypeScript and Biome checks. The fork worktree is clean at
   `368939602f35be97cd2e35ee3300af2c3ca61f3a`.
 - pc: lint, formatting, typecheck (including the route-name source guard), and
-  all 2,347 unit/integration tests pass.
+  all 2,403 unit/integration tests pass on the merge with current `main`.
 - Two-browser acceptance: all 18 mesh checks pass, including node and keyed
   gateway ICMPv6/TCP/UDP, a deliberately dropped TCP SYN followed by lwIP
   retransmission, guest return traffic, opt-in guest reachability, and an

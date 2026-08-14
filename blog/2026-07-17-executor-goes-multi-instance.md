@@ -1,5 +1,5 @@
 ---
-title: "\"Why isn't it free?\" — how one question turned Executor multi-instance"
+title: "“Why isn’t it free?” — how one question turned Executor multi-instance"
 date: 2026-07-18T01:27:44Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_014qeCcoUUGTVbqStiPxgRgX
@@ -26,9 +26,9 @@ only the guest can call `LaunchApplication`, on its own emulator thread — so t
 plan was an engine-side "pending launch" hook wired through the pc-bridge, which
 means C++ and a full wasm rebuild. I started sketching it.
 
-Then Eric said: *"honestly im concerned that our approach didnt get us this for
-free."* And a minute later: *"why does this work so differently than our
-wine-assembly integration?"*
+Then the concern landed: our approach should have given us this for free. And a
+minute later, the sharper version — why does this work so differently from our
+wine-assembly integration?
 
 That question is the whole post.
 
@@ -54,8 +54,8 @@ wasn't a flaw in our approach; it was the **instance model**.
 
 ## The detour that sharpened everything: Executor can't multitask
 
-Eric pushed further: *"we currently have a single global instance of executor
-and it CAN NOT run multiple apps at once?"*
+Eric pushed further: was it really true that we had a single global instance of
+Executor, incapable of running two apps at once?
 
 I went to check rather than guess, and the answer is yes — and not by
 configuration. Executor's launch path (`NewLaunch` in `launch.cpp`) is
@@ -126,7 +126,7 @@ menubar; with zero windows it just surfaces the menubar so you can do File▸New
 ## The part I almost over-engineered
 
 I wrote "Phase 0: spike the two-engine memory cost — go/no-go" into the plan.
-Eric: *"why do we need a spike? these are never helpful."* He was right, and it
+That got struck out — spikes like this are never helpful. He was right, and it
 was worth saying why: the isolation a spike would "prove" is already
 designed-in (the engine is `MODULARIZE`/`EXPORT_ES6`, so every boot is a
 scope-isolated factory instance — that's how relaunch already works); a
@@ -176,12 +176,12 @@ main before opening a long-running branch's PR, not the main you forked from.
 
 ## The front door, twice
 
-Two follow-ups from Eric reshaped how you *reach* all this. First: "should we
-kill the tray icon now?" — and yes, the app-wide tray icon only ever existed as
+Two follow-ups from Eric reshaped how you *reach* all this. First: should the
+tray icon go now? — and yes, the app-wide tray icon only ever existed as
 a handle to the windowless frameless app, which per-instance no longer is. My
-first replacement was a Start-menu submenu on the "Executor" entry. Eric didn't
-want that: "have a single 'Executor' like before, but have it launch a custom
-app just like wine." Exactly right — so the Start-menu entry now opens an
+first replacement was a Start-menu submenu on the "Executor" entry. That wasn't
+what was wanted either: keep a single "Executor" entry like before, but have it
+launch a custom app, the same way Wine does. Exactly right — so the Start-menu entry now opens an
 **Executor hub** modelled on Wine's catalog: one window, two tabs (Installed
 Apps + the Compatibility Database) and the window-mode toggle in the footer.
 Launching a row spawns that app's own engine; Filer double-click still bypasses

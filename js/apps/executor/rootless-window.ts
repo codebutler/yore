@@ -18,10 +18,10 @@
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. Everything element/canvas-DOM lives behind
-// `sdk/platform/dom.ts` (`El`, typed events, `onWindowResize`,
+// `sdk/platform/dom.ts` (`El`, `Host`, typed events, `onWindowResize`,
 // `mountToDocumentBody`) and `sdk/platform/canvas.ts` (`CanvasEl`,
-// `createCanvas`/`attachCanvas`, `dataUrlFromImageData`) — this file never
-// names a DOM type or touches `.raw`.
+// `createCanvas`, `dataUrlFromImageData`) — this file never names a DOM type
+// or touches `.raw`.
 
 import { mountToolkitWindow } from "../../gui-app.ts";
 import { closeWindow, showWindowGroup } from "../../window-actions.ts";
@@ -30,19 +30,14 @@ import { toMacKeyCode } from "../../wasm-worker/keymap.ts";
 import { buildExecutorView } from "./view.ts";
 import {
   createEl,
-  wrapUnknown,
   mountToDocumentBody,
   onWindowResize,
   type El,
   type PointerSample,
   type Dispose,
 } from "../../../sdk/platform/dom.ts";
-import {
-  createCanvas,
-  attachCanvas,
-  dataUrlFromImageData,
-  type CanvasEl,
-} from "../../../sdk/platform/canvas.ts";
+import { windowHandle } from "../../../sdk/platform/window.ts";
+import { createCanvas, dataUrlFromImageData, type CanvasEl } from "../../../sdk/platform/canvas.ts";
 
 // ── wasm ABI (byte-for-byte sync with vendor/executor pcbridge.cpp) ──────
 
@@ -449,8 +444,8 @@ export function createRootlessCompositor(
         frame.withHost((el) => {
           // Clip the buffer to the visible desktop (below the menubar /
           // on-screen); the canvas may be larger and offset negatively.
-          wrapUnknown(el).style("overflow", "hidden");
-          const canvas = attachCanvas(el);
+          el.style("overflow", "hidden");
+          const canvas = el.canvas();
           canvas.setBacking(w, h);
           // data-no-drag: the guest's own titlebar handles dragging (same
           // seam as the Wayland compositor's CSD clients / Wine native).
@@ -476,7 +471,7 @@ export function createRootlessCompositor(
         return;
       }
       view.win = win;
-      const winEl = wrapUnknown(win);
+      const winEl = windowHandle(win).node();
       view.winEl = winEl;
       // Strip pc's frame (background/border/shadow): Platinum IS the frame.
       winEl.addClass("wl-csd");
@@ -717,7 +712,7 @@ export function createRootlessCompositor(
       (chrome) => {
         const frame = buildExecutorView(chrome);
         frame.withHost((el) => {
-          const canvas = attachCanvas(el);
+          const canvas = el.canvas();
           canvas.setBacking(w, h);
           canvas.el.setData("noDrag", "");
           // tabindex=0 — see the content-window mount above; the strip canvas
@@ -739,7 +734,7 @@ export function createRootlessCompositor(
         return;
       }
       st.win = win;
-      const winEl = wrapUnknown(win);
+      const winEl = windowHandle(win).node();
       st.winEl = winEl;
       winEl.addClass("wl-csd");
       // Same click-to-raise policy as content windows (see mountView).

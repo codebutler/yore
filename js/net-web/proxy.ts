@@ -27,6 +27,11 @@ import {
   stripHostPort,
   type DirectoryServer,
 } from "./directory-page.ts";
+// Host match is a pure leaf (safe under bun test). The VFS-touching serve
+// path is dynamically imported only when Host is local.<zone> — a static
+// import of local-gateway.ts pulls vfs and breaks proxy-*.test.ts via a
+// circular export (subscribe not yet bound).
+import { matchLocalFileHost } from "./local-gateway-host.ts";
 
 function peerKeyFromHost(hostHeader: string | undefined): string | null {
   if (!hostHeader) return null;
@@ -182,6 +187,24 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       status: 400,
       body: "Bad Request",
     });
+    return;
+  }
+
+  // http://local.<zone>/<vfs-path> — Surf Gecko file:// gateway (#875).
+  // Checked before peer-key / directory routing so the reserved label never
+  // falls through as an unknown Host.
+  if (matchLocalFileHost(req.headers.host, listProxyDnsZones())) {
+    const { serveLocalFileRequest } = await import("./local-gateway.ts");
+    const local = await serveLocalFileRequest({
+      path: req.path,
+      method: req.method,
+      query: req.query,
+      post: req.method === "POST" ? bodyToPostFields(req.body) : undefined,
+      host: req.headers.host,
+      origin: req.headers.origin,
+      referer: req.headers.referer,
+    });
+    await writeHttpResponse(conn.socket.writable, local);
     return;
   }
 

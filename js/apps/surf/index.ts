@@ -9,10 +9,18 @@ import { ensureNetworkForBrowse } from "../../net-web/index.ts";
 import { buildSurfView, type SurfView } from "./view.ts";
 
 export function create() {
+  let openWindowImpl: (url?: string | null) => Promise<void> = async () => {};
   const app = toolkitApp<SurfView>(
     { app: "surf", title: "Surf", width: 760, height: 520 },
-    (chrome) => buildSurfView(chrome),
-    { onQuit: (view) => view.dispose() },
+    (chrome) =>
+      buildSurfView(chrome, {
+        openWindow: (url) => {
+          void openWindowImpl(url);
+        },
+      }),
+    // onClose: per-window teardown (engine + server-list subs). onQuit alone
+    // misses windows already closed in a multi-instance app (#875 / #860).
+    { onClose: (view) => view.dispose(), onQuit: (view) => view.dispose() },
   );
 
   // Open a fresh window (toolkitApp show() mounts a new one) and optionally
@@ -21,6 +29,7 @@ export function create() {
     await app.show();
     if (url) await app.active()?.navigate(url);
   }
+  openWindowImpl = openWindow;
 
   async function show(opts?: { url?: string }): Promise<void> {
     ensureNetworkForBrowse();

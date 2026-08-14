@@ -4,11 +4,8 @@
 import type { ProxyConn, ProxyModule } from "../../vnet/proxy/types.ts";
 import { handleIrcConnection } from "./irc/session.ts";
 import { handleOscarConnection } from "./oscar/session.ts";
-
 export const IRC_PORT = 6667;
 export const OSCAR_PORT = 5190;
-/** Companion ports some classic clients probe after auth. */
-export const OSCAR_COMPANION_PORTS = [5191, 5192, 5193] as const;
 
 function dbg(...args: unknown[]): void {
   try {
@@ -29,11 +26,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     await handleIrcConnection(conn.socket);
     return;
   }
-  if (
-    conn.protocol === "oscar" ||
-    conn.port === OSCAR_PORT ||
-    (OSCAR_COMPANION_PORTS as readonly number[]).includes(conn.port)
-  ) {
+  if (conn.protocol === "oscar" || conn.port === OSCAR_PORT) {
     await handleOscarConnection(conn.socket);
     return;
   }

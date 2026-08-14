@@ -105,8 +105,8 @@ sites that don't error when they match nothing:
 
 ## Then main deleted the ground we were standing on
 
-The fixes were committed, pushed, PR open — and Eric asked "conflicts?"
-`mergeable_state: "dirty"`. While the hunt was running, the shell epic's
+The fixes were committed, pushed, PR open — and then came the one-word check on
+conflicts. `mergeable_state: "dirty"`. While the hunt was running, the shell epic's
 close-out had merged: **delete `cb-window` entirely, every window is a
 WindowSurface.** It had deleted `css/cb-window.css` (taking the leaking
 transform block with it) and swept the same stale tag checks we'd just fixed —
@@ -121,7 +121,7 @@ two.
 
 ## Postscript: the missing bottom edge
 
-Eric then spotted one more: "a regression with window borders." An edge-pixel
+Eric then spotted one more — a regression with window borders. An edge-pixel
 comparison against the pre-cutover rev showed the left border intact on both
 — but the bottom row of every window was body-colored at HEAD where the old
 rev had the 1px accent line. The classic frame is subtler than it looks: it

@@ -96,8 +96,8 @@ so the emscripten glue survives being imported from a `blob:` URL — a future
 disc-loading embedder was the documented reason it was written, and this was
 that future. It all worked. I shipped it. It merged.
 
-Then Eric asked why. "Those are fine to bundle in. Why did you think that was
-too big? This is not 1999!"
+Then Eric asked why. Those engines are perfectly fine to bundle in — where had
+"too big" even come from? This is not 1999.
 
 And he was right, and the premise fell apart the moment I actually checked it.
 **The committed x86_64 engine wasn't in the base page load either.** Every

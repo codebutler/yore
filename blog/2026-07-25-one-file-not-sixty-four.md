@@ -22,10 +22,8 @@ resume by skipping complete segments, assemble with `new Blob(parts)`.
 It felt responsible. Hoist the filesystem work into the filesystem. Don't
 let the next app copy-paste a segment planner.
 
-Then Eric asked the question that deleted half the design:
-
-> can you confirm that the browser isn't already able to handle huge blobs
-> in indexeddb efficiently?
+Then Eric asked the question that deleted half the design: had anyone confirmed
+the browser *couldn't* already handle huge blobs in IndexedDB efficiently?
 
 ## The wrong fear
 
@@ -49,10 +47,8 @@ reason to exist.
 
 ## What a real OS does
 
-Eric's next poke was sharper:
-
-> on a real operating system wouldn't you have a single file that was
-> written incrementally?
+Eric's next poke was sharper: on a real operating system, wouldn't this be one
+file, written incrementally?
 
 Yes. Open one path. Write chunks as they arrive. Resume from `stat.size`.
 Nobody ends a download with sixty-four sibling segment files and a JSON

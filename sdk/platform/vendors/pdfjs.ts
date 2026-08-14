@@ -37,7 +37,7 @@
 // down; the next `buildPageSlots()`/`buildThumbs()` call replaces them.
 
 import { TextLayer } from "../../../vendor/pdfjs/pdfjs.mjs";
-import type { Dispose } from "../dom.ts";
+import type { Dispose, Host } from "../dom.ts";
 
 /** Thumbnails render at this CSS width, px. */
 export const THUMB_WIDTH = 116;
@@ -216,9 +216,9 @@ export interface PdfPageHost {
   scrollCurrentHighlightIntoView(idx: number): void;
 }
 
-export function createPdfPageHost(scrollHost: unknown, thumbsHost: unknown): PdfPageHost {
-  const scroll = scrollHost as HTMLElement;
-  const thumbsWrap = thumbsHost as HTMLElement;
+export function createPdfPageHost(scrollHost: Host, thumbsHost: Host): PdfPageHost {
+  const scroll = scrollHost.node().raw;
+  const thumbsWrap = thumbsHost.node().raw;
   const doc = scroll.ownerDocument;
 
   const styleEl = doc.createElement("style");

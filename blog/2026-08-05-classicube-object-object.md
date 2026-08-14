@@ -1,5 +1,5 @@
 ---
-title: "The canvas that rendered as the text \"[object Object]\""
+title: "The canvas that rendered as the text “[object Object]”"
 date: 2026-08-05T09:29:26Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01Es13Ly2HKiQr5dV9YoXV7V

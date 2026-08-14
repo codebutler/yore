@@ -15,6 +15,7 @@ import { bgForCard } from "./model.ts";
 import { playTransition } from "./transition.ts";
 import { createScriptSession } from "./script.ts";
 import { importCss } from "../../css-import.ts";
+import { wrapEl } from "../../../sdk/platform/dom.ts";
 import type { SlideEntry, SlideWin, SlideBackground, SlideLink, SlideObj } from "./slide-window.ts";
 
 // The window handle startPresentation actually needs: a mounted Slide
@@ -73,7 +74,7 @@ export function startPresentation(win: PresentWin): void {
     idx = Math.max(0, Math.min(i, stack!.cards.length - 1));
     stack!.current = idx;
     paintCurrent();
-    if (idx !== prev) playTransition(card, stack!.cards[idx].transition || "none");
+    if (idx !== prev) playTransition(wrapEl(card), stack!.cards[idx].transition || "none");
   }
 
   // One persistent VM for the whole presentation, so script state (the G

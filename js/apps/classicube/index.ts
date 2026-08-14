@@ -26,15 +26,16 @@ import { toolkitApp } from "../../gui-app.ts";
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
 import { buildClassicubeView, type ClassicubeView } from "./view.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 // Structural shape of engine.ts as consumed from this DOM-free file — a
 // dynamic `import("./engine.ts")` result is typed `any` by TS, so this
 // structural interface is what keeps the call sites below type-checked;
-// `host` is `unknown`, matching view.ts's opaque `screenHost` and engine.ts's
+// `host` is `Host`, matching view.ts's opaque `screenHost` and engine.ts's
 // own `BootEngineOptions`.
 interface ClassicubeEngineModule {
   getInstance(): unknown;
-  bootEngine(opts: { host: unknown; onStatus?: (text: string) => void }): Promise<unknown>;
+  bootEngine(opts: { host: Host; onStatus?: (text: string) => void }): Promise<unknown>;
   shutdownEngine(): Promise<void>;
 }
 

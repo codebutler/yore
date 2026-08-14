@@ -40,7 +40,7 @@ The first instinct — and I'm glad Eric nudged past it — is to start porting
 XADMaster's Arsenic handle to TypeScript. The better instinct showed up as a
 one-line message from Eric mid-research: a link to
 [`benletchford/stuffit-rs`](https://github.com/benletchford/stuffit-rs), a Rust
-StuffIt decoder. Followed shortly by: *"can we compile this to wasm?"*
+StuffIt decoder — and the obvious follow-up: could we just compile that to wasm?
 
 That reframed everything. The question stopped being "how do I implement
 Arsenic" and became "can I get this existing, tested implementation to run in a

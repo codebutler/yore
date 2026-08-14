@@ -9,9 +9,8 @@
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. Builds its own stage/canvas/placeholder markup with
-// `createEl`/`El` (never `wrapUnknown`, never a `.raw` read) — the ONE
-// unavoidable unknown→El bridge, mounting the built stage into the opaque
-// `.hostEl()` handout, goes through `mountHostChild`, a platform helper.
+// `createEl`/`El` (never `wrapUnknown`, never a `.raw` read) — mounting the
+// built stage into the opaque `.hostEl()` handout goes through `Host.mount`.
 // engine.ts (the worker boot/teardown state machine, also DOM-free now) is
 // imported for its real types; scummvm-worker.ts / games.ts stay classic/
 // program modules (the worker + bundled-game seeding).
@@ -25,7 +24,7 @@
 import { isMobile } from "../../mobile.ts";
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { createEl, mountHostChild } from "../../../sdk/platform/dom.ts";
+import { createEl, type Host } from "../../../sdk/platform/dom.ts";
 import { createEngineHost } from "../../../sdk/platform/engine-host.ts";
 
 // The classic style.css, verbatim (bare selectors — the shadow is the scope).
@@ -67,7 +66,7 @@ export interface ScummvmDriver {
   teardown(): void;
 }
 
-export function createScummvmDriver(hostEl: unknown): ScummvmDriver {
+export function createScummvmDriver(hostEl: Host): ScummvmDriver {
   const stage = createEl("div");
   stage.addClass("svm-stage");
   stage.setData("mode", "loading");
@@ -161,7 +160,7 @@ export function createScummvmDriver(hostEl: unknown): ScummvmDriver {
   placeholderError.append(lineError);
   stage.append(placeholderError);
 
-  mountHostChild(hostEl, stage);
+  hostEl.mount(stage);
 
   let bootStarted = false;
 

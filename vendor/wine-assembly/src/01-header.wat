@@ -442,10 +442,9 @@
   (import "host" "voice_set_pan" (func $host_voice_set_pan (param i32 i32)))
   (import "host" "voice_set_freq" (func $host_voice_set_freq (param i32 i32)))
 
-  ;; pc-local: winsock (ws2_32) → Wisp usermode socket bridge. Buffer args are
-  ;; $g2w-converted wasm offsets; the JS side (guest-main.ts) blocks the worker
-  ;; on a SharedArrayBuffer + Atomics round to the main-thread Wisp servicer.
-  ;; See patches/winsock-wisp.patch.
+  ;; Optional winsock host bridge. Buffer args are $g2w-converted wasm offsets.
+  ;; lib/host-imports.js supplies network-unavailable defaults; an embedding
+  ;; host can replace these imports with its own socket transport.
   (import "host" "sock_socket" (func $host_sock_socket (param i32 i32 i32) (result i32)))
   (import "host" "sock_connect" (func $host_sock_connect (param i32 i32 i32) (result i32)))
   (import "host" "sock_send" (func $host_sock_send (param i32 i32 i32) (result i32)))
@@ -456,12 +455,12 @@
   (import "host" "sock_ioctl" (func $host_sock_ioctl (param i32 i32 i32) (result i32)))
   (import "host" "sock_select" (func $host_sock_select (param i32 i32 i32 i32) (result i32)))
   (import "host" "sock_last_error" (func $host_sock_last_error (result i32)))
-  ;; pc-local: ws2_32 resolver/format surface (inet_ntoa, getaddrinfo, htons,
-  ;; getservbyname, WSA* … — the #798 winsock surface). Op-coded: JS switches on
-  ;; the first arg. See $winsock_soft_stub / $winsock_soft_stub2 in 09a6.
+  ;; ws2_32 resolver/format surface (inet_ntoa, getaddrinfo, htons,
+  ;; getservbyname, WSA* …). Op-coded: JS switches on the first arg. See
+  ;; $winsock_soft_stub / $winsock_soft_stub2 in 09a6.
   (import "host" "sock_api" (func $host_sock_api (param i32 i32 i32 i32 i32 i32) (result i32)))
-  ;; pc-local: WSAAsyncSelect — register FD event notifications; the host posts
-  ;; WM_SOCKET messages back via sock_post_event.
+  ;; WSAAsyncSelect registers FD notifications; the host posts WM_SOCKET
+  ;; messages back via sock_post_event.
   (import "host" "sock_async_select" (func $host_sock_async_select (param i32 i32 i32 i32) (result i32)))
   (import "host" "sock_post_event" (func $host_sock_post_event (param i32 i32 i32)))
 
@@ -1061,7 +1060,7 @@
   ;; calls.
   (global $virtual_alloc_top (mut i32) (i32.const 0))
 
-  ;; pc-local (winsock): lazily-allocated static per-thread buffers the winsock
+  ;; Lazily-allocated static per-thread buffers the winsock
   ;; resolver/format APIs return pointers into (winsock keeps per-thread static
   ;; storage; a single reused buffer per kind matches that contract). 0 = unallocated.
   (global $winsock_hostent (mut i32) (i32.const 0))
@@ -1116,6 +1115,10 @@
   ;; to have populated client-rect globals before they look at them.
   (global $createwnd_implicit_show (mut i32) (i32.const 0))
   (global $focus_hwnd (mut i32) (i32.const 0))
+  ;; Most-recent EDIT control (class 2) to hold keyboard focus. Opening a menu
+  ;; can move $focus_hwnd before the command fires, so standard Edit commands
+  ;; and their enable state retain this target until the control is destroyed.
+  (global $last_focus_edit (mut i32) (i32.const 0))
   (global $clipboard_format_counter (mut i32) (i32.const 0xBFFF))
   (global $guid_counter (mut i32) (i32.const 0))
   ;; waveOut audio state

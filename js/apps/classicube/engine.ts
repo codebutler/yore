@@ -6,8 +6,8 @@
 // boot-time focus grab + refocus guard, the pointer-lock re-request guard,
 // and the full teardown choreography) lives in `sdk/platform/engine-host.ts`;
 // this file drives it through its typed, DOM-free surface only, using
-// `wrapUnknown`/`El` (sdk/platform/dom.ts) for the one opaque host handle and
-// the resize wiring below — same posture as pinball-window.ts / doom-window.ts.
+// `Host`/`El` (sdk/platform/dom.ts) for the one opaque host handle and the
+// resize wiring below — same posture as pinball-window.ts / doom-window.ts.
 //
 // ClassiCube's web build is single-threaded and WebGL-rendered. It runs on the
 // MAIN THREAD: its interop is deeply DOM-coupled — 2D-canvas font rendering,
@@ -50,7 +50,7 @@
 // settings persist to IndexedDB via CCFS, inside the engine.
 
 import { createEngineHost, type EngineHost } from "../../../sdk/platform/engine-host.ts";
-import { wrapUnknown, devicePixelRatio, type Dispose } from "../../../sdk/platform/dom.ts";
+import { devicePixelRatio, type Dispose, type Host } from "../../../sdk/platform/dom.ts";
 import { releaseSlot } from "../../emscripten-slot.ts";
 
 // Absolute (base-path-safe) URL of the vendored engine — engine.ts is 3 dirs
@@ -84,7 +84,7 @@ export function getInstance(): unknown {
 }
 
 export interface BootEngineOptions {
-  host: unknown; // opaque handle to stage element; wrapped internally
+  host: Host; // opaque handle to stage element; wrapped internally
   onStatus?: ((text: string) => void) | null;
 }
 
@@ -96,9 +96,9 @@ export async function bootEngine({ host, onStatus = null }: BootEngineOptions): 
   if (instance) return instance;
   if (bootPromise) return bootPromise;
   if (!host) throw new Error("bootEngine: host is required");
-  // Wrap the opaque host ONCE at entry (the DOM-free driver posture — see
+  // Unwrap the opaque host ONCE at entry (the DOM-free driver posture — see
   // doom-window.ts / pinball-window.ts).
-  const stageEl = wrapUnknown(host);
+  const stageEl = host.node();
 
   bootPromise = (async () => {
     // Create the engine host, which abstracts away all DOM interactions.

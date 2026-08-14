@@ -14,7 +14,8 @@ import { write as vfsWrite, stat as vfsStat } from "../../vfs/index.ts";
 import { FILTERS, applyNoBg } from "./filters.ts";
 import * as mediapipe from "../../../sdk/platform/vendors/mediapipe.ts";
 import { createMediaHost } from "../../../sdk/platform/media-host.ts";
-import { attachCanvas, createCanvas } from "../../../sdk/platform/canvas.ts";
+import { createCanvas } from "../../../sdk/platform/canvas.ts";
+import type { Host } from "../../../sdk/platform/dom.ts";
 
 // One entry of filters.js's FILTERS table (checkJs:false — typed at the seam).
 type CamFilter = (typeof FILTERS)[number];
@@ -44,8 +45,8 @@ export interface CamDriver {
 
 // Build the output/sampler canvases + hidden source video inside `host` (the
 // opaque `.cam-view` element the view hands over) and return the driver.
-export function createCamDriver(hostEl: unknown, cb: CamCallbacks): CamDriver {
-  const outSurface = attachCanvas(hostEl);
+export function createCamDriver(hostEl: Host, cb: CamCallbacks): CamDriver {
+  const outSurface = hostEl.canvas();
   const outCtx = outSurface.ctx();
   // object-fit: contain output canvas, full-bleed. image-rendering flips per
   // filter (chunky filters want pixelated, PHOTO/CRT want smooth).

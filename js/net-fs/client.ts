@@ -218,8 +218,11 @@ async function handleEvent(payload: unknown, peerId: string | typeof SELF) {
       : getRoster().find((entry) => entry.peerId === peerId);
   if (!sender) return;
   evictPath(sender.pubkey, event.dir);
+  const { folderNameForPubkey } = await import("./index.ts");
+  const folderName = folderNameForPubkey(sender.pubkey);
+  if (!folderName) return;
   const { invalidate: vfsInvalidate } = await import("../vfs/index.ts");
-  vfsInvalidate("/Neighbors/" + sender.hostname + (event.dir === "/" ? "" : event.dir), {
+  vfsInvalidate("/Neighbors/" + folderName + (event.dir === "/" ? "" : event.dir), {
     kind: "remote-change",
   });
 }

@@ -58,7 +58,7 @@ function resolveHostname(hostname: string) {
   return nameIndex().get(hostname) || null; // { hostname, pubkey } or null
 }
 
-function folderNameForPubkey(pubkey: string): string | null {
+export function folderNameForPubkey(pubkey: string): string | null {
   for (const [name, peer] of nameIndex()) {
     if (peer.pubkey === pubkey) return name;
   }

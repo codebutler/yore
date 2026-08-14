@@ -25,7 +25,6 @@ import {
   KIND_WRITE,
   MAX_BYTES,
   PROTOCOL_VERSION,
-  WATCH_TTL_MS,
   EVT_DEBOUNCE_MS,
 } from "./protocol.ts";
 import { getActions, onPeerLeave } from "./lobby.ts";
@@ -79,7 +78,7 @@ interface SanitizedEntry {
 }
 
 let started = false;
-const watches = new WatchTable(WATCH_TTL_MS);
+const watches = new WatchTable();
 const coalescer = new EventCoalescer(EVT_DEBOUNCE_MS, (peerId, dir, kind) => {
   getActions()?.sendEvt({ v: PROTOCOL_VERSION, t: "chg", dir, kind }, peerTarget(peerId));
 });

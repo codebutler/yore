@@ -2,14 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { EventCoalescer, WatchTable } from "./watch-table.ts";
 
 describe("netFS watches", () => {
-  test("registers, expires, and purges watches", () => {
-    let now = 0;
-    const table = new WatchTable(100, () => now);
+  test("retains watches for a peer's connection and purges them on leave", () => {
+    const table = new WatchTable();
     table.watch("a", "/Shared");
     expect(table.peersWatching("/Shared")).toEqual(["a"]);
-    now = 101;
-    expect(table.peersWatching("/Shared")).toEqual([]);
-    table.watch("a", "/Shared");
     table.purgePeer("a");
     expect(table.peersWatching("/Shared")).toEqual([]);
   });

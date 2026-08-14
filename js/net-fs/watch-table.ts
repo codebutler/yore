@@ -1,24 +1,16 @@
 export class WatchTable {
-  private watches = new Map<string, Map<string, number>>();
-
-  constructor(
-    private ttlMs: number,
-    private now: () => number = Date.now,
-  ) {}
+  private watches = new Map<string, Set<string>>();
 
   watch(peerId: string, dir: string) {
     let dirs = this.watches.get(peerId);
-    if (!dirs) this.watches.set(peerId, (dirs = new Map()));
-    dirs.set(dir, this.now() + this.ttlMs);
+    if (!dirs) this.watches.set(peerId, (dirs = new Set()));
+    dirs.add(dir);
   }
 
   peersWatching(dir: string) {
-    const now = this.now();
     const peers: string[] = [];
     for (const [peerId, dirs] of this.watches) {
-      for (const [watched, expires] of dirs) if (expires <= now) dirs.delete(watched);
-      if (dirs.size === 0) this.watches.delete(peerId);
-      else if ((dirs.get(dir) ?? 0) > now) peers.push(peerId);
+      if (dirs.has(dir)) peers.push(peerId);
     }
     return peers;
   }

@@ -7,8 +7,8 @@
 #
 # Sources (first match):
 #   1. inputs.source_url
-#   2. inject_wineyore=true → download current channel zip, replace wineyore
-#      binaries from vendor/boxedwine/wineyore/dist/, bump version
+#   2. inject_wineyore=true → download current channel zip, install wineyore,
+#      switch the prefix to Graphics=yore, remove legacy winepc, bump version
 #   3. vendor/boxedwine/Wine-11.0-wineyore.zip / boxedwine.zip (local)
 #
 # Required repo secrets: R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY,
@@ -88,9 +88,20 @@ jobs:
             mkdir -p inject/home/username/.wine/drive_c/windows/system32
             mkdir -p inject/opt/wine/lib/wine/i386-unix
             mkdir -p inject/opt/wine/lib/wine/i386-windows
+            unzip -q disc.iso home/username/.wine/user.reg -d inject
             cp vendor/boxedwine/wineyore/dist/wineyore.drv inject/home/username/.wine/drive_c/windows/system32/wineyore.drv
             cp vendor/boxedwine/wineyore/dist/wineyore.so inject/opt/wine/lib/wine/i386-unix/wineyore.so
             cp vendor/boxedwine/wineyore/dist/wineyore.drv inject/opt/wine/lib/wine/i386-windows/wineyore.drv
+            USER_REG=inject/home/username/.wine/user.reg
+            if grep -q '\[Software\\\\Wine\\\\Drivers\]' "$USER_REG"; then
+              if grep -q '"Graphics"=' "$USER_REG"; then
+                sed -i 's/"Graphics"=".*"/"Graphics"="yore"/' "$USER_REG"
+              else
+                sed -i '/\[Software\\\\Wine\\\\Drivers\]/a "Graphics"="yore"' "$USER_REG"
+              fi
+            else
+              printf '\n[Software\\\\Wine\\\\Drivers]\n"Graphics"="yore"\n' >> "$USER_REG"
+            fi
             # Guest resolver → the vnet gateway. The upstream TinyCore base ships
             # `nameserver 8.8.8.8`, which sends every lookup off-LAN and makes the
             # manifest-driven internal zones (irc.buzz.internal, aim.buzz.internal)
@@ -101,9 +112,21 @@ jobs:
             printf 'nameserver 10.0.2.1\n' > inject/etc/resolv.conf
             (cd inject && zip -u ../disc.iso \
               etc/resolv.conf \
+              home/username/.wine/user.reg \
               home/username/.wine/drive_c/windows/system32/wineyore.drv \
               opt/wine/lib/wine/i386-unix/wineyore.so \
               opt/wine/lib/wine/i386-windows/wineyore.drv)
+            # The emulator exposes /dev/yorewm, not the retired /dev/pcwm ABI.
+            # Leaving Graphics=pc or winepc in a republished image makes every
+            # app wait forever before its first rootless window.
+            for legacy in \
+              home/username/.wine/drive_c/windows/system32/winepc.drv \
+              opt/wine/lib/wine/i386-unix/winepc.so \
+              opt/wine/lib/wine/i386-windows/winepc.drv; do
+              if unzip -Z1 disc.iso | LC_ALL=C grep -qx "$legacy"; then
+                zip -dq disc.iso "$legacy"
+              fi
+            done
             next_ver=$((prev_ver + 1))
             echo "version=${next_ver}" >> "$GITHUB_OUTPUT"
             echo "Injected wineyore → channel v${next_ver}"
@@ -124,6 +147,22 @@ jobs:
           fi
           ls -l disc.iso
           echo "bytes=$(stat -c%s disc.iso)" >> "$GITHUB_OUTPUT"
+
+      - name: Validate Yore display ABI
+        run: |
+          set -euo pipefail
+          graphics_count=$(unzip -p disc.iso home/username/.wine/user.reg |
+            awk '$0 == "\"Graphics\"=\"yore\"" { count++ } END { print count + 0 }')
+          yore_count=$(unzip -Z1 disc.iso |
+            LC_ALL=C awk '/\/wineyore\.(drv|so)$/ { count++ } END { print count + 0 }')
+          if [ "$graphics_count" -ne 1 ] || [ "$yore_count" -ne 3 ]; then
+            echo "::error::image must contain Graphics=yore and all three wineyore binaries"
+            exit 1
+          fi
+          if unzip -Z1 disc.iso | LC_ALL=C grep -q '/winepc\.\(drv\|so\)$'; then
+            echo "::error::legacy winepc driver remains in wineyore image"
+            exit 1
+          fi
 
       - name: Compute digest sidecar
         env:

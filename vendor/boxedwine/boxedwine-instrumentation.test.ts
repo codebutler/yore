@@ -16,3 +16,14 @@ test("BoxedWine artifacts retain bounded launch diagnostics", () => {
   expect(wasm.includes("[YORE CPU] pid=%u tid=%u exe=%s")).toBe(true);
   expect(wasm.includes("[YORE SYSCALLS] hotPid=%u hotTotal=%u")).toBe(true);
 });
+
+test("BoxedWine FS republish keeps the guest driver paired with the emulator ABI", () => {
+  const workflow = readFileSync(
+    new URL("../../.github/workflows/boxedwine-fs-disc.yml", import.meta.url),
+    "utf8",
+  );
+  expect(workflow).toContain("unzip -q disc.iso home/username/.wine/user.reg -d inject");
+  expect(workflow).toContain('"Graphics"="yore"');
+  expect(workflow).toContain('zip -dq disc.iso "$legacy"');
+  expect(workflow).toContain("legacy winepc driver remains in wineyore image");
+});

@@ -2,9 +2,8 @@
 // Loads without opening Server/Surf windows. DNS labels carry the full key;
 // the display name prefix is ignored.
 //
-// Two accept paths share this handler:
-//   • yore6 divert (IPv6 fdcb:0000:0009::/48:80) — dest encodes a key hint
-//   • gateway tcp.listen :80 (IPv4 10.0.2.1 + LAN ULA) — Host header selects
+// One wildcard lwIP listener reaches this handler on the gateway and identity
+// addresses. The local endpoint and Host header select the requested identity.
 //
 // net-web/index is lazy-imported so the unknown-Host directory path stays
 // headless under `bun test` (index → bootstrap → network → keyboard/DOM).
@@ -20,7 +19,6 @@ import {
   isYore6Address,
 } from "../vnet/yore6-addr.ts";
 import { listProxyDnsZones } from "../vnet/proxy/registry.ts";
-import { registerService, type TcpConn } from "../vnet/services.ts";
 import { parseCidr, parseCidr6, resolveGatewayCidr6, DEFAULT_CONFIG } from "../vnet/config.ts";
 import { readHttpRequest, writeHttpResponse } from "./proxy-http.ts";
 import {
@@ -34,8 +32,6 @@ import {
 // import of local-gateway.ts pulls vfs and breaks proxy-*.test.ts via a
 // circular export (subscribe not yet bound).
 import { matchLocalFileHost } from "./local-gateway-host.ts";
-
-const HTTP_PORT = 80;
 
 function peerKeyFromHost(hostHeader: string | undefined): string | null {
   if (!hostHeader) return null;
@@ -274,48 +270,4 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
  */
 export function listDnsNames(): { name: string; pubkey: string }[] {
   return dnsNamesCache;
-}
-
-let gatewayListen: { port: number; unregister: () => void } | null = null;
-
-/**
- * Listen on gateway :80 (IPv4 + LAN ULA) via the host-services seam.
- * Idempotent — safe to call from ensureGuestServices on every vnet enable.
- */
-export function ensureGatewayHttpListen(): { port: number; unregister: () => void } {
-  if (gatewayListen) return gatewayListen;
-  gatewayListen = registerService({
-    port: HTTP_PORT,
-    label: "Surf HTTP",
-    onConnection(socket: TcpConn) {
-      const proxyConn: ProxyConn = {
-        peerKey: "",
-        port: HTTP_PORT,
-        protocol: "http",
-        // Empty dest → not yore6; Host header alone selects the peer.
-        destAddr: "",
-        socket,
-      };
-      void handleConnection(proxyConn);
-    },
-  });
-  // Warm listDnsNames for Settings once the live façade is available.
-  void loadNetWeb()
-    .then((nw) => {
-      dnsNamesCache = serversToDnsNames(nw.getServers() as DirectoryServer[]);
-    })
-    .catch(() => {});
-  return gatewayListen;
-}
-
-/** Test-only. Clears the listen memo; port may already be gone via unregisterService. */
-export function resetGatewayHttpListenForTests() {
-  if (gatewayListen) {
-    try {
-      gatewayListen.unregister();
-    } catch {
-      /* already dropped */
-    }
-    gatewayListen = null;
-  }
 }

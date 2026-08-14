@@ -27,9 +27,6 @@ export const manifest = {
     listen: [
       { port: 6667, protocol: "irc" },
       { port: 5190, protocol: "oscar" },
-      { port: 5191, protocol: "oscar" },
-      { port: 5192, protocol: "oscar" },
-      { port: 5193, protocol: "oscar" },
     ],
     dns: { zone: "buzz.internal" },
     module: () => import("../../buzz/proxy/index.ts"),

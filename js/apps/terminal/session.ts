@@ -64,7 +64,7 @@ async function ensureBins(
       );
       // Interactive SSH client (Go x/crypto/ssh wasm over vnet.hostConnect).
       kernel.register!("ssh", (ctx: object) => runSsh(ctx as Parameters<typeof runSsh>[0]));
-      // `ping` — vnet ICMP / p2p peer echo (js/ping-command.ts). The kernel
+      // `ping` — vnet ICMP / YoreNet-overlay ICMPv6 (js/ping-command.ts). The kernel
       // ctx carries the process abort signal, so ^C ends the echo loop.
       kernel.register!("ping", (ctx: object) => runPing(ctx as Parameters<typeof runPing>[0]));
       // `ifconfig` — read-only interface report (js/ifconfig-command.ts).

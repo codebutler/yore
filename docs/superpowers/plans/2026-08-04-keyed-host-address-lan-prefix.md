@@ -1,7 +1,12 @@
 # Keyed host address + LAN prefix — every pc gets a unique IPv6 identity
 
-**Status:** planned
+**Status:** planned (address layout shipped; transport superseded)
 **Date:** 2026-08-04
+**Transport:** The TCP splice and `GC_PING` described here are historical and
+must not be extended. Their replacement, including the generic tcpip.js
+forwarding table, is the single
+[YoreNet IPv6 mesh plan](./2026-08-13-yorenet-ipv6-overlay.md). This document
+remains authoritative only for the frozen address layout.
 **Supersedes (in part):** the "one shared LAN ULA" assumption in
 [Guest networking](../specs/2026-06-21-guest-networking-design.md) and the
 "host has no yore6 address of its own" posture of

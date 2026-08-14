@@ -135,8 +135,10 @@ jobs:
               # keyed-lan-cross-pc / keyed-prefix-slaac / machines identity — not
               # the whole Neighbors stack (peer-names, hostnames, …).
               - 'js/net-fs/identity.ts'
-              - 'js/net-fs/guest-connect.ts'
-              - 'js/net-fs/guest-connect-engine.ts'
+              - 'js/net-fs/bootstrap.ts'
+              - 'js/net-fs/lobby.ts'
+              - 'js/net-fs/overlay.ts'
+              - 'js/net-fs/protocol.ts'
               # keyed-prefix-slaac self-divert: ensureOnline → lobby → proxy
               # plugin → host. Keep the glob — host/proxy pull most of the tree
               # (render, config, protocol, proxy-http, directory-page, …).

@@ -20,7 +20,7 @@ export const TOPIC_REACH_CHANGED = "yore.vnet.reach-changed";
 
 export interface ReachPolicy {
   reachable: boolean;
-  /** Allowed TCP ports; EMPTY = all ports (while reachable is true). */
+  /** Allowed TCP and UDP ports; EMPTY = all ports (while reachable is true). */
   ports: number[];
 }
 

@@ -2442,19 +2442,16 @@ literal or DNS name (`ping 10.0.2.100`, `ping gateway.internal`) is a **real
 ICMP echo** through the vnet lwIP stack (`vnet.pingEcho` — the tcpip.js ping
 session, which reports the round-trip time). A **keyId** (the 64-hex system
 identity key), a `/Neighbors` peer hostname, or a **yore6 IPv6** literal (the
-`fdcb:0:0:9::` sink /128 or an `fdcb:a…` keyed-LAN address) is an **app-level
-echo over the YoreNet bridge** — the bridge splices TCP streams only, ICMP cannot
-cross it — via a `GC_PING`/`GC_PING_RESP` round-trip on the net-fs `nfsGc`
-action (`guest-connect-engine.ts`), labeled `(yorenet)` in the output. A keyed-LAN
-address resolves to the pc that OWNS the prefix (its YoreNet gateway; fail-closed
-on 40-bit prefix collisions, same as the divert) and the header says whose
-gateway answers; our own key/gateway address round-trips through the SELF
-loopback. Own-prefix *guest* addresses are an honest error (no ICMPv6 path to
-a guest), as is any non-yore6 IPv6. Flags: `-c count` (default 4), `-i
+`fdcb:0:0:9::` identity `/128` or an `fdcb:a…` keyed-LAN address) is a **real
+ICMPv6 echo** over the binary `nfs6` YoreNet packet overlay. It has normal ping
+output (`64 bytes … icmp_seq … time …`), not an application-level echo label.
+A keyed-LAN gateway (`<prefix>::1`) is the owning node; prefix resolution is
+fail-closed on 40-bit collisions. Our own node reply is local ICMPv6, so it
+also works without a peer transport. Flags: `-c count` (default 4), `-i
 interval`, `-W timeout`; ^C (where the ctx carries an abort signal) stops the
 loop and prints the stats. Pure argv parse + target resolution are bun-tested
-leaves (`js/ping-command.test.ts`); the engine echo is covered in
-`guest-connect.test.ts`.
+leaves (`js/ping-command.test.ts`); packet framing, ownership, and firewall
+policy are covered under `js/vnet/overlay/*.test.ts`.
 
 **`ifconfig`:** a JS command registered in both shells
 (`js/ifconfig-command.ts`, the same seam as `ssh`/`ping`). A **read-only**

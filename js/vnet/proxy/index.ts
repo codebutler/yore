@@ -1,8 +1,8 @@
-// index.ts — enable/disable yore6 proxy (registry + status). Divert hooks live
-// in wan.ts via tryHandleYore6Tcp; this module owns APPS scan + metrics.
+// index.ts — enable/disable proxy listeners on the ordinary lwIP TCP stack.
 
 import { rebuildProxyTable, listProxyBindings, resetProxyRegistryForTests } from "./registry.ts";
-import { yore6ActiveConnections } from "./dispatch.ts";
+import { dispatchProxyConnection, yore6ActiveConnections } from "./dispatch.ts";
+import { registerService } from "../services.ts";
 import type { ProxyBinding, ProxyManifest } from "./types.ts";
 
 export type { ProxyManifest, ProxyModule, ProxyConn, ProxyBinding } from "./types.ts";
@@ -15,7 +15,7 @@ export {
   bindingForDnsZone,
   resetProxyRegistryForTests,
 } from "./registry.ts";
-export { tryHandleYore6Tcp, yore6ActiveConnections } from "./dispatch.ts";
+export { dispatchProxyConnection, yore6ActiveConnections } from "./dispatch.ts";
 export {
   answerProxyDns,
   isProxyDnsName,
@@ -23,12 +23,9 @@ export {
   parseProxyDnsName,
   formatProxyNodeUrl,
   sanitizeDnsLabel,
-  setRemoteVmNameResolver,
-  type RemoteVmNameResolver,
 } from "./dns.ts";
-export { enableYore6Sink } from "./sink.ts";
-
 let enabled = false;
+let serviceHandles: { unregister(): void }[] = [];
 
 /**
  * Scan APPS for proxy: manifests and arm dispatch.
@@ -38,6 +35,14 @@ export async function enableProxy(): Promise<void> {
   try {
     const { APPS } = await import("../../app-registry.ts");
     rebuildProxyTable(APPS as Record<string, { proxy?: ProxyManifest }>);
+    for (const handle of serviceHandles) handle.unregister();
+    serviceHandles = listProxyBindings().map((binding) =>
+      registerService({
+        port: binding.port,
+        label: `${binding.appId} ${binding.protocol}`,
+        onConnection: (conn) => dispatchProxyConnection(conn, binding),
+      }),
+    );
     enabled = true;
   } catch (err) {
     console.warn("[vnet-yore6] enableProxy failed:", err);
@@ -46,6 +51,8 @@ export async function enableProxy(): Promise<void> {
 }
 
 export function disableProxy(): void {
+  for (const handle of serviceHandles) handle.unregister();
+  serviceHandles = [];
   enabled = false;
 }
 

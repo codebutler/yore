@@ -1,38 +1,17 @@
 // js/ping-command.ts — `ping` for the Yore Shell (`ping <keyId|host|ipv4|ipv6>`).
-// One command, two transports, chosen by what the target IS:
+// One command and one real ICMP path through the vnet lwIP stack. Keys, peer
+// names, and keyed IPv6 addresses additionally use the YoreNet roster to
+// resolve ownership before lwIP performs the ordinary route lookup.
 //
-//   • IPv4 / DNS name        → real ICMP echo through the vnet lwIP stack
-//                              (js/vnet pingEcho — gateway, guest leases,
-//                              gateway.internal records).
-//   • keyId / peer hostname /
-//     yore6 IPv6             → an app-level echo over the P2P bridge
-//                              (net-fs GC_PING — the bridge carries TCP
-//                              streams only, ICMP cannot cross it, so a peer
-//                              ping is a protocol round-trip, labeled "p2p").
-//
-// IPv6 targets resolve through the yore6 address plan (js/vnet/yore6-addr):
-// a sink /128 embeds a key hint, a keyed-LAN /64 embeds 40 key bits — both
-// map back to the OWNING pc, so pinging one measures the round-trip to that
-// pc (the address's P2P gateway), and the output says so. A keyed-LAN
-// address under OUR OWN prefix that isn't the gateway `::1` is one of our
-// guests — there is no ICMPv6 path to a guest, so that's an honest error,
-// not a faked reply.
+// IPv6 targets resolve through the yore6 address plan and are passed unchanged
+// to lwIP. Node /128s and keyed guest /64s therefore use the same real ICMPv6
+// path as any routed interface.
 //
 // DOM-free at module load: the pure argv parser + target resolver are leaf
 // exports (bun-tested); runPing dynamic-imports vnet / net-fs / network.
 
-import {
-  IDENTITY_YORE,
-  isYore6Address,
-  isKeyedLanAddress,
-  fromIpv6,
-  fromLanAddress,
-  matches,
-  matchesLanPrefix,
-  hostLanAddress,
-  toIpv6,
-} from "./vnet/yore6-addr.ts";
-import { resolveByLanPrefixIn } from "./net-fs/lan-prefix.ts";
+import { IDENTITY_YORE, isYore6Address, isKeyedLanAddress, toIpv6 } from "./vnet/yore6-addr.ts";
+import { resolveOverlayDestination } from "./vnet/overlay/routing.ts";
 import { buildNameIndex, listingPeers } from "./net-fs/peer-names.ts";
 import { parseIpv6Text, formatIp } from "./vnet/wan/codecs.ts";
 
@@ -101,11 +80,9 @@ export interface PingResolveCtx {
 
 export type PingPlan =
   /** ICMP over the vnet — `host` may still be a name (resolved at run time). */
-  | { kind: "icmp4"; host: string }
-  /** App-level echo over the P2P bridge to the pc owning `pubkey`. `addr` is
-   *  the address form shown in reply lines; `via` labels whose gateway
-   *  answers; `loopback` marks our own key (SELF delivery). */
-  | { kind: "p2p"; pubkey: string; addr: string; via: string; loopback: boolean }
+  | { kind: "icmp"; host: string }
+  /** A roster-owned mesh target. `loopback` marks a local node echo. */
+  | { kind: "overlay"; pubkey: string; addr: string; loopback: boolean }
   /** `retryable` marks "peer not (yet) in the roster" errors — a fresh lobby
    *  fills asynchronously as hellos arrive, so these are worth re-resolving
    *  against a newer roster snapshot for a bounded window. */
@@ -114,14 +91,14 @@ export type PingPlan =
 const HEX32 = /^[0-9a-f]{32}$/i;
 const HEX64 = /^[0-9a-f]{64}$/i;
 
-function p2pPlan(ctx: PingResolveCtx, pubkey: string, addr: string): PingPlan {
+function overlayPlan(ctx: PingResolveCtx, pubkey: string, addr: string): PingPlan {
   const key = pubkey.toLowerCase();
   if (ctx.selfPubkey && key === ctx.selfPubkey.toLowerCase()) {
-    return { kind: "p2p", pubkey: key, addr, via: "this pc (loopback)", loopback: true };
+    return { kind: "overlay", pubkey: key, addr, loopback: true };
   }
   const peer = ctx.roster.find((p) => p.pubkey.toLowerCase() === key);
   if (!peer) return { kind: "error", message: "no online peer with that key", retryable: true };
-  return { kind: "p2p", pubkey: key, addr, via: peer.hostname, loopback: false };
+  return { kind: "overlay", pubkey: key, addr, loopback: false };
 }
 
 /**
@@ -134,7 +111,7 @@ export function resolvePingTarget(target: string, ctx: PingResolveCtx): PingPlan
 
   // A bare 64-hex keyId (the system identity key peers are addressed by).
   if (HEX64.test(t)) {
-    return p2pPlan(ctx, t, toIpv6(IDENTITY_YORE, t));
+    return overlayPlan(ctx, t, toIpv6(IDENTITY_YORE, t));
   }
   if (HEX32.test(t)) {
     return {
@@ -152,7 +129,7 @@ export function resolvePingTarget(target: string, ctx: PingResolveCtx): PingPlan
       : null;
   for (const [name, peer] of buildNameIndex(listingPeers(ctx.roster, selfPeer))) {
     if (name.toUpperCase() === t.toUpperCase()) {
-      return p2pPlan(ctx, peer.pubkey, toIpv6(IDENTITY_YORE, peer.pubkey));
+      return overlayPlan(ctx, peer.pubkey, toIpv6(IDENTITY_YORE, peer.pubkey));
     }
   }
 
@@ -166,62 +143,31 @@ export function resolvePingTarget(target: string, ctx: PingResolveCtx): PingPlan
     }
     const addr = formatIp(bytes);
 
-    // yore6 sink /128 — a pc's identity address; the embedded 8-byte hint
-    // narrows the key, matches() against the full roster key confirms it.
-    if (isYore6Address(bytes)) {
-      const dec = fromIpv6(bytes);
-      if (!dec || dec.identity !== IDENTITY_YORE) {
-        return { kind: "error", message: "unsupported yore6 identity family" };
-      }
-      if (ctx.selfPubkey && matches(IDENTITY_YORE, ctx.selfPubkey, bytes)) {
-        return p2pPlan(ctx, ctx.selfPubkey, addr);
-      }
-      const owner = ctx.roster.find((p) => matches(IDENTITY_YORE, p.pubkey, bytes));
-      if (!owner) {
-        return { kind: "error", message: "no online peer owns this address", retryable: true };
-      }
-      return p2pPlan(ctx, owner.pubkey, addr);
-    }
-
-    // Keyed-LAN /64 — a pc's guest prefix. The ping target is the OWNING pc
-    // (the address's P2P gateway); own-prefix guest addresses have no ICMPv6
-    // path, so only our gateway ::1 is pingable locally.
-    if (isKeyedLanAddress(bytes)) {
-      if (!fromLanAddress(bytes)) {
-        return { kind: "error", message: "unsupported keyed-LAN identity family" };
-      }
-      if (ctx.selfPubkey && matchesLanPrefix(IDENTITY_YORE, ctx.selfPubkey, bytes)) {
-        if (addr === hostLanAddress(IDENTITY_YORE, ctx.selfPubkey)) {
-          return p2pPlan(ctx, ctx.selfPubkey, addr);
-        }
+    if (isYore6Address(bytes) || isKeyedLanAddress(bytes)) {
+      const resolved = resolveOverlayDestination(
+        bytes,
+        ctx.selfPubkey ?? "",
+        ctx.roster.map((peer) => peer.pubkey),
+      );
+      if (resolved.kind === "drop") {
+        const ambiguous = resolved.reason.includes("ambiguous");
         return {
           kind: "error",
-          message: "guest addresses are not pingable (the bridge carries TCP only)",
+          message: ambiguous ? resolved.reason : "no online peer owns this address",
+          retryable: ambiguous ? undefined : true,
         };
       }
-      const res = resolveByLanPrefixIn(
-        ctx.roster.map((p) => p.pubkey),
-        bytes,
-      );
-      if (res && "ambiguous" in res) {
-        return { kind: "error", message: "ambiguous keyed prefix (40-bit collision)" };
-      }
-      if (!res)
-        return { kind: "error", message: "no online peer owns this prefix", retryable: true };
-      return p2pPlan(ctx, res.pubkey, addr);
+      return overlayPlan(ctx, resolved.pubkey, addr);
     }
 
-    return {
-      kind: "error",
-      message: "IPv6 is pingable only for yore6 YoreNet addresses (fdcb:…)",
-    };
+    return { kind: "icmp", host: addr };
   }
 
   // IPv4 literal or a DNS name (gateway.internal, guest leases) → real ICMP.
-  return { kind: "icmp4", host: t };
+  return { kind: "icmp", host: t };
 }
 
-/** True when the target's SHAPE needs the P2P transport brought up before it
+/** True when the target's SHAPE needs the overlay transport brought up before it
  *  can even be resolved (keys + yore6/keyed-LAN literals). Hostnames stay
  *  ambiguous — they resolve against whatever roster is already live, falling
  *  back to the vnet's DNS. */
@@ -263,9 +209,9 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-/** Bring the network + net-fs lobby up for a P2P ping; resolves once the
+/** Bring the network + net-fs lobby up for an overlay ping; resolves once the
  *  lobby is started (bounded wait) or throws with a shell-worthy message. */
-async function ensureP2p(): Promise<void> {
+async function ensureOverlay(): Promise<void> {
   const net = await import("./network/index.ts");
   try {
     await net.ensureOnline();
@@ -273,7 +219,7 @@ async function ensureP2p(): Promise<void> {
     throw new Error("YoreNet is down");
   }
   const boot = await import("./net-fs/bootstrap.ts");
-  boot.ensureGuestConnectTransport();
+  boot.ensureOverlayTransport();
   const lobby = await import("./net-fs/lobby.ts");
   for (let i = 0; i < 50 && !lobby.isStarted(); i++) await sleep(100);
   if (!lobby.isStarted()) throw new Error("YoreNet transport did not come up");
@@ -333,13 +279,13 @@ export async function runPing(ctx: PingCtx): Promise<number> {
     return plan;
   };
 
-  let p2pReady = false;
-  const wantP2p = needsP2pTransport(target);
+  let overlayReady = false;
+  const wantOverlay = needsP2pTransport(target);
   let plan: PingPlan;
-  if (wantP2p) {
+  if (wantOverlay) {
     try {
-      await ensureP2p();
-      p2pReady = true;
+      await ensureOverlay();
+      overlayReady = true;
     } catch (e) {
       err(`ping: ${target}: ${(e as Error).message}\n`);
       return 1;
@@ -353,28 +299,24 @@ export async function runPing(ctx: PingCtx): Promise<number> {
   // name, it may be a /Neighbors peer whose lobby just isn't up yet — bring
   // the P2P transport up and re-resolve before declaring "unknown host".
   let resolvedIp: string | null = null;
-  if (plan.kind === "icmp4") {
+  if (plan.kind === "icmp") {
     const vnet = await import("./vnet/index.ts");
     const vnetUp = vnet.isEnabled();
     const ip = vnetUp ? await vnet.hostResolve(plan.host) : null;
-    if (ip && !ip.includes(":")) {
+    if (ip) {
       resolvedIp = ip;
-    } else if (!ip && !plan.host.includes(".")) {
+    } else if (!plan.host.includes(".") && !plan.host.includes(":")) {
       try {
-        await ensureP2p();
-        p2pReady = true;
+        await ensureOverlay();
+        overlayReady = true;
         const retry = await discoverPlan();
-        if (retry.kind === "p2p") plan = retry;
+        if (retry.kind === "overlay") plan = retry;
       } catch {
         /* transport didn't come up — fall through to the vnet-side error */
       }
     }
-    if (plan.kind === "icmp4" && resolvedIp === null) {
-      if (ip?.includes(":")) {
-        // hostResolve answered with a LAN v6 (a learned guest address) —
-        // same honest gap as the keyed-LAN guest case.
-        err(`ping: ${target}: resolves to an IPv6 guest address (not pingable)\n`);
-      } else if (!vnetUp) {
+    if (plan.kind === "icmp" && resolvedIp === null) {
+      if (!vnetUp) {
         err(`ping: ${target}: Network is unreachable (virtual network is down)\n`);
       } else {
         err(`ping: ${target}: unknown host\n`);
@@ -388,34 +330,26 @@ export async function runPing(ctx: PingCtx): Promise<number> {
     return 1;
   }
 
-  // Per-echo probe + header, per transport.
+  // Per-echo probe + header. Both plan shapes call the same lwIP ICMP API;
+  // the mesh shape only adds roster ownership and transport readiness.
   let header: string;
   let probe: (seq: number) => Promise<{ rttMs: number; from: string; tag: string } | null>;
 
-  if (plan.kind === "p2p") {
-    const gc = await import("./net-fs/guest-connect.ts");
-    if (!p2pReady) {
-      // A roster-hostname target resolved off an already-running lobby
-      // without the ensure step; the engine still needs the transport
-      // reason latched before pinging.
+  if (plan.kind === "overlay") {
+    if (!overlayReady) {
       try {
-        await ensureP2p();
+        await ensureOverlay();
       } catch (e) {
         err(`ping: ${target}: ${(e as Error).message}\n`);
         return 1;
       }
     }
-    const { pubkey, addr, via } = plan;
-    header = `PING ${target} (${addr}): YoreNet echo via ${via}\n`;
+    const { addr } = plan;
+    const vnet = await import("./vnet/index.ts");
+    header = `PING ${target} (${addr}): 56 data bytes\n`;
     probe = async () => {
-      let rtt: number | null;
-      try {
-        rtt = await gc.pingPeer(pubkey, { timeoutMs });
-      } catch (e) {
-        const code = (e as Error).message;
-        throw new Error(code === "EHOSTUNREACH" ? "peer went offline" : "YoreNet transport lost");
-      }
-      return rtt === null ? null : { rttMs: rtt, from: addr, tag: " (yorenet)" };
+      const reply = await vnet.pingEcho(addr, { timeoutMs });
+      return reply === null ? null : { rttMs: reply.rttMs, from: addr, tag: "" };
     };
   } else {
     const vnet = await import("./vnet/index.ts");
@@ -449,8 +383,9 @@ export async function runPing(ctx: PingCtx): Promise<number> {
       min = Math.min(min, reply.rttMs);
       max = Math.max(max, reply.rttMs);
       sum += reply.rttMs;
-      const prefix = plan.kind === "p2p" ? "reply" : "64 bytes";
-      out(`${prefix} from ${reply.from}: seq=${seq} time=${fmtMs(reply.rttMs)} ms${reply.tag}\n`);
+      out(
+        `64 bytes from ${reply.from}: icmp_seq=${seq} time=${fmtMs(reply.rttMs)} ms${reply.tag}\n`,
+      );
     } else {
       out(`Request timeout for seq ${seq}\n`);
     }

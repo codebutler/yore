@@ -1,5 +1,5 @@
 // forward-checksum.test.ts — the pc#714 forwarded-checksum regression, proven
-// against the REAL rebuilt tcpip.wasm (vendor/tcpip/wasm-patches/0005).
+// against the REAL downstream-fork tcpip.wasm.
 //
 // The bug: lwIP STABLE-2_2_0's ip4_forward() unconditionally ZEROED the IP and
 // L4 checksums of every forwarded packet (its `CHECKSUM_GEN_*` guards are
@@ -35,12 +35,19 @@ const ip = (s: string) => Uint8Array.from(s.split(".").map((b) => parseInt(b, 10
 const d4 = (a: Uint8Array) => `${a[0]}.${a[1]}.${a[2]}.${a[3]}`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type Tap = { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
+type Tap = {
+  readable: ReadableStream<Uint8Array>;
+  writable: WritableStream<Uint8Array>;
+  addAddress(cidr: string): Promise<void>;
+};
 interface TestStack {
   interfaces: {
     createTap(o: { mac: string }): Promise<Tap>;
-    createTun(o: { ip: string }): Promise<Tap>;
+    createTun(o: object): Promise<Tap>;
     createBridge(o: { ports: Tap[]; mac: string; ip: string }): Promise<unknown>;
+  };
+  routes: {
+    add(o: { destination: string; via: Tap }): unknown;
   };
 }
 let tcpip: { createStack: () => Promise<TestStack> };
@@ -140,8 +147,9 @@ function guestNic(tap: Tap) {
 test("the forwarded SYN/ACK the guest receives has valid IP + TCP checksums (pc#714)", async () => {
   const stack = await tcpip.createStack();
   const guestTap = await stack.interfaces.createTap({ mac: GUEST_MAC });
-  // TUN before bridge (order is load-bearing — see index.ts).
-  const wanTun = await stack.interfaces.createTun({ ip: `${WAN_ROUTER_IP}/0` });
+  const wanTun = await stack.interfaces.createTun({});
+  await wanTun.addAddress(`${WAN_ROUTER_IP}/32`);
+  stack.routes.add({ destination: "0.0.0.0/0", via: wanTun });
   await stack.interfaces.createBridge({ ports: [guestTap], mac: GW_MAC, ip: "10.0.2.1/24" });
 
   const fc = new FakeClient();

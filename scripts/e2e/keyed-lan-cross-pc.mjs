@@ -1,275 +1,325 @@
-// keyed-lan-cross-pc.mjs — plan L10, simulated two-pc half.
+// Two isolated browser contexts, each with a real pc lwIP stack and fake IPv6
+// guest. Node relays only unchanged nfs6 packet bytes between the contexts;
+// routing, ICMP/UDP/TCP, source checks, and guest policy run in the pages.
 //
-// Two isolated browser CONTEXTS (each its own storage → its own net-fs
-// identity, its own live vnet/lwIP stack — the vnet module is one instance
-// per page, proven singleton in js/vnet/index.ts, so a second pc MUST be a
-// second context). No relays exist in the sandbox, so the Trystero lobby
-// cannot carry the guest-connect action between them; instead the two pages'
-// REAL guest-connect engines (createGuestConnectEngine, wired exactly like
-// js/net-fs/guest-connect.ts's makeLiveEngine — including the real serving
-// half, js/vnet/lan-inbound.serveGuestConnect) are glued by a node-relayed
-// fake transport. Everything else is live: real keyed-prefix derivation from
-// each context's real identity, real addr-learner, real reach-policy store,
-// real slirp originator SYN into a guest behind pc B's real lwIP bridge.
-//
-// Asserts:
-//   1. A guest TCP SYN on pc A to a FOREIGN keyed-LAN address is CLAIMED by
-//      the live keyed-LAN divert (SYN/ACK — never Wisp/refused), resolves the
-//      peer via the seeded prefix cache, reaches the openGuestStream seam,
-//      and fails CLOSED (FIN) with no live lobby — the real sink → lan-divert
-//      → prefix-cache → net-fs wiring, end to end up to the transport.
-//   2. Over the glued engine pair: reach-policy default OFF → ECONNREFUSED.
-//   3. A port allowlist not covering the dest port → ECONNREFUSED.
-//   4. With the policy enabled for the guest's MAC + port: the open splices
-//      through pc B's real originator/bridge into B's guest, and bytes echo
-//      back to pc A. (resolveName/full P2P over real relays needs the PR
-//      preview deploy — out of sandbox scope.)
-//
-// Run: node scripts/e2e/keyed-lan-cross-pc.mjs [port]   (dev-server.py <port>)
+// Run after `python3 dev-server.py 8902`:
+//   node scripts/e2e/keyed-lan-cross-pc.mjs 8902
 
 import { chromium } from "playwright";
-import { suppressBootWindows } from "./lib/quiet-desktop.mjs";
 
-const PORT = process.argv[2] || "8902";
-
+const port = process.argv[2] || "8902";
+const base = `http://localhost:${port}/?mocknet=1&saver=0&welcome=0`;
 let failures = 0;
-const check = (name, ok, detail) => {
-  console.log(`${ok ? "✓" : "✗"} ${name}${detail ? ` — ${detail}` : ""}`);
+function check(label, ok, detail = "") {
+  console.log(`${ok ? "✓" : "✗"} ${label}${detail ? ` — ${detail}` : ""}`);
   if (!ok) failures++;
-};
+}
 
-const browser = await chromium.launch({ args: ["--no-sandbox"] });
+const browser = await chromium.launch({
+  args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+});
 
-async function bootPc(label, guestIid) {
-  const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
-  const page = await ctx.newPage();
-  // See lib/quiet-desktop.mjs — boot windows eat clicks if they open late.
-  await suppressBootWindows(page);
-  page.on("pageerror", (e) => console.log(`[${label} pageerror]`, e.message));
-  await page.goto(`http://localhost:${PORT}/?user=${label}&mocknet=1`, {
-    waitUntil: "domcontentloaded",
+async function boot(label, iid) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  page.on("pageerror", (error) => console.log(`[${label}]`, error.message));
+  await page.goto(`${base}&user=${label}`, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 20_000 });
+  await page.waitForFunction(async () => (await import("/js/vnet/index.ts")).isEnabled(), {
+    timeout: 20_000,
   });
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.register(new URL("/sw.js", location.href), {
-      type: "module",
-      updateViaCache: "none",
-    });
-    await navigator.serviceWorker.ready;
-  });
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 20_000 });
-  await page.waitForTimeout(1500);
-
   const info = await page.evaluate(
-    async ({ guestIid, label }) => {
-      const reg = await import("/js/app-registry.ts");
-      for (const id of ["tips", "stickies"]) {
-        try {
-          await reg.killApp(id);
-        } catch {}
-      }
+    async ({ label, iid }) => {
       const vnet = await import("/js/vnet/index.ts");
       const addr = await import("/js/vnet/yore6-addr.ts");
-      const id = await import("/js/net-fs/identity.ts");
-      const g = await import("/scripts/e2e/fixtures/guest-tcp6.mjs");
-
-      // Wait for the boot-time restore() enable to settle (real identity →
-      // real keyed prefix), then attach the fake guest to the LIVE stack.
-      for (const end = Date.now() + 15_000; !vnet.isEnabled() && Date.now() < end; ) {
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      const me = await id.getIdentity();
-      const prefix = addr.toLanPrefix(addr.IDENTITY_YORE, me.pubkey);
-      const prefixText = prefix.cidr.replace(/\/64$/, "");
-      const mac = label === "PcA" ? "52:54:00:aa:00:0a" : "52:54:00:aa:00:0b";
-      const guest = g.makeGuest({ mac, addr: `${prefixText}${guestIid}` });
+      const identity = await import("/js/net-fs/identity.ts");
+      const fixture = await import("/scripts/e2e/fixtures/guest-tcp6.mjs");
+      const me = await identity.getIdentity();
+      const prefix = addr.toLanPrefix(addr.IDENTITY_YORE, me.pubkey).cidr.replace(/\/64$/, "");
+      const mac = label === "mesh-a" ? "52:54:00:aa:00:0a" : "52:54:00:aa:00:0b";
+      const guest = fixture.makeGuest({ mac, addr: `${prefix}${iid}` });
       vnet.addPort(guest.stream, { mac });
-      const status = vnet.getStatus();
-      // NS the gateway (SLLAO) so lwIP learns the guest MAC AND the passive
-      // addr-learner records the guest's global v6 behind this tap.
-      guest.solicitGateway(status.gateway6);
-      await new Promise((r) => setTimeout(r, 300));
-      window.__pc = { vnet, addr, guest, mac, prefixText };
+      guest.solicitGateway(vnet.getStatus().gateway6);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      const reach = await import("/js/vnet/reach-policy.ts");
+      reach.setReachPolicy(mac, null);
+      window.__meshPc = { vnet, addr, guest, reach, pubkey: me.pubkey, mac };
       return {
         pubkey: me.pubkey,
-        prefixText,
-        gateway6: status.gateway6,
-        guestAddr: guest.addr,
+        node: addr.toIpv6(addr.IDENTITY_YORE, me.pubkey),
+        gateway: vnet.getStatus().gateway6,
+        guest: guest.addr,
         mac,
-        learned: vnet.getStatus().ports.map((p) => ({ mac: p.mac, ip6: p.addrs.ip6 })),
       };
     },
-    { guestIid, label },
+    { label, iid },
   );
-  return { ctx, page, ...info };
+  return { context, page, ...info };
 }
 
-const A = await bootPc("PcA", "99");
-const B = await bootPc("PcB", "42");
-console.log(
-  "pc A:",
-  JSON.stringify({ pubkey: A.pubkey, prefix: A.prefixText, guest: A.guestAddr }),
-);
-console.log(
-  "pc B:",
-  JSON.stringify({ pubkey: B.pubkey, prefix: B.prefixText, guest: B.guestAddr }),
-);
+const a = await boot("mesh-a", "99");
+const b = await boot("mesh-b", "42");
+check("contexts have distinct keyed LANs", a.guest.split("::")[0] !== b.guest.split("::")[0]);
 
-check("the two pcs derived DISJOINT keyed prefixes", A.prefixText !== B.prefixText);
+// A node owns its identity address locally; no overlay transport is needed to
+// reach it. Prove this before replacing the live transport with the relay.
+await Promise.all(
+  [a, b].map((pc) => pc.page.evaluate(async () => (await import("/js/net-fs/overlay.ts")).stop())),
+);
+const selfPing = await a.page.evaluate(
+  (host) => window.__meshPc.vnet.pingEcho(host, { timeoutMs: 1000 }),
+  a.node,
+);
 check(
-  "pc B's addr-learner learned its guest's global v6",
-  B.learned.some((p) => p.mac === B.mac && p.ip6.includes(B.guestAddr)),
-  JSON.stringify(B.learned),
+  "own identity is reachable while overlay transport is stopped",
+  !!selfPing,
+  JSON.stringify(selfPing),
 );
 
-// ── Glue the REAL guest-connect engines with a node-relayed transport ──────
-// (mirrors makeLiveEngine in js/net-fs/guest-connect.ts; serveConnect on each
-// side is the REAL lan-inbound serving half.)
-await A.page.exposeFunction("__gcRelay", async (json) => {
-  await B.page.evaluate((j) => window.__gcIn(j), json).catch(() => {});
+let aToBPackets = 0;
+let dropNextATcpSyn = false;
+let droppedATcpSyns = 0;
+await a.page.exposeFunction("__meshRelay", (packet) => {
+  // One deliberate loss proves TCP is lwIP TCP, not a reliable stream splice.
+  const isTcpSyn = packet[6] === 6 && packet.length > 53 && (packet[53] & 0x02) !== 0;
+  if (dropNextATcpSyn && isTcpSyn) {
+    dropNextATcpSyn = false;
+    droppedATcpSyns++;
+    return;
+  }
+  aToBPackets++;
+  return b.page.evaluate((bytes) => window.__meshInbound(bytes), packet);
 });
-await B.page.exposeFunction("__gcRelay", async (json) => {
-  await A.page.evaluate((j) => window.__gcIn(j), json).catch(() => {});
-});
-const mkEngine = async (page, peerPubkey) => {
-  await page.evaluate(async (peerPubkey) => {
-    const { createGuestConnectEngine } = await import("/js/net-fs/guest-connect-engine.ts");
-    const inbound = await import("/js/vnet/lan-inbound.ts");
-    window.__engine = createGuestConnectEngine({
-      send: (msg) => window.__gcRelay(JSON.stringify(msg)),
-      pubkeyOf: (peerId) => (peerId === "peer" ? peerPubkey : null),
-      serveConnect: (requester, open) => inbound.serveGuestConnect(requester, open),
-      resolveLocalVmName: async () => null,
-      openTimeoutMs: 10_000,
-    });
-    window.__gcIn = (j) => window.__engine.handleMessage(JSON.parse(j), "peer");
-  }, peerPubkey);
-};
-await mkEngine(A.page, B.pubkey);
-await mkEngine(B.page, A.pubkey);
+await b.page.exposeFunction("__meshRelay", (packet) =>
+  a.page.evaluate((bytes) => window.__meshInbound(bytes), packet),
+);
 
-const openFromA = (destAddr, destPort) =>
-  A.page.evaluate(
-    async ({ destAddr, destPort, srcAddr }) => {
-      try {
-        const duplex = await window.__engine.open("peer", "peer", { destAddr, destPort, srcAddr });
-        window.__duplex = duplex;
-        return { ok: true };
-      } catch (e) {
-        return { ok: false, error: String(e && e.message) };
-      }
+async function installTransport(pc, peer) {
+  await pc.page.evaluate(
+    async (peer) => {
+      const live = await import("/js/net-fs/overlay.ts");
+      const { createOverlayTransport } = await import("/js/vnet/overlay/transport.ts");
+      const tun = await import("/js/vnet/yorenet-tun.ts");
+      const { formatIp } = await import("/js/vnet/wan/codecs.ts");
+      live.stop();
+      const { vnet, reach, pubkey } = window.__meshPc;
+      const transport = createOverlayTransport({
+        ownPubkey: () => pubkey,
+        peers: () => [{ peerId: "peer", pubkey: peer.pubkey }],
+        send: (packet) => window.__meshRelay([...packet]),
+        inject: tun.injectYoreNetPacket,
+        findGuest: (address) => vnet.findGuestPortByIp6(formatIp(address)),
+        policy: reach.getReachPolicy,
+      });
+      tun.setYoreNetOutbound(transport.outbound);
+      window.__meshInbound = (packet) => transport.inbound(new Uint8Array(packet), "peer");
+      window.__meshTransport = transport;
     },
-    { destAddr, destPort, srcAddr: A.guestAddr },
+    { pubkey: peer.pubkey },
   );
-
-// 2. Reach-policy default OFF: no policy entry for B's guest → refused.
-const refused = await openFromA(B.guestAddr, 7);
-check(
-  "cross-pc open is REFUSED with no reach policy (default OFF)",
-  !refused.ok && refused.error === "ECONNREFUSED",
-  JSON.stringify(refused),
-);
-
-// 3. Allowlist that does not cover the port → still refused.
-await B.page.evaluate(async (mac) => {
-  const rp = await import("/js/vnet/reach-policy.ts");
-  rp.setReachPolicy(mac, { reachable: true, ports: [9] });
-}, B.mac);
-const wrongPort = await openFromA(B.guestAddr, 7);
-check(
-  "port outside the allowlist is REFUSED",
-  !wrongPort.ok && wrongPort.error === "ECONNREFUSED",
-  JSON.stringify(wrongPort),
-);
-
-// 4. Policy on + port allowed: real originator SYN into B's guest, echo back.
-await B.page.evaluate(async (mac) => {
-  const rp = await import("/js/vnet/reach-policy.ts");
-  rp.setReachPolicy(mac, { reachable: true, ports: [7] });
-  window.__pc.guest.listen(7); // mini echo server on the fake guest
-}, B.mac);
-const opened = await openFromA(B.guestAddr, 7);
-check("open succeeds with the policy enabled", opened.ok, JSON.stringify(opened));
-if (opened.ok) {
-  const echo = await A.page.evaluate(async () => {
-    const payload = new TextEncoder().encode("hello-cross-pc-echo");
-    const w = window.__duplex.writable.getWriter();
-    await w.write(payload);
-    const r = window.__duplex.readable.getReader();
-    const chunks = [];
-    let got = 0;
-    const deadline = Date.now() + 10_000;
-    while (got < payload.length && Date.now() < deadline) {
-      const race = await Promise.race([
-        r.read(),
-        new Promise((res) => setTimeout(() => res(null), deadline - Date.now())),
-      ]);
-      if (!race || race.done) break;
-      chunks.push(race.value);
-      got += race.value.length;
-    }
-    let all = new Uint8Array(got);
-    let o = 0;
-    for (const c of chunks) {
-      all.set(c, o);
-      o += c.length;
-    }
-    return new TextDecoder().decode(all);
-  });
-  check(
-    "bytes echo A → B-guest → A over the spliced stream",
-    echo === "hello-cross-pc-echo",
-    JSON.stringify(echo),
-  );
-  const remote = await B.page.evaluate(() => {
-    const conn = [...window.__pc.guest.conns.values()].find((c) => c.role === "server");
-    return conn ? { est: conn.est } : null;
-  });
-  check("pc B's guest saw a real established TCP connection", !!remote && remote.est === true);
 }
 
-// 1. Live divert leg on pc A: a real guest SYN to B's guest address goes
-// bridge → TUN → sink → tryHandleKeyedLanTcp. Seed A's prefix cache with B's
-// full key (the DNS/hello seam); the divert claims the SYN (accept → SYN/ACK),
-// verifies the key, then fails CLOSED at openGuestStream (no live lobby in
-// the sandbox) → FIN. Full cross-pc splice over real Trystero is a PR-preview
-// deploy check.
-const divert = await A.page.evaluate(
-  async ({ bGuestAddr, bPubkey }) => {
-    const { vnet, addr, guest } = window.__pc;
-    const cache = await import("/js/vnet/proxy/prefix-cache.ts");
-    cache.lanPrefixCache.seed(addr.toLanPrefix(addr.IDENTITY_YORE, bPubkey).bytes, bPubkey);
-    guest.solicitGateway(vnet.getStatus().gateway6);
-    await new Promise((r) => setTimeout(r, 200));
-    const conn = guest.connect({ dst: bGuestAddr, dport: 7 });
-    const opened = await Promise.race([
-      conn.opened.then(() => "open"),
-      conn.closed.then((why) => `closed:${why}`),
-      new Promise((r) => setTimeout(() => r("timeout"), 8000)),
-    ]);
-    const ended = await Promise.race([
-      conn.closed,
-      new Promise((r) => setTimeout(() => r("still-open"), 8000)),
-    ]);
-    return { opened, ended, events: conn.state.events };
-  },
-  { bGuestAddr: B.guestAddr, bPubkey: B.pubkey },
+await installTransport(a, b);
+await installTransport(b, a);
+
+const unknownBefore = aToBPackets;
+const unknownPing = await a.page.evaluate(async () => {
+  const { vnet, addr } = window.__meshPc;
+  const unknown = addr.toIpv6(addr.IDENTITY_YORE, "ff".repeat(32));
+  return vnet.pingEcho(unknown, { timeoutMs: 300 });
+});
+check("unknown overlay identity times out", unknownPing === null);
+check(
+  "unknown overlay identity is dropped before any relay/default route",
+  aToBPackets === unknownBefore,
+);
+
+const nodePing = await a.page.evaluate(
+  (host) => window.__meshPc.vnet.pingEcho(host, { timeoutMs: 2000 }),
+  b.node,
 );
 check(
-  "live sink CLAIMS the foreign keyed-LAN SYN (SYN/ACK, not refused/Wisp)",
-  divert.opened === "open",
-  JSON.stringify(divert),
+  "host ICMPv6 reaches peer identity through raw packets",
+  !!nodePing,
+  JSON.stringify(nodePing),
 );
+
+const gatewayPing = await a.page.evaluate(
+  (host) => window.__meshPc.vnet.pingEcho(host, { timeoutMs: 2000 }),
+  b.gateway,
+);
+check("host ICMPv6 reaches peer keyed gateway", !!gatewayPing, JSON.stringify(gatewayPing));
+
+await b.page.evaluate(() => {
+  const { vnet } = window.__meshPc;
+  vnet.registerService({
+    port: 18081,
+    label: "mesh echo",
+    onConnection(conn) {
+      void (async () => {
+        const reader = conn.readable.getReader();
+        const writer = conn.writable.getWriter();
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value) await writer.write(value);
+        }
+      })();
+    },
+  });
+  vnet.registerUdpService({
+    port: 18082,
+    label: "mesh UDP echo",
+    onDatagram(datagram) {
+      return datagram.reply(datagram.data);
+    },
+  });
+});
+await b.page.waitForTimeout(100);
+
+dropNextATcpSyn = true;
+const nodeTcp = await a.page.evaluate(async (host) => {
+  const socket = await window.__meshPc.vnet.hostConnect(host, 18081);
+  const reply = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timeout")), 5000);
+    socket.onData = (bytes) => {
+      clearTimeout(timer);
+      resolve(new TextDecoder().decode(bytes));
+    };
+  });
+  socket.send(new TextEncoder().encode("node-tcp"));
+  return reply;
+}, b.node);
+check("host TCP reaches peer lwIP listener", nodeTcp === "node-tcp", JSON.stringify(nodeTcp));
+check("lwIP retransmits after a dropped overlay TCP SYN", droppedATcpSyns === 1);
+
+const gatewayTcp = await a.page.evaluate(async (host) => {
+  const socket = await window.__meshPc.vnet.hostConnect(host, 18081);
+  const reply = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timeout")), 3000);
+    socket.onData = (bytes) => {
+      clearTimeout(timer);
+      resolve(new TextDecoder().decode(bytes));
+    };
+  });
+  socket.send(new TextEncoder().encode("gateway-tcp"));
+  const text = await reply;
+  socket.close();
+  return text;
+}, b.gateway);
+check("host TCP reaches peer keyed gateway", gatewayTcp === "gateway-tcp", gatewayTcp);
+
+const nodeUdp = await a.page.evaluate(async (host) => {
+  const socket = await window.__meshPc.vnet.hostUdpConnect(host, 18082);
+  const reply = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timeout")), 3000);
+    socket.onData = (bytes) => {
+      clearTimeout(timer);
+      resolve(new TextDecoder().decode(bytes));
+    };
+  });
+  socket.send(new TextEncoder().encode("node-udp"));
+  const text = await reply;
+  socket.close();
+  return text;
+}, b.node);
+check("host UDP reaches peer lwIP listener", nodeUdp === "node-udp", JSON.stringify(nodeUdp));
+
+const gatewayUdp = await a.page.evaluate(async (host) => {
+  const socket = await window.__meshPc.vnet.hostUdpConnect(host, 18082);
+  const reply = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timeout")), 3000);
+    socket.onData = (bytes) => {
+      clearTimeout(timer);
+      resolve(new TextDecoder().decode(bytes));
+    };
+  });
+  socket.send(new TextEncoder().encode("gateway-udp"));
+  const text = await reply;
+  socket.close();
+  return text;
+}, b.gateway);
+check("host UDP reaches peer keyed gateway", gatewayUdp === "gateway-udp", gatewayUdp);
+
+const guestToNode = await a.page.evaluate(async (host) => {
+  const conn = window.__meshPc.guest.connect({ dst: host, dport: 18081 });
+  await conn.opened;
+  conn.send(new TextEncoder().encode("guest-return"));
+  const end = Date.now() + 3000;
+  while (Date.now() < end && conn.text() !== "guest-return") {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  return conn.text();
+}, b.node);
 check(
-  "divert fails CLOSED at the transport seam (FIN/RST, lobby offline)",
-  divert.ended === "fin" || divert.ended === "rst",
-  String(divert.ended),
+  "guest-initiated TCP return works while its reach policy is off",
+  guestToNode === "guest-return",
 );
+
+const guestNodePing = await a.page.evaluate(
+  (host) => window.__meshPc.guest.ping({ dst: host }),
+  b.node,
+);
+check("guest ICMPv6 reaches peer node with return traffic allowed", guestNodePing === true);
+
+const guestUdpToNode = await a.page.evaluate(async (host) => {
+  const bytes = await Promise.race([
+    window.__meshPc.guest.udpEcho({ dst: host, dport: 18082 }),
+    new Promise((resolve) => setTimeout(() => resolve(null), 3000)),
+  ]);
+  return bytes ? new TextDecoder().decode(bytes) : null;
+}, b.node);
+check(
+  "guest UDP reaches peer node while unsolicited guest reachability is off",
+  guestUdpToNode === "udp-echo",
+  String(guestUdpToNode),
+);
+
+const blocked = await a.page.evaluate(async (host) => {
+  const conn = window.__meshPc.guest.connect({ dst: host, dport: 7 });
+  return Promise.race([
+    conn.opened.then(() => false),
+    new Promise((resolve) => setTimeout(() => resolve(true), 750)),
+  ]);
+}, b.guest);
+check("unsolicited guest TCP is blocked by default", blocked === true);
+
+await b.page.evaluate(() => {
+  const { guest, reach, mac } = window.__meshPc;
+  reach.setReachPolicy(mac, { reachable: true, ports: [7, 9] });
+  guest.listen(7);
+  guest.listenUdp(9);
+});
+
+const guestTcp = await a.page.evaluate(async (host) => {
+  const conn = window.__meshPc.guest.connect({ dst: host, dport: 7 });
+  await conn.opened;
+  conn.send(new TextEncoder().encode("guest-tcp"));
+  const end = Date.now() + 3000;
+  while (Date.now() < end && conn.text() !== "guest-tcp") {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  return conn.text();
+}, b.guest);
+check("opted-in guest TCP crosses the packet mesh", guestTcp === "guest-tcp");
+
+const guestUdp = await a.page.evaluate(async (host) => {
+  const bytes = await Promise.race([
+    window.__meshPc.guest.udpEcho({ dst: host, dport: 9 }),
+    new Promise((resolve) => setTimeout(() => resolve(null), 3000)),
+  ]);
+  return bytes ? new TextDecoder().decode(bytes) : null;
+}, b.guest);
+check("opted-in guest UDP crosses the packet mesh", guestUdp === "udp-echo", String(guestUdp));
+
+const guestPing = await a.page.evaluate(
+  (host) => window.__meshPc.vnet.pingEcho(host, { timeoutMs: 2000 }),
+  b.guest,
+);
+check("opted-in guest answers real ICMPv6", !!guestPing, JSON.stringify(guestPing));
 
 await browser.close();
 console.log(
-  failures
-    ? `\n${failures} check(s) FAILED`
-    : "\nE2E PASS: keyed-LAN cross-pc (simulated transport)",
+  failures ? `\n${failures} mesh check(s) failed` : "\nE2E PASS: raw IPv6 two-context mesh",
 );
 process.exit(failures ? 1 : 0);

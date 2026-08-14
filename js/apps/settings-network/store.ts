@@ -209,6 +209,7 @@ export interface ServiceBinding {
 
 /** Gateway listeners as `getStatus().services` yields them. */
 export interface ServiceListener {
+  protocol?: "tcp" | "udp";
   port: number;
   label: string;
   listening: boolean;
@@ -249,7 +250,7 @@ export function buildServiceRows(input: {
   const byPort = new Map<number, ServiceBinding>();
   for (const b of input.bindings) byPort.set(b.port, b);
   return input.services.map((svc) => {
-    const b = byPort.get(svc.port);
+    const b = svc.protocol === "udp" ? undefined : byPort.get(svc.port);
     return {
       id: svc.port,
       label: svc.label,

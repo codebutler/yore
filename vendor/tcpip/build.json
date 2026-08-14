@@ -1,5 +1,5 @@
 {
-  "$comment": "tcpip.wasm is NOT copied from node_modules — locally source-rebuilt (pc#433 / pc#714); see WASM-PATCH.md + build-wasm.sh. @tcpip/dhcp is likewise source-patched for DHCPINFORM (js-patches/ + dhcp-overlay/ + build-js.sh; see JS-PATCH.md) — vendor/build.sh copies the overlay over node_modules before bundling so a plain re-vendor keeps the fix.",
+  "$comment": "JS and wasm are rebuilt from the exact codebutler/tcpip.js fork commit recorded in build-js.sh/build-wasm.sh. pc applies no local tcpip.js patch stack.",
   "packages": ["tcpip", "@tcpip/dhcp", "@tcpip/dns", "@tcpip/v86"],
   "expects": ["createStack", "createDhcp", "createDns", "createV86NetworkStream"],
   "tsNoCheck": true

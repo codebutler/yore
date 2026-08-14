@@ -2,8 +2,6 @@
 // Loaded via apps/buzz manifest `proxy.module` without opening the Buzz UI.
 
 import type { ProxyConn, ProxyModule } from "../../vnet/proxy/types.ts";
-import { registerService } from "../../vnet/services.ts";
-import type { TcpConn } from "../../vnet/services.ts";
 import { handleIrcConnection } from "./irc/session.ts";
 import { handleOscarConnection } from "./oscar/session.ts";
 
@@ -44,45 +42,6 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     await conn.socket.writable.close();
   } catch {
     /* */
-  }
-}
-
-const gatewayListens = new Map<number, { port: number; unregister: () => void }>();
-
-function listenGateway(port: number, protocol: "irc" | "oscar", label: string): void {
-  if (gatewayListens.has(port)) return;
-  try {
-    const handle = registerService({
-      port,
-      label,
-      onConnection(socket: TcpConn) {
-        const proxyConn: ProxyConn = {
-          peerKey: "",
-          port,
-          protocol,
-          destAddr: "",
-          socket,
-        };
-        void handleConnection(proxyConn);
-      },
-    });
-    gatewayListens.set(port, handle);
-    dbg("gateway listen", label, ":" + port);
-  } catch (err) {
-    // Port may already be taken (e.g. hot reload) — warn once.
-    console.warn("[buzz-proxy] listen failed", label, port, err);
-  }
-}
-
-/**
- * Listen on gateway IRC/OSCAR ports (IPv4 + LAN ULA). Idempotent.
- * Called from guest-services on every vnet enable.
- */
-export function ensureGatewayBuzzListen(): void {
-  listenGateway(IRC_PORT, "irc", "Buzz IRC");
-  listenGateway(OSCAR_PORT, "oscar", "Buzz AIM/OSCAR");
-  for (const p of OSCAR_COMPANION_PORTS) {
-    listenGateway(p, "oscar", `Buzz AIM/OSCAR :${p}`);
   }
 }
 

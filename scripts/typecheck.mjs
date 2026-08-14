@@ -62,6 +62,7 @@ const light = [
   ["bun", ["scripts/check-platform-imports.mjs"]],
   ["bun", ["scripts/check-host-mint.mjs"]],
   ["bun", ["scripts/check-sharedjs-dom.mjs"]],
+  ["bun", ["scripts/check-vnet-route-names.mjs"]],
   ["bun", ["scripts/check-workflow-paths.mjs"]],
 ];
 

@@ -56,6 +56,11 @@ fix goes **into the fork**, not into pc's `patches/`:
   pc's `vendor/executor/patches/` stays empty — even wasm submodule glue lives
   in the fork (`patches/wasm/` + `scripts/apply-wasm-patches.sh`). **No
   app-specific hacks.** Full rule: `.claude/rules/executor.md`.
+- **`vendor/tcpip/`** → https://github.com/codebutler/tcpip.js.
+  Generic lwIP/shim/binding fixes go into the fork. `build-js.sh` and
+  `build-wasm.sh` pin the same exact fork commit; pc keeps no local tcpip.js
+  patch stack and never post-processes its generated bundle. The original
+  project is read-only provenance and must never be contacted.
 - **`vendor/linux-wasm/`** → built by the `nix-wasm` repo (see its `SOURCE.md`).
 
 ## Upstream bug in a vendored dependency → FIX IT IN OUR REPO (don't file/track upstream)
@@ -69,11 +74,9 @@ corrected build; don't leave a "workaround + upstream tracker" as the end state.
 - **Text/JS fix but the package only ships minified dist → source-rebuild,
   not `bun patch`.** Clone the tagged upstream, patch the TypeScript/JS
   source, rebuild, commit the rebuilt artifact (plus the readable `.patch`
-  and a `build-*.sh`). Worked example: `vendor/tcpip/JS-PATCH.md` +
-  `vendor/tcpip/build-js.sh` + `vendor/tcpip/js-patches/` +
-  `vendor/tcpip/dhcp-overlay/` (`@tcpip/dhcp` DHCPINFORM support).
-  `vendor/build.sh` must apply the overlay before bundling so a plain
-  re-vendor doesn't silently drop the fix.
+  and a `build-*.sh`). `vendor/build.sh` must apply the rebuilt source before
+  bundling so a plain re-vendor doesn't silently drop the fix. If an Eric-owned
+  fork exists, use the fork path above instead of creating this patch stack.
 - **The bug is in compiled wasm (or any binary the package ships) → `bun patch`
   CANNOT do it.** bun's patch format does not encode binary files — a committed
   binary patch silently reinstalls the *pristine* file (verified against
@@ -94,8 +97,7 @@ corrected build; don't leave a "workaround + upstream tracker" as the end state.
     pristine file would overwrite your fix on the next re-vendor) and leave a
     `$comment` pointing at the `*-PATCH.md`. On a version bump the `.mjs`
     regenerates but the wasm does not — the PATCH.md must say "re-run build-*.sh".
-  - Worked example: `vendor/tcpip/WASM-PATCH.md` + `vendor/tcpip/build-wasm.sh` +
-    `vendor/tcpip/wasm-patches/` (pc#433 — lwIP bridge-remove `MEMP_SYS_TIMEOUT`
-    leak). Prove the fix with the package's real regression test against the
-    rebuilt artifact (`js/vnet/tap-pool.test.js`), not just a unit stub.
+  - Prove the fix with the package's real regression test against the rebuilt
+    artifact, not just a unit stub. If an Eric-owned fork exists, source and pin
+    the fix there instead of keeping a local patch stack.
 - Trystero (`@trystero-p2p/nostr` — nostr-relay signaling only) is vendored at `vendor/trystero/trystero.mjs` and imported **statically** by `js/network/index.js`. Do not reintroduce CDN imports (`esm.sh`, `jsdelivr`) for it — that path was deliberately removed. The torrent-tracker strategy was dropped in the bun migration; if you need to re-add it, add `@trystero-p2p/torrent` to `vendor/package.json`, extend `trystero/entry.mjs`, and use `bun patch` for any tracker allow/denylist edits.

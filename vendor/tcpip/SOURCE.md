@@ -1,6 +1,6 @@
 # Vendored tcpip, @tcpip/dhcp, @tcpip/dns, @tcpip/v86 — provenance
 
-Vendored by `vendor/build.sh` on 2026-07-24T11:46:32.853Z.
+Vendored by `vendor/build.sh` on 2026-08-14T17:09:49.369Z.
 
 **Do not hand-edit `tcpip.mjs` — re-run `vendor/build.sh`.**
 
@@ -23,12 +23,10 @@ Reproduce:
 vendor/build.sh
 ```
 
-## Local source patches (not plain npm)
+## Downstream fork build
 
-- **wasm:** `tcpip.wasm` is rebuilt from upstream C with lwIP fixes — see
-  `WASM-PATCH.md` + `build-wasm.sh` + `wasm-patches/`.
-- **JS (`@tcpip/dhcp`):** DHCPINFORM/DECLINE support is a TypeScript source
-  patch, not a minified `bun patch` — see `JS-PATCH.md` + `build-js.sh` +
-  `js-patches/` + `dhcp-overlay/`. `vendor/build.sh` applies the overlay
-  before bundling.
+The npm versions above only bootstrap dependency installation. `build-js.sh`
+replaces their dist directories with builds from Eric's `codebutler/tcpip.js`
+fork at the exact commit recorded in that script. `build-wasm.sh` builds the
+same commit. pc applies no local tcpip.js source or binary patch stack.
 

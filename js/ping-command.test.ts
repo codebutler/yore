@@ -1,6 +1,5 @@
 // ping-command leaf tests: argv parsing + target resolution (pure). The live
-// transports (vnet ICMP, net-fs GC_PING) are covered by vnet/guest-connect
-// tests; runPing is exercised in the browser.
+// live lwIP transport is exercised in the browser.
 import { describe, expect, test } from "bun:test";
 import { parsePingArgv, resolvePingTarget, needsP2pTransport } from "./ping-command.ts";
 import { toIpv6, toLanPrefix, hostLanAddress, IDENTITY_YORE } from "./vnet/yore6-addr.ts";
@@ -42,13 +41,13 @@ describe("parsePingArgv", () => {
 });
 
 describe("resolvePingTarget", () => {
-  test("own keyId → p2p loopback", () => {
+  test("own keyId → overlay loopback", () => {
     const plan = resolvePingTarget(SELF_KEY, ctx);
-    expect(plan).toMatchObject({ kind: "p2p", pubkey: SELF_KEY, loopback: true });
+    expect(plan).toMatchObject({ kind: "overlay", pubkey: SELF_KEY, loopback: true });
   });
-  test("roster keyId → p2p via peer hostname", () => {
+  test("roster keyId → overlay", () => {
     const plan = resolvePingTarget(PEER_KEY.toUpperCase(), ctx);
-    expect(plan).toMatchObject({ kind: "p2p", pubkey: PEER_KEY, via: "KIDS-COMPUTER" });
+    expect(plan).toMatchObject({ kind: "overlay", pubkey: PEER_KEY });
   });
   test("unknown keyId → error", () => {
     expect(resolvePingTarget(OTHER_KEY, ctx).kind).toBe("error");
@@ -56,12 +55,15 @@ describe("resolvePingTarget", () => {
   test("retired 32-hex key → error", () => {
     expect(resolvePingTarget(SELF_KEY.slice(0, 32), ctx).kind).toBe("error");
   });
-  test("roster hostname (case-insensitive) → p2p", () => {
+  test("roster hostname (case-insensitive) → overlay", () => {
     const plan = resolvePingTarget("kids-computer", ctx);
-    expect(plan).toMatchObject({ kind: "p2p", pubkey: PEER_KEY });
+    expect(plan).toMatchObject({ kind: "overlay", pubkey: PEER_KEY });
   });
   test("own hostname → loopback", () => {
-    expect(resolvePingTarget("BASEMENT-PC", ctx)).toMatchObject({ kind: "p2p", loopback: true });
+    expect(resolvePingTarget("BASEMENT-PC", ctx)).toMatchObject({
+      kind: "overlay",
+      loopback: true,
+    });
   });
   test("collision-suffixed /Neighbors name (NAME·abcd) → the suffixed peer", () => {
     // Two peers share a hostname; /Neighbors disambiguates the later one (in
@@ -75,65 +77,64 @@ describe("resolvePingTarget", () => {
       ],
     };
     const [first, second] = [PEER_KEY, OTHER_KEY].sort();
-    expect(resolvePingTarget("TWIN", twinCtx)).toMatchObject({ kind: "p2p", pubkey: first });
+    expect(resolvePingTarget("TWIN", twinCtx)).toMatchObject({ kind: "overlay", pubkey: first });
     expect(resolvePingTarget(`TWIN·${second.slice(0, 4)}`, twinCtx)).toMatchObject({
-      kind: "p2p",
+      kind: "overlay",
       pubkey: second,
     });
   });
-  test("peer-not-found errors are marked retryable; structural ones are not", () => {
+  test("peer-not-found errors are marked retryable", () => {
     expect(resolvePingTarget(OTHER_KEY, ctx)).toMatchObject({ kind: "error", retryable: true });
     const guest = resolvePingTarget(
       toLanPrefix(IDENTITY_YORE, SELF_KEY).cidr.replace("::/64", "::2"),
       ctx,
     );
-    expect(guest).toMatchObject({ kind: "error" });
-    expect((guest as { retryable?: boolean }).retryable).toBeUndefined();
+    expect(guest).toMatchObject({ kind: "overlay", loopback: true });
   });
 
-  test("yore6 sink address of a roster peer → p2p", () => {
+  test("yore6 sink address of a roster peer → overlay", () => {
     const addr = toIpv6(IDENTITY_YORE, PEER_KEY);
     const plan = resolvePingTarget(addr, ctx);
-    expect(plan).toMatchObject({ kind: "p2p", pubkey: PEER_KEY, addr });
+    expect(plan).toMatchObject({ kind: "overlay", pubkey: PEER_KEY, addr });
   });
   test("yore6 sink address of self → loopback", () => {
     const plan = resolvePingTarget(toIpv6(IDENTITY_YORE, SELF_KEY), ctx);
-    expect(plan).toMatchObject({ kind: "p2p", loopback: true });
+    expect(plan).toMatchObject({ kind: "overlay", loopback: true });
   });
   test("yore6 sink address nobody owns → error", () => {
     expect(resolvePingTarget(toIpv6(IDENTITY_YORE, OTHER_KEY), ctx).kind).toBe("error");
   });
 
-  test("peer keyed-LAN address → p2p via the owning gateway", () => {
+  test("peer keyed-LAN address → overlay via the owning gateway", () => {
     const { cidr } = toLanPrefix(IDENTITY_YORE, PEER_KEY);
     const guestAddr = cidr.replace("::/64", "::abcd");
     const plan = resolvePingTarget(guestAddr, ctx);
-    expect(plan).toMatchObject({ kind: "p2p", pubkey: PEER_KEY, via: "KIDS-COMPUTER" });
+    expect(plan).toMatchObject({ kind: "overlay", pubkey: PEER_KEY });
   });
-  test("own gateway ::1 → loopback; own guest address → honest error", () => {
+  test("own gateway and guest addresses route through local lwIP", () => {
     expect(resolvePingTarget(hostLanAddress(IDENTITY_YORE, SELF_KEY), ctx)).toMatchObject({
-      kind: "p2p",
+      kind: "overlay",
       loopback: true,
     });
     const { cidr } = toLanPrefix(IDENTITY_YORE, SELF_KEY);
     const guest = resolvePingTarget(cidr.replace("::/64", "::2"), ctx);
-    expect(guest.kind).toBe("error");
-    expect((guest as { message: string }).message).toContain("guest");
+    expect(guest).toMatchObject({ kind: "overlay", loopback: true });
   });
   test("unowned keyed prefix → error", () => {
     const { cidr } = toLanPrefix(IDENTITY_YORE, OTHER_KEY);
     expect(resolvePingTarget(cidr.replace("::/64", "::1"), ctx).kind).toBe("error");
   });
 
-  test("non-yore6 IPv6 → error; malformed v6 → bad address", () => {
-    expect(resolvePingTarget("fe80::1", ctx).kind).toBe("error");
+  test("ordinary IPv6 uses the same ICMP path; malformed v6 → bad address", () => {
+    expect(resolvePingTarget("fe80::1", ctx)).toEqual({ kind: "icmp", host: "fe80::1" });
+    expect(resolvePingTarget("::1", ctx)).toEqual({ kind: "icmp", host: "::1" });
     expect(resolvePingTarget("::gg", ctx).kind).toBe("error");
   });
 
-  test("IPv4 literal / DNS name → icmp4", () => {
-    expect(resolvePingTarget("10.0.2.1", ctx)).toEqual({ kind: "icmp4", host: "10.0.2.1" });
+  test("IPv4 literal / DNS name → icmp", () => {
+    expect(resolvePingTarget("10.0.2.1", ctx)).toEqual({ kind: "icmp", host: "10.0.2.1" });
     expect(resolvePingTarget("gateway.internal", ctx)).toEqual({
-      kind: "icmp4",
+      kind: "icmp",
       host: "gateway.internal",
     });
   });

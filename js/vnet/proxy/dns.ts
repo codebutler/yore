@@ -77,7 +77,7 @@ export interface AnswerProxyDnsOpts {
   /**
    * This pc's own identity pubkey (hex). When a VM-labelled query's key
    * matches it, the answer comes from `resolveVmLabel` (local learning
-   * table) instead of the remote seam. Injected — dns.ts stays a pure leaf
+   * table. Injected — dns.ts stays a pure leaf
    * (no net-fs import); the caller (js/vnet/index.ts) passes
    * getIdentitySync()'s key.
    */
@@ -85,28 +85,6 @@ export interface AnswerProxyDnsOpts {
   /** Local VM resolver: sanitized vm label → learned guest IPv6 (preferring
    *  non-link-local), or null → NXDOMAIN. Sync — backed by getPortAddrs. */
   resolveVmLabel?: (label: string) => string | null;
-  /** Per-call override of the module-registered remote VM resolver. */
-  resolveRemoteVmName?: RemoteVmNameResolver;
-}
-
-/**
- * Remote VM-name resolver seam (plan L7): asked to resolve
- * `<vmLabel>` on the pc owning `pubkey` (full hex key). Contract:
- * resolve to the guest's IPv6 literal (answered with a 30s TTL), or null on
- * unknown/timeout/offline → the caller NXDOMAINs. Must settle (apply your
- * own timeout); a rejection is treated as null.
- */
-export type RemoteVmNameResolver = (pubkey: string, vmLabel: string) => Promise<string | null>;
-
-let remoteVmNameResolver: RemoteVmNameResolver | null = null;
-
-/**
- * Register the remote VM-name resolver (the guest-connect `resolveName`
- * sub-action client, plan L7). Pass null to unregister. While unregistered,
- * foreign-key VM names NXDOMAIN.
- */
-export function setRemoteVmNameResolver(fn: RemoteVmNameResolver | null): void {
-  remoteVmNameResolver = fn;
 }
 
 /** VM-name answers are short-lived: the learning table churns. */
@@ -122,16 +100,14 @@ const VM_TTL = 30;
  *
  * VM names (plan L6) — a label LEFT of the key selects a guest ON that host:
  * `<vm>.<host>-<fullkey>.<zone>` / `<vm>.<fullkey>.pk.<zone>`. Own key →
- * sync answer from `opts.resolveVmLabel` (learning table); foreign key →
- * a Promise from the remote resolver seam (the caller awaits — the vendored
- * dns serve() request handler is async). Null/missing resolver → undefined
- * (NXDOMAIN). VM names answer AAAA only (no gateway-A vhost for guests).
+ * sync answer from `opts.resolveVmLabel` (learning table); foreign keys are
+ * NXDOMAIN. VM names answer AAAA only (no gateway-A vhost for guests).
  */
 export function answerProxyDns(
   name: string,
   type: string,
   opts: AnswerProxyDnsOpts = {},
-): DnsAnswer | undefined | Promise<DnsAnswer | undefined> {
+): DnsAnswer | undefined {
   if (type !== "AAAA" && type !== "A") return undefined;
 
   const n = name.toLowerCase().replace(/\.$/, "");
@@ -182,12 +158,7 @@ export function answerProxyDns(
       const ip = opts.resolveVmLabel?.(parsed.vmLabel) ?? null;
       return ip ? { type: "AAAA", ip, ttl: VM_TTL } : undefined;
     }
-    const remote = opts.resolveRemoteVmName ?? remoteVmNameResolver;
-    if (!remote) return undefined;
-    return remote(key, parsed.vmLabel).then(
-      (ip) => (ip ? { type: "AAAA" as const, ip, ttl: VM_TTL } : undefined),
-      () => undefined,
-    );
+    return undefined;
   }
 
   if (type === "A") {

@@ -18,13 +18,11 @@ import {
   ACT_HELLO,
   ACT_REQ,
   ACT_RESP,
-  ACT_GC,
+  ACT_IP6,
   HEARTBEAT_MS,
   STALE_MS,
   PROTOCOL_VERSION,
 } from "./protocol.ts";
-import { lanPrefixCache } from "../vnet/proxy/prefix-cache.ts";
-import { toLanPrefix, IDENTITY_YORE } from "../vnet/yore6-addr.ts";
 
 // Bus topic for roster changes. Subscribers re-query getRoster().
 export const TOPIC_ROSTER_CHANGED = "yore.netfs.roster-changed";
@@ -41,9 +39,9 @@ export interface LobbyActions {
   recvReq<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
   sendResp(payload: unknown, target?: PeerTarget): unknown;
   recvResp<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
-  /** guest-connect sub-protocol (plan L7/L8) — see protocol.ts's ACT_GC. */
-  sendGc(payload: unknown, target?: PeerTarget): unknown;
-  recvGc<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
+  /** Raw IPv6 overlay packets; payload is an ArrayBuffer/Uint8Array. */
+  sendIp6(payload: Uint8Array | ArrayBuffer, target?: PeerTarget): unknown;
+  recvIp6<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
 }
 
 interface RosterEntry {
@@ -94,7 +92,7 @@ export async function start() {
 
   const [sendReq, recvReq] = joined.makeAction(ACT_REQ);
   const [sendResp, recvResp] = joined.makeAction(ACT_RESP);
-  const [sendGc, recvGc] = joined.makeAction(ACT_GC);
+  const [sendIp6, recvIp6] = joined.makeAction(ACT_IP6);
   // Cast: Trystero's TargetPeers is string-only; our wrapped senders also
   // accept SELF (handled by the network layer's makeAction proxy).
   actions = {
@@ -102,8 +100,8 @@ export async function start() {
     recvReq: recvReq as unknown as LobbyActions["recvReq"],
     sendResp: wrapSend(sendResp) as LobbyActions["sendResp"],
     recvResp: recvResp as unknown as LobbyActions["recvResp"],
-    sendGc: wrapSend(sendGc) as LobbyActions["sendGc"],
-    recvGc: recvGc as unknown as LobbyActions["recvGc"],
+    sendIp6: wrapSend(sendIp6) as LobbyActions["sendIp6"],
+    recvIp6: recvIp6 as unknown as LobbyActions["recvIp6"],
   };
 
   // Hello broadcast + heartbeat + on-join retries are all handled by
@@ -186,14 +184,6 @@ function handleHello(payload: unknown, peerId: string) {
   };
   roster.set(peerId, rec);
   byPubkey.set(p.pubkey, peerId);
-  // Seed the keyed-LAN `prefix → fullkey` cache (plan L7): a hello carries a
-  // verified-enough full key for routing, and re-seeds each heartbeat so the
-  // TTL tracks liveness. Malformed keys are skipped.
-  try {
-    lanPrefixCache.seed(toLanPrefix(IDENTITY_YORE, p.pubkey).bytes, p.pubkey);
-  } catch {
-    /* not a 64-hex identity key */
-  }
   if (!prev || prev.hostname !== rec.hostname || prev.pubkey !== rec.pubkey) notify();
 }
 

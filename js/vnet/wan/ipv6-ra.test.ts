@@ -30,14 +30,18 @@ const ETH_ALL_ROUTERS = Uint8Array.of(0x33, 0x33, 0x00, 0x00, 0x00, 0x02);
 const IP6_ALL_ROUTERS = ip6("ff02::2");
 const ULA_PREFIX = ip6("fdcb:0:0:2::");
 
-type Tap = { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
+type Tap = {
+  readable: ReadableStream<Uint8Array>;
+  writable: WritableStream<Uint8Array>;
+  addAddress(cidr: string): Promise<void>;
+  setRouterAdvertisements(options: { prefix: string } | null): Promise<void>;
+};
 interface TestStack {
   interfaces: {
     createTap(o: { mac: string }): Promise<Tap>;
-    createBridge(o: { ports: Tap[]; mac: string; ip: string }): Promise<unknown>;
+    createBridge(o: { ports: Tap[]; mac: string; ip: string }): Promise<Tap>;
     remove?(iface: unknown): Promise<void>;
   };
-  disableRouterAdvertisements?: () => void;
 }
 let tcpip: { createStack: () => Promise<TestStack> };
 
@@ -95,11 +99,13 @@ test("bridge emits an unsolicited RA with the ULA prefix on create", async () =>
   const stack = await tcpip.createStack();
   const guestTap = await stack.interfaces.createTap({ mac: GUEST_MAC });
   const guest = collectFrames(guestTap);
-  await stack.interfaces.createBridge({
+  const bridge = await stack.interfaces.createBridge({
     ports: [guestTap],
     mac: GW_MAC,
     ip: "10.0.2.1/24",
   });
+  await bridge.addAddress("fdcb:0:0:2::1/64");
+  await bridge.setRouterAdvertisements({ prefix: "fdcb:0:0:2::/64" });
   // Immediate RA is sent synchronously from create_bridge_interface; give the
   // tap pump a tick to deliver.
   await sleep(80);
@@ -119,18 +125,20 @@ test("bridge emits an unsolicited RA with the ULA prefix on create", async () =>
   const prefix = raPrefix(ra);
   expect(prefix).not.toBeNull();
   expect([...prefix!.subarray(0, 8)]).toEqual([...ULA_PREFIX.subarray(0, 8)]);
-  stack.disableRouterAdvertisements?.();
+  await bridge.setRouterAdvertisements(null);
 });
 
 test("Router Solicitation is answered with an RA", async () => {
   const stack = await tcpip.createStack();
   const guestTap = await stack.interfaces.createTap({ mac: GUEST_MAC });
   const guest = collectFrames(guestTap);
-  await stack.interfaces.createBridge({
+  const bridge = await stack.interfaces.createBridge({
     ports: [guestTap],
     mac: GW_MAC,
     ip: "10.0.2.1/24",
   });
+  await bridge.addAddress("fdcb:0:0:2::1/64");
+  await bridge.setRouterAdvertisements({ prefix: "fdcb:0:0:2::/64" });
   await sleep(80);
   const before = guest.got.filter(isRa).length;
 
@@ -159,23 +167,24 @@ test("Router Solicitation is answered with an RA", async () => {
   // And still ethertype-multicast to all-nodes (or unicast back — either is fine;
   // our sender always uses all-nodes).
   void ETH_ALL_NODES;
-  stack.disableRouterAdvertisements?.();
+  await bridge.setRouterAdvertisements(null);
 });
 
 test("disableRouterAdvertisements stops further RAs (including RS replies)", async () => {
   const stack = await tcpip.createStack();
   const guestTap = await stack.interfaces.createTap({ mac: GUEST_MAC });
   const guest = collectFrames(guestTap);
-  await stack.interfaces.createBridge({
+  const bridge = await stack.interfaces.createBridge({
     ports: [guestTap],
     mac: GW_MAC,
     ip: "10.0.2.1/24",
   });
+  await bridge.addAddress("fdcb:0:0:2::1/64");
+  await bridge.setRouterAdvertisements({ prefix: "fdcb:0:0:2::/64" });
   await sleep(80);
   expect(guest.got.filter(isRa).length).toBeGreaterThan(0);
 
-  // @ts-expect-error — local tcpip.mjs extension (not in upstream typings)
-  stack.disableRouterAdvertisements();
+  await bridge.setRouterAdvertisements(null);
   await sleep(50);
   const afterDisable = guest.got.filter(isRa).length;
 

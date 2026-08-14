@@ -31,23 +31,12 @@ let registered = false;
 /** In-flight first registration — concurrent callers await the same promise. */
 let registering: Promise<void> | null = null;
 
-/** Port claimed by ensureGatewayHttpListen (js/net-web/proxy.ts). */
-const SURF_HTTP_PORT = 80;
-
 /** Test-only: undo ensureGuestServices so later files can re-register. */
 export async function resetGuestServicesForTests(): Promise<void> {
   registered = false;
   registering = null;
   unregisterService(CTL_PORT);
   unregisterService(NINEP_TCP_PORT);
-  unregisterService(SURF_HTTP_PORT);
-  // Clear the proxy module's listen memo (best-effort — may be unloaded).
-  try {
-    const { resetGatewayHttpListenForTests } = await import("./net-web/proxy.ts");
-    resetGatewayHttpListenForTests();
-  } catch {
-    /* ignore */
-  }
 }
 
 // ---- The shared 9P server + cid namespace -------------------------------
@@ -137,21 +126,6 @@ export async function ensureGuestServices() {
     // so they can never collide with a virtio-9p mount's cid.
     serveNinePTcp(lazyServer, { allocCid });
 
-    // Surf HTTP on gateway :80 (IPv4 + LAN ULA). Dynamic import keeps this
-    // module free of a static net-web edge at load time — same pattern as
-    // vnet → guest-services itself. Awaited so attachAll sees the registration.
-    try {
-      const { ensureGatewayHttpListen } = await import("./net-web/proxy.ts");
-      ensureGatewayHttpListen();
-    } catch (err) {
-      console.warn("guest-services: Surf HTTP listen failed:", err);
-    }
-    try {
-      const { ensureGatewayBuzzListen } = await import("./buzz/proxy/index.ts");
-      ensureGatewayBuzzListen();
-    } catch (err) {
-      console.warn("guest-services: Buzz IRC/OSCAR listen failed:", err);
-    }
     registered = true;
   })();
   await registering;

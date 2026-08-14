@@ -27,13 +27,17 @@ const enc = createEthEncoderBuf();
 const ETH_ALL_ROUTERS = Uint8Array.of(0x33, 0x33, 0x00, 0x00, 0x00, 0x02);
 const IP6_ALL_ROUTERS = ip6("ff02::2");
 
-type Tap = { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
+type Tap = {
+  readable: ReadableStream<Uint8Array>;
+  writable: WritableStream<Uint8Array>;
+  addAddress(cidr: string): Promise<void>;
+  setRouterAdvertisements(options: { prefix: string } | null): Promise<void>;
+};
 interface TestStack {
   interfaces: {
     createTap(o: { mac: string }): Promise<Tap>;
-    createBridge(o: { ports: Tap[]; mac: string; ip: string }): Promise<unknown>;
+    createBridge(o: { ports: Tap[]; mac: string; ip: string }): Promise<Tap>;
   };
-  disableRouterAdvertisements?: () => void;
 }
 let tcpip: { createStack: () => Promise<TestStack> };
 
@@ -80,11 +84,13 @@ test("late-joining leased guest misses initial RAs (tap-pool drop)", async () =>
   const stack = await tcpip.createStack();
   const poolTap = await stack.interfaces.createTap({ mac: "52:54:00:cb:02:99" });
   const slot = makeSlot(poolTap);
-  await stack.interfaces.createBridge({
+  const bridge = await stack.interfaces.createBridge({
     ports: [poolTap],
     mac: GW_MAC,
     ip: "10.0.2.1/24",
   });
+  await bridge.addAddress("fdcb:0:0:2::1/64");
+  await bridge.setRouterAdvertisements({ prefix: "fdcb:0:0:2::/64" });
   // Initial RAs fire into the unleased slot and are dropped.
   await sleep(100);
 
@@ -92,18 +98,20 @@ test("late-joining leased guest misses initial RAs (tap-pool drop)", async () =>
   slot.lease(guest.stream);
   await sleep(50);
   expect(guest.got.filter(isRa).length).toBe(0);
-  stack.disableRouterAdvertisements?.();
+  await bridge.setRouterAdvertisements(null);
 });
 
 test("late-joining leased guest gets RA after Router Solicitation", async () => {
   const stack = await tcpip.createStack();
   const poolTap = await stack.interfaces.createTap({ mac: "52:54:00:cb:02:99" });
   const slot = makeSlot(poolTap);
-  await stack.interfaces.createBridge({
+  const bridge = await stack.interfaces.createBridge({
     ports: [poolTap],
     mac: GW_MAC,
     ip: "10.0.2.1/24",
   });
+  await bridge.addAddress("fdcb:0:0:2::1/64");
+  await bridge.setRouterAdvertisements({ prefix: "fdcb:0:0:2::/64" });
   await sleep(100);
 
   const guest = makeGuest();
@@ -128,5 +136,5 @@ test("late-joining leased guest gets RA after Router Solicitation", async () => 
 
   const ras = guest.got.filter(isRa);
   expect(ras.length).toBeGreaterThan(0);
-  stack.disableRouterAdvertisements?.();
+  await bridge.setRouterAdvertisements(null);
 });

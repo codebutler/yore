@@ -1,6 +1,6 @@
 // @ts-nocheck
 // udp-egress.test.ts — the pc#714 guest-UDP-forwarding fix, proven against the
-// REAL rebuilt tcpip.wasm (vendor/tcpip/wasm-patches/0004). Before the fix, lwIP
+// REAL downstream-fork tcpip.wasm. Before the fix, lwIP
 // swallowed every off-LAN guest UDP datagram locally (LWIP_IP_ACCEPT_UDP_PORT was
 // (1) — accept-all) instead of forwarding it out the wan0 TUN, so guest DNS to a
 // foreign resolver / QUIC / any UDP app silently died. This drives a guest UDP
@@ -95,8 +95,9 @@ function guestNic(tap) {
 
 test("a guest UDP datagram forwards out wan0 and the Wisp reply routes back (pc#714)", async () => {
   const stack = await tcpip.createStack();
-  // TUN before bridge (order is load-bearing — see index.ts).
-  const wanTun = await stack.interfaces.createTun({ ip: `${WAN_ROUTER_IP}/0` });
+  const wanTun = await stack.interfaces.createTun({});
+  await wanTun.addAddress(`${WAN_ROUTER_IP}/32`);
+  stack.routes.add({ destination: "0.0.0.0/0", via: wanTun });
   const guestTap = await stack.interfaces.createTap({ mac: GUEST_MAC });
   await stack.interfaces.createBridge({ ports: [guestTap], mac: GW_MAC, ip: "10.0.2.1/24" });
 

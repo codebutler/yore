@@ -1,6 +1,7 @@
 // scripts/build-gecko-iso-package.mjs
 // Builds the "gecko" disc package — the Gecko engine (Firefox compiled to
-// WebAssembly) that js/apps/webview/ loads via gecko.js's embedding API.
+// WebAssembly) that js/gecko/ (Surf's experimental engine mode, #875) loads
+// via gecko.js's embedding API.
 //
 // The engine is produced OUT OF TREE, by codebutler/firefox-wasm:
 //
@@ -44,8 +45,15 @@ const files = {
   // `wasm: { url, compressed }` option is right without a filesystem probe.
   "/disc.json": JSON.stringify({ wasm: wasmName, compressed }, null, 2) + "\n",
 };
-// gecko-assets.json carries the uncompressed wasm size the zstd loader needs.
+// gecko-assets.json carries the uncompressed wasm size the zstd loader needs
+// — required for a compressed (RELEASE) build; without it the disc looks
+// valid but the engine can't size its decompression buffer and fails to
+// boot. Debug builds ship the raw wasm and never read this file.
 const assets = join(dist, "gecko-assets.json");
+if (compressed && !existsSync(assets)) {
+  console.error(`compressed build (${wasmName}) but no gecko-assets.json at ${assets}`);
+  process.exit(1);
+}
 if (existsSync(assets)) files["/gecko-assets.json"] = readFileSync(assets);
 
 const image = buildIso({ volumeLabel: "Gecko Engine", files, joliet: true, rockRidge: true });

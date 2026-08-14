@@ -25,6 +25,7 @@ import {
   addHostClass,
   onGlobalKeys,
   type Dispose,
+  type HostEl,
   type KeySample,
 } from "../../../sdk/platform/dom.ts";
 import { asCanvas } from "../../../sdk/platform/canvas.ts";
@@ -108,7 +109,7 @@ export interface GliderDriver {
   stop(): void;
 }
 
-export function createGliderDriver(host: unknown, sink: GliderSink): GliderDriver {
+export function createGliderDriver(host: HostEl, sink: GliderSink): GliderDriver {
   adoptHostStyles(host, STAGE_CSS);
   addHostClass(host, "glider-stage");
 

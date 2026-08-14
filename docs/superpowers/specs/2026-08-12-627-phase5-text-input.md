@@ -425,7 +425,9 @@ export interface RichTextSurface {
 }
 
 export function attachRichText(
-  hostEl: unknown,
+  // CORRECTED 2026-08-13 — this read `hostEl: unknown` and is now a real type.
+  // See the correction note directly below the block.
+  hostEl: HostEl,
   opts: {
     className: string;
     contentCss: string;
@@ -438,6 +440,38 @@ export function attachRichText(
   },
 ): RichTextSurface;
 ```
+
+> **CORRECTION (2026-08-13) — typed handles on both sides of this phase.**
+>
+> As drafted, this phase specified `attachRichText(hostEl: unknown)` while
+> **stage 1 had already shipped `attachTextField(el: El)`** — a real type
+> (`sdk/platform/text-input.ts:115`). Two entry points into the same module,
+> one typed and one not, with nothing in the doc explaining the difference.
+> There isn't one: it was drift, and it resolves toward the typed side.
+>
+> `attachRichText` takes **`HostEl`** (`sdk/platform/dom.ts`) — the branded
+> opaque handle a widget's `.hostEl()` hands out. Concretely, for Page:
+>
+> ```ts
+> // page/view.ts (DOM-free, no-DOM gate)   →   page/index.ts
+> withEditorHost: (fn: (el: HostEl) => void) => editorHost.hostEl(fn),
+> // page/index.ts
+> view.withEditorHost((el) => { surface = attachRichText(el, { … }); });
+> ```
+>
+> No cast at the call site, and `el.contentEditable = true` from a program is a
+> compile error rather than a convention. `attachTextField(el: El)` is
+> unchanged — `El` is platform's own node handle and is already a real type; a
+> caller that holds a `HostEl` instead reaches `El` through platform's
+> `elOfHost`, never a cast.
+>
+> An opaque handle is a REAL TYPE, never `unknown`: `unknown` permits forgery,
+> is undiscoverable, and defers the contract to a runtime throw. The brand
+> closes inspection and literal forgery; PROVENANCE (nobody outside `sdk/`
+> calling the mint) is closed by `scripts/check-host-mint.mjs`, not by the type
+> system, and a deliberate `as unknown as HostEl` cast remains possible and
+> rule-banned. Canonical statement, with the burn-down posture for the `unknown`
+> seams still in the tree: `.claude/rules/platform-layering.md`.
 
 **The paste path must carry a policy — this is a security correction, not an
 ergonomic one.** Page sanitizes pasted HTML today: `sanitizeFragment`
@@ -704,8 +738,12 @@ None of these needs a new primitive except one small print seam.
 - **Page's PDF export.** `js/apps/page/index.ts`'s single remaining
   diagnostic is `pdfFromTallElement(entry.editor)` — a live element crossing
   from program code into `js/export-pdf.ts`. `export-pdf.ts` stays fenced for
-  #876, but must grow an opaque entry point (`pdfFromHost(hostEl: unknown,
-  opts)`) so Page can hand it the surface's host instead of an `HTMLElement`.
+  #876, but must grow an opaque entry point (`pdfFromHost(hostEl: HostEl,
+  opts)` — CORRECTED 2026-08-13 from `hostEl: unknown`, same reason as
+  `attachRichText` above) so Page can hand it the surface's host instead of an
+  `HTMLElement`. `export-pdf.ts` is a fenced DOM-typed module, so it unwraps
+  through platform's `elOfHost(hostEl)` at its entry line — one checked
+  boundary, not a cast.
 
 ## Per-app plan
 

@@ -196,7 +196,7 @@ became `Widget.unset()` instead of another app workaround.
 
 ## The overnight shift
 
-Eric went to bed with "don't stop for any reason," and the night ran the
+Eric went to bed with instructions not to stop for any reason, and the night ran the
 same dispatch-review-land loop through seven more ports: cards, stickies,
 scribe, then filer (the Wave 2 opener, which earned the toolkit a real
 `DataTable` and `SearchField`), archiver, viewer, and machines. The night

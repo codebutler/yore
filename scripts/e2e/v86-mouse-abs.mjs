@@ -46,7 +46,8 @@ const vmmouseB64 = b64("./.cache/vmmouse-enable");
 const localImage = existsSync(new URL("./.cache/buildroot-bzimage68.bin", import.meta.url))
   ? `${BASE}/scripts/e2e/.cache/buildroot-bzimage68.bin`
   : null;
-if (!localImage) fail("scripts/e2e/.cache/buildroot-bzimage68.bin missing (see e2e.yml cache step)");
+if (!localImage)
+  fail("scripts/e2e/.cache/buildroot-bzimage68.bin missing (see e2e.yml cache step)");
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -57,7 +58,8 @@ const mouseLogs = [];
 page.on("console", (m) => {
   const t = m.text();
   if (/machines-mouse/i.test(t)) mouseLogs.push(t);
-  if (/error/i.test(m.type()) && !/favicon|Autoplay/.test(t)) console.log(`[page:${m.type()}] ${t}`);
+  if (/error/i.test(m.type()) && !/favicon|Autoplay/.test(t))
+    console.log(`[page:${m.type()}] ${t}`);
 });
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
 await page.evaluate(async () => {
@@ -79,7 +81,9 @@ await page.waitForTimeout(1500);
 // them from the DOM before each interaction so they can't intercept clicks.
 const nukeTips = () =>
   page.evaluate(() => {
-    for (const w of document.querySelectorAll('.yore-window[app="tips"], .yore-window[app="stickies"]'))
+    for (const w of document.querySelectorAll(
+      '.yore-window[app="tips"], .yore-window[app="stickies"]',
+    ))
       w.remove();
   });
 await nukeTips();
@@ -173,7 +177,14 @@ await page.evaluate(() => {
 
 // Type the run script (the #708 keyboard-char-drop trap: keep the typed surface
 // to one short, idempotent line — the assertion-critical bytes ride 9p + vsock).
-const SHIFTED = { "|": "Backslash", '"': "Quote", $: "Digit4", "&": "Digit7", "(": "Digit9", ")": "Digit0" };
+const SHIFTED = {
+  "|": "Backslash",
+  '"': "Quote",
+  $: "Digit4",
+  "&": "Digit7",
+  "(": "Digit9",
+  ")": "Digit0",
+};
 async function guestType(s) {
   for (const ch of s) {
     if (/[A-Z]/.test(ch)) await page.keyboard.press(`Shift+Key${ch}`);
@@ -217,7 +228,8 @@ for (let attempt = 0; attempt < 3 && !(cursorNone && /MOUSEABS \d/.test(clip)); 
     const c = await canvasCentre();
     const dx = (step % 2 === 0 ? 1 : -1) * 6;
     await page.mouse.move(c.cx + dx, c.cy + dx, { steps: 2 });
-    if (!cursorNone) cursorNone = await page.evaluate(() => window.__vmCanvas.style.cursor === "none");
+    if (!cursorNone)
+      cursorNone = await page.evaluate(() => window.__vmCanvas.style.cursor === "none");
     step++;
     await page.waitForTimeout(250);
   }
@@ -237,7 +249,8 @@ console.log(`clipboard: ${JSON.stringify(clip)}`);
 
 // Assertion 1: the guest's vmmouse activation switched the host into seamless
 // mode (cursor hidden). This is the whole guest → v86 device → host round-trip.
-if (!cursorNone) fail("host never switched to seamless mode (canvas cursor != none) after guest enabled vmmouse");
+if (!cursorNone)
+  fail("host never switched to seamless mode (canvas cursor != none) after guest enabled vmmouse");
 console.log("OK: guest enabled vmmouse → host switched to seamless (cursor hidden)");
 
 // Assertion 2: the host pointer's absolute position reached the guest-readable
@@ -248,7 +261,9 @@ if (!m) fail(`guest never read back an absolute coordinate (clipboard=${JSON.str
 const x = Number(m[1]);
 const y = Number(m[2]);
 if (!(x > 12000 && x < 54000 && y > 12000 && y < 54000)) {
-  fail(`read-back absolute coord (${x}, ${y}) not near canvas centre (~32768) — see v86-mouse-abs-verified.png`);
+  fail(
+    `read-back absolute coord (${x}, ${y}) not near canvas centre (~32768) — see v86-mouse-abs-verified.png`,
+  );
 }
 console.log(`OK: host pointer → guest-readable absolute queue → (${x}, ${y}) ≈ canvas centre`);
 

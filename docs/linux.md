@@ -8,6 +8,65 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
+> **Last updated:** 2026-08-13 (**kernel worker parse error**). The #896
+> squash left `<<<<<<< HEAD` conflict markers in
+> `vendor/linux-wasm/runtime/kernel-worker.js`. The worker is a module; those
+> tokens are a SyntaxError, so it dies during load — before the in-worker
+> `fatal` reporter registers — and `kernel-host.js` only sees
+> `[object Event] @ ?:0:0`. Strip the markers. Mechanical gate:
+> `js/linux/vendor-engine-clean.test.ts`.
+>
+> **Last updated:** 2026-08-13 (**rootless next X toplevel maps**). XChat's
+> GTK warning → Network List → Connect used to die after the first window
+> in rootless only (nested Xwayland is one root surface). Two compositor
+> bugs, both generic, neither an app special-case: (1) `get_xdg_surface`
+> `postError(invalidSurfaceState)` when a pixmap was already attached —
+> that disconnected the one Wayland client that is the entire X server;
+> (2) after skipping the error, `XdgToplevel.onCommit` still only called
+> `ensureAdded()` on a null commit, so `surfaceCreated` never fired and
+> the next yore-window never mounted. Both now warn-and-continue / map
+> whenever `!added`.
+>
+> **Last updated:** 2026-08-13 (**standing X server**). Xwayland 24.1 defaults
+> to `-terminate` (~1s after the last X client disconnects). Combined with
+> sommelier `-X` server-only mode (no session-leader client holding the
+> display), Ctrl-C of a foreground `xeyes` killed `:1`; the next `xeyes` in
+> the same shell got "X connection to :1 broken" then "Can't open display";
+> a new Terminal tab worked because inittab `sleep 5` + respawn had brought
+> X back. nix-wasm patch `0005-xwayland-noreset` passes `-noreset`. Host
+> compositor must not `closeClient` Xwayland when one yore-window's ×
+> safety net fires — that client is shared by every X window.
+>
+> **Last updated:** 2026-08-13 (**guest image owns DISPLAY / MIT-SHM flags**).
+> Host-typed `export DISPLAY=:1` into login consoles is **forbidden**
+> (`.claude/rules/linux.md`). `DISPLAY=:1`, `GDK_USE_XSHM=0`, and
+> `QT_X11_NO_MITSHM=1` belong in nix-wasm `userspace/system.nix`
+> (`environment.variables` + `/etc/profile`). A stale published ISO is a
+> republish, not a keystroke. SSD remains the default for silent X11 clients,
+> but a GTK3 headerbar app that *draws* CSD (window-geometry shadow insets, or
+> xdg-decoration `client`) no longer gets a second yore-pc frame.
+>
+> **Last updated:** 2026-08-13 (**CSD detection**). SSD remains the default
+> for silent X11 clients, but a GTK3 headerbar app that *draws* CSD
+> (window-geometry shadow insets, or xdg-decoration `client`) no longer gets
+> a second yore-pc frame. (A same-day follow-up *seeded* `DISPLAY` into login
+> consoles from the host — that is forbidden; see the entry above.)
+>
+> **Last updated:** 2026-08-12 (**SSD default for silent Wayland/X11 clients**).
+> Guest toplevels get pc's yore-window titlebar/frame unless they negotiated
+> xdg-decoration `client` mode (GTK3 headerbar CSD). The previous default
+> treated "never bound the protocol" as CSD, so every Xwayland window
+> (XChat, xeyes) mapped `noTitlebar` — a compositor with no decorations.
+> Policy lives in `js/linux/wl-map-policy.ts` (`clientDrawsDecorations`).
+>
+> **Last updated:** 2026-08-12 (**XChat → Buzz IRC**). Headed verification:
+> guest `udhcpc` leases `10.0.2.100`, `irc.buzz.internal` resolves to the
+> gateway, and `DISPLAY=:1 xchat --url=irc://10.0.2.1:6667/#yore` registers
+> as nick `root` on `pc-buzz-irc`, joins `#yore`, and shows the host (Eric)
+> in the nicklist. Linux help documents the URL; Settings → Network mentions
+> XChat next to irssi/mIRC. No compositor/app-specific hacks — the guest is
+> a TCP client on the existing Buzz proxy.
+>
 > **Last updated:** 2026-07-12 (**/Linux — the running guest's filesystem
 > mounted into pc, reverse 9P over vsock; issue #472**). The mirror image of
 > the host→guest `/mnt/yore` mount: pc is now also a 9P2000.L **client**

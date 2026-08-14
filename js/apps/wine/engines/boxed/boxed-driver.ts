@@ -1,6 +1,6 @@
 // boxed-driver.ts — main-thread shell for the BoxedWine worker.
 // netSab + wmSab + audioSab → createSockServicer / createWmServicer /
-// createAudioServicer → vnet / WineRootlessHost / js/audio.ts.
+// createAudioServicer → vnet / WineRootlessHost / sdk/platform/audio.ts.
 // Guest winepc.drv (Wine 11 FS) emits CREATE/FLUSH on /dev/pcwm; host adopts.
 
 import type { WineBootInput, WineCallbacks, WineDriver } from "../../wine-common.ts";
@@ -11,9 +11,19 @@ import {
   type SockServicer,
 } from "../../worker/winsock.ts";
 import { installCanvasRefocus } from "../../../../wasm-canvas.ts";
-import { createWmSab, createWmServicer, type WmServicer } from "./wm-servicer.ts";
+import {
+  createWmSab,
+  createWmServicer,
+  WM_HEADER_SLOTS,
+  WM_I_TURN,
+  WM_TURN_SERVICER,
+  type WmServicer,
+} from "./wm-servicer.ts";
+import { startFreezeWatch } from "../../freeze-watch.ts";
 import { createAudioSab, createAudioServicer, type AudioServicer } from "./audio-servicer.ts";
 import { createWineRootlessHost, type WineRootlessHost } from "../../rootless-host.ts";
+import { decodePcwmMessage, type DecodedPcwmMessage } from "../../winepc-abi.ts";
+import { createBwStrace, installBwStraceGlobal } from "./bw-strace.ts";
 import { wineDecorations } from "../../settings.ts";
 import {
   boxedDriveMap,
@@ -118,6 +128,7 @@ export function createBoxedWineDriver(
   let counted = false;
   let netServicer: SockServicer | null = null;
   let wmServicer: WmServicer | null = null;
+  let stopFreezeWatch: (() => void) | null = null;
   let audioServicer: AudioServicer | null = null;
   let hostFsServicer: FsServicer | null = null;
   let overlayFsServicer: FsServicer | null = null;
@@ -205,6 +216,12 @@ export function createBoxedWineDriver(
       /* ignore */
     }
     rootless = null;
+    try {
+      stopFreezeWatch?.();
+    } catch {
+      /* ignore */
+    }
+    stopFreezeWatch = null;
     try {
       wmServicer?.close();
     } catch {
@@ -343,6 +360,18 @@ export function createBoxedWineDriver(
   async function boot(input: WineBootInput): Promise<void> {
     if (booted) return;
     booted = true;
+    const programName = String(bootOpts.program || input.name || "program");
+    const strace = createBwStrace();
+    strace.begin("boxed:" + programName);
+    installBwStraceGlobal(strace);
+    let lastPanelAt = 0;
+    strace.onRec = (line) => {
+      const now = performance.now();
+      if (now - lastPanelAt < 100) return;
+      lastPanelAt = now;
+      callbacks.onStatus(line.trim());
+    };
+    strace.rec({ side: "main", op: "boot_start", args: "program=" + programName });
     callbacks.onStatus("Starting BoxedWine…");
 
     if (boxedLiveCount >= BOXED_MAX_CONCURRENT && !boxedMultiAllowed()) {
@@ -373,39 +402,129 @@ export function createBoxedWineDriver(
     }
 
     const netSab = createSockSab();
-    netServicer = createSockServicer(netSab, makeHostBackend());
+    netServicer = createSockServicer(netSab, makeHostBackend(), undefined, { sabWake: true });
 
     const wmSab = createWmSab();
+    let firstCreate = false;
+    let firstFlush = false;
+    const pcwmKind = { create: 0, flush: 0, pos: 0, destroy: 0, other: 0 };
+    let lastKindLog = 0;
+    function maybeLogPcwmKinds() {
+      const now = performance.now();
+      if (now - lastKindLog < 2000) return;
+      lastKindLog = now;
+      const s = wmServicer?.stats();
+      strace.rec({
+        side: "main",
+        op: "pcwm_counts",
+        args:
+          `CREATE=${pcwmKind.create} POS=${pcwmKind.pos} DESTROY=${pcwmKind.destroy} ` +
+          `FLUSH=${pcwmKind.flush} other=${pcwmKind.other} rounds=${s?.writes ?? 0}`,
+        result: "ok",
+      });
+    }
     rootless = createWineRootlessHost({
       mode: bootOpts.decorations || wineDecorations(),
       onStatus: callbacks.onStatus,
       onAdopted: () => {
         running = true;
         lastHeartbeat = Date.now();
+        strace.rec({ side: "main", op: "adopted", args: "program=" + program, result: "ok" });
         callbacks.onAdopted();
         callbacks.setTitle(program);
       },
       onHostToGuest: (bytes) => wmServicer?.pushHostToGuest(bytes),
       getPrimaryHostEl: () => host,
       getPrimaryWin: () => (callbacks.getPrimaryWin?.() as HTMLElement | null) ?? null,
+      onPaintTrace: (op, args, result, dt) => {
+        strace.rec({
+          side: "main",
+          op,
+          args: args ?? "",
+          result,
+          dt,
+        });
+      },
     });
-    wmServicer = createWmServicer(wmSab, (msg) => {
-      // A guest talking /dev/pcwm is ROOTLESS: its pixels arrive per-HWND and
-      // land in this window only when the rootless host adopts a primary view
-      // (above). The worker's `ready` (SDL "Showing Window") is the FRAMED
-      // display's signal and can fire first — treating it as adoption there
-      // would drop the boot panel while the body is still empty, i.e. the
-      // blank window this whole path exists to avoid.
+    const pendingPos = new Map<number, DecodedPcwmMessage>();
+    let posRaf = 0;
+    const onGuestWm = (msg: DecodedPcwmMessage): void => {
       rootlessGuest = true;
+      const t0 = performance.now();
+      if (msg.type === "CREATE") {
+        pcwmKind.create++;
+        if (!firstCreate) {
+          firstCreate = true;
+          const summary = `CREATE hwnd=0x${msg.hwnd.toString(16)} ${msg.w}x${msg.h} "${(msg.title || "").slice(0, 40)}"`;
+          strace.rec({ side: "main", op: "pcwm_first_create", args: summary, result: "ok" });
+        }
+      } else if (msg.type === "SURFACE_FLUSH") {
+        pcwmKind.flush++;
+        if (!firstFlush) {
+          firstFlush = true;
+          strace.rec({
+            side: "main",
+            op: "pcwm_first_flush",
+            args: `FLUSH hwnd=0x${msg.hwnd.toString(16)} ${msg.w}x${msg.h}`,
+            result: "ok",
+          });
+        }
+      } else if (msg.type === "POS") pcwmKind.pos++;
+      else if (msg.type === "DESTROY") pcwmKind.destroy++;
+      else pcwmKind.other++;
       rootless?.handleGuestMessage(msg);
-    });
+      maybeLogPcwmKinds();
+      const dt = performance.now() - t0;
+      if (dt > 50) {
+        strace.rec({
+          side: "main",
+          op: "service",
+          args: "pcwm " + msg.type,
+          result: "slow",
+          dt,
+        });
+      }
+    };
+    const onGuestWmMaybeCoalesce = (msg: DecodedPcwmMessage): void => {
+      if (msg.type !== "POS") {
+        onGuestWm(msg);
+        return;
+      }
+      pendingPos.set(msg.hwnd, msg);
+      if (posRaf) return;
+      posRaf = requestAnimationFrame(() => {
+        posRaf = 0;
+        const batch = [...pendingPos.values()];
+        pendingPos.clear();
+        for (const m of batch) onGuestWm(m);
+      });
+    };
+    wmServicer = createWmServicer(wmSab, onGuestWmMaybeCoalesce, { sabWake: true });
+    // Objective freeze detection (#859) — off unless yore.wine.freezeWatch=1.
+    // The turn word is read straight off the SAB so a stall can be blamed on
+    // the host (guest parked waiting on us, counters flat) or the guest (never
+    // asked) with no interpretation required. See freeze-watch.ts.
+    {
+      const wmCtrl = new Int32Array(wmSab, 0, WM_HEADER_SLOTS);
+      stopFreezeWatch = startFreezeWatch({
+        turnHeld: () => Atomics.load(wmCtrl, WM_I_TURN) === WM_TURN_SERVICER,
+        counters: () => {
+          const s = wmServicer?.stats();
+          return { writes: s?.writes ?? 0, reads: s?.reads ?? 0, polls: s?.polls ?? 0 };
+        },
+      });
+    }
     startInputStats();
 
     const audioSab = createAudioSab();
     const { createGuestAudioSink } = await import("../../../../linux/guest-audio.ts");
     const guestAudio = createGuestAudioSink();
     guestAudioStop = () => guestAudio.stop();
-    audioServicer = createAudioServicer(audioSab, { getSink: () => guestAudio.sink });
+    audioServicer = createAudioServicer(
+      audioSab,
+      { getSink: () => guestAudio.sink },
+      { sabWake: true },
+    );
 
     // Phase 2 SyncVfs SABs — Z: → /Home, overlay → per-instance Library path.
     // Guest Wine maps these once winepc FS / yorevfs lands; host servicers are live.
@@ -415,7 +534,16 @@ export function createBoxedWineDriver(
     const overlaySab = createSab();
     overlayFsServicer = createServicer(overlaySab, vfsSyncBacking(vfs, drives.overlayHost));
 
-    const offscreen = canvas.transferControlToOffscreen();
+    // Experiment flag (#859): hand the worker a DETACHED OffscreenCanvas
+    // instead of the DOM canvas's transferred control. The transferred
+    // placeholder couples main-thread compositing to a worker that blocks
+    // for whole guest slices — suspected trigger of the 20-38s renderer
+    // suspensions at window-reveal moments. Rootless guests never paint the
+    // SDL canvas anyway (pixels arrive via /dev/pcwm).
+    const offscreen =
+      localStorage.getItem("yore.wine.boxedDetachedCanvas") === "1"
+        ? new OffscreenCanvas(canvas.width, canvas.height)
+        : canvas.transferControlToOffscreen();
     worker = new Worker(new URL("./boxed-worker.ts", import.meta.url));
     attachInput(worker);
     lastHeartbeat = Date.now();
@@ -429,10 +557,43 @@ export function createBoxedWineDriver(
 
     worker.onmessage = (ev: MessageEvent) => {
       const msg = ev.data || {};
-      if (msg.type === "status") callbacks.onStatus(String(msg.message || ""));
-      else if (msg.type === "ready") {
+      if (msg.type === "strace") {
+        const side =
+          msg.side === "wine" || msg.side === "main" || msg.side === "worker" ? msg.side : "worker";
+        const args = String(msg.args || "");
+        // Drop Wine module mapper spam even if someone enables +module — keeps
+        // dump readable (strace of the interesting calls, not every section map).
+        if (
+          side === "wine" &&
+          (/map_image_into_view|FindResourceExW|LoadResource|LdrGetDllFullName|LdrAddRefDll|LdrUnloadDll END/i.test(
+            args,
+          ) ||
+            /section \.[a-z]+ at 0x/i.test(args) ||
+            /WINEPC_CreateWindow hwnd/i.test(args) ||
+            /\[WASM JIT (cache|merged profile|batching)\]/i.test(args))
+        ) {
+          /* skip */
+        } else {
+          strace.rec({
+            side,
+            op: String(msg.op || ""),
+            args,
+            result: msg.result != null ? String(msg.result) : undefined,
+            dt: msg.dt != null ? Number(msg.dt) : undefined,
+          });
+        }
+      } else if (msg.type === "status") {
+        // Prefer strace tail on the panel; still accept status when no recent rec.
+        callbacks.onStatus(String(msg.message || ""));
+      } else if (msg.type === "ready") {
         running = true;
         lastHeartbeat = Date.now();
+        strace.rec({
+          side: "main",
+          op: "worker_ready",
+          args: "why=" + String(msg.why || ""),
+          result: "ok",
+        });
         // Framed only — a rootless guest adopts through the rootless host's
         // own onAdopted, once a view actually owns this window's body.
         if (!rootlessGuest) {
@@ -447,13 +608,37 @@ export function createBoxedWineDriver(
       } else if (msg.type === "go") {
         const drive = String(msg.drive || "");
         if (drive in goCounts) goCounts[drive]!++;
+        // Delivery lag: the worker stamps each go at post time. A late go means
+        // the MAIN THREAD event loop was busy — the guest sat parked in its SAB
+        // round the whole time (#859). Same clock domain, so the delta is real.
+        const t = Number(msg.t) || 0;
+        if (t) {
+          const late = Date.now() - t;
+          if (late > 250) console.warn(`[bw-go] LATE go drive=${drive} ${late}ms`);
+          if (late > 250) {
+            strace.rec({
+              side: "main",
+              op: "go_late",
+              args: "drive=" + drive,
+              result: "late",
+              dt: late,
+            });
+          }
+        }
         dispatchGo(drive);
+      } else if (msg.type === "pcwm-async") {
+        lastHeartbeat = Date.now();
+        const raw = msg.bytes;
+        if (!(raw instanceof ArrayBuffer)) return;
+        const decoded = decodePcwmMessage(new Uint8Array(raw));
+        if (decoded) onGuestWmMaybeCoalesce(decoded);
       } else if (msg.type === "heartbeat") {
         lastHeartbeat = Date.now();
       } else if (msg.type === "fatal") {
         running = false;
         stopWatchdog();
         const message = String(msg.message || "BoxedWine crashed");
+        strace.rec({ side: "main", op: "fatal", args: "", result: message });
         callbacks.onStatus("Fatal: " + message);
         if (callbacks.onFailed) callbacks.onFailed(message);
         else {
@@ -515,11 +700,27 @@ export function createBoxedWineDriver(
       : null;
     if (!rootZipBytes && !vendorRoot) {
       callbacks.onStatus("Installing BoxedWine Wine FS…");
+      const tFs = performance.now();
+      strace.rec({ side: "main", op: "fs_ensure", args: "boxedwine-fs", result: "start" });
       try {
         rootZipBytes = await ensureBoxedwineRootBytes();
+        strace.rec({
+          side: "main",
+          op: "fs_ensure",
+          args: "boxedwine-fs",
+          result: "bytes=" + (rootZipBytes?.byteLength ?? 0),
+          dt: performance.now() - tFs,
+        });
       } catch (err) {
         const message =
           "BoxedWine Wine FS install failed: " + (err instanceof Error ? err.message : String(err));
+        strace.rec({
+          side: "main",
+          op: "fs_ensure",
+          args: "boxedwine-fs",
+          result: "fail " + message,
+          dt: performance.now() - tFs,
+        });
         callbacks.onStatus(message);
         callbacks.onFailed?.(message);
         throw err instanceof Error ? err : new Error(message);
@@ -563,16 +764,20 @@ export function createBoxedWineDriver(
         bwNetDebug: localStorage.getItem("yore.wine.bwNetDebug") === "1",
         bwWmDebug: localStorage.getItem("yore.wine.bwWmDebug") === "1",
         bwAudioDebug: localStorage.getItem("yore.wine.bwAudioDebug") === "1",
-        // Optional Wine channel filter, e.g. localStorage yore.wine.wineDebug="+winepc".
+        // WINEDEBUG: default -all (pc-boot). Opt in with yore.wine.wineDebug
+        // (e.g. "+winepc,+loaddll,+tid"). +loaddll on the ST interpreter is a
+        // TRACE tax on every DLL wineboot loads — it is why a "tiny" app sat
+        // in wineboot for minutes with the panel looking idle.
         wineDebug: localStorage.getItem("yore.wine.wineDebug") || undefined,
-        // Wine 11 boot is quiet for tens of seconds before the first /dev/pcwm
-        // write; the worker's no-display deadline is tuned for a desktop CPU.
-        // Slow machines (and headless CI boxes) need longer — override with
-        // localStorage["yore.wine.bwBootTimeoutMs"].
-        bootTimeoutMs: Number(localStorage.getItem("yore.wine.bwBootTimeoutMs")) || undefined,
       },
       transfer,
     );
+    strace.rec({
+      side: "main",
+      op: "worker_boot_post",
+      args: "program=" + program + " root=" + rootZip,
+      result: "ok",
+    });
   }
 
   return {

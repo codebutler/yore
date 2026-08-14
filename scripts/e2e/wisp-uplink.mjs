@@ -49,7 +49,11 @@ for (let i = 0; i < 50 && !client.connected; i++) await sleep(100);
 check("WebSocket connected to the Wisp relay", client.connected);
 
 if (wantV2) {
-  check("negotiated Wisp v2", client.protocolVersion === 2, `server spoke v${client.protocolVersion ?? "?"}`);
+  check(
+    "negotiated Wisp v2",
+    client.protocolVersion === 2,
+    `server spoke v${client.protocolVersion ?? "?"}`,
+  );
   if (client.serverMotd) console.log(`  MOTD: ${client.serverMotd}`);
 }
 
@@ -60,7 +64,11 @@ tcp.onData = (d) => tcpChunks.push(new Uint8Array(d));
 tcp.send(new TextEncoder().encode("GET / HTTP/1.0\r\nHost: example.com\r\n\r\n"));
 await sleep(5000);
 const httpText = new TextDecoder().decode(concat(tcpChunks));
-check("TCP: real HTTP response received", /^HTTP\/1\.[01] \d{3}/.test(httpText), httpText.split("\r\n")[0]);
+check(
+  "TCP: real HTTP response received",
+  /^HTTP\/1\.[01] \d{3}/.test(httpText),
+  httpText.split("\r\n")[0],
+);
 
 // --- UDP: DNS A query for example.com to 1.1.1.1:53 over a Wisp UDP stream ---
 const dnsChunks = [];
@@ -69,7 +77,11 @@ udp.onData = (d) => dnsChunks.push(new Uint8Array(d));
 udp.send(encodeQuery("example.com"));
 await sleep(3000);
 const answer = dnsChunks.length ? parseFirstA(concat(dnsChunks)) : null;
-check("UDP: DNS A record resolved", !!answer?.ip, answer ? `example.com → ${answer.ip}` : "no reply");
+check(
+  "UDP: DNS A record resolved",
+  !!answer?.ip,
+  answer ? `example.com → ${answer.ip}` : "no reply",
+);
 
 // --- IPv6: CONNECT to a compressed AAAA literal. Public demo relays today
 // refuse with CLOSE 0x42 (unreachable) — our stack formats the host correctly
@@ -93,7 +105,9 @@ check("UDP: DNS A record resolved", !!answer?.ip, answer ? `example.com → ${an
   if (requireIpv6) {
     check(`TCP IPv6 CONNECT to ${dest6}`, ok, detail);
   } else {
-    console.log(`${ok ? "✓" : "·"} TCP IPv6 CONNECT to ${dest6} — ${detail}${ok ? "" : " (relay IPv4-only egress; not a pc failure)"}`);
+    console.log(
+      `${ok ? "✓" : "·"} TCP IPv6 CONNECT to ${dest6} — ${detail}${ok ? "" : " (relay IPv4-only egress; not a pc failure)"}`,
+    );
   }
 }
 

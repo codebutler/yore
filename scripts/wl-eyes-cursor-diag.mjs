@@ -131,7 +131,8 @@ async function pupilCentroids() {
       const canvas = root && root.querySelector("canvas");
       if (!canvas || canvas.width <= 1) continue;
       const ctx = canvas.getContext("2d");
-      const W = canvas.width, H = canvas.height;
+      const W = canvas.width,
+        H = canvas.height;
       const d = ctx.getImageData(0, 0, W, H).data;
       // Dark-pixel centroid per half (pupils are near-black on white sclera).
       const halves = [
@@ -144,11 +145,15 @@ async function pupilCentroids() {
           const lum = d[i] + d[i + 1] + d[i + 2];
           if (lum < 90 && d[i + 3] > 10) {
             const h = x < W / 2 ? halves[0] : halves[1];
-            h.sx += x; h.sy += y; h.n++;
+            h.sx += x;
+            h.sy += y;
+            h.n++;
           }
         }
       }
-      return halves.map((h) => (h.n ? { x: +(h.sx / h.n).toFixed(1), y: +(h.sy / h.n).toFixed(1), n: h.n } : null));
+      return halves.map((h) =>
+        h.n ? { x: +(h.sx / h.n).toFixed(1), y: +(h.sy / h.n).toFixed(1), n: h.n } : null,
+      );
     }
     return null;
   });
@@ -170,7 +175,9 @@ async function moveTo(cssX, cssY, label) {
   await page.waitForTimeout(1100);
   const diag = await page.evaluate(() => window.__diag);
   const cent = await pupilCentroids();
-  console.log(`DIAG move(${label}) cssTarget=(${cssX},${cssY}) -> motionCalls=${diag.motionCalls} lastCoords=${JSON.stringify(diag.lastCoords)} pupils=${JSON.stringify(cent)}`);
+  console.log(
+    `DIAG move(${label}) cssTarget=(${cssX},${cssY}) -> motionCalls=${diag.motionCalls} lastCoords=${JSON.stringify(diag.lastCoords)} pupils=${JSON.stringify(cent)}`,
+  );
   return cent;
 }
 
@@ -194,14 +201,18 @@ function moved(a, b) {
   return dx;
 }
 const delta = moved(p1, p2);
-console.log("DIAG PUPIL-DELTA pos1->pos2 =", delta, delta > 2 ? "=> TRACKING ✓" : "=> NOT TRACKING ✗");
+console.log(
+  "DIAG PUPIL-DELTA pos1->pos2 =",
+  delta,
+  delta > 2 ? "=> TRACKING ✓" : "=> NOT TRACKING ✗",
+);
 
 // Final combined screenshot (window).
 try {
   const wlWin = page.locator('.yore-window[app="linux"]').last();
   await wlWin.screenshot({ path: OUT });
   console.log("window screenshot:", OUT);
-} catch (e) {
+} catch {
   await page.screenshot({ path: OUT, fullPage: false });
 }
 

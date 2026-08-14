@@ -33,7 +33,8 @@ const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 page.on("console", (m) => {
   const t = m.text();
-  if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t)) console.log(`[page:${m.type()}] ${t}`);
+  if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t))
+    console.log(`[page:${m.type()}] ${t}`);
 });
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
 // Machines is a .ts app — the page must be SW-controlled before the dynamic
@@ -62,7 +63,8 @@ await page.evaluate(async () => {
   c.args = c.args.map((a) => {
     if (a === "file=/pack/rootfs.bin" || a === "if=virtio,format=raw,file=/pack/rootfs.bin")
       return a.replace("rootfs.bin", "rootfs-clip.bin");
-    if (a === "root=/dev/vda rootwait rw") return "root=/dev/vda rootwait rw init=/init console=tty0";
+    if (a === "root=/dev/vda rootwait rw")
+      return "root=/dev/vda rootwait rw init=/init console=tty0";
     return a;
   });
   // The guest doesn't run qemu-ga; don't let the host wait on it.
@@ -91,8 +93,12 @@ await page.evaluate(async () => {
 
 const canvas = page.locator("canvas").last();
 await canvas.waitFor({ timeout: 60_000 });
-console.log("qemu worker constructed; waiting for guest to boot X + spice-vdagent and grab the clipboard…");
-console.log(`(budget ${Math.round(BOOT_BUDGET_MS / 1000)}s; TCG-booting an Ubuntu+GTK userland is slow)`);
+console.log(
+  "qemu worker constructed; waiting for guest to boot X + spice-vdagent and grab the clipboard…",
+);
+console.log(
+  `(budget ${Math.round(BOOT_BUDGET_MS / 1000)}s; TCG-booting an Ubuntu+GTK userland is slow)`,
+);
 
 // Poll for the token to arrive via navigator.clipboard.writeText. Screenshot
 // the console periodically so a failure leaves a visual trail of how far the
@@ -119,7 +125,9 @@ if (!got) {
   const writes = await page.evaluate(() => window.__clipWrites.slice());
   fail(`guest→browser clipboard token never arrived (writes seen: ${JSON.stringify(writes)})`);
 }
-console.log(`OK: guest→browser clipboard delivered ${JSON.stringify(got)} to navigator.clipboard.writeText`);
+console.log(
+  `OK: guest→browser clipboard delivered ${JSON.stringify(got)} to navigator.clipboard.writeText`,
+);
 
 await page.evaluate(async () => {
   try {

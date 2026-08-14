@@ -1,0 +1,46 @@
+// sdk/platform/vendors/term/renderer-types.ts — the shared byte-duplex
+// terminal renderer contract both vendor wrappers (../xterm-terminal.ts and
+// ../ghostty-terminal.ts) implement, and js/apps/terminal/terminal-window.ts
+// consumes to drive whichever renderer a tab picked. Hoisted out of
+// js/apps/terminal/ so the platform wrappers never import upward into js/**
+// (#627 — layering is about dependency direction; the app importing DOWN
+// from here is fine).
+//
+// DOM-FREE: `open()` takes platform's opaque `El` node handle (never
+// `HTMLElement`) and `onKey()` delivers `KeySample`s (never a raw
+// `KeyboardEvent`) — the two members that used to name DOM types directly.
+// The actual element construction, CSS adoption, and mouse/keyboard DOM
+// wiring live entirely inside the two vendor wrappers; this file only
+// types the contract between them and the DOM-free driver.
+
+import type { El, KeySample } from "../../dom.ts";
+
+export interface PromptMark {
+  line: number;
+  exit?: number;
+  running?: boolean;
+}
+
+export interface TerminalRenderer {
+  write(bytes: Uint8Array): void;
+  onData(cb: (b: Uint8Array) => void): () => void;
+  onResize(cb: (cols: number, rows: number) => void): () => void;
+  open(host: El): void;
+  fit(): void;
+  cols(): number;
+  rows(): number;
+  focus(): void;
+  onTitle(cb: (title: string) => void): () => void;
+  onBell(cb: () => void): () => void;
+  onCwd(cb: (path: string) => void): () => void;
+  onClipboard(cb: (text: string) => void): () => void;
+  onNotify(cb: (n: { title?: string; body?: string }) => void): () => void;
+  onLink(cb: (url: string) => void): () => void;
+  onKey(cb: (k: KeySample) => boolean): void;
+  marks(): PromptMark[];
+  onMarksChanged(cb: () => void): () => void;
+  viewport(): { top: number; rows: number; cellHeight: number };
+  onViewportChange(cb: () => void): () => void;
+  scrollToAbsLine(line: number): void;
+  dispose(): void;
+}

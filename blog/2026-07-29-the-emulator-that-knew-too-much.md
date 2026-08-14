@@ -68,9 +68,8 @@ size — actively overriding the layout MFC had already computed correctly. The
 
 I removed the offset, the list snapped flush to the top like the reference
 screenshot, and I felt good about the patch for about ten minutes. Then Eric
-read the surrounding code:
-
-> what the fuck do we have app specific hacks in here???
+read the surrounding code, and the reaction was immediate and profane: why were
+there app-specific hacks in the emulator at all?
 
 Fair. I hadn't written most of it — it accumulated across the PR — but I had
 added to it that afternoon instead of flagging it. The correct response to
@@ -139,10 +138,8 @@ Look at it. The Category tree is **empty**. There are no radio buttons under
 Cancel, no About, no Load/Save/Delete. More than half the dialog is missing.
 
 I saw labels, two edit fields, a list box with a scrollbar, and my brain filled
-in "PuTTY, rendering." Eric did not:
-
-> What the fuck, the putty dialog is missing most of its content in that
-> screenshot
+in "PuTTY, rendering." Eric did not — his reply pointed out, with feeling, that
+the PuTTY dialog in that screenshot was missing most of its content.
 
 The failure here isn't really a bug, it's a discipline gap. I never established
 what correct looked like. So I did that next — `git worktree add` on `main`, a

@@ -1,7 +1,9 @@
 // audio-servicer.ts — main-thread peer for BoxedWine PCM SAB rounds (pc-audio.js).
 // DOM-free leaf except the optional sink factory injected by the driver (so this
 // file stays bun-testable / nodom-clean). Guest OSS /dev/dsp → bw_pcm_* → SAB
-// → createGuestAudioSink (js/linux/guest-audio.ts) → js/audio.ts master gain.
+// → createGuestAudioSink (js/linux/guest-audio.ts) → the shared master gain.
+
+import { armTurnPump } from "../../sab-pump.ts";
 
 const PCM_OP = { OPEN: 1, WRITE: 2, CLOSE: 3 } as const;
 const I_TURN = 0;
@@ -103,6 +105,10 @@ export function resampleToGuestPcm(
 export function createAudioServicer(
   sab: SharedArrayBuffer,
   opts: AudioServicerOpts,
+  pumpOpts?: {
+    /** Arm the SAB-native wake — page driver only (see wm-servicer's note). */
+    sabWake?: boolean;
+  },
 ): AudioServicer {
   const ctrl = new Int32Array(sab, 0, HEADER_SLOTS);
   const data = new Uint8Array(sab, DATA_OFFSET);
@@ -120,7 +126,7 @@ export function createAudioServicer(
     Atomics.notify(ctrl, I_TURN, 1);
   }
 
-  return {
+  const api: AudioServicer = {
     service() {
       if (closed) return;
       if (Atomics.load(ctrl, I_TURN) !== TURN_SERVICER) return;
@@ -161,6 +167,19 @@ export function createAudioServicer(
         /* ignore */
       }
       sink = null;
+      // Release the pump's pending waitAsync waiter (it re-checks closed).
+      Atomics.notify(ctrl, I_TURN);
     },
   };
+  // SAB-native wake (see sab-pump.ts) — the postMessage go stays as fallback.
+  if (pumpOpts?.sabWake) {
+    armTurnPump(
+      ctrl,
+      I_TURN,
+      TURN_WORKER,
+      () => api.service(),
+      () => closed,
+    );
+  }
+  return api;
 }

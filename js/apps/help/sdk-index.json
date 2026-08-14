@@ -5,6 +5,21 @@
       "label": "Core",
       "modules": [
         {
+          "path": "js/accent-prefs.ts",
+          "title": "accent-prefs",
+          "blurb": "System accent color.",
+          "exports": [
+            "DEFAULT_ACCENT",
+            "ACCENT_KEY",
+            "ACCENT_SWATCHES",
+            "parseAccentId",
+            "accentId",
+            "setAccent",
+            "applyStoredAccent",
+            "accentList"
+          ]
+        },
+        {
           "path": "js/activity.ts",
           "title": "activity",
           "blurb": "Local \"what is this user doing right now\" broker.",
@@ -112,34 +127,16 @@
         {
           "path": "js/audio.ts",
           "title": "audio",
-          "blurb": "Web Audio plumbing: a single AudioContext, a master gain that backends route into, and two analyser nodes the visuali…",
+          "blurb": "Audio POLICY: the desktop-wide master volume/mute preference (persisted + mirrored on the bus), the system beep, and …",
           "exports": [
             "TOPIC_AUDIO",
             "audioProp",
-            "getAudioCtx",
-            "getMasterGain",
-            "getAnalyserFFT",
-            "getAnalyserWave",
-            "hasAnalysers",
-            "readFrequencyData",
-            "readWaveData",
-            "audioNow",
-            "audioSampleRate",
-            "audioOutputLatencySec",
-            "workletLatencySec",
             "getMasterVolume",
             "isMuted",
             "setMasterVolume",
             "setMuted",
-            "ensureAudio",
-            "createPcmPlayer",
             "beep",
-            "loadScript",
-            "loadWorkletModule",
-            "createMixBus",
-            "createDacToneBus",
-            "createPcmStream",
-            "loadSharedWorkletModule"
+            "loadScript"
           ]
         },
         {
@@ -190,6 +187,12 @@
             "layeredScrollbarSheet",
             "installDocumentBaseSheets"
           ]
+        },
+        {
+          "path": "js/boot-flags.ts",
+          "title": "boot-flags",
+          "blurb": "Automation / headed-session guards for boot chrome.",
+          "exports": ["welcomeSuppressed", "saverOptedOut", "saverIdleSuppressed"]
         },
         {
           "path": "js/boot-session.ts",
@@ -351,7 +354,8 @@
             "pdfFromText",
             "pdfFromImageSources",
             "pdfFromElementPages",
-            "pdfFromTallElement"
+            "pdfFromTallElement",
+            "pdfFromHost"
           ]
         },
         {
@@ -369,7 +373,12 @@
           "path": "js/fancytext.ts",
           "title": "fancytext",
           "blurb": "FancyText — picker dialog + 30-style SVG renderer.",
-          "exports": ["FANCY_TEXT_STYLES", "renderFancyText", "openFancyTextPicker"]
+          "exports": [
+            "FANCY_TEXT_STYLES",
+            "renderFancyText",
+            "renderFancyTextMarkup",
+            "openFancyTextPicker"
+          ]
         },
         {
           "path": "js/file-actions.ts",
@@ -867,26 +876,8 @@
             "toggleMaximize",
             "maximizeWindow",
             "unmaximizeWindow",
-            "snapWindow"
-          ]
-        },
-        {
-          "path": "js/window-frame.ts",
-          "title": "window-frame",
-          "blurb": "Window frame geometry — the positioned box a `.yore-window` occupies on the desktop.",
-          "exports": [
-            "WIN_HOST_CLASS",
-            "frameOf",
-            "isHosted",
-            "formatZIndex",
-            "readFrame",
-            "readFramePx",
-            "readFramePxOf",
-            "readFrameComputedPx",
-            "readFrameScreenRect",
-            "frameScreenRectFromStyle",
-            "writeFrame",
-            "writeFrameOf"
+            "snapWindow",
+            "bindWindowFrameActions"
           ]
         },
         {
@@ -947,7 +938,14 @@
           "path": "js/vfs/entries.ts",
           "title": "entries",
           "blurb": "Pure entry-shape mappers.",
-          "exports": ["appEntry", "wpEntry", "saverEntry"]
+          "exports": [
+            "appEntry",
+            "appEntries",
+            "formerAppAliases",
+            "formerAppPathRewrites",
+            "wpEntry",
+            "saverEntry"
+          ]
         },
         {
           "path": "js/vfs/host-mount.ts",
@@ -1263,6 +1261,7 @@
             "collectDockSubtree",
             "findDockTarget",
             "saveClusterDocks",
+            "bindClusterDrag",
             "reflowCluster"
           ]
         },
@@ -1303,6 +1302,7 @@
             "notifyWindowDeactivated",
             "syncWindowKeyHandler",
             "clampToViewport",
+            "bindWindowFrame",
             "snap",
             "setWindowGeom",
             "getWindowsInGroup",
@@ -2711,6 +2711,19 @@
           "exports": ["getWaylandCompositor"]
         },
         {
+          "path": "js/linux/wl-map-policy.ts",
+          "title": "wl-map-policy",
+          "blurb": "when a guest Wayland toplevel becomes a yore-window.",
+          "exports": [
+            "clientDisplayTitle",
+            "bufferLooksLikeClient",
+            "shouldMapToplevel",
+            "hideFromTaskbar",
+            "geometryLooksLikeCsd",
+            "clientDrawsDecorations"
+          ]
+        },
+        {
           "path": "js/linux/wl-resize.ts",
           "title": "wl-resize",
           "blurb": "pure geometry for a guest-initiated (CSD) interactive resize.",
@@ -2807,8 +2820,14 @@
         {
           "path": "js/beacon/rss.ts",
           "title": "rss",
-          "blurb": "Beacon's RSS backend — parse an RSS 2.0 (or loose Atom-ish) document into the reader's BeaconEvent shape.",
-          "exports": ["looksLikeFeedUrl", "parseRssFeed", "absolutizeItemHtml", "fetchRssFeed"]
+          "blurb": "Beacon's RSS / Atom backend — parse an RSS 2.0 or Atom 1.0 document into the reader's BeaconEvent shape.",
+          "exports": [
+            "looksLikeFeedUrl",
+            "entryMetaHtml",
+            "parseRssFeed",
+            "absolutizeItemHtml",
+            "fetchRssFeed"
+          ]
         },
         {
           "path": "js/beacon/store.ts",
@@ -2852,14 +2871,8 @@
         {
           "path": "js/blog/feed.ts",
           "title": "feed",
-          "blurb": "RSS 2.0 feed generation for the development blog — pure string in/out so bun tests and `scripts/build-blog-feed.mjs` …",
-          "exports": [
-            "BLOG_FEED_PATH",
-            "BLOG_FEED_TITLE",
-            "rfc822FromIso",
-            "metaHeaderHtml",
-            "buildBlogFeedXml"
-          ]
+          "blurb": "Atom 1.0 feed generation for the development blog — pure string in/out so bun tests and `scripts/build-blog-feed.mjs`…",
+          "exports": ["BLOG_FEED_PATH", "BLOG_FEED_TITLE", "BLOG_FEED_ID", "buildBlogFeedXml"]
         },
         {
           "path": "js/blog/posts.ts",

@@ -275,7 +275,6 @@ js/apps/terminal/
   index.ts  view.ts  store.ts  terminal-model.ts  terminal-window.ts
                                     sdk/gui toolkit port (no template.html/style.css),
                                     DOM-FREE (#627 Phase 3 §5)
-  renderer-types.ts     the DOM-free TerminalRenderer contract (El/KeySample)
   renderer-ghostty.ts   thin re-export of sdk/platform/vendors/ghostty-terminal.ts
   renderer-xterm.ts     thin re-export of sdk/platform/vendors/xterm-terminal.ts
 
@@ -283,6 +282,8 @@ sdk/platform/vendors/   #627 Phase 3 §5 — vendored DOM libs only import here
   ghostty-terminal.ts   the real GhosttyTerminal impl over vendor/ghostty (Phase 2)
   xterm-terminal.ts     the real xterm.js impl (Phase 1, §6) + xterm.css adoption
   terminal-theme.ts     desktop-token → terminal theme (matchMedia/getComputedStyle)
+  term/renderer-types.ts  the DOM-free TerminalRenderer contract (El/KeySample)
+  term/term-{protocol,colors,marks}.ts  pure OSC/color/mark parsing leaves (+ tests)
 
 vendor/wasi/            decoupled @bjorn3/browser_wasi_shim (Phase 1)
 vendor/coreutils/       uutils wasm32-wasi multicall binary (Phase 1)
@@ -299,7 +300,8 @@ the same kernel.
 ghostty-web are vendored, third-party DOM surfaces — element construction, CSS
 adoption, and mouse/keyboard DOM wiring now live in `sdk/platform/vendors/`
 (the only layer the epic allows to import a vendored DOM lib), behind the
-DOM-free `TerminalRenderer` contract (`renderer-types.ts`): `open()` takes
+DOM-free `TerminalRenderer` contract
+(`sdk/platform/vendors/term/renderer-types.ts`): `open()` takes
 platform's opaque `El` node handle and `onKey()` delivers `KeySample`s, never
 `HTMLElement`/`KeyboardEvent`. `terminal-window.ts` is DOM-free too — it never
 unwraps its opaque panes-host handle, going through `mountHostChild`/
@@ -307,8 +309,10 @@ unwraps its opaque panes-host handle, going through `mountHostChild`/
 `term-theme.js`'s theme-derivation logic relocated to
 `sdk/platform/vendors/terminal-theme.ts` for the same reason (it reads
 `matchMedia`/`getComputedStyle`). `term-protocol.ts`/`term-colors.ts`/
-`term-marks.ts` stay put under `js/apps/terminal/` — pure OSC/color/mark
-parsing, zero DOM — and are imported from there by the two vendor wrappers.
+`term-marks.ts` (pure OSC/color/mark parsing, zero DOM, bun-tested) live in
+`sdk/platform/vendors/term/` next to the two wrappers that consume them —
+hoisted out of `js/apps/terminal/` so platform never imports upward into
+`js/**` (the `check-platform-imports` gate enforces the direction).
 
 ---
 
@@ -1325,6 +1329,28 @@ same cam/machines seam. Pure metadata + the defaults parser are the bun-tested
 - **Caching:** *no* singleton/instanceKey — each launch opens a **new**
   terminal window (its own tab set), via `mountToolkitWindow`, like Filer's
   new-folder-per-launch. Multiple terminals are independent sessions.
+- **Tabs drag within a window and BETWEEN windows.** The strip rides the shared
+  toolkit primitive (`sdk/gui/drag-reorder.ts`, `Widget.reorderable()` /
+  `.reorderItem()`); every Terminal window's strip passes the same drag mime
+  (`application/x-yore-terminal-tab`) plus an `onAdopt` handler, so a drop whose
+  drag started in another window is a cross-window MOVE instead of a reorder —
+  dropped on a tab it lands on that half, dropped on the strip's empty space it
+  appends. The move TRANSFERS THE LIVE TAB, it does not re-spawn:
+  `driver.detachTab(id)` unmounts only the screen element (the shell session and
+  renderer keep running, scrollback intact) and `driver.adoptTab()` re-mounts it
+  in the receiving window, which raises itself (`chrome.activate()`) and focuses
+  the tab. Emptying the source window closes it, browser-style. Tab ids are
+  therefore minted per-store with a window prefix (`w<seq>t<n>`, the prefix
+  handed in from the app's `create()` closure) so an adopted tab can't collide
+  with its new home's ids. Tab NUMBERS are per-window: on adopt, a number the
+  destination already shows is replaced with a fresh one (re-labelling the tab
+  if it was still wearing the number as its fallback title), otherwise
+  `store.reserveNumber` just stops that number being re-issued later. Callbacks
+  that must follow the tab rather than the window are bound accordingly — the
+  OSC title writes through the tab record (not a store lookup) and the keyboard
+  shortcuts are re-bound to the receiving driver — and a tab detached while its
+  shell is still opening finishes wiring in its new home instead of being killed
+  by the donor's continuation (`rec.closed` distinguishes "left" from "closed").
 - **`create()`** (in the DOM-free `index.ts`) returns `{ show, hide, isVisible,
   onQuit, openWith }`:
   - `show()` → `mountToolkitWindow({ app:"terminal", width:720, height:440 },

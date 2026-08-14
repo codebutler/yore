@@ -7,6 +7,7 @@
 // to the driver and exposes the device host. Zero app CSS here: the device
 // styling is the driver's adopted sheet (the classic style.css, verbatim).
 
+import type { HostEl } from "../../../sdk/platform/dom.ts";
 import { Window, Box, fg, bgWindow, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
@@ -23,7 +24,7 @@ export interface EggViewOpts {
 
 export interface EggView {
   root: Window;
-  withDeviceHost(fn: (el: unknown) => void): void;
+  withDeviceHost(fn: (el: HostEl) => void): void;
   dispose(): void;
 }
 

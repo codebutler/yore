@@ -25,7 +25,7 @@ warning: unable to download 'https://nix-wasm.cachix.org/nix-cache-info':
 ;; connection timed out; no servers could be reached
 ```
 
-"The dns query isnt making it back to linux," he said, and pasted a trace. It
+The DNS query wasn't making it back to Linux, he reported, and pasted a trace. It
 showed the desktop-side resolver doing everything right: query received, forwarded
 over Wisp, a correct answer produced — `google.com → 142.251.218.238`. And then
 the guest asking again, and again. The answer was manufactured and never

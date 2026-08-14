@@ -32,16 +32,13 @@ import {
   TOPIC_WINDOWS_CHANGED,
 } from "../../window-manager/index.ts";
 import { on as busOn } from "../../bus.ts";
+import { getMasterVolume, setMasterVolume, isMuted, setMuted } from "../../audio.ts";
 import {
   ensureAudio,
   getAudioCtx,
   getMasterGain,
   getAnalyserFFT,
-  getMasterVolume,
-  setMasterVolume,
-  isMuted,
-  setMuted,
-} from "../../audio.ts";
+} from "../../../sdk/platform/audio.ts";
 import { isTextInput } from "../../keyboard.ts";
 import { isMobile } from "../../mobile.ts";
 import { pickPath } from "../../file-picker.ts";
@@ -53,6 +50,7 @@ import {
   setStyleVars as setTrayStyleVars,
 } from "../../taskbar/tray.ts";
 import { openMenu, openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
+import { windowHandle } from "../../../sdk/platform/window.ts";
 import { openApp, toggleAppVisibility, quitApp } from "../../app-registry.ts";
 import { setMusic, clearMusic } from "../../activity.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.ts";
@@ -144,8 +142,8 @@ interface AmpWorkArea {
 // signatures reference AudioContext/AudioNode and per-backend parsed-MIDI
 // shapes, none of which are declared under this file's no-DOM lib — so
 // audioCtx/destination/midi payloads stay opaque here, matching how
-// getAudioCtx()/getMasterGain() (untyped js/audio.js) already resolve under
-// this compilation. midiArrayBuffer stays a real ArrayBuffer (available in
+// getAudioCtx()/getMasterGain() (untyped sdk/platform/audio.ts) already
+// resolve under this compilation. midiArrayBuffer stays a real ArrayBuffer (available in
 // the "es2022" lib, no DOM needed).
 interface AmpBackend {
   playing: boolean;
@@ -810,7 +808,10 @@ export function create() {
     // Cluster-topology attributes the classic set in each window's setup.
     playlistWin.setAttribute("dock-fit-height", "column");
     seqWin.setAttribute("dock-fit-width", "false");
-    seqWin.addEventListener("yore-window-geom-changed", () => driver.seqRelayout());
+    // Re-layout the sequencer grid when its window's geometry settles
+    // (drag/resize end) — the platform handle's onGeomSettled replaced the
+    // yore-window-geom-changed CustomEvent (#874 W2).
+    windowHandle(seqWin).onGeomSettled(() => driver.seqRelayout());
     leadWin?.setKeyHandler?.((e) => onPlayerKey(e));
 
     const { restoreClusterDocks, restoreClusterOpenState } =

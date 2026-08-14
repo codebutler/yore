@@ -39,8 +39,8 @@ import { createXtermRenderer } from "./renderer-xterm.ts";
 import { openSession } from "./session.ts";
 import { openShSession } from "../../ash/sh-session.ts";
 import { providerById } from "./terminal-model.ts";
-import type { TerminalStore } from "./store.ts";
-import type { TerminalRenderer as Renderer } from "./renderer-types.ts";
+import type { TerminalStore, TerminalTab } from "./store.ts";
+import type { TerminalRenderer as Renderer } from "../../../sdk/platform/vendors/term/renderer-types.ts";
 
 const enc = new TextEncoder();
 
@@ -113,9 +113,25 @@ export interface NewTabOpts {
   peer?: string;
 }
 
+/** A tab lifted out of one window's driver, still fully alive (its shell
+ *  session and renderer are untouched — only its screen element is unmounted),
+ *  on its way into another window's driver via `adoptTab`. */
+export interface DetachedTab {
+  tab: TerminalTab;
+  heavy: TabHeavy;
+}
+
 export interface TerminalDriver {
   newTab(opts?: NewTabOpts): Promise<void>;
   closeTab(id: string): void;
+  /** Does this window own the tab? (Which driver a dragged tab came from.) */
+  hasTab(id: string): boolean;
+  /** Lift a live tab out of this window for `adoptTab` elsewhere. Never kills
+   *  the shell. Closes this window when it was the last tab. */
+  detachTab(id: string): DetachedTab | null;
+  /** Take in a tab detached from another window, landing it before/after
+   *  `targetId` (null → append at the end), and focus it. */
+  adoptTab(det: DetachedTab, targetId: string | null, after: boolean): void;
   activate(id: string): void;
   cycle(dir: number): void;
   focusActive(): void;
@@ -133,6 +149,14 @@ interface TabHeavy {
   screen: El;
   gutter: El;
   cwd?: string;
+  /** The tab's model record — carried on the heavy record so window-agnostic
+   *  callbacks (the OSC title) write to it directly instead of looking it up
+   *  in the store that owned the tab when the callback was registered. */
+  tab: TerminalTab;
+  /** Set once the tab is really gone (killed). A tab that merely LEFT this
+   *  window (detached for another one) is not closed — the distinction is
+   *  what keeps an in-flight `newTab` from killing a tab it just donated. */
+  closed?: boolean;
 }
 
 export function createTerminalDriver(
@@ -144,6 +168,7 @@ export function createTerminalDriver(
   let disposed = false;
 
   function killHeavy(rec: TabHeavy): void {
+    rec.closed = true;
     rec.session?.kill();
     rec.renderer?.dispose();
   }
@@ -171,24 +196,71 @@ export function createTerminalDriver(
     activate(ids[(i + dir + ids.length) % ids.length]);
   }
 
-  function closeTab(id: string): void {
-    const rec = heavy.get(id);
-    if (!rec) return;
-    const ids = store.ids();
-    const idx = ids.indexOf(id);
-    const wasActive = store.activeId.get() === id;
-    killHeavy(rec);
+  /** Drop a tab from this window's model + DOM (the shared half of closing a
+   *  tab and detaching one for another window) and settle what's left. */
+  function removeTab(rec: TabHeavy, closeWindow: () => void): void {
+    const idx = store.ids().indexOf(rec.id);
+    const wasActive = store.activeId.get() === rec.id;
     rec.screen.remove();
-    heavy.delete(id);
-    store.removeTab(id);
+    heavy.delete(rec.id);
+    store.removeTab(rec.id);
     if (store.count() === 0) {
-      cb.onEmpty();
+      closeWindow();
       return;
     }
     if (wasActive) {
       const rest = store.ids();
       activate(rest[Math.min(idx, rest.length - 1)]);
     }
+  }
+
+  function closeTab(id: string): void {
+    const rec = heavy.get(id);
+    if (!rec) return;
+    killHeavy(rec);
+    removeTab(rec, cb.onEmpty);
+  }
+
+  function hasTab(id: string): boolean {
+    return heavy.has(id);
+  }
+
+  function detachTab(id: string): DetachedTab | null {
+    const rec = heavy.get(id);
+    const tab = store.getTab(id);
+    if (!rec || !tab) return null;
+    // The session and renderer keep running — only the screen leaves the DOM,
+    // to be re-mounted by the receiving window's adoptTab. Closing an emptied
+    // source window is deferred a microtask so the adopt (which runs right
+    // after this returns) completes before the window teardown sweep.
+    removeTab(rec, () => queueMicrotask(() => cb.onEmpty()));
+    return { tab, heavy: rec };
+  }
+
+  function adoptTab(det: DetachedTab, targetId: string | null, after: boolean): void {
+    if (disposed) {
+      killHeavy(det.heavy);
+      return;
+    }
+    mountHostChild(hostEl, det.heavy.screen);
+    heavy.set(det.tab.id, det.heavy);
+    // Numbering is per-window, so an adopted tab can arrive with a number this
+    // window already shows — give it a fresh one (and re-label it if it was
+    // still wearing the number as its fallback title, i.e. the shell never set
+    // one). Otherwise just make sure this window never re-issues its number.
+    if (store.tabs.get().some((t) => t.n === det.tab.n)) {
+      const wasFallback = det.tab.title.get() === String(det.tab.n);
+      det.tab.n = store.nextNumber();
+      if (wasFallback) det.tab.title.set(String(det.tab.n));
+    } else {
+      store.reserveNumber(det.tab.n);
+    }
+    store.insertTab(det.tab, targetId, after);
+    // The tab's keyboard shortcuts (new/close/cycle) act on the window that
+    // owns it — rebind them to THIS driver, or ⌘W would try to close it in the
+    // window it came from (and ⌘T would open a tab there).
+    det.heavy.renderer.onKey(handleKey);
+    activate(det.tab.id);
   }
 
   function activeCwd(): string | undefined {
@@ -257,7 +329,7 @@ export function createTerminalDriver(
     const shell = providerById(opts.shell ?? "") ? (opts.shell as string) : defs.shell;
     const provider = providerById(shell);
     const n = store.nextNumber();
-    const id = `t${n}`;
+    const id = store.mintId(n);
 
     const screen = createEl("div");
     screen.style("position", "absolute");
@@ -290,13 +362,16 @@ export function createTerminalDriver(
     gutter.style("display", "none");
     screen.append(gutter);
 
-    const rec: TabHeavy = { id, renderer, session: null, screen, gutter, cwd: undefined };
+    const tab: TerminalTab = { id, n, shell, rendererKind, title: signal(String(n)) };
+    const rec: TabHeavy = { id, renderer, session: null, screen, gutter, cwd: undefined, tab };
     heavy.set(id, rec);
-    store.addTab({ id, n, shell, rendererKind, title: signal(String(n)) });
+    store.addTab(tab);
 
-    // The tab label tracks the shell's OSC title; number fallback.
+    // The tab label tracks the shell's OSC title; number fallback. Written
+    // through the tab RECORD, not a store lookup — the record travels with the
+    // tab when it's dragged into another window, a store lookup would not.
     renderer.onTitle?.((title: string) => {
-      store.getTab(id)?.title.set(title?.trim() || String(n));
+      tab.title.set(title?.trim() || String(tab.n));
     });
     // Bell (BEL / OSC visual bell): a short beep + a one-shot pane flash.
     renderer.onBell?.(() => {
@@ -366,9 +441,11 @@ export function createTerminalDriver(
         cwd: provider?.cwd ? opts.cwd : undefined,
         peer: opts.peer,
       });
-      if (disposed || !heavy.has(id)) {
+      // `rec.closed` — NOT `heavy.has(id)`: the tab may have been dragged into
+      // another window while the shell was opening, in which case it is very
+      // much alive and this wiring (all window-agnostic) still belongs to it.
+      if (rec.closed) {
         session.kill();
-        renderer.dispose();
         return;
       }
       rec.session = session;
@@ -376,7 +453,7 @@ export function createTerminalDriver(
       session.onData((bytes: Uint8Array) => renderer.write(bytes));
       renderer.onResize((cols: number, rows: number) => session.resize(cols, rows));
       renderer.fit();
-      if (store.activeId.get() === id) renderer.focus();
+      if (heavy.get(id) === rec && store.activeId.get() === id) renderer.focus();
     } catch (err) {
       const msg = (err as { message?: unknown } | null)?.message ?? err;
       renderer.write(enc.encode(`\r\n\x1b[31mterminal: ${msg}\x1b[0m\r\n`));
@@ -401,6 +478,9 @@ export function createTerminalDriver(
   return {
     newTab,
     closeTab,
+    hasTab,
+    detachTab,
+    adoptTab,
     activate,
     cycle,
     focusActive,

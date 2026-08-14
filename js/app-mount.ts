@@ -214,13 +214,14 @@
 
 import { CELL } from "./state.ts";
 import { isMobile } from "./mobile.ts";
-import { maximizeWindow } from "./window-actions.ts";
+import { maximizeWindow, bindWindowFrameActions } from "./window-actions.ts";
+import { bindWindowFrame } from "./window-manager/index.ts";
 import { hostModal, createModalHost, attachSheet } from "./window-manager/dialog-host.ts";
 import { APPS, registerWindow } from "./app-registry.ts";
 import { loadGeom, saveGeom } from "./window-geom-store.ts";
 import { DocumentCfg } from "./document-window.ts";
 import type { WindowEl } from "./window-manager/window-el.ts";
-import { readFrame, readFramePx, writeFrame } from "./window-frame.ts";
+import { windowHandle } from "../sdk/platform/window.ts";
 import { El } from "../sdk/platform/dom.ts";
 
 // The manifest shape mountWindow accepts — one field per documented option
@@ -472,6 +473,9 @@ async function doMountWindow(manifest: WindowManifest) {
     // current VFS path from win.dataset.instanceKey.
     document: !!manifest.document,
     documentIcon: manifest.document ? manifest.document.fileIcon : undefined,
+    // Mobile chrome mode is a program preference INJECTED into the frame
+    // (#874 W2 — the frame no longer reads `html.mobile` itself).
+    mobile: isMobile(),
     minimized: manifest.minimized,
   });
   const win = surface.el as WindowEl;
@@ -523,7 +527,7 @@ async function doMountWindow(manifest: WindowManifest) {
   // The resize handler preserves the ratio from then on.
   const snapSize = manifest.aspectBody ? (v: number) => v : snap;
   if (manifest.width != null || manifest.height != null) {
-    writeFrame(win, {
+    windowHandle(win).setFrame({
       ...(manifest.width != null ? { width: snapSize(manifest.width) } : {}),
       ...(manifest.height != null ? { height: snapSize(manifest.height) } : {}),
     });
@@ -544,14 +548,14 @@ async function doMountWindow(manifest: WindowManifest) {
         if (Number.isFinite(saved.width)) geom.width = saved.width;
         if (Number.isFinite(saved.height)) geom.height = saved.height;
       }
-      writeFrame(win, geom);
+      windowHandle(win).setFrame(geom);
     }
   }
   if (manifest.width == null && manifest.height == null && !isMobile() && !manifest.noResize) {
     queueMicrotask(() => {
-      const f = readFrame(win);
+      const f = windowHandle(win).frameStyle();
       if (!f.width && !f.height) {
-        writeFrame(win, { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
+        windowHandle(win).setFrame({ width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
         console.warn(
           `[mountWindow] "${manifest.app}/${manifest.title}" has no width/height — using ${DEFAULT_WIDTH}x${DEFAULT_HEIGHT} fallback. Pass {width, height} to the manifest.`,
         );
@@ -602,18 +606,27 @@ async function doMountWindow(manifest: WindowManifest) {
     const host = createModalHost();
     surface.mountToContent(host);
     win._modalTeardown = hostModal(win, host, { onDismiss: () => win._onDialogDismiss?.() });
+    // Permanent html-in-canvas host for the modal window too (no-op when
+    // hosts are off) — previously the frame's own deferred wrap covered
+    // this path; since #874 W2 the frame mounts mechanics-only and the
+    // wrap is mount policy, done here.
+    try {
+      const hc = await import("./html-canvas.ts");
+      if (hc.hostsEnabled()) hc.wrapWindow(win);
+    } catch {
+      /* hosts optional */
+    }
   } else {
     surface.mountToContent();
-    // Wrap BEFORE attachSheet when permanent hosts are on. The surface's
-    // deferred wrapWindow import otherwise races the sheet genie — reparenting
-    // mid-capture / mid-warp leaves the mesh and glue fighting the host.
-    if (!manifest.modal) {
-      try {
-        const hc = await import("./html-canvas.ts");
-        if (hc.hostsEnabled()) hc.wrapWindow(win);
-      } catch {
-        /* hosts optional */
-      }
+    // Wrap BEFORE attachSheet when permanent hosts are on — reparenting
+    // mid-capture / mid-warp leaves the genie mesh and glue fighting the
+    // host. (The frame used to ALSO schedule its own deferred wrap, which
+    // raced this one; #874 W2 made this the only wrap site.)
+    try {
+      const hc = await import("./html-canvas.ts");
+      if (hc.hostsEnabled()) hc.wrapWindow(win);
+    } catch {
+      /* hosts optional */
     }
     // Sheet: a non-modal window visually attached to a parent window (dim +
     // inert parent body + geometry-follow). Dismiss/teardown wiring mirrors
@@ -624,6 +637,20 @@ async function doMountWindow(manifest: WindowManifest) {
       });
     }
   }
+
+  // ── Frame policy binding (#627 / #874 W2) ──
+  // The WindowSurface is pure mechanics; the policy layer binds its intent/
+  // gesture events and injects gesture policy here, at mount time:
+  // window-actions owns the button semantics, cluster carries a grouped
+  // window's dock subtree through drags, and the window-manager (bound LAST
+  // so its wobble decoration releases after the cluster policy settles a
+  // drop) owns z/registry/activation/clamp/snap.
+  bindWindowFrameActions(surface);
+  if (manifest.group) {
+    const { bindClusterDrag } = await import("./window-manager/cluster.ts");
+    bindClusterDrag(surface);
+  }
+  bindWindowFrame(surface);
 
   // Document-menu click handler. The titlebar is stamped synchronously in
   // WindowSurface's constructor (before mount), so .yore-title is already in
@@ -675,20 +702,21 @@ async function doMountWindow(manifest: WindowManifest) {
   // record on first hide and yank the window mid-fade.
   if (manifest.app && APPS[manifest.app]) registerWindow(manifest.app, win);
 
-  // Persist user-applied geometry. Drag/resize end fires
-  // 'yore-window-geom-changed' on the yore-window; we re-read the current
-  // style and write through to localStorage. Skip while maximized so the
-  // working-area rect never overwrites the underlying user position
-  // (unmaximizeWindow restores the pre-max rect — that's what we want
-  // saved, and the next drag will save it).
+  // Persist user-applied geometry. Drag/resize end announces a settle
+  // through the platform handle (`onGeomSettled` — the former
+  // yore-window-geom-changed CustomEvent, deleted in #874 W2); we re-read
+  // the current style and write through to localStorage. Skip while
+  // maximized so the working-area rect never overwrites the underlying user
+  // position (unmaximizeWindow restores the pre-max rect — that's what we
+  // want saved, and the next drag will save it).
   if (pKey && !isMobile()) {
-    win.addEventListener("yore-window-geom-changed", () => {
+    windowHandle(win).onGeomSettled(() => {
       if (win.classList.contains("maximized") || win.classList.contains("snapped")) return;
       // Apps with drifting identity (Filer navigating between folders)
       // can override the save key by setting win._geomKey. Falls back
       // to the initial cache-derived key.
       const saveKey = win._geomKey || pKey;
-      const px = readFramePx(win);
+      const px = windowHandle(win).frame();
       saveGeom(saveKey, {
         left: px.left,
         top: px.top,
@@ -707,7 +735,7 @@ async function doMountWindow(manifest: WindowManifest) {
   // Skip modals: the host centers them (the <dialog>'s margin:auto on
   // desktop, inset:0 on mobile), so an inline cascade left/top would
   // override that — on mobile the inline top beats the stylesheet inset:0.
-  const placed = readFrame(win);
+  const placed = windowHandle(win).frameStyle();
   if (!manifest.modal && !placed.left && !placed.top) {
     if (manifest.center) {
       // Centering needs the window's measured dimensions. Most center-
@@ -719,12 +747,12 @@ async function doMountWindow(manifest: WindowManifest) {
       // first successful center; subsequent shows keep wherever the
       // user has dragged it.
       const seed = cascadePosition();
-      writeFrame(win, { left: seed.left, top: seed.top });
+      windowHandle(win).setFrame({ left: seed.left, top: seed.top });
       const ro = new ResizeObserver(() => {
         const w = win.offsetWidth,
           h = win.offsetHeight;
         if (!w || !h) return;
-        writeFrame(win, {
+        windowHandle(win).setFrame({
           left: snap(Math.max(0, (window.innerWidth - w) / 2)),
           top: snap(Math.max(0, (window.innerHeight - h) / 2)),
         });
@@ -733,7 +761,7 @@ async function doMountWindow(manifest: WindowManifest) {
       ro.observe(win);
     } else {
       const { left, top } = cascadePosition();
-      writeFrame(win, { left, top });
+      windowHandle(win).setFrame({ left, top });
     }
   }
 

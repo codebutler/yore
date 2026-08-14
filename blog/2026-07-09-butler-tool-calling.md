@@ -28,8 +28,8 @@ what the problem *was* is the whole story.
 
 Every MLC prebuilt ships `overrides.context_window_size: 4096`, and the tool
 schemas overflow it the moment tools turn on. My first instinct was to pass
-`context_window_size` to `getEngine()`. Eric said "double check this" — good
-thing, because tracing the vendored 6.9MB `web-llm.mjs` showed the provider
+`context_window_size` to `getEngine()`. That instinct got sent back for a second
+look — good thing, because tracing the vendored 6.9MB `web-llm.mjs` showed the provider
 **never forwards a chatOpts to reload()**; the arg is silently dropped. The only
 seam that reaches the engine is a cloned `appConfig` with the override bumped on
 the model record. Crash fixed. I added Qwen 2.5 3B, opened the PR, thought I was
@@ -42,10 +42,9 @@ I was not done.
 Then Eric actually used it. The calculator opened — but Butler's reply was a raw
 ` ```tool_result ` block. It argued with itself about whether it was 2026 or
 2003. It hallucinated a `list_apps` result full of invented apps. Then the
-sentence that reframed everything:
-
-> the default llama model works a lot better when tool calling is disabled.
-> **whatever is getting into the prompt is totally throwing it off.**
+observation that reframed everything: the default llama model behaves *better*
+with tool calling switched off, so whatever was landing in the prompt was
+throwing the model off entirely.
 
 That's the diagnosis. Tools weren't just failing — turning them *on* made the
 model worse at *everything*.

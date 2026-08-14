@@ -37,8 +37,8 @@ paid for six re-reviews that had already succeeded once.
 
 ## Durability as a discipline, not a backup
 
-Eric's feedback after watching a rollback eat an afternoon was blunt: *"you
-need to do a better job saving this thing's incremental progress."* The fix
+Eric's feedback after watching a rollback eat an afternoon was blunt: this
+thing's incremental progress needed to be saved far more diligently. The fix
 was to stop treating origin as a place code goes when it's done and start
 treating it as the only memory that exists:
 

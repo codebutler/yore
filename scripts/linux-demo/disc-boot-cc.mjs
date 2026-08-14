@@ -32,7 +32,10 @@ const SQUASHFS_URL = "https://pc-previews.eric-c6b.workers.dev/packages/linux-ba
 if (!existsSync(squashfsPath)) {
   console.log("[disc-boot-cc] staging squashfs from R2 (first run, ~53 MB)…");
   const res = await fetch(SQUASHFS_URL);
-  if (!res.ok) { console.error("[disc-boot-cc] squashfs download failed:", res.status); process.exit(1); }
+  if (!res.ok) {
+    console.error("[disc-boot-cc] squashfs download failed:", res.status);
+    process.exit(1);
+  }
   writeFileSync(squashfsPath, Buffer.from(await res.arrayBuffer()));
   console.log("[disc-boot-cc] staged →", squashfsPath);
 }
@@ -40,7 +43,11 @@ const squashfsBytes = readFileSync(squashfsPath);
 
 // --- Server + browser ---
 const server = spawn("python3", ["dev-server.py", String(port)], { cwd: root, stdio: "ignore" });
-const stop = () => { try { server.kill(); } catch {} };
+const stop = () => {
+  try {
+    server.kill();
+  } catch {}
+};
 process.on("exit", stop);
 await new Promise((r) => setTimeout(r, 800));
 
@@ -89,21 +96,34 @@ if (linuxBaseUrl !== SQUASHFS_URL) {
 }
 
 // --- Shared helpers ---
-const panicked = () => page.evaluate(() =>
-  [...document.querySelectorAll('.yore-window[app="terminal"]')].some((e) => /panic/i.test(e.textContent || "")));
+const panicked = () =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('.yore-window[app="terminal"]')].some((e) =>
+      /panic/i.test(e.textContent || ""),
+    ),
+  );
 const bsodUp = () => page.evaluate(() => !!document.getElementById("bsod"));
-const finish = async (code) => { await browser.close(); stop(); process.exit(code); };
+const finish = async (code) => {
+  await browser.close();
+  stop();
+  process.exit(code);
+};
 
 console.log("[disc-boot-cc] desktop up, route armed for", linuxBaseUrl);
 
 // --- Assertion tracking ---
 let failed = 0;
-const fail = (cond, label) => { console.log(`  ${cond ? "ok  " : "FAIL"} ${label}`); if (!cond) failed++; };
+const fail = (cond, label) => {
+  console.log(`  ${cond ? "ok  " : "FAIL"} ${label}`);
+  if (!cond) failed++;
+};
 
 // --- Launch Linux WITHOUT awaiting: first launch pops the disc Setup wizard,
 //     which blocks on the user's clicks. Drive Install then Finish. ---
 await page.evaluate(() => {
-  import("/js/app-registry.ts").then((r) => { window.__linuxBoot = r.openApp("linux"); });
+  import("/js/app-registry.ts").then((r) => {
+    window.__linuxBoot = r.openApp("linux");
+  });
 });
 try {
   await page.click(".setup-next", { timeout: 30000 }); // Welcome/Components → Install
@@ -120,12 +140,24 @@ try {
 // this returns true only after bootNixSystem() resolves and handle is set, making
 // it a truthful boot check rather than the tray-icon proxy (tray is added at app
 // launch, before the kernel finishes booting).
-await page.evaluate(() => import("/js/app-registry.ts").then((r) => { window.__reg = r; }));
+await page.evaluate(() =>
+  import("/js/app-registry.ts").then((r) => {
+    window.__reg = r;
+  }),
+);
 let booted = false;
 for (let i = 0; i < 120; i++) {
-  if (await panicked()) { console.log("[disc-boot-cc] INCONCLUSIVE — boot panic; re-run"); await finish(2); }
-  if (await bsodUp()) { console.log("[disc-boot-cc] FAIL — BSOD during boot"); await finish(1); }
-  booted = await page.evaluate(() => window.__reg.listActiveServices().some((s) => s.id === "linux"));
+  if (await panicked()) {
+    console.log("[disc-boot-cc] INCONCLUSIVE — boot panic; re-run");
+    await finish(2);
+  }
+  if (await bsodUp()) {
+    console.log("[disc-boot-cc] FAIL — BSOD during boot");
+    await finish(1);
+  }
+  booted = await page.evaluate(() =>
+    window.__reg.listActiveServices().some((s) => s.id === "linux"),
+  );
   if (booted) break;
   await new Promise((r) => setTimeout(r, 1000));
 }
@@ -149,7 +181,9 @@ await page.evaluate(async () => {
   const session = await mod.openConsole();
   const dec = new TextDecoder();
   const out = { text: "" };
-  session.onData((b) => { out.text += typeof b === "string" ? b : dec.decode(b); });
+  session.onData((b) => {
+    out.text += typeof b === "string" ? b : dec.decode(b);
+  });
   window.__cc = {
     out,
     send: (cmd) => session.write(cmd + "\n"),
@@ -166,12 +200,15 @@ const runGuest = async (cmd, marker, timeoutMs = 120000) => {
   await page.evaluate((c) => window.__cc.send(c), cmd);
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const found = await page.evaluate(([m, pl]) => {
-      const newOut = window.__cc.out.text.slice(pl);
-      // Skip the first line (the echoed command) to avoid false-positive matches.
-      const nl = newOut.indexOf("\n");
-      return nl >= 0 && newOut.slice(nl).includes(m);
-    }, [marker, prevLen]);
+    const found = await page.evaluate(
+      ([m, pl]) => {
+        const newOut = window.__cc.out.text.slice(pl);
+        // Skip the first line (the echoed command) to avoid false-positive matches.
+        const nl = newOut.indexOf("\n");
+        return nl >= 0 && newOut.slice(nl).includes(m);
+      },
+      [marker, prevLen],
+    );
     if (found) return;
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -189,7 +226,10 @@ await page.evaluate(() => window.__cc.send(""));
   let prompted = false;
   const d = Date.now() + 30000;
   while (Date.now() < d) {
-    if (await page.evaluate(() => window.__cc.out.text.includes("# "))) { prompted = true; break; }
+    if (await page.evaluate(() => window.__cc.out.text.includes("# "))) {
+      prompted = true;
+      break;
+    }
     await new Promise((r) => setTimeout(r, 500));
   }
   if (!prompted) {
@@ -211,9 +251,17 @@ try {
   // 2. Install the compiler. The staged squashfs ships none, and the only
   //    substituter is the same-origin vendored /nix-cache (9P) — so success here
   //    plus cc resolving afterwards proves the nix-cache path.
-  await runGuest('nix-env -iA guest-clang-wasm32 guest-cc; printf "NIXRC=%d\\n" $?', "NIXRC=", 180000);
+  await runGuest(
+    'nix-env -iA guest-clang-wasm32 guest-cc; printf "NIXRC=%d\\n" $?',
+    "NIXRC=",
+    180000,
+  );
   // 3. Write a 42-returning program (single printf — no embedded newlines).
-  await runGuest("printf 'int main(){return 42;}' > /tmp/h.c; printf 'WROTE=%d\\n' $?", "WROTE=", 20000);
+  await runGuest(
+    "printf 'int main(){return 42;}' > /tmp/h.c; printf 'WROTE=%d\\n' $?",
+    "WROTE=",
+    20000,
+  );
   // 4. Compile, then 5. run and capture the exit code.
   await runGuest('cc /tmp/h.c -o /tmp/h; printf "CCRC=%d\\n" $?', "CCRC=", 120000);
   await runGuest('/tmp/h; printf "RC=%d\\n" $?', "RC=", 20000);
@@ -239,18 +287,31 @@ await page.evaluate(async () => {
   await r.quitApp("linux"); // onQuit → kernel.shutdown() + tray removed
 });
 await new Promise((r) => setTimeout(r, 2000));
-await page.evaluate(() => { import("/js/app-registry.ts").then((r) => r.openApp("linux")); });
+await page.evaluate(() => {
+  import("/js/app-registry.ts").then((r) => r.openApp("linux"));
+});
 
 let rebooted = false;
 for (let i = 0; i < 120; i++) {
-  if (await panicked()) { console.log("[disc-boot-cc] INCONCLUSIVE — panic on re-boot; re-run"); await finish(2); }
-  rebooted = await page.evaluate(() => window.__reg.listActiveServices().some((s) => s.id === "linux"));
+  if (await panicked()) {
+    console.log("[disc-boot-cc] INCONCLUSIVE — panic on re-boot; re-run");
+    await finish(2);
+  }
+  rebooted = await page.evaluate(() =>
+    window.__reg.listActiveServices().some((s) => s.id === "linux"),
+  );
   if (rebooted) break;
   await new Promise((r) => setTimeout(r, 1000));
 }
 fail(rebooted, "Linux re-booted after shutdown");
-if (!rebooted) { console.log("[disc-boot-cc] FAIL — kernel did not re-boot; skipping cache check"); await finish(1); }
-fail(routeHits.n === hitsBeforeReboot, `re-boot used cached squashfs, no re-fetch (hits ${routeHits.n})`);
+if (!rebooted) {
+  console.log("[disc-boot-cc] FAIL — kernel did not re-boot; skipping cache check");
+  await finish(1);
+}
+fail(
+  routeHits.n === hitsBeforeReboot,
+  `re-boot used cached squashfs, no re-fetch (hits ${routeHits.n})`,
+);
 
 // --- No unexpected page errors / BSOD across the whole run. ---
 fail(!(await bsodUp()), "no BSOD");

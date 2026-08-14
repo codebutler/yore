@@ -2,7 +2,7 @@
 //
 // Window drag/resize normally snaps to the 10px desktop cell grid (elastic
 // while dragging, hard snap on release). Default ON — the long-standing
-// behavior. Display settings (and the console knob below) can turn it off
+// behavior. Appearance settings (and the console knob below) can turn it off
 // for free placement. Kept DOM-light so it imports clean under `bun test`.
 //
 //     yoreSnap.get()       // → true

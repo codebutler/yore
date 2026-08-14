@@ -187,9 +187,9 @@ top-level modal dialog is just another window the compositor adopts:
 
 ## Two desktops, both right
 
-Then Eric asked to explore the *other* option — the guest's Win98 frame as the
-real decoration, with **no** pc frame — "this is how our wayland server works."
-And it does: pc's Greenfield compositor negotiates decorations per client. A
+Then came a request to explore the *other* option — the guest's Win98 frame as
+the real decoration, with **no** pc frame — on the grounds that this is already
+how our Wayland server works. And it does: pc's Greenfield compositor negotiates decorations per client. A
 GTK app that draws its own headerbar (client-side decorations) gets mounted in
 a chromeless pc window (`noTitlebar` + a `wl-csd` class that strips pc's
 frame + `[data-no-drag]` on the canvas so pc never hijacks a guest drag); a

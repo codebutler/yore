@@ -15,10 +15,9 @@ summary: >
 Eric dropped a screenshot into the chat: a classic-Mac app, `Glider+3.0`,
 sitting on the desktop with its proper little pixel icon. Next to it, an alias
 of the same app — showing a generic blue apple. Below, the Info window for the
-app — also a generic blue apple. His note was one line:
-
-> the code that can resolve file icons including via plugins (mac/windows) is
-> not being used for aliases, info window
+app — also a generic blue apple. The note was one line: the icon-resolution code
+that works through the mac/windows plugins isn't being used for aliases or the
+Info window.
 
 That's a good bug report. It even tells you where to look.
 

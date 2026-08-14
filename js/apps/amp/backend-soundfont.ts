@@ -1,19 +1,20 @@
 // Soundfont-player backend: classic web-MIDI engine using gleitz's MIDI.js
 // soundfonts via the soundfont-player UMD library. Percussion is hand-
 // synthesised since the soundfont collection has no drum kit, only melodic
-// instruments (the synthesis itself lives in the loose drum-synth.ts seam —
-// this file is DOM-free under the no-DOM gate, so it can't hold a live
+// instruments (the synthesis itself lives in the sdk/platform/drum-synth.ts
+// seam — this file is DOM-free under the no-DOM gate, so it can't hold a live
 // AudioContext/AudioNode itself).
 //
 // #807 DOM-free port: every `AudioContext`/`AudioNode` this file used to hold
 // is gone. `getAudioCtx()`/`audioNow()`/`audioOutputLatencySec()` (the loose
-// js/audio.ts seam) supply plain numbers; the live context/destination that
+// sdk/platform/audio.ts seam) supply plain numbers; the live context/destination that
 // must reach the UMD `Soundfont.instrument()` call and the drum synth stay
 // OPAQUE (`unknown`) here — each of those seams takes `unknown` on ITS side
 // and casts once internally, so this file never names an audio type at all.
 
-import { getAudioCtx, loadScript, audioNow, audioOutputLatencySec } from "../../audio.ts";
-import { playDrumHit } from "./drum-synth.ts";
+import { loadScript } from "../../audio.ts";
+import { getAudioCtx, audioNow, audioOutputLatencySec } from "../../../sdk/platform/audio.ts";
+import { playDrumHit } from "../../../sdk/platform/drum-synth.ts";
 
 const SOUNDFONT_PLAYER_URL = new URL(
   "../../../vendor/soundfont-player/soundfont-player.js",
@@ -404,7 +405,7 @@ export class SoundfontBackend {
   }
 
   // ---- Synthesised drum kit (soundfont-player has no drum samples) ----
-  // Actual synthesis lives in the loose drum-synth.ts seam (js/apps/amp/) —
+  // Actual synthesis lives in the sdk/platform/drum-synth.ts seam —
   // this file stays DOM-free, so it only dispatches + tracks the returned
   // Stoppable handles for cleanup.
   _playDrumHit(noteNum: number, when: number, velocity: number) {

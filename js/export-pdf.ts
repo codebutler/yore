@@ -5,15 +5,20 @@
 // exporter.build() — i.e. the first time the user actually exports a PDF.
 // Nothing here runs on the boot path.
 //
-// Four entry points, one per content shape:
+// Five entry points, one per content shape:
 //   pdfFromText        plain text → crisp, selectable monospace pages (Text)
 //   pdfFromImageSources one image → one fitted page (Paint)
 //   pdfFromElementPages each element → its own fitted page (Slide cards)
-//   pdfFromTallElement  one tall element, sliced across letter pages (Page, Sheet)
+//   pdfFromTallElement  one tall element, sliced across letter pages (Sheet)
+//   pdfFromHost         pdfFromTallElement behind an OPAQUE host handle, for
+//                       DOM-free callers (Page's no-DOM lifecycle)
 //
-// All return a Blob (application/pdf).
+// All produce a Blob (application/pdf). pdfFromText and pdfFromImageSources
+// return the Blob synchronously; the html2canvas-backed helpers
+// (pdfFromElementPages, pdfFromTallElement, pdfFromHost) return Promise<Blob>.
 
 import { jsPDF, html2canvas } from "../vendor/pdf/pdf.mjs";
+import type { El } from "../sdk/platform/dom.ts";
 
 // The vendored bundle ships with `// @ts-nocheck`, so its exports carry no
 // usable type info — describe the slice of the jsPDF/html2canvas surface
@@ -96,7 +101,7 @@ export async function pdfFromElementPages(els: HTMLElement[], opts: RasterOpts =
   return finalize(doc).output("blob");
 }
 
-// ── One tall element, paginated (Page, Sheet) ────────────────────────
+// ── One tall element, paginated (Sheet; Page via pdfFromHost) ────────
 // Rasterizes the whole element to one tall canvas, then slices it into
 // page-height strips so long documents flow across multiple pages.
 export async function pdfFromTallElement(el: HTMLElement, opts: RasterOpts = {}) {
@@ -126,6 +131,22 @@ export async function pdfFromTallElement(el: HTMLElement, opts: RasterOpts = {})
     y += sliceH;
   }
   return doc.output("blob");
+}
+
+// ── One tall element, via a platform node handle (Page) ──────────────
+// The narrow door for DOM-free program code (#627 Phase 5 — design doc
+// Decision 7, "Page's PDF export"): a caller compiled without the `dom` lib
+// cannot name `HTMLElement`, so it hands over the `El` its rich-text surface
+// exposes (`RichTextSurface.contentHost()`) and the one `.raw` read lives
+// HERE, inside this fenced DOM-typed module (itself on #876's tail).
+//
+// It took `unknown` when stage 0 opened the door and Page still had a DOM
+// driver to hand an element from. `El` is the same opacity for the CALLER —
+// it can hold and pass the handle, never inspect it — without being a hole
+// any value at all can be poured into. Same contract as pdfFromTallElement in
+// every other respect.
+export function pdfFromHost(host: El, opts: RasterOpts = {}) {
+  return pdfFromTallElement(host.raw, opts);
 }
 
 // ── internals ─────────────────────────────────────────────────────────

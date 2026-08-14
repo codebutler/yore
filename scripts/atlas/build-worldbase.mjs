@@ -65,7 +65,8 @@ function simplify(points, tol) {
     }
   }
   const out = [];
-  for (let i = 0; i < points.length; i++) if (keep[i]) out.push([round(points[i][0]), round(points[i][1])]);
+  for (let i = 0; i < points.length; i++)
+    if (keep[i]) out.push([round(points[i][0]), round(points[i][1])]);
   return out;
 }
 
@@ -87,7 +88,8 @@ function polygons(gj, tol) {
   const out = [];
   for (const f of gj.features || []) {
     if (!f.geometry) continue;
-    const polys = f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates];
+    const polys =
+      f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates];
     const rings = [];
     for (const poly of polys)
       for (const ring of poly) {
@@ -116,7 +118,8 @@ function lines(gj, tol) {
 
 async function main() {
   const srcArg = process.argv.indexOf("--src");
-  const srcDir = srcArg >= 0 ? process.argv[srcArg + 1] : mkdtempSync(join(tmpdir(), "atlas-world-"));
+  const srcDir =
+    srcArg >= 0 ? process.argv[srcArg + 1] : mkdtempSync(join(tmpdir(), "atlas-world-"));
   mkdirSync(srcDir, { recursive: true });
   const read = async (n) => JSON.parse(readFileSync(await fetchSource(srcDir, n), "utf8"));
 

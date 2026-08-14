@@ -17,7 +17,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../..");
 const port = Number(process.env.PORT || 8195);
 const server = spawn("python3", ["dev-server.py", String(port)], { cwd: root, stdio: "ignore" });
-const stop = () => { try { server.kill(); } catch {} };
+const stop = () => {
+  try {
+    server.kill();
+  } catch {}
+};
 process.on("exit", stop);
 await new Promise((r) => setTimeout(r, 800));
 
@@ -25,7 +29,9 @@ const launch = { headless: true, args: ["--no-sandbox"] };
 if (process.env.CHROME_BIN) launch.executablePath = process.env.CHROME_BIN;
 const browser = await chromium.launch(launch);
 const page = await browser.newPage({ viewport: { width: 1100, height: 720 } });
-page.on("pageerror", (e) => { if (!/host glue|secondary cpu/i.test(e.message)) console.log("[pageerror]", e.message); });
+page.on("pageerror", (e) => {
+  if (!/host glue|secondary cpu/i.test(e.message)) console.log("[pageerror]", e.message);
+});
 await page.addInitScript(() => {
   try {
     localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
@@ -36,20 +42,38 @@ await page.addInitScript(() => {
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
 await page.waitForSelector("yore-taskbar", { timeout: 20000 });
 
-const winCount = () => page.evaluate(() => document.querySelectorAll('.yore-window[app="terminal"]').length);
-const trayShown = () => page.evaluate(() => !!document.querySelector('yore-tray-icon[data-id="linux"]'));
-const termText = () => page.evaluate(() =>
-  [...document.querySelectorAll('.yore-window[app="terminal"]')].map((w) => w.$root?.textContent || w.textContent || "").join("\n"));
+const winCount = () =>
+  page.evaluate(() => document.querySelectorAll('.yore-window[app="terminal"]').length);
+const trayShown = () =>
+  page.evaluate(() => !!document.querySelector('yore-tray-icon[data-id="linux"]'));
+const termText = () =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('.yore-window[app="terminal"]')]
+      .map((w) => w.$root?.textContent || w.textContent || "")
+      .join("\n"),
+  );
 const panicked = async () => /panic/i.test(await termText());
 
-const openLinux = () => page.evaluate(async () => { const r = await import("/js/app-registry.ts"); await r.openApp("linux"); });
+const openLinux = () =>
+  page.evaluate(async () => {
+    const r = await import("/js/app-registry.ts");
+    await r.openApp("linux");
+  });
 
 await openLinux();
 await new Promise((r) => setTimeout(r, 20000)); // boot
-if (await panicked()) { console.log("[survives-close] INCONCLUSIVE — boot panic (#108); re-run"); await browser.close(); stop(); process.exit(2); }
+if (await panicked()) {
+  console.log("[survives-close] INCONCLUSIVE — boot panic (#108); re-run");
+  await browser.close();
+  stop();
+  process.exit(2);
+}
 
 let pass = true;
-const check = (cond, label) => { console.log(`  ${cond ? "ok " : "FAIL"} ${label}`); pass = cond && pass; };
+const check = (cond, label) => {
+  console.log(`  ${cond ? "ok " : "FAIL"} ${label}`);
+  pass = cond && pass;
+};
 check((await winCount()) === 1, "launch → one Terminal window (Linux tab)");
 check(await trayShown(), "tray icon present");
 
@@ -69,7 +93,10 @@ check((await winCount()) === 1, "relaunch → new window on the same kernel");
 
 // Shut Down (what the tray menu's item calls) — with the window still open:
 // the kernel + tray go away; the Terminal window STAYS, its tab hung up.
-await page.evaluate(async () => { const r = await import("/js/app-registry.ts"); await r.quitApp("linux"); });
+await page.evaluate(async () => {
+  const r = await import("/js/app-registry.ts");
+  await r.quitApp("linux");
+});
 await new Promise((r) => setTimeout(r, 2000));
 check((await winCount()) === 1, "Shut Down → Terminal window stays open");
 check(/Linux has shut down/.test(await termText()), "Shut Down → tab shows the hangup notice");
@@ -77,5 +104,9 @@ check(!(await trayShown()), "Shut Down → tray icon gone");
 
 await browser.close();
 stop();
-console.log("\n[survives-close] " + (pass ? "PASS" : "FAIL") + " — service survives close, relaunch, Shut Down");
+console.log(
+  "\n[survives-close] " +
+    (pass ? "PASS" : "FAIL") +
+    " — service survives close, relaunch, Shut Down",
+);
 process.exit(pass ? 0 : 1);

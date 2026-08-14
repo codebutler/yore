@@ -9,12 +9,64 @@ import { buildAtlasDiscFiles, VOLUME_LABEL } from "./build-atlas-data-iso.mjs";
 // without depending on the committed fixture.
 const DATASET = {
   bbox: [-125, 24, -66.5, 49.5],
-  states: [{ name: "Test", rings: [[[-100, 40], [-99, 40], [-99, 41], [-100, 40]]] }],
-  lakes: [{ rings: [[[-90, 45], [-89, 45], [-89, 46], [-90, 45]]] }],
-  roads: [{ pts: [[-100, 40], [-95, 41], [-90, 42]] }],
+  states: [
+    {
+      name: "Test",
+      rings: [
+        [
+          [-100, 40],
+          [-99, 40],
+          [-99, 41],
+          [-100, 40],
+        ],
+      ],
+    },
+  ],
+  lakes: [
+    {
+      rings: [
+        [
+          [-90, 45],
+          [-89, 45],
+          [-89, 46],
+          [-90, 45],
+        ],
+      ],
+    },
+  ],
+  roads: [
+    {
+      pts: [
+        [-100, 40],
+        [-95, 41],
+        [-90, 42],
+      ],
+    },
+  ],
   cities: [{ lon: -97, lat: 40, name: "Testville", state: "NE", pop: 1000, cap: 1 }],
-  counties: [{ name: "Testco", state: "31", rings: [[[-99, 40], [-98, 40], [-98, 41], [-99, 40]]] }],
-  secondaryRoads: [{ pts: [[-98, 40], [-97, 40]], cls: "S" }],
+  counties: [
+    {
+      name: "Testco",
+      state: "31",
+      rings: [
+        [
+          [-99, 40],
+          [-98, 40],
+          [-98, 41],
+          [-99, 40],
+        ],
+      ],
+    },
+  ],
+  secondaryRoads: [
+    {
+      pts: [
+        [-98, 40],
+        [-97, 40],
+      ],
+      cls: "S",
+    },
+  ],
   builtFrom: "unit-test",
 };
 

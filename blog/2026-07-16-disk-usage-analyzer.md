@@ -11,7 +11,7 @@ summary: >
 ---
 
 Eric dropped a screenshot of GNOME's Baobab — the sunburst disk usage
-analyzer — and said "build a disk usage analyzer tool for the vfs." The
+analyzer — with a one-line ask: a disk usage analyzer for the VFS. The
 reference image did most of the spec work: a tree table on the left (folder,
 %-of-parent bar, size, item count, modified age), a rainbow sunburst on the
 right, a hub showing the total.

@@ -46,6 +46,7 @@ BOOL winepc_pcwm_ensure(void)
         ERR("open(/dev/pcwm) failed errno=%d\n", errno);
         return FALSE;
     }
+    TRACE("open(/dev/pcwm) ok fd=%d\n", pcwm_fd);
     return TRUE;
 }
 
@@ -66,6 +67,7 @@ INT winepc_pcwm_write(const void *buf, UINT len)
     ssize_t n;
     if (!winepc_pcwm_ensure()) return -1;
     n = write(pcwm_fd, buf, len);
+    TRACE("pcwm_write len=%u => %d errno=%d\n", len, (int)n, n < 0 ? errno : 0);
     return (INT)n;
 }
 

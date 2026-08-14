@@ -76,7 +76,9 @@ console.log("author handle: " + handle.trim());
 // Regression guard: relTime must produce a valid duration string, not "NaN".
 const timeText = await win.locator(".chirp-post-time").first().textContent();
 if (!timeText || timeText.includes("NaN") || !/^\d+[smhd]$/.test(timeText.trim())) {
-  console.error("FAIL — post time is invalid (NaN or unexpected format): " + JSON.stringify(timeText));
+  console.error(
+    "FAIL — post time is invalid (NaN or unexpected format): " + JSON.stringify(timeText),
+  );
   await browser.close();
   process.exit(1);
 }

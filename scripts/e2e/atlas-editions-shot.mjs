@@ -17,7 +17,9 @@ await page.evaluate(() => {
   localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   const o = window.fetch.bind(window);
   window.fetch = (u, x) =>
-    String(u).includes("pc-previews.eric-c6b.workers.dev") ? Promise.reject(new Error("offline")) : o(u, x);
+    String(u).includes("pc-previews.eric-c6b.workers.dev")
+      ? Promise.reject(new Error("offline"))
+      : o(u, x);
 });
 await page.evaluate(async () => {
   const reg = await import("/js/app-registry.ts");
@@ -34,20 +36,49 @@ await page.evaluate(async (base) => {
   const { verifyBytes, sha256Hex } = await import("/js/packages/verify.ts");
   const vfs = await import("/js/vfs/index.ts");
   const { mountIso, ejectIso } = await import("/js/vfs/iso-mount.ts");
-  const buf = new Uint8Array(await (await fetch(base + "/test-fixtures/atlas-1992-ct.iso")).arrayBuffer());
+  const buf = new Uint8Array(
+    await (await fetch(base + "/test-fixtures/atlas-1992-ct.iso")).arrayBuffer(),
+  );
   const entry = {
-    pkgId: "atlas-1992", title: "Atlas USA 1992", isoName: "atlas-1992.iso",
-    url: base + "/test-fixtures/atlas-1992-ct.iso", bytes: buf.length,
-    sha256: await sha256Hex(buf), version: 1, volumeName: "Atlas Data 1992",
+    pkgId: "atlas-1992",
+    title: "Atlas USA 1992",
+    isoName: "atlas-1992.iso",
+    url: base + "/test-fixtures/atlas-1992-ct.iso",
+    bytes: buf.length,
+    sha256: await sha256Hex(buf),
+    version: 1,
+    volumeName: "Atlas Data 1992",
   };
-  const mkdirp = async (d) => { const ps = d.split("/").filter(Boolean); let c = ""; for (const x of ps) { c += "/" + x; if (!(await vfs.stat(c))) await vfs.mkdir(c); } };
+  const mkdirp = async (d) => {
+    const ps = d.split("/").filter(Boolean);
+    let c = "";
+    for (const x of ps) {
+      c += "/" + x;
+      if (!(await vfs.stat(c))) await vfs.mkdir(c);
+    }
+  };
   const ui = {
-    async chooseComponents(o) { return o.components.map((c) => c.pkgId); },
+    async chooseComponents(o) {
+      return o.components.map((c) => c.pkgId);
+    },
     begin: () => ({ signal: new AbortController().signal }),
-    progress() {}, async fail() { return "cancel"; },
-    async confirmUpdate() { return "update"; }, async finish() {},
+    progress() {},
+    async fail() {
+      return "cancel";
+    },
+    async confirmUpdate() {
+      return "update";
+    },
+    async finish() {},
   };
-  const mp = await installCore(entry, { stat: vfs.stat, mkdirp, write: vfs.write, mountIso, verify: verifyBytes, ui });
+  const mp = await installCore(entry, {
+    stat: vfs.stat,
+    mkdirp,
+    write: vfs.write,
+    mountIso,
+    verify: verifyBytes,
+    ui,
+  });
   ejectIso(mp);
 }, BASE);
 

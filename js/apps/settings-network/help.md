@@ -11,7 +11,8 @@ LAN router for attached guests (Linux, Machines / v86).
 ## General
 
 - Set this host's static IPv4 address and subnet mask.
-- Set this host's static IPv6 ULA and prefix length (must be `/64` for SLAAC).
+- IPv6 is identity-derived: this host's LAN address (`<keyed-prefix>::1`) and
+  the `/64` prefix guests SLAAC under. Both fields are read-only.
 - Set the DNS servers used to resolve names.
 
 ## LAN

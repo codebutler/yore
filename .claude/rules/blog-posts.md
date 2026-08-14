@@ -32,11 +32,23 @@ keeping. They're the thing nobody writes and everybody wishes existed.
   file used to keep a hand-curated list of posts and it was removed on
   purpose — it caused constant merge conflicts across parallel branches/PRs.
   Just add the new post file; nothing else in `blog/README.md` needs editing.
-- **Do regenerate the blog RSS feed:** run `bun run build:blog-feed` and
-  commit the updated `blog/feed.xml` with the post (full rendered HTML per
-  item — Beacon's built-in "Development Blog" subscription reads it). The XML
-  is machine-generated (newest-first) so conflicts after a parallel merge are
-  fixed by regenerating once — not by hand-editing.
+- **Do NOT regenerate or commit `blog/feed.xml`.** A dedicated `rebuild-catalogs`
+  job on `main` rebuilds the Atom catalog after merge (and cancels any
+  in-flight rebuild so a burst of merges only writes once). Committing the XML
+  on a feature branch is how parallel PRs conflict. Body-only edits do not
+  change the feed either way.
+- **NEVER quote Eric's prompts or messages.** No blockquoted user turns, no
+  `Eric said "…"`, no `**Eric: "…"**` headers, and no italicised restatement
+  standing in for a quote (`*we own this Toolbox — can't we …*`) — an
+  italic paraphrase in his voice is a quote wearing a hat. His side of a
+  working session is not material for publication, however good the line is.
+  Write the same beat in the narrator's voice instead: *the first fix was
+  rejected as a workaround*, *review pushed back on the bespoke protocol*,
+  *a course-correction landed after the first pass*. Naming him as the source
+  of a decision is fine (`the direction came from Eric`); reproducing his
+  words is not. Quoting **code, commits, tool output, error text, file
+  comments, and issue/PR prose** is unaffected — those are artifacts, not
+  conversation.
 
 ## When to skip
 

@@ -11,6 +11,7 @@
 import { DynamicLoader } from "./dylink.js";
 import { makeCaptureStack, isPendingUnwind, stopUnwind, startRewind } from "./asyncify.js";
 import { instrument as softmmuInstrument, isInstrumented } from "./softmmu-pass.js";
+import { UserFault, readUser, readUserCString, writeUser } from "./mmu-uaccess.js";
 import { FfiTrampolines } from "./ffi-codegen.js";
 import { WlDevice } from "./virtio/wl-device.js";
 import { NetDevice } from "./virtio/net-device.js";
@@ -107,6 +108,25 @@ import { SharedQueues } from "./virtio/shared-queues.js";
 
   /// A string denoting the runner name (same as Worker name), useful for debugging.
   let runner_name = "[Unknown]";
+
+  // pc (worker #7, xchat-irc-setup spawn-corruption investigation): gated debug
+  // logging for the exec/task-creation path, OFF BY DEFAULT (same posture as
+  // trace_syscalls above — this is a diagnostic aid, not a permanent trace).
+  // Enable with SPAWN_DEBUG=1 in the environment of the Node harness (worker_
+  // threads inherit process.env, so no init-message plumbing is needed for the
+  // Node smokes this was built to drive; a browser session has no process.env
+  // and this stays silent there). Logs, per exec/task-create: the binary's
+  // data_start/table_start/pt_base + byte range, and every memory.grow() call
+  // (old/new page count) — the exact facts needed to tell whether a NEW task's
+  // data segment lands inside the byte range still occupied by another live
+  // task's .data (the hypothesis behind the real Xvfb Popen()->posix_spawn()
+  // .data corruption: ProcVector[] correct before the spawn, corrupted right
+  // after, before the child produced any output — see userspace/spawn-canary-
+  // test.c's file comment for the full case history).
+  const SPAWN_DEBUG = typeof process !== "undefined" && !!(process.env && process.env.SPAWN_DEBUG);
+  const sdbg = (...args) => {
+    if (SPAWN_DEBUG) console.error(`[spawn-dbg ${runner_name}]`, ...args);
+  };
 
   /// pc (#128 MMU boot speed): content-keyed cache of compiled user-executable
   /// Modules, seeded from the host at worker creation (init message). Under the
@@ -836,6 +856,12 @@ import { SharedQueues } from "./virtio/shared-queues.js";
         // section (a table smaller than declared fails instantiate).
         table_initial: table_initial,
       };
+      sdbg(
+        `wasm_load_executable: bin=[0x${Number(bin_start).toString(16)}..0x${Number(bin_end).toString(16)}]` +
+          ` (0x${(Number(bin_end) - Number(bin_start)).toString(16)} bytes)` +
+          ` data_start=0x${Number(data_start).toString(16)} table_start=0x${Number(table_start).toString(16)}` +
+          ` pt_base=0x${Number(pt_base || 0).toString(16)} table_initial=0x${Number(table_initial).toString(16)}`,
+      );
 
       // We release our reference already, just to be sure. The promise chain will still have a reference until the
       // kernel exits back to userland, which will termintate the user executable with a Trap.
@@ -1337,37 +1363,78 @@ import { SharedQueues } from "./virtio/shared-queues.js";
             //      dylink.js — GOT resolution, elem-slot dlsym, fpcast rule).
             // dlopen(NULL) is __wasm_dlopen(0,0,0,flags) → handle 1 (the main
             // program); dlsym handle 0 = RTLD_DEFAULT (global scope).
+            // Every pointer these imports receive is a USER VIRTUAL address.
+            // On NOMMU that IS the linear-memory offset; under the software MMU
+            // it is not, and reading it raw fetches unrelated bytes (the
+            // widget-factory "Could not find signal handler" failure: dlsym's
+            // name read; dltest's "not a wasm dylink module": dlopen's image
+            // read). All user reads/writes below therefore go through the
+            // host-side soft uaccess walk (mmu-uaccess.js) keyed on THIS
+            // worker's own_pt_base (0 on NOMMU → identity, byte-identical to
+            // the raw path). A UserFault (non-present page — the host cannot
+            // demand-fault, see mmu-uaccess.js) is logged loudly and turned
+            // into the surface's clean failure code, never a wrong read.
             __wasm_dl_probe: (bufPtr, bufLen, outPtr) => {
-              const b = new Uint8Array(memory.buffer).subarray(
-                Number(bufPtr),
-                Number(bufPtr) + Number(bufLen),
-              );
-              const r = ensure_dyn_loader().probe(b);
-              if (typeof r === "number") return r;
-              const dv = new DataView(memory.buffer);
-              dv.setUint32(Number(outPtr), r.memSize, true);
-              dv.setUint32(Number(outPtr) + 4, r.memAlign, true); // log2, as in dylink.0
-              dv.setUint32(Number(outPtr) + 8, r.tableSize, true);
-              return 0;
+              try {
+                const b = readUser(memory.buffer, own_pt_base, Number(bufPtr), Number(bufLen));
+                const r = ensure_dyn_loader().probe(b);
+                if (typeof r === "number") return r;
+                const out = new Uint8Array(12);
+                const odv = new DataView(out.buffer);
+                odv.setUint32(0, r.memSize, true);
+                odv.setUint32(4, r.memAlign, true); // log2, as in dylink.0
+                odv.setUint32(8, r.tableSize, true);
+                writeUser(memory.buffer, own_pt_base, Number(outPtr), out);
+                return 0;
+              } catch (e) {
+                if (!(e instanceof UserFault)) throw e;
+                console.error(`[dl ${runner_name}] __wasm_dl_probe: ${e.message}`);
+                return -14; // -EFAULT
+              }
             },
             __wasm_dlopen: (bufPtr, bufLen, memoryBase, flags) => {
               if (Number(bufPtr) === 0) return 1; // dlopen(NULL) → the main program
-              const b = new Uint8Array(memory.buffer).subarray(
-                Number(bufPtr),
-                Number(bufPtr) + Number(bufLen),
-              );
-              // musl RTLD_GLOBAL = 0x100; default (RTLD_LOCAL) modules don't
-              // serve symbols to later loads or RTLD_DEFAULT searches.
-              return ensure_dyn_loader().load(b, Number(memoryBase), {
-                name: `dlopen@${Number(bufPtr)}`,
-                global: (Number(flags) & 0x100) !== 0,
-              });
+              // Software-MMU gap (loud, clean — never silent corruption): a
+              // REAL side module's code is instantiated by DynamicLoader
+              // without softmmu instrumentation, so under a nonzero pt_base
+              // its own loads/stores would bypass translation entirely and
+              // read/write the wrong physical bytes. Refuse the load until
+              // side-module instrumentation lands (nix-wasm#185;
+              // dlopen(NULL)+dlsym — the GModule/GtkBuilder path — is
+              // fully supported above/below, the main image IS instrumented).
+              if (own_pt_base) {
+                console.error(
+                  `[dl ${runner_name}] __wasm_dlopen: side modules are not yet ` +
+                    `softmmu-instrumented — refusing load under the software MMU ` +
+                    `(pt_base=0x${own_pt_base.toString(16)}); dlopen(NULL)/dlsym is unaffected`,
+                );
+                return -8; // -ENOEXEC → a clean dlerror, not a mis-executing module
+              }
+              try {
+                const b = readUser(memory.buffer, own_pt_base, Number(bufPtr), Number(bufLen));
+                // musl RTLD_GLOBAL = 0x100; default (RTLD_LOCAL) modules don't
+                // serve symbols to later loads or RTLD_DEFAULT searches.
+                return ensure_dyn_loader().load(b, Number(memoryBase), {
+                  name: `dlopen@${Number(bufPtr)}`,
+                  global: (Number(flags) & 0x100) !== 0,
+                });
+              } catch (e) {
+                if (!(e instanceof UserFault)) throw e;
+                console.error(`[dl ${runner_name}] __wasm_dlopen: ${e.message}`);
+                return -14; // -EFAULT
+              }
             },
             __wasm_dlsym: (handle, namePtr) => {
-              return ensure_dyn_loader().dlsym(
-                Number(handle),
-                get_cstring(memory, Number(namePtr)),
-              );
+              try {
+                return ensure_dyn_loader().dlsym(
+                  Number(handle),
+                  readUserCString(memory.buffer, own_pt_base, Number(namePtr)),
+                );
+              } catch (e) {
+                if (!(e instanceof UserFault)) throw e;
+                console.error(`[dl ${runner_name}] __wasm_dlsym: ${e.message}`);
+                return 0; // symbol lookup fails cleanly (dlerror), cause is logged
+              }
             },
 
             // pc (#126 Track C / #130): runtime libffi. The in-tree
@@ -1383,6 +1450,25 @@ import { SharedQueues } from "./virtio/shared-queues.js";
             // Canonical-thunk targets (fpcast'd modules) get the (i64×128)->i64
             // ABI; the loader decides from which module owns table[funcIndex].
             __wasm_ffi_call: (funcIndex, argPtr, retPtr, sigPtr, sigLen) => {
+              // Software-MMU gap, same shape as __wasm_dlopen's (loud, clean):
+              // the generated trampoline is a runtime wasm module whose loads/
+              // stores at argPtr/retPtr are NOT softmmu-instrumented, so under
+              // a nonzero pt_base it would read args from / write the result to
+              // the wrong physical bytes. Refuse — the C backend turns a
+              // nonzero return into its loud wasm_ffi_unsupported() abort
+              // ("runtime trampoline call failed"), the existing never-mis-call
+              // contract. The static trampoline table (compiled INTO the
+              // calling binary, instrumented with it) is unaffected and covers
+              // every in-tree caller. Tracked with side-module instrumentation
+              // in nix-wasm#185.
+              if (own_pt_base) {
+                console.error(
+                  `[ffi ${runner_name}] __wasm_ffi_call: runtime trampolines are not yet ` +
+                    `softmmu-instrumented — refusing under the software MMU ` +
+                    `(pt_base=0x${own_pt_base.toString(16)}); the static-table fast path is unaffected`,
+                );
+                return 1;
+              }
               const u8 = new Uint8Array(memory.buffer);
               const base = Number(sigPtr);
               const CODES = [null, "i32", "i64", "f32", "f64"];
@@ -1503,7 +1589,48 @@ import { SharedQueues } from "./virtio/shared-queues.js";
           // pointers) has none, so the export is absent. Calling it unconditionally
           // would throw and kill the process at startup. Guard it exactly like the
           // __wasm_call_ctors call below (an optional dylink-module startup export).
-          if (instance.exports.__wasm_apply_data_relocs) {
+          //
+          // pc (worker #7, xchat-irc-setup spawn-corruption fix): apply data relocs
+          // ONLY for a fresh exec, never for a clone child. Unlike
+          // WebAssembly.instantiate()'s implicit __wasm_init_memory (atomic-flag-
+          // gated, so a CLONE_VM child sharing the parent's data_start correctly
+          // finds the flag already set and skips re-copying data segments /
+          // re-clearing bss — see the doc comment on `let woken = …` above), this
+          // explicit call used to be UNCONDITIONAL — it re-ran for every
+          // instantiation, exec OR clone. __wasm_apply_data_relocs blindly rewrites
+          // every relocatable (pointer-valued) global in linear memory to its
+          // LINK-TIME computed value — it has no notion of "was this already
+          // relocated" or "did runtime code subsequently mutate this slot on
+          // purpose". For a FRESH EXEC (should_call_clone_callback == false) that is
+          // correct and necessary — a new program image's own pointer-valued globals
+          // must be relocated to ITS instance's __memory_base. But a clone child
+          // (should_call_clone_callback == true — a CLONE_VM/CLONE_VFORK
+          // clone-with-fn child, a pthread, or an MMU fork child; see
+          // __ret_from_fork, which returns 1 exactly for tasks created WITHOUT a
+          // kernel-thread fn) shares (or COWs) the PARENT's data_start/memory
+          // verbatim: the relocations there are already applied and may have been
+          // legitimately mutated by the running program since. Re-running them
+          // stomped that live state back to link-time defaults — e.g. Xvfb's
+          // AddExtension() writes ProcVector[135] = ProcXkbDispatch over its
+          // dix/tables.c static initializer ProcBadRequest, and the xkbcomp
+          // posix_spawn reverted it, breaking XkbUseExtension for every X client.
+          // Reduced repro + regression guard: userspace/spawn-canary-test.c round 6
+          // (init-canary: 65536/65536 function-pointer entries reverted per spawn
+          // before this gate; spawn-canary-smoke.mjs gates it in CI). The gate is
+          // generic — it keys ONLY on the kernel's clone-vs-exec signal, never on
+          // which program is running. Note the flag is read here BEFORE
+          // user_executable_run consumes+resets it, and a clone child that later
+          // execs re-instantiates through user_executable_chain with the flag
+          // already false, so the fresh image still gets its relocs.
+          sdbg(
+            `__wasm_apply_data_relocs check: present=${!!instance.exports.__wasm_apply_data_relocs} ` +
+              `should_call_clone_callback(=clone child, NOT a fresh exec)=${should_call_clone_callback} ` +
+              `${should_call_clone_callback ? "SKIPPING (shared/COW parent memory already relocated)" : "applying"} ` +
+              `data_start=0x${Number(user_executable_params.data_start).toString(16)} ` +
+              `bin=[0x${user_executable_range ? Number(user_executable_range.bin_start).toString(16) : "?"}..` +
+              `0x${user_executable_range ? Number(user_executable_range.bin_end).toString(16) : "?"}]`,
+          );
+          if (instance.exports.__wasm_apply_data_relocs && !should_call_clone_callback) {
             instance.exports.__wasm_apply_data_relocs();
           }
           if (should_call_clone_callback) {

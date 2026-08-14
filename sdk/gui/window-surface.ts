@@ -33,29 +33,28 @@
 // later 3b cluster-layout pass has something to read, but no docking/reflow
 // logic runs — a WindowSurface never repositions a sibling.
 //
-// ── WM integration (real, but partial) ──
-// Two genuinely stateful, cross-window WM pieces are reused via a lazy
-// dynamic import (`../../js/window-manager/index.ts`) rather than
-// reimplemented — the same "sdk/gui has no static js/ edge" seam
-// surface.ts's Popover uses for js/app-styles.js / js/keyboard.js:
-//   - `clampToViewport(win, left, top)` — the real drag-time viewport clamp
-//     (working-area aware, struts-aware). It only reads `win.offsetWidth`
-//     and the shared working-area/strut state, so it works unmodified on a
-//     WindowSurface's plain `<div>`.
-//   - `nextWindowZ`/`nextStickyZ`/`nextAlwaysOnTopZ` — the real z-index
-//     counters, so a WindowSurface's z-index lands in the same monotonic
-//     sequence as every live yore-window (interleaving correctly if both kinds
-//     are ever on screen at once, e.g. mid-migration in 3c).
-// What's NOT reused: `bringToFront`'s cross-window arbitration (dimming
-// every OTHER `.active` window, group-member fan-out, shadow-overlap
-// z-ordering). That function is written directly against
-// `document.querySelectorAll("yore-window...")` — it cannot see a
-// WindowSurface's `<div>` today. `activate()` below does the parts that are
-// self-contained (raise this window's own z, mark `.active`) and exposes an
-// `onActivate` hook so a caller (3c's mount bridge) can layer the real
-// cross-window arbitration on top once the WM's selectors are generalized
-// past the `yore-window` tag name. This is the single biggest known gap; see
-// the class doc comment below for the full deviation ledger.
+// ── Mechanics only — policy is INJECTED (#627 / #874 W2) ──
+// This file used to import `js/` six ways (window-manager, window-actions,
+// cluster, wobbly, html-canvas, snap-prefs) so its buttons and gestures could
+// call the program layer directly — the toolkit depending UPWARD on policy,
+// in the one file the epic's layering cares most about. That is inverted:
+//   - The titlebar buttons emit INTENTS (`onCloseIntent`/`onMinimizeIntent`/
+//     `onMaximizeIntent`/`onCollapseIntent`/`onSnapMenuIntent`), and a
+//     pointerdown in the frame emits `onActivateIntent`. The frame reports
+//     that the button was pressed; it does NOT decide what "close" means.
+//   - Drag/resize are VALUE events (`onDragStart`/`onDragMove`/`onDragEnd`,
+//     `onResizeStart`/`onResizeMove`/`onResizeEnd` — frames/points, never a
+//     PointerEvent), plus the platform handle's `onGeomSettled` at settle.
+//   - The policies a gesture consults are injected (`setDragClamp`,
+//     `setSnapToGrid`), and the z counters live with the binder (it assigns
+//     through `.z()`).
+// The policy layer binds all of it AT MOUNT TIME: `js/app-mount.ts`'s
+// `doMountWindow` calls `bindWindowFrameActions` (js/window-actions.ts),
+// `bindClusterDrag` (js/window-manager/cluster.ts, grouped windows only) and
+// `bindWindowFrame` (js/window-manager/index.ts — z, registry, activation,
+// drag clamp, snap pref, wobble decoration). An unbound WindowSurface is
+// pure chrome: buttons emit into the void, drags move the window unclamped
+// and unsnapped, nothing registers with the WM.
 //
 // ── Fade-in ──
 // yore-window relies on TWO cooperating class pairs: the generic `.fade-in`
@@ -73,28 +72,21 @@
 import { Box, Widget, Span, type ClickInfo } from "./toolkit.ts";
 import { Z_BANDS, type ZBand } from "./surface.ts";
 import { snapToCell } from "./drag-math.ts";
-import { createEl, type El } from "../platform/dom.ts";
-import { readFramePx, writeFrame } from "../../js/window-frame.ts";
-import { snapEnabled } from "../../js/window-snap-prefs.ts";
+import { createEl, wrapEl, toggleRootClass, type El, type Dispose } from "../platform/dom.ts";
+import {
+  windowHandle,
+  desktopRoot,
+  type FrameRect,
+  type TitleEditOpts,
+} from "../platform/window.ts";
 
 // Desktop grid unit. Mirrors js/state.js's `CELL` (10) — a pure, effectively
-// frozen constant, so it's hardcoded here rather than dynamically imported,
-// the same call surface.ts makes for its own `EDGE_MARGIN` (matching
-// js/menu.js's). Only genuinely STATEFUL cross-window pieces (z-counters,
-// viewport clamp) go through the dynamic import below; a bare number does
-// not need module-graph decoupling.
+// frozen constant, so it's hardcoded here rather than injected, the same
+// call surface.ts makes for its own `EDGE_MARGIN` (matching js/menu.js's).
+// Whether a gesture snaps to it at all is POLICY, injected via
+// `setSnapToGrid` (the live Appearance pref).
 const CELL = 10;
 const SETTLE_MS = 200;
-
-// Mobile gate. `js/mobile.js`'s `isMobile()` is the single source of truth
-// for this signal (evaluated once at boot — mode does not flip live) and
-// stamps `html.mobile`; this file has no static `js/` edge (see the header
-// comment), so it reads the same underlying class directly rather than
-// importing the helper. Keep in sync if js/mobile.js's detection class name
-// ever changes.
-function isMobileMode(): boolean {
-  return document.documentElement.classList.contains("mobile");
-}
 
 // The `_keyHandler` expando `js/window-manager/index.js` reads/writes
 // directly off a raw window DOM element (found via `WINDOW_SEL`) — same
@@ -104,228 +96,45 @@ type WindowElement = HTMLElement & {
   _keyHandler?: ((e: KeyboardEvent) => boolean | void) | null;
 };
 
-// ── Lazy js/ seam (stateful WM pieces only — see the header comment) ──
-interface WindowManagerModule {
-  nextWindowZ(): number;
-  nextStickyZ(): number;
-  nextAlwaysOnTopZ(): number;
-  clampToViewport(win: HTMLElement, left: number, top: number): { left: number; top: number };
-  /** Real cross-window activation arbitration (js/window-manager/index.js) —
-   *  dims every other `.active` window, fans out to group members, assigns
-   *  z within the right band, and syncs the keyboard-handler stack. Already
-   *  tag-agnostic (Phase 3b's `WINDOW_SEL`), so it works unmodified on a
-   *  WindowSurface's `.yore-window` element. */
-  bringToFront(win: HTMLElement): void;
-  /** Refreshes the keyboard-handler broker stack if `win` is the active
-   *  window. Called after `_keyHandler` changes (mirrors CbWindow's
-   *  `setKeyHandler` → `syncWindowKeyHandler(this)`). */
-  syncWindowKeyHandler(win: HTMLElement): void;
-  /** The taskbar's ENTIRE source of truth for "which windows exist"
-   *  (js/window-manager/index.js's `windows` Set) — normally populated by
-   *  `<yore-window>`'s connectedCallback/disconnectedCallback (custom-element
-   *  lifecycle hooks a plain `.yore-window` div has no equivalent of). See
-   *  `mountToContent`/`watchForDisconnect` below for how a WindowSurface
-   *  fills this gap. */
-  registerWindow(win: HTMLElement): void;
-  unregisterWindow(win: HTMLElement): void;
-}
-let wmPromise: Promise<WindowManagerModule> | null = null;
-function loadWindowManager(): Promise<WindowManagerModule> {
-  return (wmPromise ??= import("../../js/window-manager/index.ts") as Promise<WindowManagerModule>);
-}
-
-// ── Lazy js/ seam: window-actions.js (close/minimize/maximize/snap) ──
-// The close/minimize/maximize titlebar buttons must go through the REAL
-// window-actions.js functions — not a naive local imitation — because those
-// functions own real cross-cutting behavior a button click can't skip: the
-// unsaved-changes confirm + `yore.window.before-close` emit + the app's
-// `_closeAction` override (closeWindow), the FLIP-morph-into-the-taskbar-
-// button animation (minimizeWindow), and the genie/instant maximize morph +
-// pre-maximize rect stash (toggleMaximize). `<yore-window>`'s own delegators
-// (js/components/yore-window.js) call these same functions — a WindowSurface's
-// buttons must match exactly, or minimize/close/maximize silently regress to
-// a bare class toggle with no FLIP morph, no dirty-check, no `_closeAction`.
-interface WindowActionsModule {
-  // Return value intentionally untyped (`unknown`) — every call site here
-  // fires-and-forgets via `.then()` without consuming the result.
-  closeWindow(win: HTMLElement): unknown;
-  minimizeWindow(win: HTMLElement): void;
-  toggleMaximize(win: HTMLElement): void;
-  snapWindow(win: HTMLElement, region: string): void;
-}
-let waPromise: Promise<WindowActionsModule> | null = null;
-function loadWindowActions(): Promise<WindowActionsModule> {
-  return (waPromise ??= import("../../js/window-actions.ts") as Promise<WindowActionsModule>);
-}
-
-// ── Lazy js/ seam: window-manager/cluster.js (dock-subtree drag carry) ──
-// Carries a cluster's docked subordinates along with the lead during a
-// drag, and re-runs the classic re-dock-on-drop detection — ported from
-// yore-window.js's classic `_wireDrag` (git rev 74837b40; see
-// js/window-manager/cluster.js's header comment for the full ledger of
-// which behavior moved where). Only loaded for a grouped window (see
-// `wireDrag`'s `this.opts.group` guard below) — an ungrouped window (the
-// overwhelming majority) never touches this import or the per-move work
-// it enables.
-interface DockTarget {
-  target: HTMLElement;
-  side: string;
-}
-interface ClusterModule {
-  ensureDefaultDocks(groupName: string): void;
-  collectDockSubtree(node: HTMLElement): HTMLElement[];
-  isDescendantOf(candidate: HTMLElement, ancestor: HTMLElement): boolean;
-  findDockTarget(dragged: HTMLElement): DockTarget | null;
-  saveClusterDocks(groupName: string): void;
-  reflowCluster(groupName: string): void;
-}
-let clusterPromise: Promise<ClusterModule> | null = null;
-function loadCluster(): Promise<ClusterModule> {
-  return (clusterPromise ??=
-    import("../../js/window-manager/cluster.ts") as Promise<ClusterModule>);
-}
-
-// ── Lazy js/ seam: window-effects/wobbly.js (Compiz wobbly drag/resize) ──
-// Purely decorative, and deliberately fire-and-forget: `beginWobble` returns
-// null whenever it can't run (html-in-canvas hosts off, effect disabled, the
-// window not wrapped) and the gesture proceeds exactly as it always did. The
-// window's real geometry is never touched by the effect — the wobble is a GL
-// overlay drawn from the window's own host bitmap, so drag/resize/snap/dock
-// logic below is unaware of it.
-//
-// Loaded on the first pointerdown of a gesture rather than at construction so
-// a session that never drags a window never fetches the shader code; the
-// first drag may therefore start a frame or two into the gesture (the module
-// is cached from then on).
-interface WobbleHandleLike {
-  anchorAt(x: number, y: number): void;
-  release(): void;
-  cancel(): void;
-}
-interface WobblyModule {
-  beginWobble(win: HTMLElement, grab: { x: number; y: number } | null): WobbleHandleLike | null;
-}
-let wobblyPromise: Promise<WobblyModule> | null = null;
-function loadWobbly(): Promise<WobblyModule> {
-  return (wobblyPromise ??= import("../../js/window-effects/wobbly.ts") as Promise<WobblyModule>);
-}
-
-/**
- * Start a wobble for a gesture that has already begun (`grab` = the pointer,
- * or null to pin the window's origin corner — see `beginWobble`). Returns the
- * `end` call the gesture's `onEnd` makes, written so the caller never has to
- * think about the import landing after the gesture already finished.
- */
-function wobbleGesture(win: HTMLElement, grab: { x: number; y: number } | null) {
-  let handle: WobbleHandleLike | null = null;
-  let ended = false;
-  void loadWobbly()
-    .then((m) => {
-      if (ended) return;
-      handle = m.beginWobble(win, grab);
-    })
-    .catch(() => {
-      /* decoration — a failed import must not break dragging */
-    });
-  return {
-    end() {
-      ended = true;
-      handle?.release();
-    },
-  };
-}
-
-// ── Lazy js/ seam: menu.js (right-click snap menu on the maximize button) ──
-interface MenuItemSpec {
-  label?: string;
-  icon?: string;
-  current?: boolean;
-  action?: () => void;
-  separator?: boolean;
-}
-interface MenuModule {
-  openMenu(opts: { x: number; y: number; items: MenuItemSpec[] }): void;
-}
-let menuPromise: Promise<MenuModule> | null = null;
-function loadMenu(): Promise<MenuModule> {
-  return (menuPromise ??= import("./menu.ts") as unknown as Promise<MenuModule>);
-}
-
-// macOS-style split-screen tiling menu — mirrors yore-window.js's SNAP_MENU /
-// openSnapMenu (js/components/yore-window.js), opened on a right-click of the
-// maximize button. Kept as a small local const rather than importing
-// yore-window.js's copy (not exported, and yore-window.js is Phase 3e's file —
-// out of scope to touch here).
-const SNAP_MENU: Array<
-  { separator: true } | { separator: false; region: string; label: string; icon: string }
-> = [
-  { separator: false, region: "left", label: "Tile Window Left", icon: "px-snap-left" },
-  { separator: false, region: "right", label: "Tile Window Right", icon: "px-snap-right" },
-  { separator: false, region: "top", label: "Tile Window Top", icon: "px-snap-top" },
-  { separator: false, region: "bottom", label: "Tile Window Bottom", icon: "px-snap-bottom" },
-  { separator: true },
-  { separator: false, region: "top-left", label: "Top Left", icon: "px-snap-top-left" },
-  { separator: false, region: "top-right", label: "Top Right", icon: "px-snap-top-right" },
-  { separator: false, region: "bottom-left", label: "Bottom Left", icon: "px-snap-bottom-left" },
-  {
-    separator: false,
-    region: "bottom-right",
-    label: "Bottom Right",
-    icon: "px-snap-bottom-right",
-  },
-];
-
-// Converts one SNAP_MENU row into a MenuItemSpec — a plain `if` (rather than
-// a ternary inline in the `.map()` callback) so TS's discriminated-union
-// narrowing on `m.separator` reliably applies to `m.region`/`label`/`icon`.
-function snapMenuItem(
-  m: (typeof SNAP_MENU)[number],
-  currentRegion: string | undefined,
-  snap: (region: string) => void,
-): MenuItemSpec {
-  if (!("region" in m)) return { separator: true };
-  return {
-    label: m.label,
-    icon: m.icon,
-    current: currentRegion === m.region,
-    action: () => snap(m.region),
-  };
-}
-
-// ── WM registration bridge (register on mount / unregister on removal) ──
-// `<yore-window>` gets this for free from custom-element connectedCallback/
-// disconnectedCallback — js/window-manager/index.js's `windows` Set is the
-// taskbar's ENTIRE source of truth for which windows exist (task buttons,
-// the mutation-driven live re-render), so a WindowSurface that never
-// registers would simply never get a task button. A plain `<div>` has no
-// native connect/disconnect hook, so `mountToContent()` below registers
-// explicitly, and this single SHARED (one per page, not per window)
-// MutationObserver detects removal by re-checking every live WindowSurface's
-// `el.isConnected` after any DOM mutation, deferred by a microtask — mirrors
-// `<yore-window>`'s own disconnectedCallback, which defers the SAME
-// `isConnected` recheck so a permanent wrap into a nested `yore-win-host`
-// canvas (html-canvas.js's `wrapWindow`, which moves the element under a
-// host that stays in the same parent — so `isConnected` stays true) never
-// causes a false unregister. A shallow per-container observer would get
-// this wrong: it would see the wrap as a removal from the original
-// container even though the element never left the document.
-const liveSurfaces = new Set<WindowSurface>();
-let disconnectObserver: MutationObserver | null = null;
-function watchForDisconnect(surface: WindowSurface): void {
-  liveSurfaces.add(surface);
-  if (!disconnectObserver) {
-    disconnectObserver = new MutationObserver(() => {
-      queueMicrotask(() => {
-        for (const s of liveSurfaces) {
-          if (!s.el.isConnected) {
-            liveSurfaces.delete(s);
-            void loadWindowManager().then((wm) => wm.unregisterWindow(s.el));
-          }
-        }
-      });
-    });
-    disconnectObserver.observe(document.body, { childList: true, subtree: true });
+// ── Value-event plumbing (Decision 2, #874 W2) ──
+// A minimal per-event listener list. Deliberately not sdk/gui/reactive.ts's
+// signal machinery — these are discrete occurrences, not state, and the
+// binders (js/window-manager, js/window-actions, cluster) subscribe exactly
+// once at mount. `size` is exposed so a hot path (per-pointermove drag
+// events) can skip building its payload when nothing is bound — the
+// overwhelmingly common ungrouped-window case.
+type Listener<T> = (v: T) => void;
+class FrameEvent<T> {
+  private fns = new Set<Listener<T>>();
+  listen(fn: Listener<T>): Dispose {
+    this.fns.add(fn);
+    return () => this.fns.delete(fn);
   }
+  emit(v: T): void {
+    for (const fn of this.fns) fn(v);
+  }
+  get size(): number {
+    return this.fns.size;
+  }
+}
+
+/** Drag-gesture start payload: the grab point (client px) + the frame at
+ *  gesture start. Values only — never a PointerEvent. */
+export interface DragStartInfo {
+  pointer: { x: number; y: number };
+  frame: FrameRect;
+}
+/** Per-move payload: the frame as APPLIED (post-clamp, post-elastic) and its
+ *  delta from the gesture-start frame — the clamped delta, so a policy
+ *  carrying sibling windows moves them exactly as far as the head really
+ *  moved ("clamping the lead clamps the whole cluster"). */
+export interface DragMoveInfo {
+  frame: FrameRect;
+  delta: { x: number; y: number };
+}
+/** Gesture-end payload: the settled frame (post release-snap). */
+export interface GestureEndInfo {
+  frame: FrameRect;
 }
 
 // Glyph mask URLs resolved against THIS module (mirrors surface.ts's
@@ -546,6 +355,11 @@ const FRAME_CSS = `
  * a titled window with a boot panel instead of a blank frameless box, and
  * hands the frame over to the guest by tagging .wl-csd at adoption. */
 .yore-window.wl-csd .yore-window-titlebar {
+  display: none !important;
+}
+/* Late CSD flip (geometry insets after an SSD mount) must also drop pc's
+ * resize grip — it is created at mount when noResize is false. */
+.yore-window.wl-csd .yore-window-resize {
   display: none !important;
 }
 /* The window's bottom edge. The frame border is committed inline with
@@ -857,6 +671,13 @@ export interface WindowSurfaceOptions {
   documentIcon?: string;
   skin?: string;
 
+  /** Mobile (Windows CE) chrome mode — a PROGRAM preference, injected at
+   *  construction (js/mobile.ts's `isMobile()`, evaluated once at boot; the
+   *  mode never flips live). Drives the body host's `mobile` attribute, the
+   *  drag/resize lockout for non-utility windows, and the `applyHeight`
+   *  bypass. The frame never reads the `html.mobile` class itself. */
+  mobile?: boolean;
+
   minimized?: boolean;
   width?: number;
   height?: number;
@@ -870,16 +691,6 @@ export interface WindowSurfaceOptions {
    *  insertion that triggers the real shadow attach — see
    *  `mountToContent`). */
   appSheets?: CSSStyleSheet[];
-
-  onClose?: () => void;
-  onMinimize?: () => void;
-  onMaximize?: () => void;
-  /** WM integration seam (see the header comment): called at the end of
-   *  `activate()`, after this surface's own z/`.active` bookkeeping, so a
-   *  caller can layer real cross-window arbitration (dim other windows,
-   *  group fan-out) on top once the WM knows about WindowSurface elements. */
-  onActivate?: (surface: WindowSurface) => void;
-  onGeomChanged?: () => void;
 }
 
 /** A titlebar/window-control square button — the `yore-close`/`yore-minimize`/
@@ -934,14 +745,17 @@ class WinButton extends Widget {
  *     `win._instance` as a plain expando on the returned element (Page/
  *     Sheet/Text/Slide's `mountedWin._instance = entry` pattern), which
  *     works unmodified since HTMLElements accept arbitrary properties.
- *   - Cluster docking (reflow/placeDocked/findDockTarget) is NOT ported —
- *     tracked separately; a WindowSurface never repositions a sibling.
- *   - Cross-window activation arbitration IS wired: `activate()` calls the
- *     real `bringToFront(this.el)` (js/window-manager/index.js — tag-
- *     agnostic since Phase 3b), so a WindowSurface dims every other active
- *     window, fans out to its group, and syncs the key-handler stack
- *     exactly like a live `<yore-window>`. `onActivate` still fires after, for
- *     any caller-side extension.
+ *   - Cluster docking (reflow/placeDocked/findDockTarget) is NOT here, and
+ *     since #874 W2 neither is the drag-time subtree CARRY: the frame emits
+ *     `onDragStart`/`onDragMove`/`onDragEnd` value events and
+ *     js/window-manager/cluster.ts's `bindClusterDrag` (bound by app-mount
+ *     for grouped windows) moves the docked siblings. A WindowSurface never
+ *     repositions a sibling.
+ *   - Cross-window activation arbitration is BOUND, not imported:
+ *     `activate()` emits `onActivateIntent`, which js/window-manager's
+ *     `bindWindowFrame` maps to the real `bringToFront(el)` at mount — so a
+ *     mounted WindowSurface dims every other active window, fans out to its
+ *     group, and syncs the key-handler stack exactly like before.
  *   - Document-window title chrome (file-icon / label / suffix / rename
  *     chevron / click target) IS built, with the SAME light-DOM shape
  *     yore-window.js stamps: `yore-titlebar > .yore-title > .yore-title-label`
@@ -978,10 +792,31 @@ export class WindowSurface extends Box {
   private titlebarEl: Widget | null = null;
   private bodyHost: El;
   private titleLabelSpan: Span | null = null;
+  /** The `.yore-title-suffix` span nested inside the label, when the mount
+   *  asked for one — held so a rename edit can guarantee it survives. */
+  private titleLabelSuffixSpan: Span | null = null;
   private mounted = false;
-  private pendingBody: Node[] = [];
+  private pendingBody: unknown[] = [];
   private collapseHandler: (() => void) | null = null;
-  private zSettled = false;
+
+  // ── Intent + gesture value events (Decision 2) — see the file header ──
+  private closeIntentE = new FrameEvent<void>();
+  private minimizeIntentE = new FrameEvent<void>();
+  private maximizeIntentE = new FrameEvent<void>();
+  private collapseIntentE = new FrameEvent<void>();
+  private snapMenuIntentE = new FrameEvent<FrameRect>();
+  private activateIntentE = new FrameEvent<void>();
+  private keyHandlerChangedE = new FrameEvent<void>();
+  private dragStartE = new FrameEvent<DragStartInfo>();
+  private dragMoveE = new FrameEvent<DragMoveInfo>();
+  private dragEndE = new FrameEvent<GestureEndInfo>();
+  private resizeStartE = new FrameEvent<void>();
+  private resizeMoveE = new FrameEvent<GestureEndInfo>();
+  private resizeEndE = new FrameEvent<GestureEndInfo>();
+
+  // ── Injected gesture policy (Decision 5) — null until a binder installs ──
+  private dragClamp: ((left: number, top: number) => { left: number; top: number }) | null = null;
+  private snapToGrid: (() => boolean) | null = null;
 
   constructor(opts: WindowSurfaceOptions) {
     super();
@@ -1084,17 +919,12 @@ export class WindowSurface extends Box {
     // the top-left corner instead of cascading.
     if (opts.left != null) this.left(opts.left);
     if (opts.top != null) this.top(opts.top);
+    // The band BASE z only — the real monotonic slot within the band comes
+    // from the z counters, which are policy: js/window-manager's
+    // `bindWindowFrame` assigns it (via `.z()`) at mount, synchronously in
+    // the same task, before anything paints.
     const band: ZBand = opts.sticky ? "sticky" : opts.alwaysOnTop ? "alwaysOnTop" : "windowBase";
     this.z(Z_BANDS[band]);
-    void loadWindowManager().then((wm) => {
-      if (this.zSettled) return; // activate() already assigned a real z
-      const z = opts.sticky
-        ? wm.nextStickyZ()
-        : opts.alwaysOnTop
-          ? wm.nextAlwaysOnTopZ()
-          : wm.nextWindowZ();
-      this.z(z);
-    });
 
     if (opts.minimized) this.cls("minimized");
 
@@ -1146,21 +976,27 @@ export class WindowSurface extends Box {
           b.border("rgb(var(--c-accent) / 0.75)");
           b.bg("color-mix(in srgb, rgb(var(--c-accent)) 18%, white)");
         }
-        b.onClick(() => this.close());
+        // Intent, not action: the bound policy (js/window-actions.ts's
+        // `bindWindowFrameActions`) owns the dirty-check + before-close emit
+        // + `_closeAction` override; the frame only reports the press.
+        b.onClick(() => this.closeIntentE.emit());
         leftBtns.push(b);
       }
       if (!opts.noMinimize) {
         const b = new WinButton("min", btnSize);
-        b.onClick(() => this.minimize());
+        b.onClick(() => this.minimizeIntentE.emit());
         leftBtns.push(b);
       }
       if (!opts.noMaximize) {
         const b = new WinButton("max", btnSize);
-        b.onClick(() => this.toggleMaximize());
+        b.onClick(() => this.maximizeIntentE.emit());
+        // Right-click → the split-screen tiling menu. The frame reports the
+        // button's anchor box; the bound policy builds and opens the menu.
         b.on("contextmenu", (e) => {
           e.preventDefault();
           e.stopPropagation();
-          this.openSnapMenu(b.el as HTMLElement);
+          const r = (b.el as HTMLElement).getBoundingClientRect();
+          this.snapMenuIntentE.emit({ left: r.left, top: r.top, width: r.width, height: r.height });
         });
         leftBtns.push(b);
       }
@@ -1211,9 +1047,11 @@ export class WindowSurface extends Box {
       const labelText = new Span(opts.label ?? opts.name).cls("yore-title-label");
       this.titleLabelSpan = labelText;
       if (opts.labelSuffix) {
-        labelText.child(
-          new Span(opts.labelSuffix).cls("yore-title-suffix").cls("yore-window-title-suffix"),
-        );
+        const suffixSpan = new Span(opts.labelSuffix)
+          .cls("yore-title-suffix")
+          .cls("yore-window-title-suffix");
+        this.titleLabelSuffixSpan = suffixSpan;
+        labelText.child(suffixSpan);
       }
       titleSpan.child(labelText);
       if (opts.document) {
@@ -1226,21 +1064,20 @@ export class WindowSurface extends Box {
         .absolute()
         .top(btnTop)
         .right(opts.utility ? 4 : 6);
-      collapseBtn.onClick(() => this.toggleCollapse());
+      collapseBtn.onClick(() => this.collapseIntentE.emit());
       tb.child(collapseBtn);
 
       this.child(tb);
 
-      tb.on("dblclick", (e) => {
-        const path = (e as MouseEvent).composedPath();
-        if (
-          path.some(
-            (el) => el instanceof Element && el.closest?.(".yorew-btn, [data-document-title]"),
-          )
-        )
-          return;
-        this.toggleCollapse();
-      });
+      // Titlebar double-click = the collapse intent too (window-shading).
+      // Delegated so the composed path resolves correctly; presses on the
+      // chrome buttons / a document title pill (rename target) don't count.
+      tb.own(
+        wrapEl(tb.el).onDelegated("dblclick", (t) => {
+          if (t.closest(".yorew-btn, [data-document-title]")) return;
+          this.collapseIntentE.emit();
+        }),
+      );
     }
 
     // ── Body ── a plain host element; the shadow root attaches lazily in
@@ -1260,7 +1097,7 @@ export class WindowSurface extends Box {
     // flag onto the body host itself, like yore-window.js's real body host
     // did. App shadow sheets target mobile overrides with
     // `:host([mobile]) …`.
-    if (isMobileMode()) this.bodyHost.attr("mobile", "");
+    if (opts.mobile) this.bodyHost.attr("mobile", "");
     this.node.append(this.bodyHost);
 
     // ── Resize handle ──
@@ -1282,6 +1119,73 @@ export class WindowSurface extends Box {
     this.wireDrag();
 
     this.bindElementApi();
+    // Register the titlebar-label edit capability with the platform handle
+    // (Decision 1's `beginTitleEdit` — the handle owns the contract, this
+    // frame owns the label DOM). W6 converts `installDocumentRename` onto it.
+    windowHandle(this.el)._setTitleEditProvider((o) => this.beginTitleEdit(o));
+  }
+
+  // ── Intent + gesture events / injected policy (the W2 seam) ───────────
+  // The frame REPORTS; the bound policy DECIDES. js/app-mount.ts binds these
+  // at mount (see the file header for who binds what).
+  onCloseIntent(fn: () => void): Dispose {
+    return this.closeIntentE.listen(fn);
+  }
+  onMinimizeIntent(fn: () => void): Dispose {
+    return this.minimizeIntentE.listen(fn);
+  }
+  onMaximizeIntent(fn: () => void): Dispose {
+    return this.maximizeIntentE.listen(fn);
+  }
+  onCollapseIntent(fn: () => void): Dispose {
+    return this.collapseIntentE.listen(fn);
+  }
+  /** Right-click on the maximize button — `anchor` is the button's viewport
+   *  box; the policy opens the tiling menu below it. */
+  onSnapMenuIntent(fn: (anchor: FrameRect) => void): Dispose {
+    return this.snapMenuIntentE.listen(fn);
+  }
+  /** Pointerdown anywhere in the frame (and every explicit `activate()`
+   *  call) — the policy raises/dims/fans-out via the real `bringToFront`. */
+  onActivateIntent(fn: () => void): Dispose {
+    return this.activateIntentE.listen(fn);
+  }
+  /** The `_keyHandler` expando changed — the WM re-syncs its broker stack if
+   *  this window is active. A W2-transitional seam: W6 replaces the expando
+   *  with `handle.onKey` and retires this event with it. */
+  onKeyHandlerChanged(fn: () => void): Dispose {
+    return this.keyHandlerChangedE.listen(fn);
+  }
+  onDragStart(fn: (g: DragStartInfo) => void): Dispose {
+    return this.dragStartE.listen(fn);
+  }
+  onDragMove(fn: (g: DragMoveInfo) => void): Dispose {
+    return this.dragMoveE.listen(fn);
+  }
+  onDragEnd(fn: (g: GestureEndInfo) => void): Dispose {
+    return this.dragEndE.listen(fn);
+  }
+  /** POINTER-gesture events — they fire only while the user drags the
+   *  resize handle. For "the window changed size, from any cause" observe
+   *  size, not gestures. */
+  onResizeStart(fn: () => void): Dispose {
+    return this.resizeStartE.listen(fn);
+  }
+  onResizeMove(fn: (g: GestureEndInfo) => void): Dispose {
+    return this.resizeMoveE.listen(fn);
+  }
+  onResizeEnd(fn: (g: GestureEndInfo) => void): Dispose {
+    return this.resizeEndE.listen(fn);
+  }
+  /** Inject the drag-time position clamp (the WM's working-area/strut-aware
+   *  `clampToViewport`). Without one, drags are unclamped. */
+  setDragClamp(fn: (left: number, top: number) => { left: number; top: number }): void {
+    this.dragClamp = fn;
+  }
+  /** Inject the live snap-to-grid preference (Appearance → Snap windows to
+   *  grid). Re-read per gesture step; without one, gestures never snap. */
+  setSnapToGrid(fn: () => boolean): void {
+    this.snapToGrid = fn;
   }
 
   // ── mountWindow return-value parity ──────────────────────────────────
@@ -1320,41 +1224,29 @@ export class WindowSurface extends Box {
     this.node.style(prop, value);
   }
 
-  // Fires the SAME event a real yore-window dispatches on drag/resize end
-  // (`yore-window-geom-changed`) so external listeners — app-mount.js's geom-
-  // persistence wiring, apps that re-layout on resize (Amp's sequencer,
-  // ScummVM/DOSBox/TIC-80's canvas engines via `closest(WINDOW_SEL)`) —
-  // work unchanged against a WindowSurface. `opts.onGeomChanged` (a plain
-  // callback) still fires too, for a caller that already held the
-  // `WindowSurface` reference before this event existed.
-  private notifyGeomChanged(): void {
-    this.node.dispatch("yore-window-geom-changed");
-    this.opts.onGeomChanged?.();
-  }
-
   // ── Frame geometry (hosts-aware) ─────────────────────────────────────
   // Permanent html-in-canvas hosts own left/top/width/height/z-index on the
   // host canvas, not the `.yore-window` child. Route every frame write through
-  // `writeFrame` so drag/resize/z-order keep working whether or not hosts
-  // are installed — no CSSOM patching.
+  // the platform window handle's `setFrame` so drag/resize/z-order keep
+  // working whether or not hosts are installed — no CSSOM patching.
   override left(v: number | string): this {
-    writeFrame(this.el, { left: v });
+    windowHandle(this.el).setFrame({ left: v });
     return this;
   }
   override top(v: number | string): this {
-    writeFrame(this.el, { top: v });
+    windowHandle(this.el).setFrame({ top: v });
     return this;
   }
   override w(v: number | string): this {
-    writeFrame(this.el, { width: v });
+    windowHandle(this.el).setFrame({ width: v });
     return this;
   }
   override h(v: number | string): this {
-    writeFrame(this.el, { height: v });
+    windowHandle(this.el).setFrame({ height: v });
     return this;
   }
   override z(n: number): this {
-    writeFrame(this.el, { zIndex: n });
+    windowHandle(this.el).setFrame({ zIndex: n });
     return this;
   }
 
@@ -1365,12 +1257,12 @@ export class WindowSurface extends Box {
    *  field — `js/window-manager/index.js`'s `syncActiveAppHandler` reads
    *  `lead._keyHandler` off the raw DOM element it found via
    *  `querySelectorAll(WINDOW_SEL)`, so the handler must be reachable from
-   *  the element itself). Refreshes the broker stack immediately if this
-   *  window is already active — same as CbWindow's
-   *  `syncWindowKeyHandler(this)` call. */
+   *  the element itself). Emits `onKeyHandlerChanged` so the bound WM can
+   *  refresh its broker stack if this window is already active — same net
+   *  effect as CbWindow's `syncWindowKeyHandler(this)` call. */
   setKeyHandler(fn: (e: KeyboardEvent) => boolean | void): void {
     (this.el as WindowElement)._keyHandler = fn;
-    void loadWindowManager().then((wm) => wm.syncWindowKeyHandler(this.el));
+    this.keyHandlerChangedE.emit();
   }
 
   /** The shadow root on the body host. Falls back to the window's own
@@ -1388,15 +1280,85 @@ export class WindowSurface extends Box {
     this.el.setAttribute("label", text);
     const labelEl = this.titleLabelSpan?.el;
     if (!labelEl) return;
-    // Replace only the leading text node (matching CbWindow.setTitle) so a
-    // `.yore-title-suffix` child span — now nested INSIDE `.yore-title-label`,
+    // Replace only the leading text run (matching CbWindow.setTitle) so a
+    // `.yore-title-suffix` child span — nested INSIDE `.yore-title-label`,
     // same shape as yore-window.js — survives a retitle untouched.
-    const first = labelEl.firstChild;
-    if (first && first.nodeType === Node.TEXT_NODE) {
-      first.nodeValue = text;
-    } else {
-      labelEl.insertBefore(document.createTextNode(text), labelEl.firstChild);
-    }
+    wrapEl(labelEl).setLeadingText(text);
+  }
+
+  /** In-place editing of the titlebar label (`WindowHandle.beginTitleEdit`'s
+   *  implementation — the label DOM is this frame's, so the mechanics live
+   *  here and the handle delegates via the provider registered at
+   *  construction). The frame owns the contenteditable attribute, the
+   *  select-all range, focus, and the Enter/Escape/blur wiring; the program
+   *  supplies the seed text and keeps every decision — writability,
+   *  validation, draft promotion vs. rename, re-adding the dirty marker.
+   *  Contract (per the #874 design doc): `onCommit(next)` on Enter or on
+   *  blur with a changed value; `onCancel()` on Escape or blur with an
+   *  unchanged value — the label is already back to a non-editable state
+   *  when either fires. The returned Dispose cancels an edit still in
+   *  flight and restores the label. W6 converts `installDocumentRename`
+   *  onto this; until then it has no in-tree caller (an explicitly approved
+   *  W2 deliverable, not speculative surface). */
+  beginTitleEdit(opts: TitleEditOpts): Dispose {
+    const labelRaw = this.titleLabelSpan?.el;
+    if (!labelRaw) return () => {};
+    const label = wrapEl(labelRaw);
+    // Operate on the LEADING TEXT RUN throughout — seed, cancel-restore and
+    // commit-read. A `.yore-title-suffix` span lives INSIDE `.yore-title-label`
+    // (a document window's modified marker), so `readText()` would fold its
+    // text into the name and `text()` would delete the span outright — the same
+    // hazard setTitle documents right above. Selecting only the leading run
+    // also keeps the first keystroke from eating the suffix, and leaves it
+    // rendered for the whole edit (moving it out would flicker the titlebar).
+    const suffix = this.titleLabelSuffixSpan?.el ?? null;
+    const priorText = label.readLeadingText();
+    label.setLeadingText(opts.initial);
+    label.attr("contenteditable", "plaintext-only");
+    label.selectLeadingText();
+    label.focus();
+
+    let done = false;
+    let offKey: Dispose = () => {};
+    let offBlur: Dispose = () => {};
+    const teardown = () => {
+      label.removeAttr("contenteditable");
+      // Belt and braces: an editing gesture that reached past the leading run
+      // (a select-all inside the editable, say) can still detach the suffix
+      // node. Put it back rather than leave the marker permanently lost.
+      if (suffix && suffix.parentNode !== labelRaw) labelRaw.appendChild(suffix);
+      offKey();
+      offBlur();
+    };
+    const cancel = () => {
+      if (done) return;
+      done = true;
+      teardown();
+      label.setLeadingText(priorText);
+      opts.onCancel();
+    };
+    const commit = () => {
+      if (done) return;
+      done = true;
+      const next = label.readLeadingText().trim();
+      teardown();
+      opts.onCommit(next);
+    };
+    offKey = label.on("keydown", (e) => {
+      const key = (e as KeyboardEvent).key;
+      if (key === "Enter") {
+        e.preventDefault();
+        commit();
+      } else if (key === "Escape") {
+        e.preventDefault();
+        cancel();
+      }
+    });
+    offBlur = label.on("blur", () => {
+      if (label.readLeadingText().trim() === opts.initial) cancel();
+      else commit();
+    });
+    return () => cancel();
   }
 
   /** Size the window so the body's CONTENT box is exactly w×h — same
@@ -1424,22 +1386,20 @@ export class WindowSurface extends Box {
    *  (identical to CbWindow.applyHeight's comment). */
   applyHeight(h: number): void {
     // Mobile windows fill the screen via flex layout on the body host —
-    // bypass (identical to CbWindow.applyHeight's isMobile() bypass).
-    if (isMobileMode()) return;
+    // bypass (identical to CbWindow.applyHeight's isMobile() bypass; the
+    // mode arrives as the injected `mobile` option).
+    if (this.opts.mobile) return;
     this.h(h);
   }
 
-  /** Raise this window: delegates to the REAL `bringToFront` (js/window-
-   *  manager/index.js) — dims every other `.active` window, fans out to
-   *  this window's group members, assigns z within the right band
-   *  (shadow-aware ordering for clusters), and syncs the key-handler
-   *  broker stack. Identical behavior to a live `<yore-window>`'s
-   *  `activate()`. `onActivate` still fires last, for any caller-side
-   *  extension (3c's mount bridge doesn't currently need one). */
+  /** Raise this window: emits `onActivateIntent`, which the bound policy
+   *  (js/window-manager's `bindWindowFrame`) maps to the real
+   *  `bringToFront` — dims every other `.active` window, fans out to this
+   *  window's group members, assigns z within the right band, and syncs the
+   *  key-handler broker stack. Identical net behavior to a live
+   *  `<yore-window>`'s `activate()`; an unbound surface raises nothing. */
   activate(): void {
-    this.zSettled = true;
-    void loadWindowManager().then((wm) => wm.bringToFront(this.el));
-    this.opts.onActivate?.(this);
+    this.activateIntentE.emit();
   }
 
   /** Direct active-flag setter — for a caller (3c's WM bridge) that already
@@ -1519,60 +1479,6 @@ export class WindowSurface extends Box {
     }
   }
 
-  /** Delegates to the REAL `closeWindow` (js/window-actions.js) — the same
-   *  function `<yore-window>`'s `yore-close` delegator calls. That function owns
-   *  the unsaved-changes confirm, the `yore.window.before-close` emit, and the
-   *  app's `_closeAction` override (mountWindow's `onClose` option lands
-   *  there as an expando on `this.el`, exactly like a real yore-window) — none
-   *  of which this class can safely reimplement locally. `opts.onClose` is a
-   *  secondary convenience hook for a caller that constructs a WindowSurface
-   *  directly (bypassing mountWindow) and doesn't need the full close
-   *  machinery. */
-  close(): void {
-    void loadWindowActions().then((wa) => wa.closeWindow(this.el));
-    this.opts.onClose?.();
-  }
-  /** Delegates to the REAL `minimizeWindow` — the FLIP-morph-into-the-
-   *  taskbar-button animation (or the genie warp), not a bare class toggle.
-   *  See `close()`'s doc comment for why a local reimplementation is wrong. */
-  minimize(): void {
-    void loadWindowActions().then((wa) => wa.minimizeWindow(this.el));
-    this.opts.onMinimize?.();
-  }
-  /** Delegates to the REAL `toggleMaximize` — the pre-maximize rect stash +
-   *  genie/instant morph, not a bare class toggle. See `close()`'s doc
-   *  comment for why a local reimplementation is wrong. */
-  toggleMaximize(): void {
-    void loadWindowActions().then((wa) => wa.toggleMaximize(this.el));
-    this.opts.onMaximize?.();
-  }
-
-  /** Right-click the maximize button → macOS-style split-screen tiling menu.
-   *  Mirrors yore-window.js's `openSnapMenu` exactly (same items, same
-   *  toggleMaximize/snapWindow delegation) so a WindowSurface's maximize
-   *  button has the same snap affordance a real yore-window's does. */
-  private openSnapMenu(buttonEl: HTMLElement): void {
-    if (this.node.hasAttr("no-maximize")) return;
-    const maximized = this.node.hasClass("maximized");
-    const snapRegion = this.node.getData("snapRegion");
-    void Promise.all([loadWindowActions(), loadMenu()]).then(([wa, menu]) => {
-      const items: MenuItemSpec[] = [
-        {
-          label: maximized ? "Restore" : "Maximize",
-          icon: "px-expand",
-          current: maximized,
-          action: () => wa.toggleMaximize(this.el),
-        },
-        { separator: true },
-        ...SNAP_MENU.map((m) =>
-          snapMenuItem(m, snapRegion, (region) => wa.snapWindow(this.el, region)),
-        ),
-      ];
-      const rect = buttonEl.getBoundingClientRect();
-      menu.openMenu({ x: rect.left, y: rect.bottom + 2, items });
-    });
-  }
-
   /** Append a widget's element into the body shadow root (or queue it until
    *  `mountToContent` attaches the shadow). Not part of yore-window's API —
    *  yore-window's equivalent is "author-supplied light-DOM children before
@@ -1592,13 +1498,15 @@ export class WindowSurface extends Box {
    *  uses to host a legacy app's arbitrary body Node(s) — those apps predate
    *  the toolkit and hand mountWindow a raw Element/DocumentFragment, not a
    *  `Widget`. No disposal wiring (unlike `body(widget)`) since a raw node
-   *  has no `.dispose()` contract; the classic app owns its own teardown. */
-  appendBodyNode(node: Node): void {
-    if (this._contentRoot) this._contentRoot.appendChild(node);
+   *  has no `.dispose()` contract; the classic app owns its own teardown.
+   *  Typed `unknown` (the raw-body escape hatch survives, its TYPE doesn't
+   *  cross this layer — Decision 7); resolved to a node right here. */
+  appendBodyNode(node: unknown): void {
+    if (this._contentRoot) this._contentRoot.appendChild(node as Node);
     else this.pendingBody.push(node);
   }
 
-  /** Mount into `#content` (or a caller-supplied container — the
+  /** Mount into the desktop root (or a caller-supplied container — the
    *  verification harness, and app-mount.js's modal path, which passes the
    *  fixed-position `.yore-modal-host` div created by
    *  window-manager/dialog-host.js's `createModalHost()` so the shadow root
@@ -1608,28 +1516,19 @@ export class WindowSurface extends Box {
    *  yore-window's connectedCallback timing, where `_appSheets` must be set
    *  on the instance before the element is inserted
    *  (`win._appSheets = sheets; document.body.appendChild(win)`).
-   *  Also registers with the real window manager (js/window-manager/
-   *  index.js's `registerWindow`) — see `watchForDisconnect`'s doc comment
-   *  for why a plain `<div>` needs this done explicitly, unlike a real
-   *  yore-window's connectedCallback. Idempotent. */
+   *  Mount is MECHANICS only (#874 W2): WM registration, the removal watch,
+   *  and the html-in-canvas wrap are all policy, bound/done by app-mount +
+   *  js/window-manager's `bindWindowFrame` right after this returns.
+   *  Idempotent. */
   mountToContent(container?: HTMLElement | DocumentFragment): this {
     if (this.mounted) return this;
     this.mounted = true;
-    const target = container ?? document.getElementById("content") ?? document.body;
     const shadow = this.bodyHost.attachShadow();
     if (this._appSheets) shadow.adoptedStyleSheets = this._appSheets;
     this._contentRoot = shadow;
-    for (const el of this.pendingBody) shadow.appendChild(el);
+    for (const n of this.pendingBody) shadow.appendChild(n as Node);
     this.pendingBody = [];
-    target.appendChild(this.el);
-    // Permanent html-in-canvas host (no-op when flag off / browser too old
-    // for nested layoutsubtree). Dynamic import keeps the toolkit free of a
-    // hard boot dependency on the capture module.
-    void import("../../js/html-canvas.ts").then((hc) => {
-      if (hc.hostsEnabled() && this.el.isConnected) hc.wrapWindow(this.el);
-    });
-    void loadWindowManager().then((wm) => wm.registerWindow(this.el));
-    watchForDisconnect(this);
+    (container ?? desktopRoot()).appendChild(this.el);
     return this;
   }
 
@@ -1664,27 +1563,20 @@ export class WindowSurface extends Box {
   // class doc comment for how the motion differs from yore-window's separate
   // transform-overlay technique)
   //
-  // Cluster docking (classic parity, ported from yore-window.js@74837b40's
-  // `_wireDrag`): when this window carries a `group` attribute, a drag
-  // carries the whole dock subtree live — the lead's subtree is the whole
-  // cluster, a subordinate's subtree is itself + its own docked
-  // descendants — and a subordinate's subtree is marked `data-detached` for
-  // the duration so `reflowCluster` (elsewhere) ignores it mid-drag. On
-  // drop, a detached subtree head that's now flush against another
-  // (non-descendant) cluster member's edge re-docks there
-  // (`findDockTarget` + `saveClusterDocks` + `reflowCluster`); otherwise it
-  // stays a free-floating detached window, exactly like the classic
-  // element. An ungrouped window (`this.opts.group` unset — the
-  // overwhelming majority) never imports `cluster.js` or does any of this
-  // work — `clusterMod` stays null and every cluster branch below is a
-  // single falsy check.
+  // The frame moves ITSELF (clamped by the injected policy, snapped per the
+  // injected pref) and reports the gesture as value events. Everything that
+  // used to live inline here about OTHER windows — the cluster dock-subtree
+  // carry, detach marking, re-dock-on-drop — is the drag policy's now
+  // (js/window-manager/cluster.ts's `bindClusterDrag`, subscribed to these
+  // events for grouped windows), and the Compiz wobble decoration is bound
+  // by js/window-manager's `bindWindowFrame`. A WindowSurface never
+  // repositions a sibling.
   private wireDrag(): void {
     // Mobile: app windows are locked to maximized; only utility windows
     // (popover dialogs) remain draggable so they can be repositioned.
-    // isMobileMode() never flips live, so a one-time skip of the wiring
-    // (rather than a per-pointerdown check like yore-window.js's) is
-    // equivalent.
-    if (isMobileMode() && !this.opts.utility) return;
+    // The mobile mode never flips live (injected once at construction), so
+    // a one-time skip of the wiring is equivalent to a per-pointerdown check.
+    if (this.opts.mobile && !this.opts.utility) return;
     const dragAnywhere = !!this.opts.dragAnywhere;
     const wholeWindowSource = !this.titlebarEl || dragAnywhere;
     const handle: Widget = wholeWindowSource ? this : (this.titlebarEl as Widget);
@@ -1713,97 +1605,53 @@ export class WindowSurface extends Box {
 
     let startLeft = 0;
     let startTop = 0;
-    let clamp: ((l: number, t: number) => { left: number; top: number }) | null = null;
-    void loadWindowManager().then((wm) => {
-      clamp = (l, t) => wm.clampToViewport(this.el, l, t);
-    });
-
-    // Only a grouped window ever needs the cluster helpers — fetched once,
-    // lazily, same pattern as `clamp` above.
-    let clusterMod: ClusterModule | null = null;
-    if (this.opts.group) {
-      void loadCluster().then((c) => {
-        clusterMod = c;
-      });
-    }
-    // Non-null only while a cluster-carrying drag is in flight; each entry
-    // is a subtree member's drag-start position (raw parseFloat, mirroring
-    // `startLeft`/`startTop` above).
-    let clusterStarts: Array<{ el: HTMLElement; left: number; top: number }> | null = null;
-    // Compiz wobble for the duration of the drag (decoration only — see the
-    // `wobbleGesture` seam above).
-    let wobble: { end(): void } | null = null;
 
     this.draggable({
       handle,
       ignore,
-      // Live pref (Display → Snap windows to grid). Default ON.
-      snap: () => (snapEnabled() ? CELL : 0),
+      // Injected live pref (Appearance → Snap windows to grid).
+      snap: () => (this.snapToGrid?.() ? CELL : 0),
       cursor: dragAnywhere ? "var(--cursor-grabbing)" : undefined,
       onStart: (info) => {
-        wobble = wobbleGesture(this.el, { x: info.x, y: info.y });
-        const origin = readFramePx(this.el);
+        const origin = windowHandle(this.el).frame();
         startLeft = origin.left;
         startTop = origin.top;
         this.el.style.transition = "none";
         this.el.classList.add("dragging");
-        if (dragAnywhere) document.documentElement.classList.add("yore-window-dragging");
-
-        clusterStarts = null;
-        const group = this.el.getAttribute("group");
-        if (group && clusterMod) {
-          const cluster = clusterMod;
-          cluster.ensureDefaultDocks(group);
-          const subtree = cluster.collectDockSubtree(this.el);
-          // A subordinate drag detaches its whole subtree from the
-          // cluster immediately — the lead never detaches (it has no
-          // dock-to to detach from; it's the tree root).
-          if (!this.el.hasAttribute("group-lead")) {
-            for (const m of subtree) {
-              if (!m.hasAttribute("group-lead")) m.dataset.detached = "1";
-            }
-          }
-          clusterStarts = subtree.map((el) => {
-            const p = readFramePx(el);
-            return { el, left: p.left, top: p.top };
-          });
-          for (const s of clusterStarts) {
-            if (s.el === this.el) continue;
-            s.el.style.transition = "none";
-            s.el.classList.add("dragging");
-          }
-        }
+        if (dragAnywhere) toggleRootClass("yore-window-dragging", true);
+        this.dragStartE.emit({ pointer: { x: info.x, y: info.y }, frame: origin });
       },
       onMove: (info) => {
         const rawL = startLeft + info.dx;
         const rawT = startTop + info.dy;
-        const { left, top } = clamp ? clamp(rawL, rawT) : { left: rawL, top: rawT };
+        const { left, top } = this.dragClamp
+          ? this.dragClamp(rawL, rawT)
+          : { left: rawL, top: rawT };
         this.left(left);
         this.top(top);
-        // Carry the rest of the dock subtree by the same delta the lead
-        // (or dragged subordinate) just moved — only the dragged member
-        // itself is clamped to the viewport, exactly like the classic
-        // element ("clamping the lead clamps the whole cluster").
-        if (clusterStarts) {
-          const dLeft = left - startLeft;
-          const dTop = top - startTop;
-          for (const s of clusterStarts) {
-            if (s.el === this.el) continue;
-            writeFrame(s.el, { left: s.left + dLeft, top: s.top + dTop });
-          }
+        // Report the APPLIED (clamped) position — the cluster policy carries
+        // siblings by exactly the delta the head really moved ("clamping the
+        // lead clamps the whole cluster"). Payload built only when someone
+        // is listening: the ungrouped-window common case pays nothing.
+        if (this.dragMoveE.size) {
+          const f = windowHandle(this.el).frame();
+          this.dragMoveE.emit({
+            frame: { ...f, left, top },
+            delta: { x: left - startLeft, y: top - startTop },
+          });
         }
       },
       onEnd: () => {
         this.el.style.transition = "";
         this.el.classList.remove("dragging");
         this.el.classList.add("settling");
-        if (dragAnywhere) document.documentElement.classList.remove("yore-window-dragging");
+        if (dragAnywhere) toggleRootClass("yore-window-dragging", false);
         // Snap fully onto the grid on release (yore-window resets its
         // transform-overlay to 0 here; we instead resolve the position
         // itself to the pure snapped value — see the class doc comment).
         // When snap-to-grid is off, leave the free-dragged position alone.
-        const cur = readFramePx(this.el);
-        const doSnap = snapEnabled();
+        const cur = windowHandle(this.el).frame();
+        const doSnap = !!this.snapToGrid?.();
         const snappedL = doSnap ? snapToCell(cur.left, CELL) : cur.left;
         const snappedT = doSnap ? snapToCell(cur.top, CELL) : cur.top;
         if (doSnap) {
@@ -1813,56 +1661,13 @@ export class WindowSurface extends Box {
         setTimeout(() => this.el.classList.remove("settling"), SETTLE_MS);
         this.el.classList.remove("snapped");
         delete this.el.dataset.snapRegion;
-
-        if (clusterStarts) {
-          const starts = clusterStarts;
-          clusterStarts = null;
-          // Carry the release snap too: onMove moved the subtree by the RAW
-          // drag delta, so the head's snap-to-grid just above would otherwise
-          // leave every carried member offset by the snap remainder (up to
-          // half a cell per axis) — the cluster visibly un-docks: a wallpaper
-          // gap under the lead, the right-docked panel overlapped/shifted.
-          const snapDx = snappedL - cur.left;
-          const snapDy = snappedT - cur.top;
-          for (const s of starts) {
-            if (s.el === this.el) continue;
-            if (doSnap && (snapDx || snapDy)) {
-              const p = readFramePx(s.el);
-              writeFrame(s.el, { left: p.left + snapDx, top: p.top + snapDy });
-            }
-            s.el.style.transition = "";
-            s.el.classList.remove("dragging");
-            s.el.classList.add("settling");
-            setTimeout(() => s.el.classList.remove("settling"), SETTLE_MS);
-          }
-          // Re-attach: ask the dock-finder which existing cluster member
-          // edge the dropped head landed flush against. On a hit, dock
-          // the head only — its descendants keep pointing at it, so the
-          // whole subtree slots back in on the next reflowCluster.
-          const group = this.el.getAttribute("group");
-          if (this.el.dataset.detached && group && clusterMod) {
-            const cluster = clusterMod;
-            const hit = cluster.findDockTarget(this.el);
-            if (hit) {
-              this.el.dataset.dockTo = hit.target.getAttribute("name") ?? "";
-              this.el.dataset.dockSide = hit.side;
-              for (const s of starts) delete s.el.dataset.detached;
-              cluster.reflowCluster(group);
-              cluster.saveClusterDocks(group);
-            }
-          }
-          for (const s of starts) {
-            if (s.el === this.el) continue;
-            s.el.classList.remove("snapped");
-            delete s.el.dataset.snapRegion;
-            s.el.dispatchEvent(new CustomEvent("yore-window-geom-changed"));
-          }
-        }
-        this.notifyGeomChanged();
-        // Released: the springs settle onto the snapped position (the snap
-        // above is itself a small jump, so it gets its own little wobble).
-        wobble?.end();
-        wobble = null;
+        // End of gesture: the cluster policy settles any carried siblings
+        // inside this emit (their own settle classes, re-dock-on-drop, and
+        // per-member emitGeomSettled), THEN the head announces its settle,
+        // then the wobble decoration releases — same order the inline code
+        // kept (binding order in app-mount puts the wobble binder last).
+        this.dragEndE.emit({ frame: { ...cur, left: snappedL, top: snappedT } });
+        windowHandle(this.el).emitGeomSettled();
       },
     });
   }
@@ -1871,22 +1676,21 @@ export class WindowSurface extends Box {
   private wireResize(handleWidget: Widget): void {
     // Mobile: app windows are locked to maximized — no manual resize.
     // Utility windows keep their handle so popover dialogs can grow.
-    if (isMobileMode() && !this.opts.utility) return;
+    if (this.opts.mobile && !this.opts.utility) return;
     let startW = 0;
     let startH = 0;
     let minW = 220;
     let minH = 60;
     let aspect: { r: number; chromeW: number; chromeH: number } | null = null;
     const yOnly = !!this.opts.resizeY;
-    // A resize wobbles too (Compiz does), but pinned at the ORIGIN corner —
-    // that's the one the user isn't moving; the dragged corner stretches.
-    let wobble: { end(): void } | null = null;
 
     handleWidget.draggable({
       axis: yOnly ? "y" : "both",
-      snap: () => (snapEnabled() ? CELL : 0),
+      snap: () => (this.snapToGrid?.() ? CELL : 0),
       onStart: () => {
-        wobble = wobbleGesture(this.el, null);
+        // A resize wobbles too (Compiz does) — the bound wobble decoration
+        // listens on onResizeStart/onResizeEnd, pinned at the origin corner.
+        this.resizeStartE.emit();
         startW = this.node.offsetWidth();
         startH = this.node.offsetHeight();
         minW =
@@ -1923,15 +1727,17 @@ export class WindowSurface extends Box {
         } else {
           this.applyHeight(h);
         }
+        if (this.resizeMoveE.size) {
+          this.resizeMoveE.emit({ frame: windowHandle(this.el).frame() });
+        }
       },
       onEnd: () => {
         this.node.addClass("settling");
         this.node.removeClass("snapped");
         this.node.removeData("snapRegion");
         setTimeout(() => this.node.removeClass("settling"), SETTLE_MS);
-        this.notifyGeomChanged();
-        wobble?.end();
-        wobble = null;
+        this.resizeEndE.emit({ frame: windowHandle(this.el).frame() });
+        windowHandle(this.el).emitGeomSettled();
       },
     });
   }

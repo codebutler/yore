@@ -91,7 +91,8 @@ function miniCpp(src, initialDefines) {
   const defines = new Map(Object.entries(initialDefines));
   const evalExpr = (expr) => {
     let e = expr.replace(/defined\s*\(\s*(\w+)\s*\)|defined\s+(\w+)/g, (_, a, b) =>
-      defines.has(a || b) ? "1" : "0");
+      defines.has(a || b) ? "1" : "0",
+    );
     for (let i = 0; i < 8; i++) {
       const e2 = e.replace(/\b[A-Za-z_]\w*\b/g, (id) => {
         const v = defines.get(id);
@@ -101,14 +102,21 @@ function miniCpp(src, initialDefines) {
       e = e2;
     }
     if (!/^[\d\s()&|!=<>+\-*]*$/.test(e)) return false;
-    try { return !!Function(`return (${e});`)(); } catch { return false; }
+    try {
+      return !!Function(`return (${e});`)();
+    } catch {
+      return false;
+    }
   };
   const out = [];
   const stack = []; // { active, taken } per #if level
   const live = () => stack.every((f) => f.active);
   for (const raw of stripComments(src).replace(/\\\n/g, " ").split("\n")) {
     const d = raw.match(/^\s*#\s*(\w+)\s*(.*)$/);
-    if (!d) { if (live()) out.push(raw); continue; }
+    if (!d) {
+      if (live()) out.push(raw);
+      continue;
+    }
     const [, dir, rest] = d;
     if (dir === "if" || dir === "ifdef" || dir === "ifndef") {
       let cond;
@@ -134,7 +142,9 @@ function miniCpp(src, initialDefines) {
 }
 const resolveNum = (defines, val, depth = 0) => {
   if (depth > 8 || val === undefined) return undefined;
-  const v = String(val).trim().replace(/^\(|\)$/g, "");
+  const v = String(val)
+    .trim()
+    .replace(/^\(|\)$/g, "");
   if (/^\d+$/.test(v)) return Number(v);
   if (/^[A-Za-z_]\w*$/.test(v)) return resolveNum(defines, defines.get(v), depth + 1);
   const sum = v.match(/^(\w+)\s*\+\s*(\d+)$/); // e.g. __NR_arch_specific_syscall + n
@@ -172,18 +182,22 @@ for (const m of read(join(MUSL, "src/internal/syscall.h")).matchAll(
 // syscall_cp / socketcall / socketcall_cp / __socketcall / __socketcall_cp.
 // All of these resolve to a __syscallN typed import where N is the literal
 // argument count (socketcall* prepends SYS_ to its first arg).
-const SITE_RE = /\b(__socketcall_cp|__socketcall|socketcall_cp|socketcall|__syscall_cp|__syscall|syscall_cp|syscall)([0-6]?)\s*\(/g;
+const SITE_RE =
+  /\b(__socketcall_cp|__socketcall|socketcall_cp|socketcall|__syscall_cp|__syscall|syscall_cp|syscall)([0-6]?)\s*\(/g;
 // On wasm32 these expand to TWO long args (syscall_arch.h __SYSCALL_LL_E).
 const LL2_RE = /^__SYSCALL_LL_(E|O|PRW)\s*\(/;
 
 function splitTopLevel(s) {
   const args = [];
-  let depth = 0, cur = "";
+  let depth = 0,
+    cur = "";
   for (const ch of s) {
     if (ch === "(" || ch === "[") depth++;
     else if (ch === ")" || ch === "]") depth--;
-    if (ch === "," && depth === 0) { args.push(cur.trim()); cur = ""; }
-    else cur += ch;
+    if (ch === "," && depth === 0) {
+      args.push(cur.trim());
+      cur = "";
+    } else cur += ch;
   }
   if (cur.trim()) args.push(cur.trim());
   return args;
@@ -191,9 +205,24 @@ function splitTopLevel(s) {
 
 // musl's per-arch override dirs (src/<area>/<arch>/) — only wasm's are built.
 const FOREIGN_ARCH = new Set([
-  "aarch64", "arm", "i386", "loongarch64", "m68k", "microblaze", "mips",
-  "mips64", "mipsn32", "or1k", "powerpc", "powerpc64", "riscv32", "riscv64",
-  "s390x", "sh", "x32", "x86_64",
+  "aarch64",
+  "arm",
+  "i386",
+  "loongarch64",
+  "m68k",
+  "microblaze",
+  "mips",
+  "mips64",
+  "mipsn32",
+  "or1k",
+  "powerpc",
+  "powerpc64",
+  "riscv32",
+  "riscv64",
+  "s390x",
+  "sh",
+  "x32",
+  "x86_64",
 ]);
 
 // Blank out branches behind guards we can decide: conditions that mention a
@@ -206,17 +235,26 @@ function blankDeadSysBranches(text) {
   const stack = []; // 'live' | 'dead' | 'transparent'
   const hasSys = (s) => /\b(SYS_|__NR_)\w+/.test(s);
   const evalSys = (cond) => {
-    let e = cond.replace(/defined\s*\(\s*(\w+)\s*\)|defined\s+(\w+)/g, (_, a, b) => {
-      const n = (a || b).replace(/^SYS_/, "").replace(/^__NR_/, "");
-      return sysnum.has(n) ? "1" : "0";
-    }).replace(/\b(?:SYS_|__NR_)(\w+)\b/g, (_, n) => String(sysnum.get(n) ?? 0));
+    let e = cond
+      .replace(/defined\s*\(\s*(\w+)\s*\)|defined\s+(\w+)/g, (_, a, b) => {
+        const n = (a || b).replace(/^SYS_/, "").replace(/^__NR_/, "");
+        return sysnum.has(n) ? "1" : "0";
+      })
+      .replace(/\b(?:SYS_|__NR_)(\w+)\b/g, (_, n) => String(sysnum.get(n) ?? 0));
     if (!/^[\d\s()&|!=<>+\-*]*$/.test(e)) return null;
-    try { return !!Function(`return (${e});`)(); } catch { return null; }
+    try {
+      return !!Function(`return (${e});`)();
+    } catch {
+      return null;
+    }
   };
   const dead = () => stack.some((f) => f.state === "dead");
   for (const line of text.split("\n")) {
     const d = line.match(/^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b\s*(.*)$/);
-    if (!d) { out.push(dead() ? "" : line); continue; }
+    if (!d) {
+      out.push(dead() ? "" : line);
+      continue;
+    }
     const [, dir, rest] = d;
     if (dir === "if" || dir === "ifdef" || dir === "ifndef") {
       let state = "transparent";
@@ -229,7 +267,8 @@ function blankDeadSysBranches(text) {
     } else if (dir === "elif" || dir === "else") {
       const f = stack[stack.length - 1];
       if (f) {
-        if (f.taken) f.state = "dead"; // an earlier branch was definitely taken
+        if (f.taken)
+          f.state = "dead"; // an earlier branch was definitely taken
         else {
           let st = "transparent";
           if (dir === "elif" && hasSys(rest)) {
@@ -263,11 +302,16 @@ for (const file of walk(join(MUSL, "src"), [".c", ".h"]).concat(
     const lineStart = text.lastIndexOf("\n", m.index) + 1;
     if (/^\s*#\s*define/.test(text.slice(lineStart, m.index))) continue;
     // Balanced-paren extraction of the argument list.
-    let i = m.index + m[0].length, depth = 1, body = "";
+    let i = m.index + m[0].length,
+      depth = 1,
+      body = "";
     while (i < text.length && depth > 0) {
       const ch = text[i++];
       if (ch === "(") depth++;
-      else if (ch === ")") { depth--; if (!depth) break; }
+      else if (ch === ")") {
+        depth--;
+        if (!depth) break;
+      }
       if (depth > 0) body += ch;
     }
     const line = text.slice(0, m.index).split("\n").length;
@@ -276,11 +320,17 @@ for (const file of walk(join(MUSL, "src"), [".c", ".h"]).concat(
     const isSocket = m[1].includes("socketcall");
     let name;
     if (isSocket) {
-      if (!/^\w+$/.test(args[0])) { dynamicSites.push({ file: rel, line, head: m[0] + args[0] }); continue; }
+      if (!/^\w+$/.test(args[0])) {
+        dynamicSites.push({ file: rel, line, head: m[0] + args[0] });
+        continue;
+      }
       name = args[0];
     } else {
       const nm = args[0].match(/^SYS_(\w+)$/);
-      if (!nm) { dynamicSites.push({ file: rel, line, head: m[0] + args[0] }); continue; }
+      if (!nm) {
+        dynamicSites.push({ file: rel, line, head: m[0] + args[0] });
+        continue;
+      }
       name = nm[1];
     }
     let arity = 0;
@@ -307,7 +357,8 @@ for (const file of walk(join(MUSL, "src"), [".c", ".h"]).concat(
 // arch/wasm/include/uapi/asm/unistd.h defines (32-bit branch):
 const wasmUnistd = read(join(KERNEL, "arch/wasm/include/uapi/asm/unistd.h"));
 const kCpp = miniCpp(
-  wasmUnistd.replace(/^\s*#\s*include.*$/gm, "") + "\n" +
+  wasmUnistd.replace(/^\s*#\s*include.*$/gm, "") +
+    "\n" +
     read(join(KERNEL, "include/uapi/asm-generic/unistd.h")).replace(/^\s*#\s*include.*$/gm, ""),
   { __BITS_PER_LONG: "32" },
 );
@@ -383,15 +434,27 @@ for (const s of sites) {
   groups.get(key).locs.push(`${s.file}:${s.line}`);
 }
 
-const mismatches = [], condMismatch = [], allowlisted = [], notWired = [],
-  noNumber = [], unknownEntry = [], warn64 = [], time32 = [];
+const mismatches = [],
+  condMismatch = [],
+  allowlisted = [],
+  notWired = [],
+  noNumber = [],
+  unknownEntry = [],
+  warn64 = [],
+  time32 = [];
 let okCount = 0;
 for (const g of [...groups.values()].sort((a, b) => a.name.localeCompare(b.name))) {
   const num = sysnum.get(g.name);
-  if (num === undefined) { noNumber.push(g); continue; }
+  if (num === undefined) {
+    noNumber.push(g);
+    continue;
+  }
   const entry = numToEntry.get(num);
-  if (!entry || entry === "sys_ni_syscall") { notWired.push({ ...g, num }); continue; }
-  if (/_time32$/.test(entry)) {
+  if (!entry || entry === "sys_ni_syscall") {
+    notWired.push({ ...g, num });
+    continue;
+  }
+  if (entry.endsWith("_time32")) {
     // Wired to a time32 entry point, which is only built under
     // CONFIG_COMPAT_32BIT_TIME (=n here) — COND_SYSCALL weak-aliases it to
     // sys_ni_syscall, so this is -ENOSYS at runtime. musl only reaches these
@@ -401,7 +464,10 @@ for (const g of [...groups.values()].sort((a, b) => a.name.localeCompare(b.name)
   }
   const bare = entry.replace(/^sys_/, "");
   const arities = kernArity.get(bare);
-  if (!arities) { unknownEntry.push({ ...g, num, entry }); continue; }
+  if (!arities) {
+    unknownEntry.push({ ...g, num, entry });
+    continue;
+  }
   if (!arities.has(g.arity)) {
     const rec = { ...g, num, entry, kernel: [...arities].join("/"), cond: condSyscall.has(bare) };
     if (ALLOWLIST.has(`${g.name}@${g.arity}`)) allowlisted.push(rec);
@@ -420,38 +486,55 @@ const fmt = (g, extra = "") =>
 console.log(`musl call sites: ${sites.length} (${groups.size} unique name+arity)`);
 console.log(`kernel: ${numToEntry.size} table slots, ${kernArity.size} SYSCALL_DEFINE names\n`);
 
-console.log(`── ACTIVE MISMATCHES (syscall is compiled in -> reachable kernel panic): ${mismatches.length}`);
+console.log(
+  `── ACTIVE MISMATCHES (syscall is compiled in -> reachable kernel panic): ${mismatches.length}`,
+);
 for (const g of mismatches)
   console.log(fmt(g, `, kernel ${g.entry} is SYSCALL_DEFINE${g.kernel} [nr ${g.num}]`));
 
-console.log(`\n── COND_SYSCALL mismatches (compiled out now -> ENOSYS; PANIC if the CONFIG is enabled without fixing the musl arity): ${condMismatch.length}`);
+console.log(
+  `\n── COND_SYSCALL mismatches (compiled out now -> ENOSYS; PANIC if the CONFIG is enabled without fixing the musl arity): ${condMismatch.length}`,
+);
 for (const g of condMismatch)
-  console.log(fmt(g, `, kernel ${g.entry} is SYSCALL_DEFINE${g.kernel} but COND_SYSCALL-gated [nr ${g.num}]`));
+  console.log(
+    fmt(g, `, kernel ${g.entry} is SYSCALL_DEFINE${g.kernel} but COND_SYSCALL-gated [nr ${g.num}]`),
+  );
 
 if (allowlisted.length) {
   console.log(`\n── allowlisted mismatches (accepted, see ALLOWLIST): ${allowlisted.length}`);
   for (const g of allowlisted) console.log(fmt(g, `, kernel SYSCALL_DEFINE${g.kernel}`));
 }
 
-console.log(`\n── 64-bit-param syscalls reached with matching arity (verify types!): ${warn64.length}`);
+console.log(
+  `\n── 64-bit-param syscalls reached with matching arity (verify types!): ${warn64.length}`,
+);
 for (const g of warn64) console.log(fmt(g, ` -> ${g.entry} has a raw 64-bit param`));
 
-console.log(`\n── wired to a *_time32 entry (compiled out: COMPAT_32BIT_TIME=n -> ENOSYS; safe): ${time32.length}`);
-for (const g of time32) console.log(`  ${g.name}@${g.arity} -> ${g.entry} [nr ${g.num}] (${g.locs.length} site(s))`);
+console.log(
+  `\n── wired to a *_time32 entry (compiled out: COMPAT_32BIT_TIME=n -> ENOSYS; safe): ${time32.length}`,
+);
+for (const g of time32)
+  console.log(`  ${g.name}@${g.arity} -> ${g.entry} [nr ${g.num}] (${g.locs.length} site(s))`);
 
 console.log(`\n── not wired for wasm32 (-ENOSYS at runtime; safe — Class 2): ${notWired.length}`);
-for (const g of notWired) console.log(`  ${g.name}@${g.arity} [nr ${g.num}] (${g.locs.length} site(s))`);
+for (const g of notWired)
+  console.log(`  ${g.name}@${g.arity} [nr ${g.num}] (${g.locs.length} site(s))`);
 
 console.log(`\n── no wasm syscall number (dead #ifdef code on wasm): ${noNumber.length}`);
 console.log("  " + noNumber.map((g) => `${g.name}@${g.arity}`).join(", "));
 
 if (unknownEntry.length) {
-  console.log(`\n── kernel entry not found via SYSCALL_DEFINE (triage manually): ${unknownEntry.length}`);
+  console.log(
+    `\n── kernel entry not found via SYSCALL_DEFINE (triage manually): ${unknownEntry.length}`,
+  );
   for (const g of unknownEntry) console.log(fmt(g, ` -> ${g.entry} [nr ${g.num}]`));
 }
 
-console.log(`\n── dynamic-nr sites (wrappers; nr not a SYS_ literal — info): ${dynamicSites.length}`);
-for (const d of dynamicSites) console.log(`      ${d.file}:${d.line}  ${d.head.replace(/\s+/g, " ")}(…)`);
+console.log(
+  `\n── dynamic-nr sites (wrappers; nr not a SYS_ literal — info): ${dynamicSites.length}`,
+);
+for (const d of dynamicSites)
+  console.log(`      ${d.file}:${d.line}  ${d.head.replace(/\s+/g, " ")}(…)`);
 
 console.log(`\nOK (arity matches a wired SYSCALL_DEFINE): ${okCount}`);
 process.exit(mismatches.length ? 1 : 0);

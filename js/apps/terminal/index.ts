@@ -33,6 +33,26 @@ export function create() {
   // Live drivers, for the force-quit teardown path (normal closes tear down via
   // onWindowClose below). Not keyed by DOM — this file can't hold DOM handles.
   const drivers = new Set<TerminalDriver>();
+  // Per-window store id prefix (tab ids must be unique across ALL windows —
+  // a dragged tab keeps its id when it lands in another window's store).
+  let windowSeq = 0;
+
+  // A tab dropped on `dest`'s strip after being dragged out of another Terminal
+  // window: find the window that still owns it, lift it out alive (its shell
+  // keeps running — nothing is re-spawned), and land it here. Emptying the
+  // source window closes it, the way dragging out a browser's last tab does.
+  function adoptTab(
+    dest: TerminalDriver,
+    srcId: string,
+    targetId: string | null,
+    after: boolean,
+  ): void {
+    if (dest.hasTab(srcId)) return; // same window — a plain reorder, not an adopt
+    const src = [...drivers].find((d) => d.hasTab(srcId));
+    if (!src) return;
+    const det = src.detachTab(srcId);
+    if (det) dest.adoptTab(det, targetId, after);
+  }
 
   async function makeTerminalWindow(firstShell?: string): Promise<unknown> {
     // Assigned synchronously inside build (view.withHost runs immediately).
@@ -103,10 +123,11 @@ export function create() {
         minHeight: 220,
       },
       (chrome) => {
-        store = createTerminalStore();
+        store = createTerminalStore(`w${++windowSeq}`);
         const view = buildTerminalView(chrome, store, {
           onActivate: (id) => driver.activate(id),
           onCloseTab: (id) => driver.closeTab(id),
+          onAdoptTab: (srcId, targetId, after) => adoptTab(driver, srcId, targetId, after),
           onNewTab: openNewTabMenu,
           onNewTabDefaults: openDefaultsMenu,
         });

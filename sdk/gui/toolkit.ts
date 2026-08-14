@@ -71,12 +71,19 @@ import {
 // adopted-sheets) delegates to it. `adoptMicroSheet` moved into platform with
 // the rest of the constructable-sheet capability.
 import {
+  asHostEl,
   createEl,
   mountHostChild,
   type El,
+  type HostEl,
+  type KeySample,
   type PointerSample,
   type Rect,
 } from "../platform/dom.ts";
+// #627 Phase 5 stage 1: Input/TextArea's text-editing internals (value,
+// selection, keys, composition) ride the platform's TextField primitive —
+// typed value samples instead of `as KeyboardEvent` casts in widget code.
+import { attachTextField, type TextField } from "../platform/text-input.ts";
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
@@ -228,7 +235,7 @@ export interface DraggableOpts {
    *  number), `dx`/`dy` are run through the snap-to-cell + quadratic
    *  sub-cell elastic (`sdk/gui/drag-math.ts`) instead of reporting the
    *  raw pointer delta. A zero/undefined result disables snap. Re-read on
-   *  every move so a live preference toggle (Display → Snap windows to
+   *  every move so a live preference toggle (Appearance → Snap windows to
    *  grid) takes effect on the next gesture without rewiring. */
   snap?: number | (() => number | undefined);
   /** Cursor applied to the drag surface for the duration of the drag (e.g.
@@ -304,6 +311,16 @@ export type StyleRefinement = {
 // text contains the literal substring ".group:hover", so the ancestor
 // marker class and this constant must match exactly.
 const GROUP_CLASS = "group";
+
+/** True for the "there is no border here" keywords a caller may hand the
+ *  border family in place of a color. Composing one of these into the
+ *  shorthand (`border: 1px solid none`) yields an INVALID declaration that
+ *  the browser drops on the floor, silently leaving the previous border in
+ *  place — so the border methods detect them and emit `none` instead. */
+function isNoBorderValue(v: string): boolean {
+  const t = v.trim();
+  return t === "" || t === "none" || t === "0";
+}
 
 export class Widget {
   // The platform node handle backing this widget. All of the base class's DOM
@@ -502,8 +519,16 @@ export class Widget {
   color(v: string): this {
     return this.set("color", v);
   }
+  /** 1px solid `<color>`. The border family composes its argument into a
+   *  shorthand, so a bare keyword that is NOT a color — `"none"`, `"0"`,
+   *  `""` — would build the invalid declaration `border: 1px solid none`,
+   *  which the browser silently DROPS: the widget keeps whatever border it
+   *  already had (a `Button`'s accent face, say) and the call looks like it
+   *  worked. Route those keywords to the real no-border form instead so the
+   *  mistake is impossible rather than merely unlikely; `noBorder()` /
+   *  `borderNone()` remain the intention-revealing spellings. */
   border(v: string): this {
-    return this.set("border", `1px solid ${v}`);
+    return this.set("border", isNoBorderValue(v) ? "none" : `1px solid ${v}`);
   }
   /** Remove the element's border entirely (a UA/base.css face reset — a
    *  chromeless statusbar button, a borderless iframe). */
@@ -516,16 +541,16 @@ export class Widget {
   /** `style` defaults to "solid"; pass "dashed" for a dashed rule (scribe's
    *  REPL prompt-row divider — the one caller so far that isn't solid). */
   borderTop(v: string, style: "solid" | "dashed" = "solid"): this {
-    return this.set("border-top", `1px ${style} ${v}`);
+    return this.set("border-top", isNoBorderValue(v) ? "none" : `1px ${style} ${v}`);
   }
   borderBottom(v: string, px = 1, style: "solid" | "dashed" | "dotted" = "solid"): this {
-    return this.set("border-bottom", `${px}px ${style} ${v}`);
+    return this.set("border-bottom", isNoBorderValue(v) ? "none" : `${px}px ${style} ${v}`);
   }
   borderLeft(v: string, px = 1): this {
-    return this.set("border-left", `${px}px solid ${v}`);
+    return this.set("border-left", isNoBorderValue(v) ? "none" : `${px}px solid ${v}`);
   }
   borderRight(v: string, px = 1): this {
-    return this.set("border-right", `${px}px solid ${v}`);
+    return this.set("border-right", isNoBorderValue(v) ? "none" : `${px}px solid ${v}`);
   }
   /** Border radius — number = px; string passes through (`"50%"`). */
   rounded(v: number | string = 2): this {
@@ -657,14 +682,41 @@ export class Widget {
     this.set("text-overflow", "ellipsis");
     return this.nowrap();
   }
-  /** ESCAPE HATCH: hand the widget's element to a DOM-owning .js module
-   *  (a playback backend, an emscripten engine) as an OPAQUE `unknown` —
-   *  the receiving module casts on its side. App .ts must never cast it
-   *  back to a DOM type (the no-DOM gate has no such types anyway); this
-   *  is the seam for "the module renders into my box". */
-  hostEl(fn: (el: unknown) => void): this {
-    fn(this.el);
+  /** ESCAPE HATCH: hand the widget's element to a DOM-owning module (a
+   *  playback backend, an emscripten engine, an app-local `-window.ts` driver)
+   *  as an OPAQUE, TYPED handle — `HostEl`, a branded nominal type, NOT
+   *  `unknown` (see `sdk/platform/dom.ts`'s HostEl header and
+   *  `.claude/rules/platform-layering.md`). A program may hold the handle and
+   *  hand it back to a `sdk/platform/` seam; reading a property off it is a
+   *  compile error, and a literal forgery cannot be written (the brand key is
+   *  a `declare`d-never-defined `unique symbol`). Minting one via `asHostEl` is
+   *  blocked by a gate rather than by the type system —
+   *  `scripts/check-host-mint.mjs` allows that import only from `sdk/gui/**`
+   *  and `sdk/platform/**`. A deliberate `el as unknown as HostEl` still
+   *  compiles; it is banned by rule 1 of `platform-layering.md`, not by a
+   *  compiler. This is the seam for "the module renders into my box".
+   *
+   *  A `HostEl` is assignable to `unknown`, so the not-yet-converted
+   *  `host*(hostEl: unknown)` seams and drivers still accept it unchanged —
+   *  the conversion is a monotone burn-down, not a flag day. */
+  hostEl(fn: (el: HostEl) => void): this {
+    fn(asHostEl(this.node));
     return this;
+  }
+  /** Bind a `sdk/platform/` CAPABILITY to this widget's element and return
+   *  whatever it builds — the TYPED counterpart to `.hostEl()`, which hands
+   *  out an `unknown` the receiver has to cast. The `El` goes to the platform
+   *  attach function and never to the caller, so a DOM-free program gets the
+   *  capability's own typed surface (`RichTextSurface`, a `TextField`, …)
+   *  without an untyped hole in the middle.
+   *
+   *  This is the seam for a capability the toolkit has not (yet) wrapped in a
+   *  widget of its own. When one widget wants it — the way `Input` owns its
+   *  `TextField` — wrap it there instead; Page's rich-text body is explicitly
+   *  deferred (#862: a generic `RichTextBody` widget waits until Slide and
+   *  Burst prove the shape). */
+  attachPlatform<T>(attach: (el: El) => T): T {
+    return attach(this.node);
   }
   /** ESCAPE HATCH: the reverse of `.hostEl()` — append THIS widget's root as a
    *  child of a foreign `unknown` host the caller doesn't own (a DOM-free
@@ -1699,6 +1751,34 @@ export class Img extends Widget {
   src(url: string | null): this {
     if (url == null) this.node.removeAttr("src");
     else this.node.attr("src", url);
+    return this;
+  }
+  /** Fires EVERY time the image decodes (`load`) — once per successful `src`,
+   *  for the widget's whole lifetime, exactly like every other `on*` handler
+   *  here. It is deliberately NOT `{ once: true }`: a caller that binds `src`
+   *  reactively (`bindAttr("src", sig)`) must keep hearing about later loads,
+   *  and a silently-one-shot event would be an undiscoverable footgun.
+   *
+   *  So a caller reclaiming a blob/object URL must make its reclaim
+   *  idempotent — close over the ONE url it owns and guard, rather than
+   *  assuming a single firing (chirp's media grid is the reference; its
+   *  pre-toolkit code used `{ once: true }` on a raw listener). This method
+   *  shipped with an internal `fired` latch that made it one-shot after all,
+   *  contradicting the paragraph above; the latch is gone, and the caller's
+   *  own guard — which it needs regardless — is the only one.
+   *
+   *  Added with that first consumer, which until now re-typed the `.hostEl()`
+   *  handout into a hand-declared `addEventListener` shape to do this; the
+   *  typed `HostEl` handout rejects that, correctly. */
+  onLoad(fn: () => void): this {
+    this.disposers.push(this.node.on("load", fn));
+    return this;
+  }
+  /** Fires every time the image fails to load — the failure half of `onLoad`,
+   *  same lifetime semantics, so a caller can release the same resource on
+   *  either outcome (idempotently — see `onLoad`). */
+  onError(fn: () => void): this {
+    this.disposers.push(this.node.on("error", fn));
     return this;
   }
 }
@@ -2874,7 +2954,7 @@ export class IconGrid extends Box {
 // `&:hover`/`&:active` CSS pseudo-selectors, built fresh per instance so a
 // caller's dividerColor/dividerHoverColor/dividerPx overrides (scribe's two
 // splitters use the classic fg-.15/accent-.4/5px recipe instead of the
-// fg-.18/accent-.6/1px default) land in the class instead of fighting
+// accent-.3/.6/1px default) land in the class instead of fighting
 // inline-style-vs-stylesheet specificity. `styleRule` dedups by content, so
 // every default-styled x-axis divider across the app shares ONE class. The
 // invisible ±4px grab-strip (paints nothing, `&::before`) rides in the same
@@ -2896,9 +2976,10 @@ export interface SplitViewOpts {
   defaultPx?: number;
   /** Divider thickness in px (default 1). */
   dividerPx?: number;
-  /** Divider resting fill (default `fg(0.18)`). */
+  /** Divider resting border color (default `accent(0.3)` — matches the other
+   *  chrome separators, e.g. Toolbar's borderBottom). */
   dividerColor?: string;
-  /** Divider hover/drag fill (default `accent(0.6)`). */
+  /** Divider hover/drag border color (default `accent(0.6)`). */
   dividerHoverColor?: string;
   /** px mode only: which pane carries the fixed px basis (default "a" — the
    *  near/left/top pane, a left rail). Pass "b" for a fixed RIGHT/bottom
@@ -2923,7 +3004,7 @@ export class SplitView extends Box {
     this.sizeOpts = opts;
     if (this.axis === "x") this.flexRow().items("stretch");
     else this.flexCol().items("stretch");
-    const divColor = opts.dividerColor ?? fg(0.18);
+    const divColor = opts.dividerColor ?? accent(0.3);
     const divHover = opts.dividerHoverColor ?? accent(0.6);
     const divPx = opts.dividerPx ?? 1;
     const borderProp = this.axis === "x" ? "border-left" : "border-bottom";
@@ -4527,9 +4608,15 @@ export class StatTile extends Box {
 // width, border-box); face/behavior styling is the caller's (the adopted base
 // sheet already gives it the OS control look).
 export class TextArea extends Widget {
+  // The platform text-input capability over this <textarea> (#627 Phase 5
+  // stage 1) — value/keys/input go through it; layout-only concerns
+  // (attributes, the auto-grow height math) stay on the `El` node.
+  #text: TextField;
   constructor() {
     super("textarea");
     this.wFull().boxBorder();
+    this.#text = attachTextField(this.node);
+    this.disposers.push(() => this.#text.dispose());
   }
   private get field(): El {
     return this.node;
@@ -4547,24 +4634,24 @@ export class TextArea extends Widget {
     return this;
   }
   value(s: string): this {
-    this.field.setValue(s);
+    this.#text.setValue(s);
     return this;
   }
   getValue(): string {
-    return this.field.getValue();
+    return this.#text.value();
   }
   /** Clear the field and collapse any auto-grow height back to one row. */
   clear(): this {
-    this.field.setValue("");
+    this.#text.setValue("");
     this.field.style("height", "auto");
     this.field.style("overflow-y", "hidden");
     return this;
   }
   onInput(fn: (value: string) => void): this {
-    return this.on("input", () => fn(this.field.getValue()));
+    return this.own(this.#text.onInput(() => fn(this.#text.value())));
   }
   focus(): this {
-    this.field.focus();
+    this.#text.focus();
     return this;
   }
   /** The browser's drag-to-resize handle direction (CSS `resize`) — a
@@ -4574,13 +4661,13 @@ export class TextArea extends Widget {
     return this.set("resize", mode);
   }
   disabled(on = true): this {
-    this.field.setDisabled(on);
+    this.#text.setDisabled(on);
     return this;
   }
   bindDisabled(src: ReadSignal<boolean>): this {
     return this.own(
       effect(() => {
-        this.field.setDisabled(src.get());
+        this.#text.setDisabled(src.get());
       }),
     );
   }
@@ -4589,17 +4676,19 @@ export class TextArea extends Widget {
   bindReadOnly(src: ReadSignal<boolean>): this {
     return this.own(
       effect(() => {
-        this.field.setReadOnly(src.get());
+        this.#text.setReadOnly(src.get());
       }),
     );
   }
   /** Keydown as a DOM-free info object (key + shift + preventDefault) — for a
    *  chat input's Enter-to-send / Shift+Enter-newline / Escape-cancel. */
   onKeyDown(fn: (info: { key: string; shift: boolean; preventDefault: () => void }) => void): this {
-    return this.on("keydown", (e) => {
-      const ke = e as KeyboardEvent;
-      fn({ key: ke.key, shift: ke.shiftKey, preventDefault: () => ke.preventDefault() });
-    });
+    return this.own(
+      this.#text.onKeys((k) => {
+        if (k.kind !== "down") return;
+        fn({ key: k.key, shift: k.shift, preventDefault: () => k.preventDefault() });
+      }),
+    );
   }
   /** Grow the textarea with its content up to `maxRows` lines, then scroll —
    *  the classic auto-growing single-line-to-multiline chat input. */
@@ -4613,7 +4702,7 @@ export class TextArea extends Widget {
       el.style("height", Math.min(scrollH, maxPx) + "px");
       el.style("overflow-y", scrollH > maxPx ? "auto" : "hidden");
     };
-    this.on("input", grow);
+    this.own(this.#text.onInput(grow));
     return this;
   }
 }
@@ -5131,12 +5220,17 @@ export class Select extends Widget {
 }
 
 export class Input extends Widget {
+  // The platform text-input capability over this <input> (#627 Phase 5
+  // stage 1) — value/selection/keys go through it; attributes stay on `El`.
+  #text: TextField;
   /** `bare: true` skips the default single-field chrome — for composite
    *  fields (an IP octet group) where the CONTAINER is the visual text box
    *  and each inner input is a chromeless cell. */
   constructor(opts: { bare?: boolean } = {}) {
     super("input");
     this.field.attr("type", "text");
+    this.#text = attachTextField(this.node);
+    this.disposers.push(() => this.#text.dispose());
     if (opts.bare) return;
     this.grow()
       .minW(0)
@@ -5152,12 +5246,21 @@ export class Input extends Widget {
   private get field(): El {
     return this.node;
   }
+  /** The `<input type>` — "text" by default. The native pickers are a
+   *  documented toolkit gap (CLAUDE.md § "Known gaps"), so a caller that
+   *  genuinely wants one ("color" for Page's foreColor swatch, "search" for
+   *  a find field) selects it here rather than reaching for the element.
+   *  Value/selection/keys keep going through the `TextField` capability. */
+  type(t: string): this {
+    this.field.attr("type", t);
+    return this;
+  }
   placeholder(s: string): this {
     this.field.attr("placeholder", s);
     return this;
   }
   value(s: string): this {
-    this.field.setValue(s);
+    this.#text.setValue(s);
     return this;
   }
   /** Track a reactive value — re-sets the field whenever the signal changes
@@ -5168,15 +5271,21 @@ export class Input extends Widget {
     return this.own(
       effect(() => {
         const v = src.get();
-        if (this.field.getValue() !== v) this.field.setValue(v);
+        if (this.#text.value() !== v) this.#text.setValue(v);
       }),
     );
   }
   getValue(): string {
-    return this.field.getValue();
+    return this.#text.value();
+  }
+  /** Read-only keeps the text-box chrome (and selection/copy) — not the
+   *  greyed `disabled` look. TCP/IP's identity-derived IPv6 fields use this. */
+  readOnly(on = true): this {
+    this.#text.setReadOnly(on);
+    return this;
   }
   clear(): this {
-    this.field.setValue("");
+    this.#text.setValue("");
     return this;
   }
   maxLen(n: number): this {
@@ -5184,58 +5293,72 @@ export class Input extends Widget {
     return this;
   }
   onInput(fn: (value: string) => void): this {
-    return this.on("input", () => fn(this.field.getValue()));
+    return this.own(this.#text.onInput(() => fn(this.#text.value())));
   }
   onEnter(fn: (value: string) => void): this {
-    return this.on("keydown", (e) => {
-      if ((e as KeyboardEvent).key === "Enter") {
-        e.preventDefault();
-        fn(this.field.getValue());
-      }
-    });
+    return this.own(
+      this.#text.onKeys((k) => {
+        if (k.kind === "down" && k.key === "Enter") {
+          k.preventDefault();
+          fn(this.#text.value());
+        }
+      }),
+    );
   }
   onEscape(fn: () => void): this {
-    return this.on("keydown", (e) => {
-      if ((e as KeyboardEvent).key === "Escape") {
-        e.preventDefault();
-        fn();
-      }
-    });
+    return this.own(
+      this.#text.onKeys((k) => {
+        if (k.kind === "down" && k.key === "Escape") {
+          k.preventDefault();
+          fn();
+        }
+      }),
+    );
   }
   onBlur(fn: (value: string) => void): this {
-    return this.on("blur", () => fn(this.field.getValue()));
+    return this.own(this.#text.onBlur(() => fn(this.#text.value())));
+  }
+  /** The platform key stream (`KeySample`: kind, key/code, modifiers,
+   *  `preventDefault`/`consume`) — for a field whose behavior needs a MODIFIER
+   *  chord the semantic hooks can't express (Page's find bar: Enter steps to
+   *  the next match, Shift+Enter to the previous). Prefer `onEnter`/`onEscape`/
+   *  `onKey` when the key alone is enough. */
+  onKeys(fn: (k: KeySample) => void): this {
+    return this.own(this.#text.onKeys(fn));
   }
   /** Raw key hook for editing behaviors the semantic hooks don't cover
    *  (auto-advance on "."). Receives the key string and a preventDefault. */
   onKey(fn: (key: string, preventDefault: () => void) => void): this {
-    return this.on("keydown", (e) => {
-      const ke = e as Event & { key: string };
-      fn(ke.key, () => e.preventDefault());
-    });
+    return this.own(
+      this.#text.onKeys((k) => {
+        if (k.kind !== "down") return;
+        fn(k.key, () => k.preventDefault());
+      }),
+    );
   }
   focus(): this {
-    this.field.focus();
+    this.#text.focus();
     return this;
   }
   /** Focus and select the whole value (the "rename this" affordance). */
   selectAll(): this {
-    this.field.focus();
-    this.field.selectAll();
+    this.#text.focus();
+    this.#text.selectAll();
     return this;
   }
   /** Set the selection/caret range (caret-to-end is `setSelectionRange(n, n)`) —
    *  the granular counterpart to `selectAll`, for a caller that focuses on its
    *  own schedule (path-bar's rAF, after the bar attaches). */
   setSelectionRange(start: number, end: number): this {
-    this.field.setSelectionRange(start, end);
+    this.#text.select({ from: start, to: end });
     return this;
   }
   /** Focus + caret-to-end on the next microtask (after the element mounts). */
   autofocus(): this {
     queueMicrotask(() => {
-      this.field.focus();
-      const v = this.field.getValue();
-      this.field.setSelectionRange(v.length, v.length);
+      this.#text.focus();
+      const n = this.#text.value().length;
+      this.#text.select({ from: n, to: n });
     });
     return this;
   }

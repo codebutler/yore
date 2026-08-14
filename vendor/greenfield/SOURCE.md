@@ -8,7 +8,7 @@ in cb-windows.
 
 - **Upstream:** Greenfield (https://github.com/udevbe/greenfield), extended fork.
 - **Source tree:** `~/Code/greenfield` (outside pc).
-- **Commit:** `b409396` (codebutler/greenfield `master`). The DOM-windows-shell
+- **Commit:** `70fcc77` (codebutler/greenfield `master`). The DOM-windows-shell
   chain on top of `5bf2e35` ("wayland-wasm: in-browser Wayland apps on Greenfield
   (extended fork)"):
   - **#1** `fc4966f` — `pointerButton` / `forwardLocalButton` (DOM-windows click injection).
@@ -51,6 +51,29 @@ in cb-windows.
     `surfaceContentUpdated`, so a DOM-windows shell can frame the window to that rect (resize grip at
     the real edge) while still painting the full buffer. Verified in the browser (gcalctool 364×298,
     galculator 383×432, gtk3-demo unchanged).
+  - **#11** — **advertise a real `wl_output` size instead of the driver canvas**
+    (codebutler/greenfield branch `claude/xchat-irc-setup-6t6fe6`). `Output` emitted its
+    mode/physical-size from the scene canvas, and the DOM-windows shell drives that with a
+    hidden **1×1** driver canvas (kept tiny because it carries a GL context — sizing it to
+    the desktop would resurrect the full-scene compositing this shell exists to avoid), so
+    the compositor announced a 1×1 display. Wayland clients never noticed (they size from
+    `xdg_toplevel` configure, and our maximize path hands geometry to the shell rather than
+    reading the output), but **rootless Xwayland derives the X SCREEN from the advertised
+    output and X clamps windows to the screen** — so every X client came up as a one-pixel
+    window (`xdpyinfo`: `dimensions: 1x1 pixels`), and neither a client-side `-geometry`
+    nor sommelier's `--scale` could widen it. Same class as #5's mHz refresh-rate fix: a
+    `wl_output` field clients legitimately consume, reporting an implementation detail
+    instead of reality. `Output.setLogicalSize(w, h)` sets the advertised size and re-emits
+    geometry+mode+done to everyone already bound (clients cache output specs at bind time,
+    so a resize would otherwise leave a stale X screen); unset, the canvas stays the source
+    of truth, so canvas-rendering shells are unchanged. Reachable via the new
+    `setSceneOutputSize(sceneId, w, h)` action — pc calls it from
+    `js/linux/wayland-compositor.ts` with the viewport, re-published per frame on resize.
+    Also **pins `xkeyboard-config`** in `libs/compositor-wasm/xkbcommon/build.sh` (it
+    tracked `master` unpinned, and upstream removed the `xkb-base` meson option in
+    `7f4bfd3a`, breaking every clean `build_wasm.sh` with `ERROR: Unknown option:
+    "xkb-base"`; 2.45 is the last release that has it — libxml2 beside it was already
+    pinned).
 - **Local patch (input):** `src/Pointer.ts` + `src/UserShellApi.ts` add
   `forwardLocalButton` / `pointerButton` — the DOM-windows-mode button-injection
   entry point (the upstream local-input API had motion+leave but no button), with
@@ -91,6 +114,48 @@ in cb-windows.
   (Diagnosed + verified via codebutler/nix-wasm#94's demo, which vendors the same
   greenfield: hovering a GTK window now sets `document.body.style.cursor` to a
   `url(data:image/png…)` of the actual cursor instead of `none`.)
+- **Local patch (Xwayland first-buffer):** `XdgSurface.commit` used to
+  protocol-error (`xdg_surface has never been configured`) when a client
+  attached a buffer before acking the first configure. Native clients
+  (wl-eyes) do a null commit, wait for configure, then attach; **Xwayland
+  via sommelier -X** attaches in the same virtio-wl burst as that null
+  commit, before it has dispatched our configure. The error killed the X
+  server (`failed to read Wayland events: Broken pipe`) so every X client
+  (xeyes, xchat) died after mapping. The patch (a) sends the first
+  configure synchronously + `session.flush()` instead of a microtask, and
+  (b) skips the unconfigured-buffer protocol error without pretending the
+  surface was acked — an earlier revision set `configured = true` here,
+  which desynced serial tracking so the *next* X toplevel (XChat's
+  Network List) died on `Wrong configure serial`. Unknown configure acks
+  are ignored rather than `postError`. Apply upstream-side on
+  codebutler/greenfield before any rebuild.
+- **Local patch (unconfigured move/resize):** `xdg_toplevel.move` /
+  `resize` / `show_window_menu` used to `postError(notConstructed)` when
+  the surface had not been configured yet. Xwayland (and GTK dialogs that
+  issue a move from a click on the first frame) hit this and the error
+  killed the whole X server (`Fatal IO error 11 on X server :1`). Warn
+  and ignore, same posture as the unknown-configure-serial patch.
+- **Local patch (buffer before xdg_surface):** `xdg_wm_base.get_xdg_surface`
+  used to `postError(invalidSurfaceState)` when the wl_surface already had
+  a buffer attached. Native clients create the xdg_surface first; **rootless
+  Xwayland attaches the X pixmap first for the next toplevel** (XChat
+  Network List → main window). The error disconnects the one Wayland client
+  that is the entire X server, so the new window never maps. Nested
+  Xwayland does not hit this (one root surface). Warn and continue, same
+  as the first-buffer / unknown-serial patches. **Follow-on:** skipping
+  that `postError` is not enough — `XdgToplevel.onCommit` only called
+  `ensureAdded()` on a null commit (`buffer === undefined`). A next
+  toplevel that already has a pixmap never fired `surfaceCreated`, so
+  titles updated and no yore-window appeared (XChat Network List →
+  Connect). `onCommit` now maps whenever `!added`, and only the
+  no-buffer case returns before applying state. Apply upstream-side on
+  codebutler/greenfield before any rebuild.
+- **Local patch (CSD-by-default on xdg-decoration bind):**
+  `getToplevelDecoration` used to `configure(serverSide)` without
+  announcing to the shell. GTK3 headerbar apps bind the protocol to
+  request CSD; announcing `client` at bind time lets a DOM-windows shell
+  drop its frame before the first commit. `set_mode(server)` still flips
+  to SSD (wl-eyes). Silent X11 clients never bind, so they stay SSD.
 - **Build note:** rebuild with greenfield's **pinned** TypeScript (5.5.2, in
   `packages/compositor/node_modules/typescript`) — `node
   packages/compositor/node_modules/typescript/bin/tsc` from the compositor dir,

@@ -135,9 +135,9 @@ await page.waitForFunction(
 );
 
 // Read count from firehose post (it's hidden but still in DOM)
-const firehosePost = page.locator(
-  '.yore-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post',
-).first();
+const firehosePost = page
+  .locator('.yore-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post')
+  .first();
 const firehoseReplyCount = await firehosePost
   .locator(".chirp-action-reply .chirp-action-count")
   .textContent({ timeout: 3000 });

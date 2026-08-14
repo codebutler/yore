@@ -15,6 +15,11 @@
 //   - onReorder receives (srcId, targetId, after); the caller mutates its
 //     signal array (applyReorder is the pure helper). each() re-asserts
 //     DOM order from the new array — identities stay retained.
+//   - Strips that pass the SAME `mime` can hand items to each other: a drop
+//     whose drag started in another strip calls onAdopt(srcId, targetId|null,
+//     after) instead of onReorder (targetId null = dropped on empty space →
+//     append). Terminal's per-window tab strips use this to move a live tab
+//     between two Terminal windows.
 //
 // All DOM reach goes through the platform `El` handle (query/queryAll/
 // measure/class toggles) — no `.raw` / document / Element globals, so the
@@ -49,10 +54,21 @@ const ITEM_SEL = `.${REORDER_ITEM_CLASS}`;
 export interface ReorderableOpts {
   /** Called when the user drops — mutate the backing list (see applyReorder). */
   onReorder(srcId: string, targetId: string, after: boolean): void;
+  /**
+   * Called when an item dragged from a DIFFERENT strip (one sharing this
+   * strip's `mime`) is dropped here — the cross-window/cross-strip move.
+   * `targetId` is the item the drop landed on, or null when it landed on the
+   * strip's empty space (append at the end). Omit to reject foreign drags,
+   * which is the default (and what a per-strip auto-minted mime enforces
+   * anyway). Terminal's tab strips share one mime so a tab can be dragged
+   * from one Terminal window into another.
+   */
+  onAdopt?(srcId: string, targetId: string | null, after: boolean): void;
   /** Half-of-target axis. Default "x" (horizontal strips / tab bars). */
   axis?: "x" | "y";
   /** Private drag MIME so strips don't collide with each other or VFS drops.
-   *  Auto-minted per wire call if omitted. */
+   *  Auto-minted per wire call if omitted; pass a SHARED value to let sibling
+   *  strips adopt each other's items (with `onAdopt`). */
   mime?: string;
 }
 
@@ -108,7 +124,43 @@ function itemEl(host: El, id: string): El | null {
 export function wireReorderable(host: El, opts: ReorderableOpts): () => void {
   const axis = opts.axis ?? "x";
   const mime = opts.mime ?? `application/x-yore-reorder-${++mimeSeq}`;
+  // Non-null only while a drag that STARTED in this strip is in flight, so it
+  // doubles as the local/foreign test (a drag from a sibling strip sharing the
+  // mime never set it here). `getData` is unreadable before drop, so this is
+  // the only signal available during dragover.
   let dragId: string | null = null;
+  // Where the last dragover said the drop would land — carried to drop so an
+  // empty-space (targetless) adopt still knows it means "append at the end".
+  let pending: { id: string | null; after: boolean } | null = null;
+
+  /**
+   * The in-flight drag's id if it started HERE and its item is still in this
+   * strip — otherwise null, meaning "foreign". The liveness re-check matters:
+   * when a strip donates an item to a sibling, the dragged element leaves the
+   * DOM with the drop, so its `dragend` never reaches this delegated listener
+   * and `dragId` would stay set forever — after which the donor strip would
+   * misread every later foreign drag as one of its own.
+   */
+  function localDragId(): string | null {
+    if (dragId && itemEl(host, dragId)) return dragId;
+    dragId = null;
+    return null;
+  }
+
+  /** The strip's last item id — the anchor for a drop on empty space. */
+  function lastItemId(): string | null {
+    const items = host.queryAll(ITEM_SEL);
+    return items.length ? (items[items.length - 1].getData("id") ?? null) : null;
+  }
+
+  function markDrop(id: string | null, after: boolean): void {
+    clearDropIndicators(host);
+    pending = { id, after };
+    const el = id ? itemEl(host, id) : null;
+    if (!el) return;
+    el.toggleClass("drop-after", after);
+    el.toggleClass("drop-before", !after);
+  }
 
   const disposers = [
     host.onDragDelegated("dragstart", (t, e) => {
@@ -128,40 +180,59 @@ export function wireReorderable(host: El, opts: ReorderableOpts): () => void {
     host.onDragDelegated("dragend", () => {
       if (dragId) itemEl(host, dragId)?.removeClass("dragging");
       dragId = null;
+      pending = null;
       clearDropIndicators(host);
     }),
     host.onDragDelegated("dragover", (t, e) => {
       if (!e.data.hasType(mime)) return;
+      const foreign = localDragId() === null;
+      if (foreign && !opts.onAdopt) return;
       const id = t.dataOf(ITEM_SEL, "id");
-      if (id == null) return;
-      e.preventDefault();
-      e.data.setDropEffect("move");
+      if (id == null) {
+        // The strip's empty space. A foreign item can land there (append at
+        // the end) — a local drag keeps the old behavior of ignoring it.
+        if (!foreign) return;
+        e.preventDefault();
+        e.data.setDropEffect("move");
+        markDrop(lastItemId(), true);
+        return;
+      }
       const el = itemEl(host, id);
       if (!el) return;
+      e.preventDefault();
+      e.data.setDropEffect("move");
       const rect = el.measure();
       const after =
         axis === "y" ? e.y - rect.top > rect.height / 2 : e.x - rect.left > rect.width / 2;
-      clearDropIndicators(host);
-      el.toggleClass("drop-after", after);
-      el.toggleClass("drop-before", !after);
+      markDrop(id, after);
     }),
     host.onDragDelegated("dragleave", (_t, e) => {
       // Leaving the strip entirely — not merely crossing onto a child item.
-      if (!e.relatedInside()) clearDropIndicators(host);
+      if (!e.relatedInside()) {
+        clearDropIndicators(host);
+        pending = null;
+      }
     }),
     host.onDragDelegated("drop", (t, e) => {
       if (!e.data.hasType(mime)) return;
+      const local = localDragId();
+      const foreign = local === null;
+      if (foreign && !opts.onAdopt) return;
       e.preventDefault();
       e.stopPropagation();
-      const targetId = t.dataOf(ITEM_SEL, "id");
-      const srcId = e.data.getData(mime) || dragId;
-      const target = targetId ? itemEl(host, targetId) : null;
-      const after = !!target?.hasClass("drop-after");
+      const drop = pending ?? { id: t.dataOf(ITEM_SEL, "id"), after: false };
+      const srcId = e.data.getData(mime) || local;
       clearDropIndicators(host);
       if (dragId) itemEl(host, dragId)?.removeClass("dragging");
       dragId = null;
-      if (!srcId || !targetId || srcId === targetId) return;
-      opts.onReorder(srcId, targetId, after);
+      pending = null;
+      if (!srcId) return;
+      if (foreign) {
+        opts.onAdopt?.(srcId, drop.id, drop.after);
+        return;
+      }
+      if (!drop.id || srcId === drop.id) return;
+      opts.onReorder(srcId, drop.id, drop.after);
     }),
   ];
 

@@ -19,9 +19,9 @@ LAN was `fdcb:0:0:2::/64` on every machine, the gateway was always
 IPv6 so a guest browser can open a Surf site — treated the local machine as
 an anonymous middlebox. Peers had key-derived addresses; *you* didn't.
 
-Eric's question that kicked this off was simple: "instead of every PC booting
-with the exact same `fdcb:0:0:2::1` address, could we use the key-derived
-address as the pc's address?" The answer turned out to be Yggdrasil's answer:
+Eric's question that kicked this off was simple: instead of every pc booting
+with the exact same `fdcb:0:0:2::1` address, why not use the key-derived address
+as the pc's own? The answer turned out to be Yggdrasil's answer:
 a node derives **two** things from its key — a /128 identity address for
 itself, and a whole routed **/64 prefix** for the devices behind it. That
 split became the plan: the host answers at its own yore6 /128, and the guest

@@ -35,7 +35,7 @@ import {
 import { bringToFront, removeFromActiveStack } from "../../window-manager/index.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
 import { pickPath } from "../../file-picker.ts";
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../audio.ts";
+import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
 import { readBlob, write as vfsWrite } from "../../vfs/index.ts";
 import * as vfs from "../../vfs/index.ts";
 import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
@@ -1377,10 +1377,15 @@ export function createWineWorkerDriver(
       // PuTTY Open to a loopback host failed with "Unknown network error"
       // whenever the uplink was off.
       const netSab = createSockSab();
-      netServicer = createSockServicer(netSab, makeHostBackend(), (fd, event, err) => {
-        // FD_READ / FD_CLOSE from the async stream → guest WSAAsyncSelect.
-        post({ type: "sock-notify", fd, event, err });
-      });
+      netServicer = createSockServicer(
+        netSab,
+        makeHostBackend(),
+        (fd, event, err) => {
+          // FD_READ / FD_CLOSE from the async stream → guest WSAAsyncSelect.
+          post({ type: "sock-notify", fd, event, err });
+        },
+        { sabWake: true },
+      );
 
       // Native mode: the guest screen == the real pc desktop, kept in sync
       // across viewport resizes (future maximizes fill the new size).

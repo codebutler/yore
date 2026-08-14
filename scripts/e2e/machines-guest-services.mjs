@@ -56,7 +56,8 @@ const page = await browser.newPage({
 await suppressBootWindows(page);
 page.on("console", (m) => {
   const t = m.text();
-  if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t)) console.log(`[page:${m.type()}] ${t}`);
+  if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t))
+    console.log(`[page:${m.type()}] ${t}`);
 });
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
 // This e2e loads .ts modules (js/apps/machines/store.ts + index.ts) below, which
@@ -85,8 +86,7 @@ await page.waitForTimeout(1500);
 const status = await page.evaluate(async () => {
   const vnet = await import("/js/vnet/index.ts");
   await vnet.enable({ persist: false });
-  const listening = (s) =>
-    Object.fromEntries((s.services || []).map((x) => [x.port, x.listening]));
+  const listening = (s) => Object.fromEntries((s.services || []).map((x) => [x.port, x.listening]));
   let s = vnet.getStatus();
   for (let i = 0; i < 60; i++) {
     const l = listening(s);
@@ -109,7 +109,8 @@ console.log("OK: services listening on 564 (9P) + 1024 (/Ctl)");
 const localImage = existsSync(new URL("./.cache/buildroot-bzimage68.bin", import.meta.url))
   ? `${BASE}/scripts/e2e/.cache/buildroot-bzimage68.bin`
   : null;
-if (!localImage) console.warn("no cached image — falling back to i.copy.sh (may fail behind a proxy)");
+if (!localImage)
+  console.warn("no cached image — falling back to i.copy.sh (may fail behind a proxy)");
 // Boot through the REAL VM window rather than a bare div: a focused yore-window
 // is what makes the desktop's keyboard-broker handlers (desktop-icons
 // type-select etc.) yield — typing into a naked canvas gets letters eaten by

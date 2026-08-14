@@ -28,6 +28,8 @@
 // Named `El` (not `Node`) deliberately: this file compiles with the `dom` lib,
 // where `Node` is a global DOM type — a class named `Node` here would shadow it.
 
+import { windowHandle, type WindowHandle } from "./window.ts";
+
 export type Dispose = () => void;
 
 // The window-manager's `.yore-window` selector (js/window-manager/window-el.ts's
@@ -130,6 +132,13 @@ export interface KeySample {
    *  computes it so the handler never reads `activeElement`/the event target,
    *  the same posture as the toolkit's `KeyInfo.inText`. */
   readonly inText: boolean;
+  /** Whether the key transition landed DURING an IME composition
+   *  (`KeyboardEvent.isComposing`) — same rationale as `inText`: the host
+   *  computes it so a program never asks the DOM. Required for the honest
+   *  handling of Enter and Escape in a text editor — a composition's
+   *  candidate-confirm Enter arrives with `composing: true` and must not be
+   *  treated as a commit (#627 Phase 5, Decision 3). */
+  readonly composing: boolean;
   /** `preventDefault()` alone (no `stopPropagation()`) — for a caller that
    *  must suppress the browser's default action for a shortcut (e.g. a
    *  terminal's ⌘T/⌘W tab commands, which would otherwise open/close a real
@@ -251,6 +260,7 @@ export function keySampleFrom(e: KeyboardEvent, kind: "down" | "up"): KeySample 
     ctrl: e.ctrlKey,
     meta: e.metaKey,
     inText: eventInText(e),
+    composing: e.isComposing,
     preventDefault: () => e.preventDefault(),
     consume: () => {
       e.preventDefault();
@@ -288,8 +298,10 @@ function wheelSampleFrom(e: WheelEvent): WheelSample {
 // `onGlobalPointerStream`. Accepts a plain `MouseEvent` (a `click`/
 // `contextmenu` event is one, and lacks pointerId/pointerType) as well as a
 // `PointerEvent` (its subclass). The cast to the DOM event lives HERE, once,
-// at the platform boundary — nothing above this file names it.
-function pointerSampleFrom(e: MouseEvent): PointerSample {
+// at the platform boundary — nothing above this file names it. Exported for
+// `sdk/platform/window.ts`'s handle events (a sibling INSIDE platform, which
+// must build the same samples); still never imported from above the layer.
+export function pointerSampleFrom(e: MouseEvent): PointerSample {
   const pe = e as PointerEvent;
   const pointerType =
     pe.pointerType === "touch" || pe.pointerType === "pen" ? pe.pointerType : "mouse";
@@ -491,6 +503,54 @@ export class El {
   text(s: string): void {
     this.raw.textContent = s;
   }
+  /** The element's text content, read side of `text()` ("" when empty). */
+  readText(): string {
+    return this.raw.textContent ?? "";
+  }
+  /** Replace only the element's LEADING text run (the text node before any
+   *  element children), creating it if absent — a titlebar label keeps its
+   *  trailing `.yore-title-suffix` span across retitles, where `text()` would
+   *  wipe it. */
+  setLeadingText(s: string): void {
+    const first = this.raw.firstChild;
+    if (first && first.nodeType === Node.TEXT_NODE) first.nodeValue = s;
+    else this.raw.insertBefore(document.createTextNode(s), first);
+  }
+  /** The element's LEADING text run — the read side of `setLeadingText()`, ""
+   *  when there is none. `readText()` would fold in a trailing marker span's
+   *  text (a titlebar label's `.yore-title-suffix`), which a rename edit must
+   *  never treat as part of the name. */
+  readLeadingText(): string {
+    const first = this.raw.firstChild;
+    return first && first.nodeType === Node.TEXT_NODE ? (first.nodeValue ?? "") : "";
+  }
+  /** Select just the element's LEADING text run (see `setLeadingText`) —
+   *  the select-all seed for a rename edit on a label that also carries a
+   *  trailing marker span, which `selectContents()` would sweep into the
+   *  selection (and the first keystroke would then delete). No-op when there
+   *  is no leading text node. Light-DOM only, same as `selectContents`. */
+  selectLeadingText(): void {
+    const first = this.raw.firstChild;
+    if (!first || first.nodeType !== Node.TEXT_NODE) return;
+    const sel = window.getSelection();
+    if (!sel) return;
+    const range = document.createRange();
+    range.selectNodeContents(first);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  /** Select the element's entire text content (collapsing any prior
+   *  selection) — a titlebar label entering rename seeds the edit with
+   *  everything selected. Light-DOM only; a shadow-rooted editor uses
+   *  js/shadow-selection.js instead. */
+  selectContents(): void {
+    const sel = window.getSelection();
+    if (!sel) return;
+    const range = document.createRange();
+    range.selectNodeContents(this.raw);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
   addClass(c: string): void {
     this.raw.classList.add(c);
   }
@@ -535,8 +595,9 @@ export class El {
   readStyle(prop: string): string {
     return this.raw.style.getPropertyValue(normalizeStyleProp(prop));
   }
-  /** Dispatch a bubbling-less CustomEvent by name (a window frame announces
-   *  `yore-window-geom-changed` when its geometry settles). */
+  /** Dispatch a bubbling-less CustomEvent by name. (Geometry settles are NOT
+   *  an event anymore — the window frame announces them through
+   *  `WindowHandle.emitGeomSettled` / `onGeomSettled`, #874 W2.) */
   dispatch(event: string): void {
     this.raw.dispatchEvent(new CustomEvent(event));
   }
@@ -803,6 +864,13 @@ export class El {
   offsetLeft(): number {
     return this.raw.offsetLeft;
   }
+  /** Border-box top offset relative to the nearest positioned ancestor
+   *  (`HTMLElement.offsetTop`) — the vertical counterpart of `offsetLeft`,
+   *  read by an absolutely-positioned overlay item (Sheet's floating clipart/
+   *  FancyText images) that drags in its container's own coordinate space. */
+  offsetTop(): number {
+    return this.raw.offsetTop;
+  }
   /** Whether the element currently carries class `c` (a window frame branches on
    *  its own `collapsed`/`maximized`/`active` state marker). */
   hasClass(c: string): boolean {
@@ -869,17 +937,38 @@ export class El {
     }
     return null;
   }
+  /** Hit-test at viewport coordinates against this element's own root, then
+   *  walk up from the hit to the nearest ancestor-or-self matching `selector`,
+   *  bounded by this element (the match must be a DESCENDANT of it — any
+   *  depth, unlike `elementUnderPoint`'s direct-child rule). Returns that
+   *  descendant as an `El`, or null. The DOM-free form of
+   *  `document.elementFromPoint(x, y)?.closest(sel)`: a drag that tracks
+   *  "which grid cell is under the pointer now" (Sheet's range-select and
+   *  fill-handle gestures) needs the coordinate hit-test, and its cells sit
+   *  two levels down (`table > tbody > tr > td`). */
+  closestUnderPoint(x: number, y: number, selector: string): El | null {
+    const root = this.raw.getRootNode() as Document | ShadowRoot;
+    let hit: Element | null = root.elementFromPoint(x, y);
+    while (hit && hit !== this.raw) {
+      if (hit.matches(selector) && this.raw.contains(hit)) return new El(hit as HTMLElement);
+      hit = hit.parentElement;
+    }
+    return null;
+  }
   /** The closest ancestor window frame (`.yore-window`), resolved by walking up
    *  through one shadow boundary (`getRootNode().host`) when this element
    *  sits inside an app's shadow-DOM body — the same lookup `EngineHost` does
    *  internally for its own titlebar routing (`sdk/platform/engine-host.ts`'s
-   *  private `TK_WINDOW_SEL` constant). Returns an OPAQUE handle (never
-   *  `Element`) suitable for `pickPath({ parent })` / `customDialog({ parent
-   *  })`, which resolve it back to a real window element internally — `null`
-   *  if this element isn't (yet) inside a mounted window. */
-  closestWindow(): unknown {
+   *  private `TK_WINDOW_SEL` constant). Returns the interned `WindowHandle`
+   *  (#874 W1 — never an element, and `===`-comparable), suitable for
+   *  `pickPath({ parent })` / `customDialog({ parent })`, which resolve it back
+   *  to a real window internally — `null` if this element isn't (yet) inside a
+   *  mounted window. */
+  closestWindow(): WindowHandle | null {
     const root = this.raw.getRootNode();
-    return root instanceof ShadowRoot ? (root.host.closest(TK_WINDOW_SEL) ?? null) : null;
+    if (!(root instanceof ShadowRoot)) return null;
+    const win = root.host.closest(TK_WINDOW_SEL);
+    return win ? windowHandle(win) : null;
   }
   /** Attach (and return) an open shadow root — the app-isolation host. The
    *  ShadowRoot is a boundary object: app-mount and the mounted app render
@@ -1260,14 +1349,98 @@ export function wrapEl(el: HTMLElement): El {
   return new El(el);
 }
 
-/** Wrap a node handed across an OPAQUE boundary — `.hostEl()` hands app code
- *  its element as `unknown` precisely so DOM-free files never name a DOM type.
- *  The unavoidable cast lives HERE, in the platform layer, so a migrated
- *  driver's entry line is `const host = wrapUnknown(el)` with zero DOM-type
- *  mentions on the caller's side (which must stay clean under the no-DOM
- *  gate's es2022+webworker lib). TRANSITIONAL (#627 Phase 3 spec §6): program
- *  code must not import this name directly — use `elFromHost` below, which is
- *  the sanctioned landing spot for the same cast. */
+// ── the opaque host handle (#627 — the abstraction-principle correction) ──
+// An opaque handle is a REAL TYPE, never `unknown`. `unknown` is not
+// abstraction: it permits forgery (a program can pass a `<div>`, a string, or
+// another app's element), it is undiscoverable (no IDE surface, no compile-time
+// contract), and it defers the contract to a runtime throw. A brand costs
+// nothing at runtime and the compiler enforces the whole thing.
+//
+// `HostEl` names "the element a widget handed out through `.hostEl()`". A
+// program may HOLD one and hand it back to platform. Three separate mechanisms
+// keep it from doing anything else, and they are NOT all the type system:
+//
+//   1. INSPECTION — blocked by the brand. `h.tagName` is a compile error, in
+//      every tsconfig.
+//   2. LITERAL FORGERY — blocked by the brand. The brand key is a `unique
+//      symbol` that is `declare`d and never defined, so no program can name it
+//      and `{ [BRAND]: true }` cannot be written.
+//   3. PROVENANCE (minting) — blocked by a GATE, not by the brand.
+//      `scripts/check-host-mint.mjs` restricts imports of `asHostEl` to
+//      `sdk/gui/**` and `sdk/platform/**`. Without it, nothing stopped a
+//      program: ES modules have no module-private exports, `asHostEl` sits in
+//      the same file as `createEl`, and every DOM driver already imports
+//      `createEl` — so `asHostEl(createEl("div"))` type-checks from a program
+//      with no cast at all. The earlier claim here that "only platform and the
+//      toolkit can produce an `El`" was simply false; the gate is what makes
+//      the restriction real.
+//
+// A deliberate `el as unknown as HostEl` still compiles and always will —
+// TypeScript cannot forbid it. That is banned by rule 1 of
+// `.claude/rules/platform-layering.md` and caught in review, not by a gate;
+// unlike an innocuous-looking `asHostEl(...)` call, it is loud at the call site.
+//
+// The brand is a `unique symbol` that is DECLARED but never defined, so the
+// type exists only at compile time — a `HostEl` value IS the raw element at
+// runtime, exactly as `.hostEl()` has always handed out. The two casts that
+// bridge the brand live in this file and nowhere else (`asHostEl`, `hostNode`).
+//
+// MIGRATION STATUS (honest): the `host*(hostEl: unknown)` family below is
+// mid-conversion. The functions already converted take `HostEl`; the rest still
+// take `unknown` and are TRANSITIONAL DEBT with a burn-down, not a design — see
+// `.claude/rules/platform-layering.md`. A `HostEl` is assignable to `unknown`,
+// so a converted producer feeds an unconverted consumer without a cast; the
+// reverse is (correctly) an error, which is what makes the burn-down monotone.
+declare const HOST_EL_BRAND: unique symbol;
+
+/** An opaque handle to an element a widget owns and handed out through
+ *  `.hostEl()`. Hold it, hand it back to a `sdk/platform/` seam — never read
+ *  it, never construct one. Compile-time only; the runtime value is the
+ *  element itself. */
+export interface HostEl {
+  readonly [HOST_EL_BRAND]: true;
+}
+
+/** Mint the opaque host handle for an element platform (or the toolkit, the
+ *  one layer above that still legitimately holds `El`s) owns. This is the ONLY
+ *  mint, and `scripts/check-host-mint.mjs` — not the type system — is what
+ *  keeps a program from calling it: the gate allows this import only from
+ *  `sdk/gui/**` and `sdk/platform/**`. */
+export function asHostEl(el: El): HostEl {
+  return el.raw as unknown as HostEl;
+}
+
+/** Unwrap a host handle to platform's own node handle. Platform-internal: the
+ *  inverse of `asHostEl`, and the reason the `host*()` seams below need no
+ *  runtime validation — the type system already proved the caller was handed
+ *  this by `asHostEl`. */
+function hostNode(h: HostEl): El {
+  return new El(h as unknown as HTMLElement);
+}
+
+/** Unwrap a host handle to platform's node handle, for a DOM-typed DRIVER
+ *  (`tsconfig.drivers.json`) that owns the element's DOM outright — the
+ *  sanctioned replacement for a driver's `host as HTMLElement` entry cast,
+ *  which the brand now (correctly) rejects. `elFromHost` is the `unknown`-
+ *  taking predecessor and is transitional; this one is typed. */
+export function elOfHost(h: HostEl): El {
+  return hostNode(h);
+}
+
+/** Wrap a node handed across an OPAQUE boundary as an `El`, with the
+ *  unavoidable cast living HERE in the platform layer so the caller's side
+ *  names no DOM type (it must stay clean under the no-DOM gate's
+ *  es2022+webworker lib).
+ *
+ *  `.hostEl()` no longer feeds this — it hands out a typed `HostEl`, whose
+ *  unwrap is `elOfHost` above. What is left for `wrapUnknown` is the
+ *  UNCONVERTED half of the burn-down: the `host*(hostEl: unknown)` seams and
+ *  `.js`-sourced handles that still arrive untyped and have to be adopted
+ *  somewhere. It shrinks as those seams convert (see
+ *  `.claude/rules/platform-layering.md` §4) and should not gain new callers.
+ *  TRANSITIONAL (#627 Phase 3 spec §6): program code must not import this name
+ *  directly — use `elFromHost` below, the sanctioned landing spot for the same
+ *  cast. */
 export function wrapUnknown(el: unknown): El {
   return new El(el as HTMLElement);
 }
@@ -1350,6 +1523,14 @@ export function fontsReady(): Promise<void> {
  *  Winamp-style playlist reorder). */
 export function setBodyCursor(cursor: string): void {
   document.body.style.cursor = cursor;
+}
+
+/** Toggle a class on the root `<html>` element — for document-wide CSS state
+ *  a stylesheet keys on (`html.yore-window-dragging * { cursor: … }`, the
+ *  drag-anywhere grabbing-cursor override). The class-name contract belongs
+ *  to the caller; this is just the reach. */
+export function toggleRootClass(cls: string, on: boolean): void {
+  document.documentElement.classList.toggle(cls, on);
 }
 
 /** The word under the point `(x, y)` (CSS px, client-relative), expanded from
@@ -1551,7 +1732,12 @@ export function onGlobalPointerStream(opts: PointerStreamOpts): Dispose {
   if (opts.onDown) {
     // No owning element globally → per-gesture capture is a no-op here.
     const onDown = opts.onDown;
-    bind(host, mouse ? "mousedown" : "pointerdown", (p) => onDown(p, NOOP_STREAM_CTL), capturePhase);
+    bind(
+      host,
+      mouse ? "mousedown" : "pointerdown",
+      (p) => onDown(p, NOOP_STREAM_CTL),
+      capturePhase,
+    );
   }
   if (opts.onMove) bind(host, mouse ? "mousemove" : "pointermove", opts.onMove, capturePhase);
   if (opts.onUp) bind(host, mouse ? "mouseup" : "pointerup", opts.onUp, capturePhase);
@@ -1619,15 +1805,15 @@ export function mountHostChild(hostEl: unknown, child: El): void {
  *  the module-level counterpart to `El.adopt` for a driver being ported OFF
  *  `wrapUnknown` itself (same posture as `mountHostChild`). Returns false if
  *  the host hasn't landed in a shadow root / the document yet. */
-export function adoptHostStyles(hostEl: unknown, css: string): boolean {
-  return wrapUnknown(hostEl).adopt(css);
+export function adoptHostStyles(hostEl: HostEl, css: string): boolean {
+  return hostNode(hostEl).adopt(css);
 }
 
 /** Set the `class` attribute on an opaque `.hostEl()` handout — the
  *  module-level counterpart to `El.attr("class", …)` for a driver being
  *  ported OFF `wrapUnknown` itself (same posture as `mountHostChild`). */
-export function setHostClass(hostEl: unknown, cls: string): void {
-  wrapUnknown(hostEl).attr("class", cls);
+export function setHostClass(hostEl: HostEl, cls: string): void {
+  hostNode(hostEl).attr("class", cls);
 }
 
 /** Clear an opaque `.hostEl()` handout and apply inline styles — the unknown→`El`
@@ -1659,13 +1845,11 @@ export function adoptHostSheetWhenRooted(hostEl: unknown, css: string): Dispose 
   return wrapUnknown(hostEl).adoptWhenRooted(css);
 }
 
-
 /** Add/remove a state class on an opaque `.hostEl()` handout (the toggle form
  *  of `addHostClass` — Amp's `is-overflowing` marquee state). */
 export function toggleHostClass(hostEl: unknown, cls: string, on: boolean): void {
   wrapUnknown(hostEl).toggleClass(cls, on);
 }
-
 
 /** The opaque `.hostEl()` handout's content-box width in CSS px — the one-shot
  *  read a driver needs when its host is also the measured surface (Amp's
@@ -1674,7 +1858,6 @@ export function toggleHostClass(hostEl: unknown, cls: string, on: boolean): void
 export function hostClientWidth(hostEl: unknown): number {
   return wrapUnknown(hostEl).clientWidth();
 }
-
 
 /** Delegated listener on an opaque `.hostEl()` handout — same contract as
  *  `El.onDelegated` (DOM-free target + event views, composed-path resolution),
@@ -1735,8 +1918,8 @@ export function setHostStyle(hostEl: unknown, prop: string, value: string): void
 /** Add a class to an opaque `.hostEl()` handout — the module-level counterpart
  *  to `El.addClass` for a driver that styles the host element it was handed
  *  without ever unwrapping it. */
-export function addHostClass(hostEl: unknown, cls: string): void {
-  wrapUnknown(hostEl).addClass(cls);
+export function addHostClass(hostEl: HostEl, cls: string): void {
+  hostNode(hostEl).addClass(cls);
 }
 
 /** Bind a full `El` handle onto an opaque `.hostEl()` handout that IS itself
@@ -1800,79 +1983,6 @@ export function onHostDisconnected(hostEl: unknown, fn: () => void): Dispose {
   });
   obs.observe(document.body, { childList: true, subtree: true });
   return () => obs.disconnect();
-}
-
-// ── additional opaque-window seams (stickies-window.ts, #807) ──────────
-// The stickies driver reads/writes window attributes and classes directly
-// on its opaque window handle without unwrapping it — instead of using
-// `wrapUnknown(win).method(...)`, it calls these seams that wrap internally.
-
-/** Read whether an opaque window handle currently has a given class —
- *  the stickies' `.hasClass("active"/"minimized")` check. */
-export function hostHasClass(win: unknown, className: string): boolean {
-  return wrapUnknown(win).hasClass(className);
-}
-
-/** Read a `data-*` attribute value off an opaque window handle (undefined if unset) —
- *  the stickies' `.getData("color")` read for paper-palette lookup. */
-export function hostGetData(win: unknown, key: string): string | undefined {
-  return wrapUnknown(win).getData(key);
-}
-
-/** Set a `data-*` attribute on an opaque window handle —
- *  the stickies' `.setData("color", ...)` write. */
-export function hostSetData(win: unknown, key: string, value: string): void {
-  wrapUnknown(win).setData(key, value);
-}
-
-/** Remove a `data-*` attribute from an opaque window handle —
- *  the stickies' `.removeData("color")` cleanup. */
-export function hostRemoveData(win: unknown, key: string): void {
-  wrapUnknown(win).removeData(key);
-}
-
-/** Set an inline style property on an opaque window handle —
- *  the stickies' paper-color inline styles. */
-export function hostSetStyle(win: unknown, prop: string, value: string): void {
-  wrapUnknown(win).style(prop, value);
-}
-
-/** Set an attribute on an opaque window handle —
- *  the stickies' `.attr("skin", "paper")` and similar. */
-export function hostAttr(win: unknown, name: string, value: string): void {
-  wrapUnknown(win).attr(name, value);
-}
-
-/** Remove an attribute from an opaque window handle —
- *  the stickies' `.removeAttr("sticky")` cleanup. */
-export function hostRemoveAttr(win: unknown, name: string): void {
-  wrapUnknown(win).removeAttr(name);
-}
-
-/** Test whether an opaque window handle has an attribute —
- *  the stickies' `.hasAttr("sticky")` check. */
-export function hostHasAttr(win: unknown, name: string): boolean {
-  return wrapUnknown(win).hasAttr(name);
-}
-
-/** Remove an opaque window handle from the DOM —
- *  the stickies' window cleanup. */
-export function hostRemove(win: unknown): void {
-  wrapUnknown(win).remove();
-}
-
-/** Fire `fn` whenever the opaque window handle's `yore-window-geom-changed`
- *  custom event fires (end-of-resize-drag geometry settle) — the stickies'
- *  driver never unwraps its window handle to listen for it. */
-export function onHostGeomChanged(win: unknown, fn: () => void): Dispose {
-  return wrapUnknown(win).on("yore-window-geom-changed", () => fn());
-}
-
-/** Fire `fn` with a `PointerSample` on `contextmenu` anywhere inside an
- *  opaque window handle — the stickies' right-click note menu, for a
- *  driver that never unwraps its window handle itself. */
-export function onHostContextMenu(win: unknown, fn: (p: PointerSample) => void): Dispose {
-  return wrapUnknown(win).on("contextmenu", (e) => fn(pointerSampleFrom(e as MouseEvent)));
 }
 
 /** Register a DevTools-only global hook (`window.<name> = fn`) — for the

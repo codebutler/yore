@@ -14,8 +14,12 @@
 import { CELL } from "../state.ts";
 import { pushHandler } from "../keyboard.ts";
 import { emit as busEmit } from "../bus.ts";
+import { snapEnabled } from "../window-snap-prefs.ts";
 import { WINDOW_SEL, type WindowEl } from "./window-el.ts";
-import { readFramePx, writeFrame, readFrame } from "../window-frame.ts";
+import { windowHandle } from "../../sdk/platform/window.ts";
+// Type-only: the frame widget's intent/gesture surface. The runtime object
+// arrives as `bindWindowFrame`'s parameter — no runtime edge into sdk/gui.
+import type { WindowSurface } from "../../sdk/gui/window-surface.ts";
 
 // Bus topic for window register/unregister/class-change events.
 // Subscribers re-derive state from listWindows() / classList.
@@ -126,7 +130,7 @@ export function workingArea() {
 
 // Half/quarter tiling regions for the maximize-button split-screen menu.
 // Each returns a rect within the working area. Snapped windows store their
-// region in dataset.snapRegion so reapplyMaximized can re-tile them when the
+// region on the window handle (snapRegion) so reapplyMaximized can re-tile them when the
 // working area changes (viewport resize / strut add-remove).
 export const SNAP_REGIONS = [
   "left",
@@ -417,13 +421,15 @@ export function bringToFront(winEl: unknown) {
   if (independent) {
     const others = groupMembers.filter((m) => m !== win);
     others.sort(
-      (a, b) => (parseInt(readFrame(a).zIndex) || 0) - (parseInt(readFrame(b).zIndex) || 0),
+      (a, b) =>
+        (parseInt(windowHandle(a).frameStyle().zIndex) || 0) -
+        (parseInt(windowHandle(b).frameStyle().zIndex) || 0),
     );
     ordered = [...others, win];
   } else {
     groupMembers.sort((a, b) => {
-      const pa = readFramePx(a);
-      const pb = readFramePx(b);
+      const pa = windowHandle(a).frame();
+      const pb = windowHandle(b).frame();
       return pa.left + pa.top - (pb.left + pb.top);
     });
     ordered = orderByShadowDependency(groupMembers);
@@ -436,7 +442,7 @@ export function bringToFront(winEl: unknown) {
   const raiseUnder = ownerChain(win).filter((w) => !ordered.includes(w));
   const raiseOver = ownedDescendants(win).filter((w) => !ordered.includes(w));
   for (const m of [...raiseUnder, ...ordered, ...raiseOver]) {
-    writeFrame(m, {
+    windowHandle(m).setFrame({
       zIndex: m.hasAttribute("sticky")
         ? nextStickyZ()
         : m.hasAttribute("always-on-top")
@@ -476,7 +482,9 @@ export function focusPrevious() {
   ];
   if (visible.length) {
     visible.sort(
-      (a, b) => (parseInt(readFrame(b).zIndex) || 0) - (parseInt(readFrame(a).zIndex) || 0),
+      (a, b) =>
+        (parseInt(windowHandle(b).frameStyle().zIndex) || 0) -
+        (parseInt(windowHandle(a).frameStyle().zIndex) || 0),
     );
     bringToFront(visible[0]);
   }
@@ -639,13 +647,13 @@ function clampAllWindows() {
   const wa = workingArea();
   for (const win of document.querySelectorAll<WindowEl>(`${WINDOW_SEL}:not(.minimized)`)) {
     if (win.classList.contains("maximized") || win.classList.contains("snapped")) continue;
-    const { left: L, top: T, width: winW, height: winH } = readFramePx(win);
+    const { left: L, top: T, width: winW, height: winH } = windowHandle(win).frame();
     if (!Number.isFinite(L) || !Number.isFinite(T)) continue;
     const maxL = Math.max(wa.left, wa.right - (winW || 200));
     const maxT = Math.max(wa.top, wa.bottom - (winH || 100));
     const left = Math.max(wa.left, Math.min(maxL, L));
     const top = Math.max(wa.top, Math.min(maxT, T));
-    if (left !== L || top !== T) writeFrame(win, { left, top });
+    if (left !== L || top !== T) windowHandle(win).setFrame({ left, top });
   }
 }
 
@@ -654,7 +662,7 @@ function reapplyMaximized() {
   for (const win of document.querySelectorAll<WindowEl>(
     `${WINDOW_SEL}.maximized:not(.minimized)`,
   )) {
-    writeFrame(win, {
+    windowHandle(win).setFrame({
       left: wa.left,
       top: wa.top,
       width: wa.width,
@@ -663,9 +671,9 @@ function reapplyMaximized() {
     if (typeof win.applyHeight === "function") win.applyHeight(wa.height);
   }
   for (const win of document.querySelectorAll<WindowEl>(`${WINDOW_SEL}.snapped:not(.minimized)`)) {
-    const r = snapRectFor(win.dataset.snapRegion || "", wa);
+    const r = snapRectFor(windowHandle(win).snapRegion() || "", wa);
     if (!r) continue;
-    writeFrame(win, {
+    windowHandle(win).setFrame({
       left: r.left,
       top: r.top,
       width: r.width,
@@ -679,6 +687,103 @@ window.addEventListener("resize", () => {
   clampAllWindows();
   reapplyMaximized();
 });
+
+// ── Frame policy binding (#627 / #874 W2) ──────────────────────────────
+// `sdk/gui/window-surface.ts` is pure mechanics: its buttons/gestures emit
+// intents and value events, and the policies its gestures consult are
+// injected. This is the WM's half of that binding, called by app-mount's
+// `doMountWindow` for every window right after mount (js/window-actions.ts
+// binds the button intents; cluster.ts binds the drag carry for grouped
+// windows). Everything here used to be a lazy upward import inside the
+// frame itself.
+
+// Compiz wobble decoration on drag/resize gestures. Fire-and-forget and
+// lazily fetched on the FIRST gesture (a session that never drags a window
+// never loads the shader code — same posture the frame's own lazy seam had);
+// the first drag may start a frame or two into the gesture. `beginWobble`
+// self-gates (hosts off / effect disabled / window unwrapped → null) and the
+// window's real geometry is never touched by the effect.
+let wobblyMod: typeof import("../window-effects/wobbly.ts") | null = null;
+let wobblyLoad: Promise<void> | null = null;
+function wobbleGesture(win: HTMLElement, grab: { x: number; y: number } | null) {
+  let handle: { release(): void } | null = null;
+  let ended = false;
+  if (wobblyMod) {
+    handle = wobblyMod.beginWobble(win, grab);
+  } else {
+    wobblyLoad ??= import("../window-effects/wobbly.ts").then(
+      (m) => {
+        wobblyMod = m;
+      },
+      () => {
+        /* decoration — a failed load must not break dragging */
+      },
+    );
+    void wobblyLoad.then(() => {
+      if (!ended && wobblyMod) handle = wobblyMod.beginWobble(win, grab);
+    });
+  }
+  return {
+    end() {
+      ended = true;
+      handle?.release();
+    },
+  };
+}
+
+/**
+ * Bind the WM's policy onto a freshly-mounted window frame: the real
+ * monotonic z slot, registry membership (+ unregister on removal — the
+ * taskbar's entire source of truth), activation → `bringToFront`, the
+ * key-handler broker sync, the drag-time viewport clamp, the live
+ * snap-to-grid pref, and the wobble decoration. Call LAST among the mount
+ * binders so the wobble's gesture-end handler runs after the cluster
+ * policy's (release the springs only once the drop has fully settled).
+ */
+export function bindWindowFrame(surface: WindowSurface): void {
+  const el = surface.el as WindowEl;
+  const h = windowHandle(el);
+
+  // The frame constructor seeds only the band BASE z; assign the real next
+  // slot so this window lands in the same monotonic sequence as every other.
+  surface.z(
+    el.hasAttribute("sticky")
+      ? nextStickyZ()
+      : el.hasAttribute("always-on-top")
+        ? nextAlwaysOnTopZ()
+        : nextWindowZ(),
+  );
+
+  registerWindow(el);
+  h.onDisconnect(() => unregisterWindow(el));
+
+  surface.onActivateIntent(() => bringToFront(el));
+  // What the collapse button / titlebar double-click MEANS is policy; the
+  // window-shade mechanics stay the frame's.
+  surface.onCollapseIntent(() => surface.toggleCollapse());
+  surface.onKeyHandlerChanged(() => syncWindowKeyHandler(el));
+
+  surface.setDragClamp((left, top) => clampToViewport(el, left, top));
+  surface.setSnapToGrid(snapEnabled);
+
+  let wobble: { end(): void } | null = null;
+  surface.onDragStart((g) => {
+    wobble = wobbleGesture(el, { x: g.pointer.x, y: g.pointer.y });
+  });
+  surface.onDragEnd(() => {
+    wobble?.end();
+    wobble = null;
+  });
+  // A resize wobbles too (Compiz does), pinned at the ORIGIN corner — the
+  // one the user isn't moving; the dragged corner stretches.
+  surface.onResizeStart(() => {
+    wobble = wobbleGesture(el, null);
+  });
+  surface.onResizeEnd(() => {
+    wobble?.end();
+    wobble = null;
+  });
+}
 
 // ── Geometry: initial layout ───────────────────────────────────────────
 // Apps register their own layout callbacks via onLayout(). The WM owns
@@ -716,7 +821,7 @@ export function setWindowGeom(
   if (opts.top != null) geom.top = snap(opts.top);
   if (opts.width != null) geom.width = snap(opts.width);
   if (opts.height != null) geom.height = snap(opts.height);
-  writeFrame(el, geom);
+  windowHandle(el).setFrame(geom);
 }
 
 // Return every yore-window in a cluster. Apps that operate on the whole

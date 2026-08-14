@@ -54,7 +54,10 @@ let synthCounter = 1;
 // no deferral, no SYN retransmit, and the full response arrives in order.
 for (const pair of (process.env.RELAY_STATIC_MAP || "").split(",")) {
   const [ip, host] = pair.split("=");
-  if (ip && host) { nameBySynth.set(ip.trim(), host.trim()); synthByName.set(host.trim().toLowerCase(), ip.trim()); }
+  if (ip && host) {
+    nameBySynth.set(ip.trim(), host.trim());
+    synthByName.set(host.trim().toLowerCase(), ip.trim());
+  }
 }
 function synthFor(name) {
   const key = name.toLowerCase();
@@ -123,13 +126,33 @@ function openTcp(ws, streams, id, entry, host) {
     entry.port,
     (s) => {
       entry.sock = s;
-      s.on("data", (d) => { dbg("resp", id, d.length, "b:", JSON.stringify(d.subarray(0, 24).toString("latin1"))); try { ws.sendBinary(encodeData(id, d)); } catch {} });
-      s.on("close", () => { try { ws.sendBinary(encodeClose(id, 0x02)); } catch {}; streams.delete(id); });
-      s.on("error", (_e) => { try { ws.sendBinary(encodeClose(id, 0x03)); } catch {}; streams.delete(id); });
+      s.on("data", (d) => {
+        dbg("resp", id, d.length, "b:", JSON.stringify(d.subarray(0, 24).toString("latin1")));
+        try {
+          ws.sendBinary(encodeData(id, d));
+        } catch {}
+      });
+      s.on("close", () => {
+        try {
+          ws.sendBinary(encodeClose(id, 0x02));
+        } catch {}
+        streams.delete(id);
+      });
+      s.on("error", (_e) => {
+        try {
+          ws.sendBinary(encodeClose(id, 0x03));
+        } catch {}
+        streams.delete(id);
+      });
       for (const p of entry.pending) s.write(p);
       entry.pending = [];
     },
-    () => { try { ws.sendBinary(encodeClose(id, 0x03)); } catch {}; streams.delete(id); },
+    () => {
+      try {
+        ws.sendBinary(encodeClose(id, 0x03));
+      } catch {}
+      streams.delete(id);
+    },
   );
   entry.raw = sock;
 }
@@ -279,7 +302,9 @@ const server = Bun.serve({
               out.writeUInt16BE(ans.length, 0);
               ans.copy(out, 2);
             }
-            try { ws.sendBinary(encodeData(id, out)); } catch {}
+            try {
+              ws.sendBinary(encodeData(id, out));
+            } catch {}
           });
           return;
         }
@@ -294,7 +319,14 @@ const server = Bun.serve({
           if (m || s.peek.length > 4096) {
             s.opening = true;
             const target = m ? m[1].trim() : s.ip; // real host from Host:, else the bare IP
-            dbg("deferred TCP open", id, "->", target, s.port, m ? "(via Host header)" : "(no host hdr)");
+            dbg(
+              "deferred TCP open",
+              id,
+              "->",
+              target,
+              s.port,
+              m ? "(via Host header)" : "(no host hdr)",
+            );
             openTcp(ws, streams, id, s, target);
           }
         } else if (s.sock) {
@@ -302,7 +334,9 @@ const server = Bun.serve({
         } else {
           s.pending.push(bytes); // tunnel still opening — queue
         }
-        try { ws.sendBinary(encodeContinue(id, 1024)); } catch {} // replenish window
+        try {
+          ws.sendBinary(encodeContinue(id, 1024));
+        } catch {} // replenish window
       } else if (type === WISP.CLOSE) {
         const s = streams.get(id);
         if (s?.sock) s.sock.destroy();

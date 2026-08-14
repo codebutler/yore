@@ -2,7 +2,10 @@
 // Playwright harness for Task 5: Notifications tab + view.
 import { chromium } from "playwright";
 const port = process.argv[2] || "8099";
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"] });
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH,
+  args: ["--no-sandbox"],
+});
 const page = await browser.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
@@ -31,8 +34,14 @@ const counts = await page.evaluate(async () => {
   // throwaway author
   const themKp = id.generateKeypair();
   const them = themKp.nostrPubkey;
-  const reply = await proto.makeEvent({ kind: "post", author: them, ts: Date.now(), text: "nice!", replyTo: mine.id }, themKp.nostrPrivKey);
-  const likeEv = await proto.makeEvent({ kind: "like", author: them, ts: Date.now() + 1, target: mine.id }, themKp.nostrPrivKey);
+  const reply = await proto.makeEvent(
+    { kind: "post", author: them, ts: Date.now(), text: "nice!", replyTo: mine.id },
+    themKp.nostrPrivKey,
+  );
+  const likeEv = await proto.makeEvent(
+    { kind: "like", author: them, ts: Date.now() + 1, target: mine.id },
+    themKp.nostrPrivKey,
+  );
   // Verify the derivation directly.
   const notifs = await import("/js/chirp/notifications.ts");
   const events = [mine, reply, likeEv];
@@ -61,7 +70,9 @@ await page.waitForSelector('.yore-window[app="chirp"] .chirp-notif', { timeout: 
 const rows = await page.locator('.yore-window[app="chirp"] .chirp-notif').count();
 if (rows < 2) throw new Error("expected >=2 notification rows, got " + rows);
 
-await page.locator('.yore-window[app="chirp"]').screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-notifications.png" });
+await page
+  .locator('.yore-window[app="chirp"]')
+  .screenshot({ path: ".screenshots/worktree-chirp-phase1/chirp-notifications.png" });
 console.log("NOTIFICATIONS OK", rows);
 if (errors.length) throw new Error("pageerrors: " + errors.join("; "));
 await browser.close();

@@ -6,7 +6,9 @@
 import { chromium } from "playwright";
 
 const PORT = process.argv[2] || "8099";
-const OUT = process.argv[3] || "/home/vbvntv/Code/pc-worktrees/wayland-phase2/.screenshots/wayland-phase2/4d-terminal-autostart.png";
+const OUT =
+  process.argv[3] ||
+  "/home/vbvntv/Code/pc-worktrees/wayland-phase2/.screenshots/wayland-phase2/4d-terminal-autostart.png";
 const URL = `http://localhost:${PORT}/index.html?user=eyes&mocknet=1`;
 
 const browser = await chromium.launch({ args: ["--no-sandbox"], headless: true });
@@ -75,7 +77,8 @@ for (let i = 0; i < 20; i++) {
   console.log(`  [iter ${i}] comp module: ${compLoaded}, shell prompt: ${hasShellPrompt}`);
   if (hasShellPrompt) {
     // Shell is up; now wait a few more cycles for Greenfield + proxy to load
-    if (i >= 6) { // Give at least ~9s total for Greenfield to load
+    if (i >= 6) {
+      // Give at least ~9s total for Greenfield to load
       proxReady = true;
       break;
     }
@@ -95,7 +98,9 @@ console.log("Shell output excerpt:", shellOut.slice(-300));
 // Verify env vars were auto-injected (look for the shell having processed the exports)
 // Note: exports don't produce visible output, so we check by having shell echo them
 console.log("Step 3: Verifying env vars were injected...");
-await page.evaluate(() => window.__wlSess.write("echo WLDISPLAY=$WAYLAND_DISPLAY XDG=$XDG_RUNTIME_DIR\n"));
+await page.evaluate(() =>
+  window.__wlSess.write("echo WLDISPLAY=$WAYLAND_DISPLAY XDG=$XDG_RUNTIME_DIR\n"),
+);
 await page.waitForTimeout(2000);
 const envCheck = await page.evaluate(() => window.__wlOut || "");
 console.log("Env check output (last 200):", envCheck.slice(-200));
@@ -119,7 +124,7 @@ for (let i = 0; i < 30; i++) {
     try {
       const wc = await import("/js/linux/wayland-compositor.ts");
       const comp = await wc.getWaylandCompositor();
-      comp.pointerMove(120 + (Math.random() * 50 | 0), 90 + (Math.random() * 30 | 0));
+      comp.pointerMove(120 + ((Math.random() * 50) | 0), 90 + ((Math.random() * 30) | 0));
     } catch {}
   });
 
@@ -146,7 +151,8 @@ const canvasInfo = await page.evaluate(() => {
     const ctx = canvas.getContext("2d");
     try {
       const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      let sum = 0, nz = 0;
+      let sum = 0,
+        nz = 0;
       for (let j = 0; j < d.length; j += 4) {
         sum += d[j] + d[j + 1] + d[j + 2];
         if (d[j] || d[j + 1] || d[j + 2]) nz++;

@@ -40,7 +40,8 @@ const pcctlB64 = readFileSync(pcctlPath).toString("base64");
 const localImage = existsSync(new URL("./.cache/buildroot-bzimage68.bin", import.meta.url))
   ? `${BASE}/scripts/e2e/.cache/buildroot-bzimage68.bin`
   : null;
-if (!localImage) fail("scripts/e2e/.cache/buildroot-bzimage68.bin missing (see e2e.yml cache step)");
+if (!localImage)
+  fail("scripts/e2e/.cache/buildroot-bzimage68.bin missing (see e2e.yml cache step)");
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -49,7 +50,8 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 await suppressBootWindows(page);
 page.on("console", (m) => {
   const t = m.text();
-  if (/error/i.test(m.type()) && !/favicon|Autoplay/.test(t)) console.log(`[page:${m.type()}] ${t}`);
+  if (/error/i.test(m.type()) && !/favicon|Autoplay/.test(t))
+    console.log(`[page:${m.type()}] ${t}`);
 });
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
 await page.evaluate(async () => {
@@ -65,7 +67,9 @@ await page.waitForTimeout(1500);
 
 const nukeTips = () =>
   page.evaluate(() => {
-    for (const w of document.querySelectorAll('.yore-window[app="tips"], .yore-window[app="stickies"]'))
+    for (const w of document.querySelectorAll(
+      '.yore-window[app="tips"], .yore-window[app="stickies"]',
+    ))
       w.remove();
   });
 await nukeTips();
@@ -78,15 +82,17 @@ await page.evaluate(
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     await vfs.write("/Home/pcctl", { blob: new Blob([bytes]) });
     // Phase 1 (guest→browser): set the host clipboard to t1.
-    await vfs.write(
-      "/Home/clip1.sh",
-      { body: ["cp /mnt/Home/pcctl /tmp/pcctl && chmod +x /tmp/pcctl", `/tmp/pcctl clipset ${t1}`, "echo CLIP1-DONE"].join("\n") },
-    );
+    await vfs.write("/Home/clip1.sh", {
+      body: [
+        "cp /mnt/Home/pcctl /tmp/pcctl && chmod +x /tmp/pcctl",
+        `/tmp/pcctl clipset ${t1}`,
+        "echo CLIP1-DONE",
+      ].join("\n"),
+    });
     // Phase 2 (browser→guest): read the host clipboard back and relay it prefixed.
-    await vfs.write(
-      "/Home/clip2.sh",
-      { body: ['/tmp/pcctl clipset "GOT:$(/tmp/pcctl clipget)"', "echo CLIP2-DONE"].join("\n") },
-    );
+    await vfs.write("/Home/clip2.sh", {
+      body: ['/tmp/pcctl clipset "GOT:$(/tmp/pcctl clipget)"', "echo CLIP2-DONE"].join("\n"),
+    });
   },
   { b64: pcctlB64, t1: T1 },
 );
@@ -175,7 +181,8 @@ async function guestRun(cmd, settleMs = 2500) {
 }
 const readClip = () =>
   page.evaluate(async () => (await import("/js/clipboard.ts")).getClipboardText());
-const setClip = (t) => page.evaluate(async (v) => (await import("/js/clipboard.ts")).copyText(v), t);
+const setClip = (t) =>
+  page.evaluate(async (v) => (await import("/js/clipboard.ts")).copyText(v), t);
 
 await page.keyboard.press("Enter"); // wake the prompt
 await page.waitForTimeout(400);
@@ -217,7 +224,8 @@ console.log(`OK: browser→guest clipboard over vsock → guest read back ${JSON
 
 await page.evaluate(async () => {
   const vfs = await import("/js/vfs/index.ts");
-  for (const f of ["/Home/pcctl", "/Home/clip1.sh", "/Home/clip2.sh"]) await vfs.remove(f).catch(() => {});
+  for (const f of ["/Home/pcctl", "/Home/clip1.sh", "/Home/clip2.sh"])
+    await vfs.remove(f).catch(() => {});
 });
 console.log("E2E PASS: v86 bidirectional guest↔browser clipboard over vsock (no NIC)");
 await browser.close();

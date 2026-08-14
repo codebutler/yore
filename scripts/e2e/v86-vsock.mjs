@@ -38,7 +38,8 @@ const pcctlB64 = readFileSync(pcctlPath).toString("base64");
 const localImage = existsSync(new URL("./.cache/buildroot-bzimage68.bin", import.meta.url))
   ? `${BASE}/scripts/e2e/.cache/buildroot-bzimage68.bin`
   : null;
-if (!localImage) fail("scripts/e2e/.cache/buildroot-bzimage68.bin missing (see e2e.yml cache step)");
+if (!localImage)
+  fail("scripts/e2e/.cache/buildroot-bzimage68.bin missing (see e2e.yml cache step)");
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -47,7 +48,8 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 await suppressBootWindows(page);
 page.on("console", (m) => {
   const t = m.text();
-  if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t)) console.log(`[page:${m.type()}] ${t}`);
+  if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t))
+    console.log(`[page:${m.type()}] ${t}`);
 });
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
 await page.evaluate(async () => {
@@ -216,9 +218,7 @@ console.log(`OK: pcctl clipset over vsock (no NIC) → host clipboard = ${JSON.s
 let calcOpen = false;
 const calcDeadline = Date.now() + 30_000;
 while (Date.now() < calcDeadline) {
-  calcOpen = await page.evaluate(
-    () => !!document.querySelector('.yore-window[app="calc"]'),
-  );
+  calcOpen = await page.evaluate(() => !!document.querySelector('.yore-window[app="calc"]'));
   if (calcOpen) break;
   await page.waitForTimeout(1500);
 }
@@ -235,6 +235,8 @@ await page.evaluate(async () => {
   const vfs = await import("/js/vfs/index.ts");
   for (const f of ["/Home/pcctl", "/Home/v.sh"]) await vfs.remove(f).catch(() => {});
 });
-console.log("E2E PASS: /Ctl over virtio-vsock on v86 — clipset + open calc with no NIC (v86-vsock-verified.png)");
+console.log(
+  "E2E PASS: /Ctl over virtio-vsock on v86 — clipset + open calc with no NIC (v86-vsock-verified.png)",
+);
 await browser.close();
 process.exit(0);

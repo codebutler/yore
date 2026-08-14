@@ -93,4 +93,6 @@ if (findings.length) {
   );
   process.exit(1);
 }
-console.log(`✓ appjs-DOM gate: ${files.length} js/apps .js files are DOM-free (${ALLOWLIST.size} documented exceptions).`);
+console.log(
+  `✓ appjs-DOM gate: ${files.length} js/apps .js files are DOM-free (${ALLOWLIST.size} documented exceptions).`,
+);

@@ -95,7 +95,9 @@ await page.addInitScript(() => {
           const attr = (e.attribution || [])
             .map((a) => `${a.name || ""}:${a.containerSrc || a.containerName || ""}`)
             .join(",");
-          console.warn(`[longtask] ${Math.round(e.duration)}ms start=${Math.round(e.startTime)} ${attr}`);
+          console.warn(
+            `[longtask] ${Math.round(e.duration)}ms start=${Math.round(e.startTime)} ${attr}`,
+          );
         }
       }
     });
@@ -368,7 +370,10 @@ async function isAlive(label, timeoutMs = 60000) {
     await Promise.race([
       probe,
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`main thread blocked >${timeoutMs}ms`)), timeoutMs);
+        timer = setTimeout(
+          () => reject(new Error(`main thread blocked >${timeoutMs}ms`)),
+          timeoutMs,
+        );
       }),
     ]);
     console.log(`ALIVE ${label} (${Date.now() - t0}ms)`);
@@ -527,7 +532,9 @@ if (process.env.MIRC_CONNECT === "1" && mainRect) {
     netAfter = lastNetRounds();
     if (firstClimbAt < 0 && netAfter > netBefore) {
       firstClimbAt = (i + 1) * 3;
-      console.log(`CONNECT: net rounds first climbed ${netBefore} → ${netAfter} at ~${firstClimbAt}s`);
+      console.log(
+        `CONNECT: net rounds first climbed ${netBefore} → ${netAfter} at ~${firstClimbAt}s`,
+      );
     }
   }
   console.log(

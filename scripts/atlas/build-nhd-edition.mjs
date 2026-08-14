@@ -27,7 +27,18 @@
 
 // @ts-nocheck — build-time Node script (ogr2ogr + tippecanoe + xorriso; not SDK).
 import { execFile } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync, statSync, createReadStream, createWriteStream } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  existsSync,
+  rmSync,
+  readdirSync,
+  statSync,
+  createReadStream,
+  createWriteStream,
+} from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
@@ -41,21 +52,62 @@ const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const VOLUME_LABEL = "Atlas Hydro";
 
-const NHD_BASE =
-  "https://prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHD/State/GDB";
+const NHD_BASE = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHD/State/GDB";
 
 // The 50 states + DC as USGS staged-product names (underscored). The national
 // build iterates these; --states picks a subset, --sample is DC only.
 export const STATES = [
-  "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado",
-  "Connecticut", "Delaware", "District_of_Columbia", "Florida", "Georgia",
-  "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa", "Kansas", "Kentucky",
-  "Louisiana", "Maine", "Maryland", "Massachusetts", "Michigan", "Minnesota",
-  "Mississippi", "Missouri", "Montana", "Nebraska", "Nevada", "New_Hampshire",
-  "New_Jersey", "New_Mexico", "New_York", "North_Carolina", "North_Dakota",
-  "Ohio", "Oklahoma", "Oregon", "Pennsylvania", "Rhode_Island",
-  "South_Carolina", "South_Dakota", "Tennessee", "Texas", "Utah", "Vermont",
-  "Virginia", "Washington", "West_Virginia", "Wisconsin", "Wyoming",
+  "Alabama",
+  "Alaska",
+  "Arizona",
+  "Arkansas",
+  "California",
+  "Colorado",
+  "Connecticut",
+  "Delaware",
+  "District_of_Columbia",
+  "Florida",
+  "Georgia",
+  "Hawaii",
+  "Idaho",
+  "Illinois",
+  "Indiana",
+  "Iowa",
+  "Kansas",
+  "Kentucky",
+  "Louisiana",
+  "Maine",
+  "Maryland",
+  "Massachusetts",
+  "Michigan",
+  "Minnesota",
+  "Mississippi",
+  "Missouri",
+  "Montana",
+  "Nebraska",
+  "Nevada",
+  "New_Hampshire",
+  "New_Jersey",
+  "New_Mexico",
+  "New_York",
+  "North_Carolina",
+  "North_Dakota",
+  "Ohio",
+  "Oklahoma",
+  "Oregon",
+  "Pennsylvania",
+  "Rhode_Island",
+  "South_Carolina",
+  "South_Dakota",
+  "Tennessee",
+  "Texas",
+  "Utah",
+  "Vermont",
+  "Virginia",
+  "Washington",
+  "West_Virginia",
+  "Wisconsin",
+  "Wyoming",
 ];
 
 // NHD layer → our tile layer + geometry. Waterbody + Area are polygon water;
@@ -84,12 +136,18 @@ async function ogrLayer(gdb, nhdLayer, outPath) {
     await execFileP(
       "ogr2ogr",
       [
-        "-f", "GeoJSONSeq",
-        "-t_srs", "EPSG:4326",
-        "-dim", "XY",
-        "-select", "gnis_name,fcode",
-        "-nlt", "PROMOTE_TO_MULTI",
-        "-lco", "RS=NO",
+        "-f",
+        "GeoJSONSeq",
+        "-t_srs",
+        "EPSG:4326",
+        "-dim",
+        "XY",
+        "-select",
+        "gnis_name,fcode",
+        "-nlt",
+        "PROMOTE_TO_MULTI",
+        "-lco",
+        "RS=NO",
         outPath,
         gdb,
         nhdLayer,
@@ -116,10 +174,13 @@ async function tileHydro(work, layerArgs, maxZoom) {
   await execFileP(
     "tippecanoe",
     [
-      "-o", pmtiles,
+      "-o",
+      pmtiles,
       "--force",
-      "-Z", "4",
-      "-z", String(maxZoom),
+      "-Z",
+      "4",
+      "-z",
+      String(maxZoom),
       "--drop-densest-as-needed",
       "--coalesce-densest-as-needed",
       "--simplification=10",
@@ -132,7 +193,14 @@ async function tileHydro(work, layerArgs, maxZoom) {
 }
 
 export function packHydroIso(pmtilesBytes, bbox, builtFrom) {
-  const meta = { version: 1, volumeLabel: VOLUME_LABEL, format: "pmtiles", tiles: "/terrain.pmtiles", bbox, builtFrom };
+  const meta = {
+    version: 1,
+    volumeLabel: VOLUME_LABEL,
+    format: "pmtiles",
+    tiles: "/terrain.pmtiles",
+    bbox,
+    builtFrom,
+  };
   const files = {
     "/terrain.pmtiles": pmtilesBytes,
     "/meta.json": new Uint8Array(gzipSync(Buffer.from(JSON.stringify(meta), "utf8"), { level: 9 })),
@@ -201,7 +269,9 @@ async function main() {
         ? statesArg.split(",").map((s) => s.trim())
         : null;
   if (!states) {
-    console.error("usage: bun scripts/atlas/build-nhd-edition.mjs --sample | --states all|<A,B,…> [--out <path>]");
+    console.error(
+      "usage: bun scripts/atlas/build-nhd-edition.mjs --sample | --states all|<A,B,…> [--out <path>]",
+    );
     process.exit(2);
   }
   const cacheDir = (() => {
@@ -210,14 +280,22 @@ async function main() {
   })();
   mkdirSync(cacheDir, { recursive: true });
   const outArg = argv.indexOf("--out");
-  const out = outArg >= 0 ? argv[outArg + 1] : sample ? join(HERE, "../../test-fixtures/atlas-hydro-sample.iso") : join(HERE, "../../data/atlas/_dist/atlas-hydro.iso");
+  const out =
+    outArg >= 0
+      ? argv[outArg + 1]
+      : sample
+        ? join(HERE, "../../test-fixtures/atlas-hydro-sample.iso")
+        : join(HERE, "../../data/atlas/_dist/atlas-hydro.iso");
   mkdirSync(dirname(out), { recursive: true });
 
   console.log(`states: ${states.length}${sample ? " (DC sample)" : ""}  cache: ${cacheDir}`);
   const iso = await buildHydroIso({ states, cacheDir });
   writeFileSync(out, iso);
   const sha256 = await sha256Hex(iso);
-  writeFileSync(`${out}.json`, JSON.stringify({ bytes: iso.length, sha256, format: "pmtiles" }, null, 2) + "\n");
+  writeFileSync(
+    `${out}.json`,
+    JSON.stringify({ bytes: iso.length, sha256, format: "pmtiles" }, null, 2) + "\n",
+  );
   console.log(`\n${out}\n  ${iso.length.toLocaleString()} bytes  sha256=${sha256}`);
 }
 

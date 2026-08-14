@@ -190,7 +190,9 @@ await page.evaluate(() => {
 });
 await page.waitForTimeout(1200);
 await page.evaluate(() => {
-  for (const w of document.querySelectorAll('.yore-window[app="tips"], .yore-window[app="stickies"]'))
+  for (const w of document.querySelectorAll(
+    '.yore-window[app="tips"], .yore-window[app="stickies"]',
+  ))
     w.remove();
 });
 

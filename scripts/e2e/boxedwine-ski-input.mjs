@@ -95,8 +95,13 @@ async function dismissChrome(page) {
         w.querySelector("yore-close, .yore-close")?.click();
       }
     }
-    for (const b of document.querySelectorAll("dialog.yore-dialog button, .yore-modal-host button")) {
-      if (/^Cancel$/i.test((b.textContent || "").trim()) || /ok|close|dismiss/i.test(b.textContent || "")) {
+    for (const b of document.querySelectorAll(
+      "dialog.yore-dialog button, .yore-modal-host button",
+    )) {
+      if (
+        /^Cancel$/i.test((b.textContent || "").trim()) ||
+        /ok|close|dismiss/i.test(b.textContent || "")
+      ) {
         b.click();
       }
     }

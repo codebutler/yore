@@ -128,7 +128,9 @@ async function main() {
     models = models.filter((m) => want.some((w) => m.id.includes(w) || m.label.includes(w)));
   }
   const scenFilter = arg("scenarios", "")
-    ? arg("scenarios", "").split(",").map((s) => s.trim())
+    ? arg("scenarios", "")
+        .split(",")
+        .map((s) => s.trim())
     : null;
 
   console.log(`[eval] models: ${models.map((m) => m.label).join(", ")}`);
@@ -139,7 +141,9 @@ async function main() {
       const out = await page.evaluate(evalModelInPage, { modelId: m.id, filter: scenFilter });
       report.push({ ...m, ...out });
       const passed = out.results.filter((r) => r.pass).length;
-      console.log(`[eval] ${m.label}: ${passed}/${out.results.length} passed, load ${out.loadMs}ms`);
+      console.log(
+        `[eval] ${m.label}: ${passed}/${out.results.length} passed, load ${out.loadMs}ms`,
+      );
     } catch (e) {
       console.error(`[eval] ${m.label} FAILED:`, String(e).slice(0, 200));
       report.push({ ...m, error: String(e) });
@@ -153,7 +157,8 @@ async function main() {
 }
 
 function printScorecard(report) {
-  const rate = (rs) => (rs.length ? Math.round((rs.filter((r) => r.pass).length / rs.length) * 100) : 0);
+  const rate = (rs) =>
+    rs.length ? Math.round((rs.filter((r) => r.pass).length / rs.length) * 100) : 0;
   console.log("\n=== SCORECARD ===");
   console.log("| Model | Chat % | Tools % | Overall % | Avg tool ms | Load ms |");
   console.log("|---|---|---|---|---|---|");
@@ -164,7 +169,9 @@ function printScorecard(report) {
     }
     const chat = m.results.filter((r) => !r.tools);
     const tool = m.results.filter((r) => r.tools);
-    const toolMs = tool.length ? Math.round(tool.reduce((s, r) => s + (r.ms || 0), 0) / tool.length) : 0;
+    const toolMs = tool.length
+      ? Math.round(tool.reduce((s, r) => s + (r.ms || 0), 0) / tool.length)
+      : 0;
     console.log(
       `| ${m.label} | ${rate(chat)} | ${rate(tool)} | ${rate(m.results)} | ${toolMs} | ${m.loadMs} |`,
     );

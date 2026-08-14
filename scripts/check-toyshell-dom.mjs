@@ -63,7 +63,10 @@ function visit(node) {
     const name = node.text;
     const parent = node.parent;
     const isAccessName = ts.isPropertyAccessExpression(parent) && parent.name === node;
-    if (DOM_TYPE_NAMES.has(name) && (ts.isTypeReferenceNode(parent) || ts.isTypeQueryNode(parent))) {
+    if (
+      DOM_TYPE_NAMES.has(name) &&
+      (ts.isTypeReferenceNode(parent) || ts.isTypeQueryNode(parent))
+    ) {
       reportAt(node, `DOM type name \`${name}\` used as a type`);
     }
     if (isAccessName && name === "raw") {
@@ -79,7 +82,10 @@ function visit(node) {
   if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
     const callee = node.expression.text;
     if (callee === "wrapEl" || callee === "wrapUnknown") {
-      reportAt(node, `\`${callee}()\` call — toy-shell hands opaque handles through, it doesn't unwrap them`);
+      reportAt(
+        node,
+        `\`${callee}()\` call — toy-shell hands opaque handles through, it doesn't unwrap them`,
+      );
     }
   }
   ts.forEachChild(node, visit);
@@ -87,7 +93,9 @@ function visit(node) {
 visit(src);
 
 if (findings.length) {
-  console.error("✗ toyshell-DOM gate: js/lib/toy-shell.ts names a DOM type or reaches past El (#627 Phase 3 §2).\n");
+  console.error(
+    "✗ toyshell-DOM gate: js/lib/toy-shell.ts names a DOM type or reaches past El (#627 Phase 3 §2).\n",
+  );
   for (const f of findings) console.error("  " + f);
   console.error(`\n${findings.length} finding(s).`);
   process.exit(1);

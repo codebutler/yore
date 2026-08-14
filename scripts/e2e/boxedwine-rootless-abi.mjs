@@ -14,9 +14,8 @@ await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { 
 
 const result = await page.evaluate(async () => {
   const { encodeGuestMessage, decodePcwmMessage } = await import("/js/apps/wine/winepc-abi.ts");
-  const { createWmSab, createWmServicer } = await import(
-    "/js/apps/wine/engines/boxed/wm-servicer.ts"
-  );
+  const { createWmSab, createWmServicer } =
+    await import("/js/apps/wine/engines/boxed/wm-servicer.ts");
   const sab = createWmSab(64 * 1024);
   const ctrl = new Int32Array(sab, 0, 8);
   const data = new Uint8Array(sab, 32);

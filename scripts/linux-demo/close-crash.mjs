@@ -19,7 +19,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../..");
 const port = Number(process.env.PORT || 8196);
 const server = spawn("python3", ["dev-server.py", String(port)], { cwd: root, stdio: "ignore" });
-const stop = () => { try { server.kill(); } catch {} };
+const stop = () => {
+  try {
+    server.kill();
+  } catch {}
+};
 process.on("exit", stop);
 await new Promise((r) => setTimeout(r, 800));
 
@@ -34,17 +38,33 @@ page.on("pageerror", (e) => {
   else if (!/host glue|secondary cpu/i.test(e.message)) console.log("[pageerror]", e.message);
 });
 
-await page.addInitScript(() => { try { localStorage.setItem("yore.boot.mobileWarningDismissed", "1"); } catch {} });
+await page.addInitScript(() => {
+  try {
+    localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
+  } catch {}
+});
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
 await page.waitForSelector("yore-taskbar", { timeout: 20000 });
 
-const panicked = () => page.evaluate(() =>
-  [...document.querySelectorAll('.yore-window[app="terminal"]')].some((e) => /panic/i.test(e.textContent || "")));
+const panicked = () =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('.yore-window[app="terminal"]')].some((e) =>
+      /panic/i.test(e.textContent || ""),
+    ),
+  );
 
 // Open Linux, let the kernel boot to a prompt.
-await page.evaluate(async () => { const r = await import("/js/app-registry.ts"); await r.openApp("linux"); });
+await page.evaluate(async () => {
+  const r = await import("/js/app-registry.ts");
+  await r.openApp("linux");
+});
 await new Promise((r) => setTimeout(r, 20000));
-if (await panicked()) { console.log("[close-crash] INCONCLUSIVE — boot panic (#108); re-run"); await browser.close(); stop(); process.exit(2); }
+if (await panicked()) {
+  console.log("[close-crash] INCONCLUSIVE — boot panic (#108); re-run");
+  await browser.close();
+  stop();
+  process.exit(2);
+}
 
 // Close the window through the real close path (× → closeWindow): SIGHUPs the
 // session, disposes the renderer, then the kernel respawns the shell.
@@ -60,12 +80,19 @@ await page.evaluate(async () => {
 await new Promise((r) => setTimeout(r, 8000));
 
 const winGone = await page.evaluate(() => !document.querySelector('.yore-window[app="terminal"]'));
-const trayAlive = await page.evaluate(() => !!document.querySelector('yore-tray-icon[data-id="linux"]'));
-console.log(`[close-crash] window gone: ${winGone}, tray alive: ${trayAlive}, disposed errors: ${disposedErrors.length}`);
+const trayAlive = await page.evaluate(
+  () => !!document.querySelector('yore-tray-icon[data-id="linux"]'),
+);
+console.log(
+  `[close-crash] window gone: ${winGone}, tray alive: ${trayAlive}, disposed errors: ${disposedErrors.length}`,
+);
 for (const m of disposedErrors) console.log("  →", m);
 
 await browser.close();
 stop();
-if (!winGone || disposedErrors.length) { console.log("[close-crash] FAIL"); process.exit(1); }
+if (!winGone || disposedErrors.length) {
+  console.log("[close-crash] FAIL");
+  process.exit(1);
+}
 console.log("[close-crash] PASS");
 process.exit(0);

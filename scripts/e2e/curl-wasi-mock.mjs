@@ -34,7 +34,12 @@ const RESPONSE = enc.encode(
 /** Run curl.wasm with the given args against the mock network; returns
  *  { code, stdout, log } where log records the bridge calls made. */
 function runCurl(args) {
-  const wasi = new WASI({ version: "preview1", args: ["curl", ...args], env: {}, returnOnExit: true });
+  const wasi = new WASI({
+    version: "preview1",
+    args: ["curl", ...args],
+    env: {},
+    returnOnExit: true,
+  });
   const conns = new Map(); // fd -> { rx, pos, sentReq }
   const log = { resolve: 0, connect: 0, send: 0, recv: 0, close: 0 };
   let memory;

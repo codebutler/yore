@@ -47,17 +47,38 @@ const installed = await page.evaluate(async (base) => {
   const { verifyBytes, sha256Hex } = await import("/js/packages/verify.ts");
   const vfs = await import("/js/vfs/index.ts");
   const { mountIso } = await import("/js/vfs/iso-mount.ts");
-  const buf = new Uint8Array(await (await fetch(base + "/test-fixtures/atlas-data.iso")).arrayBuffer());
+  const buf = new Uint8Array(
+    await (await fetch(base + "/test-fixtures/atlas-data.iso")).arrayBuffer(),
+  );
   const entry = {
-    pkgId: "atlas-data", title: "Atlas Data", isoName: "atlas-data.iso",
-    url: base + "/test-fixtures/atlas-data.iso", bytes: buf.length,
-    sha256: await sha256Hex(buf), version: 1, volumeName: "Atlas Data",
+    pkgId: "atlas-data",
+    title: "Atlas Data",
+    isoName: "atlas-data.iso",
+    url: base + "/test-fixtures/atlas-data.iso",
+    bytes: buf.length,
+    sha256: await sha256Hex(buf),
+    version: 1,
+    volumeName: "Atlas Data",
   };
   const mkdirp = async (dir) => {
-    const parts = dir.split("/").filter(Boolean); let cur = "";
-    for (const p of parts) { cur += "/" + p; if (!(await vfs.stat(cur))) await vfs.mkdir(cur); }
+    const parts = dir.split("/").filter(Boolean);
+    let cur = "";
+    for (const p of parts) {
+      cur += "/" + p;
+      if (!(await vfs.stat(cur))) await vfs.mkdir(cur);
+    }
   };
-  const ui = { begin: () => ({ signal: new AbortController().signal }), progress() {}, async fail() { return "cancel"; }, async confirmUpdate() { return "update"; }, async finish() {} };
+  const ui = {
+    begin: () => ({ signal: new AbortController().signal }),
+    progress() {},
+    async fail() {
+      return "cancel";
+    },
+    async confirmUpdate() {
+      return "update";
+    },
+    async finish() {},
+  };
   const deps = { stat: vfs.stat, mkdirp, write: vfs.write, mountIso, verify: verifyBytes, ui };
   const mountPath = await installCore(entry, deps);
   // Eject the session mount so the app's own ensureDisc re-mounts it (the real path).
@@ -73,7 +94,10 @@ const installed = await page.evaluate(async (base) => {
 await win.locator(".atlas-detail").click();
 await page.locator(".yore-context-menu").waitFor({ state: "visible", timeout: 5000 });
 await page.locator(".yore-context-menu").getByText("Detailed — Natural Earth").click();
-await page.locator('.yore-window[app="atlas"] .atlas-msg').filter({ hasText: "Detailed loaded" }).waitFor({ timeout: 20000 });
+await page
+  .locator('.yore-window[app="atlas"] .atlas-msg')
+  .filter({ hasText: "Detailed loaded" })
+  .waitFor({ timeout: 20000 });
 await page.waitForTimeout(400);
 const isDetailed = await page.evaluate(() =>
   import("/js/apps/atlas/data-source.ts").then((m) => m.editionInstalled("atlas-data")),

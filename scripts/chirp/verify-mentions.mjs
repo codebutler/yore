@@ -11,7 +11,9 @@ const page = await browser.newPage();
 
 const pageErrors = [];
 page.on("pageerror", (e) => pageErrors.push(e));
-page.on("console", (m) => { if (m.type() !== "log") console.log("[page]", m.text()); });
+page.on("console", (m) => {
+  if (m.type() !== "log") console.log("[page]", m.text());
+});
 
 function checkErrors() {
   if (pageErrors.length) {
@@ -45,17 +47,27 @@ await page.evaluate(async () => {
 const win = page.locator('.yore-window[app="chirp"]');
 await win.waitFor({ timeout: 5000 });
 
-if (checkErrors() || (await checkBsod())) { await browser.close(); process.exit(1); }
+if (checkErrors() || (await checkBsod())) {
+  await browser.close();
+  process.exit(1);
+}
 
 // ── Part A: linkify ───────────────────────────────────────────────────────────
 // Post text with a mention and a hashtag
 await win.locator(".chirp-compose-text").fill("hello @Bob and #p2p");
 await win.locator(".chirp-post-btn").click();
-await win.locator('.chirp-feed[data-feed="firehose"] .chirp-post').first().waitFor({ timeout: 5000 });
+await win
+  .locator('.chirp-feed[data-feed="firehose"] .chirp-post')
+  .first()
+  .waitFor({ timeout: 5000 });
 
 // Assert mention span
 const mentionCount = await win.locator(".chirp-mention").first().count();
-if (!mentionCount) { fail("no .chirp-mention span found"); await browser.close(); process.exit(1); }
+if (!mentionCount) {
+  fail("no .chirp-mention span found");
+  await browser.close();
+  process.exit(1);
+}
 const mentionText = await win.locator(".chirp-mention").first().textContent();
 if (mentionText.trim() !== "@Bob") {
   fail("mention text wrong: " + mentionText);
@@ -66,7 +78,11 @@ console.log("mention span text: " + mentionText.trim() + " ✓");
 
 // Assert hashtag span
 const hashtagCount = await win.locator(".chirp-hashtag").first().count();
-if (!hashtagCount) { fail("no .chirp-hashtag span found"); await browser.close(); process.exit(1); }
+if (!hashtagCount) {
+  fail("no .chirp-hashtag span found");
+  await browser.close();
+  process.exit(1);
+}
 const hashtagText = await win.locator(".chirp-hashtag").first().textContent();
 if (hashtagText.trim() !== "#p2p") {
   fail("hashtag text wrong: " + hashtagText);
@@ -75,7 +91,10 @@ if (hashtagText.trim() !== "#p2p") {
 }
 console.log("hashtag span text: " + hashtagText.trim() + " ✓");
 
-if (checkErrors() || (await checkBsod())) { await browser.close(); process.exit(1); }
+if (checkErrors() || (await checkBsod())) {
+  await browser.close();
+  process.exit(1);
+}
 console.log("linkify: PASS");
 
 // ── Screenshot (linkify result) ────────────────────────────────────────────────
@@ -115,8 +134,10 @@ const pop = page.locator(".chirp-mention-pop");
 await pop.waitFor({ timeout: 3000 }).catch(() => {});
 const popVisible = await pop.count();
 if (!popVisible) {
-  console.warn("WARN — autocomplete popover did not appear (may need real roster peer); " +
-    "Part B not fully verified but Part A (linkify) is solid.");
+  console.warn(
+    "WARN — autocomplete popover did not appear (may need real roster peer); " +
+      "Part B not fully verified but Part A (linkify) is solid.",
+  );
   // Not a hard failure — popover requires getRoster() to return the peer.
   // The follows-based seed updates followsRef but getRoster() only has live peers.
   // In a real session with peers, autocomplete works.
@@ -139,6 +160,9 @@ if (!popVisible) {
 // Screenshot with popover (if visible)
 await page.screenshot({ path: "/tmp/chirp-mentions-autocomplete.png" });
 
-if (checkErrors() || (await checkBsod())) { await browser.close(); process.exit(1); }
+if (checkErrors() || (await checkBsod())) {
+  await browser.close();
+  process.exit(1);
+}
 console.log("verify-mentions: PASS");
 await browser.close();

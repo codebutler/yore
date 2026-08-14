@@ -167,7 +167,12 @@ const info = await page.evaluate(() => {
       try {
         const ctx = canvas.getContext("2d");
         // Offscreen transferred — getContext may fail; try anyway
-        const img = ctx?.getImageData?.(0, 0, Math.min(40, canvas.width), Math.min(40, canvas.height));
+        const img = ctx?.getImageData?.(
+          0,
+          0,
+          Math.min(40, canvas.width),
+          Math.min(40, canvas.height),
+        );
         if (img) {
           let nonZero = 0;
           for (let i = 0; i < img.data.length; i += 4) {

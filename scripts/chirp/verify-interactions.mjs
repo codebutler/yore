@@ -1,6 +1,9 @@
 import { chromium } from "playwright";
 const exe = process.env.CHROMIUM_PATH;
-const b = await chromium.launch({ args: ["--no-sandbox"], ...(exe ? { executablePath: exe } : {}) });
+const b = await chromium.launch({
+  args: ["--no-sandbox"],
+  ...(exe ? { executablePath: exe } : {}),
+});
 const p = await b.newPage();
 const errs = [];
 p.on("pageerror", (e) => errs.push(e.message));
@@ -14,7 +17,8 @@ const ok = await p.evaluate(async () => {
   const lk = await net.like(base.id, base.author);
   const rp = await net.repost(base.id, base.author, "quote!");
   const re = await net.reply("a reply", base.id, base.author);
-  for (const ev of [base, lk, rp, re]) if (!(await proto.verifyEvent(ev))) throw new Error("verify failed " + ev.kind);
+  for (const ev of [base, lk, rp, re])
+    if (!(await proto.verifyEvent(ev))) throw new Error("verify failed " + ev.kind);
   if (lk.kind !== "like" || lk.target !== base.id) throw new Error("bad like");
   if (rp.kind !== "repost" || rp.comment !== "quote!") throw new Error("bad repost");
   if (re.replyTo !== base.id) throw new Error("bad reply");

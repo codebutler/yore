@@ -32,7 +32,8 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 await suppressBootWindows(page);
 page.on("console", (m) => {
   const t = m.text();
-  if (/error/i.test(m.type()) && !/favicon|Autoplay/.test(t)) console.log(`[page:${m.type()}] ${t}`);
+  if (/error/i.test(m.type()) && !/favicon|Autoplay/.test(t))
+    console.log(`[page:${m.type()}] ${t}`);
 });
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
 await page.evaluate(async () => {
@@ -99,7 +100,11 @@ await page.evaluate(async () => {
 // Boot the vendored x86_64 QEMU guest (all assets local).
 await page.evaluate(async () => {
   const store = await import("/js/apps/machines/store.ts");
-  await store.createVm({ name: "E2E QemuAudio", backendId: "qemu", profileId: "qemu-linux-x86_64" });
+  await store.createVm({
+    name: "E2E QemuAudio",
+    backendId: "qemu",
+    profileId: "qemu-linux-x86_64",
+  });
   const reg = await import("/js/app-registry.ts");
   await reg.openApp("machines");
 });

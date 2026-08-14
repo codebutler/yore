@@ -89,7 +89,10 @@ async function ps() {
   return page.evaluate(() => window.__ps || "");
 }
 console.log("\n=== BUG 2: close behavior ===");
-console.log("wl-eyes proc count BEFORE close:", JSON.stringify((await ps()).trim().split("\n").slice(-3)));
+console.log(
+  "wl-eyes proc count BEFORE close:",
+  JSON.stringify((await ps()).trim().split("\n").slice(-3)),
+);
 
 await page.evaluate(() => {
   const w = [...document.querySelectorAll('.yore-window[app="linux"]')].at(-1);
@@ -103,6 +106,9 @@ const winGone = await page.evaluate(
   () => document.querySelectorAll('.yore-window[app="linux"]').length === 0,
 );
 console.log("pc window closed:", winGone);
-console.log("wl-eyes proc count AFTER close:", JSON.stringify((await ps()).trim().split("\n").slice(-3)));
+console.log(
+  "wl-eyes proc count AFTER close:",
+  JSON.stringify((await ps()).trim().split("\n").slice(-3)),
+);
 
 await browser.close();

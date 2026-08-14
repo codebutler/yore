@@ -189,9 +189,9 @@ export interface StickyWindowHandlers {
 }
 
 // Wires the per-window DOM listeners dom-host.js used to drive via
-// MutationObserver: geometry changes now come from yore-window's own
-// `yore-window-geom-changed` event (fired at the end of a drag/resize —
-// js/components/yore-window.js), and the active-class flip is detected by
+// MutationObserver: geometry changes come from the platform window handle's
+// `onGeomSettled` (announced by the frame at the end of a drag/resize —
+// sdk/gui/window-surface.ts), and the active-class flip is detected by
 // diffing on the shared TOPIC_WINDOWS_CHANGED bus topic (fired on every
 // focus/minimize/etc. change) instead of a per-window MutationObserver.
 // Returns an unwire function.

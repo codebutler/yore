@@ -373,7 +373,12 @@
           "path": "js/fancytext.ts",
           "title": "fancytext",
           "blurb": "FancyText — picker dialog + 30-style SVG renderer.",
-          "exports": ["FANCY_TEXT_STYLES", "renderFancyText", "openFancyTextPicker"]
+          "exports": [
+            "FANCY_TEXT_STYLES",
+            "renderFancyText",
+            "renderFancyTextMarkup",
+            "openFancyTextPicker"
+          ]
         },
         {
           "path": "js/file-actions.ts",
@@ -871,7 +876,8 @@
             "toggleMaximize",
             "maximizeWindow",
             "unmaximizeWindow",
-            "snapWindow"
+            "snapWindow",
+            "bindWindowFrameActions"
           ]
         },
         {
@@ -1255,6 +1261,7 @@
             "collectDockSubtree",
             "findDockTarget",
             "saveClusterDocks",
+            "bindClusterDrag",
             "reflowCluster"
           ]
         },
@@ -1295,6 +1302,7 @@
             "notifyWindowDeactivated",
             "syncWindowKeyHandler",
             "clampToViewport",
+            "bindWindowFrame",
             "snap",
             "setWindowGeom",
             "getWindowsInGroup",

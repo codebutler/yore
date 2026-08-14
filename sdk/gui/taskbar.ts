@@ -204,15 +204,22 @@ yore-start-button {
      white desaturated the dark-mode navy into gray. Relative color
      syntax keeps chroma + hue, only bumps L. In dark mode we also
      bump chroma so the lifted color reads as a saturated navy
-     instead of gray (bg-window's chroma is near zero). */
-    background: oklch(from var(--bg-window) calc(l + 0.12) c h);
+     instead of gray (bg-window's chroma is near zero). A flat accent
+     wash is layered on top so the button's resting state visibly
+     participates in an accent-color change — before this, only the
+     1px border and the small glyph tinted, which read as "doesn't
+     respond to theme" next to a titlebar or active task button going
+     fully accent-colored (task buttons already tint on press below). */
+    background:
+        linear-gradient(rgb(var(--c-accent) / 0.07), rgb(var(--c-accent) / 0.07)),
+        oklch(from var(--bg-window) calc(l + 0.12) c h);
     border-right: 1px solid rgb(var(--c-accent) / 0.35);
 }
 @media (prefers-color-scheme: dark) {
     yore-start-button {
-        background: oklch(
-            from var(--bg-window) calc(l + 0.12) calc(c + 0.06) h
-        );
+        background:
+            linear-gradient(rgb(var(--c-accent) / 0.1), rgb(var(--c-accent) / 0.1)),
+            oklch(from var(--bg-window) calc(l + 0.12) calc(c + 0.06) h);
     }
 }
 yore-start-button:hover {

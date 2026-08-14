@@ -1,0 +1,16 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+
+const artifact = (name: string) => new URL(name, import.meta.url);
+
+test("BoxedWine artifacts retain bounded launch diagnostics", () => {
+  const glue = readFileSync(artifact("boxedwine.js"), "utf8");
+  expect(glue).toContain('Module["HEAPU8"]=HEAPU8');
+  expect(glue).toContain("Module.yoreJitBatching={");
+
+  const wasm = readFileSync(artifact("boxedwine.wasm"));
+  expect(wasm.includes("[YORE PROC] start pid=%u ppid=%u exe=%s")).toBe(true);
+  expect(wasm.includes("[YORE PROC] exec pid=%u ppid=%u exe=%s")).toBe(true);
+  expect(wasm.includes("[YORE PROC] exit pid=%u code=%u")).toBe(true);
+  expect(wasm.includes("[YORE SYSCALL] slow pid=%u")).toBe(true);
+});

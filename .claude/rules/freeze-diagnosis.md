@@ -46,11 +46,16 @@ the common launch bottlenecks without enabling expensive `WINEDEBUG` channels:
 
 - `sample` is worker timer latency. A value far above five seconds means the
   emulator worker itself did not return to its event loop.
-- `jitFresh` versus `cacheHit` / `cacheMiss` separates cold compilation from a
-  warm persisted JIT cache; `cacheEntries`, `installed`, and `groups` show the
-  corresponding live cache state.
+- `jitBlocks` is translated x86 block count and `jitModules` is the smaller
+  number of browser WebAssembly modules created by batching those blocks.
+  Their deltas versus `cacheHit` / `cacheMiss` separate cold compilation from
+  reuse; `cacheEntries`, `persistInstalled`, and `groups` show live cache state.
 - `heapMiB` exposes memory growth/pressure, and `lastWine` identifies the last
   guest milestone seen before the sample.
+- `activeProc` is BoxedWine's live guest-process set. `lastProc` records the
+  latest start/exec/exit, while `lastSlowSyscall` records only syscalls taking
+  at least 250 ms. Together they name a long post-JIT/pre-window interval
+  without the volume and runtime tax of full syscall or `WINEDEBUG` logging.
 
 Worker records carry their producer timestamp. If the browser delivers several
 messages after a main-thread stall, `yoreBwStrace.dump()` retains when they were

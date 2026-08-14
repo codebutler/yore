@@ -23,6 +23,10 @@ git apply "$ROOT/patches/sockets-vnet.patch"
 git apply "$ROOT/patches/yorewm.patch"
 git apply "$ROOT/patches/yoreaudio.patch"
 git apply "$ROOT/patches/makefile-jit-yore.patch"
+# These two pinned upstream files use CRLF. Normalize them so the diagnostics
+# patch stays reviewable and does not carry carriage returns as trailing space.
+perl -pi -e 's/\r$//' source/kernel/kprocess.cpp source/kernel/syscall.cpp
+git apply "$ROOT/patches/launch-diagnostics.patch"
 cp "$ROOT/devs/devyorewm.cpp" source/kernel/devs/devyorewm.cpp
 cp "$ROOT/yore-net.js" project/emscripten/yore-net.js
 cp "$ROOT/yore-wm.js" project/emscripten/yore-wm.js

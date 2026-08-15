@@ -26,6 +26,31 @@ test("BoxedWine FS republish keeps the guest driver paired with the emulator ABI
   expect(workflow).toContain('"Graphics"="yore"');
   expect(workflow).toContain('zip -dq disc.iso "$legacy"');
   expect(workflow).toContain("legacy winepc driver remains in wineyore image");
+  expect(workflow).toContain("store-zip-entries.sh disc.iso");
+});
+
+test("mIRC executable uses BoxedWine's direct ZIP read path", () => {
+  const zip = readFileSync(artifact("mirc.zip"));
+  let offset = 0;
+  let method: number | undefined;
+
+  while (offset + 46 <= zip.length) {
+    if (zip.readUInt32LE(offset) !== 0x02014b50) {
+      offset += 1;
+      continue;
+    }
+    const nameLength = zip.readUInt16LE(offset + 28);
+    const extraLength = zip.readUInt16LE(offset + 30);
+    const commentLength = zip.readUInt16LE(offset + 32);
+    const name = zip.toString("utf8", offset + 46, offset + 46 + nameLength);
+    if (name === "mirc.exe") {
+      method = zip.readUInt16LE(offset + 10);
+      break;
+    }
+    offset += 46 + nameLength + extraLength + commentLength;
+  }
+
+  expect(method).toBe(0);
 });
 
 test("Yore only enables persistent JIT mode for an explicit cache path", () => {

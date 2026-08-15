@@ -41,6 +41,9 @@ on:
     branches:
       - main
     paths:
+      - ".github/workflows/boxedwine-fs-disc.yml"
+      - "vendor/boxedwine/store-zip-entries.sh"
+      - "vendor/boxedwine/wineyore/build-fs.sh"
       - "vendor/boxedwine/wineyore/dist/wineyore.so"
       - "vendor/boxedwine/wineyore/dist/wineyore.drv"
 
@@ -147,6 +150,20 @@ jobs:
           fi
           ls -l disc.iso
           echo "bytes=$(stat -c%s disc.iso)" >> "$GITHUB_OUTPUT"
+
+      - name: Optimize measured Wine startup entries
+        run: |
+          set -euo pipefail
+          # BoxedWine directly seeks stored entries; deflated entries go
+          # through minizip and may be reinflated after a seek. These six files
+          # saved 2.6 s in the mIRC cold-start trace for 3.1 MB of image growth.
+          bash vendor/boxedwine/store-zip-entries.sh disc.iso \
+            lib/ld-linux.so.2 \
+            lib/libc.so.6 \
+            opt/wine/bin/wineserver \
+            opt/wine/lib/wine/i386-unix/ntdll.so \
+            opt/wine/lib/wine/i386-unix/win32u.so \
+            usr/local/lib/libfreetype.so.6.18.1
 
       - name: Validate Yore display ABI
         run: |

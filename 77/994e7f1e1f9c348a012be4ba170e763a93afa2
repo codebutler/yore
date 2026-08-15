@@ -1,0 +1,29 @@
+js/apps/wine/sab-pump.ts
+  s_28e8ee7cf0b286::t_bd93146abf2be0 52,60-73,84-95
+js/apps/wine/worker/winsock.test.ts
+  s_28e8ee7cf0b286::t_bd93146abf2be0 73
+js/apps/wine/worker/winsock.ts
+  s_28e8ee7cf0b286::t_bd93146abf2be0 361-362,472-474,479
+js/apps/wine/sab-pump.test.ts
+  s_28e8ee7cf0b286::t_bd93146abf2be0 1-45
+vendor/boxedwine/boxedwine-instrumentation.test.ts
+  s_28e8ee7cf0b286::t_706c125f6a75b2 30-35
+vendor/boxedwine/yore-boot.js
+  s_28e8ee7cf0b286::t_a0606c389d20ff 16,281-284
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "77994e7f1e1f9c348a012be4ba170e763a93afa2",
+  "prompts": {},
+  "sessions": {
+    "s_28e8ee7cf0b286": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0020e-2db2-7ef0-abe5-fc99f2e3150f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

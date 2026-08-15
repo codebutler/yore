@@ -1,0 +1,45 @@
+scripts/typecheck.mjs
+  s_f1a5bd6f484102::t_3431a4f1c031db 45-48
+CLAUDE.md
+  s_f1a5bd6f484102::t_716d370cd6c073 167
+  s_f1a5bd6f484102::t_3431a4f1c031db 161,166
+scripts/check-toyshell-dom.mjs
+  s_f1a5bd6f484102::t_716d370cd6c073 21
+scripts/check-app-nodom.mjs
+  s_f1a5bd6f484102::t_3431a4f1c031db 56-58
+scripts/check-window-policy-dom.mjs
+  s_f1a5bd6f484102::t_716d370cd6c073 35
+scripts/convert-jsdoc-to-ts.mjs
+  s_f1a5bd6f484102::t_716d370cd6c073 28
+scripts/check-host-mint.mjs
+  s_f1a5bd6f484102::t_716d370cd6c073 83
+scripts/check-appjs-dom.mjs
+  s_f1a5bd6f484102::t_716d370cd6c073 20
+scripts/check-platform-imports.mjs
+  s_f1a5bd6f484102::t_716d370cd6c073 30
+package.json
+  s_f1a5bd6f484102::t_3431a4f1c031db 32
+  s_f1a5bd6f484102::t_716d370cd6c073 42
+scripts/check-gui-dom.mjs
+  s_f1a5bd6f484102::t_716d370cd6c073 30
+scripts/check-sharedjs-dom.mjs
+  s_f1a5bd6f484102::t_716d370cd6c073 38
+bun.lock
+  s_f1a5bd6f484102::t_518a988a58a9f3 21,31,200-241,280
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "c47f3e81d69386cae2367eb424593d6190a55141",
+  "prompts": {},
+  "sessions": {
+    "s_f1a5bd6f484102": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00298-425a-7023-afc5-ec78144ac34f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

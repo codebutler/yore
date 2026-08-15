@@ -16,6 +16,8 @@
 // whole-file payload through the SAB.
 //
 // Pure, browser-free — `bun test`-friendly.
+
+import { YoreError } from "../../errors.ts";
 //
 // interface SyncVfs {
 //   stat(path): { type: 'file'|'dir', size: number } | null
@@ -61,15 +63,12 @@ export interface SyncVfs {
 }
 
 /** A filesystem error carrying a POSIX-style `.code` (e.g. 'ENOENT'). */
-export class VfsError extends Error {
-  // `override`: globals.d.ts augments Error with an optional `code?: string`.
-  override code: keyof typeof ERRNO;
+export class VfsError extends YoreError<keyof typeof ERRNO> {
   errno: number;
   path?: string;
   constructor(code: keyof typeof ERRNO, path?: string) {
-    super(path ? `${code}: ${path}` : code);
+    super(path ? `VFS operation failed for ${path}` : "VFS operation failed", code);
     this.name = "VfsError";
-    this.code = code;
     this.errno = ERRNO[code] ?? ERRNO.EIO;
     if (path) this.path = path;
   }

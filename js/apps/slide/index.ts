@@ -17,6 +17,7 @@ import {
   isWritablePath,
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
+import { YoreError } from "../../errors.ts";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
 import { on as busOn } from "../../bus.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
@@ -477,9 +478,7 @@ export function create() {
     const wins = liveSlides().filter(isWinVisible);
     const win = wins.find((w) => w.classList.contains("active")) || wins[wins.length - 1];
     if (!win) {
-      const err = new Error("no Slide stack window is open") as Error & { code?: string };
-      err.code = "APP_NOT_RUNNING";
-      throw err;
+      throw new YoreError("No Slide stack window is open", "APP_NOT_RUNNING");
     }
     return win as SlideWin & { _instance: SlideEntry };
   }

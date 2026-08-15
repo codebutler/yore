@@ -187,7 +187,7 @@ describe("createMacTcpServicer", () => {
   });
 
   test("shares a ring carved out of a larger buffer at a byteOffset", async () => {
-    // The production ring lives inside the guest wasm heap at _pc_mactcp_ring();
+    // The production ring lives inside the guest wasm heap at _yore_mactcp_ring();
     // prove the servicer honors a non-zero byteOffset.
     const OFFSET = 4096;
     const buffer = new SharedArrayBuffer(OFFSET + DATA_OFFSET + DATA_BYTES);

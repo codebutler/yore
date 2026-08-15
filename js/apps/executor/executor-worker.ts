@@ -157,7 +157,7 @@ function wrapCanvas(oc) {
   // draws the cursor on a document.createElement("canvas") and reads it back
   // with toDataURL to build a CSS `cursor: url(...)`. OffscreenCanvas has no
   // sync toDataURL, and the style it would land on is a stub anyway (rootless
-  // renders cursors from the pcbridge cursor block; framed shows the page
+  // renders cursors from the yorebridge cursor block; framed shows the page
   // cursor) — return an empty data URL so the call is harmless instead of a
   // fatal TypeError on the runtime thread.
   oc.toDataURL = () => "data:,";
@@ -253,7 +253,7 @@ self.webkitAudioContext = makeFakeAudioContext;
 // document above (via the glue's patched findEventTarget → Module.canvas).
 // MouseEvent/KeyboardEvent aren't constructable in a worker; dispatch generic
 // Events carrying the fields the handlers read. (Frameless mode never comes
-// through here — its input rides the pcbridge SPSC ring in shared memory,
+// through here — its input rides the yorebridge SPSC ring in shared memory,
 // written directly by the page compositor.)
 let canvas = null; // the live (wrapped) OffscreenCanvas
 function injectMouse(d) {
@@ -516,7 +516,7 @@ async function boot(msg) {
         self.postMessage({
           type: "rings",
           sab: m.HEAPU8.buffer,
-          tcpRing: typeof m._pc_mactcp_ring === "function" ? m._pc_mactcp_ring() : 0,
+          tcpRing: typeof m._yore_mactcp_ring === "function" ? m._yore_mactcp_ring() : 0,
         });
       },
     ],
@@ -567,8 +567,8 @@ async function boot(msg) {
   self.postMessage({
     type: "ready",
     sab: module.HEAPU8.buffer,
-    table: module._pc_rootless_table(),
-    inputRing: module._pc_rootless_ring(),
+    table: module._yore_rootless_table(),
+    inputRing: module._yore_rootless_ring(),
   });
 }
 

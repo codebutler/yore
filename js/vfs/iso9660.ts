@@ -218,9 +218,7 @@ export async function parseIso(source: Blob | Uint8Array) {
     else if (type === 255) break;
   }
   if (!pvd) {
-    const err = new Error("Not an ISO 9660 image (no primary volume descriptor)");
-    err.code = "ENOTISO";
-    throw err;
+    throw new YoreError("Not an ISO 9660 image (no primary volume descriptor)", "ENOTISO");
   }
 
   // Primary tree first, picking up Rock Ridge names when present.
@@ -266,3 +264,4 @@ export async function parseIso(source: Blob | Uint8Array) {
     root: { name: "", isDir: true, lba: pRoot.lba, size: pRoot.size, children },
   };
 }
+import { YoreError } from "../errors.ts";

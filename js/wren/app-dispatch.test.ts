@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { test, expect } from "bun:test";
 import { createAppDispatcher, DispatchError, isStandardVerb } from "./app-dispatch.ts";
+import { YoreError } from "../errors.ts";
 
 // Build a minimal stub registry/wm. Each test customises as needed.
 function makeFixture({
@@ -678,7 +679,7 @@ test("checkPermission gates control verbs and passes the app label", async () =>
 });
 
 test("checkPermission denial blocks the verb before the module loads", async () => {
-  const err = Object.assign(new Error("nope"), { code: "PERMISSION_DENIED" });
+  const err = new YoreError("Permission denied", "PERMISSION_DENIED");
   const { dispatch } = makeGatedFixture(async () => {
     throw err;
   });

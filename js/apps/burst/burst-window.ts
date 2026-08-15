@@ -198,10 +198,11 @@ export interface BurstShareInfo {
   update(s: unknown): void;
   close(): void;
 }
-// The yore-window handle as Burst uses it (setTitle/_history are stamped by
-// app-mount / index.ts; shared optional declarations in js/types/globals.d.ts).
+// The yore-window handle as Burst uses it (methods/state are stamped by
+// app-mount / index.ts and are deliberately local to window-shaped values).
 export interface BurstWin extends HTMLElement {
   setTitle(label: string): void;
+  setKeyHandler(fn: (e: KeyboardEvent) => boolean | void): void;
   // Declared explicitly (not just inherited) so the DOM-free index.ts — which
   // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
   // fails to resolve — still sees the members it drives on the opaque handle.

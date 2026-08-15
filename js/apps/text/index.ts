@@ -20,6 +20,7 @@ import {
   isWritablePath,
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
+import { YoreError } from "../../errors.ts";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
 import { frontmostWindow } from "../../window-manager/index.ts";
 import { on as busOn } from "../../bus.ts";
@@ -750,9 +751,7 @@ export function create() {
       wins.find((w) => w.classList.contains("active")) ||
       wins[wins.length - 1];
     if (!win) {
-      const err = new Error("no Text window is open") as Error & { code?: string };
-      err.code = "APP_NOT_RUNNING";
-      throw err;
+      throw new YoreError("No Text window is open", "APP_NOT_RUNNING");
     }
     return win._instance!;
   }
@@ -782,9 +781,7 @@ export function create() {
   function writableFront(): TextEntry | null {
     const entry = frontEntry();
     if (!entry.isPeer && !isWritablePath(entry.path!)) {
-      const err = new Error("the frontmost Text window is read only") as Error & { code?: string };
-      err.code = "EROFS";
-      throw err;
+      throw new YoreError("The frontmost Text window is read only", "EROFS");
     }
     return entry;
   }

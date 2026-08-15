@@ -6,6 +6,7 @@
 // removeEntry(), and FileSystemFileHandle.move().
 
 import { describe, expect, test } from "bun:test";
+import { YoreError } from "../../errors.ts";
 import { createHostFs } from "./host-fs.ts";
 
 // The record shape hostFS's list()/stat() resolve to (mirrors host-fs.js's
@@ -148,13 +149,13 @@ describe("hostFS read side", () => {
     expect(txt.modifiedAt).toBe(1234567890000);
     const inner = await fs.list("/Photos");
     expect(inner[0].path).toBe("/Photos/cat.png");
-    expect(fs.list("/Nope")).rejects.toThrow("ENOENT");
+    expect(fs.list("/Nope")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   test("readBlob returns file bytes; EISDIR on folders", async () => {
     const { fs } = makeFs((root) => root.addFile("a.md", "# hi", "text/markdown"));
     expect(await (await fs.readBlob("/a.md")).text()).toBe("# hi");
-    expect(fs.readBlob("/")).rejects.toThrow("EISDIR");
+    expect(fs.readBlob("/")).rejects.toMatchObject({ code: "EISDIR" });
   });
 
   test("readBlob re-types by extension when the file has no type", async () => {
@@ -218,8 +219,8 @@ describe("hostFS write side", () => {
     await fs.remove("/f.txt");
     await fs.remove("/D");
     expect(root.children.size).toBe(0);
-    expect(fs.remove("/")).rejects.toThrow("EBUSY");
-    expect(fs.remove("/gone")).rejects.toThrow("ENOENT");
+    expect(fs.remove("/")).rejects.toMatchObject({ code: "EBUSY" });
+    expect(fs.remove("/gone")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   test("move renames files (also across folders); folders are ENOTSUP", async () => {
@@ -231,8 +232,8 @@ describe("hostFS write side", () => {
     expect(rec.path).toBe("/Sub/b.txt");
     expect(root.children.has("a.txt")).toBe(false);
     expect(await root.children.get("Sub").children.get("b.txt").blob.text()).toBe("a");
-    expect(fs.move("/Sub", "/Sub2")).rejects.toThrow("ENOTSUP");
-    expect(fs.move("/", "/X")).rejects.toThrow("EBUSY");
+    expect(fs.move("/Sub", "/Sub2")).rejects.toMatchObject({ code: "ENOTSUP" });
+    expect(fs.move("/", "/X")).rejects.toMatchObject({ code: "EBUSY" });
   });
 
   test("renameById renames in place and honors parentId", async () => {
@@ -265,11 +266,9 @@ describe("hostFS permission gate", () => {
       key: "d",
       rootName: "X",
       ensurePermission: async () => {
-        const err = new Error("EACCES: nope");
-        err.code = "EACCES";
-        throw err;
+        throw new YoreError("No permission", "EACCES");
       },
     });
-    expect(denied.list("/")).rejects.toThrow("EACCES");
+    expect(denied.list("/")).rejects.toMatchObject({ code: "EACCES" });
   });
 });

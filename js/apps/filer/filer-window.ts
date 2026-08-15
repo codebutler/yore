@@ -202,8 +202,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
       }),
   );
   // Filer, like stickies' index.ts, hangs ad hoc per-window state off the
-  // raw window handle through the local FilerWin cast — never through the
-  // globals.d.ts HTMLElement augmentation (unreachable under the no-DOM lib).
+  // raw window handle through the local FilerWin cast.
   win = handle.win;
   view = handle.value;
 

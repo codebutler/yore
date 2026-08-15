@@ -347,6 +347,12 @@
           "exports": []
         },
         {
+          "path": "js/errors.ts",
+          "title": "errors",
+          "blurb": "An application error carrying a stable machine-readable code.",
+          "exports": ["YoreError"]
+        },
+        {
           "path": "js/export-pdf.ts",
           "title": "export-pdf",
           "blurb": "PDF generation for the document-window Export feature.",
@@ -940,6 +946,12 @@
       "id": "js/vfs",
       "label": "Filesystem (VFS)",
       "modules": [
+        {
+          "path": "js/vfs/broadcast.ts",
+          "title": "broadcast",
+          "blurb": "",
+          "exports": ["createVfsBroadcast"]
+        },
         {
           "path": "js/vfs/entries.ts",
           "title": "entries",
@@ -2226,7 +2238,8 @@
             "stat",
             "read",
             "write",
-            "invalidate"
+            "invalidate",
+            "evictPath"
           ]
         },
         {
@@ -2271,7 +2284,7 @@
           "path": "js/net-fs/index.ts",
           "title": "index",
           "blurb": "netFS — VFS backend that serves remote peers' filesystems under /Neighbors.",
-          "exports": ["netFS"]
+          "exports": ["folderNameForPubkey", "netFS"]
         },
         {
           "path": "js/net-fs/lobby.ts",
@@ -2279,6 +2292,7 @@
           "blurb": "Net-fs lobby.",
           "exports": [
             "TOPIC_ROSTER_CHANGED",
+            "onPeerLeave",
             "getRoster",
             "findPeerByPubkey",
             "getActions",
@@ -2310,6 +2324,7 @@
             "ACT_HELLO",
             "ACT_REQ",
             "ACT_RESP",
+            "ACT_EVT",
             "ACT_IP6",
             "PROTOCOL_VERSION",
             "KIND_LIST",
@@ -2318,11 +2333,18 @@
             "KIND_WRITE",
             "MAX_BYTES",
             "REQ_TIMEOUT_MS",
+            "EVT_DEBOUNCE_MS",
             "HEARTBEAT_MS",
             "STALE_MS",
             "DEFAULT_SHARED",
             "newReqId"
           ]
+        },
+        {
+          "path": "js/net-fs/watch-table.ts",
+          "title": "watch-table",
+          "blurb": "",
+          "exports": ["WatchTable", "EventCoalescer"]
         }
       ]
     },

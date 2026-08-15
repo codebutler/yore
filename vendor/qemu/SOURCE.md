@@ -254,5 +254,5 @@ via `-L /pack/`). The virt guests have no qemu-guest-agent: the x86 guest
 copies Ubuntu's x86_64 binary + ldd closure out of the build container, which
 can't produce arm64/riscv64 binaries.
 
-Follow-ups tracked on #428: virtio-9p `/mnt/pc` mount (kernel already has 9p)
-— the virt guests reach pc's VFS over 9P `trans=tcp` like the x86 guest.
+Follow-ups tracked on #428: virtio-9p `/mnt/yore` mount (kernel already has 9p)
+— the virt guests reach Yore's VFS over 9P `trans=tcp` like the x86 guest.

@@ -9,7 +9,7 @@ paths:
 # Linux (terminal V2) — keep the status doc current
 
 `docs/linux.md` is the living as-built + status record for the #74 Linux/Wasm
-work (a real linux-wasm kernel mounting pc's VFS over 9P). When you change
+work (a real linux-wasm kernel mounting Yore's VFS over 9P). When you change
 anything under these paths, update the doc **in the same change** so it never
 drifts from reality:
 

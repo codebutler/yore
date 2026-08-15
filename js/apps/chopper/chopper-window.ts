@@ -50,7 +50,7 @@ import {
   onPeerJoined,
   onPeerLeft,
 } from "./net.ts";
-import { WINDOW_SEL } from "../../window-manager/window-el.ts";
+import { WINDOW_SEL, type WindowEl } from "../../window-manager/window-el.ts";
 
 const STATE_HZ = 20;
 
@@ -412,7 +412,7 @@ export function createChopperDriver(hostEl: Host): ChopperDriver {
   // reads --c-fg/--c-accent off it via getComputedStyle and passes them to
   // render.ts's createTheme(fg, accent). It's the shadow host's enclosing
   // window.
-  const win = rootNode?.host?.closest<HTMLElement>(WINDOW_SEL) ?? null;
+  const win = rootNode?.host?.closest<WindowEl>(WINDOW_SEL) ?? null;
 
   // ── Build the classic template DOM ────────────────────────────────
   const toolbar = mk("yore-toolbar", "chopper-toolbar");

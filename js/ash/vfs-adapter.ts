@@ -11,14 +11,10 @@
 // (which abstracts file:/blob:/body: backings). Range writes read-modify-write
 // the whole record (v1: simple + correct; the VFS has no partial-write API).
 
+import { YoreError } from "../errors.ts";
+
 const TYPE_DIR = "dir";
 const TYPE_FILE = "file";
-
-function vfsError(code: string, path: string): Error & { code: string } {
-  const e = new Error(`${code}: ${path}`) as Error & { code: string };
-  e.code = code;
-  return e;
-}
 
 // Minimal devfs view (#182 item 2): the desktop VFS has no /dev mount, but
 // shell idiom leans hard on /dev/null (`2>/dev/null`, `< /dev/null`). Model
@@ -44,7 +40,7 @@ export function createVfsAdapter(vfs: typeof import("../vfs/index.ts")) {
   }
   async function writeWhole(path: string, bytes: Uint8Array) {
     if (typeof vfs.isWritablePath === "function" && !vfs.isWritablePath(path)) {
-      throw vfsError("EROFS", path);
+      throw new YoreError(`Read-only path: ${path}`, "EROFS");
     }
     await vfs.write(path, {
       type: TYPE_FILE,
@@ -100,7 +96,7 @@ export function createVfsAdapter(vfs: typeof import("../vfs/index.ts")) {
     },
     async mkdir(path: string) {
       if (typeof vfs.isWritablePath === "function" && !vfs.isWritablePath(path)) {
-        throw vfsError("EROFS", path);
+        throw new YoreError(`Read-only path: ${path}`, "EROFS");
       }
       // vfs/index.ts's inferred mkdir signature requires its (runtime-optional)
       // opts arg — retype locally until that module's conversion lands.

@@ -49,7 +49,7 @@ export function armTurnPump(
   ctrl: Int32Array,
   turnIdx: number,
   idleValue: number,
-  service: () => void | Promise<void>,
+  service: () => boolean | void | Promise<boolean | void>,
   isClosed: () => boolean,
 ): boolean {
   if (!waitAsyncFn) {
@@ -57,6 +57,20 @@ export function armTurnPump(
     return false;
   }
   let wakes = 0;
+  const waitForRelease = (): void => {
+    if (isClosed()) return;
+    const heldValue = Atomics.load(ctrl, turnIdx);
+    if (heldValue === idleValue) {
+      arm();
+      return;
+    }
+    const res = waitAsyncFn(ctrl, turnIdx, heldValue);
+    const released = (): void => {
+      if (!isClosed()) arm();
+    };
+    if (res.async) void (res.value as Promise<string>).then(released);
+    else queueMicrotask(released);
+  };
   const arm = (): void => {
     if (isClosed()) return;
     const res = waitAsyncFn(ctrl, turnIdx, idleValue);
@@ -67,8 +81,18 @@ export function armTurnPump(
       void Promise.resolve()
         .then(() => service()) // turn-guarded — spurious wakes no-op
         .catch((err) => console.error("[sab-pump] service error", err))
-        .then(() => {
-          if (!isClosed()) arm();
+        .then((served) => {
+          if (isClosed()) return;
+          // The fallback postMessage path may have claimed an async round
+          // first. Its guarded service() returns false while the turn remains
+          // non-idle. Re-arming against idle in that state makes waitAsync
+          // return "not-equal" synchronously forever, starving the tab. Park
+          // on the held value until the current owner flips the round back.
+          if (served === false && Atomics.load(ctrl, turnIdx) !== idleValue) {
+            waitForRelease();
+          } else {
+            arm();
+          }
         });
     };
     if (res.async) void (res.value as Promise<string>).then(wake);

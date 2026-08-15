@@ -226,6 +226,18 @@ cp "$WORK/TinyCore15WineBase.zip" "$OUT"
 # -q: quiet. Update in place over the TinyCore base.
 zip -uryq "$OUT" *
 
+# These files dominate measured Wine startup ZIP inflation and have a good
+# latency/size tradeoff. Method 0 lets BoxedWine seek/read them directly. Keep
+# large, poorly scoring DLLs (for example shell32.dll) deflated so the root
+# package does not grow by tens of megabytes for a few hundred milliseconds.
+bash "$PC_VENDOR/store-zip-entries.sh" "$OUT" \
+  lib/ld-linux.so.2 \
+  lib/libc.so.6 \
+  opt/wine/bin/wineserver \
+  opt/wine/lib/wine/i386-unix/ntdll.so \
+  opt/wine/lib/wine/i386-unix/win32u.so \
+  usr/local/lib/libfreetype.so.6.18.1
+
 # Build artifact name stays gitignored; shipping name is boxedwine.zip (Git LFS).
 cp "$OUT" "$PC_VENDOR/Wine-$VERSION-wineyore.zip"
 cp "$OUT" "$PC_VENDOR/boxedwine.zip"

@@ -1,0 +1,56 @@
+js/apps/linux/manifest.ts
+  s_5c319dde45a577::t_5fe552aa57a830 6
+js/apps/settings-packages/store.ts
+  s_5c319dde45a577::t_5fe552aa57a830 92-94,96-99
+js/linux/mode.ts
+  s_5c319dde45a577::t_126a3a93323b34 1-43
+js/packages/linux-channel.ts
+  s_5c319dde45a577::t_578afd05362500 137,210
+  s_5c319dde45a577::t_971b79ec8ce644 1-3,13,17-21,35,42-47,143,147,160-166,169-175,178-179,183-184,190-192,222,245-246,248,257,304,315
+js/linux/mode.test.ts
+  s_5c319dde45a577::t_126a3a93323b34 1-33
+js/packages/registry.ts
+  s_5c319dde45a577::t_5fe552aa57a830 99-106
+js/packages/linux-channel.test.ts
+  s_5c319dde45a577::t_5fdeb3813c4e7b 17-36,53-72,87,93-103,192-195,197-207,217-233
+  s_5c319dde45a577::t_86c588f3e94a1e 88-92,196,208-216
+  s_28e8ee7cf0b286::t_1ca19d77a1caf7 234
+js/apps/linux/help.md
+  s_5c319dde45a577::t_5fe552aa57a830 10-15
+docs/linux.md
+  s_5c319dde45a577::t_ffbe27d70d86cb 11-16,380-382,397,470-472
+.claude/rules/disc-packages.md
+  s_5c319dde45a577::t_ffbe27d70d86cb 296-301,305-306
+blog/2026-08-15-two-linuxes-one-channel.md
+  s_5c319dde45a577::t_58d4fd6f8c0e7c 1-89
+js/linux/kernel-service.ts
+  s_5c319dde45a577::t_e97c2b50408fbe 21,63,66-70,155-158,189-190,194,474
+js/apps/linux/index.ts
+  s_5c319dde45a577::t_d3ce0eef4b6803 25-26,38-39,62-92,227
+vendor/linux-wasm/SOURCE.md
+  s_28e8ee7cf0b286::t_80b44e5f9484d8 11-14,22-23,42,51-52,57-61,64,67-72,85-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "bea8d53a7ea4dacf817453f26a2a0665b3aaf1e0",
+  "prompts": {},
+  "sessions": {
+    "s_28e8ee7cf0b286": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0020e-2db2-7ef0-abe5-fc99f2e3150f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

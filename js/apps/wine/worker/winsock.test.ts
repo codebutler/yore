@@ -70,7 +70,7 @@ class FakeStream implements SockStream {
 // run on the test main loop). Returns the decoded response.
 async function round(
   sab: SharedArrayBuffer,
-  servicer: { service: () => Promise<void> },
+  servicer: { service: () => Promise<unknown> },
   req: Parameters<typeof _encodeRequest>[1],
 ) {
   _encodeRequest(sab, req);

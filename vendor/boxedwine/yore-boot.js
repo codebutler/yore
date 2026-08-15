@@ -13,6 +13,7 @@
 //     programArgs?: string,        // e.g. "-telnet 10.0.2.1" (appended after program)
 //     resolution?: string,         // e.g. "800x600"
 //     sound?: boolean,             // default false for spike
+//     jitPersistence?: boolean,    // opt in only when a JIT cache is imported/recorded
 //     onStatus?: (msg: string) => void,
 //     onLog?: (msg: string) => void,
 //   };
@@ -277,6 +278,10 @@
       } catch (_) {}
     },
     onRuntimeInitialized: function () {
+      // Relocatable/persistent JIT blocks cost runtime throughput. Yore does
+      // not currently import a server JIT cache, so keep the faster normal
+      // compiler unless a cache/recording path explicitly opts in.
+      if (boot.jitPersistence !== true) return;
       try {
         if (typeof Module["_wasm_jit_set_persistence_active"] === "function") {
           Module["_wasm_jit_set_persistence_active"]();

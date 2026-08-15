@@ -14,12 +14,26 @@ const LATEST = {
   minEngine: 1,
 };
 
-function jsonResp(obj: {
-  version: number;
-  image: { url: string; bytes: number; sha256: string };
-  nixCacheBaseUrl: string;
-  minEngine: number;
-}) {
+const DUAL_LATEST = {
+  schemaVersion: 2,
+  defaultVariant: "mmu",
+  ...LATEST,
+  variants: {
+    mmu: LATEST,
+    nommu: {
+      version: "nommu-v3",
+      image: {
+        url: "https://h/packages/linux/nommu-v3/linux.iso",
+        bytes: 456,
+        sha256: "cd",
+      },
+      nixCacheBaseUrl: LATEST.nixCacheBaseUrl,
+      minEngine: 1,
+    },
+  },
+};
+
+function jsonResp(obj: unknown) {
   return { ok: true, json: async () => obj };
 }
 
@@ -36,6 +50,26 @@ test("resolveLinuxChannel (online) builds a disc entry from latest.json", async 
   expect(r.nixCacheBaseUrl).toBe(LATEST.nixCacheBaseUrl);
 });
 
+test("resolveLinuxChannel selects the NOMMU variant and its independent install path", async () => {
+  const fetchImpl = /** @type {unknown} */ (async () => jsonResp(DUAL_LATEST)) as typeof fetch;
+  const r = await resolveLinuxChannel({ mode: "nommu", fetchImpl, stat: async () => null });
+  expect(r.offline).toBe(false);
+  expect(r.entry.pkgId).toBe("linux-nommu");
+  expect(r.entry.isoName).toBe("linux-nommu.iso");
+  expect(r.entry.url).toBe(DUAL_LATEST.variants.nommu.image.url);
+  expect(r.entry.version).toBe("nommu-v3");
+  expect(r.entry.sha256).toBe("cd");
+});
+
+test("resolveLinuxChannel keeps legacy pointers usable for MMU but rejects absent NOMMU", async () => {
+  const fetchImpl = /** @type {unknown} */ (async () => jsonResp(LATEST)) as typeof fetch;
+  await expect(
+    resolveLinuxChannel({ mode: "nommu", fetchImpl, stat: async () => null }),
+  ).rejects.toThrow("has not been published");
+  const mmu = await resolveLinuxChannel({ mode: "mmu", fetchImpl, stat: async () => null });
+  expect(mmu.entry.isoName).toBe("linux.iso");
+});
+
 test("resolveLinuxChannel (offline) falls back to the installed version", async () => {
   const fetchImpl =
     /** @type {unknown} */ (
@@ -48,6 +82,23 @@ test("resolveLinuxChannel (offline) falls back to the installed version", async 
   const r = await resolveLinuxChannel({ fetchImpl, stat });
   expect(r.offline).toBe(true);
   expect(r.entry.version).toBe(7);
+});
+
+test("resolveLinuxChannel (offline) checks only the selected mode's installed image", async () => {
+  const fetchImpl = /** @type {unknown} */ (
+    async () => {
+      throw new Error("offline");
+    }
+  ) as typeof fetch;
+  const seen: string[] = [];
+  const stat = async (p: string) => {
+    seen.push(p);
+    return p.endsWith("linux-nommu.iso") ? { id: "n", pkgVersion: "nv", size: 777 } : null;
+  };
+  const r = await resolveLinuxChannel({ mode: "nommu", fetchImpl, stat });
+  expect(r.entry.isoName).toBe("linux-nommu.iso");
+  expect(r.entry.version).toBe("nv");
+  expect(seen).toEqual(["/Home/Library/Discs/linux-nommu.iso"]);
 });
 
 test("resolveLinuxChannel (offline, nothing installed) rethrows", async () => {
@@ -136,6 +187,49 @@ test("ensureLinuxImage: exact ABI match boots and persists the image ABI to the 
   // The sidecar records the image's ABI so an offline reboot can re-check it.
   const sidecar = JSON.parse(await written["/Home/Library/Discs/linux.channel.json"].blob.text());
   expect(sidecar.minEngine).toBe(ENGINE_ABI);
+});
+
+test("ensureLinuxImage persists NOMMU metadata beside the NOMMU image", async () => {
+  const written: Record<string, { blob: Blob }> = {};
+  const fakeVfs = {
+    stat: async (p: string) => {
+      if (p.endsWith("linux-nommu.iso")) return { id: "n", pkgVersion: 9, size: 10 };
+      return {};
+    },
+    readBlob: async () => new Blob([new Uint8Array([1, 2, 3])]),
+    write: async (p: string, rec: { blob: Blob }) => {
+      written[p] = rec;
+      return {};
+    },
+    mkdir: async () => {},
+  };
+  await ensureLinuxImage({
+    mode: "nommu",
+    _resolve: async (opts) => {
+      expect(opts.mode).toBe("nommu");
+      return {
+        entry: { pkgId: "linux-nommu", isoName: "linux-nommu.iso", version: 9 },
+        minEngine: ENGINE_ABI,
+        nixCacheBaseUrl: "https://h/nc",
+        offline: false,
+      };
+    },
+    vfs: fakeVfs,
+    mountIso: async () => "/Discs/Linux System",
+    ejectBySourceId: () => false,
+    verify: async () => true,
+    installer: {
+      installerUI: () => ({
+        begin: async () => ({ signal: new AbortController().signal }),
+        progress: () => {},
+        finish: async () => {},
+        fail: async () => "cancel",
+        chooseComponents: async () => ["linux"],
+      }),
+    },
+  });
+  expect(written["/Home/Library/Discs/linux-nommu.channel.json"]).toBeDefined();
+  expect(written["/Home/Library/Discs/linux.channel.json"]).toBeUndefined();
 });
 
 // Regression test: offline boot via ensureLinuxImage (not _resolve bypass).

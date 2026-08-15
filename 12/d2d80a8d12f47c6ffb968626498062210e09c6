@@ -1,0 +1,36 @@
+scripts/e2e/mirc-nag-repro.mjs
+  s_28e8ee7cf0b286::t_cce0cc20652868 51,567
+  s_28e8ee7cf0b286::t_101d201db1c96b 264-268,308-310,340-344
+  s_28e8ee7cf0b286::t_af71d72000092b 52,553-554,556-559
+  s_28e8ee7cf0b286::t_d8fec165b343e7 50,282,312
+  s_28e8ee7cf0b286::t_3ac5d85f931e7c 255-263,269-281,311
+  s_28e8ee7cf0b286::t_ae0db8905e3eda 555
+scripts/e2e/wine-freeze-probe.mjs
+  s_28e8ee7cf0b286::t_ae0db8905e3eda 363
+  s_28e8ee7cf0b286::t_101d201db1c96b 136-138,320-326
+scripts/e2e/guest-probe/wineprobe.c
+  s_28e8ee7cf0b286::t_40654fbe8ffdfa 47-48,247-291,506
+  s_28e8ee7cf0b286::t_c7259a40b5b2b0 49,292-307,507
+vendor/boxedwine/boxedwine-instrumentation.test.ts
+  s_28e8ee7cf0b286::t_bbaff48c06ffdf 3,7-37,57-59,90-100
+vendor/wine-demos/mirc/README.md
+  s_28e8ee7cf0b286::t_9a496a6eb64aa9 10-14
+vendor/wine-demos/mirc/mirc.ini
+  s_28e8ee7cf0b286::t_8c88f71e6b3a4e 9-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "12d2d80a8d12f47c6ffb968626498062210e09c6",
+  "prompts": {},
+  "sessions": {
+    "s_28e8ee7cf0b286": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0020e-2db2-7ef0-abe5-fc99f2e3150f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

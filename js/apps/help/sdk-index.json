@@ -347,6 +347,12 @@
           "exports": []
         },
         {
+          "path": "js/errors.ts",
+          "title": "errors",
+          "blurb": "An application error carrying a stable machine-readable code.",
+          "exports": ["YoreError"]
+        },
+        {
           "path": "js/export-pdf.ts",
           "title": "export-pdf",
           "blurb": "PDF generation for the document-window Export feature.",

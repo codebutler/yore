@@ -247,14 +247,24 @@ static void probe_liveness(HWND hwnd) {
 /* mIRC stores most UI preferences as undocumented comma-separated bitfields.
  * Snapshot the file from INSIDE the guest whenever it changes so investigations
  * can compare mIRC's own output instead of guessing those fields. The probe and
- * target share C:\files, so this observes the same copy-on-write filesystem the
- * application uses. */
+ * target live beside one another in the app mount, so resolve the INI from the
+ * probe's executable directory rather than relying on Wine's working directory. */
 static void dump_mirc_ini_if_changed(void) {
-  FILE *f = fopen("mirc.ini", "rb");
+  char self[MAX_PATH];
+  char ini_path[MAX_PATH * 2];
+  char *slash;
+  FILE *f;
   unsigned char buf[16384];
   size_t n, i, start;
   unsigned long hash = 2166136261UL;
 
+  self[0] = '\0';
+  if (!GetModuleFileNameA(NULL, self, sizeof(self))) return;
+  slash = strrchr(self, '\\');
+  if (!slash) return;
+  *slash = '\0';
+  snprintf(ini_path, sizeof(ini_path), "%s\\mirc.ini", self);
+  f = fopen(ini_path, "rb");
   if (!f) return;
   n = fread(buf, 1, sizeof(buf) - 1, f);
   fclose(f);

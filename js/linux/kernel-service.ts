@@ -185,7 +185,7 @@ export function createKernelService(
         compositorReady = c;
       })
       .catch((e: unknown) => console.error("[linux] Greenfield pre-warm failed", e));
-    bootPromise = (async () => {
+    const attempt = (async () => {
       // The selected versioned `linux` image (vmlinux+initramfs+squashfs) is
       // downloaded via the disc installer, verified, and persisted separately;
       // mount it and read the three members out. The compiler toolchain is a
@@ -329,7 +329,15 @@ export function createKernelService(
       }
       return h;
     })();
-    return bootPromise;
+    bootPromise = attempt;
+    // A rejected install/resolve/boot must be retryable. In particular, if a
+    // selected NOMMU image is not published yet (or its installer is cancelled),
+    // the tray must stop reporting "starting" so the user can switch back to
+    // MMU. Compare identity so a late rejection can never clear a newer boot.
+    void attempt.catch(() => {
+      if (bootPromise === attempt) bootPromise = null;
+    });
+    return attempt;
   }
 
   /**

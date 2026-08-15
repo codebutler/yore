@@ -293,13 +293,17 @@ a **cross-repo channel** built in nix-wasm. But it IS a normal `channel: true`
 `registry.js` row (PR #395): the Linux app declares `packages: ["linux"]` in its
 manifest, so Add/Remove Programs lists it and `ownerOfPackage("linux")` resolves
 like any other channel package — no special-casing in the control panel. Two
-resolvers read the SAME `packages/linux/latest.json`: `channel.js` for the registry
-row (discovery/install via `ensureDisc`), `linux-channel.js` for the boot path (the
-extra `minEngine` ABI guard + `nixCacheBaseUrl` + the 3-member boot bundle). Its
+resolvers read the SAME `packages/linux/latest.json`: `channel.js` uses the
+legacy-compatible top-level MMU entry for the registry row (discovery/install via
+`ensureDisc`), while `linux-channel.js` selects `variants.mmu` or
+`variants.nommu` for the boot path (the extra `minEngine` ABI guard +
+`nixCacheBaseUrl` + the 3-member boot bundle). Each mode has its own installed
+ISO and sidecar, so switching preserves both for offline use. Its
 `version` is an image **content-hash string** (the in-repo discs use ints — `channel.js`
 accepts both). What stays linux-specific:
 
-- **Built in nix-wasm** (`nix build .#linux-image`), not in pc. The image bundles
+- **Built in nix-wasm** (`nix build .#linux-image` and
+  `nix build .#linux-image-nommu`), not in pc. Each image bundles
   the kernel (`vmlinux.wasm`), initramfs, and base wasm-system squashfs with a
   `manifest.json` stamped with `minEngine` (from nix-wasm `runtime/abi.js`
   `ENGINE_ABI`).

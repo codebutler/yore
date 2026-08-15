@@ -7,6 +7,12 @@ a genuine Linux kernel and gives you a terminal to work in.
 
 - Type standard shell commands at the prompt, just like any Linux terminal.
 - BusyBox provides the common Unix utilities (`ls`, `cat`, `cd`, and so on).
+- Use the Linux tray menu's **Memory Mode** submenu to choose **MMU** or
+  **NOMMU**. MMU provides virtual memory and real `fork`; NOMMU uses the
+  smaller single-address-space process model. Each mode is downloaded and
+  retained independently, so both remain available offline after installation.
+- Changing mode shuts down a running guest. Open a new Linux terminal to boot
+  the selected mode.
 
 ## The /mnt/yore mount
 

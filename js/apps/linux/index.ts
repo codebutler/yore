@@ -22,6 +22,8 @@ import { createKernelService } from "../../linux/kernel-service.ts";
 import { collectApplications, groupApplications } from "../../linux/desktop-entries.ts";
 import { GUEST_FS_MOUNT } from "../../linux/guest-fs.ts";
 import { HVC_CONSOLES } from "../../../vendor/linux-wasm/runtime/index.js";
+import { confirmDialog } from "../../dialog.ts";
+import { linuxModeLabel, loadLinuxMode, saveLinuxMode, type LinuxMode } from "../../linux/mode.ts";
 
 const TRAY_ID = "linux";
 
@@ -33,6 +35,8 @@ interface DesktopFileEntry {
 }
 
 export function create() {
+  let selectedMode = loadLinuxMode();
+
   // /Ctl desktop-control seams (ticket #74 §10): read generates, write acts.
   // The guest drives these over AF_VSOCK via the `pcctl` agent: `pcctl open calc`
   // launches an app, `pcctl clipget` reads pc's clipboard, `pcctl notify hi`
@@ -55,7 +59,37 @@ export function create() {
     setClipboard: (s: string) => copyText(s),
     notify: (s: string) => notify(s, { title: "Linux" }),
   };
-  const kernel = createKernelService({ ctl });
+  const kernel = createKernelService({ ctl, mode: () => selectedMode });
+
+  async function selectMode(mode: LinuxMode) {
+    if (mode === selectedMode) return;
+    if (kernel.isStarting()) {
+      notify("Linux is still starting. Switch modes after startup completes.", { title: "Linux" });
+      return;
+    }
+    if (kernel.isBooted()) {
+      const ok = await confirmDialog(
+        `Switching to ${linuxModeLabel(mode)} will shut down Linux and end all guest processes.`,
+        { title: "Switch Linux Mode", okLabel: "Shut Down & Switch", cancelLabel: "Cancel" },
+      );
+      if (!ok) return;
+      kernel.shutdown();
+    }
+    selectedMode = mode;
+    saveLinuxMode(mode);
+    notify(`Linux will use ${linuxModeLabel(mode)} on the next boot.`, { title: "Linux" });
+  }
+
+  function modeItems() {
+    const item = (mode: LinuxMode, label: string) => ({
+      label,
+      indicator: "radio" as const,
+      current: selectedMode === mode,
+      radioGroup: "linux-mode",
+      action: () => void selectMode(mode),
+    });
+    return [item("mmu", "MMU (virtual memory + fork)"), item("nommu", "NOMMU")];
+  }
 
   // Tool-loading indicator (#141): the first exec of a big tool (nix.wasm ~16MB,
   // clang.wasm ~57MB) downloads + compiles it (tens of seconds); after that it's
@@ -190,6 +224,7 @@ export function create() {
         { label: "New Terminal", action: openTerminal },
         // Lazy submenu — rebuilt from the live /Linux mount on every open.
         { label: "Applications", icon: "px-linux", items: applicationItems },
+        { label: `Memory Mode: ${linuxModeLabel(selectedMode)}`, items: modeItems },
         { separator: true },
         { label: "Shut Down Linux", action: () => quitApp(TRAY_ID) },
       ],

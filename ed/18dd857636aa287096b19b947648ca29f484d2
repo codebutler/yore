@@ -1,0 +1,19 @@
+scripts/e2e/guest-probe/wineprobe.c
+  s_28e8ee7cf0b286::t_532ea69e47fa29 250-251,253-256,261-267
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "ed18dd857636aa287096b19b947648ca29f484d2",
+  "prompts": {},
+  "sessions": {
+    "s_28e8ee7cf0b286": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0020e-2db2-7ef0-abe5-fc99f2e3150f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

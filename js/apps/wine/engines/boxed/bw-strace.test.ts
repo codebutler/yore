@@ -38,4 +38,17 @@ describe("bw-strace", () => {
     });
     expect(line).toContain("fetch(name=root.zip) = bytes=100 <3.0ms>");
   });
+
+  test("preserves a producer timestamp when delivery is delayed", () => {
+    const s = createBwStrace();
+    s.begin("worker-clock");
+    const rec = s.rec({
+      t: 1234,
+      side: "worker",
+      op: "launch_sample",
+      args: "jitFresh=10",
+    });
+    expect(rec.t).toBe(1234);
+    expect(s.dump()).toContain("1234.0 worker launch_sample");
+  });
 });

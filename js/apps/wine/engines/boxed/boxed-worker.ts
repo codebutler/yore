@@ -435,6 +435,13 @@ async function boot(msg) {
   let launchProg = String(msg.program || "").trim() || "program";
   let launchTick = null;
   let lastWineLine = "";
+  const traceWallStart = Number(msg.traceWallStart) || Date.now();
+  const activeProcesses = new Map();
+  let lastProcessEvent = "";
+  let lastSlowSyscall = "";
+  let lastCpuSample = "";
+  let lastSyscallSummary = "";
+  let jitBatching = null;
 
   const emitStrace = (side, op, args, result, dt) => {
     self.postMessage({
@@ -444,8 +451,66 @@ async function boot(msg) {
       args: args != null ? String(args) : "",
       result: result != null ? String(result) : undefined,
       dt: dt != null ? Number(dt) : undefined,
+      elapsedMs: Math.max(0, Date.now() - traceWallStart),
       tWorker: Date.now(),
     });
+  };
+
+  // A launch can take minutes on some machines. Record enough state on every
+  // heartbeat to distinguish slow guest execution, cold JIT compilation,
+  // cache misses, memory pressure, and a worker event loop that did not get a
+  // turn. This is deliberately always-on in the bounded strace ring: the slow
+  // machine is usually not the developer machine, so opt-in-after-repro loses
+  // the evidence we need (#859).
+  let lastLaunchSampleAt = Date.now();
+  let lastFreshCompiled = 0;
+  let lastCacheHits = 0;
+  let lastCacheMisses = 0;
+  let lastCompiledBlocks = 0;
+  let lastBrowserModules = 0;
+  const launchTelemetry = (elapsedSec) => {
+    const now = Date.now();
+    const stats = self.Module && self.Module.wasmJitStats;
+    const fresh = Number(stats && stats.freshCompiled) || 0;
+    const hits = Number(stats && stats.hits) || 0;
+    const misses = Number(stats && stats.misses) || 0;
+    const cache = self.Module && self.Module.wasmJitCache;
+    const installed = self.Module && self.Module.wasmJitInstalledCache;
+    const groups = self.Module && self.Module.wasmJitRuntimeGroups;
+    // HEAPU8 is exported onto the classic worker global by Emscripten. Older
+    // builds did not also attach it to Module, which made this report 0 MiB.
+    const heap = self.HEAPU8 || (self.Module && self.Module.HEAPU8);
+    const sampleMs = now - lastLaunchSampleAt;
+    const batching = (self.Module && self.Module.yoreJitBatching) || jitBatching;
+    const compiledBlocks = Number(batching && batching.compiledBlocks) || 0;
+    const browserModules = Number(batching && batching.browserModules) || 0;
+    const processList = [...activeProcesses.values()].slice(-12);
+    const args = [
+      "elapsed=" + elapsedSec + "s",
+      "sample=" + sampleMs + "ms",
+      "jitModules=" + fresh + "(+" + (fresh - lastFreshCompiled) + ")",
+      "jitBlocks=" + compiledBlocks + "(+" + (compiledBlocks - lastCompiledBlocks) + ")",
+      "browserModules=" + browserModules + "(+" + (browserModules - lastBrowserModules) + ")",
+      "cacheHit=" + hits + "(+" + (hits - lastCacheHits) + ")",
+      "cacheMiss=" + misses + "(+" + (misses - lastCacheMisses) + ")",
+      "cacheEntries=" + (cache && typeof cache.size === "number" ? cache.size : 0),
+      "persistInstalled=" + (installed && typeof installed.size === "number" ? installed.size : 0),
+      "groups=" + (groups && typeof groups.size === "number" ? groups.size : 0),
+      "heapMiB=" + (heap && heap.buffer ? Math.round(heap.buffer.byteLength / 1048576) : 0),
+      "activeProc=" + JSON.stringify(processList),
+      "lastProc=" + JSON.stringify(lastProcessEvent.slice(0, 120)),
+      "lastSlowSyscall=" + JSON.stringify(lastSlowSyscall.slice(0, 160)),
+      "lastCpu=" + JSON.stringify(lastCpuSample.slice(0, 160)),
+      "lastSyscalls=" + JSON.stringify(lastSyscallSummary.slice(0, 160)),
+      "lastWine=" + JSON.stringify(lastWineLine.slice(0, 80)),
+    ].join(" ");
+    emitStrace("worker", "launch_sample", args, "waiting");
+    lastLaunchSampleAt = now;
+    lastFreshCompiled = fresh;
+    lastCacheHits = hits;
+    lastCacheMisses = misses;
+    lastCompiledBlocks = compiledBlocks;
+    lastBrowserModules = browserModules;
   };
 
   const clearLaunchTick = () => {
@@ -476,10 +541,19 @@ async function boot(msg) {
   // strace heartbeat while waiting for first display / yorewm — never sendFail.
   const startLaunchTick = () => {
     launchStartedAt = Date.now();
+    lastLaunchSampleAt = launchStartedAt;
+    const stats = self.Module && self.Module.wasmJitStats;
+    lastFreshCompiled = Number(stats && stats.freshCompiled) || 0;
+    lastCacheHits = Number(stats && stats.hits) || 0;
+    lastCacheMisses = Number(stats && stats.misses) || 0;
+    const batching = (self.Module && self.Module.yoreJitBatching) || jitBatching;
+    lastCompiledBlocks = Number(batching && batching.compiledBlocks) || 0;
+    lastBrowserModules = Number(batching && batching.browserModules) || 0;
     clearLaunchTick();
     launchTick = self.setInterval(() => {
       if (readySent || failed || showingWindow) return;
       const sec = Math.round((Date.now() - launchStartedAt) / 1000);
+      launchTelemetry(sec);
       const detail = lastWineLine ? " last_wine=" + JSON.stringify(lastWineLine.slice(0, 80)) : "";
       emitStrace("worker", "wait", "first_yorewm elapsed=" + sec + "s" + detail, "…");
       self.postMessage({
@@ -511,6 +585,40 @@ async function boot(msg) {
     onLog: (m) => {
       const t = String(m || "");
       self.postMessage({ type: "log", message: t });
+      let match = /^\[YORE PROC\] (?:start|exec) pid=(\d+) ppid=(\d+) exe=(.*)$/.exec(t);
+      if (match) {
+        const pid = Number(match[1]);
+        const exe = match[3].trim();
+        activeProcesses.delete(pid);
+        activeProcesses.set(pid, exe + "#" + pid);
+        lastProcessEvent = t;
+      } else {
+        match = /^\[YORE PROC\] exit pid=(\d+) code=(\d+)$/.exec(t);
+        if (match) {
+          activeProcesses.delete(Number(match[1]));
+          lastProcessEvent = t;
+        } else if (/^\[YORE SYSCALL\] slow\b/.test(t)) {
+          lastSlowSyscall = t;
+        } else if (/^\[YORE CPU\] /.test(t)) {
+          lastCpuSample = t;
+        } else if (/^\[YORE SYSCALLS\] /.test(t)) {
+          lastSyscallSummary = t;
+        }
+      }
+      match =
+        /^\[WASM JIT batching\] compiledBlocks=(\d+) browserModules=(\d+).*? mapped=(\d+) anonymous=(\d+) rawBytes=(\d+) mergedBytes=(\d+)/.exec(
+          t,
+        );
+      if (match) {
+        jitBatching = {
+          compiledBlocks: Number(match[1]),
+          browserModules: Number(match[2]),
+          mapped: Number(match[3]),
+          anonymous: Number(match[4]),
+          rawBytes: Number(match[5]),
+          mergedBytes: Number(match[6]),
+        };
+      }
       let status = "";
       if (/^Loaded .+ in \d+ ms/i.test(t) || /^Mounted .+ in \d+ ms/i.test(t)) {
         status = t.trim();
@@ -608,6 +716,17 @@ async function boot(msg) {
     wineAwareEmit("worker", op, args, result, dt);
 
   emitStrace("worker", "boot_enter", "program=" + launchProg, "ok");
+  emitStrace(
+    "worker",
+    "environment",
+    "cores=" +
+      (self.navigator && self.navigator.hardwareConcurrency
+        ? self.navigator.hardwareConcurrency
+        : 0) +
+      " ua=" +
+      JSON.stringify((self.navigator && self.navigator.userAgent) || "unknown"),
+    "ok",
+  );
   self.postMessage({ type: "status", message: "Loading BoxedWine…" });
   const tBoot = Date.now();
   importScripts(msg.vendorBase + "yore-boot.js");

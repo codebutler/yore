@@ -364,6 +364,7 @@ export function createBoxedWineDriver(
     const programName = String(bootOpts.program || input.name || "program");
     const strace = createBwStrace();
     strace.begin("boxed:" + programName);
+    const straceWallStart = Date.now();
     installBwStraceGlobal(strace);
     let lastPanelAt = 0;
     strace.onRec = (line) => {
@@ -576,6 +577,13 @@ export function createBoxedWineDriver(
           /* skip */
         } else {
           strace.rec({
+            // Worker messages can be delivered late when the page is stalled.
+            // Preserve the worker's observation time instead of making a
+            // burst of queued records look simultaneous on the main thread.
+            t:
+              Number.isFinite(Number(msg.elapsedMs)) && Number(msg.elapsedMs) >= 0
+                ? Number(msg.elapsedMs)
+                : undefined,
             side,
             op: String(msg.op || ""),
             args,
@@ -770,6 +778,9 @@ export function createBoxedWineDriver(
         // TRACE tax on every DLL wineboot loads — it is why a "tiny" app sat
         // in wineboot for minutes with the panel looking idle.
         wineDebug: localStorage.getItem("yore.wine.wineDebug") || undefined,
+        // Date.now() is the shared clock across Window and Worker. The worker
+        // uses this to timestamp diagnostics before postMessage delivery.
+        traceWallStart: straceWallStart,
       },
       transfer,
     );

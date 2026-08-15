@@ -1,0 +1,71 @@
+js/apps/wine/engines/boxed/boxed-driver.ts
+  s_28e8ee7cf0b286::t_083c1862638615 147-150,266-269,626-632,838-841,844-845,856-865,867-868
+  s_28e8ee7cf0b286::t_feff5b0f2a75c9 142-146,262-265,618-625,821,834-837,842-843,846-855,866,869
+scripts/e2e/mirc-nag-repro.mjs
+  s_28e8ee7cf0b286::t_396500c04e4d35 68-69,134-139,335-336,342-343,578,653
+  s_28e8ee7cf0b286::t_5fc63e00884105 7-8,70-71,96-108
+  s_28e8ee7cf0b286::t_a8f2f9a880d479 72,95,132-133,430,434-437,439-442,574-576,583-584,588-590,592-593,603-612,623-625
+  s_28e8ee7cf0b286::t_02a959b7aea25a 111-114,116,118-128
+  s_28e8ee7cf0b286::t_ee44d6e94513c2 115,117,438,577,585-587,591,613,639,649
+  s_28e8ee7cf0b286::t_3ff8f91a490e5d 109-110,129-131
+  s_28e8ee7cf0b286::t_021b35c94d1fc4 338-341
+  s_28e8ee7cf0b286::t_536a391763272a 326-334
+  s_28e8ee7cf0b286::t_fb311fb39e3543 73,626-638,640-648,650-652
+  s_28e8ee7cf0b286::t_083c1862638615 337,595-602,615-622
+  s_28e8ee7cf0b286::t_af0590a028dc8c 150-158,594,614
+  s_28e8ee7cf0b286::t_dba8759fbc2d93 654
+js/apps/wine/engines/boxed/boxed-worker.ts
+  s_28e8ee7cf0b286::t_feff5b0f2a75c9 9,410-413,417-424,613
+  s_28e8ee7cf0b286::t_ee44d6e94513c2 414-416
+  s_28e8ee7cf0b286::t_083c1862638615 425-438
+vendor/boxedwine/boxedwine-instrumentation.test.ts
+  s_28e8ee7cf0b286::t_a28927f24c236f 25,49-65,86
+vendor/boxedwine/boxedwine.js
+  s_28e8ee7cf0b286::t_dddfa0a7ec6dd1 1
+vendor/boxedwine/diagnostics/yore-profile.h
+  s_5c319dde45a577::t_af70c46d85121e 1-22
+vendor/boxedwine/patches/buffered-wine-profile.patch
+  s_f1a5bd6f484102::t_79d9bab205677a 1-214
+vendor/boxedwine/yore-boot.js
+  s_5c319dde45a577::t_6cf3c0bb143df4 171,173,178,181-204,207-211
+vendor/boxedwine/build.sh
+  s_28e8ee7cf0b286::t_430a2d5acea83b 32-33,35-36
+vendor/boxedwine/diagnostics/README.md
+  s_28e8ee7cf0b286::t_ffd1f884004d40 1-36
+vendor/boxedwine/diagnostics/yore-profile.cpp
+  s_28e8ee7cf0b286::t_06e36498a37fd9 1-493
+vendor/boxedwine/patches/worker-mainloop-setimmediate.patch
+  s_28e8ee7cf0b286::t_ca5432a1776f24 1-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "8112444ae3f4979c8e9357f59126a802bd28445b",
+  "prompts": {},
+  "sessions": {
+    "s_28e8ee7cf0b286": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0020e-2db2-7ef0-abe5-fc99f2e3150f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_f1a5bd6f484102": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00298-425a-7023-afc5-ec78144ac34f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

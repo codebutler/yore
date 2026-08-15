@@ -5,6 +5,10 @@
 // flaky large in-browser fetches through a proxy.
 // Usage: node scripts/e2e/mirc-nag-repro.mjs [baseUrl]
 //
+// FOLLOW-UP (2026-08): the packaged mIRC config now disables its hidden
+// first-run Connect dialog. Without that seed, closing About constructs the
+// dialog off-screen and blocks mIRC's UI thread for roughly 20 seconds.
+//
 // ── ROOT CAUSE — fully attributed 2026-08 (supersedes every earlier theory
 // in this header's history, including the BoxedWine-scheduler one) ─────────
 // The freezes were guest /dev/yorewm SAB rounds sitting UNSERVICED on the main

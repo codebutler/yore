@@ -11,6 +11,7 @@
 import { getActions, findPeerByPubkey, getRoster } from "./lobby.ts";
 import { getIdentitySync } from "./identity.ts";
 import { SELF } from "../network/index.ts";
+import { YoreError } from "../errors.ts";
 import {
   KIND_LIST,
   KIND_STAT,
@@ -128,7 +129,7 @@ export async function list(pubkey: string, remotePath: string) {
   const hit = listCache.get(key);
   if (hit && Date.now() - hit.ts < LIST_TTL_MS) return hit.data;
   const resp = await sendAndWait(pubkey, { kind: KIND_LIST, path: remotePath });
-  if (!resp.ok) throw makeErr(resp.error, remotePath);
+  if (!resp.ok) throw new YoreError(`Unable to list ${remotePath}`, resp.error || "EIO");
   const data = Array.isArray(resp.data) ? resp.data : [];
   listCache.set(key, { data, ts: Date.now() });
   return data;
@@ -144,7 +145,7 @@ export async function stat(pubkey: string, remotePath: string) {
       statCache.set(key, { data: null, ts: Date.now() });
       return null;
     }
-    throw makeErr(resp.error, remotePath);
+    throw new YoreError(`Unable to inspect ${remotePath}`, resp.error || "EIO");
   }
   statCache.set(key, { data: resp.data, ts: Date.now() });
   return resp.data;
@@ -160,7 +161,7 @@ export async function read(pubkey: string, remotePath: string) {
     return hit.data;
   }
   const resp = await sendAndWait(pubkey, { kind: KIND_READ, path: remotePath });
-  if (!resp.ok) throw makeErr(resp.error, remotePath);
+  if (!resp.ok) throw new YoreError(`Unable to read ${remotePath}`, resp.error || "EIO");
   readCache.set(key, { data: resp.data, ts: Date.now() });
   if (readCache.size > READ_CACHE_MAX) {
     const oldest = readCache.keys().next().value;
@@ -175,7 +176,7 @@ export async function write(pubkey: string, remotePath: string, record: Record<s
     path: remotePath,
     payload: record,
   });
-  if (!resp.ok) throw makeErr(resp.error, remotePath);
+  if (!resp.ok) throw new YoreError(`Unable to write ${remotePath}`, resp.error || "EIO");
   // Bust the parent listing so the new file shows up on the next refresh.
   const parent = remotePath.slice(0, remotePath.lastIndexOf("/")) || "/";
   invalidate(pubkey, parent);
@@ -225,10 +226,4 @@ async function handleEvent(payload: unknown, peerId: string | typeof SELF) {
   vfsInvalidate("/Neighbors/" + folderName + (event.dir === "/" ? "" : event.dir), {
     kind: "remote-change",
   });
-}
-
-function makeErr(code: string | undefined, path: string) {
-  const e = new Error((code || "EIO") + ": " + path) as Error & { code: string };
-  e.code = code || "EIO";
-  return e;
 }

@@ -18,6 +18,7 @@ import * as vfs from "../vfs/index.ts";
 import * as vnet from "../vnet/index.ts";
 import { wrapNetForDebug } from "./net-debug.ts";
 import { ensureLinuxImage } from "../packages/linux-channel.ts";
+import { getDevHook } from "../../sdk/platform/dev-hooks.ts";
 
 // The vendored engine lives under vendor/linux-wasm/; the guest image
 // (vmlinux + initramfs + squashfs + nix-cache URL) comes from the versioned
@@ -27,11 +28,9 @@ import { ensureLinuxImage } from "../packages/linux-channel.ts";
 
 // The vendored engine's runtime shapes this module actually calls. The real
 // import resolves straight to the untyped vendor .js on disk (allowJs +
-// moduleResolution:"bundler" — see the note on the wildcard ambient module in
-// js/types/globals.d.ts, which documents the same contract but isn't
-// consulted for this relative import), so these are pc's own local, narrow
-// declarations of the pieces it uses — mirroring boot.js's / session.js's own
-// JSDoc @returns — not a real .d.ts for the whole engine surface.
+// moduleResolution:"bundler"), so these are pc's own local, narrow declarations
+// of the pieces it uses — mirroring boot.js's / session.js's own JSDoc
+// @returns — not a real .d.ts for the whole engine surface.
 interface NixConsole {
   write(data: Uint8Array | string): void;
   onData(cb: (bytes: Uint8Array) => void): () => void;
@@ -203,7 +202,7 @@ export function createKernelService(
         nixCacheBaseUrl: img.nixCacheBaseUrl ?? undefined,
         vfs: baseVfs,
         onLog: (t) => {
-          if (typeof window !== "undefined" && window.__linuxWlDebug) {
+          if (typeof window !== "undefined" && getDevHook("__linuxWlDebug")) {
             console.debug(t);
           }
           if (!bootDone && typeof t === "string" && t.startsWith("[worker error]")) {

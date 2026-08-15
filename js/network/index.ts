@@ -729,7 +729,7 @@ function failConnect(code: string, message: string) {
   connectPromise = null;
   connectResolve = null;
   connectReject = null;
-  if (reject) reject(Object.assign(new Error(code), { code }));
+  if (reject) reject(new YoreError(message, code));
 }
 
 function cancelledConnect() {
@@ -740,7 +740,7 @@ function cancelledConnect() {
   connectPromise = null;
   connectResolve = null;
   connectReject = null;
-  if (reject) reject(Object.assign(new Error("cancelled"), { code: "cancelled" }));
+  if (reject) reject(new YoreError("Connection cancelled", "cancelled"));
 }
 
 export async function ensureOnline(): Promise<void> {
@@ -799,3 +799,4 @@ export function getRelayCount() {
     return 0;
   }
 }
+import { YoreError } from "../errors.ts";

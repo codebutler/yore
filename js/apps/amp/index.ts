@@ -86,8 +86,7 @@ const PANEL_TITLE: Record<PanelId, string> = {
 // ── Structural types (no-DOM gate: no HTMLElement/Element/KeyboardEvent/
 // AudioContext/AudioNode names may appear in this file) ─────────────────────
 
-// A yore-window handle. Mirrors the ambient HTMLElement augmentation in
-// js/types/globals.d.ts (setKeyHandler et al.) without naming HTMLElement.
+// Amp's local view of a yore-window handle, without naming HTMLElement.
 interface AmpWin {
   classList: { contains(cls: string): boolean };
   dataset: { closed?: string };
@@ -120,9 +119,7 @@ interface AmpAudioEl {
 }
 
 // The slice of the parsed @tonejs/midi payload (js/midi-playback.ts) this
-// file reads directly. The full shape lives in js/types/globals.d.ts's
-// `TonejsMidi` global — not referenced here since that ambient .d.ts isn't
-// pulled into this file's isolated no-DOM compilation unit.
+// file reads directly.
 interface AmpMidiInfo {
   duration: number;
 }

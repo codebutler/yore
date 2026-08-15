@@ -17,12 +17,13 @@
 // factory (createScriptPermissionGate) pulls those in via dynamic import
 // at call time.
 
+import { YoreError } from "../errors.ts";
+
 export const PERMISSIONS_PREF_KEY = "scriptAppPermissions";
 
-export class PermissionError extends Error {
+export class PermissionError extends YoreError<"PERMISSION_DENIED"> {
   constructor(message: string) {
-    super(message);
-    this.code = "PERMISSION_DENIED";
+    super(message, "PERMISSION_DENIED");
   }
 }
 

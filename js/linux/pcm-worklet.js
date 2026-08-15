@@ -13,10 +13,19 @@
 // sdk/platform/audio.ts's loadWorkletModule) — it runs in the
 // AudioWorkletGlobalScope, not the page.
 
+// Type the worklet runtime at this module boundary. TypeScript's DOM library
+// omits these globals, but making them ambient would also expose them to every
+// ordinary page module.
+const workletScope = /** @type {{
+ * AudioWorkletProcessor: new () => { port: MessagePort },
+ * registerProcessor: (name: string, ctor: new () => { process(...args: unknown[]): boolean }) => void,
+ * sampleRate: number,
+ * }} */ (/** @type {unknown} */ (globalThis));
+
 const GUEST_RATE = 48000;
 const MAX_BUFFERED_FRAMES = GUEST_RATE * 4;
 
-class GuestPcmProcessor extends AudioWorkletProcessor {
+class GuestPcmProcessor extends workletScope.AudioWorkletProcessor {
   constructor() {
     super();
     /** @type {{ data: Int16Array, channels: number }[]} */
@@ -61,7 +70,7 @@ class GuestPcmProcessor extends AudioWorkletProcessor {
     const out = outputs[0];
     const left = out[0];
     const right = out.length > 1 ? out[1] : out[0];
-    const step = GUEST_RATE / sampleRate;
+    const step = GUEST_RATE / workletScope.sampleRate;
     for (let i = 0; i < left.length; i++) {
       const head = this.queue[0];
       if (!head) {
@@ -85,4 +94,4 @@ class GuestPcmProcessor extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor("yore-guest-pcm", GuestPcmProcessor);
+workletScope.registerProcessor("yore-guest-pcm", GuestPcmProcessor);

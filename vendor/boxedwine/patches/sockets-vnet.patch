@@ -2,7 +2,7 @@ diff --git a/source/kernel/knativesocket.cpp b/source/kernel/knativesocket.cpp
 index a9d6824..014e11d 100644
 --- a/source/kernel/knativesocket.cpp
 +++ b/source/kernel/knativesocket.cpp
-@@ -1,1769 +1,2055 @@
+@@ -1,1769 +1,2079 @@
 -/*
 - *  Copyright (C) 2012-2025  The BoxedWine Team
 - *
@@ -720,6 +720,31 @@ index a9d6824..014e11d 100644
 +}
 +
 +bool checkWaitingNativeSockets(int timeout) {
++#ifdef BOXEDWINE_YORE_VNET
++    (void)timeout;
++    if (waitingNativeSockets.empty()) {
++        return false;
++    }
++    BOXEDWINE_CONDITION* conditions[1024] = {};
++    U32 conditionCount = 0;
++    {
++        BOXEDWINE_CRITICAL_SECTION_WITH_MUTEX(waitingNodeMutex);
++        for (auto& s : waitingNativeSockets) {
++            if (s->readingCond->parentsCount() && s->isReadReady() && conditionCount < 1024) {
++                conditions[conditionCount++] = &s->readingCond;
++            }
++            if (s->writingCond->parentsCount() && s->isWriteReady() && conditionCount < 1024) {
++                conditions[conditionCount++] = &s->writingCond;
++            }
++        }
++    }
++    for (U32 i = 0; i < conditionCount; i++) {
++        BOXEDWINE_CONDITION& c = *conditions[i];
++        BOXEDWINE_CRITICAL_SECTION_WITH_CONDITION(c);
++        BOXEDWINE_CONDITION_SIGNAL_ALL(c);
++    }
++    return true;
++#else
 +    struct timeval t;
 +    t.tv_sec = 0;
 +    t.tv_usec = timeout*1000;
@@ -768,6 +793,7 @@ index a9d6824..014e11d 100644
 +        return true;
 +    }
 +    return false;
++#endif
 +}
 +
 +void setNativeBlocking(int nativeSocket, bool blocking) {
@@ -1524,11 +1550,6 @@ index a9d6824..014e11d 100644
 +}
 +
 +void KNativeSocketObject::waitForEvents(BOXEDWINE_CONDITION& parentCondition, U32 events) {
-+#ifdef BOXEDWINE_YORE_VNET
-+    (void)parentCondition;
-+    (void)events;
-+    return;
-+#endif
 +    if (this->nativeSocket < 0) {
 +        if (events == 0) {
 +            removeWaitingSocket(this->nativeSocket);
@@ -1821,6 +1842,9 @@ index a9d6824..014e11d 100644
 +        this->destAddress.data[3] = (char)b;
 +        this->destAddress.data[4] = (char)c;
 +        this->destAddress.data[5] = (char)d;
++        if (!this->blocking) {
++            return -K_EINPROGRESS;
++        }
 +        return 0;
 +    }
 +    this->error = (U32)(-r);
@@ -4163,3 +4187,16 @@ index a9d6824..014e11d 100644
 +#endif
 +#endif
 +}
+diff --git a/source/sdl/emscripten/mainloop.cpp b/source/sdl/emscripten/mainloop.cpp
+index 3fd22d9..8868cb9 100644
+--- a/source/sdl/emscripten/mainloop.cpp
++++ b/source/sdl/emscripten/mainloop.cpp
+@@ -148,7 +148,7 @@ void mainloop() {
+ #ifdef BOXEDWINE_RECORDER
+         BOXEDWINE_RECORDER_RUN_SLICE();
+ #endif
+-#ifdef BOXEDWINE_MULTI_THREADED
++#if defined(BOXEDWINE_MULTI_THREADED) || defined(BOXEDWINE_YORE_VNET)
+         checkWaitingNativeSockets(0);
+ #endif
+         if (!KNativeSystem::getCurrentInput()->processEvents()) {

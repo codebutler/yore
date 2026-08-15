@@ -358,7 +358,8 @@ interface FdState {
 }
 
 export interface SockServicer {
-  service(): Promise<void>;
+  /** True when this call claimed a round; false when another wake already owns it. */
+  service(): Promise<boolean>;
   /** Non-blocking connect for WSAAsyncSelect sockets: attach the stream and
    *  fire FD_CONNECT/FD_WRITE (or FD_CONNECT with err) via onSockEvent. The
    *  worker must NOT park on the SAB for this — ash spawn can outlast a run
@@ -468,13 +469,14 @@ export function createSockServicer(
    */
   let servingToken = 0;
   let tokenSeq = 0;
-  async function service(): Promise<void> {
-    if (servingToken !== 0) return;
-    if (Atomics.load(ctrl, I_TURN) !== TURN_SERVICER) return;
+  async function service(): Promise<boolean> {
+    if (servingToken !== 0) return false;
+    if (Atomics.load(ctrl, I_TURN) !== TURN_SERVICER) return false;
     const token = ++tokenSeq;
     servingToken = token;
     try {
       await serviceLocked();
+      return true;
     } finally {
       if (servingToken === token) servingToken = 0;
     }

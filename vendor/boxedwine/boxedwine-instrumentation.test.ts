@@ -27,3 +27,9 @@ test("BoxedWine FS republish keeps the guest driver paired with the emulator ABI
   expect(workflow).toContain('zip -dq disc.iso "$legacy"');
   expect(workflow).toContain("legacy winepc driver remains in wineyore image");
 });
+
+test("Yore only enables persistent JIT mode for an explicit cache path", () => {
+  const boot = readFileSync(artifact("yore-boot.js"), "utf8");
+  expect(boot).toContain("if (boot.jitPersistence !== true) return;");
+  expect(boot).toContain('Module["_wasm_jit_set_persistence_active"]()');
+});

@@ -23,6 +23,16 @@ import {
 } from "./futex.ts";
 import { MemVfs, toAsyncVfs, ERRNO } from "./sync-vfs.ts";
 
+function expectCode(fn, code) {
+  let error;
+  try {
+    fn();
+  } catch (caught) {
+    error = caught;
+  }
+  expect(error).toMatchObject({ code });
+}
+
 const enc = (s) => new TextEncoder().encode(s);
 const dec = (b) => new TextDecoder().decode(b);
 
@@ -71,7 +81,7 @@ describe("futex codec (pure, no worker)", () => {
 
   test("over-capacity request throws EMSGSIZE", () => {
     const v = mkViews(8);
-    expect(() => encodeRequest(v, OP.READ, { path: "x".repeat(64) })).toThrow(/EMSGSIZE/);
+    expectCode(() => encodeRequest(v, OP.READ, { path: "x".repeat(64) }), "EMSGSIZE");
   });
 
   test("over-capacity response downgrades to EMSGSIZE", () => {
@@ -122,7 +132,7 @@ describe("OP.SPAWN codec (pure, no worker)", () => {
   test("over-capacity argbuf throws EMSGSIZE", () => {
     const v = mkViews(8);
     const bigBuf = new Uint8Array(16);
-    expect(() => encodeSpawn(v, bigBuf, 1)).toThrow(/EMSGSIZE/);
+    expectCode(() => encodeSpawn(v, bigBuf, 1), "EMSGSIZE");
   });
 });
 
@@ -280,7 +290,7 @@ describe("OP.SPAWN_PIPELINE codec (pure, no worker)", () => {
   test("over-capacity pipeline buffer throws EMSGSIZE", () => {
     const v = mkViews(8);
     const bigBuf = new Uint8Array(32);
-    expect(() => encodeSpawnPipeline(v, bigBuf, 1)).toThrow(/EMSGSIZE/);
+    expectCode(() => encodeSpawnPipeline(v, bigBuf, 1), "EMSGSIZE");
   });
 });
 

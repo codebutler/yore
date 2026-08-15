@@ -19,15 +19,34 @@ export interface WindowSnapshot {
   dpr: number;
 }
 
-/** A mounted window's `.yore-window` host element, including the expando
- *  fields/methods the window-manager layer stamps onto it. The bulk of the
- *  app-facing expandos (`$root`, `setTitle`, `applyHeight`, `_instance`,
- *  `_closeAction`, `_closePrompt`, `_geomKey`, …) are already declared on
- *  the GLOBAL `HTMLElement` augmentation in js/types/globals.d.ts — this
- *  interface only adds the WM-internal ones missing there. Every member is
- *  optional, so a plain HTMLElement (querySelector result, registry entry)
- *  is assignable unchanged. */
+/** A mounted window's `.yore-window` host element, including the methods and
+ *  transitional expando fields stamped onto that specific element. Keeping
+ *  the shape here prevents every HTMLElement in the project from pretending
+ *  to be a window. Every member is optional, so a plain HTMLElement
+ *  (querySelector result, registry entry) remains assignable unchanged. */
 export interface WindowEl extends HTMLElement {
+  setKeyHandler?: (fn: (e: KeyboardEvent) => boolean | void) => void;
+  applyHeight?: (h: number) => void;
+  $root?: DocumentFragment | HTMLElement | ShadowRoot;
+  setTitle?: (label: string) => void;
+  setBodySize?: (w: number, h: number) => void;
+  _appSheets?: CSSStyleSheet[];
+  _contentRoot?: ShadowRoot | HTMLElement;
+  _instance?: unknown;
+  _history?: {
+    canUndo: () => boolean;
+    undo: () => unknown;
+    canRedo: () => boolean;
+    redo: () => unknown;
+  } | null;
+  _docClickTimer?: ReturnType<typeof setTimeout> | null;
+  _geomKey?: string | null;
+  _closePrompt?: () => Promise<boolean>;
+  _filerCurrentId?: string | null;
+  _filerCurrentPath?: string | null;
+  _filerRefresh?: () => void;
+  _suppressClick?: boolean;
+  _closeAction?: (win?: unknown) => unknown;
   /** Raise + focus (taskbar restore path — see js/windows.ts's openWindow). */
   activate?: () => void;
   /** Dialog-helper dismiss hook (Esc / backdrop-click routes here). */

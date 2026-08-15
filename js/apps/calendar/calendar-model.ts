@@ -3,6 +3,7 @@
 // leaf) so it imports clean under `bun test`. No widget, no DOM, no store.
 
 import { startOfWeek, addDays, formatMonthYear, formatDateLong } from "./util/date.ts";
+import { YoreError } from "../../errors.ts";
 
 export type ViewName = "month" | "week" | "day" | "agenda";
 
@@ -52,11 +53,7 @@ export function filterByCategories<T extends CategorizedEvent>(
 export function parseWhen(value: unknown, name: string): number {
   const ms = typeof value === "number" ? value : Date.parse(String(value));
   if (!Number.isFinite(ms)) {
-    const err = new Error(`"${name}" must be an ISO date/datetime string`) as Error & {
-      code?: string;
-    };
-    err.code = "BAD_ARGS";
-    throw err;
+    throw new YoreError(`"${name}" must be an ISO date/datetime string`, "BAD_ARGS");
   }
   return ms;
 }

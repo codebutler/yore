@@ -139,17 +139,14 @@ export async function joinLobby({
     try {
       await ensureOnline();
     } catch (e) {
-      throw Object.assign(new Error("network-unavailable"), {
-        code: "network-unavailable",
-        cause: e,
-      });
+      throw new YoreError("YoreNet is unavailable", "network-unavailable", { cause: e });
     }
   }
 
   try {
     await loadIdentity();
   } catch {
-    throw Object.assign(new Error("storage-unavailable"), { code: "storage-unavailable" });
+    throw new YoreError("Identity storage is unavailable", "storage-unavailable");
   }
 
   const trystero = getTrystero();
@@ -157,7 +154,7 @@ export async function joinLobby({
   try {
     room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ID) as unknown as LobbyRoom;
   } catch {
-    throw Object.assign(new Error("relays-unreachable"), { code: "relays-unreachable" });
+    throw new YoreError("YoreNet relays are unreachable", "relays-unreachable");
   }
   log("joined lobby room", LOBBY_ID);
   startPeerSetPoll(room);
@@ -201,7 +198,7 @@ export async function rejoinLobby({
   try {
     room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ID) as unknown as LobbyRoom;
   } catch {
-    throw Object.assign(new Error("relays-unreachable"), { code: "relays-unreachable" });
+    throw new YoreError("YoreNet relays are unreachable", "relays-unreachable");
   }
   log("rejoin: joined lobby room", LOBBY_ID);
   startPeerSetPoll(room);
@@ -423,3 +420,4 @@ export function getJoinedRoom(slug: string) {
 }
 
 export { sign, verify, newMsgId };
+import { YoreError } from "../errors.ts";

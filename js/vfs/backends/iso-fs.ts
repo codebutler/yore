@@ -113,9 +113,7 @@ export function createIsoFs({
     async list(sub: string) {
       const kids = childrenOf.get(sub);
       if (!kids) {
-        const err = new Error("ENOENT: " + sub);
-        err.code = "ENOENT";
-        throw err;
+        throw new YoreError(`No such directory: ${sub}`, "ENOENT");
       }
       return kids.map(clean);
     },
@@ -138,14 +136,10 @@ export function createIsoFs({
     async readBlob(sub: string) {
       const rec = byPath.get(sub);
       if (!rec) {
-        const err = new Error("ENOENT: " + sub);
-        err.code = "ENOENT";
-        throw err;
+        throw new YoreError(`No such file: ${sub}`, "ENOENT");
       }
       if (rec.type === "folder") {
-        const err = new Error("EISDIR: " + sub);
-        err.code = "EISDIR";
-        throw err;
+        throw new YoreError(`Is a directory: ${sub}`, "EISDIR");
       }
       const off = rec._lba * SECTOR;
       // Lazy typed slice — does NOT read the bytes up front (slice keeps a view
@@ -156,3 +150,4 @@ export function createIsoFs({
     },
   };
 }
+import { YoreError } from "../../errors.ts";

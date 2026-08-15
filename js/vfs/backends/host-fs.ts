@@ -56,16 +56,6 @@ type HostWriteRecord = {
   origName?: string;
 };
 
-function errWithCode(code: string, message: string) {
-  const err = new Error(code + ": " + message);
-  err.code = code;
-  return err;
-}
-
-function enoent(sub: string) {
-  return errWithCode("ENOENT", sub);
-}
-
 function segmentsOf(sub: string) {
   return sub.split("/").filter(Boolean);
 }
@@ -142,7 +132,9 @@ export function createHostFs({
       try {
         dir = await dir.getDirectoryHandle(seg, { create });
       } catch (err) {
-        if ((err as { name?: string } | null)?.name === "NotFoundError") throw enoent(sub);
+        if ((err as { name?: string } | null)?.name === "NotFoundError") {
+          throw new YoreError(`No such path: ${sub}`, "ENOENT");
+        }
         throw err;
       }
     }
@@ -239,8 +231,8 @@ export function createHostFs({
     async list(sub: string) {
       await ensure("read");
       const found = await resolve(sub);
-      if (!found) throw enoent(sub);
-      if (found.kind !== "dir") throw errWithCode("ENOTDIR", sub);
+      if (!found) throw new YoreError(`No such path: ${sub}`, "ENOENT");
+      if (found.kind !== "dir") throw new YoreError(`Not a directory: ${sub}`, "ENOTDIR");
       const base = sub === "/" ? "" : sub;
       const rows = [];
       for await (const child of found.handle.values()) {
@@ -266,15 +258,15 @@ export function createHostFs({
 
     async read(sub: string) {
       const rec = await fs.stat(sub);
-      if (!rec) throw enoent(sub);
+      if (!rec) throw new YoreError(`No such path: ${sub}`, "ENOENT");
       return rec;
     },
 
     async readBlob(sub: string) {
       await ensure("read");
       const found = await resolve(sub);
-      if (!found) throw enoent(sub);
-      if (found.kind !== "file") throw errWithCode("EISDIR", sub);
+      if (!found) throw new YoreError(`No such path: ${sub}`, "ENOENT");
+      if (found.kind !== "file") throw new YoreError(`Is a directory: ${sub}`, "EISDIR");
       const file = await found.handle.getFile();
       // Re-type by extension when the browser didn't supply one — apps
       // sniff mime off the blob for open-with routing.
@@ -283,7 +275,7 @@ export function createHostFs({
 
     async write(sub: string, record: HostWriteRecord) {
       await ensure("readwrite");
-      if (sub === "/") throw errWithCode("EISDIR", "cannot write the volume root");
+      if (sub === "/") throw new YoreError("Cannot write the volume root", "EISDIR");
       const dir = await dirAt(dirnameOf(sub));
       const name = hostFileName(basenameOf(sub), record);
       await writeContent(dir, name, record);
@@ -304,7 +296,7 @@ export function createHostFs({
     async patch(sub: string, partial: HostWriteRecord) {
       await ensure("readwrite");
       const found = await resolve(sub);
-      if (!found) throw enoent(sub);
+      if (!found) throw new YoreError(`No such path: ${sub}`, "ENOENT");
       if (found.kind === "file" && ("body" in partial || "blob" in partial)) {
         await writeContent(found.parent, found.name, partial);
       }
@@ -313,25 +305,25 @@ export function createHostFs({
 
     async remove(sub: string) {
       await ensure("readwrite");
-      if (sub === "/") throw errWithCode("EBUSY", "cannot remove the volume root");
+      if (sub === "/") throw new YoreError("Cannot remove the volume root", "EBUSY");
       const found = await resolve(sub);
-      if (!found) throw enoent(sub);
+      if (!found) throw new YoreError(`No such path: ${sub}`, "ENOENT");
       // parent is only null at "/", which the guard above rejects.
       await found.parent!.removeEntry(found.name, { recursive: true });
     },
 
     async move(srcSub: string, dstSub: string) {
       await ensure("readwrite");
-      if (srcSub === "/") throw errWithCode("EBUSY", "cannot move the volume root");
+      if (srcSub === "/") throw new YoreError("Cannot move the volume root", "EBUSY");
       const found = await resolve(srcSub);
-      if (!found) throw enoent(srcSub);
+      if (!found) throw new YoreError(`No such path: ${srcSub}`, "ENOENT");
       if (found.kind === "dir") {
         // FileSystemDirectoryHandle has no move(); renaming a host
         // folder would mean deep copy + delete. Out of scope.
-        throw errWithCode("ENOTSUP", "host folders can't be renamed or moved");
+        throw new YoreError("Host folders cannot be renamed or moved", "ENOTSUP");
       }
       if (typeof found.handle.move !== "function") {
-        throw errWithCode("ENOTSUP", "this browser can't rename host files");
+        throw new YoreError("This browser cannot rename host files", "ENOTSUP");
       }
       const dstParent = await dirAt(dirnameOf(dstSub));
       await found.handle.move(dstParent, basenameOf(dstSub));
@@ -346,7 +338,7 @@ export function createHostFs({
 
     async readById(id: string) {
       const rec = await fs.statById(id);
-      if (!rec) throw enoent(String(id));
+      if (!rec) throw new YoreError(`No such id: ${id}`, "ENOENT");
       return rec;
     },
 
@@ -359,13 +351,13 @@ export function createHostFs({
 
     async writeById(id: string, record: HostWriteRecord) {
       const sub = subFor(id);
-      if (sub == null) throw enoent(String(id));
+      if (sub == null) throw new YoreError(`No such id: ${id}`, "ENOENT");
       return fs.write(sub, record);
     },
 
     async patchById(id: string, partial: HostWriteRecord) {
       const sub = subFor(id);
-      if (sub == null) throw enoent(String(id));
+      if (sub == null) throw new YoreError(`No such id: ${id}`, "ENOENT");
       return fs.patch(sub, partial);
     },
 
@@ -380,9 +372,9 @@ export function createHostFs({
       { name, parentId }: { name?: string; parentId?: string | null } = {},
     ) {
       const sub = subFor(id);
-      if (sub == null) throw enoent(String(id));
+      if (sub == null) throw new YoreError(`No such id: ${id}`, "ENOENT");
       const parentSub = parentId != null ? subFor(parentId) : dirnameOf(sub);
-      if (parentSub == null) throw enoent(String(parentId));
+      if (parentSub == null) throw new YoreError(`No such id: ${parentId}`, "ENOENT");
       const nextName = name || basenameOf(sub);
       const dstSub = (parentSub === "/" ? "" : parentSub) + "/" + nextName;
       return fs.move(sub, dstSub);
@@ -391,3 +383,4 @@ export function createHostFs({
 
   return fs;
 }
+import { YoreError } from "../../errors.ts";

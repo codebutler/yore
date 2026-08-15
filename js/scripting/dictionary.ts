@@ -74,10 +74,9 @@ type DictionaryApp = {
 };
 type AppsMap = Record<string, DictionaryApp>;
 
-class ValidationError extends Error {
+class ValidationError extends YoreError {
   constructor(code: string, message: string) {
-    super(message);
-    this.code = code;
+    super(message, code);
   }
 }
 const fail = (code: string, message: string): never => {
@@ -452,3 +451,4 @@ export function eventSnippet(topic: string, decl: { payload?: Record<string, Typ
 }
 
 export { ValidationError };
+import { YoreError } from "../errors.ts";

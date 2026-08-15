@@ -16,6 +16,8 @@
 //
 // Dispatch is synchronous. Each handler is wrapped in try/catch so one
 // throwing subscriber can't break the chain.
+
+import { setDevHook } from "../sdk/platform/dev-hooks.ts";
 //
 // Topic naming: yore.<service>.<signal-or-property>, kebab-case for
 // multi-word leaves. e.g.
@@ -172,5 +174,5 @@ function sumSizes<V>(map: Map<string, V>, sizeOf?: (v: V) => number) {
 // Dev convenience: window.cbBus exposes the whole bus surface in the
 // browser console.
 if (typeof window !== "undefined") {
-  window.cbBus = { on, emit, property, onAny, snapshotProperties, debug };
+  setDevHook("cbBus", { on, emit, property, onAny, snapshotProperties, debug });
 }

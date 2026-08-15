@@ -82,10 +82,9 @@ type ScriptingModuleLike = {
   schemas?: Record<string, { safeParse?: unknown } | undefined>;
 } & Record<string, unknown>;
 
-class DispatchError extends Error {
+class DispatchError extends YoreError {
   constructor(code: string, message: string) {
-    super(message);
-    this.code = code;
+    super(message, code);
   }
 }
 // Explicitly annotated so control-flow analysis treats calls as
@@ -670,3 +669,4 @@ export function createAppDispatcher({
 }
 
 export { DispatchError };
+import { YoreError } from "../errors.ts";

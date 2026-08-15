@@ -33,6 +33,7 @@ import { stat as vfsStat, resolveAlias } from "./vfs/index.ts";
 import { alertDialog } from "./dialog.ts";
 import { appHandlesAsSecondary } from "./file-handlers.ts";
 import { MountableEntry } from "./vfs/iso-mount.ts";
+import { YoreError } from "./errors.ts";
 
 // The VFS-entry slice the opener reads. Deliberately loose (all optional +
 // index signature) — entries arrive from stat/list, from OS-drag payloads,
@@ -50,6 +51,15 @@ export interface OpenableEntry {
   mime?: string;
   id?: string;
   [key: string]: unknown;
+}
+
+class BrokenAliasError extends YoreError<"EBROKENALIAS"> {
+  readonly entry: OpenableEntry;
+
+  constructor(entry: OpenableEntry) {
+    super(`Broken alias: ${entry.path}`, "EBROKENALIAS");
+    this.entry = entry;
+  }
 }
 
 function appForType(type: string | undefined) {
@@ -204,13 +214,7 @@ export async function openEntry(entry: OpenableEntry | null | undefined): Promis
   if (entry.type === "alias") {
     const resolved = await resolveAlias(entry.path || "");
     if (!resolved) {
-      const err = new Error("Broken alias: " + entry.path) as Error & {
-        code?: string;
-        entry?: OpenableEntry;
-      };
-      err.code = "EBROKENALIAS";
-      err.entry = entry;
-      throw err;
+      throw new BrokenAliasError(entry);
     }
     return openEntry(resolved);
   }

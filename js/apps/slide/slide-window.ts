@@ -51,7 +51,7 @@ export function bindPageHide(fn: () => void): () => void {
 }
 
 // The yore-window handle as Slide uses it (setTitle/_history/_revert are stamped
-// by app-mount / index.ts; shared optional declarations in js/types/globals.d.ts).
+// by app-mount / index.ts and scoped to this window-shaped interface).
 export interface SlideWin extends HTMLElement {
   setTitle(label: string): void;
   // Declared explicitly (not just inherited) so the DOM-free index.ts — which
@@ -61,9 +61,8 @@ export interface SlideWin extends HTMLElement {
   classList: DOMTokenList;
   getAttribute(name: string): string | null;
   // The app's own per-window record, stashed on the yore-window element so it
-  // survives window-cache hits (matches globals.d.ts's global HTMLElement
-  // `_instance?: unknown` — narrowed to Slide's concrete shape here, same
-  // posture as `_history`/`_revert` below).
+  // survives window-cache hits, narrowed to Slide's concrete shape here in
+  // the same posture as `_history`/`_revert` below.
   _instance?: SlideEntry;
   _history?: DocWin["_history"];
   _revert?: DocWin["_revert"];

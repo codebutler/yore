@@ -35,6 +35,9 @@ import { windowHandle, type WindowHandle } from "./window.ts";
 // touch the other's exports from inside function/method bodies, never at
 // module-top-level, so the live-binding ES-module cycle resolves cleanly.
 import { asCanvas, type CanvasEl, type CanvasContextOptions } from "./canvas.ts";
+import type { ClientHintNavigator } from "./types/browser.ts";
+
+export { setDevHook } from "./dev-hooks.ts";
 
 export type Dispose = () => void;
 
@@ -1622,7 +1625,7 @@ export function devicePixelRatio(): number {
  *  catches it. */
 export function isMobileUserAgent(): boolean {
   if (typeof navigator === "undefined") return false;
-  if (navigator.userAgentData?.mobile) return true;
+  if ((navigator as ClientHintNavigator).userAgentData?.mobile) return true;
   const ua = navigator.userAgent || "";
   if (/iPhone|iPad|iPod|Android/i.test(ua)) return true;
   if (/Macintosh/.test(ua) && (navigator.maxTouchPoints ?? 0) > 1) return true;
@@ -1911,14 +1914,4 @@ export function mountToDocumentBody(el: El): Dispose {
  *  driver constructs/appends an instance of it. */
 export function whenElementDefined(tag: string): Promise<void> {
   return customElements.whenDefined(tag).then(() => undefined);
-}
-
-/** Register a DevTools-only global hook (`window.<name> = fn`) — for the
- *  handful of `__x`/`xHost` escape hatches documented in `js/types/globals.d.ts`
- *  (called only from the browser console, never by typed code). The one
- *  legitimate `window.<key> =` write a DOM-free program needs; lives here so
- *  the call site never names `window` itself. `name` must already be declared
- *  on the ambient `Window` interface. */
-export function setDevHook<K extends keyof Window>(name: K, fn: Window[K]): void {
-  (window as Window)[name] = fn;
 }

@@ -33,12 +33,9 @@ import { pathLabel } from "./page-model.ts";
 import { clearDocumentContext } from "../../awareness-state.ts";
 
 // Minimal, DOM-lib-independent view of the members this DOM-free lifecycle
-// file touches on a yore-window element. `mountToolkitInstanceWindow`'s `win`
-// is a real (but bare) `Element` — missing `.dataset`/`.setTitle`/
-// `._instance`, which only exist on the `HTMLElement` augmentation in
-// js/types/globals.d.ts — so every handle this file receives is treated as
-// `unknown` and narrowed to this shape at the point of use, mirroring
-// `_instance` already being `unknown` on that same ambient augmentation.
+// file touches on a yore-window element. `mountToolkitInstanceWindow` hands
+// out an opaque handle, so every value this file receives is treated as
+// `unknown` and narrowed to this app-owned shape at the point of use.
 interface WinHandle {
   classList: { contains(name: string): boolean };
   dataset: Record<string, string | undefined>;

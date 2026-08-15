@@ -1,3 +1,5 @@
+import type { LegacyAudioWindow } from "./types/browser.ts";
+
 // sdk/platform/audio.ts — the Web Audio MECHANISM: the desktop's single
 // AudioContext, the master gain every voice routes into, the two analysers the
 // visualizer reads, and the scheduling primitives built on top of them.
@@ -120,7 +122,9 @@ export function workletLatencySec(): number {
  *  through it rather than constructing an AudioContext of its own. */
 export function ensureAudio() {
   if (audioCtx) return;
-  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const AudioContextCtor = window.AudioContext || (window as LegacyAudioWindow).webkitAudioContext;
+  if (!AudioContextCtor) throw new Error("Web Audio is not supported by this browser");
+  audioCtx = new AudioContextCtor();
   masterGain = audioCtx.createGain();
   masterGain.gain.value = masterGainValue;
   masterGain.connect(audioCtx.destination);
@@ -428,7 +432,10 @@ export function createPcmStream(): PcmStream {
   return {
     play(sampleRate, channels) {
       if (!ctx) {
-        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const AudioContextCtor =
+          window.AudioContext || (window as LegacyAudioWindow).webkitAudioContext;
+        if (!AudioContextCtor) throw new Error("Web Audio is not supported by this browser");
+        ctx = new AudioContextCtor();
       }
       if (ctx.state === "suspended") ctx.resume().catch(() => {});
       const frames = channels[0]?.length || 0;

@@ -13,6 +13,8 @@
 // EROFS on mutations that resolve to a read-only path.
 
 import { appsByCategory } from "../app-registry.ts";
+import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
+import { YoreError } from "../errors.ts";
 import { userFS, type VersionListRow, type VersionRow } from "./user-fs.ts";
 import { staticFs } from "./static-fs.ts";
 import { netFS } from "../net-fs/index.ts";
@@ -213,9 +215,7 @@ export function mount(
 ) {
   path = normalize(path);
   if (backendFor(path) || mountsUnder(path).length > 0) {
-    const err = new Error("EEXIST: mount point busy: " + path);
-    err.code = "EEXIST";
-    throw err;
+    throw new YoreError(`Mount point busy: ${path}`, "EEXIST");
   }
   MOUNTS.push({ path, fs, xattrs, removable });
   notifyChange(path, { kind: "mount" });
@@ -225,9 +225,7 @@ export function unmount(path: string) {
   path = normalize(path);
   const i = MOUNTS.findIndex((m) => m.path === path && m.removable);
   if (i < 0) {
-    const err = new Error("EINVAL: not an ejectable mount: " + path);
-    err.code = "EINVAL";
-    throw err;
+    throw new YoreError(`Not an ejectable mount: ${path}`, "EINVAL");
   }
   MOUNTS.splice(i, 1);
   notifyChange(path, { kind: "unmount" });
@@ -403,9 +401,7 @@ function mergeDerived(path: string, ownChildren: VfsEntry[]) {
 }
 
 function erofs(op: string, path: string): never {
-  const err = new Error("EROFS: cannot " + op + " " + path + " (read-only mount)");
-  err.code = "EROFS";
-  throw err;
+  throw new YoreError(`Cannot ${op} ${path} (read-only mount)`, "EROFS");
 }
 
 // Resolve a path to its writable backend, or throw EROFS. The shared
@@ -780,15 +776,11 @@ export async function copy(srcPath: string, dstPath: string) {
   dstPath = normalize(dstPath);
   const rec = await stat(srcPath);
   if (!rec) {
-    const err = new Error("ENOENT: " + srcPath);
-    err.code = "ENOENT";
-    throw err;
+    throw new YoreError(`No such file: ${srcPath}`, "ENOENT");
   }
   if (rec.type === "folder") {
     // Folder copy would require recursion. Not in scope yet.
-    const err = new Error("EISDIR: cannot copy folders");
-    err.code = "EISDIR";
-    throw err;
+    throw new YoreError("Cannot copy folders", "EISDIR");
   }
   // Strip dispatcher-stamped + inode-specific fields. Keep the actual
   // payload (body, type, creator, icon, etc.).
@@ -820,11 +812,7 @@ export async function move(srcPath: string, dstPath: string) {
     // Callers that want copy semantics catch the coded EXDEV and fall
     // back to copy() (see drop-action.js); failing loud here is better
     // than silently doing the wrong thing.
-    const err = new Error(
-      "EXDEV: cross-mount move not supported (" + srcPath + " → " + dstPath + ")",
-    );
-    err.code = "EXDEV";
-    throw err;
+    throw new YoreError(`Cross-mount move not supported (${srcPath} → ${dstPath})`, "EXDEV");
   }
   const srcSub = subPathFor(srcBackend, srcPath);
   const dstSub = subPathFor(dstBackend, dstPath);
@@ -1397,4 +1385,4 @@ export const vfs = {
 };
 
 // Dev convenience: window.vfs in the browser console.
-if (typeof window !== "undefined") window.vfs = vfs;
+if (typeof window !== "undefined") setDevHook("vfs", vfs);

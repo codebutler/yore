@@ -13,6 +13,7 @@
 // several apps can speak independently (hoisted from js/apps/butler/).
 
 import { engineEntry, DEFAULT_ENGINE, VOICE_ENGINES } from "./voices/index.ts";
+import type { LegacyAudioWindow } from "../../sdk/platform/types/browser.ts";
 
 export { engineEntry, DEFAULT_ENGINE, VOICE_ENGINES };
 
@@ -127,7 +128,8 @@ export function createVoice() {
 
   function ensureCtx() {
     if (ctx) return ctx;
-    const AC = window.AudioContext || window.webkitAudioContext;
+    const AC = window.AudioContext || (window as LegacyAudioWindow).webkitAudioContext;
+    if (!AC) throw new Error("Web Audio is not supported by this browser");
     ctx = new AC();
     analyser = ctx.createAnalyser();
     // 512 samples ≈ 23ms at 22050Hz — short enough that the mouth tracks

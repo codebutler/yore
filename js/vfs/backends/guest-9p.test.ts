@@ -130,13 +130,13 @@ describe("guest9pFS over the vendored 9P server", () => {
   test("missing paths: stat → null, list → ENOENT, readBlob → ENOENT", async () => {
     const { backend } = await makeWorld();
     expect(await backend.stat("/no/such/thing")).toBe(null);
-    await expect(backend.list("/nope")).rejects.toThrow(/ENOENT/);
-    await expect(backend.readBlob("/nope.txt")).rejects.toThrow(/ENOENT/);
+    await expect(backend.list("/nope")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(backend.readBlob("/nope.txt")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   test("readBlob on a directory → EISDIR", async () => {
     const { backend } = await makeWorld();
-    await expect(backend.readBlob("/nix")).rejects.toThrow(/EISDIR/);
+    await expect(backend.readBlob("/nix")).rejects.toMatchObject({ code: "EISDIR" });
   });
 
   test("ids round-trip through statById/pathFor and die with the mount", async () => {
@@ -153,7 +153,7 @@ describe("guest9pFS over the vendored 9P server", () => {
   test("connection death rejects in-flight and later requests", async () => {
     const { backend, client } = await makeWorld();
     client.close();
-    await expect(backend.list("/")).rejects.toThrow(/EIO/);
+    await expect(backend.list("/")).rejects.toMatchObject({ code: "EIO" });
     expect(client.isDead()).toBe(true);
   });
 

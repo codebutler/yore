@@ -5,6 +5,7 @@
 // tsconfig.nodom.json).
 
 import { toolkitApp } from "../../gui-app.ts";
+import { YoreError } from "../../errors.ts";
 import { buildCardsView, type CardsView } from "./view.ts";
 import {
   loadAll,
@@ -65,9 +66,7 @@ export function create() {
       const norm = normalizePubkey(args[field]);
       if (!norm) continue;
       if (!isValidPubkey(norm)) {
-        const err = new Error(`${field} must be 64 hex chars`);
-        (err as Error & { code?: string }).code = "BAD_ARGS";
-        throw err;
+        throw new YoreError(`${field} must be 64 hex chars`, "BAD_ARGS");
       }
       card[field] = norm;
     }

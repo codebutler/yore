@@ -56,18 +56,9 @@ const ERRNO_CODE: Record<number, string> = {
   38: "ENOSYS",
 };
 
-// vfsError() results carry a stable `.code` (ENOENT, EIO, …) alongside the
-// usual Error fields, per the global `Error.code?: string` augmentation
-// (js/types/globals.d.ts) every js/vfs error uses.
-function vfsError(code: string, detail: string): Error {
-  const err = new Error(code + ": " + detail);
-  err.code = code;
-  return err;
-}
-
-/** The `.code` of a thrown error, if it has one (vfsError()-shaped). */
+/** The `.code` of a thrown error, if it has one. */
 function errCode(e: unknown): string | undefined {
-  return e instanceof Error ? e.code : undefined;
+  return e instanceof Error && "code" in e && typeof e.code === "string" ? e.code : undefined;
 }
 
 /** Split a sub-path into segments, resolving "." / ".." (clamped at root). */
@@ -151,7 +142,7 @@ export function createNinePClient(
       if (buf.length < 4) return;
       const size = new DataView(buf.buffer, buf.byteOffset, 4).getUint32(0, true);
       if (size < 7 || size > 64 * 1024 * 1024) {
-        die(vfsError("EIO", "9p frame desync (size " + size + ")"));
+        die(new YoreError(`9p frame desync (size ${size})`, "EIO"));
         return;
       }
       if (buf.length < size) return;
@@ -160,7 +151,7 @@ export function createNinePClient(
       dispatch(frame);
     }
   });
-  conn.onClose?.(() => die(vfsError("EIO", "guest 9p connection closed")));
+  conn.onClose?.(() => die(new YoreError("Guest 9p connection closed", "EIO")));
 
   // ── tag / request demux ──────────────────────────────────────────────
   let nextTag = 1;
@@ -172,7 +163,7 @@ export function createNinePClient(
     try {
       msg = decode(frame) as NinePMessage;
     } catch (e) {
-      die(vfsError("EIO", "undecodable 9p reply: " + e));
+      die(new YoreError(`Undecodable 9p reply: ${e}`, "EIO"));
       return;
     }
     const p = pending.get(msg.tag);
@@ -181,7 +172,7 @@ export function createNinePClient(
     if (msg.type === P9.Rlerror) {
       const ecode = typeof msg.ecode === "number" ? msg.ecode : -1;
       const code = ERRNO_CODE[ecode] || "EIO";
-      p.reject(vfsError(code, "guest 9p errno " + ecode));
+      p.reject(new YoreError(`Guest returned 9p errno ${ecode}`, code));
     } else {
       p.resolve(msg);
     }
@@ -203,7 +194,7 @@ export function createNinePClient(
   }
 
   function rpc(msg: NinePRequest): Promise<NinePMessage> {
-    if (dead) return Promise.reject(vfsError("EIO", "guest 9p connection closed"));
+    if (dead) return Promise.reject(new YoreError("Guest 9p connection closed", "EIO"));
     let tag = nextTag++;
     if (nextTag > 0xfffe) nextTag = 1;
     while (pending.has(tag)) tag = tag === 0xfffe ? 1 : tag + 1;
@@ -213,7 +204,7 @@ export function createNinePClient(
         conn.write(encode({ ...msg, tag }));
       } catch (e) {
         pending.delete(tag);
-        reject(vfsError("EIO", "guest 9p write failed: " + e));
+        reject(new YoreError(`Guest 9p write failed: ${e}`, "EIO"));
       }
     });
   }
@@ -241,7 +232,7 @@ export function createNinePClient(
       await rpc({ type: P9.Tversion, msize, version: DOTL_VERSION }),
     );
     if (rv.version !== DOTL_VERSION) {
-      throw vfsError("EIO", "guest 9p speaks " + rv.version + ", need " + DOTL_VERSION);
+      throw new YoreError(`Guest 9p speaks ${rv.version}, need ${DOTL_VERSION}`, "EIO");
     }
     msize = Math.min(msize, rv.msize);
     const ra = asReply<{ qid: Qid }>(
@@ -336,12 +327,14 @@ export function createNinePClient(
           };
         }
         if (r.fid != null) await clunk(r.fid);
-        throw vfsError("ENOENT", "/" + segs.join("/"));
+        throw new YoreError(`No such guest path: /${segs.join("/")}`, "ENOENT");
       }
       if (r.fid != null) await clunk(r.fid);
       // Read the link at segs[0..linkIdx] and splice its target in.
       const lw = await walkFromRoot(segs.slice(0, linkIdx + 1));
-      if (lw.fid == null) throw vfsError("ENOENT", "/" + segs.join("/"));
+      if (lw.fid == null) {
+        throw new YoreError(`No such guest path: /${segs.join("/")}`, "ENOENT");
+      }
       let rl: { target: string };
       try {
         rl = asReply<{ target: string }>(await rpc({ type: P9.Treadlink, fid: lw.fid }));
@@ -355,7 +348,7 @@ export function createNinePClient(
         : [...segs.slice(0, linkIdx), ...target.split("/"), ...rest];
       segs = segmentsOf(spliced.join("/"));
     }
-    throw vfsError("EIO", "too many symlink hops resolving " + sub);
+    throw new YoreError(`Too many symlink hops resolving ${sub}`, "EIO");
   }
 
   async function getattr(
@@ -436,7 +429,7 @@ export function createNinePClient(
       deathListeners.add(cb);
     },
     isDead: () => dead,
-    close: () => die(vfsError("EIO", "guest 9p client closed")),
+    close: () => die(new YoreError("Guest 9p client closed", "EIO")),
   };
 }
 
@@ -552,7 +545,7 @@ export function createGuest9pFs({
     async readBlob(sub: string) {
       const { fid, qid } = await client.resolvePath(sub);
       try {
-        if (qid.type & QT.DIR) throw vfsError("EISDIR", sub);
+        if (qid.type & QT.DIR) throw new YoreError(`Is a directory: ${sub}`, "EISDIR");
         const attr = await client.getattr(fid);
         await client.openRead(fid);
         const bytes = await client.readAll(fid, attr.size);
@@ -564,3 +557,4 @@ export function createGuest9pFs({
     },
   };
 }
+import { YoreError } from "../../errors.ts";

@@ -140,7 +140,6 @@ const DOM_FILES = new Set([
   "js/taskbar/volume.ts",
   "js/tooltip.ts",
   "js/tts/index.ts",
-  "js/types/globals.d.ts",
   "js/vfs/host-mount.ts",
   "js/vfs/index.ts",
   "js/vfs/mounters.ts",

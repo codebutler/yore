@@ -123,7 +123,7 @@ jobs:
               home/username/.wine/drive_c/windows/system32/winepc.drv \
               opt/wine/lib/wine/i386-unix/winepc.so \
               opt/wine/lib/wine/i386-windows/winepc.drv; do
-              if unzip -Z1 disc.iso | LC_ALL=C grep -qx "$legacy"; then
+              if unzip -Z1 disc.iso | LC_ALL=C grep -Fx "$legacy" >/dev/null; then
                 zip -dq disc.iso "$legacy"
               fi
             done
@@ -159,7 +159,7 @@ jobs:
             echo "::error::image must contain Graphics=yore and all three wineyore binaries"
             exit 1
           fi
-          if unzip -Z1 disc.iso | LC_ALL=C grep -q '/winepc\.\(drv\|so\)$'; then
+          if unzip -Z1 disc.iso | LC_ALL=C grep -E '/winepc\.(drv|so)$' >/dev/null; then
             echo "::error::legacy winepc driver remains in wineyore image"
             exit 1
           fi

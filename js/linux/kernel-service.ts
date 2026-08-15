@@ -18,6 +18,7 @@ import * as vfs from "../vfs/index.ts";
 import * as vnet from "../vnet/index.ts";
 import { wrapNetForDebug } from "./net-debug.ts";
 import { ensureLinuxImage } from "../packages/linux-channel.ts";
+import type { LinuxMode } from "./mode.ts";
 import { getDevHook } from "../../sdk/platform/dev-hooks.ts";
 
 // The vendored engine lives under vendor/linux-wasm/; the guest image
@@ -59,10 +60,14 @@ interface NixConsoleSession {
 }
 
 /**
- * @param {{ vfs?: { mount: Function, unmount: Function }, ctl?: CtlSeams }} [opts]
+ * @param {{ vfs?: { mount: Function, unmount: Function }, ctl?: CtlSeams, mode?: () => LinuxMode }} [opts]
  */
 export function createKernelService(
-  opts: { vfs?: { mount: Function; unmount: Function }; ctl?: CtlSeams } = {},
+  opts: {
+    vfs?: { mount: Function; unmount: Function };
+    ctl?: CtlSeams;
+    mode?: () => LinuxMode;
+  } = {},
 ) {
   let handle: NixSystemHandle | null = null;
   // nix-wasm#10 option 3 (#66, nix-wasm#60 Phase 2): the /Ctl desktop-control
@@ -147,6 +152,10 @@ export function createKernelService(
     return handle != null;
   }
 
+  function isStarting() {
+    return bootPromise != null && handle == null;
+  }
+
   /** How many hvc consoles user Terminal windows may bind — every console
    *  EXCEPT the one reserved for the Wayland control shell (the last index).
    *  Reserving it unconditionally (whether or not Wayland is in use yet) keeps a
@@ -176,13 +185,13 @@ export function createKernelService(
         compositorReady = c;
       })
       .catch((e: unknown) => console.error("[linux] Greenfield pre-warm failed", e));
-    bootPromise = (async () => {
-      // The single versioned `linux` image (vmlinux+initramfs+squashfs) is
-      // downloaded once via the disc installer, verified, and persisted; we
+    const attempt = (async () => {
+      // The selected versioned `linux` image (vmlinux+initramfs+squashfs) is
+      // downloaded via the disc installer, verified, and persisted separately;
       // mount it and read the three members out. The compiler toolchain is a
       // separate lazy R2 cache (nixCacheBaseUrl). An incompatible (stale-cached)
       // pc throws EngineTooOldError here instead of crashing mid-boot. (#315)
-      const img = await ensureLinuxImage();
+      const img = await ensureLinuxImage({ mode: opts.mode?.() ?? "mmu" });
       // Turn a kernel-worker death during boot into a real, surfaced error. The
       // vendored kernel-host's worker.onerror can only see a detail-less
       // ErrorEvent (blob-URL module worker) — it logs an opaque "[object Event]"
@@ -320,7 +329,15 @@ export function createKernelService(
       }
       return h;
     })();
-    return bootPromise;
+    bootPromise = attempt;
+    // A rejected install/resolve/boot must be retryable. In particular, if a
+    // selected NOMMU image is not published yet (or its installer is cancelled),
+    // the tray must stop reporting "starting" so the user can switch back to
+    // MMU. Compare identity so a late rejection can never clear a newer boot.
+    void attempt.catch(() => {
+      if (bootPromise === attempt) bootPromise = null;
+    });
+    return attempt;
   }
 
   /**
@@ -462,6 +479,7 @@ export function createKernelService(
     openConsole,
     shutdown,
     isBooted,
+    isStarting,
     hasFreeConsole,
     onActivity,
     ensureWaylandProxy,

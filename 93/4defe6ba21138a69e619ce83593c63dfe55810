@@ -25,6 +25,7 @@ js/scripting/permissions.ts
   s_f1a5bd6f484102::t_21cc65b5f841ab 26
 js/net-fs/client.ts
   s_f1a5bd6f484102::t_284134e4488b80 132,148,164,179
+  s_f1a5bd6f484102::t_6731ec38b3e913 14
 sdk/platform/dev-hooks.ts
   s_f1a5bd6f484102::t_4642fa53d74206 1-14,16-18,20
   s_f1a5bd6f484102::t_806bd0a68d7c14 15,19

@@ -8,6 +8,8 @@
 // of light/dark mode. Sits above everything (saver + lock included) at a
 // dedicated z-index so it's visible even mid-screensaver.
 
+import { setDevHook } from "../sdk/platform/dev-hooks.ts";
+
 let shown = false;
 
 function fileLine(filename: string, lineno: number, colno: number) {
@@ -143,6 +145,6 @@ window.addEventListener("unhandledrejection", (e) => {
 });
 
 // Manual trigger for testing. From DevTools: __bsod() or __bsod('boom').
-window.__bsod = (msg = "Manually triggered BSOD") => {
+setDevHook("__bsod", (msg = "Manually triggered BSOD") => {
   bsod(format(new Error(msg), "console.__bsod()"));
-};
+});

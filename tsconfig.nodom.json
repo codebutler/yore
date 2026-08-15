@@ -489,7 +489,6 @@
     "js/apps/wire/settings.ts",
     "js/apps/flick/asciimation-backend.ts",
     "js/apps/wire/browse-window.ts",
-    "js/types/matter-globals.d.ts",
     "js/apps/matrix/index.ts",
     "js/apps/mandelbrot/index.ts",
     "js/apps/snow/index.ts",

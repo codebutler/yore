@@ -86,11 +86,10 @@ async function ensurePermission(handle: HostMountHandle, mode: string) {
     }
   }
   if (state !== "granted") {
-    const err = new Error(
-      "EACCES: permission to access the host folder was not granted — double-click the volume to re-authorize",
+    throw new YoreError(
+      "Permission to access the host folder was not granted — double-click the volume to re-authorize",
+      "EACCES",
     );
-    err.code = "EACCES";
-    throw err;
   }
 }
 
@@ -200,3 +199,4 @@ export function isHostMount(path: string) {
 export function isHostEntryId(id: string) {
   return typeof id === "string" && id.startsWith("host:");
 }
+import { YoreError } from "../errors.ts";

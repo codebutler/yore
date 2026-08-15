@@ -4,11 +4,12 @@ export const CELL = 10;
 
 // The window currently being dragged or resized. Read by canvas-grid (to snap
 // crosshairs and label during the operation) and set by windows.js drag/resize
-// handlers. Kept on window.__resizingWindow for back-compat with code paths
-// that still read it directly.
+// handlers. This is application state, not browser-global state.
+let resizingWindow: HTMLElement | null = null;
+
 export function getResizingWindow() {
-  return window.__resizingWindow || null;
+  return resizingWindow;
 }
 export function setResizingWindow(el: HTMLElement | null) {
-  window.__resizingWindow = el;
+  resizingWindow = el;
 }

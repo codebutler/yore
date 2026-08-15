@@ -7,6 +7,7 @@
 
 import { getActions, findPeerByPubkey } from "./lobby.ts";
 import { getIdentitySync } from "../net-fs/identity.ts";
+import { YoreError } from "../errors.ts";
 import { SELF } from "../network/index.ts";
 import {
   KIND_INFO,
@@ -108,7 +109,7 @@ export async function info(pubkey: string): Promise<WebInfoData> {
   const hit = infoCache.get(pubkey);
   if (hit && Date.now() - hit.ts < INFO_TTL_MS) return hit.data;
   const resp = await sendAndWait(pubkey, { kind: KIND_INFO });
-  if (!resp.ok) throw makeErr(resp.error);
+  if (!resp.ok) throw new YoreError("Unable to load site information", resp.error || "EIO");
   // The wire protocol always answers a KIND_INFO request with WebInfoData —
   // WebRespData is a union because the two kinds share one wire response
   // shape, not because this call site's answer is ambiguous.
@@ -123,7 +124,7 @@ export async function get(
   query: Record<string, string>,
 ): Promise<WebPageData> {
   const resp = await sendAndWait(pubkey, { kind: KIND_GET, path, query: query || {} });
-  if (!resp.ok) throw makeErr(resp.error);
+  if (!resp.ok) throw new YoreError(`Unable to load ${path}`, resp.error || "EIO");
   return resp.data as WebPageData;
 }
 
@@ -133,12 +134,6 @@ export async function post(
   body: Record<string, string>,
 ): Promise<WebPageData> {
   const resp = await sendAndWait(pubkey, { kind: KIND_POST, path, body: body || {} });
-  if (!resp.ok) throw makeErr(resp.error);
+  if (!resp.ok) throw new YoreError(`Unable to post to ${path}`, resp.error || "EIO");
   return resp.data as WebPageData;
-}
-
-function makeErr(code: string) {
-  const e = new Error(code || "EIO");
-  e.code = code || "EIO";
-  return e;
 }

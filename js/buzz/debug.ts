@@ -3,6 +3,8 @@
 // ("[Buzz]" in the filter box). Important state-transition events go
 // through console.log so they show without filtering.
 
+import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
+
 const PREFIX = "[Buzz]";
 
 export function log(...args: unknown[]): void {
@@ -39,9 +41,9 @@ export function payloadSize(p: unknown): number {
 // support) can call `__buzzDiag()` from the console and paste the result.
 export function installDumper(getState: () => unknown): void {
   if (typeof window === "undefined") return;
-  window.__buzzDiag = () => {
+  setDevHook("__buzzDiag", () => {
     const s = getState();
     console.log(PREFIX, "diag dump:", s);
     return s;
-  };
+  });
 }

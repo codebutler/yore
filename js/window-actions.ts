@@ -539,11 +539,7 @@ export function closeWindow(winOrChild: unknown) {
   // draft?"). Skip the generic dirty-cluster discard-changes prompt so
   // the user doesn't get asked twice for the same gesture.
   if (typeof win._closePrompt === "function") {
-    // globals.d.ts declares _closePrompt zero-arg (installers ignore the
-    // argument); this caller passes the window through for the ones that use
-    // it — widen at the call site rather than editing the global declaration.
-    const closePrompt = win._closePrompt as (w: WindowEl) => boolean | Promise<boolean>;
-    return Promise.resolve(closePrompt(win)).then((ok) => {
+    return win._closePrompt().then((ok) => {
       if (ok) finish();
       return !!ok;
     });

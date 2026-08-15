@@ -12,6 +12,10 @@ startup. mIRC otherwise constructs that hidden dialog immediately after the
 registration notice closes, blocking its UI thread for roughly 20 seconds in
 the emulator even though the dialog is never shown.
 
+The seeded `[update] check=0` disables mIRC 6.35's automatic website update
+check. This frozen catalog build cannot update itself, and the synchronous
+lookup otherwise delays processing an already-connected IRC socket.
+
 Rebuild the browser package with:
 
 ```sh

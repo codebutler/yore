@@ -655,6 +655,7 @@ async function boot(msg) {
     mod.bwStrace = (op, args, result, dt) => emitStrace("worker", op, args, result, dt);
     if (msg.netSab) {
       mod.bwNetSab = msg.netSab;
+      mod.bwNetReadySab = msg.netReadySab;
       mod.bwNetOnGo = () => self.postMessage({ type: "go", drive: "net", t: Date.now() });
       mod.bwNetHeartbeat = () => self.postMessage({ type: "heartbeat" });
       if (msg.bwNetDebug) mod.bwNetDebug = true;

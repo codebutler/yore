@@ -38,7 +38,7 @@ export const SOCK_OP = {
   SEND: 3, // (fd) + bytes → count | -1
   RECV: 4, // (fd, maxlen, nonblock) → count(>=0, 0=EOF) | -wsa
   CLOSE: 5, // (fd) → 0
-  POLL: 6, // (fd) → 0 not-ready | 1 readable | 2 closed/error
+  POLL: 6, // (fd) readiness mask: bit 0 readable/EOF, bit 1 writable
 } as const;
 
 /** Winsock error codes we surface (WSAGetLastError). */
@@ -80,6 +80,7 @@ const TURN_WORKER = 0;
 const TURN_SERVICER = 1;
 
 const DEFAULT_DATA_BYTES = 256 * 1024; // per-round send/recv chunk ceiling
+const READY_SLOTS = 1024;
 
 /** Synthetic address block handed out by gethostbyname (10.255.0.0/16). These
  *  never leave the guest — connect() maps them back to the original hostname,
@@ -95,6 +96,15 @@ const dec = new TextDecoder();
 /** Allocate the shared buffer both sides map. */
 export function createSockSab(dataBytes = DEFAULT_DATA_BYTES): SharedArrayBuffer {
   return new SharedArrayBuffer(DATA_OFFSET + dataBytes);
+}
+
+/**
+ * Per-fd readiness cache shared with BoxedWine's worker. This lets the guest's
+ * poll loop read readiness with one atomic load instead of making a synchronous
+ * host round for every probe. Slot values use the same bitmask as SOCK_OP.POLL.
+ */
+export function createSockReadySab(): SharedArrayBuffer {
+  return new SharedArrayBuffer(READY_SLOTS * Int32Array.BYTES_PER_ELEMENT);
 }
 
 function viewsOf(sab: SharedArrayBuffer) {
@@ -286,7 +296,7 @@ export class SyncSockClient {
     this.nonblocking.delete(fd);
   }
 
-  /** poll(fd) → 0 not-ready | 1 readable | 2 closed/error. */
+  /** poll(fd) readiness mask: bit 0 readable/EOF, bit 1 writable. */
   poll(fd: number): number {
     this.ctrl[I_FD] = fd;
     this._round(SOCK_OP.POLL, 0);
@@ -392,11 +402,32 @@ export function createSockServicer(
      * headless tests (which call service() directly) must not arm one.
      */
     sabWake?: boolean;
+    /** Per-fd readiness cache consumed directly by BoxedWine's poll import. */
+    readySab?: SharedArrayBuffer;
+    /** Transition-only diagnostics for the BoxedWine socket seam. */
+    debug?: (message: string) => void;
   },
 ): SockServicer {
   const { ctrl, data, capacity } = viewsOf(sab);
   const fds = new Map<number, FdState>();
   let nextFd = 1;
+  const lastPoll = new Map<number, number>();
+  const debug = opts?.debug;
+  const ready = opts?.readySab ? new Int32Array(opts.readySab) : null;
+
+  function setReady(fd: number, mask: number): void {
+    if (ready && fd >= 0 && fd < ready.length) Atomics.store(ready, fd, mask);
+  }
+
+  function preview(bytes: Uint8Array): string {
+    if (!debug) return "";
+    const shown = bytes.subarray(0, 96);
+    const hex = Array.from(shown, (b) => b.toString(16).padStart(2, "0")).join("");
+    const text = Array.from(shown, (b) => (b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : "."))
+      .join("")
+      .trim();
+    return ` hex=${hex}${bytes.length > shown.length ? "…" : ""} text=${JSON.stringify(text)}`;
+  }
 
   function newFd(type = SOCK_STREAM): FdState {
     return {
@@ -495,6 +526,8 @@ export function createSockServicer(
         if (type === SOCK_DGRAM && !net.udpConnect) return respondInt(-WSA.EPROTOTYPE);
         const id = nextFd++;
         fds.set(id, newFd(type));
+        setReady(id, 0);
+        debug?.(`socket fd=${id} type=${type}`);
         respondInt(id);
         return;
       }
@@ -505,17 +538,23 @@ export function createSockServicer(
         const host = dec.decode(data.slice(0, ctrl[I_LEN]));
         try {
           await attachStream(fd, s, host, port);
+          setReady(fd, (s.rxLen > 0 ? 1 : 0) | 2);
+          debug?.(`connect fd=${fd} ${host}:${port} status=0`);
           return respondInt(0);
-        } catch {
+        } catch (error) {
           s.closed = true;
           s.error = true;
+          setReady(fd, 1);
+          debug?.(`connect fd=${fd} ${host}:${port} error=${String(error)}`);
           return respondInt(-WSA.ECONNREFUSED);
         }
       }
       case SOCK_OP.SEND: {
         const s = fds.get(fd);
         if (!s || !s.stream || s.closed) return respondInt(-WSA.ENOTCONN);
-        s.stream.send(data.slice(0, ctrl[I_LEN]));
+        const bytes = data.slice(0, ctrl[I_LEN]);
+        s.stream.send(bytes);
+        debug?.(`send fd=${fd} bytes=${bytes.length}${preview(bytes)}`);
         respondInt(ctrl[I_LEN]);
         return;
       }
@@ -532,9 +571,13 @@ export function createSockServicer(
         }
         if (s.rxLen === 0) {
           // Closed with nothing buffered: graceful EOF (0), or a reset error.
+          debug?.(`recv fd=${fd} ${s.error ? "reset" : "eof"}`);
           return respondInt(s.error ? -WSA.ECONNRESET : 0);
         }
-        respondBytes(drain(s, maxlen));
+        const bytes = drain(s, maxlen);
+        setReady(fd, (s.rxLen > 0 || s.closed ? 1 : 0) | (s.stream ? 2 : 0));
+        debug?.(`recv fd=${fd} bytes=${bytes.length}`);
+        respondBytes(bytes);
         return;
       }
       case SOCK_OP.CLOSE: {
@@ -543,12 +586,26 @@ export function createSockServicer(
           s.stream?.close();
           fds.delete(fd);
         }
+        lastPoll.delete(fd);
+        setReady(fd, 1);
+        debug?.(`close fd=${fd}`);
         respondInt(0);
         return;
       }
       case SOCK_OP.POLL: {
         const s = fds.get(fd);
-        respondInt(!s ? 2 : s.rxLen > 0 ? 1 : s.closed ? 2 : 0);
+        // Match poll/select readiness rather than returning an enum. BoxedWine
+        // tests bit 0 in isReadReady() and bit 1 in isWriteReady(). The old
+        // 0=idle / 1=readable / 2=closed encoding therefore made a healthy
+        // connected socket look permanently non-writable, so mIRC completed
+        // connect() but never sent NICK/USER. A closed socket is readable so
+        // recv() can surface EOF/reset; an attached live stream is writable.
+        const ready = !s || s.closed ? 1 : (s.rxLen > 0 ? 1 : 0) | (s.stream ? 2 : 0);
+        if (lastPoll.get(fd) !== ready) {
+          lastPoll.set(fd, ready);
+          debug?.(`poll fd=${fd} ready=${ready}`);
+        }
+        respondInt(ready);
         return;
       }
       default:
@@ -571,6 +628,8 @@ export function createSockServicer(
     stream.onData = (b) => {
       s.rx.push(b.slice());
       s.rxLen += b.length;
+      setReady(fd, 3);
+      debug?.(`data fd=${fd} bytes=${b.length} buffered=${s.rxLen}${preview(b)}`);
       wake(s);
       // Notify after the first byte of a burst; PuTTY's FD_READ handler
       // drains with recv() (non-blocking under WSAAsyncSelect).
@@ -580,6 +639,7 @@ export function createSockServicer(
       s.closed = true;
       s.error = error;
       s.stream = null;
+      setReady(fd, 1);
       wake(s);
       onSockEvent?.(fd, FD.CLOSE, error ? WSA.ECONNRESET : 0);
     };
@@ -594,11 +654,13 @@ export function createSockServicer(
     try {
       await attachStream(fd, s, host, port);
       if (!fds.has(fd)) return;
+      setReady(fd, (s.rxLen > 0 ? 1 : 0) | 2);
       onSockEvent?.(fd, FD.CONNECT);
       onSockEvent?.(fd, FD.WRITE);
     } catch {
       s.closed = true;
       s.error = true;
+      setReady(fd, 1);
       onSockEvent?.(fd, FD.CONNECT, WSA.ECONNREFUSED);
     }
   }
@@ -611,6 +673,7 @@ export function createSockServicer(
       s.closed = true;
       wake(s);
     }
+    if (ready) ready.fill(0);
     fds.clear();
     // Release the pump's pending waitAsync waiter (it re-checks closed).
     Atomics.notify(ctrl, I_TURN);

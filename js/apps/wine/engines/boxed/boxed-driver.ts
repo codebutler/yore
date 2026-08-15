@@ -7,6 +7,7 @@ import type { WineBootInput, WineCallbacks, WineDriver } from "../../wine-common
 import type { Host } from "../../../../../sdk/platform/dom.ts";
 import {
   createSockSab,
+  createSockReadySab,
   createSockServicer,
   type NetBackend,
   type SockServicer,
@@ -404,7 +405,13 @@ export function createBoxedWineDriver(
     }
 
     const netSab = createSockSab();
-    netServicer = createSockServicer(netSab, makeHostBackend(), undefined, { sabWake: true });
+    const netReadySab = createSockReadySab();
+    const bwNetDebug = localStorage.getItem("yore.wine.bwNetDebug") === "1";
+    netServicer = createSockServicer(netSab, makeHostBackend(), undefined, {
+      sabWake: true,
+      readySab: netReadySab,
+      debug: bwNetDebug ? (message) => console.log(`[bw-vnet-host] ${message}`) : undefined,
+    });
 
     const wmSab = createWmSab();
     let firstCreate = false;
@@ -764,13 +771,14 @@ export function createBoxedWineDriver(
         resolution: bootOpts.resolution || "800x600",
         sound,
         netSab,
+        netReadySab,
         wmSab,
         audioSab,
         hostSab,
         overlaySab,
         overlayHost: drives.overlayHost,
         zDriveHost: drives.zDriveHost,
-        bwNetDebug: localStorage.getItem("yore.wine.bwNetDebug") === "1",
+        bwNetDebug,
         bwWmDebug: localStorage.getItem("yore.wine.bwWmDebug") === "1",
         bwAudioDebug: localStorage.getItem("yore.wine.bwAudioDebug") === "1",
         // WINEDEBUG: default -all (yore-boot). Opt in with yore.wine.wineDebug

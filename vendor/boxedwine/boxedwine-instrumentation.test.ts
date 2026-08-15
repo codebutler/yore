@@ -49,6 +49,21 @@ test("BoxedWine artifacts retain bounded launch diagnostics", () => {
   expect(wasm.includes("[YORE SYSCALLS] hotPid=%u hotTotal=%u")).toBe(true);
 });
 
+test("BoxedWine's Yore sockets preserve nonblocking connect and readiness semantics", () => {
+  const patch = readFileSync(artifact("patches/sockets-vnet.patch"), "utf8");
+  const seam = readFileSync(artifact("yore-net.js"), "utf8");
+
+  // Wine's async Winsock path only registers its poll waiter when connect(2)
+  // reports EINPROGRESS. The completed host stream then remains writable via
+  // the shared readiness cache, without a synchronous JS round per poll.
+  expect(patch).toContain("if (!this->blocking) {");
+  expect(patch).toContain("return -K_EINPROGRESS;");
+  expect(patch).toContain("BOXEDWINE_CONDITION_ADD_PARENT(this->writingCond, parentCondition)");
+  expect(patch).toContain("defined(BOXEDWINE_YORE_VNET)");
+  expect(seam).toContain('Module["bwNetReadySab"]');
+  expect(seam).toContain("return mask;");
+});
+
 test("BoxedWine FS republish keeps the guest driver paired with the emulator ABI", () => {
   const workflow = readFileSync(
     new URL("../../.github/workflows/boxedwine-fs-disc.yml", import.meta.url),
@@ -96,6 +111,15 @@ test("mIRC skips its hidden first-run connect dialog", () => {
   const n2 = options?.match(/^n2=([^\r\n]*)/m)?.[1].split(",");
   // mIRC 6.x n2 position 2: "Pop up connect dialog on startup".
   expect(n2?.[1]).toBe("0");
+});
+
+test("mIRC skips its obsolete automatic website update check", () => {
+  const zip = readFileSync(artifact("mirc.zip"));
+  const ini = readZipEntry(zip, "mirc.ini")?.toString("utf8");
+  expect(ini).toBeDefined();
+
+  const update = ini!.match(/\[update\]([\s\S]*?)(?:\r?\n\[|$)/)?.[1];
+  expect(update?.match(/^check=([^\r\n]*)/m)?.[1]).toBe("0");
 });
 
 test("Yore only enables persistent JIT mode for an explicit cache path", () => {

@@ -1,0 +1,186 @@
+js/sync-fs/vfs-backing.test.ts
+  s_f1a5bd6f484102::t_07155ab8d5e77f 52
+  s_f1a5bd6f484102::t_4e43f6a4b4642f 8,38-39,58,67,72,187
+js/vfs/backends/host-fs.test.ts
+  s_f1a5bd6f484102::t_95f636e5d7cdee 9
+  s_f1a5bd6f484102::t_9a40572f08a16e 269
+  s_f1a5bd6f484102::t_07155ab8d5e77f 152,158,222-223,235-236,272
+js/kernel/wasi/futex.test.ts
+  s_f1a5bd6f484102::t_b665847448945f 26-35,84,135,293
+js/kernel/wasi/sync-vfs.ts
+  s_f1a5bd6f484102::t_9b48361e3fc12f 70
+  s_f1a5bd6f484102::t_36092885b7050e 19-20,66
+js/apps/cards/index.ts
+  s_f1a5bd6f484102::t_495ae212efb7d5 8,69
+js/state.ts
+  s_f1a5bd6f484102::t_e5b05592c0fce3 7-9,11,14
+js/apps/surf/index.ts
+  s_f1a5bd6f484102::t_495ae212efb7d5 8,59
+js/buzz/debug.ts
+  s_f1a5bd6f484102::t_2ae118773dd22c 6-7,44,48
+js/apps/slide/slide-window.ts
+  s_f1a5bd6f484102::t_1a8db7c6ad8a26 54,64-65
+js/scripting/permissions.ts
+  s_f1a5bd6f484102::t_36092885b7050e 20-21,24
+  s_f1a5bd6f484102::t_21cc65b5f841ab 26
+js/net-fs/client.ts
+  s_f1a5bd6f484102::t_284134e4488b80 132,148,164,179
+sdk/platform/dev-hooks.ts
+  s_f1a5bd6f484102::t_4642fa53d74206 1-14,16-18,20
+  s_f1a5bd6f484102::t_806bd0a68d7c14 15,19
+js/apps/chopper/chopper-window.ts
+  s_f1a5bd6f484102::t_bc735bcf1f4a65 53,415
+js/apps/buzz/index.ts
+  s_f1a5bd6f484102::t_9b48361e3fc12f 237
+js/bus.ts
+  s_f1a5bd6f484102::t_2ae118773dd22c 19-20,177
+js/vfs/iso9660.ts
+  s_f1a5bd6f484102::t_21cc65b5f841ab 221
+  s_f1a5bd6f484102::t_95f636e5d7cdee 267
+js/linux/kernel-service.ts
+  s_f1a5bd6f484102::t_2ae118773dd22c 21,205
+  s_f1a5bd6f484102::t_1a8db7c6ad8a26 31-33
+js/vfs/host-mount.ts
+  s_f1a5bd6f484102::t_95f636e5d7cdee 89,202
+  s_f1a5bd6f484102::t_9a40572f08a16e 90
+  s_f1a5bd6f484102::t_b33b7c994ead4f 91
+js/apps/slide/index.ts
+  s_f1a5bd6f484102::t_495ae212efb7d5 20,481
+js/midi-playback.ts
+  s_f1a5bd6f484102::t_e5b05592c0fce3 15-29,69-70,73
+tsconfig.drivers.json
+  s_f1a5bd6f484102::t_cc304a86ea6dd2 2
+sdk/platform/types/browser.ts
+  s_f1a5bd6f484102::t_4642fa53d74206 1-14
+js/ash/vfs-adapter.ts
+  s_f1a5bd6f484102::t_846fb201bf5139 14-15
+  s_f1a5bd6f484102::t_284134e4488b80 43,99
+js/file-opener.ts
+  s_f1a5bd6f484102::t_9b48361e3fc12f 36,56-64,217
+js/errors.test.ts
+  s_f1a5bd6f484102::t_07155ab8d5e77f 1-10
+js/window-actions.ts
+  s_f1a5bd6f484102::t_95baed65505b69 542
+js/wren/bus-bridge.ts
+  s_f1a5bd6f484102::t_21cc65b5f841ab 30
+  s_f1a5bd6f484102::t_36092885b7050e 28,222
+js/vfs/backends/host-fs.ts
+  s_f1a5bd6f484102::t_95f636e5d7cdee 386
+  s_f1a5bd6f484102::t_11302710ad294e 234-235,261,268-269,278,299,308,310,317,319,323,326
+  s_f1a5bd6f484102::t_76e3a94b33a249 135-137,341,354,360,375,377
+js/apps/calc/scripting.ts
+  s_f1a5bd6f484102::t_495ae212efb7d5 13,31,47,70,72
+js/apps/filer/filer-window.ts
+  s_f1a5bd6f484102::t_1a8db7c6ad8a26 205
+js/net-fs/index.ts
+  s_f1a5bd6f484102::t_9a40572f08a16e 233
+  s_f1a5bd6f484102::t_846fb201bf5139 320
+  s_f1a5bd6f484102::t_b494cbf07d4d15 222,289,318
+js/tts/index.ts
+  s_f1a5bd6f484102::t_5051640726fe96 16,131-132
+js/vfs/backends/guest-9p.ts
+  s_f1a5bd6f484102::t_ca98d121230cdf 59,145,154,166,175,197,207,330,335-337,351,432,548
+  s_f1a5bd6f484102::t_89f6da7e22eb68 61
+  s_f1a5bd6f484102::t_74775dc65209cb 235
+  s_f1a5bd6f484102::t_95f636e5d7cdee 560
+js/apps/snow/index.ts
+  s_f1a5bd6f484102::t_4642fa53d74206 16-18,24-61,63,111
+  s_f1a5bd6f484102::t_806bd0a68d7c14 62
+js/vfs/backends/guest-9p.test.ts
+  s_f1a5bd6f484102::t_07155ab8d5e77f 133-134,139,156
+js/window-manager/window-el.ts
+  s_f1a5bd6f484102::t_e5b05592c0fce3 22-26,28-43,45-49
+  s_f1a5bd6f484102::t_95baed65505b69 44
+js/linux/wayland-compositor.ts
+  s_f1a5bd6f484102::t_2ae118773dd22c 62-63,74,100,144
+  s_f1a5bd6f484102::t_bc735bcf1f4a65 351
+js/wren/app-dispatch.test.ts
+  s_f1a5bd6f484102::t_4e43f6a4b4642f 4,682
+sdk/platform/audio.ts
+  s_f1a5bd6f484102::t_5051640726fe96 1-2,125-127,435-438
+js/apps/burst/burst-window.ts
+  s_f1a5bd6f484102::t_bc735bcf1f4a65 201-202,205
+js/vfs/index.ts
+  s_f1a5bd6f484102::t_2ae118773dd22c 16,1388
+  s_f1a5bd6f484102::t_b494cbf07d4d15 218,228,404,779
+  s_f1a5bd6f484102::t_9a40572f08a16e 783
+  s_f1a5bd6f484102::t_95f636e5d7cdee 17
+  s_f1a5bd6f484102::t_74775dc65209cb 815
+js/apps/text/index.ts
+  s_f1a5bd6f484102::t_495ae212efb7d5 23,754,784
+js/wren/app-dispatch.ts
+  s_f1a5bd6f484102::t_36092885b7050e 85,672
+  s_f1a5bd6f484102::t_21cc65b5f841ab 87
+js/net-web/client.ts
+  s_f1a5bd6f484102::t_36092885b7050e 10
+  s_f1a5bd6f484102::t_284134e4488b80 112,127,137
+js/kernel/wasi/sync-vfs.test.ts
+  s_f1a5bd6f484102::t_07155ab8d5e77f 149
+  s_f1a5bd6f484102::t_b665847448945f 15-23,61-62,76-77,99-100,117-118,131-132
+sdk/platform/dom.ts
+  s_f1a5bd6f484102::t_4642fa53d74206 38-40,1628
+js/apps/amp/index.ts
+  s_f1a5bd6f484102::t_1a8db7c6ad8a26 89,122
+js/network/index.ts
+  s_f1a5bd6f484102::t_9a40572f08a16e 732,743
+  s_f1a5bd6f484102::t_846fb201bf5139 802
+js/scripting/dictionary.ts
+  s_f1a5bd6f484102::t_21cc65b5f841ab 79
+  s_f1a5bd6f484102::t_36092885b7050e 77,454
+js/vfs/backends/iso-fs.ts
+  s_f1a5bd6f484102::t_b494cbf07d4d15 116,139,142
+  s_f1a5bd6f484102::t_95f636e5d7cdee 153
+js/linux/pcm-worklet.js
+  s_f1a5bd6f484102::t_cc304a86ea6dd2 16-24,28,73,97
+js/buzz/net.ts
+  s_f1a5bd6f484102::t_9a40572f08a16e 142,149,157,201
+  s_f1a5bd6f484102::t_846fb201bf5139 423
+js/errors.ts
+  s_f1a5bd6f484102::t_21cc65b5f841ab 5
+  s_f1a5bd6f484102::t_9a40572f08a16e 9-12
+  s_f1a5bd6f484102::t_846fb201bf5139 6
+  s_f1a5bd6f484102::t_36092885b7050e 1-4,7-8,13
+js/apps/wire/library.ts
+  s_f1a5bd6f484102::t_284134e4488b80 576,582
+  s_f1a5bd6f484102::t_846fb201bf5139 608
+js/apps/tasks/index.ts
+  s_f1a5bd6f484102::t_495ae212efb7d5 13,49
+js/apps/page/index.ts
+  s_f1a5bd6f484102::t_1a8db7c6ad8a26 36-38
+js/bsod.ts
+  s_f1a5bd6f484102::t_2ae118773dd22c 11-12,148,150
+js/apps/calendar/calendar-model.ts
+  s_f1a5bd6f484102::t_495ae212efb7d5 6,56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "934defe6ba21138a69e619ce83593c63dfe55810",
+  "prompts": {},
+  "sessions": {
+    "s_28e8ee7cf0b286": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0020e-2db2-7ef0-abe5-fc99f2e3150f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_f1a5bd6f484102": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00298-425a-7023-afc5-ec78144ac34f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

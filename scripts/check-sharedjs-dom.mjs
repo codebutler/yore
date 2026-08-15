@@ -35,7 +35,7 @@
 // same as check-appjs-dom.mjs — a shared-js file that names a DOM type is
 // part of the DOM surface being ratcheted down.
 
-import ts from "typescript";
+import ts from "typescript-api";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 

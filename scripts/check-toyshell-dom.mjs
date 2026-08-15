@@ -18,7 +18,7 @@
 // read. `.el` is NOT banned here — CanvasEl/El's own `.el` accessor (an El,
 // never HTMLElement) is toy-shell's documented composition seam, distinct
 // from a WIDGET's transitional `.el` (HTMLElement) escape hatch.
-import ts from "typescript";
+import ts from "typescript-api";
 import { readFileSync } from "node:fs";
 import { relative } from "node:path";
 

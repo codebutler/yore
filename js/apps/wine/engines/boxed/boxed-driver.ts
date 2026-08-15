@@ -7,6 +7,7 @@ import type { WineBootInput, WineCallbacks, WineDriver } from "../../wine-common
 import type { Host } from "../../../../../sdk/platform/dom.ts";
 import {
   createSockSab,
+  createSockReadySab,
   createSockServicer,
   type NetBackend,
   type SockServicer,
@@ -138,6 +139,15 @@ export function createBoxedWineDriver(
   let lastHeartbeat = 0;
   let watchdogTimer: ReturnType<typeof setInterval> | null = null;
   let inputStatsTimer: ReturnType<typeof setInterval> | null = null;
+  let nextDebugFileId = 1;
+  const debugFileReads = new Map<
+    number,
+    { resolve: (bytes: Uint8Array) => void; reject: (error: Error) => void }
+  >();
+  const profileControls = new Map<
+    number,
+    { resolve: () => void; reject: (error: Error) => void }
+  >();
   const inputCleanups: (() => void)[] = [];
   /**
    * Per-bridge SAB round counts. EVERY host bridge (wm / net / audio / Z: /
@@ -249,6 +259,14 @@ export function createBoxedWineDriver(
     netServicer = null;
     hostFsServicer = null;
     overlayFsServicer = null;
+    for (const pending of debugFileReads.values()) {
+      pending.reject(new Error("BoxedWine stopped before diagnostic file was read"));
+    }
+    debugFileReads.clear();
+    for (const pending of profileControls.values()) {
+      pending.reject(new Error("BoxedWine stopped during guest profiling"));
+    }
+    profileControls.clear();
     if (worker) {
       try {
         worker.postMessage({ type: "quit" });
@@ -404,7 +422,13 @@ export function createBoxedWineDriver(
     }
 
     const netSab = createSockSab();
-    netServicer = createSockServicer(netSab, makeHostBackend(), undefined, { sabWake: true });
+    const netReadySab = createSockReadySab();
+    const bwNetDebug = localStorage.getItem("yore.wine.bwNetDebug") === "1";
+    netServicer = createSockServicer(netSab, makeHostBackend(), undefined, {
+      sabWake: true,
+      readySab: netReadySab,
+      debug: bwNetDebug ? (message) => console.log(`[bw-vnet-host] ${message}`) : undefined,
+    });
 
     const wmSab = createWmSab();
     let firstCreate = false;
@@ -591,6 +615,21 @@ export function createBoxedWineDriver(
             dt: msg.dt != null ? Number(msg.dt) : undefined,
           });
         }
+      } else if (msg.type === "debug-file") {
+        const id = Number(msg.id);
+        const pending = debugFileReads.get(id);
+        if (!pending) return;
+        debugFileReads.delete(id);
+        if (msg.error) pending.reject(new Error(String(msg.error)));
+        else if (msg.bytes instanceof ArrayBuffer) pending.resolve(new Uint8Array(msg.bytes));
+        else pending.reject(new Error("BoxedWine returned an invalid diagnostic file"));
+      } else if (msg.type === "profile-state") {
+        const id = Number(msg.id);
+        const pending = profileControls.get(id);
+        if (!pending) return;
+        profileControls.delete(id);
+        if (msg.error) pending.reject(new Error(String(msg.error)));
+        else pending.resolve();
       } else if (msg.type === "status") {
         // Prefer strace tail on the panel; still accept status when no recent rec.
         callbacks.onStatus(String(msg.message || ""));
@@ -764,13 +803,14 @@ export function createBoxedWineDriver(
         resolution: bootOpts.resolution || "800x600",
         sound,
         netSab,
+        netReadySab,
         wmSab,
         audioSab,
         hostSab,
         overlaySab,
         overlayHost: drives.overlayHost,
         zDriveHost: drives.zDriveHost,
-        bwNetDebug: localStorage.getItem("yore.wine.bwNetDebug") === "1",
+        bwNetDebug,
         bwWmDebug: localStorage.getItem("yore.wine.bwWmDebug") === "1",
         bwAudioDebug: localStorage.getItem("yore.wine.bwAudioDebug") === "1",
         // WINEDEBUG: default -all (yore-boot). Opt in with yore.wine.wineDebug
@@ -778,6 +818,7 @@ export function createBoxedWineDriver(
         // TRACE tax on every DLL wineboot loads — it is why a "tiny" app sat
         // in wineboot for minutes with the panel looking idle.
         wineDebug: localStorage.getItem("yore.wine.wineDebug") || undefined,
+        wineDebugFile: localStorage.getItem("yore.wine.wineDebugFile") || undefined,
         // Date.now() is the shared clock across Window and Worker. The worker
         // uses this to timestamp diagnostics before postMessage delivery.
         traceWallStart: straceWallStart,
@@ -790,6 +831,42 @@ export function createBoxedWineDriver(
       args: "program=" + program + " root=" + rootZip,
       result: "ok",
     });
+
+    // Intentionally diagnostic-only. Wine writes the full relay trace to its
+    // worker-local MEMFS; automation retrieves one buffer after the measured
+    // interval instead of paying a postMessage for every trace line.
+    if (
+      localStorage.getItem("yore.wine.wineDebugFile") ||
+      localStorage.getItem("yore.wine.guestProfile") === "1"
+    ) {
+      const debugWindow = window as typeof window & {
+        yoreWineDebugRead?: (path?: string) => Promise<Uint8Array>;
+        yoreWineProfileStart?: () => Promise<void>;
+        yoreWineProfileStop?: () => Promise<void>;
+      };
+      debugWindow.yoreWineDebugRead = (path = "/d_drive/wine-debug.log") =>
+        new Promise<Uint8Array>((resolve, reject) => {
+          if (!worker) {
+            reject(new Error("BoxedWine worker is not running"));
+            return;
+          }
+          const id = nextDebugFileId++;
+          debugFileReads.set(id, { resolve, reject });
+          worker.postMessage({ type: "debug-read-file", id, path });
+        });
+      const profileControl = (action: "start" | "stop") =>
+        new Promise<void>((resolve, reject) => {
+          if (!worker) {
+            reject(new Error("BoxedWine worker is not running"));
+            return;
+          }
+          const id = nextDebugFileId++;
+          profileControls.set(id, { resolve, reject });
+          worker.postMessage({ type: "profile-control", id, action });
+        });
+      debugWindow.yoreWineProfileStart = () => profileControl("start");
+      debugWindow.yoreWineProfileStop = () => profileControl("stop");
+    }
   }
 
   return {

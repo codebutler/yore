@@ -31,6 +31,8 @@ addToLibrary({
     ENETDOWN: 100,
     EPROTOTYPE: 91,
     views: null,
+    ready: null,
+    readyLog: {},
 
     ensureViews() {
       if (this.views) return this.views;
@@ -45,6 +47,14 @@ addToLibrary({
         capacity: sab.byteLength - this.HEADER_SLOTS * 4,
       };
       return this.views;
+    },
+
+    ensureReady() {
+      if (this.ready) return this.ready;
+      const sab = typeof Module !== "undefined" && Module["bwNetReadySab"];
+      if (!sab) return null;
+      this.ready = new Int32Array(sab);
+      return this.ready;
     },
 
     onGo() {
@@ -199,6 +209,15 @@ addToLibrary({
 
   bw_vnet_poll__deps: ["$BwVnet"],
   bw_vnet_poll(fd) {
+    const ready = BwVnet.ensureReady();
+    if (ready && fd >= 0 && fd < ready.length) {
+      const mask = Atomics.load(ready, fd);
+      if (Module["bwNetDebug"] && BwVnet.readyLog[fd] !== mask) {
+        BwVnet.readyLog[fd] = mask;
+        console.log("[bw-vnet] poll-cache fd=" + fd + " ready=" + mask);
+      }
+      return mask;
+    }
     return BwVnet.round(BwVnet.SOCK_OP.POLL, fd | 0, 0, 0, 0, null, 0);
   },
 });

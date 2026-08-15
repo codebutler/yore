@@ -29,7 +29,11 @@ perl -pi -e 's/\r$//' source/kernel/kprocess.cpp source/kernel/kscheduler.cpp so
 git apply --unidiff-zero "$ROOT/patches/launch-hotloop-diagnostics.patch"
 git apply "$ROOT/patches/launch-diagnostics.patch"
 git apply --ignore-space-change "$ROOT/patches/launch-hotloop-hook.patch"
+git apply "$ROOT/patches/worker-mainloop-setimmediate.patch"
+git apply "$ROOT/patches/buffered-wine-profile.patch"
 cp "$ROOT/devs/devyorewm.cpp" source/kernel/devs/devyorewm.cpp
+cp "$ROOT/diagnostics/yore-profile.cpp" source/kernel/yore-profile.cpp
+cp "$ROOT/diagnostics/yore-profile.h" source/kernel/yore-profile.h
 cp "$ROOT/yore-net.js" project/emscripten/yore-net.js
 cp "$ROOT/yore-wm.js" project/emscripten/yore-wm.js
 cp "$ROOT/yore-audio.js" project/emscripten/yore-audio.js

@@ -22,10 +22,7 @@ function readZipEntry(zip: Buffer, wanted: string): Buffer | undefined {
       const localNameLength = zip.readUInt16LE(localOffset + 26);
       const localExtraLength = zip.readUInt16LE(localOffset + 28);
       const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
-      const compressed = zip.subarray(
-        dataOffset,
-        dataOffset + compressedLength,
-      );
+      const compressed = zip.subarray(dataOffset, dataOffset + compressedLength);
       if (method === 0) return compressed;
       if (method === 8) return inflateRawSync(compressed);
       throw new Error(`Unsupported ZIP method ${method} for ${wanted}`);
@@ -49,6 +46,23 @@ test("BoxedWine artifacts retain bounded launch diagnostics", () => {
   expect(wasm.includes("[YORE SYSCALLS] hotPid=%u hotTotal=%u")).toBe(true);
 });
 
+test("BoxedWine artifacts retain buffered guest and Wine IPC profiling", () => {
+  const glue = readFileSync(artifact("boxedwine.js"), "utf8");
+  const wasm = readFileSync(artifact("boxedwine.wasm"));
+  const mainLoopPatch = readFileSync(
+    artifact("patches/worker-mainloop-setimmediate.patch"),
+    "utf8",
+  );
+
+  expect(glue).toContain("yore_profile_start");
+  expect(glue).toContain("yore_profile_stop");
+  expect(wasm.includes("/d_drive/guest-profile.folded")).toBe(true);
+  expect(wasm.includes("/d_drive/wine-ipc-trace.json")).toBe(true);
+  expect(wasm.includes("/d_drive/wine-ipc-summary.csv")).toBe(true);
+  expect(wasm.includes('"fd_path":')).toBe(true);
+  expect(mainLoopPatch).toContain("EM_TIMING_SETIMMEDIATE");
+});
+
 test("BoxedWine's Yore sockets preserve nonblocking connect and readiness semantics", () => {
   const patch = readFileSync(artifact("patches/sockets-vnet.patch"), "utf8");
   const seam = readFileSync(artifact("yore-net.js"), "utf8");
@@ -69,9 +83,7 @@ test("BoxedWine FS republish keeps the guest driver paired with the emulator ABI
     new URL("../../.github/workflows/boxedwine-fs-disc.yml", import.meta.url),
     "utf8",
   );
-  expect(workflow).toContain(
-    "unzip -q disc.iso home/username/.wine/user.reg -d inject",
-  );
+  expect(workflow).toContain("unzip -q disc.iso home/username/.wine/user.reg -d inject");
   expect(workflow).toContain('"Graphics"="yore"');
   expect(workflow).toContain('zip -dq disc.iso "$legacy"');
   expect(workflow).toContain("legacy winepc driver remains in wineyore image");

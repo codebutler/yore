@@ -4,6 +4,8 @@
 // boxedwine-fs root disc from a local cached copy (BOXEDWINE_FS_ISO) to avoid
 // flaky large in-browser fetches through a proxy.
 // Usage: node scripts/e2e/mirc-nag-repro.mjs [baseUrl]
+// Buffered Wine trace: MIRC_WINEDEBUG=+timestamp,+all
+//   MIRC_WINEDEBUG_FILE=/d_drive/wine-debug.log MIRC_OPEN_CONNECT=1
 //
 // FOLLOW-UP (2026-08): the packaged mIRC config now disables its hidden
 // first-run Connect dialog. Without that seed, closing About constructs the
@@ -63,6 +65,12 @@ const OUT = "/tmp/mirc-nag-repro";
 const MIRC_ARGS = process.env.MIRC_ARGS || "";
 const MIRC_CONNECT_POLLS = Number(process.env.MIRC_CONNECT_POLLS || 40);
 const MIRC_CONNECT_CLICK = process.env.MIRC_CONNECT_CLICK !== "0";
+const MIRC_PROFILE = process.env.MIRC_PROFILE === "1";
+const MIRC_PROFILE_ZIP = process.env.MIRC_PROFILE_ZIP || "";
+const MIRC_WINEDEBUG = process.env.MIRC_WINEDEBUG || "";
+const MIRC_WINEDEBUG_FILE = process.env.MIRC_WINEDEBUG_FILE || "";
+const MIRC_OPEN_CONNECT = MIRC_PROFILE || process.env.MIRC_OPEN_CONNECT === "1";
+const MIRC_REPEAT_CONNECT = process.env.MIRC_REPEAT_CONNECT === "1";
 await mkdir(OUT, { recursive: true });
 
 const ISO_PATH = process.env.BOXEDWINE_FS_ISO || "/tmp/boxedwine-cache/boxedwine-fs.iso";
@@ -84,6 +92,51 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 page.setDefaultTimeout(120000);
 const harnessStart = performance.now();
 
+async function saveWineDebugTrace(tag = "wine-debug") {
+  const files = [];
+  if (MIRC_PROFILE) {
+    files.push(
+      ["/d_drive/guest-profile.folded", `${tag}.log`, "text/plain"],
+      ["/d_drive/wine-ipc-trace.json", `${tag}-ipc-trace.json`, "application/json"],
+      ["/d_drive/wine-ipc-summary.csv", `${tag}-ipc-summary.csv`, "text/csv"],
+      ["/d_drive/wine-ipc-stacks.folded", `${tag}-ipc-stacks.folded`, "text/plain"],
+    );
+  }
+  if (MIRC_WINEDEBUG_FILE) {
+    files.push([MIRC_WINEDEBUG_FILE, `${tag}-wine-debug.log`, "text/plain"]);
+  }
+  if (!files.length) return;
+  console.log(`PROFILE: retrieving guest-buffered profile artifacts (${tag})…`);
+  for (const [guestPath, outputName, contentType] of files) {
+    const downloadPromise = page.waitForEvent("download", { timeout: 300000 });
+    await page.evaluate(
+      async ({ guestPath, outputName, contentType }) => {
+        const read = window.yoreWineDebugRead;
+        if (typeof read !== "function") throw new Error("yoreWineDebugRead is unavailable");
+        const bytes = await read(guestPath);
+        const href = URL.createObjectURL(new Blob([bytes], { type: contentType }));
+        const a = document.createElement("a");
+        a.href = href;
+        a.download = outputName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(href), 30_000);
+      },
+      { guestPath, outputName, contentType },
+    );
+    const download = await downloadPromise;
+    await download.saveAs(`${OUT}/${outputName}`);
+    console.log("PROFILE: saved", `${OUT}/${outputName}`);
+  }
+}
+
+if (MIRC_PROFILE_ZIP) {
+  await page.route("**/vendor/boxedwine/mirc.zip", (route) =>
+    route.fulfill({ path: MIRC_PROFILE_ZIP, contentType: "application/zip" }),
+  );
+}
+
 // Main-thread jam detector (#859): name any long task on the page's main
 // thread. A guest SAB round can only stall while the main thread fails to
 // service it — longtask entries say who held it. Attribution is coarse
@@ -94,7 +147,15 @@ const harnessStart = performance.now();
 if (process.env.MIRC_NO_TRACE !== "1") {
   await browser.startTracing(page, {
     path: `${OUT}/trace.json`,
-    categories: ["devtools.timeline", "v8.gc", "toplevel", "scheduler", "base"],
+    categories: [
+      "devtools.timeline",
+      "v8.gc",
+      "toplevel",
+      "scheduler",
+      "base",
+      "blink.user_timing",
+      "disabled-by-default-v8.wasm",
+    ],
   });
 }
 
@@ -262,6 +323,24 @@ await page.evaluate(async () => {
   await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
   for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
 });
+await page.evaluate(
+  ({ wineDebug, wineDebugFile }) => {
+    if (wineDebug) localStorage.setItem("yore.wine.wineDebug", wineDebug);
+    else localStorage.removeItem("yore.wine.wineDebug");
+    if (wineDebugFile) localStorage.setItem("yore.wine.wineDebugFile", wineDebugFile);
+    else localStorage.removeItem("yore.wine.wineDebugFile");
+  },
+  { wineDebug: MIRC_WINEDEBUG, wineDebugFile: MIRC_WINEDEBUG_FILE },
+);
+if (MIRC_PROFILE) {
+  await page.evaluate(() => {
+    localStorage.setItem("yore.wine.guestProfile", "1");
+    // The profile needs Wine's guest call stream, not the per-position host
+    // debug stream. The latter becomes hundreds of console IPCs while this
+    // dialog lays itself out and perturbs the interval being measured.
+    localStorage.removeItem("yore.wine.bwInputDebug");
+  });
+}
 if (process.env.MIRC_NET_DEBUG === "1") {
   await page.evaluate(() => localStorage.setItem("yore.wine.bwNetDebug", "1"));
 }
@@ -348,14 +427,19 @@ console.log(finishOk ? "Clicked Setup Finish" : "WARN: no Finish click");
 
 await openPromise.catch((e) => console.log("openExe error:", e.message));
 
-// Wait for at least 2 wine windows (main + nag) to show up.
+// Wait for the actual About window, not merely a second transient Wine window.
 let deadline = Date.now() + 300000;
 let windowCount = 0;
 while (Date.now() < deadline) {
-  windowCount = await page.evaluate(
-    () => document.querySelectorAll('.yore-window[app="wine"]').length,
-  );
-  if (windowCount >= 2) break;
+  const state = await page.evaluate(() => {
+    const wins = [...document.querySelectorAll('.yore-window[app="wine"]')];
+    return {
+      count: wins.length,
+      hasAbout: wins.some((w) => /About mIRC/i.test(w.getAttribute("label") || "")),
+    };
+  });
+  windowCount = state.count;
+  if (state.hasAbout) break;
   await page.waitForTimeout(1000);
 }
 console.log("wine window count:", windowCount);
@@ -487,9 +571,85 @@ if (nagInfo.ok && nagInfo.nagRect) {
     if (nagClosed) break;
     console.log(`Continue attempt ${attempt} was delivered but the dialog is still open`);
   }
-  if (!nagClosed) throw new Error("About mIRC did not close after 5 delivered Continue clicks");
+  if (!nagClosed) {
+    await safeShot("profile-about-click-failed.png");
+    await saveWineDebugTrace("wine-debug-about-click-failed");
+    throw new Error("About mIRC did not close after 5 delivered Continue clicks");
+  }
   await isAlive("right after nag click");
   await safeShot("2-click-attempt-0.png");
+}
+
+if (MIRC_OPEN_CONNECT) {
+  const main = await page.evaluate(() => {
+    const wins = [...document.querySelectorAll('.yore-window[app="wine"]')].filter(
+      (w) => !/About mIRC/i.test(w.getAttribute("label") || ""),
+    );
+    const canvas = wins[0]?.$root?.querySelector("canvas");
+    return canvas ? canvas.getBoundingClientRect() : null;
+  });
+  if (!main) throw new Error("mIRC main window is unavailable before Connect dialog profile");
+  await page.mouse.click(main.x + main.width * 0.5, main.y + main.height * 0.5);
+  const connectStart = Date.now();
+  await page.evaluate(() => performance.mark("mirc-connect-profile-start"));
+  if (MIRC_PROFILE) {
+    await page.evaluate(async () => {
+      if (typeof window.yoreWineProfileStart !== "function") {
+        throw new Error("yoreWineProfileStart is unavailable");
+      }
+      await window.yoreWineProfileStart();
+    });
+  }
+  console.log("PROFILE: opening mIRC Connect/Options dialog with Alt+O…");
+  await page.keyboard.press("Alt+o");
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('.yore-window[app="wine"]')].some((w) =>
+        /mIRC Options|Connect/i.test(w.getAttribute("label") || ""),
+      ),
+    null,
+    { timeout: 300000 },
+  );
+  console.log(`PROFILE: Connect/Options materialized in ${Date.now() - connectStart}ms`);
+  await page.evaluate(() => performance.mark("mirc-connect-profile-end"));
+  if (MIRC_PROFILE) {
+    await page.evaluate(async () => {
+      if (typeof window.yoreWineProfileStop !== "function") {
+        throw new Error("yoreWineProfileStop is unavailable");
+      }
+      await window.yoreWineProfileStop();
+    });
+  }
+  await isAlive("after Connect/Options materialized", 300000);
+  await safeShot("profile-connect-open.png");
+  await saveWineDebugTrace("wine-debug-connect");
+
+  if (MIRC_REPEAT_CONNECT) {
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(
+      () =>
+        ![...document.querySelectorAll('.yore-window[app="wine"]')].some((w) =>
+          /mIRC Options|Connect/i.test(w.getAttribute("label") || ""),
+        ),
+      null,
+      { timeout: 300000 },
+    );
+    if (MIRC_PROFILE) await page.evaluate(() => window.yoreWineProfileStart());
+    const repeatStart = Date.now();
+    console.log("PROFILE: reopening the same Connect/Options dialog with Alt+O…");
+    await page.keyboard.press("Alt+o");
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll('.yore-window[app="wine"]')].some((w) =>
+          /mIRC Options|Connect/i.test(w.getAttribute("label") || ""),
+        ),
+      null,
+      { timeout: 300000 },
+    );
+    console.log(`PROFILE: second Connect/Options materialized in ${Date.now() - repeatStart}ms`);
+    if (MIRC_PROFILE) await page.evaluate(() => window.yoreWineProfileStop());
+    await saveWineDebugTrace("wine-debug-connect-second");
+  }
 }
 
 await page.waitForTimeout(3000);

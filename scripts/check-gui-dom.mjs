@@ -27,7 +27,7 @@
 // (the `viewport()` seam that absorbed the popup files' `window.innerWidth`
 // reads is the worked example).
 
-import ts from "typescript";
+import ts from "typescript-api";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 

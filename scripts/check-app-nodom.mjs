@@ -53,7 +53,9 @@ for (const [name, files] of [
   }
 }
 
-const r = spawnSync("bunx", ["tsc", "-p", "tsconfig.nodom.json"], { encoding: "utf8" });
+const r = spawnSync("bun", ["--bun", "tsc", "-p", "tsconfig.nodom.json"], {
+  encoding: "utf8",
+});
 const out = `${r.stdout || ""}${r.stderr || ""}`;
 if (/error TS6053|error TS5083|error TS18003/.test(out)) {
   console.error(

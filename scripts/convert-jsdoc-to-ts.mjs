@@ -25,7 +25,7 @@
 //       applies the combined `annotateWithTypeFromJSDoc` codefix to each
 //       file until fixed-point (an application can reveal further fixes).
 
-import ts from "typescript";
+import ts from "typescript-api";
 import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, basename, dirname, resolve } from "node:path";
 

@@ -35,7 +35,7 @@ On amd64 Ubuntu with multilib:
 sudo apt-get install -y gcc-multilib g++-multilib mingw-w64-i686-dev \
   flex bison libx11-dev:i386 libfreetype-dev:i386 libxext-dev:i386 \
   libxi-dev:i386 libxcursor-dev:i386 libxrandr-dev:i386 \
-  libxcomposite-dev:i386 libxinerama-dev:i386 libgl-dev:i386 zip
+  libxcomposite-dev:i386 libxinerama-dev:i386 libgl-dev:i386 zip unzip
 bash vendor/boxedwine/wineyore/build-fs.sh
 # Publish (repo R2 secrets) — Actions → "Rebuild BoxedWine FS disc"
 # with source_url, or copy into the tree for the workflow's path fallback:
@@ -44,9 +44,11 @@ cp /tmp/wineyore-fs-build/Wine-11.0-wineyore.zip vendor/boxedwine/
 
 The script: clones Wine 11.0, injects `dlls/wineyore.drv`, configures i386 with
 `PKG_CONFIG_LIBDIR=/usr/lib/i386-linux-gnu/pkgconfig`, installs into a TinyCore
-base zip, host-`wineboot`s a prefix, writes BoxedWine-shaped dosdevices
+base zip, host-`wineboot`s a prefix with `Z:` mapped to that packaged tree,
+rejects registry font paths absent from the guest, writes BoxedWine-shaped dosdevices
 (`c(_colon_).link` / `z(_colon_).link`), sets `Graphics=yore`, disables
-update-timestamp churn, and writes `Wine-$VERSION-wineyore.zip` (gitignored).
+update-timestamp churn, removes legacy `winepc` binaries that target the absent
+`/dev/pcwm`, and writes `Wine-$VERSION-wineyore.zip` (gitignored).
 
 E2E: `node scripts/e2e/boxedwine-rootless.mjs http://127.0.0.1:8000`
 (uses a local zip via `BOXEDWINE_FS_ZIP` / tree path when R2 isn't populated).
@@ -61,6 +63,11 @@ E2E: `node scripts/e2e/boxedwine-rootless.mjs http://127.0.0.1:8000`
 6. **Ship via R2** — do not commit the ~504 MB zip; use `boxedwine-fs` + rclone.
 7. **Driver-only republish** — rebuild `dlls/wineyore.drv` → copy PE/so into
    `wineyore/dist/`, push; the disc workflow injects them into the live channel zip.
+8. **Hermetic wineboot** — keep host `Z:` mapped to `tmp_install`; otherwise
+   Wine records the build machine's font catalog and every guest font lookup probes
+   files that were never packaged.
+9. **Driver/ABI pair** — the prefix must say `Graphics=yore` and contain
+   `wineyore.{drv,so}`. `Graphics=pc` waits on the retired `/dev/pcwm` forever.
 
 ## ABI contract
 

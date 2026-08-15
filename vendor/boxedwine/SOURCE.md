@@ -8,10 +8,14 @@ browser (Emscripten / wasm). Powers the BoxedWine engine path in
 - Site: https://www.boxedwine.org/
 - Emulator pin: **master `e6f66edc` (2026-08-06)** WASM JIT (`make jit`,
   BoxedWine PR #151) + Yore patches via `build.sh`. **Not** 26R1.0 ST interpreter.
-- Last rebuild: 2026-08-13, emsdk **6.0.6**. `make jit` already passes
+- Last rebuild: 2026-08-14, emsdk **6.0.6**. `make jit` already passes
   `-sDEFAULT_TO_CXX` plus `--js-library=yore-{net,wm,audio}.js`. The glue inlines
   `dropOrphanWrite` / `pushAsyncIfPosOrTitle` from `yore-wm.js` — do not
   hand-edit `boxedwine.js`.
+- The Yore build enables bounded launch diagnostics: one line per guest
+  process start/exec/exit and only syscalls taking at least 250 ms. The worker
+  folds these into `yoreBwStrace` launch samples; full syscall tracing remains
+  off because its volume materially slows Wine boot.
 - Root FS: **Wine 11.0 + wineyore.drv** (built by `wineyore/build-fs.sh`; shipped
   as disc package `boxedwine-fs` on R2 via `ensurePackageBlob`, not as a git
   blob)
@@ -35,6 +39,7 @@ browser (Emscripten / wasm). Powers the BoxedWine engine path in
 | `patches/yorewm.patch` | GPL patch: `/dev/yorewm` char device + VFS registration |
 | `patches/yoreaudio.patch` | GPL patch: `kdspaudio` → `bw_pcm_*` (bypass SDL WebAudio) |
 | `patches/makefile-jit-yore.patch` | GPL patch: `make jit` flags + js-library wiring |
+| `patches/launch-diagnostics.patch` | GPL patch: bounded process lifecycle + slow-syscall launch probes |
 | `wineyore/` | Guest `wineyore.drv` sources + `build-fs.sh` (rebuild the FS zip) |
 | `build.sh` | Rebuild **JIT** web (`make jit`) with vnet + yorewm + pcm bridges (needs emsdk) |
 | `readme.txt` | Upstream web-build notes (no GL/D3D on web) |

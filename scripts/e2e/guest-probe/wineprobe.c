@@ -44,6 +44,9 @@
 
 static DWORD g_target_pid = 0;
 static int g_nodes = 0;
+static unsigned long g_ini_hash = 0;
+static int g_ini_seen = 0;
+static int g_options_seen = 0;
 
 /* ---------- small helpers ---------- */
 
@@ -239,6 +242,67 @@ static void probe_liveness(HWND hwnd) {
   } else {
     P("GUI unavailable err=%lu", (unsigned long)GetLastError());
   }
+}
+
+/* mIRC stores most UI preferences as undocumented comma-separated bitfields.
+ * Snapshot the file from INSIDE the guest whenever it changes so investigations
+ * can compare mIRC's own output instead of guessing those fields. The probe and
+ * target share C:\files, so this observes the same copy-on-write filesystem the
+ * application uses. */
+static void dump_mirc_ini_if_changed(void) {
+  FILE *f = fopen("mirc.ini", "rb");
+  unsigned char buf[16384];
+  size_t n, i, start;
+  unsigned long hash = 2166136261UL;
+
+  if (!f) return;
+  n = fread(buf, 1, sizeof(buf) - 1, f);
+  fclose(f);
+  for (i = 0; i < n; i++) {
+    hash ^= buf[i];
+    hash *= 16777619UL;
+  }
+  if (g_ini_seen && hash == g_ini_hash) return;
+  g_ini_seen = 1;
+  g_ini_hash = hash;
+
+  P("INI BEGIN bytes=%lu hash=%08lx", (unsigned long)n, hash);
+  start = 0;
+  for (i = 0; i <= n; i++) {
+    if (i == n || buf[i] == '\r' || buf[i] == '\n') {
+      if (i > start) {
+        char line[1024];
+        size_t len = i - start;
+        size_t j;
+        if (len >= sizeof(line)) len = sizeof(line) - 1;
+        for (j = 0; j < len; j++) {
+          unsigned char c = buf[start + j];
+          line[j] = (c >= 32 && c < 127) ? (char)c : '?';
+        }
+        line[len] = '\0';
+        P("INI %s", line);
+      }
+      while (i + 1 < n && (buf[i + 1] == '\r' || buf[i + 1] == '\n')) i++;
+      start = i + 1;
+    }
+  }
+  P("INI END");
+}
+
+static BOOL CALLBACK find_options_cb(HWND hwnd, LPARAM lparam) {
+  char text[256];
+  DWORD pid = 0;
+  (void)lparam;
+  GetWindowThreadProcessId(hwnd, &pid);
+  if (pid != g_target_pid || !IsWindowVisible(hwnd)) return TRUE;
+  text[0] = '\0';
+  GetWindowTextA(hwnd, text, sizeof(text));
+  if (!strstr(text, "Options")) return TRUE;
+  P("OPTIONS hwnd=%p text=\"%s\"", (void *)hwnd, text);
+  enum_child_cb(hwnd, 0);
+  dump_acc_for_window(hwnd, OBJID_CLIENT, "OPTIONS_CLIENT");
+  g_options_seen = 1;
+  return FALSE;
 }
 
 /* ---------- target discovery ---------- */
@@ -439,6 +503,8 @@ int main(int argc, char **argv) {
   for (;;) {
     Sleep(1000);
     probe_liveness(hwnd);
+    dump_mirc_ini_if_changed();
+    if (!g_options_seen) EnumWindows(find_options_cb, 0);
   }
   /* not reached */
 }

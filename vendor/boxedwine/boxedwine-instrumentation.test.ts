@@ -1,7 +1,39 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { inflateRawSync } from "node:zlib";
 
 const artifact = (name: string) => new URL(name, import.meta.url);
+
+function readZipEntry(zip: Buffer, wanted: string): Buffer | undefined {
+  let offset = 0;
+  while (offset + 46 <= zip.length) {
+    if (zip.readUInt32LE(offset) !== 0x02014b50) {
+      offset += 1;
+      continue;
+    }
+    const method = zip.readUInt16LE(offset + 10);
+    const compressedLength = zip.readUInt32LE(offset + 20);
+    const nameLength = zip.readUInt16LE(offset + 28);
+    const extraLength = zip.readUInt16LE(offset + 30);
+    const commentLength = zip.readUInt16LE(offset + 32);
+    const localOffset = zip.readUInt32LE(offset + 42);
+    const name = zip.toString("utf8", offset + 46, offset + 46 + nameLength);
+    if (name === wanted) {
+      const localNameLength = zip.readUInt16LE(localOffset + 26);
+      const localExtraLength = zip.readUInt16LE(localOffset + 28);
+      const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
+      const compressed = zip.subarray(
+        dataOffset,
+        dataOffset + compressedLength,
+      );
+      if (method === 0) return compressed;
+      if (method === 8) return inflateRawSync(compressed);
+      throw new Error(`Unsupported ZIP method ${method} for ${wanted}`);
+    }
+    offset += 46 + nameLength + extraLength + commentLength;
+  }
+  return undefined;
+}
 
 test("BoxedWine artifacts retain bounded launch diagnostics", () => {
   const glue = readFileSync(artifact("boxedwine.js"), "utf8");
@@ -22,7 +54,9 @@ test("BoxedWine FS republish keeps the guest driver paired with the emulator ABI
     new URL("../../.github/workflows/boxedwine-fs-disc.yml", import.meta.url),
     "utf8",
   );
-  expect(workflow).toContain("unzip -q disc.iso home/username/.wine/user.reg -d inject");
+  expect(workflow).toContain(
+    "unzip -q disc.iso home/username/.wine/user.reg -d inject",
+  );
   expect(workflow).toContain('"Graphics"="yore"');
   expect(workflow).toContain('zip -dq disc.iso "$legacy"');
   expect(workflow).toContain("legacy winepc driver remains in wineyore image");
@@ -51,6 +85,17 @@ test("mIRC executable uses BoxedWine's direct ZIP read path", () => {
   }
 
   expect(method).toBe(0);
+});
+
+test("mIRC skips its hidden first-run connect dialog", () => {
+  const zip = readFileSync(artifact("mirc.zip"));
+  const ini = readZipEntry(zip, "mirc.ini")?.toString("utf8");
+  expect(ini).toBeDefined();
+
+  const options = ini!.match(/\[options\]([\s\S]*?)(?:\r?\n\[|$)/)?.[1];
+  const n2 = options?.match(/^n2=([^\r\n]*)/m)?.[1].split(",");
+  // mIRC 6.x n2 position 2: "Pop up connect dialog on startup".
+  expect(n2?.[1]).toBe("0");
 });
 
 test("Yore only enables persistent JIT mode for an explicit cache path", () => {

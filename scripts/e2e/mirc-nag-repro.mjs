@@ -47,6 +47,9 @@ import { resolve } from "node:path";
 
 const BASE = process.argv[2] || "http://127.0.0.1:8000";
 const OUT = "/tmp/mirc-nag-repro";
+const MIRC_ARGS = process.env.MIRC_ARGS || "";
+const MIRC_CONNECT_POLLS = Number(process.env.MIRC_CONNECT_POLLS || 40);
+const MIRC_CONNECT_CLICK = process.env.MIRC_CONNECT_CLICK !== "0";
 await mkdir(OUT, { recursive: true });
 
 const ISO_PATH = process.env.BOXEDWINE_FS_ISO || "/tmp/boxedwine-cache/boxedwine-fs.iso";
@@ -249,7 +252,34 @@ await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {
 });
 await page.waitForSelector("yore-taskbar", { timeout: 60000 });
 
-const openPromise = page.evaluate(async () => {
+if (process.env.MIRC_NET_PREFLIGHT === "1") {
+  const preflight = await page.evaluate(async () => {
+    const vnet = await import("/js/vnet/index.ts");
+    if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+    const before = vnet.getStatus();
+    const started = performance.now();
+    try {
+      const socket = await vnet.hostConnect("10.0.2.1", 6667);
+      socket.close();
+      return {
+        ok: true,
+        elapsedMs: Math.round(performance.now() - started),
+        before,
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        elapsedMs: Math.round(performance.now() - started),
+        error: error instanceof Error ? error.message : String(error),
+        before,
+        after: vnet.getStatus(),
+      };
+    }
+  });
+  console.log("CONNECT PREFLIGHT:", JSON.stringify(preflight));
+}
+
+const openPromise = page.evaluate(async (args) => {
   for (const w of document.querySelectorAll(".yore-window")) {
     const app = w.getAttribute("app") || "";
     if (app === "stickies" || app === "tips") w.querySelector("yore-close,.yore-close")?.click();
@@ -275,8 +305,11 @@ const openPromise = page.evaluate(async () => {
     origName: ".boxed",
   });
   const wine = await (await import("/js/app-registry.ts")).loadAppModule("wine");
-  await wine.openExe("/Home/Library/Wine/Programs/mirc/.boxed", { demoId: "mirc" });
-});
+  await wine.openExe("/Home/Library/Wine/Programs/mirc/.boxed", {
+    demoId: "mirc",
+    args,
+  });
+}, MIRC_ARGS);
 
 console.log("Waiting for BoxedWine Wine FS Setup…");
 if (!(await clickSetupNext(120000))) {
@@ -304,7 +337,11 @@ console.log("wine window count:", windowCount);
 clearInterval(statusPollTimer);
 await page.waitForTimeout(4000);
 
-await page.screenshot({ path: `${OUT}/1-before-close-nag.png`, fullPage: false, timeout: 60000 });
+await page.screenshot({
+  path: `${OUT}/1-before-close-nag.png`,
+  fullPage: false,
+  timeout: 60000,
+});
 console.log("Screenshot 1: before closing nag");
 
 const winInfoBefore = await page.evaluate(() =>
@@ -513,11 +550,13 @@ if (process.env.MIRC_CONNECT === "1" && mainRect) {
   // The robust fix is probably to stop puppeteering the UI and seed mIRC's
   // config to auto-connect, which is deterministic and focus-independent.
   // Offsets are measured from the mIRC frame origin off the boot screenshot.
-  const btn = { x: mainRect.x + 28, y: mainRect.y + 62 };
-  console.log(`CONNECT: clicking the Connect toolbar button at ${JSON.stringify(btn)}`);
-  await page.mouse.click(btn.x, btn.y);
-  await page.waitForTimeout(2000);
-  await safeShot("6-connect-clicked.png");
+  if (MIRC_CONNECT_CLICK) {
+    const btn = { x: mainRect.x + 28, y: mainRect.y + 62 };
+    console.log(`CONNECT: clicking the Connect toolbar button at ${JSON.stringify(btn)}`);
+    await page.mouse.click(btn.x, btn.y);
+    await page.waitForTimeout(2000);
+    await safeShot("6-connect-clicked.png");
+  }
 
   // Poll for the full window rather than breaking on the first round: a TCP
   // connect plus the IRC handshake is many rounds, and the guest is slow here.
@@ -525,7 +564,7 @@ if (process.env.MIRC_CONNECT === "1" && mainRect) {
   // gun that the guest still isn't resolving the internal zone.
   let netAfter = netBefore;
   let firstClimbAt = -1;
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < MIRC_CONNECT_POLLS; i++) {
     await page.waitForTimeout(3000);
     const seen = await dismissRelayPrompt("CONNECT/poll");
     if (seen) console.log(seen);

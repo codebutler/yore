@@ -7,6 +7,11 @@ Binary: `mirc.exe` (PE32 Win32). Companion INIs seed
 `irc.buzz.internal:6667` (Buzz IRC proxy) as the default host and first
 servers.ini entry. Runs portable (`portable=yes` in mirc.ini).
 
+The seeded `[options] n2` row disables mIRC's separate Connect dialog on
+startup. mIRC otherwise constructs that hidden dialog immediately after the
+registration notice closes, blocking its UI thread for roughly 20 seconds in
+the emulator even though the dialog is never shown.
+
 Rebuild the browser package with:
 
 ```sh

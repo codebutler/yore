@@ -8,9 +8,10 @@ build outputs**: pc loads them as-is and never builds them itself.
 ## How these artifacts are built — the `nix-wasm` repo
 
 Everything here is produced by the **[`nix-wasm`](https://github.com/codebutler/nix-wasm)**
-repo, which builds the checked software-MMU `wasm32-linux-musl` guest — kernel,
-real-fork userspace, toolchain, and `nix.wasm` — **entirely through Nix derivations**
-(no hand-rolled build scripts). pc carries no build harness of its own.
+repo, which builds both supported `wasm32-linux-musl` process models: the default
+checked software-MMU/real-fork guest and the selectable NOMMU guest. Both are
+produced **entirely through Nix derivations** (no hand-rolled build scripts). pc
+carries no build harness of its own.
 
 The guest is delivered to pc as a **versioned `linux` channel image on R2**
 (see [Republish the guest](#republish-the-guest-end-to-end-runbook) below).
@@ -18,7 +19,8 @@ Only the JS engine (`runtime/`) is vendored in git.
 
 | nix-wasm target | produces | delivered as |
 |---|---|---|
-| `nix build .#linux-image` | the versioned channel image (kernel + initramfs + squashfs bundled) | `packages/linux/<v>/linux.iso` on R2 — fetched at runtime via `js/packages/linux-channel.js` |
+| `nix build .#linux-image` | the default MMU channel image (kernel + initramfs + squashfs bundled) | `packages/linux/<mmu-v>/linux.iso` on R2 — fetched at runtime via `js/packages/linux-channel.js` |
+| `nix build .#linux-image-nommu` | the selectable NOMMU channel image | `packages/linux/<nommu-v>/linux.iso` on R2 |
 | `nix build .#wasm-binary-cache` | the compiler toolchain (`clang`, `wasm-ld`, `cc`, `c++`, `make`) as a standard Nix binary cache | `packages/linux/<v>/nix-cache/` on R2 — served over 9P for in-guest `nix-env -iA <pkg>` |
 | `runtime/` engine JS | the JS host (kernel orchestrator, 9P server, virtio devices, Nix store/cache wiring) | **vendored in git** under `vendor/linux-wasm/runtime/` via `runtime/sync-to-pc.sh` |
 
@@ -37,7 +39,7 @@ are still available for inspection and local dev in nix-wasm.
 
 | File/source | What |
 |---|---|
-| `packages/linux/<v>/linux.iso` (R2, runtime fetch) | the versioned channel image: kernel (`vmlinux.wasm`) + initramfs (`initramfs.cpio.gz`) + base wasm-system squashfs (`base.squashfs`) bundled with a `manifest.json`. Resolved via `js/packages/linux-channel.js` (`resolveLinuxChannel` fetches `packages/linux/latest.json`). |
+| `packages/linux/<mode-v>/linux.iso` (R2, runtime fetch) | a versioned MMU or NOMMU channel image: kernel (`vmlinux.wasm`) + initramfs (`initramfs.cpio.gz`) + base wasm-system squashfs (`base.squashfs`) bundled with a `manifest.json`. `resolveLinuxChannel` selects it from `packages/linux/latest.json`; the legacy top-level fields remain the MMU entry. |
 | `packages/linux/<v>/nix-cache/` (R2, 9P-served) | the compiler-toolchain Nix binary cache (`nix-cache-info` + `*.narinfo` + `nar/` + `pkgs.nix`), served over 9P at `/nix-cache` for in-guest `nix-env -iA <pkg>` substitution (e.g. guest-clang-wasm32/guest-cc/make-wasm32). |
 | `runtime/index.js` (vendored in git) | the full JS engine synced from nix-wasm's `runtime/` package. Entry exports `bootNixSystem` / `bootLinux` / `makeConsoleSession` / `createNixStore` / `createNixCacheExport` / `MemVfs`. Sub-modules: `boot.js`, `session.js`, `nix-cache.js`, `make-worker.js`, `kernel-host.js` (main-thread orchestrator), `kernel-worker.js` (per-task Web Worker), `virtio/` (device models incl. `blk-device.js` for the squashfs), and `ninep/` (9P server). pc no longer owns this JS — it is entirely upstream from nix-wasm. |
 
@@ -46,24 +48,28 @@ are still available for inspection and local dev in nix-wasm.
 A guest change reaches the live site WITHOUT a YoreOS deploy — it republishes the
 `linux` channel on R2:
 
-1. **Build** (nix-wasm): `nix build .#linux-image` and `nix build .#wasm-binary-cache`.
+1. **Build** (nix-wasm): `nix build .#linux-image`,
+   `nix build .#linux-image-nommu`, and `nix build .#wasm-binary-cache`.
    Make sure nix-wasm CI has pushed the wasm closure to Cachix
    (`nix-wasm.cachix.org`) — the guest now substitutes the heavy nars FROM Cachix
    (nix-wasm#78), so they must be present there (spot-check:
    `curl -I https://nix-wasm.cachix.org/<storehash>.narinfo` → 200).
-2. **Upload** under a NEW immutable version `<v>` (bump from the current
-   `latest.json`): `packages/linux/<v>/linux.iso`, and from the `.#wasm-binary-cache`
-   tree upload ONLY `pkgs.nix` + `paths.nix` to `packages/linux/<v>/nix-cache/`
+2. **Upload** each image under its content-hash version:
+   `packages/linux/<mmu-v>/linux.iso` and
+   `packages/linux/<nommu-v>/linux.iso`. From the `.#wasm-binary-cache`
+   tree upload ONLY `pkgs.nix` + `paths.nix` to
+   `packages/linux/<mmu-v>/nix-cache/`
    (`wrangler r2 object put … --remote`). Do NOT upload the `nar/` tree, the
    `*.narinfo`, or `nix-cache-info` — those are served from Cachix through the
-   worker's `/cachix/<v>` proxy (nix-wasm#78), so duplicating them to R2 is the
+   worker's `/cachix/<mmu-v>` proxy (nix-wasm#78), so duplicating them to R2 is the
    waste this removed. (`pkgs.nix`/`paths.nix` are nix-wasm-specific catalogs not
    in Cachix, so they stay in R2.)
-3. **Flip** the pointer: overwrite `packages/linux/latest.json` with the new
-   `version`, image `url`/`bytes`/`sha256`, `minEngine` (from `runtime/abi.js`
-   `ENGINE_ABI`), and `nixCacheBaseUrl` set to the **worker proxy** route
-   `https://pc-previews.eric-c6b.workers.dev/cachix/<v>` (NOT the old
-   `…/packages/linux/<v>/nix-cache`). That route serves `pkgs.nix`/`paths.nix` from
+3. **Flip** the pointer: overwrite `packages/linux/latest.json` with schema 2,
+   `defaultVariant: "mmu"`, and `variants.{mmu,nommu}` entries. Retain the MMU
+   entry's `version`, image, `minEngine`, and `nixCacheBaseUrl` at top level for
+   old pc clients. Set the cache URL to the **worker proxy** route
+   `https://pc-previews.eric-c6b.workers.dev/cachix/<mmu-v>` (NOT the old
+   `…/packages/linux/<mmu-v>/nix-cache`). That route serves `pkgs.nix`/`paths.nix` from
    R2 and `nix-cache-info`/`*.narinfo`/`nar/*` from Cachix as one unified store, so
    the guest's single-baseUrl `nix-cache.js` works unchanged. The proxy route must
    be live first (deploy `infra/preview-worker` — `cd infra/preview-worker &&
@@ -76,7 +82,8 @@ A guest change reaches the live site WITHOUT a YoreOS deploy — it republishes 
    `minEngine` will exceed older cached engines, which correctly show "reload
    YoreOS". Never publish an ABI-bumped image before its matching engine is live.
 
-No YoreOS code change is needed for a normal guest republish (steps 1–3).
+The nix-wasm `publish-linux-channel` workflow performs steps 1–3 atomically; no
+YoreOS code change is needed for a normal guest republish.
 
 **Which artifact carries a guest change?** The inittab and guest `/etc` live in
 `base.squashfs` (via `userspace/init.nix → toplevel.nix → base-squashfs.nix`),

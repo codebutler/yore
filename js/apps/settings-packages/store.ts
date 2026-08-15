@@ -89,9 +89,13 @@ export async function performUninstall(pkg: Pkg, rec: DiscRec | null): Promise<v
   }
   if (rec?.id) ejectBySourceId(rec.id); // drop the mounted volume first
   await moveToTrash(`${DISCS_DIR}/${pkg.isoName}`);
-  // Sidecar cleanup (#401): trash any extra files the package declares
-  // (linux's offline channel sidecar). Best-effort — skip missing paths.
+  // Extra-file cleanup (#401): trash any paths the package declares (linux's
+  // alternate image + offline channel sidecars). Best-effort — skip missing
+  // paths, and eject an extra disc before moving its backing file.
   for (const p of pkg.removeAlso || []) {
-    if (await stat(p)) await moveToTrash(p);
+    const extra = await stat(p);
+    if (!extra) continue;
+    if (extra.id) ejectBySourceId(extra.id);
+    await moveToTrash(p);
   }
 }

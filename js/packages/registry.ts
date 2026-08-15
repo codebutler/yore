@@ -96,9 +96,14 @@ const PACKAGES: Record<string, PackageEntry> = {
       const { checkImageAbi } = await import("./linux-channel.ts");
       checkImageAbi(entry.minEngine);
     },
-    // Removing linux also drops the offline nixCacheBaseUrl sidecar
-    // ensureLinuxImage persists next to the .iso (#401).
-    removeAlso: ["/Home/Library/Discs/linux.channel.json"],
+    // Removing Linux drops both selectable mode images and their offline
+    // channel sidecars. MMU keeps the legacy linux.iso filename; NOMMU is
+    // installed independently so switching modes works offline.
+    removeAlso: [
+      "/Home/Library/Discs/linux.channel.json",
+      "/Home/Library/Discs/linux-nommu.iso",
+      "/Home/Library/Discs/linux-nommu.channel.json",
+    ],
   },
   sample: {
     pkgId: "sample",

@@ -32,7 +32,7 @@
 // The check itself is `check-toyshell-dom.mjs`'s: an AST pass failing on a free
 // reference to a DOM-environment global, a DOM TYPE name used in an annotation
 // or cast, or a `.raw` escape-hatch read.
-import ts from "typescript";
+import ts from "typescript-api";
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 

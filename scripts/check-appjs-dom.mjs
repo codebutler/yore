@@ -17,7 +17,7 @@
 // "I didn't want to convert the file" is not one (convert it to a driver
 // via scripts/convert-jsdoc-to-ts.mjs instead).
 
-import ts from "typescript";
+import ts from "typescript-api";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 

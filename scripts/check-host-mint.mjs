@@ -80,7 +80,7 @@
 // in review, exactly like the `el as unknown as Host` cast above; nothing
 // mechanical stops them.
 
-import ts from "typescript";
+import ts from "typescript-api";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, dirname } from "node:path";
 

@@ -27,7 +27,7 @@
 // resolved here — the project defines none today, so nothing escapes through
 // that hole.
 
-import ts from "typescript";
+import ts from "typescript-api";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, dirname } from "node:path";
 

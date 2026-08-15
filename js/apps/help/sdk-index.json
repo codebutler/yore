@@ -2701,6 +2701,12 @@
           "exports": ["createKernelService"]
         },
         {
+          "path": "js/linux/mode.ts",
+          "title": "mode",
+          "blurb": "Linux process-model preference.",
+          "exports": ["normalizeLinuxMode", "loadLinuxMode", "saveLinuxMode", "linuxModeLabel"]
+        },
+        {
           "path": "js/linux/net-debug.ts",
           "title": "net-debug",
           "blurb": "frame-level tracing of the Linux guest's virtio-net NIC, at the exact boundary between the guest engine (h.net) and t…",
@@ -3544,7 +3550,7 @@
         {
           "path": "js/packages/linux-channel.ts",
           "title": "linux-channel",
-          "blurb": "resolve + install the single versioned `linux` guest image (pc#315).",
+          "blurb": "resolve + install the versioned `linux` guest images (pc#315).",
           "exports": [
             "EngineTooOldError",
             "ImageTooOldError",

@@ -2707,8 +2707,8 @@
           "exports": [
             "LINUX_ROOT",
             "LINUX_LOCK_NAME",
-            "DEFAULT_STATE_DISK_BYTES",
             "STATE_SECTOR",
+            "DEFAULT_STATE_DISK_BYTES",
             "linuxStatePath",
             "linuxDiskPath",
             "linuxBootDir",

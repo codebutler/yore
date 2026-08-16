@@ -2701,6 +2701,34 @@
           "exports": ["createKernelService"]
         },
         {
+          "path": "js/linux/linux-store.ts",
+          "title": "linux-store",
+          "blurb": "host-side state for installed NixOS persistence (#177).",
+          "exports": [
+            "LINUX_ROOT",
+            "LINUX_LOCK_NAME",
+            "DEFAULT_STATE_DISK_BYTES",
+            "STATE_SECTOR",
+            "linuxStatePath",
+            "linuxDiskPath",
+            "linuxBootDir",
+            "linuxBootCurrentDir",
+            "linuxHomeDir",
+            "ensureLinuxTree",
+            "loadLinuxState",
+            "saveLinuxState",
+            "saveStateDiskOverlay",
+            "appendStateDiskOverlay",
+            "loadStateDiskOverlay",
+            "deleteStateDiskOverlay",
+            "materializeStateDiskImage",
+            "applyStateDiskOverlayBytes",
+            "resetLinuxState",
+            "loadBootMirror",
+            "writeBootMirror"
+          ]
+        },
+        {
           "path": "js/linux/mode.ts",
           "title": "mode",
           "blurb": "Linux process-model preference.",

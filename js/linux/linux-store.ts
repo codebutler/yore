@@ -4,6 +4,8 @@
 //   state.json                         { installed, generation, kernelAbi, … }
 //   disks/vdb                          CBHD sparse dirty overlay (512-byte sectors)
 //   boot/current/{vmlinux,initramfs,manifest}   host bootloader mirror
+//   boot/generation-N/{vmlinux,initramfs,manifest} retained recovery generations
+//   boot/selected.json                 generation selected for the next boot
 //   home/                              optional offline user-data peek
 //
 // Mirrors the Machines product contract (save/load/delete overlay + Reset) for
@@ -62,6 +64,9 @@ export function linuxBootDir(): string {
 }
 export function linuxBootCurrentDir(): string {
   return `${LINUX_ROOT}/boot/current`;
+}
+export function linuxBootSelectedPath(): string {
+  return `${LINUX_ROOT}/boot/selected.json`;
 }
 export function linuxHomeDir(): string {
   return `${LINUX_ROOT}/home`;
@@ -250,13 +255,14 @@ export type BootMirrorManifest = {
   mode?: "mmu" | "nommu";
 };
 
-export async function loadBootMirror(v?: LinuxStoreVfs): Promise<{
+export type BootMirror = {
   vmlinux: ArrayBuffer;
   initramfs: ArrayBuffer;
   manifest: BootMirrorManifest | null;
-} | null> {
+};
+
+async function loadBootMirrorDir(dir: string, v?: LinuxStoreVfs): Promise<BootMirror | null> {
   const vfs = await vfsOf(v);
-  const dir = linuxBootCurrentDir();
   try {
     const vmlinuxBlob = await vfs.readBlob(`${dir}/vmlinux.wasm`);
     const initrdBlob = await vfs.readBlob(`${dir}/initramfs.cpio.gz`);
@@ -265,7 +271,7 @@ export async function loadBootMirror(v?: LinuxStoreVfs): Promise<{
     try {
       manifest = JSON.parse(await (await vfs.readBlob(`${dir}/manifest.json`)).text());
     } catch {
-      /* optional */
+      /* optional for legacy current mirrors */
     }
     return {
       vmlinux: await vmlinuxBlob.arrayBuffer(),
@@ -275,6 +281,34 @@ export async function loadBootMirror(v?: LinuxStoreVfs): Promise<{
   } catch {
     return null;
   }
+}
+
+export function loadBootMirror(v?: LinuxStoreVfs): Promise<BootMirror | null> {
+  return loadBootMirrorDir(linuxBootCurrentDir(), v);
+}
+
+export function loadBootGeneration(
+  generation: number,
+  v?: LinuxStoreVfs,
+): Promise<BootMirror | null> {
+  const gen = Math.floor(generation);
+  if (!Number.isFinite(gen) || gen < 1) return Promise.resolve(null);
+  return loadBootMirrorDir(`${linuxBootDir()}/generation-${gen}`, v);
+}
+
+export async function listBootGenerations(v?: LinuxStoreVfs): Promise<number[]> {
+  const vfs = await vfsOf(v);
+  let entries: Array<{ path?: string; name?: string }>;
+  try {
+    entries = await vfs.list(linuxBootDir());
+  } catch {
+    return [];
+  }
+  const generations = entries
+    .map((entry) => /^generation-([1-9][0-9]*)$/.exec(entry.name ?? "")?.[1])
+    .filter((generation): generation is string => generation !== undefined)
+    .map(Number);
+  return [...new Set(generations)].sort((a, b) => a - b);
 }
 
 /**
@@ -292,7 +326,7 @@ export async function writeBootMirror(
 ): Promise<void> {
   const vfs = await vfsOf(v);
   const gen = Math.floor(opts.generation);
-  if (!Number.isFinite(gen) || gen < 0) throw new Error("boot mirror: invalid generation");
+  if (!Number.isFinite(gen) || gen < 1) throw new Error("boot mirror: invalid generation");
   const genDir = `${linuxBootDir()}/generation-${gen}`;
   await mkdirp(vfs, genDir);
   await mkdirp(vfs, linuxBootCurrentDir());
@@ -351,4 +385,89 @@ export async function writeBootMirror(
     },
     vfs,
   );
+}
+
+export async function writeBootSelection(
+  manifest: BootMirrorManifest | null,
+  v?: LinuxStoreVfs,
+): Promise<void> {
+  const vfs = await vfsOf(v);
+  const path = linuxBootSelectedPath();
+  if (!manifest) {
+    if (await vfs.stat(path)) await vfs.remove(path);
+    return;
+  }
+  await ensureLinuxTree(vfs);
+  const body = JSON.stringify(manifest, null, 2);
+  await vfs.write(path, {
+    type: "file",
+    body,
+    mime: "application/json",
+    size: body.length,
+    origName: "selected.json",
+    versioning: false,
+  });
+}
+
+function assertBootGeneration(
+  generation: number,
+  mirror: BootMirror | null,
+  expected: { mode: "mmu" | "nommu"; kernelAbi: number },
+): asserts mirror is BootMirror & { manifest: BootMirrorManifest & { generation: number } } {
+  if (!mirror?.manifest) throw new Error(`Linux generation ${generation} is incomplete.`);
+  if (mirror.manifest.generation !== generation)
+    throw new Error(`Linux generation ${generation} has a mismatched manifest.`);
+  if (mirror.manifest.mode !== expected.mode)
+    throw new Error(`Linux generation ${generation} uses a different memory mode.`);
+  if (mirror.manifest.kernelAbi !== expected.kernelAbi)
+    throw new Error(`Linux generation ${generation} requires a different engine ABI.`);
+  if (
+    typeof mirror.manifest.system !== "string" ||
+    !mirror.manifest.system.startsWith("/nix/store/")
+  )
+    throw new Error(`Linux generation ${generation} has an invalid system path.`);
+}
+
+/** Select a retained generation for boot and synchronize boot/current + state. */
+export async function selectBootGeneration(
+  generation: number,
+  expected: { mode: "mmu" | "nommu"; kernelAbi: number },
+  v?: LinuxStoreVfs,
+): Promise<BootMirrorManifest & { generation: number }> {
+  const vfs = await vfsOf(v);
+  const mirror = await loadBootGeneration(generation, vfs);
+  assertBootGeneration(generation, mirror, expected);
+  await writeBootMirror(
+    {
+      generation,
+      vmlinux: mirror.vmlinux,
+      initramfs: mirror.initramfs,
+      manifest: mirror.manifest,
+    },
+    vfs,
+  );
+  await writeBootSelection(mirror.manifest, vfs);
+  return mirror.manifest;
+}
+
+/** Select the newest retained generation older than boot/current. */
+export async function rollbackBootGeneration(
+  expected: { mode: "mmu" | "nommu"; kernelAbi: number },
+  v?: LinuxStoreVfs,
+): Promise<BootMirrorManifest & { generation: number }> {
+  const current = await loadBootMirror(v);
+  const currentGeneration = current?.manifest?.generation;
+  if (!Number.isInteger(currentGeneration) || (currentGeneration as number) < 1)
+    throw new Error("The current Linux system has no generation metadata.");
+  const candidates = (await listBootGenerations(v))
+    .filter((generation) => generation < (currentGeneration as number))
+    .sort((a, b) => b - a);
+  for (const generation of candidates) {
+    try {
+      return await selectBootGeneration(generation, expected, v);
+    } catch {
+      // Skip incomplete or incompatible retained artifacts and try the next one.
+    }
+  }
+  throw new Error("No earlier compatible Linux generation is available.");
 }

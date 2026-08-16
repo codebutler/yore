@@ -32,8 +32,10 @@ import {
   loadBootMirror,
   loadLinuxState,
   materializeStateDiskImage,
+  rollbackBootGeneration,
   resetLinuxState,
   saveLinuxState,
+  writeBootSelection,
 } from "./linux-store.ts";
 
 const DISK_AUTOSAVE_MS = 30_000;
@@ -255,10 +257,15 @@ export function createKernelService(
         mirror &&
         state.installed &&
         mirrorMode === mode &&
-        mirror.manifest?.kernelAbi === ENGINE_ABI
+        mirror.manifest?.kernelAbi === ENGINE_ABI &&
+        Number.isInteger(mirror.manifest.generation) &&
+        (mirror.manifest.generation as number) >= 1
       ) {
         vmlinux = new Blob([mirror.vmlinux], { type: "application/wasm" });
         initramfs = new Blob([mirror.initramfs], { type: "application/gzip" });
+        await writeBootSelection(mirror.manifest);
+      } else {
+        await writeBootSelection(null);
       }
       // Turn a kernel-worker death during boot into a real, surfaced error. The
       // vendored kernel-host's worker.onerror can only see a detail-less
@@ -653,11 +660,18 @@ export function createKernelService(
     await resetLinuxState(opts);
   }
 
+  /** Shut down, then select the previous compatible installed generation. */
+  async function rollbackLinux() {
+    await shutdown();
+    return rollbackBootGeneration({ mode: opts.mode?.() ?? "mmu", kernelAbi: ENGINE_ABI });
+  }
+
   return {
     ensureBooted,
     openConsole,
     shutdown,
     resetLinux,
+    rollbackLinux,
     flushCachedDiskOnPageHide,
     isBooted,
     isStarting,

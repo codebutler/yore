@@ -1,0 +1,354 @@
+// linux-store.ts — host-side state for installed NixOS persistence (#177).
+//
+// Layout under /Home/Library/Linux/:
+//   state.json                         { installed, generation, kernelAbi, … }
+//   disks/vdb                          CBHD sparse dirty overlay (512-byte sectors)
+//   boot/current/{vmlinux,initramfs,manifest}   host bootloader mirror
+//   home/                              optional offline user-data peek
+//
+// Mirrors the Machines product contract (save/load/delete overlay + Reset) for
+// the single Linux state disk. VFS is injectable for bun tests.
+
+import {
+  applyDiskOverlayStream,
+  applyDiskOverlayBlobStreamInPlace,
+  inspectDiskOverlayBlobStream,
+  TINYEMU_BLOCK_SIZE,
+} from "../apps/machines/disk-overlay.ts";
+
+export const LINUX_ROOT = "/Home/Library/Linux";
+export const LINUX_LOCK_NAME = "cb.linux.state";
+/** Default capacity for a fresh state disk (bytes). Sparse on disk via CBHD;
+ *  the live image is a SharedArrayBuffer of this size (shared with kernel
+ *  workers — do not also keep a private copy). Must fit the uncompressed seed
+ *  `/nix` (current squashfs expands past 750 MiB) plus headroom for installs. */
+export const DEFAULT_STATE_DISK_BYTES = 2 * 1024 * 1024 * 1024; // 2 GiB
+export const STATE_SECTOR = TINYEMU_BLOCK_SIZE; // 512 — virtio-blk
+
+export type LinuxState = {
+  installed: boolean;
+  /** Memory model of the kernel/initramfs currently mirrored under boot/current. */
+  bootMode?: "mmu" | "nommu";
+  /** Host bootloader generation currently pointed at by boot/current. */
+  generation?: number;
+  kernelAbi?: number;
+  systemPath?: string;
+  diskBytes: number;
+  updatedAt?: string;
+};
+
+/** Minimal VFS surface this module needs (real js/vfs or a test fake). */
+export type LinuxStoreVfs = {
+  stat(path: string): Promise<{ type?: string; size?: number } | null | undefined>;
+  mkdir(path: string, opts?: { icon?: unknown }): Promise<unknown>;
+  write(path: string, record: Record<string, unknown>): Promise<unknown>;
+  openWrite(
+    path: string,
+    opts: { append: boolean; mime: string; versioning: boolean },
+  ): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
+  readBlob(path: string): Promise<Blob>;
+  remove(path: string): Promise<unknown>;
+  list(path: string): Promise<Array<{ path?: string; name?: string }>>;
+};
+
+export function linuxStatePath(): string {
+  return `${LINUX_ROOT}/state.json`;
+}
+export function linuxDiskPath(): string {
+  return `${LINUX_ROOT}/disks/vdb`;
+}
+export function linuxBootDir(): string {
+  return `${LINUX_ROOT}/boot`;
+}
+export function linuxBootCurrentDir(): string {
+  return `${LINUX_ROOT}/boot/current`;
+}
+export function linuxHomeDir(): string {
+  return `${LINUX_ROOT}/home`;
+}
+
+async function mkdirp(v: LinuxStoreVfs, path: string): Promise<void> {
+  const parts = path.split("/").filter(Boolean);
+  let cur = "";
+  for (const p of parts) {
+    cur += "/" + p;
+    const st = await v.stat(cur);
+    if (!st) await v.mkdir(cur);
+  }
+}
+
+async function emptyTree(v: LinuxStoreVfs, path: string): Promise<void> {
+  let entries: Array<{ path?: string; name?: string }>;
+  try {
+    entries = await v.list(path);
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (!entry.path) continue;
+    if ((await v.stat(entry.path))?.type === "folder") await emptyTree(v, entry.path);
+    await v.remove(entry.path);
+  }
+}
+
+/** Lazy so bun tests can inject a fake without loading js/vfs (DOM/keyboard). */
+let cachedDefaultVfs: LinuxStoreVfs | null = null;
+async function vfsOf(v?: LinuxStoreVfs): Promise<LinuxStoreVfs> {
+  if (v) return v;
+  if (!cachedDefaultVfs) {
+    cachedDefaultVfs = (await import("../vfs/index.ts")) as unknown as LinuxStoreVfs;
+  }
+  return cachedDefaultVfs;
+}
+
+export async function ensureLinuxTree(v?: LinuxStoreVfs): Promise<void> {
+  const vfs = await vfsOf(v);
+  await mkdirp(vfs, `${LINUX_ROOT}/disks`);
+  await mkdirp(vfs, `${LINUX_ROOT}/boot`);
+  await mkdirp(vfs, `${LINUX_ROOT}/home`);
+}
+
+export async function loadLinuxState(v?: LinuxStoreVfs): Promise<LinuxState | null> {
+  const vfs = await vfsOf(v);
+  const path = linuxStatePath();
+  const st = await vfs.stat(path);
+  if (!st || st.type === "folder") return null;
+  try {
+    const text = await (await vfs.readBlob(path)).text();
+    const j = JSON.parse(text) as LinuxState;
+    if (typeof j.diskBytes !== "number" || j.diskBytes <= 0) {
+      j.diskBytes = DEFAULT_STATE_DISK_BYTES;
+    }
+    return j;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveLinuxState(state: LinuxState, v?: LinuxStoreVfs): Promise<void> {
+  const vfs = await vfsOf(v);
+  await ensureLinuxTree(vfs);
+  const body = JSON.stringify({ ...state, updatedAt: new Date().toISOString() }, null, 2);
+  await vfs.write(linuxStatePath(), {
+    type: "file",
+    body,
+    mime: "application/json",
+    size: body.length,
+    origName: "state.json",
+    versioning: false,
+  });
+}
+
+export async function saveStateDiskOverlay(blob: Blob, v?: LinuxStoreVfs): Promise<void> {
+  const vfs = await vfsOf(v);
+  await ensureLinuxTree(vfs);
+  if (!blob || blob.size === 0) {
+    await deleteStateDiskOverlay(vfs);
+    return;
+  }
+  await vfs.write(linuxDiskPath(), {
+    type: "file",
+    blob,
+    mime: "application/octet-stream",
+    size: blob.size,
+    origName: "vdb",
+    versioning: false,
+  });
+}
+
+/** Append one incremental CBHD save to the durable state-disk journal.
+ * Empty saves are ignored. Concatenated CBHD frames are replayed in order at
+ * boot, so later writes win without rewriting all previously dirty sectors. */
+export async function appendStateDiskOverlay(blob: Blob, v?: LinuxStoreVfs): Promise<boolean> {
+  const vfs = await vfsOf(v);
+  if ((await inspectDiskOverlayBlobStream(blob, STATE_SECTOR)).blocks === 0) return false;
+  await ensureLinuxTree(vfs);
+  const writer = await vfs.openWrite(linuxDiskPath(), {
+    append: true,
+    mime: "application/octet-stream",
+    versioning: false,
+  });
+  try {
+    await writer.write(blob);
+  } finally {
+    await writer.close();
+  }
+  return true;
+}
+
+export async function loadStateDiskOverlay(v?: LinuxStoreVfs): Promise<Blob | undefined> {
+  const vfs = await vfsOf(v);
+  const path = linuxDiskPath();
+  const st = await vfs.stat(path);
+  if (!st || st.type === "folder") return undefined;
+  if (typeof st.size === "number" && st.size === 0) return undefined;
+  try {
+    const blob = await vfs.readBlob(path);
+    return blob.size > 0 ? blob : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function deleteStateDiskOverlay(v?: LinuxStoreVfs): Promise<void> {
+  const vfs = await vfsOf(v);
+  const path = linuxDiskPath();
+  if (await vfs.stat(path)) await vfs.remove(path);
+}
+
+/**
+ * Build the in-memory state-disk image for boot: zero-filled capacity with
+ * any saved CBHD dirties applied.
+ */
+export async function materializeStateDiskImage(
+  diskBytes: number = DEFAULT_STATE_DISK_BYTES,
+  v?: LinuxStoreVfs,
+): Promise<Uint8Array> {
+  const bytes = Math.floor(diskBytes / STATE_SECTOR) * STATE_SECTOR;
+  // SharedArrayBuffer so kernel-host can hand the same bytes to every worker
+  // without a second multi-hundred-MB / GiB copy.
+  const sab = new SharedArrayBuffer(bytes);
+  const image = new Uint8Array(sab);
+  const overlay = await loadStateDiskOverlay(v);
+  if (!overlay) return image;
+  await applyDiskOverlayBlobStreamInPlace(image, overlay, STATE_SECTOR);
+  return image;
+}
+
+/** Apply overlay bytes onto a zero image (pure; used by tests + boot). */
+export function applyStateDiskOverlayBytes(diskBytes: number, overlay: Uint8Array): Uint8Array {
+  const bytes = Math.floor(diskBytes / STATE_SECTOR) * STATE_SECTOR;
+  const image = new Uint8Array(bytes);
+  return applyDiskOverlayStream(image, overlay);
+}
+
+/** Wipe installed state (Reset Linux). Keeps the ISO; next boot re-installs. */
+export async function resetLinuxState(
+  opts: { keepHome?: boolean } = {},
+  v?: LinuxStoreVfs,
+): Promise<void> {
+  const vfs = await vfsOf(v);
+  await deleteStateDiskOverlay(vfs);
+  const statePath = linuxStatePath();
+  if (await vfs.stat(statePath)) await vfs.remove(statePath);
+  await emptyTree(vfs, linuxBootDir());
+  if (!opts.keepHome) {
+    await emptyTree(vfs, linuxHomeDir());
+  }
+  await ensureLinuxTree(vfs);
+}
+
+/**
+ * Read the host bootloader mirror for the current generation, if present.
+ * Returns null when the mirror is incomplete (fall back to ISO boot).
+ */
+export type BootMirrorManifest = {
+  system?: string;
+  kernelAbi?: number;
+  generation?: number;
+  nixosVersion?: string;
+  mode?: "mmu" | "nommu";
+};
+
+export async function loadBootMirror(v?: LinuxStoreVfs): Promise<{
+  vmlinux: ArrayBuffer;
+  initramfs: ArrayBuffer;
+  manifest: BootMirrorManifest | null;
+} | null> {
+  const vfs = await vfsOf(v);
+  const dir = linuxBootCurrentDir();
+  try {
+    const vmlinuxBlob = await vfs.readBlob(`${dir}/vmlinux.wasm`);
+    const initrdBlob = await vfs.readBlob(`${dir}/initramfs.cpio.gz`);
+    if (!vmlinuxBlob.size || !initrdBlob.size) return null;
+    let manifest: BootMirrorManifest | null = null;
+    try {
+      manifest = JSON.parse(await (await vfs.readBlob(`${dir}/manifest.json`)).text());
+    } catch {
+      /* optional */
+    }
+    return {
+      vmlinux: await vmlinuxBlob.arrayBuffer(),
+      initramfs: await initrdBlob.arrayBuffer(),
+      manifest,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Write a host bootloader generation mirror (G5). Copies kernel+initrd+manifest
+ * into boot/generation-N/ and updates boot/current/ for the next cold boot.
+ */
+export async function writeBootMirror(
+  opts: {
+    generation: number;
+    vmlinux: Blob | ArrayBuffer | Uint8Array;
+    initramfs: Blob | ArrayBuffer | Uint8Array;
+    manifest: BootMirrorManifest;
+  },
+  v?: LinuxStoreVfs,
+): Promise<void> {
+  const vfs = await vfsOf(v);
+  const gen = Math.floor(opts.generation);
+  if (!Number.isFinite(gen) || gen < 0) throw new Error("boot mirror: invalid generation");
+  const genDir = `${linuxBootDir()}/generation-${gen}`;
+  await mkdirp(vfs, genDir);
+  await mkdirp(vfs, linuxBootCurrentDir());
+
+  const asBlob = (x: Blob | ArrayBuffer | Uint8Array): Blob => {
+    if (x instanceof Blob) return x;
+    return new Blob([x as BlobPart], { type: "application/octet-stream" });
+  };
+  const vmlinux = asBlob(opts.vmlinux);
+  const initramfs = asBlob(opts.initramfs);
+  const manifestBody = JSON.stringify(opts.manifest, null, 2);
+
+  const writeBin = async (dir: string, name: string, blob: Blob) => {
+    await vfs.write(`${dir}/${name}`, {
+      type: "file",
+      blob,
+      mime: "application/octet-stream",
+      size: blob.size,
+      origName: name,
+      versioning: false,
+    });
+  };
+  const writeText = async (dir: string, name: string, body: string) => {
+    await vfs.write(`${dir}/${name}`, {
+      type: "file",
+      body,
+      mime: "application/json",
+      size: body.length,
+      origName: name,
+      versioning: false,
+    });
+  };
+
+  await writeBin(genDir, "vmlinux.wasm", vmlinux);
+  await writeBin(genDir, "initramfs.cpio.gz", initramfs);
+  await writeText(genDir, "manifest.json", manifestBody);
+
+  // Flatten into boot/current/ (host cold-boot path; no symlink support required).
+  const cur = linuxBootCurrentDir();
+  await writeBin(cur, "vmlinux.wasm", vmlinux);
+  await writeBin(cur, "initramfs.cpio.gz", initramfs);
+  await writeText(cur, "manifest.json", manifestBody);
+
+  const prev = (await loadLinuxState(vfs)) || {
+    installed: true,
+    diskBytes: DEFAULT_STATE_DISK_BYTES,
+  };
+  await saveLinuxState(
+    {
+      ...prev,
+      installed: true,
+      bootMode: opts.manifest.mode ?? prev.bootMode,
+      generation: gen,
+      kernelAbi: opts.manifest.kernelAbi ?? prev.kernelAbi,
+      systemPath: opts.manifest.system ?? prev.systemPath,
+    },
+    vfs,
+  );
+}

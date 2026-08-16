@@ -8,7 +8,11 @@
 // its lifetime tracks the app's registry record — which the tray icon keeps
 // alive across window closes. A fresh create() builds a fresh service.
 
-import { bootNixSystem, makeConsoleSession } from "../../vendor/linux-wasm/runtime/index.js";
+import {
+  bootNixSystem,
+  makeConsoleSession,
+  ENGINE_ABI,
+} from "../../vendor/linux-wasm/runtime/index.js";
 import { serveCtlVsock } from "../guest-ctl/vsock.ts";
 import type { CtlSeams } from "../guest-ctl/protocol.ts";
 import { createGuestAudioSink } from "./guest-audio.ts";
@@ -20,6 +24,20 @@ import { wrapNetForDebug } from "./net-debug.ts";
 import { ensureLinuxImage } from "../packages/linux-channel.ts";
 import type { LinuxMode } from "./mode.ts";
 import { getDevHook } from "../../sdk/platform/dev-hooks.ts";
+import { acquireResourceLock, type ResourceLock } from "../resource-lock.ts";
+import {
+  DEFAULT_STATE_DISK_BYTES,
+  LINUX_LOCK_NAME,
+  appendStateDiskOverlay,
+  loadBootMirror,
+  loadLinuxState,
+  materializeStateDiskImage,
+  resetLinuxState,
+  saveLinuxState,
+} from "./linux-store.ts";
+
+const DISK_AUTOSAVE_MS = 30_000;
+const DISK_AUTOSAVE_DEBOUNCE_MS = 5_000;
 
 // The vendored engine lives under vendor/linux-wasm/; the guest image
 // (vmlinux + initramfs + squashfs + nix-cache URL) comes from the versioned
@@ -49,6 +67,8 @@ interface NixSystemHandle {
   console(vtermno: number): NixConsole;
   pushIn(clientId: number, bytes: Uint8Array, fds?: Uint8Array[]): void;
   net?: NixNetDevice;
+  saveDisk?(): Blob | null;
+  hasStateDisk?(): boolean;
   kill(): void;
 }
 interface NixConsoleSession {
@@ -108,6 +128,17 @@ export function createKernelService(
   const freeList: number[] = [];
   /** @type {Set<{ hangup(text?: string): void }>} live sessions, for shutdown hangup */
   const sessions: Set<{ hangup(text?: string): void }> = new Set();
+
+  // #177: one persistent state disk, guarded across tabs. saveDisk() returns
+  // incremental CBHD frames; linux-store appends them as a durable journal.
+  let stateLock: ResourceLock | null = null;
+  let activeMode: LinuxMode | null = null;
+  let stateDiskBytes = DEFAULT_STATE_DISK_BYTES;
+  /** Latest incremental frame that may not have reached durable storage yet. */
+  let pendingDiskOverlay: Blob | null = null;
+  let autosaveTimer: ReturnType<typeof setInterval> | null = null;
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let flushing: Promise<void> = Promise.resolve();
 
   // pc (#141): tool-loading activity, so the Linux app can show a tray/toast
   // indicator while a big tool binary (nix.wasm ~16MB, clang.wasm ~57MB) is
@@ -186,12 +217,49 @@ export function createKernelService(
       })
       .catch((e: unknown) => console.error("[linux] Greenfield pre-warm failed", e));
     const attempt = (async () => {
+      const mode = opts.mode?.() ?? "mmu";
+      const lock = await acquireResourceLock(LINUX_LOCK_NAME);
+      if (!lock) {
+        throw new Error("Linux is already running in another tab — close it before starting here.");
+      }
+      stateLock = lock;
+
       // The selected versioned `linux` image (vmlinux+initramfs+squashfs) is
       // downloaded via the disc installer, verified, and persisted separately;
       // mount it and read the three members out. The compiler toolchain is a
       // separate lazy R2 cache (nixCacheBaseUrl). An incompatible (stale-cached)
       // pc throws EngineTooOldError here instead of crashing mid-boot. (#315)
-      const img = await ensureLinuxImage({ mode: opts.mode?.() ?? "mmu" });
+      const img = await ensureLinuxImage({ mode });
+
+      let state = await loadLinuxState();
+      if (!state) {
+        const shortfall = await vfs.storageQuotaShortfall(DEFAULT_STATE_DISK_BYTES);
+        if (shortfall)
+          throw new Error(`Not enough storage for the Linux system disk (${shortfall}).`);
+        state = { installed: false, diskBytes: DEFAULT_STATE_DISK_BYTES };
+        await saveLinuxState(state);
+      }
+      stateDiskBytes = state.diskBytes;
+      activeMode = mode;
+      const stateImage = await materializeStateDiskImage(state.diskBytes);
+
+      // A guest exports boot/current only after activation. The host records
+      // which memory model produced that mirror; never cross-boot an MMU kernel
+      // as NOMMU (or vice versa). Legacy mirrors without a recorded mode fall
+      // back to the selected channel kernel/initramfs.
+      let vmlinux = img.vmlinux;
+      let initramfs = img.initramfs;
+      const mirror = await loadBootMirror();
+      const mirrorMode = mirror?.manifest?.mode ?? state.bootMode;
+      if (
+        mirror &&
+        state.installed &&
+        mirrorMode === mode &&
+        mirror.manifest?.kernelAbi === ENGINE_ABI
+      ) {
+        vmlinux = new Blob([mirror.vmlinux], { type: "application/wasm" });
+        initramfs = new Blob([mirror.initramfs], { type: "application/gzip" });
+      }
       // Turn a kernel-worker death during boot into a real, surfaced error. The
       // vendored kernel-host's worker.onerror can only see a detail-less
       // ErrorEvent (blob-URL module worker) — it logs an opaque "[object Event]"
@@ -205,9 +273,13 @@ export function createKernelService(
         rejectBoot = reject;
       });
       const booted: Promise<NixSystemHandle> = bootNixSystem({
-        vmlinux: img.vmlinux,
-        initramfs: img.initramfs,
+        vmlinux,
+        initramfs,
         squashfs: img.squashfs,
+        stateDisk: {
+          image: stateImage,
+          onDirty: () => scheduleDiskAutosave(),
+        },
         nixCacheBaseUrl: img.nixCacheBaseUrl ?? undefined,
         vfs: baseVfs,
         onLog: (t) => {
@@ -327,17 +399,110 @@ export function createKernelService(
         // consent prompt and brings wan0 up (js/vnet — on-demand dial, shared by
         // every guest). Nothing Linux-specific to do here.
       }
+      startDiskAutosave();
       return h;
     })();
-    bootPromise = attempt;
-    // A rejected install/resolve/boot must be retryable. In particular, if a
-    // selected NOMMU image is not published yet (or its installer is cancelled),
-    // the tray must stop reporting "starting" so the user can switch back to
-    // MMU. Compare identity so a late rejection can never clear a newer boot.
-    void attempt.catch(() => {
-      if (bootPromise === attempt) bootPromise = null;
+    const guarded = attempt.catch(async (error) => {
+      stopDiskAutosave();
+      activeMode = null;
+      try {
+        await stateLock?.release();
+      } catch {}
+      stateLock = null;
+      if (bootPromise === guarded) bootPromise = null;
+      throw error;
     });
-    return attempt;
+    bootPromise = guarded;
+    return guarded;
+  }
+
+  function scheduleDiskAutosave() {
+    if (!handle?.saveDisk) return;
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null;
+      void persistStateDisk();
+    }, DISK_AUTOSAVE_DEBOUNCE_MS);
+  }
+
+  function startDiskAutosave() {
+    stopDiskAutosave();
+    if (!handle?.saveDisk) return;
+    autosaveTimer = setInterval(() => void persistStateDisk(), DISK_AUTOSAVE_MS);
+  }
+
+  function stopDiskAutosave() {
+    if (autosaveTimer) clearInterval(autosaveTimer);
+    autosaveTimer = null;
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+
+  /** Once activation has exported boot/current, remember which memory model
+   * produced it. This makes the next cold boot safe across MMU mode switches. */
+  async function recordBootMirrorState() {
+    const mode = activeMode;
+    if (!mode) return;
+    const mirror = await loadBootMirror();
+    if (!mirror || mirror.manifest?.kernelAbi !== ENGINE_ABI || mirror.manifest.mode !== mode) {
+      return;
+    }
+    const current = await loadLinuxState();
+    if (
+      current?.installed &&
+      current.bootMode === mode &&
+      current.generation === mirror.manifest?.generation &&
+      current.kernelAbi === ENGINE_ABI &&
+      current.systemPath === mirror.manifest?.system
+    ) {
+      return;
+    }
+    await saveLinuxState({
+      installed: true,
+      bootMode: mode,
+      diskBytes: current?.diskBytes ?? stateDiskBytes,
+      generation: mirror.manifest?.generation,
+      kernelAbi: ENGINE_ABI,
+      systemPath: mirror.manifest?.system,
+    });
+  }
+
+  /** Serialize worker snapshots and append each incremental CBHD frame. */
+  function persistStateDisk(): Promise<void> {
+    flushing = flushing.then(persistStateDiskBody, persistStateDiskBody);
+    return flushing;
+  }
+
+  function captureStateDiskDelta(): Blob | null {
+    const disk = handle?.saveDisk?.() ?? null;
+    if (disk) {
+      pendingDiskOverlay = pendingDiskOverlay
+        ? new Blob([pendingDiskOverlay, disk], { type: "application/octet-stream" })
+        : disk;
+    }
+    return pendingDiskOverlay;
+  }
+
+  async function persistStateDiskBody(): Promise<void> {
+    const h = handle;
+    if (!h?.saveDisk) return;
+    try {
+      const pending = captureStateDiskDelta();
+      if (pending) {
+        await appendStateDiskOverlay(pending);
+        if (pendingDiskOverlay === pending) pendingDiskOverlay = null;
+      }
+      await recordBootMirrorState();
+    } catch (error) {
+      console.error("[linux] state disk flush failed", error);
+    }
+  }
+
+  /** pagehide cannot wait; replay the cached frame, then request one final pack. */
+  function flushCachedDiskOnPageHide() {
+    const pending = captureStateDiskDelta();
+    if (pending) void appendStateDiskOverlay(pending);
+    void persistStateDisk();
   }
 
   /**
@@ -438,10 +603,12 @@ export function createKernelService(
     h.console(wlConsoleVt).write(`( ${cmd} & )\n`);
   }
 
-  /** Tear the kernel down (Shut Down): stop the 9P server + drop all state.
+  /** Tear the kernel down after flushing the persistent state disk.
    *  Tabs still attached to a console get a final "[Linux has shut down]"
    *  notice (hangup) — the windows are the Terminal app's, so they stay open. */
-  function shutdown() {
+  async function shutdown() {
+    stopDiskAutosave();
+    await persistStateDisk();
     // (hangup → kill → onKill deletes the entry; deleting the CURRENT entry
     // during Set iteration is safe per spec)
     for (const s of sessions) s.hangup();
@@ -468,16 +635,30 @@ export function createKernelService(
     wlConsoleVt = -1;
     wlProxyPromise = null;
     compositorReady = null;
+    activeMode = null;
+    pendingDiskOverlay = null;
     if (activity) {
       activity = null;
       emitActivity();
     }
+    try {
+      await stateLock?.release();
+    } catch {}
+    stateLock = null;
+  }
+
+  /** Factory reset: wipe the installed disk and boot mirror after shutdown. */
+  async function resetLinux(opts: { keepHome?: boolean } = {}) {
+    await shutdown();
+    await resetLinuxState(opts);
   }
 
   return {
     ensureBooted,
     openConsole,
     shutdown,
+    resetLinux,
+    flushCachedDiskOnPageHide,
     isBooted,
     isStarting,
     hasFreeConsole,

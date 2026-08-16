@@ -23,6 +23,7 @@
     "js/apps/burst/burst-window.ts",
     "js/apps/burst/export.ts",
     "js/apps/chopper/chopper-window.ts",
+    "js/apps/linux/linux-window.ts",
     "js/apps/slide/render.ts",
     "js/apps/slide/present.ts",
     "js/apps/slide/rich.ts",

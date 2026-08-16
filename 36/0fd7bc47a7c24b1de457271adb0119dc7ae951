@@ -1,0 +1,23 @@
+docs/linux.md
+  s_5c319dde45a577::t_8858fece6639a6 19-20,517
+vendor/linux-wasm/SOURCE.md
+  s_5c319dde45a577::t_e0010aa95a956a 140
+vendor/linux-wasm/runtime/boot.js
+  s_5c319dde45a577::t_d4235e86bc1f6e 134-136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "360fd7bc47a7c24b1de457271adb0119dc7ae951",
+  "prompts": {},
+  "sessions": {
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

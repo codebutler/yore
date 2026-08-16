@@ -1,0 +1,29 @@
+js/linux/kernel-service.ts
+  s_5c319dde45a577::t_d68efe66c0f8f1 35,38,260-262,266-268,663-668,674
+js/apps/linux/index.ts
+  s_5c319dde45a577::t_d68efe66c0f8f1 234,269-286,350
+docs/linux.md
+  s_5c319dde45a577::t_bc535635c85f47 11-19,414,731-742
+js/linux/linux-store.test.ts
+  s_5c319dde45a577::t_d85e254fba06e4 9-11,13,222-270
+js/linux/linux-store.ts
+  s_5c319dde45a577::t_4dca252b2b43a8 290-293,424-425
+  s_5c319dde45a577::t_d68efe66c0f8f1 7-8,68-70,258,262-264,274,286-289,294-313,329,389-423,426-470
+  s_5c319dde45a577::t_3889e55863fad3 471-473
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "3ac9bf6e780f57366ee5fb84cf0c38b6b45d10f4",
+  "prompts": {},
+  "sessions": {
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

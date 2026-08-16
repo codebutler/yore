@@ -1,0 +1,32 @@
+js/linux/linux-store.test.ts
+  s_5c319dde45a577::t_9e366d92e3c68d 11,272-302
+  s_f1a5bd6f484102::t_5e38eceb1dc6a1 303-304
+js/linux/kernel-service.ts
+  s_5c319dde45a577::t_9e366d92e3c68d 616,651-657,668-690
+js/linux/linux-store.ts
+  s_5c319dde45a577::t_9e366d92e3c68d 412-413,419-420,422-424,426-428,430-432,437-439,479,481
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "9ebd71687713c12d84eba7b68b24b77a45bc9546",
+  "prompts": {},
+  "sessions": {
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_f1a5bd6f484102": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00298-425a-7023-afc5-ec78144ac34f",
+        "model": "gpt-5.6-terra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

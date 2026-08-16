@@ -8,6 +8,14 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
+> **Last updated:** 2026-08-16 (**installed Linux persistence refreshed on
+> current MMU/NOMMU host support**). Yore now attaches a sparse 2 GiB RW state
+> disk, journals incremental CBHD saves through VFS append writes, flushes on
+> autosave/pagehide/Shut Down, and provides cross-tab locking, quota guardrails,
+> and Reset Linux. The guest installs `/nix` to that disk once and later mounts
+> it directly. Boot mirrors are reused only for the memory mode that produced
+> them, so switching MMU ↔ NOMMU cannot cross-boot the wrong kernel.
+>
 > **Last updated:** 2026-08-14 (**MMU and NOMMU are selectable in yore-pc**).
 > The Linux tray menu persists a Memory Mode choice and boots the matching
 > channel image. MMU remains the default and provides software-MMU + COW with
@@ -394,7 +402,7 @@ Phases A–E are from issue #74. ✅ done · 🟡 partial · ⬜ not started.
 
 | Phase | Goal | State | Notes |
 |---|---|---|---|
-| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. The published guest defaults to checked software-MMU + COW and real-fork userspace (engine ABI 14); the tray's Memory Mode submenu selects the separately installed, supported NOMMU image for the next boot. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Each console boots a **getty → login (autologin root) chain that records the session in `/var/run/utmp`** (musl patched with a file-backed utmpx — `patches/musl/`), so `wall` broadcasts across terminals and `who`/`w`/`users`/`last` report real sessions (nix-wasm `runtime/`). Runs strictly single-CPU (`maxcpus=1` + kernel `patches/0004` pins user tasks to the boot CPU) with **16K kernel stacks + stack-end canary** (`patches/0005`), which **fully fixes the #108/#118 "Aiee" panic** — the residual was a 4K kernel shadow-stack overflow; 8 concurrently-hammering terminals now survive (nix-wasm `runtime/` stress test). |
+| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. The published guest defaults to checked software-MMU + COW and real-fork userspace (engine ABI 14); the tray's Memory Mode submenu selects the separately installed, supported NOMMU image for the next boot. A sparse RW state disk persists the installed `/nix` store in both modes; the host journals incremental sector saves and only reuses a generation boot mirror when its recorded mode matches. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Each console boots a **getty → login (autologin root) chain that records the session in `/var/run/utmp`** (musl patched with a file-backed utmpx — `patches/musl/`), so `wall` broadcasts across terminals and `who`/`w`/`users`/`last` report real sessions (nix-wasm `runtime/`). Runs strictly single-CPU (`maxcpus=1` + kernel `patches/0004` pins user tasks to the boot CPU) with **16K kernel stacks + stack-end canary** (`patches/0005`), which **fully fixes the #108/#118 "Aiee" panic** — the residual was a 4K kernel shadow-stack overflow; 8 concurrently-hammering terminals now survive (nix-wasm `runtime/` stress test). |
 | **B** | Mount VFS over 9P | ✅ | `ls /mnt/yore` shows YoreFS's real mount tree; reads + **writes** verified end-to-end — `echo … > /mnt/yore/Home/x` (create), `>` (O_TRUNC overwrite), and `>>` (append) all round-trip to the real IndexedDB VFS (nix-wasm `runtime/node/smoke.mjs`). Full codec→server→transport→ring→host-call + kernel `trans_cb`. |
 | **C** | Host-instantiated `exec` (`cb_exec`) | ✅ | Done. `fs/binfmt_wasm.c` + the host bridge instantiate *any* PIC-wasm (dylink.0); the 9P server reports VFS files executable. Verified **end-to-end with a non-BusyBox program** — `cbhello`, built from C via the `wasm32-linux-musl` recipe (`cbhello/build.sh` in nix-wasm) and exec'd from the 9P VFS (nix-wasm `runtime/`). The reusable build recipe seeds Phase E's stdenv. |
 | **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/yore/Ctl/open` launches a Yore app, `cat /mnt/yore/Ctl/clipboard` reads YoreOS clipboard, `echo … > /mnt/yore/Ctl/notify` posts a toast (`js/notify.js`). **pc#325** adds a second `/Ctl` transport over **AF_VSOCK** (`js/guest-ctl (protocol.js + vsock.js)`, nix-wasm#10 option 3) behind a flag (`createKernelService({ vsockCtl })` / `window.__linuxVsockCtl`) — same seams, length-prefixed framing on `CTL_PORT`; the 9P mount stays the default until the vsock path is proven, then it's retired. |
@@ -467,7 +475,8 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 
 | File | Role |
 |---|---|
-| `js/linux/kernel-service.js` | Thin boot orchestrator for the Yore app. Resolves the selected MMU/NOMMU image, then calls `bootNixSystem({ vfs, baseUrl, vsock })` from the vendored engine entry (`vendor/linux-wasm/runtime/index.js`); the `vsock.onReady` hook wires `serveCtlVsock` (the /Ctl bridge) and `serveGuestFs` (the /Linux mount). Holds the singleton kernel service + tray, publishes `openConsole()`. |
+| `js/linux/kernel-service.ts` | Thin boot orchestrator for the Yore app. Resolves the selected MMU/NOMMU image, acquires the Linux state lock, materializes the sparse installed disk, chooses only a mode-compatible boot mirror, then calls `bootNixSystem({ stateDisk, vfs, vsock })` from the vendored engine. It journals incremental saves on dirty/autosave/pagehide/Shut Down and wires `serveCtlVsock` plus `serveGuestFs`. Holds the singleton kernel service + tray and publishes `openConsole()`. |
+| `js/linux/linux-store.ts` | Host-side installed-system store under `/Home/Library/Linux`: state metadata, append-only concatenated-CBHD state-disk journal, mode-tagged boot-mirror metadata, reset, and test-injectable VFS I/O. Journal replay is in-place on the 2 GiB `SharedArrayBuffer`, avoiding a second full disk copy. |
 | `js/linux/mode.ts` | Persisted MMU/NOMMU preference (`yore.linux.mode`), defaulting safely to MMU. The tray selector shuts down a running guest before changing it; each new boot snapshots the selected mode. |
 | `js/packages/linux-channel.ts` | Reads the backward-compatible channel pointer. MMU accepts the legacy top-level entry and keeps `linux.iso`; NOMMU requires `variants.nommu` and uses `linux-nommu.iso`. Separate sidecars preserve both modes for offline boot. |
 | `js/linux/guest-fs.js` | The **/Linux mount lifecycle** (issue #472): listens on vsock port **1025** for the guest's `ninepd` (read-only 9P server, nix-wasm) dialing OUT; on connect runs the 9P client handshake and mounts `js/vfs/backends/guest-9p.js` at `/Linux` (removable). Drop/eject/shutdown unmounts; a reconnect replaces the mount. Bun-tested with a fake device looped to the vendored ninep server. |
@@ -707,6 +716,17 @@ once nix-wasm took over the build.)
 ## Remaining work
 
 In rough dependency order.
+
+### Installed-system persistence (#177) — implementation complete, headed gate pending
+
+The guest-side install/installed split, second virtio-blk device, boot export,
+and generation-owned boot artifacts are in nix-wasm. The Yore host half now
+supplies the shared state disk, appends each incremental CBHD delta without
+discarding earlier sectors, flushes before kill, locks across tabs, enforces a
+quota guard, exposes Reset Linux, and preserves the MMU/NOMMU selector. Pure
+store/journal tests and the repository CI gates cover the host mechanics. The
+remaining release gate is one headed install → Shut Down → relaunch run in each
+memory mode, including a mode switch with the installed disk retained.
 
 ### `ninepd` — the guest's read-only 9P file server (nix-wasm; lights up /Linux)
 The pc half of issue #472 is fully landed and headless-verified (guest-9p

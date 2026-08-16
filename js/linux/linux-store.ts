@@ -20,12 +20,16 @@ import {
 
 export const LINUX_ROOT = "/Home/Library/Linux";
 export const LINUX_LOCK_NAME = "cb.linux.state";
+export const STATE_SECTOR = TINYEMU_BLOCK_SIZE; // 512 — virtio-blk
 /** Default capacity for a fresh state disk (bytes). Sparse on disk via CBHD;
  *  the live image is a SharedArrayBuffer of this size (shared with kernel
  *  workers — do not also keep a private copy). Must fit the uncompressed seed
- *  `/nix` (current squashfs expands past 750 MiB) plus headroom for installs. */
-export const DEFAULT_STATE_DISK_BYTES = 2 * 1024 * 1024 * 1024; // 2 GiB
-export const STATE_SECTOR = TINYEMU_BLOCK_SIZE; // 512 — virtio-blk
+ *  `/nix` (current squashfs expands past 750 MiB) plus headroom for installs.
+ *
+ *  Chromium rejects a 2 GiB SharedArrayBuffer before the guest even boots.
+ *  1.75 GiB stays below that implementation boundary while retaining roughly
+ *  1 GiB of post-seed space. Keep this sector-aligned. */
+export const DEFAULT_STATE_DISK_BYTES = 1792 * 1024 * 1024; // 1.75 GiB
 
 export type LinuxState = {
   installed: boolean;
@@ -122,6 +126,11 @@ export async function loadLinuxState(v?: LinuxStoreVfs): Promise<LinuxState | nu
     const text = await (await vfs.readBlob(path)).text();
     const j = JSON.parse(text) as LinuxState;
     if (typeof j.diskBytes !== "number" || j.diskBytes <= 0) {
+      j.diskBytes = DEFAULT_STATE_DISK_BYTES;
+    } else if (!j.installed && j.diskBytes > DEFAULT_STATE_DISK_BYTES) {
+      // The original 2 GiB default was persisted before its SAB allocation.
+      // Repair those incomplete first-boot records in memory so users who hit
+      // that failure can retry; never shrink an installed user's real disk.
       j.diskBytes = DEFAULT_STATE_DISK_BYTES;
     }
     return j;

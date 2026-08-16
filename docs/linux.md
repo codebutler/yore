@@ -8,6 +8,14 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
+> **Last updated:** 2026-08-16 (**browser-safe cold installs**). Linux image
+> SHA-256 verification runs in the existing module worker, keeping the desktop
+> responsive while checking the 500+ MiB ISO. Fresh persistent state disks are
+> 1.75 GiB: Chromium rejects the former 2 GiB `SharedArrayBuffer` before guest
+> boot, while 1.75 GiB retains roughly 1 GiB of writable space after the current
+> seed. Incomplete first-boot records with the old capacity are repaired on
+> retry; installed disks are never shrunk.
+>
 > **Last updated:** 2026-08-16 (**real Nix system generations and recovery
 > rollback**). Installed profiles now use the standard
 > `system -> system-N-link -> /nix/store/...` layout (with automatic migration
@@ -18,7 +26,7 @@
 > synchronizes the installed userspace profile to the same generation.
 >
 > **Last updated:** 2026-08-16 (**installed Linux persistence refreshed on
-> current MMU/NOMMU host support**). Yore now attaches a sparse 2 GiB RW state
+> current MMU/NOMMU host support**). Yore now attaches a sparse 1.75 GiB RW state
 > disk, journals incremental CBHD saves through VFS append writes, flushes on
 > autosave/pagehide/Shut Down, and provides cross-tab locking, quota guardrails,
 > and Reset Linux. The guest installs `/nix` to that disk once and later mounts
@@ -485,7 +493,7 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 | File | Role |
 |---|---|
 | `js/linux/kernel-service.ts` | Thin boot orchestrator for the Yore app. Resolves the selected MMU/NOMMU image, acquires the Linux state lock, materializes the sparse installed disk, chooses only a mode-compatible boot mirror, then calls `bootNixSystem({ stateDisk, vfs, vsock })` from the vendored engine. It journals incremental saves on dirty/autosave/pagehide/Shut Down and wires `serveCtlVsock` plus `serveGuestFs`. Holds the singleton kernel service + tray and publishes `openConsole()`. |
-| `js/linux/linux-store.ts` | Host-side installed-system store under `/Home/Library/Linux`: state metadata, append-only concatenated-CBHD state-disk journal, mode-tagged boot-mirror metadata, reset, and test-injectable VFS I/O. Journal replay is in-place on the 2 GiB `SharedArrayBuffer`, avoiding a second full disk copy. |
+| `js/linux/linux-store.ts` | Host-side installed-system store under `/Home/Library/Linux`: state metadata, append-only concatenated-CBHD state-disk journal, mode-tagged boot-mirror metadata, reset, and test-injectable VFS I/O. Journal replay is in-place on the browser-safe 1.75 GiB `SharedArrayBuffer`, avoiding a second full disk copy; incomplete first boots recorded with the former 2 GiB capacity are repaired without shrinking installed disks. |
 | `js/linux/mode.ts` | Persisted MMU/NOMMU preference (`yore.linux.mode`), defaulting safely to MMU. The tray selector shuts down a running guest before changing it; each new boot snapshots the selected mode. |
 | `js/packages/linux-channel.ts` | Reads the backward-compatible channel pointer. MMU accepts the legacy top-level entry and keeps `linux.iso`; NOMMU requires `variants.nommu` and uses `linux-nommu.iso`. Separate sidecars preserve both modes for offline boot. |
 | `js/linux/guest-fs.js` | The **/Linux mount lifecycle** (issue #472): listens on vsock port **1025** for the guest's `ninepd` (read-only 9P server, nix-wasm) dialing OUT; on connect runs the 9P client handshake and mounts `js/vfs/backends/guest-9p.js` at `/Linux` (removable). Drop/eject/shutdown unmounts; a reconnect replaces the mount. Bun-tested with a fake device looped to the vendored ninep server. |

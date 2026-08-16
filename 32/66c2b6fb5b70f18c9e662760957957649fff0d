@@ -1,0 +1,88 @@
+tsconfig.drivers.json
+  s_5c319dde45a577::t_d8f27d125f8c9f 26
+blog/2026-07-27-linux-persistence-like-nixos.md
+  s_5c319dde45a577::t_8fcb105602c6b4 75-76,78-81
+  s_5c319dde45a577::t_e49105394eb7d2 1-74,77,82-114
+js/linux/kernel-service.ts
+  s_5c319dde45a577::t_86349d609cd05f 402,405-413,415-446,454-479,490-493,495-505
+  s_5c319dde45a577::t_b0963bec6caf6a 11-15,27-40,70-71,132-141
+  s_5c319dde45a577::t_afdab7640936ac 610-611,638-639,644-653
+  s_5c319dde45a577::t_a594b6e4b0a663 237-238,480-489,494
+  s_5c319dde45a577::t_2bc0c8b72ed7cd 220-226,232-236,239-262,276-277,279-282
+  s_5c319dde45a577::t_0201f4e6396d3d 447-453
+  s_5c319dde45a577::t_67e93799052155 142,606,609,660-661
+docs/superpowers/specs/2026-07-27-linux-nixos-persistence-design.md
+  s_5c319dde45a577::t_6c9fa1a3917af9 4
+  s_5c319dde45a577::t_c5e8797665dfb7 1-3,5-54
+js/linux/linux-store.test.ts
+  s_5c319dde45a577::t_6fd6d17628dedb 1-124,126-154,158-173,183-185,187-197,204-215,217-218
+  s_5c319dde45a577::t_c93c41da987fcd 125,155-157
+  s_5c319dde45a577::t_2b2193e2d09b2c 198-203,216
+  s_5c319dde45a577::t_0116fcbd34620e 174-182,186
+js/linux/linux-store.ts
+  s_5c319dde45a577::t_0c9778255619db 1-13,16-29,32-79,94-163,165-213,216-233,235,237-249,251-346,348-354
+  s_5c319dde45a577::t_955e11d5184f1e 30-31,250
+  s_5c319dde45a577::t_2b2193e2d09b2c 347
+  s_5c319dde45a577::t_a6aa23cea43bca 14-15,164,214
+  s_5c319dde45a577::t_0116fcbd34620e 80-93,234,236
+  s_5c319dde45a577::t_c93c41da987fcd 215
+docs/linux.md
+  s_5c319dde45a577::t_6dfc1a8bee0c06 405
+  s_5c319dde45a577::t_0a639d4b1f8016 478-479,720-729
+  s_5c319dde45a577::t_071bafe806523e 11-18
+  s_5335a78adb4cf1::t_7c61e0b98d44b6 730
+js/apps/linux/index.ts
+  s_5c319dde45a577::t_731760936144ef 27,65-68,81,234-235,240-267,315-317,321-331
+js/apps/machines/disk-overlay.ts
+  s_5c319dde45a577::t_d9bef9fe4da153 145,147-149,151-152,163-165,211-212
+  s_5c319dde45a577::t_a6aa23cea43bca 24,45-51,54,111-134,172-210
+  s_5c319dde45a577::t_4a4d440e9063cd 25-44,52-53,55-56,88,101-110,135-144,150,153-162
+  s_5c319dde45a577::t_c93c41da987fcd 166-171
+  s_5c319dde45a577::t_2766bcead6e309 146,213-217
+js/apps/linux/linux-window.ts
+  s_5c319dde45a577::t_9f4732a4d52176 1-9
+vendor/linux-wasm/SOURCE.md
+  s_5c319dde45a577::t_fc74a8847d59bc 140
+vendor/linux-wasm/runtime/boot-nix-system.js
+  s_5c319dde45a577::t_356c35a3c66468 24
+vendor/linux-wasm/runtime/boot.js
+  s_5c319dde45a577::t_e5f578f95121ec 69,274
+vendor/linux-wasm/runtime/dylink.js
+  s_5c319dde45a577::t_874704573f4b3c 50,435-440,445,451-471,710-717,823-828
+vendor/linux-wasm/runtime/ffi-codegen.js
+  s_5c319dde45a577::t_70689dd7c5c23c 28,88-97,102-105,112-119,124,126-132,136-146,329-338,340,343-348,355-361,378-401,405,408-412
+vendor/linux-wasm/runtime/kernel-host.js
+  s_5c319dde45a577::t_d2ca360d18ccc3 36,130-133,818-820
+vendor/linux-wasm/runtime/kernel-worker.js
+  s_5c319dde45a577::t_649ad625198047 323-330,352-359,1521-1547,1549-1552
+vendor/linux-wasm/runtime/mmu-uaccess.js
+  s_5c319dde45a577::t_44598120bd7e62 16-19
+vendor/linux-wasm/runtime/softmmu-pass.js
+  s_5c319dde45a577::t_5b67136a758278 214-221,241-304,386-396,405,952,1906,1917-1926,1930,1998-1999,2024,2060-2068,2098,2101-2105,2142-2144
+vendor/linux-wasm/runtime/virtio/blk-disk.js
+  s_5c319dde45a577::t_00488c5a65a9a6 16-19,118-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "3266c2b6fb5b70f18c9e662760957957649fff0d",
+  "prompts": {},
+  "sessions": {
+    "s_5335a78adb4cf1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26db82e2-b784-45af-a7b4-f0771a3db06b",
+        "model": "claude-opus-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -409,23 +409,34 @@ export async function writeBootSelection(
   });
 }
 
+class BootGenerationValidationError extends Error {}
+
 function assertBootGeneration(
   generation: number,
   mirror: BootMirror | null,
   expected: { mode: "mmu" | "nommu"; kernelAbi: number },
 ): asserts mirror is BootMirror & { manifest: BootMirrorManifest & { generation: number } } {
-  if (!mirror?.manifest) throw new Error(`Linux generation ${generation} is incomplete.`);
+  if (!mirror?.manifest)
+    throw new BootGenerationValidationError(`Linux generation ${generation} is incomplete.`);
   if (mirror.manifest.generation !== generation)
-    throw new Error(`Linux generation ${generation} has a mismatched manifest.`);
+    throw new BootGenerationValidationError(
+      `Linux generation ${generation} has a mismatched manifest.`,
+    );
   if (mirror.manifest.mode !== expected.mode)
-    throw new Error(`Linux generation ${generation} uses a different memory mode.`);
+    throw new BootGenerationValidationError(
+      `Linux generation ${generation} uses a different memory mode.`,
+    );
   if (mirror.manifest.kernelAbi !== expected.kernelAbi)
-    throw new Error(`Linux generation ${generation} requires a different engine ABI.`);
+    throw new BootGenerationValidationError(
+      `Linux generation ${generation} requires a different engine ABI.`,
+    );
   if (
     typeof mirror.manifest.system !== "string" ||
     !mirror.manifest.system.startsWith("/nix/store/")
   )
-    throw new Error(`Linux generation ${generation} has an invalid system path.`);
+    throw new BootGenerationValidationError(
+      `Linux generation ${generation} has an invalid system path.`,
+    );
 }
 
 /** Select a retained generation for boot and synchronize boot/current + state. */
@@ -465,8 +476,9 @@ export async function rollbackBootGeneration(
   for (const generation of candidates) {
     try {
       return await selectBootGeneration(generation, expected, v);
-    } catch {
+    } catch (error) {
       // Skip incomplete or incompatible retained artifacts and try the next one.
+      if (!(error instanceof BootGenerationValidationError)) throw error;
     }
   }
   throw new Error("No earlier compatible Linux generation is available.");

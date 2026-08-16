@@ -613,7 +613,7 @@ export function createKernelService(
   /** Tear the kernel down after flushing the persistent state disk.
    *  Tabs still attached to a console get a final "[Linux has shut down]"
    *  notice (hangup) — the windows are the Terminal app's, so they stay open. */
-  async function shutdown() {
+  async function shutdown({ releaseLock = true }: { releaseLock?: boolean } = {}) {
     stopDiskAutosave();
     await persistStateDisk();
     // (hangup → kill → onKill deletes the entry; deleting the CURRENT entry
@@ -648,10 +648,13 @@ export function createKernelService(
       activity = null;
       emitActivity();
     }
-    try {
-      await stateLock?.release();
-    } catch {}
-    stateLock = null;
+    if (releaseLock) {
+      const lock = stateLock;
+      try {
+        await lock?.release();
+      } catch {}
+      if (stateLock === lock) stateLock = null;
+    }
   }
 
   /** Factory reset: wipe the installed disk and boot mirror after shutdown. */
@@ -662,8 +665,29 @@ export function createKernelService(
 
   /** Shut down, then select the previous compatible installed generation. */
   async function rollbackLinux() {
-    await shutdown();
-    return rollbackBootGeneration({ mode: opts.mode?.() ?? "mmu", kernelAbi: ENGINE_ABI });
+    let lock = stateLock;
+    if (!lock) {
+      lock = await acquireResourceLock(LINUX_LOCK_NAME);
+      if (!lock) {
+        throw new Error("Linux is already running in another tab — close it before rolling back.");
+      }
+      stateLock = lock;
+    }
+    try {
+      // Keep the cross-tab disk lock across shutdown and the bootloader writes.
+      // Otherwise another tab can cold-boot while current/state/selected are only
+      // partially synchronized to the previous generation.
+      await shutdown({ releaseLock: false });
+      return await rollbackBootGeneration({
+        mode: opts.mode?.() ?? "mmu",
+        kernelAbi: ENGINE_ABI,
+      });
+    } finally {
+      try {
+        await lock.release();
+      } catch {}
+      if (stateLock === lock) stateLock = null;
+    }
   }
 
   return {

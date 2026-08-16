@@ -8,6 +8,7 @@ import {
   loadBootMirror,
   loadBootGeneration,
   listBootGenerations,
+  linuxBootCurrentDir,
   linuxBootSelectedPath,
   resetLinuxState,
   rollbackBootGeneration,
@@ -266,6 +267,39 @@ describe("linux-store", () => {
     );
     expect(rollbackBootGeneration({ mode: "mmu", kernelAbi: 14 }, v)).rejects.toThrow(
       "No earlier compatible Linux generation",
+    );
+  });
+
+  it("propagates persistence failures instead of trying an older generation", async () => {
+    const v = memVfs();
+    const writeGeneration = (generation: number) =>
+      writeBootMirror(
+        {
+          generation,
+          vmlinux: new Uint8Array([generation]),
+          initramfs: new Uint8Array([generation + 10]),
+          manifest: {
+            kernelAbi: 14,
+            system: `/nix/store/system-${generation}`,
+            generation,
+            mode: "mmu",
+          },
+        },
+        v,
+      );
+
+    await writeGeneration(1);
+    await writeGeneration(2);
+    await writeGeneration(3);
+
+    const write = v.write.bind(v);
+    v.write = async (path, record) => {
+      if (path === `${linuxBootCurrentDir()}/vmlinux.wasm`) throw new Error("quota exhausted");
+      return write(path, record);
+    };
+
+    expect(rollbackBootGeneration({ mode: "mmu", kernelAbi: 14 }, v)).rejects.toThrow(
+      "quota exhausted",
     );
   });
 });

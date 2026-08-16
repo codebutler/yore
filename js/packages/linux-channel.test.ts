@@ -1,4 +1,5 @@
 import { test, expect } from "bun:test";
+import { readFileSync } from "node:fs";
 import {
   resolveLinuxChannel,
   ensureLinuxImage,
@@ -32,6 +33,12 @@ const DUAL_LATEST = {
     },
   },
 };
+
+test("production Linux installs use the off-thread Blob verifier", () => {
+  const source = readFileSync(new URL("./linux-channel.ts", import.meta.url), "utf8");
+  expect(source).toContain('(await import("./verify.ts")).verifyBlob');
+  expect(source).not.toContain('(await import("./verify.ts")).verifyBytes');
+});
 
 function jsonResp(obj: unknown) {
   return { ok: true, json: async () => obj };

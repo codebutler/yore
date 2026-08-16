@@ -6,7 +6,12 @@ import {
   appendStateDiskOverlay,
   applyStateDiskOverlayBytes,
   loadBootMirror,
+  loadBootGeneration,
+  listBootGenerations,
+  linuxBootCurrentDir,
+  linuxBootSelectedPath,
   resetLinuxState,
+  rollbackBootGeneration,
   saveLinuxState,
   loadLinuxState,
   saveStateDiskOverlay,
@@ -214,5 +219,87 @@ describe("linux-store", () => {
     expect(state?.generation).toBe(2);
     expect(state?.kernelAbi).toBe(12);
     expect(state?.bootMode).toBe("mmu");
+  });
+
+  it("retains generations and rolls current back to the newest compatible predecessor", async () => {
+    const v = memVfs();
+    const writeGeneration = (generation: number, mode: "mmu" | "nommu" = "mmu") =>
+      writeBootMirror(
+        {
+          generation,
+          vmlinux: new Uint8Array([generation]),
+          initramfs: new Uint8Array([generation + 10]),
+          manifest: {
+            kernelAbi: 14,
+            system: `/nix/store/system-${generation}`,
+            generation,
+            mode,
+          },
+        },
+        v,
+      );
+
+    await writeGeneration(1);
+    await writeGeneration(2, "nommu");
+    await writeGeneration(3);
+    expect(await listBootGenerations(v)).toEqual([1, 2, 3]);
+    expect(new Uint8Array((await loadBootGeneration(1, v))!.vmlinux)).toEqual(new Uint8Array([1]));
+
+    const selected = await rollbackBootGeneration({ mode: "mmu", kernelAbi: 14 }, v);
+    expect(selected.generation).toBe(1);
+    expect(new Uint8Array((await loadBootMirror(v))!.vmlinux)).toEqual(new Uint8Array([1]));
+    expect((await loadLinuxState(v))?.generation).toBe(1);
+    expect(JSON.parse(await (await v.readBlob(linuxBootSelectedPath())).text()).generation).toBe(1);
+    // Selecting current never deletes newer recovery artifacts.
+    expect((await loadBootGeneration(3, v))?.manifest?.generation).toBe(3);
+  });
+
+  it("refuses rollback when no earlier compatible generation exists", async () => {
+    const v = memVfs();
+    await writeBootMirror(
+      {
+        generation: 1,
+        vmlinux: new Uint8Array([1]),
+        initramfs: new Uint8Array([2]),
+        manifest: { generation: 1, kernelAbi: 14, mode: "mmu" },
+      },
+      v,
+    );
+    expect(rollbackBootGeneration({ mode: "mmu", kernelAbi: 14 }, v)).rejects.toThrow(
+      "No earlier compatible Linux generation",
+    );
+  });
+
+  it("propagates persistence failures instead of trying an older generation", async () => {
+    const v = memVfs();
+    const writeGeneration = (generation: number) =>
+      writeBootMirror(
+        {
+          generation,
+          vmlinux: new Uint8Array([generation]),
+          initramfs: new Uint8Array([generation + 10]),
+          manifest: {
+            kernelAbi: 14,
+            system: `/nix/store/system-${generation}`,
+            generation,
+            mode: "mmu",
+          },
+        },
+        v,
+      );
+
+    await writeGeneration(1);
+    await writeGeneration(2);
+    await writeGeneration(3);
+
+    const write = v.write.bind(v);
+    v.write = async (path, record) => {
+      if (path === `${linuxBootCurrentDir()}/vmlinux.wasm`) throw new Error("quota exhausted");
+      return write(path, record);
+    };
+
+    expect(rollbackBootGeneration({ mode: "mmu", kernelAbi: 14 }, v)).rejects.toThrow(
+      "quota exhausted",
+    );
   });
 });

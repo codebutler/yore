@@ -231,6 +231,7 @@ export function create() {
         { label: "Applications", icon: "px-linux", items: applicationItems },
         { label: `Memory Mode: ${linuxModeLabel(selectedMode)}`, items: modeItems },
         { separator: true },
+        { label: "Roll Back Linux…", action: () => void rollbackLinux() },
         { label: "Reset Linux…", action: () => void resetLinux() },
         { label: "Shut Down Linux", action: () => void shutDownLinux() },
       ],
@@ -262,6 +263,24 @@ export function create() {
       console.error("[linux] reset failed", error);
       const message = error instanceof Error ? error.message : String(error);
       notify(`Couldn't reset Linux — ${message}`, { title: "Linux" });
+    }
+  }
+
+  async function rollbackLinux() {
+    const ok = await confirmDialog(
+      "Shut down Linux and select the previous installed system generation? Files in your home directory are not changed.",
+      { title: "Roll Back Linux", okLabel: "Shut Down & Roll Back", cancelLabel: "Cancel" },
+    );
+    if (!ok) return;
+    try {
+      const selected = await kernel.rollbackLinux();
+      notify(`Linux generation ${selected.generation} will start on the next boot.`, {
+        title: "Linux",
+      });
+    } catch (error) {
+      console.error("[linux] rollback failed", error);
+      const message = error instanceof Error ? error.message : String(error);
+      notify(`Couldn't roll back Linux — ${message}`, { title: "Linux" });
     }
   }
 
@@ -328,5 +347,6 @@ export function create() {
     openTrayMenu,
     shutDownLinux,
     resetLinux,
+    rollbackLinux,
   };
 }

@@ -32,8 +32,10 @@ import {
   loadBootMirror,
   loadLinuxState,
   materializeStateDiskImage,
+  rollbackBootGeneration,
   resetLinuxState,
   saveLinuxState,
+  writeBootSelection,
 } from "./linux-store.ts";
 
 const DISK_AUTOSAVE_MS = 30_000;
@@ -255,10 +257,15 @@ export function createKernelService(
         mirror &&
         state.installed &&
         mirrorMode === mode &&
-        mirror.manifest?.kernelAbi === ENGINE_ABI
+        mirror.manifest?.kernelAbi === ENGINE_ABI &&
+        Number.isInteger(mirror.manifest.generation) &&
+        (mirror.manifest.generation as number) >= 1
       ) {
         vmlinux = new Blob([mirror.vmlinux], { type: "application/wasm" });
         initramfs = new Blob([mirror.initramfs], { type: "application/gzip" });
+        await writeBootSelection(mirror.manifest);
+      } else {
+        await writeBootSelection(null);
       }
       // Turn a kernel-worker death during boot into a real, surfaced error. The
       // vendored kernel-host's worker.onerror can only see a detail-less
@@ -606,7 +613,7 @@ export function createKernelService(
   /** Tear the kernel down after flushing the persistent state disk.
    *  Tabs still attached to a console get a final "[Linux has shut down]"
    *  notice (hangup) — the windows are the Terminal app's, so they stay open. */
-  async function shutdown() {
+  async function shutdown({ releaseLock = true }: { releaseLock?: boolean } = {}) {
     stopDiskAutosave();
     await persistStateDisk();
     // (hangup → kill → onKill deletes the entry; deleting the CURRENT entry
@@ -641,10 +648,13 @@ export function createKernelService(
       activity = null;
       emitActivity();
     }
-    try {
-      await stateLock?.release();
-    } catch {}
-    stateLock = null;
+    if (releaseLock) {
+      const lock = stateLock;
+      try {
+        await lock?.release();
+      } catch {}
+      if (stateLock === lock) stateLock = null;
+    }
   }
 
   /** Factory reset: wipe the installed disk and boot mirror after shutdown. */
@@ -653,11 +663,39 @@ export function createKernelService(
     await resetLinuxState(opts);
   }
 
+  /** Shut down, then select the previous compatible installed generation. */
+  async function rollbackLinux() {
+    let lock = stateLock;
+    if (!lock) {
+      lock = await acquireResourceLock(LINUX_LOCK_NAME);
+      if (!lock) {
+        throw new Error("Linux is already running in another tab — close it before rolling back.");
+      }
+      stateLock = lock;
+    }
+    try {
+      // Keep the cross-tab disk lock across shutdown and the bootloader writes.
+      // Otherwise another tab can cold-boot while current/state/selected are only
+      // partially synchronized to the previous generation.
+      await shutdown({ releaseLock: false });
+      return await rollbackBootGeneration({
+        mode: opts.mode?.() ?? "mmu",
+        kernelAbi: ENGINE_ABI,
+      });
+    } finally {
+      try {
+        await lock.release();
+      } catch {}
+      if (stateLock === lock) stateLock = null;
+    }
+  }
+
   return {
     ensureBooted,
     openConsole,
     shutdown,
     resetLinux,
+    rollbackLinux,
     flushCachedDiskOnPageHide,
     isBooted,
     isStarting,

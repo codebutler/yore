@@ -24,6 +24,7 @@ import { GUEST_FS_MOUNT } from "../../linux/guest-fs.ts";
 import { HVC_CONSOLES } from "../../../vendor/linux-wasm/runtime/index.js";
 import { confirmDialog } from "../../dialog.ts";
 import { linuxModeLabel, loadLinuxMode, saveLinuxMode, type LinuxMode } from "../../linux/mode.ts";
+import { bindPageHide } from "./linux-window.ts";
 
 const TRAY_ID = "linux";
 
@@ -61,6 +62,10 @@ export function create() {
   };
   const kernel = createKernelService({ ctl, mode: () => selectedMode });
 
+  let unbindPageHide: (() => void) | null = bindPageHide(() => {
+    kernel.flushCachedDiskOnPageHide();
+  });
+
   async function selectMode(mode: LinuxMode) {
     if (mode === selectedMode) return;
     if (kernel.isStarting()) {
@@ -73,7 +78,7 @@ export function create() {
         { title: "Switch Linux Mode", okLabel: "Shut Down & Switch", cancelLabel: "Cancel" },
       );
       if (!ok) return;
-      kernel.shutdown();
+      await kernel.shutdown();
     }
     selectedMode = mode;
     saveLinuxMode(mode);
@@ -226,9 +231,38 @@ export function create() {
         { label: "Applications", icon: "px-linux", items: applicationItems },
         { label: `Memory Mode: ${linuxModeLabel(selectedMode)}`, items: modeItems },
         { separator: true },
-        { label: "Shut Down Linux", action: () => quitApp(TRAY_ID) },
+        { label: "Reset Linux…", action: () => void resetLinux() },
+        { label: "Shut Down Linux", action: () => void shutDownLinux() },
       ],
     });
+  }
+
+  async function shutDownLinux() {
+    try {
+      await kernel.shutdown();
+    } catch (error) {
+      console.error("[linux] shut down failed", error);
+    }
+    unbindPageHide?.();
+    unbindPageHide = null;
+    tray.remove(TRAY_ID);
+    await quitApp(TRAY_ID);
+  }
+
+  async function resetLinux() {
+    const ok = await confirmDialog(
+      "Reset Linux to a fresh install from the current image? Installed packages, the Nix store, and boot generations will be erased. Your offline home copy under Library/Linux/home is kept.",
+      { title: "Reset Linux", okLabel: "Reset", cancelLabel: "Cancel" },
+    );
+    if (!ok) return;
+    try {
+      await kernel.resetLinux({ keepHome: true });
+      notify("Linux reset — next start installs from the selected image.", { title: "Linux" });
+    } catch (error) {
+      console.error("[linux] reset failed", error);
+      const message = error instanceof Error ? error.message : String(error);
+      notify(`Couldn't reset Linux — ${message}`, { title: "Linux" });
+    }
   }
 
   // Published intent: bind the next free hvc console as a TerminalSession,
@@ -278,9 +312,21 @@ export function create() {
   // kernel.shutdown() hangs up any tabs still attached (they're Terminal's
   // windows — they stay open showing "[Linux has shut down]").
   function onQuit() {
-    kernel.shutdown();
+    unbindPageHide?.();
+    unbindPageHide = null;
+    void kernel.shutdown();
     tray.remove(TRAY_ID);
   }
 
-  return { show, hide, isVisible, onQuit, openConsole, launchGuestApp, openTrayMenu };
+  return {
+    show,
+    hide,
+    isVisible,
+    onQuit,
+    openConsole,
+    launchGuestApp,
+    openTrayMenu,
+    shutDownLinux,
+    resetLinux,
+  };
 }

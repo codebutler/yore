@@ -1,0 +1,39 @@
+js/linux/kernel-service.ts
+  s_5c319dde45a577::t_5c5ba59a136eab 139-142,249,420,471,482,492,655
+js/vfs/open-write.test.ts
+  s_5c319dde45a577::t_fe6d7fd8d57e68 128,130-149
+  s_5c319dde45a577::t_bd297d2d690481 11,37-43,67-70,74,79-81,87,119-127
+  s_5c319dde45a577::t_dd4dabac920cda 129
+docs/linux.md
+  s_5c319dde45a577::t_49f43d37c6842a 11-16,23,508
+  s_5c319dde45a577::t_dd9a5a0706b0cc 19-22
+  s_5c319dde45a577::t_34014ba016e3c4 17-18,514
+js/vfs/open-write.ts
+  s_5c319dde45a577::t_b676aeb97328af 9-10,38
+  s_5c319dde45a577::t_11b829f329c285 36,40
+  s_5c319dde45a577::t_eaff1044ff2774 145,157-160,165,186,193,204-209,214-219
+  s_5c319dde45a577::t_497f671d0ae952 83-89
+  s_5c319dde45a577::t_70abbf32558501 26-31,42,140,144,187-188,194-195,199
+js/vfs/index.ts
+  s_5c319dde45a577::t_5db919ecd1c3db 28,679
+vendor/linux-wasm/SOURCE.md
+  s_5c319dde45a577::t_2ff2318d0e7c7d 140
+vendor/linux-wasm/runtime/ninep/server.js
+  s_5c319dde45a577::t_792b9bff7ecdd7 261-263,273-294,321,393-397,418-420,424-429,439,441-444,487-494,518,525,541,574-575
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "9c54b082e1eea1d8558e7b6024459f67e633ae8f",
+  "prompts": {},
+  "sessions": {
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

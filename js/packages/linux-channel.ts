@@ -270,7 +270,10 @@ export async function ensureLinuxImage(
   // deps.mountIso already is set) — TS can't see that cross-branch invariant.
   const mountIso = (deps.mountIso || isoMount?.mountIso) as InstallDeps["mountIso"];
   const ejectBySourceId = deps.ejectBySourceId || isoMount?.ejectBySourceId;
-  const verify = deps.verify || (await import("./verify.ts")).verifyBytes;
+  // linux.iso is >500 MiB. Keep its pure-JS streaming SHA-256 off the desktop
+  // thread just like the generic disc installer does; verifyBytes() hashes a
+  // Blob in-thread and made a cold Linux install freeze the page for 15+ min.
+  const verify = deps.verify || (await import("./verify.ts")).verifyBlob;
 
   // Install (or instant re-mount) via the existing disc wizard machinery, then
   // mount the .iso as a real volume so we can read its three members.

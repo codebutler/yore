@@ -1,0 +1,30 @@
+js/packages/linux-channel.ts
+  s_5c319dde45a577::t_3cff21fe925d21 273-276
+js/packages/linux-channel.test.ts
+  s_5c319dde45a577::t_3cff21fe925d21 2,37-41
+  s_f1a5bd6f484102::t_5c96b4d63e5651 42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "054236ca394bd5035b19119886f72fc930aa181f",
+  "prompts": {},
+  "sessions": {
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_f1a5bd6f484102": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00298-425a-7023-afc5-ec78144ac34f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -137,7 +137,7 @@ real VFS mount) and the `runtime/web/` browser demo. YoreOS's surviving checks a
 `scripts/linux-demo/` (`close-crash.mjs`, `survives-close.mjs`,
 `shoot-newtab-menu.mjs`).
 
-<!-- runtime-sync --> Engine synced from nix-wasm@25fa021 on 2026-08-16.
+<!-- runtime-sync --> Engine synced from nix-wasm@8641694 on 2026-08-16.
 
 <!-- initramfs-sync --> `initramfs.cpio.gz` re-vendored from nix-wasm@67d0713 on 2026-06-21 — **full reproducible `.#wasm-initramfs` from the committed flake** (networking: udhcpc auto-config). The baked `/init` configures `eth0` via busybox `udhcpc` at boot (before the init handoff; both nix-system and busybox-only boots come up networked), and the initramfs ships the udhcpc lease script at `/usr/share/udhcpc/default.script` plus the NAK-case handler. This is the unmodified `nix build .#wasm-initramfs` output at that commit (~23 MB gzipped) — it includes all `extraBins` from the flake (Wayland dev binaries: wl-eyes, weston-flowers, wltest, waylandproxyd, wlclient, wlhandshake, wl-anim, plus GTK/pango/glib/galculator test bins). Reproducible from the committed nix-wasm flake with no hand-trimming. Verified: `net-spike.mjs` PASS (host→guest ping OK, guest→host ping OK, guest→host TCP OK) against vmlinux.wasm from net-spike-artifacts. Kernel unchanged.
 

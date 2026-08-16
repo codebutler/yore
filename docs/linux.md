@@ -16,8 +16,8 @@
 > `blob`), and `close()` no longer re-saves mutations that were already durable.
 > The 9P server keeps an `openWrite()` stream on each sequentially written fid,
 > so guest `cp` no longer reads and rewrites the entire growing host file on
-> every packet. The engine and guest negotiate a 4 MiB 9P `msize`, and the
-> bootloader writes each retained generation's blobs once in matching blocks;
+> every packet. The bootloader writes each retained generation's blobs once in
+> blocks sized above virtio-9P's 500 KiB transport ceiling;
 > `boot/current/manifest.json` is a committed pointer to those numbered blobs,
 > not a second binary copy. This keeps first-install IndexedDB usage near the
 > logical journal size, makes boot-mirror export linear instead of quadratic,
@@ -514,7 +514,7 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 | `js/linux/guest-fs.js` | The **/Linux mount lifecycle** (issue #472): listens on vsock port **1025** for the guest's `ninepd` (read-only 9P server, nix-wasm) dialing OUT; on connect runs the 9P client handshake and mounts `js/vfs/backends/guest-9p.js` at `/Linux` (removable). Drop/eject/shutdown unmounts; a reconnect replaces the mount. Bun-tested with a fake device looped to the vendored ninep server. |
 | `js/vfs/backends/guest-9p.js` | pc as 9P2000.L **client** — the vendored wire codec used client-direction over a generic stream conn (frame reassembly, tags/fids, chunked walk/read/readdir, symlink-splice resolution for the Nix tree) + the read-only VFS backend (`guest9p:` ids). Pure leaf; bun tests loop it against the vendored ninep server + MemVfs. |
 | `vendor/linux-wasm/runtime/ninep/server.js` | pc as 9P2000.L **server** for `/mnt/yore`. Sequential guest writes use one VFS `openWrite()` stream per fid and close it on `Tclunk`, avoiding whole-file read/modify/write amplification for boot artifacts and other large files; seek/random writes retain the compatible fallback. Synced from nix-wasm. |
-| `vendor/linux-wasm/runtime/boot.js` | Creates the host 9P exports with a 4 MiB negotiated `msize`. Multi-megabyte boot-mirror writes therefore require up to eight times fewer synchronous guest-sleep/host-interrupt round trips than the former 512 KiB cap. Synced from nix-wasm. |
+| `vendor/linux-wasm/runtime/boot.js` | Creates the host 9P exports at stock Linux virtio-9P's exact 500 KiB `msize` ceiling, avoiding a misleading oversized negotiation that the guest would clamp. Synced from nix-wasm. |
 | `js/linux/desktop-entries.js` | Pure freedesktop `.desktop` parsing (bun-tested leaf): `parseDesktopEntry` / `execToCommand` (field-code stripping) / `collectApplications` / `menuCategoryFor` + `groupApplications` (`Categories=` → classic GNOME/KDE menu folders). Feeds the tray menu's live Applications submenu off `/Linux/run/current-system/sw/share/applications`. |
 | `js/guest-ctl (protocol.js + vsock.js)` | pc's `/Ctl` desktop-control bridge over AF_VSOCK — `serveCtlVsock(device, seams)` runs the open/clipboard/notify seams over the guest's vsock stream (the guest agent is `pcctl`). Owned by pc (not by the engine). |
 

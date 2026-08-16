@@ -93,7 +93,8 @@ function memVfs(): LinuxStoreVfs {
 describe("linux-store", () => {
   it("exposes the lock name and default disk size", () => {
     expect(LINUX_LOCK_NAME).toBe("cb.linux.state");
-    expect(DEFAULT_STATE_DISK_BYTES).toBeGreaterThan(0);
+    expect(DEFAULT_STATE_DISK_BYTES).toBe(1792 * 1024 * 1024);
+    expect(DEFAULT_STATE_DISK_BYTES % STATE_SECTOR).toBe(0);
     expect(LINUX_ROOT).toBe("/Home/Library/Linux");
   });
 
@@ -114,6 +115,16 @@ describe("linux-store", () => {
     expect(s?.installed).toBe(true);
     expect(s?.generation).toBe(3);
     expect(s?.diskBytes).toBe(1024 * 1024);
+  });
+
+  it("repairs the old oversized disk on an incomplete install without shrinking installed data", async () => {
+    const v = memVfs();
+    const legacyBytes = 2 * 1024 * 1024 * 1024;
+    await saveLinuxState({ installed: false, diskBytes: legacyBytes }, v);
+    expect((await loadLinuxState(v))?.diskBytes).toBe(DEFAULT_STATE_DISK_BYTES);
+
+    await saveLinuxState({ installed: true, diskBytes: legacyBytes }, v);
+    expect((await loadLinuxState(v))?.diskBytes).toBe(legacyBytes);
   });
 
   it("materializes a zero image and applies saved CBHD dirties", async () => {

@@ -1259,21 +1259,23 @@ export class Widget {
     );
     return this;
   }
-  /** Compact scrollbars for subordinate panes. The standard property covers
-   *  Firefox; the pseudo-element rules preserve the existing 10px WebKit
-   *  geometry without exposing a class name to callers. */
+  /** Compact the themed scrollbar used by subordinate panes to 10px. Do not
+   *  set the standardized `scrollbar-width` property here: in Chromium a
+   *  non-auto value suppresses the themed `::-webkit-scrollbar` rules and
+   *  falls back to the native scrollbar. These structural overrides must be
+   *  important because the shared 16px scrollbar theme is deliberately
+   *  unlayered, while styleRule() output lives in cascade layers. */
   thinScrollbar(): this {
-    this.scrollbarWidth("thin");
     this.node.addClass(
       styleRule({
-        "&::-webkit-scrollbar": { width: "10px", height: "10px" },
+        "&::-webkit-scrollbar": { width: "10px !important", height: "10px !important" },
         "&::-webkit-scrollbar-button:vertical:start:decrement, &::-webkit-scrollbar-button:vertical:end:increment":
           {
-            height: "10px",
+            height: "10px !important",
           },
         "&::-webkit-scrollbar-button:horizontal:start:decrement, &::-webkit-scrollbar-button:horizontal:end:increment":
           {
-            width: "10px",
+            width: "10px !important",
           },
       }),
     );
@@ -1452,12 +1454,6 @@ export class Widget {
   /** Whether this widget is currently attached to a document. */
   isConnected(): boolean {
     return this.node.isConnected();
-  }
-  /** Whether `node` is this widget's element or a descendant of it — a
-   *  containment hit-test (an outside-pointer handler checking whether a
-   *  click landed inside this widget), without reaching for `.el.contains`. */
-  contains(node: Node): boolean {
-    return this.node.contains(node);
   }
   /** The ONE pointer-drag loop for the toolkit — pointerdown → pointer
    *  capture → per-move deltas → pointerup/cancel release, with the same

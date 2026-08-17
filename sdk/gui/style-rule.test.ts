@@ -43,6 +43,16 @@ test("cssText: & nesting resolves compound/structural selectors (::before, .clas
   expect(css).toBe('.foo::before{content:"";position:absolute;}.foo.bar::before{inset:0;}');
 });
 
+test("cssText: structural scrollbar overrides preserve important precedence", () => {
+  const css = cssText(".foo", {
+    "&::-webkit-scrollbar": {
+      width: "10px !important",
+      height: "10px !important",
+    },
+  });
+  expect(css).toBe(".foo::-webkit-scrollbar{width:10px!important;height:10px!important;}");
+});
+
 test("cssText: @media wraps its declarations, scoped to the selector", () => {
   // display:flex round-trips through the vendored prefixer middleware (part
   // of the mandated pipeline), so the flex line grows -webkit-/-ms- prefixes.

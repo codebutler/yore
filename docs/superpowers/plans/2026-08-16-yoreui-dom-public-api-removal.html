@@ -553,30 +553,28 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
-          <td>
-            <code>GUI-07</code><br /><span class="gate">IN PROGRESS</span>
-          </td>
+          <td><input type="checkbox" checked disabled /></td>
+          <td><code>GUI-07</code><br /><span class="ready">DONE</span></td>
           <td>
             <code>Widget.contains(Node)</code> and <code>Widget.is(Node)</code>.
           </td>
           <td>
-            Outside dismissal and hit testing move inside the named control that
-            owns the native event. Callers use that control's value-only
-            dismissal/activation result; they do not test native identity. The
-            unused <code>Widget.is(Node)</code> escape is removed. Run still
-            requires <code>ListboxHandle.contains(Node)</code> to distinguish
-            popup dismissal from closing its parent window.
+            The delete-first compiler pass found one internal dependency and no
+            application caller: Listbox's private surface hit test. That native
+            check now lives on the private <code>ListboxSurface</code> owner.
+            <code>Widget.contains(Node)</code> is removed and the unused
+            <code>Widget.is(Node)</code> escape was already absent. Run's public
+            <code>ListboxHandle.contains(Node)</code> seam remains explicitly in
+            GUI-14, which owns its outside-dismissal redesign.
           </td>
           <td>
-            Stop if the owning control lacks the complete dismissal or hit-test
-            behavior. Do not add a node token or generic
-            <code>containsTarget</code>.
+            Completed without a node token, exported raw node, or generic
+            <code>containsTarget</code>. GUI-14 remains responsible for the
+            separate Listbox handle API; this row does not pre-empt it.
           </td>
           <td>
-            <pre><code class="language-diff">- if (!listbox.contains(event.target as Node)) listbox.close();
-+ // Caller-side native hit testing is removed.
-+ // The listbox owner performs outside dismissal internally.</code></pre>
+            <pre><code class="language-diff">- return surface.contains(node);
++ return surface.includes(node); // private ListboxSurface owner</code></pre>
           </td>
           <td>
             <pre><code class="language-diff"> export class Widget {

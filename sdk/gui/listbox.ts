@@ -36,6 +36,14 @@ function loadAppStyles(): Promise<AppStylesModule> {
   return (appStylesPromise ??= import("../../js/app-styles.ts") as Promise<AppStylesModule>);
 }
 
+/** Private native hit testing retained only until GUI-14 moves Run's outside
+ * dismissal fully into the Listbox owner. */
+class ListboxSurface extends Surface {
+  includes(node: Node): boolean {
+    return this.node.contains(node);
+  }
+}
+
 export interface ListboxOpts<T> {
   /** Anchor bounds — typically the input's `getBoundingClientRect()`. A
    *  function is re-invoked on every `setItems()` (the anchor is measured
@@ -102,7 +110,7 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
   const gap = opts.gap ?? 4;
   const placement: Placement = opts.placement ?? "top-start";
 
-  const surface = new Surface();
+  const surface = new ListboxSurface();
   surface.band(opts.band ?? "menu");
   // Every Surface-based floater stamps `yore-popup` — the hit-test contract
   // documented in sdk/gui/menu.ts's header comment.
@@ -236,7 +244,7 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
   }
 
   function contains(node: Node): boolean {
-    return surface.contains(node);
+    return surface.includes(node);
   }
 
   function close(): void {

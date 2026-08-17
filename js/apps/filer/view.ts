@@ -98,7 +98,6 @@ export function buildFilerView(
     .minH(0)
     .minW(0)
     .bg(accent(0.03))
-    .padY(4)
     .child(tree);
 
   // View-mode toggle — the shared ViewToggle widget (shell-migration epic

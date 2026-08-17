@@ -136,8 +136,8 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
   // documented in sdk/gui/menu.ts's header comment.
   surface.cls("yore-popup");
   surface
-    .style("transform-origin", placement === "top-start" ? "bottom left" : "top left")
-    .style("visibility", "hidden");
+    .transformOrigin(placement === "top-start" ? "bottom left" : "top left")
+    .visibility("hidden");
   surface.mountToBody();
 
   const shadow = surface.__deprecated_el.attachShadow({ mode: "open" });

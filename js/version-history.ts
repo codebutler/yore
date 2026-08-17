@@ -120,7 +120,7 @@ async function buildPreview(tk: Toolkit, panel: BoxWidget, entryId: string, vid:
     // font-line-height tall even with vertical-align, so a 1px-tall preview
     // still reserved ~20px of panel height. The classic `.yore-vh-image` rule
     // set `display: block` to collapse the panel to the image's own height.
-    img.style("display", "block");
+    img.display("block");
     img.attr("alt", "Version preview");
     img.src(snapshot.body as string);
     panel.child(img);

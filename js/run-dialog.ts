@@ -315,7 +315,7 @@ export async function openRunDialog(initialValue = "") {
   // SHEET attached to this Run window (it slides out of Run, dimming it),
   // and fills the input with the chosen path. Run stays open underneath.
   const browseWidget = new Button("Browse…").dialog();
-  browseWidget.style("margin-right", "auto");
+  browseWidget.mR("auto");
   browseWidget.on("mousedown", async (e) => {
     e.preventDefault();
     const { pickPath } = await import("./file-picker.ts");

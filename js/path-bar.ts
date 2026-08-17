@@ -407,7 +407,7 @@ function initializePathBar(
       .hover((s) => s.bg(accent(0.15)))
       .active((s) => s.bg(accent(0.15)));
     if (!editMode) b.groupHover((s) => s.opacity(1));
-    b.style("transform", "translateY(-50%)");
+    b.translate(0, "-50%");
     b.attr("aria-label", label);
     b.tooltip(label);
     // Keep the input focused when clicking the toggle (so its blur — which
@@ -440,9 +440,9 @@ function initializePathBar(
       .items("center")
       .gap(2)
       .rootCss(HIDE_SCROLLBAR_CSS);
-    scroll.style("overflow-x", "auto");
-    scroll.style("overflow-y", "hidden");
-    scroll.style("scrollbar-width", "none");
+    scroll.overflowX("auto");
+    scroll.overflowY("hidden");
+    scroll.scrollbarWidth("none");
     crumbsBox.child(scroll);
     crumbWidgets.push(scroll);
     scrollWidget = scroll;
@@ -462,7 +462,7 @@ function initializePathBar(
         .bg("transparent")
         .color(fg(0.95))
         .focusStyle((i) => i.outline("none"));
-      field.style("letter-spacing", "inherit");
+      field.letterSpacing("inherit");
       field.attr("spellcheck", "false");
       field.attr("autocapitalize", "off");
       field.attr("autocomplete", "off");

@@ -83,17 +83,17 @@ function loadKit(): Promise<DialupKit> {
 // Toolkit widgets set `display` as an inline style (flex/grid/block), which
 // beats the UA `[hidden]{display:none}` rule the classic markup relied on —
 // so `Widget.setHidden` (the `hidden` attribute) is NOT equivalent here and
-// show/hide instead toggles inline `display` explicitly, through
-// `.style()`/`.readStyle()`. The natural (shown) display is whatever the
-// widget's fluent calls left inline ("" = let the base sheet's
-// `button`/block default apply; `stats`'s `.gridCols()` left "grid").
-const naturalDisplay = new WeakMap<Widget, string>();
-function hideable<T extends Widget>(w: T): T {
-  naturalDisplay.set(w, w.readStyle("display"));
+// show/hide instead toggles inline `display` explicitly, through the typed
+// `.display()` modifier. Most widgets return to their base-sheet display;
+// the statistics widget returns to the grid established by `.gridCols()`.
+type HideableDisplay = "" | "grid";
+const naturalDisplay = new WeakMap<Widget, HideableDisplay>();
+function hideable<T extends Widget>(w: T, display: HideableDisplay = ""): T {
+  naturalDisplay.set(w, display);
   return w;
 }
 function setShown(w: Widget, on: boolean) {
-  w.style("display", on ? (naturalDisplay.get(w) ?? "") : "none");
+  w.display(on ? (naturalDisplay.get(w) ?? "") : "none");
 }
 
 // Build the dial-up card as toolkit widgets — reproduces the retired
@@ -213,10 +213,7 @@ function buildDialupBody(kit: DialupKit): { root: Widget; els: ModalEls } {
     // flex-start; the buttons fill the row via `.grow()` (flex:1 1 auto)
     // regardless, so no justify is needed here.
     actions.padT(14).padX(24).padB(14);
-    // env(safe-area-inset-bottom) can't be expressed as a fluent px call —
-    // route it through the escape-valve .style() method instead of .el, to
-    // keep the notch inset the classic sheet had.
-    actions.style("padding-bottom", "calc(14px + env(safe-area-inset-bottom))");
+    actions.padB("calc(14px + env(safe-area-inset-bottom))");
   } else {
     actions.justify("end").padT(10).padX(14).padB(14);
   }
@@ -225,7 +222,8 @@ function buildDialupBody(kit: DialupKit): { root: Widget; els: ModalEls } {
   if (mobile) root.w("100%").h("100%");
   else root.w(260);
 
-  for (const w of [error, stats, progressWrap, connect, retry, cancel, disconnectBtn]) hideable(w);
+  for (const w of [error, progressWrap, connect, retry, cancel, disconnectBtn]) hideable(w);
+  hideable(stats, "grid");
 
   const els: ModalEls = {
     status,
@@ -349,7 +347,7 @@ function setStatus(text: string) {
 
 function setProgress(frac: number) {
   if (!modalEls) return;
-  modalEls.progress.style("width", Math.round(frac * 100) + "%");
+  modalEls.progress.w(Math.round(frac * 100) + "%");
 }
 
 function updateModalForState() {

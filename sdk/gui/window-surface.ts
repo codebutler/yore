@@ -1106,7 +1106,7 @@ export class WindowSurface extends Box {
       // verbatim.
       if (isPaper) {
         titleSpan.absolute().left("50%").noPointer();
-        titleSpan.style("transform", "translateX(-50%)");
+        titleSpan.translate("-50%");
       }
       if (!opts.document) titleSpan.upper();
       // Document-window chrome: file glyph + label + down chevron, with the

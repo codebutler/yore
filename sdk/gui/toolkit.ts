@@ -639,16 +639,16 @@ export class Widget {
   color(v: string): this {
     return this.set("color", v);
   }
-  /** 1px solid `<color>`. The border family composes its argument into a
-   *  shorthand, so a bare keyword that is NOT a color — `"none"`, `"0"`,
+  /** Solid `<color>` border, 1px by default. The border family composes its
+   *  argument into a shorthand, so a bare keyword that is NOT a color — `"none"`, `"0"`,
    *  `""` — would build the invalid declaration `border: 1px solid none`,
    *  which the browser silently DROPS: the widget keeps whatever border it
    *  already had (a `Button`'s accent face, say) and the call looks like it
    *  worked. Route those keywords to the real no-border form instead so the
    *  mistake is impossible rather than merely unlikely; `noBorder()` /
    *  `borderNone()` remain the intention-revealing spellings. */
-  border(v: string): this {
-    return this.set("border", isNoBorderValue(v) ? "none" : `1px solid ${v}`);
+  border(v: string, px = 1): this {
+    return this.set("border", isNoBorderValue(v) ? "none" : `${px}px solid ${v}`);
   }
   /** Remove the element's border entirely (a UA/base.css face reset — a
    *  chromeless statusbar button, a borderless iframe). */
@@ -930,8 +930,8 @@ export class Widget {
   mB(px: number): this {
     return this.set("margin-bottom", `${px}px`);
   }
-  mR(px: number): this {
-    return this.set("margin-right", `${px}px`);
+  mR(v: number | "auto"): this {
+    return this.set("margin-right", v === "auto" ? "auto" : `${v}px`);
   }
   minW(v: number | "auto"): this {
     return this.set("min-width", typeof v === "number" ? `${v}px` : v);
@@ -950,8 +950,8 @@ export class Widget {
   upper(): this {
     return this.set("text-transform", "uppercase");
   }
-  letterSpacing(em: number): this {
-    return this.set("letter-spacing", `${em}em`);
+  letterSpacing(v: number | "inherit"): this {
+    return this.set("letter-spacing", v === "inherit" ? v : `${v}em`);
   }
   items(v: "start" | "center" | "end" | "stretch" | "baseline"): this {
     return this.set("align-items", v);
@@ -968,6 +968,9 @@ export class Widget {
   translate(x: number | string, y: number | string = 0): this {
     const u = (v: number | string) => (typeof v === "number" ? `${v}px` : v);
     return this.set("transform", `translate(${u(x)}, ${u(y)})`);
+  }
+  transformOrigin(v: "top left" | "bottom left"): this {
+    return this.set("transform-origin", v);
   }
   /** `backdrop-filter: blur(px)` — a modal scrim frosting the board behind it
    *  (Hearts' match-over overlay). */
@@ -1032,6 +1035,9 @@ export class Widget {
   }
   noPointer(): this {
     return this.set("pointer-events", "none");
+  }
+  pointerEvents(v: "auto" | "none"): this {
+    return this.set("pointer-events", v);
   }
   wrapAnywhere(): this {
     return this.set("overflow-wrap", "anywhere");
@@ -1174,6 +1180,30 @@ export class Widget {
     this.set("overflow", "auto");
     return this.set("min-height", "0");
   }
+  overflow(v: "auto" | "hidden" | "visible"): this {
+    return this.set("overflow", v);
+  }
+  overflowX(v: "auto" | "hidden" | "visible"): this {
+    return this.set("overflow-x", v);
+  }
+  overflowY(v: "auto" | "hidden" | "visible"): this {
+    return this.set("overflow-y", v);
+  }
+  scrollbarWidth(v: "auto" | "thin" | "none"): this {
+    return this.set("scrollbar-width", v);
+  }
+  display(v: "" | "none" | "block" | "flex" | "grid" | "inline" | "inline-flex"): this {
+    return this.set("display", v);
+  }
+  visibility(v: "visible" | "hidden"): this {
+    return this.set("visibility", v);
+  }
+  alignSelf(v: "start" | "center" | "end" | "stretch" | "flex-end"): this {
+    return this.set("align-self", v);
+  }
+  objectFit(v: "contain" | "cover" | "fill" | "none" | "scale-down"): this {
+    return this.set("object-fit", v);
+  }
   /** Clip overflowing content (overflow: hidden) without touching wrapping. */
   clip(): this {
     return this.set("overflow", "hidden");
@@ -1289,21 +1319,6 @@ export class Widget {
   toggleClass(name: string, on: boolean): this {
     this.node.toggleClass(name, on);
     return this;
-  }
-  /** Imperatively set an inline style property (kebab-case) — the escape valve
-   *  for a `js/` program that needs an ad-hoc property with no fluent method
-   *  (path-bar's `transform`/`overflow`/`scrollbar-width`), so it never reaches
-   *  `.el.style`. Fluent styling is still preferred where a method exists. */
-  style(prop: string, value: string): this {
-    this.node.style(prop, value);
-    return this;
-  }
-  /** Read back an inline style property value ("" if unset) — the counterpart
-   *  to `style()`, for a `js/` program that captured a widget's fluent-set
-   *  display mode (flex/grid/…) to restore later on show/hide, so it never
-   *  reaches `.el.style`. */
-  readStyle(prop: string): string {
-    return this.node.readStyle(prop);
   }
   /** Observe this widget's content-box size (ResizeObserver, CSS px); caller
    *  owns the returned disposer. Lets a program re-pin scroll / re-layout on
@@ -3547,6 +3562,20 @@ export class Glyph extends Widget {
     super("span");
     glyphProvider?.(this.node.raw, spec);
   }
+  glyphMetrics(opts: {
+    icon: number;
+    overlay?: number;
+    overlayOffset?: number;
+    accent?: number;
+  }): this {
+    this.set("--yore-glyph-icon", `${opts.icon}px`);
+    if (opts.overlay != null) this.set("--yore-glyph-overlay", `${opts.overlay}px`);
+    if (opts.overlayOffset != null) {
+      this.set("--yore-glyph-overlay-offset", `${opts.overlayOffset}px`);
+    }
+    if (opts.accent != null) this.set("--yore-glyph-accent", `${opts.accent}`);
+    return this;
+  }
 }
 
 // A checkbox (<input type=checkbox> — styled by the adopted base sheet).
@@ -5739,7 +5768,7 @@ export function virtualList<T>(
     const nextRows: Widget[] = [];
     for (const vi of virt.getVirtualItems()) {
       const w = render(data[vi.index], vi.index);
-      w.absolute().top(0).left(0).right(0).style("transform", `translateY(${vi.start}px)`);
+      w.absolute().top(0).left(0).right(0).translate(0, vi.start);
       nextRows.push(w);
     }
     spacer.setRenderedChildren(nextRows);
@@ -5874,8 +5903,7 @@ export interface AnimateOpts {
 export function animate(w: Widget, frames: AnimFrame[], o: AnimateOpts): Promise<void> {
   if (prefersReducedMotion()) {
     const last = frames[frames.length - 1];
-    if (last) for (const [prop, val] of Object.entries(last)) w.style(prop, `${val}`);
-    return Promise.resolve();
+    return last ? w.exit(last, 0) : Promise.resolve();
   }
   const anim = w.__deprecated_el.animate(frames as Keyframe[], {
     duration: o.duration,

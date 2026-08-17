@@ -167,14 +167,7 @@ export function createPopupHost(opts: {
 
   function createOne(pop: GeckoPopup): LivePopup {
     const surface = new Surface();
-    surface
-      .band("menu")
-      .cls("yore-popup")
-      .p(0)
-      .m(0)
-      .clip()
-      .lineHeight(0)
-      .style("pointer-events", "auto");
+    surface.band("menu").cls("yore-popup").p(0).m(0).clip().lineHeight(0).pointerEvents("auto");
     const canvas = document.createElement("canvas");
     canvas.tabIndex = -1;
     canvas.style.display = "block";

@@ -20,12 +20,10 @@
 // The toolkit, surface, and app sheets load on first use and are cached for
 // subsequent previews.
 //
-// The HUD builds its chrome from toolkit widgets and composes through the
-// widget handle (`.style()` for ad-hoc properties with no fluent setter —
-// custom `--yore-glyph-*` vars, `overflow`, the checkerboard background —
-// `.child()` for appends). Its two private concrete widgets own the remaining
-// DOM mechanics: the Surface owns its shadow root/backdrop hit test, and the
-// glyph box owns the existing raw-element glyph painter call.
+// The HUD builds its chrome from toolkit widgets and typed style modifiers;
+// its two private concrete widgets own the remaining DOM mechanics: the
+// Surface owns its shadow root/backdrop hit test, and the glyph owns the
+// existing raw-element glyph painter call.
 //
 // ── The Surface + shadow + layered-base cascade ──
 // A body-mounted floater built from toolkit widgets loses the cascade
@@ -76,7 +74,7 @@ type Engine = Awaited<ReturnType<typeof loadEngine>>;
 type Shell = {
   surface: InstanceType<Engine["Surface"]>;
   panel: InstanceType<Engine["Box"]>;
-  glyphBox: InstanceType<Engine["Box"]> & { paint(entry: QlEntry): void };
+  glyphBox: InstanceType<Engine["Glyph"]> & { paint(entry: QlEntry): void };
   title: InstanceType<Engine["Box"]>;
   sub: InstanceType<Engine["Box"]>;
   body: InstanceType<Engine["Box"]>;
@@ -219,14 +217,18 @@ function buildEnginePromise() {
 // ── Shell (Surface + panel chrome) ──────────────────────────────────────
 
 async function buildShell(tk: Engine): Promise<Shell> {
-  const { Box, Surface, layeredBaseSheets, accent, fg, bgWindow } = tk;
+  const { Box, Glyph, Surface, layeredBaseSheets, accent, fg, bgWindow } = tk;
 
   class QuickLookPanel extends Box {
     mountIn(root: ShadowRoot): void {
       root.appendChild(this.node.raw);
     }
   }
-  class QuickLookGlyph extends Box {
+  class QuickLookGlyph extends Glyph {
+    constructor() {
+      super("px-file");
+    }
+
     paint(entry: QlEntry): void {
       while (this.node.raw.firstChild) this.node.raw.removeChild(this.node.raw.firstChild);
       if (!paintGlyph(this.node.raw, glyphForEntry(entry))) {
@@ -271,17 +273,15 @@ async function buildShell(tk: Engine): Promise<Shell> {
   panel.color(fg());
   panel.w("min(720px, 80vw)");
   panel.maxH("78vh");
-  panel.style("border", `2px solid ${accent()}`);
+  panel.border(accent(), 2);
   panel.shadow(`0 24px 64px rgb(0 0 0 / 0.25), 8px 8px 0 ${accent(0.18)}`);
 
   // Structural rules come from .yore-glyph in base.css — only size vars are
   // tuned here (full-bleed 28px icon, larger overlay at -3px), matching the
   // retired css/yore-quick-look.css's `.yore-ql-glyph` block.
-  const glyphBox = new QuickLookGlyph().cls("yore-glyph");
-  glyphBox.style("--yore-glyph-icon", "28px");
-  glyphBox.style("--yore-glyph-overlay", "14px");
-  glyphBox.style("--yore-glyph-overlay-offset", "-3px");
-  glyphBox.style("--yore-glyph-accent", "1");
+  const glyphBox = new QuickLookGlyph()
+    .cls("yore-glyph")
+    .glyphMetrics({ icon: 28, overlay: 14, overlayOffset: -3, accent: 1 });
 
   const title = new Box().size(18).color(fg()).ellipsis();
   title.lineHeight(1.1);
@@ -306,7 +306,7 @@ async function buildShell(tk: Engine): Promise<Shell> {
   // detect-card wraps), overflowing silently. growAuto() still shrinks
   // (flex-shrink:1) when the panel hits its max-height cap on tall content.
   const body = new Box().p(14).growAuto().minH(120).size(16);
-  body.style("overflow", "auto");
+  body.overflow("auto");
 
   panel.children([header, body]);
   surface.content(panel);
@@ -434,7 +434,7 @@ const MONO_FONT = "'Geist Mono', 'VT323', monospace";
 function buildMetaLine(tk: Engine, text: string) {
   const { Box, fg } = tk;
   const meta = new Box();
-  meta.style("align-self", "flex-end");
+  meta.alignSelf("flex-end");
   meta.size(13);
   meta.color(fg(0.55));
   meta.font(MONO_FONT);
@@ -543,9 +543,7 @@ function renderDetectionCard(entry: QlEntry, det: QlDetection, tk: Engine) {
     .align("center")
     .p(16);
   if (det.icon) {
-    const glyph = new Glyph(det.icon).cls("yore-glyph");
-    glyph.style("--yore-glyph-icon", "40px");
-    glyph.style("--yore-glyph-accent", "1");
+    const glyph = new Glyph(det.icon).cls("yore-glyph").glyphMetrics({ icon: 40, accent: 1 });
     wrap.child(glyph);
   }
   const desc = new Box().size(18).color(fg(0.9)).maxW("60ch");
@@ -652,7 +650,7 @@ async function renderPage(entry: QlEntry, tk: Engine) {
       pre.size(14);
       pre.color(fg(0.92));
       pre.maxH("60vh");
-      pre.style("overflow", "auto");
+      pre.overflow("auto");
       pre.w("100%");
       pre.text(text);
       wrap.child(pre);

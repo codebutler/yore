@@ -123,7 +123,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     .w(64)
     .h(64)
     .rounded("50%")
-    .style("object-fit", "cover")
+    .objectFit("cover")
     .bg(fg(0.08))
     .flex("0 0 auto");
   let hasCustomAvatar = false;

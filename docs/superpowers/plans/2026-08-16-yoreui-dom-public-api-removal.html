@@ -655,33 +655,30 @@
             <code>GUI-10</code><br /><span class="gate">IN PROGRESS</span>
           </td>
           <td>
-            <code>Widget.style</code>, <code>Widget.readStyle</code>, and
-            <code>Widget.rootCss</code>.
+            <code>Widget.rootCss</code>. <code>Widget.style</code> and
+            <code>Widget.readStyle</code> are removed.
           </td>
           <td>
-            For each compiler-produced property or stylesheet use, call an
-            existing finite layout, color, typography, visibility, effect, or
-            state operation. DOM-only CSS remains private to its owning
-            implementation. The first delete-first pass migrated exact
-            existing <code>flex</code>, <code>align</code>,
-            <code>wrapAnywhere</code>, <code>w</code>/<code>h</code>,
-            <code>maxW</code>/<code>maxH</code>, <code>bg</code>,
-            <code>border</code>, and <code>shadow</code> usages.
+            The delete-first compiler pass migrated every generic property
+            write to a typed modifier, including layout, visibility,
+            overflow, transforms, image fitting, borders, and glyph metrics.
+            The sole remaining target is stylesheet adoption through
+            <code>rootCss</code>; DOM-only CSS must move behind its named owner.
           </td>
           <td>
-            Stop on a property, pseudo-selector, animation, descendant selector,
-            or computed-style read without an exact finite operation. Do not add
-            a style enum/bag or one method per CSS spelling.
+            Stop on a pseudo-selector, animation, descendant selector, or media
+            query without an exact named owner. Do not replace
+            <code>rootCss</code> with a renamed stylesheet/string escape.
           </td>
           <td>
-            <pre><code class="language-diff">- widget.style("literal-property", value);
-+ // STOP: approve the existing finite operation for this property first.</code></pre>
+            <pre><code class="language-diff">- widget.style("overflow-x", "auto");
++ widget.overflowX("auto");</code></pre>
           </td>
           <td>
             <pre><code class="language-diff"> export class Widget {
 -  style(property: string, value: string): this;
 -  readStyle(property: string): string;
--  rootCss(css: string): this;
+   rootCss(css: string): this;
  }</code></pre>
           </td>
         </tr>

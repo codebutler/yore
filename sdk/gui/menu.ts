@@ -651,10 +651,7 @@ function mountLevel(opts: MountOpts): void {
 
   const surface = new Surface();
   surface.band(opts.band ?? "menu");
-  surface
-    .cls("yore-context-menu")
-    .style("transform-origin", "top left")
-    .style("visibility", "hidden");
+  surface.cls("yore-context-menu").transformOrigin("top left").visibility("hidden");
   surface.mountToBody();
 
   const shadow = surface.__deprecated_el.attachShadow({ mode: "open" });
@@ -871,7 +868,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
   if (it.icon) row.child(new Glyph(it.icon));
   else if (it.swatch) {
     const chip = new Box().flexNone().w(14).h(14).mR(6);
-    chip.style("background", it.swatch).style("border", "1px solid rgb(0 0 0 / 0.25)");
+    chip.bg(it.swatch).border("rgb(0 0 0 / 0.25)");
     row.child(chip);
   }
   const label = new Span(it.label ?? "").grow();

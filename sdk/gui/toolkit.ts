@@ -60,7 +60,6 @@ import {
 } from "./style-rule.ts";
 import { snapWithElastic } from "./drag-math.ts";
 import {
-  wireReorderable,
   REORDER_CSS,
   REORDER_ITEM_CLASS,
   REORDER_STRIP_CLASS,
@@ -320,6 +319,124 @@ const GROUP_CLASS = "group";
 function isNoBorderValue(v: string): boolean {
   const t = v.trim();
   return t === "" || t === "none" || t === "0";
+}
+
+const ITEM_SEL = `.${REORDER_ITEM_CLASS}`;
+let mimeSeq = 0;
+
+function cssAttrEscape(value: string): string {
+  return value.replace(/["\\]/g, "\\$&");
+}
+
+function clearDropIndicators(host: El): void {
+  for (const el of host.queryAll(`${ITEM_SEL}.drop-before, ${ITEM_SEL}.drop-after`)) {
+    el.removeClass("drop-before");
+    el.removeClass("drop-after");
+  }
+}
+
+function itemEl(host: El, id: string): El | null {
+  return host.query(`${ITEM_SEL}[data-id="${cssAttrEscape(id)}"]`);
+}
+
+function wireReorderable(host: El, opts: ReorderableOpts): () => void {
+  const axis = opts.axis ?? "x";
+  const mime = opts.mime ?? `application/x-yore-reorder-${++mimeSeq}`;
+  let dragId: string | null = null;
+  let pending: { id: string | null; after: boolean } | null = null;
+
+  function localDragId(): string | null {
+    if (dragId && itemEl(host, dragId)) return dragId;
+    dragId = null;
+    return null;
+  }
+
+  function lastItemId(): string | null {
+    const items = host.queryAll(ITEM_SEL);
+    return items.length ? (items[items.length - 1].getData("id") ?? null) : null;
+  }
+
+  function markDrop(id: string | null, after: boolean): void {
+    clearDropIndicators(host);
+    pending = { id, after };
+    const el = id ? itemEl(host, id) : null;
+    if (!el) return;
+    el.toggleClass("drop-after", after);
+    el.toggleClass("drop-before", !after);
+  }
+
+  const disposers = [
+    host.onDragDelegated("dragstart", (t, e) => {
+      if (t.closest("[data-no-drag]")) {
+        e.preventDefault();
+        return;
+      }
+      const id = t.dataOf(ITEM_SEL, "id");
+      if (id == null) return;
+      dragId = id;
+      e.data.setEffectAllowed("move");
+      e.data.setData(mime, id);
+      itemEl(host, id)?.addClass("dragging");
+    }),
+    host.onDragDelegated("dragend", () => {
+      if (dragId) itemEl(host, dragId)?.removeClass("dragging");
+      dragId = null;
+      pending = null;
+      clearDropIndicators(host);
+    }),
+    host.onDragDelegated("dragover", (t, e) => {
+      if (!e.data.hasType(mime)) return;
+      const foreign = localDragId() === null;
+      if (foreign && !opts.onAdopt) return;
+      const id = t.dataOf(ITEM_SEL, "id");
+      if (id == null) {
+        if (!foreign) return;
+        e.preventDefault();
+        e.data.setDropEffect("move");
+        markDrop(lastItemId(), true);
+        return;
+      }
+      const el = itemEl(host, id);
+      if (!el) return;
+      e.preventDefault();
+      e.data.setDropEffect("move");
+      const rect = el.measure();
+      const after =
+        axis === "y" ? e.y - rect.top > rect.height / 2 : e.x - rect.left > rect.width / 2;
+      markDrop(id, after);
+    }),
+    host.onDragDelegated("dragleave", (_t, e) => {
+      if (!e.relatedInside()) {
+        clearDropIndicators(host);
+        pending = null;
+      }
+    }),
+    host.onDragDelegated("drop", (t, e) => {
+      if (!e.data.hasType(mime)) return;
+      const local = localDragId();
+      const foreign = local === null;
+      if (foreign && !opts.onAdopt) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const drop = pending ?? { id: t.dataOf(ITEM_SEL, "id"), after: false };
+      const srcId = e.data.getData(mime) || local;
+      clearDropIndicators(host);
+      if (dragId) itemEl(host, dragId)?.removeClass("dragging");
+      dragId = null;
+      pending = null;
+      if (!srcId) return;
+      if (foreign) {
+        opts.onAdopt?.(srcId, drop.id, drop.after);
+        return;
+      }
+      if (!drop.id || srcId === drop.id) return;
+      opts.onReorder(srcId, drop.id, drop.after);
+    }),
+  ];
+
+  return () => {
+    for (const d of disposers) d();
+  };
 }
 
 export class Widget {

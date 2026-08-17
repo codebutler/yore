@@ -131,16 +131,51 @@ async function boot(mode, label, { expectInstaller = false } = {}) {
 async function runGuest(command, marker, timeout = COMMAND_TIMEOUT) {
   const start = await page.evaluate(() => window.__linux177.text.length);
   await page.evaluate((text) => window.__linux177.send(`${text}\n`), command);
-  await page.waitForFunction(
-    ([offset, expected]) => {
-      const output = window.__linux177.text.slice(offset);
-      const firstNewline = output.indexOf("\n");
-      return firstNewline >= 0 && output.slice(firstNewline + 1).includes(expected);
-    },
-    [start, marker],
-    { timeout },
-  );
+  try {
+    await page.waitForFunction(
+      ([offset, expected]) => {
+        const output = window.__linux177.text.slice(offset);
+        const firstNewline = output.indexOf("\n");
+        return firstNewline >= 0 && output.slice(firstNewline + 1).includes(expected);
+      },
+      [start, marker],
+      { timeout },
+    );
+  } catch (error) {
+    const output = await page.evaluate((offset) => window.__linux177.text.slice(offset), start);
+    throw new Error(
+      `${error instanceof Error ? error.message : String(error)}\nGuest output:\n${output.slice(-16_000)}`,
+      { cause: error },
+    );
+  }
   return page.evaluate((offset) => window.__linux177.text.slice(offset), start);
+}
+
+async function proveSecondTabLocked() {
+  const contender = await context.newPage();
+  try {
+    await contender.goto(`${BASE}/?user=${USER}&saver=0&welcome=0`, {
+      waitUntil: "domcontentloaded",
+    });
+    await contender.waitForSelector("yore-taskbar", { timeout: 30_000 });
+    const result = await contender.evaluate(async () => {
+      try {
+        const registry = await import("/js/app-registry.ts");
+        const linux = await registry.loadAppModule("linux");
+        await linux.openConsole();
+        return "started";
+      } catch (error) {
+        return error?.message || String(error);
+      }
+    });
+    check(
+      /already running in another tab/i.test(result),
+      "a second tab cannot dual-write the Linux state disk",
+      result,
+    );
+  } finally {
+    await contender.close();
+  }
 }
 
 async function guestGeneration(expected) {
@@ -228,12 +263,20 @@ async function proveMode(mode) {
     "HOME-RC=0",
   );
 
+  if (mode === "nommu") await proveSecondTabLocked();
+
+  // Nix intentionally deduplicates `nix-env --set` when the candidate is the
+  // exact active store path. The live channel contains one system closure per
+  // mode, so stage a second numbered profile link to that closure and run the
+  // real activation hook. nix-wasm's generation-profile test covers a genuine
+  // yore-system switch between distinct store paths; this headed leg proves the
+  // guest bootloader export and host cold-boot/rollback handshake end to end.
   const switched = await runGuest(
-    `system=$(readlink /run/current-system); yore-system switch "$system"; printf 'GEN-AFTER=%s\\n' "$(yore-system generation)"`,
+    `profile=/nix/var/nix/profiles; system=$(readlink -f /run/current-system); rm -f "$profile/system-2-link" && ln -s "$system" "$profile/system-2-link" && ln -sfn system-2-link "$profile/system" && sh "$system/activate" "$system" && printf 'GEN-AFTER=%s\\n' "$(yore-system generation)"`,
     "GEN-AFTER=2",
     COMMAND_TIMEOUT,
   );
-  check(/GEN-AFTER=2\b/.test(switched), `${upper}: yore-system created generation 2`);
+  check(/GEN-AFTER=2\b/.test(switched), `${upper}: activated staged generation 2`);
   await shutdown();
   durable = await state(mode);
   check(durable.manifest?.generation === 2, `${upper}: host archived generation 2`);

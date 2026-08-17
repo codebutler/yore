@@ -118,3 +118,14 @@ more field testing. The transferable lesson is sharper than the original one:
 mode identity must follow every persistent artifact that contains mode-specific
 executables. Filtering the bootloader was necessary, but it could not make a
 shared root filesystem coherent.
+
+## Closing the persistence loop
+
+The final check is now executable instead of ceremonial. A dedicated headed
+Chromium lane consumes the production Linux channel and takes each memory mode
+through a fresh install, a browser reload and cold boot, a second Nix system
+generation, host-side rollback, and another relaunch. It then switches between
+the two already-installed systems, proves both disk journals and boot namespaces
+remain intact, and performs Reset followed by a clean reseed while preserving
+the deliberately shared home directory. Screenshots, the transcript, and a
+machine-readable report are retained with every run.

@@ -1,0 +1,29 @@
+.github/workflows/linux-persistence-e2e.yml
+  s_5c319dde45a577::t_47746de9ac1cc4 58
+  s_5c319dde45a577::t_b4ea63633456f6 1-57,59-65
+scripts/e2e/linux-persistence.mjs
+  s_5c319dde45a577::t_b4ea63633456f6 1-40,42-104,109-223,228-268,273-283,288-294,303-312,315-318
+  s_5c319dde45a577::t_f5f2c0161243fc 295-302
+  s_5c319dde45a577::t_47746de9ac1cc4 41,105-108,224-227,269-272,284-287,313-314
+docs/linux.md
+  s_5c319dde45a577::t_b4ea63633456f6 754,764-768
+blog/2026-08-15-two-linuxes-one-channel.md
+  s_5c319dde45a577::t_47746de9ac1cc4 130-131
+  s_5c319dde45a577::t_b4ea63633456f6 121-129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "a3124be815e1f4f464dcbdd697fde8b3a1da9ebd",
+  "prompts": {},
+  "sessions": {
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

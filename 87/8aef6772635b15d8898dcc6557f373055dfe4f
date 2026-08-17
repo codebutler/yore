@@ -1,0 +1,264 @@
+js/apps/internals/view-vfs.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 47
+js/apps/machines/view.ts
+  s_f1a5bd6f484102::t_a94b88c8711c32 278,296
+  s_f1a5bd6f484102::t_7b4803932f9e9e 251
+  s_f1a5bd6f484102::t_ae16534093f66c 274,467
+scripts/e2e/surf-real-contextmenu.mjs
+  s_f1a5bd6f484102::t_d96ae7304d330d 127
+js/apps/page/driver.ts
+  s_f1a5bd6f484102::t_959d65a073a928 215-216
+scripts/e2e/wine-a11y-probe.mjs
+  s_f1a5bd6f484102::t_d96ae7304d330d 136
+js/window-shortcuts.ts
+  s_f1a5bd6f484102::t_1331efc21591ae 277-287,336-353
+  s_f1a5bd6f484102::t_808e29f9af5739 261
+js/apps/buzz/buddy-list-view.ts
+  s_f1a5bd6f484102::t_7b4803932f9e9e 367
+js/apps/solitaire/view.ts
+  s_f1a5bd6f484102::t_f2529ff54747d3 240
+  s_f1a5bd6f484102::t_959d65a073a928 139,187-188,239,241-242
+scripts/e2e/surf-chrome-shots.mjs
+  s_f1a5bd6f484102::t_d96ae7304d330d 129
+js/drop-targets.ts
+  s_f1a5bd6f484102::t_ce45b5c5d33530 110
+js/gecko/chrome.ts
+  s_f1a5bd6f484102::t_44646d6d4b4df4 508-509
+js/apps/weave/view.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 499
+js/apps/surf/view.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 774
+  s_f1a5bd6f484102::t_06ed7317457778 152
+  s_f1a5bd6f484102::t_44646d6d4b4df4 154
+js/apps/settings-yorenet/server-view.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 256
+js/apps/buzz/im-window-view.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 174
+js/path-bar.ts
+  s_f1a5bd6f484102::t_431a50c2bb638a 430
+sdk/gui/menu.ts
+  s_f1a5bd6f484102::t_73f215c65bbe2d 698
+  s_f1a5bd6f484102::t_da6af98ca5f52e 401,838
+  s_f1a5bd6f484102::t_97613f325cc703 487,489-490
+  s_f1a5bd6f484102::t_a5eee23e6b7be2 540-625,634-635,653,673
+  s_f1a5bd6f484102::t_2cfe543c86adba 846-847,871,894-901,905-907,915,924,941-946,961-962,965,976
+  s_f1a5bd6f484102::t_2e834ee47725d0 376-380,488
+  s_f1a5bd6f484102::t_1d94d06860d493 27
+  s_f1a5bd6f484102::t_808e29f9af5739 685
+  s_f1a5bd6f484102::t_a85b367249d419 706-707,746-747,751,758-762
+  s_f1a5bd6f484102::t_dee85e14eb4f46 531
+js/apps/internals/view-performance.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 124
+js/clipart.ts
+  s_f1a5bd6f484102::t_2bd445c9ad1743 112,128,161-163
+js/apps/cards/view.ts
+  s_f1a5bd6f484102::t_44646d6d4b4df4 125
+  s_f1a5bd6f484102::t_7b4803932f9e9e 168
+js/apps/slide/slide-window.ts
+  s_f1a5bd6f484102::t_c44d82a3a05b10 763,766,791,797-798
+js/apps/archiver/view.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 227
+js/folder-view.ts
+  s_f1a5bd6f484102::t_a52a64306af8c6 387-389
+  s_f1a5bd6f484102::t_a74fbbf96fc55b 306
+  s_f1a5bd6f484102::t_ae16534093f66c 390
+  s_f1a5bd6f484102::t_77ea441b19be8a 794
+scripts/e2e/surf-gecko-hermetic.mjs
+  s_f1a5bd6f484102::t_d96ae7304d330d 192
+js/apps/internals/view-processes.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 88
+js/window-manager/index.ts
+  s_f1a5bd6f484102::t_ce45b5c5d33530 906
+sdk/gui/surface.ts
+  s_f1a5bd6f484102::t_ce45b5c5d33530 193,197,206,211
+  s_f1a5bd6f484102::t_808e29f9af5739 202-205,207-210,212-213,410
+  s_f1a5bd6f484102::t_91082ee5f44c21 47
+scripts/linux-demo/disc-boot-cc.mjs
+  s_f1a5bd6f484102::t_d96ae7304d330d 129,132
+  s_f1a5bd6f484102::t_f2529ff54747d3 131
+sdk/gui/card-table.ts
+  s_f1a5bd6f484102::t_bf7c40c5eec77b 279,300,358,377,380-381,391,400,422
+  s_f1a5bd6f484102::t_f77cd308271029 526,554,583,603-604,612,625-626,646,701,703-704,706,712,718,728,734,764-765,843-844,864,905
+  s_f1a5bd6f484102::t_a47e24116f056e 232,527-532,534,536,605-610
+  s_f1a5bd6f484102::t_511ecefea89818 111-114,116-118,146,151-153,742,752,785,788-789,793
+  s_f1a5bd6f484102::t_ee0deb25894bbb 34,87,105,115,119-138,140-143,145,147-150,154-231,233-240,242-255
+  s_f1a5bd6f484102::t_778959c042a5f7 35,139
+scripts/e2e/mirc-nag-repro.mjs
+  s_f1a5bd6f484102::t_d96ae7304d330d 282
+js/apps/beacon/view.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 996
+sdk/gui/listbox.ts
+  s_f1a5bd6f484102::t_808e29f9af5739 109
+  s_f1a5bd6f484102::t_b359441f7ca2f6 83,137,153,157,165-166,171,187,251
+  s_f1a5bd6f484102::t_da6af98ca5f52e 25,167-170
+js/apps/internals/view-bus.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 134
+sdk/platform/vendors/pdfjs.ts
+  s_f1a5bd6f484102::t_325685d69a2a2b 53-55
+js/apps/calendar/view.ts
+  s_f1a5bd6f484102::t_7b4803932f9e9e 116
+js/dialog.ts
+  s_f1a5bd6f484102::t_d3911f9728dd0d 38
+  s_f1a5bd6f484102::t_06ed7317457778 665
+  s_f1a5bd6f484102::t_44646d6d4b4df4 666,767
+  s_f1a5bd6f484102::t_b7e09c4122e331 222,252,257,261,555,578
+  s_f1a5bd6f484102::t_a94b88c8711c32 247,574
+scripts/e2e/wine-freeze-probe.mjs
+  s_f1a5bd6f484102::t_d96ae7304d330d 273
+scripts/e2e/disc-wizard-shot.mjs
+  s_f1a5bd6f484102::t_d96ae7304d330d 42
+js/gecko/popup-host.ts
+  s_f1a5bd6f484102::t_a94b88c8711c32 170
+js/apps/usage/view.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 389
+js/apps/chirp/view.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 1507
+js/apps/buzz/dialogs.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 225,242
+js/document-window.ts
+  s_f1a5bd6f484102::t_f2529ff54747d3 643
+js/apps/internals/view-network.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 253,312
+js/apps/scribe/view.ts
+  s_f1a5bd6f484102::t_7b4803932f9e9e 149
+sdk/gui/style-rule.ts
+  s_f1a5bd6f484102::t_a74fbbf96fc55b 10
+js/apps/mail/view.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 210
+js/apps/internals/view-registry.ts
+  s_f1a5bd6f484102::t_a52a64306af8c6 211-215,250-256
+  s_f1a5bd6f484102::t_ae16534093f66c 246
+js/apps/viewer/view.ts
+  s_f1a5bd6f484102::t_a94b88c8711c32 181
+  s_f1a5bd6f484102::t_7b4803932f9e9e 195,254
+  s_f1a5bd6f484102::t_ae16534093f66c 353,355
+js/apps/machines/vm-view.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 377
+js/apps/filer/view.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 184
+js/apps/installer/view.ts
+  s_f1a5bd6f484102::t_18ec8d0970a492 12,67,166,277
+sdk/gui/toolkit.ts
+  s_f1a5bd6f484102::t_a94b88c8711c32 1252-1259,3156-3160,3162-3165
+  s_f1a5bd6f484102::t_b5d0c5522f7fff 2804
+  s_f1a5bd6f484102::t_a0121f0d58b732 61
+  s_f1a5bd6f484102::t_1653fbe3f7f976 3591,3597
+  s_f1a5bd6f484102::t_dee85e14eb4f46 3144-3155,3161,3166
+  s_f1a5bd6f484102::t_1d94d06860d493 3093-3095
+  s_f1a5bd6f484102::t_a059d047f99f43 319-320,330,365,379,382,424,481-482,489-492,494-503,505-511
+  s_f1a5bd6f484102::t_7b4803932f9e9e 2418,2565,3415
+  s_f1a5bd6f484102::t_ad7692f83d4c07 318,1512,1514,2573,2588,2606,2622,2637,2785,2803,2805-2807,2990,3004
+  s_f1a5bd6f484102::t_735d48bb13fbb8 2798,2814,3175,3573-3574,3587
+  s_f1a5bd6f484102::t_fdfb8ab4d418bf 486,493,504
+  s_f1a5bd6f484102::t_4349ac8be2329e 3804-3805,3809-3840,3843,3845-3851,3951,3957
+  s_f1a5bd6f484102::t_30aff12f2841c2 487,1054,3674-3676,3678-3687,3689-3710,3713-3715,3717-3728,3730,3734-3735,3740,3743,3747,3749,3763-3767,3769-3775,3777,5500
+  s_f1a5bd6f484102::t_b32014ac19d563 820-822,979-981,1052-1053
+  s_f1a5bd6f484102::t_83ffd51478c303 1228-1251,1260-1263,5486-5499
+  s_f1a5bd6f484102::t_a74fbbf96fc55b 4273-4275
+  s_f1a5bd6f484102::t_b02d58fd703d0b 321,329,338-342
+  s_f1a5bd6f484102::t_8d7b9436fab343 3688,3712,3729,3768,3776
+  s_f1a5bd6f484102::t_36426ebb5a527d 488
+js/apps/slide/view.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 196
+js/fancytext.ts
+  s_f1a5bd6f484102::t_2bd445c9ad1743 603,615,651-653
+js/apps/page/view.ts
+  s_f1a5bd6f484102::t_959d65a073a928 201
+scripts/e2e/butler-model-install.mjs
+  s_f1a5bd6f484102::t_d96ae7304d330d 54,56,105
+scripts/e2e/boxedwine-rootless.mjs
+  s_f1a5bd6f484102::t_d96ae7304d330d 132
+js/desktop/context-menu.ts
+  s_f1a5bd6f484102::t_ce45b5c5d33530 17
+css/main.css
+  s_f1a5bd6f484102::t_325685d69a2a2b 28,58
+js/apps/settings-yorenet/view.ts
+  s_f1a5bd6f484102::t_a94b88c8711c32 130
+js/apps/internals/chrome.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 166
+js/run-dialog.ts
+  s_f1a5bd6f484102::t_1653fbe3f7f976 367,375,383
+  s_f1a5bd6f484102::t_8948e28b7843d8 368-373
+  s_f1a5bd6f484102::t_778959c042a5f7 376-382
+js/apps/help/view.ts
+  s_f1a5bd6f484102::t_7b4803932f9e9e 241
+js/apps/page/float.ts
+  s_f1a5bd6f484102::t_959d65a073a928 34-36,105-106
+  s_f1a5bd6f484102::t_59c04741f931e5 159
+js/app-mount.ts
+  s_f1a5bd6f484102::t_c7f2b279d8cbbe 656
+  s_f1a5bd6f484102::t_80bf4fbc9d5429 671,681
+js/desktop/index.ts
+  s_f1a5bd6f484102::t_ce45b5c5d33530 696
+  s_f1a5bd6f484102::t_2caf16b2921f1d 695,697
+scripts/check-toolkit-purity.mjs
+  s_f1a5bd6f484102::t_325685d69a2a2b 35-36,45,73
+sdk/gui/window-surface.ts
+  s_f1a5bd6f484102::t_f2529ff54747d3 729-734,1571,1622-1625
+  s_f1a5bd6f484102::t_d3911f9728dd0d 72
+  s_f1a5bd6f484102::t_4cc5fccd505a7f 740,744-745,807,809,825,827
+  s_f1a5bd6f484102::t_1d94d06860d493 872,878,880-881,1080,1366,1372-1373
+  s_f1a5bd6f484102::t_431a50c2bb638a 150-151,717,935
+  s_f1a5bd6f484102::t_986904c8736d5e 183,187,190,287,314,357,416,541,561-562,601,1574
+  s_f1a5bd6f484102::t_80bf4fbc9d5429 193,199,202-203,209,212,218,225,231,239,242,251,254,261,265-266,290,294,297,305,326,330,362,419,546,568-569,606,870-871,1614,1634
+  s_f1a5bd6f484102::t_277509da4ca0fa 808,810-824,826,828-830,932-934,1037,1117,1146,1153,1195
+  s_f1a5bd6f484102::t_bd5adc60617e09 302,1047-1048
+  s_f1a5bd6f484102::t_c7f2b279d8cbbe 301,312,1130
+sdk/gui/drag-reorder.ts
+  s_f1a5bd6f484102::t_ad7692f83d4c07 11
+  s_f1a5bd6f484102::t_4ba64e4ae672a7 9-10,25-26
+js/apps/page/find.ts
+  s_f1a5bd6f484102::t_959d65a073a928 119-120
+js/open-with-dialog.ts
+  s_f1a5bd6f484102::t_2bd445c9ad1743 142,159-160,163,168,178-179
+js/apps/burst/view.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 165
+js/taskbar/start-menu.ts
+  s_f1a5bd6f484102::t_ce45b5c5d33530 140
+scripts/visual/shoot-windows.mjs
+  s_f1a5bd6f484102::t_f2529ff54747d3 105
+js/boot-session.ts
+  s_f1a5bd6f484102::t_a52a64306af8c6 190,214-216,531
+  s_f1a5bd6f484102::t_06ed7317457778 198-199,235
+  s_f1a5bd6f484102::t_a94b88c8711c32 236
+scripts/e2e/surf-gecko-https-preview.mjs
+  s_f1a5bd6f484102::t_d96ae7304d330d 48
+js/apps/buzz/chat-room-view.ts
+  s_f1a5bd6f484102::t_a94b88c8711c32 375
+  s_f1a5bd6f484102::t_ae16534093f66c 217
+js/network/status-window.ts
+  s_f1a5bd6f484102::t_e4cbd251014d23 105
+  s_f1a5bd6f484102::t_a52a64306af8c6 111
+  s_f1a5bd6f484102::t_277509da4ca0fa 67,76
+docs/superpowers/plans/2026-08-16-yoreui-dom-public-api-removal.html
+  s_f1a5bd6f484102::t_187f677c847118 653,655,658-659,665-666,669-670,680
+js/window-manager/dialog-host.ts
+  s_f1a5bd6f484102::t_986904c8736d5e 153
+js/apps/tasks/view.ts
+  s_f1a5bd6f484102::t_ae16534093f66c 195
+sdk/platform/dom.ts
+  s_f1a5bd6f484102::t_b5d0c5522f7fff 423
+js/quick-look.ts
+  s_f1a5bd6f484102::t_fbf2a02b5b58bd 423
+  s_f1a5bd6f484102::t_1331efc21591ae 255-262,274-276,279-286,297,410-416
+  s_f1a5bd6f484102::t_778959c042a5f7 267-272,527
+  s_f1a5bd6f484102::t_808e29f9af5739 245
+  s_f1a5bd6f484102::t_71a17eff79578d 250-251
+  s_f1a5bd6f484102::t_f9b0984ed81e67 273
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "878aef6772635b15d8898dcc6557f373055dfe4f",
+  "prompts": {},
+  "sessions": {
+    "s_f1a5bd6f484102": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00298-425a-7023-afc5-ec78144ac34f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

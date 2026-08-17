@@ -17,6 +17,7 @@ import { serveCtlVsock } from "../guest-ctl/vsock.ts";
 import type { CtlSeams } from "../guest-ctl/protocol.ts";
 import { createGuestAudioSink } from "./guest-audio.ts";
 import { serveGuestFs } from "./guest-fs.ts";
+import { syncGuestFilesystems } from "./guest-sync.ts";
 import { getWaylandCompositor, type WaylandCompositor } from "./wayland-compositor.ts";
 import * as vfs from "../vfs/index.ts";
 import * as vnet from "../vnet/index.ts";
@@ -639,6 +640,22 @@ export function createKernelService(
    *  notice (hangup) — the windows are the Terminal app's, so they stay open. */
   async function shutdown({ releaseLock = true }: { releaseLock?: boolean } = {}) {
     stopDiskAutosave();
+    const h = handle;
+    if (h && stateDiskInstalled) {
+      try {
+        // saveDisk() sees virtio sectors, not Linux's still-dirty page cache.
+        // Flush the guest first so profile/package/home mutations become block
+        // writes before the host snapshots the incremental disk journal.
+        await syncGuestFilesystems(h.console(h.consoleCount - 1));
+      } catch (error) {
+        // A wedged guest must remain force-stoppable. Keep the old best-effort
+        // shutdown behavior, but make the durability loss visible.
+        console.warn("[linux] guest filesystem sync failed; forcing shutdown", error);
+      }
+      // The sync itself raises blk-dirty notifications; cancel the debounce it
+      // scheduled and capture those sectors in the explicit shutdown flush.
+      stopDiskAutosave();
+    }
     await persistStateDisk();
     // (hangup → kill → onKill deletes the entry; deleting the CURRENT entry
     // during Set iteration is safe per spec)

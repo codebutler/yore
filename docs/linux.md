@@ -757,7 +757,8 @@ The guest-side install/installed split, second virtio-blk device, standard Nix
 system generations, atomic boot export, legacy-profile migration, and
 generation-owned boot artifacts are in nix-wasm. The Yore host half supplies
 one state disk per memory mode, appends each incremental CBHD delta without discarding
-earlier sectors, flushes before kill, locks across tabs, enforces a quota guard,
+earlier sectors, waits for an in-guest filesystem `sync` before the final dirty-sector
+snapshot and kernel kill, locks across tabs, enforces a quota guard,
 exposes Reset Linux and Roll Back Linux, and preserves the MMU/NOMMU selector.
 Rollback filters retained generations by the selected mode and exact engine ABI,
 then the guest synchronizes its installed profile to the host-selected boot

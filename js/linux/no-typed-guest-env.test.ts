@@ -41,13 +41,32 @@ test("the Linux app must not grow its own typed-env workaround", () => {
   expect(linuxApp).not.toMatch(/waylandproxyd/);
 });
 
-test("a durable boot mirror enables capture in the same disk flush", () => {
+test("installed metadata commits only after its disk frames", () => {
   const body = kernel.match(
     /async function persistStateDiskBody\(\): Promise<void> \{([\s\S]*?)\n  \}/,
   )?.[1];
   expect(body).toBeDefined();
-  expect(body!.indexOf("await recordBootMirrorState()")).toBeGreaterThan(-1);
-  expect(body!.indexOf("await recordBootMirrorState()")).toBeLessThan(
-    body!.indexOf("captureStateDiskDelta()"),
+  expect(body!.indexOf("await prepareBootMirrorState()")).toBeGreaterThan(-1);
+  expect(body!.indexOf("await appendStateDiskOverlay")).toBeGreaterThan(-1);
+  expect(body!.indexOf("await appendStateDiskOverlay")).toBeLessThan(
+    body!.indexOf("await saveLinuxState(preparedInstall.state"),
+  );
+});
+
+test("pagehide snapshots the worker disk synchronously before persistence", () => {
+  const body = kernel.match(/function flushCachedDiskOnPageHide\(\) \{([\s\S]*?)\n  \}/)?.[1];
+  expect(body).toBeDefined();
+  expect(body!.indexOf("captureStateDiskDelta()")).toBeGreaterThan(-1);
+  expect(body!.indexOf("captureStateDiskDelta()")).toBeLessThan(
+    body!.indexOf("persistStateDisk()"),
+  );
+});
+
+test("first install uses bounded interval snapshots instead of dirty-event debounce", () => {
+  const body = kernel.match(/function scheduleDiskAutosave\(\) \{([\s\S]*?)\n  \}/)?.[1];
+  expect(body).toBeTruthy();
+  expect(body).toContain("if (!stateDiskInstalled) return;");
+  expect(body.indexOf("if (!stateDiskInstalled) return;")).toBeLessThan(
+    body.indexOf("debounceTimer = setTimeout"),
   );
 });

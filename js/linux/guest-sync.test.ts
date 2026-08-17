@@ -24,8 +24,10 @@ describe("syncGuestFilesystems", () => {
   test("waits for the post-sync marker rather than accepting command echo", async () => {
     let emitResult = (): void => {};
     const fake = fakeConsole((command, emit) => {
-      emit(command);
-      const marker = /'(__YORE_SYNC_[^']+__)'/.exec(command)?.[1];
+      emit(`old buffered output\r\n# ${command}`);
+      const parts = /'(__YORE_SYNC_%s_%s__)\\n' '([0-9]+)' '([0-9]+)'/.exec(command);
+      const marker = parts?.[1].replace("%s", parts[2]).replace("%s", parts[3]);
+      expect(command).not.toContain(marker);
       emitResult = () => emit(`\r\n${marker}\r\n# `);
     });
 

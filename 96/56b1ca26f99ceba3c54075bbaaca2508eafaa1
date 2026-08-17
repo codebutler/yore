@@ -1,0 +1,41 @@
+js/apps/burst/panels.ts
+  s_f1a5bd6f484102::t_e0308734e10831 248,282
+docs/superpowers/plans/2026-08-16-yoreui-dom-public-api-removal.html
+  s_f1a5bd6f484102::t_b2fb83e3e95002 612,621-622
+  s_f1a5bd6f484102::t_def21d1fef3f45 623-630
+js/apps/buzz/signon-view.ts
+  s_f1a5bd6f484102::t_363d476c4a5441 142
+js/dialog.ts
+  s_f1a5bd6f484102::t_e0308734e10831 743
+js/apps/cards/view.ts
+  s_f1a5bd6f484102::t_2ea9bf0f1e6dfa 311
+js/gecko/chrome.ts
+  s_f1a5bd6f484102::t_e0308734e10831 510
+js/apps/stickies/view.ts
+  s_f1a5bd6f484102::t_dcf99470157045 79
+  s_f1a5bd6f484102::t_a43c557f4c119a 78
+js/apps/groove/view.ts
+  s_f1a5bd6f484102::t_e0308734e10831 114
+js/apps/beacon/view.ts
+  s_f1a5bd6f484102::t_b1bfda4a948183 790
+  s_f1a5bd6f484102::t_095cb7b9537257 832
+  s_f1a5bd6f484102::t_3466c6c64dc2e6 760-761,797
+js/apps/buzz/dialogs.ts
+  s_f1a5bd6f484102::t_e0308734e10831 311
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "9656b1ca26f99ceba3c54075bbaaca2508eafaa1",
+  "prompts": {},
+  "sessions": {
+    "s_f1a5bd6f484102": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00298-425a-7023-afc5-ec78144ac34f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -16,7 +16,7 @@
 // never unwrapped here — new panes mount via `hostEl.mount`, the resize
 // watch via `hostEl.onResize`, the refocus-on-click watch via
 // `hostEl.onPointerDown` (all `Host` methods that keep the unwrap inside
-// platform). Tab/gutter/bell markup is built with `createEl`/`El`; renderer
+// platform). Tab/gutter/bell markup is built with native DOM; renderer
 // keyboard shortcuts arrive as `KeySample`s. The renderers + shell sessions +
 // term-* modules stay untouched .js/.ts behind this boundary (typed
 // structurally at the seam below).
@@ -27,7 +27,7 @@ import { dispatchUrl, isInternalUrl } from "../../url-schemes.ts";
 import { notify } from "../../notify.ts";
 import { beep } from "../../audio.ts";
 import { tooltip } from "../../tooltip.ts";
-import { createEl, type El, type Host, type KeySample } from "../../../sdk/platform/dom.ts";
+import { type Host, type KeySample } from "../../../sdk/platform/dom.ts";
 import { createXtermRenderer } from "./renderer-xterm.ts";
 import { openSession } from "./session.ts";
 import { openShSession } from "../../ash/sh-session.ts";
@@ -139,8 +139,8 @@ interface TabHeavy {
   id: string;
   renderer: Renderer;
   session: ShellSession | null;
-  screen: El;
-  gutter: El;
+  screen: HTMLElement;
+  gutter: HTMLElement;
   cwd?: string;
   /** The tab's model record — carried on the heavy record so window-agnostic
    *  callbacks (the OSC title) write to it directly instead of looking it up
@@ -171,7 +171,7 @@ export function createTerminalDriver(
     if (!rec) return;
     store.activeId.set(id);
     for (const [tid, t] of heavy) {
-      t.screen.style("display", tid === id ? "block" : "none");
+      t.screen.style.setProperty("display", tid === id ? "block" : "none");
     }
     rec.renderer.fit();
     rec.renderer.focus();
@@ -324,10 +324,10 @@ export function createTerminalDriver(
     const n = store.nextNumber();
     const id = store.mintId(n);
 
-    const screen = createEl("div");
-    screen.style("position", "absolute");
-    screen.style("inset", "0");
-    screen.style("background", "var(--bg-input)");
+    const screen = document.createElement("div");
+    screen.style.setProperty("position", "absolute");
+    screen.style.setProperty("inset", "0");
+    screen.style.setProperty("background", "var(--bg-input)");
     hostEl.mount(screen);
 
     // Build the renderer (Ghostty's is async — it compiles WASM the first time).
@@ -346,13 +346,13 @@ export function createTerminalDriver(
     }
 
     // The OSC-133 prompt-mark gutter overlay (hidden until the first mark).
-    const gutter = createEl("div");
-    gutter.style("position", "absolute");
-    gutter.style("inset", "0 auto 0 0");
-    gutter.style("width", "9px");
-    gutter.style("pointer-events", "none");
-    gutter.style("z-index", "2");
-    gutter.style("display", "none");
+    const gutter = document.createElement("div");
+    gutter.style.setProperty("position", "absolute");
+    gutter.style.setProperty("inset", "0 auto 0 0");
+    gutter.style.setProperty("width", "9px");
+    gutter.style.setProperty("pointer-events", "none");
+    gutter.style.setProperty("z-index", "2");
+    gutter.style.setProperty("display", "none");
     screen.append(gutter);
 
     const tab: TerminalTab = { id, n, shell, rendererKind, title: signal(String(n)) };
@@ -385,25 +385,25 @@ export function createTerminalDriver(
 
     const drawGutter = () => {
       const ms = renderer.marks?.() ?? [];
-      gutter.clearChildren();
+      gutter.replaceChildren();
       if (!ms.length) return;
       const { top, rows, cellHeight } = renderer.viewport();
       if (!cellHeight) return;
-      gutter.style("display", "block");
+      gutter.style.setProperty("display", "block");
       for (const m of ms) {
         const row = m.line - top;
         if (row < 0 || row >= rows) continue;
-        const dot = createEl("button");
-        dot.style("position", "absolute");
-        dot.style("left", "1px");
-        dot.style("width", "7px");
-        dot.style("height", "7px");
-        dot.style("padding", "0");
-        dot.style("border", "none");
-        dot.style("border-radius", "1px");
-        dot.style("pointer-events", "auto");
-        dot.style("cursor", "var(--cursor-pointer)");
-        dot.style(
+        const dot = document.createElement("button");
+        dot.style.setProperty("position", "absolute");
+        dot.style.setProperty("left", "1px");
+        dot.style.setProperty("width", "7px");
+        dot.style.setProperty("height", "7px");
+        dot.style.setProperty("padding", "0");
+        dot.style.setProperty("border", "none");
+        dot.style.setProperty("border-radius", "1px");
+        dot.style.setProperty("pointer-events", "auto");
+        dot.style.setProperty("cursor", "var(--cursor-pointer)");
+        dot.style.setProperty(
           "background",
           m.exit
             ? "rgb(var(--c-warn) / 0.9)"
@@ -411,9 +411,15 @@ export function createTerminalDriver(
               ? "rgb(var(--c-fg) / 0.4)"
               : "rgb(var(--c-accent) / 0.65)",
         );
-        dot.style("top", `${Math.round(row * cellHeight + (cellHeight - 7) / 2)}px`);
+        dot.style.setProperty("top", `${Math.round(row * cellHeight + (cellHeight - 7) / 2)}px`);
         tooltip(dot, m.running ? "Running…" : m.exit === undefined ? "Prompt" : `Exit ${m.exit}`);
-        dot.on("click", () => renderer.scrollToAbsLine(m.line));
+        (() => {
+          const controller = new AbortController();
+          dot.addEventListener("click", () => renderer.scrollToAbsLine(m.line), {
+            signal: controller.signal,
+          });
+          return () => controller.abort();
+        })();
         gutter.append(dot);
       }
     };
@@ -484,17 +490,17 @@ export function createTerminalDriver(
 }
 
 // Visual bell: restart a brief overlay fade on the screen pane. Built inline
-// (no app CSS sheet) with a WAAPI keyframe (El.animate) so no @keyframes
+// (no app CSS sheet) with a WAAPI keyframe (HTMLElement.animate) so no @keyframes
 // rule is needed.
-function flashBell(screen: El): void {
-  const flash = createEl("div");
-  flash.style("position", "absolute");
-  flash.style("inset", "0");
-  flash.style("background", "rgb(var(--c-fg) / 0.22)");
-  flash.style("pointer-events", "none");
-  flash.style("z-index", "3");
+function flashBell(screen: HTMLElement): void {
+  const flash = document.createElement("div");
+  flash.style.setProperty("position", "absolute");
+  flash.style.setProperty("inset", "0");
+  flash.style.setProperty("background", "rgb(var(--c-fg) / 0.22)");
+  flash.style.setProperty("pointer-events", "none");
+  flash.style.setProperty("z-index", "3");
   screen.append(flash);
-  flash
+  void flash
     .animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-out" })
-    .then(() => flash.remove());
+    .finished.then(() => flash.remove());
 }

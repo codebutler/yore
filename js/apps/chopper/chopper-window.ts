@@ -33,7 +33,7 @@ import { createGame, WORLD_H, WORLD_W } from "./game.ts";
 import { createAI } from "./ai.ts";
 import { renderFrame, createTheme, renderRadar, type ChopperTheme } from "./render.ts";
 import { attachInput, type ChopperInput } from "./input.ts";
-import { wrapEl, type Host, type KeySample } from "../../../sdk/platform/dom.ts";
+import { type Host, type KeySample } from "../../../sdk/platform/dom.ts";
 import { asCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
 import { createAlerts } from "./alerts.ts";
 import * as sound from "./sound.ts";
@@ -404,7 +404,7 @@ export interface ChopperDriver {
 
 export function createChopperDriver(hostEl: Host): ChopperDriver {
   const proc = getProc("chopper");
-  const body = hostEl.node().raw;
+  const body = hostEl.node();
   const rootNode = body.getRootNode() as ShadowRoot | null;
   ensureStyles(rootNode);
   body.className = "chopper-body";
@@ -437,13 +437,13 @@ export function createChopperDriver(hostEl: Host): ChopperDriver {
   // transferControlToOffscreen() (inside asCanvas) hands back a GENUINE
   // OffscreenCanvasRenderingContext2D — render.ts/sprites.ts (no-DOM app
   // code) draw through it directly, with no cast at the driver boundary.
-  const radarSurface: CanvasEl = asCanvas(wrapEl(radarCanvas));
+  const radarSurface: CanvasEl = asCanvas(radarCanvas);
   radarSurface.setBacking(640, 28);
   radarWrap.append(radarCanvas);
 
   const stage = mk("div", "chopper-stage");
   const canvas = mk("canvas", "chopper-canvas") as HTMLCanvasElement;
-  const canvasSurface: CanvasEl = asCanvas(wrapEl(canvas));
+  const canvasSurface: CanvasEl = asCanvas(canvas);
   canvasSurface.setBacking(640, 360);
 
   const orderPanelEl = mk("div", "chopper-order-panel");
@@ -1089,7 +1089,7 @@ export function createChopperDriver(hostEl: Host): ChopperDriver {
   camera.x = 0;
   camera.y = 0;
 
-  input = attachInput(wrapEl(canvas), {
+  input = attachInput(canvas, {
     getCamera: () => camera,
     getCanvasSize: () => ({ cw: canvasSize.w, ch: canvasSize.h }),
     onMissileLaunch: () => game!.launchSmartMissile("player"),

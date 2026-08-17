@@ -50,6 +50,10 @@ function escapeRegExp(s: string): string {
  *  closes any open popover. */
 export function attachInlineCompletion<T>(hostEl: Host, opts: InlineCompletionOpts<T>): Dispose {
   const el = hostEl.node();
+  if (!(el instanceof HTMLInputElement) && !(el instanceof HTMLTextAreaElement)) {
+    throw new Error("Inline completion requires an input or textarea");
+  }
+  const field: HTMLInputElement | HTMLTextAreaElement = el;
   const triggerRe = new RegExp(escapeRegExp(opts.trigger) + "([A-Za-z0-9_]*)$");
   const label = opts.label ?? ((item: T) => String(item));
   const insertText = opts.insertText ?? label;
@@ -77,15 +81,16 @@ export function attachInlineCompletion<T>(hostEl: Host, opts: InlineCompletionOp
   }
 
   function accept(item: T): void {
-    const before = el.getValue().slice(0, el.selectionStart());
-    const after = el.getValue().slice(el.selectionStart());
+    const selection = field.selectionStart ?? 0;
+    const before = field.value.slice(0, selection);
+    const after = field.value.slice(selection);
     const replaced = before.replace(triggerRe, opts.trigger + insertText(item) + " ");
-    el.setValue(replaced + after);
+    field.value = replaced + after;
     const pos = replaced.length;
-    el.setSelectionRange(pos, pos);
-    el.notifyInput();
+    field.setSelectionRange(pos, pos);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
     destroy();
-    el.focus();
+    field.focus();
   }
 
   function render(candidates: T[]): void {
@@ -97,7 +102,7 @@ export function attachInlineCompletion<T>(hostEl: Host, opts: InlineCompletionOp
     highlightIndex = -1;
     if (!listbox) {
       const handle = openListbox<T>({
-        anchor: () => el.measure(),
+        anchor: () => field.getBoundingClientRect(),
         placement: "bottom-start",
         renderRow,
         onActivate: (item) => accept(item),
@@ -112,16 +117,18 @@ export function attachInlineCompletion<T>(hostEl: Host, opts: InlineCompletionOp
   }
 
   function onInput(): void {
-    const before = el.getValue().slice(0, el.selectionStart());
+    const before = field.value.slice(0, field.selectionStart ?? 0);
     const m = triggerRe.exec(before);
     if (m) render(opts.getCandidates(m[1]));
     else destroy();
   }
 
-  const offInput = el.on("input", onInput);
+  field.addEventListener("input", onInput);
+  const offInput = () => field.removeEventListener("input", onInput);
 
-  const offKeys = el.onKeys((k) => {
-    if (k.kind !== "down") return;
+  const onKeyDown = (event: Event) => {
+    if (!(event instanceof KeyboardEvent)) return;
+    const k = event;
     if (!listbox) return;
     if (k.key === "ArrowDown") {
       k.preventDefault();
@@ -137,13 +144,17 @@ export function attachInlineCompletion<T>(hostEl: Host, opts: InlineCompletionOp
     } else if (k.key === "Escape") {
       destroy();
     }
-  });
+  };
+  field.addEventListener("keydown", onKeyDown);
+  const offKeys = () => field.removeEventListener("keydown", onKeyDown);
 
-  const offBlur = el.on("blur", () => {
+  const onBlur = () => {
     // Delay so a pointerdown on a popover row (openListbox's own
     // pointerdown+preventDefault accept handler) lands first.
     setTimeout(() => destroy(), 150);
-  });
+  };
+  field.addEventListener("blur", onBlur);
+  const offBlur = () => field.removeEventListener("blur", onBlur);
 
   return () => {
     offInput();

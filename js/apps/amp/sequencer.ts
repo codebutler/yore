@@ -18,14 +18,14 @@
 // the scroll pane; tick() just snaps scrollLeft each frame.
 //
 // #807 DOM-free port: `mountSequencer(hostEl)` builds the two-pane structure
-// ONCE (via sdk/platform's El/CanvasEl) and returns a `SequencerHandle` the
+// ONCE (via sdk/platform's HTMLElement/CanvasEl) and returns a `SequencerHandle` the
 // caller (amp-window.ts) re-uses across every subsequent MIDI load —
 // `CanvasEl` wraps `transferControlToOffscreen()`, a one-shot operation, so
 // building a fresh canvas per song (the classic root+querySelector shape)
 // would throw on the second load. State is closure-local per mount, not a
 // WeakMap<HTMLElement,…> keyed by a root the no-DOM gate can't name.
 
-import { createEl, type El, type Host } from "../../../sdk/platform/dom.ts";
+import { type Host, onElementDelegated } from "../../../sdk/platform/dom.ts";
 import { asCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
 
 const PX_PER_SEC = 60;
@@ -91,7 +91,7 @@ function activeTracks(midi: SequencerMidi): SequencerTrack[] {
 interface SeqState {
   midi: SequencerMidi;
   tracks: SequencerTrack[];
-  rowEls: El[];
+  rowEls: HTMLElement[];
   muted: Set<number>;
   catChannels: Set<number>;
   onMuteToggle?: (trackIdx: number, channel: number, muted: boolean) => void;
@@ -102,21 +102,21 @@ interface SeqState {
 export function mountSequencer(hostEl: Host): SequencerHandle {
   hostEl.addClass("amp-sequencer");
 
-  const labels = createEl("div");
-  labels.addClass("amp-sequencer-labels");
-  const labelsInner = createEl("div");
-  labelsInner.addClass("seq-labels-inner");
+  const labels = document.createElement("div");
+  labels.classList.add("amp-sequencer-labels");
+  const labelsInner = document.createElement("div");
+  labelsInner.classList.add("seq-labels-inner");
   labels.append(labelsInner);
 
-  const scroll = createEl("div");
-  scroll.addClass("amp-sequencer-scroll");
-  const canvasNode = createEl("canvas");
-  canvasNode.addClass("amp-sequencer-canvas");
+  const scroll = document.createElement("div");
+  scroll.classList.add("amp-sequencer-scroll");
+  const canvasNode = document.createElement("canvas");
+  canvasNode.classList.add("amp-sequencer-canvas");
   scroll.append(canvasNode);
   const canvas: CanvasEl = asCanvas(canvasNode);
 
-  const playhead = createEl("div");
-  playhead.addClass("amp-sequencer-playhead");
+  const playhead = document.createElement("div");
+  playhead.classList.add("amp-sequencer-playhead");
 
   hostEl.mount(labels);
   hostEl.mount(scroll);
@@ -128,28 +128,36 @@ export function mountSequencer(hostEl: Host): SequencerHandle {
   // once at mount time — no re-init-time rebind hazard (the classic
   // root+querySelector shape guarded this with a dataset flag; here the
   // listener is simply only ever attached once).
-  scroll.on("scroll", () => {
-    if (!st) return;
-    labelsInner.style("transform", `translateY(${-scroll.scrollTop()}px)`);
-  });
+  (() => {
+    const controller = new AbortController();
+    scroll.addEventListener(
+      "scroll",
+      () => {
+        if (!st) return;
+        labelsInner.style.setProperty("transform", `translateY(${-scroll.scrollTop}px)`);
+      },
+      { signal: controller.signal },
+    );
+    return () => controller.abort();
+  })();
 
   function buildLabels(tracks: SequencerTrack[], state: SeqState): void {
-    labelsInner.clearChildren();
+    labelsInner.replaceChildren();
     state.rowEls = tracks.map((t, i) => {
-      const row = createEl("div");
-      row.addClass("seq-track-label");
-      row.style("height", ROW_HEIGHT + "px");
-      if (state.muted.has(i)) row.addClass("is-muted");
+      const row = document.createElement("div");
+      row.classList.add("seq-track-label");
+      row.style.setProperty("height", ROW_HEIGHT + "px");
+      if (state.muted.has(i)) row.classList.add("is-muted");
 
-      const dot = createEl("span");
-      dot.addClass("seq-track-dot");
-      dot.style("--seq-track-color", colorFor(i));
-      dot.onDelegated("click", (_t, e) => {
+      const dot = document.createElement("span");
+      dot.classList.add("seq-track-dot");
+      dot.style.setProperty("--seq-track-color", colorFor(i));
+      onElementDelegated(dot, "click", (_t, e) => {
         e.stopPropagation();
         const nowMuted = !state.muted.has(i);
         if (nowMuted) state.muted.add(i);
         else state.muted.delete(i);
-        row.toggleClass("is-muted", nowMuted);
+        row.classList.toggle("is-muted", nowMuted);
         renderCanvas(state);
         if (state.onMuteToggle) {
           const channel = typeof t.channel === "number" ? t.channel : -1;
@@ -158,23 +166,23 @@ export function mountSequencer(hostEl: Host): SequencerHandle {
       });
       row.append(dot);
 
-      const name = createEl("span");
-      name.addClass("seq-track-name");
-      name.text(trackName(t, i));
+      const name = document.createElement("span");
+      name.classList.add("seq-track-name");
+      name.textContent = trackName(t, i);
       row.append(name);
 
       // Cat-mode indicator: shown when this track's channel is currently
       // being re-routed through the cat synth. Hidden by default; the
       // .has-cat class on the row makes it visible.
-      const cat = createEl("span");
-      cat.addClass("seq-track-cat");
-      cat.addClass("px-icon");
-      cat.addClass("px-cat");
-      cat.attr("title", "Cat mode: this track is replaced with cat sounds");
+      const cat = document.createElement("span");
+      cat.classList.add("seq-track-cat");
+      cat.classList.add("px-icon");
+      cat.classList.add("px-cat");
+      cat.setAttribute("title", "Cat mode: this track is replaced with cat sounds");
       row.append(cat);
 
       const isCat = typeof t.channel === "number" && state.catChannels.has(t.channel);
-      row.toggleClass("has-cat", isCat);
+      row.classList.toggle("has-cat", isCat);
 
       labelsInner.append(row);
       return row;
@@ -229,11 +237,11 @@ export function mountSequencer(hostEl: Host): SequencerHandle {
   // Done from JS (not pure CSS) so it tracks the scroll pane's actual
   // width including subsequent resizes.
   function positionPlayhead(): void {
-    const x = scroll.clientWidth() * PLAYHEAD_FRAC;
+    const x = scroll.clientWidth * PLAYHEAD_FRAC;
     // Playhead is sibling to scroll in the panel body; offset by the
     // scroll pane's own left coordinate so it sits inside the scroll
     // pane's viewport visually.
-    playhead.style("left", scroll.offsetLeft() + x + "px");
+    playhead.style.setProperty("left", scroll.offsetLeft + x + "px");
   }
 
   function init(
@@ -253,17 +261,17 @@ export function mountSequencer(hostEl: Host): SequencerHandle {
     st = state;
     buildLabels(tracks, state);
     renderCanvas(state);
-    scroll.setScrollLeft(0);
-    scroll.setScrollTop(0);
+    scroll.scrollLeft = 0;
+    scroll.scrollTop = 0;
     positionPlayhead();
   }
 
   function tick(currentSec: number): void {
     if (!st) return;
     positionPlayhead();
-    const playheadX = scroll.clientWidth() * PLAYHEAD_FRAC;
+    const playheadX = scroll.clientWidth * PLAYHEAD_FRAC;
     const target = Math.max(0, currentSec * PX_PER_SEC - playheadX);
-    scroll.setScrollLeft(target);
+    scroll.scrollLeft = target;
   }
 
   function relayout(): void {
@@ -281,7 +289,7 @@ export function mountSequencer(hostEl: Host): SequencerHandle {
       const row = st!.rowEls[i];
       if (!row) return;
       const isCat = typeof t.channel === "number" && st!.catChannels.has(t.channel);
-      row.toggleClass("has-cat", isCat);
+      row.classList.toggle("has-cat", isCat);
     });
   }
 

@@ -17,7 +17,7 @@
 // `appWindows(...).find(w => w.classList...)` shape.
 
 import { appWindows } from "../../app-registry.ts";
-import { viewport, type Host } from "../../../sdk/platform/dom.ts";
+import { viewport, type Host, observeElementAttrs } from "../../../sdk/platform/dom.ts";
 import { windowHandle } from "../../../sdk/platform/window.ts";
 import type { BootProgress } from "./backends/backend-types.ts";
 
@@ -51,14 +51,14 @@ export function findManagerWindow(): unknown {
 // host, so it's never clipped or scrolled. Ported from the classic
 // vm-window.js. `win` is an opaque yore-window handle, resized through
 // `windowHandle(win).setFrame(...)`; `host` is the screenHost `.hostEl()`
-// box — `host.query`/`El.observeAttrs`/`El.canvasSize` do the actual DOM work.
+// box — `host.query`/`observeElementAttrs`/`canvasSize` do the actual DOM work.
 function fitWindowToGuest(win: unknown, host: Host): void {
   const canvas = host.query("canvas");
-  if (!canvas) return;
+  if (!(canvas instanceof HTMLCanvasElement)) return;
   const CHROME_W = 6; // borders
   const CHROME_H = 58; // toolbar + statusbar + borders
   const apply = () => {
-    const { width: gw, height: gh } = canvas.canvasSize();
+    const { width: gw, height: gh } = { width: canvas.width, height: canvas.height };
     if (!gw || !gh) return;
     const vp = viewport();
     const w = Math.min(gw + CHROME_W, Math.round(vp.width * 0.95));
@@ -67,7 +67,7 @@ function fitWindowToGuest(win: unknown, host: Host): void {
   };
   apply();
   // Re-fit when the guest switches resolution (e.g. text → graphical).
-  canvas.observeAttrs(["width", "height"], apply);
+  observeElementAttrs(canvas, ["width", "height"], apply);
 }
 
 /**

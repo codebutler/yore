@@ -4,8 +4,8 @@
 // file owns that region through platform seams only: the stacked base/preview/
 // cursor canvases ride `sdk/platform/canvas.ts` (`asCanvas` — a genuine
 // `OffscreenCanvasRenderingContext2D` per the platform's typing trick), the
-// resize handles/outline are `El` nodes, pointer drawing is
-// `El.onPointerStream` / `PointerSample`, and the window key handler is
+// resize handles/outline are `HTMLElement` nodes, pointer drawing is
+// `onElementPointerStream` / `PointerSample`, and the window key handler is
 // `setOpaqueWindowKeyHandler` / `KeySample` — no DOM type is named anywhere
 // (checked by the no-DOM gate via tsconfig.nodom.json). Pure logic lives in
 // paint-model.ts; index.ts drives the lifecycle over this driver + the shared
@@ -17,12 +17,11 @@
 // classic path produced, one microtask later.
 
 import {
-  createEl,
   setOpaqueWindowKeyHandler,
-  type El,
   type Host,
   type KeySample,
   type PointerSample,
+  onElementPointerStream,
 } from "../../../sdk/platform/dom.ts";
 import { asCanvas, decodeImage } from "../../../sdk/platform/canvas.ts";
 import {
@@ -177,41 +176,41 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
   const wrap = host.node();
   const view = entry.view;
 
-  const mkCanvas = (extra: Record<string, string>): El => {
-    const c = createEl("canvas");
+  const mkCanvas = (extra: Record<string, string>): HTMLElement => {
+    const c = document.createElement("canvas");
     // Attributes set BEFORE the offscreen transfer so the placeholder (and
     // the transferred OffscreenCanvas) starts at the classic 480×320.
-    c.attr("width", "480");
-    c.attr("height", "320");
+    c.setAttribute("width", "480");
+    c.setAttribute("height", "320");
     // …and the matching CSS box, so the on-screen size never depends on the
     // placeholder's intrinsic size once control is transferred (see
     // setCanvasBox, which owns this invariant from here on).
-    c.style("width", "480px");
-    c.style("height", "320px");
-    c.style("position", "absolute");
-    c.style("top", "1px");
-    c.style("left", "1px");
-    c.style("display", "block");
+    c.style.setProperty("width", "480px");
+    c.style.setProperty("height", "320px");
+    c.style.setProperty("position", "absolute");
+    c.style.setProperty("top", "1px");
+    c.style.setProperty("left", "1px");
+    c.style.setProperty("display", "block");
     // Same fallback pair the classic cssText carried, in the same order.
-    c.style("image-rendering", "pixelated");
-    c.style("image-rendering", "crisp-edges");
-    for (const [prop, value] of Object.entries(extra)) c.style(prop, value);
+    c.style.setProperty("image-rendering", "pixelated");
+    c.style.setProperty("image-rendering", "crisp-edges");
+    for (const [prop, value] of Object.entries(extra)) c.style.setProperty(prop, value);
     return c;
   };
   const baseEl = mkCanvas({ cursor: "var(--cursor-crosshair)", "touch-action": "none" });
   const previewEl = mkCanvas({ "pointer-events": "none" });
   const cursorsEl = mkCanvas({ "pointer-events": "none" });
-  cursorsEl.setHidden(true);
+  cursorsEl.hidden = true;
 
-  const outline = createEl("div");
-  outline.style("position", "absolute");
-  outline.style("top", "1px");
-  outline.style("left", "1px");
-  outline.style("border", "1px dashed rgb(var(--c-accent))");
-  outline.style("box-sizing", "border-box");
-  outline.style("pointer-events", "none");
-  outline.style("z-index", "4");
-  outline.setHidden(true);
+  const outline = document.createElement("div");
+  outline.style.setProperty("position", "absolute");
+  outline.style.setProperty("top", "1px");
+  outline.style.setProperty("left", "1px");
+  outline.style.setProperty("border", "1px dashed rgb(var(--c-accent))");
+  outline.style.setProperty("box-sizing", "border-box");
+  outline.style.setProperty("pointer-events", "none");
+  outline.style.setProperty("z-index", "4");
+  outline.hidden = true;
 
   const HANDLE_CURSOR: Record<string, string> = {
     right: "var(--cursor-ew-resize)",
@@ -223,21 +222,21 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
     bottom: "Resize height",
     corner: "Resize canvas",
   };
-  const handles: El[] = ["right", "bottom", "corner"].map((edge) => {
-    const h = createEl("div");
-    h.setData("edge", edge);
-    h.style("position", "absolute");
-    h.style("width", "7px");
-    h.style("height", "7px");
-    h.style("background", "rgb(var(--c-fg) / 0.85)");
-    h.style("border", "1px solid var(--bg-window)");
-    h.style("box-sizing", "content-box");
-    h.style("z-index", "5");
-    h.style("touch-action", "none");
-    h.style("opacity", "0");
-    h.style("pointer-events", "none");
-    h.style("transition", "opacity 80ms linear");
-    h.style("cursor", HANDLE_CURSOR[edge]);
+  const handles: HTMLElement[] = ["right", "bottom", "corner"].map((edge) => {
+    const h = document.createElement("div");
+    h.dataset["edge"] = edge;
+    h.style.setProperty("position", "absolute");
+    h.style.setProperty("width", "7px");
+    h.style.setProperty("height", "7px");
+    h.style.setProperty("background", "rgb(var(--c-fg) / 0.85)");
+    h.style.setProperty("border", "1px solid var(--bg-window)");
+    h.style.setProperty("box-sizing", "content-box");
+    h.style.setProperty("z-index", "5");
+    h.style.setProperty("touch-action", "none");
+    h.style.setProperty("opacity", "0");
+    h.style.setProperty("pointer-events", "none");
+    h.style.setProperty("transition", "opacity 80ms linear");
+    h.style.setProperty("cursor", HANDLE_CURSOR[edge]);
     tooltip(h, HANDLE_TIP[edge]);
     return h;
   });
@@ -268,16 +267,16 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
     const w = baseCtx.canvas.width;
     const h = baseCtx.canvas.height;
     for (const handle of handles) {
-      const edge = handle.getData("edge");
+      const edge = handle.dataset["edge"];
       if (edge === "right") {
-        handle.style("left", CANVAS_INSET + w - HANDLE_HALF + "px");
-        handle.style("top", CANVAS_INSET + Math.round(h / 2) - HANDLE_HALF + "px");
+        handle.style.setProperty("left", CANVAS_INSET + w - HANDLE_HALF + "px");
+        handle.style.setProperty("top", CANVAS_INSET + Math.round(h / 2) - HANDLE_HALF + "px");
       } else if (edge === "bottom") {
-        handle.style("left", CANVAS_INSET + Math.round(w / 2) - HANDLE_HALF + "px");
-        handle.style("top", CANVAS_INSET + h - HANDLE_HALF + "px");
+        handle.style.setProperty("left", CANVAS_INSET + Math.round(w / 2) - HANDLE_HALF + "px");
+        handle.style.setProperty("top", CANVAS_INSET + h - HANDLE_HALF + "px");
       } else {
-        handle.style("left", CANVAS_INSET + w - HANDLE_HALF + "px");
-        handle.style("top", CANVAS_INSET + h - HANDLE_HALF + "px");
+        handle.style.setProperty("left", CANVAS_INSET + w - HANDLE_HALF + "px");
+        handle.style.setProperty("top", CANVAS_INSET + h - HANDLE_HALF + "px");
       }
     }
   }
@@ -293,8 +292,8 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
   // the box depending on placeholder-propagation behaviour at all.
   function setCanvasBox(w: number, h: number): void {
     for (const el of [baseEl, previewEl, cursorsEl]) {
-      el.style("width", w + "px");
-      el.style("height", h + "px");
+      el.style.setProperty("width", w + "px");
+      el.style.setProperty("height", h + "px");
     }
   }
 
@@ -328,9 +327,9 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
   }
 
   function showOutline(w: number, h: number): void {
-    outline.setHidden(false);
-    outline.style("width", w + "px");
-    outline.style("height", h + "px");
+    outline.hidden = false;
+    outline.style.setProperty("width", w + "px");
+    outline.style.setProperty("height", h + "px");
   }
 
   // True while a handle drag is in flight — pauses the proximity toggling
@@ -341,7 +340,7 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
 
   function wireResize(): void {
     for (const handle of handles) {
-      const edge = handle.getData("edge");
+      const edge = handle.dataset["edge"];
       let drag: {
         pointerId: number;
         startW: number;
@@ -353,14 +352,14 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
       } | null = null;
       const end = (ev: PointerSample): void => {
         if (!drag || ev.pointerId !== drag.pointerId) return;
-        outline.setHidden(true);
-        for (const h of handles) h.style("opacity", "0");
+        outline.hidden = true;
+        for (const h of handles) h.style.setProperty("opacity", "0");
         const { startW, startH, newW, newH } = drag;
         drag = null;
         resizing = false;
         if (newW !== startW || newH !== startH) preserveResize(newW, newH);
       };
-      handle.onPointerStream({
+      onElementPointerStream(handle, {
         onDown(p, ctl) {
           if (drag) return;
           p.preventDefault();
@@ -376,7 +375,7 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
             newW: baseCtx.canvas.width,
             newH: baseCtx.canvas.height,
           };
-          for (const h of handles) h.style("opacity", "1");
+          for (const h of handles) h.style.setProperty("opacity", "1");
           showOutline(drag.newW, drag.newH);
         },
         onMove(p) {
@@ -397,25 +396,33 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
   // Show a handle only when the pointer comes within HANDLE_NEAR_PX of it —
   // replaces the classic `.paint-handle.is-near` CSS with an inline toggle.
   function wireProximity(): void {
-    wrap.onPointerStream({
+    onElementPointerStream(wrap, {
       onMove(p) {
         if (resizing) return;
         for (const h of handles) {
-          const r = h.measure();
+          const r = h.getBoundingClientRect();
           const dx = p.clientX - (r.left + r.width / 2);
           const dy = p.clientY - (r.top + r.height / 2);
           const near = dx * dx + dy * dy < HANDLE_NEAR_PX * HANDLE_NEAR_PX;
-          h.style("opacity", near ? "1" : "0");
-          h.style("pointer-events", near ? "auto" : "none");
+          h.style.setProperty("opacity", near ? "1" : "0");
+          h.style.setProperty("pointer-events", near ? "auto" : "none");
         }
       },
     });
-    wrap.on("pointerleave", () => {
-      for (const h of handles) {
-        h.style("opacity", "0");
-        h.style("pointer-events", "none");
-      }
-    });
+    (() => {
+      const controller = new AbortController();
+      wrap.addEventListener(
+        "pointerleave",
+        () => {
+          for (const h of handles) {
+            h.style.setProperty("opacity", "0");
+            h.style.setProperty("pointer-events", "none");
+          }
+        },
+        { signal: controller.signal },
+      );
+      return () => controller.abort();
+    })();
   }
 
   // ── persistence ───────────────────────────────────────────────────────
@@ -615,7 +622,7 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
   // ── tool / color state (display via the view) ────────────────────────────
   function setTool(tool: string): void {
     entry.tool = tool;
-    baseEl.style(
+    baseEl.style.setProperty(
       "cursor",
       tool === "fill"
         ? "var(--cursor-cell)"
@@ -683,7 +690,7 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
     // Re-assert (and clear) the cursor layer at the board size; its CSS box is
     // already the board's, set by the resizeCanvas above via setCanvasBox.
     cursors.setBacking(baseCtx.canvas.width, baseCtx.canvas.height);
-    cursorsEl.setHidden(false);
+    cursorsEl.hidden = false;
   }
 
   function onShareStart(mod: PaintShareModule): void {
@@ -693,7 +700,7 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
     mod.stopCursorLoop(entry, cursorsCtx);
     entry.shareMod = null;
     entry.readOnly = false;
-    cursorsEl.setHidden(true);
+    cursorsEl.hidden = true;
     try {
       entry.shareInfo?.close();
     } catch {}
@@ -725,7 +732,7 @@ export function createPaintDriver(host: Host, entry: PaintEntry): PaintDriver {
   }
 
   // ── wire pointer + keyboard, seed defaults, build undo, load ─────────────
-  baseEl.onPointerStream({
+  onElementPointerStream(baseEl, {
     onDown(p, ctl) {
       activateWindow(entry.win);
       onPointerDown(p, () => ctl.capture());

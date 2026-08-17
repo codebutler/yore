@@ -19,7 +19,7 @@
 // different shape from `sdk/platform/engine-host.ts`'s `EngineHost.boot()`
 // (an in-page glue that calls `getContext` on the element itself; see that
 // module's header), so this driver builds its canvas directly with
-// `createEl`/`El` instead.
+// native DOM instead.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json.
@@ -59,15 +59,15 @@ import { copyText, getClipboardText } from "../../clipboard.ts";
 import { createPcmPlayer } from "../../../sdk/platform/audio.ts";
 import { workingArea } from "../../window-manager/index.ts";
 import {
-  createEl,
   onGlobalKeys,
   onGlobalPointerStream,
   installFocusGuard,
-  type El,
   type Host,
   type PointerSample,
   type KeySample,
   type Dispose,
+  onElementPointerStream,
+  elementHasFocus,
 } from "../../../sdk/platform/dom.ts";
 import { transferCanvasToWorker } from "../../../sdk/platform/canvas.ts";
 
@@ -225,30 +225,30 @@ export function createExecutorDriver(
   // transferred to the worker at boot (SDL's software blit paints it from
   // there); this element keeps the page jobs — focus, and the input listeners
   // that forward into the worker.
-  let canvasEl: El | null = null;
+  let canvasEl: HTMLElement | null = null;
   if (hostEl != null) {
     const host = hostEl;
     host.clear();
-    const stage = createEl("div");
-    stage.style("position", "relative");
-    stage.style("width", "100%");
-    stage.style("height", "100%");
-    stage.style("display", "flex");
-    stage.style("align-items", "center");
-    stage.style("justify-content", "center");
-    stage.style("background", "#000");
-    stage.style("overflow", "hidden");
-    const cv = createEl("canvas");
-    cv.attr("id", "canvas");
-    cv.attr("width", String(SCREEN_W));
-    cv.attr("height", String(SCREEN_H));
-    cv.attr("tabindex", "-1");
-    cv.style("display", "block");
-    cv.style("width", SCREEN_W + "px");
-    cv.style("height", SCREEN_H + "px");
-    cv.style("background", "#000");
-    cv.style("outline", "0");
-    cv.onPointerStream({ onContextMenu: (p) => p.preventDefault() });
+    const stage = document.createElement("div");
+    stage.style.setProperty("position", "relative");
+    stage.style.setProperty("width", "100%");
+    stage.style.setProperty("height", "100%");
+    stage.style.setProperty("display", "flex");
+    stage.style.setProperty("align-items", "center");
+    stage.style.setProperty("justify-content", "center");
+    stage.style.setProperty("background", "#000");
+    stage.style.setProperty("overflow", "hidden");
+    const cv = document.createElement("canvas");
+    cv.setAttribute("id", "canvas");
+    cv.setAttribute("width", String(SCREEN_W));
+    cv.setAttribute("height", String(SCREEN_H));
+    cv.setAttribute("tabindex", "-1");
+    cv.style.setProperty("display", "block");
+    cv.style.setProperty("width", SCREEN_W + "px");
+    cv.style.setProperty("height", SCREEN_H + "px");
+    cv.style.setProperty("background", "#000");
+    cv.style.setProperty("outline", "0");
+    onElementPointerStream(cv, { onContextMenu: (p) => p.preventDefault() });
     stage.append(cv);
     host.mount(stage);
     canvasEl = cv;
@@ -347,11 +347,11 @@ export function createExecutorDriver(
   // ── framed-mode input forwarding (page DOM → worker injection) ───────────
   // SDL's listeners now live on the worker's stub canvas; the page forwards
   // real events with fractional coords (dosbox/scummvm pattern).
-  function wireFramedInput(cv: El, w: Worker): Dispose {
+  function wireFramedInput(cv: HTMLElement, w: Worker): Dispose {
     const buttons = [false, false, false];
     const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
     const frac = (p: PointerSample) => {
-      const r = cv.measure();
+      const r = cv.getBoundingClientRect();
       return { fx: (p.clientX - r.left) / r.width, fy: (p.clientY - r.top) / r.height };
     };
     // Click count (the old `MouseEvent.detail` this forwarded, which the
@@ -391,7 +391,7 @@ export function createExecutorDriver(
     };
     // Hover/press stay canvas-scoped (fire only while the pointer is over the
     // canvas), matching the original mousemove/mousedown wiring.
-    const disposeStream = cv.onPointerStream({
+    const disposeStream = onElementPointerStream(cv, {
       onMove: (p) => sendMouse("mousemove", p),
       onDown: (p) => {
         cv.focus();
@@ -412,7 +412,7 @@ export function createExecutorDriver(
 
     // Keyboard: only while the Mac screen canvas holds focus.
     const sendKey = (kind: string, k: KeySample) => {
-      if (!cv.hasFocus()) return;
+      if (!elementHasFocus(cv)) return;
       k.preventDefault();
       w.postMessage({
         type: "input",
@@ -731,7 +731,7 @@ export function createExecutorDriver(
   // the frontmost content window). Framed: focus the screen canvas.
   function raise(): void {
     if (compositor) compositor.raise();
-    else if (canvasEl?.isConnected()) canvasEl.focus();
+    else if (canvasEl?.isConnected) canvasEl.focus();
   }
 
   return { boot, teardown, raise, group };

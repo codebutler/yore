@@ -25,7 +25,7 @@
 // inside the shadow and is styled by a plain class selector there.
 
 import { importCss } from "../css-import.ts";
-import { wrapEl, type Host } from "../../sdk/platform/dom.ts";
+import { type Host } from "../../sdk/platform/dom.ts";
 
 const sheet = await importCss(import.meta.url, "../../css/yore-seek.css");
 
@@ -108,7 +108,7 @@ export function createSeekBar(
     /** Mount the root node into an opaque host handle (a nodom caller can't
      *  touch `el` directly under the no-DOM gate). */
     mountInto(host: Host): void {
-      host.mount(wrapEl(root));
+      host.mount(root);
     },
     setMax(m: number) {
       max = Math.max(0, m | 0);

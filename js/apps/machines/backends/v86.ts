@@ -48,6 +48,8 @@ import { pointerLock } from "../../../../sdk/platform/pointer-lock.ts";
 import {
   onGlobalKeys,
   onGlobalPointerStream,
+  onElementPointerStream,
+  onElementWheel,
   type Dispose,
   type KeySample,
   type PointerSample,
@@ -246,7 +248,7 @@ export const v86Backend: Backend = {
     let curW = 720;
     let curH = 400;
     cv.setSize(curW, curH);
-    cv.el.attr("tabindex", "0");
+    cv.el.setAttribute("tabindex", "0");
     const canvas = cv.el;
     const screen = mountGuestScreen(container, canvas);
     const blit = cv.ctx();
@@ -609,9 +611,9 @@ export const v86Backend: Backend = {
         } catch {
           /* ignore */
         }
-        canvas.style("cursor", "none");
+        canvas.style.setProperty("cursor", "none");
       } else if (!on && !forceRelative) {
-        canvas.clearStyle("cursor");
+        canvas.style.removeProperty("cursor");
       }
     }
 
@@ -634,7 +636,7 @@ export const v86Backend: Backend = {
     const onMove = (p: PointerSample) => {
       if (seamless()) {
         // Seamless: forward the pointer's canvas-relative position (no lock).
-        const [x, y, w, h] = v86AbsPayload(p.clientX, p.clientY, canvas.measure());
+        const [x, y, w, h] = v86AbsPayload(p.clientX, p.clientY, canvas.getBoundingClientRect());
         // Stock v86 MouseAdapter ALWAYS sends mouse-delta alongside mouse-absolute.
         // Guest vmmouse wakes on the resulting PS/2 IRQ12, ignores those bytes,
         // and reads absolute coords from the VMware backdoor. Machines disables
@@ -669,7 +671,7 @@ export const v86Backend: Backend = {
       // the guest has enabled vmmouse (recovery after a broken Tools install).
       if (seamless() && p.shift && !isLocked()) {
         forceRelative = true;
-        canvas.clearStyle("cursor");
+        canvas.style.removeProperty("cursor");
         dbg("mousedown → forceRelative + requestPointerLock");
         pl.request();
         return;
@@ -709,7 +711,7 @@ export const v86Backend: Backend = {
         if (forceRelative) {
           forceRelative = false;
           dbg("forceRelative cleared");
-          if (absoluteActive) canvas.style("cursor", "none");
+          if (absoluteActive) canvas.style.setProperty("cursor", "none");
         }
       }
     };
@@ -721,11 +723,19 @@ export const v86Backend: Backend = {
     // inside the handler — see the module header). Document-scoped:
     // pointerlockchange (`pl.onChange`).
     const disposers: Dispose[] = [
-      canvas.onPointerStream({ onMove, onDown, onContextMenu: (p) => p.preventDefault() }),
+      onElementPointerStream(canvas, { onMove, onDown, onContextMenu: (p) => p.preventDefault() }),
       onGlobalPointerStream({ onUp }),
-      canvas.onWheel(onWheel),
-      canvas.on("focus", onFocus),
-      canvas.on("blur", onBlur),
+      onElementWheel(canvas, onWheel),
+      (() => {
+        const controller = new AbortController();
+        canvas.addEventListener("focus", onFocus, { signal: controller.signal });
+        return () => controller.abort();
+      })(),
+      (() => {
+        const controller = new AbortController();
+        canvas.addEventListener("blur", onBlur, { signal: controller.signal });
+        return () => controller.abort();
+      })(),
       onGlobalKeys(onKeySample),
       pl.onChange(onPointerLockChange),
     ];

@@ -19,69 +19,23 @@
 // ./sounds.ts (play); this file only wires them to the canvas + input + HUD.
 
 import {
-  createEl,
   onGlobalKeys,
   type Dispose,
   type Host,
   type KeySample,
 } from "../../../sdk/platform/dom.ts";
-import { asCanvas } from "../../../sdk/platform/canvas.ts";
-import { prefersDark } from "../../../sdk/gui/toolkit.ts";
+import { createCanvas } from "../../../sdk/platform/canvas.ts";
+import { Box, Label, keyframes, prefersDark } from "../../../sdk/gui/toolkit.ts";
 import { createGame, stepGame, renderGame } from "./game.ts";
 import { play as playFx } from "./sounds.ts";
 
 const W = 512;
 const H = 342;
 
-// The classic style.css stage/canvas/overlay rules, verbatim (bare selectors —
-// the shadow root is the scope). Adopted into the host's root once per root.
-const STAGE_CSS = `
-@keyframes glider-overlay-pulse {
-  0%, 100% { opacity: 0.85; }
-  50%      { opacity: 1;    }
-}
-.glider-stage {
-  position: relative;
-  width: 512px;
-  height: 342px;
-  background: #000;
-}
-.glider-canvas {
-  display: block;
-  width: 512px;
-  height: 342px;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-  background: #fff;
-}
-.glider-overlay {
-  position: absolute;
-  inset: 0;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 10px;
-  font-family: 'VT323', monospace;
-  color: #fff;
-  text-shadow: 0 0 6px rgb(0 0 0 / 0.8);
-  background: rgb(0 0 0 / 0.55);
-  text-align: center;
-  cursor: var(--cursor-pointer);
-}
-.glider-overlay.is-visible {
-  display: flex;
-  animation: glider-overlay-pulse 1.6s ease-in-out infinite;
-}
-.glider-overlay .glider-overlay-title {
-  font-size: 42px;
-  letter-spacing: 0.04em;
-}
-.glider-overlay .glider-overlay-sub {
-  font-size: 18px;
-  color: rgb(255 255 255 / 0.8);
-}
-`;
+const overlayPulse = keyframes("glider-overlay-pulse", {
+  "0%, 100%": { opacity: "0.85" },
+  "50%": { opacity: "1" },
+});
 
 export interface GliderKey {
   key: string;
@@ -107,20 +61,41 @@ export interface GliderDriver {
 }
 
 export function createGliderDriver(host: Host, sink: GliderSink): GliderDriver {
-  host.adoptStyles(STAGE_CSS);
-  host.addClass("glider-stage");
-
-  const canvas = createEl("canvas");
-  canvas.addClass("glider-canvas");
-  host.mount(canvas);
-  const canvasEl = asCanvas(canvas);
+  const stage = new Box().relative().w(W).h(H).bg("#000").mountInto(host);
+  const canvasEl = createCanvas();
+  canvasEl.style("display", "block");
+  canvasEl.style("width", `${W}px`);
+  canvasEl.style("height", `${H}px`);
+  canvasEl.style("image-rendering", "pixelated");
+  canvasEl.style("background", "#fff");
+  stage.__deprecated_el.append(canvasEl.el);
   canvasEl.setBacking(W, H);
   const ctx = canvasEl.ctx();
   ctx.imageSmoothingEnabled = false;
 
-  const overlayEl = createEl("div");
-  overlayEl.addClass("glider-overlay");
-  host.mount(overlayEl);
+  const overlay = new Box()
+    .absolute()
+    .inset()
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .gap(10)
+    .font("'VT323', monospace")
+    .color("#fff")
+    .textShadow("0 0 6px rgb(0 0 0 / 0.8)")
+    .bg("rgb(0 0 0 / 0.55)")
+    .align("center")
+    .cursor("pointer")
+    .display("none")
+    .onClick(() => {
+      if (!game) return;
+      if (game.phase === "won" || game.phase === "lost") startNewGame();
+      else if (paused) {
+        paused = false;
+        setOverlay(null);
+      }
+    });
+  stage.child(overlay);
 
   let rafId: number | null = null;
   let lastT = 0;
@@ -133,20 +108,21 @@ export function createGliderDriver(host: Host, sink: GliderSink): GliderDriver {
   const input = { leftHeld: false, rightHeld: false };
 
   function setOverlay(title: string | null, sub?: string): void {
-    overlayEl.clearChildren();
+    overlay.clearChildren();
     if (!title) {
-      overlayEl.removeClass("is-visible");
+      overlay.display("none");
       return;
     }
-    const t = createEl("div");
-    t.addClass("glider-overlay-title");
-    t.text(title);
-    const s = createEl("div");
-    s.addClass("glider-overlay-sub");
-    s.text(sub ?? "");
-    overlayEl.append(t);
-    overlayEl.append(s);
-    overlayEl.addClass("is-visible");
+    overlay
+      .child(new Label().text(title).size(42).letterSpacing(0.04))
+      .child(
+        new Label()
+          .text(sub ?? "")
+          .size(18)
+          .color("rgb(255 255 255 / 0.8)"),
+      )
+      .display("flex")
+      .play(overlayPulse, { ms: 1600, loop: true, ease: "ease-in-out" });
   }
 
   function onPhaseChange(phase: string): void {
@@ -170,15 +146,6 @@ export function createGliderDriver(host: Host, sink: GliderSink): GliderDriver {
     sink.setLives(String(game.lives ?? 3));
     sink.setScore(String(game.score ?? 0));
   }
-
-  overlayEl.on("click", () => {
-    if (!game) return;
-    if (game.phase === "won" || game.phase === "lost") startNewGame();
-    else if (paused) {
-      paused = false;
-      setOverlay(null);
-    }
-  });
 
   function onKeyDown(e: GliderKey): boolean {
     if (e.inText) return false;
@@ -263,6 +230,7 @@ export function createGliderDriver(host: Host, sink: GliderSink): GliderDriver {
       offGlobalKeyUp = null;
       input.leftHeld = input.rightHeld = false;
       paused = false;
+      stage.dispose();
     },
   };
 }

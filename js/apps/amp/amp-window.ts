@@ -5,7 +5,7 @@
 // component, the spectrum visualizer canvas + its rAF feedback loop, the
 // Winamp-style drag-to-reorder playlist, and the two-pane sequencer
 // (delegated to sequencer.ts's mountSequencer). #807 DOM-free port: every DOM
-// write here goes through sdk/platform's `El`/`CanvasEl` handles — no
+// write here uses native DOM/`CanvasEl` inside this existing driver — no
 // `document`/`window` reads, no `.raw`, no DOM type names. Registered in
 // tsconfig.nodom.json (es2022+webworker lib). Also owns the two CSS
 // adoptions the toolkit can't express: the cluster CHROME (light-DOM host
@@ -13,12 +13,14 @@
 // (adopted into each window's shadow root).
 
 import {
-  createEl,
   mountToDocumentBody,
   fontsReady,
   setBodyCursor,
-  type El,
   type Host,
+  adoptMicroSheet,
+  onElementDelegated,
+  onElementDrag,
+  childUnderPoint,
 } from "../../../sdk/platform/dom.ts";
 import { createCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
 import { ditherPattern } from "../../../sdk/gui/dither.ts";
@@ -196,9 +198,9 @@ export function adoptClusterChrome(): void {
   // (adoptMicroSheet resolves an element's root to `document` once it's
   // actually connected there), adopt, then unmount it — the sheet stays
   // adopted regardless of the marker's own lifetime.
-  const marker = createEl("div");
+  const marker = document.createElement("div");
   const unmount = mountToDocumentBody(marker);
-  marker.adopt(CLUSTER_CHROME_CSS);
+  adoptMicroSheet(marker, CLUSTER_CHROME_CSS);
   unmount();
 }
 
@@ -253,9 +255,9 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   // it up through the platform's host helpers rather than unwrapping it);
   // `nowPlayingText` is the one child span it owns.
   let nowPlayingHost: Host | null = null;
-  let nowPlayingText: El | null = null;
+  let nowPlayingText: HTMLElement | null = null;
   let vizCanvas: CanvasEl | null = null;
-  let playlistEl: El | null = null;
+  let playlistEl: HTMLElement | null = null;
   let seqHandle: SequencerHandle | null = null;
   let seek: ReturnType<typeof createSeekBar> | null = null;
 
@@ -294,20 +296,20 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     // keyframe animation restarts from the top on every track change — the
     // pre-port clearChildren()+fresh-span behavior.
     nowPlayingText?.remove();
-    const span = createEl("span");
-    span.addClass("amp-now-playing-text");
-    span.text(text);
+    const span = document.createElement("span");
+    span.classList.add("amp-now-playing-text");
+    span.textContent = text;
     host.mount(span);
     nowPlayingText = span;
     const measure = (): void => {
-      const singleW = span.scrollWidth();
+      const singleW = span.scrollWidth;
       if (singleW <= host.clientWidth() + 2) {
         host.toggleClass("is-overflowing", false);
         return;
       }
-      span.text(text + NOW_PLAYING_SEPARATOR);
-      const unitW = span.scrollWidth();
-      span.text(text + NOW_PLAYING_SEPARATOR + text + NOW_PLAYING_SEPARATOR);
+      span.textContent = text + NOW_PLAYING_SEPARATOR;
+      const unitW = span.scrollWidth;
+      span.textContent = text + NOW_PLAYING_SEPARATOR + text + NOW_PLAYING_SEPARATOR;
       host.toggleClass("is-overflowing", true);
       const charCount = (text + NOW_PLAYING_SEPARATOR).length;
       host.style("--scroll-distance", unitW + "px");
@@ -332,8 +334,8 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     hostEl.addClass("amp-body--playlist");
     hostEl.style("height", "100%");
     hostEl.style("min-height", "0");
-    const ol = createEl("ol");
-    ol.addClass("amp-playlist");
+    const ol = document.createElement("ol");
+    ol.classList.add("amp-playlist");
     hostEl.mount(ol);
     playlistEl = ol;
     wireContextMenu(hostEl);
@@ -343,13 +345,13 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   function renderPlaylist(): void {
     const list = playlistEl;
     if (!list) return;
-    list.clearChildren();
+    list.replaceChildren();
     store.library.forEach((item, i) => {
-      const li = createEl("li");
-      li.addClass("amp-playlist-item");
-      li.setData("file", item.file);
+      const li = document.createElement("li");
+      li.classList.add("amp-playlist-item");
+      li.dataset["file"] = item.file;
       let suppressClick = false;
-      li.onDelegated("click", () => {
+      onElementDelegated(li, "click", () => {
         if (suppressClick) {
           suppressClick = false;
           return;
@@ -360,18 +362,18 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
         suppressClick = v;
       });
 
-      const num = createEl("span");
-      num.addClass("amp-playlist-num");
-      num.text(String(i + 1).padStart(2, "0"));
+      const num = document.createElement("span");
+      num.classList.add("amp-playlist-num");
+      num.textContent = String(i + 1).padStart(2, "0");
       li.append(num);
 
-      const title = createEl("span");
-      title.addClass("amp-playlist-title");
-      title.text(item.title);
+      const title = document.createElement("span");
+      title.classList.add("amp-playlist-title");
+      title.textContent = item.title;
       li.append(title);
 
-      const status = createEl("span");
-      status.addClass("amp-playlist-status");
+      const status = document.createElement("span");
+      status.classList.add("amp-playlist-status");
       li.append(status);
 
       list.append(li);
@@ -387,13 +389,17 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   // capturing element leaves the document, so a captured drag would go deaf
   // after the first swap (never firing onEnd, leaving the row stuck with
   // `is-dragging`'s `pointer-events: none` and the body cursor grabbing).
-  // El.elementUnderPoint does the coordinate hit-test — the dragged row is
+  // childUnderPoint does the coordinate hit-test — the dragged row is
   // `pointer-events: none` while dragging, so the hit resolves to the sibling
   // underneath, same as the classic code's elementFromPoint.
-  function attachReorderHandlers(li: El, list: El, setSuppressClick: (v: boolean) => void): void {
+  function attachReorderHandlers(
+    li: HTMLElement,
+    list: HTMLElement,
+    setSuppressClick: (v: boolean) => void,
+  ): void {
     let dragging = false;
     let startY = 0;
-    li.onDrag({
+    onElementDrag(li, {
       scope: "window",
       onStart(p) {
         startY = p.clientY;
@@ -403,46 +409,51 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
         if (!dragging) {
           if (Math.abs(p.clientY - startY) < 4) return;
           dragging = true;
-          li.addClass("is-dragging");
+          li.classList.add("is-dragging");
           setBodyCursor("var(--cursor-grabbing)");
         }
-        const under = list.elementUnderPoint(p.clientX, p.clientY, ".amp-playlist-item");
-        if (!under || under.equals(li)) return;
-        const liIdx = list.childIndex(li);
-        const underIdx = list.childIndex(under);
-        if (liIdx < underIdx) list.insertAfter(li, under);
+        const under = childUnderPoint(list, p.clientX, p.clientY, ".amp-playlist-item");
+        if (!under || under === li) return;
+        const liIdx = Array.prototype.indexOf.call(list.children, li);
+        const underIdx = Array.prototype.indexOf.call(list.children, under);
+        if (liIdx < underIdx) list.insertBefore(li, under.nextSibling);
         else list.insertBefore(li, under);
         syncOrderFromDom(list);
       },
       onEnd() {
         if (!dragging) return;
-        li.removeClass("is-dragging");
+        li.classList.remove("is-dragging");
         setBodyCursor("");
         setSuppressClick(true);
       },
     });
   }
 
-  function syncOrderFromDom(list: El): void {
-    store.reorderLibrary(list.queryAll(".amp-playlist-item").map((el) => el.getData("file")!));
-    list.queryAll(".amp-playlist-item").forEach((el, i) => {
-      const num = el.query(".amp-playlist-num");
-      if (num) num.text(String(i + 1).padStart(2, "0"));
+  function syncOrderFromDom(list: HTMLElement): void {
+    store.reorderLibrary(
+      Array.from(
+        list.querySelectorAll<HTMLElement>(".amp-playlist-item"),
+        (element) => element.dataset["file"] ?? "",
+      ),
+    );
+    list.querySelectorAll(".amp-playlist-item").forEach((el, i) => {
+      const num = el.querySelector(".amp-playlist-num");
+      if (num) num.textContent = String(i + 1).padStart(2, "0");
     });
     cb.onReorder();
   }
 
   function highlightPlaylist(file: string | null): void {
     if (!playlistEl) return;
-    playlistEl.queryAll(".amp-playlist-item").forEach((el) => {
-      el.toggleClass("is-current", el.getData("file") === file);
+    playlistEl.querySelectorAll<HTMLElement>(".amp-playlist-item").forEach((el) => {
+      el.classList.toggle("is-current", el.dataset["file"] === file);
     });
   }
 
   function setPlaylistLoading(file: string | null, on: boolean): void {
     if (!playlistEl) return;
-    playlistEl.queryAll(".amp-playlist-item").forEach((el) => {
-      el.toggleClass("is-loading", on && el.getData("file") === file);
+    playlistEl.querySelectorAll<HTMLElement>(".amp-playlist-item").forEach((el) => {
+      el.classList.toggle("is-loading", on && el.dataset["file"] === file);
     });
   }
 

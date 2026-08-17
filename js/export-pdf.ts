@@ -18,7 +18,6 @@
 // (pdfFromElementPages, pdfFromTallElement, pdfFromHost) return Promise<Blob>.
 
 import { jsPDF, html2canvas } from "../vendor/pdf/pdf.mjs";
-import type { El } from "../sdk/platform/dom.ts";
 
 // The vendored bundle ships with `// @ts-nocheck`, so its exports carry no
 // usable type info — describe the slice of the jsPDF/html2canvas surface
@@ -136,17 +135,17 @@ export async function pdfFromTallElement(el: HTMLElement, opts: RasterOpts = {})
 // ── One tall element, via a platform node handle (Page) ──────────────
 // The narrow door for DOM-free program code (#627 Phase 5 — design doc
 // Decision 7, "Page's PDF export"): a caller compiled without the `dom` lib
-// cannot name `HTMLElement`, so it hands over the `El` its rich-text surface
+// cannot name `HTMLElement`, so it hands over the `HTMLElement` its rich-text surface
 // exposes (`RichTextSurface.contentHost()`) and the one `.raw` read lives
 // HERE, inside this fenced DOM-typed module (itself on #876's tail).
 //
 // It took `unknown` when stage 0 opened the door and Page still had a DOM
-// driver to hand an element from. `El` is the same opacity for the CALLER —
+// driver to hand an element from. `HTMLElement` is the same opacity for the CALLER —
 // it can hold and pass the handle, never inspect it — without being a hole
 // any value at all can be poured into. Same contract as pdfFromTallElement in
 // every other respect.
-export function pdfFromHost(host: El, opts: RasterOpts = {}) {
-  return pdfFromTallElement(host.raw, opts);
+export function pdfFromHost(host: HTMLElement, opts: RasterOpts = {}) {
+  return pdfFromTallElement(host, opts);
 }
 
 // ── internals ─────────────────────────────────────────────────────────

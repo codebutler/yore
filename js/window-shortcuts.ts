@@ -239,7 +239,7 @@ async function buildShell(tk: Engine) {
 
   class HelpPanel extends Box {
     mountIn(root: ShadowRoot): void {
-      root.appendChild(this.node.raw);
+      root.appendChild(this.node);
     }
   }
   class HelpSurface extends Surface {
@@ -247,8 +247,9 @@ async function buildShell(tk: Engine) {
 
     constructor() {
       super();
-      this.contentRoot = this.node.raw.attachShadow({ mode: "open" });
-      this.own(this.node.on("click", closeHelp));
+      this.contentRoot = this.node.attachShadow({ mode: "open" });
+      this.node.addEventListener("click", closeHelp);
+      this.own(() => this.node.removeEventListener("click", closeHelp));
     }
 
     content(panel: HelpPanel): void {

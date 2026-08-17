@@ -56,7 +56,7 @@ import { dropOnFolder } from "./drop-action.ts";
 import { extractDropFiles, importDropFilesInto } from "./external-drop.ts";
 import { openIconMenu, openFolderMenu } from "./icon-menu.ts";
 import { isDropletEntry } from "./scripting/droplet-manifest.ts";
-import { wrapEl, type Host } from "../sdk/platform/dom.ts";
+import { type Host } from "../sdk/platform/dom.ts";
 import type { Box, IconGrid, IconGridKeyInput } from "../sdk/gui/toolkit.ts";
 // `sdk/gui/toolkit.ts` (DataTable in list mode, IconGrid in icon mode) is
 // loaded lazily at the point of use.
@@ -811,7 +811,7 @@ export function createFolderView(opts: {
   return {
     el: root as unknown,
     mountInto(host: Host) {
-      host.mount(wrapEl(root));
+      host.mount(root);
     },
     refresh,
     navigate,

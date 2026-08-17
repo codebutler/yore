@@ -6,7 +6,7 @@
 // js/emscripten-types.ts (#612).
 //
 // #627 Phase 3 §2 — ToyHost v2. toy-shell.ts is DOM-free (composes
-// El/platform/toolkit; its own file names no DOM type), so this module's
+// HTMLElement/platform/toolkit; its own file names no DOM type), so this module's
 // shapes are DOM-free too: a canvas hand-out is a `CanvasSurface` (never
 // `HTMLCanvasElement`/a 2D context you'd get from one), key/pointer
 // callbacks carry `KeySample`/`PointerSample` (never `KeyboardEvent`/
@@ -22,7 +22,8 @@
 // game shares.
 
 import type { CanvasSurface } from "../../sdk/platform/canvas.ts";
-import type { KeySample, PointerStreamOpts, Rect, Dispose, El } from "../../sdk/platform/dom.ts";
+import type { KeySample, PointerStreamOpts, Rect, Dispose } from "../../sdk/platform/dom.ts";
+import type { Box, StatusBar, Toolbar } from "../../sdk/gui/toolkit.ts";
 
 /** A desktop obstacle as the toy-shell host hands it out: a plain `Rect` (the
  *  DOM-free `left/top/right/bottom/width/height`, no `.el`) PLUS a stable `id`
@@ -73,15 +74,13 @@ export interface ToyHost {
   requestQuit?: () => void;
 }
 
-/** `buildToyShell()`'s scaffold — a flex column of toolbar/area/statusbar
- *  `El` handles the app entry populates and passes to `makeWindowedHost`.
- *  Never raw elements — an `El` is the platform's own opaque handle, not
- *  `HTMLElement`. */
+/** `buildToyShell()`'s YoreUI scaffold. The app composes only Widgets; the
+ *  shared host privately owns the canvas attachment. */
 export interface ToyShellFrame {
-  wrapper: El;
-  toolbar: El; // a <yore-toolbar> El, the plain (unregistered) tag
-  area: El;
-  statusbar: El; // a <yore-statusbar> El
+  wrapper: Box;
+  toolbar: Toolbar;
+  area: Box;
+  statusbar: StatusBar;
 }
 
 export interface MakeWallpaperHostOpts {
@@ -90,7 +89,7 @@ export interface MakeWallpaperHostOpts {
 }
 
 export interface MakeWindowedHostOpts {
-  area: El;
+  area: Box;
   /** The opaque pc-window handle `mountWindow()`/`getSingletonWindow()`
    *  hand back — never unwrapped by the caller (#627 Phase 3 §2). */
   win: unknown;

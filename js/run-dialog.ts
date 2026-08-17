@@ -523,7 +523,7 @@ export async function openRunDialog(initialValue = "") {
   {
     const { windowHandle } = await import("../sdk/platform/window.ts");
     const frame = windowHandle(win);
-    const h = frame.frameNode().offsetHeight() || win.offsetHeight || 121;
+    const h = frame.frameNode().offsetHeight || win.offsetHeight || 121;
     frame.setFrame({
       left: 16,
       top: Math.max(8, window.innerHeight - h - 56),

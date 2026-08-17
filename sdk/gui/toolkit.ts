@@ -59,15 +59,15 @@ import {
 } from "./style-rule.ts";
 import { snapWithElastic } from "./drag-math.ts";
 import { type ReorderableOpts } from "./drag-reorder.ts";
-// #627 Phase 2: the toolkit's DOM writes route through the platform node
-// handle (`El`) instead of touching `HTMLElement` directly. `Widget` owns one
-// `El` per element; the core write path (style/class/text/attr/children/events/
-// adopted-sheets) delegates to it. `adoptMicroSheet` moved into platform with
-// the rest of the constructable-sheet capability.
 import {
   asHost,
-  createEl,
-  type El,
+  keySampleFrom,
+  pointerSampleFrom,
+  type DelegatedDragEvent,
+  type DelegatedEvent,
+  type DelegatedTarget,
+  type DragData,
+  type DragMechanics,
   type Host,
   type KeySample,
   type PointerSample,
@@ -293,6 +293,8 @@ type StyleKey =
   | "borderLeft"
   | "borderRight"
   | "rounded"
+  | "shadow"
+  | "textShadow"
   | "opacity"
   | "weight"
   | "size"
@@ -311,7 +313,8 @@ type StyleKey =
   | "underline"
   | "nowrap"
   | "wrapAnywhere"
-  | "lineHeight";
+  | "lineHeight"
+  | "translate";
 export type StyleRefinement = {
   [K in StyleKey]: (...args: Parameters<Widget[K]>) => StyleRefinement;
 };
@@ -343,22 +346,195 @@ function cssAttrEscape(value: string): string {
   return value.replace(/["\\]/g, "\\$&");
 }
 
-function clearDropIndicators(host: El): void {
-  for (const el of host.queryAll(ITEM_SEL)) {
-    widgetByElement.get(el.raw)?.[REORDER_DROP_VISUAL](null);
+function measureElement(element: HTMLElement): Rect {
+  const rect = element.getBoundingClientRect();
+  return {
+    left: rect.left,
+    top: rect.top,
+    right: rect.right,
+    bottom: rect.bottom,
+    width: rect.width,
+    height: rect.height,
+  };
+}
+
+function observeElementSize(
+  element: HTMLElement,
+  fn: (width: number, height: number) => void,
+): Dispose {
+  const observer = new ResizeObserver(() => fn(element.clientWidth, element.clientHeight));
+  observer.observe(element);
+  return () => observer.disconnect();
+}
+
+function inputElement(element: HTMLElement): HTMLInputElement {
+  if (!(element instanceof HTMLInputElement)) {
+    throw new Error("Widget root is not an input");
+  }
+  return element;
+}
+
+function textAreaElement(element: HTMLElement): HTMLTextAreaElement {
+  if (!(element instanceof HTMLTextAreaElement)) {
+    throw new Error("Widget root is not a textarea");
+  }
+  return element;
+}
+
+function listen(element: HTMLElement, event: string, handler: (event: Event) => void): Dispose {
+  element.addEventListener(event, handler);
+  return () => element.removeEventListener(event, handler);
+}
+
+function delegatedTarget(path: readonly EventTarget[]): DelegatedTarget {
+  return {
+    closest: (selector) =>
+      path.some((target) => target instanceof Element && target.matches(selector)),
+    dataOf: (selector, key) => {
+      const match = path.find((target) => target instanceof Element && target.matches(selector));
+      return match instanceof HTMLElement ? (match.dataset[key] ?? null) : null;
+    },
+  };
+}
+
+function listenDelegated(
+  element: HTMLElement,
+  event: string,
+  handler: (target: DelegatedTarget, event: DelegatedEvent) => void,
+  opts?: { capture?: boolean },
+): Dispose {
+  const listener = (nativeEvent: Event) => {
+    const mouse = nativeEvent as MouseEvent;
+    handler(delegatedTarget(nativeEvent.composedPath()), {
+      x: mouse.clientX,
+      y: mouse.clientY,
+      shift: mouse.shiftKey,
+      alt: mouse.altKey,
+      preventDefault: () => nativeEvent.preventDefault(),
+      stopPropagation: () => nativeEvent.stopPropagation(),
+    });
+  };
+  const capture = !!opts?.capture;
+  element.addEventListener(event, listener, capture);
+  return () => element.removeEventListener(event, listener, capture);
+}
+
+function listenDragDelegated(
+  element: HTMLElement,
+  event: string,
+  handler: (target: DelegatedTarget, event: DelegatedDragEvent) => void,
+): Dispose {
+  const listener = (nativeEvent: Event) => {
+    const drag = nativeEvent as DragEvent;
+    const transfer = drag.dataTransfer;
+    const data: DragData = {
+      getData: (mime) => transfer?.getData(mime) ?? "",
+      setData: (mime, value) => transfer?.setData(mime, value),
+      setDropEffect: (effect) => {
+        if (transfer) transfer.dropEffect = effect;
+      },
+      setEffectAllowed: (effect) => {
+        if (transfer) transfer.effectAllowed = effect as DataTransfer["effectAllowed"];
+      },
+      hasType: (mime) => !!transfer && transfer.types.includes(mime),
+      raw: () => transfer,
+    };
+    handler(delegatedTarget(drag.composedPath()), {
+      x: drag.clientX,
+      y: drag.clientY,
+      shift: drag.shiftKey,
+      alt: drag.altKey,
+      preventDefault: () => drag.preventDefault(),
+      stopPropagation: () => drag.stopPropagation(),
+      data,
+      relatedInside: () => element.contains(drag.relatedTarget as Node | null),
+    });
+  };
+  element.addEventListener(event, listener);
+  return () => element.removeEventListener(event, listener);
+}
+
+function listenKeys(element: HTMLElement, fn: (key: KeySample) => void): Dispose {
+  const down = (event: Event) => fn(keySampleFrom(event as KeyboardEvent, "down"));
+  const up = (event: Event) => fn(keySampleFrom(event as KeyboardEvent, "up"));
+  element.addEventListener("keydown", down);
+  element.addEventListener("keyup", up);
+  return () => {
+    element.removeEventListener("keydown", down);
+    element.removeEventListener("keyup", up);
+  };
+}
+
+function dragElement(element: HTMLElement, opts: DragMechanics): Dispose {
+  const stream: EventTarget = opts.scope === "window" ? window : element;
+  let active: { pointerId: number; cursor: string } | null = null;
+  const sample = (event: PointerEvent): PointerSample => pointerSampleFrom(event);
+  const onMove = (nativeEvent: Event) => {
+    const event = nativeEvent as PointerEvent;
+    if (!active || event.pointerId !== active.pointerId) return;
+    opts.onMove(sample(event));
+  };
+  const detach = () => {
+    stream.removeEventListener("pointermove", onMove);
+    stream.removeEventListener("pointerup", onEnd);
+    stream.removeEventListener("pointercancel", onEnd);
+  };
+  const onEnd = (nativeEvent: Event) => {
+    const event = nativeEvent as PointerEvent;
+    if (!active || event.pointerId !== active.pointerId) return;
+    if (stream === element && element.hasPointerCapture(event.pointerId)) {
+      element.releasePointerCapture(event.pointerId);
+    }
+    if (opts.cursor) element.style.cursor = active.cursor;
+    active = null;
+    detach();
+    opts.onEnd?.(sample(event));
+  };
+  const onStart = (nativeEvent: Event) => {
+    const event = nativeEvent as PointerEvent;
+    if (event.button !== 0 || active) return;
+    if (
+      opts.ignoreSelector &&
+      event
+        .composedPath()
+        .some((target) => target instanceof Element && target.matches(opts.ignoreSelector!))
+    ) {
+      return;
+    }
+    event.preventDefault();
+    const cursor = element.style.cursor;
+    if (opts.cursor) element.style.cursor = opts.cursor;
+    if (stream === element) element.setPointerCapture(event.pointerId);
+    active = { pointerId: event.pointerId, cursor };
+    stream.addEventListener("pointermove", onMove);
+    stream.addEventListener("pointerup", onEnd);
+    stream.addEventListener("pointercancel", onEnd);
+    opts.onStart?.(sample(event));
+  };
+  element.addEventListener("pointerdown", onStart);
+  return () => {
+    element.removeEventListener("pointerdown", onStart);
+    detach();
+  };
+}
+
+function clearDropIndicators(host: HTMLElement): void {
+  for (const el of host.querySelectorAll(ITEM_SEL)) {
+    widgetByElement.get(el)?.[REORDER_DROP_VISUAL](null);
   }
 }
 
-function itemEl(host: El, id: string): El | null {
-  return host.query(`${ITEM_SEL}[data-id="${cssAttrEscape(id)}"]`);
+function itemEl(host: HTMLElement, id: string): HTMLElement | null {
+  const item = host.querySelector(`${ITEM_SEL}[data-id="${cssAttrEscape(id)}"]`);
+  return item instanceof HTMLElement ? item : null;
 }
 
-function itemWidget(host: El, id: string): Widget | null {
+function itemWidget(host: HTMLElement, id: string): Widget | null {
   const el = itemEl(host, id);
-  return el ? (widgetByElement.get(el.raw) ?? null) : null;
+  return el ? (widgetByElement.get(el) ?? null) : null;
 }
 
-function wireReorderable(host: El, opts: ReorderableOpts): () => void {
+function wireReorderable(host: HTMLElement, opts: ReorderableOpts): () => void {
   const axis = opts.axis ?? "x";
   const mime = opts.mime ?? `application/x-yore-reorder-${++mimeSeq}`;
   let dragId: string | null = null;
@@ -371,8 +547,8 @@ function wireReorderable(host: El, opts: ReorderableOpts): () => void {
   }
 
   function lastItemId(): string | null {
-    const items = host.queryAll(ITEM_SEL);
-    return items.length ? (items[items.length - 1].getData("id") ?? null) : null;
+    const items = host.querySelectorAll<HTMLElement>(ITEM_SEL);
+    return items.length ? (items[items.length - 1].dataset.id ?? null) : null;
   }
 
   function markDrop(id: string | null, after: boolean): void {
@@ -380,11 +556,11 @@ function wireReorderable(host: El, opts: ReorderableOpts): () => void {
     pending = { id, after };
     const el = id ? itemEl(host, id) : null;
     if (!el) return;
-    widgetByElement.get(el.raw)?.[REORDER_DROP_VISUAL]({ axis, after });
+    widgetByElement.get(el)?.[REORDER_DROP_VISUAL]({ axis, after });
   }
 
   const disposers = [
-    host.onDragDelegated("dragstart", (t, e) => {
+    listenDragDelegated(host, "dragstart", (t, e) => {
       if (t.closest("[data-no-drag]")) {
         e.preventDefault();
         return;
@@ -396,13 +572,13 @@ function wireReorderable(host: El, opts: ReorderableOpts): () => void {
       e.data.setData(mime, id);
       itemWidget(host, id)?.[REORDER_DRAG_VISUAL](true);
     }),
-    host.onDragDelegated("dragend", () => {
+    listenDragDelegated(host, "dragend", () => {
       if (dragId) itemWidget(host, dragId)?.[REORDER_DRAG_VISUAL](false);
       dragId = null;
       pending = null;
       clearDropIndicators(host);
     }),
-    host.onDragDelegated("dragover", (t, e) => {
+    listenDragDelegated(host, "dragover", (t, e) => {
       if (!e.data.hasType(mime)) return;
       const foreign = localDragId() === null;
       if (foreign && !opts.onAdopt) return;
@@ -418,18 +594,18 @@ function wireReorderable(host: El, opts: ReorderableOpts): () => void {
       if (!el) return;
       e.preventDefault();
       e.data.setDropEffect("move");
-      const rect = el.measure();
+      const rect = measureElement(el);
       const after =
         axis === "y" ? e.y - rect.top > rect.height / 2 : e.x - rect.left > rect.width / 2;
       markDrop(id, after);
     }),
-    host.onDragDelegated("dragleave", (_t, e) => {
+    listenDragDelegated(host, "dragleave", (_t, e) => {
       if (!e.relatedInside()) {
         clearDropIndicators(host);
         pending = null;
       }
     }),
-    host.onDragDelegated("drop", (t, e) => {
+    listenDragDelegated(host, "drop", (t, e) => {
       if (!e.data.hasType(mime)) return;
       const local = localDragId();
       const foreign = local === null;
@@ -458,14 +634,12 @@ function wireReorderable(host: El, opts: ReorderableOpts): () => void {
 }
 
 export class Widget {
-  // The platform node handle backing this widget. All of the base class's DOM
-  // writes go through it (#627 Phase 2).
-  protected readonly node: El;
+  protected readonly node: HTMLElement;
   /** @deprecated Migrate the caller to a named Widget operation. This method
    *  exists only to make the remaining native-DOM debt explicit and
    *  mechanically countable while the public `el` property is removed. */
   get __deprecated_el(): HTMLElement {
-    return this.node.raw;
+    return this.node;
   }
   protected disposers: Dispose[] = [];
 
@@ -500,23 +674,23 @@ export class Widget {
   private _reorderDropClass: string | null = null;
 
   protected constructor(tag: string) {
-    this.node = createEl(tag);
-    widgetByElement.set(this.node.raw, this);
+    this.node = document.createElement(tag);
+    widgetByElement.set(this.node, this);
   }
 
   [REORDER_DRAG_VISUAL](active: boolean): void {
     if (this._reorderDragClass) {
-      this.node.removeClass(this._reorderDragClass);
+      this.node.classList.remove(this._reorderDragClass);
       this._reorderDragClass = null;
     }
     if (!active) return;
     this._reorderDragClass = styleRule({ opacity: "0.4" });
-    this.node.addClass(this._reorderDragClass);
+    this.node.classList.add(this._reorderDragClass);
   }
 
   [REORDER_DROP_VISUAL](visual: { axis: "x" | "y"; after: boolean } | null): void {
     if (this._reorderDropClass) {
-      this.node.removeClass(this._reorderDropClass);
+      this.node.classList.remove(this._reorderDropClass);
       this._reorderDropClass = null;
     }
     if (!visual) return;
@@ -526,7 +700,7 @@ export class Widget {
           ? `inset 0 ${visual.after ? -2 : 2}px 0 0 ${accent(0.95)}`
           : `inset ${visual.after ? -2 : 2}px 0 0 0 ${accent(0.95)}`,
     });
-    this.node.addClass(this._reorderDropClass);
+    this.node.classList.add(this._reorderDropClass);
   }
 
   // Run `fn`'s style setters against an overlay layer instead of the base.
@@ -554,8 +728,8 @@ export class Widget {
     if (this._statefulProps.has(prop)) return;
     this._statefulProps.add(prop);
     if (prop in this._base) {
-      this.node.clearStyle(prop);
-      this.node.style(`--yore-v-${prop}`, this._base[prop]);
+      this.node.style.removeProperty(prop);
+      this.node.style.setProperty(`--yore-v-${prop}`, this._base[prop]);
     }
   }
   // Rebuild (or drop) this widget's compiled pseudo-state class from the
@@ -600,14 +774,14 @@ export class Widget {
 
     const cls = styleRule(styleObj);
     if (cls === this._stateClass) return;
-    if (this._stateClass) this.node.removeClass(this._stateClass);
-    this.node.addClass(cls);
+    if (this._stateClass) this.node.classList.remove(this._stateClass);
+    this.node.classList.add(cls);
     this._stateClass = cls;
   }
 
   // ── structure ──
   text(s: string): this {
-    this.node.text(s);
+    this.node.textContent = s;
     return this;
   }
   child(w: Widget): this {
@@ -654,9 +828,9 @@ export class Widget {
       // changes, only the var's live value does — this is what makes a
       // later `bindStyle`-driven update (e.g. Dot.bindColor) work exactly
       // like a plain inline write would have, even for a stateful prop.
-      this.node.style(`--yore-v-${prop}`, value);
+      this.node.style.setProperty(`--yore-v-${prop}`, value);
     } else {
-      this.node.style(prop, value);
+      this.node.style.setProperty(prop, value);
     }
     return this;
   }
@@ -671,8 +845,8 @@ export class Widget {
       return this;
     }
     delete this._base[prop];
-    if (this._statefulProps.has(prop)) this.node.clearStyle(`--yore-v-${prop}`);
-    else this.node.clearStyle(prop);
+    if (this._statefulProps.has(prop)) this.node.style.removeProperty(`--yore-v-${prop}`);
+    else this.node.style.removeProperty(prop);
     return this;
   }
   bg(v: string): this {
@@ -720,6 +894,9 @@ export class Widget {
   }
   shadow(v: string): this {
     return this.set("box-shadow", v);
+  }
+  textShadow(v: string): this {
+    return this.set("text-shadow", v);
   }
   /** position: sticky pinned to the scroll container's top (table headers). */
   sticky(topPx = 0): this {
@@ -866,7 +1043,7 @@ export class Widget {
   }
   /** Bind a `sdk/platform/` CAPABILITY to this widget's element and return
    *  whatever it builds — the TYPED counterpart to `.hostEl()`, which hands
-   *  out an `unknown` the receiver has to cast. The `El` goes to the platform
+   *  out an `unknown` the receiver has to cast. The `HTMLElement` goes to the platform
    *  attach function and never to the caller, so a DOM-free program gets the
    *  capability's own typed surface (`RichTextSurface`, a `TextField`, …)
    *  without an untyped hole in the middle.
@@ -876,7 +1053,7 @@ export class Widget {
    *  `TextField` — wrap it there instead; Page's rich-text body is explicitly
    *  deferred (#862: a generic `RichTextBody` widget waits until Slide and
    *  Burst prove the shape). */
-  attachPlatform<T>(attach: (el: El) => T): T {
+  attachPlatform<T>(attach: (el: HTMLElement) => T): T {
     return attach(this.node);
   }
   /** ESCAPE HATCH: the reverse of `.hostEl()` — append THIS widget's root as a
@@ -896,13 +1073,13 @@ export class Widget {
   adoptEl(el: unknown, css?: Record<string, string>): this {
     const node = el as HTMLElement;
     if (css) for (const [k, v] of Object.entries(css)) node.style.setProperty(k, v);
-    this.node.raw.appendChild(node);
+    this.node.appendChild(node);
     return this;
   }
   /** Observe the widget's CSS box: `fn(w, h)` fires on layout changes
    *  (ResizeObserver — content-box CSS px), disposed with the widget. */
   onResize(fn: (w: number, h: number) => void): this {
-    this.disposers.push(this.node.observeSize(fn));
+    this.disposers.push(observeElementSize(this.node, fn));
     return this;
   }
   /** display:inline-flex + centered items — a button/chip sitting in text
@@ -1085,8 +1262,8 @@ export class Widget {
   transition(props: string, ms = 200, ease = "ease"): this {
     const cls = styleRule({ transition: transitionValue(props, ms, ease) });
     if (cls === this._transitionClass) return this;
-    if (this._transitionClass) this.node.removeClass(this._transitionClass);
-    this.node.addClass(cls);
+    if (this._transitionClass) this.node.classList.remove(this._transitionClass);
+    this.node.classList.add(cls);
     this._transitionClass = cls;
     return this;
   }
@@ -1101,10 +1278,10 @@ export class Widget {
   enter(from: Record<string, StyleValue>, ms = 200): this {
     if (prefersReducedMotion()) return this;
     this.transition(Object.keys(from).join(", "), ms);
-    for (const [prop, val] of Object.entries(from)) this.node.style(prop, String(val));
-    this.node.reflow(); // commit `from` before clearing it next frame
+    for (const [prop, val] of Object.entries(from)) this.node.style.setProperty(prop, String(val));
+    void this.node.offsetHeight; // commit `from` before clearing it next frame
     requestAnimationFrame(() => {
-      for (const prop of Object.keys(from)) this.node.clearStyle(prop);
+      for (const prop of Object.keys(from)) this.node.style.removeProperty(prop);
     });
     return this;
   }
@@ -1117,7 +1294,7 @@ export class Widget {
    *  once — the caller always sees the end state, motion or not. */
   exit(to: Record<string, StyleValue>, ms = 200): Promise<void> {
     if (prefersReducedMotion()) {
-      for (const [prop, val] of Object.entries(to)) this.node.style(prop, String(val));
+      for (const [prop, val] of Object.entries(to)) this.node.style.setProperty(prop, String(val));
       return Promise.resolve();
     }
     const props = Object.keys(to);
@@ -1137,10 +1314,11 @@ export class Widget {
         if (!props.includes((e as TransitionEvent).propertyName)) return;
         if (--remaining <= 0) finish();
       };
-      offEnd = this.node.on("transitionend", onEnd);
+      offEnd = listen(this.node, "transitionend", onEnd);
       const timer = setTimeout(finish, ms + 50);
       requestAnimationFrame(() => {
-        for (const [prop, val] of Object.entries(to)) this.node.style(prop, String(val));
+        for (const [prop, val] of Object.entries(to))
+          this.node.style.setProperty(prop, String(val));
       });
     });
   }
@@ -1156,18 +1334,21 @@ export class Widget {
     const ease = o.ease ?? "linear";
     const loop = o.loop ?? false;
     if (loop && prefersReducedMotion()) {
-      this.node.clearStyle("animation");
+      this.node.style.removeProperty("animation");
       return this;
     }
     if (!loop) {
       let offEnd: Dispose = () => {};
       const onEnd = () => {
-        this.node.clearStyle("animation");
+        this.node.style.removeProperty("animation");
         offEnd();
       };
-      offEnd = this.node.on("animationend", onEnd);
+      offEnd = listen(this.node, "animationend", onEnd);
     }
-    this.node.style("animation", `${k.name} ${ms}ms ${ease} ${loop ? "infinite" : "1"}`);
+    this.node.style.setProperty(
+      "animation",
+      `${k.name} ${ms}ms ${ease} ${loop ? "infinite" : "1"}`,
+    );
     return this;
   }
   outline(v: string): this {
@@ -1249,7 +1430,7 @@ export class Widget {
   selectable(): this {
     this.set("-webkit-user-select", "text");
     this.set("user-select", "text");
-    this.node.addClass(
+    this.node.classList.add(
       styleRule({
         "& *": {
           "-webkit-user-select": "text",
@@ -1266,7 +1447,7 @@ export class Widget {
    *  important because the shared 16px scrollbar theme is deliberately
    *  unlayered, while styleRule() output lives in cascade layers. */
   thinScrollbar(): this {
-    this.node.addClass(
+    this.node.classList.add(
       styleRule({
         "&::-webkit-scrollbar": { width: "10px !important", height: "10px !important" },
         "&::-webkit-scrollbar-button:vertical:start:decrement, &::-webkit-scrollbar-button:vertical:end:increment":
@@ -1298,27 +1479,27 @@ export class Widget {
   }
   /** Scroll the nearest scrollable ancestor just enough to show this widget. */
   scrollIntoView(): this {
-    this.node.scrollIntoViewNearest();
+    this.node.scrollIntoView({ block: "nearest", inline: "nearest" });
     return this;
   }
   /** Scroll the i-th child into view — index-based, so list/grid keyboard nav
    *  doesn't need to hold references to child widgets (they're owned by the
    *  container; the model index is the address). */
   scrollChildIntoView(i: number): this {
-    this.node.scrollChildIntoViewNearest(i);
+    this.node.children[i]?.scrollIntoView({ block: "nearest", inline: "nearest" });
     return this;
   }
   /** Set this widget's own scroll position directly — e.g. snapping a reader
    *  pane back to the top when its content is swapped for something new. */
   resetScroll(top = 0): this {
-    this.node.setScrollTop(top);
+    this.node.scrollTop = top;
     return this;
   }
   /** Live grid column count — reads the RESOLVED tracks, so it stays correct
    *  through window resizes/zoom (keyboard nav's ArrowUp/Down stride). 1 when
    *  the widget isn't a grid. */
   trackCount(): number {
-    const cols = this.node.computedStyle("grid-template-columns");
+    const cols = getComputedStyle(this.node).getPropertyValue("grid-template-columns");
     if (!cols || cols === "none") return 1;
     return Math.max(1, cols.split(" ").filter(Boolean).length);
   }
@@ -1326,7 +1507,7 @@ export class Widget {
   // ── events (auto-disposed) ──
   private clickInfo(ev: Event): ClickInfo {
     const me = ev as MouseEvent;
-    const r = this.node.measure();
+    const r = measureElement(this.node);
     return {
       x: me.clientX,
       y: me.clientY,
@@ -1338,15 +1519,15 @@ export class Widget {
     };
   }
   onClick(fn: (e: ClickInfo) => void): this {
-    return this.own(this.node.on("click", (ev) => fn(this.clickInfo(ev))));
+    return this.own(listen(this.node, "click", (ev) => fn(this.clickInfo(ev))));
   }
   onDoubleClick(fn: (e: ClickInfo) => void): this {
-    return this.own(this.node.on("dblclick", (ev) => fn(this.clickInfo(ev))));
+    return this.own(listen(this.node, "dblclick", (ev) => fn(this.clickInfo(ev))));
   }
   /** Pointer-down activation for controls that must act before focus/click. */
   onPointerPress(fn: (e: PressInfo) => void): this {
     return this.own(
-      this.node.on("pointerdown", (ev) => {
+      listen(this.node, "pointerdown", (ev) => {
         const me = ev as PointerEvent;
         fn({
           ...this.clickInfo(ev),
@@ -1365,15 +1546,15 @@ export class Widget {
       const pe = ev as PointerEvent;
       fn(hovered, { x: pe.clientX, y: pe.clientY });
     };
-    this.own(this.node.on("pointerenter", (ev) => report(true, ev)));
-    return this.own(this.node.on("pointerleave", (ev) => report(false, ev)));
+    this.own(listen(this.node, "pointerenter", (ev) => report(true, ev)));
+    return this.own(listen(this.node, "pointerleave", (ev) => report(false, ev)));
   }
   /** Right-click handler with preventDefault, carrying the same bounds as
    *  onClick — the seam for a widget whose context menu anchors to its own box
    *  (Terminal's "+" defaults menu). */
   onRightClick(fn: (e: ClickInfo) => void): this {
     return this.own(
-      this.node.on("contextmenu", (ev) => {
+      listen(this.node, "contextmenu", (ev) => {
         ev.preventDefault();
         fn(this.clickInfo(ev));
       }),
@@ -1395,22 +1576,22 @@ export class Widget {
    *  (a SplitView measuring its panes) can read geometry without reaching into
    *  another widget's element. */
   rect(): Rect {
-    return this.node.measure();
+    return measureElement(this.node);
   }
   /** Observe this widget's content-box size (ResizeObserver, CSS px); caller
    *  owns the returned disposer. Lets a program re-pin scroll / re-layout on
    *  resize without constructing its own observer over `.el`. */
   observeSize(fn: (w: number, h: number) => void): Dispose {
-    return this.node.observeSize(fn);
+    return observeElementSize(this.node, fn);
   }
   /** Horizontal scroll extent / position — the counterpart to the vertical
    *  scroll already on the handle (path-bar pins its crumb scroller to the
    *  deepest crumb via `setScrollLeft(scrollWidth())`). */
   scrollWidth(): number {
-    return this.node.scrollWidth();
+    return this.node.scrollWidth;
   }
   setScrollLeft(left: number): this {
-    this.node.setScrollLeft(left);
+    this.node.scrollLeft = left;
     return this;
   }
   /** Insert `child` before an existing child `ref` (a container pinning a
@@ -1427,7 +1608,7 @@ export class Widget {
    *  widget this way — `getBoundingClientRect` would be skewed by the frame's
    *  fade-in scale). */
   offsetHeight(): number {
-    return this.node.offsetHeight();
+    return this.node.offsetHeight;
   }
   /** Append a child widget WITHOUT the disposer bookkeeping `child()` does — a
    *  container that clears and rebuilds its children each render owns their
@@ -1440,20 +1621,20 @@ export class Widget {
    *  toolkit container (version-history's rows/preview panel) never reaches
    *  `.el.firstChild`/`removeChild`. */
   clearChildren(): void {
-    this.node.clearChildren();
+    this.node.replaceChildren();
   }
   /** The `hidden` DOM property — imperative show/hide for a program toggling a
    *  panel (the non-reactive counterpart to `bindHidden`). */
   setHidden(on: boolean): this {
-    this.node.setHidden(on);
+    this.node.hidden = on;
     return this;
   }
   isHidden(): boolean {
-    return this.node.isHidden();
+    return !!this.node.hidden;
   }
   /** Whether this widget is currently attached to a document. */
   isConnected(): boolean {
-    return this.node.isConnected();
+    return this.node.isConnected;
   }
   /** The ONE pointer-drag loop for the toolkit — pointerdown → pointer
    *  capture → per-move deltas → pointerup/cancel release, with the same
@@ -1504,7 +1685,7 @@ export class Widget {
     };
 
     this.own(
-      surface.onDrag({
+      dragElement(surface, {
         ignoreSelector: opts.ignore,
         cursor: opts.cursor,
         onStart: (p) => {
@@ -1525,7 +1706,7 @@ export class Widget {
    *  `each()` re-asserts DOM order. Indicators + MIME isolation live in
    *  `sdk/gui/drag-reorder.ts` — terminal's tab strip is the reference. */
   reorderable(opts: ReorderableOpts): this {
-    if (opts.axis === "y") this.node.attr("data-reorder-axis", "y");
+    if (opts.axis === "y") this.node.setAttribute("data-reorder-axis", "y");
     this.own(wireReorderable(this.node, opts));
     return this;
   }
@@ -1534,14 +1715,14 @@ export class Widget {
    *  `.reorderable()`). Sets the stable item id and `draggable`. */
   reorderItem(id: string): this {
     this.id(id);
-    this.node.attr("draggable", "true");
+    this.node.setAttribute("draggable", "true");
     return this;
   }
 
   /** Opt a nested click target out of a parent `.reorderItem`'s HTML5 drag
    *  (a tab's close button — press must close, never lift the tab). */
   noDrag(): this {
-    this.node.attr("data-no-drag", "");
+    this.node.setAttribute("data-no-drag", "");
     return this;
   }
 
@@ -1550,75 +1731,79 @@ export class Widget {
    *  "=" or "%"). In GPUI an id also persists interaction state across
    *  re-renders; here the tree is retained so it's an identity/anchor hook. */
   id(name: string): this {
-    this.node.attr("data-id", name);
+    this.node.setAttribute("data-id", name);
     return this;
   }
   /** Associate this control with assistive-technology text. */
   ariaLabel(label: string): this {
-    this.node.attr("aria-label", label);
+    this.node.setAttribute("aria-label", label);
     return this;
   }
   /** Stable native identity for label/control association. */
   controlId(id: string): this {
-    this.node.attr("id", id);
+    this.node.setAttribute("id", id);
     return this;
   }
   /** Hide purely decorative content from the accessibility tree. */
   ariaHidden(on = true): this {
-    if (on) this.node.attr("aria-hidden", "true");
-    else this.node.removeAttr("aria-hidden");
+    if (on) this.node.setAttribute("aria-hidden", "true");
+    else this.node.removeAttribute("aria-hidden");
     return this;
   }
   /** Put an interactive widget in (or remove it from) sequential focus order. */
   tabIndex(index: number): this {
-    this.node.attr("tabindex", String(index));
+    this.node.setAttribute("tabindex", String(index));
     return this;
   }
   /** Reflect a toggle's pressed state for assistive technology. */
   bindPressed(src: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.node.attr("aria-pressed", src.get() ? "true" : "false")));
+    return this.own(
+      effect(() => this.node.setAttribute("aria-pressed", src.get() ? "true" : "false")),
+    );
   }
   /** Reflect a checkbox/radio-like widget's checked state. */
   checkedState(on: boolean): this {
-    this.node.attr("aria-checked", on ? "true" : "false");
+    this.node.setAttribute("aria-checked", on ? "true" : "false");
     return this;
   }
   bindCheckedState(src: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.node.attr("aria-checked", src.get() ? "true" : "false")));
+    return this.own(
+      effect(() => this.node.setAttribute("aria-checked", src.get() ? "true" : "false")),
+    );
   }
   searchRegion(): this {
-    this.node.attr("role", "search");
+    this.node.setAttribute("role", "search");
     return this;
   }
   toolbarRegion(): this {
-    this.node.attr("role", "toolbar");
+    this.node.setAttribute("role", "toolbar");
     return this;
   }
   statusRegion(): this {
-    this.node.attr("role", "status");
+    this.node.setAttribute("role", "status");
     return this;
   }
   dialogRegion(): this {
-    this.node.attr("role", "dialog");
+    this.node.setAttribute("role", "dialog");
     return this;
   }
   radioGroup(): this {
-    this.node.attr("role", "radiogroup");
+    this.node.setAttribute("role", "radiogroup");
     return this;
   }
   radioControl(): this {
-    this.node.attr("role", "radio");
+    this.node.setAttribute("role", "radio");
     return this;
   }
   checkboxControl(): this {
-    this.node.attr("role", "checkbox");
+    this.node.setAttribute("role", "checkbox");
     return this;
   }
   /** Attach a hover tooltip via the host-registered provider (see
    *  `setTooltipProvider`). No-op until a provider is registered, so the
    *  toolkit stays decoupled from any host tooltip implementation. */
   tooltip(text: string): this {
-    tooltipProvider?.(this.node.raw, text);
+    tooltipProvider?.(this.node, text);
     return this;
   }
   bindTooltip(src: ReadSignal<string>): this {
@@ -1650,7 +1835,7 @@ export class Widget {
    *  with no shared signal. Pure CSS (`.group:hover <descendant-class>`) —
    *  stamps the literal `group` class, no listeners. */
   group(): this {
-    this.node.addClass(GROUP_CLASS);
+    this.node.classList.add(GROUP_CLASS);
     return this;
   }
   /** Style applied while this widget's nearest `.group()` ancestor is hovered
@@ -1679,7 +1864,7 @@ export class Widget {
     this.capture(this._selected, fn);
     this.disposers.push(
       effect(() => {
-        this.node.toggleClass("is-selected", src.get());
+        this.node.classList.toggle("is-selected", src.get());
       }),
     );
     return this;
@@ -1721,7 +1906,7 @@ export class Widget {
   bindText(src: ReadSignal<string>): this {
     this.disposers.push(
       effect(() => {
-        this.node.text(src.get());
+        this.node.textContent = src.get();
       }),
     );
     return this;
@@ -1731,7 +1916,7 @@ export class Widget {
   bindHidden(src: ReadSignal<boolean>): this {
     this.disposers.push(
       effect(() => {
-        this.node.setHidden(src.get());
+        this.node.hidden = src.get();
       }),
     );
     return this;
@@ -1739,7 +1924,7 @@ export class Widget {
   bindClass(name: string, src: ReadSignal<boolean>): this {
     this.disposers.push(
       effect(() => {
-        this.node.toggleClass(name, src.get());
+        this.node.classList.toggle(name, src.get());
       }),
     );
     return this;
@@ -1778,7 +1963,7 @@ export class Window extends Widget {
     super("div");
     // Every app root wants these; override per app if a window truly differs.
     this.flexCol().boxBorder();
-    chrome.root.appendChild(this.node.raw);
+    chrome.root.appendChild(this.node);
   }
   title(t: string): this {
     this.chrome.setTitle(t);
@@ -1887,7 +2072,7 @@ export class Form extends Widget {
   }
   onSubmit(fn: () => void): this {
     return this.own(
-      this.node.on("submit", (event) => {
+      listen(this.node, "submit", (event) => {
         event.preventDefault();
         fn();
       }),
@@ -1923,7 +2108,7 @@ export class FieldLabel extends Widget {
     if (text !== undefined) this.text(text);
   }
   forControl(id: string): this {
-    this.node.attr("for", id);
+    this.node.setAttribute("for", id);
     return this;
   }
 }
@@ -1966,7 +2151,7 @@ export class TableCell extends Widget {
     if (text !== undefined) this.text(text);
   }
   columnSpan(columns: number): this {
-    this.node.attr("colspan", String(columns));
+    this.node.setAttribute("colspan", String(columns));
     return this;
   }
 }
@@ -1983,10 +2168,10 @@ export class Grid extends Widget {
 export class Link extends Widget {
   constructor(href: string, text: string, opts: { accented?: boolean } = {}) {
     super("a");
-    this.node.attr("href", href);
-    this.node.attr("target", "_blank");
-    this.node.attr("rel", "noopener noreferrer");
-    this.node.text(text);
+    this.node.setAttribute("href", href);
+    this.node.setAttribute("target", "_blank");
+    this.node.setAttribute("rel", "noopener noreferrer");
+    this.node.textContent = text;
     if (!opts.accented) this.color("inherit");
   }
 }
@@ -1997,21 +2182,21 @@ export class Link extends Widget {
 export class Img extends Widget {
   constructor() {
     super("img");
-    this.node.attr("alt", "");
-    this.node.attr("loading", "lazy");
+    this.node.setAttribute("alt", "");
+    this.node.setAttribute("loading", "lazy");
     this.fill().pixelated();
     this.set("object-fit", "contain");
   }
   src(url: string | null): this {
-    if (url == null) this.node.removeAttr("src");
-    else this.node.attr("src", url);
+    if (url == null) this.node.removeAttribute("src");
+    else this.node.setAttribute("src", url);
     return this;
   }
   bindSrc(src: ReadSignal<string | null>): this {
     return this.own(effect(() => this.src(src.get())));
   }
   alt(text: string): this {
-    this.node.attr("alt", text);
+    this.node.setAttribute("alt", text);
     return this;
   }
   /** Fires EVERY time the image decodes (`load`) — once per successful `src`,
@@ -2032,14 +2217,14 @@ export class Img extends Widget {
    *  handout into a hand-declared `addEventListener` shape to do this; the
    *  typed `Host` handout rejects that, correctly. */
   onLoad(fn: () => void): this {
-    this.disposers.push(this.node.on("load", fn));
+    this.disposers.push(listen(this.node, "load", fn));
     return this;
   }
   /** Fires every time the image fails to load — the failure half of `onLoad`,
    *  same lifetime semantics, so a caller can release the same resource on
    *  either outcome (idempotently — see `onLoad`). */
   onError(fn: () => void): this {
-    this.disposers.push(this.node.on("error", fn));
+    this.disposers.push(listen(this.node, "error", fn));
     return this;
   }
 }
@@ -2050,11 +2235,11 @@ export class Img extends Widget {
 export class AudioPlayer extends Widget {
   constructor() {
     super("audio");
-    this.node.attr("controls", "");
+    this.node.setAttribute("controls", "");
   }
   src(url: string | null): this {
-    if (url == null) this.node.removeAttr("src");
-    else this.node.attr("src", url);
+    if (url == null) this.node.removeAttribute("src");
+    else this.node.setAttribute("src", url);
     return this;
   }
 }
@@ -2064,13 +2249,13 @@ export class AudioPlayer extends Widget {
 export class VideoPlayer extends Widget {
   constructor() {
     super("video");
-    this.node.attr("controls", "");
+    this.node.setAttribute("controls", "");
     this.fill().pixelated();
     this.set("object-fit", "contain");
   }
   src(url: string | null): this {
-    if (url == null) this.node.removeAttr("src");
-    else this.node.attr("src", url);
+    if (url == null) this.node.removeAttribute("src");
+    else this.node.setAttribute("src", url);
     return this;
   }
 }
@@ -2102,22 +2287,22 @@ export class Button extends Widget {
     if (label != null) this.text(label);
   }
   type(type: "button" | "submit" | "reset"): this {
-    this.node.attr("type", type);
+    this.node.setAttribute("type", type);
     return this;
   }
   disabled(on = true): this {
-    if (on) this.node.attr("disabled", "");
-    else this.node.removeAttr("disabled");
+    if (on) this.node.setAttribute("disabled", "");
+    else this.node.removeAttribute("disabled");
     return this;
   }
   isDisabled(): boolean {
-    return this.node.hasAttr("disabled");
+    return this.node.hasAttribute("disabled");
   }
   bindDisabled(src: ReadSignal<boolean>): this {
     return this.own(
       effect(() => {
-        if (src.get()) this.node.attr("disabled", "");
-        else this.node.removeAttr("disabled");
+        if (src.get()) this.node.setAttribute("disabled", "");
+        else this.node.removeAttribute("disabled");
       }),
     );
   }
@@ -2443,12 +2628,12 @@ function sidebarSectionHeader(header: string): Widget {
 class SidebarItem extends Box {
   constructor(enabled: boolean) {
     super();
-    this.node.attr("role", "button");
-    if (enabled) this.node.attr("tabindex", "0");
+    this.node.setAttribute("role", "button");
+    if (enabled) this.node.setAttribute("tabindex", "0");
   }
   onActivateKey(fn: () => void): this {
     return this.own(
-      this.node.onKeys((key) => {
+      listenKeys(this.node, (key) => {
         if (key.kind !== "down" || key.repeat || (key.key !== "Enter" && key.key !== " ")) return;
         key.preventDefault();
         fn();
@@ -2527,7 +2712,7 @@ export class Sidebar extends Widget {
       .noSelect()
       .flex("0 0 auto")
       .minW(0);
-    this.node.attr("role", "navigation");
+    this.node.setAttribute("role", "navigation");
     const onPick = (id: string): void => {
       current.set(id);
       opts.onChange?.(id);
@@ -2652,12 +2837,12 @@ type TreeDropTarget = string | null | undefined; // undefined = invalid drop
 class TreeRow extends Box {
   constructor(expanded: boolean | null, draggable: boolean) {
     super();
-    this.node.attr("role", "treeitem");
-    if (expanded != null) this.node.attr("aria-expanded", expanded ? "true" : "false");
-    if (draggable) this.node.attr("draggable", "true");
+    this.node.setAttribute("role", "treeitem");
+    if (expanded != null) this.node.setAttribute("aria-expanded", expanded ? "true" : "false");
+    if (draggable) this.node.setAttribute("draggable", "true");
   }
   dropTarget(on: boolean): this {
-    this.node.toggleClass("is-drop-target", on);
+    this.node.classList.toggle("is-drop-target", on);
     return this;
   }
 }
@@ -2685,10 +2870,10 @@ export class Tree extends Widget {
       .font("'VT323', monospace")
       .size(14)
       .noSelect();
-    this.node.attr("role", "tree");
-    this.node.attr("tabindex", "0");
+    this.node.setAttribute("role", "tree");
+    this.node.setAttribute("tabindex", "0");
     this.own(
-      this.node.onDelegated("click", (t, e) => {
+      listenDelegated(this.node, "click", (t, e) => {
         const id = t.dataOf('[role="treeitem"][data-id]', "id");
         if (id == null) return;
         const node = this._find(id);
@@ -2703,7 +2888,7 @@ export class Tree extends Widget {
       }),
     );
     this.own(
-      this.node.onDelegated("contextmenu", (t, e) => {
+      listenDelegated(this.node, "contextmenu", (t, e) => {
         const id = t.dataOf('[role="treeitem"][data-id]', "id");
         const node = id ? this._find(id) : null;
         e.preventDefault();
@@ -2720,7 +2905,7 @@ export class Tree extends Widget {
     // Row drag start/end are delegated to the container (the events bubble) —
     // the dragged row is resolved from the composed path, no per-row listeners.
     this.own(
-      this.node.onDragDelegated("dragstart", (t, e) => {
+      listenDragDelegated(this.node, "dragstart", (t, e) => {
         if (!this._dndEnabled) return;
         const id = t.dataOf('[role="treeitem"][data-id]', "id");
         if (id == null) return;
@@ -2730,13 +2915,13 @@ export class Tree extends Widget {
       }),
     );
     this.own(
-      this.node.onDragDelegated("dragend", () => {
+      listenDragDelegated(this.node, "dragend", () => {
         this._dragId = null;
         this._clearDrop();
       }),
     );
     this.own(
-      this.node.onDragDelegated("dragover", (t, e) => {
+      listenDragDelegated(this.node, "dragover", (t, e) => {
         if (!this._dndEnabled || this._dragId == null) return;
         const target = this._dropTarget(t.dataOf('[role="treeitem"][data-id]', "id"));
         if (target === undefined) return; // invalid → no drop here
@@ -2746,12 +2931,12 @@ export class Tree extends Widget {
       }),
     );
     this.own(
-      this.node.onDragDelegated("dragleave", (_t, e) => {
+      listenDragDelegated(this.node, "dragleave", (_t, e) => {
         if (!e.relatedInside()) this._clearDrop();
       }),
     );
     this.own(
-      this.node.onDragDelegated("drop", (t, e) => {
+      listenDragDelegated(this.node, "drop", (t, e) => {
         if (!this._dndEnabled || this._dragId == null) return;
         const target = this._dropTarget(t.dataOf('[role="treeitem"][data-id]', "id"));
         this._clearDrop();
@@ -2836,7 +3021,7 @@ export class Tree extends Widget {
    *  current selection) — receives the key and a preventDefault. */
   onKeys(fn: (key: string, preventDefault: () => void) => void): this {
     return this.own(
-      this.node.on("keydown", (e) => {
+      listen(this.node, "keydown", (e) => {
         const ke = e as Event & { key: string };
         fn(ke.key, () => e.preventDefault());
       }),
@@ -2866,13 +3051,13 @@ export class Tree extends Widget {
   private _highlightDrop(target: TreeDropTarget): void {
     this._clearDrop();
     if (target == null) {
-      this.node.toggleClass("is-drop-root", true);
+      this.node.classList.toggle("is-drop-root", true);
       return;
     }
     this._rowEls.get(target)?.dropTarget(true);
   }
   private _clearDrop(): void {
-    this.node.toggleClass("is-drop-root", false);
+    this.node.classList.toggle("is-drop-root", false);
     for (const row of this._rowEls.values()) row.dropTarget(false);
   }
 
@@ -2986,12 +3171,12 @@ export interface DataTableRowClickInfo {
 class DataTableRow extends TableRow {
   classes(value: string | null): this {
     if (!value) return this;
-    for (const name of value.split(/\s+/)) if (name) this.node.addClass(name);
+    for (const name of value.split(/\s+/)) if (name) this.node.classList.add(name);
     return this;
   }
   onDataClick(fn: (info: DataTableRowClickInfo) => void): this {
     return this.own(
-      this.node.on("click", (event) => {
+      listen(this.node, "click", (event) => {
         const mouse = event as MouseEvent;
         fn({ shift: mouse.shiftKey, ctrlOrMeta: mouse.ctrlKey || mouse.metaKey });
       }),
@@ -3272,41 +3457,41 @@ export class IconGrid extends Widget {
     );
     this.set("background-size", "10px 10px");
     const ro = new ResizeObserver(() => {
-      if (adoptIconTileMicroSheet(this.node.raw)) ro.disconnect();
+      if (adoptIconTileMicroSheet(this.node)) ro.disconnect();
     });
-    ro.observe(this.node.raw);
+    ro.observe(this.node);
     this.disposers.push(() => ro.disconnect());
     this.own(
       wireMarquee({
-        trigger: this.node.raw,
-        appendTo: this.node.raw,
+        trigger: this.node,
+        appendTo: this.node,
         getTiles: () => this._tileElements(),
         shouldStart: (e: Event) => this._tileInPath(e.composedPath()) === null,
-        containment: this.node.raw,
-        scrollContainer: this.node.raw,
+        containment: this.node,
+        scrollContainer: this.node,
       }),
     );
     this._arrowNav = arrowKeyTileNav({
       getTiles: () => this._tileElements(),
     });
     this.own(
-      this.node.on("click", (event) => {
+      listen(this.node, "click", (event) => {
         if (!this._tileInPath(event.composedPath())) {
           for (const tile of this._tiles.keys()) tile.classList.remove("is-selected");
         }
         this._emitSelection();
       }),
     );
-    this.own(this.node.on("pointerup", () => this._emitSelection()));
+    this.own(listen(this.node, "pointerup", () => this._emitSelection()));
   }
 
   /** Append and own one tile Widget under a stable value identity. */
   tile(content: Widget, opts: IconGridTileOptions): this {
     this.child(content);
-    const node = this.node.raw.lastElementChild as HTMLElement;
+    const node = this.node.lastElementChild as HTMLElement;
     node.classList.toggle("is-selected", opts.selected === true);
     this._tiles.set(node, { id: opts.id, selectable: opts.selectable !== false });
-    wireTileBehaviors(node, this.node.raw, {
+    wireTileBehaviors(node, this.node, {
       onOpen: opts.onOpen,
       onContextMenu: (event) => {
         this._emitSelection();
@@ -3362,7 +3547,7 @@ export class IconGrid extends Widget {
   /** Context activation on the grid background, excluding owned tiles. */
   onEmptyContextMenu(fn: (point: { readonly x: number; readonly y: number }) => void): this {
     return this.own(
-      this.node.on("contextmenu", (event) => {
+      listen(this.node, "contextmenu", (event) => {
         if (this._tileInPath(event.composedPath())) return;
         event.preventDefault();
         event.stopPropagation();
@@ -3376,7 +3561,7 @@ export class IconGrid extends Widget {
    *  keyboard navigation query the owned tile map, so repopulation needs no
    *  rewiring. */
   clear(): this {
-    this.node.clearChildren();
+    this.node.replaceChildren();
     this._tiles.clear();
     this._lastSelection.clear();
     return this;
@@ -3432,7 +3617,7 @@ export interface SplitViewOpts {
 }
 class SplitDivider extends Box {
   dragging(on: boolean): this {
-    this.node.toggleClass("is-dragging", on);
+    this.node.classList.toggle("is-dragging", on);
     return this;
   }
 }
@@ -3687,7 +3872,7 @@ export class StatusToggle extends Widget {
     opts: { icon: string | ((on: boolean) => string); tipOn: string; tipOff: string },
   ) {
     super("button");
-    this.node.attr("type", "button");
+    this.node.setAttribute("type", "button");
     this.inlineFlex()
       .justify("center")
       .flexNone()
@@ -3816,13 +4001,13 @@ export class Icon extends Widget {
   constructor(name: string) {
     super("span");
     this.#glyphClass = `px-${name}`;
-    this.node.addClass("px-icon");
-    this.node.addClass(this.#glyphClass);
+    this.node.classList.add("px-icon");
+    this.node.classList.add(this.#glyphClass);
   }
   name(n: string): this {
-    this.node.removeClass(this.#glyphClass);
+    this.node.classList.remove(this.#glyphClass);
     this.#glyphClass = `px-${n}`;
-    this.node.addClass(this.#glyphClass);
+    this.node.classList.add(this.#glyphClass);
     return this;
   }
   bindName(src: ReadSignal<string>): this {
@@ -3882,7 +4067,7 @@ function ensureThrobberClass(): string {
 export class Throbber extends Box {
   constructor(icon: string) {
     super();
-    this.node.addClass(ensureThrobberClass());
+    this.node.classList.add(ensureThrobberClass());
     this.inlineFlex().justify("center");
     this.child(new Icon(icon).w(18).h(18));
   }
@@ -3896,8 +4081,8 @@ export class Throbber extends Box {
 export class Glyph extends Widget {
   constructor(spec: unknown) {
     super("span");
-    this.node.addClass("yore-glyph");
-    glyphProvider?.(this.node.raw, spec);
+    this.node.classList.add("yore-glyph");
+    glyphProvider?.(this.node, spec);
   }
   glyphMetrics(opts: {
     box?: number;
@@ -3927,39 +4112,39 @@ export class Checkbox extends Widget {
   // The `<input>` handle. In the bare case it IS the widget root; with a label
   // it's a child of the `<label>` root (change events bubble up to it, so the
   // `onChange` listener still fires from the root).
-  private input: El;
+  private input: HTMLInputElement;
   constructor(label?: string) {
     super(label == null ? "input" : "label");
     if (label == null) {
-      this.input = this.node;
+      this.input = inputElement(this.node);
     } else {
       this.flexRow().gap(6);
-      this.input = createEl("input");
+      this.input = document.createElement("input");
       this.node.append(this.input);
       this.child(new Span(label));
     }
-    this.input.attr("type", "checkbox");
+    this.input.type = "checkbox";
     this.cursor("pointer");
   }
   checked(on: boolean): this {
-    this.input.setChecked(on);
+    this.input.checked = on;
     return this;
   }
   isChecked(): boolean {
-    return this.input.getChecked();
+    return this.input.checked;
   }
   bindChecked(src: ReadSignal<boolean>): this {
     return this.own(
       effect(() => {
-        this.input.setChecked(src.get());
+        this.input.checked = src.get();
       }),
     );
   }
   onChange(fn: (checked: boolean) => void): this {
-    return this.own(this.node.on("change", () => fn(this.input.getChecked())));
+    return this.own(listen(this.node, "change", () => fn(this.input.checked)));
   }
   disabled(on = true): this {
-    this.input.setDisabled(on);
+    this.input.disabled = on;
     if (on) this.cursor("default");
     return this;
   }
@@ -3971,14 +4156,14 @@ export class Checkbox extends Widget {
 export class Radio extends Widget {
   constructor() {
     super("input");
-    this.node.attr("type", "radio");
+    this.node.setAttribute("type", "radio");
   }
   checked(on: boolean): this {
-    this.node.setChecked(on);
+    inputElement(this.node).checked = on;
     return this;
   }
   disabled(on = true): this {
-    this.node.setDisabled(on);
+    inputElement(this.node).disabled = on;
     return this;
   }
 }
@@ -4036,9 +4221,9 @@ export class Progress extends Widget {
       .clip()
       .vAlign("middle")
       .child(this.bar);
-    this.node.attr("role", "progressbar");
-    this.node.attr("aria-valuemin", "0");
-    this.node.attr("aria-valuemax", "100");
+    this.node.setAttribute("role", "progressbar");
+    this.node.setAttribute("aria-valuemin", "0");
+    this.node.setAttribute("aria-valuemax", "100");
     this.renderProgress();
   }
   /** Set the value (0..max); null → indeterminate (the marching hatch). */
@@ -4064,7 +4249,7 @@ export class Progress extends Widget {
   /** Set the fill as a fraction 0..1, snapped DOWN to whole chunky blocks so
    *  the bar grows one block at a time (no half-drawn trailing block). */
   fraction(frac: number): this {
-    const inner = this.node.clientWidth();
+    const inner = this.node.clientWidth;
     let value = Math.min(1, frac) * 100;
     if (frac < 1 && inner > 0) {
       const blocks = Math.floor((Math.min(1, frac) * inner) / CHUNK_PX);
@@ -4076,14 +4261,14 @@ export class Progress extends Widget {
   private renderProgress(): void {
     if (this.progressValue == null) {
       this.bg(accent(0.08));
-      this.node.attr("aria-valuetext", "Loading");
-      this.node.removeAttr("aria-valuenow");
+      this.node.setAttribute("aria-valuetext", "Loading");
+      this.node.removeAttribute("aria-valuenow");
       this.bar.indeterminate();
       return;
     }
     this.bg(this.isChunky ? bgInput() : accent(0.08));
-    this.node.attr("aria-valuenow", String(this.progressValue));
-    this.node.removeAttr("aria-valuetext");
+    this.node.setAttribute("aria-valuenow", String(this.progressValue));
+    this.node.removeAttribute("aria-valuetext");
     this.bar.determinate(this.progressValue, this.isChunky);
   }
 }
@@ -4117,7 +4302,7 @@ export class Toolbar extends Widget {
 export class ToolButton extends Widget {
   constructor(label?: string) {
     super("button");
-    this.node.attr("type", "button");
+    this.node.setAttribute("type", "button");
     this.inlineFlex()
       .items("center")
       .justify("center")
@@ -4136,7 +4321,7 @@ export class ToolButton extends Widget {
       .minW(0)
       .hover((b) => b.bg(accent(0.12)))
       .active((b) => b.bg(accent(0.2)));
-    this.node.addClass(
+    this.node.classList.add(
       styleRule({
         "&[data-active='true']": {
           background: accent(0.22),
@@ -4162,14 +4347,16 @@ export class ToolButton extends Widget {
       .child(new Icon(name).w(14).h(14));
   }
   disabled(on = true): this {
-    this.node.setDisabled(on);
+    this.node.toggleAttribute("disabled", on);
     return this;
   }
   bindDisabled(src: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.node.setDisabled(src.get())));
+    return this.own(effect(() => this.node.toggleAttribute("disabled", src.get())));
   }
   bindActive(src: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.node.attr("data-active", src.get() ? "true" : "false")));
+    return this.own(
+      effect(() => this.node.setAttribute("data-active", src.get() ? "true" : "false")),
+    );
   }
 }
 
@@ -4270,7 +4457,9 @@ export class MenuButton extends ToolButton {
   constructor(label?: string) {
     super(label);
     this.child(new Span("▾").inlineFlex().mL(4).size(11).lineHeight("1").opacity(0.7));
-    this.own(effect(() => this.node.attr("aria-expanded", this._open.get() ? "true" : "false")));
+    this.own(
+      effect(() => this.node.setAttribute("aria-expanded", this._open.get() ? "true" : "false")),
+    );
     this.onClick(() => void this._toggle());
     this.own(() => this._handle?.close());
   }
@@ -4289,10 +4478,10 @@ export class MenuButton extends ToolButton {
       this._handle?.close();
       return;
     }
-    if (this.node.hasAttr("disabled") || !this._menuFn) return;
+    if (this.node.hasAttribute("disabled") || !this._menuFn) return;
     const items = await this._menuFn();
     if (!items || items.length === 0) return;
-    const r = this.node.measure();
+    const r = measureElement(this.node);
     const anchor = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
     this._open.set(true);
     // Dynamic import breaks the toolkit↔menu static cycle — same pattern
@@ -4362,27 +4551,27 @@ export class ToolbarSeparator extends Box {
 export class Slider extends Widget {
   constructor(opts: { min: number; max: number; step?: number } = { min: 0, max: 100 }) {
     super("input");
-    this.node.attr("type", "range");
-    this.node.attr("min", String(opts.min));
-    this.node.attr("max", String(opts.max));
-    if (opts.step != null) this.node.attr("step", String(opts.step));
+    this.node.setAttribute("type", "range");
+    this.node.setAttribute("min", String(opts.min));
+    this.node.setAttribute("max", String(opts.max));
+    if (opts.step != null) this.node.setAttribute("step", String(opts.step));
   }
   value(v: number): this {
-    this.node.setValue(String(v));
+    inputElement(this.node).value = String(v);
     return this;
   }
   getValue(): number {
-    return Number(this.node.getValue());
+    return Number(inputElement(this.node).value);
   }
   bindValue(src: ReadSignal<number>): this {
     return this.own(
       effect(() => {
-        this.node.setValue(String(src.get()));
+        inputElement(this.node).value = String(src.get());
       }),
     );
   }
   onInput(fn: (value: number) => void): this {
-    return this.own(this.node.on("input", () => fn(Number(this.node.getValue()))));
+    return this.own(listen(this.node, "input", () => fn(Number(inputElement(this.node).value))));
   }
 }
 
@@ -4413,7 +4602,7 @@ abstract class TabStripBase extends Widget {
       .set("overflow-x", "auto")
       .set("overflow-y", "hidden")
       .set("scrollbar-width", "thin");
-    this.node.attr("role", "tablist");
+    this.node.setAttribute("role", "tablist");
   }
 }
 class TabItem extends Widget {
@@ -4464,14 +4653,16 @@ class TabItem extends Widget {
         current.set(value);
         onActivate?.(value);
       });
-    this.node.attr("role", "tab");
-    this.node.attr("tabindex", "0");
-    this.node.attr("data-value", value);
+    this.node.setAttribute("role", "tab");
+    this.node.setAttribute("tabindex", "0");
+    this.node.setAttribute("data-value", value);
     this.own(
-      effect(() => this.node.attr("aria-selected", current.get() === value ? "true" : "false")),
+      effect(() =>
+        this.node.setAttribute("aria-selected", current.get() === value ? "true" : "false"),
+      ),
     );
     this.own(
-      this.node.on("keydown", (e) => {
+      listen(this.node, "keydown", (e) => {
         const ke = e as KeyboardEvent;
         if ((ke.key === "Enter" || ke.key === " ") && !ke.repeat) {
           ke.preventDefault();
@@ -4557,27 +4748,27 @@ export class ContentFrame extends Widget {
   }
   /** Set the `sandbox` attribute (e.g. "allow-same-origin allow-forms"). */
   sandbox(value: string): this {
-    this.node.attr("sandbox", value);
+    this.node.setAttribute("sandbox", value);
     return this;
   }
   referrerPolicy(policy: "no-referrer"): this {
-    this.node.attr("referrerpolicy", policy);
+    this.node.setAttribute("referrerpolicy", policy);
     return this;
   }
   /** Navigate to a real URL — clears any `srcdoc`. */
   src(url: string): this {
-    this.node.removeAttr("srcdoc");
-    this.node.attr("src", url);
+    this.node.removeAttribute("srcdoc");
+    this.node.setAttribute("src", url);
     return this;
   }
   /** Load inline HTML (no real URL) — clears any `src`. */
   srcdoc(html: string): this {
-    this.node.removeAttr("src");
-    this.node.attr("srcdoc", html);
+    this.node.removeAttribute("src");
+    this.node.setAttribute("srcdoc", html);
     return this;
   }
   onLoad(fn: () => void): this {
-    return this.own(this.node.on("load", fn));
+    return this.own(listen(this.node, "load", fn));
   }
 }
 
@@ -4627,10 +4818,10 @@ export class HtmlView extends Widget {
   private content: ShadowRoot;
   constructor() {
     super("div");
-    this.content = this.node.raw.attachShadow({ mode: "open" });
+    this.content = this.node.attachShadow({ mode: "open" });
   }
   mobileLayout(): this {
-    this.node.attr("mobile", "");
+    this.node.setAttribute("mobile", "");
     return this;
   }
   /** Adopt a content stylesheet into the nested shadow root. */
@@ -4752,34 +4943,34 @@ export class WebView extends Widget {
       .set("width", "100%")
       .set("height", "100%")
       .set("flex", "1 1 auto");
-    this.node.raw.dataset.yoreWebview = "1";
+    this.node.dataset.yoreWebview = "1";
 
-    const canvasEl = createEl("canvas");
-    canvasEl.style("display", "block");
-    canvasEl.style("width", "100%");
-    canvasEl.style("height", "100%");
-    canvasEl.style("position", "absolute");
-    canvasEl.style("inset", "0");
+    const canvasEl = document.createElement("canvas");
+    canvasEl.style.display = "block";
+    canvasEl.style.width = "100%";
+    canvasEl.style.height = "100%";
+    canvasEl.style.position = "absolute";
+    canvasEl.style.inset = "0";
     // Hidden until the engine clears the overlay (firstPaint).
-    canvasEl.style("visibility", "hidden");
-    this.node.raw.appendChild(canvasEl.raw);
-    this.#canvas = canvasEl.raw as HTMLCanvasElement;
+    canvasEl.style.visibility = "hidden";
+    this.node.appendChild(canvasEl);
+    this.#canvas = canvasEl;
 
-    const overlayEl = createEl("div");
-    overlayEl.style("position", "absolute");
-    overlayEl.style("inset", "0");
-    overlayEl.style("display", "grid");
-    overlayEl.style("place-items", "center");
-    overlayEl.style("padding", "16px");
-    overlayEl.style("text-align", "center");
-    overlayEl.style("font", "14px/1.4 VT323,monospace");
-    overlayEl.style("color", "rgb(var(--c-fg)/0.7)");
-    overlayEl.style("background", "rgb(var(--c-bg-window)/1)");
-    overlayEl.style("pointer-events", "none");
-    overlayEl.style("white-space", "pre-wrap");
-    overlayEl.text("Starting…");
-    this.node.raw.appendChild(overlayEl.raw);
-    this.#overlay = overlayEl.raw;
+    const overlayEl = document.createElement("div");
+    overlayEl.style.position = "absolute";
+    overlayEl.style.inset = "0";
+    overlayEl.style.display = "grid";
+    overlayEl.style.placeItems = "center";
+    overlayEl.style.padding = "16px";
+    overlayEl.style.textAlign = "center";
+    overlayEl.style.font = "14px/1.4 VT323,monospace";
+    overlayEl.style.color = "rgb(var(--c-fg)/0.7)";
+    overlayEl.style.background = "rgb(var(--c-bg-window)/1)";
+    overlayEl.style.pointerEvents = "none";
+    overlayEl.style.whiteSpace = "pre-wrap";
+    overlayEl.textContent = "Starting…";
+    this.node.appendChild(overlayEl);
+    this.#overlay = overlayEl;
 
     let roRaf = 0;
     const ro = new ResizeObserver(() => {
@@ -4789,7 +4980,7 @@ export class WebView extends Widget {
         this.#syncEngineSize();
       });
     });
-    ro.observe(this.node.raw);
+    ro.observe(this.node);
     this.disposers.push(() => {
       if (roRaf) cancelAnimationFrame(roRaf);
       ro.disconnect();
@@ -4808,8 +4999,8 @@ export class WebView extends Widget {
    */
   #syncEngineSize(): void {
     if (!this.#engine || this.#parked) return;
-    const w = Math.max(1, Math.round(this.node.raw.clientWidth));
-    const h = Math.max(1, Math.round(this.node.raw.clientHeight));
+    const w = Math.max(1, Math.round(this.node.clientWidth));
+    const h = Math.max(1, Math.round(this.node.clientHeight));
     if (w < 2 || h < 2) return;
     void this.#engine.resize(w, h).then(() => this.#fillHostCss());
   }
@@ -4835,8 +5026,8 @@ export class WebView extends Widget {
     if (this.#engine) return this.#engine;
     // Push the laid-out CSS size into the canvas backing store *before* the
     // factory boots Gecko — EnsureBrowser latches width/height at create time.
-    const w = Math.max(1, this.node.raw.clientWidth || this.#canvas.clientWidth);
-    const h = Math.max(1, this.node.raw.clientHeight || this.#canvas.clientHeight);
+    const w = Math.max(1, this.node.clientWidth || this.#canvas.clientWidth);
+    const h = Math.max(1, this.node.clientHeight || this.#canvas.clientHeight);
     this.#canvas.width = w;
     this.#canvas.height = h;
     this.#engine = this.#create(this.#canvas, {
@@ -5188,7 +5379,7 @@ export class StatTile extends Box {
 export class TextArea extends Widget {
   // The platform text-input capability over this <textarea> (#627 Phase 5
   // stage 1) — value/keys/input go through it; layout-only concerns
-  // (attributes, the auto-grow height math) stay on the `El` node.
+  // (attributes, the auto-grow height math) stay on the `HTMLElement` node.
   #text: TextField;
   constructor() {
     super("textarea");
@@ -5196,23 +5387,23 @@ export class TextArea extends Widget {
     this.#text = attachTextField(this.node);
     this.disposers.push(() => this.#text.dispose());
   }
-  private get field(): El {
-    return this.node;
+  private get field(): HTMLTextAreaElement {
+    return textAreaElement(this.node);
   }
   rows(n: number): this {
-    this.field.attr("rows", String(n));
+    this.field.rows = n;
     return this;
   }
   placeholder(s: string): this {
-    this.field.attr("placeholder", s);
+    this.field.placeholder = s;
     return this;
   }
   spellcheck(on: boolean): this {
-    this.field.attr("spellcheck", String(on));
+    this.field.spellcheck = on;
     return this;
   }
   maxLen(n: number): this {
-    this.field.attr("maxlength", String(n));
+    this.field.maxLength = n;
     return this;
   }
   value(s: string): this {
@@ -5225,15 +5416,15 @@ export class TextArea extends Widget {
   /** Clear the field and collapse any auto-grow height back to one row. */
   clear(): this {
     this.#text.setValue("");
-    this.field.style("height", "auto");
-    this.field.style("overflow-y", "hidden");
+    this.field.style.height = "auto";
+    this.field.style.overflowY = "hidden";
     return this;
   }
   onInput(fn: (value: string) => void): this {
     return this.own(this.#text.onInput(() => fn(this.#text.value())));
   }
   onFocus(fn: () => void): this {
-    return this.own(this.node.on("focus", fn));
+    return this.own(listen(this.node, "focus", fn));
   }
   onBlur(fn: (value: string) => void): this {
     return this.own(this.#text.onBlur(() => fn(this.#text.value())));
@@ -5283,12 +5474,12 @@ export class TextArea extends Widget {
   autoGrow(maxRows = 5): this {
     const grow = () => {
       const el = this.field;
-      el.style("height", "auto");
-      const line = parseFloat(el.computedStyle("line-height")) || 18;
+      el.style.height = "auto";
+      const line = parseFloat(getComputedStyle(el).lineHeight) || 18;
       const maxPx = line * maxRows + 8;
-      const scrollH = el.scrollHeight();
-      el.style("height", Math.min(scrollH, maxPx) + "px");
-      el.style("overflow-y", scrollH > maxPx ? "auto" : "hidden");
+      const scrollH = el.scrollHeight;
+      el.style.height = Math.min(scrollH, maxPx) + "px";
+      el.style.overflowY = scrollH > maxPx ? "auto" : "hidden";
     };
     this.own(this.#text.onInput(grow));
     return this;
@@ -5324,12 +5515,12 @@ export class CodeEditor extends Widget {
     super("div");
     this.set("height", "100%").set("min-height", "0").set("min-width", "0");
     const ro = new ResizeObserver(() => {
-      if (this.#mounted || !this.node.raw.isConnected) return;
-      if (!this.node.raw.clientWidth || !this.node.raw.clientHeight) return;
+      if (this.#mounted || !this.node.isConnected) return;
+      if (!this.node.clientWidth || !this.node.clientHeight) return;
       ro.disconnect();
       void this.#mount();
     });
-    ro.observe(this.node.raw);
+    ro.observe(this.node);
     this.disposers.push(() => ro.disconnect());
     this.disposers.push(() => this.#handle?.destroy());
   }
@@ -5339,7 +5530,7 @@ export class CodeEditor extends Widget {
     this.#mounted = true;
     const { createCodeEditor } = await import("../../js/code-editor.ts");
     this.#handle = createCodeEditor({
-      parent: this.node.raw,
+      parent: this.node,
       doc: this.#doc,
       language: this.#language,
       readOnly: this.#ro,
@@ -5564,23 +5755,23 @@ export class ShareStatus extends Widget {
     const disconnected = role === "peer" && state === "disconnected";
     const connecting = role === "peer" && state === "connecting";
     if (disconnected) {
-      el.style("--chip-fg", warn());
-      el.style("--chip-bg", warn(0.15));
-      el.style("--chip-border", warn(0.45));
-      el.style("--chip-hover", warn(0.25));
-      el.style("--chip-style", "normal");
+      el.style.setProperty("--chip-fg", warn());
+      el.style.setProperty("--chip-bg", warn(0.15));
+      el.style.setProperty("--chip-border", warn(0.45));
+      el.style.setProperty("--chip-hover", warn(0.25));
+      el.style.setProperty("--chip-style", "normal");
     } else if (connecting) {
-      el.style("--chip-fg", share(0.7));
-      el.style("--chip-bg", share(0.08));
-      el.style("--chip-border", share(0.25));
-      el.style("--chip-hover", share(0.25));
-      el.style("--chip-style", "italic");
+      el.style.setProperty("--chip-fg", share(0.7));
+      el.style.setProperty("--chip-bg", share(0.08));
+      el.style.setProperty("--chip-border", share(0.25));
+      el.style.setProperty("--chip-hover", share(0.25));
+      el.style.setProperty("--chip-style", "italic");
     } else {
-      el.style("--chip-fg", share());
-      el.style("--chip-bg", share(0.15));
-      el.style("--chip-border", share(0.45));
-      el.style("--chip-hover", share(0.25));
-      el.style("--chip-style", "normal");
+      el.style.setProperty("--chip-fg", share());
+      el.style.setProperty("--chip-bg", share(0.15));
+      el.style.setProperty("--chip-border", share(0.45));
+      el.style.setProperty("--chip-hover", share(0.25));
+      el.style.setProperty("--chip-style", "normal");
     }
     this.set("display", "inline-flex");
     return this;
@@ -5656,12 +5847,12 @@ export class Select extends Widget {
       .hover((s) => s.bg(accent(0.05)))
       .selected(this._open, (s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1))
       .focusStyle((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
-    this.node.attr("role", "button");
-    this.node.attr("tabindex", "0");
+    this.node.setAttribute("role", "button");
+    this.node.setAttribute("tabindex", "0");
     this.own(
       effect(() => {
-        if (this._open.get()) this.node.attr("aria-expanded", "true");
-        else this.node.removeAttr("aria-expanded");
+        if (this._open.get()) this.node.setAttribute("aria-expanded", "true");
+        else this.node.removeAttribute("aria-expanded");
       }),
     );
 
@@ -5698,7 +5889,7 @@ export class Select extends Widget {
     this.setEntries(options);
     this.onClick(() => this.toggle());
     this.own(
-      this.node.on("keydown", (e) => {
+      listen(this.node, "keydown", (e) => {
         const ke = e as KeyboardEvent;
         if (ke.key === "Enter" || ke.key === " ") {
           ke.preventDefault();
@@ -5734,10 +5925,10 @@ export class Select extends Widget {
       this._handle?.close();
       return;
     }
-    if (this.node.hasAttr("disabled")) return;
+    if (this.node.hasAttribute("disabled")) return;
     const entries = this._entries.get();
     if (!entries.some(isSelectOption)) return;
-    const r = this.node.measure();
+    const r = measureElement(this.node);
     const anchor = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
     this._open.set(true);
     // Dynamic import breaks the toolkit↔menu static cycle (menu.ts
@@ -5814,14 +6005,14 @@ export class Select extends Widget {
 
 export class Input extends Widget {
   // The platform text-input capability over this <input> (#627 Phase 5
-  // stage 1) — value/selection/keys go through it; attributes stay on `El`.
+  // stage 1) — value/selection/keys go through it; attributes stay on `HTMLElement`.
   #text: TextField;
   /** `bare: true` skips the default single-field chrome — for composite
    *  fields (an IP octet group) where the CONTAINER is the visual text box
    *  and each inner input is a chromeless cell. */
   constructor(opts: { bare?: boolean } = {}) {
     super("input");
-    this.field.attr("type", "text");
+    this.field.type = "text";
     this.#text = attachTextField(this.node);
     this.disposers.push(() => this.#text.dispose());
     if (opts.bare) return;
@@ -5851,8 +6042,8 @@ export class Input extends Widget {
       .hover((i) => i.bg(accent(0.06)).border(accent(0.25)))
       .focusStyle((i) => i.bg(bgWindow()).border(accent(0.55)).color(fg()));
   }
-  private get field(): El {
-    return this.node;
+  private get field(): HTMLInputElement {
+    return inputElement(this.node);
   }
   /** The `<input type>` — "text" by default. The native pickers are a
    *  documented toolkit gap (CLAUDE.md § "Known gaps"), so a caller that
@@ -5860,11 +6051,11 @@ export class Input extends Widget {
    *  a find field) selects it here rather than reaching for the element.
    *  Value/selection/keys keep going through the `TextField` capability. */
   type(t: string): this {
-    this.field.attr("type", t);
+    this.field.type = t;
     return this;
   }
   placeholder(s: string): this {
-    this.field.attr("placeholder", s);
+    this.field.placeholder = s;
     return this;
   }
   value(s: string): this {
@@ -5897,32 +6088,32 @@ export class Input extends Widget {
     return this;
   }
   maxLen(n: number): this {
-    this.field.attr("maxlength", String(n));
+    this.field.maxLength = n;
     return this;
   }
   spellcheck(on: boolean): this {
-    this.field.attr("spellcheck", String(on));
+    this.field.spellcheck = on;
     return this;
   }
   autocomplete(mode: "on" | "off"): this {
-    this.field.attr("autocomplete", mode);
+    this.field.autocomplete = mode;
     return this;
   }
   autocapitalize(mode: "off" | "sentences"): this {
-    this.field.attr("autocapitalize", mode);
+    this.field.autocapitalize = mode;
     return this;
   }
   inputMode(mode: "numeric"): this {
-    this.field.attr("inputmode", mode);
+    this.field.inputMode = mode;
     return this;
   }
   numericBounds(opts: { min?: number; max?: number; step?: number }): this {
-    if (opts.min == null) this.field.removeAttr("min");
-    else this.field.attr("min", String(opts.min));
-    if (opts.max == null) this.field.removeAttr("max");
-    else this.field.attr("max", String(opts.max));
-    if (opts.step == null) this.field.removeAttr("step");
-    else this.field.attr("step", String(opts.step));
+    if (opts.min == null) this.field.removeAttribute("min");
+    else this.field.min = String(opts.min);
+    if (opts.max == null) this.field.removeAttribute("max");
+    else this.field.max = String(opts.max);
+    if (opts.step == null) this.field.removeAttribute("step");
+    else this.field.step = String(opts.step);
     return this;
   }
   disabled(on = true): this {
@@ -5937,10 +6128,10 @@ export class Input extends Widget {
   }
   /** Commit a native editing gesture (`change`), distinct from live input. */
   onCommit(fn: (value: string) => void): this {
-    return this.own(this.node.on("change", () => fn(this.#text.value())));
+    return this.own(listen(this.node, "change", () => fn(this.#text.value())));
   }
   onFocus(fn: () => void): this {
-    return this.own(this.node.on("focus", fn));
+    return this.own(listen(this.node, "focus", fn));
   }
   onEnter(fn: (value: string) => void): this {
     return this.own(
@@ -6139,12 +6330,12 @@ export class Canvas extends Widget {
     // Kill the inline-element baseline gap; ride the style layer so a later
     // state flush can't clobber it.
     this.set("display", "block");
-    this.#off = (this.node.raw as HTMLCanvasElement).transferControlToOffscreen();
+    this.#off = (this.node as HTMLCanvasElement).transferControlToOffscreen();
     const ctx = this.#off.getContext("2d");
     if (!ctx) throw new Error("Canvas: 2d context unavailable");
     this.#ctx = ctx;
     const ro = new ResizeObserver(() => this.#measure());
-    ro.observe(this.node.raw);
+    ro.observe(this.node);
     this.disposers.push(() => ro.disconnect());
   }
 
@@ -6164,8 +6355,8 @@ export class Canvas extends Widget {
   #measure(): void {
     if (this.#fixed) return; // bitmap is pinned; the CSS box only scales it
     const dpr = globalThis.devicePixelRatio || 1;
-    const w = this.node.raw.clientWidth;
-    const h = this.node.raw.clientHeight;
+    const w = this.node.clientWidth;
+    const h = this.node.clientHeight;
     if (!w || !h) return;
     this.#off.width = Math.round(w * dpr);
     this.#off.height = Math.round(h * dpr);
@@ -6215,7 +6406,7 @@ export class Canvas extends Widget {
 
   onPointerMove(fn: (point: CanvasPointer) => void): this {
     return this.own(
-      this.node.on("pointermove", (event) => {
+      listen(this.node, "pointermove", (event) => {
         const pointer = event as PointerEvent;
         fn({ x: pointer.offsetX, y: pointer.offsetY });
       }),
@@ -6223,7 +6414,7 @@ export class Canvas extends Widget {
   }
 
   onPointerLeave(fn: () => void): this {
-    return this.own(this.node.on("pointerleave", fn));
+    return this.own(listen(this.node, "pointerleave", fn));
   }
 }
 
@@ -6269,7 +6460,7 @@ export function each<T, W extends Widget = Box>(
 // renderers.
 class ReactiveContent extends Box {
   setRenderedChildren(children: Widget[]): void {
-    this.node.clearChildren();
+    this.node.replaceChildren();
     for (const child of children) this.appendWidget(child);
   }
 }

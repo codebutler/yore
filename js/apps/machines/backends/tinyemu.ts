@@ -23,7 +23,7 @@ import { createNetBridge } from "./v86-net-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { createRawXtermTerminal } from "../../../../sdk/platform/vendors/xterm-terminal.ts";
-import { createEl, type Host } from "../../../../sdk/platform/dom.ts";
+import { type Host, observeElementSize } from "../../../../sdk/platform/dom.ts";
 import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 
 // Guest NIC MAC allocation on the shared vnet bridge — a module-level counter
@@ -120,12 +120,12 @@ export const tinyemuBackend: Backend = {
     }
 
     // Mount surface: fill the screen host with a dark terminal panel.
-    const mount = createEl("div");
-    mount.style("position", "absolute");
-    mount.style("inset", "0");
-    mount.style("background", "#000");
-    mount.style("padding", "4px");
-    mount.style("boxSizing", "border-box");
+    const mount = document.createElement("div");
+    mount.style.setProperty("position", "absolute");
+    mount.style.setProperty("inset", "0");
+    mount.style.setProperty("background", "#000");
+    mount.style.setProperty("padding", "4px");
+    mount.style.setProperty("boxSizing", "border-box");
     container.mount(mount);
 
     const term = createRawXtermTerminal({
@@ -217,7 +217,7 @@ export const tinyemuBackend: Backend = {
       worker.postMessage({ type: "resize", cols, rows });
     });
     // Re-fit on window resize.
-    const offResize = mount.observeSize(() => term.fit());
+    const offResize = observeElementSize(mount, () => term.fit());
 
     onProgress?.({ loaded: 0, fileName: "riscv64 guest" });
     let diskOverlayBuf: ArrayBuffer | null = null;

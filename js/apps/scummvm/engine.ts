@@ -43,7 +43,13 @@ import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
 import * as vfs from "../../vfs/index.ts";
 import { createPcmStream } from "../../../sdk/platform/audio.ts";
-import { onGlobalKeys, type Dispose, type KeySample } from "../../../sdk/platform/dom.ts";
+import {
+  onGlobalKeys,
+  type Dispose,
+  type KeySample,
+  onElementPointerStream,
+  onElementWheel,
+} from "../../../sdk/platform/dom.ts";
 import type { EngineHost } from "../../../sdk/platform/engine-host.ts";
 
 const USER_GAMES_DIR = "/Home/Games";
@@ -218,7 +224,7 @@ export async function bootEngine({
     const buttons = [false, false, false]; // left, middle, right
     const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
     const frac = (clientX: number, clientY: number) => {
-      const r = canvas.measure();
+      const r = canvas.getBoundingClientRect();
       return { fx: (clientX - r.left) / r.width, fy: (clientY - r.top) / r.height };
     };
     const sendMouse = (
@@ -244,7 +250,7 @@ export async function bootEngine({
       });
     };
     cleanups.push(
-      canvas.onPointerStream({
+      onElementPointerStream(canvas, {
         capture: true,
         onDown: (p) => {
           canvas.focus();
@@ -259,7 +265,7 @@ export async function bootEngine({
       }),
     );
     cleanups.push(
-      canvas.onWheel((w) => {
+      onElementWheel(canvas, (w) => {
         w.preventDefault();
         const { fx, fy } = frac(w.x, w.y);
         worker.postMessage({ type: "input", ev: "mouse", kind: "wheel", fx, fy, deltaY: w.dy });
@@ -271,8 +277,20 @@ export async function bootEngine({
     // the transfer's `installRefocusGuard()` grabs focus below, so the very
     // first grab is observed. Forward keydown/keyup.
     let hasFocus = false;
-    cleanups.push(canvas.on("focus", () => (hasFocus = true)));
-    cleanups.push(canvas.on("blur", () => (hasFocus = false)));
+    cleanups.push(
+      (() => {
+        const controller = new AbortController();
+        canvas.addEventListener("focus", () => (hasFocus = true), { signal: controller.signal });
+        return () => controller.abort();
+      })(),
+    );
+    cleanups.push(
+      (() => {
+        const controller = new AbortController();
+        canvas.addEventListener("blur", () => (hasFocus = false), { signal: controller.signal });
+        return () => controller.abort();
+      })(),
+    );
     const sendKey = (k: KeySample) => {
       if (!hasFocus) return;
       k.preventDefault();

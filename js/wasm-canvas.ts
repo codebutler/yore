@@ -68,7 +68,7 @@ export function installCanvasRefocus(
     // document.activeElement only resolves to the shadow HOST; compare
     // against the canvas's own root so we don't endlessly refocus.
     if (isLive() && canvas.isConnected && canvasRoot.activeElement !== canvas) {
-      canvas.focus({ preventScroll: true });
+      canvas.focus();
     }
   };
   win.addEventListener("pointerdown", refocus, true);

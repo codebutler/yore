@@ -17,7 +17,6 @@
 // on mobile/touch — see shouldShow().
 
 import { isMobile } from "./mobile.ts";
-import { El } from "../sdk/platform/dom.ts";
 
 // Micro-sheet for the shared `.yore-tooltip` floater — relocated here from
 // css/yore-taskbar.css (shell-migration epic #420, taskbar phase T2). The
@@ -185,12 +184,10 @@ export function refreshIfShowing(target: TooltipTarget) {
 // Idempotent: calling again with new text just updates it. Listeners are
 // attached once per element. The shared popup <div> and placement logic are
 // reused, so styling matches the legacy path exactly.
-// Accepts a platform `El` handle too, so a DOM-free caller (a toy game's raw
-// toolbar button built with `createEl`) can attach a tooltip without unwrapping
+// Accepts a platform `HTMLElement` handle too, so a DOM-free caller (a toy game's raw
+// toolbar button built with `document.createElement`) can attach a tooltip without unwrapping
 // the element itself — the `.raw` reach lives here, at the DOM boundary.
-export function tooltip(elOrHandle: TooltipTarget | El | null | undefined, text: string | null) {
-  const el: TooltipTarget | null | undefined =
-    elOrHandle instanceof El ? (elOrHandle.raw as TooltipTarget) : elOrHandle;
+export function tooltip(el: TooltipTarget | null | undefined, text: string | null) {
   if (!el) return () => {};
   el.__cbTooltip = text == null ? null : String(text);
   if (currentTarget === el) refreshIfShowing(el);
@@ -232,18 +229,18 @@ export function installTooltipManager() {
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   document.addEventListener("pointerover", (e) => {
     if (!shouldShow()) return;
-    const tgt = e.target as HTMLElement | null;
-    const t = tgt && tgt.closest ? tgt.closest<HTMLElement>("[data-tooltip]") : null;
-    if (!t) return;
+    const tgt = e.target;
+    const t = tgt instanceof Element ? tgt.closest("[data-tooltip]") : null;
+    if (!(t instanceof HTMLElement)) return;
     if (t === currentTarget) return;
     hideNow();
     currentTarget = t;
     tooltipShowTimer = setTimeout(() => place(t), SHOW_DELAY_MS);
   });
   document.addEventListener("pointerout", (e) => {
-    const tgt = e.target as HTMLElement | null;
-    const t = tgt && tgt.closest ? tgt.closest<HTMLElement>("[data-tooltip]") : null;
-    if (!t || t !== currentTarget) return;
+    const tgt = e.target;
+    const t = tgt instanceof Element ? tgt.closest("[data-tooltip]") : null;
+    if (!(t instanceof HTMLElement) || t !== currentTarget) return;
     // Suppress flicker when the pointer crosses between children of the
     // same target (relatedTarget stays inside).
     if (e.relatedTarget && t.contains(e.relatedTarget as Node)) return;

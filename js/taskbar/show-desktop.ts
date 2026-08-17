@@ -41,7 +41,7 @@ function visibleWindows() {
 
 // Slide a window to (left, top), animating the move.
 function moveWindow(win: HTMLElement, left: number, top: number) {
-  const box = windowHandle(win).frameNode().raw;
+  const box = windowHandle(win).frameNode();
   // Flush current geometry so the upcoming left/top change is a real
   // transition from the resting position (not a no-op against a stale
   // computed style). Required for hosted canvases too — their paint path
@@ -66,7 +66,7 @@ function floatToEdges() {
     // Authored frame position (not the DPR-scaled getBoundingClientRect) so
     // the restoring setFrame lands on the same style coords drag/layout use.
     const pos = windowHandle(win).frame();
-    const box = windowHandle(win).frameNode().measure();
+    const box = windowHandle(win).frameNode().getBoundingClientRect();
     snapshot.push({ win, left: pos.left, top: pos.top });
 
     // Distance from each window edge to the matching working-area edge —

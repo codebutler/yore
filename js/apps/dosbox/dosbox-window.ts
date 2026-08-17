@@ -12,7 +12,7 @@
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. It builds its own stage/overlay markup with
-// `createEl`/`El` (never `wrapEl`/`.raw`) — mounting the built stage into the
+// native DOM construction — mounting the built stage into the
 // opaque `.hostEl()` handout goes through `Host.mount`. Same posture as
 // `js/apps/doom/doom-window.ts`.
 //
@@ -27,7 +27,7 @@
 // be reused, so a rebooted host always gets a brand-new canvas element).
 
 import { readBlob } from "../../vfs/index.ts";
-import { createEl, type Host } from "../../../sdk/platform/dom.ts";
+import { type Host, adoptElementWhenRooted } from "../../../sdk/platform/dom.ts";
 import { createEngineHost, type EngineHost } from "../../../sdk/platform/engine-host.ts";
 import type { DosProgram as BootProgram } from "./engine.ts";
 
@@ -72,37 +72,37 @@ export function createDosboxDriver(
   // Build the stage structure. STAGE_CSS is adopted onto the stage box
   // itself (adoptWhenRooted retries until it lands in a real root — the
   // stage isn't mounted yet at this point).
-  const stage = createEl("div");
-  stage.addClass("dosbox-stage");
-  stage.setData("state", "idle");
-  stage.adoptWhenRooted(STAGE_CSS);
+  const stage = document.createElement("div");
+  stage.classList.add("dosbox-stage");
+  stage.dataset["state"] = "idle";
+  adoptElementWhenRooted(stage, STAGE_CSS);
 
-  const idleOverlay = createEl("div");
-  idleOverlay.addClass("dosbox-overlay");
-  idleOverlay.setData("when", "idle");
-  const idleIcon = createEl("span");
-  idleIcon.addClass("px-icon");
-  idleIcon.addClass("px-computer");
-  idleIcon.addClass("dosbox-bigicon");
-  const idleMsg = createEl("p");
-  idleMsg.addClass("dosbox-msg");
-  idleMsg.text("Booting DOSBox…");
+  const idleOverlay = document.createElement("div");
+  idleOverlay.classList.add("dosbox-overlay");
+  idleOverlay.dataset["when"] = "idle";
+  const idleIcon = document.createElement("span");
+  idleIcon.classList.add("px-icon");
+  idleIcon.classList.add("px-computer");
+  idleIcon.classList.add("dosbox-bigicon");
+  const idleMsg = document.createElement("p");
+  idleMsg.classList.add("dosbox-msg");
+  idleMsg.textContent = "Booting DOSBox…";
   idleOverlay.append(idleIcon);
   idleOverlay.append(idleMsg);
   stage.append(idleOverlay);
 
-  const errorOverlay = createEl("div");
-  errorOverlay.addClass("dosbox-overlay");
-  errorOverlay.setData("when", "error");
-  errorOverlay.setHidden(true);
-  const errorIcon = createEl("span");
-  errorIcon.addClass("px-icon");
-  errorIcon.addClass("px-info-box");
-  errorIcon.addClass("dosbox-bigicon");
-  const errorMsg = createEl("p");
-  errorMsg.addClass("dosbox-msg");
-  errorMsg.addClass("dosbox-errmsg");
-  errorMsg.text("DOSBox failed to start.");
+  const errorOverlay = document.createElement("div");
+  errorOverlay.classList.add("dosbox-overlay");
+  errorOverlay.dataset["when"] = "error";
+  errorOverlay.hidden = true;
+  const errorIcon = document.createElement("span");
+  errorIcon.classList.add("px-icon");
+  errorIcon.classList.add("px-info-box");
+  errorIcon.classList.add("dosbox-bigicon");
+  const errorMsg = document.createElement("p");
+  errorMsg.classList.add("dosbox-msg");
+  errorMsg.classList.add("dosbox-errmsg");
+  errorMsg.textContent = "DOSBox failed to start.";
   errorOverlay.append(errorIcon);
   errorOverlay.append(errorMsg);
   stage.append(errorOverlay);
@@ -139,8 +139,8 @@ export function createDosboxDriver(
       engineHost.canvasEl().remove();
       engineHost = null;
     }
-    stage.setData("state", "idle");
-    errorOverlay.setHidden(true);
+    stage.dataset["state"] = "idle";
+    errorOverlay.hidden = true;
 
     try {
       // EngineHost owns the <canvas> element + its focus/refocus-guard
@@ -156,7 +156,7 @@ export function createDosboxDriver(
         tabIndex: -1,
         contextMenu: "suppress",
       });
-      host.canvasEl().addClass("dosbox-canvas");
+      host.canvasEl().classList.add("dosbox-canvas");
       engineHost = host;
       disposeRefocus = host.installRefocusGuard();
 
@@ -165,16 +165,15 @@ export function createDosboxDriver(
         program,
         onTitle: (t: string) => chrome.setTitle("DOSBox — " + t),
       });
-      stage.setData("state", "ready");
+      stage.dataset["state"] = "ready";
       chrome.setTitle(label ? "DOSBox — " + label : "DOSBox");
       host.focus();
     } catch (err) {
       console.warn("[dosbox] boot failed:", err);
-      stage.setData("state", "error");
-      errorOverlay.setHidden(false);
-      errorMsg.text(
-        "DOSBox failed to start: " + String((err as { message?: unknown } | null)?.message || err),
-      );
+      stage.dataset["state"] = "error";
+      errorOverlay.hidden = false;
+      errorMsg.textContent =
+        "DOSBox failed to start: " + String((err as { message?: unknown } | null)?.message || err);
     }
   }
 
@@ -183,7 +182,7 @@ export function createDosboxDriver(
     const inst = getInstance();
     if (inst) {
       // Already running — just focus the canvas (don't disturb the session).
-      queueMicrotask(() => inst.canvasEl.focus({ preventScroll: true }));
+      queueMicrotask(() => inst.canvasEl.focus());
       return;
     }
     await bootInto(); // persistent /Home/Library/DOS mount

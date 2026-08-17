@@ -2,7 +2,7 @@
 // (view.ts) builds the black stage host and hands it here via `.hostEl()`;
 // everything the vendored TuxRacer.js WebGL2 engine needs — the game canvas,
 // the HUD spans, the speedometer/touch-stick canvases, the loading overlay —
-// lives here, built with sdk/platform/dom.ts's `El`. The engine resolves ALL
+// lives here, built with sdk/platform/dom.ts's `HTMLElement`. The engine resolves ALL
 // of its DOM (the canvas plus seven HUD elements) via `document.getElementById`
 // and never receives a `Module.canvas` injection — not a classic/modularize
 // emscripten glue, so sdk/platform/engine-host.ts's "self-managed" boot mode
@@ -15,7 +15,7 @@
 // tsconfig.nodom.json. Never a `.raw` read — mounting the built stage into
 // the opaque `.hostEl()` handout goes through `Host.mount`.
 
-import { createEl, type Host } from "../../../sdk/platform/dom.ts";
+import { type Host, adoptElementWhenRooted } from "../../../sdk/platform/dom.ts";
 import { createEngineHost } from "../../../sdk/platform/engine-host.ts";
 
 // The classic style.css, verbatim — the game's own stylesheet styles a
@@ -64,37 +64,37 @@ export interface TuxRacerDriver {
 }
 
 export function createTuxRacerDriver(hostEl: Host): TuxRacerDriver {
-  const stage = createEl("div");
-  stage.addClass("stage");
-  stage.attr("id", "game");
+  const stage = document.createElement("div");
+  stage.classList.add("stage");
+  stage.setAttribute("id", "game");
   // The stage is built detached (not yet under `hostEl`) — adoptWhenRooted
   // retries until it lands in a real root, unlike a one-shot `adopt()`.
-  stage.adoptWhenRooted(STAGE_CSS);
+  adoptElementWhenRooted(stage, STAGE_CSS);
 
   // HUD elements the engine resolves by id (`document.getElementById`)
   // beyond the canvas itself — built up front so they can be registered as
   // `extraIds` on the engine host below, then appended into the stage in the
   // same order as the classic markup.
-  const timeMinutes = createEl("span");
-  timeMinutes.attr("id", "game-time-minutes");
-  timeMinutes.text("00");
-  const timeSeconds = createEl("span");
-  timeSeconds.attr("id", "game-time-seconds");
-  timeSeconds.text("00");
-  const timeDeciseconds = createEl("span");
-  timeDeciseconds.attr("id", "game-time-deciseconds");
-  timeDeciseconds.text("00");
-  const points = createEl("span");
-  points.attr("id", "game-points");
-  points.text("000");
-  const speedCanvas = createEl("canvas");
-  speedCanvas.attr("id", "game-speed-canvas");
-  const speedText = createEl("span");
-  speedText.attr("id", "game-speed-text");
-  speedText.addClass("hud-text");
-  speedText.text("000");
-  const touchCanvas = createEl("canvas");
-  touchCanvas.attr("id", "game-touch-stick-canvas");
+  const timeMinutes = document.createElement("span");
+  timeMinutes.setAttribute("id", "game-time-minutes");
+  timeMinutes.textContent = "00";
+  const timeSeconds = document.createElement("span");
+  timeSeconds.setAttribute("id", "game-time-seconds");
+  timeSeconds.textContent = "00";
+  const timeDeciseconds = document.createElement("span");
+  timeDeciseconds.setAttribute("id", "game-time-deciseconds");
+  timeDeciseconds.textContent = "00";
+  const points = document.createElement("span");
+  points.setAttribute("id", "game-points");
+  points.textContent = "000";
+  const speedCanvas = document.createElement("canvas");
+  speedCanvas.setAttribute("id", "game-speed-canvas");
+  const speedText = document.createElement("span");
+  speedText.setAttribute("id", "game-speed-text");
+  speedText.classList.add("hud-text");
+  speedText.textContent = "000";
+  const touchCanvas = document.createElement("canvas");
+  touchCanvas.setAttribute("id", "game-touch-stick-canvas");
 
   // Engine host: owns the WebGL <canvas> (id "game-canvas") and shims
   // `document.getElementById` for it AND the seven HUD ids above (TuxRacer.js
@@ -118,50 +118,50 @@ export function createTuxRacerDriver(hostEl: Host): TuxRacerDriver {
       "game-touch-stick-canvas": touchCanvas,
     },
   });
-  engineHost.canvasEl().addClass("game-canvas");
+  engineHost.canvasEl().classList.add("game-canvas");
 
   // HUD wrappers — appended in the same DOM order as the classic markup
   // (canvas first via createEngineHost above, then time/points/speed
   // wrappers, the touch-stick canvas, and finally the loading overlay).
-  const timeWrapper = createEl("div");
-  timeWrapper.attr("id", "game-time-wrapper");
-  timeWrapper.addClass("hud-text");
-  const timeImg = createEl("img");
-  timeImg.attr("src", "vendor/tuxracer/assets/hud/time.webp");
-  timeImg.addClass("hud-icon");
-  timeImg.attr("alt", "");
+  const timeWrapper = document.createElement("div");
+  timeWrapper.setAttribute("id", "game-time-wrapper");
+  timeWrapper.classList.add("hud-text");
+  const timeImg = document.createElement("img");
+  timeImg.setAttribute("src", "vendor/tuxracer/assets/hud/time.webp");
+  timeImg.classList.add("hud-icon");
+  timeImg.setAttribute("alt", "");
   timeWrapper.append(timeImg);
   timeWrapper.append(timeMinutes);
-  const colon = createEl("span");
-  colon.text(":");
+  const colon = document.createElement("span");
+  colon.textContent = ":";
   timeWrapper.append(colon);
   timeWrapper.append(timeSeconds);
   timeWrapper.append(timeDeciseconds);
   stage.append(timeWrapper);
 
-  const pointsWrapper = createEl("div");
-  pointsWrapper.attr("id", "game-points-wrapper");
-  pointsWrapper.addClass("hud-text");
+  const pointsWrapper = document.createElement("div");
+  pointsWrapper.setAttribute("id", "game-points-wrapper");
+  pointsWrapper.classList.add("hud-text");
   pointsWrapper.append(points);
-  const pointsImg = createEl("img");
-  pointsImg.attr("src", "vendor/tuxracer/assets/hud/herring.webp");
-  pointsImg.addClass("hud-icon");
-  pointsImg.attr("alt", "");
+  const pointsImg = document.createElement("img");
+  pointsImg.setAttribute("src", "vendor/tuxracer/assets/hud/herring.webp");
+  pointsImg.classList.add("hud-icon");
+  pointsImg.setAttribute("alt", "");
   pointsWrapper.append(pointsImg);
   stage.append(pointsWrapper);
 
-  const speedWrapper = createEl("div");
-  speedWrapper.attr("id", "game-speed-wrapper");
+  const speedWrapper = document.createElement("div");
+  speedWrapper.setAttribute("id", "game-speed-wrapper");
   speedWrapper.append(speedCanvas);
   speedWrapper.append(speedText);
   stage.append(speedWrapper);
 
   stage.append(touchCanvas);
 
-  const loadingOverlay = createEl("div");
-  loadingOverlay.addClass("loading-overlay");
-  const loadingSpan = createEl("span");
-  loadingSpan.text("Loading…");
+  const loadingOverlay = document.createElement("div");
+  loadingOverlay.classList.add("loading-overlay");
+  const loadingSpan = document.createElement("span");
+  loadingSpan.textContent = "Loading…";
   loadingOverlay.append(loadingSpan);
   stage.append(loadingOverlay);
 
@@ -177,7 +177,7 @@ export function createTuxRacerDriver(hostEl: Host): TuxRacerDriver {
       return;
     }
     booting = true;
-    const overlay = stage.query(".loading-overlay");
+    const overlay = stage.querySelector(".loading-overlay");
 
     try {
       // Wires the getElementById/specialHTMLTargets shim (canvas + the seven
@@ -186,17 +186,16 @@ export function createTuxRacerDriver(hostEl: Host): TuxRacerDriver {
       await engineHost.boot({ mode: "self-managed" });
       const { startGame } = await import("../../../vendor/tuxracer/tuxracer.mjs");
       gameHandle = await startGame({ assetBase: "vendor/tuxracer/" });
-      if (overlay) {
-        overlay.setHidden(true);
+      if (overlay instanceof HTMLElement) {
+        overlay.hidden = true;
       }
     } catch (err) {
       console.warn("[tuxracer] boot failed:", err);
-      if (overlay) {
-        const span = overlay.query("span");
+      if (overlay instanceof HTMLElement) {
+        const span = overlay.querySelector("span");
         if (span) {
-          span.text(
-            "Failed to load: " + String((err as { message?: unknown } | null)?.message || err),
-          );
+          span.textContent =
+            "Failed to load: " + String((err as { message?: unknown } | null)?.message || err);
         }
       }
     } finally {

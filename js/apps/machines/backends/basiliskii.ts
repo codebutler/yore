@@ -6,11 +6,11 @@
 // audio (s16le via audio-bridge), CD-ROM insertCd/ejectCd, clipboard.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
-// tsconfig.nodom.json. The canvas is a PLAIN `El` (never
+// tsconfig.nodom.json. The canvas is a plain native element (never
 // `sdk/platform/canvas.ts`'s `CanvasEl`) — `js/wasm-worker/basilisk-host.ts`
 // calls `getContext("2d")` on it itself, same reason as minivmac.ts.
 
-import { createEl, type Host } from "../../../../sdk/platform/dom.ts";
+import { type Host } from "../../../../sdk/platform/dom.ts";
 import { BASILISKII_PROFILES } from "./basiliskii-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startBasiliskEngine } from "../../../wasm-worker/basilisk-host.ts";
@@ -138,9 +138,9 @@ export const basiliskiiBackend: Backend = {
       const config = profile.config as unknown as BasiliskConfig;
       const [sw, sh] = config.screen ?? [640, 480];
 
-      const canvas = createEl("canvas");
-      canvas.attr("width", String(sw));
-      canvas.attr("height", String(sh));
+      const canvas = document.createElement("canvas");
+      canvas.setAttribute("width", String(sw));
+      canvas.setAttribute("height", String(sh));
       const screen = mountGuestScreen(container, canvas);
 
       const romBytes = await bytesOf(config.rom);
@@ -247,8 +247,16 @@ export const basiliskiiBackend: Backend = {
           })();
         }
       };
-      const offGesture = canvas.on("mousedown", onCanvasGesture);
-      const offFocus = canvas.on("focus", refreshOsClipboard);
+      const offGesture = (() => {
+        const controller = new AbortController();
+        canvas.addEventListener("mousedown", onCanvasGesture, { signal: controller.signal });
+        return () => controller.abort();
+      })();
+      const offFocus = (() => {
+        const controller = new AbortController();
+        canvas.addEventListener("focus", refreshOsClipboard, { signal: controller.signal });
+        return () => controller.abort();
+      })();
 
       const devices: MachineDevice[] = [
         { kind: "hdd", id: "root", label: "System 7.5 HD" },

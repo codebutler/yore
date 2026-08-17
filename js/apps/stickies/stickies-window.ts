@@ -1,5 +1,5 @@
 // stickies-window.ts — the genuinely DOM-touching residue of the old
-// dom-host.js, now routed entirely through `sdk/platform/dom.ts`'s `El`
+// dom-host.js, now routed entirely through `sdk/platform/dom.ts`'s `HTMLElement`
 // handle and its module-level window/pointer/dark-scheme seams (#627 Phase
 // 3) instead of raw DOM types, so this file itself is nodom-checked exactly
 // like index.ts. What's covered here: reading/writing a window's inline

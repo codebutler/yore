@@ -10,12 +10,12 @@
 // the next power-off migrates bytes into disks/hda and clears the snapshot.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
-// tsconfig.nodom.json. The canvas is a PLAIN `El` (never
+// tsconfig.nodom.json. The canvas is a plain native element (never
 // `sdk/platform/canvas.ts`'s `CanvasEl`/`transferControlToOffscreen`) — the
 // engine host (js/wasm-worker/worker-host.ts) calls `getContext("2d")` on it
 // itself, which throws on a transferred-offscreen canvas.
 
-import { createEl, type Host } from "../../../../sdk/platform/dom.ts";
+import { type Host } from "../../../../sdk/platform/dom.ts";
 import { MINIVMAC_PROFILES } from "./minivmac-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startEngine } from "../../../wasm-worker/worker-host.ts";
@@ -60,9 +60,9 @@ export const minivmacBackend: Backend = {
     // Acquire before any await so two near-simultaneous launches can't both pass.
     acquireSlot("minivmac", "Mini vMac");
     try {
-      const cv = createEl("canvas");
-      cv.attr("width", "512");
-      cv.attr("height", "342"); // native Mac Plus resolution
+      const cv = document.createElement("canvas");
+      cv.setAttribute("width", "512");
+      cv.setAttribute("height", "342"); // native Mac Plus resolution
       const screen = mountGuestScreen(container, cv);
 
       const config = profile.config as unknown as MinivmacConfig;

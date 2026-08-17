@@ -95,7 +95,7 @@ export function attachAutocomplete(hostEl: Host, host: AutocompleteHost): () => 
 // Given the current user's cached profile, it publishes the edited profile
 // event and updates the cross-app screen name; `onSaved` lets the view
 // re-skin already-rendered feeds. Toolkit widgets throughout except the
-// avatar preview (a raw `<img>` via `createEl`, for the live blob-URL
+// avatar preview (a raw `<img>` via `document.createElement`, for the live blob-URL
 // preview); the upload button drives the platform file picker instead of a
 // hidden `<input type=file>`.
 // ---------------------------------------------------------------------------

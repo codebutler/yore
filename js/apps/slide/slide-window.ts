@@ -39,9 +39,15 @@ import type { PresentWin } from "./present.ts";
 import { SAVE_DEBOUNCE_MS, UNDO_MAX, stripSlideNav, truncate } from "./slide-model.ts";
 import { createSelect } from "../../components/yore-select.ts";
 import { Box, FieldLabel, Input, TextArea, Button } from "../../../sdk/gui/toolkit.ts";
-import { wrapEl, type Host } from "../../../sdk/platform/dom.ts";
+import { type Host } from "../../../sdk/platform/dom.ts";
 
 const ERASER = "#ffffff";
+
+function closestElement(target: EventTarget | null, selector: string): HTMLElement | null {
+  if (!(target instanceof Element)) return null;
+  const match = target.closest(selector);
+  return match instanceof HTMLElement ? match : null;
+}
 
 // Flush pending debounced saves when the page unloads (reload/tab close). The
 // one genuine `window` global Slide needs, parked here behind a callback (same
@@ -243,7 +249,7 @@ function adoptCardSheet(rootNode: ShadowRoot | Document): void {
 }
 
 export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
-  const stage = host.node().raw;
+  const stage = host.node();
   const view = entry.view;
 
   // Build the stage → frame → card DOM inside the view's host box.
@@ -270,7 +276,7 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
     input.value = paintColor;
     input.style.cssText = "width:28px;height:22px;padding:1px;";
     input.addEventListener("input", () => (paintColor = input.value));
-    el.node().raw.appendChild(input);
+    el.node().appendChild(input);
   });
 
   // ── author + paint tool state ────────────────────────────────────────────
@@ -385,13 +391,14 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
       paintPointerDown(e);
       return;
     }
-    const target = e.target as HTMLElement;
+    const target = closestElement(e.target, "*");
+    if (!target) return;
     // Let the browser handle caret placement inside an editing text field.
-    if (target.closest?.('[contenteditable="true"]')) return;
+    if (target.closest('[contenteditable="true"]')) return;
     cardEl.focus();
     const activeLayer = entry.editLayer;
-    const objEl = target.closest<HTMLElement>(".slide-obj");
-    const handle = target.closest<HTMLElement>(".slide-resize");
+    const objEl = closestElement(target, ".slide-obj");
+    const handle = closestElement(target, ".slide-resize");
     if (objEl && objEl.dataset.layer !== activeLayer) {
       select(null);
       return;
@@ -502,7 +509,7 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
   // ── inline rich-text editing + format bar ────────────────────────────────
   cardEl.addEventListener("dblclick", (e: MouseEvent) => {
     if (entry.playState) return;
-    const objEl = (e.target as HTMLElement).closest<HTMLElement>(".slide-obj-text");
+    const objEl = closestElement(e.target, ".slide-obj-text");
     if (!objEl) return;
     const obj = findObj(objEl.dataset.id!);
     if (!obj) return;
@@ -571,8 +578,9 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
   // ── dblclick a button / shape → properties dialog ─────────────────────────
   cardEl.addEventListener("dblclick", async (e: MouseEvent) => {
     if (entry.playState) return;
-    const target = e.target as HTMLElement;
-    const btnEl = target.closest<HTMLElement>(".slide-obj-button");
+    const target = closestElement(e.target, "*");
+    if (!target) return;
+    const btnEl = closestElement(target, ".slide-obj-button");
     if (btnEl) {
       const obj = findObj(btnEl.dataset.id!);
       if (obj) {
@@ -581,7 +589,7 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
       }
       return;
     }
-    const shapeEl = target.closest<HTMLElement>(".slide-obj-shape");
+    const shapeEl = closestElement(target, ".slide-obj-shape");
     if (shapeEl) {
       const obj = findObj(shapeEl.dataset.id!);
       if (obj) {
@@ -1084,7 +1092,7 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
     renderCurrent("present");
 
     const onClick = async (e: MouseEvent) => {
-      const btnEl = (e.target as HTMLElement).closest<HTMLElement>(".slide-obj-button");
+      const btnEl = closestElement(e.target, ".slide-obj-button");
       if (!btnEl) return;
       const layer = btnEl.dataset.layer;
       const card = stack.cards[stack.current];
@@ -1130,7 +1138,7 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
       });
       if (stack.current !== p) {
         const { playTransition } = await import("./transition.ts");
-        playTransition(wrapEl(cardEl), card.transition || "none");
+        playTransition(cardEl, card.transition || "none");
       }
     }
 

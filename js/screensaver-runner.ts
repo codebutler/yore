@@ -241,7 +241,7 @@ export function stopSaver() {
   run.priorFocus = null;
   if (restoreTarget && restoreTarget.isConnected && typeof restoreTarget.focus === "function") {
     try {
-      restoreTarget.focus({ preventScroll: true });
+      restoreTarget.focus();
     } catch {
       /* ignore */
     }

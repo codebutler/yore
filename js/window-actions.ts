@@ -111,7 +111,7 @@ function animateToTarget(
 ) {
   // FLIP the frame box (host when hosted) — transforming the child inside a
   // static host wouldn't move the painted host bitmap.
-  const box = windowHandle(win).frameNode().raw;
+  const box = windowHandle(win).frameNode();
   const transform = flipTransform(box.getBoundingClientRect(), targetRect);
   const ms = animDuration(SHRINK_MS);
 
@@ -140,7 +140,7 @@ function animateFromTarget(
   opts: { onComplete?: () => void } = {},
 ) {
   const ms = animDuration(SHRINK_MS);
-  const box = windowHandle(win).frameNode().raw;
+  const box = windowHandle(win).frameNode();
   box.style.transformOrigin = "center";
   box.style.transition = "none";
   box.style.transform = flipTransform(box.getBoundingClientRect(), targetRect);

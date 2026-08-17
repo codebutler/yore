@@ -24,8 +24,7 @@
 // sdk/platform/vendors/**") it lives here now, alongside the CSS-adoption
 // logic that used to sit in terminal-window.ts. The exported
 // `createXtermRenderer()` returns the DOM-free `TerminalRenderer` contract
-// (./term/renderer-types.ts): `open()` takes platform's opaque
-// `El` node handle (never `HTMLElement`) and `onKey()` delivers `KeySample`s
+// (./term/renderer-types.ts): `open()` takes a platform `Host` and `onKey()` delivers `KeySample`s
 // (never a raw `KeyboardEvent`) — terminal-window.ts (now DOM-free) drives
 // this file purely through that contract. term-protocol.ts/term-colors.ts/
 // term-marks.ts live in ./term/ (pure OSC/color/mark parsing, zero DOM) —
@@ -53,7 +52,7 @@ import {
 import { createDynamicColors } from "./term/term-colors.ts";
 import { parseOsc133 } from "./term/term-marks.ts";
 import { currentTheme, onThemeChange } from "./terminal-theme.ts";
-import { keySampleFrom, type El, type KeySample } from "../dom.ts";
+import { keySampleFrom, type KeySample } from "../dom.ts";
 import type { TerminalRenderer, PromptMark } from "./term/renderer-types.ts";
 
 const enc = new TextEncoder();
@@ -171,7 +170,7 @@ function ensureXtermCss(el: HTMLElement): void {
  *  for the Terminal app. Distinct options per caller (font size, convertEol,
  *  scrollback) rather than sharing `createXtermRenderer()`'s hardcoded ones. */
 export interface RawXtermTerm {
-  open(host: El): void;
+  open(host: HTMLElement): void;
   write(bytes: Uint8Array): void;
   onData(cb: (s: string) => void): void;
   onResize(cb: (cols: number, rows: number) => void): void;
@@ -212,8 +211,8 @@ export function createRawXtermTerminal(opts: RawXtermOpts): RawXtermTerm {
     }
   };
   return {
-    open: (hostHandle: El) => {
-      const el = hostHandle.raw;
+    open: (hostHandle: HTMLElement) => {
+      const el = hostHandle;
       ensureXtermCss(el);
       term.open(el);
       safeFit();
@@ -385,8 +384,8 @@ export function createXtermRenderer(): TerminalRenderer {
       resizeCbs.add(cb);
       return () => resizeCbs.delete(cb);
     },
-    open: (hostHandle: El) => {
-      const el = hostHandle.raw;
+    open: (hostHandle: HTMLElement) => {
+      const el = hostHandle;
       host = el;
       ensureXtermCss(el);
       term.open(el);

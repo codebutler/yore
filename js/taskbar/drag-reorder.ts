@@ -13,7 +13,7 @@
 // to those edges).
 
 import { isVertical } from "./edge.ts";
-import { wrapEl } from "../../sdk/platform/dom.ts";
+import { onElementDragDelegated } from "../../sdk/platform/dom.ts";
 
 // Drop the `.drop-before` / `.drop-after` indicator off every item in the
 // strip. `strip` may be null (init order races) — then this is a no-op.
@@ -52,44 +52,44 @@ export function wireDragReorder(
 ) {
   const { strip, mime, itemSelector, getId, onReorder } = opts;
   // The item's own drag events run through the platform delegation seam (the
-  // same El.onDragDelegated Tree's rows use) — DOM-free payload/effect/geometry
+  // same onElementDragDelegated Tree's rows use) — DOM-free payload/effect/geometry
   // access. `clearDropIndicators` stays a raw strip utility (a querySelectorAll
   // sweep across sibling items, no single-element handle to hang it off).
-  const item = wrapEl(el);
-  item.attr("draggable", "true");
-  item.onDragDelegated("dragstart", (_t, e) => {
+  const item = el;
+  item.setAttribute("draggable", "true");
+  onElementDragDelegated(item, "dragstart", (_t, e) => {
     e.data.setData(mime, getId(el));
     e.data.setEffectAllowed("move");
-    item.addClass("dragging");
+    item.classList.add("dragging");
   });
-  item.onDragDelegated("dragend", () => {
-    item.removeClass("dragging");
+  onElementDragDelegated(item, "dragend", () => {
+    item.classList.remove("dragging");
     clearDropIndicators(strip(), itemSelector);
   });
-  item.onDragDelegated("dragover", (_t, e) => {
+  onElementDragDelegated(item, "dragover", (_t, e) => {
     if (!e.data.hasType(mime)) return;
     e.preventDefault();
     e.data.setDropEffect("move");
-    const rect = item.measure();
+    const rect = item.getBoundingClientRect();
     const after = isVertical()
       ? e.y - rect.top > rect.height / 2
       : e.x - rect.left > rect.width / 2;
     clearDropIndicators(strip(), itemSelector);
-    item.toggleClass("drop-after", after);
-    item.toggleClass("drop-before", !after);
+    item.classList.toggle("drop-after", after);
+    item.classList.toggle("drop-before", !after);
   });
-  item.onDragDelegated("dragleave", (_t, e) => {
+  onElementDragDelegated(item, "dragleave", (_t, e) => {
     // Only clear if leaving the item entirely, not entering a child.
     if (e.relatedInside()) return;
-    item.removeClass("drop-before");
-    item.removeClass("drop-after");
+    item.classList.remove("drop-before");
+    item.classList.remove("drop-after");
   });
-  item.onDragDelegated("drop", (_t, e) => {
+  onElementDragDelegated(item, "drop", (_t, e) => {
     if (!e.data.hasType(mime)) return;
     e.preventDefault();
     e.stopPropagation();
     const srcId = e.data.getData(mime);
-    const after = item.hasClass("drop-after");
+    const after = item.classList.contains("drop-after");
     clearDropIndicators(strip(), itemSelector);
     if (!srcId || srcId === getId(el)) return;
     onReorder(srcId, getId(el), after);

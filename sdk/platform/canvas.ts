@@ -1,12 +1,8 @@
 // sdk/platform/canvas.ts — the on-screen 2D-canvas primitive (#627 Phase 3).
 //
-// #627's architecture: `sdk/platform/` is the ONLY layer that names lib-dom
-// types; everything above it (sdk/gui, apps, and the app-tree DOM DRIVERS being
-// unwound from `tsconfig.drivers.json` into the DOM-free tree) reaches the DOM
-// only through these handles. Driver code that owns a `<canvas>` — a game
-// playfield, a MIDI piano-roll, a waveform, a guest VM screen — is blocked on
-// exactly one thing the `El` node handle can't give it: the drawing context and
-// the backing-store size. This module is that seam.
+// Driver code that owns a `<canvas>` — a game playfield, MIDI piano-roll,
+// waveform, or guest VM screen — needs the drawing context and backing-store
+// size in addition to the element itself. This module owns that surface.
 //
 // THE TYPING TRICK (precedent: sdk/gui/toolkit.ts's `Canvas` widget). An
 // on-screen canvas is a real `HTMLCanvasElement`, but its 2D context is handed
@@ -30,7 +26,7 @@
 // `fitBackingToClientBox`, never the element attributes — those go through the
 // context's own `OffscreenCanvas`, which is what this handle mutates.
 
-import { El, createEl, mountToDocumentBody, type Dispose, type Rect } from "./dom.ts";
+import type { Dispose, Rect } from "./dom.ts";
 
 /** Forwarded to `getContext("2d", …)` when constructing a surface — the one
  *  option a scratch/sampling canvas needs (`willReadFrequently`, cam's sampler
@@ -52,26 +48,23 @@ export interface CanvasBox {
   readonly dpr: number;
 }
 
-/** A handle over a single on-screen `<canvas>`: its `El` (for append/style/class,
- *  driven through the node handle like any other element) plus the 2D context and
- *  the backing-store/size reads that `El` deliberately doesn't carry. Construct
- *  via `createCanvas()` (fresh) or `asCanvas(el)` (adopt a host `El`); both take
+/** A handle over a single on-screen `<canvas>` plus its 2D context and
+ *  backing-store/size reads. Construct via `createCanvas()` (fresh) or
+ *  `asCanvas(el)` (adopt an existing canvas); both take
  *  the canvas's control offscreen exactly once, so a given element becomes a
  *  `CanvasEl` at most once. */
 export class CanvasEl {
-  /** The canvas node handle — append it, style it, add classes through this,
-   *  the same as any `El`. Its backing store is owned by the methods below, not
+  /** The canvas element. Its backing store is owned by the methods below, not
    *  by `el`'s attributes (control is transferred offscreen). */
-  readonly el: El;
+  readonly el: HTMLCanvasElement;
   #ctx: OffscreenCanvasRenderingContext2D;
 
-  constructor(el: El, contextOptions?: CanvasContextOptions) {
-    const node = el.raw;
-    if (!(node instanceof HTMLCanvasElement)) {
+  constructor(el: HTMLElement, contextOptions?: CanvasContextOptions) {
+    if (!(el instanceof HTMLCanvasElement)) {
       throw new Error("CanvasEl: element is not a <canvas>");
     }
     this.el = el;
-    const off = node.transferControlToOffscreen();
+    const off = el.transferControlToOffscreen();
     const ctx = off.getContext("2d", contextOptions);
     if (!ctx) throw new Error("CanvasEl: 2d context unavailable");
     this.#ctx = ctx;
@@ -106,7 +99,7 @@ export class CanvasEl {
    *  then either draws in CSS px against a `dpr`-scaled backing or picks its own
    *  resolution. */
   clientBox(): CanvasBox {
-    return { width: this.el.clientWidth(), height: this.el.clientHeight(), dpr: this.dpr() };
+    return { width: this.el.clientWidth, height: this.el.clientHeight, dpr: this.dpr() };
   }
 
   /** The canvas's viewport-relative layout rectangle (`getBoundingClientRect`)
@@ -114,7 +107,15 @@ export class CanvasEl {
    *  pointer's client coords to canvas-local pixels (`clientX - clientRect().left`)
    *  reads this; `clientBox()` alone can't, since it carries no origin. */
   clientRect(): Rect {
-    return this.el.measure();
+    const rect = this.el.getBoundingClientRect();
+    return {
+      left: rect.left,
+      top: rect.top,
+      right: rect.right,
+      bottom: rect.bottom,
+      width: rect.width,
+      height: rect.height,
+    };
   }
 
   /** Set an inline style property on the canvas element itself — a narrow,
@@ -125,7 +126,7 @@ export class CanvasEl {
    *  control — this stays a single property/value passthrough, not a whole
    *  element handout. */
   style(prop: string, value: string): void {
-    this.el.style(prop, value);
+    this.el.style.setProperty(prop, value);
   }
 
   /** Add a CSS class to the canvas element itself — same narrow-named-method
@@ -133,26 +134,28 @@ export class CanvasEl {
    *  own stylesheet keys on a cosmetic class (butler's `.butler-mouth`
    *  cutout geometry). */
   addClass(c: string): void {
-    this.el.addClass(c);
+    this.el.classList.add(c);
   }
   /** Set an attribute on the canvas element itself (butler's mouth canvas is
    *  `aria-hidden` — decorative, not part of the a11y tree). */
   attr(name: string, value: string): void {
-    this.el.attr(name, value);
+    this.el.setAttribute(name, value);
   }
   /** A resolved computed-style property read off the canvas element itself
    *  (butler's mouth waveform samples `--c-accent`/`--bg-window` theme
    *  tokens to pick its trace/cutout colors). */
   computedStyle(prop: string): string {
-    return this.el.computedStyle(prop);
+    return getComputedStyle(this.el).getPropertyValue(prop);
   }
 
   /** Click on the canvas, as plain viewport coordinates — the one pointer
    *  event a passive surface (a visualizer whose click cycles its mode, a
    *  strip whose click selects a column) needs without the whole
-   *  `El.onPointerStream` vocabulary. Caller owns the disposer. */
+   *  `onElementPointerStream` vocabulary. Caller owns the disposer. */
   onClick(fn: (x: number, y: number) => void): Dispose {
-    return this.el.onDelegated("click", (_t, e) => fn(e.x, e.y));
+    const listener = (event: MouseEvent) => fn(event.clientX, event.clientY);
+    this.el.addEventListener("click", listener);
+    return () => this.el.removeEventListener("click", listener);
   }
 
   /** dpr-aware convenience: size the backing store to the CSS box × dpr
@@ -191,13 +194,13 @@ export interface CanvasSurface {
  *  should live and drive its context/sizing through the handle. Never attached
  *  to any host — the scratch/sampling shape (cam's downsample buffer). */
 export function createCanvas(contextOptions?: CanvasContextOptions): CanvasEl {
-  return new CanvasEl(createEl("canvas"), contextOptions);
+  return new CanvasEl(document.createElement("canvas"), contextOptions);
 }
 
-/** Adopt an existing `<canvas>` `El` (a `.hostEl()` handout, say) as a `CanvasEl`.
+/** Adopt an existing `<canvas>` `HTMLElement` (a `.hostEl()` handout, say) as a `CanvasEl`.
  *  Throws if the element isn't a canvas or its control was already transferred —
  *  a canvas becomes a `CanvasEl` at most once. */
-export function asCanvas(el: El, contextOptions?: CanvasContextOptions): CanvasEl {
+export function asCanvas(el: HTMLElement, contextOptions?: CanvasContextOptions): CanvasEl {
   return new CanvasEl(el, contextOptions);
 }
 
@@ -213,12 +216,11 @@ export function asCanvas(el: El, contextOptions?: CanvasContextOptions): CanvasE
  *  (whose context stays inside platform): a canvas becomes ONE of the two —
  *  a `CanvasEl` or a worker transfer — at most once. Throws if `el` isn't a
  *  canvas. */
-export function transferCanvasToWorker(el: El): OffscreenCanvas {
-  const node = el.raw;
-  if (!(node instanceof HTMLCanvasElement)) {
+export function transferCanvasToWorker(el: HTMLElement): OffscreenCanvas {
+  if (!(el instanceof HTMLCanvasElement)) {
     throw new Error("transferCanvasToWorker: element is not a <canvas>");
   }
-  return node.transferControlToOffscreen();
+  return el.transferControlToOffscreen();
 }
 
 /** Encode `data` as a `data:` URL via a detached scratch `<canvas>` — for
@@ -245,7 +247,8 @@ export function dataUrlFromImageData(data: ImageData): string {
  *  caller composes its layer through `createCanvas` + `style()` + this and
  *  never touches the element handle. */
 export function mountCanvasToDocumentBody(c: CanvasEl): Dispose {
-  return mountToDocumentBody(c.el);
+  document.body.appendChild(c.el);
+  return () => c.el.remove();
 }
 
 /** Decode an image SOURCE URL (data:/blob:/http) to an `ImageBitmap` — the

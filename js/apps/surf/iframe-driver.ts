@@ -27,7 +27,7 @@ export function wireFrameNav(hostEl: Host, handlers: FrameNavHandlers): void {
   // not just root files. `wireIframeNav`'s own JSDoc types the parameter as
   // HTMLIFrameElement; since it's a .js file (checkJs:false), that type name
   // is never checked here — only the local `unknown → cast` boundary matters.
-  wireIframeNav(hostEl.node().raw as Parameters<typeof wireIframeNav>[0], handlers);
+  wireIframeNav(hostEl.node() as Parameters<typeof wireIframeNav>[0], handlers);
 }
 
 /** Show/hide the ContentFrame host (iframe) without naming DOM types in the view. */

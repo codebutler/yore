@@ -216,8 +216,8 @@ export interface PdfPageHost {
 }
 
 export function createPdfPageHost(scrollHost: Host, thumbsHost: Host): PdfPageHost {
-  const scroll = scrollHost.node().raw;
-  const thumbsWrap = thumbsHost.node().raw;
+  const scroll = scrollHost.node();
+  const thumbsWrap = thumbsHost.node();
   const doc = scroll.ownerDocument;
 
   const styleEl = doc.createElement("style");

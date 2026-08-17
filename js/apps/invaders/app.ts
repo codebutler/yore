@@ -12,16 +12,13 @@ import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { isWindowMinimized } from "../../window-manager/window-el.ts";
 import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.ts";
 import type { ToyGameHandle, ToyGameState, ToyHost } from "../../lib/toy-shell-types.ts";
-import { importCss } from "../../css-import.ts";
+import { Spacer, Span, ToolButton } from "../../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
-import { createEl, type El } from "../../../sdk/platform/dom.ts";
 
 // The window is isolated (shadow-DOM), so the global `.toy-shell` layout CSS
 // that buildToyShell adopts into `document` doesn't reach the shadow root.
 // Adopt the same sheet into the root via the `styles` manifest field —
 // importCss is per-URL cached, so this shares the one sheet, no duplication.
-const shellSheet = importCss(import.meta.url, "../../lib/toy-shell.css");
-
 const TITLE = "Invaders";
 const APP_ID = "invaders-app";
 
@@ -29,8 +26,8 @@ export function create() {
   let win: unknown = null;
   let host: ToyHost | null = null;
   let game: ToyGameHandle | null = null;
-  let scoreEl: El | null = null;
-  let livesEl: El | null = null;
+  let scoreEl: Span | null = null;
+  let livesEl: Span | null = null;
   let mountPromise: Promise<void> | null = null;
 
   function isVisible(): boolean {
@@ -79,20 +76,12 @@ export function create() {
   async function buildWindow(): Promise<void> {
     const { wrapper, toolbar, area, statusbar } = buildToyShell();
 
-    const restartBtn = createEl("button");
-    restartBtn.addClass("yore-toolbar-btn");
-    restartBtn.text("New Game");
-    toolbar.append(restartBtn);
+    const restartBtn = new ToolButton("New Game").onClick(() => game?.restart());
+    toolbar.child(restartBtn);
 
-    scoreEl = createEl("span");
-    scoreEl.text("SCORE 0");
-    livesEl = createEl("span");
-    livesEl.text("LIVES 3");
-    const spacer = createEl("span");
-    spacer.addClass("spacer");
-    statusbar.append(scoreEl);
-    statusbar.append(spacer);
-    statusbar.append(livesEl);
+    scoreEl = new Span("SCORE 0");
+    livesEl = new Span("LIVES 3");
+    statusbar.child(scoreEl).child(new Spacer()).child(livesEl);
 
     win = await mountWindow({
       app: APP_ID,
@@ -100,15 +89,12 @@ export function create() {
       singleton: true,
       minimized: true,
       isolated: true,
-      styles: [shellSheet],
       minWidth: 360,
       minHeight: 360,
       width: 640,
       height: 480,
       body: wrapper,
     });
-
-    restartBtn.on("click", () => game?.restart());
 
     host = makeWindowedHost({ area, win, pointerEvents: "auto" });
   }

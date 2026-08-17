@@ -30,7 +30,6 @@ import { openRunDialog } from "../run-dialog.ts";
 import { DROPLETS_DIR } from "../scripting/droplet-manifest.ts";
 import type { SafeZone, KbRow } from "../../sdk/gui/menu.ts";
 import type * as MenuModuleNamespace from "../../sdk/gui/menu.ts";
-import { wrapEl } from "../../sdk/platform/dom.ts";
 
 // The slice of a VFS entry the start menu reads (vfs list/stat return
 // loosely-typed records — this is the structural shape we rely on).
@@ -128,10 +127,10 @@ function onOutsidePointer(e: PointerEvent) {
   if (!(e.target instanceof Element)) return;
   const target = e.target;
   if (menuEl.contains(target)) return;
-  // wrapEl(...).contains — the platform `El` hit-test, not the raw DOM
+  // direct native element(...).contains — the platform `HTMLElement` hit-test, not the raw DOM
   // `Element.contains` — since submenu stack entries are plain `{ el }`
   // records, not toolkit Widgets, in this pre-toolkit taskbar module.
-  if (submenuStack.some((s) => wrapEl(s.el).contains(target))) return;
+  if (submenuStack.some((s) => s.el.contains(target))) return;
   // Click on the start button itself: let its own click handler toggle.
   if (target.closest("yore-start-button")) return;
   // The Pin/Unpin context menu overlays the start menu — clicking on
@@ -527,7 +526,7 @@ const submenuStack: { el: HTMLElement; unregister: (() => void) | undefined }[] 
 function depthOfRow(row: Element) {
   const containingSub = row.closest(".yore-start-submenu");
   if (!containingSub) return 0;
-  const idx = submenuStack.findIndex((s) => wrapEl(s.el).is(containingSub));
+  const idx = submenuStack.findIndex((s) => s.el === containingSub);
   return idx + 1;
 }
 

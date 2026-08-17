@@ -222,15 +222,15 @@ import { loadGeom, saveGeom } from "./window-geom-store.ts";
 import type { DocumentCfg } from "./document-window.ts";
 import type { WindowEl } from "./window-manager/window-el.ts";
 import { windowHandle } from "../sdk/platform/window.ts";
-import { El } from "../sdk/platform/dom.ts";
+
 import type { Widget as GuiWidget } from "../sdk/gui/toolkit.ts";
 
 // The manifest shape mountWindow accepts — one field per documented option
 // in the header comment above. Kept permissive (all optional except app +
 // title + body come from real call sites) since legacy .js callers are
-// loosely checked. `El` and toolkit Widgets are accepted alongside raw Nodes
+// loosely checked. `HTMLElement` and toolkit Widgets are accepted alongside raw Nodes
 // so callers hand ownership to the mount boundary without unwrapping them.
-type BodyPart = Node | El | GuiWidget | null | undefined;
+type BodyPart = Node | HTMLElement | GuiWidget | null | undefined;
 type BodyNode = BodyPart | BodyPart[];
 export interface WindowManifest {
   app: string;
@@ -559,7 +559,7 @@ async function doMountWindow(manifest: WindowManifest) {
     });
   }
 
-  // Resolve the body before mounting the shadow root. body can be a Node, El,
+  // Resolve the body before mounting the shadow root. body can be a Node, HTMLElement,
   // Widget, an array of those, a function returning one, or a Promise
   // (template loaders are async). The surface owns Widgets; appendBodyNode
   // queues native nodes until
@@ -574,7 +574,6 @@ async function doMountWindow(manifest: WindowManifest) {
   const appendBodyPart = (part: BodyPart): void => {
     if (!part) return;
     if (part instanceof Widget) surface.body(part);
-    else if (part instanceof El) surface.appendBodyNode(part.raw);
     else surface.appendBodyNode(part);
   };
   if (Array.isArray(resolvedBody)) {

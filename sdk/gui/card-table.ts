@@ -31,7 +31,7 @@
 // timing/easing constants are the old anim.ts verbatim; all motion respects
 // prefers-reduced-motion through the toolkit's central gate.
 
-import { type PointerSample, type PointerStreamCtl } from "../platform/dom.ts";
+import { pointerSampleFrom, type PointerSample, type PointerStreamCtl } from "../platform/dom.ts";
 import { accent, animate, Box, fg, Icon, prefersReducedMotion, Widget } from "./toolkit.ts";
 import {
   CARD_H,
@@ -69,6 +69,51 @@ export const DEAL_STAGGER_MS = 35;
 export const FLIP_MS = 180;
 export const MOVE_MS = 200;
 const MOVE_EASING = "cubic-bezier(0.22, 0.61, 0.36, 1)";
+
+function listenToCardPointerStream(
+  element: HTMLElement,
+  opts: {
+    onDown(p: PointerSample, ctl: PointerStreamCtl): void;
+    onMove(p: PointerSample): void;
+    onUp(p: PointerSample): void;
+    onCancel(): void;
+  },
+): () => void {
+  const down = (event: PointerEvent) =>
+    opts.onDown(pointerSampleFrom(event), {
+      capture: () => element.setPointerCapture(event.pointerId),
+    });
+  const move = (event: PointerEvent) => opts.onMove(pointerSampleFrom(event));
+  const up = (event: PointerEvent) => {
+    if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
+    opts.onUp(pointerSampleFrom(event));
+  };
+  const cancel = () => opts.onCancel();
+  element.addEventListener("pointerdown", down);
+  element.addEventListener("pointermove", move);
+  element.addEventListener("pointerup", up);
+  element.addEventListener("pointercancel", cancel);
+  return () => {
+    element.removeEventListener("pointerdown", down);
+    element.removeEventListener("pointermove", move);
+    element.removeEventListener("pointerup", up);
+    element.removeEventListener("pointercancel", cancel);
+  };
+}
+
+function elementUnderPoint(
+  container: HTMLElement,
+  x: number,
+  y: number,
+  selector: string,
+): HTMLElement | null {
+  const root = container.getRootNode();
+  if (!(root instanceof Document) && !(root instanceof ShadowRoot)) return null;
+  const hit = root.elementFromPoint(x, y);
+  if (!(hit instanceof Element)) return null;
+  const match = hit.closest(selector);
+  return match instanceof HTMLElement && container.contains(match) ? match : null;
+}
 
 /** Per-card presentation states the games toggle by id. Class names match the
  *  pre-widget sheets: `selected` (pyramid's pending pair), `covered`
@@ -114,7 +159,7 @@ const pileIdByElement = new WeakMap<object, PileId>();
 class PileView extends Widget {
   constructor(spec: PileSpec) {
     super("yore-card-pile");
-    pileIdByElement.set(this.node.raw, spec.id);
+    pileIdByElement.set(this.node, spec.id);
     this.absolute()
       .boxBorder()
       .left(spec.x)
@@ -149,7 +194,7 @@ class CardView extends Widget {
 
   constructor(spec: CardSpec) {
     super("yore-playing-card");
-    cardIdByElement.set(this.node.raw, spec.id);
+    cardIdByElement.set(this.node, spec.id);
     this.absolute()
       .boxBorder()
       .w(CARD_W)
@@ -299,7 +344,7 @@ export class CardTable extends Widget {
     // whose 14px padding does NOT offset the absolutely-positioned cards.
     this.relative().boxContent().flexNone().clip().p(14);
     this.disposers.push(
-      this.node.onPointerStream({
+      listenToCardPointerStream(this.node, {
         onDown: (p, ctl) => this.pointerDown(p, ctl),
         onMove: (p) => this.pointerMove(p),
         onUp: (p) => this.pointerUp(p),
@@ -641,7 +686,7 @@ export class CardTable extends Widget {
   winWaterfall(cardIds: CardId[]): Promise<void> {
     const els = cardIds.map((id) => this.tCards.get(id)).filter((c): c is TCard => Boolean(c));
     if (els.length === 0 || prefersReducedMotion()) return Promise.resolve();
-    const board = this.node.measure();
+    const board = this.node.getBoundingClientRect();
     const cards = els.map((c, i) => {
       const r = c.view.rect();
       return {
@@ -782,15 +827,15 @@ export class CardTable extends Widget {
 
   private pointerDown(p: PointerSample, ctl: PointerStreamCtl): void {
     if (p.button !== 0) return;
-    const cardEl = this.node.elementUnderPoint(p.clientX, p.clientY, "yore-playing-card");
+    const cardEl = elementUnderPoint(this.node, p.clientX, p.clientY, "yore-playing-card");
     if (!cardEl) {
       // Press on an empty pile region (stock click / empty-space click).
-      const pileEl = this.node.elementUnderPoint(p.clientX, p.clientY, "yore-card-pile");
-      const pid = pileEl ? pileIdByElement.get(pileEl.raw) : undefined;
+      const pileEl = elementUnderPoint(this.node, p.clientX, p.clientY, "yore-card-pile");
+      const pid = pileEl ? pileIdByElement.get(pileEl) : undefined;
       if (pid && this.tPiles.has(pid)) this.pileTapFn?.(pid);
       return;
     }
-    const id = cardIdByElement.get(cardEl.raw);
+    const id = cardIdByElement.get(cardEl);
     if (!id) return;
     const found = this.lookup(id);
     if (!found) return;
@@ -866,7 +911,7 @@ export class CardTable extends Widget {
       this.handleTap(d.found);
       return;
     }
-    const board = this.node.measure();
+    const board = this.node.getBoundingClientRect();
     const target = pickHitPile(this.tPiles.values(), p.clientX - board.left, p.clientY - board.top);
     const ok =
       target &&

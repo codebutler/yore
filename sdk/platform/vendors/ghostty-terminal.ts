@@ -26,9 +26,8 @@
 // PLATFORM VENDOR WRAPPER (#627 Phase 3 §5): relocated from
 // js/apps/terminal/renderer-ghostty.ts — same rationale as xterm-terminal.ts's
 // header. `createGhosttyRenderer()` returns the DOM-free `TerminalRenderer`
-// contract (./term/renderer-types.ts): `open()` takes platform's
-// opaque `El` node handle and `onKey()` delivers `KeySample`s — never a raw
-// `HTMLElement`/`KeyboardEvent` upward. term-protocol.ts/term-colors.ts/
+// contract (./term/renderer-types.ts): `open()` takes a platform `Host` and
+// `onKey()` delivers `KeySample`s — never a raw `KeyboardEvent` upward. term-protocol.ts/term-colors.ts/
 // term-marks.ts live in ./term/ (pure OSC/color/mark parsing, zero DOM) —
 // hoisted out of js/apps/terminal/ so platform never imports upward into
 // js/** (the check-platform-imports gate).
@@ -57,7 +56,7 @@ import {
 import { ANSI_KEYS, createDynamicColors } from "./term/term-colors.ts";
 import { createPromptMarks, parseOsc133 } from "./term/term-marks.ts";
 import { currentTheme, onThemeChange } from "./terminal-theme.ts";
-import { keySampleFrom, type El, type KeySample } from "../dom.ts";
+import { keySampleFrom, type KeySample } from "../dom.ts";
 import type { TerminalRenderer, PromptMark } from "./term/renderer-types.ts";
 
 const enc = new TextEncoder();
@@ -389,8 +388,8 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
       resizeCbs.add(wrap);
       return () => resizeCbs.delete(wrap);
     },
-    open: (hostHandle: El) => {
-      const el = hostHandle.raw;
+    open: (hostHandle: HTMLElement) => {
+      const el = hostHandle;
       host = el;
       term.open(el);
       el.addEventListener("mousedown", onMouseDown, true);

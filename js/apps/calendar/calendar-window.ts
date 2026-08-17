@@ -7,10 +7,10 @@
 // (ported from the classic sidebar.js). It also adopts the mini-month content
 // CSS (the classic style.css rules that PAINTED) into the window's shadow
 // root. DOM-free (#627 Phase 3): checked with the no-DOM lib by
-// tsconfig.nodom.json, built entirely on the `sdk/platform/dom.ts` `El`
+// tsconfig.nodom.json, built entirely on the `sdk/platform/dom.ts` `HTMLElement`
 // handle — the `.hostEl()` element arrives as a `Host`.
 
-import { createEl, type El, type Host } from "../../../sdk/platform/dom.ts";
+import { type Host, adoptElementWhenRooted } from "../../../sdk/platform/dom.ts";
 import {
   addMonths,
   monthGridDays,
@@ -37,70 +37,94 @@ export function createCalendarDriver(miniHostEl: Host, opts: CalendarDriverOpts)
   let browsing = startOfMonth(opts.getFocus());
 
   // ── mini-month (ported from sidebar.js) ──────────────────────────────────
-  const mm = createEl("div");
-  mm.addClass("cal-minimonth");
-  const head = createEl("div");
-  head.addClass("cal-mm-head");
-  const prev = createEl("button");
-  prev.attr("type", "button");
-  prev.addClass("cal-mm-prev");
-  prev.attr("title", "Previous month");
+  const mm = document.createElement("div");
+  mm.classList.add("cal-minimonth");
+  const head = document.createElement("div");
+  head.classList.add("cal-mm-head");
+  const prev = document.createElement("button");
+  prev.setAttribute("type", "button");
+  prev.classList.add("cal-mm-prev");
+  prev.setAttribute("title", "Previous month");
   prev.append(pxIcon("px-chevron-left"));
-  const label = createEl("span");
-  label.addClass("cal-mm-label");
-  const next = createEl("button");
-  next.attr("type", "button");
-  next.addClass("cal-mm-next");
-  next.attr("title", "Next month");
+  const label = document.createElement("span");
+  label.classList.add("cal-mm-label");
+  const next = document.createElement("button");
+  next.setAttribute("type", "button");
+  next.classList.add("cal-mm-next");
+  next.setAttribute("title", "Next month");
   next.append(pxIcon("px-chevron-right"));
   head.append(prev);
   head.append(label);
   head.append(next);
-  const grid = createEl("div");
-  grid.addClass("cal-mm-grid");
+  const grid = document.createElement("div");
+  grid.classList.add("cal-mm-grid");
   mm.append(head);
   mm.append(grid);
-  mm.adoptWhenRooted(MAIN_CONTENT_CSS);
+  adoptElementWhenRooted(mm, MAIN_CONTENT_CSS);
   miniHostEl.mount(mm);
 
-  prev.on("click", () => {
-    browsing = addMonths(browsing, -1);
-    renderMini();
-  });
-  next.on("click", () => {
-    browsing = addMonths(browsing, 1);
-    renderMini();
-  });
+  (() => {
+    const controller = new AbortController();
+    prev.addEventListener(
+      "click",
+      () => {
+        browsing = addMonths(browsing, -1);
+        renderMini();
+      },
+      { signal: controller.signal },
+    );
+    return () => controller.abort();
+  })();
+  (() => {
+    const controller = new AbortController();
+    next.addEventListener(
+      "click",
+      () => {
+        browsing = addMonths(browsing, 1);
+        renderMini();
+      },
+      { signal: controller.signal },
+    );
+    return () => controller.abort();
+  })();
 
   function renderMini(): void {
-    label.text(formatMonthYear(browsing));
-    grid.clearChildren();
+    label.textContent = formatMonthYear(browsing);
+    grid.replaceChildren();
     for (const lbl of WEEKDAY_SHORT) {
-      const h = createEl("span");
-      h.addClass("cal-mm-dow");
-      h.text(lbl);
+      const h = document.createElement("span");
+      h.classList.add("cal-mm-dow");
+      h.textContent = lbl;
       grid.append(h);
     }
     const days = monthGridDays(browsing);
     const today = now();
     const focus = opts.getFocus();
     for (const day of days) {
-      const cell = createEl("button");
-      cell.attr("type", "button");
-      cell.addClass("cal-mm-day");
-      cell.text(String(day.getDate()));
-      cell.attr(
+      const cell = document.createElement("button");
+      cell.setAttribute("type", "button");
+      cell.classList.add("cal-mm-day");
+      cell.textContent = String(day.getDate());
+      cell.setAttribute(
         "title",
         WEEKDAY_LABELS[day.getDay()] + ", " + MONTH_LABELS[day.getMonth()] + " " + day.getDate(),
       );
-      if (day.getMonth() !== browsing.getMonth()) cell.setData("outside", "1");
-      if (sameDay(day, today)) cell.setData("today", "1");
-      if (sameDay(day, focus)) cell.setData("focus", "1");
-      cell.on("click", () => {
-        browsing = startOfMonth(day);
-        opts.onPickDay(new Date(day));
-        renderMini();
-      });
+      if (day.getMonth() !== browsing.getMonth()) cell.dataset["outside"] = "1";
+      if (sameDay(day, today)) cell.dataset["today"] = "1";
+      if (sameDay(day, focus)) cell.dataset["focus"] = "1";
+      (() => {
+        const controller = new AbortController();
+        cell.addEventListener(
+          "click",
+          () => {
+            browsing = startOfMonth(day);
+            opts.onPickDay(new Date(day));
+            renderMini();
+          },
+          { signal: controller.signal },
+        );
+        return () => controller.abort();
+      })();
       grid.append(cell);
     }
   }
@@ -118,10 +142,10 @@ export function createCalendarDriver(miniHostEl: Host, opts: CalendarDriverOpts)
   };
 }
 
-function pxIcon(cls: string): El {
-  const span = createEl("span");
-  span.addClass("px-icon");
-  span.addClass(cls);
+function pxIcon(cls: string): HTMLElement {
+  const span = document.createElement("span");
+  span.classList.add("px-icon");
+  span.classList.add(cls);
   return span;
 }
 

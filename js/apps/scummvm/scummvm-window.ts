@@ -9,7 +9,7 @@
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. Builds its own stage/canvas/placeholder markup with
-// `createEl`/`El` (never `wrapUnknown`, never a `.raw` read) — mounting the
+// native DOM construction (never `wrapUnknown`) — mounting the
 // built stage into the opaque `.hostEl()` handout goes through `Host.mount`.
 // engine.ts (the worker boot/teardown state machine, also DOM-free now) is
 // imported for its real types; scummvm-worker.ts / games.ts stay classic/
@@ -24,7 +24,7 @@
 import { isMobile } from "../../mobile.ts";
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { createEl, type Host } from "../../../sdk/platform/dom.ts";
+import { type Host, adoptElementWhenRooted } from "../../../sdk/platform/dom.ts";
 import { createEngineHost } from "../../../sdk/platform/engine-host.ts";
 
 // The classic style.css, verbatim (bare selectors — the shadow is the scope).
@@ -67,10 +67,10 @@ export interface ScummvmDriver {
 }
 
 export function createScummvmDriver(hostEl: Host): ScummvmDriver {
-  const stage = createEl("div");
-  stage.addClass("svm-stage");
-  stage.setData("mode", "loading");
-  stage.adoptWhenRooted(STAGE_CSS);
+  const stage = document.createElement("div");
+  stage.classList.add("svm-stage");
+  stage.dataset["mode"] = "loading";
+  adoptElementWhenRooted(stage, STAGE_CSS);
 
   // Engine host: owns the <canvas> element, its specialHTMLTargets/
   // getElementById wiring, the resize/snug-fit choreography, the refocus
@@ -94,27 +94,27 @@ export function createScummvmDriver(hostEl: Host): ScummvmDriver {
       minHeight: 200,
       windowBorder: { width: 2, height: 22 }, // 1px borders / 20px titlebar + borders
       resizeWindow: !isMobile(),
-      readyGate: () => stage.getData("mode") === "ready",
+      readyGate: () => stage.dataset["mode"] === "ready",
     },
   });
-  host.canvasEl().addClass("svm-canvas");
+  host.canvasEl().classList.add("svm-canvas");
 
   // Placeholder (empty state)
-  const placeholderEmpty = createEl("div");
-  placeholderEmpty.addClass("svm-placeholder");
-  placeholderEmpty.setData("state", "empty");
-  const titleEmpty = createEl("div");
-  titleEmpty.addClass("svm-title");
-  titleEmpty.text("ScummVM");
-  const lineEmpty = createEl("div");
-  lineEmpty.addClass("svm-line");
-  lineEmpty.text("Engine artifacts not vendored.");
-  const hintEmpty = createEl("div");
-  hintEmpty.addClass("svm-line");
-  hintEmpty.addClass("svm-hint");
-  const codeEmpty = createEl("code");
-  codeEmpty.text("vendor/scummvm/README.md");
-  hintEmpty.text("See ");
+  const placeholderEmpty = document.createElement("div");
+  placeholderEmpty.classList.add("svm-placeholder");
+  placeholderEmpty.dataset["state"] = "empty";
+  const titleEmpty = document.createElement("div");
+  titleEmpty.classList.add("svm-title");
+  titleEmpty.textContent = "ScummVM";
+  const lineEmpty = document.createElement("div");
+  lineEmpty.classList.add("svm-line");
+  lineEmpty.textContent = "Engine artifacts not vendored.";
+  const hintEmpty = document.createElement("div");
+  hintEmpty.classList.add("svm-line");
+  hintEmpty.classList.add("svm-hint");
+  const codeEmpty = document.createElement("code");
+  codeEmpty.textContent = "vendor/scummvm/README.md";
+  hintEmpty.textContent = "See ";
   hintEmpty.append(codeEmpty);
   placeholderEmpty.append(titleEmpty);
   placeholderEmpty.append(lineEmpty);
@@ -122,24 +122,24 @@ export function createScummvmDriver(hostEl: Host): ScummvmDriver {
   stage.append(placeholderEmpty);
 
   // Placeholder (loading state)
-  const placeholderLoading = createEl("div");
-  placeholderLoading.addClass("svm-placeholder");
-  placeholderLoading.setData("state", "loading");
-  const titleLoading = createEl("div");
-  titleLoading.addClass("svm-title");
-  titleLoading.text("ScummVM");
-  const progressLabel = createEl("div");
-  progressLabel.addClass("svm-line");
-  progressLabel.addClass("svm-progress-label");
-  progressLabel.text("Loading…");
-  const progressBar = createEl("progress");
-  progressBar.addClass("svm-progress");
-  progressBar.attr("max", "100");
-  progressBar.setProgressValue(0);
-  const hintLoading = createEl("div");
-  hintLoading.addClass("svm-line");
-  hintLoading.addClass("svm-hint");
-  hintLoading.text("Freeware games distributed with ScummVM");
+  const placeholderLoading = document.createElement("div");
+  placeholderLoading.classList.add("svm-placeholder");
+  placeholderLoading.dataset["state"] = "loading";
+  const titleLoading = document.createElement("div");
+  titleLoading.classList.add("svm-title");
+  titleLoading.textContent = "ScummVM";
+  const progressLabel = document.createElement("div");
+  progressLabel.classList.add("svm-line");
+  progressLabel.classList.add("svm-progress-label");
+  progressLabel.textContent = "Loading…";
+  const progressBar = document.createElement("progress");
+  progressBar.classList.add("svm-progress");
+  progressBar.setAttribute("max", "100");
+  progressBar.value = 0;
+  const hintLoading = document.createElement("div");
+  hintLoading.classList.add("svm-line");
+  hintLoading.classList.add("svm-hint");
+  hintLoading.textContent = "Freeware games distributed with ScummVM";
   placeholderLoading.append(titleLoading);
   placeholderLoading.append(progressLabel);
   placeholderLoading.append(progressBar);
@@ -147,15 +147,15 @@ export function createScummvmDriver(hostEl: Host): ScummvmDriver {
   stage.append(placeholderLoading);
 
   // Placeholder (error state)
-  const placeholderError = createEl("div");
-  placeholderError.addClass("svm-placeholder");
-  placeholderError.setData("state", "error");
-  const titleError = createEl("div");
-  titleError.addClass("svm-title");
-  titleError.text("ScummVM");
-  const lineError = createEl("div");
-  lineError.addClass("svm-line");
-  lineError.text("Failed to start — see console.");
+  const placeholderError = document.createElement("div");
+  placeholderError.classList.add("svm-placeholder");
+  placeholderError.dataset["state"] = "error";
+  const titleError = document.createElement("div");
+  titleError.classList.add("svm-title");
+  titleError.textContent = "ScummVM";
+  const lineError = document.createElement("div");
+  lineError.classList.add("svm-line");
+  lineError.textContent = "Failed to start — see console.";
   placeholderError.append(titleError);
   placeholderError.append(lineError);
   stage.append(placeholderError);
@@ -201,7 +201,7 @@ export function createScummvmDriver(hostEl: Host): ScummvmDriver {
         probe = null;
       }
       if (!probe?.ok) {
-        stage.setData("mode", "empty");
+        stage.dataset["mode"] = "empty";
         bootStarted = false;
         return false;
       }
@@ -210,24 +210,23 @@ export function createScummvmDriver(hostEl: Host): ScummvmDriver {
       // on-screen display size (resizing the yore-window rescales it).
       host.setCssSize(640, 480);
 
-      stage.setData("mode", "loading");
+      stage.dataset["mode"] = "loading";
       try {
         const engine = await import("./engine.ts");
         await engine.bootEngine({
           host,
           onProgress: ({ label: text, received, total }) => {
-            progressLabel.text(text);
-            if (total)
-              progressBar.setProgressValue(Math.min(100, Math.round((received / total) * 100)));
+            progressLabel.textContent = text;
+            if (total) progressBar.value = Math.min(100, Math.round((received / total) * 100));
           },
         });
-        stage.setData("mode", "ready");
+        stage.dataset["mode"] = "ready";
         queueMicrotask(() => host.focus());
         running = true;
         return true;
       } catch (e) {
         console.warn("[scummvm] boot failed:", e);
-        stage.setData("mode", "error");
+        stage.dataset["mode"] = "error";
         bootStarted = false;
         return false;
       }

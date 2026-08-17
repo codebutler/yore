@@ -145,7 +145,7 @@ export function create() {
         if (!entry?.driver) return null;
         if (format === "csv") return toCsv(entry.state);
         // pdfFromHost, not pdfFromTallElement: the driver is DOM-free now and
-        // hands over a platform `El`, never an `HTMLElement` (#627 stage 4).
+        // hands over a platform `HTMLElement`, never an `HTMLElement` (#627 stage 4).
         const { pdfFromHost } = await import("../../export-pdf.ts");
         return pdfFromHost(entry.driver.buildExportTable(), { background: "#ffffff" });
       },

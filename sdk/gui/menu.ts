@@ -89,7 +89,7 @@ export interface MenuHandle {
 class MenuLabel extends Span {
   constructor(text: string, inlineStyle?: string) {
     super(text);
-    if (inlineStyle) this.node.attr("style", inlineStyle);
+    if (inlineStyle) this.node.setAttribute("style", inlineStyle);
   }
 }
 

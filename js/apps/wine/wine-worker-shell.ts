@@ -176,7 +176,7 @@ export function createWineWorkerDriver(
   /** Per-instance WM group (taskbar cluster + independent-stack siblings). */
   group = "wine",
 ): WineDriver {
-  const host = hostEl.node().raw;
+  const host = hostEl.node();
   const native = mode === "native";
   const focusDebug = wineFocusDebug();
 
@@ -395,7 +395,7 @@ export function createWineWorkerDriver(
         }
         const frame = buildGuestFrame(chrome, native);
         frame.withHost((el) => {
-          const hostBox = el.node().raw;
+          const hostBox = el.node();
           const canvas = makeViewCanvas(view);
           hostBox.appendChild(canvas);
           view.host = hostBox;

@@ -242,24 +242,22 @@ export function durationForSpeed(speed?: number | null) {
   return n;
 }
 
-import { El } from "../../../sdk/platform/dom.ts";
-
 /**
  * Build the DOM-driving character controller. Dependencies are injected so
  * the pure helpers above can stay headless-testable and the controller can
  * be exercised against stubs.
  *
  * @param {{
- *   face: El,                     // sprite + mouth wrapper (animated)
- *   getWindow: () => El|null,
+ *   face: HTMLElement,                     // sprite + mouth wrapper (animated)
+ *   getWindow: () => HTMLElement|null,
  *   speak: (text: string) => Promise<any>,   // Butler's revealAndSpeak
  *   think: (text: string) => void,           // render a silent line into the reply
  *   stopSpeak: () => void,
  * }} deps
  */
 export function createAgent(deps: {
-  face: El; // sprite + mouth wrapper (animated)
-  getWindow: () => El | null;
+  face: HTMLElement; // sprite + mouth wrapper (animated)
+  getWindow: () => HTMLElement | null;
   speak: (text: string) => Promise<unknown>; // Butler's revealAndSpeak
   think: (text: string) => void; // render a silent line into the reply
   stopSpeak: () => void;
@@ -293,16 +291,20 @@ export function createAgent(deps: {
         done = true;
         clearTimeout(timer);
         if (animEndDispose) animEndDispose();
-        face.removeClass(cls);
+        face.classList.remove(cls);
         cancelCurrent = null;
         resolve();
       };
       // Restart the animation even if the same class is re-applied
       // back-to-back (force reflow between remove + add).
-      face.removeClass(cls);
-      void face.offsetWidth();
-      animEndDispose = face.on("animationend", () => finish());
-      face.addClass(cls);
+      face.classList.remove(cls);
+      void face.offsetWidth;
+      animEndDispose = (() => {
+        const controller = new AbortController();
+        face.addEventListener("animationend", () => finish(), { signal: controller.signal });
+        return () => controller.abort();
+      })();
+      face.classList.add(cls);
       const timer = setTimeout(finish, dur + 50);
       cancelCurrent = finish;
     });
@@ -344,7 +346,7 @@ export function createAgent(deps: {
     return enqueue(
       () =>
         new Promise<void>((resolve) => {
-          const rect = win.measure();
+          const rect = win.getBoundingClientRect();
           const cx = rect.left + rect.width / 2;
           const cy = rect.top + rect.height / 2;
           // Face the direction of travel as MS Agent did (MovingLeft, …).
@@ -352,20 +354,23 @@ export function createAgent(deps: {
           const left = Math.round(Number(x));
           const top = Math.round(Number(y));
           if (dur === 0) {
-            win.style("left", left + "px");
-            win.style("top", top + "px");
+            win.style.setProperty("left", left + "px");
+            win.style.setProperty("top", top + "px");
             resolve();
             return;
           }
-          const prevTransition = win.readStyle("transition");
-          win.style("transition", `left ${dur}ms ease-in-out, top ${dur}ms ease-in-out`);
+          const prevTransition = win.style.getPropertyValue("transition");
+          win.style.setProperty(
+            "transition",
+            `left ${dur}ms ease-in-out, top ${dur}ms ease-in-out`,
+          );
           // Next frame so the transition picks up the change.
           requestAnimationFrame(() => {
-            win.style("left", left + "px");
-            win.style("top", top + "px");
+            win.style.setProperty("left", left + "px");
+            win.style.setProperty("top", top + "px");
           });
           setTimeout(() => {
-            win.style("transition", prevTransition);
+            win.style.setProperty("transition", prevTransition);
             resolve();
           }, dur + 30);
         }),
@@ -375,7 +380,7 @@ export function createAgent(deps: {
   function gestureAt(x?: number, y?: number) {
     const win = getWindow();
     if (!win) return play("Gesture");
-    const rect = win.measure();
+    const rect = win.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     return enqueue(() => playGesture(directionFromTo(cx, cy, Number(x), Number(y))));

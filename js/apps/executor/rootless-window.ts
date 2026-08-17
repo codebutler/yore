@@ -18,7 +18,7 @@
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. Everything element/canvas-DOM lives behind
-// `sdk/platform/dom.ts` (`El`, `Host`, typed events, `onWindowResize`,
+// `sdk/platform/dom.ts` (`HTMLElement`, `Host`, typed events, `onWindowResize`,
 // `mountToDocumentBody`) and `sdk/platform/canvas.ts` (`CanvasEl`,
 // `createCanvas`, `dataUrlFromImageData`) — this file never names a DOM type
 // or touches `.raw`.
@@ -29,12 +29,13 @@ import { activeWindowGroup, workingArea } from "../../window-manager/index.ts";
 import { toMacKeyCode } from "../../wasm-worker/keymap.ts";
 import { buildExecutorView } from "./view.ts";
 import {
-  createEl,
   mountToDocumentBody,
   onWindowResize,
-  type El,
   type PointerSample,
   type Dispose,
+  onElementPointerStream,
+  onElementDrag,
+  onElementKeys,
 } from "../../../sdk/platform/dom.ts";
 import { windowHandle } from "../../../sdk/platform/window.ts";
 import { createCanvas, dataUrlFromImageData, type CanvasEl } from "../../../sdk/platform/canvas.ts";
@@ -120,7 +121,7 @@ interface GuestView {
   /** Opaque window handle (mountToolkitWindow's `win`) — passed straight
    *  through to closeWindow/showWindowGroup, never touched directly. */
   win: unknown;
-  winEl: El | null;
+  winEl: HTMLElement | null;
   canvas: CanvasEl | null;
   image: ImageData | null;
   w: number;
@@ -335,7 +336,7 @@ export function createRootlessCompositor(
   function wireInput(view: GuestView): () => void {
     const cv = view.canvas!.el;
     const toGuest = (p: PointerSample) => {
-      const rect = cv.measure();
+      const rect = cv.getBoundingClientRect();
       return {
         x: Math.round(view.gx + (p.clientX - rect.left)),
         y: Math.round(view.gy + (p.clientY - rect.top)),
@@ -345,7 +346,7 @@ export function createRootlessCompositor(
     // move while the button is held, even off-canvas, via pointer capture)
     // + contextmenu suppression share one stream registration on the canvas.
     let dragging = false;
-    const disposeHover = cv.onPointerStream({
+    const disposeHover = onElementPointerStream(cv, {
       onMove: (p) => {
         if (dragging) return;
         const { x, y } = toGuest(p);
@@ -353,7 +354,7 @@ export function createRootlessCompositor(
       },
       onContextMenu: (p) => p.preventDefault(),
     });
-    const disposeDrag = cv.onDrag({
+    const disposeDrag = onElementDrag(cv, {
       onStart(p) {
         cv.focus();
         // Host activation → guest activation: raise this window in the
@@ -378,7 +379,7 @@ export function createRootlessCompositor(
         pushInput(IN_UP, x, y, 0);
       },
     });
-    const disposeKeys = cv.onKeys((k) => {
+    const disposeKeys = onElementKeys(cv, (k) => {
       const mac = toMacKeyCode(k.code);
       if (mac == null) return;
       // Leave browser-critical chords alone (reload, devtools, paste into
@@ -449,11 +450,11 @@ export function createRootlessCompositor(
           canvas.setBacking(w, h);
           // data-no-drag: the guest's own titlebar handles dragging (same
           // seam as the Wayland compositor's CSD clients / Wine native).
-          canvas.el.setData("noDrag", "");
+          canvas.el.dataset["noDrag"] = "";
           // tabindex=0: a bare <canvas> is not focusable, so without this
           // `cv.focus()` in wireInput's drag-start is a no-op and the
           // canvas-scoped keydown/keyup listeners never fire (dead keyboard).
-          canvas.el.attr("tabindex", "0");
+          canvas.el.setAttribute("tabindex", "0");
           canvas.style("position", "absolute");
           canvas.style("left", "0");
           canvas.style("top", "0");
@@ -474,16 +475,16 @@ export function createRootlessCompositor(
       const winEl = windowHandle(win).node();
       view.winEl = winEl;
       // Strip Yore's frame (background/border/shadow): Platinum IS the frame.
-      winEl.addClass("wl-csd");
+      winEl.classList.add("wl-csd");
       // Click-to-raise among sibling Mac windows (WM group stacking otherwise
       // freezes z by shadow/position — Amp wants that; Mac windows don't).
-      winEl.attr("independent-stack", "");
+      winEl.setAttribute("independent-stack", "");
       // Opt out of Amp-style cluster docking. We share `group` so N Mac
       // windows fold into ONE taskbar button (menubar strip = group-lead),
       // but showWindowGroup → reflowCluster → ensureDefaultDocks would
       // otherwise bottom-chain them under the strip (desk at y=mbarH,
       // untitled below the desk — identity-mapped guest coords lost).
-      winEl.setData("detached", "1");
+      winEl.dataset["detached"] = "1";
       view.unwire = wireInput(view);
       // Show FIRST, then fit: windows mount minimized (display:none), and
       // measuring a hidden window reads 0 — the fit would silently skip
@@ -554,16 +555,16 @@ export function createRootlessCompositor(
     canvas.style("height", view.h + "px");
     canvas.style("left", -view.cropLeft + "px");
     canvas.style("top", -view.cropTop + "px");
-    const host = canvas.el.parent();
-    host?.style("overflow", "hidden");
+    const host = canvas.el.parentElement;
+    host?.style.setProperty("overflow", "hidden");
     let dw = 0;
     let dh = 0;
-    if (host && winEl.offsetWidth() > 0) {
-      dw = Math.max(0, winEl.offsetWidth() - host.clientWidth());
-      dh = Math.max(0, winEl.offsetHeight() - host.clientHeight());
+    if (host && winEl.offsetWidth > 0) {
+      dw = Math.max(0, winEl.offsetWidth - host.clientWidth);
+      dh = Math.max(0, winEl.offsetHeight - host.clientHeight);
     }
-    winEl.style("width", vis.w + dw + "px");
-    winEl.style("height", vis.h + dh + "px");
+    winEl.style.setProperty("width", vis.w + dw + "px");
+    winEl.style.setProperty("height", vis.h + dh + "px");
   }
 
   function positionView(view: GuestView): void {
@@ -575,8 +576,8 @@ export function createRootlessCompositor(
     const vis = visibleHostSize(view);
     view.cropLeft = Math.max(0, vis.x - view.gx);
     view.cropTop = Math.max(0, vis.y - view.gy);
-    winEl.style("left", vis.x + "px");
-    winEl.style("top", vis.y + "px");
+    winEl.style.setProperty("left", vis.x + "px");
+    winEl.style.setProperty("top", vis.y + "px");
     if (view.canvas) {
       view.canvas.style("left", -view.cropLeft + "px");
       view.canvas.style("top", -view.cropTop + "px");
@@ -668,7 +669,7 @@ export function createRootlessCompositor(
 
   let strip: {
     win: unknown;
-    winEl: El | null;
+    winEl: HTMLElement | null;
     canvas: CanvasEl | null;
     image: ImageData | null;
     unwire: (() => void) | null;
@@ -680,7 +681,7 @@ export function createRootlessCompositor(
   function mountStrip(w: number, h: number): void {
     const st = {
       win: null as unknown,
-      winEl: null as El | null,
+      winEl: null as HTMLElement | null,
       canvas: null as CanvasEl | null,
       image: null as ImageData | null,
       unwire: null as (() => void) | null,
@@ -714,10 +715,10 @@ export function createRootlessCompositor(
         frame.withHost((el) => {
           const canvas = el.canvas();
           canvas.setBacking(w, h);
-          canvas.el.setData("noDrag", "");
+          canvas.el.dataset["noDrag"] = "";
           // tabindex=0 — see the content-window mount above; the strip canvas
           // goes through the same wireInput()/cv.focus()/cv.onKeys() path.
-          canvas.el.attr("tabindex", "0");
+          canvas.el.setAttribute("tabindex", "0");
           canvas.style("position", "absolute");
           canvas.style("left", "0");
           canvas.style("top", "0");
@@ -736,16 +737,16 @@ export function createRootlessCompositor(
       st.win = win;
       const winEl = windowHandle(win).node();
       st.winEl = winEl;
-      winEl.addClass("wl-csd");
+      winEl.classList.add("wl-csd");
       // Same click-to-raise policy as content windows (see mountView).
-      winEl.attr("independent-stack", "");
+      winEl.setAttribute("independent-stack", "");
       // The app's taskbar glyph (read by the taskbar's glyphForWindow): a real
       // extracted Mac icon rides `data-icon-img` (raster), a px-* class rides
       // the `icon` attribute.
-      if (appIcon.startsWith("data:")) winEl.setData("iconImg", appIcon);
-      else winEl.attr("icon", appIcon);
-      winEl.style("left", "0px");
-      winEl.style("top", "0px");
+      if (appIcon.startsWith("data:")) winEl.dataset["iconImg"] = appIcon;
+      else winEl.setAttribute("icon", appIcon);
+      winEl.style.setProperty("left", "0px");
+      winEl.style.setProperty("top", "0px");
       if (st.canvas) {
         // Same click-to-raise/keyboard wiring as a content window, over a
         // hand-shaped GuestView carrying only what wireInput reads.
@@ -757,11 +758,11 @@ export function createRootlessCompositor(
       if (st.canvas) {
         st.canvas.style("width", w + "px");
         st.canvas.style("height", h + "px");
-        const host = st.canvas.el.parent();
-        const dw = host ? winEl.offsetWidth() - host.clientWidth() : 0;
-        const dh = host ? winEl.offsetHeight() - host.clientHeight() : 0;
-        winEl.style("width", w + Math.max(0, dw) + "px");
-        winEl.style("height", h + Math.max(0, dh) + "px");
+        const host = st.canvas.el.parentElement;
+        const dw = host ? winEl.offsetWidth - host.clientWidth : 0;
+        const dh = host ? winEl.offsetHeight - host.clientHeight : 0;
+        winEl.style.setProperty("width", w + Math.max(0, dw) + "px");
+        winEl.style.setProperty("height", h + Math.max(0, dh) + "px");
       }
     });
   }
@@ -823,7 +824,7 @@ export function createRootlessCompositor(
   // ── the dropdown-menu overlay (full-desktop, while a menu is down) ─────
 
   let overlay: {
-    el: El;
+    el: HTMLElement;
     detach: Dispose;
     canvases: { canvas: CanvasEl; l: number; t: number; w: number; h: number }[];
     unwire: () => void;
@@ -831,19 +832,19 @@ export function createRootlessCompositor(
 
   function ensureOverlay(): void {
     if (overlay) return;
-    const el = createEl("div");
+    const el = document.createElement("div");
     // Above every Yore window (the documented full-desktop overlay band) and
     // capturing ALL pointer input while a menu is tracked — MenuSelect owns
     // the mouse, exactly like the real Mac.
-    el.style("position", "fixed");
-    el.style("inset", "0");
-    el.style("z-index", "10000");
-    el.style("cursor", "var(--cursor-default)");
+    el.style.setProperty("position", "fixed");
+    el.style.setProperty("inset", "0");
+    el.style.setProperty("z-index", "10000");
+    el.style.setProperty("cursor", "var(--cursor-default)");
     const fwd = (type: number) => (p: PointerSample) => {
       p.preventDefault();
       pushInput(type, Math.round(p.clientX), Math.round(p.clientY), 0);
     };
-    const disposeStream = el.onPointerStream({
+    const disposeStream = onElementPointerStream(el, {
       onDown: fwd(IN_DOWN),
       onMove: fwd(IN_MOVE),
       onUp: fwd(IN_UP),
@@ -918,7 +919,7 @@ export function createRootlessCompositor(
     cursorCss = css;
     for (const v of views.values()) v.canvas?.style("cursor", css);
     strip?.canvas?.style("cursor", css);
-    if (overlay) overlay.el.style("cursor", css);
+    if (overlay) overlay.el.style.setProperty("cursor", css);
   }
 
   function syncCursor(): void {
@@ -1011,7 +1012,7 @@ export function createRootlessCompositor(
       // visibility, not display: the window's flex layout (display:flex,
       // set by showWindowGroup) must survive the toggle or yore-body
       // collapses to 0 height and the canvas becomes unhittable.
-      strip.winEl.style("visibility", chromeShown ? "" : "hidden");
+      strip.winEl.style.setProperty("visibility", chromeShown ? "" : "hidden");
       if (chromeShown) blitStrip();
     }
 
@@ -1061,7 +1062,7 @@ export function createRootlessCompositor(
 
       // Shell strip: same focus gate as the menubar (see chromeShown).
       if (view.shell && view.winEl) {
-        view.winEl.style("visibility", chromeShown ? "" : "hidden");
+        view.winEl.style.setProperty("visibility", chromeShown ? "" : "hidden");
         if (!chromeShown) continue; // skip blits while hidden
       }
 
@@ -1083,11 +1084,11 @@ export function createRootlessCompositor(
         // these windows data-detached. Compare left/top exactly; size allows
         // a few px of chrome inset from fitView's dw/dh.
         const vis = visibleHostSize(view);
-        const sw = parseFloat(view.winEl.readStyle("width")) || 0;
-        const sh = parseFloat(view.winEl.readStyle("height")) || 0;
+        const sw = parseFloat(view.winEl.style.getPropertyValue("width")) || 0;
+        const sh = parseFloat(view.winEl.style.getPropertyValue("height")) || 0;
         if (
-          view.winEl.readStyle("left") !== vis.x + "px" ||
-          view.winEl.readStyle("top") !== vis.y + "px" ||
+          view.winEl.style.getPropertyValue("left") !== vis.x + "px" ||
+          view.winEl.style.getPropertyValue("top") !== vis.y + "px" ||
           Math.abs(sw - vis.w) > 4 ||
           Math.abs(sh - vis.h) > 4
         ) {
@@ -1111,7 +1112,7 @@ export function createRootlessCompositor(
         );
         const t = decodeTitle(titleBytes) || "Mac";
         view.setTitle(t);
-        view.winEl?.attr("label", t);
+        view.winEl.setAttribute("label", t);
       }
 
       blit(view, slotW);

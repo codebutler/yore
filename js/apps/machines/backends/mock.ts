@@ -98,11 +98,11 @@ export const mockBackend: Backend = {
       },
       pause() {
         paused = true;
-        cv.el.style("opacity", "0.5");
+        cv.el.style.setProperty("opacity", "0.5");
       },
       resume() {
         paused = false;
-        cv.el.style("opacity", "1");
+        cv.el.style.setProperty("opacity", "1");
       },
       reset() {
         ctx.fillStyle = "#000";

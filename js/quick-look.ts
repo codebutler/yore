@@ -206,7 +206,7 @@ async function buildShell(tk: Engine): Promise<Shell> {
 
   class QuickLookPanel extends Box {
     mountIn(root: ShadowRoot): void {
-      root.appendChild(this.node.raw);
+      root.appendChild(this.node);
     }
   }
   class QuickLookGlyph extends Glyph {
@@ -215,11 +215,11 @@ async function buildShell(tk: Engine): Promise<Shell> {
     }
 
     paint(entry: QlEntry): void {
-      while (this.node.raw.firstChild) this.node.raw.removeChild(this.node.raw.firstChild);
-      if (!paintGlyph(this.node.raw, glyphForEntry(entry))) {
-        paintGlyph(this.node.raw, "px-file");
+      this.node.replaceChildren();
+      if (!paintGlyph(this.node, glyphForEntry(entry))) {
+        paintGlyph(this.node, "px-file");
       }
-      upgradeGlyphWhenDetected(this.node.raw, entry);
+      upgradeGlyphWhenDetected(this.node, entry);
     }
   }
   class QuickLookSurface extends Surface {
@@ -227,12 +227,12 @@ async function buildShell(tk: Engine): Promise<Shell> {
 
     constructor() {
       super();
-      this.contentRoot = this.node.raw.attachShadow({ mode: "open" });
-      this.own(
-        this.node.on("pointerdown", (event) => {
-          if (event.target === this.node.raw) closeQuickLook();
-        }),
-      );
+      this.contentRoot = this.node.attachShadow({ mode: "open" });
+      const onPointerDown = (event: PointerEvent) => {
+        if (event.target === this.node) closeQuickLook();
+      };
+      this.node.addEventListener("pointerdown", onPointerDown);
+      this.own(() => this.node.removeEventListener("pointerdown", onPointerDown));
     }
 
     content(panel: QuickLookPanel): void {

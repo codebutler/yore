@@ -51,6 +51,8 @@ import { pointerLock } from "../../../../sdk/platform/pointer-lock.ts";
 import {
   onGlobalKeys,
   onGlobalPointerStream,
+  onElementPointerStream,
+  onElementWheel,
   type Dispose,
   type KeySample,
   type PointerSample,
@@ -257,7 +259,7 @@ export const qemuBackend: Backend = {
     let curW = 720;
     let curH = 400;
     cv.setSize(curW, curH);
-    cv.el.attr("tabindex", "0");
+    cv.el.setAttribute("tabindex", "0");
     const canvas = cv.el;
     const screen = mountGuestScreen(container, canvas);
     const blit = cv.ctx();
@@ -631,7 +633,7 @@ export const qemuBackend: Backend = {
     // Keyboard is QKeyCode names in both modes; capture is plain focus in
     // absolute mode, focus-or-pointer-lock in relative mode.
     const absPointer = !!config.absPointer;
-    if (absPointer) canvas.style("cursor", "none");
+    if (absPointer) canvas.style.setProperty("cursor", "none");
     let focused = false;
     let buttonMask = 0;
     const heldKeys = new Set<string>();
@@ -684,7 +686,7 @@ export const qemuBackend: Backend = {
     // whatever scaled/letterboxed size it's shown at, so this stays correct
     // across window resize).
     const sendAbs = (p: PointerSample) => {
-      const rect = canvas.measure();
+      const rect = canvas.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
       const clamp = (v: number) => Math.max(0, Math.min(0x7fff, Math.round(v * 0x7fff)));
       worker.postMessage({
@@ -746,11 +748,19 @@ export const qemuBackend: Backend = {
     };
 
     const disposers: Dispose[] = [
-      canvas.onPointerStream({ onMove, onDown, onContextMenu: (p) => p.preventDefault() }),
+      onElementPointerStream(canvas, { onMove, onDown, onContextMenu: (p) => p.preventDefault() }),
       onGlobalPointerStream({ onUp }),
-      canvas.onWheel(onWheel),
-      canvas.on("focus", onFocus),
-      canvas.on("blur", onBlur),
+      onElementWheel(canvas, onWheel),
+      (() => {
+        const controller = new AbortController();
+        canvas.addEventListener("focus", onFocus, { signal: controller.signal });
+        return () => controller.abort();
+      })(),
+      (() => {
+        const controller = new AbortController();
+        canvas.addEventListener("blur", onBlur, { signal: controller.signal });
+        return () => controller.abort();
+      })(),
       onGlobalKeys(onKeySample),
     ];
     if (!absPointer) disposers.push(pl.onChange(onPointerLockChange));

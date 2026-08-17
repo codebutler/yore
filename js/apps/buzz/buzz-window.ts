@@ -11,7 +11,7 @@
 // DOM-FREE (#627 Phase 3): checked with the no-DOM lib by
 // tsconfig.nodom.json. The `.hostEl()` handouts (the textarea/color-input
 // elements the VIEW already built as toolkit widgets) arrive as `Host`
-// handles (sdk/platform/dom.ts) and are unwrapped to a full `El` via
+// handles (sdk/platform/dom.ts) and are unwrapped to a full `HTMLElement` via
 // `Host.node()` — the one unavoidable driver-only escape hatch, living in
 // platform. The smiley grid + @mention row are built as toolkit widgets
 // (`GhostButton`/`Img`/`Box`/`Span`) rather than raw markup, since
@@ -34,7 +34,7 @@ import { identiconSvg } from "../../identicon.ts";
 import { openPopover, type PopoverHandle, type Bounds } from "../../../sdk/gui/surface.ts";
 import { openListbox, type ListboxHandle } from "../../../sdk/gui/listbox.ts";
 import { Box, Span, Img, GhostButton, Widget, accent, bgWindow } from "../../../sdk/gui/toolkit.ts";
-import { createEl, type El, type Host, type KeySample } from "../../../sdk/platform/dom.ts";
+import { type Host, type KeySample, onElementKeys } from "../../../sdk/platform/dom.ts";
 
 interface MentionCandidate {
   pubkey: string;
@@ -117,9 +117,9 @@ export interface ComposerHandle {
 }
 
 // Detect an in-progress `@mention` at the caret; returns { start, query } or null.
-function mentionContext(el: El): { start: number; query: string } | null {
-  const value = el.getValue() || "";
-  const caret = el.selectionStart();
+function mentionContext(el: HTMLTextAreaElement): { start: number; query: string } | null {
+  const value = el.value || "";
+  const caret = el.selectionStart ?? el.value.length;
   let i = caret;
   while (i > 0) {
     const ch = value[i - 1];
@@ -146,8 +146,8 @@ function buildMentionRow(c: MentionCandidate): Widget {
 }
 
 export function createComposer(opts: ComposerOpts): ComposerHandle {
-  let ta: El | null = null;
-  let colorEl: El | null = null;
+  let ta: HTMLTextAreaElement | null = null;
+  let colorEl: HTMLInputElement | null = null;
 
   // — @mention autocomplete state —
   let mentionCtxStart = 0;
@@ -161,18 +161,18 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
   function applyPreview(): void {
     if (!ta) return;
     const f = opts.format();
-    ta.style("font-weight", f.bold ? "bold" : "");
-    ta.style("font-style", f.italic ? "italic" : "");
-    ta.style("text-decoration", f.underline ? "underline" : "");
-    ta.style("color", f.color && f.color !== "#000000" ? f.color : "");
+    ta.style.setProperty("font-weight", f.bold ? "bold" : "");
+    ta.style.setProperty("font-style", f.italic ? "italic" : "");
+    ta.style.setProperty("text-decoration", f.underline ? "underline" : "");
+    ta.style.setProperty("color", f.color && f.color !== "#000000" ? f.color : "");
   }
 
   function insert(str: string): void {
     if (!ta) return;
-    const value = ta.getValue();
-    const start = ta.selectionStart();
-    const end = ta.selectionEnd();
-    ta.setValue(value.slice(0, start) + str + value.slice(end));
+    const value = ta.value;
+    const start = ta.selectionStart ?? ta.value.length;
+    const end = ta.selectionEnd ?? ta.value.length;
+    ta.value = value.slice(0, start) + str + value.slice(end);
     const pos = start + str.length;
     ta.setSelectionRange(pos, pos);
     ta.focus();
@@ -184,7 +184,7 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     closeActiveFloater(); // single-active-popover: closes an open smiley grid
     const handle = openListbox<MentionCandidate>({
       anchor: () => {
-        const r = ta!.measure();
+        const r = ta!.getBoundingClientRect();
         return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
       },
       placement: "top-start",
@@ -206,10 +206,10 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     if (!c || !handle) return;
     const start = mentionCtxStart;
     closeActiveFloater();
-    const value = ta!.getValue() || "";
-    const caret = ta!.selectionStart();
+    const value = ta!.value || "";
+    const caret = ta!.selectionStart ?? ta!.value.length;
     const ins = "@" + c.screenName + " ";
-    ta!.setValue(value.slice(0, start) + ins + value.slice(caret));
+    ta!.value = value.slice(0, start) + ins + value.slice(caret);
     const next = start + ins.length;
     ta!.setSelectionRange(next, next);
     ta!.focus();
@@ -275,10 +275,14 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
   }
 
   function bindTextarea(raw: Host): void {
-    ta = raw.node();
-    ta.attr("rows", String(opts.rows ?? 3));
+    const element = raw.node();
+    if (!(element instanceof HTMLTextAreaElement)) {
+      throw new Error("Buzz composer host must be a textarea");
+    }
+    ta = element;
+    ta.setAttribute("rows", String(opts.rows ?? 3));
 
-    ta.onKeys((k) => {
+    onElementKeys(ta, (k) => {
       if (k.kind === "down") {
         handleKeyDown(k);
         return;
@@ -294,16 +298,32 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     });
 
     if (opts.mentionCandidates) {
-      ta.on("input", () => {
-        activeIndex = 0;
-        refreshMention();
-      });
+      (() => {
+        const controller = new AbortController();
+        ta.addEventListener(
+          "input",
+          () => {
+            activeIndex = 0;
+            refreshMention();
+          },
+          { signal: controller.signal },
+        );
+        return () => controller.abort();
+      })();
       // A click elsewhere blurs the textarea (rows activate on pointerdown +
       // preventDefault, so clicking a mention row does NOT reach here) —
       // this is the mention popup's outside-dismiss.
-      ta.on("blur", () => {
-        if (activeMention()) closeActiveFloater();
-      });
+      (() => {
+        const controller = new AbortController();
+        ta.addEventListener(
+          "blur",
+          () => {
+            if (activeMention()) closeActiveFloater();
+          },
+          { signal: controller.signal },
+        );
+        return () => controller.abort();
+      })();
     }
   }
 
@@ -312,19 +332,27 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     // inline-style it to the classic swatch, mounted into the host slot the
     // view hands us.
     const hostHandle = host.node();
-    colorEl = createEl("input");
-    colorEl.attr("type", "color");
-    colorEl.setValue(opts.format().color || "#000000");
-    colorEl.style("border", "0");
-    colorEl.style("padding", "0");
-    colorEl.style("height", "20px");
-    colorEl.style("width", "24px");
-    colorEl.style("cursor", "var(--cursor-pointer)");
-    colorEl.style("background", "transparent");
-    colorEl.on("input", () => {
-      if (opts.onColor) opts.onColor(colorEl!.getValue());
-      applyPreview();
-    });
+    colorEl = document.createElement("input");
+    colorEl.setAttribute("type", "color");
+    colorEl.value = opts.format().color || "#000000";
+    colorEl.style.setProperty("border", "0");
+    colorEl.style.setProperty("padding", "0");
+    colorEl.style.setProperty("height", "20px");
+    colorEl.style.setProperty("width", "24px");
+    colorEl.style.setProperty("cursor", "var(--cursor-pointer)");
+    colorEl.style.setProperty("background", "transparent");
+    (() => {
+      const controller = new AbortController();
+      colorEl.addEventListener(
+        "input",
+        () => {
+          if (opts.onColor) opts.onColor(colorEl!.value);
+          applyPreview();
+        },
+        { signal: controller.signal },
+      );
+      return () => controller.abort();
+    })();
     hostHandle.append(colorEl);
   }
 
@@ -363,10 +391,10 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
   return {
     bindTextarea,
     bindColor,
-    getText: () => (ta ? ta.getValue() : ""),
+    getText: () => (ta ? ta.value : ""),
     clear() {
       if (ta) {
-        ta.setValue("");
+        ta.value = "";
         applyPreview();
       }
     },
@@ -390,5 +418,5 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
 export function scrollToBottom(raw: Host | null): void {
   if (raw == null) return;
   const el = raw.node();
-  el.setScrollTop(el.scrollHeight());
+  el.scrollTop = el.scrollHeight;
 }

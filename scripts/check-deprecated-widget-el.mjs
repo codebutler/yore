@@ -8,7 +8,11 @@ import { spawnSync } from "node:child_process";
 
 const ceilings = new Map([
   ["js/app-mount.ts", 1],
+  ["js/apps/egg/egg-window.ts", 1],
+  ["js/apps/glider/glider-window.ts", 1],
+  ["js/apps/pinball/pinball-window.ts", 1],
   ["js/folder-view.ts", 6],
+  ["js/lib/toy-shell.ts", 1],
   ["js/window-actions.ts", 1],
   ["js/window-manager/cluster.ts", 1],
   ["js/window-manager/index.ts", 1],

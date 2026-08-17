@@ -7,7 +7,7 @@
 //
 // This is a sdk/gui toolkit app: index.ts (lifecycle, DOM-free) + view.ts (the
 // window UI, DOM-free) + engine.ts (the wasm host, ALSO DOM-free — it drives
-// the DOM only through sdk/platform/engine-host.ts + dom.ts's opaque `El`
+// the DOM only through sdk/platform/engine-host.ts and the existing host boundary
 // handles, checked by the same no-DOM gate as this file — see its own
 // header). index.ts treats the view's `screenHost` as an opaque value and
 // hands it straight to engine.ts through the local `ClassicubeEngineModule`

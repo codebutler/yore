@@ -72,7 +72,13 @@
 import { Box, Icon, Widget, Span, type ClickInfo } from "./toolkit.ts";
 import { Z_BANDS, type ZBand } from "./surface.ts";
 import { snapToCell } from "./drag-math.ts";
-import { createEl, toggleRootClass, type El, type Dispose } from "../platform/dom.ts";
+import {
+  adoptMicroSheet,
+  toggleRootClass,
+  type DelegatedEvent,
+  type DelegatedTarget,
+  type Dispose,
+} from "../platform/dom.ts";
 import {
   windowHandle,
   desktopRoot,
@@ -87,6 +93,74 @@ import {
 // `setSnapToGrid` (the live Appearance pref).
 const CELL = 10;
 const SETTLE_MS = 200;
+
+function listen(element: HTMLElement, event: string, handler: (event: Event) => void): Dispose {
+  element.addEventListener(event, handler);
+  return () => element.removeEventListener(event, handler);
+}
+
+function listenDelegated(
+  element: HTMLElement,
+  event: string,
+  handler: (target: DelegatedTarget, event: DelegatedEvent) => void,
+  opts?: { capture?: boolean },
+): Dispose {
+  const listener = (nativeEvent: Event) => {
+    const path = nativeEvent.composedPath();
+    const mouse = nativeEvent as MouseEvent;
+    const target: DelegatedTarget = {
+      closest: (selector) =>
+        path.some((candidate) => candidate instanceof Element && candidate.matches(selector)),
+      dataOf: (selector, key) => {
+        const match = path.find(
+          (candidate) => candidate instanceof Element && candidate.matches(selector),
+        );
+        return match instanceof HTMLElement ? (match.dataset[key] ?? null) : null;
+      },
+    };
+    handler(target, {
+      x: mouse.clientX,
+      y: mouse.clientY,
+      shift: mouse.shiftKey,
+      alt: mouse.altKey,
+      preventDefault: () => nativeEvent.preventDefault(),
+      stopPropagation: () => nativeEvent.stopPropagation(),
+    });
+  };
+  const capture = !!opts?.capture;
+  element.addEventListener(event, listener, capture);
+  return () => element.removeEventListener(event, listener, capture);
+}
+
+function adoptWhenRooted(element: HTMLElement, css: string): Dispose {
+  const observer = new ResizeObserver(() => {
+    if (adoptMicroSheet(element, css)) observer.disconnect();
+  });
+  observer.observe(element);
+  return () => observer.disconnect();
+}
+
+function setLeadingText(element: HTMLElement, text: string): void {
+  const first = element.firstChild;
+  if (first?.nodeType === Node.TEXT_NODE) first.nodeValue = text;
+  else element.insertBefore(document.createTextNode(text), first);
+}
+
+function leadingText(element: HTMLElement): string {
+  const first = element.firstChild;
+  return first?.nodeType === Node.TEXT_NODE ? (first.nodeValue ?? "") : "";
+}
+
+function selectLeadingText(element: HTMLElement): void {
+  const first = element.firstChild;
+  if (first?.nodeType !== Node.TEXT_NODE) return;
+  const selection = window.getSelection();
+  if (!selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(first);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
 
 // The `_keyHandler` expando `js/window-manager/index.js` reads/writes
 // directly off a raw window DOM element (found via `WINDOW_SEL`) — same
@@ -714,7 +788,7 @@ class WinButton extends Widget {
     this.border("rgb(var(--c-fg) / 0.7)");
     this.bg("var(--bg-button)");
     this.color("rgb(var(--c-fg) / 0.7)");
-    this.disposers.push(this.node.adoptWhenRooted(FRAME_CSS));
+    this.disposers.push(adoptWhenRooted(this.node, FRAME_CSS));
   }
 }
 
@@ -725,7 +799,7 @@ class WindowTitleBar extends Widget {
 
   onCollapseDoubleClick(fn: () => void): this {
     return this.own(
-      this.node.onDelegated("dblclick", (target) => {
+      listenDelegated(this.node, "dblclick", (target) => {
         if (
           !target.closest(
             ":is(yore-close, yore-minimize, yore-maximize, yore-collapse), [data-document-title]",
@@ -738,14 +812,14 @@ class WindowTitleBar extends Widget {
 }
 
 class WindowTitleLabel extends Widget {
-  private readonly suffix: El | null;
+  private readonly suffix: HTMLElement | null;
 
   constructor(label: string, suffixText?: string) {
     super("yore-title-label");
     this.text(label);
     if (suffixText) {
-      this.suffix = createEl("span");
-      this.suffix.text(suffixText);
+      this.suffix = document.createElement("span");
+      this.suffix.textContent = suffixText;
       this.node.append(this.suffix);
     } else {
       this.suffix = null;
@@ -753,21 +827,21 @@ class WindowTitleLabel extends Widget {
   }
 
   setLabel(label: string): void {
-    this.node.setLeadingText(label);
+    setLeadingText(this.node, label);
   }
 
   beginEdit(opts: TitleEditOpts): Dispose {
-    const priorText = this.node.readLeadingText();
-    this.node.setLeadingText(opts.initial);
-    this.node.attr("contenteditable", "plaintext-only");
-    this.node.selectLeadingText();
+    const priorText = leadingText(this.node);
+    setLeadingText(this.node, opts.initial);
+    this.node.setAttribute("contenteditable", "plaintext-only");
+    selectLeadingText(this.node);
     this.node.focus();
 
     let done = false;
     let offKey: Dispose = () => {};
     let offBlur: Dispose = () => {};
     const teardown = () => {
-      this.node.removeAttr("contenteditable");
+      this.node.removeAttribute("contenteditable");
       if (this.suffix) this.node.append(this.suffix);
       offKey();
       offBlur();
@@ -776,17 +850,17 @@ class WindowTitleLabel extends Widget {
       if (done) return;
       done = true;
       teardown();
-      this.node.setLeadingText(priorText);
+      setLeadingText(this.node, priorText);
       opts.onCancel();
     };
     const commit = () => {
       if (done) return;
       done = true;
-      const next = this.node.readLeadingText().trim();
+      const next = leadingText(this.node).trim();
       teardown();
       opts.onCommit(next);
     };
-    offKey = this.node.on("keydown", (event) => {
+    offKey = listen(this.node, "keydown", (event) => {
       const key = (event as KeyboardEvent).key;
       if (key === "Enter") {
         event.preventDefault();
@@ -796,8 +870,8 @@ class WindowTitleLabel extends Widget {
         cancel();
       }
     });
-    offBlur = this.node.on("blur", () => {
-      if (this.node.readLeadingText().trim() === opts.initial) cancel();
+    offBlur = listen(this.node, "blur", () => {
+      if (leadingText(this.node).trim() === opts.initial) cancel();
       else commit();
     });
     return cancel;
@@ -810,7 +884,7 @@ class WindowTitle extends Widget {
   }
 
   documentTitle(): this {
-    this.node.attr("data-document-title", "");
+    this.node.setAttribute("data-document-title", "");
     return this;
   }
 }
@@ -903,7 +977,7 @@ export class WindowSurface extends Box {
 
   private opts: WindowSurfaceOptions;
   private titlebarEl: Widget | null = null;
-  private bodyHost: El;
+  private bodyHost: HTMLElement;
   private titleLabelSpan: WindowTitleLabel | null = null;
   private mounted = false;
   private pendingBody: unknown[] = [];
@@ -934,20 +1008,20 @@ export class WindowSurface extends Box {
     this.name = opts.name;
     this._appSheets = opts.appSheets ?? null;
 
-    this.node.addClass("yore-window");
-    this.node.addClass("fade-in");
-    this.node.addClass("grid-highlight");
-    this.disposers.push(this.node.adoptWhenRooted(FRAME_CSS));
-    this.node.setData("name", opts.name);
-    if (opts.group) this.node.setData("group", opts.group);
-    if (opts.groupLead) this.node.setData("groupLead", "1");
-    if (opts.dockTo) this.node.setData("dockTo", opts.dockTo);
-    if (opts.dockSide) this.node.setData("dockSide", opts.dockSide);
-    if (opts.dockAlign) this.node.setData("dockAlign", opts.dockAlign);
-    if (opts.minId) this.node.setData("minId", opts.minId);
-    if (opts.utility) this.node.setData("utility", "1");
-    if (opts.document) this.node.setData("document", "1");
-    if (opts.resizeY) this.node.setData("resizeY", "1");
+    this.node.classList.add("yore-window");
+    this.node.classList.add("fade-in");
+    this.node.classList.add("grid-highlight");
+    this.disposers.push(adoptWhenRooted(this.node, FRAME_CSS));
+    this.node.dataset.name = opts.name;
+    if (opts.group) this.node.dataset.group = opts.group;
+    if (opts.groupLead) this.node.dataset.groupLead = "1";
+    if (opts.dockTo) this.node.dataset.dockTo = opts.dockTo;
+    if (opts.dockSide) this.node.dataset.dockSide = opts.dockSide;
+    if (opts.dockAlign) this.node.dataset.dockAlign = opts.dockAlign;
+    if (opts.minId) this.node.dataset.minId = opts.minId;
+    if (opts.utility) this.node.dataset.utility = "1";
+    if (opts.document) this.node.dataset.document = "1";
+    if (opts.resizeY) this.node.dataset.resizeY = "1";
 
     // ── Bare (non-`data-`) attributes ──
     // yore-window.js's window-manager/window-actions/cluster-dock queries read
@@ -960,11 +1034,11 @@ export class WindowSurface extends Box {
     // future-proofing today; nothing constructs one yet. Kept ALONGSIDE the
     // `data-*` mirror above (some callers, e.g. this class's own drag/dock
     // wiring, read the dataset form) rather than replacing it.
-    this.node.attr("name", opts.name);
-    if (opts.group) this.node.attr("group", opts.group);
-    if (opts.groupLead) this.node.attr("group-lead", "");
-    if (opts.minId) this.node.attr("min-id", opts.minId);
-    if (opts.utility) this.node.attr("utility", "");
+    this.node.setAttribute("name", opts.name);
+    if (opts.group) this.node.setAttribute("group", opts.group);
+    if (opts.groupLead) this.node.setAttribute("group-lead", "");
+    if (opts.minId) this.node.setAttribute("min-id", opts.minId);
+    if (opts.utility) this.node.setAttribute("utility", "");
     // `skin` is a REAL (bare) attribute, not `data-skin` — js/app-styles.js's
     // embedded window-body sheet's paper-skin scrollbar rules and this
     // file's own paper-skin FRAME_CSS
@@ -976,20 +1050,20 @@ export class WindowSurface extends Box {
     // resolved ONCE, inline, when the titlebar is built — a post-mount
     // `setAttribute` can flip CSS-only rules but can never retroactively
     // change an inline height/padding/color already committed to the DOM.
-    if (opts.skin) this.node.attr("skin", opts.skin);
-    if (opts.document) this.node.attr("document", "");
-    if (opts.resizeY) this.node.attr("resize-y", "");
-    if (opts.sticky) this.node.attr("sticky", "");
-    if (opts.alwaysOnTop) this.node.attr("always-on-top", "");
-    if (opts.noResize) this.node.attr("no-resize", "");
-    if (opts.noClose) this.node.attr("no-close", "");
-    if (opts.noMinimize) this.node.attr("no-minimize", "");
-    if (opts.noMaximize) this.node.attr("no-maximize", "");
-    if (opts.noTitlebar) this.node.attr("no-titlebar", "");
-    if (opts.noActivate) this.node.attr("no-activate", "");
-    if (opts.noTaskButton) this.node.attr("no-task-button", "");
-    if (opts.dragAnywhere) this.node.attr("drag-anywhere", "");
-    this.node.attr("label", opts.label ?? opts.name);
+    if (opts.skin) this.node.setAttribute("skin", opts.skin);
+    if (opts.document) this.node.setAttribute("document", "");
+    if (opts.resizeY) this.node.setAttribute("resize-y", "");
+    if (opts.sticky) this.node.setAttribute("sticky", "");
+    if (opts.alwaysOnTop) this.node.setAttribute("always-on-top", "");
+    if (opts.noResize) this.node.setAttribute("no-resize", "");
+    if (opts.noClose) this.node.setAttribute("no-close", "");
+    if (opts.noMinimize) this.node.setAttribute("no-minimize", "");
+    if (opts.noMaximize) this.node.setAttribute("no-maximize", "");
+    if (opts.noTitlebar) this.node.setAttribute("no-titlebar", "");
+    if (opts.noActivate) this.node.setAttribute("no-activate", "");
+    if (opts.noTaskButton) this.node.setAttribute("no-task-button", "");
+    if (opts.dragAnywhere) this.node.setAttribute("drag-anywhere", "");
+    this.node.setAttribute("label", opts.label ?? opts.name);
 
     this.absolute();
     this.flexCol();
@@ -1039,7 +1113,7 @@ export class WindowSurface extends Box {
     const band: ZBand = opts.sticky ? "sticky" : opts.alwaysOnTop ? "alwaysOnTop" : "windowBase";
     this.z(Z_BANDS[band]);
 
-    if (opts.minimized) this.node.addClass("minimized");
+    if (opts.minimized) this.node.classList.add("minimized");
 
     // ── Titlebar ──
     const wantTitlebar = !opts.noTitlebar;
@@ -1180,18 +1254,18 @@ export class WindowSurface extends Box {
     // keyed on that descendant tag (css/yore-file-picker-dialog.css's
     // `yore-body { min-width/min-height }` rule) keeps matching once its root
     // selector is updated to the tag-agnostic union.
-    this.bodyHost = createEl("yore-body");
-    this.bodyHost.addClass("yore-window-body");
-    this.bodyHost.style("flex", "1 1 auto");
-    this.bodyHost.style("min-height", "0");
-    this.bodyHost.style("display", "flex");
-    this.bodyHost.style("flex-direction", "column");
+    this.bodyHost = document.createElement("yore-body");
+    this.bodyHost.classList.add("yore-window-body");
+    this.bodyHost.style.setProperty("flex", "1 1 auto");
+    this.bodyHost.style.setProperty("min-height", "0");
+    this.bodyHost.style.setProperty("display", "flex");
+    this.bodyHost.style.setProperty("flex-direction", "column");
     // `html.mobile` selectors can't cross the shadow boundary (the shadow
     // root attaches lazily in mountToContent below), so mirror the mobile
     // flag onto the body host itself, like yore-window.js's real body host
     // did. App shadow sheets target mobile overrides with
     // `:host([mobile]) …`.
-    if (opts.mobile) this.bodyHost.attr("mobile", "");
+    if (opts.mobile) this.bodyHost.setAttribute("mobile", "");
     this.node.append(this.bodyHost);
 
     // ── Resize handle ──
@@ -1215,7 +1289,7 @@ export class WindowSurface extends Box {
     // Register the titlebar-label edit capability with the platform handle
     // (Decision 1's `beginTitleEdit` — the handle owns the contract, this
     // frame owns the label DOM). W6 converts `installDocumentRename` onto it.
-    windowHandle(this.node.raw)._setTitleEditProvider((o) => this.beginTitleEdit(o));
+    windowHandle(this.node)._setTitleEditProvider((o) => this.beginTitleEdit(o));
   }
 
   // ── Intent + gesture events / injected policy (the W2 seam) ───────────
@@ -1295,7 +1369,7 @@ export class WindowSurface extends Box {
   // for the rare direct caller (js/window-manager `activateWindow` back-
   // compat alias, dock.js).
   private bindElementApi(): void {
-    const el = this.node.raw as WindowElement & Record<string, unknown>;
+    const el = this.node as WindowElement & Record<string, unknown>;
     el.setKeyHandler = (fn: (e: KeyboardEvent) => boolean | void) => this.setKeyHandler(fn);
     el.setTitle = (label: string | null | undefined) => this.setTitle(label);
     el.setBodySize = (w: number, h: number) => this.setBodySize(w, h);
@@ -1314,7 +1388,7 @@ export class WindowSurface extends Box {
   // called on `this` — never on a sibling/child widget, which would need
   // Widget's own (inaccessible-from-here) protected `set()`.
   private setInline(prop: string, value: string): void {
-    this.node.style(prop, value);
+    this.node.style.setProperty(prop, value);
   }
 
   // ── Frame geometry (hosts-aware) ─────────────────────────────────────
@@ -1323,23 +1397,23 @@ export class WindowSurface extends Box {
   // the platform window handle's `setFrame` so drag/resize/z-order keep
   // working whether or not hosts are installed — no CSSOM patching.
   override left(v: number | string): this {
-    windowHandle(this.node.raw).setFrame({ left: v });
+    windowHandle(this.node).setFrame({ left: v });
     return this;
   }
   override top(v: number | string): this {
-    windowHandle(this.node.raw).setFrame({ top: v });
+    windowHandle(this.node).setFrame({ top: v });
     return this;
   }
   override w(v: number | string): this {
-    windowHandle(this.node.raw).setFrame({ width: v });
+    windowHandle(this.node).setFrame({ width: v });
     return this;
   }
   override h(v: number | string): this {
-    windowHandle(this.node.raw).setFrame({ height: v });
+    windowHandle(this.node).setFrame({ height: v });
     return this;
   }
   override z(n: number): this {
-    windowHandle(this.node.raw).setFrame({ zIndex: n });
+    windowHandle(this.node).setFrame({ zIndex: n });
     return this;
   }
 
@@ -1354,7 +1428,7 @@ export class WindowSurface extends Box {
    *  refresh its broker stack if this window is already active — same net
    *  effect as CbWindow's `syncWindowKeyHandler(this)` call. */
   setKeyHandler(fn: (e: KeyboardEvent) => boolean | void): void {
-    (this.node.raw as WindowElement)._keyHandler = fn;
+    (this.node as WindowElement)._keyHandler = fn;
     this.keyHandlerChangedE.emit();
   }
 
@@ -1362,7 +1436,7 @@ export class WindowSurface extends Box {
    *  element before mount, exactly like CbWindow.$root falls back to
    *  `this` before connect. */
   get $root(): ShadowRoot | HTMLElement {
-    return this._contentRoot ?? this.node.raw;
+    return this._contentRoot ?? this.node;
   }
 
   /** Retitle a live window — mirrors CbWindow.setTitle (updates the
@@ -1370,7 +1444,7 @@ export class WindowSurface extends Box {
    *  "preserves any title suffix"). */
   setTitle(label: string | null | undefined): void {
     const text = label == null ? "" : String(label);
-    this.node.raw.setAttribute("label", text);
+    this.node.setAttribute("label", text);
     if (!this.titleLabelSpan) return;
     // Replace only the leading text run (matching CbWindow.setTitle) so a
     // The suffix child is nested inside the title label and survives a
@@ -1402,17 +1476,14 @@ export class WindowSurface extends Box {
     if (!(w > 0) || !(h > 0)) return;
     const body = this.bodyHost;
     for (let pass = 0; pass < 4; pass++) {
-      const padX =
-        (parseFloat(body.computedStyle("padding-left")) || 0) +
-        (parseFloat(body.computedStyle("padding-right")) || 0);
-      const padY =
-        (parseFloat(body.computedStyle("padding-top")) || 0) +
-        (parseFloat(body.computedStyle("padding-bottom")) || 0);
-      const dw = w - (body.clientWidth() - padX);
-      const dh = h - (body.clientHeight() - padY);
+      const style = getComputedStyle(body);
+      const padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+      const padY = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+      const dw = w - (body.clientWidth - padX);
+      const dh = h - (body.clientHeight - padY);
       if (Math.abs(dw) < 0.5 && Math.abs(dh) < 0.5) break;
-      this.w(Math.round(this.node.offsetWidth() + dw));
-      this.h(Math.round(this.node.offsetHeight() + dh));
+      this.w(Math.round(this.node.offsetWidth + dw));
+      this.h(Math.round(this.node.offsetHeight + dh));
     }
   }
 
@@ -1441,7 +1512,7 @@ export class WindowSurface extends Box {
    *  did its own cross-window arbitration and just needs to paint this
    *  window's state, without re-raising its z. */
   setActive(active: boolean): void {
-    this.node.toggleClass("active", active);
+    this.node.classList.toggle("active", active);
   }
 
   /** Window-shade toggle. Same visual contract as CbWindow.toggleCollapse
@@ -1452,7 +1523,7 @@ export class WindowSurface extends Box {
    *  collapses/expands identically to the original. */
   toggleCollapse(): void {
     const body = this.bodyHost;
-    const isCollapsed = this.node.hasClass("collapsed");
+    const isCollapsed = this.node.classList.contains("collapsed");
 
     if (this.collapseHandler) {
       this.collapseHandler();
@@ -1460,56 +1531,56 @@ export class WindowSurface extends Box {
     }
 
     const titlebarH = this.titlebarEl?.offsetHeight() ?? 0;
-    const bordersV = this.node.offsetHeight() - this.node.clientHeight();
+    const bordersV = this.node.offsetHeight - this.node.clientHeight;
     const collapsedH = titlebarH + bordersV;
-    const hadHeight = !!this.node.readStyle("height");
+    const hadHeight = !!this.node.style.getPropertyValue("height");
 
     if (isCollapsed) {
-      this.node.removeClass("collapsed");
-      const stored = parseFloat(this.node.getData("collapsedFromHeight") || "");
-      const target = stored ? Math.max(0, stored - collapsedH) : body.scrollHeight();
-      body.style("height", "0px");
-      body.reflow();
-      body.style("transition", "height 0.15s ease");
-      body.style("height", target + "px");
+      this.node.classList.remove("collapsed");
+      const stored = parseFloat(this.node.dataset.collapsedFromHeight || "");
+      const target = stored ? Math.max(0, stored - collapsedH) : body.scrollHeight;
+      body.style.height = "0px";
+      void body.offsetHeight;
+      body.style.transition = "height 0.15s ease";
+      body.style.height = target + "px";
       if (hadHeight) {
-        this.node.style("transition", "height 0.15s ease");
+        this.node.style.setProperty("transition", "height 0.15s ease");
         this.h(stored || collapsedH + target);
-        this.node.removeData("collapsedFromHeight");
+        delete this.node.dataset.collapsedFromHeight;
       }
       let off: () => void = () => {};
       const onEnd = (e: Event) => {
         if ((e as TransitionEvent).propertyName !== "height") return;
-        body.clearStyle("height");
-        body.clearStyle("transition");
+        body.style.removeProperty("height");
+        body.style.removeProperty("transition");
         off();
         this.collapseHandler = null;
-        this.node.clearStyle("transition");
+        this.node.style.removeProperty("transition");
       };
-      off = body.on("transitionend", onEnd);
+      off = listen(body, "transitionend", onEnd);
       this.collapseHandler = off;
     } else {
-      const fullOuterH = this.node.offsetHeight();
-      const oldH = body.offsetHeight();
-      body.style("height", oldH + "px");
-      body.reflow();
-      this.node.addClass("collapsed");
-      body.style("transition", "height 0.15s ease");
-      body.style("height", "0px");
+      const fullOuterH = this.node.offsetHeight;
+      const oldH = body.offsetHeight;
+      body.style.height = oldH + "px";
+      void body.offsetHeight;
+      this.node.classList.add("collapsed");
+      body.style.transition = "height 0.15s ease";
+      body.style.height = "0px";
       if (hadHeight) {
-        this.node.setData("collapsedFromHeight", String(fullOuterH));
-        this.node.style("transition", "height 0.15s ease");
+        this.node.dataset.collapsedFromHeight = String(fullOuterH);
+        this.node.style.setProperty("transition", "height 0.15s ease");
         this.h(collapsedH);
       }
       let off: () => void = () => {};
       const onEnd = (e: Event) => {
         if ((e as TransitionEvent).propertyName !== "height") return;
-        body.clearStyle("transition");
+        body.style.removeProperty("transition");
         off();
         this.collapseHandler = null;
-        this.node.clearStyle("transition");
+        this.node.style.removeProperty("transition");
       };
-      off = body.on("transitionend", onEnd);
+      off = listen(body, "transitionend", onEnd);
       this.collapseHandler = off;
     }
   }
@@ -1558,12 +1629,12 @@ export class WindowSurface extends Box {
   mountToContent(container?: HTMLElement | DocumentFragment): this {
     if (this.mounted) return this;
     this.mounted = true;
-    const shadow = this.bodyHost.attachShadow();
+    const shadow = this.bodyHost.attachShadow({ mode: "open" });
     if (this._appSheets) shadow.adoptedStyleSheets = this._appSheets;
     this._contentRoot = shadow;
     for (const n of this.pendingBody) shadow.appendChild(n as Node);
     this.pendingBody = [];
-    (container ?? desktopRoot()).appendChild(this.node.raw);
+    (container ?? desktopRoot()).appendChild(this.node);
     return this;
   }
 
@@ -1571,16 +1642,17 @@ export class WindowSurface extends Box {
   private wireActivation(): void {
     let swallowClick = false;
     this.own(
-      this.node.onDelegated("pointerdown", (t) => {
+      listenDelegated(this.node, "pointerdown", (t) => {
         if (t.closest("yore-close, yore-minimize, yore-collapse")) return;
-        const wasInactive = !this.node.hasClass("active");
+        const wasInactive = !this.node.classList.contains("active");
         this.activate();
         if (wasInactive && !t.closest("yore-titlebar")) swallowClick = true;
       }),
     );
     // Capture phase: the swallow guard must beat the app's own click handlers.
     this.own(
-      this.node.onDelegated(
+      listenDelegated(
+        this.node,
         "click",
         (_t, e) => {
           if (swallowClick) {
@@ -1651,11 +1723,11 @@ export class WindowSurface extends Box {
       snap: () => (this.snapToGrid?.() ? CELL : 0),
       cursor: dragAnywhere ? "var(--cursor-grabbing)" : undefined,
       onStart: (info) => {
-        const origin = windowHandle(this.node.raw).frame();
+        const origin = windowHandle(this.node).frame();
         startLeft = origin.left;
         startTop = origin.top;
-        this.node.raw.style.transition = "none";
-        this.node.raw.classList.add("dragging");
+        this.node.style.transition = "none";
+        this.node.classList.add("dragging");
         if (dragAnywhere) toggleRootClass("yore-window-dragging", true);
         this.dragStartE.emit({ pointer: { x: info.x, y: info.y }, frame: origin });
       },
@@ -1672,7 +1744,7 @@ export class WindowSurface extends Box {
         // lead clamps the whole cluster"). Payload built only when someone
         // is listening: the ungrouped-window common case pays nothing.
         if (this.dragMoveE.size) {
-          const f = windowHandle(this.node.raw).frame();
+          const f = windowHandle(this.node).frame();
           this.dragMoveE.emit({
             frame: { ...f, left, top },
             delta: { x: left - startLeft, y: top - startTop },
@@ -1680,15 +1752,15 @@ export class WindowSurface extends Box {
         }
       },
       onEnd: () => {
-        this.node.raw.style.transition = "";
-        this.node.raw.classList.remove("dragging");
-        this.node.raw.classList.add("settling");
+        this.node.style.transition = "";
+        this.node.classList.remove("dragging");
+        this.node.classList.add("settling");
         if (dragAnywhere) toggleRootClass("yore-window-dragging", false);
         // Snap fully onto the grid on release (yore-window resets its
         // transform-overlay to 0 here; we instead resolve the position
         // itself to the pure snapped value — see the class doc comment).
         // When snap-to-grid is off, leave the free-dragged position alone.
-        const cur = windowHandle(this.node.raw).frame();
+        const cur = windowHandle(this.node).frame();
         const doSnap = !!this.snapToGrid?.();
         const snappedL = doSnap ? snapToCell(cur.left, CELL) : cur.left;
         const snappedT = doSnap ? snapToCell(cur.top, CELL) : cur.top;
@@ -1696,16 +1768,16 @@ export class WindowSurface extends Box {
           this.left(snappedL);
           this.top(snappedT);
         }
-        setTimeout(() => this.node.raw.classList.remove("settling"), SETTLE_MS);
-        this.node.raw.classList.remove("snapped");
-        delete this.node.raw.dataset.snapRegion;
+        setTimeout(() => this.node.classList.remove("settling"), SETTLE_MS);
+        this.node.classList.remove("snapped");
+        delete this.node.dataset.snapRegion;
         // End of gesture: the cluster policy settles any carried siblings
         // inside this emit (their own settle classes, re-dock-on-drop, and
         // per-member emitGeomSettled), THEN the head announces its settle,
         // then the wobble decoration releases — same order the inline code
         // kept (binding order in app-mount puts the wobble binder last).
         this.dragEndE.emit({ frame: { ...cur, left: snappedL, top: snappedT } });
-        windowHandle(this.node.raw).emitGeomSettled();
+        windowHandle(this.node).emitGeomSettled();
       },
     });
   }
@@ -1729,8 +1801,8 @@ export class WindowSurface extends Box {
         // A resize wobbles too (Compiz does) — the bound wobble decoration
         // listens on onResizeStart/onResizeEnd, pinned at the origin corner.
         this.resizeStartE.emit();
-        startW = this.node.offsetWidth();
-        startH = this.node.offsetHeight();
+        startW = this.node.offsetWidth;
+        startH = this.node.offsetHeight;
         minW =
           this.opts.minWidth === "content"
             ? this.measureContentMin().w
@@ -1745,8 +1817,8 @@ export class WindowSurface extends Box {
           if (aw > 0 && ah > 0) {
             aspect = {
               r: ah / aw,
-              chromeW: startW - this.bodyHost.offsetWidth(),
-              chromeH: startH - this.bodyHost.offsetHeight(),
+              chromeW: startW - this.bodyHost.offsetWidth,
+              chromeH: startH - this.bodyHost.offsetHeight,
             };
           }
         }
@@ -1761,21 +1833,21 @@ export class WindowSurface extends Box {
         if (yOnly) {
           const th = this.titlebarEl?.offsetHeight() ?? 0;
           this.h(h);
-          this.bodyHost.style("height", h - th + "px");
+          this.bodyHost.style.setProperty("height", h - th + "px");
         } else {
           this.applyHeight(h);
         }
         if (this.resizeMoveE.size) {
-          this.resizeMoveE.emit({ frame: windowHandle(this.node.raw).frame() });
+          this.resizeMoveE.emit({ frame: windowHandle(this.node).frame() });
         }
       },
       onEnd: () => {
-        this.node.addClass("settling");
-        this.node.removeClass("snapped");
-        this.node.removeData("snapRegion");
-        setTimeout(() => this.node.removeClass("settling"), SETTLE_MS);
-        this.resizeEndE.emit({ frame: windowHandle(this.node.raw).frame() });
-        windowHandle(this.node.raw).emitGeomSettled();
+        this.node.classList.add("settling");
+        this.node.classList.remove("snapped");
+        delete this.node.dataset.snapRegion;
+        setTimeout(() => this.node.classList.remove("settling"), SETTLE_MS);
+        this.resizeEndE.emit({ frame: windowHandle(this.node).frame() });
+        windowHandle(this.node).emitGeomSettled();
       },
     });
   }
@@ -1785,21 +1857,21 @@ export class WindowSurface extends Box {
   private measureContentMin(): { w: number; h: number } {
     const body = this.bodyHost;
     const prev = {
-      bodyW: body.readStyle("width"),
-      bodyH: body.readStyle("height"),
-      winW: this.node.readStyle("width"),
-      winH: this.node.readStyle("height"),
+      bodyW: body.style.getPropertyValue("width"),
+      bodyH: body.style.getPropertyValue("height"),
+      winW: this.node.style.getPropertyValue("width"),
+      winH: this.node.style.getPropertyValue("height"),
     };
-    body.style("width", "min-content");
-    body.style("height", "min-content");
-    this.node.style("width", "min-content");
-    this.node.style("height", "min-content");
-    const w = this.node.offsetWidth();
-    const h = this.node.offsetHeight();
-    body.style("width", prev.bodyW);
-    body.style("height", prev.bodyH);
-    this.node.style("width", prev.winW);
-    this.node.style("height", prev.winH);
+    body.style.width = "min-content";
+    body.style.height = "min-content";
+    this.node.style.setProperty("width", "min-content");
+    this.node.style.setProperty("height", "min-content");
+    const w = this.node.offsetWidth;
+    const h = this.node.offsetHeight;
+    body.style.width = prev.bodyW;
+    body.style.height = prev.bodyH;
+    this.node.style.setProperty("width", prev.winW);
+    this.node.style.setProperty("height", prev.winH);
     return { w, h };
   }
 }

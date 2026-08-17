@@ -133,10 +133,10 @@ function openDialog({
     // most-recently-focused window: attaching a sheet to whatever happens to
     // be active makes the dialog look like it belongs to an unrelated window.
     // `parent` arrives either as a raw window element (js/ callers) or as the
-    // interned `WindowHandle` an app got from `El.closestWindow()`; `windowAt`
+    // interned `WindowHandle` an app got from `elementWindow()`; `windowAt`
     // accepts both and rejects anything that isn't a window frame itself —
     // exactly the old `isWindowEl` guard, handle-aware.
-    let parentWin = (windowAt(parent ?? null)?.node().raw ?? null) as DialogParentWin | null;
+    let parentWin = (windowAt(parent ?? null)?.node() ?? null) as DialogParentWin | null;
     // Mobile has no window metaphor — always full-screen, never a sheet.
     const mobile = isMobile();
     if (mobile) parentWin = null;

@@ -32,7 +32,7 @@
 // .claude/rules/sdl-emscripten.md — read that FIRST if something here looks
 // arbitrary.
 
-import { El, createEl, type Dispose } from "./dom.ts";
+import { type Dispose } from "./dom.ts";
 import { windowHandle } from "./window.ts";
 
 // The window-manager's `.yore-window` selector (js/window-manager/window-el.ts's
@@ -73,8 +73,8 @@ export interface EngineHostOpts {
   canvasId: string;
   sizing: EngineSizingMode;
   /** The stage box — already built + styled by the program (its own plain
-   *  `createEl`-built container) — the host appends its `<canvas>` into. */
-  attach: El;
+   *  `document.createElement`-built container) — the host appends its `<canvas>` into. */
+  attach: HTMLElement;
   /** Intrinsic backing-store size for "attr-driven" sizing: sets the
    *  canvas's `width`/`height` ATTRIBUTES (not CSS) once, at construction. */
   size?: { width: number; height: number };
@@ -111,13 +111,13 @@ export interface EngineHostOpts {
   };
   /** Extra DOM ids the engine resolves via `document.getElementById` beyond
    *  the canvas itself, keyed by the id string the glue looks it up with —
-   *  an `El` the program already built (a HUD span/canvas) and appended
+   *  an `HTMLElement` the program already built (a HUD span/canvas) and appended
    *  under `attach` itself. Shimmed alongside the canvas id by
    *  `ensureCanvasWiring()` and restored together at `teardown()` (TuxRacer.js
    *  resolves EIGHT ids this way: the canvas plus seven HUD elements — see
    *  the sdl-emscripten rules doc's shadow-DOM section for why the shim is
    *  needed at all). */
-  extraIds?: Record<string, El>;
+  extraIds?: Record<string, HTMLElement>;
 }
 
 /** Opaque resolved-Module handle from `EngineHost.boot()`. A program casts
@@ -214,11 +214,10 @@ export interface EngineHost {
    *  that reboots must dispose the old guard before dropping the old
    *  canvas. */
   installRefocusGuard(): Dispose;
-  /** The managed `<canvas>`, as an `El` — for a program's own cosmetic
+  /** The managed `<canvas>` element — for a program's own cosmetic
    *  needs (DOOM adds its `.doom-canvas` class) that don't belong in
-   *  `EngineHostOpts`. Composed through `El`'s methods only, same posture
-   *  as any other platform-handed handle. */
-  canvasEl(): El;
+   *  `EngineHostOpts`. */
+  canvasEl(): HTMLElement;
   blitTarget(): BlitTarget;
   /** Transfer this canvas's rendering control OFFSCREEN and hand back the
    *  `OffscreenCanvas` — for an engine whose OWN worker renders the whole
@@ -357,7 +356,7 @@ function wireRefocusGuard(canvas: HTMLCanvasElement): Dispose {
   if (!win) return () => {};
   const refocus = () => {
     if (canvas.isConnected && canvasRoot.activeElement !== canvas) {
-      canvas.focus({ preventScroll: true });
+      canvas.focus();
     }
   };
   win.addEventListener("pointerdown", refocus, true);
@@ -519,8 +518,8 @@ export interface BlitCanvas2D {
 }
 
 export interface BlitCanvas {
-  /** The canvas node handle — append/style/attr it like any other `El`. */
-  readonly el: El;
+  /** The canvas node handle — append/style/attr it like any other `HTMLElement`. */
+  readonly el: HTMLElement;
   /** Set the canvas's `width`/`height` content ATTRIBUTES (never transferred
    *  offscreen, so this is a live resize an external `MutationObserver`
    *  keeps seeing — see the module note above). */
@@ -533,8 +532,8 @@ export interface BlitCanvas {
  *  screen. Append `.el` wherever it belongs (`mountGuestScreen`, typically)
  *  and size it with `setSize`, never by writing `.el`'s attrs directly. */
 export function createBlitCanvas(): BlitCanvas {
-  const el = createEl("canvas");
-  const raw = el.raw;
+  const el = document.createElement("canvas");
+  const raw = el;
   if (!(raw instanceof HTMLCanvasElement)) {
     throw new Error("engine-host: created element is not a <canvas>");
   }
@@ -543,8 +542,8 @@ export function createBlitCanvas(): BlitCanvas {
   return {
     el,
     setSize(w: number, h: number): void {
-      el.attr("width", String(w));
-      el.attr("height", String(h));
+      el.setAttribute("width", String(w));
+      el.setAttribute("height", String(h));
     },
     ctx(): BlitCanvas2D {
       return {
@@ -559,7 +558,7 @@ export function createBlitCanvas(): BlitCanvas {
  *  id (idempotent — a page-lifetime resource). For CSS a program needs
  *  available document-WIDE rather than scoped to any one app's shadow root —
  *  WASM-4's `<wasm4-app>` mounts its OWN nested shadow root the program
- *  doesn't own, so a per-app `El.adopt`/`adoptWhenRooted` can't reach into
+ *  doesn't own, so a per-app `native stylesheet adoption`/`adoptWhenRooted` can't reach into
  *  it; an injected `@font-face` is a document-wide resource anyway (fonts
  *  aren't shadow-scoped), so a real document-level `<style>` is correct here,
  *  not a workaround. */
@@ -600,19 +599,25 @@ export function serveBootFetch(urlSuffix: string, bytes: Uint8Array, contentType
 // ── the host ──────────────────────────────────────────────────────────
 
 export function createEngineHost(opts: EngineHostOpts): EngineHost {
-  const canvasElHandle = createEl("canvas");
-  canvasElHandle.attr("id", opts.canvasId);
-  if (opts.tabIndex != null) canvasElHandle.attr("tabindex", String(opts.tabIndex));
+  const canvasElHandle = document.createElement("canvas");
+  canvasElHandle.setAttribute("id", opts.canvasId);
+  if (opts.tabIndex != null) canvasElHandle.setAttribute("tabindex", String(opts.tabIndex));
   if (opts.size) {
-    canvasElHandle.attr("width", String(opts.size.width));
-    canvasElHandle.attr("height", String(opts.size.height));
+    canvasElHandle.setAttribute("width", String(opts.size.width));
+    canvasElHandle.setAttribute("height", String(opts.size.height));
   }
   if (opts.contextMenu === "suppress") {
-    canvasElHandle.on("contextmenu", (e) => e.preventDefault());
+    (() => {
+      const controller = new AbortController();
+      canvasElHandle.addEventListener("contextmenu", (e) => e.preventDefault(), {
+        signal: controller.signal,
+      });
+      return () => controller.abort();
+    })();
   }
   opts.attach.append(canvasElHandle);
 
-  const rawEl = canvasElHandle.raw;
+  const rawEl = canvasElHandle;
   if (!(rawEl instanceof HTMLCanvasElement)) {
     throw new Error("engine-host: created element is not a <canvas>");
   }
@@ -638,7 +643,7 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
     // not-yet-attached root and always return null. Resolve LAZILY instead —
     // on every ResizeObserver tick — and register the "geom-changed" listener
     // only once the canvas is actually rooted under a `.yore-window` (a retry
-    // ResizeObserver, same shape as `El.adoptWhenRooted` in dom.ts).
+    // ResizeObserver, same shape as `adoptElementWhenRooted` in dom.ts).
     const ownerWin = (): HTMLElement | null => {
       const w = resolveOwningWindow(canvas);
       return w instanceof HTMLElement ? w : null;
@@ -653,15 +658,15 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
         w = winEl.offsetWidth - fit.windowBorder.width;
         h = winEl.offsetHeight - fit.windowBorder.height;
         if (w < fit.minWidth || h < fit.minHeight) return;
-        opts.attach.style("width", w + "px");
-        opts.attach.style("height", h + "px");
+        opts.attach.style.setProperty("width", w + "px");
+        opts.attach.style.setProperty("height", h + "px");
       } else {
-        const box = opts.attach.measure();
+        const box = opts.attach.getBoundingClientRect();
         w = box.width;
         h = box.height;
       }
-      canvasElHandle.style("width", w + "px");
-      canvasElHandle.style("height", h + "px");
+      canvasElHandle.style.setProperty("width", w + "px");
+      canvasElHandle.style.setProperty("height", h + "px");
       window.dispatchEvent(new UIEvent("resize"));
     };
     const attachRetry = new ResizeObserver(() => {
@@ -680,8 +685,8 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
       opts.onGeom?.(cw, ch);
       const fit = opts.fitToCanvas;
       if (fit && cw >= fit.minWidth && ch >= fit.minHeight) {
-        opts.attach.style("width", cw + "px");
-        opts.attach.style("height", ch + "px");
+        opts.attach.style.setProperty("width", cw + "px");
+        opts.attach.style.setProperty("height", ch + "px");
         if (fit.resizeWindow) {
           const winEl = ownerWin();
           if (winEl) {
@@ -697,7 +702,7 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
     registerSpecialHTMLTargets(opts.canvasId, canvas);
     const ids = new Map<string, HTMLElement>([[opts.canvasId, canvas]]);
     if (opts.extraIds) {
-      for (const [id, el] of Object.entries(opts.extraIds)) ids.set(id, el.raw);
+      for (const [id, el] of Object.entries(opts.extraIds)) ids.set(id, el);
     }
     // A failed boot() leaves the shim installed (the driver may retry on the
     // next show); restore any prior install first so retries never stack
@@ -768,7 +773,7 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
       return canvas.transferControlToOffscreen();
     },
 
-    canvasEl(): El {
+    canvasEl(): HTMLElement {
       return canvasElHandle;
     },
 
@@ -790,7 +795,7 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
     },
 
     focus(): void {
-      canvas.focus({ preventScroll: true });
+      canvas.focus();
     },
 
     installRefocusGuard(): Dispose {
@@ -798,8 +803,8 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
     },
 
     setCssSize(w: number, h: number): void {
-      canvasElHandle.style("width", w + "px");
-      canvasElHandle.style("height", h + "px");
+      canvasElHandle.style.setProperty("width", w + "px");
+      canvasElHandle.style.setProperty("height", h + "px");
     },
 
     notifyResize(): void {

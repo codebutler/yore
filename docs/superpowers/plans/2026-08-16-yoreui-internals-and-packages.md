@@ -7,14 +7,15 @@ disposition, this plan is rebased onto that result, and the rebased plan is
 explicitly approved
 
 This plan covers only the YoreUI internal primitive refactor and workspace
-reorganization. The linked prerequisite now covers the GUI SDK only. Completing
-that checklist alone does **not** release this plan: its deferred
+reorganization. The linked prerequisite covers the GUI SDK public DOM surface
+and complete removal of the `El` family. Completing that checklist
+alone does **not** release this plan: its deferred
 Window/WebView/platform/system rows must first receive an explicit disposition.
 This plan makes no public API change after taking the final post-removal
 compatibility snapshot.
 
 The first independent prerequisite is the
-[GUI SDK DOM API removal checklist](./2026-08-16-yoreui-dom-public-api-removal.html).
+[GUI SDK and El DOM API removal checklist](./2026-08-16-yoreui-dom-public-api-removal.html).
 
 Finish and merge that project first. Then stop: do not begin this plan while any
 deferred Window/WebView/platform/system boundary lacks a user-approved
@@ -185,6 +186,21 @@ merge commit becomes this plan's clean baseline. At rebase time:
 After that rebase, the new YoreUI API is frozen absolutely and application
 source may change only for package import paths and exact relocation.
 
+The prerequisite branch must also have completed EL-01 through EL-07 from the
+GUI SDK and El DOM API removal checklist. Before this plan generates either
+freeze snapshot, production source must have zero declarations, imports, type
+positions, constructions, or public signatures for `El`, `ElRoot`, `createEl`,
+and `wrapEl`, and zero calls or declarations for `Widget.__deprecated_el`.
+This plan must not snapshot those APIs and must not recreate them as primitive
+handles, compatibility exports, or renamed node wrappers.
+
+At that baseline, the existing Widget implementation is still directly
+DOM-backed with a private/protected `HTMLElement` node. That is intentional:
+Plan 1 merges the GUI-owned `El` behavior into Widget but does not attempt the
+internal primitive decoupling. This plan performs that later in place, beneath
+the frozen public Widget API, and moves the resulting native implementation to
+`@yore/primitives-dom`.
+
 ### Keep the implementation team small
 
 - One lead/writer owns implementation and integration.
@@ -213,6 +229,8 @@ source may change only for package import paths and exact relocation.
 - Primitive and YoreUI packages have no DOM-native identity types, DOM globals,
   or DOM operations. Non-DOM browser/worker value types present in the frozen
   post-Plan-1 API are not silently removed by this plan.
+- No package defines or exports `El`, `ElRoot`, `createEl`, `wrapEl`, or a
+  renamed generic native-node handle/factory.
 - The DOM primitive implementation privately owns nodes, events, CSS,
   selection, focus, measurement, observers, drawing, and hosted web content.
 - Existing application source differs only by mechanically required package

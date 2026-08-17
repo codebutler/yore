@@ -569,7 +569,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
           }
           const frame = buildGuestFrame(chrome, chromeless);
           frame.withHost((hostEl) => {
-            const hostBox = hostEl.node().raw;
+            const hostBox = hostEl.node();
             const canvas = makeCanvas(view);
             hostBox.appendChild(canvas);
             view.host = hostBox;

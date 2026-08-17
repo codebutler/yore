@@ -6,7 +6,7 @@
 // boot-time focus grab + refocus guard, the pointer-lock re-request guard,
 // and the full teardown choreography) lives in `sdk/platform/engine-host.ts`;
 // this file drives it through its typed, DOM-free surface only, using
-// `Host`/`El` (sdk/platform/dom.ts) for the one opaque host handle and the
+// `Host`/`HTMLElement` (sdk/platform/dom.ts) for the one opaque host handle and the
 // resize wiring below — same posture as pinball-window.ts / doom-window.ts.
 //
 // ClassiCube's web build is single-threaded and WebGL-rendered. It runs on the
@@ -50,7 +50,13 @@
 // settings persist to IndexedDB via CCFS, inside the engine.
 
 import { createEngineHost, type EngineHost } from "../../../sdk/platform/engine-host.ts";
-import { devicePixelRatio, type Dispose, type Host } from "../../../sdk/platform/dom.ts";
+import {
+  devicePixelRatio,
+  type Dispose,
+  type Host,
+  elementWindow,
+  observeElementSize,
+} from "../../../sdk/platform/dom.ts";
 import { releaseSlot } from "../../emscripten-slot.ts";
 
 // Absolute (base-path-safe) URL of the vendored engine — engine.ts is 3 dirs
@@ -114,11 +120,11 @@ export async function bootEngine({ host, onStatus = null }: BootEngineOptions): 
     const canvasEl = engineHost.canvasEl();
     // No app CSS (toolkit apps are zero-CSS): fill the stage, dark bg, no
     // focus outline — was the canvas's inline `cssText` pre-port.
-    canvasEl.style("display", "block");
-    canvasEl.style("width", "100%");
-    canvasEl.style("height", "100%");
-    canvasEl.style("background", "#000");
-    canvasEl.style("outline", "0");
+    canvasEl.style.setProperty("display", "block");
+    canvasEl.style.setProperty("width", "100%");
+    canvasEl.style.setProperty("height", "100%");
+    canvasEl.style.setProperty("background", "#000");
+    canvasEl.style.setProperty("outline", "0");
 
     // ClassiCube reads canvas.width/height as its render resolution; size the
     // backing store to the stage up front (dpr-scaled, capped at 2×) — before
@@ -127,15 +133,15 @@ export async function bootEngine({ host, onStatus = null }: BootEngineOptions): 
     let lastBh = -1;
     const syncSize = (): void => {
       const dpr = Math.max(1, Math.min(devicePixelRatio(), 2));
-      const w = Math.max(320, stageEl.clientWidth() || 800);
-      const h = Math.max(240, stageEl.clientHeight() || 480);
+      const w = Math.max(320, stageEl.clientWidth || 800);
+      const h = Math.max(240, stageEl.clientHeight || 480);
       const bw = Math.round(w * dpr);
       const bh = Math.round(h * dpr);
       if (bw !== lastBw || bh !== lastBh) {
         lastBw = bw;
         lastBh = bh;
-        canvasEl.attr("width", String(bw));
-        canvasEl.attr("height", String(bh));
+        canvasEl.setAttribute("width", String(bw));
+        canvasEl.setAttribute("height", String(bh));
       }
     };
     syncSize();
@@ -179,7 +185,7 @@ export async function bootEngine({ host, onStatus = null }: BootEngineOptions): 
     // backing size. On a yore-window geom change (end of drag / maximize), resize
     // the backing store and nudge the engine. A resize observer on the stage
     // covers programmatic layout changes.
-    const win = stageEl.closestWindow();
+    const win = elementWindow(stageEl);
     if (win) {
       cleanups.push(
         win.onGeomSettled(() => {
@@ -188,7 +194,7 @@ export async function bootEngine({ host, onStatus = null }: BootEngineOptions): 
         }),
       );
     }
-    const offObserve = stageEl.observeSize(() => {
+    const offObserve = observeElementSize(stageEl, () => {
       syncSize();
       engineHost.notifyResize();
     });

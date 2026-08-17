@@ -32,5 +32,5 @@ type IframeArg = Parameters<typeof wireIframeNav>[0];
 
 /** @param frameEl the ContentFrame widget's opaque `.hostEl` handle. */
 export function wireFrame(frameEl: Host, handlers: FrameNavHandlers): void {
-  wireIframeNav(frameEl.node().raw as IframeArg, handlers);
+  wireIframeNav(frameEl.node() as IframeArg, handlers);
 }

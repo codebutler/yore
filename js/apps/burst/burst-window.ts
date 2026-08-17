@@ -308,7 +308,7 @@ export function createBurstDriver(
   entry: BurstEntry,
 ): BurstDriver {
   // ── Stage DOM (pane A) ──────────────────────────────────────────────────
-  const wrap = hosts.stage.node().raw;
+  const wrap = hosts.stage.node();
   wrap.className = "burst-canvas-wrap";
   const stage = document.createElement("div");
   stage.className = "burst-stage";

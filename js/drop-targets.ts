@@ -16,7 +16,7 @@
 // Chromium honors `DownloadURL` — Firefox/Safari silently ignore it.
 
 import * as vfs from "./vfs/index.ts";
-import { wrapEl } from "../sdk/platform/dom.ts";
+import { onElementDragDelegated } from "../sdk/platform/dom.ts";
 
 function basename(path: string) {
   const i = path.lastIndexOf("/");
@@ -167,8 +167,8 @@ export function makeDraggable(
     getDragPaths?: (() => string[] | null | undefined) | null;
   } = {},
 ) {
-  const item = wrapEl(el);
-  item.attr("draggable", "true");
+  const item = el;
+  item.setAttribute("draggable", "true");
   // Pre-fetch the file's bytes on pointerdown so dragstart (sync) can
   // attach a DownloadURL entry. The IDB read is sub-ms in practice, so
   // by the time the user actually moves the pointer enough to trigger
@@ -206,15 +206,23 @@ export function makeDraggable(
     // drags. pointerdown is a fallback for users who click without
     // hovering first (keyboard nav + drag, for instance — rare, but
     // still want the entry ready).
-    item.on("pointerenter", prepareDragOut);
-    item.on("pointerdown", prepareDragOut);
+    (() => {
+      const controller = new AbortController();
+      item.addEventListener("pointerenter", prepareDragOut, { signal: controller.signal });
+      return () => controller.abort();
+    })();
+    (() => {
+      const controller = new AbortController();
+      item.addEventListener("pointerdown", prepareDragOut, { signal: controller.signal });
+      return () => controller.abort();
+    })();
   }
-  item.onDragDelegated("dragstart", (_t, e) => {
+  onElementDragDelegated(item, "dragstart", (_t, e) => {
     // Reset the uncaught flag so a leftover from a previous drag (e.g.
     // a Filer-tile drag with no onDragEnd) doesn't bleed into this
     // drag's dragend reading.
     lastDropWasUncaught = false;
-    item.addClass("dragging");
+    item.classList.add("dragging");
     let paths: string[] = [];
     if (srcPath) {
       paths = getDragPaths ? getDragPaths() || [] : [];
@@ -235,8 +243,8 @@ export function makeDraggable(
     }
     if (onDragStart) onDragStart({ paths });
   });
-  item.onDragDelegated("dragend", (_t, e) => {
-    item.removeClass("dragging");
+  onElementDragDelegated(item, "dragend", (_t, e) => {
+    item.classList.remove("dragging");
     if (onDragEnd) {
       const uncaught = consumeUncaughtDropFlag();
       onDragEnd({ uncaught, clientX: e.x, clientY: e.y });
@@ -289,24 +297,24 @@ export function makeFolderDropTarget(
     onExternalDrop?: ((dt: DataTransfer) => void | Promise<void>) | null;
   } = {},
 ) {
-  const zone = wrapEl(el);
-  zone.onDragDelegated("dragover", (_t, e) => {
+  const zone = el;
+  onElementDragDelegated(zone, "dragover", (_t, e) => {
     const internal = e.data.hasType(DRAG_TYPE);
     const external = onExternalDrop && e.data.hasType("Files");
     if (!internal && !external) return;
     e.preventDefault();
     e.data.setDropEffect(dropEffect);
-    zone.addClass("drop-target");
+    zone.classList.add("drop-target");
   });
-  zone.onDragDelegated("dragleave", (_t, e) => {
+  onElementDragDelegated(zone, "dragleave", (_t, e) => {
     // dragleave fires when leaving a child too — only clear when the
     // pointer actually leaves the target (relatedInside() is the shared
     // "is the pointer still within me" test).
     if (e.relatedInside()) return;
-    zone.removeClass("drop-target");
+    zone.classList.remove("drop-target");
   });
-  zone.onDragDelegated("drop", (_t, e) => {
-    zone.removeClass("drop-target");
+  onElementDragDelegated(zone, "drop", (_t, e) => {
+    zone.classList.remove("drop-target");
     if (e.data.hasType(DRAG_TYPE)) {
       const paths = (e.data.getData(DRAG_TYPE) || "").split("\n").filter(Boolean);
       if (!paths.length) return;

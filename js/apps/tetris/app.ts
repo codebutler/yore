@@ -15,10 +15,9 @@ import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { isWindowMinimized } from "../../window-manager/window-el.ts";
 import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.ts";
 import type { ToyGameHandle, ToyGameState, ToyHost } from "../../lib/toy-shell-types.ts";
-import { importCss } from "../../css-import.ts";
+import { Span, ToolButton, signal } from "../../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
 import * as musicRaw from "./audio.ts";
-import { createEl, type El } from "../../../sdk/platform/dom.ts";
 
 // tetris/audio.ts is a thin FluidSynth/MIDI client whose module scope touches
 // the audio DOM — type the one small structural surface app.ts actually calls
@@ -31,12 +30,6 @@ interface TetrisMusicModule {
 }
 const music = musicRaw as unknown as TetrisMusicModule;
 
-// The window is isolated (shadow-DOM), so the global `.toy-shell` layout CSS
-// that buildToyShell adopts into `document` doesn't reach the shadow root.
-// Adopt the same sheet into the root via the `styles` manifest field —
-// importCss is per-URL cached, so this shares the one sheet, no duplication.
-const shellStyleSheet = importCss(import.meta.url, "../../lib/toy-shell.css");
-
 const TITLE = "Tetris";
 const APP_ID = "tetris-app";
 
@@ -44,11 +37,12 @@ export function create() {
   let win: unknown = null;
   let host: ToyHost | null = null;
   let game: ToyGameHandle | null = null;
-  let scoreEl: El | null = null;
-  let linesEl: El | null = null;
-  let levelEl: El | null = null;
-  let pauseBtn: El | null = null;
-  let musicBtn: El | null = null;
+  let scoreEl: Span | null = null;
+  let linesEl: Span | null = null;
+  let levelEl: Span | null = null;
+  let pauseBtn: ToolButton | null = null;
+  let musicBtn: ToolButton | null = null;
+  const musicActive = signal(false);
   let musicSyncId: ReturnType<typeof setInterval> | null = null;
   let mountPromise: Promise<void> | null = null;
 
@@ -119,35 +113,24 @@ export function create() {
   async function buildWindow(): Promise<void> {
     const { wrapper, toolbar, area, statusbar } = buildToyShell();
 
-    const restartBtn = createEl("button");
-    restartBtn.addClass("yore-toolbar-btn");
-    restartBtn.text("New Game");
-    restartBtn.attr("title", "Restart (R)");
-    pauseBtn = createEl("button");
-    pauseBtn.addClass("yore-toolbar-btn");
-    pauseBtn.text("Pause");
-    pauseBtn.attr("title", "Pause (P)");
-    musicBtn = createEl("button");
-    musicBtn.addClass("yore-toolbar-btn");
-    musicBtn.addClass("yore-toolbar-btn--icon");
-    musicBtn.attr("title", "Music (M)");
-    const musicIcon = createEl("span");
-    musicIcon.addClass("px-icon");
-    musicIcon.addClass("px-music");
-    musicBtn.append(musicIcon);
-    toolbar.append(restartBtn);
-    toolbar.append(pauseBtn);
-    toolbar.append(musicBtn);
+    const restartBtn = new ToolButton("New Game")
+      .tooltip("Restart (R)")
+      .onClick(() => game?.restart());
+    pauseBtn = new ToolButton("Pause").tooltip("Pause (P)").onClick(() => game?.togglePause?.());
+    musicBtn = new ToolButton()
+      .icon("music")
+      .tooltip("Music (M)")
+      .bindActive(musicActive)
+      .onClick(() => {
+        music.toggle();
+        syncMusicBtn();
+      });
+    toolbar.child(restartBtn).child(pauseBtn).child(musicBtn);
 
-    scoreEl = createEl("span");
-    scoreEl.text("SCORE 0");
-    linesEl = createEl("span");
-    linesEl.text("LINES 0");
-    levelEl = createEl("span");
-    levelEl.text("LEVEL 1");
-    statusbar.append(scoreEl);
-    statusbar.append(linesEl);
-    statusbar.append(levelEl);
+    scoreEl = new Span("SCORE 0");
+    linesEl = new Span("LINES 0");
+    levelEl = new Span("LEVEL 1");
+    statusbar.child(scoreEl).child(linesEl).child(levelEl);
 
     win = await mountWindow({
       app: APP_ID,
@@ -155,7 +138,6 @@ export function create() {
       singleton: true,
       minimized: true,
       isolated: true,
-      styles: [shellStyleSheet],
       minWidth: 320,
       minHeight: 460,
       width: 420,
@@ -164,15 +146,8 @@ export function create() {
     });
     // 10x20 playfield at ~22px cells + ~140px side panel + window chrome.
 
-    restartBtn.on("click", () => game?.restart());
-    pauseBtn.on("click", () => game?.togglePause?.());
-    musicBtn.on("click", () => {
-      music.toggle();
-      syncMusicBtn();
-    });
-
     function syncMusicBtn(): void {
-      if (musicBtn) musicBtn.toggleClass("is-active", music.isOn());
+      musicActive.set(music.isOn());
     }
     // Re-sync periodically so M-key toggles + external player state
     // changes reflect on the button. Cheap enough that polling beats

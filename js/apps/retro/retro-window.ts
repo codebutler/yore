@@ -7,7 +7,7 @@
 //
 // DOM-FREE (#627 Phase 3 §5): checked with the no-DOM lib by
 // tsconfig.nodom.json. It builds its own stage/launch markup with
-// `createEl`/`El` (never `wrapUnknown`, never a `.raw` read — mounting the
+// native DOM construction (never `wrapUnknown`) — mounting the
 // built stage into the opaque `.hostEl()` handout goes through `Host.mount`).
 // The iframe itself —
 // element creation, mount/removal, and the postMessage handshake's origin +
@@ -25,7 +25,7 @@ import { pickPath } from "../../file-picker.ts";
 import { readBlob, stat } from "../../vfs/index.ts";
 import { entryFilename } from "../../file-handlers.ts";
 import { SYSTEMS, systemForFilename } from "./manifest.ts";
-import { createEl, type Host } from "../../../sdk/platform/dom.ts";
+import { type Host, adoptElementWhenRooted, elementWindow } from "../../../sdk/platform/dom.ts";
 import { createPlayerFrameHost, type FramePost } from "../../../sdk/platform/iframe-host.ts";
 
 // One row of manifest.js's SYSTEMS table (checkJs:false — typed at the seam).
@@ -148,35 +148,35 @@ export interface RetroDriver {
 
 export function createRetroDriver(host: Host, sink: RetroSink): RetroDriver {
   // This driver never unwraps the opaque `.hostEl()` handout itself — it
-  // builds its own stage subtree with createEl/El and hands the finished
+  // builds its own native stage subtree and hands the finished
   // tree to `Host.mount` (same posture as doom-window.ts).
-  const stage = createEl("div");
-  stage.style("position", "relative");
-  stage.style("width", "100%");
-  stage.style("height", "100%");
-  stage.adoptWhenRooted(STAGE_CSS);
+  const stage = document.createElement("div");
+  stage.style.setProperty("position", "relative");
+  stage.style.setProperty("width", "100%");
+  stage.style.setProperty("height", "100%");
+  adoptElementWhenRooted(stage, STAGE_CSS);
 
   // Build the launch view (no cartridge) inside the stage.
-  const launch = createEl("div");
-  launch.addClass("retro-launch");
-  const glyph = createEl("span");
-  glyph.addClass("px-icon");
-  glyph.addClass("px-gamepad");
-  glyph.addClass("retro-launch-glyph");
-  const title = createEl("div");
-  title.addClass("retro-launch-title");
-  title.text("No cartridge loaded");
-  const hint = createEl("div");
-  hint.addClass("retro-launch-hint");
-  hint.text("File > Open ROM… to start a game");
-  const list = createEl("ul");
-  list.addClass("retro-launch-systems");
+  const launch = document.createElement("div");
+  launch.classList.add("retro-launch");
+  const glyph = document.createElement("span");
+  glyph.classList.add("px-icon");
+  glyph.classList.add("px-gamepad");
+  glyph.classList.add("retro-launch-glyph");
+  const title = document.createElement("div");
+  title.classList.add("retro-launch-title");
+  title.textContent = "No cartridge loaded";
+  const hint = document.createElement("div");
+  hint.classList.add("retro-launch-hint");
+  hint.textContent = "File > Open ROM… to start a game";
+  const list = document.createElement("ul");
+  list.classList.add("retro-launch-systems");
   for (const sys of Object.values(SYSTEMS) as SystemDef[]) {
-    const li = createEl("li");
-    li.text(`${sys.label} `);
-    const exts = createEl("span");
-    exts.addClass("retro-sys-exts");
-    exts.text(sys.exts.map((e: string) => "." + e).join(" "));
+    const li = document.createElement("li");
+    li.textContent = `${sys.label} `;
+    const exts = document.createElement("span");
+    exts.classList.add("retro-sys-exts");
+    exts.textContent = sys.exts.map((e: string) => "." + e).join(" ");
     li.append(exts);
     list.append(li);
   }
@@ -245,7 +245,7 @@ export function createRetroDriver(host: Host, sink: RetroSink): RetroDriver {
     }
 
     // Fresh iframe per load — EmulatorJS can't reload a game in place.
-    launch.attr("hidden", "");
+    launch.setAttribute("hidden", "");
 
     game = { name, system, started: false, paused: false, muted: false };
     refreshStatus();
@@ -274,7 +274,7 @@ export function createRetroDriver(host: Host, sink: RetroSink): RetroDriver {
       mode: "file",
       startPath: "/Home",
       okLabel: "Open",
-      parent: stage.closestWindow(),
+      parent: elementWindow(stage),
     });
     if (!path) return;
     const entry = await stat(path);

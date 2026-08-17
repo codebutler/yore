@@ -9,37 +9,37 @@
 // the emulator workers only paint pixels into the canvas — nothing else
 // styles them, so there is no cascade to fight and no app CSS to carry.
 //
-// DOM-free: uses El primitives from sdk/platform/dom.ts.
+// DOM-free: uses HTMLElement primitives from sdk/platform/dom.ts.
 
-import { createEl, type El, type Host } from "../../../../sdk/platform/dom.ts";
+import { type Host } from "../../../../sdk/platform/dom.ts";
 
 import { ATTR_CAPTURE_INPUT } from "../../../input-capture.ts";
 
 /**
  * Wrap `canvas` in a centering letterbox and mount it into `container`
  * (vm-view's screen host — an opaque `.hostEl()` handout). `canvas` is a
- * platform `El` (every caller now builds its guest-screen canvas through
+ * platform `HTMLElement` (every caller now builds its guest-screen canvas through
  * `sdk/platform/dom.ts`/`engine-host.ts`, never a raw element). Returns the
  * wrapper element.
  */
-export function mountGuestScreen(container: Host, canvas: El): El {
-  const screen = createEl("div");
-  screen.style("position", "absolute");
-  screen.style("inset", "0");
-  screen.style("display", "flex");
-  screen.style("alignItems", "center");
-  screen.style("justifyContent", "center");
+export function mountGuestScreen(container: Host, canvas: HTMLElement): HTMLElement {
+  const screen = document.createElement("div");
+  screen.style.setProperty("position", "absolute");
+  screen.style.setProperty("inset", "0");
+  screen.style.setProperty("display", "flex");
+  screen.style.setProperty("alignItems", "center");
+  screen.style.setProperty("justifyContent", "center");
 
   const canvasEl = canvas;
-  canvasEl.style("display", "block");
-  canvasEl.style("width", "auto");
-  canvasEl.style("height", "auto");
-  canvasEl.style("maxWidth", "100%");
-  canvasEl.style("maxHeight", "100%");
-  canvasEl.style("imageRendering", "pixelated");
+  canvasEl.style.setProperty("display", "block");
+  canvasEl.style.setProperty("width", "auto");
+  canvasEl.style.setProperty("height", "auto");
+  canvasEl.style.setProperty("maxWidth", "100%");
+  canvasEl.style.setProperty("maxHeight", "100%");
+  canvasEl.style.setProperty("imageRendering", "pixelated");
   // Host Start-menu shortcuts (Meta tap / Ctrl+Esc) must yield while this
   // canvas holds keyboard focus — see isInputCaptured() in input-capture.ts.
-  canvasEl.attr(ATTR_CAPTURE_INPUT, "");
+  canvasEl.setAttribute(ATTR_CAPTURE_INPUT, "");
 
   screen.append(canvasEl);
   container.mount(screen);

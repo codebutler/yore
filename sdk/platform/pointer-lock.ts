@@ -4,11 +4,11 @@
 // adjacent) — an engine or a mouse-look game needs to confine + hide the
 // cursor and read raw relative motion (`movementX`/`movementY`) instead of
 // absolute position. Small enough to be its own module rather than another
-// export off `dom.ts`, but it's the same idiom: an opaque `El` in, a typed,
-// DOM-free capability out — nothing above this file ever names
+// export off `dom.ts`: an element in, a typed pointer-lock capability out.
+// Nothing above this file needs to name
 // `Document.pointerLockElement`/`MouseEvent.movementX` directly.
 
-import { El, type Dispose } from "./dom.ts";
+import { type Dispose } from "./dom.ts";
 
 /** A pointer-lock capability bound to one element. Construct via
  *  `pointerLock(el)`; the returned handle owns nothing until `request()` is
@@ -48,8 +48,8 @@ export interface PointerLock {
 }
 
 /** Build a `PointerLock` over `el` — see `PointerLock` for the contract. */
-export function pointerLock(el: El): PointerLock {
-  const node = el.raw;
+export function pointerLock(el: HTMLElement): PointerLock {
+  const node = el;
 
   function isLocked(): boolean {
     const root = node.getRootNode() as Document | ShadowRoot;

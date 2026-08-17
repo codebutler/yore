@@ -107,7 +107,7 @@ export function createBoxedWineDriver(
   callbacks: WineCallbacks,
   bootOpts: BoxedBootOpts = {},
 ): WineDriver {
-  const host = hostEl.node().raw;
+  const host = hostEl.node();
   host.replaceChildren();
   // Transparent host — a black fill showed as L-gutters around the rootless
   // canvas whenever the boot window size didn't match the guest HWND.
@@ -323,7 +323,7 @@ export function createBoxedWineDriver(
     };
     const onMove = (ev: MouseEvent) => sendMouse("mousemove", ev);
     const onDown = (ev: MouseEvent) => {
-      canvas.focus({ preventScroll: true });
+      canvas.focus();
       if (ev.button < 3) buttons[ev.button] = true;
       sendMouse("mousedown", ev, ev.button);
     };
@@ -650,7 +650,7 @@ export function createBoxedWineDriver(
           callbacks.setTitle(program);
         }
         try {
-          canvas.focus({ preventScroll: true });
+          canvas.focus();
         } catch {
           /* ignore */
         }

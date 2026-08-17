@@ -195,7 +195,7 @@ export class Surface extends Widget {
 
   constructor() {
     super("yore-surface");
-    this.node.raw.style.position = "fixed";
+    this.node.style.position = "fixed";
     this.z(Z_BANDS.modal);
   }
 
@@ -208,7 +208,7 @@ export class Surface extends Widget {
 
   /** Mark this surface as menu chrome for the shell's outside-click guard. */
   contextMenuChrome(): this {
-    this.node.attr("role", "menu");
+    this.node.setAttribute("role", "menu");
     return this;
   }
 
@@ -221,15 +221,15 @@ export class Surface extends Widget {
    *  child of `document.body` — same z-index resolves to DOM order, so a
    *  re-append paints it over earlier same-band siblings. */
   raise(): this {
-    const parent = this.node.raw.parentNode;
-    if (parent) parent.appendChild(this.node.raw);
+    const parent = this.node.parentNode;
+    if (parent) parent.appendChild(this.node);
     return this;
   }
 
   /** Append the host to `document.body`. Idempotent. */
   mountToBody(): this {
     if (!this._mounted) {
-      document.body.appendChild(this.node.raw);
+      document.body.appendChild(this.node);
       this._mounted = true;
     }
     return this;
@@ -242,7 +242,7 @@ export class Surface extends Widget {
     const onDown = (ev: Event) => {
       const pointer = ev as PointerEvent;
       const path = pointer.composedPath?.() ?? [];
-      if (path.includes(this.node.raw)) return;
+      if (path.includes(this.node)) return;
       fn({ x: pointer.clientX, y: pointer.clientY });
     };
     const timer = setTimeout(() => {

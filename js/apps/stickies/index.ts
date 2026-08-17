@@ -11,7 +11,7 @@
 // events (style reads/writes, contextmenu/geom-changed wiring, pagehide, the
 // dark-scheme flip) live in stickies-window.ts, which is now ALSO DOM-free
 // (#627 Phase 3) — it routes every DOM touch through `sdk/platform/dom.ts`'s
-// `El` handle and window-level seams instead of raw DOM types, so both files
+// `HTMLElement` handle and window-level seams instead of raw DOM types, so both files
 // compile under tsconfig.nodom.json. Pure logic (paper palette, path/
 // placement math, VFS migration) lives in store.ts. The body widgets (banner
 // + textarea) live in view.ts.

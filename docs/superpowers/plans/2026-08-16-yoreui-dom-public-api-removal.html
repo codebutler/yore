@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GUI SDK DOM API removal checklist</title>
+    <title>GUI SDK and El DOM API removal checklist</title>
     <style>
       :root {
         color-scheme: light dark;
@@ -93,7 +93,7 @@
     </style>
   </head>
   <body>
-    <h1>GUI SDK DOM API removal checklist</h1>
+    <h1>GUI SDK and El DOM API removal checklist</h1>
 
     <p>
       <strong>Status:</strong> draft for review. No implementation item is
@@ -102,9 +102,11 @@
 
     <p>
       This document replaces the previous broad DOM-removal plan in place. It
-      covers only public DOM-shaped APIs under <code>sdk/gui/**</code>. It does
-      not change <code>sdk/platform/**</code>, window-manager/system APIs,
-      application behavior, or the repository layout.
+      covers public DOM-shaped APIs under <code>sdk/gui/**</code> and the exact
+      <code>El</code>-family removal described below. Outside those named
+      <code>El</code> rows it does not change <code>sdk/platform/**</code>,
+      window-manager/system APIs, application behavior, or the repository
+      layout.
     </p>
 
     <p>
@@ -134,8 +136,17 @@
       <li>
         Sole explicit exception: <code>Widget.__deprecated_el</code> is a
         temporary deprecated getter for the compiler-proven callers that still
-        require native ownership. <code>bun run typecheck</code> enforces
-        per-file shrinking ceilings; no new caller or increase is allowed.
+        require native ownership. An EL row may add a use only when a real
+        Widget must be handed one-way to an existing native implementation and
+        eliminating that implementation would be a major orthogonal refactor.
+        The use must replace an <code>El</code>/<code>raw</code> handoff in the
+        same file and be added to that row's exact compiler-produced diff.
+        It may not be used for styling, querying, traversal, identity, events,
+        or as a generic replacement for <code>El</code>. Per-file ceilings may
+        increase only by that reviewed row and must otherwise shrink. This
+        permission lets the EL work stay focused; it does not make the getter
+        permanent. All remaining uses and the getter itself must be removed
+        before the package plan takes its public API snapshot.
       </li>
       <li>
         Do not rename anything unless the row explicitly requires a rename. This
@@ -143,7 +154,9 @@
       </li>
       <li>
         Do not edit <code>sdk/platform/**</code>, window-manager/system code, or
-        package structure under this plan.
+        package structure except where an explicitly released <code>EL-*</code>
+        row names the exact declaration and caller. The exception does not
+        authorize adjacent platform cleanup.
       </li>
       <li>
         If a caller cannot be converted exactly using the replacement stated in
@@ -456,9 +469,11 @@
           </td>
           <td>
             The source gate rejects a restored <code>el</code> getter, any
-            <code>__deprecated_el</code> caller outside the recorded files, or
-            any per-file count above its current ceiling. Reductions are always
-            allowed.
+            unreviewed <code>__deprecated_el</code> caller, or any per-file count
+            above its recorded ceiling. A released EL row may add only the exact
+            one-way native-owner handoff permitted by the hard rule and must
+            update the ceiling in the same atomic diff. Reductions are always
+            allowed; unrelated increases fail.
           </td>
           <td>
             <pre><code class="language-diff">- const host = surface.el;
@@ -1100,12 +1115,349 @@
       </tbody>
     </table>
 
+    <h2><code>El</code> elimination prerequisite</h2>
+
+    <p>
+      The package refactor takes its compatibility snapshot only after this
+      section is complete. The snapshot must not freeze <code>El</code> as a
+      public platform API. Before that snapshot, production source contains no
+      <code>El</code>, <code>ElRoot</code>, <code>createEl</code>, or
+      <code>wrapEl</code> declaration, import, type position, construction, or
+      public signature.
+    </p>
+
+    <p>
+      This prerequisite does <strong>not</strong> decouple Widget from the DOM.
+      In this plan, Widget remains the concrete DOM-backed implementation:
+      its protected <code>node</code> becomes an <code>HTMLElement</code>, and
+      the existing Widget methods perform their DOM work directly. In other
+      words, the GUI-owned portion of <code>El</code> is merged into Widget; it
+      is not replaced by another node wrapper. The independent package/internal
+      refactor later replaces these private mechanics with primitives without
+      changing the public Widget API.
+    </p>
+
+    <p>
+      The current source inventory is 84 files: 2 under
+      <code>sdk/gui</code>, 14 under <code>sdk/platform</code>, 14 shared/system
+      files under <code>js</code>, and 54 files under <code>js/apps</code>.
+      Replacing <code>createEl(tag)</code> with <code>new El(tag)</code>, a
+      static constructor, a renamed node handle, or another generic element
+      factory is forbidden. That changes spelling without removing the
+      abstraction.
+    </p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Done</th>
+          <th>ID / status</th>
+          <th>Remove</th>
+          <th>Replace usages with</th>
+          <th>Stop condition</th>
+          <th>Usage example</th>
+          <th>Declaration diff</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td><code>EL-01</code><br /><span class="ready">SOLUTION DEFINED</span></td>
+          <td>
+            <code>createEl(tag)</code> and every direct import. This row does
+            not introduce another generic constructor.
+          </td>
+          <td>
+            Every element that participates in YoreUI composition becomes an
+            already-existing named Widget or, when no such class exists, a
+            concrete Widget subclass whose protected constructor selects the
+            tag. Direct <code>document.createElement</code> is allowed only in
+            the base Widget DOM implementation or a lower-level platform DOM
+            owner for a node that never enters Widget composition. An exception
+            app may retain such lower-level native mechanics only behind a
+            finite DOM-free contract.
+          </td>
+          <td>
+            Stop on any caller that would require <code>new El</code>, a generic
+            node-returning helper, a new native node in a public signature, or a
+            behavior change. A one-way <code>__deprecated_el</code> handoff to an
+            already-existing native owner is allowed by the hard rule above;
+            do not widen that owner's behavior or wrap the node.
+          </td>
+          <td>
+            <pre><code class="language-diff"> - const row = createEl("div");
+ - row.text(label);
+ - list.append(row);
+ + const row = new Box().child(new Text(label));
+ + list.child(row);
+
+ - const frame = createEl("iframe");
+ + class IFrame extends Widget {
+ +   constructor() { super("iframe"); }
+ + }
+ + const frame = new IFrame();</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> - export function createEl(tag: string): El;
+ + // Deleted. No generic element factory replaces it.</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td><code>EL-02</code><br /><span class="ready">SOLUTION DEFINED</span></td>
+          <td>
+            <code>El.raw</code>, <code>wrapEl(HTMLElement)</code>, and every
+            construction of <code>El</code> from an existing native element.
+          </td>
+          <td>
+            A UI-composed element is reconstructed as a named Widget from the
+            start; presentation uses the existing typed Widget modifiers such
+            as <code>w()</code>, never native style access. Where replacing the
+            existing native owner would be orthogonal, hand that Widget to the
+            owner once through <code>__deprecated_el</code>. The owner may retain
+            its native engine node privately, but it must not return the node or
+            expose additional generic DOM operations.
+          </td>
+          <td>
+            Stop if the element is passed anywhere except the one existing
+            native owner, returned, or styled through
+            <code>HTMLElement.style</code> by application/YoreUI code. Use the
+            typed modifier and the sanctioned one-way handoff; do not introduce
+            <code>asElement</code>, <code>native()</code>, a token, or another
+            wrapper.
+          </td>
+          <td>
+            <pre><code class="language-diff"> - const canvas = wrapEl(canvasElement);
+ - canvas.style("width", "100%");
+ + const canvas = new Canvas().w("100%");
+
+ - engine.attach(surface.raw);
+ + engine.attach(surface.__deprecated_el); // existing native owner only</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> - class El { readonly raw: HTMLElement; }
+ - export function wrapEl(element: HTMLElement): El;
+ + // Both declarations are deleted.</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td><code>EL-03</code><br /><span class="ready">SOLUTION DEFINED</span></td>
+          <td>
+            <code>El</code> inside <code>sdk/gui/toolkit.ts</code> and
+            <code>sdk/gui/window-surface.ts</code>, including Widget's internal
+            node field and child/event/style mechanics.
+          </td>
+          <td>
+            Merge the GUI-owned <code>El</code> behavior into the existing
+            Widget implementation. <code>Widget.node</code> is a protected
+            <code>HTMLElement</code>; Widget methods directly perform their
+            current style, attribute, child, focus, measurement, and event
+            behavior. <code>__deprecated_el</code> returns that node for the
+            explicitly permitted temporary handoffs. No <code>WidgetNode</code>,
+            private wrapper, helper facade, or primitive factory is introduced.
+            The later package plan replaces these private mechanics in place;
+            applications do not change.
+          </td>
+          <td>
+            Stop if a native type appears in an exported YoreUI signature, an
+            app change is needed for this internal substitution, or a generic
+            public DOM method is added.
+          </td>
+          <td>
+            <pre><code class="language-diff"> - protected node: El;
+ - this.node = createEl(tag);
+ + protected node: HTMLElement;
+ + this.node = document.createElement(tag);
+
+ - this.node.style("width", value);
+ + this.node.style.setProperty("width", value);
+
+ get __deprecated_el(): HTMLElement {
+ - return this.node.raw;
+ + return this.node;
+ }</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> - import { createEl, type El } from "../platform/dom.ts";
+ + // sdk/gui imports no El-family API.</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td><code>EL-04</code><br /><span class="ready">SOLUTION DEFINED</span></td>
+          <td>
+            Exported platform signatures containing <code>El</code>:
+            <code>pointerLock</code>, <code>createPlayerFrameHost</code>,
+            <code>attachTextField</code>, <code>attachEditableText</code>,
+            <code>attachRichText</code>, <code>asCanvas</code>,
+            <code>transferCanvasToWorker</code>, print hosts, terminal
+            <code>open</code>, EngineHost attachment/canvas fields,
+            <code>installFocusGuard</code>, and
+            <code>mountToDocumentBody</code>.
+          </td>
+          <td>
+            Preserve each existing platform operation and replace only its
+            wrapper type with the native type it already contains. Parameters
+            that currently accept arbitrary <code>El</code> become
+            <code>HTMLElement</code> and keep their existing runtime tag checks;
+            known concrete fields may use their exact native subtype. Widget
+            callers cross these existing boundaries with
+            <code>__deprecated_el</code>. This row does not redesign platform
+            ownership or make platform APIs DOM-free.
+          </td>
+          <td>
+            Stop if removing the wrapper requires changing behavior, lifecycle,
+            callback ordering, or the operation's ownership. Do not invent a
+            new controller, Widget, primitive, factory, or semantic platform
+            API in this row.
+          </td>
+          <td>
+            <pre><code class="language-diff"> - const lock = pointerLock(canvasEl);
+ + const lock = pointerLock(canvas.__deprecated_el);
+
+ - const field = attachTextField(inputNode);
+ + const field = attachTextField(input.__deprecated_el);
+
+ - const surface = attachRichText(hostEl, options);
+ + const surface = attachRichText(host.__deprecated_el, options);</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> - export function pointerLock(el: El): PointerLock;
+ + export function pointerLock(el: HTMLElement): PointerLock;
+ - export function attachTextField(el: El): TextField;
+ + export function attachTextField(el: HTMLElement): TextField;
+ - export function asCanvas(el: El): CanvasEl;
+ + export function asCanvas(el: HTMLElement): CanvasEl;
+ - interface EngineHostOpts { attach: El; }
+ + interface EngineHostOpts { attach: HTMLElement; }</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td><code>EL-05</code><br /><span class="ready">SOLUTION DEFINED</span></td>
+          <td>
+            <code>El</code> accepted or returned by <code>Host</code>,
+            <code>ElRoot</code>, <code>WindowHandle.node()</code>,
+            <code>WindowHandle.frameNode()</code>, and
+            <code>El.closestWindow()</code>.
+          </td>
+          <td>
+            Replace <code>ElRoot</code> with the <code>ShadowRoot</code> it wraps.
+            Existing Host and WindowHandle methods return or accept their
+            already-contained <code>HTMLElement</code> directly. Existing callers
+            use ordinary DOM operations for now. Removing those DOM-shaped
+            platform/window APIs is a separate decoupling task and is not hidden
+            inside the <code>El</code> deletion.
+          </td>
+          <td>
+            Stop if the conversion changes what element/root is returned or
+            changes ownership/lifecycle. Do not add a second handle, lookup
+            token, compatibility overload, or renamed <code>El</code> wrapper.
+          </td>
+          <td>
+            <pre><code class="language-diff"> - windowHandle.node().toggleClass("active", active);
+ + windowHandle.node().classList.toggle("active", active);
+
+ - host.append(childEl);
+ + host.append(childWidget.__deprecated_el);</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> - export class ElRoot { /* query/append/events */ }
+ + // Existing DOM implementation uses ShadowRoot directly.
+ - interface WindowHandle { node(): El; frameNode(): El; }
+ + interface WindowHandle { node(): HTMLElement; frameNode(): HTMLElement; }
+ - class Host { append(child: El): void; node(): El; }
+ + class Host { append(child: HTMLElement): void; node(): HTMLElement; }</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td><code>EL-06</code><br /><span class="ready">SOLUTION DEFINED</span></td>
+          <td>
+            Direct <code>El</code> use in the compiler/source-inventoried 14
+            shared/system files and 54 app files.
+          </td>
+          <td>
+            Non-exception UI becomes named Widgets with identical behavior. The
+            19 exception apps keep UI-composed elements as Widgets. Lower-level
+            engine/platform code may use its existing native DOM types directly,
+            never <code>El</code>. Where a Widget is passed into that existing
+            code, use the temporary <code>__deprecated_el</code> handoff rather
+            than redesigning the engine or platform boundary.
+          </td>
+          <td>
+            Stop if a proposed edit makes a platform/app boundary DOM-free by
+            redesigning it. That decoupling is out of scope. This row only
+            removes the wrapper while preserving existing behavior.
+          </td>
+          <td>
+            <pre><code class="language-diff"> - interface Backend { boot(screen: El, options: BootOptions): void; }
+ + interface Backend { boot(screen: HTMLElement, options: BootOptions): void; }
+
+ - backend.boot(screenEl, options);
+ + backend.boot(screen.__deprecated_el, options);
+
+ - const status = createEl("span");
+ - status.text(message);
+ + const status = new Text(message);</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> - import { El, createEl, wrapEl } from ".../platform/dom.ts";
+ + // No application or shared value module imports them.</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td><code>EL-07</code><br /><span class="ready">FINAL DELETE</span></td>
+          <td>
+            The complete <code>El</code> class after every caller and transitive
+            public signature has been removed.
+          </td>
+          <td>
+            Nothing. Delete the class and stale comments. Add a source/import
+            gate rejecting <code>El</code>, <code>ElRoot</code>,
+            <code>createEl</code>, and <code>wrapEl</code> throughout production
+            <code>js/**</code> and <code>sdk/**</code>. The package plan separately
+            rejects DOM globals outside <code>-dom</code> packages.
+          </td>
+          <td>
+            Final deletion must produce zero TypeScript diagnostics and zero
+            gate matches. No deprecated getter, compatibility export, temporary
+            allowlist, or forwarding module is permitted.
+          </td>
+          <td>
+            <pre><code class="language-diff"> - import type { El } from "./dom.ts";
+ - function mount(target: El) { /* ... */ }
+ + // No replacement: ownership moved in preceding rows.</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> - export class El { /* complete wrapper surface */ }
+ - export { El, ElRoot, createEl, wrapEl };
+ + // Deleted with no compatibility export.</code></pre>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
     <h2>Explicitly outside this plan</h2>
     <ul>
       <li>
-        Every declaration and implementation under <code>sdk/platform/**</code>.
+        Every declaration and implementation under <code>sdk/platform/**</code>
+        except the exact <code>El</code>-bearing declarations and callers named
+        by EL-01 through EL-07.
       </li>
-      <li>Window-manager, dialog, app-mount, registry, and shell APIs.</li>
+      <li>
+        Window-manager, dialog, app-mount, registry, and shell APIs except an
+        exact <code>El</code>-bearing signature or call site named by EL-04,
+        EL-05, or EL-06. No adjacent redesign is authorized.
+      </li>
       <li>Moving code into <code>packages/</code> or changing import paths.</li>
       <li>Changing public APIs that are not DOM-shaped.</li>
       <li>Renaming classes, methods, files, or concepts for consistency.</li>
@@ -1113,15 +1465,17 @@
       <li>Adding new application features or simplifying existing behavior.</li>
       <li>
         Eliminating app-private DOM implementations from the 19 named DOM-bound
-        exception apps.
+        exception apps. Removing their dependency on <code>El</code> is in scope;
+        redesigning or eliminating the private native implementation itself is
+        not.
       </li>
     </ul>
 
     <h2>Completion condition</h2>
     <p>
-      This GUI-only plan is complete when every non-deferred row is checked,
-      each row has its own green delete-first compiler transaction and behavior
-      evidence, and the full repository passes:
+      This plan is complete when every non-deferred GUI row and EL-01 through
+      EL-07 are checked, each row has its own green delete-first compiler
+      transaction and behavior evidence, and the full repository passes:
     </p>
     <ul>
       <li><code>bun run lint</code></li>
@@ -1134,6 +1488,12 @@
       Deferred rows remain explicitly unfinished. They are not silently waived,
       and their existence blocks any claim that all repository DOM-shaped public
       APIs have been removed.
+    </p>
+    <p>
+      The package-reorganization plan may not take its public API or application
+      freeze snapshot until the EL-07 source gate is green. In particular it may
+      not preserve <code>El</code> temporarily and promise to remove it after the
+      snapshot.
     </p>
     <p>
       Completion also does not mean the 19 DOM-bound exception apps are

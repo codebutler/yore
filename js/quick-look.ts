@@ -272,7 +272,7 @@ async function buildShell(tk: Engine): Promise<Shell> {
   panel.w("min(720px, 80vw)");
   panel.maxH("78vh");
   panel.style("border", `2px solid ${accent()}`);
-  panel.style("box-shadow", `0 24px 64px rgb(0 0 0 / 0.25), 8px 8px 0 ${accent(0.18)}`);
+  panel.shadow(`0 24px 64px rgb(0 0 0 / 0.25), 8px 8px 0 ${accent(0.18)}`);
 
   // Structural rules come from .yore-glyph in base.css — only size vars are
   // tuned here (full-bleed 28px icon, larger overlay at -3px), matching the
@@ -457,11 +457,11 @@ function buildPreviewImg(tk: Engine, url: string) {
   const img = new Img().src(url);
   // Img defaults to fill() (width/height 100%) — override back to the
   // classic "natural size, capped" shape (no forced stretch).
-  img.style("width", "auto");
-  img.style("height", "auto");
-  img.style("max-width", "100%");
-  img.style("max-height", "60vh");
-  img.style("background", checkerboardBg(accent));
+  img.w("auto");
+  img.h("auto");
+  img.maxW("100%");
+  img.maxH("60vh");
+  img.bg(checkerboardBg(accent));
   return img;
 }
 
@@ -628,10 +628,9 @@ function injectQuickLookChrome(html: string) {
 
 async function renderPage(entry: QlEntry, tk: Engine) {
   const { Box, ContentFrame, accent, fg } = tk;
-  const wrap = new Box();
+  const wrap = new Box().flexRow();
   wrap.w("100%");
   wrap.h("60vh");
-  wrap.style("display", "flex");
   if (!entry.file) {
     wrap.text("(no source)");
     return wrap;
@@ -669,8 +668,8 @@ async function renderPage(entry: QlEntry, tk: Engine) {
     // src= load if the fetch fails.
     frame.w("100%");
     frame.h("100%");
-    frame.style("border", `1px solid ${accent(0.3)}`);
-    frame.style("background", "white");
+    frame.border(accent(0.3));
+    frame.bg("white");
     try {
       const res = await fetch(entry.file);
       if (!res.ok) throw new Error("HTTP " + res.status);

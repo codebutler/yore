@@ -649,7 +649,7 @@
         <tr>
           <td><input type="checkbox" disabled /></td>
           <td>
-            <code>GUI-10</code><br /><span class="gate">COMPILER GATE</span>
+            <code>GUI-10</code><br /><span class="gate">IN PROGRESS</span>
           </td>
           <td>
             <code>Widget.style</code>, <code>Widget.readStyle</code>, and
@@ -659,7 +659,11 @@
             For each compiler-produced property or stylesheet use, call an
             existing finite layout, color, typography, visibility, effect, or
             state operation. DOM-only CSS remains private to its owning
-            implementation.
+            implementation. The first delete-first pass migrated exact
+            existing <code>flex</code>, <code>align</code>,
+            <code>wrapAnywhere</code>, <code>w</code>/<code>h</code>,
+            <code>maxW</code>/<code>maxH</code>, <code>bg</code>,
+            <code>border</code>, and <code>shadow</code> usages.
           </td>
           <td>
             Stop on a property, pseudo-selector, animation, descendant selector,

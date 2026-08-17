@@ -125,7 +125,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     .rounded("50%")
     .style("object-fit", "cover")
     .bg(fg(0.08))
-    .style("flex", "0 0 auto");
+    .flex("0 0 auto");
   let hasCustomAvatar = false;
   const showIdenticon = () => {
     identiconSvg(myPk, 64).then((svg: string) => {

@@ -69,14 +69,7 @@ export function buildWineView(
     .bindVisible(booting)
     .child(new Label().text(label || "Windows program").size(15))
     .child(new Progress().value(null).w("min(240px, 80%)"))
-    .child(
-      new Label()
-        .bindText(status)
-        .size(13)
-        .color(fg(0.65))
-        .style("text-align", "center")
-        .style("overflow-wrap", "anywhere"),
-    );
+    .child(new Label().bindText(status).size(13).color(fg(0.65)).align("center").wrapAnywhere());
   // Panel is a SIBLING of the canvas host, not a child: rootless-host's
   // adoptPrimary does host.replaceChildren() when it installs the guest canvas.
   const root = new Window(chrome).flexCol().fill().relative().child(host).child(panel);

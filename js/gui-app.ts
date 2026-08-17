@@ -25,9 +25,8 @@ import { styleSheet } from "../sdk/gui/style-rule.ts";
 // No OS-chrome custom-element registrations remain here: every toolkit widget
 // now renders plain elements with absorbed styling. Sidebar/Tabs/Tree/
 // EmptyState's custom elements are DELETED (Phase 2a), ShareStatus's is DELETED
-// (Phase 2c), DataTable renders its table grid via the private DOM engine
-// (sdk/gui/table-grid-dom.ts) instead of wrapping <yore-table> (Phase 2d — the
-// element is retired), and Toolbar/ToolButton/MenuButton/Select stay registered
+// (Phase 2c), DataTable renders ordinary retained Table widgets (Phase 2d —
+// <yore-table> is retired), and Toolbar/ToolButton/MenuButton/Select stay registered
 // elsewhere (app-mount.js/main.js) for the legacy/driver consumers that still
 // construct them directly (Phase 2b) — so this bridge imports none of them.
 
@@ -87,10 +86,8 @@ export interface ToolkitWindowOpts {
   // than quitting. The toolkit app supplies no DOM — gui-app wires it.
   hideOnClose?: boolean;
   /** Shadow-adopted sheets (mountWindow's `styles`). Toolkit apps normally
-   *  pass nothing here — widgets that need a shared component sheet get it
-   *  for free (`DataTable` rides the yore-table rules every app root already
-   *  adopts — js/app-styles.js's `cbTableSheet()`). The escape hatch
-   *  remains for DOM-owning drivers that host classic shared components
+   *  pass nothing here because widgets carry presentation through modifiers.
+   *  The escape hatch remains for DOM-owning drivers that host classic shared components
    *  (filer-window.ts's folder-view/path-bar sheets). */
   styles?: Array<CSSStyleSheet | Promise<CSSStyleSheet>>;
 }

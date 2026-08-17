@@ -91,28 +91,6 @@
 //                        every app shadow root via this module's
 //                        appBaseSheets()/layeredBaseSheets() below, and
 //                        content iframes via an inline `<style>`).
-//   - yore-table.css (embedded in THIS module, `CB_TABLE_CSS` below) — the
-//                        <yore-table> data grid is light-DOM (it renders a
-//                        real <table> into the app's shadow, not its own),
-//                        so like window-body.css above it needs adopting
-//                        rather than being self-contained. Adopting it here
-//                        (once, by reference, into every app root) means the
-//                        DataTable widget is styled with no per-app plumbing and no async
-//                        fetch/FOUC — its `yore-table`-scoped rules are inert
-//                        in windows without a table. Absorbed here in the
-//                        same shell-migration epic #420 close-out that moved
-//                        window-body.css: grepping the whole tree found no
-//                        light-DOM (non-shadow) `yore-table-el`/`yore-table-host`
-//                        consumer — `sdk/gui/toolkit.ts`'s `DataTable`
-//                        widget renders into a shadow root
-//                        (Filer/file-picker windows, both mounted via
-//                        `mountWindow`), so yore-table.css's old
-//                        `@import "yore-table.css"` in css/main.css was dead
-//                        weight — same shape as window-body.css's own
-//                        already-dead main.css entry before it was dropped.
-//                        `css/yore-table.css` itself is deleted — this module
-//                        is the sole surviving copy.
-//
 // What's NOT here (on purpose):
 //   - Theme tokens + cursor vars (css/tokens.css, css/cursors.css) are
 //     custom properties declared on :root. Custom properties are inherited,
@@ -461,148 +439,7 @@ export function layeredWindowBodySheet(layerName: string) {
   return sheet;
 }
 
-// yore-table.css — the <yore-table> data grid rules, verbatim from the retired
-// css/yore-table.css (see the module header above for why this one moved to a
-// constructed sheet built in JS instead of staying a fetched css/ file, same
-// as window-body.css). No `url(...)` references (confirmed — the sort
-// indicator glyph is a `.px-*` class from icons.css, not an inline image),
-// so no base-URL absolutization is needed before `sheet.replaceSync()`.
-const CB_TABLE_CSS = `
-.yore-table-host {
-  display: block;
-  min-width: 0;
-  min-height: 0;
-  overflow: auto;
-  position: relative;
-  /* No \`flex: 1\` default — the table sizes to its content. Apps that
-     want it to fill a flex column container add it explicitly (see
-     internals/style.css). The fill-default was wrong because some
-     panes legitimately want sibling buttons/footers visible below a
-     short table (Wire roots/downloads, Library page footer, etc.). */
-}
-
-.yore-table-el {
-  width: 100%;
-  border-collapse: collapse;
-  font-family: 'VT323', monospace;
-  font-size: 15px;
-  color: rgb(var(--c-fg) / 0.9);
-  table-layout: fixed;
-}
-
-.yore-table-el thead th {
-  /* sticky on its own creates a positioning context for the absolute-
-     positioned resize handle child — no separate \`position: relative\`
-     needed. */
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  text-align: left;
-  font-weight: 600;
-  padding: 2px 10px;
-  /* Sticky thead sits ON TOP of scrolled body rows — background MUST be
-     opaque so the rows beneath don't show through. Solid bg-window base
-     + accent-tint overlay = tinted-but-opaque. */
-  background-color: var(--bg-window);
-  background-image: linear-gradient(rgb(var(--c-accent) / 0.12), rgb(var(--c-accent) / 0.12));
-  color: rgb(var(--c-fg) / 0.95);
-  border-bottom: 1px solid rgb(var(--c-accent) / 0.4);
-  user-select: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  box-sizing: border-box;
-}
-.yore-table-el thead th.yore-table-th-sortable { cursor: var(--cursor-pointer); }
-.yore-table-el thead th.yore-table-th-sortable:hover {
-  background-image: linear-gradient(rgb(var(--c-accent) / 0.22), rgb(var(--c-accent) / 0.22));
-}
-.yore-table-el thead th.yore-table-th-drag-over-left {
-  box-shadow: inset 2px 0 0 0 rgb(var(--c-accent));
-}
-.yore-table-el thead th.yore-table-th-drag-over-right {
-  box-shadow: inset -2px 0 0 0 rgb(var(--c-accent));
-}
-
-.yore-table-el .yore-table-th-label { display: inline-block; vertical-align: middle; }
-/* Sort indicator: a real SVG glyph from icons.css, not a unicode arrow. */
-.yore-table-el .yore-table-sort-ind {
-  display: inline-block;
-  margin-left: 4px;
-  width: 12px;
-  height: 12px;
-  vertical-align: middle;
-  opacity: 0.85;
-}
-
-/* Resize handle — sits on the right edge of each header cell. */
-.yore-table-el .yore-table-resize-handle {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 6px;
-  height: 100%;
-  cursor: var(--cursor-col-resize);
-  user-select: none;
-  touch-action: none;
-  background: transparent;
-}
-.yore-table-el .yore-table-resize-handle:hover,
-.yore-table-el .yore-table-resize-handle.is-resizing {
-  background: rgb(var(--c-accent) / 0.5);
-}
-
-.yore-table-el tbody tr               { border-bottom: 1px solid rgb(var(--c-accent) / 0.12); }
-.yore-table-el tbody tr:nth-child(odd){ background: rgb(var(--c-accent) / 0.04); }
-.yore-table-el tbody tr:hover         { background: rgb(var(--c-accent) / 0.1); cursor: var(--cursor-pointer); }
-.yore-table-el tbody tr.is-selected   { background: rgb(var(--c-accent) / 0.22); }
-.yore-table-el tbody td {
-  padding: 4px 10px;
-  vertical-align: middle;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  box-sizing: border-box;
-}
-`;
-
-function buildCbTableSheet(layerName?: string) {
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(layerName ? `@layer ${layerName} {\n${CB_TABLE_CSS}\n}` : CB_TABLE_CSS);
-  return sheet;
-}
-
-let cbTableSheetCache: CSSStyleSheet | null = null;
-const layeredCbTableSheetCache = new Map<string, CSSStyleSheet>();
-
-// The shared, unlayered yore-table sheet — built once, cached, and safe to
-// adopt by reference into any number of shadow roots (same contract as
-// js/base-sheet.js's `baseSheet()`/`iconsSheet()` and this module's own
-// `windowBodySheet()`).
-export function cbTableSheet() {
-  return (cbTableSheetCache ??= buildCbTableSheet());
-}
-
-// Toolkit-window variant: the same text wrapped in `@layer ${layerName}` —
-// see `layeredBaseSheets()` below for the full rationale (identical to the
-// one js/base-sheet.js documents for its own `layeredBaseSheet()`).
-export function layeredCbTableSheet(layerName: string) {
-  let sheet = layeredCbTableSheetCache.get(layerName);
-  if (!sheet) {
-    sheet = buildCbTableSheet(layerName);
-    layeredCbTableSheetCache.set(layerName, sheet);
-  }
-  return sheet;
-}
-
-type BaseSheetTuple = [
-  CSSStyleSheet,
-  CSSStyleSheet,
-  CSSStyleSheet,
-  CSSStyleSheet,
-  CSSStyleSheet,
-  CSSStyleSheet,
-];
+type BaseSheetTuple = [CSSStyleSheet, CSSStyleSheet, CSSStyleSheet, CSSStyleSheet, CSSStyleSheet];
 let basePromise: Promise<BaseSheetTuple> | null = null;
 let layeredBasePromise: Promise<BaseSheetTuple> | null = null;
 
@@ -639,7 +476,6 @@ export function appBaseSheets() {
       iconsSheet(),
       scrollbarSheet(),
       windowBodySheet(),
-      cbTableSheet(),
       import("../sdk/gui/style-rule.ts").then((m) => m.styleSheet()),
     ]);
   }
@@ -667,7 +503,6 @@ export function layeredBaseSheets() {
       layeredIconsSheet(LEGACY_BASE_LAYER),
       layeredScrollbarSheet(LEGACY_BASE_LAYER),
       layeredWindowBodySheet(LEGACY_BASE_LAYER),
-      layeredCbTableSheet(LEGACY_BASE_LAYER),
       import("../sdk/gui/style-rule.ts").then((m) => m.styleSheet()),
     ]);
   }

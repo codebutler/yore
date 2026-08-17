@@ -99,17 +99,11 @@ const FOLDER_VIEW_CSS = `
   flex-direction: column;
   position: relative;
 }
-/* Phase 2d retired the <yore-table> custom element — DataTable renders a
-   .yore-table-host widget. Keep the flex fill so list mode
-   stretches to the pane height (thead sticky; empty space scrolls with
-   the host, matching icon-mode's full-pane grid). */
-.yore-folder-view-list-wrap > .yore-table-host {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-.yore-folder-view-list-wrap > .yore-table-host tbody tr:hover { cursor: var(--cursor-default); }
-.yore-folder-view-list-wrap > .yore-table-host tbody tr.dragging { opacity: 0.5; }
-.yore-folder-view-list-wrap > .yore-table-host tbody tr.drop-target {
+/* Folder View still owns native file drag/drop decoration while DataTable
+   owns the table's ordinary presentation through widget modifiers. */
+.yore-folder-view-list-wrap tbody tr:hover { cursor: var(--cursor-default); }
+.yore-folder-view-list-wrap tbody tr.dragging { opacity: 0.5; }
+.yore-folder-view-list-wrap tbody tr.drop-target {
   outline: 1px solid rgb(var(--c-accent) / 0.85);
   outline-offset: -1px;
 }

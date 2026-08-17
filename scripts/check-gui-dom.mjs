@@ -58,18 +58,6 @@ const DOM_GLOBALS = new Set([
 // file → { globals: Set<string>, reason }. Every boundary in sdk/gui, named.
 const ALLOWLIST = new Map([
   [
-    "sdk/gui/table-grid-dom.ts",
-    {
-      globals: new Set(["document", "window", "Node"]),
-      reason:
-        "the lifted @tanstack/table-core DOM-construction + interaction engine — " +
-        "the ONE file in sdk/gui that builds elements with document.createElement " +
-        "(every other file goes through the createEl/wrapEl platform seam), renders " +
-        "cell accessors that may return a Node, and tracks column-resize drags via " +
-        "window mouseup/touchend listeners.",
-    },
-  ],
-  [
     "sdk/gui/surface.ts",
     {
       globals: new Set(["document"]),
@@ -178,7 +166,7 @@ const files = readdirSync(guiDir)
   .map((f) => join(guiDir, f));
 
 const findings = [];
-let elementConstructionOutsideEngine = [];
+let directElementConstruction = [];
 
 for (const file of files) {
   const rel = relative(root, file);
@@ -209,20 +197,17 @@ for (const file of files) {
     }
     ts.forEachChild(node, visit);
   };
-  // Crown-jewel invariant: real element construction lives ONLY in the
-  // table-grid engine. Everywhere else builds through createEl/wrapEl. Walk the
-  // AST (not the raw text) so `document.createElement` inside a comment or a
-  // string doesn't false-positive.
+  // Crown-jewel invariant: sdk/gui builds through createEl/named widgets, never
+  // document.createElement. Walk the AST so comments and strings do not match.
   const construction = (node) => {
     if (
-      rel !== "sdk/gui/table-grid-dom.ts" &&
       ts.isPropertyAccessExpression(node) &&
       ts.isIdentifier(node.expression) &&
       node.expression.text === "document" &&
       node.name.text === "createElement"
     ) {
       const { line } = src.getLineAndCharacterOfPosition(node.getStart());
-      elementConstructionOutsideEngine.push(`${rel}:${line + 1}: document.createElement`);
+      directElementConstruction.push(`${rel}:${line + 1}: document.createElement`);
     }
     ts.forEachChild(node, construction);
   };
@@ -244,17 +229,17 @@ if (findings.length) {
       "genuine boundary, add/extend the ALLOWLIST entry in this file with a reason.",
   );
 }
-if (elementConstructionOutsideEngine.length) {
+if (directElementConstruction.length) {
   failed = true;
   console.error(
-    "\n✗ gui-DOM gate: document.createElement outside the table-grid engine — build " +
-      "elements through createEl()/named toolkit widgets, not raw:\n",
+    "\n✗ gui-DOM gate: document.createElement in sdk/gui — build elements through " +
+      "createEl()/named toolkit widgets, not raw:\n",
   );
-  for (const e of elementConstructionOutsideEngine) console.error("  " + e);
+  for (const e of directElementConstruction) console.error("  " + e);
 }
 if (failed) process.exit(1);
 
 console.log(
   `✓ gui-DOM gate: ${files.length} sdk/gui files are DOM-free outside ` +
-    `${ALLOWLIST.size} documented boundaries; element construction confined to table-grid-dom.ts.`,
+    `${ALLOWLIST.size} documented boundaries; no direct element construction.`,
 );

@@ -30,7 +30,7 @@ import {
   observeElementRect,
   observeElementOffset,
 } from "../../vendor/tanstack-virtual/tanstack-virtual.mjs";
-import { createTableGridDom, type TableGridDomController } from "./table-grid-dom.ts";
+import { TableGridModel, type TableGridModelHeader } from "./table-grid-model.ts";
 import type { MenuItem } from "./menu.ts";
 // The icon-tile grid substrate (marquee/deselect + the shared
 // .yore-marquee/.yore-tile-rename micro-sheet) — plain JS, statically importable
@@ -1928,14 +1928,15 @@ export class FieldLabel extends Widget {
   }
 }
 
-// The `<table>` family — server's KV/leases tables, settings-network's DHCP
-// table, weave's request-context table. Thin typed wrappers (styling stays
-// fluent; `each(items, render, host)` takes a TableBody as its reactive
-// host). A sortable/resizable DATA table is a different animal — that's the
-// OS <yore-table>, still on the #438 roadmap for a toolkit wrapper.
+// The `<table>` family — thin typed wrappers used directly by simple tables
+// and internally by the sortable/resizable DataTable below. Styling stays
+// fluent; `each(items, render, host)` takes a TableBody as its reactive host.
 export class Table extends Widget {
   constructor() {
     super("table");
+  }
+  fixedLayout(): this {
+    return this.set("table-layout", "fixed");
   }
 }
 export class TableHead extends Widget {
@@ -2951,24 +2952,19 @@ export class Tree extends Widget {
   }
 }
 
-// A sortable, resizable data grid — renders the table grid via the
-// private DOM engine (sdk/gui/table-grid-dom.ts: sort, column resize/drag-
-// reorder, sticky thead, optional `persist` localStorage state; the
-// tanstack-table-core engine under vendor/tanstack-table/). The yore-table
-// rules (js/app-styles.js's `cbTableSheet()`) are one of the base sheets
-// adopted into every app root, so a DataTable caller stays zero-CSS — no
-// importCss/styles: plumbing, no async fetch. DataTable is the only public
-// table surface; apps never import the DOM engine.
+// A sortable, resizable data grid. TanStack remains the private headless state
+// engine (sort, column widths/order, persistence); the retained view is made
+// entirely from the Table/TableRow/TableCell/Box/Icon widgets above. DataTable
+// is the only public surface — callers do not know or care which state engine
+// drives it, and no table-specific stylesheet is adopted into app roots.
 //
 // Declarative: `.columns([...])` + `.data(rows)` (or `.bindData(signal)` to
 // track a reactive list). Row interaction reports VALUES, not DOM
 // (`onRowClick`/`onRowDblClick` get the row + index + a plain click-info
 // record, never a `<tr>`), matching the toolkit's "no held references"
 // contract. `.rowClass(fn)` is the `.is-selected` seam — drive it from a
-// selection Set/computed, same shape as the engine's raw `setRowClass`.
-// A column's `cell` may return a Widget (unwrapped only inside this DOM-owning
-// implementation), string, or number, so rendered cells can use ordinary
-// toolkit children without the app reaching for DOM.
+// selection Set/computed. A column's `cell` may return a Widget, string, or
+// number, so rendered cells use ordinary retained-widget ownership.
 export interface DataTableColumn<T> {
   readonly id: string;
   readonly header: string;
@@ -2986,71 +2982,68 @@ export interface DataTableRowClickInfo {
   readonly shift: boolean;
   readonly ctrlOrMeta: boolean;
 }
+
+class DataTableRow extends TableRow {
+  classes(value: string | null): this {
+    if (!value) return this;
+    for (const name of value.split(/\s+/)) if (name) this.node.addClass(name);
+    return this;
+  }
+  onDataClick(fn: (info: DataTableRowClickInfo) => void): this {
+    return this.own(
+      this.node.on("click", (event) => {
+        const mouse = event as MouseEvent;
+        fn({ shift: mouse.shiftKey, ctrlOrMeta: mouse.ctrlKey || mouse.metaKey });
+      }),
+    );
+  }
+}
+
 export class DataTable<T = unknown> extends Widget {
-  private readonly grid: TableGridDomController<T>;
+  private readonly model: TableGridModel<T>;
+  private columnsValue: ReadonlyArray<DataTableColumn<T>> = [];
+  private rowClassFn: ((row: T, i: number) => string | null) | null = null;
+  private renderedTable: Table | null = null;
   private onRowClickFn: ((row: T, index: number, info: DataTableRowClickInfo) => void) | null =
     null;
   private onRowDblClickFn: ((row: T, index: number) => void) | null = null;
 
   constructor() {
     super("div");
-    this.grow().minH(0);
-    this.grid = createTableGridDom<T>(this.node.raw, {
-      onRowClick: (row, index, info) => {
-        this.onRowClickFn?.(row, index, info);
-      },
-      onRowDblClick: (row, index) => {
-        this.onRowDblClickFn?.(row, index);
-      },
-    });
-    this.own(() => this.grid.destroy());
+    this.grow().minW(0).minH(0).scroll().relative();
+    this.model = new TableGridModel<T>(() => this.renderTable());
+    this.own(() => this.renderedTable?.dispose());
   }
-  /** Column definitions (the engine's declarative `setColumns`). A Widget
-   *  `cell` result is unwrapped to its element at the boundary. */
+  /** Column definitions (the engine's declarative `setColumns`). */
   columns(cols: ReadonlyArray<DataTableColumn<T>>): this {
-    this.grid.setColumns(
-      cols.map((c) => ({
-        id: c.id,
-        header: c.header,
-        accessor: c.accessor,
-        sortable: c.sortable,
-        resizable: c.resizable,
-        width: c.width,
-        minWidth: c.minWidth,
-        align: c.align,
-        cell: c.cell
-          ? (row: T): string | Node => {
-              const out = c.cell?.(row);
-              return out instanceof Widget ? out.__deprecated_el : String(out ?? "");
-            }
-          : undefined,
-      })),
-    );
+    this.columnsValue = cols;
+    this.model.setColumns(cols);
     return this;
   }
   /** Row data (imperative — call again to replace). */
   data(rows: readonly T[]): this {
-    this.grid.setData(rows);
+    this.model.setData(rows);
     return this;
   }
   /** Track a reactive row list — re-sets `data` whenever the signal changes. */
   bindData(src: ReadSignal<T[]>): this {
     return this.own(
       effect(() => {
-        this.grid.setData(src.get());
+        this.model.setData(src.get());
       }),
     );
   }
   /** localStorage column-state key (sort/widths/order) — the engine's
    *  `setPersist`. */
   persist(key: string): this {
-    this.grid.setPersist(key);
+    this.model.setPersist(key);
     return this;
   }
   /** Per-row extra class — the `.is-selected` seam. Called with the row's
    *  original value + its rendered index. */
   rowClass(fn: (row: T, i: number) => string | null): this {
-    this.grid.setRowClass(fn);
+    this.rowClassFn = fn;
+    this.renderTable();
     return this;
   }
   onRowClick(fn: (row: T, index: number, info: DataTableRowClickInfo) => void): this {
@@ -3064,13 +3057,162 @@ export class DataTable<T = unknown> extends Widget {
   /** Force a re-render without changing data (e.g. after mutating rowClass
    *  inputs out-of-band). */
   refresh(): this {
-    this.grid.refresh();
+    this.renderTable();
     return this;
   }
   /** Currently visible rows in their sorted on-screen order. Values only;
-   *  native row elements remain private to the DOM engine. */
+   *  table rows remain private to the widget. */
   visibleRows(): T[] {
-    return this.grid.getVisibleRows();
+    return this.model.visibleRows();
+  }
+
+  private headerCell(header: TableGridModelHeader, width: Signal<number>): TableHeaderCell {
+    const cell = new TableHeaderCell(header.label)
+      .sticky()
+      .z(1)
+      .w(width.get())
+      .weight(600)
+      .align("left")
+      .padY(2)
+      .padX(10)
+      .bg(`color-mix(in srgb, ${accent()} 12%, ${bgWindow()})`)
+      .color(fg(0.95))
+      .borderBottom(accent(0.4))
+      .noSelect()
+      .ellipsis()
+      .boxBorder()
+      .bindStyle(
+        "width",
+        computed(() => `${width.get()}px`),
+      )
+      .reorderItem(header.id);
+
+    const spec = this.columnsValue.find((column) => column.id === header.id);
+    if (spec?.align) cell.align(spec.align);
+    if (header.sortable) {
+      cell
+        .cursor("pointer")
+        .hover((style) => style.bg(`color-mix(in srgb, ${accent()} 22%, ${bgWindow()})`))
+        .onClick(() => this.model.toggleSorting(header.id));
+      if (header.sorted) {
+        cell.child(
+          new Icon(header.sorted === "asc" ? "chevron-up-2" : "chevron-down-2")
+            .display("inline")
+            .mL(4)
+            .w(12)
+            .h(12)
+            .vAlign("middle")
+            .opacity(0.85),
+        );
+      }
+    }
+
+    if (header.resizable) {
+      let startWidth = header.width;
+      const handle = new Box()
+        .absolute()
+        .top(0)
+        .right(0)
+        .w(6)
+        .h("100%")
+        .cursor("col-resize")
+        .noSelect()
+        .touchAction("none")
+        .bg("transparent")
+        .hover((style) => style.bg(accent(0.5)))
+        .noDrag()
+        .onPointerPress((event) => {
+          event.preventDefault();
+          event.consume();
+        })
+        .onClick((event) => event.consume())
+        .draggable({
+          axis: "x",
+          onStart: () => {
+            startWidth = width.get();
+          },
+          onMove: ({ dx }) => {
+            width.set(this.model.resizeColumn(header.id, startWidth + dx, false));
+          },
+          onEnd: ({ dx }) => {
+            const next = this.model.resizeColumn(header.id, startWidth + dx, false);
+            width.set(next);
+            this.model.resizeColumn(header.id, next, true);
+          },
+        });
+      cell.child(handle);
+    }
+    return cell;
+  }
+
+  private renderTable(): void {
+    this.renderedTable?.dispose();
+    this.renderedTable = null;
+    this.clearChildren();
+
+    const headers = this.model.headers();
+    if (headers.length === 0) return;
+    const widths = new Map(headers.map((header) => [header.id, signal(header.width)]));
+    const headRow = new TableRow().reorderable({
+      axis: "x",
+      onReorder: (source, target, after) => this.model.reorderColumn(source, target, after),
+    });
+    for (const header of headers) {
+      const width = widths.get(header.id);
+      if (width) headRow.child(this.headerCell(header, width));
+    }
+
+    const head = new TableHead().child(headRow);
+    const body = new TableBody();
+    const specs = new Map(this.columnsValue.map((column) => [column.id, column]));
+    const rows = this.model.rows();
+    for (let index = 0; index < rows.length; index++) {
+      const rowValue = rows[index];
+      const className = this.rowClassFn?.(rowValue.original, index) ?? null;
+      const selected = className?.split(/\s+/).includes("is-selected") ?? false;
+      const row = new DataTableRow()
+        .classes(className)
+        .borderBottom(accent(0.12))
+        .when(index % 2 === 0, (value) => value.bg(accent(0.04)))
+        .hover((style) => style.bg(accent(0.1)).cursor("pointer"))
+        .selected(signal(selected), (style) => style.bg(accent(0.22)))
+        .onDataClick((info) => this.onRowClickFn?.(rowValue.original, index, info))
+        .onDoubleClick(() => this.onRowDblClickFn?.(rowValue.original, index));
+
+      for (const cellValue of rowValue.cells) {
+        const spec = specs.get(cellValue.columnId);
+        const width = widths.get(cellValue.columnId);
+        if (!spec || !width) continue;
+        const cell = new TableCell()
+          .w(width.get())
+          .padY(4)
+          .padX(10)
+          .vAlign("middle")
+          .ellipsis()
+          .boxBorder()
+          .bindStyle(
+            "width",
+            computed(() => `${width.get()}px`),
+          );
+        if (spec.align) cell.align(spec.align);
+        const content = spec.cell?.(cellValue.row) ?? spec.accessor(cellValue.row);
+        if (content instanceof Widget) cell.child(content);
+        else cell.text(String(content ?? ""));
+        row.child(cell);
+      }
+      body.child(row);
+    }
+
+    const table = new Table()
+      .wFull()
+      .borderCollapse()
+      .fixedLayout()
+      .font("'VT323', monospace")
+      .size(15)
+      .color(fg(0.9))
+      .children([head, body]);
+    this.renderedTable = table;
+    this.appendWidget(table);
   }
 }
 

@@ -771,10 +771,10 @@
           <td>
             Completed without a replacement wrapper or new native escape.
             Filer list mode was verified interactively after the migration.
-            The DOM engine now lives in the internal
-            <code>table-grid-dom.ts</code> module and is imported only by
-            <code>DataTable</code>. The former public factory and its module
-            path are deleted.
+            A follow-up kept TanStack as the private headless state engine but
+            rebuilt the retained view from YoreUI table widgets. The former
+            public factory, private DOM renderer, and shared table stylesheet
+            are deleted.
           </td>
           <td>
             <pre><code class="language-diff">- const grid = createTableGrid&lt;FolderEntry&gt;(tableHost, options);

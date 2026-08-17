@@ -24,10 +24,9 @@
 // desktop-only half here changes nothing); folderViewSheet() (js/folder-view.js
 // — picker-family PR-A2) styles that module's own `.yore-folder-view-*` DOM
 // (the flex container, list-mode chrome, icon-mode tile content), replacing
-// the retired `css/yore-folder-view.css`. folder-view.js's list mode embeds a
-// raw <yore-table>; its rules (js/app-styles.js's `cbTableSheet()`) are a base
-// sheet adopted into every app root, so no per-window adoption is needed for
-// it. js/path-bar.js needs no adopted sheet at all — it renders itself as
+// the retired `css/yore-folder-view.css`. Its list mode uses the retained
+// DataTable widget, so no table sheet is adopted here. js/path-bar.js needs no
+// adopted sheet at all — it renders itself as
 // sdk/gui toolkit widgets (picker-family PR-A3, which retired
 // css/yore-path-bar.css); only folder-view/icon-tile (the remaining classic
 // shared components this window hosts) are adopted here.

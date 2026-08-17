@@ -1432,8 +1432,8 @@ const ICONS_CSS_ABS = absolutizeUrls(ICONS_CSS, `${CSS_DIR}icons.css`);
 // variant), verbatim from the retired `css/scrollbar.css` — the third file
 // absorbed into this module (shell-migration epic #420 close-out, alongside
 // base.css/icons.css above). It joins them here rather than living in
-// js/app-styles.js (which owns yore-table.css and the embedded window-body
-// sheet — see that module's header) because scrollbar.css shares base.css's
+// js/app-styles.js (which owns the embedded window-body sheet — see that
+// module's header) because scrollbar.css shares base.css's
 // exact two-audience shape: DOCUMENT-level (every scrollable element in the
 // light-DOM system chrome — desktop, taskbar, dialogs) AND every app shadow
 // root (adopted via appBaseSheets() in js/app-styles.js, which imports
@@ -1701,9 +1701,7 @@ export function layeredScrollbarSheet(layerName: string) {
 // never decided a cascade fight.
 //
 // scrollbar.css joined the two above in the shell-migration epic #420
-// close-out (the last two remaining `css/` base-sheet files, alongside
-// yore-table.css — see js/app-styles.js's header for that one). Its original
-// main.css slot sat right after cursors.css, ahead of yore-table.css and every
+// close-out. Its original main.css slot sat right after cursors.css, ahead of every
 // other yore-*.css file — hoisting it up here too is safe for the same reason
 // icons.css's hoist was: verified (grep of every css/ file + sdk/gui/*.ts)
 // that nothing else in the chain declares an equal-specificity rule for

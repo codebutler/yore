@@ -1,5 +1,5 @@
 // view-processes.ts — the Processes tab: every running app + active service
-// in the OS DataTable (<yore-table> — same component + persist key as the
+// in the OS DataTable (same component + persist key as the
 // classic app), with Quit (cooperative) / Kill (forceful) / Stop actions.
 // Driven by the registry's process/service-changed bus topics plus a 1s poll
 // (window counts can change without either topic firing).

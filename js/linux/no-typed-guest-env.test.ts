@@ -40,3 +40,14 @@ test("the Linux app must not grow its own typed-env workaround", () => {
   expect(linuxApp).not.toMatch(/export DISPLAY/);
   expect(linuxApp).not.toMatch(/waylandproxyd/);
 });
+
+test("a durable boot mirror enables capture in the same disk flush", () => {
+  const body = kernel.match(
+    /async function persistStateDiskBody\(\): Promise<void> \{([\s\S]*?)\n  \}/,
+  )?.[1];
+  expect(body).toBeDefined();
+  expect(body!.indexOf("await recordBootMirrorState()")).toBeGreaterThan(-1);
+  expect(body!.indexOf("await recordBootMirrorState()")).toBeLessThan(
+    body!.indexOf("captureStateDiskDelta()"),
+  );
+});

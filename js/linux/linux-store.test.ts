@@ -225,11 +225,41 @@ describe("linux-store", () => {
     expect(new Uint8Array(mirror!.vmlinux)).toEqual(kern);
     expect(new Uint8Array(mirror!.initramfs)).toEqual(initrd);
     expect(mirror!.manifest?.kernelAbi).toBe(12);
+    expect(await v.stat(`${linuxBootCurrentDir()}/vmlinux.wasm`)).toBeNull();
+    expect(await v.stat(`${linuxBootCurrentDir()}/initramfs.cpio.gz`)).toBeNull();
     const state = await loadLinuxState(v);
     expect(state?.installed).toBe(true);
     expect(state?.generation).toBe(2);
     expect(state?.kernelAbi).toBe(12);
     expect(state?.bootMode).toBe("mmu");
+  });
+
+  it("rejects a current pointer whose retained generation metadata does not match", async () => {
+    const v = memVfs();
+    await writeBootMirror(
+      {
+        generation: 2,
+        vmlinux: new Uint8Array([1]),
+        initramfs: new Uint8Array([2]),
+        manifest: { generation: 2, kernelAbi: 14, mode: "mmu", system: "/nix/store/mmu" },
+      },
+      v,
+    );
+    const body = JSON.stringify({
+      generation: 2,
+      kernelAbi: 14,
+      mode: "nommu",
+      system: "/nix/store/nommu",
+    });
+    await v.write(`${linuxBootCurrentDir()}/manifest.json`, {
+      type: "file",
+      body,
+      mime: "application/json",
+      size: body.length,
+      origName: "manifest.json",
+      versioning: false,
+    });
+    expect(await loadBootMirror(v)).toBeNull();
   });
 
   it("retains generations and rolls current back to the newest compatible predecessor", async () => {
@@ -305,7 +335,7 @@ describe("linux-store", () => {
 
     const write = v.write.bind(v);
     v.write = async (path, record) => {
-      if (path === `${linuxBootCurrentDir()}/vmlinux.wasm`) throw new Error("quota exhausted");
+      if (path === `${linuxBootCurrentDir()}/manifest.json`) throw new Error("quota exhausted");
       return write(path, record);
     };
 

@@ -136,6 +136,10 @@ export function createKernelService(
   let stateLock: ResourceLock | null = null;
   let activeMode: LinuxMode | null = null;
   let stateDiskBytes = DEFAULT_STATE_DISK_BYTES;
+  // An incomplete first install has no durable boot mirror and will reformat
+  // vdb on retry. Keep its seed-copy dirties in the shared image until the
+  // mirror appears, then persist one frame instead of an O(n²) append series.
+  let stateDiskInstalled = false;
   /** Latest incremental frame that may not have reached durable storage yet. */
   let pendingDiskOverlay: Blob | null = null;
   let autosaveTimer: ReturnType<typeof setInterval> | null = null;
@@ -242,6 +246,7 @@ export function createKernelService(
         await saveLinuxState(state);
       }
       stateDiskBytes = state.diskBytes;
+      stateDiskInstalled = state.installed;
       activeMode = mode;
       const stateImage = await materializeStateDiskImage(state.diskBytes);
 
@@ -412,6 +417,7 @@ export function createKernelService(
     const guarded = attempt.catch(async (error) => {
       stopDiskAutosave();
       activeMode = null;
+      stateDiskInstalled = false;
       try {
         await stateLock?.release();
       } catch {}
@@ -462,6 +468,7 @@ export function createKernelService(
       current.kernelAbi === ENGINE_ABI &&
       current.systemPath === mirror.manifest?.system
     ) {
+      stateDiskInstalled = true;
       return;
     }
     await saveLinuxState({
@@ -472,6 +479,7 @@ export function createKernelService(
       kernelAbi: ENGINE_ABI,
       systemPath: mirror.manifest?.system,
     });
+    stateDiskInstalled = true;
   }
 
   /** Serialize worker snapshots and append each incremental CBHD frame. */
@@ -481,6 +489,7 @@ export function createKernelService(
   }
 
   function captureStateDiskDelta(): Blob | null {
+    if (!stateDiskInstalled) return null;
     const disk = handle?.saveDisk?.() ?? null;
     if (disk) {
       pendingDiskOverlay = pendingDiskOverlay
@@ -494,12 +503,16 @@ export function createKernelService(
     const h = handle;
     if (!h?.saveDisk) return;
     try {
+      // Activation may have completed since the previous autosave. Record the
+      // durable boot mirror first so the same flush captures the seed-copy
+      // dirties that produced it; otherwise shutdown can mark the install
+      // durable while leaving the state disk empty until a later autosave.
+      await recordBootMirrorState();
       const pending = captureStateDiskDelta();
       if (pending) {
         await appendStateDiskOverlay(pending);
         if (pendingDiskOverlay === pending) pendingDiskOverlay = null;
       }
-      await recordBootMirrorState();
     } catch (error) {
       console.error("[linux] state disk flush failed", error);
     }
@@ -643,6 +656,7 @@ export function createKernelService(
     wlProxyPromise = null;
     compositorReady = null;
     activeMode = null;
+    stateDiskInstalled = false;
     pendingDiskOverlay = null;
     if (activity) {
       activity = null;

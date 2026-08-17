@@ -6,8 +6,8 @@
 // an open/append seam on top of replace-only `vfs.write`.
 //
 // Representation: a file record may carry `blobs: Blob[]` (append-built)
-// instead of a single `blob`. Each write appends one Blob part and persists
-// the record; prior parts stay as already-stored Blob handles, so append
+// instead of a single `blob`. Each write appends one Blob part and normally
+// persists the record; prior parts stay as already-stored Blob handles, so append
 // does not rewrite earlier bytes. `readBlob` coalesces with `new Blob(parts)`
 // (a view, not a copy). Ordinary `vfs.write({ blob })` still uses `blob`
 // and clears `blobs`.
@@ -23,17 +23,23 @@ export interface OpenWriteOpts {
    * Defaults to false; pass true only if you really want that.
    */
   versioning?: boolean;
+  /**
+   * Buffer mutations until flush/close. Intended for POSIX-style callers that
+   * have an explicit fsync/close seam (for example the 9P server). Ordinary
+   * resumable downloads keep the default per-write durability.
+   */
+  deferPersistence?: boolean;
 }
 
 export interface VfsWriter {
   readonly path: string;
-  /** Bytes durable on disk (not counting an in-flight write). */
+  /** Current logical byte length, including deferred mutations. */
   readonly size: number;
-  /** Append bytes and persist. */
+  /** Append bytes and persist (or buffer when deferPersistence is enabled). */
   write(data: BufferSource | Blob): Promise<void>;
-  /** Shrink the file to `size` bytes (0 ≤ size ≤ current). Persists. */
+  /** Shrink the file to `size` bytes (0 ≤ size ≤ current). */
   truncate(size: number): Promise<void>;
-  /** Flush is a no-op today (every write persists); kept for POSIX familiarity. */
+  /** Persist buffered mutations, if any. */
   flush(): Promise<void>;
   /** Finish the writer. Further write/truncate reject. */
   close(): Promise<void>;
@@ -72,6 +78,13 @@ export function partsByteLength(parts: readonly Blob[]): number {
 export function coalesceBlob(parts: readonly Blob[], mime?: string): Blob {
   if (parts.length === 1 && (!mime || parts[0].type === mime)) return parts[0];
   return new Blob(parts as Blob[], mime ? { type: mime } : undefined);
+}
+
+/** Persist append-built content without also cloning a composite copy into
+ * IndexedDB. `readBlob()` coalesces `blobs` on demand; storing both forms makes
+ * every append duplicate the complete logical file in browser storage. */
+export function storedPartsPayload(parts: readonly Blob[]): { blob?: Blob; blobs?: Blob[] } {
+  return parts.length ? { blobs: parts.slice() } : { blob: new Blob([]) };
 }
 
 /**
@@ -124,9 +137,12 @@ export async function createWriter(
   opts: OpenWriteOpts = {},
 ): Promise<VfsWriter> {
   const versioning = opts.versioning === true;
+  const deferPersistence = opts.deferPersistence === true;
   let mime = opts.mime;
   let parts: Blob[] = [];
   let closed = false;
+  let dirty = false;
+  let revision = 0;
 
   const existing = await store.load();
   if (opts.append && existing) {
@@ -138,12 +154,15 @@ export async function createWriter(
   }
 
   const persist = async () => {
-    const size = partsByteLength(parts);
-    await store.save(parts, {
+    const savingParts = parts.slice();
+    const savingRevision = revision;
+    const size = partsByteLength(savingParts);
+    await store.save(savingParts, {
       mime,
       size,
       versioning,
     });
+    if (revision === savingRevision) dirty = false;
   };
 
   // Empty truncate/create should still leave a zero-byte file so resume
@@ -164,25 +183,40 @@ export async function createWriter(
       const chunk = asBlob(data);
       if (chunk.size === 0) return;
       parts = parts.concat(chunk);
-      await persist();
+      revision += 1;
+      if (deferPersistence) dirty = true;
+      else await persist();
     },
     async truncate(size: number) {
       guard();
       parts = truncateParts(parts, size);
-      await persist();
+      revision += 1;
+      if (deferPersistence) dirty = true;
+      else await persist();
     },
     async flush() {
       guard();
-      // Every write already persists; nothing buffered.
+      if (dirty) await persist();
     },
     async close() {
       if (closed) return;
       closed = true;
-      await persist();
+      try {
+        if (dirty) await persist();
+      } catch (error) {
+        closed = false;
+        throw error;
+      }
     },
     async abort() {
       if (closed) return;
       closed = true;
+      try {
+        if (dirty) await persist();
+      } catch (error) {
+        closed = false;
+        throw error;
+      }
       // Leave durable bytes as-is for append-resume.
     },
   };

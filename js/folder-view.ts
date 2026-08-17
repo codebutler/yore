@@ -46,13 +46,9 @@ import {
   upgradeGlyphWhenDetected,
   setGlyphSyncStatus,
 } from "./icon-glyph.ts";
-// arrowKeyTileNav is the one icon-tile.js helper still imported directly —
-// it drives handleArrowKey below, which is scoped to the WHOLE view root
-// (not a single grid instance: icon mode rebuilds a fresh IconGrid every
-// render, list mode has no tiles at all). wireTileBehaviors/wireGridDeselect/
-// wireMarquee live in the toolkit's IconGrid widget (shell-migration epic
-// #420, picker-family PR-A1) — see buildIconBody below.
-import { arrowKeyTileNav } from "./icon-tile.ts";
+// IconGrid owns tile selection, marquee, context projection, and spatial
+// keyboard navigation. Folder View routes finite key values into the current
+// grid and receives selected path ids back.
 import { getSyncStatus, subscribeSyncStatus } from "./folder-sync/status.ts";
 import { tooltip } from "./tooltip.ts";
 import { makeDraggable, makeFolderDropTarget } from "./drop-targets.ts";
@@ -61,6 +57,7 @@ import { extractDropFiles, importDropFilesInto } from "./external-drop.ts";
 import { openIconMenu, openFolderMenu } from "./icon-menu.ts";
 import { isDropletEntry } from "./scripting/droplet-manifest.ts";
 import { wrapEl, type Host } from "../sdk/platform/dom.ts";
+import type { Box, IconGrid, IconGridKeyInput } from "../sdk/gui/toolkit.ts";
 // `sdk/gui/toolkit.ts` (DataTable in list mode, IconGrid in icon mode) is
 // loaded lazily at the point of use.
 
@@ -73,13 +70,7 @@ export interface FolderViewHandle {
   getSelection: () => Set<string>;
   setSelection: (paths: Set<string> | Iterable<string>) => void;
   setEntries: (entries: unknown[] | null) => void;
-  handleArrowKey: (e: {
-    metaKey?: boolean;
-    ctrlKey?: boolean;
-    altKey?: boolean;
-    shiftKey?: boolean;
-    key: string;
-  }) => boolean;
+  handleArrowKey: (e: IconGridKeyInput) => boolean;
   destroy: () => void;
 }
 
@@ -121,12 +112,9 @@ const FOLDER_VIEW_CSS = `
 }
 
 /* ── Icon-view body ──────────────────────────────────────────────── */
-/* The grid CONTAINER (layout, background grid-lines, marquee positioning
-   context) is the toolkit's IconGrid widget (sdk/gui/toolkit.ts — shell-
-   migration epic #420, picker-family PR-A1) — fluent styles there, not
-   here. Tile CONTENT is this module's own DOM (IconGrid.tile() is an
-   escape hatch, same posture as DataTable's onRowEl), so its styling
-   stays here. */
+/* The grid container and tile interaction contract belong to IconGrid.
+   Folder View still paints its specialized glyph/name/drag content inside
+   the owned tile Widgets, so that app-specific styling remains here. */
 
 .yore-folder-view-tile {
   display: flex;
@@ -295,7 +283,7 @@ export function createFolderView(opts: {
   // (unwires its marquee listener and private stylesheet observer).
   // null in list mode / before the first icon-mode render.
   /** @type {{ dispose: () => void } | null} */
-  let iconGrid: { dispose: () => void } | null = null;
+  let iconGrid: IconGrid | null = null;
   let listGrid: { dispose: () => void } | null = null;
 
   // Fire-and-forget — handle errors locally so callers stay sync.
@@ -348,11 +336,7 @@ export function createFolderView(opts: {
 
   async function buildIconBody(entries: FolderEntry[], listErr: Error | null) {
     const { IconGrid, Box } = await import("../sdk/gui/toolkit.ts");
-    // Keep the historical `.yore-folder-view-tile` class — filer-window.ts
-    // queries it directly (`.yore-folder-view-tile.is-selected`) and
-    // folderViewSheet()'s tile rules still target it (see IconGrid's
-    // class doc for why the selector is a fixed constructor opt).
-    const grid = /** @type {any} */ (new IconGrid({ tileSelector: ".yore-folder-view-tile" }));
+    const grid = new IconGrid();
     iconGrid = grid;
 
     // Drop-into-folder targets the *current* folder — for search results
@@ -387,32 +371,24 @@ export function createFolderView(opts: {
     }
 
     for (const entry of entries) {
-      const tile = buildTile(entry, grid.__deprecated_el);
-      if (selectionSet.has(entry.path)) tile.classList.add("is-selected");
-      // grid.tile() appends + wires icon-tile.js's click/dblclick/
-      // contextmenu contract (wireTileBehaviors) — MUST run before the
-      // click-sync listener below so select() (adding .is-selected) has
-      // already happened by the time syncSelectionFromGrid reads the DOM.
-      grid.tile(tile, {
+      const tileWidget = buildTile(entry, grid.__deprecated_el, new Box());
+      const tile = tileWidget.__deprecated_el;
+      grid.tile(tileWidget, {
+        id: entry.path,
+        selected: selectionSet.has(entry.path),
+        selectable: tile.dataset.selectable !== "false" && tile.dataset.navigateOnly !== "true",
         onOpen: () => onOpen(entry),
-        onContextMenu: (e) =>
-          openIconMenu(e.clientX, e.clientY, entry, {
+        onContext: ({ x, y }) =>
+          openIconMenu(x, y, entry, {
             onOpen: (en) => onOpen(en as FolderEntry),
             // Scope inline-rename's tile lookup to this view's root (a
             // shadow root when the host app is isolated, e.g. Filer).
-            root: (e.target as Node).getRootNode(),
+            root: tile.getRootNode(),
           }),
       });
-      // wireTileBehaviors stopPropagation prevents the grid-level click
-      // listener below from firing on tile clicks. Sync selection here so
-      // selectionSet + onSelectionChange stay in step with the DOM.
-      tile.addEventListener("click", () => syncSelectionFromGrid(grid.__deprecated_el));
     }
 
-    grid.marquee();
-
-    // After a marquee or stock click, sync selectionSet from the DOM.
-    grid.onSelectionCommit(() => syncSelectionFromGrid(grid.__deprecated_el));
+    grid.onSelectionChange(syncSelectionFromGrid);
 
     grid.onEmptyContextMenu((event) => {
       openFolderMenu(event.x, event.y, currentPath, {
@@ -423,22 +399,15 @@ export function createFolderView(opts: {
     return grid.__deprecated_el;
   }
 
-  function syncSelectionFromGrid(grid: Element) {
-    const next = new Set<string>();
-    for (const tile of grid.querySelectorAll(".yore-folder-view-tile.is-selected")) {
-      const t = tile as HTMLElement;
-      // Skip tiles that can't be a result: filtered-out files
-      // (data-selectable=false) and navigate-only folders.
-      if (t.dataset.selectable === "false" || t.dataset.navigateOnly === "true") continue;
-      if (t.dataset.path) next.add(t.dataset.path);
-    }
+  function syncSelectionFromGrid(ids: ReadonlySet<string>) {
+    const next = new Set(ids);
     const same = next.size === selectionSet.size && [...next].every((p) => selectionSet.has(p));
     selectionSet = next;
     if (!same) notifySelection();
   }
 
-  function buildTile(entry: FolderEntry, grid: HTMLElement) {
-    const tile = document.createElement("div");
+  function buildTile(entry: FolderEntry, grid: HTMLElement, tileWidget: Box): Box {
+    const tile = tileWidget.__deprecated_el;
     tile.className = "yore-folder-view-tile";
     tile.dataset.path = entry.path;
     if (
@@ -480,11 +449,8 @@ export function createFolderView(opts: {
     name.textContent = (entry.label || entry.name) as string;
     tile.appendChild(name);
 
-    // Click/dblclick/contextmenu wiring (icon-tile.js's wireTileBehaviors)
-    // + the click-sync listener are wired by the caller via
-    // IconGrid.tile() — see buildIconBody. Ordering matters (select() must
-    // run before syncSelectionFromGrid reads the DOM), so both live at the
-    // one call site instead of split across this function and the widget.
+    // Click/dblclick/contextmenu wiring and selection projection are owned by
+    // IconGrid when this Widget is added in buildIconBody.
 
     // Drag wiring (formerly in js/apps/filer/tile-drag.js). Selectable
     // source even for read-only entries — drop targets handle rejection.
@@ -537,7 +503,7 @@ export function createFolderView(opts: {
         { accept: (sps) => sps.every((sp) => sp !== entry.path) },
       );
     }
-    return tile;
+    return tileWidget;
   }
 
   async function buildListBody(entries: readonly FolderEntry[], listErr: Error | null) {
@@ -771,31 +737,10 @@ export function createFolderView(opts: {
     return wrap;
   }
 
-  // Arrow-key tile navigation (icon mode only — list mode has no tiles,
-  // so the handler no-ops there). Built once; queries tiles live so it
-  // picks up each re-render. After a move it syncs selectionSet from the
-  // DOM so the selection model + onSelectionChange stay in step — without
-  // this, arrow-navigation would move the visible highlight but leave the
-  // selection model (and selection-survives-refresh) stale.
-  const arrowNav = arrowKeyTileNav({
-    getTiles: () => [...root.querySelectorAll(".yore-folder-view-tile")],
-  });
-  function handleArrowKey(e: {
-    metaKey?: boolean;
-    ctrlKey?: boolean;
-    altKey?: boolean;
-    shiftKey?: boolean;
-    key: string;
-  }): boolean {
-    const consumed = arrowNav(e);
-    if (consumed) {
-      // IconGrid's own container class (see buildIconBody) — the widget no
-      // longer stamps the retired `.yore-folder-view-grid` class (its layout/
-      // background styling moved into the widget itself).
-      const grid = /** @type {HTMLElement | null} */ (root.querySelector("yore-icon-grid"));
-      if (grid) syncSelectionFromGrid(grid);
-    }
-    return consumed;
+  // The surrounding window/dialog routes finite key values here; IconGrid
+  // owns the spatial navigation algorithm and emits the resulting ids.
+  function handleArrowKey(e: IconGridKeyInput): boolean {
+    return iconGrid?.handleKey(e) ?? false;
   }
 
   function setViewMode(next: string) {

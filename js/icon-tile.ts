@@ -154,16 +154,6 @@ export function wireTileBehaviors(
   }
 }
 
-// Call once per icon-grid container. Clicks on the empty area of the
-// container (not on a tile) clear the selection.
-export function wireGridDeselect(container: HTMLElement, tileSelector: string) {
-  if (!container) return;
-  container.addEventListener("click", (e) => {
-    if ((e.target as Element).closest(tileSelector)) return;
-    container.querySelectorAll(".is-selected").forEach((el) => el.classList.remove("is-selected"));
-  });
-}
-
 // Marquee (rubber-band) drag-selection. Pointerdown on `trigger` starts
 // a fixed-position rectangle that follows the cursor; every tile from
 // `getTiles()` whose bounding rect intersects the marquee is toggled
@@ -368,9 +358,9 @@ export function wireMarquee({
       }
       if (dragging) {
         document.body.classList.remove("yore-marquee-active");
-        // Browsers fire a synthetic `click` after pointerup, which
-        // wireGridDeselect interprets as "click on empty area → clear
-        // selection" and wipes the marquee result. Swallow that one click.
+        // Browsers fire a synthetic `click` after pointerup. A grid's
+        // empty-area handler would interpret it as a deselect and wipe the
+        // marquee result, so swallow that one click.
         window.addEventListener(
           "click",
           (ev) => {

@@ -40,7 +40,7 @@ import type { MenuItem } from "./menu.ts";
 // the free-positioned desktop keeps calling these directly (see IconGrid's
 // class doc for why).
 import {
-  wireGridDeselect,
+  arrowKeyTileNav,
   wireMarquee,
   wireTileBehaviors,
   iconTileSheet,
@@ -3220,8 +3220,19 @@ export class DataTable<T = unknown> extends Widget {
  *  (click-selects, dblclick-opens, right-click-selects-then-menus, mobile
  *  single-tap-opens). */
 export interface IconGridTileOptions {
+  readonly id: string;
+  readonly selected?: boolean;
+  readonly selectable?: boolean;
   readonly onOpen?: () => void;
-  readonly onContextMenu?: (e: MouseEvent) => void;
+  readonly onContext?: (point: { readonly x: number; readonly y: number }) => void;
+}
+
+export interface IconGridKeyInput {
+  readonly key: string;
+  readonly metaKey?: boolean;
+  readonly ctrlKey?: boolean;
+  readonly altKey?: boolean;
+  readonly shiftKey?: boolean;
 }
 
 // The icon-tile GRID CONTAINER, as a toolkit widget — shell-migration epic
@@ -3229,17 +3240,12 @@ export interface IconGridTileOptions {
 // mode sits on (consumed by both the file picker and Filer), and any future
 // toolkit app that wants an icon grid.
 //
-// It wraps js/icon-tile.js's CONTAINER-level behaviors — deselect-on-empty-
-// click (`wireGridDeselect`) and rubber-band marquee select (`wireMarquee`) —
+// It owns container-level deselect-on-empty-click and wraps
+// js/icon-tile.js's rubber-band marquee selection (`wireMarquee`) —
 // plus the shared `.yore-marquee`/
 // `.yore-tile-rename` micro-sheet (`iconTileSheet()`, adopted verbatim — see
-// `adoptIconTileMicroSheet` above). What it deliberately does NOT own is
-// tile CONTENT: icon-tile.js's own header has always drawn this line —
-// "Both the desktop and Filer paint their own tile DOM... but the
-// interactive contract is identical" — so `.tile(el, opts)` takes an already
-// -built element (an ESCAPE HATCH, same posture as `Widget.hostEl`/`adoptEl`)
-// and wires icon-tile.js's per-tile click/dblclick/
-// contextmenu contract (`wireTileBehaviors`) onto it.
+// `adoptIconTileMicroSheet` above). Tile content is an owned Widget; native
+// hit testing and events remain private to IconGrid.
 //
 // The free-positioned desktop is NOT a consumer of this widget — its icons
 // sit at arbitrary x/y (not a grid container), so it stays on icon-tile.js's
@@ -3247,21 +3253,13 @@ export interface IconGridTileOptions {
 // own header + CLAUDE.md's Icons/Desktop sections). IconGrid is for a REAL
 // grid: a container that lays tiles out in rows/columns and clips/scrolls.
 export class IconGrid extends Widget {
-  private readonly _tileSelector: string;
-  private _unwireMarquee: (() => void) | null = null;
+  private readonly _tiles = new Map<HTMLElement, { id: string; selectable: boolean }>();
+  private readonly _selectionCbs: Array<(ids: ReadonlySet<string>) => void> = [];
+  private readonly _arrowNav: (input: IconGridKeyInput) => boolean;
+  private _lastSelection = new Set<string>();
 
-  /** `tileSelector` — the CSS selector matching a tile within the grid,
-   *  used by deselect/marquee/arrow-nav (defaults to `.yore-icon-tile`).
-   *  Fixed for the widget's lifetime (a constructor opt, not a fluent
-   *  setter) — `wireGridDeselect` wires against it immediately below, so a
-   *  post-construction setter would risk the deselect wiring silently using
-   *  a stale value if a caller called it out of order. Override to match
-   *  the caller's own tile class (e.g. folder-view.js keeps its historical
-   *  `.yore-folder-view-tile`, which filer-window.ts also queries directly —
-   *  see the class doc). */
-  constructor(opts: { tileSelector?: string } = {}) {
+  constructor() {
     super("yore-icon-grid");
-    this._tileSelector = opts.tileSelector ?? ".yore-icon-tile";
     this.grow().minH(0).relative();
     this.colsAutoFill(80).gap(8).p(10).alignContent("start").justify("start").scrollY();
     // The faint 10px grid-line background wash — CSS-only (a two-layer
@@ -3278,84 +3276,109 @@ export class IconGrid extends Widget {
     });
     ro.observe(this.node.raw);
     this.disposers.push(() => ro.disconnect());
-    wireGridDeselect(this.node.raw, this._tileSelector);
-    this.own(() => this._unwireMarquee?.());
-  }
-
-  /** Append a pre-built tile element and wire icon-tile.js's click/dblclick/
-   *  contextmenu contract onto it. `el` is an opaque `unknown` — same
-   *  posture as `Widget.hostEl`/`adoptEl` — since tile CONTENT (glyph,
-   *  label, per-entry data-*) is the caller's DOM to build, not something
-   *  this widget can model generically (see the class doc). */
-  tile(el: unknown, opts?: IconGridTileOptions): this {
-    const node = el as HTMLElement;
-    this.node.raw.appendChild(node);
-    wireTileBehaviors(
-      node,
-      this.node.raw,
-      opts
-        ? {
-            onOpen: opts.onOpen,
-            onContextMenu: opts.onContextMenu,
-          }
-        : undefined,
+    this.own(
+      wireMarquee({
+        trigger: this.node.raw,
+        appendTo: this.node.raw,
+        getTiles: () => this._tileElements(),
+        shouldStart: (e: Event) => this._tileInPath(e.composedPath()) === null,
+        containment: this.node.raw,
+        scrollContainer: this.node.raw,
+      }),
     );
-    return this;
-  }
-
-  /** Rubber-band marquee select, scoped to this grid (trigger/appendTo/
-   *  containment/scrollContainer all = this grid's own element). Safe to
-   *  call again after re-populating tiles — it unwires the previous
-   *  registration first. */
-  marquee(): this {
-    this._unwireMarquee?.();
-    this._unwireMarquee = wireMarquee({
-      trigger: this.node.raw,
-      appendTo: this.node.raw,
-      getTiles: () => [...this.node.raw.querySelectorAll(this._tileSelector)],
-      shouldStart: (e: Event) => {
-        const t = e.target as HTMLElement | null;
-        return !t?.closest?.(this._tileSelector);
-      },
-      containment: this.node.raw,
-      scrollContainer: this.node.raw,
+    this._arrowNav = arrowKeyTileNav({
+      getTiles: () => this._tileElements(),
     });
+    this.own(
+      this.node.on("click", (event) => {
+        if (!this._tileInPath(event.composedPath())) {
+          for (const tile of this._tiles.keys()) tile.classList.remove("is-selected");
+        }
+        this._emitSelection();
+      }),
+    );
+    this.own(this.node.on("pointerup", () => this._emitSelection()));
+  }
+
+  /** Append and own one tile Widget under a stable value identity. */
+  tile(content: Widget, opts: IconGridTileOptions): this {
+    this.child(content);
+    const node = this.node.raw.lastElementChild as HTMLElement;
+    node.classList.toggle("is-selected", opts.selected === true);
+    this._tiles.set(node, { id: opts.id, selectable: opts.selectable !== false });
+    wireTileBehaviors(node, this.node.raw, {
+      onOpen: opts.onOpen,
+      onContextMenu: (event) => {
+        this._emitSelection();
+        opts.onContext?.({ x: event.clientX, y: event.clientY });
+      },
+    });
+    this._lastSelection = this._selection();
     return this;
   }
 
-  /** Report the end of either a stock click selection or a marquee gesture. */
-  onSelectionCommit(fn: () => void): this {
-    this.own(this.node.on("click", fn));
-    return this.own(this.node.on("pointerup", fn));
+  private _tileElements(): HTMLElement[] {
+    return [...this._tiles.keys()];
+  }
+
+  private _tileInPath(path: readonly EventTarget[]): HTMLElement | null {
+    for (const tile of this._tiles.keys()) {
+      if (path.includes(tile)) return tile;
+    }
+    return null;
+  }
+
+  private _selection(): Set<string> {
+    const selected = new Set<string>();
+    for (const [tile, item] of this._tiles) {
+      if (item.selectable && tile.classList.contains("is-selected")) selected.add(item.id);
+    }
+    return selected;
+  }
+
+  private _emitSelection(): void {
+    const selected = this._selection();
+    const unchanged =
+      selected.size === this._lastSelection.size &&
+      [...selected].every((id) => this._lastSelection.has(id));
+    if (unchanged) return;
+    this._lastSelection = selected;
+    for (const fn of this._selectionCbs) fn(new Set(selected));
+  }
+
+  /** Report selected ids after click, context, marquee, or keyboard navigation. */
+  onSelectionChange(fn: (ids: ReadonlySet<string>) => void): this {
+    this._selectionCbs.push(fn);
+    return this;
+  }
+
+  /** Route a finite key value into IconGrid's private spatial navigation. */
+  handleKey(input: IconGridKeyInput): boolean {
+    const consumed = this._arrowNav(input);
+    if (consumed) this._emitSelection();
+    return consumed;
   }
 
   /** Context activation on the grid background, excluding owned tiles. */
-  onEmptyContextMenu(fn: (e: ClickInfo) => void): this {
+  onEmptyContextMenu(fn: (point: { readonly x: number; readonly y: number }) => void): this {
     return this.own(
-      this.node.onDelegated("contextmenu", (target, event) => {
-        if (target.closest(this._tileSelector)) return;
+      this.node.on("contextmenu", (event) => {
+        if (this._tileInPath(event.composedPath())) return;
         event.preventDefault();
         event.stopPropagation();
-        const rect = this.node.measure();
-        fn({
-          x: event.x,
-          y: event.y,
-          left: rect.left,
-          top: rect.top,
-          right: rect.right,
-          bottom: rect.bottom,
-          consume: () => event.stopPropagation(),
-        });
+        const pointer = event as MouseEvent;
+        fn({ x: pointer.clientX, y: pointer.clientY });
       }),
     );
   }
 
-  /** Remove all tile children — e.g. before a full re-render in place
-   *  (a caller that would rather clear+repopulate than discard the whole
-   *  widget). Does NOT unwire `.marquee()`; call it again after
-   *  repopulating if the tile set changed shape. */
+  /** Remove all tile children and their value identities. Marquee and
+   *  keyboard navigation query the owned tile map, so repopulation needs no
+   *  rewiring. */
   clear(): this {
     this.node.clearChildren();
+    this._tiles.clear();
+    this._lastSelection.clear();
     return this;
   }
 }

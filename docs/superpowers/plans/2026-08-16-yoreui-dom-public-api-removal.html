@@ -525,7 +525,7 @@
               <li><code>Input.onCommit</code>/<code>onFocus</code>, <code>TextArea.onFocus</code>/<code>onBlur</code>, and <code>SearchField.onKeys</code>;</li>
               <li><code>Form.onSubmit</code>, <code>ContentFrame.onLoad</code>, and <code>TabbedPane.onChange</code>;</li>
               <li><code>Canvas.onPointerMove</code>/<code>onPointerLeave</code>;</li>
-              <li><code>IconGrid.onSelectionCommit</code>/<code>onEmptyContextMenu</code>.</li>
+              <li><code>IconGrid.onSelectionChange</code>/<code>onEmptyContextMenu</code>.</li>
             </ul>
             Menu, Listbox, Sidebar, Tree, and WindowSurface keep their native
             event mechanics private and expose only those finite values.
@@ -713,9 +713,9 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
+          <td><input type="checkbox" checked disabled /></td>
           <td>
-            <code>GUI-12</code><br /><span class="gate">IN PROGRESS</span>
+            <code>GUI-12</code><br /><span class="ready">DONE</span>
           </td>
           <td>
             <code>IconGrid.tile(unknown, ...)</code>, native event callback
@@ -723,28 +723,49 @@
             <code>IconGrid.arrowNav(): (KeyboardEvent) =&gt; boolean</code>.
           </td>
           <td>
-            Owned <code>Widget</code> tile content plus value-only selection,
-            open, context, marquee, focus, and drag/drop results. Keyboard
-            navigation remains internal to IconGrid. The unused public
-            <code>arrowNav()</code> and <code>onPointerDown</code> escapes are
-            removed, and <code>onOpen</code> is payload-free. The owned tile
-            declaration and context callback remain pending one complete
-            behavior-preserving shape.
+            <code>tile()</code> now owns a <code>Widget</code> under a stable
+            string id and accepts only selected/selectable values plus
+            payload-free open and coordinate-only context callbacks.
+            <code>onSelectionChange</code> emits selected ids after click,
+            context, marquee, or keyboard navigation. Folder View routes a
+            finite <code>IconGridKeyInput</code> through
+            <code>handleKey()</code>; the spatial algorithm and native event
+            mechanics remain inside IconGrid. Compiler inventory confirmed
+            the planned public <code>arrowNav()</code> and
+            <code>onPointerDown</code> escapes were already absent.
           </td>
           <td>
-            Stop until one complete item/interaction declaration preserves all
-            current behaviors. Do not expose imperative directional commands
-            such as <code>grid.moveSelection("right")</code>.
+            Completed without an imperative direction API, native event
+            payload, selector option, or synthetic item attribute. IconGrid's
+            private owned-element map drives hit testing, marquee, empty-area
+            dismissal, selection projection, and spatial navigation.
           </td>
           <td>
-            <pre><code class="language-diff">- if (grid.arrowNav()(event)) event.preventDefault();
-+ // Caller hook is removed; IconGrid owns keyboard navigation.</code></pre>
+            <pre><code class="language-diff">- grid.tile(tileEl, {
+-   onContextMenu: (event) =&gt; openMenu(event.clientX, event.clientY),
+- });
+- const consumed = arrowNav(event);
++ grid.tile(tileWidget, {
++   id: entry.path,
++   selected: selection.has(entry.path),
++   onContext: ({ x, y }) =&gt; openMenu(x, y),
++ });
++ grid.onSelectionChange((ids) =&gt; setSelection(ids));
++ const consumed = grid.handleKey(keyInput);</code></pre>
           </td>
           <td>
             <pre><code class="language-diff"> export class IconGrid {
 -  tile(content: unknown, opts?: IconGridTileOptions): this;
 -  arrowNav(): (event: KeyboardEvent) =&gt; boolean;
-+  // Exact owned item declaration requires approval.
++  tile(content: Widget, opts: {
++    id: string;
++    selected?: boolean;
++    selectable?: boolean;
++    onOpen?: () =&gt; void;
++    onContext?: (point: { x: number; y: number }) =&gt; void;
++  }): this;
++  onSelectionChange(fn: (ids: ReadonlySet&lt;string&gt;) =&gt; void): this;
++  handleKey(input: IconGridKeyInput): boolean;
  }</code></pre>
           </td>
         </tr>

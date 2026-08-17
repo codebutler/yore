@@ -235,26 +235,32 @@ export class Surface extends Widget {
     return this;
   }
 
+  /** Own capture-phase outside-pointer detection while keeping the native
+   *  event and composed-path hit test inside the Surface owner. Subclasses
+   *  receive only the pointer position needed for finite dismissal policy. */
+  protected onOutsidePointerDown(fn: (point: { x: number; y: number }) => void): this {
+    const onDown = (ev: Event) => {
+      const pointer = ev as PointerEvent;
+      const path = pointer.composedPath?.() ?? [];
+      if (path.includes(this.node.raw)) return;
+      fn({ x: pointer.clientX, y: pointer.clientY });
+    };
+    const timer = setTimeout(() => {
+      document.addEventListener("pointerdown", onDown, true);
+    }, 0);
+    return this.own(() => {
+      clearTimeout(timer);
+      document.removeEventListener("pointerdown", onDown, true);
+    });
+  }
+
   /** Wire dismissal. `cb` runs on each requested trigger. All listeners are
    *  auto-removed when the surface is disposed (tracked via `own`). The
    *  outside-pointerdown listener is registered on the NEXT tick so the very
    *  click that opened the surface can't immediately dismiss it (js/menu.js
    *  does the same). */
   dismissOn(opts: DismissOpts, cb: () => void): this {
-    if (opts.outside) {
-      const onDown = (ev: Event) => {
-        const path = (ev as PointerEvent).composedPath?.() ?? [];
-        if (path.includes(this.node.raw)) return; // inside the surface (through the shadow)
-        cb();
-      };
-      const timer = setTimeout(() => {
-        document.addEventListener("pointerdown", onDown, true);
-      }, 0);
-      this.own(() => {
-        clearTimeout(timer);
-        document.removeEventListener("pointerdown", onDown, true);
-      });
-    }
+    if (opts.outside) this.onOutsidePointerDown(() => cb());
     if (opts.escape) {
       // The broker import resolves from cache (gui-app.ts statically imports
       // keyboard.js) — practically a microtask, so Escape is wired

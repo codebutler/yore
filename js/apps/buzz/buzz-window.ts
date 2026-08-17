@@ -191,6 +191,11 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
       maxHeight: 200,
       renderRow: buildMentionRow,
       onActivate: (_c, i) => pickCandidate(i),
+      onDismiss: () => {
+        if (activeFloater?.kind === "mention" && activeFloater.handle === handle) {
+          activeFloater = null;
+        }
+      },
     });
     activeFloater = { kind: "mention", handle };
   }

@@ -564,7 +564,7 @@
             check now lives on the private <code>ListboxSurface</code> owner.
             <code>Widget.contains(Node)</code> is removed and the unused
             <code>Widget.is(Node)</code> escape was already absent. Run's public
-            <code>ListboxHandle.contains(Node)</code> seam remains explicitly in
+            <code>ListboxHandle.contains(Node)</code> was subsequently removed by
             GUI-14, which owns its outside-dismissal redesign.
           </td>
           <td>
@@ -804,7 +804,7 @@
         <tr>
           <td><input type="checkbox" disabled /></td>
           <td>
-            <code>GUI-14</code><br /><span class="gate">IN PROGRESS</span>
+            <code>GUI-14</code><br /><span class="ready">DONE</span>
           </td>
           <td>
             <code>ListboxHandle.contains(Node)</code> and
@@ -814,17 +814,27 @@
             Listbox internally owns outside dismissal. Each literal
             <code>className</code> must map to an existing finite appearance;
             otherwise it is rejected. The three current class literals had no
-            style or query consumers and are removed with the option. The
-            native <code>contains(Node)</code> dismissal seam remains.
+            style or query consumers and are removed with the option. Outside
+            hit testing moves into Listbox. Two value-only lifecycle hooks are
+            approved: <code>canDismissOutside(point)</code> preserves Run's
+            parent-window/dialog policy, and <code>onDismiss()</code> lets each
+            retained-handle owner clear stale state after self-dismissal.
           </td>
           <td>
-            Stop if dismissal still requires caller-side node inspection or if a
-            literal appearance lacks an exact finite representation.
+            Completed with no caller-side target/node inspection. Listbox's
+            private Surface owner performs composed-path hit testing; callers
+            receive only pointer coordinates and a close notification.
           </td>
           <td>
             <pre><code class="language-diff">- if (!listbox.contains(event.target as Node)) listbox.close();
-+ // Caller-side native hit testing is removed.
-+ // Listbox owns outside dismissal.</code></pre>
++ const listbox = openListbox({
++   canDismissOutside: ({ x, y }) =&gt; {
++     const rect = activeWin?.getBoundingClientRect();
++     return !rect || x &lt; rect.left || x &gt; rect.right ||
++       y &lt; rect.top || y &gt; rect.bottom;
++   },
++   onDismiss: () =&gt; { activeListbox = null; },
++ });</code></pre>
           </td>
           <td>
             <pre><code class="language-diff"> interface ListboxHandle&lt;T&gt; {
@@ -832,6 +842,8 @@
  }
  interface ListboxOpts&lt;T&gt; {
 -  className?: string;
++  canDismissOutside?: (point: { x: number; y: number }) =&gt; boolean;
++  onDismiss?: () =&gt; void;
  }</code></pre>
           </td>
         </tr>

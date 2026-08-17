@@ -232,6 +232,13 @@ function initializePathBar(
     lb.close();
   }
 
+  function dismissCompletions(handle: ListboxHandle<{ path: string; label: string }>) {
+    if (listbox !== handle) return;
+    listbox = null;
+    completions = [];
+    highlightIndex = -1;
+  }
+
   function buildCompletionRow(item: { label: string }) {
     return new Box()
       .flexRow()
@@ -255,7 +262,7 @@ function initializePathBar(
       return;
     }
     if (!listbox) {
-      listbox = openListbox<{ path: string; label: string }>({
+      const handle = openListbox<{ path: string; label: string }>({
         anchor: () => fieldWidget!.rect(),
         placement: "bottom-start",
         matchWidth: true,
@@ -267,7 +274,9 @@ function initializePathBar(
             listbox?.setHighlight(i);
           }
         },
+        onDismiss: () => dismissCompletions(handle),
       });
+      listbox = handle;
     }
     listbox!.setItems(completions);
     listbox!.setHighlight(highlightIndex);

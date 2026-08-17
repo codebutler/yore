@@ -65,11 +65,15 @@ export function attachInlineCompletion<T>(hostEl: Host, opts: InlineCompletionOp
   let items: T[] = [];
   let highlightIndex = -1;
 
-  function destroy(): void {
-    listbox?.close();
+  function reset(): void {
     listbox = null;
     items = [];
     highlightIndex = -1;
+  }
+
+  function destroy(): void {
+    listbox?.close();
+    reset();
   }
 
   function accept(item: T): void {
@@ -92,12 +96,16 @@ export function attachInlineCompletion<T>(hostEl: Host, opts: InlineCompletionOp
     items = candidates;
     highlightIndex = -1;
     if (!listbox) {
-      listbox = openListbox<T>({
+      const handle = openListbox<T>({
         anchor: () => el.measure(),
         placement: "bottom-start",
         renderRow,
         onActivate: (item) => accept(item),
+        onDismiss: () => {
+          if (listbox === handle) reset();
+        },
       });
+      listbox = handle;
     }
     listbox.setItems(candidates);
     listbox.setHighlight(-1);

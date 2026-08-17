@@ -36,12 +36,20 @@ function loadAppStyles(): Promise<AppStylesModule> {
   return (appStylesPromise ??= import("../../js/app-styles.ts") as Promise<AppStylesModule>);
 }
 
-/** Private native hit testing retained only until GUI-14 moves Run's outside
- * dismissal fully into the Listbox owner. */
 class ListboxSurface extends Surface {
-  includes(node: Node): boolean {
-    return this.node.contains(node);
+  ownOutsideDismissal(
+    canDismiss: (point: { x: number; y: number }) => boolean,
+    dismiss: () => void,
+  ): this {
+    return this.onOutsidePointerDown((point) => {
+      if (canDismiss(point)) dismiss();
+    });
   }
+}
+
+export interface ListboxDismissPoint {
+  readonly x: number;
+  readonly y: number;
 }
 
 export interface ListboxOpts<T> {
@@ -80,6 +88,14 @@ export interface ListboxOpts<T> {
    *  module does not change the highlight itself; call `setHighlight()` in
    *  response if the caller wants hover-follows-highlight behavior. */
   onHover?: (item: T, index: number) => void;
+  /** Value-only veto for outside dismissal. Defaults to allowing dismissal.
+   *  Run uses the point to keep its suggestions open for clicks inside its
+   *  own window and while a child dialog is active. */
+  canDismissOutside?: (point: ListboxDismissPoint) => boolean;
+  /** Called after Listbox dismisses itself because of an outside pointer.
+   *  The caller clears its retained handle; explicit `close()` does not call
+   *  this hook because the caller already owns that state transition. */
+  onDismiss?: () => void;
 }
 
 export interface ListboxHandle<T> {
@@ -90,14 +106,6 @@ export interface ListboxHandle<T> {
   setItems(items: T[]): void;
   /** Apply the listbox highlight treatment to row `index` (or none, for -1). */
   setHighlight(index: number): void;
-  /** Whether `node` is the listbox's host or lives inside its shadow content
-   *  — for a caller that runs its OWN outside-pointerdown/dismissal logic
-   *  (rather than relying on a built-in dismissOn) and needs to recognize
-   *  "this click landed on my own listbox, not truly outside" (run-dialog's
-   *  outside-click handler is the reference case — it dismisses the listbox
-   *  without also closing the parent dialog, so it can't just delegate to a
-   *  baked-in outside-dismiss). */
-  contains(node: Node): boolean;
   close(): void;
 }
 
@@ -146,6 +154,7 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
   let sheetsReady = false;
   let pendingItems: T[] | null = null;
   let revealed = false;
+  let closed = false;
   // The caller's last-requested highlight, re-applied after EVERY row
   // render — not just when `setHighlight` is called directly. Needed because
   // `setItems()` before the sheets promise resolves only QUEUES the render
@@ -243,14 +252,17 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
     applyHighlight();
   }
 
-  function contains(node: Node): boolean {
-    return surface.includes(node);
-  }
-
   function close(): void {
+    if (closed) return;
+    closed = true;
     disposeRows();
     surface.dispose();
   }
+
+  surface.ownOutsideDismissal(opts.canDismissOutside ?? (() => true), () => {
+    close();
+    opts.onDismiss?.();
+  });
 
   // Sheets are loaded once at open time (like openPopover/openMenu); until
   // they land the host stays hidden so nothing flashes unstyled.
@@ -267,5 +279,5 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
       }
     });
 
-  return { setItems, setHighlight, contains, close };
+  return { setItems, setHighlight, close };
 }

@@ -98,16 +98,11 @@ let activeWin: RunWin | null = null;
 let activeListbox: ListboxHandle<Suggestion> | null = null; // once open
 let activeInput: InputWidget | null = null;
 let activeKeyUnregister: (() => void) | null = null;
-let activeOutsideListener: ((e: PointerEvent) => void) | null = null;
 
 function close() {
   if (activeKeyUnregister) {
     activeKeyUnregister();
     activeKeyUnregister = null;
-  }
-  if (activeOutsideListener) {
-    document.removeEventListener("pointerdown", activeOutsideListener, true);
-    activeOutsideListener = null;
   }
   closePopup();
   if (activeWin) {
@@ -398,7 +393,7 @@ export async function openRunDialog(initialValue = "") {
       return;
     }
     if (!activeListbox) {
-      activeListbox = engine.openListbox({
+      const handle = engine.openListbox({
         // A function, not a captured rect: Run's window can be dragged while
         // the popup is open, so the anchor is re-measured on every render —
         // matches the classic popup's per-render getBoundingClientRect().
@@ -416,7 +411,18 @@ export async function openRunDialog(initialValue = "") {
             activeListbox?.setHighlight(i);
           }
         },
+        canDismissOutside: ({ x, y }) => {
+          if (document.querySelector(".yore-dialog, .yore-modal-host, .yore-dialog-sheet-dim")) {
+            return false;
+          }
+          const rect = activeWin?.getBoundingClientRect();
+          return !rect || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom;
+        },
+        onDismiss: () => {
+          if (activeListbox === handle) activeListbox = null;
+        },
       });
+      activeListbox = handle;
     }
     activeListbox.setItems(state.suggestions);
     activeListbox.setHighlight(state.selectedIndex);
@@ -528,19 +534,6 @@ export async function openRunDialog(initialValue = "") {
   // the picker with an explicit `parent`, so Run no longer needs to stay out of
   // the activation stack.
   win.activate?.();
-
-  // A click outside Run dismisses the autocomplete popup but does NOT close
-  // Run itself — Run stays open until Esc / Cancel / Run / a pick. pointerdown
-  // capture so we beat any in-app handlers.
-  activeOutsideListener = (e: PointerEvent) => {
-    if (win.contains(e.target as Node | null)) return;
-    if (activeListbox?.contains(e.target as Node)) return;
-    // A dialog/sheet is open on top of Run (e.g. the Browse picker): let it
-    // own input — don't even close the popup from its dim.
-    if (document.querySelector(".yore-dialog, .yore-modal-host, .yore-dialog-sheet-dim")) return;
-    closePopup();
-  };
-  document.addEventListener("pointerdown", activeOutsideListener, true);
 
   // Escape is staged: an open autocomplete popup swallows the first press
   // (just dismiss the suggestions), and only a second press — with no popup —

@@ -1,0 +1,26 @@
+js/linux/no-typed-guest-env.test.ts
+  s_5c319dde45a577::t_404be054a52b91 43-53
+js/linux/kernel-service.ts
+  s_5c319dde45a577::t_80f2aff06c651c 506-510
+js/apps/machines/backends/v86-9p-bridge.test.ts
+  s_5c319dde45a577::t_404be054a52b91 14,25-43,119-180
+  s_5c319dde45a577::t_b758420aabb5b1 181
+vendor/linux-wasm/runtime/ninep/server.js
+  s_5c319dde45a577::t_fd1a7939c8822a 277-291,294,296-300,304-308,311,319-320,516-523
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "9a085844f77e36ab4be45b4bc76a564b7281035d",
+  "prompts": {},
+  "sessions": {
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

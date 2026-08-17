@@ -1,0 +1,20 @@
+scripts/e2e/linux-persistence.mjs
+  s_5c319dde45a577::t_64197e0e74292f 134-150,154-180,266-273,279
+  s_5c319dde45a577::t_fb460d87f14f2d 275
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "adc2230f397674fe9f3a1230331de0bdc0af5815",
+  "prompts": {},
+  "sessions": {
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

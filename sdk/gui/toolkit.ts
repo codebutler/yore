@@ -2924,9 +2924,8 @@ export class DataTable<T = unknown> extends Widget {
  *  (click-selects, dblclick-opens, right-click-selects-then-menus, mobile
  *  single-tap-opens). */
 export interface IconGridTileOptions {
-  readonly onOpen?: (e: MouseEvent) => void;
+  readonly onOpen?: () => void;
   readonly onContextMenu?: (e: MouseEvent) => void;
-  readonly onPointerDown?: (e: PointerEvent) => void;
 }
 
 // The icon-tile GRID CONTAINER, as a toolkit widget — shell-migration epic
@@ -2996,7 +2995,16 @@ export class IconGrid extends Box {
   tile(el: unknown, opts?: IconGridTileOptions): this {
     const node = el as HTMLElement;
     this.node.raw.appendChild(node);
-    wireTileBehaviors(node, this.node.raw, opts as Parameters<typeof wireTileBehaviors>[2]);
+    wireTileBehaviors(
+      node,
+      this.node.raw,
+      opts
+        ? {
+            onOpen: opts.onOpen,
+            onContextMenu: opts.onContextMenu,
+          }
+        : undefined,
+    );
     return this;
   }
 

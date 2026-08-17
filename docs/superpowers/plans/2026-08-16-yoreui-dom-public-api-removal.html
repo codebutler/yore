@@ -728,8 +728,10 @@
             Owned <code>Widget</code> tile content plus value-only selection,
             open, context, marquee, focus, and drag/drop results. Keyboard
             navigation remains internal to IconGrid. The unused public
-            <code>arrowNav()</code> escape is removed; the owned tile declaration
-            and callbacks remain pending one complete behavior-preserving shape.
+            <code>arrowNav()</code> and <code>onPointerDown</code> escapes are
+            removed, and <code>onOpen</code> is payload-free. The owned tile
+            declaration and context callback remain pending one complete
+            behavior-preserving shape.
           </td>
           <td>
             Stop until one complete item/interaction declaration preserves all

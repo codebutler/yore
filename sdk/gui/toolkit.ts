@@ -1383,12 +1383,6 @@ export class Widget {
   contains(node: Node): boolean {
     return this.node.contains(node);
   }
-  /** Whether `node` IS this widget's element — an identity check, without
-   *  reaching for `.el === node`. */
-  is(node: Node): boolean {
-    return this.node.is(node);
-  }
-
   /** The ONE pointer-drag loop for the toolkit — pointerdown → pointer
    *  capture → per-move deltas → pointerup/cancel release, with the same
    *  shape SplitView's divider and yore-window.js's titlebar/resize drag each

@@ -547,7 +547,7 @@
         <tr>
           <td><input type="checkbox" disabled /></td>
           <td>
-            <code>GUI-07</code><br /><span class="gate">COMPILER GATE</span>
+            <code>GUI-07</code><br /><span class="gate">IN PROGRESS</span>
           </td>
           <td>
             <code>Widget.contains(Node)</code> and <code>Widget.is(Node)</code>.
@@ -555,7 +555,10 @@
           <td>
             Outside dismissal and hit testing move inside the named control that
             owns the native event. Callers use that control's value-only
-            dismissal/activation result; they do not test native identity.
+            dismissal/activation result; they do not test native identity. The
+            unused <code>Widget.is(Node)</code> escape is removed. Run still
+            requires <code>ListboxHandle.contains(Node)</code> to distinguish
+            popup dismissal from closing its parent window.
           </td>
           <td>
             Stop if the owning control lacks the complete dismissal or hit-test

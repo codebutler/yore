@@ -1,0 +1,25 @@
+js/linux/linux-store.ts
+  s_5c319dde45a577::t_da004dc37be8f1 202,217-220
+  s_5c319dde45a577::t_e77852e2af6f39 8-9,75-77,190,203-216,221-232,234-239,248-261,263-264,277,279-284,297
+js/linux/linux-store.test.ts
+  s_5c319dde45a577::t_da004dc37be8f1 191-193
+  s_5c319dde45a577::t_e77852e2af6f39 13,205,218-221,262-263
+.github/workflows/linux-persistence-e2e.yml
+  s_5c319dde45a577::t_e77852e2af6f39 55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "1c0a2067e65e48511086062b6ffe31c0d72094bb",
+  "prompts": {},
+  "sessions": {
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

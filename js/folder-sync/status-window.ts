@@ -4,13 +4,14 @@ import { mountWindow } from "../app-mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
 import { statusProp, type TransferRow, type ShareStatusView, type ConflictRow } from "./status.ts";
 import { openApp } from "../app-registry.ts";
+import { Box, Button, Label } from "../../sdk/gui/toolkit.ts";
 
 type Win = Awaited<ReturnType<typeof mountWindow>>;
 
 let win: Win | null = null;
 let winPromise: Promise<Win> | null = null;
 let unsub: (() => void) | null = null;
-let bodyEl: HTMLElement | null = null;
+let bodyEl: Box | null = null;
 
 function fmtBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -19,34 +20,24 @@ function fmtBytes(n: number): string {
 }
 
 function renderBody(
-  root: HTMLElement,
+  root: Box,
   transfers: TransferRow[],
   shares: ShareStatusView[],
   conflicts: ConflictRow[],
 ) {
   root.replaceChildren();
-  root.style.cssText =
-    "display:flex;flex-direction:column;gap:10px;padding:10px 12px;font:14px VT323,monospace;min-width:300px;";
+  root.flexCol().gap(10).padY(10).padX(12).font("VT323, monospace").size(14).minW(300);
 
-  const h = (text: string) => {
-    const el = document.createElement("div");
-    el.textContent = text;
-    el.style.cssText = "opacity:0.7;font-size:16px;";
-    return el;
-  };
+  const h = (text: string) => new Label().text(text).opacity(0.7).size(16);
 
-  root.appendChild(h("Transfers"));
+  root.child(h("Transfers"));
   const active = transfers.filter(
     (t) => t.status === "active" || t.status === "done" || t.status === "error",
   );
   if (!active.length) {
-    const empty = document.createElement("div");
-    empty.textContent = "No transfers right now.";
-    empty.style.opacity = "0.75";
-    root.appendChild(empty);
+    root.child(new Label().text("No transfers right now.").opacity(0.75));
   } else {
     for (const t of active.slice(0, 12)) {
-      const row = document.createElement("div");
       const arrow = t.direction === "upload" ? "↑" : "↓";
       const pct =
         t.bytesTotal > 0
@@ -54,59 +45,61 @@ function renderBody(
           : t.status === "done"
             ? 100
             : 0;
-      row.textContent = `${arrow} ${t.path} — ${fmtBytes(t.bytesDone)}/${fmtBytes(t.bytesTotal)} (${pct}%) · ${t.peerName}`;
-      row.style.cssText = "line-height:1.35;";
-      root.appendChild(row);
+      root.child(
+        new Label()
+          .text(
+            `${arrow} ${t.path} — ${fmtBytes(t.bytesDone)}/${fmtBytes(t.bytesTotal)} (${pct}%) · ${t.peerName}`,
+          )
+          .lineHeight(1.35),
+      );
     }
   }
 
-  root.appendChild(h("Folders"));
+  root.child(h("Folders"));
   if (!shares.length) {
-    const empty = document.createElement("div");
-    empty.textContent = "No synced folders. Open Sync Settings to add one.";
-    empty.style.opacity = "0.75";
-    root.appendChild(empty);
+    root.child(new Label().text("No synced folders. Open Sync Settings to add one.").opacity(0.75));
   } else {
     for (const s of shares) {
-      const block = document.createElement("div");
-      block.style.cssText = "border-top:1px solid rgb(var(--c-fg)/0.15);padding-top:6px;";
-      const title = document.createElement("div");
-      title.textContent = `${s.name} → ${s.localRoot}`;
-      block.appendChild(title);
-      const peers = document.createElement("div");
-      peers.style.opacity = "0.75";
-      peers.textContent = s.peers.length
-        ? `Peers: ${s.peers.map((p) => p.hostname).join(", ")}`
-        : "Waiting for peers…";
-      block.appendChild(peers);
+      const block = new Box()
+        .borderTop("rgb(var(--c-fg) / 0.15)")
+        .padT(6)
+        .child(new Label().text(`${s.name} → ${s.localRoot}`))
+        .child(
+          new Label()
+            .opacity(0.75)
+            .text(
+              s.peers.length
+                ? `Peers: ${s.peers.map((p) => p.hostname).join(", ")}`
+                : "Waiting for peers…",
+            ),
+        );
       if (s.lastSyncAt) {
-        const last = document.createElement("div");
-        last.style.opacity = "0.65";
-        last.textContent = `Last sync: ${new Date(s.lastSyncAt).toLocaleString()}`;
-        block.appendChild(last);
+        block.child(
+          new Label().opacity(0.65).text(`Last sync: ${new Date(s.lastSyncAt).toLocaleString()}`),
+        );
       }
-      root.appendChild(block);
+      root.child(block);
     }
   }
 
   if (conflicts.length) {
-    root.appendChild(h("Conflicts"));
+    root.child(h("Conflicts"));
     for (const c of conflicts.slice(0, 8)) {
-      const row = document.createElement("div");
-      row.textContent = `${c.path} (from ${c.peerHostname})`;
-      root.appendChild(row);
+      root.child(new Label().text(`${c.path} (from ${c.peerHostname})`));
     }
   }
 
-  const actions = document.createElement("div");
-  actions.style.cssText = "display:flex;gap:8px;margin-top:4px;";
-  const settingsBtn = document.createElement("button");
-  settingsBtn.textContent = "Sync Settings…";
-  settingsBtn.addEventListener("click", () => {
-    void openApp("settings-sync");
-  });
-  actions.appendChild(settingsBtn);
-  root.appendChild(actions);
+  root.child(
+    new Box()
+      .flexRow()
+      .gap(8)
+      .mT(4)
+      .child(
+        new Button("Sync Settings…").onClick(() => {
+          void openApp("settings-sync");
+        }),
+      ),
+  );
 }
 
 function paint() {
@@ -119,7 +112,7 @@ async function ensureWin(): Promise<Win> {
   if (win) return win;
   if (winPromise) return winPromise;
   winPromise = (async () => {
-    bodyEl = document.createElement("div");
+    bodyEl = new Box();
     const w = await mountWindow({
       app: "folder-sync",
       title: "Sync Status",

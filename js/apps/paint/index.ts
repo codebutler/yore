@@ -5,9 +5,8 @@
 // DocWin-based handle paint-window.ts declares) at each point of use. The
 // toolbox/palette/status chrome is toolkit widgets (view.ts); the base/
 // preview/cursor canvases + drawing + undo + load/save + collab canvas prep
-// live in the paint-window.ts driver behind a single `.hostEl()` host — since
-// #627 Phase 5 stage 6 that driver is itself DOM-free (platform `CanvasEl` +
-// `PointerSample`/`KeySample` seams). Pure logic is in paint-model.ts; collab
+// live in paint-window.ts as toolkit Canvas/Box composition. Pure logic is in
+// paint-model.ts; collab
 // transport is share.ts (a stroke-streaming binding over
 // js/yorelink/yorelink-doc.ts — it reads the shared `entry`); replay is
 // strokes.ts. Mirrors the document-editor spine (see .claude/rules/gui-apps.md
@@ -91,16 +90,10 @@ function newEntry(path: string | null, win: unknown, view: PaintViewHandle): Pai
   };
 }
 
-// Build the driver over the view's canvas host + run its ready (loadInto +
-// history). The view hands its canvas-wrap element straight to the driver.
+// Build the driver over the view's canvas Box + run its ready (loadInto +
+// history).
 function attachDriver(entry: PaintEntry): Promise<void> {
-  // The host handle is TYPED (`Host`), so it no longer needs to be parked in
-  // an `unknown` local on the way to the driver — build inside the handout,
-  // which is also where the handle is guaranteed to exist.
-  entry.view.withCanvasHost((el) => {
-    entry.driver = createPaintDriver(el, entry);
-  });
-  if (!entry.driver) throw new Error("paint: the view exposed no canvas host");
+  entry.driver = createPaintDriver(entry.view.canvasHost, entry);
   return entry.driver.ready;
 }
 

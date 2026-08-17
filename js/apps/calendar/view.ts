@@ -1,10 +1,7 @@
 // Calendar main-window view — the toolkit chrome for the singleton calendar:
 // the toolbar (view Tabs Month/Week/Day/Agenda + a period title + Today/New
-// buttons), a resizable SplitView of the left rail (a driver-owned mini-month
-// host + a category-filter checklist built as widgets) against the view host,
-// where the classic views/*.js grids render. The two irreducibly-DOM regions —
-// the mini-month picker and the grid host — are `.hostEl()` handoffs the
-// calendar-window.ts driver fills; everything else here is toolkit widgets.
+// buttons), a resizable SplitView of the left rail and the active calendar
+// view. All content is composed directly from toolkit widgets.
 // All store/navigation/editor logic lives in index.ts. Zero app CSS.
 
 import {
@@ -27,9 +24,9 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { CATEGORIES } from "./categories.ts";
 import { VIEW_NAMES, VIEW_LABELS, type ViewName } from "./calendar-model.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface CalendarViewOpts {
+  miniMonth: Widget;
   onSelectView: (name: ViewName) => void;
   onToday: () => void;
   onNewEvent: () => void;
@@ -42,8 +39,6 @@ export interface CalendarViewHandle {
   setTitle: (text: string) => void;
   /** Reflect the active view in the tab strip. */
   setActiveView: (name: ViewName) => void;
-  /** Hand the mini-month host to the driver. */
-  withMiniMonthHost: (fn: (el: Host) => void) => void;
   /** Swap the rendered grid/list content for the active view — a fresh
    *  widget tree per render (see views/index.ts); the previous one disposes
    *  automatically via the reactive slot underneath. */
@@ -90,7 +85,6 @@ export function buildCalendarView(
   ]);
 
   // ── left rail: mini-month host + category checklist ──────────────────────
-  const miniMonthHost = new Box();
   const activeCategories = new Set<string>(CATEGORIES.map((c) => c.key));
   const catRows = CATEGORIES.map((cat) => {
     const box = new Checkbox().checked(true).onChange((on) => {
@@ -115,7 +109,7 @@ export function buildCalendarView(
     .scroll()
     .thinScrollbar()
     .bg(accent(0.03))
-    .children([miniMonthHost, catSection]);
+    .children([opts.miniMonth, catSection]);
 
   // ── view host (the grid) ─────────────────────────────────────────────────
   // A reactive single-child slot (bindWidget): setViewContent below writes a
@@ -154,7 +148,6 @@ export function buildCalendarView(
     root,
     setTitle: (text) => void title.text(text),
     setActiveView: (name) => viewSig.set(name),
-    withMiniMonthHost: (fn) => miniMonthHost.hostEl(fn),
     setViewContent: (widget) => viewWidgetSig.set(widget),
     getActiveCategories: () => new Set(activeCategories),
   };

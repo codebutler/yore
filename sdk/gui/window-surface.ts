@@ -812,15 +812,14 @@ class WindowTitleBar extends Widget {
 }
 
 class WindowTitleLabel extends Widget {
-  private readonly suffix: HTMLElement | null;
+  private readonly suffix: Span | null;
 
   constructor(label: string, suffixText?: string) {
     super("yore-title-label");
     this.text(label);
     if (suffixText) {
-      this.suffix = document.createElement("span");
-      this.suffix.textContent = suffixText;
-      this.node.append(this.suffix);
+      this.suffix = new Span(suffixText);
+      this.child(this.suffix);
     } else {
       this.suffix = null;
     }
@@ -842,7 +841,7 @@ class WindowTitleLabel extends Widget {
     let offBlur: Dispose = () => {};
     const teardown = () => {
       this.node.removeAttribute("contenteditable");
-      if (this.suffix) this.node.append(this.suffix);
+      if (this.suffix) this.appendWidget(this.suffix);
       offKey();
       offBlur();
     };

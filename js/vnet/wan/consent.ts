@@ -14,7 +14,7 @@
 // leaves the pref enabled, which the guard also treats as decided). The panel can
 // still enable/disable/change the relay afterwards.
 import { customDialog } from "../../dialog.ts";
-import { createSelect } from "../../components/yore-select.ts";
+import { Box, Para, Select, Span } from "../../../sdk/gui/toolkit.ts";
 import { loadWanPrefs, saveWanPrefs } from "./config.ts";
 import { WAN_PROVIDERS, DEFAULT_PROVIDER_ID } from "./providers.ts";
 
@@ -48,31 +48,30 @@ export async function promptUplinkConsent(name?: string): Promise<boolean> {
   markOffered(); // one-time regardless of the answer
 
   const prefs = loadWanPrefs();
-  const select = createSelect({
-    options: WAN_PROVIDERS.map((p) => ({ value: p.id, label: p.label })),
-    value: prefs.provider || DEFAULT_PROVIDER_ID,
-  });
+  const select = new Select(WAN_PROVIDERS.map((p) => ({ value: p.id, label: p.label }))).value(
+    prefs.provider || DEFAULT_PROVIDER_ID,
+  );
 
-  const body = document.createElement("div");
-  const intro = document.createElement("p");
-  intro.style.margin = "0 0 10px";
-  intro.textContent = name
-    ? `Something on your computer is trying to reach the internet (${name}). Route off-LAN traffic through a relay?`
-    : "Something on your computer is trying to reach the internet. Route off-LAN traffic through a relay?";
+  const intro = new Para(
+    name
+      ? `Something on your computer is trying to reach the internet (${name}). Route off-LAN traffic through a relay?`
+      : "Something on your computer is trying to reach the internet. Route off-LAN traffic through a relay?",
+  ).m("0 0 10px");
 
-  const row = document.createElement("label");
-  row.style.cssText = "display:flex; align-items:center; gap:8px; margin:0 0 10px;";
-  const cap = document.createElement("span");
-  cap.textContent = "Relay";
-  row.append(cap, select);
+  const row = new Box()
+    .flexRow()
+    .gap(8)
+    .m("0 0 10px")
+    .children([new Span("Relay"), select]);
 
-  const note = document.createElement("p");
-  note.style.cssText = "margin:0; opacity:0.7;";
-  note.textContent =
+  const note = new Para(
     "Off-LAN traffic is tunnelled through this third-party gateway. You can " +
-    "change the relay or turn this off any time in Network settings.";
+      "change the relay or turn this off any time in Network settings.",
+  )
+    .m(0)
+    .opacity(0.7);
 
-  body.append(intro, row, note);
+  const body = new Box().children([intro, row, note]);
 
   const ok = await customDialog({
     title: "Connect to the Internet",
@@ -82,6 +81,6 @@ export async function promptUplinkConsent(name?: string): Promise<boolean> {
   });
   if (!ok) return false;
 
-  saveWanPrefs({ ...prefs, enabled: true, provider: select.value || DEFAULT_PROVIDER_ID });
+  saveWanPrefs({ ...prefs, enabled: true, provider: select.getValue() || DEFAULT_PROVIDER_ID });
   return true;
 }

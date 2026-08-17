@@ -3,8 +3,8 @@
 // and hand this file the empty host boxes for the surfaces that are
 // irreducibly imperative: the now-playing marquee, the shared seek-bar
 // component, the spectrum visualizer canvas + its rAF feedback loop, the
-// Winamp-style drag-to-reorder playlist, and the two-pane sequencer
-// (delegated to sequencer.ts's mountSequencer). #807 DOM-free port: every DOM
+// Winamp-style drag-to-reorder playlist. The two-pane sequencer is direct
+// Widget composition delegated to sequencer.ts. #807 DOM-free port: every DOM
 // write here uses native DOM/`CanvasEl` inside this existing driver — no
 // `document`/`window` reads, no `.raw`, no DOM type names. Registered in
 // tsconfig.nodom.json (es2022+webworker lib). Also owns the two CSS
@@ -24,7 +24,7 @@ import {
 } from "../../../sdk/platform/dom.ts";
 import { createCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
 import { ditherPattern } from "../../../sdk/gui/dither.ts";
-import { prefersDark } from "../../../sdk/gui/toolkit.ts";
+import { Box, prefersDark } from "../../../sdk/gui/toolkit.ts";
 import { hasAnalysers, readFrequencyData, readWaveData } from "../../../sdk/platform/audio.ts";
 import { createSeekBar } from "../../components/seek-bar.ts";
 import { mountSequencer, type SequencerHandle, type SequencerMidi } from "./sequencer.ts";
@@ -61,7 +61,7 @@ html.mobile .yore-window[app="amp"][name="Viz"] {
 `;
 
 // ── CSS: surface BODY styles (per shadow root) ───────────────────────────────
-// The driver-owned surfaces (viz canvas, sequencer two-pane, playlist rows, the
+// The remaining driver-owned surfaces (viz canvas, playlist rows, and the
 // now-playing marquee) with their keyframes. Bare selectors — adopted into the
 // window's shadow root, which IS the scope. Ported from the classic style.css
 // body rules; hardcoded per-app dark overrides dropped (the tokens flip).
@@ -86,47 +86,6 @@ const BODY_CSS = `
 @keyframes amp-now-playing-ticker {
   from { transform: translateX(0); }
   to { transform: translateX(calc(-1 * var(--scroll-distance, 0px))); }
-}
-
-.amp-sequencer {
-  display: flex; flex-direction: row; position: relative;
-  height: 100%; width: 100%; overflow: hidden;
-  color: rgb(var(--c-fg) / 0.85);
-}
-.amp-sequencer-labels {
-  flex: 0 0 auto; width: 90px; overflow: hidden;
-  border-right: 1px solid rgb(var(--c-accent) / 0.25);
-  background: rgb(var(--c-accent) / 0.06);
-  font-family: "VT323", monospace; font-size: 12px;
-}
-.seq-track-label {
-  display: flex; align-items: center; gap: 6px; padding: 0 6px;
-  box-sizing: border-box; color: rgb(var(--c-fg) / 0.85);
-}
-.seq-track-label.is-muted { color: rgb(var(--c-fg) / 0.45); }
-.seq-track-dot {
-  flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%;
-  background: var(--seq-track-color, rgb(var(--c-accent)));
-  border: 1px solid transparent; cursor: var(--cursor-pointer);
-}
-.seq-track-label.is-muted .seq-track-dot {
-  background: transparent; border-color: var(--seq-track-color, rgb(var(--c-accent)));
-}
-.seq-track-name {
-  flex: 1 1 auto; min-width: 0; white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis;
-}
-.seq-track-cat { display: none; }
-.seq-track-label.has-cat .seq-track-cat { display: inline-block; }
-.amp-sequencer-scroll {
-  flex: 1 1 auto; min-width: 0; overflow: auto;
-  background: rgb(var(--c-accent) / 0.03); scrollbar-width: none;
-}
-.amp-sequencer-scroll::-webkit-scrollbar { display: none; }
-.amp-sequencer-canvas { display: block; }
-.amp-sequencer-playhead {
-  position: absolute; top: 0; bottom: 0; width: 1px;
-  background: rgba(220, 60, 60, 0.95); pointer-events: none;
 }
 
 .amp-playlist {
@@ -224,7 +183,7 @@ export interface AmpDriver {
   attachSeek(host: Host): void;
   attachViz(host: Host): void;
   attachPlaylist(host: Host): void;
-  attachSequencer(host: Host): void;
+  attachSequencer(host: Box): void;
 
   setNowPlaying(text: string): void;
   renderPlaylist(): void;
@@ -458,10 +417,12 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   }
 
   // ── sequencer (delegated to sequencer.ts) ───────────────────────────────
-  function attachSequencer(hostEl: Host): void {
-    hostEl.adoptSheet(BODY_CSS);
-    seqHandle = mountSequencer(hostEl);
-    wireContextMenu(hostEl);
+  function attachSequencer(host: Box): void {
+    seqHandle = mountSequencer(host);
+    host.onRightClick((event) => {
+      if (store.audioMode.get()) return;
+      cb.onBackendMenu(event.x, event.y);
+    });
   }
 
   function seqInit(midi: MidiData): void {

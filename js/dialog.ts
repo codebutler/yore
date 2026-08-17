@@ -237,7 +237,7 @@ function openDialog({
       // Boundary (#627): bodyContent is the caller's raw DOM Node — the
       // customDialog "hand-rolled body" escape hatch — so this has to append
       // through the live element, not a Widget API.
-      else if (bodyContent) bodyBox.el.appendChild(bodyContent as Node);
+      else if (bodyContent) bodyBox.__deprecated_el.appendChild(bodyContent as Node);
       else bodyBox.text(message || "");
 
       // Action row. Every dialog has at least the primary button; Cancel
@@ -305,9 +305,7 @@ function openDialog({
         layeredBase: true,
         styles: styles || [],
         ...(parentWin ? { sheet: parentWin } : { modal: true }),
-        // Boundary (#627): mountWindow's `body` contract is raw DOM nodes —
-        // handing it Widgets isn't an option here.
-        body: [bodyBox.el, btnsBox.el],
+        body: [bodyBox.__deprecated_el, btnsBox.__deprecated_el],
       }).then((w) => {
         win = w as WindowEl;
         if (settled) {
@@ -351,7 +349,7 @@ function openDialog({
           // Boundary (#627): the body may be a caller-supplied raw Node (see
           // above), so the first-field lookup has to be a plain DOM query
           // over possibly-mixed content — there's no Widget to ask.
-          const field = bodyBox.el.querySelector("input, textarea, select") as
+          const field = bodyBox.__deprecated_el.querySelector("input, textarea, select") as
             | (HTMLElement & { select?: () => void })
             | null;
           if (field) field.focus();
@@ -598,7 +596,7 @@ export function progressDialog({
         noTaskButton: true,
         layeredBase: true,
         // Boundary (#627): mountWindow's `body` contract is raw DOM nodes.
-        body: [bodyBox.el, btnsBox.el],
+        body: [bodyBox.__deprecated_el, btnsBox.__deprecated_el],
       }).then((w) => {
         win = w as WindowEl;
         if (settled) {

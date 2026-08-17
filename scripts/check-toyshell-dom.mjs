@@ -12,7 +12,7 @@
 // error-recovery for an unresolved type does not re-surface at every
 // downstream usage site — so a stray `HTMLElement` annotation or `as
 // KeyboardEvent` cast could silently NOT produce a fresh diagnostic. This
-// gate is textual/AST instead (same shape as check-appjs-dom.mjs /
+// gate is textual/AST instead (same shape as check-app-nodom.mjs /
 // check-gui-dom.mjs): it fails on a free reference to a DOM global, a DOM
 // type name used as a type annotation/assertion, or a `.raw` escape-hatch
 // read. `.el` is NOT banned here — CanvasEl/El's own `.el` accessor (an El,

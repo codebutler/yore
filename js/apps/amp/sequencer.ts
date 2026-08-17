@@ -13,20 +13,11 @@
 //   └─────────┴──────────────────────────────────┘
 //     labels      horizontally-scrolling notes
 //
-// Labels are plain DOM (so the mute dots stay clickable and don't scroll
-// out of view). Notes are a single offscreen-rendered canvas wider than
-// the scroll pane; tick() just snaps scrollLeft each frame.
-//
-// #807 DOM-free port: `mountSequencer(hostEl)` builds the two-pane structure
-// ONCE (via sdk/platform's HTMLElement/CanvasEl) and returns a `SequencerHandle` the
-// caller (amp-window.ts) re-uses across every subsequent MIDI load —
-// `CanvasEl` wraps `transferControlToOffscreen()`, a one-shot operation, so
-// building a fresh canvas per song (the classic root+querySelector shape)
-// would throw on the second load. State is closure-local per mount, not a
-// WeakMap<HTMLElement,…> keyed by a root the no-DOM gate can't name.
+// Labels are ordinary widgets (so the mute dots stay clickable and don't
+// scroll out of view). Notes are one Canvas widget wider than the scroll pane;
+// tick() only advances the horizontal scroll position.
 
-import { type Host, onElementDelegated } from "../../../sdk/platform/dom.ts";
-import { asCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
+import { Box, Canvas, Icon, Span, accent, fg, monoFont } from "../../../sdk/gui/toolkit.ts";
 
 const PX_PER_SEC = 60;
 const PLAYHEAD_FRAC = 0.5;
@@ -91,36 +82,37 @@ function activeTracks(midi: SequencerMidi): SequencerTrack[] {
 interface SeqState {
   midi: SequencerMidi;
   tracks: SequencerTrack[];
-  rowEls: HTMLElement[];
+  rows: Array<{ row: Box; dot: Span; cat: Icon }>;
   muted: Set<number>;
   catChannels: Set<number>;
   onMuteToggle?: (trackIdx: number, channel: number, muted: boolean) => void;
 }
 
-/** Build the two-pane sequencer DOM inside `hostEl` (an opaque `.hostEl()`
- *  handout) and return a handle to drive it. Call once per panel mount. */
-export function mountSequencer(hostEl: Host): SequencerHandle {
-  hostEl.addClass("amp-sequencer");
+/** Build the two-pane sequencer widgets inside `host` once per panel mount. */
+export function mountSequencer(host: Box): SequencerHandle {
+  host.flexRow().relative().fill().clip().color(fg(0.85));
 
-  const labels = document.createElement("div");
-  labels.classList.add("amp-sequencer-labels");
-  const labelsInner = document.createElement("div");
-  labelsInner.classList.add("seq-labels-inner");
-  labels.append(labelsInner);
+  const labelsInner = new Box();
+  const labels = new Box()
+    .flexNone()
+    .w(90)
+    .clip()
+    .borderRight(accent(0.25))
+    .bg(accent(0.06))
+    .font(monoFont())
+    .size(12)
+    .child(labelsInner);
+  const canvas = new Canvas();
+  const scroll = new Box().grow().minW(0).scroll().hideScrollbar().bg(accent(0.03)).child(canvas);
+  const playhead = new Box()
+    .absolute()
+    .top(0)
+    .bottom(0)
+    .w(1)
+    .bg("rgba(220, 60, 60, 0.95)")
+    .pointerEvents("none");
 
-  const scroll = document.createElement("div");
-  scroll.classList.add("amp-sequencer-scroll");
-  const canvasNode = document.createElement("canvas");
-  canvasNode.classList.add("amp-sequencer-canvas");
-  scroll.append(canvasNode);
-  const canvas: CanvasEl = asCanvas(canvasNode);
-
-  const playhead = document.createElement("div");
-  playhead.classList.add("amp-sequencer-playhead");
-
-  hostEl.mount(labels);
-  hostEl.mount(scroll);
-  hostEl.mount(playhead);
+  host.children([labels, scroll, playhead]);
 
   let st: SeqState | null = null;
 
@@ -128,64 +120,51 @@ export function mountSequencer(hostEl: Host): SequencerHandle {
   // once at mount time — no re-init-time rebind hazard (the classic
   // root+querySelector shape guarded this with a dataset flag; here the
   // listener is simply only ever attached once).
-  (() => {
-    const controller = new AbortController();
-    scroll.addEventListener(
-      "scroll",
-      () => {
-        if (!st) return;
-        labelsInner.style.setProperty("transform", `translateY(${-scroll.scrollTop}px)`);
-      },
-      { signal: controller.signal },
-    );
-    return () => controller.abort();
-  })();
+  scroll.onScroll((_left, top) => {
+    if (st) labelsInner.translate(0, -top);
+  });
 
   function buildLabels(tracks: SequencerTrack[], state: SeqState): void {
-    labelsInner.replaceChildren();
-    state.rowEls = tracks.map((t, i) => {
-      const row = document.createElement("div");
-      row.classList.add("seq-track-label");
-      row.style.setProperty("height", ROW_HEIGHT + "px");
-      if (state.muted.has(i)) row.classList.add("is-muted");
+    labelsInner.clearChildren();
+    state.rows = tracks.map((t, i) => {
+      const color = colorFor(i);
+      const row = new Box().flexRow().items("center").gap(6).padX(6).boxBorder().h(ROW_HEIGHT);
+      const dot = new Span()
+        .flexNone()
+        .w(10)
+        .h(10)
+        .rounded("50%")
+        .cursor("pointer")
+        .onClick((event) => {
+          event.consume();
+          const nowMuted = !state.muted.has(i);
+          if (nowMuted) state.muted.add(i);
+          else state.muted.delete(i);
+          row.color(fg(nowMuted ? 0.45 : 0.85));
+          dot.bg(nowMuted ? "transparent" : color).border(nowMuted ? color : "transparent");
+          renderCanvas(state);
+          if (state.onMuteToggle) {
+            const channel = typeof t.channel === "number" ? t.channel : -1;
+            state.onMuteToggle(i, channel, nowMuted);
+          }
+        });
+      const muted = state.muted.has(i);
+      row.color(fg(muted ? 0.45 : 0.85));
+      dot.bg(muted ? "transparent" : color).border(muted ? color : "transparent");
 
-      const dot = document.createElement("span");
-      dot.classList.add("seq-track-dot");
-      dot.style.setProperty("--seq-track-color", colorFor(i));
-      onElementDelegated(dot, "click", (_t, e) => {
-        e.stopPropagation();
-        const nowMuted = !state.muted.has(i);
-        if (nowMuted) state.muted.add(i);
-        else state.muted.delete(i);
-        row.classList.toggle("is-muted", nowMuted);
-        renderCanvas(state);
-        if (state.onMuteToggle) {
-          const channel = typeof t.channel === "number" ? t.channel : -1;
-          state.onMuteToggle(i, channel, nowMuted);
-        }
-      });
-      row.append(dot);
-
-      const name = document.createElement("span");
-      name.classList.add("seq-track-name");
-      name.textContent = trackName(t, i);
-      row.append(name);
+      const name = new Span(trackName(t, i)).growAuto().minW(0).ellipsis();
 
       // Cat-mode indicator: shown when this track's channel is currently
       // being re-routed through the cat synth. Hidden by default; the
       // .has-cat class on the row makes it visible.
-      const cat = document.createElement("span");
-      cat.classList.add("seq-track-cat");
-      cat.classList.add("px-icon");
-      cat.classList.add("px-cat");
-      cat.setAttribute("title", "Cat mode: this track is replaced with cat sounds");
-      row.append(cat);
+      const cat = new Icon("cat").tooltip("Cat mode: this track is replaced with cat sounds");
 
       const isCat = typeof t.channel === "number" && state.catChannels.has(t.channel);
-      row.classList.toggle("has-cat", isCat);
+      cat.setHidden(!isCat);
 
-      labelsInner.append(row);
-      return row;
+      row.children([dot, name, cat]);
+      labelsInner.child(row);
+      return { row, dot, cat };
     });
   }
 
@@ -198,10 +177,11 @@ export function mountSequencer(hostEl: Host): SequencerHandle {
     // 1:1 with note rows even when the scroll pane is taller (extra space
     // shows as background below the last row).
     const cssH = Math.max(ROW_HEIGHT, tracks.length * ROW_HEIGHT);
-    canvas.style("width", cssW + "px");
-    canvas.style("height", cssH + "px");
-    canvas.setBacking(Math.round(cssW * dpr), Math.round(cssH * dpr));
-    const c = canvas.ctx();
+    canvas
+      .w(cssW)
+      .h(cssH)
+      .backing(Math.round(cssW * dpr), Math.round(cssH * dpr));
+    const c = canvas.context();
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, cssW, cssH);
 
@@ -237,11 +217,8 @@ export function mountSequencer(hostEl: Host): SequencerHandle {
   // Done from JS (not pure CSS) so it tracks the scroll pane's actual
   // width including subsequent resizes.
   function positionPlayhead(): void {
-    const x = scroll.clientWidth * PLAYHEAD_FRAC;
-    // Playhead is sibling to scroll in the panel body; offset by the
-    // scroll pane's own left coordinate so it sits inside the scroll
-    // pane's viewport visually.
-    playhead.style.setProperty("left", scroll.offsetLeft + x + "px");
+    const x = scroll.rect().width * PLAYHEAD_FRAC;
+    playhead.left(90 + x);
   }
 
   function init(
@@ -253,7 +230,7 @@ export function mountSequencer(hostEl: Host): SequencerHandle {
     const state: SeqState = {
       midi,
       tracks,
-      rowEls: [],
+      rows: [],
       muted: new Set(),
       catChannels: new Set(),
       onMuteToggle: opts.onMuteToggle,
@@ -261,17 +238,16 @@ export function mountSequencer(hostEl: Host): SequencerHandle {
     st = state;
     buildLabels(tracks, state);
     renderCanvas(state);
-    scroll.scrollLeft = 0;
-    scroll.scrollTop = 0;
+    scroll.setScrollLeft(0).resetScroll(0);
     positionPlayhead();
   }
 
   function tick(currentSec: number): void {
     if (!st) return;
     positionPlayhead();
-    const playheadX = scroll.clientWidth * PLAYHEAD_FRAC;
+    const playheadX = scroll.rect().width * PLAYHEAD_FRAC;
     const target = Math.max(0, currentSec * PX_PER_SEC - playheadX);
-    scroll.scrollLeft = target;
+    scroll.setScrollLeft(target);
   }
 
   function relayout(): void {
@@ -286,10 +262,10 @@ export function mountSequencer(hostEl: Host): SequencerHandle {
     if (!st) return;
     st.catChannels = new Set(channels || []);
     st.tracks.forEach((t, i) => {
-      const row = st!.rowEls[i];
+      const row = st!.rows[i];
       if (!row) return;
       const isCat = typeof t.channel === "number" && st!.catChannels.has(t.channel);
-      row.classList.toggle("has-cat", isCat);
+      row.cat.setHidden(!isCat);
     });
   }
 

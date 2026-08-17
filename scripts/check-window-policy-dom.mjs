@@ -7,9 +7,8 @@
 // the shortcut/virtual-desktop policy — becomes DOM-FREE program code that
 // composes handles.
 //
-// Nothing gates shared `js/` today. `scripts/check-app-nodom.mjs` filters its
-// diagnostics to `^js/apps/`; `scripts/check-appjs-dom.mjs` walks
-// `js/apps/**/*.js`. So "the policy half is DOM-free" would be an unverifiable
+// The app no-DOM gate does not cover shared policy modules. So "the policy
+// half is DOM-free" would be an unverifiable
 // claim on merge day and would rot within weeks — exactly the failure mode
 // #723 documented, where the no-DOM gate passed vacuously for months. This
 // script is the ratchet that stops that.

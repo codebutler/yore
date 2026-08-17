@@ -2,8 +2,8 @@
 //   • Controls (lead): the Winamp-style display grid (time readout + now-playing
 //     marquee host + volume/panel-toggle row), the seek-bar host, and the
 //     transport row (prev/play/pause/stop/next/eject + shuffle/repeat/cat).
-//   • Viz / Playlist / Sequencer: each is a single `.hostEl()` box handed to the
-//     DOM driver (amp-window.ts), which owns the canvas / list / two-pane DOM.
+//   • Viz / Playlist: each is a `.hostEl()` box handed to the DOM driver.
+//   • Sequencer: direct Box/Canvas widget composition from sequencer.ts.
 // Zero app body CSS: fluent widget styles + token colors; the driver adopts the
 // surface + keyframe sheets. Play/pause visibility, toggle-active state, and the
 // time/state readout are all driven by store signals — no imperative UI poking.
@@ -272,5 +272,10 @@ export function buildPlaylistView(chrome: WindowChrome, driver: AmpDriver): View
   return hostWindow(chrome, (el) => driver.attachPlaylist(el));
 }
 export function buildSequencerView(chrome: WindowChrome, driver: AmpDriver): ViewHandle {
-  return hostWindow(chrome, (el) => driver.attachSequencer(el));
+  return mountView(chrome, (cx) => {
+    const host = new Box().grow().fill().minW(0).minH(0).relative();
+    const root = new Window(cx.chrome).flexCol().fill().bg("var(--bg-window)").child(host);
+    driver.attachSequencer(host);
+    return { root };
+  });
 }

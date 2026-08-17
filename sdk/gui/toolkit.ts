@@ -62,6 +62,7 @@ import { type ReorderableOpts } from "./drag-reorder.ts";
 import {
   asHost,
   keySampleFrom,
+  onElementPointerStream,
   pointerSampleFrom,
   type DelegatedDragEvent,
   type DelegatedEvent,
@@ -71,6 +72,7 @@ import {
   type Host,
   type KeySample,
   type PointerSample,
+  type PointerStreamOpts,
   type Rect,
 } from "../platform/dom.ts";
 // #627 Phase 5 stage 1: Input/TextArea's text-editing internals (value,
@@ -80,6 +82,7 @@ import { attachTextField, type TextField } from "../platform/text-input.ts";
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
+export type { PointerSample, PointerStreamOpts } from "../platform/dom.ts";
 export { applyReorder } from "./drag-reorder.ts";
 export type { ReorderableOpts } from "./drag-reorder.ts";
 
@@ -863,8 +866,8 @@ export class Widget {
    *  worked. Route those keywords to the real no-border form instead so the
    *  mistake is impossible rather than merely unlikely; `noBorder()` /
    *  `borderNone()` remain the intention-revealing spellings. */
-  border(v: string, px = 1): this {
-    return this.set("border", isNoBorderValue(v) ? "none" : `${px}px solid ${v}`);
+  border(v: string, px = 1, style: "solid" | "dashed" | "dotted" = "solid"): this {
+    return this.set("border", isNoBorderValue(v) ? "none" : `${px}px ${style} ${v}`);
   }
   /** Remove the element's border entirely (a UA/base.css face reset — a
    *  chromeless statusbar button, a borderless iframe). */
@@ -1462,6 +1465,16 @@ export class Widget {
     );
     return this;
   }
+  /** Hide scrollbars while preserving programmatic/touch scrolling. */
+  hideScrollbar(): this {
+    this.set("scrollbar-width", "none");
+    this.node.classList.add(
+      styleRule({
+        "&::-webkit-scrollbar": { display: "none" },
+      }),
+    );
+    return this;
+  }
   wFull(): this {
     return this.set("width", "100%");
   }
@@ -1541,6 +1554,11 @@ export class Widget {
       }),
     );
   }
+  /** Observe this widget's complete pointer stream. Pointer capture and native
+   *  event conversion stay inside the toolkit; callers receive plain values. */
+  onPointerStream(opts: PointerStreamOpts): this {
+    return this.own(onElementPointerStream(this.node, opts));
+  }
   onHoverChange(fn: (hovered: boolean, e: HoverInfo) => void): this {
     const report = (hovered: boolean, ev: Event) => {
       const pe = ev as PointerEvent;
@@ -1548,6 +1566,12 @@ export class Widget {
     };
     this.own(listen(this.node, "pointerenter", (ev) => report(true, ev)));
     return this.own(listen(this.node, "pointerleave", (ev) => report(false, ev)));
+  }
+  /** Observe this widget's scroll position as plain numeric values. */
+  onScroll(fn: (left: number, top: number) => void): this {
+    return this.own(
+      listen(this.node, "scroll", () => fn(this.node.scrollLeft, this.node.scrollTop)),
+    );
   }
   /** Right-click handler with preventDefault, carrying the same bounds as
    *  onClick — the seam for a widget whose context menu anchors to its own box
@@ -5412,6 +5436,15 @@ export class TextArea extends Widget {
   getValue(): string {
     return this.#text.value();
   }
+  /** Current selection/caret offsets in the textarea value. */
+  getSelection(): { from: number; to: number } | null {
+    const selection = this.#text.selection();
+    return selection ? { from: selection.from, to: selection.to } : null;
+  }
+  setSelectionRange(start: number, end: number): this {
+    this.#text.select({ from: start, to: end });
+    return this;
+  }
   /** Clear the field and collapse any auto-grow height back to one row. */
   clear(): this {
     this.#text.setValue("");
@@ -6336,6 +6369,16 @@ export class Canvas extends Widget {
     const ro = new ResizeObserver(() => this.#measure());
     ro.observe(this.node);
     this.disposers.push(() => ro.disconnect());
+  }
+
+  /** The offscreen 2D context owned by this canvas widget. */
+  context(): OffscreenCanvasRenderingContext2D {
+    return this.#ctx;
+  }
+
+  /** Device-pixel ratio used when a caller sizes a fixed backing store. */
+  dpr(): number {
+    return globalThis.devicePixelRatio || 1;
   }
 
   /** Fixed-resolution backing store: the bitmap stays exactly w×h device

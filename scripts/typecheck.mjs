@@ -53,7 +53,6 @@ const heavy = [
 
 const light = [
   ["bun", ["scripts/check-toyshell-dom.mjs"]],
-  ["bun", ["scripts/check-appjs-dom.mjs"]],
   ["bun", ["scripts/check-gui-dom.mjs"]],
   ["bun", ["scripts/check-toolkit-purity.mjs"]],
   ["bun", ["scripts/check-classic-path.mjs"]],

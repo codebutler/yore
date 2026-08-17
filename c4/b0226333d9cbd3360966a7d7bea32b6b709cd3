@@ -1,0 +1,33 @@
+js/run-dialog.ts
+  s_f1a5bd6f484102::t_26a2bbc2f18543 415
+  s_f1a5bd6f484102::t_bea39d07c0c1b7 396,414,416-423,425
+sdk/gui/surface.ts
+  s_f1a5bd6f484102::t_bea39d07c0c1b7 238-256,263
+docs/superpowers/plans/2026-08-16-yoreui-dom-public-api-removal.html
+  s_f1a5bd6f484102::t_f2865c78cb322b 567,807,824-826,831-835
+  s_f1a5bd6f484102::t_bea39d07c0c1b7 817-821,830,836-837,845-846
+js/path-bar.ts
+  s_f1a5bd6f484102::t_bea39d07c0c1b7 235-241,265,277,279
+sdk/gui/listbox.ts
+  s_f1a5bd6f484102::t_bea39d07c0c1b7 40-46,50-54,91-98,157,256-257,262-266,282
+sdk/gui/inline-completion.ts
+  s_f1a5bd6f484102::t_bea39d07c0c1b7 68,74-78,99,104-106,108
+js/apps/buzz/buzz-window.ts
+  s_f1a5bd6f484102::t_bea39d07c0c1b7 194-198
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "c4b0226333d9cbd3360966a7d7bea32b6b709cd3",
+  "prompts": {},
+  "sessions": {
+    "s_f1a5bd6f484102": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00298-425a-7023-afc5-ec78144ac34f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

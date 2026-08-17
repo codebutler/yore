@@ -216,18 +216,60 @@ type StateDiskJournalManifest = {
 async function gzipStateDiskChunk(bytes: Uint8Array): Promise<Blob> {
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
-  const stream = new Blob([copy.buffer]).stream().pipeThrough(new CompressionStream("gzip"));
-  return new Response(stream).blob();
+  return transformStateDiskChunk(copy, new CompressionStream("gzip"), "application/gzip");
 }
 
 async function gunzipStateDiskChunk(blob: Blob): Promise<Uint8Array<ArrayBuffer>> {
-  const stream = blob.stream().pipeThrough(new DecompressionStream("gzip"));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  const encoded = new Uint8Array(await blob.arrayBuffer());
+  const decoded = await transformStateDiskChunk(
+    encoded,
+    new DecompressionStream("gzip"),
+    "application/octet-stream",
+  );
+  return new Uint8Array(await decoded.arrayBuffer());
+}
+
+/** Feed typed bytes directly into a compression transform while draining its
+ * output. A Blob.stream() source can fail with Chromium's opaque `network
+ * error` under sustained multi-GB IndexedDB traffic even though no network I/O
+ * exists; Response(stream) masks the same failure as `Failed to fetch`. */
+async function transformStateDiskChunk(
+  bytes: Uint8Array<ArrayBuffer>,
+  transform: CompressionStream | DecompressionStream,
+  type: string,
+): Promise<Blob> {
+  const output = streamToBlob(transform.readable, type);
+  const writer = transform.writable.getWriter();
+  try {
+    await writer.write(bytes);
+    await writer.close();
+  } catch (error) {
+    await writer.abort(error).catch(() => {});
+    throw error;
+  }
+  return output;
+}
+
+async function streamToBlob(stream: ReadableStream<Uint8Array>, type: string): Promise<Blob> {
+  const reader = stream.getReader();
+  const parts: BlobPart[] = [];
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value?.byteLength) parts.push(value.slice());
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return new Blob(parts, { type });
 }
 
 async function decodeStateDiskChunk(blob: Blob, encoding: "identity" | "gzip"): Promise<Blob> {
   if (encoding === "identity") return blob;
-  return new Blob([await gunzipStateDiskChunk(blob)], { type: "application/octet-stream" });
+  return new Blob([await gunzipStateDiskChunk(blob)], {
+    type: "application/octet-stream",
+  });
 }
 
 async function stateDiskJournalFrames(
@@ -410,6 +452,43 @@ export async function stateDiskOverlayByteLength(
   return baseSize + frames.reduce((size, frame) => size + frame.size, 0);
 }
 
+/**
+ * A browser can terminate an in-flight pagehide flush after the boot mirror
+ * was exported but before the first state-disk frame reached IndexedDB. Such a
+ * record is not bootable: the installed userspace lives on the state disk, so
+ * selecting it with no durable sectors can kill PID 1 during cold boot.
+ *
+ * Downgrade only that impossible installed/no-disk combination to a fresh
+ * install. Valid installed disks (including legacy single-file CBHD overlays)
+ * are left untouched.
+ */
+export async function recoverInterruptedLinuxInstall(
+  state: LinuxState,
+  v?: LinuxStoreVfs,
+  mode: LinuxMode = "mmu",
+): Promise<LinuxState> {
+  if (!state.installed || (await stateDiskOverlayByteLength(v, mode)) > 0) return state;
+  const vfs = await vfsOf(v);
+  // A mirror without its installed disk is unusable and would let the
+  // first-install poll recommit stale metadata before the guest has reseeded.
+  await emptyTree(vfs, linuxBootModeDir(mode));
+  try {
+    const legacyDir = `${linuxBootDir()}/current`;
+    const manifest = JSON.parse(
+      await (await vfs.readBlob(`${legacyDir}/manifest.json`)).text(),
+    ) as BootMirrorManifest;
+    if (manifest.mode === mode) await emptyTree(vfs, legacyDir);
+  } catch {
+    /* no complete legacy handoff */
+  }
+  const recovered: LinuxState = {
+    installed: false,
+    diskBytes: state.diskBytes,
+  };
+  await saveLinuxState(recovered, vfs, mode);
+  return recovered;
+}
+
 export async function deleteStateDiskOverlay(
   v?: LinuxStoreVfs,
   mode: LinuxMode = "mmu",
@@ -512,6 +591,152 @@ export type BootMirror = {
 
 const guestBootCurrentDir = () => `${linuxBootDir()}/current`;
 const guestBootSelectedPath = () => `${linuxBootDir()}/selected.json`;
+const guestBootCapabilitiesPath = () => `${linuxBootDir()}/host-capabilities.json`;
+const guestBootCommittedPath = () => `${guestBootCurrentDir()}/committed.json`;
+
+/** Advertise the opt-in guest activation handshake. Older published guests
+ * ignore this file; newer guests wait for committed.json before exposing init. */
+export async function advertiseGuestBootDurability(v?: LinuxStoreVfs): Promise<void> {
+  const vfs = await vfsOf(v);
+  await ensureLinuxTree(vfs);
+  const body = JSON.stringify({ durableBootCommit: 1 }, null, 2);
+  await vfs.write(guestBootCapabilitiesPath(), {
+    type: "file",
+    body,
+    mime: "application/json",
+    size: body.length,
+    origName: "host-capabilities.json",
+    versioning: false,
+  });
+}
+
+/** Release a handshake-aware guest only after its state disk and installed
+ * metadata are durable. Generation + mode prevent stale acknowledgements. */
+export async function acknowledgeGuestBootExport(
+  manifest: BootMirrorManifest,
+  v?: LinuxStoreVfs,
+): Promise<void> {
+  const vfs = await vfsOf(v);
+  await mkdirp(vfs, guestBootCurrentDir());
+  const body = JSON.stringify(manifest, null, 2);
+  await vfs.write(guestBootCommittedPath(), {
+    type: "file",
+    body,
+    mime: "application/json",
+    size: body.length,
+    origName: "committed.json",
+    versioning: false,
+  });
+}
+
+export async function guestBootCommitMatches(
+  manifest: BootMirrorManifest,
+  v?: LinuxStoreVfs,
+): Promise<boolean> {
+  const vfs = await vfsOf(v);
+  try {
+    const committed = JSON.parse(
+      await (await vfs.readBlob(guestBootCommittedPath())).text(),
+    ) as BootMirrorManifest;
+    return (
+      committed.mode === manifest.mode &&
+      committed.generation === manifest.generation &&
+      committed.kernelAbi === manifest.kernelAbi &&
+      committed.system === manifest.system
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Cheap readiness probe for the guest's 9P handoff. The guest copies the
+ * manifest last, so this avoids repeatedly reading growing 50+ MiB boot blobs
+ * while first activation is still exporting them. */
+export async function guestBootExportManifest(
+  mode: LinuxMode,
+  v?: LinuxStoreVfs,
+): Promise<BootMirrorManifest | null> {
+  const vfs = await vfsOf(v);
+  const dir = guestBootCurrentDir();
+  try {
+    const manifest = JSON.parse(
+      await (await vfs.readBlob(`${dir}/manifest.json`)).text(),
+    ) as BootMirrorManifest;
+    const generation = Math.floor(manifest.generation ?? 0);
+    if (manifest.mode !== mode || !Number.isFinite(generation) || generation < 1) return null;
+    // Current guests use current/manifest.json as a tiny pointer to retained
+    // generation-N blobs; older guests flattened the blobs under current/.
+    const retained = `${linuxBootDir()}/generation-${generation}`;
+    const currentKernel = await vfs.stat(`${dir}/vmlinux.wasm`);
+    const currentInitramfs = await vfs.stat(`${dir}/initramfs.cpio.gz`);
+    const kernel = currentKernel?.size ? currentKernel : await vfs.stat(`${retained}/vmlinux.wasm`);
+    const initramfs = currentInitramfs?.size
+      ? currentInitramfs
+      : await vfs.stat(`${retained}/initramfs.cpio.gz`);
+    return kernel?.size && initramfs?.size ? manifest : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Retire the shared compatibility payload after its mode-specific archive is
+ * durable. The guest handoff is an export queue, not another recovery copy:
+ * retaining its kernel + initramfs duplicates every generation in IndexedDB
+ * and can exhaust browser quota after exercising both memory modes.
+ *
+ * Keep current/committed.json for handshake-aware guests. Re-read the current
+ * manifest before deleting anything so a newer activation can never be swept
+ * while an older archive is finishing. */
+async function retireGuestBootExport(
+  archived: BootMirrorManifest,
+  vfs: LinuxStoreVfs,
+): Promise<void> {
+  const currentDir = guestBootCurrentDir();
+  let current: BootMirrorManifest;
+  try {
+    current = JSON.parse(
+      await (await vfs.readBlob(`${currentDir}/manifest.json`)).text(),
+    ) as BootMirrorManifest;
+  } catch {
+    return;
+  }
+  if (
+    current.mode !== archived.mode ||
+    current.generation !== archived.generation ||
+    current.kernelAbi !== archived.kernelAbi ||
+    current.system !== archived.system
+  ) {
+    return;
+  }
+
+  const generation = Math.floor(archived.generation ?? 0);
+  if (Number.isFinite(generation) && generation >= 1) {
+    const retainedDir = `${linuxBootDir()}/generation-${generation}`;
+    try {
+      const retainedManifest = JSON.parse(
+        await (await vfs.readBlob(`${retainedDir}/manifest.json`)).text(),
+      ) as BootMirrorManifest;
+      if (
+        retainedManifest.mode === archived.mode &&
+        retainedManifest.generation === archived.generation &&
+        retainedManifest.kernelAbi === archived.kernelAbi &&
+        retainedManifest.system === archived.system
+      ) {
+        await emptyTree(vfs, retainedDir);
+        await vfs.remove(retainedDir);
+      }
+    } catch {
+      /* Older guests flatten the payload under current/. */
+    }
+  }
+
+  // Remove the export manifest last: until then readers either see the complete
+  // export or reject it because a payload disappeared. committed.json remains.
+  for (const name of ["vmlinux.wasm", "initramfs.cpio.gz", "manifest.json"]) {
+    const path = `${currentDir}/${name}`;
+    if (await vfs.stat(path)) await vfs.remove(path);
+  }
+}
 
 async function loadBootMirrorDir(
   dir: string,
@@ -634,6 +859,8 @@ export async function writeBootMirror(
     vmlinux: Blob | ArrayBuffer | Uint8Array;
     initramfs: Blob | ArrayBuffer | Uint8Array;
     manifest: BootMirrorManifest;
+    /** Archive-only callers commit installed state after the disk frame. */
+    updateState?: boolean;
   },
   v?: LinuxStoreVfs,
 ): Promise<void> {
@@ -689,22 +916,24 @@ export async function writeBootMirror(
   }
   await writeText(cur, "manifest.json", manifestBody);
 
-  const prev = (await loadLinuxState(vfs, mode)) || {
-    installed: true,
-    diskBytes: DEFAULT_STATE_DISK_BYTES,
-  };
-  await saveLinuxState(
-    {
-      ...prev,
+  if (opts.updateState !== false) {
+    const prev = (await loadLinuxState(vfs, mode)) || {
       installed: true,
-      bootMode: opts.manifest.mode ?? prev.bootMode,
-      generation: gen,
-      kernelAbi: opts.manifest.kernelAbi ?? prev.kernelAbi,
-      systemPath: opts.manifest.system ?? prev.systemPath,
-    },
-    vfs,
-    mode,
-  );
+      diskBytes: DEFAULT_STATE_DISK_BYTES,
+    };
+    await saveLinuxState(
+      {
+        ...prev,
+        installed: true,
+        bootMode: opts.manifest.mode ?? prev.bootMode,
+        generation: gen,
+        kernelAbi: opts.manifest.kernelAbi ?? prev.kernelAbi,
+        systemPath: opts.manifest.system ?? prev.systemPath,
+      },
+      vfs,
+      mode,
+    );
+  }
 }
 
 export async function writeBootSelection(
@@ -745,7 +974,20 @@ export async function archiveGuestBootMirror(
 ): Promise<boolean> {
   const vfs = await vfsOf(v);
   const namespaced = await loadNamespacedBootMirror(vfs, mode);
-  if (onlyIfNamespacedMissing && namespaced) return true;
+  if (onlyIfNamespacedMissing && namespaced) {
+    const pending = await guestBootExportManifest(mode, vfs);
+    const namespacedManifest = namespaced.manifest;
+    if (
+      pending &&
+      namespacedManifest &&
+      namespacedManifest.generation === pending.generation &&
+      namespacedManifest.kernelAbi === pending.kernelAbi &&
+      namespacedManifest.system === pending.system
+    ) {
+      await retireGuestBootExport(pending, vfs);
+    }
+    return true;
+  }
   const mirror = await loadBootMirrorDir(
     guestBootCurrentDir(),
     guestBootCurrentDir(),
@@ -761,6 +1003,7 @@ export async function archiveGuestBootMirror(
     namespaced.manifest.mode === mirror.manifest.mode &&
     namespaced.manifest.system === mirror.manifest.system
   ) {
+    await retireGuestBootExport(mirror.manifest, vfs);
     return true;
   }
   await writeBootMirror(
@@ -769,9 +1012,23 @@ export async function archiveGuestBootMirror(
       vmlinux: mirror.vmlinux,
       initramfs: mirror.initramfs,
       manifest: mirror.manifest,
+      updateState: false,
     },
     vfs,
   );
+  // Verify the archive before reclaiming the shared export. writeBootMirror's
+  // manifest is its commit marker, so this read also catches quota-truncated
+  // copies and leaves the compatibility payload available for a later retry.
+  const archived = await loadNamespacedBootMirror(vfs, mode);
+  if (
+    archived?.manifest?.generation !== generation ||
+    archived.manifest.kernelAbi !== mirror.manifest.kernelAbi ||
+    archived.manifest.mode !== mirror.manifest.mode ||
+    archived.manifest.system !== mirror.manifest.system
+  ) {
+    throw new Error(`Linux generation ${generation} archive verification failed.`);
+  }
+  await retireGuestBootExport(mirror.manifest, vfs);
   return true;
 }
 

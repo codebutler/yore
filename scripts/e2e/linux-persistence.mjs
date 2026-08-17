@@ -3,7 +3,7 @@
 // This deliberately drives the real Linux application and the live dual-mode
 // channel. It is too expensive for the ordinary PR lane, so CI runs it headed
 // under Xvfb from the dedicated workflow. A pass proves the whole persistence
-// contract in one browser profile: install, cold boot, mode isolation,
+// contract in one browser profile: install, direct page-reload cold boot, mode isolation,
 // generations, host rollback, and reset/reseed with shared home retained.
 //
 // Usage:
@@ -18,6 +18,7 @@ const ARTIFACTS = resolve(process.argv[3] || "linux-persistence-artifacts");
 const HEADED = process.env.HEADED === "1";
 const BOOT_TIMEOUT = Number(process.env.LINUX_BOOT_TIMEOUT_MS || 3_600_000);
 const COMMAND_TIMEOUT = Number(process.env.LINUX_COMMAND_TIMEOUT_MS || 900_000);
+const PROMPT_TIMEOUT = Number(process.env.LINUX_PROMPT_TIMEOUT_MS || 180_000);
 const USER = `linux-177-${Date.now()}`;
 mkdirSync(ARTIFACTS, { recursive: true });
 
@@ -31,9 +32,10 @@ const context = await browser.newContext({
 const page = await context.newPage();
 const pageErrors = [];
 const consoleErrors = [];
+let currentStep = "startup";
 page.on("pageerror", (error) => pageErrors.push(error.message));
 page.on("console", (message) => {
-  if (message.type() === "error") consoleErrors.push(message.text());
+  if (message.type() === "error") consoleErrors.push(`${currentStep}: ${message.text()}`);
 });
 
 await page.addInitScript(() => {
@@ -48,7 +50,17 @@ const check = (condition, label, detail = "") => {
   if (!ok) failures++;
   return ok;
 };
-const step = (label) => console.log(`\n[linux-persistence] ${label}`);
+const step = (label) => {
+  currentStep = label;
+  console.log(`\n[linux-persistence] ${label}`);
+};
+async function logStorage(label) {
+  const estimate = await page.evaluate(() => navigator.storage?.estimate?.());
+  const mib = (bytes) => ((bytes ?? 0) / (1024 * 1024)).toFixed(1);
+  console.log(
+    `  info storage ${label}: usage=${mib(estimate?.usage)} MiB quota=${mib(estimate?.quota)} MiB`,
+  );
+}
 const shot = async (name) => {
   await page.screenshot({ path: `${ARTIFACTS}/${name}.png`, fullPage: true });
 };
@@ -116,9 +128,17 @@ async function boot(mode, label, { expectInstaller = false } = {}) {
   const bootError = await page.evaluate(() => window.__linux177.error);
   if (bootError) throw new Error(`${label}: Linux boot failed: ${bootError}`);
   await page.evaluate(() => window.__linux177.send("\n"));
-  await page.waitForFunction(() => window.__linux177.text.includes("# "), undefined, {
-    timeout: 60_000,
-  });
+  try {
+    await page.waitForFunction(() => window.__linux177.text.includes("# "), undefined, {
+      timeout: PROMPT_TIMEOUT,
+    });
+  } catch (error) {
+    const output = await page.evaluate(() => window.__linux177.text);
+    throw new Error(
+      `${label}: shell prompt did not appear\nGuest output:\n${output.slice(-16_000)}`,
+      { cause: error },
+    );
+  }
   await runGuest(
     `mode=$(sed -n 's/.*"mode"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p' /run/current-system/boot/manifest.json | head -n1); printf 'MODE=%s\\n' "$mode"`,
     `MODE=${mode}`,
@@ -180,11 +200,13 @@ async function proveSecondTabLocked() {
 
 async function guestGeneration(expected) {
   const output = await runGuest(
-    `printf 'GEN=%s\\n' "$(yore-system generation)"`,
-    `GEN=${expected}`,
+    `printf 'GEN=%s\\n' "$(yore-system generation)"; printf 'PROFILE=%s\\n' "$(readlink /nix/var/nix/profiles/system 2>/dev/null)"; printf 'EXPECTED-LINK=%s\\n' "$(readlink /nix/var/nix/profiles/system-${expected}-link 2>/dev/null)"; printf 'SELECTED='; cat /mnt/yore/Home/Library/Linux/boot/selected.json 2>/dev/null || true; printf '\\nGEN-PROBE-%s\\n' DONE`,
+    "GEN-PROBE-DONE",
     60_000,
   );
-  return /GEN=([0-9]+)/.exec(output)?.[1];
+  const actual = /GEN=([0-9]+)/.exec(output)?.[1];
+  if (actual !== expected) console.error(`[linux-persistence] generation mismatch:\n${output}`);
+  return actual;
 }
 
 async function state(mode) {
@@ -244,7 +266,12 @@ async function proveMode(mode) {
     `HOME-WRITTEN-${upper}`,
   );
   check((await guestGeneration("1")) === "1", `${upper}: fresh install is generation 1`);
-  await shutdown();
+
+  // This is intentionally a raw browser reload, not an awaited Linux shutdown.
+  // pagehide is the only lifecycle hook available in the user sequence, and
+  // the next page must never observe installed metadata without its disk.
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector("yore-taskbar", { timeout: 30_000 });
 
   let durable = await state(mode);
   check(durable.metadata?.installed, `${upper}: installed state is durable`);
@@ -253,9 +280,8 @@ async function proveMode(mode) {
   check(durable.manifest?.mode === mode, `${upper}: host mirror is mode-coherent`);
   check(durable.diskBytes > 0, `${upper}: state-disk journal exists`);
   check(durable.homePresent, `${upper}: offline home mirror contains sentinel`);
+  await logStorage(`${mode}-after-raw-reload`);
 
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForSelector("yore-taskbar", { timeout: 30_000 });
   await boot(mode, `${mode}-cold`, { expectInstaller: false });
   check((await guestGeneration("1")) === "1", `${upper}: cold boot restored generation 1`);
   await runGuest(
@@ -294,6 +320,7 @@ async function proveMode(mode) {
   await boot(mode, `${mode}-rolled-back`, { expectInstaller: false });
   check((await guestGeneration("1")) === "1", `${upper}: guest profile followed host rollback`);
   await shutdown();
+  await logStorage(`${mode}-complete`);
 }
 
 try {
@@ -316,6 +343,7 @@ try {
     "both mode-specific disk journals remain installed",
   );
   check(nommu.homePresent && mmu.homePresent, "both modes see their shared-home sentinels");
+  await logStorage("both-modes-installed");
 
   step("reset and reseed");
   await setMode("nommu");
@@ -324,6 +352,7 @@ try {
   check(!nommuReset.metadata && !mmuReset.metadata, "reset removed both installed systems");
   check(!nommuReset.diskBytes && !mmuReset.diskBytes, "reset removed both disk journals");
   check(nommuReset.homePresent && mmuReset.homePresent, "reset retained shared home");
+  await logStorage("after-reset");
   await boot("nommu", "nommu-reseed", { expectInstaller: false });
   check((await guestGeneration("1")) === "1", "reseeded NOMMU starts at generation 1");
   await runGuest(

@@ -3,10 +3,14 @@ import {
   DEFAULT_STATE_DISK_BYTES,
   LINUX_LOCK_NAME,
   LINUX_ROOT,
+  acknowledgeGuestBootExport,
+  advertiseGuestBootDurability,
   archiveGuestBootMirror,
   appendStateDiskOverlay,
   applyStateDiskOverlayBytes,
   loadBootMirror,
+  guestBootExportManifest,
+  guestBootCommitMatches,
   loadBootGeneration,
   listBootGenerations,
   linuxDiskPath,
@@ -22,6 +26,7 @@ import {
   saveStateDiskOverlay,
   loadStateDiskOverlay,
   materializeStateDiskImage,
+  recoverInterruptedLinuxInstall,
   stateDiskOverlayByteLength,
   STATE_SECTOR,
   writeBootMirror,
@@ -173,6 +178,71 @@ describe("linux-store", () => {
 
     await saveLinuxState({ installed: true, diskBytes: legacyBytes }, v);
     expect((await loadLinuxState(v))?.diskBytes).toBe(legacyBytes);
+  });
+
+  it("retries an interrupted install that committed metadata without a disk frame", async () => {
+    const v = memVfs();
+    await saveLinuxState(
+      {
+        installed: true,
+        bootMode: "nommu",
+        diskBytes: DEFAULT_STATE_DISK_BYTES,
+        generation: 1,
+        kernelAbi: 14,
+        systemPath: "/nix/store/interrupted-system",
+      },
+      v,
+      "nommu",
+    );
+    await writeBootMirror(
+      {
+        generation: 1,
+        vmlinux: new Uint8Array([1]),
+        initramfs: new Uint8Array([2]),
+        manifest: {
+          generation: 1,
+          kernelAbi: 14,
+          mode: "nommu",
+          system: "/nix/store/interrupted-system",
+        },
+      },
+      v,
+    );
+
+    const interrupted = await loadLinuxState(v, "nommu");
+    expect(interrupted?.installed).toBe(true);
+    const recovered = await recoverInterruptedLinuxInstall(interrupted!, v, "nommu");
+
+    expect(recovered).toEqual({
+      installed: false,
+      diskBytes: DEFAULT_STATE_DISK_BYTES,
+    });
+    expect(await loadLinuxState(v, "nommu")).toMatchObject({
+      installed: false,
+      diskBytes: DEFAULT_STATE_DISK_BYTES,
+    });
+    expect(await loadBootMirror(v, "nommu")).toBeNull();
+  });
+
+  it("keeps installed metadata when a durable disk frame exists", async () => {
+    const v = memVfs();
+    const state = {
+      installed: true,
+      bootMode: "nommu" as const,
+      diskBytes: DEFAULT_STATE_DISK_BYTES,
+      generation: 1,
+    };
+    await saveLinuxState(state, v, "nommu");
+    const sector = new Uint8Array(STATE_SECTOR);
+    sector[0] = 0x4e;
+    await appendStateDiskOverlay(
+      new Blob([packDiskOverlay([{ index: 1, data: sector }], STATE_SECTOR)]),
+      v,
+      "nommu",
+    );
+
+    expect(await recoverInterruptedLinuxInstall(state, v, "nommu")).toBe(state);
+    expect((await loadLinuxState(v, "nommu"))?.installed).toBe(true);
   });
 
   it("materializes a zero image and applies saved CBHD dirties", async () => {
@@ -352,6 +422,46 @@ describe("linux-store", () => {
     expect(state?.bootMode).toBe("mmu");
   });
 
+  it("does not treat a guest boot export as ready until its final manifest exists", async () => {
+    const v = memVfs();
+    const dir = `${linuxBootDir()}/current`;
+    const retained = `${linuxBootDir()}/generation-1`;
+    await v.mkdir(dir);
+    await v.mkdir(retained);
+    await v.write(`${retained}/vmlinux.wasm`, {
+      blob: new Blob([new Uint8Array([1])]),
+    });
+    await v.write(`${retained}/initramfs.cpio.gz`, {
+      blob: new Blob([new Uint8Array([2])]),
+    });
+    expect(await guestBootExportManifest("nommu", v)).toBeNull();
+    await v.write(`${dir}/manifest.json`, {
+      body: JSON.stringify({ generation: 1, kernelAbi: 14, mode: "nommu" }),
+    });
+    expect(await guestBootExportManifest("nommu", v)).toMatchObject({
+      generation: 1,
+      mode: "nommu",
+    });
+    expect(await guestBootExportManifest("mmu", v)).toBeNull();
+  });
+
+  it("advertises and acknowledges the durable guest boot handshake", async () => {
+    const v = memVfs();
+    await advertiseGuestBootDurability(v);
+    expect(
+      JSON.parse(await (await v.readBlob(`${linuxBootDir()}/host-capabilities.json`)).text()),
+    ).toEqual({ durableBootCommit: 1 });
+
+    const manifest = { generation: 2, kernelAbi: 14, mode: "nommu" as const };
+    expect(await guestBootCommitMatches(manifest, v)).toBe(false);
+    await acknowledgeGuestBootExport(manifest, v);
+    expect(
+      JSON.parse(await (await v.readBlob(`${linuxBootDir()}/current/committed.json`)).text()),
+    ).toEqual(manifest);
+    expect(await guestBootCommitMatches(manifest, v)).toBe(true);
+    expect(await guestBootCommitMatches({ ...manifest, generation: 3 }, v)).toBe(false);
+  });
+
   it("rejects a current pointer whose retained generation metadata does not match", async () => {
     const v = memVfs();
     await writeBootMirror(
@@ -460,6 +570,51 @@ describe("linux-store", () => {
     expect(await listBootGenerations(v, "nommu")).toEqual([1]);
   });
 
+  it("keeps a newer shared export while an older archive finishes", async () => {
+    const v = memVfs();
+    const guestCurrent = `${linuxBootDir()}/current`;
+    const writeGuestExport = async (generation: number) => {
+      const manifest = {
+        generation,
+        kernelAbi: 14,
+        mode: "nommu" as const,
+        system: `/nix/store/nommu-system-${generation}`,
+      };
+      const generationDir = `${linuxBootDir()}/generation-${generation}`;
+      for (const dir of [linuxBootDir(), generationDir, guestCurrent]) await v.mkdir(dir);
+      for (const [name, byte] of [
+        ["vmlinux.wasm", 0xca],
+        ["initramfs.cpio.gz", 0xcb],
+      ] as const) {
+        const blob = new Blob([new Uint8Array([byte])]);
+        await v.write(`${generationDir}/${name}`, { type: "file", blob, size: blob.size });
+      }
+      const body = JSON.stringify(manifest);
+      for (const dir of [generationDir, guestCurrent]) {
+        await v.write(`${dir}/manifest.json`, { type: "file", body, size: body.length });
+      }
+      return manifest;
+    };
+
+    await writeGuestExport(1);
+    const originalWrite = v.write.bind(v);
+    let switched = false;
+    v.write = async (path, record) => {
+      const result = await originalWrite(path, record);
+      if (!switched && path.endsWith("/nommu/current/manifest.json")) {
+        switched = true;
+        await writeGuestExport(2);
+      }
+      return result;
+    };
+
+    expect(await archiveGuestBootMirror("nommu", v)).toBe(true);
+    expect(await v.stat(`${linuxBootDir()}/generation-2/vmlinux.wasm`)).not.toBeNull();
+    expect(
+      JSON.parse(await (await v.readBlob(`${guestCurrent}/manifest.json`)).text()).generation,
+    ).toBe(2);
+  });
+
   it("keeps rollback selections per mode and uses shared selected.json only as a handoff", async () => {
     const v = memVfs();
     const mmu = { generation: 2, kernelAbi: 14, mode: "mmu" as const };
@@ -517,6 +672,10 @@ describe("linux-store", () => {
       new Uint8Array([0xca]),
     );
     expect(await listBootGenerations(v, "nommu")).toEqual([1]);
+    expect(await v.stat(`${guestGeneration}/vmlinux.wasm`)).toBeNull();
+    expect(await v.stat(`${guestGeneration}/initramfs.cpio.gz`)).toBeNull();
+    expect(await v.stat(`${guestGeneration}/manifest.json`)).toBeNull();
+    expect(await v.stat(`${guestCurrent}/manifest.json`)).toBeNull();
   });
 
   it("refuses rollback when no earlier compatible generation exists", async () => {

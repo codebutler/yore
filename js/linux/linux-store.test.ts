@@ -202,7 +202,6 @@ describe("linux-store", () => {
       new Blob([packDiskOverlay([{ index: 1, data: first }], STATE_SECTOR)]),
       v,
     );
-    const baseSize = (await v.stat(linuxDiskPath()))?.size;
     await appendStateDiskOverlay(
       new Blob([
         packDiskOverlay(
@@ -215,10 +214,14 @@ describe("linux-store", () => {
       ]),
       v,
     );
-    expect((await v.stat(linuxDiskPath()))?.size).toBe(baseSize);
+    expect(await v.stat(linuxDiskPath())).toBeNull();
     expect((await v.list(linuxDiskJournalDir())).map((entry) => entry.name)).toEqual([
       "frame-00000001",
+      "frame-00000002",
     ]);
+    expect(
+      (await v.list(`${linuxDiskJournalDir()}/frame-00000001`)).map((entry) => entry.name),
+    ).toEqual(["chunk-00000000", "manifest.json"]);
     const beforeEmpty = (await loadStateDiskOverlay(v))?.size;
     expect(await appendStateDiskOverlay(new Blob([packDiskOverlay([], STATE_SECTOR)]), v)).toBe(
       false,
@@ -228,6 +231,26 @@ describe("linux-store", () => {
     const image = await materializeStateDiskImage(STATE_SECTOR * 4, v);
     expect(image[STATE_SECTOR]).toBe(0x33);
     expect(image[STATE_SECTOR * 2]).toBe(0x22);
+  });
+
+  it("persists large journal frames as bounded committed chunks", async () => {
+    const v = memVfs();
+    const sector = new Uint8Array(STATE_SECTOR);
+    sector[0] = 0x44;
+    const overlay = packDiskOverlay(
+      Array.from({ length: 8193 }, (_, index) => ({ index, data: sector })),
+      STATE_SECTOR,
+    );
+    expect(overlay.byteLength).toBeGreaterThan(4 * 1024 * 1024);
+
+    await appendStateDiskOverlay(new Blob([overlay]), v);
+    const frameDir = `${linuxDiskJournalDir()}/frame-00000001`;
+    expect((await v.list(frameDir)).map((entry) => entry.name)).toEqual([
+      "chunk-00000000",
+      "chunk-00000001",
+      "manifest.json",
+    ]);
+    expect((await loadStateDiskOverlay(v))?.size).toBe(overlay.byteLength);
   });
 
   it("reset clears disk overlay and state", async () => {

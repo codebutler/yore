@@ -190,10 +190,10 @@ async function guestGeneration(expected) {
 async function state(mode) {
   return page.evaluate(async (selectedMode) => {
     const store = await import("/js/linux/linux-store.ts");
-    const vfs = await import("/js/vfs/index.ts");
     const current = await store.loadBootMirror(undefined, selectedMode);
     const metadata = await store.loadLinuxState(undefined, selectedMode);
-    const disk = await vfs.stat(store.linuxDiskPath(selectedMode));
+    const disk = await store.loadStateDiskOverlay(undefined, selectedMode);
+    const vfs = await import("/js/vfs/index.ts");
     const home = await vfs.stat(`${store.linuxHomeDir()}/persist-${selectedMode}`);
     return {
       metadata,

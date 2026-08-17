@@ -5,8 +5,8 @@
 //   state-nommu.json                   NOMMU state metadata
 //   disks/vdb                          MMU CBHD sparse dirty overlay (legacy path)
 //   disks/vdb-nommu                    NOMMU CBHD sparse dirty overlay
-//   disks/vdb.journal/frame-N           later MMU CBHD frames (one record each)
-//   disks/vdb-nommu.journal/frame-N     later NOMMU CBHD frames
+//   disks/vdb.journal/frame-N/{chunk-N,manifest.json}       MMU CBHD frames
+//   disks/vdb-nommu.journal/frame-N/{chunk-N,manifest.json} NOMMU CBHD frames
 //   boot/mmu/current/manifest.json      MMU pointer/commit marker for next boot
 //   boot/mmu/generation-N/{...}         retained MMU recovery generations
 //   boot/mmu/selected.json              MMU generation selected for next boot
@@ -187,40 +187,123 @@ export async function saveStateDiskOverlay(
     await deleteStateDiskOverlay(vfs, mode);
     return;
   }
-  await deleteStateDiskJournal(vfs, mode);
-  const path = linuxDiskPath(mode);
-  await vfs.write(path, {
-    type: "file",
-    blob,
-    mime: "application/octet-stream",
-    size: blob.size,
-    origName: path.slice(path.lastIndexOf("/") + 1),
-    versioning: false,
-  });
+  await deleteStateDiskOverlay(vfs, mode);
+  await writeStateDiskJournalFrame(blob, vfs, mode);
 }
 
 const JOURNAL_FRAME_RE = /^frame-([0-9]+)$/;
+const JOURNAL_CHUNK_BYTES = 4 * 1024 * 1024;
+
+type StateDiskJournalFrame = {
+  generation: number;
+  chunkPaths: string[];
+  size: number;
+};
+
+type StateDiskJournalManifest = {
+  version: 1;
+  size: number;
+  chunks: number;
+};
 
 async function stateDiskJournalFrames(
   vfs: LinuxStoreVfs,
   mode: LinuxMode,
-): Promise<Array<{ path: string; generation: number }>> {
+): Promise<StateDiskJournalFrame[]> {
   let entries: Array<{ path?: string; name?: string }>;
   try {
     entries = await vfs.list(linuxDiskJournalDir(mode));
   } catch {
     return [];
   }
-  return entries
-    .map((entry) => {
-      const match = JOURNAL_FRAME_RE.exec(entry.name ?? "");
-      const generation = Number(match?.[1]);
-      return entry.path && Number.isInteger(generation) && generation >= 1
-        ? { path: entry.path, generation }
-        : null;
-    })
-    .filter((entry): entry is { path: string; generation: number } => entry !== null)
-    .sort((a, b) => a.generation - b.generation);
+  const frames: StateDiskJournalFrame[] = [];
+  for (const entry of entries) {
+    const match = JOURNAL_FRAME_RE.exec(entry.name ?? "");
+    const generation = Number(match?.[1]);
+    if (!entry.path || !Number.isInteger(generation) || generation < 1) continue;
+
+    const stat = await vfs.stat(entry.path);
+    if (!stat) continue;
+    if (stat.type !== "folder") {
+      // Compatibility with the original immutable, single-record journal.
+      if (!stat.size) continue;
+      frames.push({ generation, chunkPaths: [entry.path], size: stat.size });
+      continue;
+    }
+
+    try {
+      const manifest = JSON.parse(
+        await (await vfs.readBlob(`${entry.path}/manifest.json`)).text(),
+      ) as StateDiskJournalManifest;
+      if (
+        manifest.version !== 1 ||
+        !Number.isSafeInteger(manifest.size) ||
+        manifest.size <= 0 ||
+        !Number.isSafeInteger(manifest.chunks) ||
+        manifest.chunks <= 0
+      ) {
+        continue;
+      }
+      frames.push({
+        generation,
+        size: manifest.size,
+        chunkPaths: Array.from(
+          { length: manifest.chunks },
+          (_, index) => `${entry.path}/chunk-${String(index).padStart(8, "0")}`,
+        ),
+      });
+    } catch {
+      // The manifest is the commit marker. Ignore an interrupted frame.
+    }
+  }
+  return frames.sort((a, b) => a.generation - b.generation);
+}
+
+async function writeStateDiskJournalFrame(
+  blob: Blob,
+  vfs: LinuxStoreVfs,
+  mode: LinuxMode,
+): Promise<void> {
+  const dir = linuxDiskJournalDir(mode);
+  await mkdirp(vfs, dir);
+  const frames = await stateDiskJournalFrames(vfs, mode);
+  const generation = (frames.at(-1)?.generation ?? 0) + 1;
+  const name = `frame-${String(generation).padStart(8, "0")}`;
+  const frameDir = `${dir}/${name}`;
+  if (await vfs.stat(frameDir)) {
+    await emptyTree(vfs, frameDir);
+    await vfs.remove(frameDir);
+  }
+  await mkdirp(vfs, frameDir);
+
+  let chunks = 0;
+  for (let offset = 0; offset < blob.size; offset += JOURNAL_CHUNK_BYTES) {
+    // Force a durable in-memory copy before handing the record to IndexedDB.
+    // Chromium can reject one large transient Blob with NotReadableError even
+    // though small slices of that same Blob are readable.
+    const bytes = await blob.slice(offset, offset + JOURNAL_CHUNK_BYTES).arrayBuffer();
+    const chunkName = `chunk-${String(chunks).padStart(8, "0")}`;
+    await vfs.write(`${frameDir}/${chunkName}`, {
+      type: "file",
+      blob: new Blob([bytes], { type: "application/octet-stream" }),
+      mime: "application/octet-stream",
+      size: bytes.byteLength,
+      origName: chunkName,
+      versioning: false,
+    });
+    chunks += 1;
+  }
+
+  const manifest: StateDiskJournalManifest = { version: 1, size: blob.size, chunks };
+  const body = JSON.stringify(manifest);
+  await vfs.write(`${frameDir}/manifest.json`, {
+    type: "file",
+    body,
+    mime: "application/json",
+    size: body.length,
+    origName: "manifest.json",
+    versioning: false,
+  });
 }
 
 async function deleteStateDiskJournal(vfs: LinuxStoreVfs, mode: LinuxMode): Promise<void> {
@@ -231,12 +314,10 @@ async function deleteStateDiskJournal(vfs: LinuxStoreVfs, mode: LinuxMode): Prom
 }
 
 /** Append one incremental CBHD save to the durable state-disk journal.
- * Empty saves are ignored. The first frame keeps the legacy single-file path;
- * later frames are independent VFS records replayed in numeric order. Rewriting
- * one growing IndexedDB record caused Chromium to clone the already-stored
- * multi-hundred-MiB base Blob on every autosave, exhausting origin quota while
- * switching generations. One immutable record per later frame makes append
- * cost proportional to the new dirties only. */
+ * Empty saves are ignored. Frames are immutable directories of bounded VFS
+ * records, replayed in numeric order. The manifest is written last so a crash
+ * cannot expose a partial frame. This avoids both cloning an already-stored
+ * multi-hundred-MiB Blob and IndexedDB's large transient-Blob read failures. */
 export async function appendStateDiskOverlay(
   blob: Blob,
   v?: LinuxStoreVfs,
@@ -245,25 +326,7 @@ export async function appendStateDiskOverlay(
   const vfs = await vfsOf(v);
   if ((await inspectDiskOverlayBlobStream(blob, STATE_SECTOR)).blocks === 0) return false;
   await ensureLinuxTree(vfs);
-  const base = linuxDiskPath(mode);
-  if (!(await vfs.stat(base))) {
-    await saveStateDiskOverlay(blob, vfs, mode);
-    return true;
-  }
-
-  const dir = linuxDiskJournalDir(mode);
-  await mkdirp(vfs, dir);
-  const frames = await stateDiskJournalFrames(vfs, mode);
-  const generation = (frames.at(-1)?.generation ?? 0) + 1;
-  const name = `frame-${String(generation).padStart(8, "0")}`;
-  await vfs.write(`${dir}/${name}`, {
-    type: "file",
-    blob,
-    mime: "application/octet-stream",
-    size: blob.size,
-    origName: name,
-    versioning: false,
-  });
+  await writeStateDiskJournalFrame(blob, vfs, mode);
   return true;
 }
 
@@ -278,8 +341,11 @@ export async function loadStateDiskOverlay(
   try {
     if (st && st.type !== "folder" && st.size !== 0) parts.push(await vfs.readBlob(path));
     for (const frame of await stateDiskJournalFrames(vfs, mode)) {
-      const blob = await vfs.readBlob(frame.path);
-      if (blob.size > 0) parts.push(blob);
+      const chunks = await Promise.all(frame.chunkPaths.map((chunk) => vfs.readBlob(chunk)));
+      if (chunks.reduce((size, chunk) => size + chunk.size, 0) !== frame.size) {
+        throw new Error(`incomplete state-disk journal frame ${frame.generation}`);
+      }
+      parts.push(...chunks);
     }
     return parts.length ? new Blob(parts, { type: "application/octet-stream" }) : undefined;
   } catch {

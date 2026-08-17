@@ -503,12 +503,16 @@ export function createKernelService(
     const h = handle;
     if (!h?.saveDisk) return;
     try {
+      // Activation may have completed since the previous autosave. Record the
+      // durable boot mirror first so the same flush captures the seed-copy
+      // dirties that produced it; otherwise shutdown can mark the install
+      // durable while leaving the state disk empty until a later autosave.
+      await recordBootMirrorState();
       const pending = captureStateDiskDelta();
       if (pending) {
         await appendStateDiskOverlay(pending);
         if (pendingDiskOverlay === pending) pendingDiskOverlay = null;
       }
-      await recordBootMirrorState();
     } catch (error) {
       console.error("[linux] state disk flush failed", error);
     }

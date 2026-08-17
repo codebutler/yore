@@ -5,6 +5,8 @@
 //   state-nommu.json                   NOMMU state metadata
 //   disks/vdb                          MMU CBHD sparse dirty overlay (legacy path)
 //   disks/vdb-nommu                    NOMMU CBHD sparse dirty overlay
+//   disks/vdb.journal/frame-N           later MMU CBHD frames (one record each)
+//   disks/vdb-nommu.journal/frame-N     later NOMMU CBHD frames
 //   boot/mmu/current/manifest.json      MMU pointer/commit marker for next boot
 //   boot/mmu/generation-N/{...}         retained MMU recovery generations
 //   boot/mmu/selected.json              MMU generation selected for next boot
@@ -69,6 +71,9 @@ export function linuxStatePath(mode: LinuxMode = "mmu"): string {
 }
 export function linuxDiskPath(mode: LinuxMode = "mmu"): string {
   return mode === "nommu" ? `${LINUX_ROOT}/disks/vdb-nommu` : `${LINUX_ROOT}/disks/vdb`;
+}
+export function linuxDiskJournalDir(mode: LinuxMode = "mmu"): string {
+  return `${linuxDiskPath(mode)}.journal`;
 }
 export function linuxBootDir(): string {
   return `${LINUX_ROOT}/boot`;
@@ -182,6 +187,7 @@ export async function saveStateDiskOverlay(
     await deleteStateDiskOverlay(vfs, mode);
     return;
   }
+  await deleteStateDiskJournal(vfs, mode);
   const path = linuxDiskPath(mode);
   await vfs.write(path, {
     type: "file",
@@ -193,9 +199,44 @@ export async function saveStateDiskOverlay(
   });
 }
 
+const JOURNAL_FRAME_RE = /^frame-([0-9]+)$/;
+
+async function stateDiskJournalFrames(
+  vfs: LinuxStoreVfs,
+  mode: LinuxMode,
+): Promise<Array<{ path: string; generation: number }>> {
+  let entries: Array<{ path?: string; name?: string }>;
+  try {
+    entries = await vfs.list(linuxDiskJournalDir(mode));
+  } catch {
+    return [];
+  }
+  return entries
+    .map((entry) => {
+      const match = JOURNAL_FRAME_RE.exec(entry.name ?? "");
+      const generation = Number(match?.[1]);
+      return entry.path && Number.isInteger(generation) && generation >= 1
+        ? { path: entry.path, generation }
+        : null;
+    })
+    .filter((entry): entry is { path: string; generation: number } => entry !== null)
+    .sort((a, b) => a.generation - b.generation);
+}
+
+async function deleteStateDiskJournal(vfs: LinuxStoreVfs, mode: LinuxMode): Promise<void> {
+  const dir = linuxDiskJournalDir(mode);
+  if (!(await vfs.stat(dir))) return;
+  await emptyTree(vfs, dir);
+  await vfs.remove(dir);
+}
+
 /** Append one incremental CBHD save to the durable state-disk journal.
- * Empty saves are ignored. Concatenated CBHD frames are replayed in order at
- * boot, so later writes win without rewriting all previously dirty sectors. */
+ * Empty saves are ignored. The first frame keeps the legacy single-file path;
+ * later frames are independent VFS records replayed in numeric order. Rewriting
+ * one growing IndexedDB record caused Chromium to clone the already-stored
+ * multi-hundred-MiB base Blob on every autosave, exhausting origin quota while
+ * switching generations. One immutable record per later frame makes append
+ * cost proportional to the new dirties only. */
 export async function appendStateDiskOverlay(
   blob: Blob,
   v?: LinuxStoreVfs,
@@ -204,16 +245,25 @@ export async function appendStateDiskOverlay(
   const vfs = await vfsOf(v);
   if ((await inspectDiskOverlayBlobStream(blob, STATE_SECTOR)).blocks === 0) return false;
   await ensureLinuxTree(vfs);
-  const writer = await vfs.openWrite(linuxDiskPath(mode), {
-    append: true,
+  const base = linuxDiskPath(mode);
+  if (!(await vfs.stat(base))) {
+    await saveStateDiskOverlay(blob, vfs, mode);
+    return true;
+  }
+
+  const dir = linuxDiskJournalDir(mode);
+  await mkdirp(vfs, dir);
+  const frames = await stateDiskJournalFrames(vfs, mode);
+  const generation = (frames.at(-1)?.generation ?? 0) + 1;
+  const name = `frame-${String(generation).padStart(8, "0")}`;
+  await vfs.write(`${dir}/${name}`, {
+    type: "file",
+    blob,
     mime: "application/octet-stream",
+    size: blob.size,
+    origName: name,
     versioning: false,
   });
-  try {
-    await writer.write(blob);
-  } finally {
-    await writer.close();
-  }
   return true;
 }
 
@@ -224,11 +274,14 @@ export async function loadStateDiskOverlay(
   const vfs = await vfsOf(v);
   const path = linuxDiskPath(mode);
   const st = await vfs.stat(path);
-  if (!st || st.type === "folder") return undefined;
-  if (typeof st.size === "number" && st.size === 0) return undefined;
+  const parts: Blob[] = [];
   try {
-    const blob = await vfs.readBlob(path);
-    return blob.size > 0 ? blob : undefined;
+    if (st && st.type !== "folder" && st.size !== 0) parts.push(await vfs.readBlob(path));
+    for (const frame of await stateDiskJournalFrames(vfs, mode)) {
+      const blob = await vfs.readBlob(frame.path);
+      if (blob.size > 0) parts.push(blob);
+    }
+    return parts.length ? new Blob(parts, { type: "application/octet-stream" }) : undefined;
   } catch {
     return undefined;
   }
@@ -241,6 +294,7 @@ export async function deleteStateDiskOverlay(
   const vfs = await vfsOf(v);
   const path = linuxDiskPath(mode);
   if (await vfs.stat(path)) await vfs.remove(path);
+  await deleteStateDiskJournal(vfs, mode);
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   loadBootGeneration,
   listBootGenerations,
   linuxDiskPath,
+  linuxDiskJournalDir,
   linuxBootDir,
   linuxBootCurrentDir,
   linuxBootSelectedPath,
@@ -187,6 +188,9 @@ describe("linux-store", () => {
 
   it("journals incremental saves without forgetting earlier dirty sectors", async () => {
     const v = memVfs();
+    v.openWrite = async () => {
+      throw new Error("large Linux journals must not rewrite one growing VFS record");
+    };
     const first = new Uint8Array(STATE_SECTOR);
     first[0] = 0x11;
     const second = new Uint8Array(STATE_SECTOR);
@@ -198,6 +202,7 @@ describe("linux-store", () => {
       new Blob([packDiskOverlay([{ index: 1, data: first }], STATE_SECTOR)]),
       v,
     );
+    const baseSize = (await v.stat(linuxDiskPath()))?.size;
     await appendStateDiskOverlay(
       new Blob([
         packDiskOverlay(
@@ -210,6 +215,10 @@ describe("linux-store", () => {
       ]),
       v,
     );
+    expect((await v.stat(linuxDiskPath()))?.size).toBe(baseSize);
+    expect((await v.list(linuxDiskJournalDir())).map((entry) => entry.name)).toEqual([
+      "frame-00000001",
+    ]);
     const beforeEmpty = (await loadStateDiskOverlay(v))?.size;
     expect(await appendStateDiskOverlay(new Blob([packDiskOverlay([], STATE_SECTOR)]), v)).toBe(
       false,
@@ -250,6 +259,8 @@ describe("linux-store", () => {
     expect(await loadStateDiskOverlay(v)).toBeUndefined();
     expect(await loadLinuxState(v, "nommu")).toBeNull();
     expect(await loadStateDiskOverlay(v, "nommu")).toBeUndefined();
+    expect(await v.stat(linuxDiskJournalDir())).toBeNull();
+    expect(await v.stat(linuxDiskJournalDir("nommu"))).toBeNull();
     expect(await loadBootMirror(v)).toBeNull();
   });
 

@@ -28,6 +28,7 @@ import { acquireResourceLock, type ResourceLock } from "../resource-lock.ts";
 import {
   DEFAULT_STATE_DISK_BYTES,
   LINUX_LOCK_NAME,
+  archiveGuestBootMirror,
   appendStateDiskOverlay,
   loadBootMirror,
   loadLinuxState,
@@ -237,26 +238,28 @@ export function createKernelService(
       // pc throws EngineTooOldError here instead of crashing mid-boot. (#315)
       const img = await ensureLinuxImage({ mode });
 
-      let state = await loadLinuxState();
+      let state = await loadLinuxState(undefined, mode);
       if (!state) {
         const shortfall = await vfs.storageQuotaShortfall(DEFAULT_STATE_DISK_BYTES);
         if (shortfall)
           throw new Error(`Not enough storage for the Linux system disk (${shortfall}).`);
         state = { installed: false, diskBytes: DEFAULT_STATE_DISK_BYTES };
-        await saveLinuxState(state);
+        await saveLinuxState(state, undefined, mode);
       }
       stateDiskBytes = state.diskBytes;
       stateDiskInstalled = state.installed;
       activeMode = mode;
-      const stateImage = await materializeStateDiskImage(state.diskBytes);
+      const stateImage = await materializeStateDiskImage(state.diskBytes, undefined, mode);
 
-      // A guest exports boot/current only after activation. The host records
-      // which memory model produced that mirror; never cross-boot an MMU kernel
-      // as NOMMU (or vice versa). Legacy mirrors without a recorded mode fall
-      // back to the selected channel kernel/initramfs.
+      // A published guest exports the shared compatibility handoff only after
+      // activation. Import it once, then use the selected mode's namespaced
+      // current pointer; never cross-boot an MMU kernel as NOMMU (or vice versa).
       let vmlinux = img.vmlinux;
       let initramfs = img.initramfs;
-      const mirror = await loadBootMirror();
+      // Import a legacy guest export before another memory mode can reuse its
+      // generation number, then boot only from this mode's durable namespace.
+      await archiveGuestBootMirror(mode, undefined, true);
+      const mirror = await loadBootMirror(undefined, mode);
       const mirrorMode = mirror?.manifest?.mode ?? state.bootMode;
       if (
         mirror &&
@@ -268,9 +271,9 @@ export function createKernelService(
       ) {
         vmlinux = new Blob([mirror.vmlinux], { type: "application/wasm" });
         initramfs = new Blob([mirror.initramfs], { type: "application/gzip" });
-        await writeBootSelection(mirror.manifest);
+        await writeBootSelection(mirror.manifest, undefined, mode);
       } else {
-        await writeBootSelection(null);
+        await writeBootSelection(null, undefined, mode);
       }
       // Turn a kernel-worker death during boot into a real, surfaced error. The
       // vendored kernel-host's worker.onerror can only see a detail-less
@@ -451,16 +454,18 @@ export function createKernelService(
     debounceTimer = null;
   }
 
-  /** Once activation has exported boot/current, remember which memory model
-   * produced it. This makes the next cold boot safe across MMU mode switches. */
+  /** Once activation has exported the compatibility handoff, archive it under
+   * its memory mode. This makes the next cold boot safe across mode switches. */
   async function recordBootMirrorState() {
     const mode = activeMode;
     if (!mode) return;
-    const mirror = await loadBootMirror();
-    if (!mirror || mirror.manifest?.kernelAbi !== ENGINE_ABI || mirror.manifest.mode !== mode) {
+    if (!(await archiveGuestBootMirror(mode))) {
       return;
     }
-    const current = await loadLinuxState();
+    const mirror = await loadBootMirror(undefined, mode);
+    if (!mirror || mirror.manifest?.kernelAbi !== ENGINE_ABI || mirror.manifest.mode !== mode)
+      return;
+    const current = await loadLinuxState(undefined, mode);
     if (
       current?.installed &&
       current.bootMode === mode &&
@@ -471,14 +476,18 @@ export function createKernelService(
       stateDiskInstalled = true;
       return;
     }
-    await saveLinuxState({
-      installed: true,
-      bootMode: mode,
-      diskBytes: current?.diskBytes ?? stateDiskBytes,
-      generation: mirror.manifest?.generation,
-      kernelAbi: ENGINE_ABI,
-      systemPath: mirror.manifest?.system,
-    });
+    await saveLinuxState(
+      {
+        installed: true,
+        bootMode: mode,
+        diskBytes: current?.diskBytes ?? stateDiskBytes,
+        generation: mirror.manifest?.generation,
+        kernelAbi: ENGINE_ABI,
+        systemPath: mirror.manifest?.system,
+      },
+      undefined,
+      mode,
+    );
     stateDiskInstalled = true;
   }
 
@@ -501,7 +510,8 @@ export function createKernelService(
 
   async function persistStateDiskBody(): Promise<void> {
     const h = handle;
-    if (!h?.saveDisk) return;
+    const mode = activeMode;
+    if (!h?.saveDisk || !mode) return;
     try {
       // Activation may have completed since the previous autosave. Record the
       // durable boot mirror first so the same flush captures the seed-copy
@@ -510,7 +520,7 @@ export function createKernelService(
       await recordBootMirrorState();
       const pending = captureStateDiskDelta();
       if (pending) {
-        await appendStateDiskOverlay(pending);
+        await appendStateDiskOverlay(pending, undefined, mode);
         if (pendingDiskOverlay === pending) pendingDiskOverlay = null;
       }
     } catch (error) {
@@ -520,8 +530,9 @@ export function createKernelService(
 
   /** pagehide cannot wait; replay the cached frame, then request one final pack. */
   function flushCachedDiskOnPageHide() {
+    const mode = activeMode;
     const pending = captureStateDiskDelta();
-    if (pending) void appendStateDiskOverlay(pending);
+    if (pending && mode) void appendStateDiskOverlay(pending, undefined, mode);
     void persistStateDisk();
   }
 

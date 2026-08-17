@@ -252,7 +252,7 @@ export function create() {
 
   async function resetLinux() {
     const ok = await confirmDialog(
-      "Reset Linux to a fresh install from the current image? Installed packages, the Nix store, and boot generations will be erased. Your offline home copy under Library/Linux/home is kept.",
+      "Reset both MMU and NOMMU Linux installations? Installed packages, Nix stores, and boot generations will be erased. Your shared offline home under Library/Linux/home is kept.",
       { title: "Reset Linux", okLabel: "Reset", cancelLabel: "Cancel" },
     );
     if (!ok) return;

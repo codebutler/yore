@@ -80,15 +80,9 @@ export function initWindowShortcuts() {
 // toggleHelp). Lists the global shortcuts; clicking anywhere or pressing
 // Escape dismisses it.
 //
-// ── Toolkit widgets via memoized dynamic import (boot-graph discipline) ──
-// This module is statically imported by js/desktop/index.js (toggleHelp) and
-// js/main.js runs initWindowShortcuts() at boot, so it sits in main.js's
-// pre-swControlled static graph — it must stay plain .js and must NEVER
-// statically import a `.ts` file (the very first uncontrolled page load
-// can't parse raw TypeScript; see js/quick-look.js / js/path-bar.js for the
-// identical idiom). sdk/gui/toolkit.ts, sdk/gui/surface.ts, and
-// js/app-styles.js are loaded lazily inside loadEngine() instead, cached
-// after first resolution so every call after the very first is instant.
+// ── Toolkit widgets via memoized dynamic import ──
+// The Help overlay loads its toolkit, surface, and sheets on first use and
+// caches them for subsequent opens.
 //
 // ── The Surface + shadow + layered-base cascade ──
 // A body-mounted floater built from toolkit widgets loses the cascade
@@ -265,15 +259,34 @@ type HelpShell = Awaited<ReturnType<typeof buildShell>>;
 async function buildShell(tk: Engine) {
   const { Box, Surface, layeredBaseSheets, accent, fg, bgWindow } = tk;
 
-  const surface = new Surface();
-  surface.cls("yore-popup"); // hit-test contract — see sdk/gui/menu.ts's header
-  const se = surface.el;
-  se.style.inset = "0";
-  se.style.zIndex = String(HELP_Z);
-  se.style.display = "flex";
-  se.style.alignItems = "center";
-  se.style.justifyContent = "center";
-  se.style.background = "rgb(0 0 0 / 0.35)";
+  class HelpPanel extends Box {
+    mountIn(root: ShadowRoot): void {
+      root.appendChild(this.node.raw);
+    }
+  }
+  class HelpSurface extends Surface {
+    readonly contentRoot: ShadowRoot;
+
+    constructor() {
+      super();
+      this.contentRoot = this.node.raw.attachShadow({ mode: "open" });
+      this.own(this.node.on("click", closeHelp));
+    }
+
+    content(panel: HelpPanel): void {
+      panel.mountIn(this.contentRoot);
+      this.own(() => panel.dispose());
+    }
+  }
+
+  const surface = new HelpSurface()
+    .cls("yore-popup") // hit-test contract — see sdk/gui/menu.ts's header
+    .inset(0)
+    .z(HELP_Z)
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .bg("rgb(0 0 0 / 0.35)");
   surface.mountToBody();
   // Click ANYWHERE dismisses — including the panel itself (parity with the
   // classic `root.addEventListener("click", closeHelp)`, where the panel
@@ -281,14 +294,9 @@ async function buildShell(tk: Engine) {
   // it). A `click` on the Surface host fires for shadow-content clicks too
   // (composed, bubbles across the shadow boundary), so one listener here
   // covers backdrop AND panel.
-  const onClick = () => closeHelp();
-  se.addEventListener("click", onClick);
-  surface.own(() => se.removeEventListener("click", onClick));
+  surface.contentRoot.adoptedStyleSheets = await layeredBaseSheets();
 
-  const shadow = se.attachShadow({ mode: "open" });
-  shadow.adoptedStyleSheets = await layeredBaseSheets();
-
-  const panel = new Box().flexCol().cls("kb-help-panel");
+  const panel = new HelpPanel().flexCol().cls("kb-help-panel");
   panel.minW(320).maxW(480);
   panel.padT(18).padX(22).padB(14);
   panel.border(accent(0.55));
@@ -337,8 +345,7 @@ async function buildShell(tk: Engine) {
     .text("click anywhere or press Esc to dismiss");
   panel.child(foot);
 
-  shadow.appendChild(panel.el);
-  surface.own(() => panel.dispose());
+  surface.content(panel);
 
   return { surface, panel };
 }

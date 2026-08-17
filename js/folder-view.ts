@@ -63,13 +63,7 @@ import { openIconMenu, openFolderMenu } from "./icon-menu.ts";
 import { isDropletEntry } from "./scripting/droplet-manifest.ts";
 import { wrapEl, type Host } from "../sdk/platform/dom.ts";
 // `sdk/gui/table-grid.ts` (list mode) and `sdk/gui/toolkit.ts` (icon mode's
-// IconGrid) are both loaded lazily (dynamic import, at the point of use
-// below), NOT a static top-level import: this module is reachable from
-// js/main.js's eager static import graph (main.js → run-dialog.js →
-// file-picker.js → folder-view.js), and a page can't parse raw TypeScript
-// before sw.js has claimed it — see CLAUDE.md's TypeScript section ("a page
-// must be SW-controlled before it imports .ts") and js/base-sheet.js's
-// header for the same constraint.
+// IconGrid) are loaded lazily at the point of use.
 
 export interface FolderViewHandle {
   el: unknown; // opaque; use mountInto() in DOM-free contexts
@@ -376,7 +370,7 @@ export function createFolderView(opts: {
     if (folderWritable) {
       grid.setData("folderDropPath", currentPath);
       makeFolderDropTarget(
-        grid.el,
+        grid.__deprecated_el,
         async (srcPaths) => {
           for (const sp of srcPaths) await dropOnFolder(sp, currentPath);
         },
@@ -399,7 +393,7 @@ export function createFolderView(opts: {
     }
 
     for (const entry of entries) {
-      const tile = buildTile(entry, grid.el);
+      const tile = buildTile(entry, grid.__deprecated_el);
       if (selectionSet.has(entry.path)) tile.classList.add("is-selected");
       // grid.tile() appends + wires icon-tile.js's click/dblclick/
       // contextmenu contract (wireTileBehaviors) — MUST run before the
@@ -418,16 +412,16 @@ export function createFolderView(opts: {
       // wireTileBehaviors stopPropagation prevents the grid-level click
       // listener below from firing on tile clicks. Sync selection here so
       // selectionSet + onSelectionChange stay in step with the DOM.
-      tile.addEventListener("click", () => syncSelectionFromGrid(grid.el));
+      tile.addEventListener("click", () => syncSelectionFromGrid(grid.__deprecated_el));
     }
 
     grid.marquee();
 
     // After a marquee or stock click, sync selectionSet from the DOM.
-    grid.on("click", () => syncSelectionFromGrid(grid.el));
+    grid.on("click", () => syncSelectionFromGrid(grid.__deprecated_el));
     // Marquee finishes with pointerup (its synthetic click is swallowed).
     // Sync selection on pointerup so marquee result lands in selectionSet.
-    grid.on("pointerup", () => syncSelectionFromGrid(grid.el));
+    grid.on("pointerup", () => syncSelectionFromGrid(grid.__deprecated_el));
 
     grid.on("contextmenu", (e) => {
       const me = e as MouseEvent;
@@ -442,7 +436,7 @@ export function createFolderView(opts: {
       });
     });
 
-    return grid.el;
+    return grid.__deprecated_el;
   }
 
   function syncSelectionFromGrid(grid: Element) {

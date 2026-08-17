@@ -323,9 +323,8 @@ export function createBurstDriver(
   entry.overlay = overlay;
 
   // ── Rail (pane B) — a panels.ts widget tree mounted whole ───────────────
-  const rail = hosts.rail.node().raw;
   const panelsView = createPanelsView(panelCallbacks(entry));
-  rail.appendChild(panelsView.root.el);
+  panelsView.root.mountInto(hosts.rail);
   entry.panels = panelsView;
 
   entry.root = stage.getRootNode();

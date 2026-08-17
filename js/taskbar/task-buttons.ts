@@ -40,10 +40,6 @@ type TaskBtnEl = TaskButtonEl & { _leaving?: boolean };
 // literal union — same pattern as glyphForApp in js/icon-glyph.ts).
 const appsById = APPS as Record<string, { label?: string; icon?: string } | undefined>;
 
-// Dynamic import: this module is statically imported by main.js (via
-// js/taskbar/index.js — part of the pre-swControlled boot graph), so a
-// static import of the .ts engine would break the first uncontrolled page
-// load — see main.js's `swControlled` comment.
 function openContextMenu(
   x: number,
   y: number,

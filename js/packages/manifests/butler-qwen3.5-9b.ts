@@ -4,7 +4,8 @@
 // `manifest` thunk. `key` is the Cache API key WebLLM requests at
 // runtime; `url` is the commit-pinned download source.
 
-/** @type {import('../files-install.ts').FilesManifest} */
+import type { FilesManifest } from "../files-install.ts";
+
 export default {
   pkgId: "butler-qwen3.5-9b",
   modelId: "Qwen3.5-9B-q4f16_1-MLC",
@@ -957,4 +958,4 @@ export default {
       sha256: "aa5175feb73423fefb7deae165257c224048757d7a14388316a503bba67d429f",
     },
   ],
-};
+} satisfies FilesManifest;

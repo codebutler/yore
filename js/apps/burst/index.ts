@@ -33,14 +33,11 @@ import {
   type BurstEntry,
   type BurstWin,
   type BurstShareModule,
+  type BurstDoc,
 } from "./burst-window.ts";
 import type { BurstShareStatus, BurstShareEntry } from "./share.ts";
+import type * as Share from "./share.ts";
 import type { Host } from "../../../sdk/platform/dom.ts";
-
-// The lazily-loaded share.ts module's exported surface — typed off the real
-// module (erased at compile time; does NOT force an eager import, so Burst
-// stays offline until the user clicks Collab).
-type BurstShareModuleExports = typeof import("./share.ts");
 
 // burst-window.ts's `BurstShareModule`/`BurstEntry` and share.ts's own
 // module-namespace/`BurstShareEntry` are each narrower, independently-typed
@@ -49,7 +46,7 @@ type BurstShareModuleExports = typeof import("./share.ts");
 function asShareEntry(entry: BurstEntry): BurstShareEntry {
   return entry as unknown as BurstShareEntry;
 }
-function asShareModule(mod: BurstShareModuleExports): BurstShareModule {
+function asShareModule(mod: typeof Share): BurstShareModule {
   return mod as unknown as BurstShareModule;
 }
 
@@ -103,7 +100,7 @@ function newEntry(path: string | null, win: BurstWinHandle, view: BurstViewHandl
     path,
     id: null,
     // Populated by the driver's loadDoc before any use (type-only cast).
-    doc: null as unknown as import("./burst-window.ts").BurstDoc,
+    doc: null as unknown as BurstDoc,
     canvas: null,
     overlay: null,
     stage: null,
@@ -176,8 +173,8 @@ export function create() {
   };
 
   // The sharing module is lazy — the network stack stays offline until Collab.
-  let _share: BurstShareModuleExports | null = null;
-  async function shareModule(): Promise<BurstShareModuleExports> {
+  let _share: typeof Share | null = null;
+  async function shareModule(): Promise<typeof Share> {
     if (!_share) _share = await import("./share.ts");
     return _share;
   }

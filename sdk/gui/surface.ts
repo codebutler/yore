@@ -195,7 +195,7 @@ export class Surface extends Box {
 
   constructor() {
     super();
-    this.el.style.position = "fixed";
+    this.node.raw.style.position = "fixed";
     this.z(Z_BANDS.modal);
   }
 
@@ -208,15 +208,15 @@ export class Surface extends Box {
    *  child of `document.body` — same z-index resolves to DOM order, so a
    *  re-append paints it over earlier same-band siblings. */
   raise(): this {
-    const parent = this.el.parentNode;
-    if (parent) parent.appendChild(this.el);
+    const parent = this.node.raw.parentNode;
+    if (parent) parent.appendChild(this.node.raw);
     return this;
   }
 
   /** Append the host to `document.body`. Idempotent. */
   mountToBody(): this {
     if (!this._mounted) {
-      document.body.appendChild(this.el);
+      document.body.appendChild(this.node.raw);
       this._mounted = true;
     }
     return this;
@@ -231,7 +231,7 @@ export class Surface extends Box {
     if (opts.outside) {
       const onDown = (ev: Event) => {
         const path = (ev as PointerEvent).composedPath?.() ?? [];
-        if (path.includes(this.el)) return; // inside the surface (through the shadow)
+        if (path.includes(this.node.raw)) return; // inside the surface (through the shadow)
         cb();
       };
       const timer = setTimeout(() => {
@@ -401,7 +401,7 @@ export function openPopover(opts: PopoverOpts): PopoverHandle {
   // `.yore-context-menu`/`.yore-popup` hosts from "outside" handling).
   surface.cls("yore-popup");
   if (opts.className) for (const n of opts.className.split(/\s+/).filter(Boolean)) surface.cls(n);
-  const host = surface.el;
+  const host = surface.__deprecated_el;
   host.style.transformOrigin = "top left";
   // Hidden (not opacity:0 — under prefers-reduced-motion `enter()` is a no-op
   // and an inline opacity would never be cleared, leaving the popover
@@ -413,7 +413,7 @@ export function openPopover(opts: PopoverOpts): PopoverHandle {
   // sheets win the cascade over document-level unlayered base.css (see the
   // header comment), and so page CSS can't leak in.
   const shadow = host.attachShadow({ mode: "open" });
-  shadow.appendChild(opts.content.el);
+  shadow.appendChild(opts.content.__deprecated_el);
   // The surface owns the content's lifecycle: disposing the surface (close)
   // must cascade into the content widget so its effects/listeners — incl.
   // openMenu's broker-registered keyboard nav — are released, exactly like

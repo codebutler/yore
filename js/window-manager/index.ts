@@ -20,6 +20,7 @@ import { windowHandle } from "../../sdk/platform/window.ts";
 // Type-only: the frame widget's intent/gesture surface. The runtime object
 // arrives as `bindWindowFrame`'s parameter — no runtime edge into sdk/gui.
 import type { WindowSurface } from "../../sdk/gui/window-surface.ts";
+import type * as WobblyModule from "../window-effects/wobbly.ts";
 
 // Bus topic for window register/unregister/class-change events.
 // Subscribers re-derive state from listWindows() / classList.
@@ -703,7 +704,7 @@ window.addEventListener("resize", () => {
 // the first drag may start a frame or two into the gesture. `beginWobble`
 // self-gates (hosts off / effect disabled / window unwrapped → null) and the
 // window's real geometry is never touched by the effect.
-let wobblyMod: typeof import("../window-effects/wobbly.ts") | null = null;
+let wobblyMod: typeof WobblyModule | null = null;
 let wobblyLoad: Promise<void> | null = null;
 function wobbleGesture(win: HTMLElement, grab: { x: number; y: number } | null) {
   let handle: { release(): void } | null = null;
@@ -741,7 +742,7 @@ function wobbleGesture(win: HTMLElement, grab: { x: number; y: number } | null) 
  * policy's (release the springs only once the drop has fully settled).
  */
 export function bindWindowFrame(surface: WindowSurface): void {
-  const el = surface.el as WindowEl;
+  const el = surface.__deprecated_el as WindowEl;
   const h = windowHandle(el);
 
   // The frame constructor seeds only the band BASE z; assign the real next

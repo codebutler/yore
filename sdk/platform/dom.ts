@@ -643,6 +643,10 @@ export class El {
   clearChildren(): void {
     while (this.raw.firstChild) this.raw.removeChild(this.raw.firstChild);
   }
+  /** Replace every child in one DOM operation. */
+  replaceChildren(...children: El[]): void {
+    this.raw.replaceChildren(...children.map((child) => child.raw));
+  }
   remove(): void {
     this.raw.remove();
   }

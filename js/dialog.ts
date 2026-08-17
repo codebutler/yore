@@ -48,16 +48,7 @@ import { isMobile } from "./mobile.ts";
 // selector can't reach a caller's content that lives in a DIFFERENT shadow
 // root than where it'd need to be adopted).
 //
-// dialog.js sits in main.js's static boot graph (main.js statically imports
-// boot-session.js, which statically imports confirmDialog from here), so a
-// static top-level `sdk/gui/toolkit.ts` import would break the very first,
-// pre-service-worker page load exactly like a static app import would (see
-// CLAUDE.md's TypeScript section — raw .ts fails to parse before sw.js has
-// claimed the page). Every dialog call happens well after boot (main.js
-// awaits `swControlled` before running boot-session.js's own dialog calls;
-// every other caller runs later still), so the toolkit is pulled in with a
-// memoized dynamic import instead — the same dodge file-picker.js already
-// uses for its Tree sidebar.
+// The toolkit import is memoized and resolved only when a dialog is opened.
 let toolkitPromise = null;
 function loadToolkit() {
   return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));

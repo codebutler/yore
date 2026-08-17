@@ -8,11 +8,12 @@
 
 import { stripMarkup } from "./text.ts";
 import { parseWav } from "./wav.ts";
+import type * as WasiModule from "../../../vendor/wasi/wasi.mjs";
 
 const VOICE = "slt";
 
 // Type sibling for the vendored WASI shim — see vendor/wasi/wasi.d.mts.
-type WasiShim = typeof import("../../../vendor/wasi/wasi.mjs");
+type WasiShim = typeof WasiModule;
 
 let shimP = null as Promise<WasiShim> | null;
 let moduleP = null as Promise<WebAssembly.Module> | null;

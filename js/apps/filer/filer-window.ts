@@ -48,8 +48,7 @@ import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../../quick-look
 import { glyphForPath } from "../../icon-glyph.ts";
 import { createFolderView, folderViewSheet } from "../../folder-view.ts";
 import type { FolderViewHandle } from "../../folder-view.ts";
-import { createPathBar } from "../../path-bar.ts";
-import type { PathBarHandle } from "../../path-bar.ts";
+import { PathBar } from "../../path-bar.ts";
 import { iconTileSheet } from "../../icon-tile.ts";
 import { effect } from "../../../sdk/gui/toolkit.ts";
 import { setOpaqueWindowKeyHandler } from "../../../sdk/platform/dom.ts";
@@ -91,12 +90,8 @@ interface FilerEntry {
   [key: string]: unknown;
 }
 
-// js/path-bar.ts's `PathBarHandle` and js/folder-view.ts's `FolderViewHandle`
-// are imported directly (both types match their real createX() return shape
-// exactly, so no local narrowing/duplication is needed here). `el` on each is
-// the module's own documented "one deliberate `.el` boundary" (a raw element
-// handed to a DOM-owning host) — never read as a DOM type here; this file only
-// ever calls `.mountInto(host)`, which mounts it through the `Host` handle.
+// PathBar is a Widget and composes directly into the view. FolderView remains
+// the separate DOM-owned listing boundary.
 
 function findFilerForId(id: string): unknown | null {
   for (const win of appWindowHandles("filer")) {
@@ -227,7 +222,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
     view!.findQuery.set("");
   }
 
-  let pathBar: PathBarHandle | null = null;
+  let pathBar: PathBar | null = null;
   let folderView: FolderViewHandle | null = null;
   let lastFindResults: FilerEntry[] | null = null;
   // Last-rendered listing (icon/list body OR find results) — the DOM-free
@@ -264,10 +259,8 @@ export async function openFiler(path = "/"): Promise<unknown> {
       w._geomKey = `filer:${id}`;
     }
 
-    pathBar?.destroy();
-    // createPathBar is async (lazy-loads sdk/gui toolkit widgets) — see
-    // js/path-bar.js's header comment; refresh() is already async.
-    pathBar = await createPathBar({
+    pathBar?.dispose();
+    pathBar = new PathBar({
       path,
       onNavigate: (p: string) => nav.navigate(p),
       goBack: nav.goBack,
@@ -277,11 +270,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
       canGoForward: nav.canGoForward,
       canGoUp: nav.canGoUp,
     });
-    // pathBarHost/bodyHost are opaque `Host` handles (Widget.hostEl) —
-    // mountInto is the seam that mounts a foreign module's own element into
-    // a host without either side ever being read as a DOM type in this file.
-    v.pathBarHost.clear();
-    pathBar.mountInto(v.pathBarHost);
+    v.pathBarBox.replaceChildren(pathBar);
 
     folderView?.destroy();
     const findOpen = v.findVisible.get() && !!v.findQuery.get().trim();

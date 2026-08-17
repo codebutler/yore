@@ -16,23 +16,16 @@
 // images preview inline, everything else shows the real `file`-style
 // description card. Types with nothing to show fall back to "No preview".
 //
-// ── Toolkit widgets via memoized dynamic import (boot-graph discipline) ──
-// This module is statically imported by js/desktop/index.js, which sits in
-// main.js's pre-swControlled static graph — so it must stay plain .js and
-// must NEVER statically import a `.ts` file (the very first uncontrolled
-// page load can't parse raw TypeScript; see js/path-bar.js / js/file-picker.js
-// for the identical idiom). sdk/gui/toolkit.ts, sdk/gui/surface.ts, and
-// js/app-styles.js are loaded lazily inside loadEngine() instead, cached
-// after first resolution so every call after the very first is instant.
+// ── Toolkit widgets via memoized dynamic import ──
+// The toolkit, surface, and app sheets load on first use and are cached for
+// subsequent previews.
 //
 // The HUD builds its chrome from toolkit widgets and composes through the
 // widget handle (`.style()` for ad-hoc properties with no fluent setter —
 // custom `--yore-glyph-*` vars, `overflow`, the checkerboard background —
-// `.child()` for appends). It reaches a widget's `.el` in only three
-// deliberate spots, all genuine boundaries: the Surface host (`se`) it
-// attaches its own shadow root to + hit-tests backdrop clicks against, the
-// `shadow.appendChild(panel.el)` mount of the panel INTO that shadow root, and
-// `glyphBox.el` handed to `paintGlyph` (a raw-element DOM service).
+// `.child()` for appends). Its two private concrete widgets own the remaining
+// DOM mechanics: the Surface owns its shadow root/backdrop hit test, and the
+// glyph box owns the existing raw-element glyph painter call.
 //
 // ── The Surface + shadow + layered-base cascade ──
 // A body-mounted floater built from toolkit widgets loses the cascade
@@ -83,7 +76,7 @@ type Engine = Awaited<ReturnType<typeof loadEngine>>;
 type Shell = {
   surface: InstanceType<Engine["Surface"]>;
   panel: InstanceType<Engine["Box"]>;
-  glyphBox: InstanceType<Engine["Box"]>;
+  glyphBox: InstanceType<Engine["Box"]> & { paint(entry: QlEntry): void };
   title: InstanceType<Engine["Box"]>;
   sub: InstanceType<Engine["Box"]>;
   body: InstanceType<Engine["Box"]>;
@@ -228,29 +221,52 @@ function buildEnginePromise() {
 async function buildShell(tk: Engine): Promise<Shell> {
   const { Box, Surface, layeredBaseSheets, accent, fg, bgWindow } = tk;
 
-  const surface = new Surface();
-  surface.cls("yore-popup"); // hit-test contract — see sdk/gui/menu.ts's header
-  surface.cls("yore-ql-backdrop");
-  surface.band("modal");
-  surface.style("inset", "0");
-  surface.style("display", "flex");
-  surface.style("align-items", "center");
-  surface.style("justify-content", "center");
-  // Boundary: this module IS a floating-layer host — it attaches its OWN shadow
-  // root to the Surface element and hit-tests backdrop clicks against it.
-  const se = surface.el;
+  class QuickLookPanel extends Box {
+    mountIn(root: ShadowRoot): void {
+      root.appendChild(this.node.raw);
+    }
+  }
+  class QuickLookGlyph extends Box {
+    paint(entry: QlEntry): void {
+      while (this.node.raw.firstChild) this.node.raw.removeChild(this.node.raw.firstChild);
+      if (!paintGlyph(this.node.raw, glyphForEntry(entry))) {
+        paintGlyph(this.node.raw, "px-file");
+      }
+      upgradeGlyphWhenDetected(this.node.raw, entry);
+    }
+  }
+  class QuickLookSurface extends Surface {
+    readonly contentRoot: ShadowRoot;
+
+    constructor() {
+      super();
+      this.contentRoot = this.node.raw.attachShadow({ mode: "open" });
+      this.own(
+        this.node.on("pointerdown", (event) => {
+          if (event.target === this.node.raw) closeQuickLook();
+        }),
+      );
+    }
+
+    content(panel: QuickLookPanel): void {
+      panel.mountIn(this.contentRoot);
+      this.own(() => panel.dispose());
+    }
+  }
+
+  const surface = new QuickLookSurface()
+    .cls("yore-popup") // hit-test contract — see sdk/gui/menu.ts's header
+    .cls("yore-ql-backdrop")
+    .band("modal")
+    .inset(0)
+    .flexCol()
+    .items("center")
+    .justify("center");
   surface.rootCss(BACKDROP_CSS);
   surface.mountToBody();
-  // Dismiss on a click landing directly on the dimmed backdrop (the host's
-  // own painted area) — not inside the panel, which is shadow content.
-  se.addEventListener("pointerdown", (e) => {
-    if (e.target === se) closeQuickLook();
-  });
+  surface.contentRoot.adoptedStyleSheets = await layeredBaseSheets();
 
-  const shadow = se.attachShadow({ mode: "open" });
-  shadow.adoptedStyleSheets = await layeredBaseSheets();
-
-  const panel = new Box().flexCol();
+  const panel = new QuickLookPanel().flexCol();
   panel.bg(bgWindow());
   panel.color(fg());
   panel.w("min(720px, 80vw)");
@@ -261,7 +277,7 @@ async function buildShell(tk: Engine): Promise<Shell> {
   // Structural rules come from .yore-glyph in base.css — only size vars are
   // tuned here (full-bleed 28px icon, larger overlay at -3px), matching the
   // retired css/yore-quick-look.css's `.yore-ql-glyph` block.
-  const glyphBox = new Box().cls("yore-glyph");
+  const glyphBox = new QuickLookGlyph().cls("yore-glyph");
   glyphBox.style("--yore-glyph-icon", "28px");
   glyphBox.style("--yore-glyph-overlay", "14px");
   glyphBox.style("--yore-glyph-overlay-offset", "-3px");
@@ -293,25 +309,13 @@ async function buildShell(tk: Engine): Promise<Shell> {
   body.style("overflow", "auto");
 
   panel.children([header, body]);
-  // Boundary: mount the panel INTO the surface's own shadow root.
-  shadow.appendChild(panel.el);
-  surface.own(() => panel.dispose());
+  surface.content(panel);
 
   return { surface, panel, glyphBox, title, sub, body, bodyContent: null };
 }
 
 function paintHeader(s: Shell, entry: QlEntry) {
-  // Boundary: paintGlyph / upgradeGlyphWhenDetected are raw-element DOM
-  // services — the glyph box is painted through its element.
-  const ge = s.glyphBox.el;
-  while (ge.firstChild) ge.removeChild(ge.firstChild);
-  if (!paintGlyph(ge, glyphForEntry(entry))) {
-    // Last-resort generic icon
-    paintGlyph(ge, "px-file");
-  }
-  // Generic files upgrade to their libmagic-detected family icon (cached,
-  // so this resolves instantly when the body renderer already detected).
-  upgradeGlyphWhenDetected(ge, entry);
+  s.glyphBox.paint(entry);
   s.title.text((entry.label as string | undefined) || entry.name || "");
   s.sub.text(subtitleFor(entry));
 }

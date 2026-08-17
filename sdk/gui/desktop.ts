@@ -67,18 +67,8 @@
 // change a cascade outcome.
 //
 // ── Idempotent, once-only adoption ──
-// adoptDesktopStyles() is called (AWAITED) from the very first statement of
-// initDesktop() (js/desktop/index.js), via a DYNAMIC import — never a
-// static top-level import of this `.ts` file. js/desktop/index.js is
-// itself statically imported at the very top of main.js's boot graph,
-// which runs BEFORE main.js awaits `swControlled` (see main.js's
-// `swControlled` comment) — a static import of a `.ts` module there would
-// race first boot, exactly the dodge sdk/gui/taskbar.ts's
-// adoptTaskbarStyles()/adoptStartMenuStyles() and js/app-mount.js's
-// doMountWindow already take for sdk/gui/window-surface.ts. initDesktop()
-// itself only runs from startSession(), which main.js gates on `await
-// swControlled`, so the dynamic import is safe there. Unlike the taskbar's
-// fire-and-forget `.then(...)`, this call is AWAITED — initDesktop()
+// adoptDesktopStyles() is called (AWAITED) from the first statement of
+// initDesktop(). Unlike the taskbar's fire-and-forget `.then(...)`, this call is AWAITED — initDesktop()
 // already awaits the VFS listing (rerender()) before stamping any icons, so
 // awaiting the style adoption first guarantees no unstyled icon ever
 // flashes (the taskbar's bar/menu children are stamped synchronously

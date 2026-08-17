@@ -37,6 +37,7 @@
 // (.finf/.rsrc) Mac metadata synthesizes from records in the backing.
 
 import { ensureVfsDir } from "../../wasm-fs/index.ts";
+import type * as VfsModuleNamespace from "../../vfs/index.ts";
 import { createRootlessCompositor, type RootlessCompositor } from "./rootless-window.ts";
 import {
   executorBootArgs,
@@ -263,7 +264,7 @@ export function createExecutorDriver(
   const cleanups: Dispose[] = [];
   const pcmPlayer = createPcmPlayer();
 
-  type VfsModule = typeof import("../../vfs/index.ts");
+  type VfsModule = typeof VfsModuleNamespace;
 
   // A VFS entry carrying classic-Mac xattrs. vfs.list/stat return the loose
   // VfsEntry (mac fields via its index signature, typed `unknown`); this is

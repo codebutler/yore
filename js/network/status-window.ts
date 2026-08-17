@@ -17,6 +17,7 @@ import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
 import { isMobile } from "../mobile.ts";
 import { on as busOn } from "../bus.ts";
 import type { Widget } from "../../sdk/gui/toolkit.ts";
+import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";
 import {
   ensureOnline,
   disconnect,
@@ -60,7 +61,7 @@ let modalPromise: Promise<ModalWin> | null = null; // in-flight ensureModal() mo
 let userOpenedModal = false;
 
 // Toolkit pieces the modal body needs — imported once, on first mount.
-type ToolkitMod = typeof import("../../sdk/gui/toolkit.ts");
+type ToolkitMod = typeof ToolkitModule;
 interface DialupKit {
   Box: ToolkitMod["Box"];
   Span: ToolkitMod["Span"];
@@ -100,7 +101,7 @@ function setShown(w: Widget, on: boolean) {
 // modem hero; italic status line; thin progress bar; error banner; connected
 // stats grid; right-aligned action row). Mobile (Windows CE) fills the
 // window: hero grows, body claims the middle, actions stretch to the bottom.
-function buildDialupBody(kit: DialupKit): { root: HTMLElement; els: ModalEls } {
+function buildDialupBody(kit: DialupKit): { root: Widget; els: ModalEls } {
   const { Box, Span, Button, accent, fg } = kit;
   const mobile = isMobile();
 
@@ -242,10 +243,7 @@ function buildDialupBody(kit: DialupKit): { root: HTMLElement; els: ModalEls } {
     statTx,
     statRx,
   };
-  // `root.el`: the modal's mount handle, handed to mountWindow's `body`
-  // array — that boundary takes a raw Node, so this is the one legitimate
-  // `.el` read in this function.
-  return { root: root.el, els };
+  return { root, els };
 }
 
 async function ensureModal() {
@@ -256,7 +254,7 @@ async function ensureModal() {
   if (modalPromise) return modalPromise;
   modalPromise = (async () => {
     const kit = await loadKit();
-    const { root: bodyEl, els } = buildDialupBody(kit);
+    const { root, els } = buildDialupBody(kit);
     const win = await mountWindow({
       app: "network",
       title: "YoreNet",
@@ -273,7 +271,7 @@ async function ensureModal() {
       // `button:hover`/`:active` rules outrank the widget's compiled
       // pseudo-state classes (issue #107; same fix as run-dialog / dialog.js).
       layeredBase: true,
-      body: [bodyEl],
+      body: root,
     });
     modalEls = els;
     // 'network' isn't in the app registry (it's a system service), so

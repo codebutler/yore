@@ -352,7 +352,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
   }
 
   function renderRelays(): void {
-    relayListBox.el.textContent = "";
+    relayListBox.clearChildren();
     for (const url of relays) relayListBox.child(relayRow(url));
     syncSave();
   }
@@ -504,7 +504,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
 
   async function renderList(): Promise<void> {
     const rows = await listUploads({ includeDeleted: true });
-    listBox.el.textContent = "";
+    listBox.clearChildren();
     if (!rows.length) {
       listBox.child(new Span().size(14).color(fg(0.5)).italic().padY(10).text("No uploads yet."));
       return;
@@ -553,7 +553,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
 
   await customDialog({
     title: "Chirp Settings",
-    body: body.el,
+    body,
     okLabel: "Close",
     cancel: false,
     parent: deps.parentWin ?? null,

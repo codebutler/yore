@@ -31,6 +31,7 @@ import { createPageDriver, type PageEntry, type PageWin } from "./driver.ts";
 import { onPageHide } from "../../../sdk/platform/dom.ts";
 import { pathLabel } from "./page-model.ts";
 import { clearDocumentContext } from "../../awareness-state.ts";
+import type * as ShareModule from "./share.ts";
 
 // Minimal, DOM-lib-independent view of the members this DOM-free lifecycle
 // file touches on a yore-window element. `mountToolkitInstanceWindow` hands
@@ -43,11 +44,6 @@ interface WinHandle {
   setTitle(label: string): void;
   _instance?: PageEntry;
 }
-
-// The lazily-imported collab module (./share.ts), typed off its own exports
-// rather than duplicating yorelink/yorelink-doc.ts's unexported hook/status
-// shapes — same `typeof import(...)` pattern as js/apps/egg's lazy modules.
-type ShareModule = typeof import("./share.ts");
 
 // The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
 // off a share-status callback.
@@ -161,8 +157,8 @@ export function create() {
   };
 
   // Collab module is lazy — the network stack stays offline until Share.
-  let _share: ShareModule | null = null;
-  async function shareModule(): Promise<ShareModule> {
+  let _share: typeof ShareModule | null = null;
+  async function shareModule(): Promise<typeof ShareModule> {
     if (!_share) _share = await import("./share.ts");
     return _share;
   }

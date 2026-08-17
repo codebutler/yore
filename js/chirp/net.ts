@@ -2,7 +2,12 @@
 // No Trystero. Maps NIP-01 ↔ ChirpEvent for the existing UI store.
 
 import { loadOrCreate, current } from "../identity.ts";
-import { ensureNostr, type NostrHandle, type NostrNote } from "../nostr/ensure.ts";
+import {
+  ensureNostr,
+  type NostrFilter,
+  type NostrHandle,
+  type NostrNote,
+} from "../nostr/ensure.ts";
 import { blossomUpload } from "../nostr/blossom.ts";
 import { resolveMediaDisplayUrl } from "../nostr/media-url.ts";
 import { now } from "../time.ts";
@@ -131,7 +136,7 @@ export async function start(h: NetHooks): Promise<void> {
   const followPks = follows.map((f) => f.pubkey).filter(Boolean);
 
   // Own timeline + metadata + contacts + notifications (#p)
-  const baseFilters: import("../nostr/ensure.ts").NostrFilter[] = [
+  const baseFilters: NostrFilter[] = [
     {
       authors: [me.signingPubkey],
       kinds: [

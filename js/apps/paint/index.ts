@@ -29,11 +29,7 @@ import { followById } from "../../follow-by-id.ts";
 import { buildPaintView, type PaintViewHandle, type PaintViewOpts } from "./view.ts";
 import { createPaintDriver, bindPageHide, type PaintEntry, type PaintWin } from "./paint-window.ts";
 import { pathLabel } from "./paint-model.ts";
-
-// The lazily-imported collab module (./share.ts), typed off its own exports
-// rather than duplicating yorelink/yorelink-doc.ts's unexported hook/status
-// shapes — same `typeof import(...)` pattern as js/apps/page's share module.
-type ShareModule = typeof import("./share.ts");
+import type * as ShareModule from "./share.ts";
 
 // Connection descriptor for a joining peer: yorelink/invite.ts's
 // parseJoinParams() result plus the room id derived from its secret.
@@ -140,8 +136,8 @@ export function create() {
   };
 
   // Sharing module is lazy — the network stack stays offline until Share.
-  let _share: ShareModule | null = null;
-  async function shareModule(): Promise<ShareModule> {
+  let _share: typeof ShareModule | null = null;
+  async function shareModule(): Promise<typeof ShareModule> {
     if (!_share) _share = await import("./share.ts");
     return _share;
   }

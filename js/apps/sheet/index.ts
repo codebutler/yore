@@ -36,17 +36,13 @@ import {
 } from "./sheet-window.ts";
 import { pathLabel, emptyBody, emptyBodyJson, toCsv } from "./sheet-model.ts";
 import type { Host } from "../../../sdk/platform/dom.ts";
+import type * as ShareModule from "./share.ts";
 
 // The yore-window handle this DOM-free lifecycle drives is sheet-window.ts's
 // `SheetWin` (itself the shared `DocWin` shape plus Sheet's own members) — no
 // second local declaration of the same window, and no `_history`/`_revert`
 // redeclaration (the epic's silent-failure trap).
 type WinHandle = SheetWin;
-
-// The lazily-imported collab module (./share.ts), typed off its own exports
-// rather than duplicating yorelink/yorelink-doc.ts's unexported hook/status
-// shapes — same `typeof import(...)` pattern as js/apps/page's share module.
-type ShareModule = typeof import("./share.ts");
 
 // The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
 // off a share-status callback.
@@ -167,8 +163,8 @@ export function create() {
   };
 
   // Collab module is lazy — the network stack stays offline until Share.
-  let _share: ShareModule | null = null;
-  async function shareModule(): Promise<ShareModule> {
+  let _share: typeof ShareModule | null = null;
+  async function shareModule(): Promise<typeof ShareModule> {
     if (!_share) _share = await import("./share.ts");
     return _share;
   }

@@ -1,0 +1,1066 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GUI SDK DOM API removal checklist</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family:
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+        line-height: 1.45;
+      }
+      body {
+        margin: 0 auto;
+        max-width: 1800px;
+        padding: 2rem;
+      }
+      h1,
+      h2 {
+        line-height: 1.2;
+      }
+      h2 {
+        margin-top: 2.5rem;
+      }
+      code,
+      pre {
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      }
+      code {
+        background: color-mix(in srgb, currentColor 8%, transparent);
+        border-radius: 0.25rem;
+        padding: 0.08rem 0.25rem;
+      }
+      pre {
+        background: color-mix(in srgb, currentColor 8%, transparent);
+        border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+        border-radius: 0.4rem;
+        margin: 0.5rem 0 0;
+        overflow: auto;
+        padding: 0.65rem;
+        white-space: pre;
+      }
+      pre code {
+        background: none;
+        padding: 0;
+      }
+      table {
+        border-collapse: collapse;
+        display: block;
+        font-size: 0.88rem;
+        margin: 1rem 0 2rem;
+        max-width: 100%;
+        overflow-x: auto;
+      }
+      th,
+      td {
+        border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+        padding: 0.55rem;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: color-mix(in srgb, currentColor 10%, transparent);
+        position: sticky;
+        top: 0;
+      }
+      td pre {
+        min-width: 25rem;
+      }
+      .ready {
+        color: #238636;
+        font-weight: 700;
+      }
+      .gate {
+        color: #9a6700;
+        font-weight: 700;
+      }
+      .deferred {
+        color: #cf222e;
+        font-weight: 700;
+      }
+      blockquote {
+        border-left: 0.25rem solid
+          color-mix(in srgb, currentColor 30%, transparent);
+        margin-left: 0;
+        padding-left: 1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>GUI SDK DOM API removal checklist</h1>
+
+    <p>
+      <strong>Status:</strong> draft for review. No implementation item is
+      released merely because it appears here.
+    </p>
+
+    <p>
+      This document replaces the previous broad DOM-removal plan in place. It
+      covers only public DOM-shaped APIs under <code>sdk/gui/**</code>. It does
+      not change <code>sdk/platform/**</code>, window-manager/system APIs,
+      application behavior, or the repository layout.
+    </p>
+
+    <p>
+      The separate package-reorganization plan remains deferred. Completing this
+      GUI-only checklist does not authorize package moves and does not imply
+      that the platform/system DOM boundary has been resolved.
+    </p>
+
+    <h2>Hard rules</h2>
+    <ul>
+      <li>
+        Remove only the exact declarations named in one released checklist row.
+      </li>
+      <li>
+        Change application code only where TypeScript identifies a direct use of
+        the declaration deleted by that row.
+      </li>
+      <li>
+        Application behavior must remain unchanged. No redesign, feature
+        deletion, placeholder, simplification, or opportunistic cleanup.
+      </li>
+      <li>
+        No facade, wrapper, adapter, compatibility overload, alias, token,
+        registry lookup, raw-handle accessor, generic callback escape, or second
+        factory.
+      </li>
+      <li>
+        Sole explicit exception: <code>Widget.__deprecated_el</code> is a
+        temporary deprecated getter for the compiler-proven callers that still
+        require native ownership. <code>bun run typecheck</code> enforces
+        per-file shrinking ceilings; no new caller or increase is allowed.
+      </li>
+      <li>
+        Do not rename anything unless the row explicitly requires a rename. This
+        checklist currently requires no cosmetic rename.
+      </li>
+      <li>
+        Do not edit <code>sdk/platform/**</code>, window-manager/system code, or
+        package structure under this plan.
+      </li>
+      <li>
+        If a caller cannot be converted exactly using the replacement stated in
+        its row, stop immediately, make no adjacent change, and report the
+        caller, missing behavior, and required decision.
+      </li>
+      <li>One writer only. No subagents. A reviewer is read-only.</li>
+    </ul>
+
+    <h2>DOM-bound exception apps</h2>
+    <p>
+      The following 19 apps are explicitly exempt from becoming fully DOM-free
+      in this phase:
+    </p>
+    <ul>
+      <li>Burst</li>
+      <li>Cam</li>
+      <li>ClassiCube</li>
+      <li>Doom</li>
+      <li>DOSBox</li>
+      <li>Executor</li>
+      <li>Flash</li>
+      <li>Machines</li>
+      <li>Omnia</li>
+      <li>Paint</li>
+      <li>Retro</li>
+      <li>ScummVM</li>
+      <li>Sheet</li>
+      <li>Slide</li>
+      <li>Terminal</li>
+      <li>TIC-80</li>
+      <li>Tux Racer</li>
+      <li>WASM-4</li>
+      <li>Wine</li>
+    </ul>
+    <p>
+      These apps may be edited when TypeScript identifies a direct caller of an
+      otherwise in-scope GUI API change. Such edits must still preserve behavior
+      exactly and remain inside the approved caller whitelist. They may retain
+      their existing app-private DOM, canvas, media, vendor-engine, and
+      platform-driver implementations.
+    </p>
+    <p>
+      This exception is not permission to replace working features with
+      placeholders, move app-specific behavior into shared GUI code, or expand
+      their DOM usage. It means only that eliminating their private DOM
+      implementations is outside this phase.
+    </p>
+    <p>
+      A shared native-host extraction or mounting declaration that remains
+      necessary for these apps is not deleted in this phase. It must be absent
+      from the active removal checklist rather than described as deferred,
+      gated, or partially complete. Other callers may migrate away from it, but
+      this phase cannot claim that declaration has been removed.
+    </p>
+
+    <h2>Required delete-first TypeScript loop</h2>
+    <ol>
+      <li>
+        Record <code>git status --short</code> and obtain a green baseline from
+        <code>bun run typecheck</code>.
+      </li>
+      <li>
+        Select exactly one released checklist row. Delete that row's old public
+        declaration before editing any caller.
+      </li>
+      <li>
+        Run <code>bun run typecheck</code>. Its diagnostics are the
+        authoritative caller inventory.
+      </li>
+      <li>
+        Classify every resulting diagnostic against the replacement written in
+        that row. If even one caller needs anything else, stop and ask for
+        direction.
+      </li>
+      <li>
+        Present the exact caller-file whitelist and mechanical rewrite to the
+        user. Do not edit callers until that whitelist is approved.
+      </li>
+      <li>
+        Apply the approved rewrite. A codemod must reject unknown shapes and
+        produce zero edits on its second pass.
+      </li>
+      <li>
+        Run <code>bun run typecheck</code> again. It must be green before the
+        row can be checked.
+      </li>
+      <li>
+        Run <code>bun run lint</code>, <code>bun run format:check</code>,
+        <code>bun test</code>, and the exact browser behavior affected by the
+        callers. Compare existing UI behavior against a known-good revision.
+      </li>
+      <li>Stop. Finishing one row does not release the next row.</li>
+    </ol>
+
+    <h2>Checklist</h2>
+
+    <p>
+      Status meanings:
+      <span class="ready">READY</span> has a complete replacement and may enter
+      the delete-first loop after explicit release;
+      <span class="gate">COMPILER GATE</span> requires a TypeScript-produced
+      literal/caller inventory before its file whitelist can be approved;
+      <span class="gate">NOT RELEASED</span> records an exact prerequisite whose
+      scope has not been authorized; <span class="gate">FINAL</span> may run only
+      after all named prerequisites are complete; and
+      <span class="deferred">DEFERRED</span> crosses the excluded
+      platform/system boundary and must not be implemented under this plan.
+    </p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Done</th>
+          <th>ID / status</th>
+          <th>Remove</th>
+          <th>Replace usages with</th>
+          <th>Stop condition</th>
+          <th>Usage example</th>
+          <th>Declaration diff</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td><code>GUI-02</code><br /><span class="ready">READY</span></td>
+          <td>
+            Public generic <code>new Widget(tag: string)</code> construction.
+          </td>
+          <td>
+            An already-existing named widget class with identical behavior.
+            Internal toolkit subclasses may retain protected construction.
+          </td>
+          <td>
+            Stop on any direct caller for which no existing named widget has
+            identical structure, ownership, focus, and event behavior. Do not
+            invent <code>GenericWidget</code> or another tag constructor.
+          </td>
+          <td>
+            <pre><code class="language-diff">- const panel = new Widget("div");
++ const panel = new Box();</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> export class Widget {
+-  constructor(tag: string);
++  protected constructor(tag: string);
+ }</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" checked disabled /></td>
+          <td><code>GUI-03A</code><br /><span class="ready">DONE</span></td>
+          <td>
+            Direct <code>.el</code> reads whose complete behavior already has a
+            named widget operation. The delete-first compiler probe identified
+            these shapes in <code>js/apps/chirp/chirp-window.ts</code>,
+            <code>js/apps/slide/slide-window.ts</code>, and
+            <code>js/boot-session.ts</code>.
+          </td>
+          <td>
+            Apply only these mechanical substitutions:
+            <ul>
+              <li><code>el.textContent = ""</code> → <code>clearChildren()</code>;</li>
+              <li><code>el.hidden = value</code> → <code>setHidden(value)</code>;</li>
+              <li><code>el.focus()</code> → <code>focus()</code>;</li>
+              <li><code>tooltip(widget.el, text)</code> → <code>widget.tooltip(text)</code>;</li>
+              <li>input type/read-only/value → the existing named Input method;</li>
+              <li>textarea resize → <code>resize(...)</code>.</li>
+            </ul>
+          </td>
+          <td>
+            Reject any match that supplies the element to another function,
+            appends a native node, traverses/query-selects DOM, compares native
+            identity, or accesses an unrepresented property. This row does not
+            delete <code>Widget.el</code>.
+          </td>
+          <td>
+            <pre><code class="language-diff">- relayList.el.textContent = "";
++ relayList.clearChildren();
+
+- urlRow.el.hidden = hidden;
++ urlRow.setHidden(hidden);</code></pre>
+          </td>
+          <td>
+            No declaration change. Nineteen direct <code>.el</code> reads were
+            removed using existing named operations; rejected native-boundary
+            reads remain assigned to later rows.
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td><code>GUI-03B</code><br /><span class="gate">NOT RELEASED</span></td>
+          <td>
+            Internal DOM implementation reads in <code>sdk/gui/toolkit.ts</code>,
+            <code>sdk/gui/surface.ts</code>, <code>sdk/gui/menu.ts</code>, and
+            <code>sdk/gui/listbox.ts</code>.
+          </td>
+          <td>
+            Keep DOM mechanics private to their owning implementation. A class
+            may use its existing protected <code>node</code>; a free function
+            that currently extracts <code>.el</code> must move into the concrete
+            owning class and operate there. Widget-to-widget composition uses
+            <code>child</code>, <code>children</code>, or
+            <code>replaceChildren</code>.
+          </td>
+          <td>
+            Stop if the rewrite would add a friend accessor, symbol/token lookup,
+            exported raw node, generic DOM callback, or move app-specific DOM
+            behavior into <code>Widget</code>. Release requires a literal
+            function/class move whitelist first.
+          </td>
+          <td>
+            <pre><code class="language-diff">- function mountSurface(surface: Surface) {
+-  surface.el.attachShadow({ mode: "open" });
+- }
++ class MenuSurface extends Surface {
++  constructor() {
++    super();
++    this.node.raw.attachShadow({ mode: "open" });
++  }
++ }</code></pre>
+          </td>
+          <td>
+            The concrete owner class must remain internal to the same module; no
+            new public declaration may expose <code>Node</code>,
+            <code>Element</code>, <code>HTMLElement</code>, or <code>El</code>.
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td><code>GUI-03C</code><br /><span class="gate">NOT RELEASED</span></td>
+          <td>
+            Widget-to-native mounting boundaries in
+            <code>js/boot-session.ts</code>, <code>js/run-dialog.ts</code>,
+            <code>js/network/status-window.ts</code>,
+            <code>js/properties-window.ts</code>, <code>js/path-bar.ts</code>,
+            <code>js/quick-look.ts</code>, and the dialog/window mounting APIs
+            they call.
+          </td>
+          <td>
+            The receiving owner must accept and own <code>Widget</code> values
+            directly. It mounts them internally and disposes them exactly once.
+            All existing native-body callers must be inventoried before changing
+            the receiving signature; no overload or compatibility branch is
+            permitted.
+          </td>
+          <td>
+            This crosses the current rule forbidding edits to system mounting
+            code. It cannot be released until that rule is explicitly expanded
+            with an exact receiving-API and caller whitelist.
+          </td>
+          <td>
+            <pre><code class="language-diff">- mountPanel({ bodyEl: body.el });
++ mountPanel({ body });</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> type PanelOptions = {
+-  bodyEl: HTMLElement;
++  body: Widget;
+ };</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td><code>GUI-03D</code><br /><span class="gate">NOT RELEASED</span></td>
+          <td>
+            Native window identity/frame handoffs in
+            <code>js/app-mount.ts</code>, <code>js/window-actions.ts</code>,
+            <code>js/window-manager/index.ts</code>,
+            <code>js/window-manager/cluster.ts</code>, and
+            <code>sdk/gui/window-surface.ts</code>.
+          </td>
+          <td>
+            Window management must operate through its existing semantic window
+            contract; native frame creation, classes, datasets, dragging, and
+            Shadow DOM remain private to the window DOM owner. No Widget method
+            may return the native frame.
+          </td>
+          <td>
+            This is explicitly outside the GUI-only plan's current scope. It
+            requires its own exact window-operation matrix before release; do
+            not substitute another raw handle.
+          </td>
+          <td>
+            <pre><code class="language-diff">- const win = surface.el as WindowEl;
+- win.classList.add("dragging");
++ surface.setDragging(true);</code></pre>
+          </td>
+          <td>
+            The replacement must be a finite semantic operation owned by the
+            window implementation, not <code>element()</code>, <code>raw()</code>,
+            <code>node()</code>, or a lookup token.
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" checked disabled /></td>
+          <td><code>GUI-03E</code><br /><span class="ready">DONE</span></td>
+          <td><code>Widget.el: HTMLElement</code>.</td>
+          <td>
+            Delete the original getter. Callers already expressible through
+            named operations use them. The remaining compiler-proven native
+            owners use the explicitly approved deprecated getter
+            <code>__deprecated_el</code> while GUI-03B through GUI-03D reduce
+            that inventory.
+          </td>
+          <td>
+            The source gate rejects a restored <code>el</code> getter, any
+            <code>__deprecated_el</code> caller outside the recorded files, or
+            any per-file count above its current ceiling. Reductions are always
+            allowed.
+          </td>
+          <td>
+            <pre><code class="language-diff">- const host = surface.el;
++ const host = surface.__deprecated_el;</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> export class Widget {
+-  get el(): HTMLElement;
++  /** @deprecated Migrate to a named Widget operation. */
++  get __deprecated_el(): HTMLElement;
+ }</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" checked disabled /></td>
+          <td><code>GUI-04</code><br /><span class="ready">DONE</span></td>
+          <td>
+            No old API. This is the finite child-replacement operation required
+            before GUI-03 callers can stop manipulating DOM children.
+          </td>
+          <td>
+            Add <code>replaceChildren(...children: Widget[]): this</code>. It
+            delegates to one underlying DOM replacement and registers each new
+            widget for disposal through the same ownership mechanism as
+            <code>child()</code>. Replaced widgets retain the parent ownership
+            they already had until that parent is disposed, matching the
+            existing <code>clearChildren()</code> behavior.
+          </td>
+          <td>
+            Stop if the implementation needs a native child argument or exposes
+            a native node. Do not change the existing child-disposal model in
+            this row.
+          </td>
+          <td>
+            <pre><code class="language-diff">- parent.clearChildren();
+- parent.child(first);
+- parent.child(second);
++ parent.replaceChildren(first, second);</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> export class Widget {
++  replaceChildren(...children: Widget[]): this;
+ }</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td>
+            <code>GUI-06</code><br /><span class="gate">COMPILER GATE</span>
+          </td>
+          <td>
+            <code
+              >Widget.on(event: string, handler: (event: Event) =&gt;
+              void)</code
+            >.
+          </td>
+          <td>
+            The already-existing named callback for the exact control and event
+            semantics, such as <code>onClick</code>, <code>onRightClick</code>,
+            <code>onResize</code>, or the control's finite key/input/change
+            callback.
+          </td>
+          <td>
+            Stop if a literal event has no named operation preserving payload,
+            cancellation, ordering, propagation behavior, and disposer
+            ownership. Do not add <code>onEvent</code> or expose
+            <code>Event</code>.
+          </td>
+          <td>
+            <pre><code class="language-diff">- button.on("click", () =&gt; save());
++ button.onClick(() =&gt; save());</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> export class Widget {
+-  on(event: string, handler: (event: Event) =&gt; void): this;
+ }</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td>
+            <code>GUI-07</code><br /><span class="gate">COMPILER GATE</span>
+          </td>
+          <td>
+            <code>Widget.contains(Node)</code> and <code>Widget.is(Node)</code>.
+          </td>
+          <td>
+            Outside dismissal and hit testing move inside the named control that
+            owns the native event. Callers use that control's value-only
+            dismissal/activation result; they do not test native identity.
+          </td>
+          <td>
+            Stop if the owning control lacks the complete dismissal or hit-test
+            behavior. Do not add a node token or generic
+            <code>containsTarget</code>.
+          </td>
+          <td>
+            <pre><code class="language-diff">- if (!listbox.contains(event.target as Node)) listbox.close();
++ // Caller-side native hit testing is removed.
++ // The listbox owner performs outside dismissal internally.</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> export class Widget {
+-  contains(node: Node): boolean;
+-  is(node: Node): boolean;
+ }</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td>
+            <code>GUI-08</code><br /><span class="gate">COMPILER GATE</span>
+          </td>
+          <td>
+            <code>Widget.cls(name)</code> and
+            <code>Widget.toggleClass(name, on)</code>.
+          </td>
+          <td>
+            For each compiler-produced literal class, use an existing finite
+            state or appearance method that preserves the same visual and
+            behavioral meaning.
+          </td>
+          <td>
+            Stop on the first literal without an exact existing method. Do not
+            introduce a class enum, class bag, renamed class function, or
+            one-to-one method whose only meaning is that CSS class.
+          </td>
+          <td>
+            <pre><code class="language-diff">- widget.cls("literal-class");
++ // STOP: approve the existing finite method for this literal first.</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> export class Widget {
+-  cls(name: string): this;
+-  toggleClass(name: string, on: boolean): this;
+ }</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td>
+            <code>GUI-09</code><br /><span class="gate">COMPILER GATE</span>
+          </td>
+          <td>
+            <code>Widget.attr</code>, <code>Widget.bindAttr</code>, and
+            <code>Widget.setData</code>.
+          </td>
+          <td>
+            For each compiler-produced literal attribute/data key, use an
+            existing named control, state, or accessibility operation with the
+            same value semantics.
+          </td>
+          <td>
+            Stop on any missing accessibility/state operation. Do not add a
+            generic attribute, dataset, ARIA bag, or renamed substitute.
+          </td>
+          <td>
+            <pre><code class="language-diff">- widget.attr("literal-name", value);
++ // STOP: approve the existing named operation for this literal first.</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> export class Widget {
+-  attr(name: string, value: string): this;
+-  bindAttr(name: string, value: ReadSignal&lt;string | null&gt;): this;
+-  setData(key: string, value: string): this;
+ }</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td>
+            <code>GUI-10</code><br /><span class="gate">COMPILER GATE</span>
+          </td>
+          <td>
+            <code>Widget.style</code>, <code>Widget.readStyle</code>, and
+            <code>Widget.rootCss</code>.
+          </td>
+          <td>
+            For each compiler-produced property or stylesheet use, call an
+            existing finite layout, color, typography, visibility, effect, or
+            state operation. DOM-only CSS remains private to its owning
+            implementation.
+          </td>
+          <td>
+            Stop on a property, pseudo-selector, animation, descendant selector,
+            or computed-style read without an exact finite operation. Do not add
+            a style enum/bag or one method per CSS spelling.
+          </td>
+          <td>
+            <pre><code class="language-diff">- widget.style("literal-property", value);
++ // STOP: approve the existing finite operation for this property first.</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> export class Widget {
+-  style(property: string, value: string): this;
+-  readStyle(property: string): string;
+-  rootCss(css: string): this;
+ }</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td><code>GUI-11</code><br /><span class="ready">READY</span></td>
+          <td>
+            <code>Node</code> from <code>DataTableColumn.cell</code> and
+            <code>DataTable.onRowEl</code>.
+          </td>
+          <td>
+            Cell content becomes exactly
+            <code>string | number | Widget</code>. Delete
+            <code>onRowEl</code> with no replacement.
+          </td>
+          <td>
+            Stop if TypeScript finds an external <code>onRowEl</code> caller or
+            a cell returning native content. Do not adopt or wrap that content.
+          </td>
+          <td>
+            <pre><code class="language-diff">- cell: (row) =&gt; document.createTextNode(row.name),
++ cell: (row) =&gt; row.name,</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> interface DataTableColumn&lt;T&gt; {
+-  cell?: (row: T) =&gt; string | Node | Widget;
++  cell?: (row: T) =&gt; string | number | Widget;
+ }
+ class DataTable&lt;T&gt; {
+-  onRowEl(fn: (el: unknown, row: T, index: number) =&gt; void): this;
+ }</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td>
+            <code>GUI-12</code><br /><span class="gate">COMPILER GATE</span>
+          </td>
+          <td>
+            <code>IconGrid.tile(unknown, ...)</code>, native event callback
+            payloads, and
+            <code>IconGrid.arrowNav(): (KeyboardEvent) =&gt; boolean</code>.
+          </td>
+          <td>
+            Owned <code>Widget</code> tile content plus value-only selection,
+            open, context, marquee, focus, and drag/drop results. Keyboard
+            navigation remains internal to IconGrid.
+          </td>
+          <td>
+            Stop until one complete item/interaction declaration preserves all
+            current behaviors. Do not expose imperative directional commands
+            such as <code>grid.moveSelection("right")</code>.
+          </td>
+          <td>
+            <pre><code class="language-diff">- if (grid.arrowNav()(event)) event.preventDefault();
++ // Caller hook is removed; IconGrid owns keyboard navigation.</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> export class IconGrid {
+-  tile(content: unknown, opts?: IconGridTileOptions): this;
+-  arrowNav(): (event: KeyboardEvent) =&gt; boolean;
++  // Exact owned item declaration requires approval.
+ }</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td>
+            <code>GUI-13</code><br /><span class="gate">COMPILER GATE</span>
+          </td>
+          <td>
+            Exported DOM API in <code>sdk/gui/table-grid.ts</code>: native
+            host/row handles, <code>Node</code>-producing cells, and native
+            mouse callbacks.
+          </td>
+          <td>
+            Use the existing <code>DataTable</code> only if it is proven to
+            preserve the consumer's row content, selection, sorting, column
+            resizing/persistence, row-drag source, multi-row drag state, folder
+            drop, and external-file drop.
+          </td>
+          <td>
+            Stop if any behavior is absent. Do not keep
+            <code>createTableGrid</code> behind a wrapper or add native escape
+            methods to <code>DataTable</code>.
+          </td>
+          <td>
+            <pre><code class="language-diff">- const grid = createTableGrid(host, options);
++ // STOP: migrate only after DataTable proves full behavior parity.</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff">- export interface TableGridColumn&lt;T&gt; { /* Node output */ }
+- export interface TableGridOpts&lt;T&gt; { /* native events */ }
+- export interface TableGridController&lt;T&gt; { /* native handles */ }
+- export function createTableGrid&lt;T&gt;(host: HTMLElement, ...): TableGridController&lt;T&gt;;
++ // Existing DataTable only after full behavior proof.</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td>
+            <code>GUI-14</code><br /><span class="gate">COMPILER GATE</span>
+          </td>
+          <td>
+            <code>ListboxHandle.contains(Node)</code> and
+            <code>ListboxOpts.className</code>.
+          </td>
+          <td>
+            Listbox internally owns outside dismissal. Each literal
+            <code>className</code> must map to an existing finite appearance;
+            otherwise it is rejected.
+          </td>
+          <td>
+            Stop if dismissal still requires caller-side node inspection or if a
+            literal appearance lacks an exact finite representation.
+          </td>
+          <td>
+            <pre><code class="language-diff">- if (!listbox.contains(event.target as Node)) listbox.close();
++ // Caller-side native hit testing is removed.
++ // Listbox owns outside dismissal.</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> interface ListboxHandle&lt;T&gt; {
+-  contains(node: Node): boolean;
+ }
+ interface ListboxOpts&lt;T&gt; {
+-  className?: string;
+ }</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td>
+            <code>GUI-15</code><br /><span class="gate">COMPILER GATE</span>
+          </td>
+          <td>
+            <code>KbRow.el</code>, exported <code>wireMenuKeyboard</code>, and
+            CSS-shaped <code>MenuItem</code>/<code>MenuOpenOpts</code> fields.
+          </td>
+          <td>
+            Menu owns keyboard navigation internally. Each current icon and
+            appearance literal maps to an existing finite icon/appearance value;
+            value-only menu commands and callbacks keep their current names.
+          </td>
+          <td>
+            Stop if keyboard behavior, lazy submenu behavior, disabled/radio
+            state, keep-open behavior, or any current visual cannot be preserved
+            exactly. Do not expose a row node or CSS string under another name.
+          </td>
+          <td>
+            <pre><code class="language-diff">- const disposeKeys = wireMenuKeyboard(menuElement, rows, options);
++ // No caller wiring; the menu implementation owns keyboard behavior.</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff">- export interface KbRow { el: HTMLElement; ... }
+- export function wireMenuKeyboard(menuEl: HTMLElement, ...): Dispose;
+ interface MenuItem {
+-  labelStyle?: string;
+-  icon?: string;
+-  trailingIcon?: string;
+ }
+ interface MenuOpenOpts {
+-  className?: string;
+ }</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td>
+            <code>GUI-16</code><br /><span class="gate">COMPILER GATE</span>
+          </td>
+          <td>
+            Exported generic <code>Surface</code>,
+            <code>Surface.mountToBody()</code>, <code>Surface.raise()</code>,
+            and <code>PopoverOpts.className</code>.
+          </td>
+          <td>
+            Keep the generic Surface implementation private. Existing
+            <code>openPopover(...)</code> remains only if its public placement,
+            content, dismissal, and lifecycle API is value-only. Literal
+            appearances require exact finite values.
+          </td>
+          <td>
+            Stop on a caller using Surface as an arbitrary document host or
+            supplying native/shadow content. Do not add another generic floating
+            host.
+          </td>
+          <td>
+            <pre><code class="language-diff">- const surface = new Surface().mountToBody().raise();
++ const popover = openPopover(valueOnlyOptions);</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff">- export class Surface extends Box {
+-  mountToBody(): this;
+-  raise(): this;
+-}
++class Surface extends Box { /* implementation-private */ }
+ interface PopoverOpts {
+-  className?: string;
+ }</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td>
+            <code>GUI-17</code><br /><span class="gate">COMPILER GATE</span>
+          </td>
+          <td><code>attachInlineCompletion(hostEl: Host, ...)</code>.</td>
+          <td>
+            Attach only to the exact existing named text control whose public
+            operations already supply selection, caret geometry, replacement,
+            focus, and disposal semantics. Preserve the current option and
+            callback names.
+          </td>
+          <td>
+            Stop if neither <code>Input</code> nor <code>TextArea</code> exposes
+            every required operation. Do not add a host accessor or adapter.
+          </td>
+          <td>
+            <pre><code class="language-diff">- attachInlineCompletion(host, options);
++ // STOP: approve Input or TextArea as the complete owner first.</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff">- export function attachInlineCompletion&lt;T&gt;(
+-  hostEl: Host,
+-  opts: InlineCompletionOpts&lt;T&gt;,
+-): Dispose;
++// Exact named-control parameter requires approval.</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td><code>GUI-18</code><br /><span class="ready">READY</span></td>
+          <td>
+            Export of <code>wireReorderable(host: El, ...)</code> from
+            <code>sdk/gui/drag-reorder.ts</code>.
+          </td>
+          <td>
+            Keep <code>wireReorderable</code> implementation-private. Existing
+            <code>Widget.reorderable(...)</code> remains the application API.
+          </td>
+          <td>
+            Stop if TypeScript finds an external caller that does not already
+            enter through <code>Widget.reorderable(...)</code>.
+          </td>
+          <td>
+            <pre><code class="language-diff">- const dispose = wireReorderable(host, options);
++ widget.reorderable(options);</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff">- export function wireReorderable(host: El, opts: ReorderableOpts): Dispose;
++function wireReorderable(host: El, opts: ReorderableOpts): Dispose;</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td>
+            <code>GUI-19</code><br /><span class="deferred">DEFERRED</span>
+          </td>
+          <td>
+            <code>styleSheet(): CSSStyleSheet</code> and exported taskbar,
+            Start-menu, and desktop style-adoption functions.
+          </td>
+          <td>
+            No application replacement. Stylesheet construction and adoption
+            become private initialization of the owning DOM implementation.
+          </td>
+          <td>
+            Current callers are system/bootstrap code outside this GUI-only
+            plan. Stop; resolve with the later entrypoint/platform work.
+          </td>
+          <td>
+            <pre><code class="language-diff">- adoptTaskbarStyles();
++ // DEFERRED: the DOM owner initializes its private styles.</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff">- export function styleSheet(): CSSStyleSheet;
+- export function adoptTaskbarStyles(): void;
+- export function adoptStartMenuStyles(): void;
+- export function adoptDesktopStyles(): void;
++// Private DOM-owner initialization.</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td>
+            <code>GUI-20</code><br /><span class="deferred">DEFERRED</span>
+          </td>
+          <td>
+            <code>WindowChrome.root</code>, <code>WindowChrome.host</code>, and
+            the DOM-shaped public API of <code>sdk/gui/window-surface.ts</code>.
+          </td>
+          <td>
+            No replacement is approved in this plan. Window content ownership,
+            dialog parenting, key routing, styles, and lifecycle must be
+            designed together with the system window owner.
+          </td>
+          <td>
+            Stop. Do not invent <code>chrome.handle</code>,
+            <code>chrome.windowId</code>, <code>windowOwner.createChrome</code>,
+            a native wrapper, or a lookup registry.
+          </td>
+          <td>
+            <pre><code class="language-diff">- chrome.root.append(content);
++ // DEFERRED: no WindowChrome usage replacement is approved.</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff"> interface WindowChrome {
+-  readonly root: HTMLElement;
+-  readonly host?: unknown;
++  // Deferred with the system window boundary.
+ }</code></pre>
+          </td>
+        </tr>
+
+        <tr>
+          <td><input type="checkbox" disabled /></td>
+          <td>
+            <code>GUI-21</code><br /><span class="deferred">DEFERRED</span>
+          </td>
+          <td>
+            <code>WebViewEngineFactory(canvas: HTMLCanvasElement, ...)</code>
+            and constructor injection through <code>new WebView(factory)</code>.
+          </td>
+          <td>
+            No replacement is approved in this plan. WebView keeps a value-only
+            application API; its DOM implementation must obtain its private
+            canvas from the single platform implementation installed by the
+            later entrypoint work.
+          </td>
+          <td>
+            Stop. Do not add a canvas provider, wrapper, host callback, service
+            locator, or second factory.
+          </td>
+          <td>
+            <pre><code class="language-diff">- const view = new WebView(createEngine);
++ // DEFERRED: factory-owned construction is not approved yet.</code></pre>
+          </td>
+          <td>
+            <pre><code class="language-diff">- export type WebViewEngineFactory =
+-  (canvas: HTMLCanvasElement, handlers: ...) =&gt; WebViewEngine;
+ export class WebView {
+-  constructor(factory: WebViewEngineFactory);
++  // Deferred factory-owned construction form.
+ }</code></pre>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Explicitly outside this plan</h2>
+    <ul>
+      <li>
+        Every declaration and implementation under <code>sdk/platform/**</code>.
+      </li>
+      <li>Window-manager, dialog, app-mount, registry, and shell APIs.</li>
+      <li>Moving code into <code>packages/</code> or changing import paths.</li>
+      <li>Changing public APIs that are not DOM-shaped.</li>
+      <li>Renaming classes, methods, files, or concepts for consistency.</li>
+      <li>Fixing unrelated compiler, lint, test, or runtime failures.</li>
+      <li>Adding new application features or simplifying existing behavior.</li>
+      <li>
+        Eliminating app-private DOM implementations from the 19 named DOM-bound
+        exception apps.
+      </li>
+    </ul>
+
+    <h2>Completion condition</h2>
+    <p>
+      This GUI-only plan is complete when every non-deferred row is checked,
+      each row has its own green delete-first compiler transaction and behavior
+      evidence, and the full repository passes:
+    </p>
+    <ul>
+      <li><code>bun run lint</code></li>
+      <li><code>bun run format:check</code></li>
+      <li><code>bun run typecheck</code></li>
+      <li><code>bun test</code></li>
+      <li>the browser scenarios covering every changed caller</li>
+    </ul>
+    <p>
+      Deferred rows remain explicitly unfinished. They are not silently waived,
+      and their existence blocks any claim that all repository DOM-shaped public
+      APIs have been removed.
+    </p>
+    <p>
+      Completion also does not mean the 19 DOM-bound exception apps are
+      DOM-free. Their remaining private DOM code and any shared extraction seam
+      retained solely for them are explicitly outside this phase.
+    </p>
+  </body>
+</html>

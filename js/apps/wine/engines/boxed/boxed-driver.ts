@@ -37,6 +37,7 @@ import {
 } from "./mounts.ts";
 import { createSab, createServicer } from "../../../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../../../sync-fs/vfs-backing.ts";
+import type * as VnetModule from "../../../../vnet/index.ts";
 
 type FsServicer = ReturnType<typeof createServicer>;
 
@@ -80,7 +81,7 @@ export interface BoxedBootOpts {
 }
 
 function makeHostBackend(): NetBackend {
-  let seam: Promise<typeof import("../../../../vnet/index.ts")> | null = null;
+  let seam: Promise<typeof VnetModule> | null = null;
   async function vnetReady() {
     seam ??= import("../../../../vnet/index.ts");
     const vnet = await seam;

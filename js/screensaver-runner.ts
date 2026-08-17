@@ -18,10 +18,6 @@ import { enterSaverMode, exitSaverMode } from "./canvas-grid.ts";
 import { pushHandler } from "./keyboard.ts";
 import { property as busProperty } from "./bus.ts";
 
-// Dynamic import: this module is reached from main.js's pre-swControlled
-// boot graph (via screensaver-orchestrator.js), so a static import of the
-// .ts engine would break the first uncontrolled page load — see main.js's
-// `swControlled` comment.
 async function closeAllMenus() {
   const m = await import("../sdk/gui/menu.ts");
   m.closeAllMenus();

@@ -25,6 +25,7 @@ import {
   emptySnapshot,
 } from "./awareness-state.ts";
 import { minutesUntil as minutesUntilPure } from "./awareness-model.ts";
+import type { AwarenessSnapshot } from "./awareness-model.ts";
 
 export {
   TOPIC_AWARENESS,
@@ -53,7 +54,7 @@ export function minutesUntil(dtStart: number, fromMs?: number): number {
   return minutesUntilEra(dtStart);
 }
 
-function patch(partial: Partial<import("./awareness-model.ts").AwarenessSnapshot>): void {
+function patch(partial: Partial<AwarenessSnapshot>): void {
   const cur = awarenessProp.get();
   awarenessProp.set({
     ...cur,

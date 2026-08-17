@@ -112,30 +112,8 @@
 //     ordering is incidental, not load-bearing.
 //
 // ── Idempotent, once-only adoption ──
-// adoptTaskbarStyles() is called from the very first statement of
-// initTaskbar() (js/taskbar/index.js), via a DYNAMIC import — not a static
-// top-level import of this file, and not eagerly at js/taskbar/index.js
-// module eval. Reason: js/taskbar/index.js is itself statically imported at
-// the very top of main.js's boot graph, which runs BEFORE main.js awaits
-// `swControlled` — the page isn't guaranteed to be service-worker-controlled
-// yet, and an uncontrolled `.ts` fetch fails outright (dev-server/gh-pages
-// can't reliably serve `.ts` as a JS module MIME type without sw.js's
-// transpile intercept — see main.js's `swControlled` comment). A static
-// import here would reintroduce exactly that first-boot race. initTaskbar()
-// itself only runs from startSession(), which main.js gates on `await
-// swControlled`, so the dynamic import is safe there — and since it's the
-// first line of the first function that builds the bar's children, it's
-// still effectively as early as possible (js/app-mount.js's doMountWindow
-// has the identical dynamic-import dodge for sdk/gui/window-surface.ts;
-// mirror that comment if this one drifts).
-//
-// adoptStartMenuStyles() takes the IDENTICAL dodge from the first statement
-// of initStartMenu() (js/taskbar/start-menu.js). start-menu.js is statically
-// imported by js/taskbar/index.js (`import { initStartMenu } from
-// "./start-menu.js"`), which is itself in main.js's pre-`swControlled`
-// static graph — so start-menu.js sits in exactly the same "can't safely
-// static-import a .ts file" position taskbar/index.js does, and needs the
-// same dynamic-import-then-call form. initStartMenu() is called once from
+// adoptTaskbarStyles() is called from the first statement of initTaskbar(),
+// and adoptStartMenuStyles() from initStartMenu(). initStartMenu() is called once from
 // initTaskbar() (near the end, after the bar's own children are stamped —
 // see js/taskbar/index.js), so by the time a user can actually open the
 // start menu (a later user gesture) both sheets are long since adopted;

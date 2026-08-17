@@ -21,6 +21,7 @@ import { quitApp, maybeQuit, openApp, getProc } from "../../app-registry.ts";
 import { showWindowGroup } from "../../window-actions.ts";
 import { confirmDialog } from "../../dialog.ts";
 import { signal } from "../../../sdk/gui/toolkit.ts";
+import type * as VfsModule from "../../vfs/index.ts";
 import type { HubApp } from "./hub-view.ts";
 import { buildExecutorView } from "./view.ts";
 import { createExecutorDriver, type ExecutorInstance } from "./executor-window.ts";
@@ -75,7 +76,7 @@ interface PlaceResult {
 // where the record carries no Mac xattrs and a plain copy would land an
 // unrecognized, unlaunchable file.
 async function foldRawMacBinary(
-  vfs: typeof import("../../vfs/index.ts"),
+  vfs: typeof VfsModule,
   path: string,
 ): Promise<{ record: object } | null> {
   try {
@@ -349,7 +350,7 @@ function createManager() {
   // clears on close so the next open remounts.
   let hubWin: Promise<{ win: unknown }> | null = null;
 
-  type VfsMod = typeof import("../../vfs/index.ts");
+  type VfsMod = typeof VfsModule;
 
   // Seed the bundled classic Mac apps (vendor/executor/apps/*.bin) into the
   // Mac folder ONE TIME each, so the hub's Installed Apps list offers real

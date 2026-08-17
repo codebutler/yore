@@ -37,11 +37,7 @@ export type FilerViewMode = "icons" | "list";
 
 export interface FilerViewHandle {
   root: Window;
-  /** Opaque host handles (see `Widget.hostEl`) — filer-window.ts appends the
-   *  real path-bar.js / folder-view.js elements into these on build. Never
-   *  read/unwrapped in .ts app code — pass straight through to
-   *  filer-window.ts via `.mountInto`. */
-  pathBarHost: Host;
+  pathBarBox: Box;
   bodyHost: Host;
   tree: Tree;
   viewMode: Signal<FilerViewMode>;
@@ -134,11 +130,7 @@ export function buildFilerView(
     .child(new Icon("search").w(15).h(15))
     .onClick(() => findVisible.set(!findVisible.get()));
 
-  const pathBarHostBox = new Box().grow().minW(0);
-  let pathBarHost: Host | null = null;
-  pathBarHostBox.hostEl((el) => {
-    pathBarHost = el;
-  });
+  const pathBarBox = new Box().grow().minW(0);
 
   // The standard yore-toolbar band (gap/padding/border/tint come from the
   // widget). items("stretch") is a deliberate override of the toolbar's
@@ -146,7 +138,7 @@ export function buildFilerView(
   // (the classic .yore-filer-toolbar was a stretch row).
   const toolbar = new Toolbar()
     .items("stretch")
-    .child(pathBarHostBox)
+    .child(pathBarBox)
     .child(modeToggle)
     .child(findButton);
 
@@ -220,10 +212,7 @@ export function buildFilerView(
 
   return {
     root,
-    // `.hostEl()` above fires synchronously, so both are set by now — TS
-    // control-flow narrowing doesn't reach across that closure boundary
-    // (same posture as omnia/reader-host.ts's explicit null-checked variant).
-    pathBarHost: pathBarHost!,
+    pathBarBox,
     bodyHost: bodyHost!,
     tree,
     viewMode,

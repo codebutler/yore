@@ -92,15 +92,16 @@ export function createPopupHost(opts: {
     return opts.canvas.getBoundingClientRect();
   }
 
-  function place(el: HTMLElement, x: number, y: number, w: number, h: number): void {
+  function place(surface: Surface, x: number, y: number, w: number, h: number): void {
     const r = canvasOrigin();
     const sz = opts.engineSize();
     const sx = r.width / Math.max(1, sz.w);
     const sy = r.height / Math.max(1, sz.h);
-    el.style.left = `${r.left + x * sx}px`;
-    el.style.top = `${r.top + y * sy}px`;
-    el.style.width = `${w * sx}px`;
-    el.style.height = `${h * sy}px`;
+    surface
+      .left(r.left + x * sx)
+      .top(r.top + y * sy)
+      .w(w * sx)
+      .h(h * sy);
   }
 
   function bindInput(p: LivePopup): void {
@@ -166,20 +167,21 @@ export function createPopupHost(opts: {
 
   function createOne(pop: GeckoPopup): LivePopup {
     const surface = new Surface();
-    surface.band("menu").cls("yore-popup");
-    const host = surface.el;
-    host.style.padding = "0";
-    host.style.margin = "0";
-    host.style.overflow = "hidden";
-    host.style.lineHeight = "0";
-    host.style.pointerEvents = "auto";
+    surface
+      .band("menu")
+      .cls("yore-popup")
+      .p(0)
+      .m(0)
+      .clip()
+      .lineHeight(0)
+      .style("pointer-events", "auto");
     const canvas = document.createElement("canvas");
     canvas.tabIndex = -1;
     canvas.style.display = "block";
     canvas.style.width = "100%";
     canvas.style.height = "100%";
     canvas.style.outline = "none";
-    host.appendChild(canvas);
+    surface.adoptEl(canvas);
     surface.mountToBody();
     surface.dismissOn({ outside: true, escape: true }, rollup);
     const livePop: LivePopup = {
@@ -192,7 +194,7 @@ export function createPopupHost(opts: {
       canvas,
     };
     bindInput(livePop);
-    place(host, pop.x, pop.y, pop.w, pop.h);
+    place(surface, pop.x, pop.y, pop.w, pop.h);
     blitBgra(canvas, pop.w, pop.h, pop.pixels);
     dbg("popup create", pop.id, pop.w, pop.h, pop.x, pop.y);
     return livePop;
@@ -223,7 +225,7 @@ export function createPopupHost(opts: {
       } else {
         cur.x = pop.x;
         cur.y = pop.y;
-        place(cur.surface.el, pop.x, pop.y, pop.w, pop.h);
+        place(cur.surface, pop.x, pop.y, pop.w, pop.h);
         blitBgra(cur.canvas, pop.w, pop.h, pop.pixels);
       }
     }

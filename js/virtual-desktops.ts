@@ -19,6 +19,7 @@ import { pushHandler, isTextInput } from "./keyboard.ts";
 import { captureDesktopHost, hostsEnabled } from "./html-canvas.ts";
 import { fxEnabled } from "./window-effects/prefs.ts";
 import type { WindowEl } from "./window-manager/window-el.ts";
+import type { MenuItem } from "../sdk/gui/menu.ts";
 
 export const NUM_DESKTOPS = 4;
 
@@ -196,8 +197,8 @@ export function initVirtualDesktops() {
       e.preventDefault();
       e.stopPropagation();
       const { openContextMenu } = await import("../sdk/gui/menu.ts");
-      /** @type {import("../sdk/gui/menu.ts").MenuItem[]} */
-      const items: import("../sdk/gui/menu.ts").MenuItem[] = [];
+      /** @type {MenuItem[]} */
+      const items: MenuItem[] = [];
       for (let i = 0; i < NUM_DESKTOPS; i++) {
         items.push({
           label: `Desktop ${i + 1}`,

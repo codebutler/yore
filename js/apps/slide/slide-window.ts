@@ -35,6 +35,7 @@ import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
 import { savedRangeWithin, restoreRange } from "../../shadow-selection.ts";
 import { tooltip } from "../../tooltip.ts";
 import type { SlideViewHandle } from "./view.ts";
+import type { PresentWin } from "./present.ts";
 import { SAVE_DEBOUNCE_MS, UNDO_MAX, stripSlideNav, truncate } from "./slide-model.ts";
 import { createSelect } from "../../components/yore-select.ts";
 import { Box, FieldLabel, Input, TextArea, Button } from "../../../sdk/gui/toolkit.ts";
@@ -610,7 +611,7 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
       value: obj.shape || "rect",
     });
     typeSel.style.width = "100%";
-    typeRow.el.appendChild(typeSel);
+    typeRow.adoptEl(typeSel);
     wrap.child(typeRow);
 
     const strokeRow = new Box().mB(8);
@@ -625,7 +626,7 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
     strokeWidth.value = String(obj.strokeWidth ?? 2);
     strokeWidth.style.marginLeft = "8px";
     strokeWidth.style.verticalAlign = "middle";
-    strokeRow.el.append(strokeColor, strokeWidth);
+    strokeRow.adoptEl(strokeColor).adoptEl(strokeWidth);
     wrap.child(strokeRow);
 
     const fillRow = new Box().mB(8);
@@ -642,12 +643,12 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
     fillColor.type = "color";
     fillColor.value = hasFill ? obj.fill! : "#cccccc";
     fillColor.style.marginLeft = "8px";
-    fillRow.el.append(fillSel, fillColor);
+    fillRow.adoptEl(fillSel).adoptEl(fillColor);
     wrap.child(fillRow);
 
     const syncFill = () => {
       const isLine = typeSel.value === "line";
-      fillRow.el.hidden = isLine;
+      fillRow.setHidden(isLine);
       fillColor.style.display = fillSel.value === "solid" && !isLine ? "" : "none";
     };
     typeSel.addEventListener("change", syncFill);
@@ -719,7 +720,6 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
     labelRow.child(new FieldLabel("Label").flexCol().mB(2));
     const labelInputWidget = new Input({ bare: true }).w("100%").boxBorder();
     labelInputWidget.value(draft.label);
-    const labelInput = labelInputWidget.el as HTMLInputElement;
     labelRow.child(labelInputWidget);
     wrap.child(labelRow);
 
@@ -739,27 +739,25 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
       value: draft.linkKey,
     });
     linkSel.style.width = "100%";
-    linkRow.el.appendChild(linkSel);
+    linkRow.adoptEl(linkSel);
     wrap.child(linkRow);
 
     const urlRow = new Box().mB(8);
-    urlRow.el.hidden = true;
+    urlRow.setHidden(true);
     urlRow.child(new FieldLabel("URL").flexCol().mB(2));
     const urlInputWidget = new Input({ bare: true }).w("100%").boxBorder();
-    (urlInputWidget.el as HTMLInputElement).type = "url";
+    urlInputWidget.type("url");
     urlInputWidget.placeholder("https://…");
     urlInputWidget.value(draft.url);
-    const urlInput = urlInputWidget.el as HTMLInputElement;
     urlRow.child(urlInputWidget);
     wrap.child(urlRow);
 
     const fileRow = new Box().mB(8);
-    fileRow.el.hidden = true;
+    fileRow.setHidden(true);
     fileRow.child(new FieldLabel("File").flexCol().mB(2));
     const fileInputWidget = new Input({ bare: true }).w("80%").boxBorder();
-    (fileInputWidget.el as HTMLInputElement).readOnly = true;
+    fileInputWidget.readOnly();
     fileInputWidget.value(draft.path);
-    const fileInput = fileInputWidget.el as HTMLInputElement;
     const filePickWidget = new Button("Choose…");
     let pickRequested = false;
     filePickWidget.onClick(() => {
@@ -772,22 +770,21 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
     wrap.child(fileRow);
 
     const scriptRow = new Box().mB(8);
-    scriptRow.el.hidden = true;
+    scriptRow.setHidden(true);
     scriptRow.child(new FieldLabel("Script (Wren)").flexCol().mB(2));
     const scriptAreaWidget = new TextArea().rows(6).spellcheck(false);
     scriptAreaWidget.placeholder(
       'Slide.next()\nSlide.answer("Hello!")\nG["n"] = (G["n"] || 0) + 1  // persists across clicks',
     );
     scriptAreaWidget.value(draft.script);
-    scriptAreaWidget.el.style.resize = "vertical";
-    const scriptArea = scriptAreaWidget.el as HTMLTextAreaElement;
+    scriptAreaWidget.resize("vertical");
     scriptRow.child(scriptAreaWidget);
     wrap.child(scriptRow);
 
     const syncRows = () => {
-      urlRow.el.hidden = linkSel.value !== "url";
-      fileRow.el.hidden = linkSel.value !== "file";
-      scriptRow.el.hidden = linkSel.value !== "script";
+      urlRow.setHidden(linkSel.value !== "url");
+      fileRow.setHidden(linkSel.value !== "file");
+      scriptRow.setHidden(linkSel.value !== "script");
     };
     linkSel.addEventListener("change", syncRows);
     syncRows();
@@ -800,11 +797,11 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
     });
 
     const snapshot = {
-      label: labelInput.value,
+      label: labelInputWidget.getValue(),
       linkKey: linkSel.value,
-      url: urlInput.value,
-      path: fileInput.value,
-      script: scriptArea.value,
+      url: urlInputWidget.getValue(),
+      path: fileInputWidget.getValue(),
+      script: scriptAreaWidget.getValue(),
     };
     if (pickRequested) return { action: "pickFile", draft: snapshot };
     if (!ok) return { action: "cancel", draft: snapshot };
@@ -1102,7 +1099,7 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
         (await scriptsPromise).run(obj.link.src);
       } else {
         const { executeLink } = await import("./link.ts");
-        executeLink(entry.win as import("./present.ts").PresentWin, obj.link);
+        executeLink(entry.win as PresentWin, obj.link);
       }
     };
     cardEl.addEventListener("click", onClick);
@@ -1155,7 +1152,7 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
 
   async function startPresentation(): Promise<void> {
     const { startPresentation: run } = await import("./present.ts");
-    run(entry.win as import("./present.ts").PresentWin);
+    run(entry.win as PresentWin);
   }
 
   // Render the whole deck to a PDF (one card per page). Cards render into a

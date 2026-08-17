@@ -36,11 +36,7 @@ import {
 import type { Host } from "../../../sdk/platform/dom.ts";
 import { pathLabel } from "./slide-model.ts";
 import type { SlideShareEntry } from "./share.ts";
-
-// share.ts is dynamically imported at runtime (shareModule(), below) so the
-// network/collab stack stays out of Slide's cold-boot path — this is a
-// type-only import (fully erased) purely to name its exported shape.
-type ShareModule = typeof import("./share.ts");
+import type * as ShareModule from "./share.ts";
 
 // The full status payload from share.ts's hooks.onStatus, forwarded
 // verbatim to the statusbar chip + share-info dialog (never destructure-
@@ -176,8 +172,8 @@ export function create() {
   };
 
   // Sharing module is lazy — the network stack stays offline until Share.
-  let _share: ShareModule | null = null;
-  async function shareModule(): Promise<ShareModule> {
+  let _share: typeof ShareModule | null = null;
+  async function shareModule(): Promise<typeof ShareModule> {
     if (!_share) _share = await import("./share.ts");
     return _share;
   }

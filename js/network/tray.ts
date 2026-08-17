@@ -8,8 +8,7 @@
 // through its public API (ensureOnline / disconnect / cancelConnect).
 //
 // The Status window is loaded LAZILY (first time the user opens it), so the
-// boot graph — main.ts statically imports this module — never pulls the
-// toolkit in. Same discipline as the fabric's own `swControlled` note.
+// initial tray module evaluation never pulls the Status-window toolkit in.
 
 import {
   add as addTray,
@@ -19,7 +18,8 @@ import {
 } from "../taskbar/tray.ts";
 import { notify, notifyProgress } from "../notify.ts";
 import { on as busOn } from "../bus.ts";
-import { MenuItem } from "../../sdk/gui/menu.ts";
+import type { MenuItem } from "../../sdk/gui/menu.ts";
+import type * as StatusWindowModule from "./status-window.ts";
 import {
   ensureOnline,
   disconnect,
@@ -34,9 +34,6 @@ import {
   type NetworkProgress,
 } from "./index.ts";
 
-// Dynamic import: this module is in main.ts's pre-swControlled boot graph, so
-// a static import of the .ts menu engine would break the first uncontrolled
-// page load — see main.ts's `swControlled` comment.
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
 }
@@ -96,7 +93,7 @@ function updateTrayForState() {
 // Held only once the user has actually opened Status. Until then the module
 // is never fetched, and "is Status open?" is trivially false — which is all
 // the fail-toast gate below needs.
-type StatusMod = typeof import("./status-window.ts");
+type StatusMod = typeof StatusWindowModule;
 let statusMod: StatusMod | null = null;
 
 async function loadStatus(): Promise<StatusMod> {

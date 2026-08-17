@@ -40,11 +40,8 @@
 // the "yore-select" tag so every CSS rule keyed on that tag (js/base-sheet.js,
 // per-app `yore-select { … }` overrides) keeps matching unchanged.
 
-// Dynamic import: this module is statically imported by js/boot-session.js
-// (part of main.js's pre-swControlled boot graph — the Log On panel uses a
-// yore-select), so a static import of the .ts engine would break the first
-// uncontrolled page load — see main.js's `swControlled` comment. Loaded on
-// first open/click (always a user gesture, always well after boot).
+// Load the menu engine on first open/click rather than when the custom element
+// module is evaluated.
 let menuModPromise = null;
 function loadMenuMod() {
   return (menuModPromise ??= import("../../sdk/gui/menu.ts"));

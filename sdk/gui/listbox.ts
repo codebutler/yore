@@ -137,11 +137,12 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
   // documented in sdk/gui/menu.ts's header comment.
   surface.cls("yore-popup");
   if (opts.className) for (const n of opts.className.split(/\s+/).filter(Boolean)) surface.cls(n);
-  surface.el.style.transformOrigin = placement === "top-start" ? "bottom left" : "top left";
-  surface.el.style.visibility = "hidden";
+  surface
+    .style("transform-origin", placement === "top-start" ? "bottom left" : "top left")
+    .style("visibility", "hidden");
   surface.mountToBody();
 
-  const shadow = surface.el.attachShadow({ mode: "open" });
+  const shadow = surface.__deprecated_el.attachShadow({ mode: "open" });
   const maxHeight = opts.maxHeight ?? Math.round(viewport().height * 0.6);
   // Border/bg/shadow/font match the classic bordered-floater look every
   // context menu and popup in the OS shares (menu.ts's `mountLevel` container
@@ -159,7 +160,7 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
     .padY(2)
     .maxH(maxHeight)
     .scrollY();
-  shadow.appendChild(container.el);
+  shadow.appendChild(container.__deprecated_el);
   surface.own(() => container.dispose());
 
   let rowWidgets: Widget[] = [];
@@ -181,9 +182,8 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
   }
 
   function applyHighlight(): void {
-    rowWidgets.forEach((w, i) => w.el.classList.toggle(HIGHLIGHT_CLASS, i === highlightIndex));
-    const el = rowWidgets[highlightIndex]?.el;
-    el?.scrollIntoView({ block: "nearest" });
+    rowWidgets.forEach((w, i) => w.toggleClass(HIGHLIGHT_CLASS, i === highlightIndex));
+    rowWidgets[highlightIndex]?.scrollIntoView();
   }
 
   function renderRows(items: T[]): void {
@@ -204,14 +204,14 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
       // update-in-place render), so it must not also register into
       // container's own disposer list, which would grow unboundedly across
       // keystrokes and re-dispose already-torn-down rows at final close.
-      container.el.appendChild(row.el);
+      container.__deprecated_el.appendChild(row.__deprecated_el);
       rowWidgets.push(row);
     });
     applyHighlight();
   }
 
   function reposition(): void {
-    const host = surface.el;
+    const host = surface.__deprecated_el;
     const rawAnchor = typeof opts.anchor === "function" ? opts.anchor() : opts.anchor;
     const anchor = toBounds(rawAnchor);
     const gapped: Bounds = {
@@ -255,7 +255,7 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
   }
 
   function contains(node: Node): boolean {
-    return surface.el.contains(node);
+    return surface.contains(node);
   }
 
   function close(): void {
@@ -268,7 +268,7 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
   void loadAppStyles()
     .then((m) => m.layeredBaseSheets())
     .then((sheets) => {
-      if (!surface.el.isConnected) return; // closed before sheets resolved
+      if (!surface.isConnected()) return; // closed before sheets resolved
       shadow.adoptedStyleSheets = [...sheets, LISTBOX_ROOT_SHEET];
       sheetsReady = true;
       if (pendingItems) {

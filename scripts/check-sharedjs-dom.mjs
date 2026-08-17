@@ -109,7 +109,6 @@ const DOM_FILES = new Set([
   "js/midi-playback.ts",
   "js/mobile.ts",
   "js/net-web/iframe-nav.ts",
-  "js/network/status-window.ts",
   "js/notify.ts",
   "js/open-with-dialog.ts",
   "js/packages/verify.ts",

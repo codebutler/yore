@@ -63,6 +63,7 @@ import {
   type WineDriver,
 } from "./wine-common.ts";
 import { on as busOn, emit as busEmit } from "../../bus.ts";
+import type * as VnetModule from "../../vnet/index.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
@@ -1486,7 +1487,7 @@ export function createWineWorkerDriver(
    *  failure surfaces as a connect error (the servicer maps it to
    *  WSAECONNREFUSED), not a boot failure. */
   function makeHostBackend(): NetBackend {
-    let seam: Promise<typeof import("../../vnet/index.ts")> | null = null;
+    let seam: Promise<typeof VnetModule> | null = null;
     return {
       async connect(host, port) {
         seam ??= import("../../vnet/index.ts");

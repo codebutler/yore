@@ -8,23 +8,20 @@
 //
 // Body is built from sdk/gui toolkit widgets (shell-migration epic #420,
 // picker-family PR-A5) — css/yore-properties.css is retired; every rule that
-// survives lives as a fluent style call below. This module sits in
-// desktop/index.js's static boot graph (desktop → icon-menu.js →
-// properties-window.js, all pre-swControlled), so — exactly like
-// js/dialog.js — the toolkit is pulled in with a memoized DYNAMIC import
-// rather than a static top-level one; a static `sdk/gui/toolkit.ts` import
-// here would break the very first, pre-service-worker page load.
+// survives lives as a fluent style call below. The toolkit is memoized and
+// loaded only when a Properties window is opened.
 
 import { mountWindow } from "./app-mount.ts";
+import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 import { restoreFromTrash, isSharedPath, readBlob } from "./vfs/index.ts";
 import { closeWindow } from "./window-actions.ts";
 import { followById } from "./follow-by-id.ts";
 import { createGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-glyph.ts";
 import type { WindowEl } from "./window-manager/window-el.ts";
 
-// mountWindow stamps $root/setTitle expandos on the window element; type
-// them locally (WindowEl doesn't declare them).
-type PropsWin = WindowEl & { $root: ShadowRoot; setTitle: (t: string) => void };
+// mountWindow stamps setTitle on the window element; type it locally
+// (WindowEl doesn't declare it).
+type PropsWin = WindowEl & { setTitle: (t: string) => void };
 
 // The slice of a VFS entry this window reads (structural — callers pass
 // desktop/Filer entries of varying shapes).
@@ -52,7 +49,8 @@ type BuildEntry = PropsEntry & {
   [key: string]: unknown;
 };
 
-type Toolkit = typeof import("../sdk/gui/toolkit.ts");
+type Toolkit = typeof ToolkitModule;
+type PropsBody = InstanceType<Toolkit["Box"]>;
 
 let toolkitPromise: Promise<Toolkit> | null = null;
 function loadToolkit() {
@@ -159,11 +157,29 @@ function sectionHeading(tk: Toolkit, text: string) {
   return new tk.SectionHeader(text).letterSpacing(0.05).padT(4).borderTop(tk.accent(0.2));
 }
 
-async function buildBody(entry: BuildEntry, { onRestore }: { onRestore?: () => void } = {}) {
+async function buildBody(
+  entry: BuildEntry,
+  { onRestore }: { onRestore?: () => void } = {},
+  existing?: PropsBody,
+) {
   const tk = await loadToolkit();
   const { Box, Label, Button } = tk;
 
-  const root = new Box().flexCol().gap(12).p(12).boxBorder().w("100%").h("100%").scrollY();
+  // Resolve async metadata before touching a mounted body, so a repaint keeps
+  // showing the previous complete view until its replacement is ready.
+  let detSection = null;
+  if (entry.type === "file") {
+    try {
+      const { detectEntry } = await import("./type-detect.ts");
+      detSection = (await detectEntry(entry))?.section || null;
+    } catch {
+      detSection = null;
+    }
+  }
+
+  const root =
+    existing ?? new Box().flexCol().gap(12).p(12).boxBorder().w("100%").h("100%").scrollY();
+  if (existing) root.clearChildren();
 
   const head = new Box().flexRow().items("center").gap(10).padB(8).borderBottom(tk.accent(0.35));
   const glyphEl = createGlyph(glyphForEntry(entry), {
@@ -212,15 +228,6 @@ async function buildBody(entry: BuildEntry, { onRestore }: { onRestore?: () => v
   // `covers` lists record keys the section already presents, so the
   // auto-Metadata block below doesn't duplicate them. Cached per record,
   // so the await is cheap on repaint.
-  let detSection = null;
-  if (entry.type === "file") {
-    try {
-      const { detectEntry } = await import("./type-detect.ts");
-      detSection = (await detectEntry(entry))?.section || null;
-    } catch {
-      detSection = null;
-    }
-  }
   const covered = new Set(detSection?.covers || []);
   if (detSection && Object.keys(detSection.fields || {}).length) {
     root.child(sectionHeading(tk, detSection.title || "Details"));
@@ -272,22 +279,16 @@ async function buildBody(entry: BuildEntry, { onRestore }: { onRestore?: () => v
     root.child(actions);
   }
 
-  return root.el;
+  return root;
 }
 
-function repaint(win: PropsWin, entry: PropsEntry, opts: { onRestore?: () => void }) {
-  const root = win.$root;
-  if (!root) return;
-  buildBody(entry, opts).then((el) => {
-    // A followById fire that lands after the window closed (or after a
-    // newer repaint already ran) must not resurrect stale content — $root
-    // stays live for the window's whole lifetime, so re-check it's still
-    // the same one we started with isn't needed: repaint always rebuilds
-    // from the CURRENT entry, so a late-arriving repaint is simply a
-    // superseded-but-still-correct render.
-    while (root.firstChild) root.removeChild(root.firstChild);
-    root.appendChild(el);
-  });
+function repaint(
+  win: PropsWin,
+  body: PropsBody,
+  entry: PropsEntry,
+  opts: { onRestore?: () => void },
+) {
+  void buildBody(entry, opts, body);
   win.setTitle((entry.label || entry.name || "Info").toUpperCase());
 }
 
@@ -311,6 +312,7 @@ async function resolveSize(entry: PropsEntry) {
 
 export async function showProperties(entry: PropsEntry) {
   let currentEntry = entry;
+  let bodyWidget: PropsBody | null = null;
   const onRestore = async () => {
     try {
       await restoreFromTrash(currentEntry.path as string);
@@ -337,12 +339,19 @@ export async function showProperties(entry: PropsEntry) {
     // js/dialog.js's toolkit-widget dialogs do — see that module's
     // `layeredBase` comment for the full rationale.
     layeredBase: true,
-    body: () => buildBody(currentEntry, { onRestore }),
+    body: async () => {
+      bodyWidget = await buildBody(currentEntry, { onRestore });
+      return bodyWidget;
+    },
   })) as PropsWin;
+
+  // mountWindow awaits the body builder before returning.
+  if (!bodyWidget) return;
+  const mountedBody = bodyWidget;
 
   // Resolve the byte size for entries that don't carry it cheaply (static
   // file:-backed bundles), then repaint the now-known Size row.
-  if (await resolveSize(currentEntry)) repaint(win, currentEntry, { onRestore });
+  if (await resolveSize(currentEntry)) repaint(win, mountedBody, currentEntry, { onRestore });
 
   // Listing-mount entries (synthesized 'listing:' ids) don't change
   // underneath us — no need to subscribe.
@@ -355,8 +364,8 @@ export async function showProperties(entry: PropsEntry) {
       if (!fresh) return;
       const next = fresh as PropsEntry;
       currentEntry = next;
-      repaint(win, next, { onRestore });
-      if (await resolveSize(next)) repaint(win, next, { onRestore });
+      repaint(win, mountedBody, next, { onRestore });
+      if (await resolveSize(next)) repaint(win, mountedBody, next, { onRestore });
     },
     onGone: () => closeWindow(win),
   });

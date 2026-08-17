@@ -5,11 +5,6 @@
 // outside, viewport clamping) live in sdk/gui/menu.ts. The "New" submenu
 // is registry-driven — adding a new createable type means adding a
 // `creates:` entry to the owning app, no changes here.
-//
-// Dynamic import of the .ts engine: this module is statically imported by
-// main.js (part of the pre-swControlled boot graph), so a static import of
-// a .ts file would break the first uncontrolled page load — see main.js's
-// `swControlled` comment.
 
 import { appsByCategory, currentVisualId, creatableFiles } from "../app-registry.ts";
 import { setWallpaper, getWallpaper } from "./wallpaper.ts";

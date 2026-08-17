@@ -16,18 +16,7 @@ import { initQuickLaunch } from "./quick-launch.ts";
 import { createStartButton, createTray, createClock, createShowDesktop } from "./elements.ts";
 
 export function initTaskbar() {
-  // Dynamically imported (never a static top-level import of this .js file)
-  // because sdk/gui/taskbar.ts is a `.ts` module: a static top-level import
-  // would pull it into this module's eagerly-loaded graph — js/taskbar/
-  // index.js is statically imported at the very top of main.js, BEFORE the
-  // service worker is guaranteed to control the page (see main.js's
-  // `swControlled` comment; js/app-mount.js's doMountWindow has the identical
-  // dodge for sdk/gui/window-surface.ts). A dynamic import here only
-  // resolves once initTaskbar() actually RUNS — main.js calls it from
-  // startSession(), which is gated on `await swControlled` — so it's still
-  // effectively "as early as possible": the very first statement of the
-  // very first function that builds the bar's children, well before any
-  // other taskbar/quick-launch DOM exists to flash unstyled.
+  // Adopt the sheet before any taskbar/quick-launch DOM is created.
   import("../../sdk/gui/taskbar.ts").then(({ adoptTaskbarStyles }) => adoptTaskbarStyles());
 
   const bar = document.querySelector<HTMLElement>("yore-taskbar");

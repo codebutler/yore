@@ -25,10 +25,9 @@
 //                            record out — there is deliberately no
 //                            multi-file/sibling folding.
 //
-// This module is a pure leaf (no DOM, no IDB, no vfs import) so it loads
-// statically anywhere — including pre-swControlled boot-graph modules
-// (external-drop.js) — and cleanly under `bun test`. Plugin modules are
-// `.ts` and load only via the dynamic `module()` thunks, post-boot.
+// This module is a pure leaf (no DOM, no IDB, no vfs import), so it loads
+// cleanly under `bun test`. Plugin modules load only through the dynamic
+// `module()` thunks.
 
 /**
  * @typedef {{

@@ -10,14 +10,6 @@
 // `SCROLLBAR_CSS` comment below for how that's covered without a fetchable
 // file.
 //
-// Plain .js, NOT sdk/gui/*.ts: this module is imported SYNCHRONOUSLY at boot
-// by js/main.js, and on an uncontrolled first load (before sw.js has claimed
-// the page) the browser cannot parse raw TypeScript — see CLAUDE.md's
-// TypeScript section ("a page must be SW-controlled before it imports .ts").
-// Anything reachable from main.js's static import graph has to stay .js;
-// only lazy, post-SW dynamic imports (like app-styles.js's style-rule.ts
-// pull) are allowed to be .ts.
-//
 // tokens.css and cursors.css are deliberately NOT here — see those files:
 //   - cursors.css is located at runtime BY HREF: js/cursor-paths.js scans
 //     `document.styleSheets` for a sheet whose `.href` ends

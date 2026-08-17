@@ -593,10 +593,6 @@ class Glyph extends Box {
   }
 }
 
-function addClassNames(el: HTMLElement, names: string): void {
-  for (const n of names.split(/\s+/).filter(Boolean)) el.classList.add(n);
-}
-
 function toBounds(a: ClickInfo | Bounds): Bounds {
   return { left: a.left, top: a.top, right: a.right, bottom: a.bottom };
 }
@@ -657,13 +653,15 @@ function mountLevel(opts: MountOpts): void {
 
   const surface = new Surface();
   surface.band(opts.band ?? "menu");
-  addClassNames(surface.el, "yore-context-menu");
-  if (opts.className) addClassNames(surface.el, opts.className);
-  surface.el.style.transformOrigin = "top left";
-  surface.el.style.visibility = "hidden";
+  surface
+    .cls("yore-context-menu")
+    .style("transform-origin", "top left")
+    .style("visibility", "hidden");
+  if (opts.className)
+    for (const name of opts.className.split(/\s+/).filter(Boolean)) surface.cls(name);
   surface.mountToBody();
 
-  const shadow = surface.el.attachShadow({ mode: "open" });
+  const shadow = surface.__deprecated_el.attachShadow({ mode: "open" });
   const container = new Box()
     .flexCol()
     .minW(120)
@@ -675,7 +673,7 @@ function mountLevel(opts: MountOpts): void {
     .size(14)
     .padY(2)
     .rootCss(MENU_ROOT_CSS);
-  shadow.appendChild(container.el);
+  shadow.appendChild(container.__deprecated_el);
   surface.own(() => container.dispose());
 
   const ctrl: LevelCtrl = {
@@ -689,7 +687,7 @@ function mountLevel(opts: MountOpts): void {
     depth: opts.depth,
     teardown: () => teardownLevel(ctrl),
     onClose: opts.onClose,
-    data: surface.el,
+    data: surface.__deprecated_el,
   });
 
   const openedAt = performance.now();
@@ -706,14 +704,14 @@ function mountLevel(opts: MountOpts): void {
   void loadAppStyles()
     .then((m) => m.layeredBaseSheets())
     .then((sheets) => {
-      if (!surface.el.isConnected) return; // torn down while sheets/items resolved
+      if (!surface.isConnected()) return; // torn down while sheets/items resolved
       shadow.adoptedStyleSheets = sheets;
       layoutLevel(ctrl, opts, kbItems);
     });
 }
 
 function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
-  const host = ctrl.surface.el;
+  const host = ctrl.surface.__deprecated_el;
   const vp: Viewport = viewport();
   // offsetWidth/Height are layout-based (transform-free) — the menu starts
   // at scale(0.94) so getBoundingClientRect would report the pre-animation
@@ -820,13 +818,13 @@ function openChildren(
   const itemsRaw = it.items!;
   void resolveItems(itemsRaw).then((items) => {
     // Re-check: this level might have been torn down while items resolved.
-    if (!ctrl.surface.el.isConnected) return;
+    if (!ctrl.surface.isConnected()) return;
     mountLevel({
       items,
       className,
       attachTo: {
         parentRow: (it as unknown as { _rowEl: HTMLElement })._rowEl,
-        parentSurfaceEl: ctrl.surface.el,
+        parentSurfaceEl: ctrl.surface.__deprecated_el,
         parentDepth: ctrl.depth,
       },
       depth: ctrl.depth + 1,
@@ -867,7 +865,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
     row.cls("is-current");
     if (!it.indicator) row.bg(accentColor(0.18));
   }
-  if (it.radioGroup) row.el.dataset.radioGroup = it.radioGroup;
+  if (it.radioGroup) row.setData("radioGroup", it.radioGroup);
   if (it.disabled) row.noPointer();
   // Plain hover wash — matches yore-menu.css's `:hover { background: accent(.1) }`.
   // Indicator rows (has-radio/has-check) skip it: the ORIGINAL rule ordering
@@ -878,17 +876,16 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
   if (!it.disabled && !it.indicator) row.hover((s) => s.bg(accentColor(0.1)));
   // Stash the row element ON the item so a lazily-resolved submenu (built
   // asynchronously, after the row already exists) can still attach to it.
-  (it as unknown as { _rowEl: HTMLElement })._rowEl = row.el;
+  (it as unknown as { _rowEl: HTMLElement })._rowEl = row.__deprecated_el;
 
   if (it.icon) row.child(new Glyph(it.icon));
   else if (it.swatch) {
     const chip = new Box().flexNone().w(14).h(14).mR(6);
-    chip.el.style.background = it.swatch;
-    chip.el.style.border = "1px solid rgb(0 0 0 / 0.25)";
+    chip.style("background", it.swatch).style("border", "1px solid rgb(0 0 0 / 0.25)");
     row.child(chip);
   }
   const label = new Span(it.label ?? "").grow();
-  if (it.labelStyle) label.el.setAttribute("style", it.labelStyle);
+  if (it.labelStyle) label.attr("style", it.labelStyle);
   row.child(label);
   if (it.trailingIcon) {
     row.cls("has-trailing");
@@ -931,10 +928,10 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
       }
       if (!it.keepOpen) return;
       if (it.radioGroup) {
-        const siblings = ctrl.container.el.querySelectorAll(
+        const siblings = ctrl.container.__deprecated_el.querySelectorAll(
           `[data-radio-group="${it.radioGroup}"]`,
         );
-        for (const el of siblings) el.classList.toggle("is-current", el === row.el);
+        for (const el of siblings) el.classList.toggle("is-current", el === row.__deprecated_el);
       }
     };
     const doActivate = activate;
@@ -947,7 +944,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
   }
 
   const kb: KbRow = {
-    el: row.el,
+    el: row.__deprecated_el,
     label: it.label,
     activate: hasSub
       ? () => {

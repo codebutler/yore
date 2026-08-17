@@ -1017,7 +1017,7 @@ function openWindowSnapMenu(win: WindowEl, anchor: { left: number; top: number; 
  * Called by app-mount's `doMountWindow` for every window.
  */
 export function bindWindowFrameActions(surface: WindowSurface): void {
-  const el = surface.el as WindowEl;
+  const el = surface.__deprecated_el as WindowEl;
   surface.onCloseIntent(() => void closeWindow(el));
   surface.onMinimizeIntent(() => minimizeWindow(el));
   surface.onMaximizeIntent(() => toggleMaximize(el));

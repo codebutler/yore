@@ -12,7 +12,7 @@ import { getTrystero, noteActivity, SELF } from "../network/index.ts";
 import type { Room } from "../../vendor/trystero/trystero.mjs";
 import { installPresenceProtocol } from "../network/presence.ts";
 import { loadOrCreate } from "../identity.ts";
-import { getIdentity } from "./identity.ts";
+import { getIdentity, type NetFsIdentity } from "./identity.ts";
 import { signHello, verifyHello } from "./hello.ts";
 import { emit as busEmit } from "../bus.ts";
 import {
@@ -61,7 +61,7 @@ let room: Room | null = null;
 let actions: LobbyActions | null = null;
 let staleSweepTimer: ReturnType<typeof setInterval> | null = null;
 let presence: ReturnType<typeof installPresenceProtocol> | null = null; // installPresenceProtocol's handle ({ announce, stop })
-let _identity: import("./identity.ts").NetFsIdentity | null = null;
+let _identity: NetFsIdentity | null = null;
 
 // peerId → { hostname, pubkey, peerId, ts }
 const roster = new Map<string, RosterEntry>();

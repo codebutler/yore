@@ -29,6 +29,7 @@ import {
 import { openRunDialog } from "../run-dialog.ts";
 import { DROPLETS_DIR } from "../scripting/droplet-manifest.ts";
 import type { SafeZone, KbRow } from "../../sdk/gui/menu.ts";
+import type * as MenuModuleNamespace from "../../sdk/gui/menu.ts";
 import { wrapEl } from "../../sdk/platform/dom.ts";
 
 // The slice of a VFS entry the start menu reads (vfs list/stat return
@@ -74,16 +75,13 @@ type StartMenuEl = HTMLElement & {
   _qlEl?: Element;
 };
 
-// Dynamic import: this module is statically imported by main.js (via
-// js/taskbar/index.js — part of the pre-swControlled boot graph), so a
-// static import of the .ts engine would break the first uncontrolled page
-// load — see main.js's `swControlled` comment. Loaded once and cached; the
+// Loaded once and cached; the
 // engine's `wireMenuKeyboard`/`openContextMenu` exports and its `SafeZone`
 // class replace context-menu-keyboard.js + menu-triangle.js (kept as a
 // SEPARATE instance from the engine's own module-scoped one — the start
 // menu manages its own independent submenu stack, mirroring the old
 // module-scoped menu-triangle.js singleton this file used exclusively).
-type MenuModule = typeof import("../../sdk/gui/menu.ts");
+type MenuModule = typeof MenuModuleNamespace;
 let menuMod: MenuModule | null = null;
 let safeZone: SafeZone | null = null;
 let menuModPromise: Promise<MenuModule> | null = null;
@@ -677,18 +675,8 @@ async function showSubmenu(
 }
 
 export function initStartMenu() {
-  // Dynamically imported (never a static top-level import of this .js file)
-  // because sdk/gui/taskbar.ts is a `.ts` module — start-menu.js is itself
-  // statically imported by js/taskbar/index.js (`import { initStartMenu }
-  // from "./start-menu.ts"`), which is statically imported at the very top
-  // of main.js's boot graph, BEFORE the service worker is guaranteed to
-  // control the page (see main.js's `swControlled` comment; js/taskbar/
-  // index.js's initTaskbar() has the identical dodge for the same file's
-  // adoptTaskbarStyles()). A dynamic import here only resolves once
-  // initStartMenu() actually RUNS — main.js calls initTaskbar() from
-  // startSession(), which is gated on `await swControlled`, and initTaskbar()
-  // calls initStartMenu() near the end of its own body — so it's still
-  // effectively as early as possible: well before a user can open the menu.
+  // Adopt the start-menu sheet during initialization, before a user can open
+  // the menu.
   import("../../sdk/gui/taskbar.ts").then(({ adoptStartMenuStyles }) => adoptStartMenuStyles());
 
   document.addEventListener("yore-start:toggle", () => {

@@ -4,7 +4,8 @@
 // `manifest` thunk. `key` is the Cache API key WebLLM requests at
 // runtime; `url` is the commit-pinned download source.
 
-/** @type {import('../files-install.ts').FilesManifest} */
+import type { FilesManifest } from "../files-install.ts";
+
 export default {
   pkgId: "butler-llama-3.2-1b",
   modelId: "Llama-3.2-1B-Instruct-q4f16_1-MLC",
@@ -208,4 +209,4 @@ export default {
       sha256: "a68b2f83485d7b4c6f7d1a008001bc83cd7f2b0faefe8b1381fc13d42fb78c4a",
     },
   ],
-};
+} satisfies FilesManifest;

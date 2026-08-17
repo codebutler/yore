@@ -57,22 +57,15 @@
 
 import { customDialog } from "./dialog.ts";
 import { createFolderView, folderViewSheet } from "./folder-view.ts";
-import { createPathBar } from "./path-bar.ts";
+import { PathBar } from "./path-bar.ts";
 import { pushHandler, isTextInput } from "./keyboard.ts";
 import { iconTileSheet } from "./icon-tile.ts";
 // Type-only — erased at runtime, so the lazy-toolkit boot rule below holds.
 import type { Input as InputWidget } from "../sdk/gui/toolkit.ts";
 
-// NOTE: the toolkit Tree/SplitView/ViewToggle + shared places store (both
-// `.ts`) are imported LAZILY inside pickPath(), not statically here.
-// file-picker.js sits in the static boot graph (main.js → run-dialog.js →
-// file-picker.js), and a static `.ts` import is fetched during the first
-// *uncontrolled* page load — before sw.js is claiming the page and
-// transpiling `.ts` — so the raw `.ts` comes back as
-// application/octet-stream and the whole boot chain fails to load
-// ("Expected a JavaScript-or-Wasm module script"). A dynamic import() runs
-// only when the user opens a picker, which is always post-boot with sw.js in
-// control. See CLAUDE.md "A page must be SW-controlled before it imports .ts".
+// File Picker is loaded on demand by its callers; it is not part of the
+// pre-service-worker boot graph. Its heavier toolkit/store dependencies are
+// still loaded inside pickPath(), when the picker is actually opened.
 
 const VIEW_KEY = "yore.file-picker.view";
 
@@ -282,9 +275,7 @@ export async function pickPath({
 
   // Nav buttons + breadcrumb/type-a-path hybrid (shared with Filer). The
   // picker owns history, so we hand the bar our go*/canGo* + navigateTo.
-  // createPathBar is async (it lazy-loads sdk/gui toolkit widgets) — see
-  // js/path-bar.js's header comment; pickPath is already an async function.
-  const pathBar = await createPathBar({
+  const pathBar = new PathBar({
     path: currentPath,
     onNavigate: navigateTo,
     goBack,
@@ -294,11 +285,9 @@ export async function pickPath({
     canGoForward,
     canGoUp,
   });
-  // path-bar.js's own root widget is already self-sizing (`.growAuto()`),
-  // so adopting its element straight into the flex-row topbar (an ESCAPE
-  // HATCH for a caller-created element — same posture as Filer's
-  // `.hostEl()` use of the identical module) needs no extra wrapper.
-  topbar.adoptEl(pathBar.el);
+  // PathBar is itself the root widget; the topbar owns its placement and
+  // disposal like every other child.
+  topbar.child(pathBar);
 
   const viewToggle = new ViewToggle(
     [
@@ -418,7 +407,7 @@ export async function pickPath({
     view.navigate(currentPath);
   }
 
-  // Initial paint. (Nav buttons + crumbs paint themselves in createPathBar;
+  // Initial paint. (Nav buttons + crumbs paint themselves in PathBar;
   // the places tree paints from its store's async rebuild via syncTree.)
   syncTree();
   void treeStore.setCurrentPath(currentPath);
@@ -469,7 +458,6 @@ export async function pickPath({
   ).primary;
   const ok = await dlg;
   offKeyNav();
-  pathBar.destroy(); // pop the path-edit handler if the dialog closed mid-edit
   view.destroy();
   treeStore.destroy();
 

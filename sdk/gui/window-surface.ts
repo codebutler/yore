@@ -72,7 +72,7 @@
 import { Box, Widget, Span, type ClickInfo } from "./toolkit.ts";
 import { Z_BANDS, type ZBand } from "./surface.ts";
 import { snapToCell } from "./drag-math.ts";
-import { createEl, wrapEl, toggleRootClass, type El, type Dispose } from "../platform/dom.ts";
+import { createEl, toggleRootClass, type El, type Dispose } from "../platform/dom.ts";
 import {
   windowHandle,
   desktopRoot,
@@ -719,6 +719,89 @@ class WinButton extends Widget {
   }
 }
 
+class WindowTitleBar extends Widget {
+  constructor() {
+    super("yore-titlebar");
+  }
+
+  onCollapseDoubleClick(fn: () => void): this {
+    return this.own(
+      this.node.onDelegated("dblclick", (target) => {
+        if (!target.closest(".yorew-btn, [data-document-title]")) fn();
+      }),
+    );
+  }
+}
+
+class WindowTitleLabel extends Span {
+  private readonly suffix: El | null;
+
+  constructor(label: string, suffixText?: string) {
+    super(label);
+    this.cls("yore-title-label");
+    if (suffixText) {
+      this.suffix = createEl("span");
+      this.suffix.addClass("yore-title-suffix");
+      this.suffix.addClass("yore-window-title-suffix");
+      this.suffix.text(suffixText);
+      this.node.append(this.suffix);
+    } else {
+      this.suffix = null;
+    }
+  }
+
+  setLabel(label: string): void {
+    this.node.setLeadingText(label);
+  }
+
+  beginEdit(opts: TitleEditOpts): Dispose {
+    const priorText = this.node.readLeadingText();
+    this.node.setLeadingText(opts.initial);
+    this.node.attr("contenteditable", "plaintext-only");
+    this.node.selectLeadingText();
+    this.node.focus();
+
+    let done = false;
+    let offKey: Dispose = () => {};
+    let offBlur: Dispose = () => {};
+    const teardown = () => {
+      this.node.removeAttr("contenteditable");
+      if (this.suffix) this.node.append(this.suffix);
+      offKey();
+      offBlur();
+    };
+    const cancel = () => {
+      if (done) return;
+      done = true;
+      teardown();
+      this.node.setLeadingText(priorText);
+      opts.onCancel();
+    };
+    const commit = () => {
+      if (done) return;
+      done = true;
+      const next = this.node.readLeadingText().trim();
+      teardown();
+      opts.onCommit(next);
+    };
+    offKey = this.node.on("keydown", (event) => {
+      const key = (event as KeyboardEvent).key;
+      if (key === "Enter") {
+        event.preventDefault();
+        commit();
+      } else if (key === "Escape") {
+        event.preventDefault();
+        cancel();
+      }
+    });
+    offBlur = this.node.on("blur", () => {
+      if (this.node.readLeadingText().trim() === opts.initial) cancel();
+      else commit();
+    });
+    return cancel;
+  }
+}
+
 /** A plain-element reproduction of `<yore-window>` (js/components/yore-window.js)
  *  — the frame + titlebar + resize + drag/resize/collapse/activate behaviors,
  *  as a toolkit widget. See the file header for the full parity/deviation
@@ -791,10 +874,7 @@ export class WindowSurface extends Box {
   private opts: WindowSurfaceOptions;
   private titlebarEl: Widget | null = null;
   private bodyHost: El;
-  private titleLabelSpan: Span | null = null;
-  /** The `.yore-title-suffix` span nested inside the label, when the mount
-   *  asked for one — held so a rename edit can guarantee it survives. */
-  private titleLabelSuffixSpan: Span | null = null;
+  private titleLabelSpan: WindowTitleLabel | null = null;
   private mounted = false;
   private pendingBody: unknown[] = [];
   private collapseHandler: (() => void) | null = null;
@@ -944,7 +1024,7 @@ export class WindowSurface extends Box {
     const isPaper = opts.skin === "paper";
     const compact = opts.utility || isPaper || !!opts.compact;
     if (wantTitlebar) {
-      const tb = new Widget("yore-titlebar")
+      const tb = new WindowTitleBar()
         .cls("yore-window-titlebar")
         .flexRow()
         .justify(isPaper ? "start" : "center")
@@ -995,7 +1075,7 @@ export class WindowSurface extends Box {
         b.on("contextmenu", (e) => {
           e.preventDefault();
           e.stopPropagation();
-          const r = (b.el as HTMLElement).getBoundingClientRect();
+          const r = b.rect();
           this.snapMenuIntentE.emit({ left: r.left, top: r.top, width: r.width, height: r.height });
         });
         leftBtns.push(b);
@@ -1023,13 +1103,10 @@ export class WindowSurface extends Box {
       // Paper's title pill is absolutely centered (a left-anchored yore-close
       // would otherwise shove it off-center in the flex-start titlebar) and
       // non-interactive — reproduces `yore-window[skin="paper"] .yore-title`
-      // verbatim. No fluent `transform` exists on Widget (nothing else has
-      // needed centering-by-transform yet), so it's set directly on the
-      // widget's own `.el.style` — the same "no Widget method for this one
-      // property" escape hatch `virtualList`'s row positioning already uses.
+      // verbatim.
       if (isPaper) {
         titleSpan.absolute().left("50%").noPointer();
-        titleSpan.el.style.setProperty("transform", "translateX(-50%)");
+        titleSpan.style("transform", "translateX(-50%)");
       }
       if (!opts.document) titleSpan.upper();
       // Document-window chrome: file glyph + label + down chevron, with the
@@ -1044,15 +1121,8 @@ export class WindowSurface extends Box {
           titleSpan.child(new Span().cls("yore-title-icon").cls("px-icon").cls(opts.documentIcon));
         }
       }
-      const labelText = new Span(opts.label ?? opts.name).cls("yore-title-label");
+      const labelText = new WindowTitleLabel(opts.label ?? opts.name, opts.labelSuffix);
       this.titleLabelSpan = labelText;
-      if (opts.labelSuffix) {
-        const suffixSpan = new Span(opts.labelSuffix)
-          .cls("yore-title-suffix")
-          .cls("yore-window-title-suffix");
-        this.titleLabelSuffixSpan = suffixSpan;
-        labelText.child(suffixSpan);
-      }
       titleSpan.child(labelText);
       if (opts.document) {
         titleSpan.child(new Span("▾").cls("yore-title-chevron"));
@@ -1072,12 +1142,7 @@ export class WindowSurface extends Box {
       // Titlebar double-click = the collapse intent too (window-shading).
       // Delegated so the composed path resolves correctly; presses on the
       // chrome buttons / a document title pill (rename target) don't count.
-      tb.own(
-        wrapEl(tb.el).onDelegated("dblclick", (t) => {
-          if (t.closest(".yorew-btn, [data-document-title]")) return;
-          this.collapseIntentE.emit();
-        }),
-      );
+      tb.onCollapseDoubleClick(() => this.collapseIntentE.emit());
     }
 
     // ── Body ── a plain host element; the shadow root attaches lazily in
@@ -1122,7 +1187,7 @@ export class WindowSurface extends Box {
     // Register the titlebar-label edit capability with the platform handle
     // (Decision 1's `beginTitleEdit` — the handle owns the contract, this
     // frame owns the label DOM). W6 converts `installDocumentRename` onto it.
-    windowHandle(this.el)._setTitleEditProvider((o) => this.beginTitleEdit(o));
+    windowHandle(this.node.raw)._setTitleEditProvider((o) => this.beginTitleEdit(o));
   }
 
   // ── Intent + gesture events / injected policy (the W2 seam) ───────────
@@ -1202,7 +1267,7 @@ export class WindowSurface extends Box {
   // for the rare direct caller (js/window-manager `activateWindow` back-
   // compat alias, dock.js).
   private bindElementApi(): void {
-    const el = this.el as WindowElement & Record<string, unknown>;
+    const el = this.node.raw as WindowElement & Record<string, unknown>;
     el.setKeyHandler = (fn: (e: KeyboardEvent) => boolean | void) => this.setKeyHandler(fn);
     el.setTitle = (label: string | null | undefined) => this.setTitle(label);
     el.setBodySize = (w: number, h: number) => this.setBodySize(w, h);
@@ -1230,23 +1295,23 @@ export class WindowSurface extends Box {
   // the platform window handle's `setFrame` so drag/resize/z-order keep
   // working whether or not hosts are installed — no CSSOM patching.
   override left(v: number | string): this {
-    windowHandle(this.el).setFrame({ left: v });
+    windowHandle(this.node.raw).setFrame({ left: v });
     return this;
   }
   override top(v: number | string): this {
-    windowHandle(this.el).setFrame({ top: v });
+    windowHandle(this.node.raw).setFrame({ top: v });
     return this;
   }
   override w(v: number | string): this {
-    windowHandle(this.el).setFrame({ width: v });
+    windowHandle(this.node.raw).setFrame({ width: v });
     return this;
   }
   override h(v: number | string): this {
-    windowHandle(this.el).setFrame({ height: v });
+    windowHandle(this.node.raw).setFrame({ height: v });
     return this;
   }
   override z(n: number): this {
-    windowHandle(this.el).setFrame({ zIndex: n });
+    windowHandle(this.node.raw).setFrame({ zIndex: n });
     return this;
   }
 
@@ -1261,7 +1326,7 @@ export class WindowSurface extends Box {
    *  refresh its broker stack if this window is already active — same net
    *  effect as CbWindow's `syncWindowKeyHandler(this)` call. */
   setKeyHandler(fn: (e: KeyboardEvent) => boolean | void): void {
-    (this.el as WindowElement)._keyHandler = fn;
+    (this.node.raw as WindowElement)._keyHandler = fn;
     this.keyHandlerChangedE.emit();
   }
 
@@ -1269,7 +1334,7 @@ export class WindowSurface extends Box {
    *  element before mount, exactly like CbWindow.$root falls back to
    *  `this` before connect. */
   get $root(): ShadowRoot | HTMLElement {
-    return this._contentRoot ?? this.el;
+    return this._contentRoot ?? this.node.raw;
   }
 
   /** Retitle a live window — mirrors CbWindow.setTitle (updates the
@@ -1277,13 +1342,12 @@ export class WindowSurface extends Box {
    *  "preserves any .yore-title-suffix"). */
   setTitle(label: string | null | undefined): void {
     const text = label == null ? "" : String(label);
-    this.el.setAttribute("label", text);
-    const labelEl = this.titleLabelSpan?.el;
-    if (!labelEl) return;
+    this.node.raw.setAttribute("label", text);
+    if (!this.titleLabelSpan) return;
     // Replace only the leading text run (matching CbWindow.setTitle) so a
     // `.yore-title-suffix` child span — nested INSIDE `.yore-title-label`,
     // same shape as yore-window.js — survives a retitle untouched.
-    wrapEl(labelEl).setLeadingText(text);
+    this.titleLabelSpan.setLabel(text);
   }
 
   /** In-place editing of the titlebar label (`WindowHandle.beginTitleEdit`'s
@@ -1301,64 +1365,7 @@ export class WindowSurface extends Box {
    *  onto this; until then it has no in-tree caller (an explicitly approved
    *  W2 deliverable, not speculative surface). */
   beginTitleEdit(opts: TitleEditOpts): Dispose {
-    const labelRaw = this.titleLabelSpan?.el;
-    if (!labelRaw) return () => {};
-    const label = wrapEl(labelRaw);
-    // Operate on the LEADING TEXT RUN throughout — seed, cancel-restore and
-    // commit-read. A `.yore-title-suffix` span lives INSIDE `.yore-title-label`
-    // (a document window's modified marker), so `readText()` would fold its
-    // text into the name and `text()` would delete the span outright — the same
-    // hazard setTitle documents right above. Selecting only the leading run
-    // also keeps the first keystroke from eating the suffix, and leaves it
-    // rendered for the whole edit (moving it out would flicker the titlebar).
-    const suffix = this.titleLabelSuffixSpan?.el ?? null;
-    const priorText = label.readLeadingText();
-    label.setLeadingText(opts.initial);
-    label.attr("contenteditable", "plaintext-only");
-    label.selectLeadingText();
-    label.focus();
-
-    let done = false;
-    let offKey: Dispose = () => {};
-    let offBlur: Dispose = () => {};
-    const teardown = () => {
-      label.removeAttr("contenteditable");
-      // Belt and braces: an editing gesture that reached past the leading run
-      // (a select-all inside the editable, say) can still detach the suffix
-      // node. Put it back rather than leave the marker permanently lost.
-      if (suffix && suffix.parentNode !== labelRaw) labelRaw.appendChild(suffix);
-      offKey();
-      offBlur();
-    };
-    const cancel = () => {
-      if (done) return;
-      done = true;
-      teardown();
-      label.setLeadingText(priorText);
-      opts.onCancel();
-    };
-    const commit = () => {
-      if (done) return;
-      done = true;
-      const next = label.readLeadingText().trim();
-      teardown();
-      opts.onCommit(next);
-    };
-    offKey = label.on("keydown", (e) => {
-      const key = (e as KeyboardEvent).key;
-      if (key === "Enter") {
-        e.preventDefault();
-        commit();
-      } else if (key === "Escape") {
-        e.preventDefault();
-        cancel();
-      }
-    });
-    offBlur = label.on("blur", () => {
-      if (label.readLeadingText().trim() === opts.initial) cancel();
-      else commit();
-    });
-    return () => cancel();
+    return this.titleLabelSpan?.beginEdit(opts) ?? (() => {});
   }
 
   /** Size the window so the body's CONTENT box is exactly w×h — same
@@ -1487,8 +1494,8 @@ export class WindowSurface extends Box {
    *  verification harness uses to put content in the window. */
   body(w: Widget): this {
     this.own(() => w.dispose());
-    if (this._contentRoot) this._contentRoot.appendChild(w.el);
-    else this.pendingBody.push(w.el);
+    if (this._contentRoot) this._contentRoot.appendChild(w.__deprecated_el);
+    else this.pendingBody.push(w.__deprecated_el);
     return this;
   }
 
@@ -1528,7 +1535,7 @@ export class WindowSurface extends Box {
     this._contentRoot = shadow;
     for (const n of this.pendingBody) shadow.appendChild(n as Node);
     this.pendingBody = [];
-    (container ?? desktopRoot()).appendChild(this.el);
+    (container ?? desktopRoot()).appendChild(this.node.raw);
     return this;
   }
 
@@ -1613,11 +1620,11 @@ export class WindowSurface extends Box {
       snap: () => (this.snapToGrid?.() ? CELL : 0),
       cursor: dragAnywhere ? "var(--cursor-grabbing)" : undefined,
       onStart: (info) => {
-        const origin = windowHandle(this.el).frame();
+        const origin = windowHandle(this.node.raw).frame();
         startLeft = origin.left;
         startTop = origin.top;
-        this.el.style.transition = "none";
-        this.el.classList.add("dragging");
+        this.node.raw.style.transition = "none";
+        this.node.raw.classList.add("dragging");
         if (dragAnywhere) toggleRootClass("yore-window-dragging", true);
         this.dragStartE.emit({ pointer: { x: info.x, y: info.y }, frame: origin });
       },
@@ -1634,7 +1641,7 @@ export class WindowSurface extends Box {
         // lead clamps the whole cluster"). Payload built only when someone
         // is listening: the ungrouped-window common case pays nothing.
         if (this.dragMoveE.size) {
-          const f = windowHandle(this.el).frame();
+          const f = windowHandle(this.node.raw).frame();
           this.dragMoveE.emit({
             frame: { ...f, left, top },
             delta: { x: left - startLeft, y: top - startTop },
@@ -1642,15 +1649,15 @@ export class WindowSurface extends Box {
         }
       },
       onEnd: () => {
-        this.el.style.transition = "";
-        this.el.classList.remove("dragging");
-        this.el.classList.add("settling");
+        this.node.raw.style.transition = "";
+        this.node.raw.classList.remove("dragging");
+        this.node.raw.classList.add("settling");
         if (dragAnywhere) toggleRootClass("yore-window-dragging", false);
         // Snap fully onto the grid on release (yore-window resets its
         // transform-overlay to 0 here; we instead resolve the position
         // itself to the pure snapped value — see the class doc comment).
         // When snap-to-grid is off, leave the free-dragged position alone.
-        const cur = windowHandle(this.el).frame();
+        const cur = windowHandle(this.node.raw).frame();
         const doSnap = !!this.snapToGrid?.();
         const snappedL = doSnap ? snapToCell(cur.left, CELL) : cur.left;
         const snappedT = doSnap ? snapToCell(cur.top, CELL) : cur.top;
@@ -1658,16 +1665,16 @@ export class WindowSurface extends Box {
           this.left(snappedL);
           this.top(snappedT);
         }
-        setTimeout(() => this.el.classList.remove("settling"), SETTLE_MS);
-        this.el.classList.remove("snapped");
-        delete this.el.dataset.snapRegion;
+        setTimeout(() => this.node.raw.classList.remove("settling"), SETTLE_MS);
+        this.node.raw.classList.remove("snapped");
+        delete this.node.raw.dataset.snapRegion;
         // End of gesture: the cluster policy settles any carried siblings
         // inside this emit (their own settle classes, re-dock-on-drop, and
         // per-member emitGeomSettled), THEN the head announces its settle,
         // then the wobble decoration releases — same order the inline code
         // kept (binding order in app-mount puts the wobble binder last).
         this.dragEndE.emit({ frame: { ...cur, left: snappedL, top: snappedT } });
-        windowHandle(this.el).emitGeomSettled();
+        windowHandle(this.node.raw).emitGeomSettled();
       },
     });
   }
@@ -1728,7 +1735,7 @@ export class WindowSurface extends Box {
           this.applyHeight(h);
         }
         if (this.resizeMoveE.size) {
-          this.resizeMoveE.emit({ frame: windowHandle(this.el).frame() });
+          this.resizeMoveE.emit({ frame: windowHandle(this.node.raw).frame() });
         }
       },
       onEnd: () => {
@@ -1736,8 +1743,8 @@ export class WindowSurface extends Box {
         this.node.removeClass("snapped");
         this.node.removeData("snapRegion");
         setTimeout(() => this.node.removeClass("settling"), SETTLE_MS);
-        this.resizeEndE.emit({ frame: windowHandle(this.el).frame() });
-        windowHandle(this.el).emitGeomSettled();
+        this.resizeEndE.emit({ frame: windowHandle(this.node.raw).frame() });
+        windowHandle(this.node.raw).emitGeomSettled();
       },
     });
   }

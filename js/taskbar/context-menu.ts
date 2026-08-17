@@ -1,11 +1,7 @@
 // Right-click menu for the taskbar. Minimal — Win95-ish: Show Desktop
 // (minimize every window) + Lock Screen (kick off the screensaver).
 //
-// Built on sdk/gui/menu.ts's openContextMenu — dynamic import because this
-// module is statically imported by main.js (via js/taskbar/index.js — part
-// of the pre-swControlled boot graph), so a static import of the .ts engine
-// would break the first uncontrolled page load — see main.js's
-// `swControlled` comment.
+// Built on sdk/gui/menu.ts's openContextMenu, loaded on demand.
 
 import { listWindows } from "../window-manager/index.ts";
 import { minimizeWindow } from "../window-actions.ts";

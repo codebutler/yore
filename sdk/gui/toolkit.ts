@@ -31,6 +31,7 @@ import {
   observeElementOffset,
 } from "../../vendor/tanstack-virtual/tanstack-virtual.mjs";
 import { createTableGrid, type TableGridController } from "./table-grid.ts";
+import type { MenuItem } from "./menu.ts";
 // The icon-tile grid substrate (marquee/deselect/arrow-nav + the shared
 // .yore-marquee/.yore-tile-rename micro-sheet) — plain JS, statically importable
 // here because toolkit.ts itself is only ever reached via a dynamic import
@@ -323,13 +324,12 @@ function isNoBorderValue(v: string): boolean {
 
 export class Widget {
   // The platform node handle backing this widget. All of the base class's DOM
-  // writes go through it (#627 Phase 2). `el` is a TRANSITIONAL raw accessor
-  // (see El's header): widget subclasses that reach the native element, the
-  // toolkit's own intricate DOM bits (the drag loop, getComputedStyle,
-  // getBoundingClientRect), and the boundary files that read `widget.el` still
-  // use it, and it shrinks to zero across the port.
+  // writes go through it (#627 Phase 2).
   protected readonly node: El;
-  get el(): HTMLElement {
+  /** @deprecated Migrate the caller to a named Widget operation. This method
+   *  exists only to make the remaining native-DOM debt explicit and
+   *  mechanically countable while the public `el` property is removed. */
+  get __deprecated_el(): HTMLElement {
     return this.node.raw;
   }
   protected disposers: Dispose[] = [];
@@ -454,6 +454,11 @@ export class Widget {
   }
   children(ws: Widget[]): this {
     for (const w of ws) this.child(w);
+    return this;
+  }
+  replaceChildren(...children: Widget[]): this {
+    this.node.replaceChildren(...children.map((child) => child.node));
+    for (const child of children) this.disposers.push(() => child.dispose());
     return this;
   }
   cls(name: string): this {
@@ -730,7 +735,7 @@ export class Widget {
   adoptEl(el: unknown, css?: Record<string, string>): this {
     const node = el as HTMLElement;
     if (css) for (const [k, v] of Object.entries(css)) node.style.setProperty(k, v);
-    this.el.appendChild(node);
+    this.node.raw.appendChild(node);
     return this;
   }
   /** Observe the widget's CSS box: `fn(w, h)` fires on layout changes
@@ -1241,6 +1246,10 @@ export class Widget {
   isHidden(): boolean {
     return this.node.isHidden();
   }
+  /** Whether this widget is currently attached to a document. */
+  isConnected(): boolean {
+    return this.node.isConnected();
+  }
   /** Write a `data-*` attribute (kebab-cased) — imperative dataset for a program
    *  stamping a hint a sibling reads back (folder-view's `folderDropPath`), so it
    *  never reaches `.el.dataset`. */
@@ -1378,7 +1387,7 @@ export class Widget {
    *  `setTooltipProvider`). No-op until a provider is registered, so the
    *  toolkit stays decoupled from any host tooltip implementation. */
   tooltip(text: string): this {
-    tooltipProvider?.(this.el, text);
+    tooltipProvider?.(this.node.raw, text);
     return this;
   }
   // ── pseudo-state style refinements — real CSS, compiled via styleRule() ──
@@ -1535,7 +1544,7 @@ export class Window extends Widget {
     super("div");
     // Every app root wants these; override per app if a window truly differs.
     this.flexCol().boxBorder();
-    chrome.root.appendChild(this.el);
+    chrome.root.appendChild(this.node.raw);
   }
   title(t: string): this {
     this.chrome.setTitle(t);
@@ -1839,6 +1848,9 @@ export class Button extends Widget {
     if (on) this.node.attr("disabled", "");
     else this.node.removeAttr("disabled");
     return this;
+  }
+  isDisabled(): boolean {
+    return this.node.hasAttr("disabled");
   }
   bindDisabled(src: ReadSignal<boolean>): this {
     return this.own(
@@ -2721,7 +2733,7 @@ export class DataTable<T = unknown> extends Widget {
   constructor() {
     super("div");
     this.grow().minH(0);
-    this.grid = createTableGrid<T>(this.el, {
+    this.grid = createTableGrid<T>(this.node.raw, {
       onRowClick: (row, index, ev) => {
         this.onRowClickFn?.(row, index, {
           shift: ev.shiftKey,
@@ -2750,7 +2762,7 @@ export class DataTable<T = unknown> extends Widget {
         cell: c.cell
           ? (row: T): string | Node => {
               const out = c.cell?.(row);
-              return out instanceof Widget ? out.el : (out ?? "");
+              return out instanceof Widget ? out.__deprecated_el : (out ?? "");
             }
           : undefined,
       })),
@@ -2864,11 +2876,11 @@ export class IconGrid extends Box {
     );
     this.set("background-size", "10px 10px");
     const ro = new ResizeObserver(() => {
-      if (adoptIconTileMicroSheet(this.el)) ro.disconnect();
+      if (adoptIconTileMicroSheet(this.node.raw)) ro.disconnect();
     });
-    ro.observe(this.el);
+    ro.observe(this.node.raw);
     this.disposers.push(() => ro.disconnect());
-    wireGridDeselect(this.el, this._tileSelector);
+    wireGridDeselect(this.node.raw, this._tileSelector);
     this.own(() => this._unwireMarquee?.());
   }
 
@@ -2879,8 +2891,8 @@ export class IconGrid extends Box {
    *  this widget can model generically (see the class doc). */
   tile(el: unknown, opts?: IconGridTileOptions): this {
     const node = el as HTMLElement;
-    this.el.appendChild(node);
-    wireTileBehaviors(node, this.el, opts as Parameters<typeof wireTileBehaviors>[2]);
+    this.node.raw.appendChild(node);
+    wireTileBehaviors(node, this.node.raw, opts as Parameters<typeof wireTileBehaviors>[2]);
     return this;
   }
 
@@ -2891,15 +2903,15 @@ export class IconGrid extends Box {
   marquee(): this {
     this._unwireMarquee?.();
     this._unwireMarquee = wireMarquee({
-      trigger: this.el,
-      appendTo: this.el,
-      getTiles: () => [...this.el.querySelectorAll(this._tileSelector)],
+      trigger: this.node.raw,
+      appendTo: this.node.raw,
+      getTiles: () => [...this.node.raw.querySelectorAll(this._tileSelector)],
       shouldStart: (e: Event) => {
         const t = e.target as HTMLElement | null;
         return !t?.closest?.(this._tileSelector);
       },
-      containment: this.el,
-      scrollContainer: this.el,
+      containment: this.node.raw,
+      scrollContainer: this.node.raw,
     });
     return this;
   }
@@ -2909,7 +2921,9 @@ export class IconGrid extends Box {
    *  keymap, so a caller registers it with its own keyboard broker (a
    *  folder-view-style consumer wires it into its own arrow-key handler). */
   arrowNav(): (e: KeyboardEvent) => boolean {
-    return arrowKeyTileNav({ getTiles: () => [...this.el.querySelectorAll(this._tileSelector)] });
+    return arrowKeyTileNav({
+      getTiles: () => [...this.node.raw.querySelectorAll(this._tileSelector)],
+    });
   }
 
   /** Remove all tile children — e.g. before a full re-render in place
@@ -2917,7 +2931,7 @@ export class IconGrid extends Box {
    *  widget). Does NOT unwire `.marquee()`; call it again after
    *  repopulating if the tile set changed shape. */
   clear(): this {
-    while (this.el.firstChild) this.el.removeChild(this.el.firstChild);
+    this.node.clearChildren();
     return this;
   }
 }
@@ -3435,7 +3449,7 @@ export class Throbber extends Box {
 export class Glyph extends Widget {
   constructor(spec: unknown) {
     super("span");
-    glyphProvider?.(this.el, spec);
+    glyphProvider?.(this.node.raw, spec);
   }
 }
 
@@ -3751,7 +3765,7 @@ export class MenuButton extends Widget {
     if (!this._open.get()) return; // toggled shut again before this resolved
     this._handle = openMenu({
       anchor,
-      items: items as import("./menu.ts").MenuItem[],
+      items: items as MenuItem[],
       onClose: () => {
         this._open.set(false);
         this._handle = null;
@@ -4048,7 +4062,7 @@ export class HtmlView extends Widget {
   private content: ShadowRoot;
   constructor() {
     super("div");
-    this.content = this.el.attachShadow({ mode: "open" });
+    this.content = this.node.raw.attachShadow({ mode: "open" });
   }
   /** Adopt a content stylesheet into the nested shadow root. */
   css(sheetText: string): this {
@@ -4169,7 +4183,7 @@ export class WebView extends Widget {
       .set("width", "100%")
       .set("height", "100%")
       .set("flex", "1 1 auto");
-    this.el.dataset.yoreWebview = "1";
+    this.node.raw.dataset.yoreWebview = "1";
 
     const canvasEl = createEl("canvas");
     canvasEl.style("display", "block");
@@ -4179,7 +4193,7 @@ export class WebView extends Widget {
     canvasEl.style("inset", "0");
     // Hidden until the engine clears the overlay (firstPaint).
     canvasEl.style("visibility", "hidden");
-    this.el.appendChild(canvasEl.raw);
+    this.node.raw.appendChild(canvasEl.raw);
     this.#canvas = canvasEl.raw as HTMLCanvasElement;
 
     const overlayEl = createEl("div");
@@ -4195,7 +4209,7 @@ export class WebView extends Widget {
     overlayEl.style("pointer-events", "none");
     overlayEl.style("white-space", "pre-wrap");
     overlayEl.text("Starting…");
-    this.el.appendChild(overlayEl.raw);
+    this.node.raw.appendChild(overlayEl.raw);
     this.#overlay = overlayEl.raw;
 
     let roRaf = 0;
@@ -4206,7 +4220,7 @@ export class WebView extends Widget {
         this.#syncEngineSize();
       });
     });
-    ro.observe(this.el);
+    ro.observe(this.node.raw);
     this.disposers.push(() => {
       if (roRaf) cancelAnimationFrame(roRaf);
       ro.disconnect();
@@ -4225,8 +4239,8 @@ export class WebView extends Widget {
    */
   #syncEngineSize(): void {
     if (!this.#engine || this.#parked) return;
-    const w = Math.max(1, Math.round(this.el.clientWidth));
-    const h = Math.max(1, Math.round(this.el.clientHeight));
+    const w = Math.max(1, Math.round(this.node.raw.clientWidth));
+    const h = Math.max(1, Math.round(this.node.raw.clientHeight));
     if (w < 2 || h < 2) return;
     void this.#engine.resize(w, h).then(() => this.#fillHostCss());
   }
@@ -4252,8 +4266,8 @@ export class WebView extends Widget {
     if (this.#engine) return this.#engine;
     // Push the laid-out CSS size into the canvas backing store *before* the
     // factory boots Gecko — EnsureBrowser latches width/height at create time.
-    const w = Math.max(1, this.el.clientWidth || this.#canvas.clientWidth);
-    const h = Math.max(1, this.el.clientHeight || this.#canvas.clientHeight);
+    const w = Math.max(1, this.node.raw.clientWidth || this.#canvas.clientWidth);
+    const h = Math.max(1, this.node.raw.clientHeight || this.#canvas.clientHeight);
     this.#canvas.width = w;
     this.#canvas.height = h;
     this.#engine = this.#create(this.#canvas, {
@@ -4731,12 +4745,12 @@ export class CodeEditor extends Widget {
     super("div");
     this.set("height", "100%").set("min-height", "0").set("min-width", "0");
     const ro = new ResizeObserver(() => {
-      if (this.#mounted || !this.el.isConnected) return;
-      if (!this.el.clientWidth || !this.el.clientHeight) return;
+      if (this.#mounted || !this.node.raw.isConnected) return;
+      if (!this.node.raw.clientWidth || !this.node.raw.clientHeight) return;
       ro.disconnect();
       void this.#mount();
     });
-    ro.observe(this.el);
+    ro.observe(this.node.raw);
     this.disposers.push(() => ro.disconnect());
     this.disposers.push(() => this.#handle?.destroy());
   }
@@ -4746,7 +4760,7 @@ export class CodeEditor extends Widget {
     this.#mounted = true;
     const { createCodeEditor } = await import("../../js/code-editor.ts");
     this.#handle = createCodeEditor({
-      parent: this.el,
+      parent: this.node.raw,
       doc: this.#doc,
       language: this.#language,
       readOnly: this.#ro,
@@ -5475,12 +5489,12 @@ export class Canvas extends Widget {
     // Kill the inline-element baseline gap; ride the style layer so a later
     // state flush can't clobber it.
     this.set("display", "block");
-    this.#off = (this.el as HTMLCanvasElement).transferControlToOffscreen();
+    this.#off = (this.node.raw as HTMLCanvasElement).transferControlToOffscreen();
     const ctx = this.#off.getContext("2d");
     if (!ctx) throw new Error("Canvas: 2d context unavailable");
     this.#ctx = ctx;
     const ro = new ResizeObserver(() => this.#measure());
-    ro.observe(this.el);
+    ro.observe(this.node.raw);
     this.disposers.push(() => ro.disconnect());
   }
 
@@ -5500,8 +5514,8 @@ export class Canvas extends Widget {
   #measure(): void {
     if (this.#fixed) return; // bitmap is pinned; the CSS box only scales it
     const dpr = globalThis.devicePixelRatio || 1;
-    const w = this.el.clientWidth;
-    const h = this.el.clientHeight;
+    const w = this.node.raw.clientWidth;
+    const h = this.node.raw.clientHeight;
     if (!w || !h) return;
     this.#off.width = Math.round(w * dpr);
     this.#off.height = Math.round(h * dpr);
@@ -5578,12 +5592,23 @@ export function each<T, W extends Widget = Box>(
       // node (cheap, state-preserving) and inserts new ones in list order;
       // removed rows already detached themselves via their onCleanup/dispose.
       effect(() => {
-        for (const w of rows()) box.el.appendChild(w.el);
+        for (const w of rows()) box.__deprecated_el.appendChild(w.__deprecated_el);
       });
       return dispose;
     }),
   );
   return box;
+}
+
+// A render helper whose children are owned and disposed by the reactive scope
+// around it, not by Widget.child(). Keeping this concrete owner private avoids
+// exposing a second public child-composition API just for retained/virtual
+// renderers.
+class ReactiveContent extends Box {
+  setRenderedChildren(children: Widget[]): void {
+    this.node.clearChildren();
+    for (const child of children) this.appendWidget(child);
+  }
 }
 
 // A virtualized reactive list — GPUI's `uniform_list`, on @tanstack/virtual-core.
@@ -5596,8 +5621,7 @@ export function virtualList<T>(
   render: (item: T, index: number) => Widget,
 ): Box & { scrollToIndex(i: number): void } {
   const scroll = new Box().scrollY().relative();
-  const spacer = new Box().relative();
-  spacer.el.style.width = "100%";
+  const spacer = new ReactiveContent().relative().wFull();
   scroll.child(spacer);
 
   let data: T[] = [];
@@ -5610,27 +5634,23 @@ export function virtualList<T>(
   };
   const paint = () => {
     if (!virt) return;
-    spacer.el.style.height = `${virt.getTotalSize()}px`;
+    spacer.h(virt.getTotalSize());
     clearRows();
+    const nextRows: Widget[] = [];
     for (const vi of virt.getVirtualItems()) {
       const w = render(data[vi.index], vi.index);
-      Object.assign(w.el.style, {
-        position: "absolute",
-        top: "0",
-        left: "0",
-        right: "0",
-        transform: `translateY(${vi.start}px)`,
-      });
-      spacer.el.appendChild(w.el);
-      rows.push(w);
+      w.absolute().top(0).left(0).right(0).style("transform", `translateY(${vi.start}px)`);
+      nextRows.push(w);
     }
+    spacer.setRenderedChildren(nextRows);
+    rows = nextRows;
   };
   const rebuild = () => {
     cleanup?.();
     clearRows();
     virt = new Virtualizer({
       count: data.length,
-      getScrollElement: () => scroll.el,
+      getScrollElement: () => scroll.__deprecated_el,
       estimateSize: () => opts.estimateSize,
       scrollToFn: elementScroll,
       observeElementRect,
@@ -5678,7 +5698,7 @@ export function viewportHydrator(scrollRoot: Widget, marginPx = 200): ViewportHy
         else h.onHide();
       }
     },
-    { root: scrollRoot.el, rootMargin: `${marginPx}px 0px` },
+    { root: scrollRoot.__deprecated_el, rootMargin: `${marginPx}px 0px` },
   );
   scrollRoot.own(() => {
     io.disconnect();
@@ -5686,11 +5706,11 @@ export function viewportHydrator(scrollRoot: Widget, marginPx = 200): ViewportHy
   });
   return {
     observe(w, onShow, onHide) {
-      handlers.set(w.el, { onShow, onHide });
-      io.observe(w.el);
+      handlers.set(w.__deprecated_el, { onShow, onHide });
+      io.observe(w.__deprecated_el);
       w.own(() => {
-        io.unobserve(w.el);
-        handlers.delete(w.el);
+        io.unobserve(w.__deprecated_el);
+        handlers.delete(w.__deprecated_el);
       });
     },
   };
@@ -5701,13 +5721,13 @@ export function viewportHydrator(scrollRoot: Widget, marginPx = 200): ViewportHy
 // element. Use for a per-item conditional (editor↔label) so toggling it touches
 // only that slot, not the whole list.
 export function bindWidget(render: () => Widget): Box {
-  const box = new Box();
+  const box = new ReactiveContent();
   let current: Widget | null = null;
   box.own(
     effect(() => {
       current?.dispose();
       current = render();
-      box.el.appendChild(current.el);
+      box.setRenderedChildren([current]);
     }),
   );
   box.own(() => current?.dispose());
@@ -5754,11 +5774,10 @@ export interface AnimateOpts {
 export function animate(w: Widget, frames: AnimFrame[], o: AnimateOpts): Promise<void> {
   if (prefersReducedMotion()) {
     const last = frames[frames.length - 1];
-    if (last)
-      for (const [prop, val] of Object.entries(last)) w.el.style.setProperty(prop, `${val}`);
+    if (last) for (const [prop, val] of Object.entries(last)) w.style(prop, `${val}`);
     return Promise.resolve();
   }
-  const anim = w.el.animate(frames as Keyframe[], {
+  const anim = w.__deprecated_el.animate(frames as Keyframe[], {
     duration: o.duration,
     easing: o.easing,
     iterations: o.iterations,

@@ -23,10 +23,6 @@ import { wireDragReorder } from "./drag-reorder.ts";
 import { createQuickLaunchIcon } from "./elements.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
 
-// Dynamic import: this module is statically imported by main.js (via
-// js/taskbar/index.js — part of the pre-swControlled boot graph), so a
-// static import of the .ts engine would break the first uncontrolled page
-// load — see main.js's `swControlled` comment.
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
 }

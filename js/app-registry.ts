@@ -208,12 +208,13 @@ export interface AppManifest {
    * Guest IPv6 / yore6 gateway binding — eager ports/DNS + lazy module thunk
    * (same seam as scripting:). See js/vnet/proxy/ and the yore6 plan.
    */
-  proxy?: import("./vnet/proxy/types.ts").ProxyManifest;
+  proxy?: ProxyManifest;
   _dynamic?: boolean;
 }
 
 // ── Lazy app windows ─────────────────────────────────────────────────
 import type { FileActionSpec } from "./file-handlers.ts";
+import type { ProxyManifest } from "./vnet/proxy/types.ts";
 import { manifest as surfManifest } from "./apps/surf/manifest.ts";
 import { manifest as weaveManifest } from "./apps/weave/manifest.ts";
 import { manifest as buzzManifest } from "./apps/buzz/manifest.ts";

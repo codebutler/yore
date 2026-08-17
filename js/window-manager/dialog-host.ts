@@ -73,11 +73,8 @@ function dbg(...args: unknown[]): void {
 // / `#content`, siblings of the window they attach to. They're the only
 // thing that renders these classes, so the rules that style them belong
 // here, adopted globally, instead of in a shared system-chrome file. Adopted
-// lazily on first use (rather than at module load) since this module is
-// reachable from main.js's pre-service-worker static graph
-// (main.js → run-dialog.js → app-mount.js → here) and an early
-// `document.adoptedStyleSheets` write has no benefit before either helper
-// below is actually called.
+// lazily because an early `document.adoptedStyleSheets` write has no benefit
+// before either helper below is actually called.
 const DIALOG_HOST_CSS = `
 /* Modal host — a chrome-less, fixed-position div (createModalHost, below)
  * that only provides modality: top-of-stack z-index (--z-dialog, above the

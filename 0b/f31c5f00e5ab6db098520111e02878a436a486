@@ -1,0 +1,53 @@
+js/app-styles.ts
+  s_f1a5bd6f484102::t_15e132a2ffc8f1 442
+scripts/check-gui-dom.mjs
+  s_f1a5bd6f484102::t_1d008c91635c8f 169,210,232,238
+  s_f1a5bd6f484102::t_27024b37314480 200-201,235-236,244
+js/apps/internals/view-processes.ts
+  s_f1a5bd6f484102::t_27024b37314480 2
+sdk/gui/toolkit.ts
+  s_f1a5bd6f484102::t_3469d0f451c16b 3124-3127
+  s_f1a5bd6f484102::t_55a4f8323cf939 1931-1933
+  s_f1a5bd6f484102::t_d8a5e8a3db2563 3075
+  s_f1a5bd6f484102::t_15e132a2ffc8f1 33,3069,3084-3087,3095,3193-3196
+  s_f1a5bd6f484102::t_bd88008f6c5726 1938-1940,2955-2959,2966-2967,2985-3001,3003-3006,3013-3015,3017,3019-3020,3025,3032,3039,3045-3046,3060,3064,3066-3068,3070-3074,3076-3083,3088-3094,3096-3123,3128-3192,3197-3215
+js/base-sheet.ts
+  s_f1a5bd6f484102::t_27024b37314480 1435-1436,1704
+js/apps/help/sdk-index.json
+  s_f1a5bd6f484102::t_15e132a2ffc8f1 658
+sdk/gui/table-grid-model.test.ts
+  s_f1a5bd6f484102::t_3469d0f451c16b 1-41
+js/app-mount.ts
+  s_f1a5bd6f484102::t_27024b37314480 79
+js/folder-view.ts
+  s_f1a5bd6f484102::t_27024b37314480 102-106
+js/gui-app.ts
+  s_f1a5bd6f484102::t_27024b37314480 28-29,89-90
+.claude/rules/gui-apps.md
+  s_f1a5bd6f484102::t_747ea6685987f0 274-276,278-281,288
+js/css-import.ts
+  s_f1a5bd6f484102::t_27024b37314480 73-74
+sdk/gui/table-grid-model.ts
+  s_f1a5bd6f484102::t_eec588a26c72ac 1-3,12,14-15,23-29,32-35,38-40,53,55,64,73-74,76,78,82-90,92-94,97-100,102-107,109-120,122-131,134-135,138-139,141-153,155-158,163-171,173-182,184,186-193,196-200,202-206,210-224,226-228,237
+  s_f1a5bd6f484102::t_15e132a2ffc8f1 10,159-162
+docs/superpowers/plans/2026-08-16-yoreui-dom-public-api-removal.html
+  s_f1a5bd6f484102::t_55a4f8323cf939 774-777
+js/apps/filer/filer-window.ts
+  s_f1a5bd6f484102::t_27024b37314480 27-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "0bf31c5f00e5ab6db098520111e02878a436a486",
+  "prompts": {},
+  "sessions": {
+    "s_f1a5bd6f484102": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00298-425a-7023-afc5-ec78144ac34f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

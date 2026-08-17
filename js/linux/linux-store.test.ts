@@ -3,13 +3,17 @@ import {
   DEFAULT_STATE_DISK_BYTES,
   LINUX_LOCK_NAME,
   LINUX_ROOT,
+  archiveGuestBootMirror,
   appendStateDiskOverlay,
   applyStateDiskOverlayBytes,
   loadBootMirror,
   loadBootGeneration,
   listBootGenerations,
+  linuxDiskPath,
+  linuxBootDir,
   linuxBootCurrentDir,
   linuxBootSelectedPath,
+  linuxStatePath,
   resetLinuxState,
   rollbackBootGeneration,
   saveLinuxState,
@@ -19,6 +23,7 @@ import {
   materializeStateDiskImage,
   STATE_SECTOR,
   writeBootMirror,
+  writeBootSelection,
   type LinuxStoreVfs,
 } from "./linux-store.ts";
 import { packDiskOverlay } from "../apps/machines/disk-overlay.ts";
@@ -117,6 +122,44 @@ describe("linux-store", () => {
     expect(s?.diskBytes).toBe(1024 * 1024);
   });
 
+  it("keeps MMU's legacy disk and NOMMU's installed disk isolated", async () => {
+    const v = memVfs();
+    expect(linuxStatePath("mmu")).toBe(`${LINUX_ROOT}/state.json`);
+    expect(linuxDiskPath("mmu")).toBe(`${LINUX_ROOT}/disks/vdb`);
+    expect(linuxStatePath("nommu")).toBe(`${LINUX_ROOT}/state-nommu.json`);
+    expect(linuxDiskPath("nommu")).toBe(`${LINUX_ROOT}/disks/vdb-nommu`);
+
+    await saveLinuxState({ installed: true, diskBytes: 2048, systemPath: "/nix/store/mmu" }, v);
+    await saveLinuxState(
+      { installed: true, diskBytes: 2048, systemPath: "/nix/store/nommu" },
+      v,
+      "nommu",
+    );
+
+    const mmuSector = new Uint8Array(STATE_SECTOR);
+    mmuSector[0] = 0x4d;
+    const nommuSector = new Uint8Array(STATE_SECTOR);
+    nommuSector[0] = 0x4e;
+    await saveStateDiskOverlay(
+      new Blob([packDiskOverlay([{ index: 1, data: mmuSector }], STATE_SECTOR)]),
+      v,
+    );
+    await saveStateDiskOverlay(
+      new Blob([packDiskOverlay([{ index: 2, data: nommuSector }], STATE_SECTOR)]),
+      v,
+      "nommu",
+    );
+
+    expect((await loadLinuxState(v))?.systemPath).toBe("/nix/store/mmu");
+    expect((await loadLinuxState(v, "nommu"))?.systemPath).toBe("/nix/store/nommu");
+    const mmu = await materializeStateDiskImage(STATE_SECTOR * 4, v);
+    const nommu = await materializeStateDiskImage(STATE_SECTOR * 4, v, "nommu");
+    expect(mmu[STATE_SECTOR]).toBe(0x4d);
+    expect(mmu[STATE_SECTOR * 2]).toBe(0);
+    expect(nommu[STATE_SECTOR]).toBe(0);
+    expect(nommu[STATE_SECTOR * 2]).toBe(0x4e);
+  });
+
   it("repairs the old oversized disk on an incomplete install without shrinking installed data", async () => {
     const v = memVfs();
     const legacyBytes = 2 * 1024 * 1024 * 1024;
@@ -187,6 +230,12 @@ describe("linux-store", () => {
       new Blob([packDiskOverlay([{ index: 0, data: sector }], STATE_SECTOR)]),
       v,
     );
+    await saveLinuxState({ installed: true, diskBytes: 4096 }, v, "nommu");
+    await saveStateDiskOverlay(
+      new Blob([packDiskOverlay([{ index: 1, data: sector }], STATE_SECTOR)]),
+      v,
+      "nommu",
+    );
     await writeBootMirror(
       {
         generation: 1,
@@ -199,7 +248,29 @@ describe("linux-store", () => {
     await resetLinuxState({}, v);
     expect(await loadLinuxState(v)).toBeNull();
     expect(await loadStateDiskOverlay(v)).toBeUndefined();
+    expect(await loadLinuxState(v, "nommu")).toBeNull();
+    expect(await loadStateDiskOverlay(v, "nommu")).toBeUndefined();
     expect(await loadBootMirror(v)).toBeNull();
+  });
+
+  it("records a NOMMU boot mirror in NOMMU state metadata", async () => {
+    const v = memVfs();
+    await writeBootMirror(
+      {
+        generation: 1,
+        vmlinux: new Uint8Array([1]),
+        initramfs: new Uint8Array([2]),
+        manifest: {
+          generation: 1,
+          kernelAbi: 14,
+          mode: "nommu",
+          system: "/nix/store/nommu",
+        },
+      },
+      v,
+    );
+    expect(await loadLinuxState(v)).toBeNull();
+    expect((await loadLinuxState(v, "nommu"))?.bootMode).toBe("nommu");
   });
 
   it("writeBootMirror updates current + state.json", async () => {
@@ -283,7 +354,8 @@ describe("linux-store", () => {
     await writeGeneration(1);
     await writeGeneration(2, "nommu");
     await writeGeneration(3);
-    expect(await listBootGenerations(v)).toEqual([1, 2, 3]);
+    expect(await listBootGenerations(v)).toEqual([1, 3]);
+    expect(await listBootGenerations(v, "nommu")).toEqual([2]);
     expect(new Uint8Array((await loadBootGeneration(1, v))!.vmlinux)).toEqual(new Uint8Array([1]));
 
     const selected = await rollbackBootGeneration({ mode: "mmu", kernelAbi: 14 }, v);
@@ -293,6 +365,97 @@ describe("linux-store", () => {
     expect(JSON.parse(await (await v.readBlob(linuxBootSelectedPath())).text()).generation).toBe(1);
     // Selecting current never deletes newer recovery artifacts.
     expect((await loadBootGeneration(3, v))?.manifest?.generation).toBe(3);
+  });
+
+  it("keeps equal MMU and NOMMU boot generation numbers isolated", async () => {
+    const v = memVfs();
+    await writeBootMirror(
+      {
+        generation: 1,
+        vmlinux: new Uint8Array([0xaa]),
+        initramfs: new Uint8Array([0xab]),
+        manifest: {
+          generation: 1,
+          kernelAbi: 14,
+          mode: "mmu",
+          system: "/nix/store/mmu-system",
+        },
+      },
+      v,
+    );
+    await writeBootMirror(
+      {
+        generation: 1,
+        vmlinux: new Uint8Array([0xba]),
+        initramfs: new Uint8Array([0xbb]),
+        manifest: {
+          generation: 1,
+          kernelAbi: 14,
+          mode: "nommu",
+          system: "/nix/store/nommu-system",
+        },
+      },
+      v,
+    );
+
+    expect(new Uint8Array((await loadBootMirror(v, "mmu"))!.vmlinux)).toEqual(
+      new Uint8Array([0xaa]),
+    );
+    expect(new Uint8Array((await loadBootMirror(v, "nommu"))!.vmlinux)).toEqual(
+      new Uint8Array([0xba]),
+    );
+    expect(await listBootGenerations(v, "mmu")).toEqual([1]);
+    expect(await listBootGenerations(v, "nommu")).toEqual([1]);
+  });
+
+  it("keeps rollback selections per mode and uses shared selected.json only as a handoff", async () => {
+    const v = memVfs();
+    const mmu = { generation: 2, kernelAbi: 14, mode: "mmu" as const };
+    const nommu = { generation: 3, kernelAbi: 14, mode: "nommu" as const };
+    await writeBootSelection(mmu, v, "mmu");
+    await writeBootSelection(nommu, v, "nommu");
+
+    expect(JSON.parse(await (await v.readBlob(linuxBootSelectedPath("mmu"))).text())).toEqual(mmu);
+    expect(JSON.parse(await (await v.readBlob(linuxBootSelectedPath("nommu"))).text())).toEqual(
+      nommu,
+    );
+    expect(JSON.parse(await (await v.readBlob(`${linuxBootDir()}/selected.json`)).text())).toEqual(
+      nommu,
+    );
+
+    await writeBootSelection(null, v, "nommu");
+    expect(await v.stat(linuxBootSelectedPath("mmu"))).not.toBeNull();
+    expect(await v.stat(linuxBootSelectedPath("nommu"))).toBeNull();
+    expect(await v.stat(`${linuxBootDir()}/selected.json`)).toBeNull();
+  });
+
+  it("archives a legacy guest export before another mode reuses its generation", async () => {
+    const v = memVfs();
+    const manifest = {
+      generation: 1,
+      kernelAbi: 14,
+      mode: "nommu" as const,
+      system: "/nix/store/nommu-system",
+    };
+    const guestGeneration = `${linuxBootDir()}/generation-1`;
+    const guestCurrent = `${linuxBootDir()}/current`;
+    for (const dir of [linuxBootDir(), guestGeneration, guestCurrent]) await v.mkdir(dir);
+    for (const [path, blob] of [
+      [`${guestGeneration}/vmlinux.wasm`, new Blob([new Uint8Array([0xca])])],
+      [`${guestGeneration}/initramfs.cpio.gz`, new Blob([new Uint8Array([0xcb])])],
+    ] as const) {
+      await v.write(path, { type: "file", blob, size: blob.size, versioning: false });
+    }
+    const body = JSON.stringify(manifest);
+    for (const dir of [guestGeneration, guestCurrent]) {
+      await v.write(`${dir}/manifest.json`, { type: "file", body, size: body.length });
+    }
+
+    expect(await archiveGuestBootMirror("nommu", v)).toBe(true);
+    expect(new Uint8Array((await loadBootMirror(v, "nommu"))!.vmlinux)).toEqual(
+      new Uint8Array([0xca]),
+    );
+    expect(await listBootGenerations(v, "nommu")).toEqual([1]);
   });
 
   it("refuses rollback when no earlier compatible generation exists", async () => {

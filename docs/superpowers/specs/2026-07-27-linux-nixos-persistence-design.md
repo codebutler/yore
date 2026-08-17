@@ -48,7 +48,8 @@ Full topology, boot flows, gates (writable FS on virtio-blk, second blk, ABI), a
 
 N2.5 “OPFS persist store paths” is superseded by disk-backed `/nix`.
 
-The MMU and NOMMU channel images share the installed state disk. Boot mirrors
-are mode-bound in host metadata: a mirror is only reused when it was exported
-by the currently selected memory mode; otherwise Yore boots the selected
-channel kernel/initramfs against the installed disk.
+The MMU and NOMMU channel images use independent installed state disks because
+their PID 1/userspace closures have different process contracts. MMU retains
+the legacy `state.json`/`disks/vdb` paths; NOMMU uses
+`state-nommu.json`/`disks/vdb-nommu`. Boot mirrors remain mode-bound in host
+metadata and are only reused when exported by the selected memory mode.

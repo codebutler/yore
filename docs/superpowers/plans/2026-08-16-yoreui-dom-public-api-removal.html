@@ -861,7 +861,7 @@
         <tr>
           <td><input type="checkbox" disabled /></td>
           <td>
-            <code>GUI-16</code><br /><span class="gate">COMPILER GATE</span>
+            <code>GUI-16</code><br /><span class="gate">IN PROGRESS</span>
           </td>
           <td>
             Exported generic <code>Surface</code>,
@@ -872,7 +872,10 @@
             Keep the generic Surface implementation private. Existing
             <code>openPopover(...)</code> remains only if its public placement,
             content, dismissal, and lifecycle API is value-only. Literal
-            appearances require exact finite values.
+            appearances require exact finite values. The only public popover
+            class literal had no style or query consumers and is removed with
+            <code>PopoverOpts.className</code>. Generic Surface still has
+            arbitrary-host consumers in Quick Look, Window Shortcuts, and Gecko.
           </td>
           <td>
             Stop on a caller using Surface as an arbitrary document host or

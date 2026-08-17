@@ -373,10 +373,6 @@ export interface PopoverOpts {
   matchWidth?: boolean;
   /** Z-band override (default "modal" — see the Z-bands note above). */
   band?: ZBand;
-  /** Extra class name(s) on the host, alongside the `yore-popup` hit-test class
-   *  every popover stamps (see the class-vocabulary contract in
-   *  sdk/gui/menu.ts's header comment) — space-separated. */
-  className?: string;
   /** Called once, when the popover is dismissed (outside click, Escape, or a
    *  programmatic `close()`). */
   onDismiss?: () => void;
@@ -400,7 +396,6 @@ export function openPopover(opts: PopoverOpts): PopoverHandle {
   // CHROME_GUARD, drop-targets, desktop/index.js, etc. all exempt clicks on
   // `.yore-context-menu`/`.yore-popup` hosts from "outside" handling).
   surface.cls("yore-popup");
-  if (opts.className) for (const n of opts.className.split(/\s+/).filter(Boolean)) surface.cls(n);
   const host = surface.__deprecated_el;
   host.style.transformOrigin = "top left";
   // Hidden (not opacity:0 — under prefers-reduced-motion `enter()` is a no-op

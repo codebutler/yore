@@ -348,7 +348,6 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
       anchor: bounds,
       content,
       placement: "top-start",
-      className: "yore-buzz-smiley-popover",
       onDismiss: () => {
         if (activeFloater?.kind === "smiley") activeFloater = null;
       },

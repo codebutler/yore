@@ -1,0 +1,53 @@
+js/linux/mode.test.ts
+  s_5c319dde45a577::t_5aa01c6e3fd24f 4-7,17
+  s_5c319dde45a577::t_513acf9be796b8 32
+js/linux/mode.ts
+  s_5c319dde45a577::t_5aa01c6e3fd24f 1-2,18
+  s_5c319dde45a577::t_513acf9be796b8 25,37
+blog/2026-08-15-two-linuxes-one-channel.md
+  s_5c319dde45a577::t_513acf9be796b8 108-115
+  s_5c319dde45a577::t_563ce72740b932 90-107,116-120
+docs/linux.md
+  s_5c319dde45a577::t_39f90b6f20c824 51,53-55,437,510-512,759,767
+js/linux/kernel-service.ts
+  s_5c319dde45a577::t_5f5092a2ec7d79 254-256,457-458
+  s_5c319dde45a577::t_d424d4c9384f8a 261
+  s_5c319dde45a577::t_3ae20cb3c44c98 31,259-260,262,274,276,462,465-466
+  s_5c319dde45a577::t_5aa01c6e3fd24f 241,247,252,467-468,479-490,513
+  s_5c319dde45a577::t_82db348e3bf8e7 514,523,533,535
+js/apps/linux/index.ts
+  s_5c319dde45a577::t_5aa01c6e3fd24f 255
+docs/superpowers/specs/2026-07-27-linux-nixos-persistence-design.md
+  s_5c319dde45a577::t_39f90b6f20c824 51-55
+js/apps/linux/help.md
+  s_5c319dde45a577::t_5aa01c6e3fd24f 12-14
+js/linux/linux-store.test.ts
+  s_5c319dde45a577::t_5f5092a2ec7d79 6,13,26,408-457,459
+  s_5c319dde45a577::t_39f90b6f20c824 12,16,125-162,233-238,251-252,256-274
+  s_5c319dde45a577::t_65f2ba8aed7b53 275
+  s_5c319dde45a577::t_d424d4c9384f8a 357-358,370-407,458
+  s_5c319dde45a577::t_3ade2de74bb581 460
+js/linux/linux-store.ts
+  s_5c319dde45a577::t_d424d4c9384f8a 360,364,370-376,541,544-545,555-562
+  s_5c319dde45a577::t_5aa01c6e3fd24f 4-7,16-18,26,67-68,70-71,130-133,135,155-159,163-164,169,174-178,182,185-186,191,199-203,207,220-223,225,237-240,242,253,260,279-284,489,503
+  s_5c319dde45a577::t_3ae20cb3c44c98 8-12,76-77,79-83,310-318,340,343-348,361-363,365-369,377-387,393,397-402,405-408,412,425-426,440-441,443,482,510,513-514,517,521,523-540,542-543,546-554,563-572,612,623,632,636
+  s_5c319dde45a577::t_5f5092a2ec7d79 43,45,605,627
+js/apps/help/sdk-index.json
+  s_5c319dde45a577::t_f7f241733b14ac 2716,2735
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "e6d728a94d99b8bf3d6fae39b9fcd92761d7c2b3",
+  "prompts": {},
+  "sessions": {
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": null
+    }
+  }
+}

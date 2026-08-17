@@ -120,6 +120,37 @@ export function inspectDiskOverlayStream(
   return { frames, blocks };
 }
 
+/** Split a CBHD stream into independently valid, bounded CBHD frames.
+ * Each output repeats the 16-byte header and owns complete entries, so callers
+ * can persist/compress and replay chunks one at a time without concatenating a
+ * multi-hundred-MiB transient Blob. */
+export function splitDiskOverlayStream(bytes: Uint8Array, maxFrameBytes: number): Uint8Array[] {
+  if (!Number.isSafeInteger(maxFrameBytes) || maxFrameBytes <= 16) {
+    throw new RangeError(`disk overlay: bad maxFrameBytes ${maxFrameBytes}`);
+  }
+  const chunks: Uint8Array[] = [];
+  let offset = 0;
+  while (offset < bytes.byteLength) {
+    const frame = readFrameHeader(bytes, offset);
+    const entryBytes = 4 + frame.blockSize;
+    const entriesPerChunk = Math.floor((maxFrameBytes - 16) / entryBytes);
+    if (entriesPerChunk < 1) {
+      throw new RangeError(`disk overlay: maxFrameBytes ${maxFrameBytes} is too small`);
+    }
+    for (let first = 0; first < frame.count; first += entriesPerChunk) {
+      const count = Math.min(entriesPerChunk, frame.count - first);
+      const chunk = new Uint8Array(16 + count * entryBytes);
+      chunk.set(bytes.subarray(offset, offset + 16));
+      new DataView(chunk.buffer).setUint32(12, count, true);
+      const entriesStart = offset + 16 + first * entryBytes;
+      chunk.set(bytes.subarray(entriesStart, entriesStart + count * entryBytes), 16);
+      chunks.push(chunk);
+    }
+    offset += frame.frameBytes;
+  }
+  return chunks;
+}
+
 /** Inspect concatenated CBHD Blob frames by reading only their 16-byte headers. */
 export async function inspectDiskOverlayBlobStream(
   blob: Blob,

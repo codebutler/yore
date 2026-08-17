@@ -192,13 +192,13 @@ async function state(mode) {
     const store = await import("/js/linux/linux-store.ts");
     const current = await store.loadBootMirror(undefined, selectedMode);
     const metadata = await store.loadLinuxState(undefined, selectedMode);
-    const disk = await store.loadStateDiskOverlay(undefined, selectedMode);
+    const diskBytes = await store.stateDiskOverlayByteLength(undefined, selectedMode);
     const vfs = await import("/js/vfs/index.ts");
     const home = await vfs.stat(`${store.linuxHomeDir()}/persist-${selectedMode}`);
     return {
       metadata,
       manifest: current?.manifest ?? null,
-      diskBytes: disk?.size ?? 0,
+      diskBytes,
       homePresent: Boolean(home),
     };
   }, mode);

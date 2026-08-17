@@ -22,6 +22,7 @@ import {
   saveStateDiskOverlay,
   loadStateDiskOverlay,
   materializeStateDiskImage,
+  stateDiskOverlayByteLength,
   STATE_SECTOR,
   writeBootMirror,
   writeBootSelection,
@@ -257,7 +258,12 @@ describe("linux-store", () => {
       ((await v.stat(`${frameDir}/chunk-00000000`))?.size ?? 0) +
       ((await v.stat(`${frameDir}/chunk-00000001`))?.size ?? 0);
     expect(storedSize).toBeLessThan(overlay.byteLength / 10);
-    expect((await loadStateDiskOverlay(v))?.size).toBe(overlay.byteLength);
+    const journalBytes = await stateDiskOverlayByteLength(v);
+    expect(journalBytes).toBeGreaterThanOrEqual(overlay.byteLength);
+    expect((await loadStateDiskOverlay(v))?.size).toBe(journalBytes);
+    const image = await materializeStateDiskImage(STATE_SECTOR * 8193, v);
+    expect(image[0]).toBe(0x44);
+    expect(image[STATE_SECTOR * 8192]).toBe(0x44);
   });
 
   it("reset clears disk overlay and state", async () => {

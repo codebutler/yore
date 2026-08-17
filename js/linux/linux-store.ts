@@ -21,9 +21,11 @@
 
 import {
   applyDiskOverlayStream,
+  applyDiskOverlayStreamInPlace,
   applyDiskOverlayBlobStreamInPlace,
   inspectDiskOverlayBlobStream,
   inspectDiskOverlayStream,
+  splitDiskOverlayStream,
   TINYEMU_BLOCK_SIZE,
 } from "../apps/machines/disk-overlay.ts";
 import type { LinuxMode } from "./mode.ts";
@@ -196,42 +198,36 @@ const JOURNAL_FRAME_RE = /^frame-([0-9]+)$/;
 const JOURNAL_CHUNK_BYTES = 4 * 1024 * 1024;
 type StateDiskOverlay = Blob | Uint8Array;
 
-function stateDiskOverlaySize(overlay: StateDiskOverlay): number {
-  return overlay instanceof Blob ? overlay.size : overlay.byteLength;
-}
-
-async function stateDiskOverlayChunk(
-  overlay: StateDiskOverlay,
-  start: number,
-  end: number,
-): Promise<ArrayBuffer> {
-  if (overlay instanceof Blob) return overlay.slice(start, end).arrayBuffer();
-  return overlay.slice(start, end).buffer;
-}
-
 type StateDiskJournalFrame = {
   generation: number;
   chunkPaths: string[];
   size: number;
   encoding: "identity" | "gzip";
+  chunksAreFrames: boolean;
 };
 
 type StateDiskJournalManifest = {
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   size: number;
   chunks: number;
   encoding?: "gzip";
 };
 
-async function gzipStateDiskChunk(bytes: ArrayBuffer): Promise<Blob> {
-  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
+async function gzipStateDiskChunk(bytes: Uint8Array): Promise<Blob> {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const stream = new Blob([copy.buffer]).stream().pipeThrough(new CompressionStream("gzip"));
   return new Response(stream).blob();
+}
+
+async function gunzipStateDiskChunk(blob: Blob): Promise<Uint8Array<ArrayBuffer>> {
+  const stream = blob.stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 async function decodeStateDiskChunk(blob: Blob, encoding: "identity" | "gzip"): Promise<Blob> {
   if (encoding === "identity") return blob;
-  const stream = blob.stream().pipeThrough(new DecompressionStream("gzip"));
-  return new Response(stream).blob();
+  return new Blob([await gunzipStateDiskChunk(blob)], { type: "application/octet-stream" });
 }
 
 async function stateDiskJournalFrames(
@@ -260,6 +256,7 @@ async function stateDiskJournalFrames(
         chunkPaths: [entry.path],
         size: stat.size,
         encoding: "identity",
+        chunksAreFrames: false,
       });
       continue;
     }
@@ -269,7 +266,7 @@ async function stateDiskJournalFrames(
         await (await vfs.readBlob(`${entry.path}/manifest.json`)).text(),
       ) as StateDiskJournalManifest;
       if (
-        (manifest.version !== 1 && manifest.version !== 2) ||
+        (manifest.version !== 1 && manifest.version !== 2 && manifest.version !== 3) ||
         !Number.isSafeInteger(manifest.size) ||
         manifest.size <= 0 ||
         !Number.isSafeInteger(manifest.chunks) ||
@@ -281,7 +278,8 @@ async function stateDiskJournalFrames(
       frames.push({
         generation,
         size: manifest.size,
-        encoding: manifest.version === 2 ? "gzip" : "identity",
+        encoding: manifest.version >= 2 ? "gzip" : "identity",
+        chunksAreFrames: manifest.version === 3,
         chunkPaths: Array.from(
           { length: manifest.chunks },
           (_, index) => `${entry.path}/chunk-${String(index).padStart(8, "0")}`,
@@ -301,8 +299,8 @@ async function writeStateDiskJournalFrame(
 ): Promise<void> {
   const dir = linuxDiskJournalDir(mode);
   await mkdirp(vfs, dir);
-  const frames = await stateDiskJournalFrames(vfs, mode);
-  const generation = (frames.at(-1)?.generation ?? 0) + 1;
+  const existingFrames = await stateDiskJournalFrames(vfs, mode);
+  const generation = (existingFrames.at(-1)?.generation ?? 0) + 1;
   const name = `frame-${String(generation).padStart(8, "0")}`;
   const frameDir = `${dir}/${name}`;
   if (await vfs.stat(frameDir)) {
@@ -311,14 +309,12 @@ async function writeStateDiskJournalFrame(
   }
   await mkdirp(vfs, frameDir);
 
-  let chunks = 0;
-  const size = stateDiskOverlaySize(overlay);
-  for (let offset = 0; offset < size; offset += JOURNAL_CHUNK_BYTES) {
-    // Hand IndexedDB bounded records. Runtime saves arrive as Uint8Array so
-    // Chromium never has to reread a large transient Blob backing store.
-    const bytes = await stateDiskOverlayChunk(overlay, offset, offset + JOURNAL_CHUNK_BYTES);
-    const blob = await gzipStateDiskChunk(bytes);
-    const chunkName = `chunk-${String(chunks).padStart(8, "0")}`;
+  const bytes = overlay instanceof Blob ? new Uint8Array(await overlay.arrayBuffer()) : overlay;
+  const chunks = splitDiskOverlayStream(bytes, JOURNAL_CHUNK_BYTES);
+  for (const [index, frame] of chunks.entries()) {
+    // Hand IndexedDB compressed, bounded, independently replayable records.
+    const blob = await gzipStateDiskChunk(frame);
+    const chunkName = `chunk-${String(index).padStart(8, "0")}`;
     await vfs.write(`${frameDir}/${chunkName}`, {
       type: "file",
       blob,
@@ -327,13 +323,13 @@ async function writeStateDiskJournalFrame(
       origName: chunkName,
       versioning: false,
     });
-    chunks += 1;
   }
 
+  const size = chunks.reduce((total, frame) => total + frame.byteLength, 0);
   const manifest: StateDiskJournalManifest = {
-    version: 2,
+    version: 3,
     size,
-    chunks,
+    chunks: chunks.length,
     encoding: "gzip",
   };
   const body = JSON.stringify(manifest);
@@ -402,6 +398,18 @@ export async function loadStateDiskOverlay(
   }
 }
 
+/** Uncompressed CBHD journal byte length without reading/decompressing payloads. */
+export async function stateDiskOverlayByteLength(
+  v?: LinuxStoreVfs,
+  mode: LinuxMode = "mmu",
+): Promise<number> {
+  const vfs = await vfsOf(v);
+  const st = await vfs.stat(linuxDiskPath(mode));
+  const baseSize = st && st.type !== "folder" ? (st.size ?? 0) : 0;
+  const frames = await stateDiskJournalFrames(vfs, mode);
+  return baseSize + frames.reduce((size, frame) => size + frame.size, 0);
+}
+
 export async function deleteStateDiskOverlay(
   v?: LinuxStoreVfs,
   mode: LinuxMode = "mmu",
@@ -426,9 +434,35 @@ export async function materializeStateDiskImage(
   // without a second multi-hundred-MB / GiB copy.
   const sab = new SharedArrayBuffer(bytes);
   const image = new Uint8Array(sab);
-  const overlay = await loadStateDiskOverlay(v, mode);
-  if (!overlay) return image;
-  await applyDiskOverlayBlobStreamInPlace(image, overlay, STATE_SECTOR);
+  const vfs = await vfsOf(v);
+  const basePath = linuxDiskPath(mode);
+  const base = await vfs.stat(basePath);
+  if (base && base.type !== "folder" && base.size) {
+    await applyDiskOverlayBlobStreamInPlace(image, await vfs.readBlob(basePath), STATE_SECTOR);
+  }
+  for (const frame of await stateDiskJournalFrames(vfs, mode)) {
+    if (!frame.chunksAreFrames) {
+      const parts: Blob[] = [];
+      for (const chunkPath of frame.chunkPaths) {
+        parts.push(await decodeStateDiskChunk(await vfs.readBlob(chunkPath), frame.encoding));
+      }
+      await applyDiskOverlayBlobStreamInPlace(
+        image,
+        new Blob(parts, { type: "application/octet-stream" }),
+        STATE_SECTOR,
+      );
+      continue;
+    }
+    let decodedSize = 0;
+    for (const chunkPath of frame.chunkPaths) {
+      const chunk = await gunzipStateDiskChunk(await vfs.readBlob(chunkPath));
+      decodedSize += chunk.byteLength;
+      applyDiskOverlayStreamInPlace(image, chunk);
+    }
+    if (decodedSize !== frame.size) {
+      throw new Error(`incomplete state-disk journal frame ${frame.generation}`);
+    }
+  }
   return image;
 }
 

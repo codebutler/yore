@@ -337,13 +337,7 @@ describe("linux-store", () => {
   });
 
   it("reset clears disk overlay and state", async () => {
-    let releasedDeletedStorage = false;
-    const v: LinuxStoreVfs = {
-      ...memVfs(),
-      async releaseDeletedStorage() {
-        releasedDeletedStorage = true;
-      },
-    };
+    const v = memVfs();
     await saveLinuxState({ installed: true, diskBytes: 4096 }, v);
     const sector = new Uint8Array(STATE_SECTOR);
     sector[0] = 1;
@@ -374,7 +368,43 @@ describe("linux-store", () => {
     expect(await v.stat(linuxDiskJournalDir())).toBeNull();
     expect(await v.stat(linuxDiskJournalDir("nommu"))).toBeNull();
     expect(await loadBootMirror(v)).toBeNull();
-    expect(releasedDeletedStorage).toBe(true);
+  });
+
+  it("keeps production disk chunks out of the shared VFS and drops them on reset", async () => {
+    const chunks = new Map<string, Blob>();
+    const deletedModes: Array<"mmu" | "nommu"> = [];
+    const v: LinuxStoreVfs = {
+      ...memVfs(),
+      async writeLinuxDiskChunk(mode, path, blob) {
+        chunks.set(`${mode}:${path}`, blob);
+      },
+      async readLinuxDiskChunk(mode, path) {
+        return chunks.get(`${mode}:${path}`);
+      },
+      async deleteLinuxDiskChunks(mode) {
+        deletedModes.push(mode);
+        for (const key of chunks.keys()) {
+          if (key.startsWith(`${mode}:`)) chunks.delete(key);
+        }
+      },
+    };
+    const sector = new Uint8Array(STATE_SECTOR);
+    sector[0] = 0x5a;
+    await appendStateDiskOverlay(
+      new Blob([packDiskOverlay([{ index: 2, data: sector }], STATE_SECTOR)]),
+      v,
+      "nommu",
+    );
+    const frameDir = `${linuxDiskJournalDir("nommu")}/frame-00000001`;
+    expect((await v.list(frameDir)).map((entry) => entry.name)).toEqual(["manifest.json"]);
+    expect(chunks.size).toBe(1);
+    expect((await materializeStateDiskImage(STATE_SECTOR * 4, v, "nommu"))[STATE_SECTOR * 2]).toBe(
+      0x5a,
+    );
+
+    await resetLinuxState({}, v);
+    expect(chunks.size).toBe(0);
+    expect(deletedModes).toEqual(["mmu", "nommu"]);
   });
 
   it("records a NOMMU boot mirror in NOMMU state metadata", async () => {

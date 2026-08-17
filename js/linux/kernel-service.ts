@@ -759,8 +759,26 @@ export function createKernelService(
 
   /** Factory reset: wipe the installed disk and boot mirror after shutdown. */
   async function resetLinux(opts: { keepHome?: boolean } = {}) {
-    await shutdown();
-    await resetLinuxState(opts);
+    let lock = stateLock;
+    if (!lock) {
+      lock = await acquireResourceLock(LINUX_LOCK_NAME);
+      if (!lock) {
+        throw new Error("Linux is already running in another tab — close it before resetting.");
+      }
+      stateLock = lock;
+    }
+    try {
+      // Keep the cross-tab lock while the disposable disk databases and their
+      // VFS commit manifests are removed. A contender must not cold-boot in
+      // the gap between shutdown and reset.
+      await shutdown({ releaseLock: false });
+      await resetLinuxState(opts);
+    } finally {
+      try {
+        await lock.release();
+      } catch {}
+      if (stateLock === lock) stateLock = null;
+    }
   }
 
   /** Shut down, then select the previous compatible installed generation. */

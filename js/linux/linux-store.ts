@@ -67,8 +67,10 @@ export type LinuxStoreVfs = {
   readBlob(path: string): Promise<Blob>;
   remove(path: string): Promise<unknown>;
   list(path: string): Promise<Array<{ path?: string; name?: string }>>;
-  /** Optional browser-VFS hook used after deleting multi-GB disk journals. */
-  releaseDeletedStorage?(): Promise<void>;
+  /** Optional production hooks for mode-isolated large-Blob storage. */
+  writeLinuxDiskChunk?(mode: LinuxMode, path: string, blob: Blob): Promise<void>;
+  readLinuxDiskChunk?(mode: LinuxMode, path: string): Promise<Blob | undefined>;
+  deleteLinuxDiskChunks?(mode: LinuxMode): Promise<void>;
 };
 
 export function linuxStatePath(mode: LinuxMode = "mmu"): string {
@@ -206,13 +208,15 @@ type StateDiskJournalFrame = {
   size: number;
   encoding: "identity" | "gzip";
   chunksAreFrames: boolean;
+  externalChunks: boolean;
 };
 
 type StateDiskJournalManifest = {
-  version: 1 | 2 | 3;
+  version: 1 | 2 | 3 | 4;
   size: number;
   chunks: number;
   encoding?: "gzip";
+  storage?: "linux-idb";
 };
 
 async function gzipStateDiskChunk(bytes: Uint8Array): Promise<Blob> {
@@ -301,6 +305,7 @@ async function stateDiskJournalFrames(
         size: stat.size,
         encoding: "identity",
         chunksAreFrames: false,
+        externalChunks: false,
       });
       continue;
     }
@@ -310,12 +315,16 @@ async function stateDiskJournalFrames(
         await (await vfs.readBlob(`${entry.path}/manifest.json`)).text(),
       ) as StateDiskJournalManifest;
       if (
-        (manifest.version !== 1 && manifest.version !== 2 && manifest.version !== 3) ||
+        (manifest.version !== 1 &&
+          manifest.version !== 2 &&
+          manifest.version !== 3 &&
+          manifest.version !== 4) ||
         !Number.isSafeInteger(manifest.size) ||
         manifest.size <= 0 ||
         !Number.isSafeInteger(manifest.chunks) ||
         manifest.chunks <= 0 ||
-        (manifest.version === 2 && manifest.encoding !== "gzip")
+        (manifest.version === 2 && manifest.encoding !== "gzip") ||
+        (manifest.version === 4 && manifest.storage !== "linux-idb")
       ) {
         continue;
       }
@@ -323,7 +332,8 @@ async function stateDiskJournalFrames(
         generation,
         size: manifest.size,
         encoding: manifest.version >= 2 ? "gzip" : "identity",
-        chunksAreFrames: manifest.version === 3,
+        chunksAreFrames: manifest.version >= 3,
+        externalChunks: manifest.version === 4,
         chunkPaths: Array.from(
           { length: manifest.chunks },
           (_, index) => `${entry.path}/chunk-${String(index).padStart(8, "0")}`,
@@ -352,6 +362,7 @@ async function writeStateDiskJournalFrame(
     await vfs.remove(frameDir);
   }
   await mkdirp(vfs, frameDir);
+  const externalChunks = typeof vfs.writeLinuxDiskChunk === "function";
 
   const bytes = overlay instanceof Blob ? new Uint8Array(await overlay.arrayBuffer()) : overlay;
   const chunks = splitDiskOverlayStream(bytes, JOURNAL_CHUNK_BYTES);
@@ -359,22 +370,28 @@ async function writeStateDiskJournalFrame(
     // Hand IndexedDB compressed, bounded, independently replayable records.
     const blob = await gzipStateDiskChunk(frame);
     const chunkName = `chunk-${String(index).padStart(8, "0")}`;
-    await vfs.write(`${frameDir}/${chunkName}`, {
-      type: "file",
-      blob,
-      mime: "application/octet-stream",
-      size: blob.size,
-      origName: chunkName,
-      versioning: false,
-    });
+    const chunkPath = `${frameDir}/${chunkName}`;
+    if (externalChunks) {
+      await vfs.writeLinuxDiskChunk!(mode, chunkPath, blob);
+    } else {
+      await vfs.write(chunkPath, {
+        type: "file",
+        blob,
+        mime: "application/octet-stream",
+        size: blob.size,
+        origName: chunkName,
+        versioning: false,
+      });
+    }
   }
 
   const size = chunks.reduce((total, frame) => total + frame.byteLength, 0);
   const manifest: StateDiskJournalManifest = {
-    version: 3,
+    version: externalChunks ? 4 : 3,
     size,
     chunks: chunks.length,
     encoding: "gzip",
+    ...(externalChunks ? { storage: "linux-idb" as const } : {}),
   };
   const body = JSON.stringify(manifest);
   await vfs.write(`${frameDir}/manifest.json`, {
@@ -389,9 +406,23 @@ async function writeStateDiskJournalFrame(
 
 async function deleteStateDiskJournal(vfs: LinuxStoreVfs, mode: LinuxMode): Promise<void> {
   const dir = linuxDiskJournalDir(mode);
-  if (!(await vfs.stat(dir))) return;
-  await emptyTree(vfs, dir);
-  await vfs.remove(dir);
+  if (await vfs.stat(dir)) {
+    await emptyTree(vfs, dir);
+    await vfs.remove(dir);
+  }
+  await vfs.deleteLinuxDiskChunks?.(mode);
+}
+
+async function readStateDiskJournalChunk(
+  vfs: LinuxStoreVfs,
+  mode: LinuxMode,
+  frame: StateDiskJournalFrame,
+  path: string,
+): Promise<Blob> {
+  if (!frame.externalChunks) return vfs.readBlob(path);
+  const blob = await vfs.readLinuxDiskChunk?.(mode, path);
+  if (!blob) throw new Error(`missing external state-disk chunk ${path}`);
+  return blob;
 }
 
 /** Append one incremental CBHD save to the durable state-disk journal.
@@ -428,7 +459,10 @@ export async function loadStateDiskOverlay(
     for (const frame of await stateDiskJournalFrames(vfs, mode)) {
       let decodedSize = 0;
       for (const chunkPath of frame.chunkPaths) {
-        const chunk = await decodeStateDiskChunk(await vfs.readBlob(chunkPath), frame.encoding);
+        const chunk = await decodeStateDiskChunk(
+          await readStateDiskJournalChunk(vfs, mode, frame, chunkPath),
+          frame.encoding,
+        );
         decodedSize += chunk.size;
         parts.push(chunk);
       }
@@ -525,7 +559,12 @@ export async function materializeStateDiskImage(
     if (!frame.chunksAreFrames) {
       const parts: Blob[] = [];
       for (const chunkPath of frame.chunkPaths) {
-        parts.push(await decodeStateDiskChunk(await vfs.readBlob(chunkPath), frame.encoding));
+        parts.push(
+          await decodeStateDiskChunk(
+            await readStateDiskJournalChunk(vfs, mode, frame, chunkPath),
+            frame.encoding,
+          ),
+        );
       }
       await applyDiskOverlayBlobStreamInPlace(
         image,
@@ -536,7 +575,9 @@ export async function materializeStateDiskImage(
     }
     let decodedSize = 0;
     for (const chunkPath of frame.chunkPaths) {
-      const chunk = await gunzipStateDiskChunk(await vfs.readBlob(chunkPath));
+      const chunk = await gunzipStateDiskChunk(
+        await readStateDiskJournalChunk(vfs, mode, frame, chunkPath),
+      );
       decodedSize += chunk.byteLength;
       applyDiskOverlayStreamInPlace(image, chunk);
     }
@@ -570,11 +611,6 @@ export async function resetLinuxState(
   if (!opts.keepHome) {
     await emptyTree(vfs, linuxHomeDir());
   }
-  // The journal chunks are IndexedDB Blobs. Chromium may keep their backing
-  // files charged against quota until the connection closes; without this,
-  // an immediate reinstall after Reset can fail with QuotaExceededError even
-  // though every old journal record is gone.
-  await vfs.releaseDeletedStorage?.();
   await ensureLinuxTree(vfs);
 }
 

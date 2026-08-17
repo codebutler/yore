@@ -134,39 +134,15 @@ function newId() {
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
-function requestDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+function openDB() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = (e) => upgradeFn(e);
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error || new Error("IDB open failed"));
   });
-}
-
-function openDB() {
-  if (dbPromise) return dbPromise;
-  dbPromise = requestDB();
   return dbPromise;
-}
-
-/**
- * Close and reopen the shared connection after a bulk delete. Chromium can
- * retain deleted IndexedDB Blob backing files (and keep charging them against
- * quota) until every connection that observed them closes. Chaining the next
- * open through the close also keeps concurrent VFS callers from receiving the
- * connection while it is being recycled.
- */
-async function releaseDeletedStorage(): Promise<void> {
-  const prior = dbPromise;
-  const reopened = (async () => {
-    if (prior) (await prior).close();
-    // Give Chromium's Blob cleanup/quota bookkeeping a task boundary before
-    // opening the database again.
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    return requestDB();
-  })();
-  dbPromise = reopened;
-  await reopened;
 }
 
 function upgradeFn(e: IDBVersionChangeEvent) {
@@ -416,8 +392,6 @@ export const userFS = {
     // the root inode itself (parentId: null).
     await this.purgePhantomRootChildren();
   },
-
-  releaseDeletedStorage,
 
   async purgePhantomRootChildren() {
     return tx("readwrite", async (store, t) => {

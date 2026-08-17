@@ -22,6 +22,11 @@ import { appEntries, wpEntry, saverEntry, type VfsEntry } from "./entries.ts";
 import { getSharedPathsSync } from "../net-fs/identity.ts";
 import { createVfsBroadcast } from "./broadcast.ts";
 import {
+  deleteLinuxDiskChunks,
+  readLinuxDiskChunk,
+  writeLinuxDiskChunk,
+} from "../linux/disk-journal-store.ts";
+import {
   createWriter,
   recordParts,
   coalesceBlob,
@@ -712,10 +717,8 @@ export async function storageQuotaShortfall(bytesNeeded: number): Promise<string
   }
 }
 
-/** Release storage held by deleted /Home IndexedDB Blob records. */
-export async function releaseDeletedStorage(): Promise<void> {
-  await userFS.releaseDeletedStorage();
-}
+/** Large Linux disk chunks live outside the general-purpose /Home database. */
+export { deleteLinuxDiskChunks, readLinuxDiskChunk, writeLinuxDiskChunk };
 
 // `opts` carries optional folder xattrs (currently just `icon`). On
 // fresh creates they're stamped into the initial record; on existing

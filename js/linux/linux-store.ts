@@ -213,13 +213,26 @@ type StateDiskJournalFrame = {
   generation: number;
   chunkPaths: string[];
   size: number;
+  encoding: "identity" | "gzip";
 };
 
 type StateDiskJournalManifest = {
-  version: 1;
+  version: 1 | 2;
   size: number;
   chunks: number;
+  encoding?: "gzip";
 };
+
+async function gzipStateDiskChunk(bytes: ArrayBuffer): Promise<Blob> {
+  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
+  return new Response(stream).blob();
+}
+
+async function decodeStateDiskChunk(blob: Blob, encoding: "identity" | "gzip"): Promise<Blob> {
+  if (encoding === "identity") return blob;
+  const stream = blob.stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).blob();
+}
 
 async function stateDiskJournalFrames(
   vfs: LinuxStoreVfs,
@@ -242,7 +255,12 @@ async function stateDiskJournalFrames(
     if (stat.type !== "folder") {
       // Compatibility with the original immutable, single-record journal.
       if (!stat.size) continue;
-      frames.push({ generation, chunkPaths: [entry.path], size: stat.size });
+      frames.push({
+        generation,
+        chunkPaths: [entry.path],
+        size: stat.size,
+        encoding: "identity",
+      });
       continue;
     }
 
@@ -251,17 +269,19 @@ async function stateDiskJournalFrames(
         await (await vfs.readBlob(`${entry.path}/manifest.json`)).text(),
       ) as StateDiskJournalManifest;
       if (
-        manifest.version !== 1 ||
+        (manifest.version !== 1 && manifest.version !== 2) ||
         !Number.isSafeInteger(manifest.size) ||
         manifest.size <= 0 ||
         !Number.isSafeInteger(manifest.chunks) ||
-        manifest.chunks <= 0
+        manifest.chunks <= 0 ||
+        (manifest.version === 2 && manifest.encoding !== "gzip")
       ) {
         continue;
       }
       frames.push({
         generation,
         size: manifest.size,
+        encoding: manifest.version === 2 ? "gzip" : "identity",
         chunkPaths: Array.from(
           { length: manifest.chunks },
           (_, index) => `${entry.path}/chunk-${String(index).padStart(8, "0")}`,
@@ -297,19 +317,25 @@ async function writeStateDiskJournalFrame(
     // Hand IndexedDB bounded records. Runtime saves arrive as Uint8Array so
     // Chromium never has to reread a large transient Blob backing store.
     const bytes = await stateDiskOverlayChunk(overlay, offset, offset + JOURNAL_CHUNK_BYTES);
+    const blob = await gzipStateDiskChunk(bytes);
     const chunkName = `chunk-${String(chunks).padStart(8, "0")}`;
     await vfs.write(`${frameDir}/${chunkName}`, {
       type: "file",
-      blob: new Blob([bytes], { type: "application/octet-stream" }),
+      blob,
       mime: "application/octet-stream",
-      size: bytes.byteLength,
+      size: blob.size,
       origName: chunkName,
       versioning: false,
     });
     chunks += 1;
   }
 
-  const manifest: StateDiskJournalManifest = { version: 1, size, chunks };
+  const manifest: StateDiskJournalManifest = {
+    version: 2,
+    size,
+    chunks,
+    encoding: "gzip",
+  };
   const body = JSON.stringify(manifest);
   await vfs.write(`${frameDir}/manifest.json`, {
     type: "file",
@@ -360,11 +386,15 @@ export async function loadStateDiskOverlay(
   try {
     if (st && st.type !== "folder" && st.size !== 0) parts.push(await vfs.readBlob(path));
     for (const frame of await stateDiskJournalFrames(vfs, mode)) {
-      const chunks = await Promise.all(frame.chunkPaths.map((chunk) => vfs.readBlob(chunk)));
-      if (chunks.reduce((size, chunk) => size + chunk.size, 0) !== frame.size) {
+      let decodedSize = 0;
+      for (const chunkPath of frame.chunkPaths) {
+        const chunk = await decodeStateDiskChunk(await vfs.readBlob(chunkPath), frame.encoding);
+        decodedSize += chunk.size;
+        parts.push(chunk);
+      }
+      if (decodedSize !== frame.size) {
         throw new Error(`incomplete state-disk journal frame ${frame.generation}`);
       }
-      parts.push(...chunks);
     }
     return parts.length ? new Blob(parts, { type: "application/octet-stream" }) : undefined;
   } catch {

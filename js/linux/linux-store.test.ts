@@ -253,6 +253,10 @@ describe("linux-store", () => {
       "chunk-00000001",
       "manifest.json",
     ]);
+    const storedSize =
+      ((await v.stat(`${frameDir}/chunk-00000000`))?.size ?? 0) +
+      ((await v.stat(`${frameDir}/chunk-00000001`))?.size ?? 0);
+    expect(storedSize).toBeLessThan(overlay.byteLength / 10);
     expect((await loadStateDiskOverlay(v))?.size).toBe(overlay.byteLength);
   });
 

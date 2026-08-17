@@ -10,6 +10,7 @@ import {
   loadBootGeneration,
   listBootGenerations,
   linuxDiskPath,
+  linuxDiskJournalDir,
   linuxBootDir,
   linuxBootCurrentDir,
   linuxBootSelectedPath,
@@ -21,6 +22,7 @@ import {
   saveStateDiskOverlay,
   loadStateDiskOverlay,
   materializeStateDiskImage,
+  stateDiskOverlayByteLength,
   STATE_SECTOR,
   writeBootMirror,
   writeBootSelection,
@@ -39,7 +41,10 @@ function memVfs(): LinuxStoreVfs {
     async stat(path) {
       const n = nodes.get(path);
       if (!n) return null;
-      return { type: n.type, size: n.size ?? (n.blob ? n.blob.size : n.body?.length) };
+      return {
+        type: n.type,
+        size: n.size ?? (n.blob ? n.blob.size : n.body?.length),
+      };
     },
     async mkdir(path) {
       nodes.set(path, { type: "folder" });
@@ -187,6 +192,9 @@ describe("linux-store", () => {
 
   it("journals incremental saves without forgetting earlier dirty sectors", async () => {
     const v = memVfs();
+    v.openWrite = async () => {
+      throw new Error("large Linux journals must not rewrite one growing VFS record");
+    };
     const first = new Uint8Array(STATE_SECTOR);
     first[0] = 0x11;
     const second = new Uint8Array(STATE_SECTOR);
@@ -210,6 +218,14 @@ describe("linux-store", () => {
       ]),
       v,
     );
+    expect(await v.stat(linuxDiskPath())).toBeNull();
+    expect((await v.list(linuxDiskJournalDir())).map((entry) => entry.name)).toEqual([
+      "frame-00000001",
+      "frame-00000002",
+    ]);
+    expect(
+      (await v.list(`${linuxDiskJournalDir()}/frame-00000001`)).map((entry) => entry.name),
+    ).toEqual(["chunk-00000000", "manifest.json"]);
     const beforeEmpty = (await loadStateDiskOverlay(v))?.size;
     expect(await appendStateDiskOverlay(new Blob([packDiskOverlay([], STATE_SECTOR)]), v)).toBe(
       false,
@@ -219,6 +235,35 @@ describe("linux-store", () => {
     const image = await materializeStateDiskImage(STATE_SECTOR * 4, v);
     expect(image[STATE_SECTOR]).toBe(0x33);
     expect(image[STATE_SECTOR * 2]).toBe(0x22);
+  });
+
+  it("persists large journal frames as bounded committed chunks", async () => {
+    const v = memVfs();
+    const sector = new Uint8Array(STATE_SECTOR);
+    sector[0] = 0x44;
+    const overlay = packDiskOverlay(
+      Array.from({ length: 8193 }, (_, index) => ({ index, data: sector })),
+      STATE_SECTOR,
+    );
+    expect(overlay.byteLength).toBeGreaterThan(4 * 1024 * 1024);
+
+    await appendStateDiskOverlay(overlay, v);
+    const frameDir = `${linuxDiskJournalDir()}/frame-00000001`;
+    expect((await v.list(frameDir)).map((entry) => entry.name)).toEqual([
+      "chunk-00000000",
+      "chunk-00000001",
+      "manifest.json",
+    ]);
+    const storedSize =
+      ((await v.stat(`${frameDir}/chunk-00000000`))?.size ?? 0) +
+      ((await v.stat(`${frameDir}/chunk-00000001`))?.size ?? 0);
+    expect(storedSize).toBeLessThan(overlay.byteLength / 10);
+    const journalBytes = await stateDiskOverlayByteLength(v);
+    expect(journalBytes).toBeGreaterThanOrEqual(overlay.byteLength);
+    expect((await loadStateDiskOverlay(v))?.size).toBe(journalBytes);
+    const image = await materializeStateDiskImage(STATE_SECTOR * 8193, v);
+    expect(image[0]).toBe(0x44);
+    expect(image[STATE_SECTOR * 8192]).toBe(0x44);
   });
 
   it("reset clears disk overlay and state", async () => {
@@ -250,6 +295,8 @@ describe("linux-store", () => {
     expect(await loadStateDiskOverlay(v)).toBeUndefined();
     expect(await loadLinuxState(v, "nommu")).toBeNull();
     expect(await loadStateDiskOverlay(v, "nommu")).toBeUndefined();
+    expect(await v.stat(linuxDiskJournalDir())).toBeNull();
+    expect(await v.stat(linuxDiskJournalDir("nommu"))).toBeNull();
     expect(await loadBootMirror(v)).toBeNull();
   });
 
@@ -312,7 +359,12 @@ describe("linux-store", () => {
         generation: 2,
         vmlinux: new Uint8Array([1]),
         initramfs: new Uint8Array([2]),
-        manifest: { generation: 2, kernelAbi: 14, mode: "mmu", system: "/nix/store/mmu" },
+        manifest: {
+          generation: 2,
+          kernelAbi: 14,
+          mode: "mmu",
+          system: "/nix/store/mmu",
+        },
       },
       v,
     );
@@ -444,11 +496,20 @@ describe("linux-store", () => {
       [`${guestGeneration}/vmlinux.wasm`, new Blob([new Uint8Array([0xca])])],
       [`${guestGeneration}/initramfs.cpio.gz`, new Blob([new Uint8Array([0xcb])])],
     ] as const) {
-      await v.write(path, { type: "file", blob, size: blob.size, versioning: false });
+      await v.write(path, {
+        type: "file",
+        blob,
+        size: blob.size,
+        versioning: false,
+      });
     }
     const body = JSON.stringify(manifest);
     for (const dir of [guestGeneration, guestCurrent]) {
-      await v.write(`${dir}/manifest.json`, { type: "file", body, size: body.length });
+      await v.write(`${dir}/manifest.json`, {
+        type: "file",
+        body,
+        size: body.length,
+      });
     }
 
     expect(await archiveGuestBootMirror("nommu", v)).toBe(true);

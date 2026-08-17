@@ -751,7 +751,7 @@ once nix-wasm took over the build.)
 
 In rough dependency order.
 
-### Installed-system persistence (#177) — implementation complete, headed gate pending
+### Installed-system persistence (#177) — implementation and acceptance complete
 
 The guest-side install/installed split, second virtio-blk device, standard Nix
 system generations, atomic boot export, legacy-profile migration, and
@@ -761,10 +761,11 @@ earlier sectors, flushes before kill, locks across tabs, enforces a quota guard,
 exposes Reset Linux and Roll Back Linux, and preserves the MMU/NOMMU selector.
 Rollback filters retained generations by the selected mode and exact engine ABI,
 then the guest synchronizes its installed profile to the host-selected boot
-generation before activation. Pure store/journal/generation tests and repository
-CI gates cover the mechanics. The remaining release gate is one headed install
-→ switch generation → Shut Down → rollback → relaunch run in each memory mode,
-including repeated mode switches with both installed disks retained.
+generation before activation. Pure store/journal/generation tests cover the
+mechanics. The production-backed `linux-persistence-e2e.yml` release lane runs a
+headed install → cold boot → switch generation → Shut Down → rollback → relaunch
+chain in both memory modes, verifies that both installed disks survive repeated
+mode switches, and finishes with Reset → reseed while shared home data remains.
 
 ### `ninepd` — the guest's read-only 9P file server (nix-wasm; lights up /Linux)
 The pc half of issue #472 is fully landed and headless-verified (guest-9p

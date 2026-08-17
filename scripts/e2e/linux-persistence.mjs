@@ -1,0 +1,318 @@
+// Production-backed acceptance for nix-wasm#177.
+//
+// This deliberately drives the real Linux application and the live dual-mode
+// channel. It is too expensive for the ordinary PR lane, so CI runs it headed
+// under Xvfb from the dedicated workflow. A pass proves the whole persistence
+// contract in one browser profile: install, cold boot, mode isolation,
+// generations, host rollback, and reset/reseed with shared home retained.
+//
+// Usage:
+//   node scripts/e2e/linux-persistence.mjs http://127.0.0.1:8977 artifacts
+
+import { chromium } from "playwright";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const BASE = process.argv[2] || "http://127.0.0.1:8977";
+const ARTIFACTS = resolve(process.argv[3] || "linux-persistence-artifacts");
+const HEADED = process.env.HEADED === "1";
+const BOOT_TIMEOUT = Number(process.env.LINUX_BOOT_TIMEOUT_MS || 3_600_000);
+const COMMAND_TIMEOUT = Number(process.env.LINUX_COMMAND_TIMEOUT_MS || 900_000);
+const USER = `linux-177-${Date.now()}`;
+mkdirSync(ARTIFACTS, { recursive: true });
+
+const browser = await chromium.launch({
+  headless: !HEADED,
+  args: ["--no-sandbox", "--disable-dev-shm-usage"],
+});
+const context = await browser.newContext({
+  viewport: { width: 1280, height: 800 },
+});
+const page = await context.newPage();
+const pageErrors = [];
+const consoleErrors = [];
+page.on("pageerror", (error) => pageErrors.push(error.message));
+page.on("console", (message) => {
+  if (message.type() === "error") consoleErrors.push(message.text());
+});
+
+await page.addInitScript(() => {
+  localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
+  localStorage.setItem("yore.term.defaults", JSON.stringify({ renderer: "xterm", shell: "linux" }));
+});
+
+let failures = 0;
+const check = (condition, label, detail = "") => {
+  const ok = Boolean(condition);
+  console.log(`  ${ok ? "ok  " : "FAIL"} ${label}${detail ? ` — ${detail}` : ""}`);
+  if (!ok) failures++;
+  return ok;
+};
+const step = (label) => console.log(`\n[linux-persistence] ${label}`);
+const shot = async (name) => {
+  await page.screenshot({ path: `${ARTIFACTS}/${name}.png`, fullPage: true });
+};
+async function loadDesktop() {
+  await page.goto(`${BASE}/?user=${USER}`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("yore-taskbar", { timeout: 30_000 });
+}
+
+async function setMode(mode) {
+  await page.evaluate((value) => localStorage.setItem("yore.linux.mode", value), mode);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector("yore-taskbar", { timeout: 30_000 });
+}
+
+async function beginConsole() {
+  await page.evaluate(() => {
+    window.__linux177 = { ready: false, error: "", text: "", send: null };
+    import("/js/app-registry.ts")
+      .then((registry) => registry.loadAppModule("linux"))
+      .then((linux) => linux.openConsole())
+      .then((session) => {
+        const decoder = new TextDecoder();
+        session.onData((bytes) => {
+          window.__linux177.text +=
+            typeof bytes === "string" ? bytes : decoder.decode(bytes, { stream: true });
+        });
+        window.__linux177.send = (text) => session.write(text);
+        window.__linux177.ready = true;
+      })
+      .catch((error) => {
+        window.__linux177.error = error?.stack || error?.message || String(error);
+      });
+  });
+}
+
+// A fresh image opens the real installer. An already-installed image skips it.
+async function finishInstallerIfPresent() {
+  const next = page.locator(".setup-next");
+  const appeared = await next
+    .waitFor({ state: "visible", timeout: 20_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!appeared) return false;
+  await next.click();
+  await page.locator(".nsis-finish-title").waitFor({ state: "visible", timeout: BOOT_TIMEOUT });
+  await next.click();
+  return true;
+}
+
+async function boot(mode, label, { expectInstaller = false } = {}) {
+  step(`${label}: boot ${mode.toUpperCase()}`);
+  await beginConsole();
+  const installer = await finishInstallerIfPresent();
+  check(
+    installer === expectInstaller,
+    `${label}: installer ${expectInstaller ? "ran" : "was skipped"}`,
+  );
+  await page.waitForFunction(
+    () => window.__linux177?.ready || window.__linux177?.error,
+    undefined,
+    { timeout: BOOT_TIMEOUT },
+  );
+  const bootError = await page.evaluate(() => window.__linux177.error);
+  if (bootError) throw new Error(`${label}: Linux boot failed: ${bootError}`);
+  await page.evaluate(() => window.__linux177.send("\n"));
+  await page.waitForFunction(() => window.__linux177.text.includes("# "), undefined, {
+    timeout: 60_000,
+  });
+  await runGuest(
+    `mode=$(sed -n 's/.*"mode"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p' /run/current-system/boot/manifest.json | head -n1); printf 'MODE=%s\\n' "$mode"`,
+    `MODE=${mode}`,
+    60_000,
+  );
+  await shot(`${label}-${mode}-booted`);
+  return installer;
+}
+
+async function runGuest(command, marker, timeout = COMMAND_TIMEOUT) {
+  const start = await page.evaluate(() => window.__linux177.text.length);
+  await page.evaluate((text) => window.__linux177.send(`${text}\n`), command);
+  await page.waitForFunction(
+    ([offset, expected]) => {
+      const output = window.__linux177.text.slice(offset);
+      const firstNewline = output.indexOf("\n");
+      return firstNewline >= 0 && output.slice(firstNewline + 1).includes(expected);
+    },
+    [start, marker],
+    { timeout },
+  );
+  return page.evaluate((offset) => window.__linux177.text.slice(offset), start);
+}
+
+async function guestGeneration(expected) {
+  const output = await runGuest(
+    `printf 'GEN=%s\\n' "$(yore-system generation)"`,
+    `GEN=${expected}`,
+    60_000,
+  );
+  return /GEN=([0-9]+)/.exec(output)?.[1];
+}
+
+async function state(mode) {
+  return page.evaluate(async (selectedMode) => {
+    const store = await import("/js/linux/linux-store.ts");
+    const vfs = await import("/js/vfs/index.ts");
+    const current = await store.loadBootMirror(undefined, selectedMode);
+    const metadata = await store.loadLinuxState(undefined, selectedMode);
+    const disk = await vfs.stat(store.linuxDiskPath(selectedMode));
+    const home = await vfs.stat(`${store.linuxHomeDir()}/persist-${selectedMode}`);
+    return {
+      metadata,
+      manifest: current?.manifest ?? null,
+      diskBytes: disk?.size ?? 0,
+      homePresent: Boolean(home),
+    };
+  }, mode);
+}
+
+async function shutdown() {
+  await page.evaluate(async () => {
+    const registry = await import("/js/app-registry.ts");
+    const linux = await registry.loadAppModule("linux");
+    await linux.shutDownLinux();
+  });
+}
+
+async function confirmAction(method, buttonName) {
+  await page.evaluate((name) => {
+    window.__linux177Action = { done: false, error: "" };
+    import("/js/app-registry.ts")
+      .then((registry) => registry.loadAppModule("linux"))
+      .then((linux) => linux[name]())
+      .then(() => {
+        window.__linux177Action.done = true;
+      })
+      .catch((error) => {
+        window.__linux177Action.error = error?.stack || error?.message || String(error);
+      });
+  }, method);
+  await page.getByRole("button", { name: buttonName, exact: true }).click({ timeout: 30_000 });
+  await page.waitForFunction(
+    () => window.__linux177Action.done || window.__linux177Action.error,
+    undefined,
+    { timeout: BOOT_TIMEOUT },
+  );
+  const error = await page.evaluate(() => window.__linux177Action.error);
+  if (error) throw new Error(`${method} failed: ${error}`);
+}
+
+async function proveMode(mode) {
+  const upper = mode.toUpperCase();
+  await setMode(mode);
+  await boot(mode, `${mode}-install`, { expectInstaller: true });
+  await runGuest(
+    `printf '%s\\n' '${mode}-home-survives' > /root/persist-${mode}; sync; printf 'HOME-WRITTEN-${upper}\\n'`,
+    `HOME-WRITTEN-${upper}`,
+  );
+  check((await guestGeneration("1")) === "1", `${upper}: fresh install is generation 1`);
+  await shutdown();
+
+  let durable = await state(mode);
+  check(durable.metadata?.installed, `${upper}: installed state is durable`);
+  check(durable.metadata?.bootMode === mode, `${upper}: state records the correct mode`);
+  check(durable.manifest?.generation === 1, `${upper}: host mirror retained generation 1`);
+  check(durable.manifest?.mode === mode, `${upper}: host mirror is mode-coherent`);
+  check(durable.diskBytes > 0, `${upper}: state-disk journal exists`);
+  check(durable.homePresent, `${upper}: offline home mirror contains sentinel`);
+
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector("yore-taskbar", { timeout: 30_000 });
+  await boot(mode, `${mode}-cold`, { expectInstaller: false });
+  check((await guestGeneration("1")) === "1", `${upper}: cold boot restored generation 1`);
+  await runGuest(
+    `test "$(cat /root/persist-${mode})" = '${mode}-home-survives'; printf 'HOME-RC=%s\\n' "$?"`,
+    "HOME-RC=0",
+  );
+
+  const switched = await runGuest(
+    `system=$(readlink /run/current-system); yore-system switch "$system"; printf 'GEN-AFTER=%s\\n' "$(yore-system generation)"`,
+    "GEN-AFTER=2",
+    COMMAND_TIMEOUT,
+  );
+  check(/GEN-AFTER=2\b/.test(switched), `${upper}: yore-system created generation 2`);
+  await shutdown();
+  durable = await state(mode);
+  check(durable.manifest?.generation === 2, `${upper}: host archived generation 2`);
+
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector("yore-taskbar", { timeout: 30_000 });
+  await boot(mode, `${mode}-generation-2`, { expectInstaller: false });
+  check((await guestGeneration("2")) === "2", `${upper}: cold boot selected generation 2`);
+
+  await confirmAction("rollbackLinux", "Shut Down & Roll Back");
+  durable = await state(mode);
+  check(durable.manifest?.generation === 1, `${upper}: host rollback selected generation 1`);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector("yore-taskbar", { timeout: 30_000 });
+  await boot(mode, `${mode}-rolled-back`, { expectInstaller: false });
+  check((await guestGeneration("1")) === "1", `${upper}: guest profile followed host rollback`);
+  await shutdown();
+}
+
+try {
+  await loadDesktop();
+  const defaultMode = await page.evaluate(async () => {
+    localStorage.removeItem("yore.linux.mode");
+    return (await import("/js/linux/mode.ts")).loadLinuxMode();
+  });
+  check(defaultMode === "nommu", "NOMMU is the default memory mode");
+
+  await proveMode("nommu");
+  await proveMode("mmu");
+
+  step("cross-mode isolation");
+  const [nommu, mmu] = await Promise.all([state("nommu"), state("mmu")]);
+  check(nommu.metadata?.bootMode === "nommu", "NOMMU state remains namespaced");
+  check(mmu.metadata?.bootMode === "mmu", "MMU state remains namespaced");
+  check(
+    nommu.diskBytes > 0 && mmu.diskBytes > 0,
+    "both mode-specific disk journals remain installed",
+  );
+  check(nommu.homePresent && mmu.homePresent, "both modes see their shared-home sentinels");
+
+  step("reset and reseed");
+  await setMode("nommu");
+  await confirmAction("resetLinux", "Reset");
+  const [nommuReset, mmuReset] = await Promise.all([state("nommu"), state("mmu")]);
+  check(!nommuReset.metadata && !mmuReset.metadata, "reset removed both installed systems");
+  check(!nommuReset.diskBytes && !mmuReset.diskBytes, "reset removed both disk journals");
+  check(nommuReset.homePresent && mmuReset.homePresent, "reset retained shared home");
+  await boot("nommu", "nommu-reseed", { expectInstaller: false });
+  check((await guestGeneration("1")) === "1", "reseeded NOMMU starts at generation 1");
+  await runGuest(
+    "test -f /root/persist-nommu -a -f /root/persist-mmu; printf 'RESET-HOME-RC=%s\\n' \"$?\"",
+    "RESET-HOME-RC=0",
+  );
+  await shutdown();
+  await shot("final-pass");
+} catch (error) {
+  failures++;
+  console.error("[linux-persistence] fatal:", error?.stack || error);
+  await shot("fatal").catch(() => {});
+} finally {
+  check(pageErrors.length === 0, "no uncaught page errors", pageErrors.join(" | "));
+  check(
+    !consoleErrors.some((line) =>
+      /state disk flush failed|seed copy failed|No space left on device|Kernel panic/i.test(line),
+    ),
+    "no persistence, ENOSPC, or kernel-panic console errors",
+    consoleErrors.join(" | "),
+  );
+  const report = {
+    base: BASE,
+    headed: HEADED,
+    user: USER,
+    failures,
+    pageErrors,
+    consoleErrors,
+    finishedAt: new Date().toISOString(),
+  };
+  writeFileSync(`${ARTIFACTS}/report.json`, JSON.stringify(report, null, 2));
+  await context.close().catch(() => {});
+  await browser.close().catch(() => {});
+}
+
+console.log(`\n[linux-persistence] ${failures ? "FAIL" : "PASS"} (${failures} failure(s))`);
+process.exit(failures ? 1 : 0);

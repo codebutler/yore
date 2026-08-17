@@ -67,6 +67,8 @@ export type LinuxStoreVfs = {
   readBlob(path: string): Promise<Blob>;
   remove(path: string): Promise<unknown>;
   list(path: string): Promise<Array<{ path?: string; name?: string }>>;
+  /** Optional browser-VFS hook used after deleting multi-GB disk journals. */
+  releaseDeletedStorage?(): Promise<void>;
 };
 
 export function linuxStatePath(mode: LinuxMode = "mmu"): string {
@@ -568,6 +570,11 @@ export async function resetLinuxState(
   if (!opts.keepHome) {
     await emptyTree(vfs, linuxHomeDir());
   }
+  // The journal chunks are IndexedDB Blobs. Chromium may keep their backing
+  // files charged against quota until the connection closes; without this,
+  // an immediate reinstall after Reset can fail with QuotaExceededError even
+  // though every old journal record is gone.
+  await vfs.releaseDeletedStorage?.();
   await ensureLinuxTree(vfs);
 }
 

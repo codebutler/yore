@@ -712,6 +712,11 @@ export async function storageQuotaShortfall(bytesNeeded: number): Promise<string
   }
 }
 
+/** Release storage held by deleted /Home IndexedDB Blob records. */
+export async function releaseDeletedStorage(): Promise<void> {
+  await userFS.releaseDeletedStorage();
+}
+
 // `opts` carries optional folder xattrs (currently just `icon`). On
 // fresh creates they're stamped into the initial record; on existing
 // folders that haven't been tagged yet, the dispatcher backfills them

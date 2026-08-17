@@ -337,7 +337,13 @@ describe("linux-store", () => {
   });
 
   it("reset clears disk overlay and state", async () => {
-    const v = memVfs();
+    let releasedDeletedStorage = false;
+    const v: LinuxStoreVfs = {
+      ...memVfs(),
+      async releaseDeletedStorage() {
+        releasedDeletedStorage = true;
+      },
+    };
     await saveLinuxState({ installed: true, diskBytes: 4096 }, v);
     const sector = new Uint8Array(STATE_SECTOR);
     sector[0] = 1;
@@ -368,6 +374,7 @@ describe("linux-store", () => {
     expect(await v.stat(linuxDiskJournalDir())).toBeNull();
     expect(await v.stat(linuxDiskJournalDir("nommu"))).toBeNull();
     expect(await loadBootMirror(v)).toBeNull();
+    expect(releasedDeletedStorage).toBe(true);
   });
 
   it("records a NOMMU boot mirror in NOMMU state metadata", async () => {

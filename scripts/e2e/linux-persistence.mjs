@@ -19,6 +19,7 @@ const HEADED = process.env.HEADED === "1";
 const BOOT_TIMEOUT = Number(process.env.LINUX_BOOT_TIMEOUT_MS || 3_600_000);
 const COMMAND_TIMEOUT = Number(process.env.LINUX_COMMAND_TIMEOUT_MS || 900_000);
 const PROMPT_TIMEOUT = Number(process.env.LINUX_PROMPT_TIMEOUT_MS || 180_000);
+const SCOPE = process.env.LINUX_ACCEPTANCE_SCOPE || "full";
 const USER = `linux-177-${Date.now()}`;
 mkdirSync(ARTIFACTS, { recursive: true });
 
@@ -290,6 +291,15 @@ async function proveMode(mode) {
   );
 
   if (mode === "nommu") await proveSecondTabLocked();
+
+  // The reset scope isolates the expensive release gate that installs and
+  // cold-boots both modes, deletes both disk stores, and immediately reseeds.
+  // The default full scope additionally exercises generation 2 + rollback.
+  if (SCOPE === "reset") {
+    await shutdown();
+    await logStorage(`${mode}-complete`);
+    return;
+  }
 
   // Nix intentionally deduplicates `nix-env --set` when the candidate is the
   // exact active store path. The live channel contains one system closure per

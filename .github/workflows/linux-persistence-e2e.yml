@@ -6,6 +6,14 @@ name: Linux persistence E2E
 # version prove itself before merge; after merge it remains manually runnable.
 on:
   workflow_dispatch:
+    inputs:
+      scope:
+        description: Acceptance scope
+        type: choice
+        options:
+          - full
+          - reset
+        default: full
   push:
     branches:
       - agent/close-nix-wasm-177
@@ -51,6 +59,7 @@ jobs:
           HEADED: "1"
           LINUX_BOOT_TIMEOUT_MS: "3600000"
           LINUX_COMMAND_TIMEOUT_MS: "900000"
+          LINUX_ACCEPTANCE_SCOPE: ${{ inputs.scope || 'full' }}
         run: |
           set -o pipefail
           mkdir -p linux-persistence-artifacts

@@ -153,8 +153,8 @@ function surfView(
   const urlInput = new Input({ bare: true })
     .flat()
     .grow()
-    .attr("spellcheck", "false")
-    .attr("autocomplete", "off")
+    .spellcheck(false)
+    .autocomplete("off")
     .placeholder("Enter a server name or yore:// address");
 
   function paintUrlBar(): void {
@@ -587,7 +587,7 @@ function surfView(
   // ── Frame ───────────────────────────────────────────────────────────
 
   const frame = new ContentFrame()
-    .attr("referrerpolicy", "no-referrer")
+    .referrerPolicy("no-referrer")
     .sandbox(ASSET_SANDBOX)
     .absolute()
     .inset(0)
@@ -710,19 +710,15 @@ function surfView(
     back: { tooltip: "Back", enabled: canBack, onClick: () => void goBack() },
     forward: { tooltip: "Forward", enabled: canForward, onClick: () => void goForward() },
   });
-  const reloadBtn = navBtn("reload", "Reload")
-    .attr("act", "reload")
-    .onClick(() => {
-      if (useEngine.get() && isGeckoEnabled()) {
-        void engineView.reload();
-        return;
-      }
-      const current = history.current();
-      if (current) void load(current.url);
-    });
-  const goBtn = navBtn("enter-key", "Go")
-    .attr("act", "go")
-    .onClick(() => submit());
+  const reloadBtn = navBtn("reload", "Reload").onClick(() => {
+    if (useEngine.get() && isGeckoEnabled()) {
+      void engineView.reload();
+      return;
+    }
+    const current = history.current();
+    if (current) void load(current.url);
+  });
+  const goBtn = navBtn("enter-key", "Go").onClick(() => submit());
 
   const urlForm = new Form()
     .grow()

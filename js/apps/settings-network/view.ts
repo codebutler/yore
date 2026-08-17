@@ -145,8 +145,8 @@ class IpInput {
         .padY(1)
         .padX(0)
         .maxLen(3)
-        .attr("inputmode", "numeric")
-        .attr("aria-label", `octet ${i + 1}`)
+        .inputMode("numeric")
+        .ariaLabel(`octet ${i + 1}`)
         .onKey((key, preventDefault) => {
           if (key === ".") {
             preventDefault();
@@ -213,7 +213,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .padX(4)
     .outline("none")
     .grow()
-    .attr("aria-label", "IPv6 address")
+    .ariaLabel("IPv6 address")
     .bindValue(computed(() => vstatus.get().gateway6 || ""))
     .focusStyle((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
   const prefix6Input = new Input()
@@ -226,7 +226,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .padX(4)
     .outline("none")
     .grow()
-    .attr("aria-label", "IPv6 prefix")
+    .ariaLabel("IPv6 prefix")
     .bindValue(computed(() => vstatus.get().prefix6 || ""))
     .focusStyle((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
 
@@ -547,7 +547,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         // renders with the normal td padding, color, and bottom border.
         return tr.child(
           new TableCell()
-            .attr("colspan", "3")
+            .columnSpan(3)
             .opacity(0.5)
             .italic()
             .align("center")

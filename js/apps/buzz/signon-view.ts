@@ -74,10 +74,7 @@ function signonView(cx: ViewCx, chrome: WindowChrome, opts: SignonOpts): Interna
     .value(name.get())
     .onInput((v) => name.set(v))
     .onEnter(() => opts.onSignOn(name.get().trim()));
-  nameInput.bindAttr(
-    "disabled",
-    computed(() => (busy.get() ? "" : null)),
-  );
+  nameInput.bindDisabled(busy);
 
   const logo = new Box()
     .flexNone()

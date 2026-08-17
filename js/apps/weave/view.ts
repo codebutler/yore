@@ -156,7 +156,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
 
   const previewFrame = new ContentFrame()
     .sandbox("allow-same-origin allow-forms")
-    .attr("aria-label", "Preview")
+    .ariaLabel("Preview")
     .grow()
     .wFull()
     .minH(0)
@@ -175,7 +175,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   // trailing Span), no local flex/gap/icon-child wiring needed.
   const storeBtn = (label: string, icon: string, onClick: () => void) => {
     const b = new Button()
-      .attr("type", "button")
+      .type("button")
       .icon(icon, label || undefined)
       .onClick(onClick);
     if (!label) b.tooltip("Delete");
@@ -287,12 +287,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       schedulePreview();
     });
   const reqField = () =>
-    new Input({ bare: true })
-      .growAuto()
-      .minW(0)
-      .font(monoFont())
-      .size(12)
-      .attr("spellcheck", "false");
+    new Input({ bare: true }).growAuto().minW(0).font(monoFont()).size(12).spellcheck(false);
   const reqPath = reqField()
     .placeholder("/index.md")
     .onInput(() => schedulePreview());
@@ -461,10 +456,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   // Standard toolbar button (ToolButton = the shared .yore-toolbar-btn face).
   const publishBtn = new ToolButton()
     .tooltip("Publish to the live site")
-    .bindAttr(
-      "disabled",
-      computed(() => (publishingSig.get() ? "" : null)),
-    )
+    .bindDisabled(publishingSig)
     .child(new Icon("upload"))
     .child(new Span().size(12).letterSpacing(0.02).text("Publish"))
     .onClick(() => void publishSite());

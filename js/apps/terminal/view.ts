@@ -76,8 +76,8 @@ export function buildTerminalView(
       .color("inherit")
       .opacity(0.55)
       .hover((s) => s.opacity(1).bg(fg(0.15)))
-      .attr("tabindex", "-1")
-      .attr("aria-label", "Close tab")
+      .tabIndex(-1)
+      .ariaLabel("Close tab")
       // Opt out of the tab's HTML5 drag so a press on close never lifts it.
       .noDrag()
       .child(new Icon("close").size(12))
@@ -140,7 +140,7 @@ export function buildTerminalView(
     .color(fg(0.6))
     .cursor("pointer")
     .hover((s) => s.color(fg(1)).bg(fg(0.08)))
-    .attr("aria-label", "New tab")
+    .ariaLabel("New tab")
     .child(new Icon("plus").size(15))
     .onClick((e) => opts.onNewTab({ left: e.left, bottom: e.bottom }))
     .onRightClick((e) => opts.onNewTabDefaults({ left: e.left, bottom: e.bottom }));

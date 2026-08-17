@@ -50,9 +50,9 @@ await page.goto(`${BASE}/?user=Tester`, { waitUntil: "networkidle" });
 await page.evaluate((pkgId) => {
   window.__install = import("/js/packages/install.ts").then((m) => m.ensurePackage(pkgId));
 }, PKG);
-await page.waitForSelector(`${WIN} [data-page="welcome"]:not([hidden])`, { timeout: 15000 });
+await page.waitForSelector(`${WIN} yore-installer-welcome:not([hidden])`, { timeout: 15000 });
 await page.locator(`${WIN} [aria-label="Installer next"]`).click();
-await page.waitForSelector(`${WIN} [data-page="finish"]:not([hidden])`, { timeout: 600000 });
+await page.waitForSelector(`${WIN} yore-installer-finish:not([hidden])`, { timeout: 600000 });
 await page.locator(`${WIN} [aria-label="Installer next"]`).click();
 await page.evaluate(() => window.__install);
 console.log("install: OK");
@@ -101,7 +101,7 @@ await page.evaluate(async () => {
   const { openApp } = await import("/js/app-registry.ts");
   await openApp("butler");
 });
-await page.waitForSelector(`${WIN} [data-page="welcome"]:not([hidden])`, { timeout: 30000 });
+await page.waitForSelector(`${WIN} yore-installer-welcome:not([hidden])`, { timeout: 30000 });
 await page.locator(`${WIN} [aria-label="Installer cancel"]`).click();
 await page.waitForFunction(
   () =>

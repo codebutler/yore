@@ -213,7 +213,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .rounded("50%")
       .bg(fg(0.08))
       .bindStyle("object-fit", coverSig)
-      .bindAttr("src", srcSig);
+      .bindSrc(srcSig);
     let custom = false;
     store.identiconDataUri(pk, size).then((uri) => {
       if (!custom) srcSig.set(uri);
@@ -570,7 +570,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   function composer(): Box {
     const ta = new TextArea()
-      .attr("maxlength", String(MAX_CHARS))
+      .maxLen(MAX_CHARS)
       .placeholder("What's happening?")
       .resizable("vertical")
       .minH(56)
@@ -963,7 +963,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   function replyComposer(): Box {
     const ta = new TextArea()
-      .attr("maxlength", String(MAX_CHARS))
+      .maxLen(MAX_CHARS)
       .placeholder("Post your reply")
       .resizable("vertical")
       .minH(48)

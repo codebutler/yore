@@ -209,7 +209,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     .placeholder("Display name");
 
   const bioInputWidget = styleField(new TextArea())
-    .attr("maxlength", "200")
+    .maxLen(200)
     .rows(3)
     .value((prof && prof.bio) || "")
     .placeholder("A short bio")

@@ -808,6 +808,11 @@ class WindowTitle extends Widget {
   constructor() {
     super("yore-title");
   }
+
+  documentTitle(): this {
+    this.node.attr("data-document-title", "");
+    return this;
+  }
 }
 
 class WindowTitleIcon extends Icon {
@@ -1141,7 +1146,7 @@ export class WindowSurface extends Box {
       // (a double-click there means "rename", per document-window.js's
       // installDocumentRename) — same marker yore-window.js stamps.
       if (opts.document) {
-        titleSpan.attr("data-document-title", "");
+        titleSpan.documentTitle();
         if (opts.documentIcon) {
           titleSpan.child(new WindowTitleIcon(opts.documentIcon));
         }

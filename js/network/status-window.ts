@@ -109,7 +109,7 @@ function buildDialupBody(kit: DialupKit): { root: Widget; els: ModalEls } {
   // px-icon span (48px tall exactly), NOT the composited Glyph widget (whose
   // .yore-glyph wrapper is 4px taller); "port what painted".
   const modem = new Icon("modem").size(mobile ? 96 : 48);
-  modem.attr("aria-hidden", "true");
+  modem.ariaHidden();
   const logo = new Box()
     .flexCol()
     .items("center")

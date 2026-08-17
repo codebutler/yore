@@ -208,7 +208,8 @@ export class Surface extends Widget {
 
   /** Mark this surface as menu chrome for the shell's outside-click guard. */
   contextMenuChrome(): this {
-    return this.attr("role", "menu");
+    this.node.attr("role", "menu");
+    return this;
   }
 
   /** Set the surface's z-band (yore-window scheme). */

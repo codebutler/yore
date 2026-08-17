@@ -138,8 +138,8 @@ export function buildStatusView(): StatusViewHandle {
     .padX(6)
     .color(fg(0.9))
     .maxLen(64)
-    .attr("spellcheck", "false")
-    .attr("autocomplete", "off")
+    .spellcheck(false)
+    .autocomplete("off")
     // base.css `input:focus` also paints an inset outline (accent .6, offset
     // -1) that the classic sheet's `outline: none` (lower specificity) never
     // suppressed — restore it over the Input default's `outline: none`.

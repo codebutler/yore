@@ -126,7 +126,7 @@ export function buildFilerView(
     .color(fg())
     .hover((b) => b.color(fg(0.85)))
     .tooltip("Find (Ctrl/⌘+F)")
-    .attr("aria-label", "Find")
+    .ariaLabel("Find")
     .child(new Icon("search").w(15).h(15))
     .onClick(() => findVisible.set(!findVisible.get()));
 

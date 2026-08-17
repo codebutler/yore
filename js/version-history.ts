@@ -121,7 +121,7 @@ async function buildPreview(tk: Toolkit, panel: BoxWidget, entryId: string, vid:
     // still reserved ~20px of panel height. The classic `.yore-vh-image` rule
     // set `display: block` to collapse the panel to the image's own height.
     img.display("block");
-    img.attr("alt", "Version preview");
+    img.alt("Version preview");
     img.src(snapshot.body as string);
     panel.child(img);
     return;

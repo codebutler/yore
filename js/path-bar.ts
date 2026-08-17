@@ -200,7 +200,7 @@ function initializePathBar(
       .hover((s) => s.bg(accent(0.12)))
       .active((s) => s.bg(accent(0.12)));
     if (!isFirst) btn.borderLeft(accent(0.35));
-    btn.attr("aria-label", label);
+    btn.ariaLabel(label);
     btn.tooltip(label);
     if (disabled) {
       btn.disabled(true).opacity(0.4).cursor("default");
@@ -397,7 +397,7 @@ function initializePathBar(
       .active((s) => s.bg(accent(0.15)));
     if (!editMode) b.groupHover((s) => s.opacity(1));
     b.translate(0, "-50%");
-    b.attr("aria-label", label);
+    b.ariaLabel(label);
     b.tooltip(label);
     // Keep the input focused when clicking the toggle (so its blur — which
     // would exit edit mode — doesn't race our click).
@@ -450,9 +450,9 @@ function initializePathBar(
         .color(fg(0.95))
         .focusStyle((i) => i.outline("none"));
       field.letterSpacing("inherit");
-      field.attr("spellcheck", "false");
-      field.attr("autocapitalize", "off");
-      field.attr("autocomplete", "off");
+      field.spellcheck(false);
+      field.autocapitalize("off");
+      field.autocomplete("off");
       field.value(currentPath);
       field.onBlur(() => exitEdit());
       field.onInput(() => void updateCompletions());

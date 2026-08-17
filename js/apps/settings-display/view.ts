@@ -44,8 +44,8 @@ function accentPicker(current: Signal<AccentId>): Box {
     .gap(4)
     .padT(4)
     .padB(2)
-    .attr("role", "radiogroup")
-    .attr("aria-label", "Accent color");
+    .radioGroup()
+    .ariaLabel("Accent color");
 
   for (const opt of ACCENT_SWATCHES) {
     const on = computed(() => current.get() === opt.id);
@@ -67,12 +67,9 @@ function accentPicker(current: Signal<AccentId>): Box {
       .bg("transparent")
       .cursor("pointer")
       .tooltip(opt.label)
-      .attr("aria-label", opt.label)
-      .attr("role", "radio")
-      .bindAttr(
-        "aria-checked",
-        computed(() => (on.get() ? "true" : "false")),
-      )
+      .ariaLabel(opt.label)
+      .radioControl()
+      .bindCheckedState(on)
       .hover((b) => b.bg("transparent"))
       .active((b) => b.bg("transparent"))
       .focusStyle((b) => b.outline(`2px solid ${opt.swatch}`).outlineOffset(1), {

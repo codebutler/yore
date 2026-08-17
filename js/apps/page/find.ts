@@ -116,8 +116,8 @@ function mountPanel(entry: PageEntry): FindState {
   const row2 = row().children([replace, replOne, replAll, caseToggle]);
 
   const panel = new Box()
-    .attr("role", "search")
-    .attr("aria-label", "Find and replace")
+    .searchRegion()
+    .ariaLabel("Find and replace")
     .flexCol()
     .gap(4)
     .padX(6)

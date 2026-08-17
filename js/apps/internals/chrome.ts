@@ -126,7 +126,7 @@ export function monFilterInput(placeholder: string, value: Signal<string>): Sear
   // whole sub-tab to the filter signal — rebuilding it (and dropping the
   // field's focus) on every keystroke.
   const raw = signal(untrack(() => value.get()));
-  const field = new SearchField(raw, { placeholder }).grow().minW(80).attr("spellcheck", "false");
+  const field = new SearchField(raw, { placeholder }).grow().minW(80).spellcheck(false);
   field.own(effect(() => value.set(raw.get().trim().toLowerCase())));
   return field;
 }

@@ -116,8 +116,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
 
   const searchInput = new Input()
     .placeholder("Search for file name, title, or artist…")
-    .attr("autocomplete", "off")
-    .attr("spellcheck", "false")
+    .autocomplete("off")
+    .spellcheck(false)
     .onInput((v) => queryText.set(v))
     .onEnter(() => void store.runSearch(queryText.get()));
 

@@ -198,7 +198,7 @@ export function buildPageView(chrome: WindowChrome, opts: PageViewOpts): PageVie
     .child(plainButton("printer", "Print (Ctrl/⌘+P)", () => opts.onPrint()));
 
   const banner = new Label()
-    .attr("role", "status")
+    .statusRegion()
     .text("Read only — this file lives on another machine.")
     .padX(10)
     .padY(4)

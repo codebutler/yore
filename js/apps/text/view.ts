@@ -130,10 +130,7 @@ export function buildTextView(chrome: WindowChrome, opts: TextViewOpts): TextVie
     .tooltip("Hide preview")
     .onClick(() => opts.onPreviewToggle())
     .bindHidden(computed(() => !previewToggleVisible.get()))
-    .bindAttr(
-      "aria-pressed",
-      computed(() => (previewToggleActive.get() ? "true" : "false")),
-    )
+    .bindPressed(previewToggleActive)
     .bindStyle(
       "opacity",
       computed(() => (previewToggleActive.get() ? "1" : "0.5")),

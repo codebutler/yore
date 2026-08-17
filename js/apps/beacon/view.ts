@@ -493,8 +493,8 @@ function beaconView(
   const searchInput = new Input({ bare: true })
     .grow()
     .minW(0)
-    .attr("autocomplete", "off")
-    .attr("spellcheck", "false")
+    .autocomplete("off")
+    .spellcheck(false)
     .placeholder("Search posts…");
   searchInput.onInput((v) => searchQuery.set(v));
   const toolbar = new Toolbar()
@@ -854,7 +854,8 @@ function beaconView(
               { value: "preview", label: "Preview" },
             ],
             composeTab,
-          ).attr("variant", "subtle"),
+            { subtle: true },
+          ),
         ),
       )
       .child(body)

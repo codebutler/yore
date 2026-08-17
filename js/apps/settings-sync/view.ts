@@ -68,7 +68,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     .padY(4)
     .padX(6)
     .placeholder("sync:join?s=…&k=…")
-    .attr("spellcheck", "false")
+    .spellcheck(false)
     .onEscape(() => hooks.requestHide());
 
   async function refresh(): Promise<void> {

@@ -295,8 +295,8 @@ export async function openRunDialog(initialValue = "") {
       `0 0 0 1px ${accent(0.35)}`,
     );
   });
-  input.attr("spellcheck", "false");
-  input.attr("autocomplete", "off");
+  input.spellcheck(false);
+  input.autocomplete("off");
   if (initialValue) input.value(initialValue);
   bodyBox.child(input);
   activeInput = input;

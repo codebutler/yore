@@ -80,7 +80,7 @@ function buildSmileyGrid(onPick: (code: string) => void): Widget {
       // leaving GhostButton's other defaults (minW 0, transparent rest
       // state) intact.
       .hover((s) => s.bg(accent(0.12)).border(accent(0.4)));
-    choice.child(new Img().attr("alt", item.code).src(item.src).w(16).h(16));
+    choice.child(new Img().alt(item.code).src(item.src).w(16).h(16));
     choice.onClick(() => onPick(item.code));
     grid.child(choice);
   }

@@ -313,9 +313,7 @@ export function buildMachinesView(
       .grow()
       .minW(0)
       .tooltip("Comma/space-separated TCP/UDP ports; empty = all ports");
-    // Input has no disabled() helper; the section rebuilds on policy change,
-    // so a static attribute is enough.
-    if (!net.reachable) portsInput.attr("disabled", "");
+    portsInput.disabled(!net.reachable);
     const commitPorts = () => opts.onReachPorts(vmId, portsInput.getValue());
     portsInput.onEnter(commitPorts).onBlur(commitPorts);
     rows.push(["Allowed ports", portsInput]);

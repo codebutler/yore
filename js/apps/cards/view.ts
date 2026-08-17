@@ -126,8 +126,8 @@ function cardsView(cx: ViewCx): {
     .w(110)
     .size(15)
     .maxLen(1)
-    .attr("spellcheck", "false")
-    .attr("autocomplete", "off")
+    .spellcheck(false)
+    .autocomplete("off")
     .placeholder("Jump to letter…")
     .onInput((v) => {
       const ch = (v || "").slice(0, 1);
@@ -204,12 +204,9 @@ function cardsView(cx: ViewCx): {
       "color",
       computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))),
     )
-    .attr("spellcheck", "false")
+    .spellcheck(false)
     .placeholder("Title")
-    .bindAttr(
-      "disabled",
-      computed(() => (hasCard.get() ? null : "")),
-    )
+    .bindDisabled(computed(() => !hasCard.get()))
     .onInput((v) => {
       const id = activeId.get();
       if (id) updateCardField(id, "title", v);
@@ -264,13 +261,10 @@ function cardsView(cx: ViewCx): {
         "color",
         computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))),
       )
-      .attr("spellcheck", "false")
-      .attr("autocomplete", "off")
+      .spellcheck(false)
+      .autocomplete("off")
       .placeholder("64 hex characters")
-      .bindAttr(
-        "disabled",
-        computed(() => (hasCard.get() ? null : "")),
-      )
+      .bindDisabled(computed(() => !hasCard.get()))
       .onInput((v) => {
         const id = activeId.get();
         if (!id) return;

@@ -128,11 +128,8 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
   const rescanBtn = new ToolButton()
     .child(new Icon("reload"))
     .tooltip("Rescan (Ctrl/⌘+R)")
-    .attr("aria-label", "Rescan")
-    .bindAttr(
-      "disabled",
-      computed(() => (scanning.get() ? "" : null)),
-    )
+    .ariaLabel("Rescan")
+    .bindDisabled(scanning)
     .onClick(cx.listener(() => cx.dispatch("rescan")));
   const totalLabel = new Label()
     .size(14)
@@ -162,7 +159,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
       twisty
         .child(new Icon(row.expanded ? "chevron-down" : "chevron-right").w(12).h(12))
         .cursor("pointer")
-        .attr("aria-label", row.expanded ? "Collapse" : "Expand")
+        .ariaLabel(row.expanded ? "Collapse" : "Expand")
         .on("click", (e) => {
           e.stopPropagation();
           toggleExpand(row.node.path);

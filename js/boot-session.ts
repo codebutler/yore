@@ -197,12 +197,7 @@ export function showLogin({
 
       // Branded banner — accent gradient strip with the computer glyph,
       // wordmark, and tagline.
-      const logo = new Icon("computer")
-        .attr("aria-hidden", "true")
-        .w(48)
-        .h(48)
-        .flexNone()
-        .color("#fff");
+      const logo = new Icon("computer").ariaHidden().w(48).h(48).flexNone().color("#fff");
       const brandName = new Box().size(22).lineHeight(1.15).weight(700).text("YoreOS");
       const brandSub = new Box().size(13).mT(2).opacity(0.85).text("Built on Web Technology");
       const brand = new Box()
@@ -227,13 +222,13 @@ export function showLogin({
       const fieldId = "boot-login-name-" + Math.random().toString(36).slice(2, 8);
       // Win2000 puts "User name:" to the LEFT of the field on one row.
       const label = new FieldLabel("User name:")
-        .attr("for", fieldId)
+        .forControl(fieldId)
         .size(16)
         .flexNone()
         .whiteSpace("nowrap")
         .w(LABEL_W);
       // The same flat-until-focused input recipe used by prompt dialogs.
-      const input = new Input({ bare: true }).flat().attr("id", fieldId).grow().minW(0);
+      const input = new Input({ bare: true }).flat().controlId(fieldId).grow().minW(0);
       // Pre-populate: an existing screen name (a re-login after Log Off) is
       // kept; first-run boot seeds a random one. Either way the field is
       // non-empty (so Log On is enabled) and selected, so the user can accept
@@ -244,8 +239,8 @@ export function showLogin({
       // the user can shop for one by clicking instead of typing.
       const shuffle = new Button()
         .dialog()
-        .attr("type", "button")
-        .attr("aria-label", "Random name")
+        .type("button")
+        .ariaLabel("Random name")
         .minW(0)
         .padX(9)
         .size(18)

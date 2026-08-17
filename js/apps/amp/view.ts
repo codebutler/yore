@@ -9,7 +9,7 @@
 // time/state readout are all driven by store signals — no imperative UI poking.
 
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import { computed } from "../../../sdk/gui/reactive.ts";
 import {
   Window,
   Box,
@@ -51,12 +51,6 @@ export interface ControlsOpts {
 
 export interface ViewHandle {
   root: Widget;
-}
-
-// Active-state attribute for yore-tool-button (the adopted toolbar face paints the
-// wash from [data-active="true"]).
-function activeAttr(on: ReadSignal<boolean>): ReadSignal<string | null> {
-  return computed(() => (on.get() ? "true" : null));
 }
 
 export function buildControlsView(chrome: WindowChrome, opts: ControlsOpts): ViewHandle {
@@ -136,7 +130,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
 
   const muteBtn = miniBtn(new ToolButton())
     .tooltip("Mute")
-    .bindAttr("data-active", activeAttr(store.muted))
+    .bindActive(store.muted)
     .child(muteIcon("volume", false))
     .child(muteIcon("volume-x", true))
     .onClick(() => cb.onToggleMute());
@@ -155,7 +149,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
         "opacity",
         computed(() => (store.panelOpen[id].get() ? "1" : "0.55")),
       )
-      .bindAttr("data-active", activeAttr(store.panelOpen[id]))
+      .bindActive(store.panelOpen[id])
       .onClick(() => cb.onTogglePanel(id));
 
   const volRow = new Box()
@@ -201,11 +195,8 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   const shuffleBtn = new ToolButton()
     .child(new Icon("shuffle"))
     .minW(32)
-    .bindAttr("data-active", activeAttr(store.shuffle))
-    .bindAttr(
-      "title",
-      computed(() => "Shuffle: " + (store.shuffle.get() ? "on" : "off")),
-    )
+    .bindActive(store.shuffle)
+    .bindTooltip(computed(() => "Shuffle: " + (store.shuffle.get() ? "on" : "off")))
     .onClick(() => cb.onToggleShuffle());
 
   const repeatOne = new Label()
@@ -217,22 +208,16 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(new Icon("repeat"))
     .minW(32)
     .child(repeatOne)
-    .bindAttr("data-active", activeAttr(computed(() => store.repeatMode.get() !== "off")))
-    .bindAttr(
-      "title",
-      computed(() => "Repeat: " + store.repeatMode.get()),
-    )
+    .bindActive(computed(() => store.repeatMode.get() !== "off"))
+    .bindTooltip(computed(() => "Repeat: " + store.repeatMode.get()))
     .onClick(() => cb.onCycleRepeat());
 
   const catBtn = new ToolButton()
     .child(new Icon("cat-pixel"))
     .minW(32)
     .tooltip("Cat Mode")
-    .bindAttr("data-active", activeAttr(store.isCatMode))
-    .bindAttr(
-      "disabled",
-      computed(() => (store.audioMode.get() ? "" : null)),
-    )
+    .bindActive(store.isCatMode)
+    .bindDisabled(store.audioMode)
     .onClick(() => cb.onToggleCat());
 
   const transport = new Box()

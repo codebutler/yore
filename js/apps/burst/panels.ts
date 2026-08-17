@@ -279,9 +279,7 @@ function numberInput(
   cb: BurstPanelsCallbacks,
   opts: { min?: number; step?: number } = {},
 ): Input {
-  const i = new Input({ bare: true }).type("number").w(64);
-  if (opts.min != null) i.attr("min", String(opts.min));
-  if (opts.step != null) i.attr("step", String(opts.step));
+  const i = new Input({ bare: true }).type("number").numericBounds(opts).w(64);
   i.value(String(get()));
   let editing = false;
   i.onInput((v) => {

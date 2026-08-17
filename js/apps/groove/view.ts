@@ -112,9 +112,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
 
   const bpmInput = new Input({ bare: true })
     .type("number")
-    .attr("min", "40")
-    .attr("max", "240")
-    .attr("step", "1")
+    .numericBounds({ min: 40, max: 240, step: 1 })
     .value(String(bpm))
     .w(48)
     .h(22)

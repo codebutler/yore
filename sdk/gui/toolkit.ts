@@ -1503,7 +1503,7 @@ export class Widget {
    *  `each()` re-asserts DOM order. Indicators + MIME isolation live in
    *  `sdk/gui/drag-reorder.ts` — terminal's tab strip is the reference. */
   reorderable(opts: ReorderableOpts): this {
-    if (opts.axis === "y") this.attr("data-reorder-axis", "y");
+    if (opts.axis === "y") this.node.attr("data-reorder-axis", "y");
     this.own(wireReorderable(this.node, opts));
     return this;
   }
@@ -1511,32 +1511,18 @@ export class Widget {
   /** Mark this widget as a reorderable strip item (pair with a host's
    *  `.reorderable()`). Sets the stable item id and `draggable`. */
   reorderItem(id: string): this {
-    return this.id(id).attr("draggable", "true");
+    this.id(id);
+    this.node.attr("draggable", "true");
+    return this;
   }
 
   /** Opt a nested click target out of a parent `.reorderItem`'s HTML5 drag
    *  (a tab's close button — press must close, never lift the tab). */
   noDrag(): this {
-    return this.attr("data-no-drag", "");
+    this.node.attr("data-no-drag", "");
+    return this;
   }
 
-  /** Set a DOM attribute (ARIA roles/labels, autocomplete, …). */
-  attr(name: string, value: string): this {
-    this.node.attr(name, value);
-    return this;
-  }
-  /** Reactive attribute: string sets, null removes (disabled/hidden-style
-   *  boolean attrs bind with `cond ? "" : null`). */
-  bindAttr(name: string, src: ReadSignal<string | null>): this {
-    this.disposers.push(
-      effect(() => {
-        const v = src.get();
-        if (v == null) this.node.removeAttr(name);
-        else this.node.attr(name, v);
-      }),
-    );
-    return this;
-  }
   /** Give the element a stable identity — GPUI's stateful-element `.id()`.
    *  Recorded as `data-id` (queryable, no CSS-escaping traps for labels like
    *  "=" or "%"). In GPUI an id also persists interaction state across
@@ -1545,12 +1531,76 @@ export class Widget {
     this.node.attr("data-id", name);
     return this;
   }
+  /** Associate this control with assistive-technology text. */
+  ariaLabel(label: string): this {
+    this.node.attr("aria-label", label);
+    return this;
+  }
+  /** Stable native identity for label/control association. */
+  controlId(id: string): this {
+    this.node.attr("id", id);
+    return this;
+  }
+  /** Hide purely decorative content from the accessibility tree. */
+  ariaHidden(on = true): this {
+    if (on) this.node.attr("aria-hidden", "true");
+    else this.node.removeAttr("aria-hidden");
+    return this;
+  }
+  /** Put an interactive widget in (or remove it from) sequential focus order. */
+  tabIndex(index: number): this {
+    this.node.attr("tabindex", String(index));
+    return this;
+  }
+  /** Reflect a toggle's pressed state for assistive technology. */
+  bindPressed(src: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.node.attr("aria-pressed", src.get() ? "true" : "false")));
+  }
+  /** Reflect a checkbox/radio-like widget's checked state. */
+  checkedState(on: boolean): this {
+    this.node.attr("aria-checked", on ? "true" : "false");
+    return this;
+  }
+  bindCheckedState(src: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.node.attr("aria-checked", src.get() ? "true" : "false")));
+  }
+  searchRegion(): this {
+    this.node.attr("role", "search");
+    return this;
+  }
+  toolbarRegion(): this {
+    this.node.attr("role", "toolbar");
+    return this;
+  }
+  statusRegion(): this {
+    this.node.attr("role", "status");
+    return this;
+  }
+  dialogRegion(): this {
+    this.node.attr("role", "dialog");
+    return this;
+  }
+  radioGroup(): this {
+    this.node.attr("role", "radiogroup");
+    return this;
+  }
+  radioControl(): this {
+    this.node.attr("role", "radio");
+    return this;
+  }
+  checkboxControl(): this {
+    this.node.attr("role", "checkbox");
+    return this;
+  }
   /** Attach a hover tooltip via the host-registered provider (see
    *  `setTooltipProvider`). No-op until a provider is registered, so the
    *  toolkit stays decoupled from any host tooltip implementation. */
   tooltip(text: string): this {
     tooltipProvider?.(this.node.raw, text);
     return this;
+  }
+  bindTooltip(src: ReadSignal<string>): this {
+    return this.own(effect(() => this.tooltip(src.get())));
   }
   // ── pseudo-state style refinements — real CSS, compiled via styleRule() ──
   // (GPUI's `.hover()`/`.active()`/`.selected()`/… authoring model is
@@ -1842,6 +1892,10 @@ export class FieldLabel extends Widget {
     super("label");
     if (text !== undefined) this.text(text);
   }
+  forControl(id: string): this {
+    this.node.attr("for", id);
+    return this;
+  }
 }
 
 // The `<table>` family — server's KV/leases tables, settings-network's DHCP
@@ -1879,6 +1933,10 @@ export class TableCell extends Widget {
   constructor(text?: string) {
     super("td");
     if (text !== undefined) this.text(text);
+  }
+  columnSpan(columns: number): this {
+    this.node.attr("colspan", String(columns));
+    return this;
   }
 }
 
@@ -1918,10 +1976,17 @@ export class Img extends Widget {
     else this.node.attr("src", url);
     return this;
   }
+  bindSrc(src: ReadSignal<string | null>): this {
+    return this.own(effect(() => this.src(src.get())));
+  }
+  alt(text: string): this {
+    this.node.attr("alt", text);
+    return this;
+  }
   /** Fires EVERY time the image decodes (`load`) — once per successful `src`,
    *  for the widget's whole lifetime, exactly like every other `on*` handler
    *  here. It is deliberately NOT `{ once: true }`: a caller that binds `src`
-   *  reactively (`bindAttr("src", sig)`) must keep hearing about later loads,
+   *  reactively (`bindSrc(sig)`) must keep hearing about later loads,
    *  and a silently-one-shot event would be an undiscoverable footgun.
    *
    *  So a caller reclaiming a blob/object URL must make its reclaim
@@ -2004,6 +2069,10 @@ export class Button extends Widget {
       .active((b) => b.bg(accent(0.18)))
       .focusStyle((b) => b.outline(`2px solid ${accent()}`).outlineOffset(-2), { visible: true });
     if (label != null) this.text(label);
+  }
+  type(type: "button" | "submit" | "reset"): this {
+    this.node.attr("type", type);
+    return this;
   }
   disabled(on = true): this {
     if (on) this.node.attr("disabled", "");
@@ -2142,7 +2211,7 @@ export class LabeledToolButton extends GhostButton {
       .hover((b) => b.border(fg(0.2)).bg(fg(0.06)))
       .active((b) => b.bg(accent(0.18)).border(accent(0.4)))
       .tooltip(label)
-      .attr("aria-label", label)
+      .ariaLabel(label)
       .child(new Icon(icon).w(22).h(22))
       .child(new Label().text(label).size(12));
   }
@@ -2274,7 +2343,7 @@ export class ViewToggle<T> extends Box {
         .color(fg())
         .hover((b) => b.bg(accent(0.12)))
         .tooltip(opt.label)
-        .attr("aria-label", opt.label)
+        .ariaLabel(opt.label)
         .selected(
           computed(() => current.get() === opt.value),
           (b) => b.bg(accent(0.22)).color(accent()),
@@ -2341,14 +2410,19 @@ function sidebarSectionHeader(header: string): Widget {
     .padX(12)
     .padB(2);
 }
+class SidebarItem extends Box {
+  constructor(enabled: boolean) {
+    super();
+    this.node.attr("role", "button");
+    if (enabled) this.node.attr("tabindex", "0");
+  }
+}
 function sidebarItem(
   item: SidebarItemSpec,
   current: Signal<string> | Signal<string | null>,
   onPick: (id: string) => void,
 ): Widget {
-  const it = new Box()
-    .attr("value", item.id)
-    .attr("role", "button")
+  const it = new SidebarItem(!item.disabled)
     .flexRow()
     .justify("between")
     .gap(8)
@@ -2362,8 +2436,7 @@ function sidebarItem(
   if (item.disabled) {
     it.opacity(0.4).noPointer();
   } else {
-    it.attr("tabindex", "0")
-      .hover((s) => s.bg(accent(0.08)))
+    it.hover((s) => s.bg(accent(0.08)))
       .focusStyle((s) => s.outline(`1px dotted ${accent(0.85)}`).outlineOffset(-3), {
         visible: true,
       })
@@ -2420,8 +2493,8 @@ export class Sidebar extends Widget {
       .bg(accent(0.03))
       .noSelect()
       .flex("0 0 auto")
-      .minW(0)
-      .attr("role", "navigation");
+      .minW(0);
+    this.node.attr("role", "navigation");
     const onPick = (id: string): void => {
       current.set(id);
       opts.onChange?.(id);
@@ -2543,6 +2616,15 @@ export function treeBranchIds(nodes: TreeNode[]): string[] {
 
 type TreeDropTarget = string | null | undefined; // undefined = invalid drop
 
+class TreeRow extends Box {
+  constructor(expanded: boolean | null, draggable: boolean) {
+    super();
+    this.node.attr("role", "treeitem");
+    if (expanded != null) this.node.attr("aria-expanded", expanded ? "true" : "false");
+    if (draggable) this.node.attr("draggable", "true");
+  }
+}
+
 export class Tree extends Widget {
   private _nodes: TreeNode[] = [];
   private _expanded = new Set<string>();
@@ -2565,9 +2647,9 @@ export class Tree extends Widget {
       .thinScrollbar()
       .font("'VT323', monospace")
       .size(14)
-      .noSelect()
-      .attr("role", "tree")
-      .attr("tabindex", "0");
+      .noSelect();
+    this.node.attr("role", "tree");
+    this.node.attr("tabindex", "0");
     this.own(
       this.node.onDelegated("click", (t, e) => {
         const id = t.dataOf('[role="treeitem"][data-id]', "id");
@@ -2774,25 +2856,19 @@ export class Tree extends Widget {
     }
   }
   private _buildRow(node: TreeNode, depth: number, isBranch: boolean): Widget {
-    const row = new Box()
+    const row = new TreeRow(isBranch ? this._expanded.has(node.id) : null, this._dndEnabled)
       .flexRow()
       .gap(4)
       .padY(1)
       .padL(4 + depth * 12)
       .padR(4)
       .cursor("pointer")
-      .attr("role", "treeitem")
       .id(node.id)
       .hover((s) => s.bg(accent(0.08)))
       .selected(
         computed(() => node.id === this._value),
         (s) => s.bg(accent(0.22)),
       );
-    if (isBranch) row.attr("aria-expanded", this._expanded.has(node.id) ? "true" : "false");
-    // Drag start/end are handled by the container's delegated listeners
-    // (wired in the constructor); the row only opts in via `draggable`.
-    if (this._dndEnabled) row.attr("draggable", "true");
-
     if (isBranch) {
       const isOpen = this._expanded.has(node.id);
       const twist = new Icon(isOpen ? "chevron-down" : "chevron-right")
@@ -3372,8 +3448,8 @@ export class StatusToggle extends Widget {
     opts: { icon: string | ((on: boolean) => string); tipOn: string; tipOff: string },
   ) {
     super("button");
-    this.attr("type", "button")
-      .inlineFlex()
+    this.node.attr("type", "button");
+    this.inlineFlex()
       .justify("center")
       .flexNone()
       .padY(1)
@@ -3387,10 +3463,7 @@ export class StatusToggle extends Widget {
         computed(() => pressed.get()),
         (s) => s.color(accent(1)),
       )
-      .bindAttr(
-        "aria-pressed",
-        computed(() => (pressed.get() ? "true" : "false")),
-      )
+      .bindPressed(pressed)
       .onClick(() => pressed.set(!pressed.get()));
     const { icon } = opts;
     if (typeof icon === "string") this.child(new Icon(icon).w(15).h(15));
@@ -3723,10 +3796,10 @@ export class Progress extends Widget {
       .rounded(0)
       .clip()
       .vAlign("middle")
-      .attr("role", "progressbar")
-      .attr("aria-valuemin", "0")
-      .attr("aria-valuemax", "100")
       .child(this.bar);
+    this.node.attr("role", "progressbar");
+    this.node.attr("aria-valuemin", "0");
+    this.node.attr("aria-valuemax", "100");
     this.renderProgress();
   }
   /** Set the value (0..max); null → indeterminate (the marching hatch). */
@@ -3763,15 +3836,14 @@ export class Progress extends Widget {
 
   private renderProgress(): void {
     if (this.progressValue == null) {
-      this.bg(accent(0.08)).attr("aria-valuetext", "Loading");
+      this.bg(accent(0.08));
+      this.node.attr("aria-valuetext", "Loading");
       this.node.removeAttr("aria-valuenow");
       this.bar.indeterminate();
       return;
     }
-    this.bg(this.isChunky ? bgInput() : accent(0.08)).attr(
-      "aria-valuenow",
-      String(this.progressValue),
-    );
+    this.bg(this.isChunky ? bgInput() : accent(0.08));
+    this.node.attr("aria-valuenow", String(this.progressValue));
     this.node.removeAttr("aria-valuetext");
     this.bar.determinate(this.progressValue, this.isChunky);
   }
@@ -3806,8 +3878,8 @@ export class Toolbar extends Widget {
 export class ToolButton extends Widget {
   constructor(label?: string) {
     super("button");
-    this.attr("type", "button")
-      .inlineFlex()
+    this.node.attr("type", "button");
+    this.inlineFlex()
       .items("center")
       .justify("center")
       .gap(6)
@@ -3854,13 +3926,19 @@ export class ToolButton extends Widget {
     this.node.setDisabled(on);
     return this;
   }
+  bindDisabled(src: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.node.setDisabled(src.get())));
+  }
+  bindActive(src: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.node.attr("data-active", src.get() ? "true" : "false")));
+  }
 }
 
 // The back/forward(/home) toolbar cluster — the browser-style history nav
 // hand-rolled identically in surf, omnia, and help before this widget
 // existed (issue #438): a `navBtn` closure making a ToolButton + Icon child,
-// each bound to a `canBack`/`canForward` signal via `bindAttr("disabled",
-// computed(...))`, dropped straight into the app's Toolbar. NavGroup is that
+// each bound to a `canBack`/`canForward` signal via `bindDisabled`, dropped
+// straight into the app's Toolbar. NavGroup is that
 // recipe as one widget — construct it and `.child()` it into a Toolbar like
 // any other ToolButton. `enabled` accepts either a signal or a plain getter
 // closure (surf/help wrap `canBack.get()` in an inline arrow; a raw signal
@@ -3919,17 +3997,14 @@ export class NavGroup extends Box {
     const icon = action.icon ?? defaultIcon;
     const btn = new ToolButton()
       .tooltip(action.tooltip)
-      .attr("aria-label", action.tooltip)
+      .ariaLabel(action.tooltip)
       .onClick(action.onClick);
     if (variant === "icon") btn.icon(icon);
     else btn.child(new Icon(icon));
     const enabled = action.enabled;
     if (enabled) {
       const get = typeof enabled === "function" ? enabled : () => enabled.get();
-      btn.bindAttr(
-        "disabled",
-        computed(() => (get() ? null : "")),
-      );
+      btn.bindDisabled(computed(() => !get()));
     }
     return btn;
   }
@@ -3956,10 +4031,7 @@ export class MenuButton extends ToolButton {
   constructor(label?: string) {
     super(label);
     this.child(new Span("▾").inlineFlex().mL(4).size(11).lineHeight("1").opacity(0.7));
-    this.bindAttr(
-      "aria-expanded",
-      computed(() => (this._open.get() ? "true" : "false")),
-    );
+    this.own(effect(() => this.node.attr("aria-expanded", this._open.get() ? "true" : "false")));
     this.onClick(() => void this._toggle());
     this.own(() => this._handle?.close());
   }
@@ -4024,7 +4096,7 @@ export class IconButton extends GhostButton {
       .hover((b) => b.bg(fg(0.08)))
       .active((b) => b.bg(accent(0.18)))
       .child(this.iconWidget);
-    if (label != null) this.tooltip(label).attr("aria-label", label);
+    if (label != null) this.tooltip(label).ariaLabel(label);
   }
   /** Resize the inner glyph (default 16×16) — a compact affordance row
    *  (Burst's property-panel tool buttons, 14px) wants a smaller icon than
@@ -4101,8 +4173,8 @@ abstract class TabStripBase extends Widget {
       .set("border-bottom", `1px solid ${accent(subtle ? 0.3 : 0.4)}`)
       .set("overflow-x", "auto")
       .set("overflow-y", "hidden")
-      .set("scrollbar-width", "thin")
-      .attr("role", "tablist");
+      .set("scrollbar-width", "thin");
+    this.node.attr("role", "tablist");
   }
 }
 class TabItem extends Widget {
@@ -4133,13 +4205,6 @@ class TabItem extends Widget {
       .gap(6)
       .noSelect()
       .set("outline", "none")
-      .attr("role", "tab")
-      .attr("tabindex", "0")
-      .attr("data-value", value)
-      .bindAttr(
-        "aria-selected",
-        computed(() => (current.get() === value ? "true" : "false")),
-      )
       .text(label)
       .hover((s) => s.color(fg(0.9)))
       .focusStyle((s) => s.outline(`1px dotted ${accent(0.85)}`).outlineOffset(-3), {
@@ -4156,6 +4221,12 @@ class TabItem extends Widget {
             .weight(600),
       )
       .onClick(() => current.set(value));
+    this.node.attr("role", "tab");
+    this.node.attr("tabindex", "0");
+    this.node.attr("data-value", value);
+    this.own(
+      effect(() => this.node.attr("aria-selected", current.get() === value ? "true" : "false")),
+    );
     this.own(
       this.node.on("keydown", (e) => {
         const ke = e as KeyboardEvent;
@@ -4169,10 +4240,15 @@ class TabItem extends Widget {
   }
 }
 export class Tabs extends TabStripBase {
-  constructor(options: ReadonlyArray<SelectOption>, current: Signal<string>) {
-    super(false);
+  constructor(
+    options: ReadonlyArray<SelectOption>,
+    current: Signal<string>,
+    opts: { subtle?: boolean } = {},
+  ) {
+    const subtle = opts.subtle ?? false;
+    super(subtle);
     for (const { value, label } of options) {
-      this.child(new TabItem(value, label, current, false));
+      this.child(new TabItem(value, label, current, subtle));
     }
   }
 }
@@ -4229,7 +4305,12 @@ export class ContentFrame extends Widget {
   }
   /** Set the `sandbox` attribute (e.g. "allow-same-origin allow-forms"). */
   sandbox(value: string): this {
-    return this.attr("sandbox", value);
+    this.node.attr("sandbox", value);
+    return this;
+  }
+  referrerPolicy(policy: "no-referrer"): this {
+    this.node.attr("referrerpolicy", policy);
+    return this;
   }
   /** Navigate to a real URL — clears any `srcdoc`. */
   src(url: string): this {
@@ -4266,7 +4347,7 @@ export class ContentFrame extends Widget {
 // inherit through any number of shadow roots), so content styled with the
 // `accent()`/`fg()` token helpers still flips with light/dark mode. `:host(…)`
 // rules in the content stylesheet address THIS widget's own host element
-// (e.g. `.attr("mobile", "")` + `:host([mobile]) …` mirrors the app-shadow
+// (e.g. `.mobileLayout()` + `:host([mobile]) …` mirrors the app-shadow
 // `mobile` convention one level in).
 //
 // `.css(sheetText)` adopts a content stylesheet into the nested root (call
@@ -4292,6 +4373,10 @@ export class HtmlView extends Widget {
   constructor() {
     super("div");
     this.content = this.node.raw.attachShadow({ mode: "open" });
+  }
+  mobileLayout(): this {
+    this.node.attr("mobile", "");
+    return this;
   }
   /** Adopt a content stylesheet into the nested shadow root. */
   css(sheetText: string): this {
@@ -4871,6 +4956,10 @@ export class TextArea extends Widget {
     this.field.attr("spellcheck", String(on));
     return this;
   }
+  maxLen(n: number): this {
+    this.field.attr("maxlength", String(n));
+    return this;
+  }
   value(s: string): this {
     this.#text.setValue(s);
     return this;
@@ -5193,7 +5282,7 @@ export class ShareStatus extends Widget {
       .set("font-style", "var(--chip-style, normal)")
       .set("padding", "1px 6px")
       .hover((s) => s.bg("var(--chip-hover)"));
-    this.child(new Icon("handshake").w(14).h(14).attr("aria-hidden", "true"));
+    this.child(new Icon("handshake").w(14).h(14).ariaHidden());
     this.label = new Span().size(12);
     this.child(this.label);
   }
@@ -5306,10 +5395,13 @@ export class Select extends Widget {
       .hover((s) => s.bg(accent(0.05)))
       .selected(this._open, (s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1))
       .focusStyle((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
-    this.attr("role", "button").attr("tabindex", "0");
-    this.bindAttr(
-      "aria-expanded",
-      computed(() => (this._open.get() ? "true" : null)),
+    this.node.attr("role", "button");
+    this.node.attr("tabindex", "0");
+    this.own(
+      effect(() => {
+        if (this._open.get()) this.node.attr("aria-expanded", "true");
+        else this.node.removeAttr("aria-expanded");
+      }),
     );
 
     this._label = new Span("");
@@ -5547,6 +5639,38 @@ export class Input extends Widget {
     this.field.attr("maxlength", String(n));
     return this;
   }
+  spellcheck(on: boolean): this {
+    this.field.attr("spellcheck", String(on));
+    return this;
+  }
+  autocomplete(mode: "on" | "off"): this {
+    this.field.attr("autocomplete", mode);
+    return this;
+  }
+  autocapitalize(mode: "off" | "sentences"): this {
+    this.field.attr("autocapitalize", mode);
+    return this;
+  }
+  inputMode(mode: "numeric"): this {
+    this.field.attr("inputmode", mode);
+    return this;
+  }
+  numericBounds(opts: { min?: number; max?: number; step?: number }): this {
+    if (opts.min == null) this.field.removeAttr("min");
+    else this.field.attr("min", String(opts.min));
+    if (opts.max == null) this.field.removeAttr("max");
+    else this.field.attr("max", String(opts.max));
+    if (opts.step == null) this.field.removeAttr("step");
+    else this.field.attr("step", String(opts.step));
+    return this;
+  }
+  disabled(on = true): this {
+    this.#text.setDisabled(on);
+    return this;
+  }
+  bindDisabled(src: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.#text.setDisabled(src.get())));
+  }
   onInput(fn: (value: string) => void): this {
     return this.own(this.#text.onInput(() => fn(this.#text.value())));
   }
@@ -5648,7 +5772,7 @@ export class SearchField extends Box {
       .size(14)
       .focusStyle((i) => i.outline("none"))
       .placeholder(opts.placeholder ?? "Find")
-      .attr("aria-label", opts.placeholder ?? "Find")
+      .ariaLabel(opts.placeholder ?? "Find")
       .onInput((v) => value.set(v));
     this.own(
       effect(() => {
@@ -5666,7 +5790,7 @@ export class SearchField extends Box {
       .justify("center")
       .color(fg(0.6))
       .tooltip("Clear")
-      .attr("aria-label", "Clear")
+      .ariaLabel("Clear")
       .bindVisible(computed(() => value.get().length > 0))
       .child(new Icon("close").w(11).h(11))
       .onClick(() => {
@@ -5674,6 +5798,10 @@ export class SearchField extends Box {
         this.input.focus();
       });
     this.child(clear);
+  }
+  spellcheck(on: boolean): this {
+    this.input.spellcheck(on);
+    return this;
   }
   /** Trailing content after the input/clear button — a match-count Label. */
   trailing(w: Widget): this {

@@ -289,7 +289,7 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
 
   const webview = new HtmlView()
     .css(CONTENT_CSS)
-    .when(isMobile(), (w) => w.attr("mobile", ""))
+    .when(isMobile(), (w) => w.mobileLayout())
     .bindHidden(computed(() => !shown.get()))
     .onIntent(({ name, value }) => {
       if (name === "section") hooks.onSection(value);

@@ -102,8 +102,8 @@ function ensurePopover(entry: PageEntry): FloatState {
     .child(new Icon("chevron-right"));
 
   const popover = new Box()
-    .attr("role", "toolbar")
-    .attr("aria-label", "Image layout")
+    .toolbarRegion()
+    .ariaLabel("Image layout")
     .absolute()
     .z(5)
     .flexRow()

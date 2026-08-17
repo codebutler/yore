@@ -100,8 +100,8 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // ── Search box ──────────────────────────────────────────────────────
   const searchInput = new Input({ bare: true })
     .grow()
-    .attr("autocomplete", "off")
-    .attr("spellcheck", "false")
+    .autocomplete("off")
+    .spellcheck(false)
     .placeholder("Search…");
   function setQuery(v: string): void {
     searchInput.value(v);

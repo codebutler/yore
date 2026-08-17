@@ -49,9 +49,8 @@ import {
 // arrowKeyTileNav is the one icon-tile.js helper still imported directly —
 // it drives handleArrowKey below, which is scoped to the WHOLE view root
 // (not a single grid instance: icon mode rebuilds a fresh IconGrid every
-// render, list mode has no tiles at all) so it isn't a fit for
-// IconGrid.arrowNav()'s per-instance API. wireTileBehaviors/wireGridDeselect/
-// wireMarquee moved into the toolkit's IconGrid widget (shell-migration epic
+// render, list mode has no tiles at all). wireTileBehaviors/wireGridDeselect/
+// wireMarquee live in the toolkit's IconGrid widget (shell-migration epic
 // #420, picker-family PR-A1) — see buildIconBody below.
 import { arrowKeyTileNav } from "./icon-tile.ts";
 import { getSyncStatus, subscribeSyncStatus } from "./folder-sync/status.ts";

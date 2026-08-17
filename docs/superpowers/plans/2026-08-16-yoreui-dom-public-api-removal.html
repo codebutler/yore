@@ -717,7 +717,7 @@
         <tr>
           <td><input type="checkbox" disabled /></td>
           <td>
-            <code>GUI-12</code><br /><span class="gate">COMPILER GATE</span>
+            <code>GUI-12</code><br /><span class="gate">IN PROGRESS</span>
           </td>
           <td>
             <code>IconGrid.tile(unknown, ...)</code>, native event callback
@@ -727,7 +727,9 @@
           <td>
             Owned <code>Widget</code> tile content plus value-only selection,
             open, context, marquee, focus, and drag/drop results. Keyboard
-            navigation remains internal to IconGrid.
+            navigation remains internal to IconGrid. The unused public
+            <code>arrowNav()</code> escape is removed; the owned tile declaration
+            and callbacks remain pending one complete behavior-preserving shape.
           </td>
           <td>
             Stop until one complete item/interaction declaration preserves all

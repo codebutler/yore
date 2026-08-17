@@ -32,7 +32,7 @@ import {
 } from "../../vendor/tanstack-virtual/tanstack-virtual.mjs";
 import { createTableGrid, type TableGridController } from "./table-grid.ts";
 import type { MenuItem } from "./menu.ts";
-// The icon-tile grid substrate (marquee/deselect/arrow-nav + the shared
+// The icon-tile grid substrate (marquee/deselect + the shared
 // .yore-marquee/.yore-tile-rename micro-sheet) — plain JS, statically importable
 // here because toolkit.ts itself is only ever reached via a dynamic import
 // from a post-boot call site (see icon-tile.js's own header + CLAUDE.md's
@@ -43,7 +43,6 @@ import {
   wireGridDeselect,
   wireMarquee,
   wireTileBehaviors,
-  arrowKeyTileNav,
   iconTileSheet,
 } from "../../js/icon-tile.ts";
 // Type-only — erased at runtime, so CodeMirror is NOT pulled into the shared
@@ -2939,8 +2938,8 @@ export interface IconGridTileOptions {
 // toolkit app that wants an icon grid.
 //
 // It wraps js/icon-tile.js's CONTAINER-level behaviors — deselect-on-empty-
-// click (`wireGridDeselect`), rubber-band marquee select (`wireMarquee`),
-// arrow-key spatial nav (`arrowKeyTileNav`) — plus the shared `.yore-marquee`/
+// click (`wireGridDeselect`) and rubber-band marquee select (`wireMarquee`) —
+// plus the shared `.yore-marquee`/
 // `.yore-tile-rename` micro-sheet (`iconTileSheet()`, adopted verbatim — see
 // `adoptIconTileMicroSheet` above). What it deliberately does NOT own is
 // tile CONTENT: icon-tile.js's own header has always drawn this line —
@@ -3022,16 +3021,6 @@ export class IconGrid extends Box {
       scrollContainer: this.node.raw,
     });
     return this;
-  }
-
-  /** Arrow-key tile navigation (icon-tile.js's `arrowKeyTileNav`) over this
-   *  grid's current tiles. Returns the handler — this widget doesn't own a
-   *  keymap, so a caller registers it with its own keyboard broker (a
-   *  folder-view-style consumer wires it into its own arrow-key handler). */
-  arrowNav(): (e: KeyboardEvent) => boolean {
-    return arrowKeyTileNav({
-      getTiles: () => [...this.node.raw.querySelectorAll(this._tileSelector)],
-    });
   }
 
   /** Remove all tile children — e.g. before a full re-render in place

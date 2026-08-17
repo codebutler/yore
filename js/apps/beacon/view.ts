@@ -50,6 +50,7 @@ import {
   accent,
   fg,
   bgWindow,
+  type ClickInfo,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -120,7 +121,6 @@ interface RosterPeer {
   pubkey: string;
   screenName?: string;
 }
-type Pointerish = Event & { clientX: number; clientY: number };
 
 export interface BeaconView {
   openUrl(url: string): Promise<void>;
@@ -518,10 +518,8 @@ function beaconView(
   // ---- sidebar --------------------------------------------------------
   // Per-item context menu: mark read / unsubscribe (subscriptions only).
   // Shared by every non-discover item (top items + subscriptions).
-  function feedContextMenu(value: string): (e: Event) => void {
+  function feedContextMenu(value: string): (e: ClickInfo) => void {
     return (e) => {
-      e.preventDefault();
-      const p = e as Pointerish;
       const items: MenuItem[] = [{ label: "Mark feed read", action: () => markFeedRead(value) }];
       if (subSet.has(value)) {
         items.push({ separator: true });
@@ -540,7 +538,7 @@ function beaconView(
           },
         });
       }
-      openContextMenu(p.clientX, p.clientY, items);
+      openContextMenu(e.x, e.y, items);
     };
   }
   function mkItem(value: string, label: string, count: number): SidebarItemSpec {

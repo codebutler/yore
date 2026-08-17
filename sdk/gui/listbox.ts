@@ -169,13 +169,15 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
           .outline(`1px solid ${accent(0.7)}`)
           .outlineOffset(-1),
       );
-      row.on("pointerdown", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
+      row.onPointerPress((event) => {
+        event.preventDefault();
+        event.consume();
         opts.onActivate(item, i);
       });
       if (opts.onHover) {
-        row.on("mousemove", () => opts.onHover!(item, i));
+        row.onHoverChange((hovered) => {
+          if (hovered) opts.onHover!(item, i);
+        });
       }
       // Appended directly (not container.child(row)) — this module owns each
       // row's lifecycle itself (disposeRows() below, called on every

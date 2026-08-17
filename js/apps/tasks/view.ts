@@ -259,7 +259,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
       .text(t.text)
       .tooltip("Double-click to edit")
       .when(!!t.done, (l) => l.strike().color(fg(0.45)))
-      .on("dblclick", () => editing.set(t.id));
+      .onDoubleClick(() => editing.set(t.id));
   }
 
   function editorView(t: Task): Input {

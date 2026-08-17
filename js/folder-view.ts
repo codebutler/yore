@@ -418,20 +418,10 @@ export function createFolderView(opts: {
     grid.marquee();
 
     // After a marquee or stock click, sync selectionSet from the DOM.
-    grid.on("click", () => syncSelectionFromGrid(grid.__deprecated_el));
-    // Marquee finishes with pointerup (its synthetic click is swallowed).
-    // Sync selection on pointerup so marquee result lands in selectionSet.
-    grid.on("pointerup", () => syncSelectionFromGrid(grid.__deprecated_el));
+    grid.onSelectionCommit(() => syncSelectionFromGrid(grid.__deprecated_el));
 
-    grid.on("contextmenu", (e) => {
-      const me = e as MouseEvent;
-      const target = me.target as HTMLElement;
-      if (target.closest(".yore-folder-view-tile")) return;
-      me.preventDefault();
-      // Consume so the event doesn't reach document-level handlers
-      // (e.g. the desktop's Toys/New menu) when hosted outside a window.
-      me.stopPropagation();
-      openFolderMenu(me.clientX, me.clientY, currentPath, {
+    grid.onEmptyContextMenu((event) => {
+      openFolderMenu(event.x, event.y, currentPath, {
         onRefresh: () => refresh(),
       });
     });

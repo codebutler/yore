@@ -82,9 +82,9 @@ export function buildTerminalView(
       .noDrag()
       .child(new Icon("close").size(12))
       // pointerdown (not click) so the tab isn't activated first.
-      .on("pointerdown", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
+      .onPointerPress((event) => {
+        event.preventDefault();
+        event.consume();
         opts.onCloseTab(tab.id);
       });
 

@@ -190,6 +190,24 @@ export interface ClickInfo {
   readonly top: number;
   readonly right: number;
   readonly bottom: number;
+  /** Prevent a containing widget from also treating this activation as its own. */
+  consume(): void;
+}
+
+/** A pointer press projected into values before it leaves the widget owner. */
+export interface PressInfo extends ClickInfo {
+  readonly button: number;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly alt: boolean;
+  readonly shift: boolean;
+  preventDefault(): void;
+}
+
+/** Pointer position reported while entering or leaving a widget. */
+export interface HoverInfo {
+  readonly x: number;
+  readonly y: number;
 }
 
 // What a `Widget.draggable` callback receives — GPUI's drag-event analog,
@@ -1304,25 +1322,49 @@ export class Widget {
   }
 
   // ── events (auto-disposed) ──
-  on(event: string, handler: (e: Event) => void): this {
-    this.disposers.push(this.node.on(event, handler));
-    return this;
+  private clickInfo(ev: Event): ClickInfo {
+    const me = ev as MouseEvent;
+    const r = this.node.measure();
+    return {
+      x: me.clientX,
+      y: me.clientY,
+      left: r.left,
+      top: r.top,
+      right: r.right,
+      bottom: r.bottom,
+      consume: () => ev.stopPropagation(),
+    };
   }
   onClick(fn: (e: ClickInfo) => void): this {
+    return this.own(this.node.on("click", (ev) => fn(this.clickInfo(ev))));
+  }
+  onDoubleClick(fn: (e: ClickInfo) => void): this {
+    return this.own(this.node.on("dblclick", (ev) => fn(this.clickInfo(ev))));
+  }
+  /** Pointer-down activation for controls that must act before focus/click. */
+  onPointerPress(fn: (e: PressInfo) => void): this {
     return this.own(
-      this.node.on("click", (ev) => {
-        const me = ev as MouseEvent;
-        const r = this.node.measure();
+      this.node.on("pointerdown", (ev) => {
+        const me = ev as PointerEvent;
         fn({
-          x: me.clientX,
-          y: me.clientY,
-          left: r.left,
-          top: r.top,
-          right: r.right,
-          bottom: r.bottom,
+          ...this.clickInfo(ev),
+          button: me.button,
+          ctrl: me.ctrlKey,
+          meta: me.metaKey,
+          alt: me.altKey,
+          shift: me.shiftKey,
+          preventDefault: () => ev.preventDefault(),
         });
       }),
     );
+  }
+  onHoverChange(fn: (hovered: boolean, e: HoverInfo) => void): this {
+    const report = (hovered: boolean, ev: Event) => {
+      const pe = ev as PointerEvent;
+      fn(hovered, { x: pe.clientX, y: pe.clientY });
+    };
+    this.own(this.node.on("pointerenter", (ev) => report(true, ev)));
+    return this.own(this.node.on("pointerleave", (ev) => report(false, ev)));
   }
   /** Right-click handler with preventDefault, carrying the same bounds as
    *  onClick — the seam for a widget whose context menu anchors to its own box
@@ -1331,16 +1373,7 @@ export class Widget {
     return this.own(
       this.node.on("contextmenu", (ev) => {
         ev.preventDefault();
-        const me = ev as MouseEvent;
-        const r = this.node.measure();
-        fn({
-          x: me.clientX,
-          y: me.clientY,
-          left: r.left,
-          top: r.top,
-          right: r.right,
-          bottom: r.bottom,
-        });
+        fn(this.clickInfo(ev));
       }),
     );
   }
@@ -1850,11 +1883,19 @@ export class Article extends Widget {
     super("article");
   }
 }
-/** A form container — the `<form>`. Submission handling stays the caller's
- *  (surf's GET/POST routing intercepts at the document level). */
+/** A form container — the `<form>`. Submission policy stays with the caller;
+ *  `onSubmit` owns the native cancellation needed to keep it in-app. */
 export class Form extends Widget {
   constructor() {
     super("form");
+  }
+  onSubmit(fn: () => void): this {
+    return this.own(
+      this.node.on("submit", (event) => {
+        event.preventDefault();
+        fn();
+      }),
+    );
   }
 }
 /** A fieldset group, with its `<legend>` sibling below. */
@@ -2377,9 +2418,8 @@ export interface SidebarItemSpec {
    *  shared row shape, not per-app restyling (use a light-tree CSS override
    *  for that, same as every other self-contained component). */
   readonly style?: (item: Widget) => void;
-  /** Right-click on the item (a context menu, etc.) — receives the raw
-   *  event (beacon's per-feed "Mark read"/"Unsubscribe" menu). */
-  readonly onContext?: (e: Event) => void;
+  /** Right-click on the item (a context menu, etc.). */
+  readonly onContext?: (e: ClickInfo) => void;
 }
 export interface SidebarGroup {
   readonly header?: string;
@@ -2408,6 +2448,15 @@ class SidebarItem extends Box {
     super();
     this.node.attr("role", "button");
     if (enabled) this.node.attr("tabindex", "0");
+  }
+  onActivateKey(fn: () => void): this {
+    return this.own(
+      this.node.onKeys((key) => {
+        if (key.kind !== "down" || key.repeat || (key.key !== "Enter" && key.key !== " ")) return;
+        key.preventDefault();
+        fn();
+      }),
+    );
   }
 }
 function sidebarItem(
@@ -2438,13 +2487,7 @@ function sidebarItem(
         (s) => s.bg(accent(0.22)).color(fg(1)).weight(600),
       )
       .onClick(() => onPick(item.id))
-      .on("keydown", (e) => {
-        const ke = e as KeyboardEvent;
-        if ((ke.key === "Enter" || ke.key === " ") && !ke.repeat) {
-          ke.preventDefault();
-          it.click();
-        }
-      });
+      .onActivateKey(() => it.click());
   }
   // Plain text content like the classic markup — a wrapping div changes
   // the item's line layout (caught by server's byte-diff). The count
@@ -2458,7 +2501,7 @@ function sidebarItem(
     it.child(new Label().text(String(item.count)).opacity(0.55).tabularNums().size(11));
   }
   if (item.trailing) it.child(item.trailing);
-  if (item.onContext) it.on("contextmenu", item.onContext);
+  if (item.onContext) it.onRightClick(item.onContext);
   return it;
 }
 export class Sidebar extends Widget {
@@ -2874,8 +2917,8 @@ export class Tree extends Widget {
         .flex("0 0 14px")
         .opacity(0.7)
         .hover((s) => s.opacity(1))
-        .on("click", (event) => {
-          event.stopPropagation();
+        .onClick((event) => {
+          event.consume();
           this._toggle(node);
         });
       row.child(twist);
@@ -3135,6 +3178,33 @@ export class IconGrid extends Widget {
       scrollContainer: this.node.raw,
     });
     return this;
+  }
+
+  /** Report the end of either a stock click selection or a marquee gesture. */
+  onSelectionCommit(fn: () => void): this {
+    this.own(this.node.on("click", fn));
+    return this.own(this.node.on("pointerup", fn));
+  }
+
+  /** Context activation on the grid background, excluding owned tiles. */
+  onEmptyContextMenu(fn: (e: ClickInfo) => void): this {
+    return this.own(
+      this.node.onDelegated("contextmenu", (target, event) => {
+        if (target.closest(this._tileSelector)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const rect = this.node.measure();
+        fn({
+          x: event.x,
+          y: event.y,
+          left: rect.left,
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+          consume: () => event.stopPropagation(),
+        });
+      }),
+    );
   }
 
   /** Remove all tile children — e.g. before a full re-render in place
@@ -3685,8 +3755,8 @@ export class Glyph extends Widget {
 // With a label, it renders the OS-standard clickable
 // <label><input><span>…</span></label> row (clicking the text toggles the
 // box); without one it's the bare input. Inside a clickable row, add
-// `.on("click", (e) => e.stopPropagation())` so toggling doesn't double as
-// a row click.
+// `.onClick((event) => event.consume())` so toggling doesn't double as a row
+// click.
 export class Checkbox extends Widget {
   // The `<input>` handle. In the bare case it IS the widget root; with a label
   // it's a child of the `<label>` root (change events bubble up to it, so the
@@ -4187,6 +4257,7 @@ class TabItem extends Widget {
     current: Signal<string>,
     subtle: boolean,
     trailing?: Widget,
+    onActivate?: (value: string) => void,
   ) {
     super("div");
     this.font("'VT323', monospace")
@@ -4223,7 +4294,10 @@ class TabItem extends Widget {
             .borderBottom(accent(subtle ? 0.12 : 0.16))
             .weight(600),
       )
-      .onClick(() => current.set(value));
+      .onClick(() => {
+        current.set(value);
+        onActivate?.(value);
+      });
     this.node.attr("role", "tab");
     this.node.attr("tabindex", "0");
     this.node.attr("data-value", value);
@@ -4271,6 +4345,7 @@ export interface TabbedPaneTab {
 }
 export class TabbedPane extends TabStripBase {
   private readonly current: Signal<string>;
+  private readonly changeCallbacks: Array<(value: string) => void> = [];
   constructor(
     tabs: ReadonlyArray<TabbedPaneTab>,
     current: Signal<string>,
@@ -4280,13 +4355,21 @@ export class TabbedPane extends TabStripBase {
     super(subtle);
     this.current = current;
     for (const t of tabs) {
-      this.child(new TabItem(t.value, t.label, current, subtle, t.trailing));
+      this.child(
+        new TabItem(t.value, t.label, current, subtle, t.trailing, (value) => {
+          for (const callback of this.changeCallbacks) callback(value);
+        }),
+      );
     }
   }
   /** Bind a pane's visibility to this strip's value — register once per
    *  tab value. Returns `this` (not the pane) so registrations chain. */
   pane(value: string, widget: Widget): this {
     widget.bindVisible(computed(() => this.current.get() === value));
+    return this;
+  }
+  onChange(fn: (value: string) => void): this {
+    this.changeCallbacks.push(fn);
     return this;
   }
 }
@@ -4326,6 +4409,9 @@ export class ContentFrame extends Widget {
     this.node.removeAttr("src");
     this.node.attr("srcdoc", html);
     return this;
+  }
+  onLoad(fn: () => void): this {
+    return this.own(this.node.on("load", fn));
   }
 }
 
@@ -4979,6 +5065,12 @@ export class TextArea extends Widget {
   }
   onInput(fn: (value: string) => void): this {
     return this.own(this.#text.onInput(() => fn(this.#text.value())));
+  }
+  onFocus(fn: () => void): this {
+    return this.own(this.node.on("focus", fn));
+  }
+  onBlur(fn: (value: string) => void): this {
+    return this.own(this.#text.onBlur(() => fn(this.#text.value())));
   }
   focus(): this {
     this.#text.focus();
@@ -5677,6 +5769,13 @@ export class Input extends Widget {
   onInput(fn: (value: string) => void): this {
     return this.own(this.#text.onInput(() => fn(this.#text.value())));
   }
+  /** Commit a native editing gesture (`change`), distinct from live input. */
+  onCommit(fn: (value: string) => void): this {
+    return this.own(this.node.on("change", () => fn(this.#text.value())));
+  }
+  onFocus(fn: () => void): this {
+    return this.own(this.node.on("focus", fn));
+  }
   onEnter(fn: (value: string) => void): this {
     return this.own(
       this.#text.onKeys((k) => {
@@ -5825,6 +5924,10 @@ export class SearchField extends Box {
     this.input.onBlur(fn);
     return this;
   }
+  onKeys(fn: (key: KeySample) => void): this {
+    this.input.onKeys(fn);
+    return this;
+  }
   /** Focus + select-all — the "reveal and let them type" affordance. */
   focus(): this {
     this.input.selectAll();
@@ -5854,6 +5957,10 @@ export class SearchField extends Box {
 export interface CanvasSize {
   readonly w: number;
   readonly h: number;
+}
+export interface CanvasPointer {
+  readonly x: number;
+  readonly y: number;
 }
 export class Canvas extends Widget {
   #off: OffscreenCanvas;
@@ -5938,6 +6045,19 @@ export class Canvas extends Widget {
     raf = requestAnimationFrame(loop);
     this.disposers.push(() => cancelAnimationFrame(raf));
     return this;
+  }
+
+  onPointerMove(fn: (point: CanvasPointer) => void): this {
+    return this.own(
+      this.node.on("pointermove", (event) => {
+        const pointer = event as PointerEvent;
+        fn({ x: pointer.offsetX, y: pointer.offsetY });
+      }),
+    );
+  }
+
+  onPointerLeave(fn: () => void): this {
+    return this.own(this.node.on("pointerleave", fn));
   }
 }
 

@@ -366,10 +366,10 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   // One dev view shows, the rest hide (TabbedPane.pane wires the
   // bindVisible). The iframe ("preview") keeps its content across switches;
   // the Store view rebuilds each time it's shown. Bumping storeTick from a
-  // plain "tab-change" listener (not a `devView`-observing effect) matters:
+  // plain onChange callback (not a `devView`-observing effect) matters:
   // firing the bump reactively re-entered Solid's update batch mid-flush
   // (the store tab's rebuild touches other signals) and blew the call stack.
-  // A DOM event handler runs outside that batch, exactly like the classic
+  // The activation callback runs outside that batch, exactly like the classic
   // `showDevView` it replaces.
   const devtabs = new TabbedPane(
     [
@@ -387,8 +387,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .pane("store", storePane)
     .pane("request", requestPane)
     .pane("console", consolePane)
-    .on("tab-change", (e) => {
-      const value = (e as CustomEvent<{ value: string }>).detail?.value;
+    .onChange((value) => {
       if (value === "store") storeTick.set(storeTick.get() + 1);
     });
 

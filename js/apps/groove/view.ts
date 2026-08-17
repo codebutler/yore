@@ -127,7 +127,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
       bpm = clampBpm(Number(v));
       saveState();
     })
-    .on("change", () => bpmInput.value(String(bpm)));
+    .onCommit(() => bpmInput.value(String(bpm)));
 
   const toolbar = new Toolbar()
     .child(playBtn)
@@ -192,12 +192,11 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
     const w = new Box()
       .cursor("pointer")
       .transition("background-color", 80)
-      .on("pointerenter", () => hovered.set(true))
-      .on("pointerleave", () => hovered.set(false))
-      .on("mousedown", (e) => {
-        if ((e as Event & { button: number }).button !== 0) return;
+      .onHoverChange((isHovered) => hovered.set(isHovered))
+      .onPointerPress((event) => {
+        if (event.button !== 0) return;
         toggleStep(v, s);
-        e.preventDefault();
+        event.preventDefault();
       });
     // One effect owns the whole face: the on/current/hover combinations
     // interleave in ways the fixed hover/selected layer order can't express

@@ -160,7 +160,7 @@ function surfView(
   function paintUrlBar(): void {
     if (!editing) urlInput.value(displayUrl(history.current()));
   }
-  urlInput.on("focus", () => {
+  urlInput.onFocus(() => {
     editing = true;
     urlInput.value(history.current()?.url || "");
     urlInput.selectAll();
@@ -614,7 +614,7 @@ function surfView(
   });
 
   // Clear the loading indicator when the iframe's new srcdoc has been parsed.
-  frame.on("load", () => {
+  frame.onLoad(() => {
     setLoading(false);
     if (pendingLoad) pendingLoad = false;
   });
@@ -726,10 +726,7 @@ function surfView(
     .items("stretch")
     .m(0)
     .child(urlInput)
-    .on("submit", (e) => {
-      e.preventDefault();
-      submit();
-    });
+    .onSubmit(() => submit());
 
   const throbber = new Throbber("globe")
     .flexNone()

@@ -340,7 +340,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
       row.child(new Icon("shield").size(12).color(accent(1)).tooltip("Owner/Op"));
     }
     row.onRightClick((e) => openContextMenu(e.x, e.y, memberMenuItems(m.pubkey, m.screenName)));
-    row.on("dblclick", () => {
+    row.onDoubleClick(() => {
       if (m.pubkey !== currentIdentity()?.signingPubkey) cb.onOpenIm(m.pubkey);
     });
     return row;

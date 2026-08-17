@@ -143,7 +143,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .bindValue(pageInputValue)
     .onEnter((v) => h.onPageCommit(v))
     .onBlur((v) => h.onPageCommit(v));
-  pageInput.on("focus", () => pageInputFocused.set(true));
+  pageInput.onFocus(() => pageInputFocused.set(true));
   pageInput.onBlur(() => pageInputFocused.set(false));
   const pageTotal = new Label().opacity(0.7).nowrap().bindText(pageTotalText);
   const nextBtn = new IconButton("chevron-down", "Next page (↓)").onClick(h.onNext);
@@ -201,9 +201,8 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   // keystroke (including its built-in clear button) — drive the engine's
   // debounced search off it (same recipe as Atlas's city search).
   searchField.own(effect(() => h.onSearchInput(searchQuery.get())));
-  searchField.on("keydown", (e) => {
-    const ke = e as Event & { key: string; shiftKey: boolean };
-    if (ke.key === "Enter") h.onSearchEnter(ke.shiftKey);
+  searchField.onKeys((key) => {
+    if (key.kind === "down" && key.key === "Enter") h.onSearchEnter(key.shift);
   });
   const searchBar = new Box().flexNone().p(8).child(searchField);
   const searchSummaryLabel = new Label().opacity(0.7).size(13).padX(10).bindText(searchSummary);

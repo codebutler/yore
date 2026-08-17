@@ -455,7 +455,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
           row.onRightClick(({ x, y }) => {
             openPeerMenu(x, y, c.pubkey, c.name);
           });
-          row.on("dblclick", () => void openBrowse(c.pubkey));
+          row.onDoubleClick(() => void openBrowse(c.pubkey));
           return row;
         },
         new Box().flexCol(),

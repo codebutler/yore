@@ -136,8 +136,8 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
 
   // Track the input-row prompt tint to focus / disabled state (classic
   // :focus-within / :has(:disabled) rules).
-  input.on("focus", () => prompt.color(accent()));
-  input.on("blur", () => prompt.color(fg(0.7)));
+  input.onFocus(() => prompt.color(accent()));
+  input.onBlur(() => prompt.color(fg(0.7)));
 
   return {
     root,

@@ -78,7 +78,7 @@ export function buildStickyBody(chrome: WindowChrome, opts: StickyBodyOpts): Sti
     .spellcheck(false)
     .bindReadOnly(opts.readOnly)
     .onInput(opts.onInput)
-    .on("blur", () => opts.onBlur());
+    .onBlur(() => opts.onBlur());
 
   const root = new Window(chrome)
     .flexCol()

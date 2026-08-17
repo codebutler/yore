@@ -135,8 +135,8 @@ function ensurePopover(entry: PageEntry): FloatState {
     [noneBtn, FLOAT_NONE],
     [rightBtn, FLOAT_RIGHT],
   ] as const) {
-    btn.on("pointerdown", (e) => {
-      e.preventDefault();
+    btn.onPointerPress((event) => {
+      event.preventDefault();
       apply(mode);
     });
   }

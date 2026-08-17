@@ -316,8 +316,8 @@ export async function openRunDialog(initialValue = "") {
   // and fills the input with the chosen path. Run stays open underneath.
   const browseWidget = new Button("Browse…").dialog();
   browseWidget.mR("auto");
-  browseWidget.on("mousedown", async (e) => {
-    e.preventDefault();
+  browseWidget.onPointerPress(async (event) => {
+    event.preventDefault();
     const { pickPath } = await import("./file-picker.ts");
     const picked = await pickPath({
       title: "Browse",
@@ -333,14 +333,14 @@ export async function openRunDialog(initialValue = "") {
   });
   btnsBox.child(browseWidget);
   const cancelWidget = new Button("Cancel").dialog();
-  cancelWidget.on("mousedown", (e) => {
-    e.preventDefault();
+  cancelWidget.onPointerPress((event) => {
+    event.preventDefault();
     close();
   });
   btnsBox.child(cancelWidget);
   const okWidget = new Button("Run").dialog({ primary: true });
-  okWidget.on("mousedown", (e) => {
-    e.preventDefault();
+  okWidget.onPointerPress((event) => {
+    event.preventDefault();
     activate(state);
   });
   btnsBox.child(okWidget);

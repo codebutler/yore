@@ -401,7 +401,7 @@ function initializePathBar(
     b.tooltip(label);
     // Keep the input focused when clicking the toggle (so its blur — which
     // would exit edit mode — doesn't race our click).
-    b.on("mousedown", (e) => e.preventDefault());
+    b.onPointerPress((event) => event.preventDefault());
     b.onClick(() => (editMode ? exitEdit() : enterEdit()));
     b.child(new Icon("text-box").size(15));
     return b;

@@ -908,33 +908,35 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
 
   if (it.disabled) return { el: row, kb: null };
 
-  row.on("pointerenter", () => row.setHovered(true));
-  row.on("pointerleave", () => row.setHovered(false));
+  row.onHoverChange((hovered) => row.setHovered(hovered));
 
   let activate: (() => void) | null = null;
 
   if (hasSub) {
-    row.on("pointerenter", (e) => {
+    row.onHoverChange((hovered, pointer) => {
+      if (!hovered) {
+        safeZone.cancelPending();
+        return;
+      }
       if (performance.now() - openedAt < HOVER_OPEN_DELAY_MS) return;
-      const pe = e as PointerEvent;
-      safeZone.open(pe.clientX, pe.clientY, () =>
-        openChildren(it, row, ctrl, { x: pe.clientX, y: pe.clientY }),
+      safeZone.open(pointer.x, pointer.y, () =>
+        openChildren(it, row, ctrl, { x: pointer.x, y: pointer.y }),
       );
     });
-    row.on("pointerleave", () => safeZone.cancelPending());
-    row.on("pointerdown", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
+    row.onPointerPress((event) => {
+      event.preventDefault();
+      event.consume();
       safeZone.cancelPending();
-      const pe = e as PointerEvent;
-      openChildren(it, row, ctrl, { x: pe.clientX, y: pe.clientY });
+      openChildren(it, row, ctrl, { x: event.x, y: event.y });
     });
   } else {
-    row.on("pointerenter", (e) => {
-      const pe = e as PointerEvent;
-      safeZone.open(pe.clientX, pe.clientY, () => stack.closeFrom(ctrl.depth + 1));
+    row.onHoverChange((hovered, pointer) => {
+      if (!hovered) {
+        safeZone.cancelPending();
+        return;
+      }
+      safeZone.open(pointer.x, pointer.y, () => stack.closeFrom(ctrl.depth + 1));
     });
-    row.on("pointerleave", () => safeZone.cancelPending());
     activate = () => {
       try {
         if (it.action) it.action();
@@ -953,9 +955,9 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
       }
     };
     const doActivate = activate;
-    row.on("pointerdown", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
+    row.onPointerPress((event) => {
+      event.preventDefault();
+      event.consume();
       if (!it.keepOpen) closeAllMenus();
       doActivate();
     });

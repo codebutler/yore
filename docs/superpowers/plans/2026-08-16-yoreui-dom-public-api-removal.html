@@ -507,10 +507,8 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
-          <td>
-            <code>GUI-06</code><br /><span class="gate">IN PROGRESS</span>
-          </td>
+          <td><input type="checkbox" checked disabled /></td>
+          <td><code>GUI-06</code><br /><span class="ready">DONE</span></td>
           <td>
             <code
               >Widget.on(event: string, handler: (event: Event) =&gt;
@@ -518,24 +516,34 @@
             >.
           </td>
           <td>
-            The already-existing named callback for the exact control and event
-            semantics, such as <code>onClick</code>, <code>onRightClick</code>,
-            <code>onResize</code>, or the control's finite key/input/change
-            callback. The delete-first TypeScript pass reduced app-source
-            callers from 66 to 52 by applying only exact existing operations:
-            <code>onClick</code>, <code>onRightClick</code>,
-            <code>onBlur</code>, <code>onKey</code>, and
-            <code>TextArea.onKeyDown</code>.
+            The delete-first TypeScript pass migrated every remaining caller to
+            a finite callback owned by the relevant widget:
+            <ul>
+              <li><code>onClick</code>/<code>onDoubleClick</code> with value-only <code>ClickInfo</code> and <code>consume()</code>;</li>
+              <li><code>onPointerPress</code> with value-only button/modifier data, <code>preventDefault()</code>, and <code>consume()</code>;</li>
+              <li><code>onHoverChange</code> for enter/leave state and pointer position;</li>
+              <li><code>Input.onCommit</code>/<code>onFocus</code>, <code>TextArea.onFocus</code>/<code>onBlur</code>, and <code>SearchField.onKeys</code>;</li>
+              <li><code>Form.onSubmit</code>, <code>ContentFrame.onLoad</code>, and <code>TabbedPane.onChange</code>;</li>
+              <li><code>Canvas.onPointerMove</code>/<code>onPointerLeave</code>;</li>
+              <li><code>IconGrid.onSelectionCommit</code>/<code>onEmptyContextMenu</code>.</li>
+            </ul>
+            Menu, Listbox, Sidebar, Tree, and WindowSurface keep their native
+            event mechanics private and expose only those finite values.
           </td>
           <td>
-            Stop if a literal event has no named operation preserving payload,
-            cancellation, ordering, propagation behavior, and disposer
-            ownership. Do not add <code>onEvent</code> or expose
-            <code>Event</code>.
+            Completed with payload, cancellation, ordering, propagation, and
+            disposer ownership preserved. No <code>onEvent</code>, raw
+            <code>Event</code>, or event-name string replacement was added.
           </td>
           <td>
-            <pre><code class="language-diff">- button.on("click", () =&gt; save());
-+ button.onClick(() =&gt; save());</code></pre>
+            <pre><code class="language-diff">- button.on("pointerdown", (event) =&gt; {
+-   event.preventDefault();
+-   save();
+- });
++ button.onPointerPress((press) =&gt; {
++   press.preventDefault();
++   save();
++ });</code></pre>
           </td>
           <td>
             <pre><code class="language-diff"> export class Widget {

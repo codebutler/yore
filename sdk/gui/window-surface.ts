@@ -1104,9 +1104,8 @@ export class WindowSurface extends Box {
         b.onClick(() => this.maximizeIntentE.emit());
         // Right-click → the split-screen tiling menu. The frame reports the
         // button's anchor box; the bound policy builds and opens the menu.
-        b.on("contextmenu", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
+        b.onRightClick((event) => {
+          event.consume();
           const r = b.rect();
           this.snapMenuIntentE.emit({ left: r.left, top: r.top, width: r.width, height: r.height });
         });

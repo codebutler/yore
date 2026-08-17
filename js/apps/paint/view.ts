@@ -174,10 +174,10 @@ export function buildPaintView(chrome: WindowChrome, opts: PaintViewOpts): Paint
             .bg(color)
             .border("rgb(0 0 0 / 0.55)")
             .cursor("pointer")
-            .on("contextmenu", (e) => e.preventDefault())
-            .on("mousedown", (e) => {
-              e.preventDefault();
-              opts.onColorPick(color, (e as { button?: number }).button === 2);
+            .onRightClick(() => {})
+            .onPointerPress((event) => {
+              event.preventDefault();
+              opts.onColorPick(color, event.button === 2);
             }),
         ),
       );

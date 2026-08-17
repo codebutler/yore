@@ -236,7 +236,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       // for free is replicated explicitly here since ListRow is a plain div;
       // the checkbox's own click is stopped from also bubbling into the
       // row's onClick (which would otherwise double-toggle it back off).
-      check.on("click", (e) => e.stopPropagation());
+      check.onClick((event) => event.consume());
       const row = new ListRow({
         onClick: c.locked ? undefined : () => c.checked.set(!c.checked.get()),
       })

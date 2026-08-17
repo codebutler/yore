@@ -160,8 +160,8 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
         .child(new Icon(row.expanded ? "chevron-down" : "chevron-right").w(12).h(12))
         .cursor("pointer")
         .ariaLabel(row.expanded ? "Collapse" : "Expand")
-        .on("click", (e) => {
-          e.stopPropagation();
+        .onClick((event) => {
+          event.consume();
           toggleExpand(row.node.path);
         });
     }
@@ -335,9 +335,8 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     const geom = sunburstGeom(chartSize.w, chartSize.h, MAX_DEPTH);
     return arcAtPoint(arcs.get(), geom, x, y);
   }
-  chart.on("pointermove", (e) => {
-    const me = e as unknown as { offsetX: number; offsetY: number };
-    const hit = chartHit(me.offsetX, me.offsetY);
+  chart.onPointerMove((point) => {
+    const hit = chartHit(point.x, point.y);
     if (hit === "hub" || hit == null) {
       hovered.set(null);
       hoverText.set(hit === "hub" ? "Click to focus the parent folder" : null);
@@ -348,7 +347,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     const pct = focus && focus.size > 0 ? Math.round((hit.node.size / focus.size) * 100) : 0;
     hoverText.set(`${hit.node.path} — ${formatBytes(hit.node.size)} (${pct}%)`);
   });
-  chart.on("pointerleave", () => {
+  chart.onPointerLeave(() => {
     hovered.set(null);
     hoverText.set(null);
   });

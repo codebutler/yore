@@ -143,7 +143,7 @@ export function buildPageView(chrome: WindowChrome, opts: PageViewOpts): PageVie
     new ToolButton()
       .icon(glyph)
       .tooltip(tip)
-      .on("mousedown", (e) => e.preventDefault())
+      .onPointerPress((event) => event.preventDefault())
       .selected(
         computed(() => activeCmds.get().has(cmd)),
         (s) => s.bg(accent(0.22)),

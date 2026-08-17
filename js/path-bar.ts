@@ -270,7 +270,6 @@ function initializePathBar(
         anchor: () => fieldWidget!.rect(),
         placement: "bottom-start",
         matchWidth: true,
-        className: "yore-path-bar-completions",
         renderRow: buildCompletionRow,
         onActivate: (item) => acceptCompletion(item),
         onHover: (item, i) => {

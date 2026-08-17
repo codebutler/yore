@@ -407,7 +407,6 @@ export async function openRunDialog(initialValue = "") {
         anchor: () => input.rect(),
         placement: "top-start",
         matchWidth: true,
-        className: "yore-run-popup",
         renderRow: buildSuggestionRow,
         onActivate: (s, i) => {
           state.selectedIndex = i;

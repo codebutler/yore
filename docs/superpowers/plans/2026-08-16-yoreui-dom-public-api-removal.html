@@ -786,7 +786,7 @@
         <tr>
           <td><input type="checkbox" disabled /></td>
           <td>
-            <code>GUI-14</code><br /><span class="gate">COMPILER GATE</span>
+            <code>GUI-14</code><br /><span class="gate">IN PROGRESS</span>
           </td>
           <td>
             <code>ListboxHandle.contains(Node)</code> and
@@ -795,7 +795,9 @@
           <td>
             Listbox internally owns outside dismissal. Each literal
             <code>className</code> must map to an existing finite appearance;
-            otherwise it is rejected.
+            otherwise it is rejected. The three current class literals had no
+            style or query consumers and are removed with the option. The
+            native <code>contains(Node)</code> dismissal seam remains.
           </td>
           <td>
             Stop if dismissal still requires caller-side node inspection or if a

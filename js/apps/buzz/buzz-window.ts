@@ -188,7 +188,6 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
         return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
       },
       placement: "top-start",
-      className: "yore-buzz-mention-popover",
       maxHeight: 200,
       renderRow: buildMentionRow,
       onActivate: (_c, i) => pickCandidate(i),

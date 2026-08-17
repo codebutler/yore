@@ -58,7 +58,6 @@ export interface ListboxOpts<T> {
   /** Clamped scroll height. Default 60% of the viewport height (matches the
    *  classic run-dialog popup's `max-height: 60vh`). */
   maxHeight?: number;
-  className?: string;
   /** Z-band (default `"menu"` — the same band `openMenu` uses, so a listbox
    *  always renders above ordinary window/dialog chrome). */
   band?: ZBand;
@@ -136,7 +135,6 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
   // Every Surface-based floater stamps `yore-popup` — the hit-test contract
   // documented in sdk/gui/menu.ts's header comment.
   surface.cls("yore-popup");
-  if (opts.className) for (const n of opts.className.split(/\s+/).filter(Boolean)) surface.cls(n);
   surface
     .style("transform-origin", placement === "top-start" ? "bottom left" : "top left")
     .style("visibility", "hidden");

@@ -1,0 +1,39 @@
+js/path-bar.ts
+  s_f1a5bd6f484102::t_026075a7ccf908 471
+js/apps/beacon/view.ts
+  s_f1a5bd6f484102::t_54936870064039 696-697
+js/apps/cards/view.ts
+  s_f1a5bd6f484102::t_1b68af5c8d156d 138-139,141,280
+js/apps/surf/view.ts
+  s_f1a5bd6f484102::t_0e9e137085a2f6 172
+sdk/gui/toolkit.ts
+  s_f1a5bd6f484102::t_4ec0fb8b1e553e 4039,5227
+  s_f1a5bd6f484102::t_e21d1af116bd6f 3603,3955
+  s_f1a5bd6f484102::t_755504605ff4ea 1234-1247,1253-1267,2682-2687,4040-4041,4047-4048,5228-5236
+js/network/status-window.ts
+  s_f1a5bd6f484102::t_026075a7ccf908 285-288
+js/apps/viewer/view.ts
+  s_f1a5bd6f484102::t_026075a7ccf908 147
+js/apps/wire/view.ts
+  s_f1a5bd6f484102::t_d7394f4058cf04 8
+  s_f1a5bd6f484102::t_54936870064039 157-158,455-456
+  s_f1a5bd6f484102::t_0e9e137085a2f6 749-751
+docs/superpowers/plans/2026-08-16-yoreui-dom-public-api-removal.html
+  s_f1a5bd6f484102::t_4b52638a88e5b4 512,524-528
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "710631f4f663f394576d427aab52a6b65ead2702",
+  "prompts": {},
+  "sessions": {
+    "s_f1a5bd6f484102": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00298-425a-7023-afc5-ec78144ac34f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

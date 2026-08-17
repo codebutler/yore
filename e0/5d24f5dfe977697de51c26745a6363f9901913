@@ -1,0 +1,25 @@
+docs/linux.md
+  s_5c319dde45a577::t_a768b4f0f6c8d2 760-761
+js/linux/guest-sync.ts
+  s_5c319dde45a577::t_8316481cfe713e 1-55
+js/linux/guest-sync.test.ts
+  s_5c319dde45a577::t_8316481cfe713e 1-50
+js/linux/kernel-service.ts
+  s_5c319dde45a577::t_8316481cfe713e 20,643-658
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "e05d24f5dfe977697de51c26745a6363f9901913",
+  "prompts": {},
+  "sessions": {
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

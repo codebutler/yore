@@ -40,7 +40,10 @@ function memVfs(): LinuxStoreVfs {
     async stat(path) {
       const n = nodes.get(path);
       if (!n) return null;
-      return { type: n.type, size: n.size ?? (n.blob ? n.blob.size : n.body?.length) };
+      return {
+        type: n.type,
+        size: n.size ?? (n.blob ? n.blob.size : n.body?.length),
+      };
     },
     async mkdir(path) {
       nodes.set(path, { type: "folder" });
@@ -243,7 +246,7 @@ describe("linux-store", () => {
     );
     expect(overlay.byteLength).toBeGreaterThan(4 * 1024 * 1024);
 
-    await appendStateDiskOverlay(new Blob([overlay]), v);
+    await appendStateDiskOverlay(overlay, v);
     const frameDir = `${linuxDiskJournalDir()}/frame-00000001`;
     expect((await v.list(frameDir)).map((entry) => entry.name)).toEqual([
       "chunk-00000000",
@@ -346,7 +349,12 @@ describe("linux-store", () => {
         generation: 2,
         vmlinux: new Uint8Array([1]),
         initramfs: new Uint8Array([2]),
-        manifest: { generation: 2, kernelAbi: 14, mode: "mmu", system: "/nix/store/mmu" },
+        manifest: {
+          generation: 2,
+          kernelAbi: 14,
+          mode: "mmu",
+          system: "/nix/store/mmu",
+        },
       },
       v,
     );
@@ -478,11 +486,20 @@ describe("linux-store", () => {
       [`${guestGeneration}/vmlinux.wasm`, new Blob([new Uint8Array([0xca])])],
       [`${guestGeneration}/initramfs.cpio.gz`, new Blob([new Uint8Array([0xcb])])],
     ] as const) {
-      await v.write(path, { type: "file", blob, size: blob.size, versioning: false });
+      await v.write(path, {
+        type: "file",
+        blob,
+        size: blob.size,
+        versioning: false,
+      });
     }
     const body = JSON.stringify(manifest);
     for (const dir of [guestGeneration, guestCurrent]) {
-      await v.write(`${dir}/manifest.json`, { type: "file", body, size: body.length });
+      await v.write(`${dir}/manifest.json`, {
+        type: "file",
+        body,
+        size: body.length,
+      });
     }
 
     expect(await archiveGuestBootMirror("nommu", v)).toBe(true);

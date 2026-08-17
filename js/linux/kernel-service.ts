@@ -71,7 +71,7 @@ interface NixSystemHandle {
   console(vtermno: number): NixConsole;
   pushIn(clientId: number, bytes: Uint8Array, fds?: Uint8Array[]): void;
   net?: NixNetDevice;
-  saveDisk?(): Blob | null;
+  saveDisk?(): Uint8Array | null;
   hasStateDisk?(): boolean;
   kill(): void;
 }
@@ -142,8 +142,8 @@ export function createKernelService(
   // vdb on retry. Keep its seed-copy dirties in the shared image until the
   // mirror appears, then persist one frame instead of an O(n²) append series.
   let stateDiskInstalled = false;
-  /** Latest incremental frame that may not have reached durable storage yet. */
-  let pendingDiskOverlay: Blob | null = null;
+  /** Incremental frames that may not have reached durable storage yet. */
+  let pendingDiskOverlays: Uint8Array[] = [];
   let autosaveTimer: ReturnType<typeof setInterval> | null = null;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let flushing: Promise<void> = Promise.resolve();
@@ -403,7 +403,9 @@ export function createKernelService(
           // Optional frame trace at the guest-NIC boundary (off unless
           // localStorage["yore.linux.netDebug"]="1"); see js/linux/net-debug.ts.
           // setLinkUp still targets the real device, so call it on h.net below.
-          netPort = vnet.addPort(wrapNetForDebug(h.net), { mac: "52:54:00:cb:00:02" });
+          netPort = vnet.addPort(wrapNetForDebug(h.net), {
+            mac: "52:54:00:cb:00:02",
+          });
           h.net.setLinkUp(vnet.isEnabled());
         } catch (e) {
           console.warn("[linux] vnet attach failed — guest will have no network:", e);
@@ -498,15 +500,11 @@ export function createKernelService(
     return flushing;
   }
 
-  function captureStateDiskDelta(): Blob | null {
-    if (!stateDiskInstalled) return null;
+  function captureStateDiskDelta(): Uint8Array[] {
+    if (!stateDiskInstalled) return [];
     const disk = handle?.saveDisk?.() ?? null;
-    if (disk) {
-      pendingDiskOverlay = pendingDiskOverlay
-        ? new Blob([pendingDiskOverlay, disk], { type: "application/octet-stream" })
-        : disk;
-    }
-    return pendingDiskOverlay;
+    if (disk?.byteLength) pendingDiskOverlays.push(disk);
+    return pendingDiskOverlays.slice();
   }
 
   async function persistStateDiskBody(): Promise<void> {
@@ -520,20 +518,17 @@ export function createKernelService(
       // durable while leaving the state disk empty until a later autosave.
       await recordBootMirrorState();
       const pending = captureStateDiskDelta();
-      if (pending) {
-        await appendStateDiskOverlay(pending, undefined, mode);
-        if (pendingDiskOverlay === pending) pendingDiskOverlay = null;
+      for (const overlay of pending) {
+        await appendStateDiskOverlay(overlay, undefined, mode);
+        if (pendingDiskOverlays[0] === overlay) pendingDiskOverlays.shift();
       }
     } catch (error) {
       console.error("[linux] state disk flush failed", error);
     }
   }
 
-  /** pagehide cannot wait; replay the cached frame, then request one final pack. */
+  /** pagehide cannot wait; start one final serialized pack immediately. */
   function flushCachedDiskOnPageHide() {
-    const mode = activeMode;
-    const pending = captureStateDiskDelta();
-    if (pending && mode) void appendStateDiskOverlay(pending, undefined, mode);
     void persistStateDisk();
   }
 
@@ -685,7 +680,7 @@ export function createKernelService(
     compositorReady = null;
     activeMode = null;
     stateDiskInstalled = false;
-    pendingDiskOverlay = null;
+    pendingDiskOverlays = [];
     if (activity) {
       activity = null;
       emitActivity();

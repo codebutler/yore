@@ -23,6 +23,7 @@ import {
   applyDiskOverlayStream,
   applyDiskOverlayBlobStreamInPlace,
   inspectDiskOverlayBlobStream,
+  inspectDiskOverlayStream,
   TINYEMU_BLOCK_SIZE,
 } from "../apps/machines/disk-overlay.ts";
 import type { LinuxMode } from "./mode.ts";
@@ -193,6 +194,20 @@ export async function saveStateDiskOverlay(
 
 const JOURNAL_FRAME_RE = /^frame-([0-9]+)$/;
 const JOURNAL_CHUNK_BYTES = 4 * 1024 * 1024;
+type StateDiskOverlay = Blob | Uint8Array;
+
+function stateDiskOverlaySize(overlay: StateDiskOverlay): number {
+  return overlay instanceof Blob ? overlay.size : overlay.byteLength;
+}
+
+async function stateDiskOverlayChunk(
+  overlay: StateDiskOverlay,
+  start: number,
+  end: number,
+): Promise<ArrayBuffer> {
+  if (overlay instanceof Blob) return overlay.slice(start, end).arrayBuffer();
+  return overlay.slice(start, end).buffer;
+}
 
 type StateDiskJournalFrame = {
   generation: number;
@@ -260,7 +275,7 @@ async function stateDiskJournalFrames(
 }
 
 async function writeStateDiskJournalFrame(
-  blob: Blob,
+  overlay: StateDiskOverlay,
   vfs: LinuxStoreVfs,
   mode: LinuxMode,
 ): Promise<void> {
@@ -277,11 +292,11 @@ async function writeStateDiskJournalFrame(
   await mkdirp(vfs, frameDir);
 
   let chunks = 0;
-  for (let offset = 0; offset < blob.size; offset += JOURNAL_CHUNK_BYTES) {
-    // Force a durable in-memory copy before handing the record to IndexedDB.
-    // Chromium can reject one large transient Blob with NotReadableError even
-    // though small slices of that same Blob are readable.
-    const bytes = await blob.slice(offset, offset + JOURNAL_CHUNK_BYTES).arrayBuffer();
+  const size = stateDiskOverlaySize(overlay);
+  for (let offset = 0; offset < size; offset += JOURNAL_CHUNK_BYTES) {
+    // Hand IndexedDB bounded records. Runtime saves arrive as Uint8Array so
+    // Chromium never has to reread a large transient Blob backing store.
+    const bytes = await stateDiskOverlayChunk(overlay, offset, offset + JOURNAL_CHUNK_BYTES);
     const chunkName = `chunk-${String(chunks).padStart(8, "0")}`;
     await vfs.write(`${frameDir}/${chunkName}`, {
       type: "file",
@@ -294,7 +309,7 @@ async function writeStateDiskJournalFrame(
     chunks += 1;
   }
 
-  const manifest: StateDiskJournalManifest = { version: 1, size: blob.size, chunks };
+  const manifest: StateDiskJournalManifest = { version: 1, size, chunks };
   const body = JSON.stringify(manifest);
   await vfs.write(`${frameDir}/manifest.json`, {
     type: "file",
@@ -319,14 +334,18 @@ async function deleteStateDiskJournal(vfs: LinuxStoreVfs, mode: LinuxMode): Prom
  * cannot expose a partial frame. This avoids both cloning an already-stored
  * multi-hundred-MiB Blob and IndexedDB's large transient-Blob read failures. */
 export async function appendStateDiskOverlay(
-  blob: Blob,
+  overlay: StateDiskOverlay,
   v?: LinuxStoreVfs,
   mode: LinuxMode = "mmu",
 ): Promise<boolean> {
   const vfs = await vfsOf(v);
-  if ((await inspectDiskOverlayBlobStream(blob, STATE_SECTOR)).blocks === 0) return false;
+  const inspection =
+    overlay instanceof Blob
+      ? await inspectDiskOverlayBlobStream(overlay, STATE_SECTOR)
+      : inspectDiskOverlayStream(overlay, STATE_SECTOR);
+  if (inspection.blocks === 0) return false;
   await ensureLinuxTree(vfs);
-  await writeStateDiskJournalFrame(blob, vfs, mode);
+  await writeStateDiskJournalFrame(overlay, vfs, mode);
   return true;
 }
 
@@ -698,7 +717,9 @@ function assertBootGeneration(
   generation: number,
   mirror: BootMirror | null,
   expected: { mode: "mmu" | "nommu"; kernelAbi: number },
-): asserts mirror is BootMirror & { manifest: BootMirrorManifest & { generation: number } } {
+): asserts mirror is BootMirror & {
+  manifest: BootMirrorManifest & { generation: number };
+} {
   if (!mirror?.manifest)
     throw new BootGenerationValidationError(`Linux generation ${generation} is incomplete.`);
   if (mirror.manifest.generation !== generation)

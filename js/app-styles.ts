@@ -97,16 +97,14 @@
 //                        so like window-body.css above it needs adopting
 //                        rather than being self-contained. Adopting it here
 //                        (once, by reference, into every app root) means the
-//                        DataTable widget and the raw element are BOTH
-//                        styled with no per-app plumbing and no async
+//                        DataTable widget is styled with no per-app plumbing and no async
 //                        fetch/FOUC — its `yore-table`-scoped rules are inert
 //                        in windows without a table. Absorbed here in the
 //                        same shell-migration epic #420 close-out that moved
 //                        window-body.css: grepping the whole tree found no
 //                        light-DOM (non-shadow) `yore-table-el`/`yore-table-host`
-//                        consumer — both `sdk/gui/toolkit.ts`'s `DataTable`
-//                        widget and the one raw `createTableGrid()` caller
-//                        (js/folder-view.js) render into a shadow root
+//                        consumer — `sdk/gui/toolkit.ts`'s `DataTable`
+//                        widget renders into a shadow root
 //                        (Filer/file-picker windows, both mounted via
 //                        `mountWindow`), so yore-table.css's old
 //                        `@import "yore-table.css"` in css/main.css was dead

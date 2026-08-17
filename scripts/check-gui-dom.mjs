@@ -58,7 +58,7 @@ const DOM_GLOBALS = new Set([
 // file → { globals: Set<string>, reason }. Every boundary in sdk/gui, named.
 const ALLOWLIST = new Map([
   [
-    "sdk/gui/table-grid.ts",
+    "sdk/gui/table-grid-dom.ts",
     {
       globals: new Set(["document", "window", "Node"]),
       reason:
@@ -215,7 +215,7 @@ for (const file of files) {
   // string doesn't false-positive.
   const construction = (node) => {
     if (
-      rel !== "sdk/gui/table-grid.ts" &&
+      rel !== "sdk/gui/table-grid-dom.ts" &&
       ts.isPropertyAccessExpression(node) &&
       ts.isIdentifier(node.expression) &&
       node.expression.text === "document" &&
@@ -256,5 +256,5 @@ if (failed) process.exit(1);
 
 console.log(
   `✓ gui-DOM gate: ${files.length} sdk/gui files are DOM-free outside ` +
-    `${ALLOWLIST.size} documented boundaries; element construction confined to table-grid.ts.`,
+    `${ALLOWLIST.size} documented boundaries; element construction confined to table-grid-dom.ts.`,
 );

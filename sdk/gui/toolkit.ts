@@ -30,7 +30,7 @@ import {
   observeElementRect,
   observeElementOffset,
 } from "../../vendor/tanstack-virtual/tanstack-virtual.mjs";
-import { createTableGrid, type TableGridController } from "./table-grid.ts";
+import { createTableGridDom, type TableGridDomController } from "./table-grid-dom.ts";
 import type { MenuItem } from "./menu.ts";
 // The icon-tile grid substrate (marquee/deselect + the shared
 // .yore-marquee/.yore-tile-rename micro-sheet) — plain JS, statically importable
@@ -2952,13 +2952,13 @@ export class Tree extends Widget {
 }
 
 // A sortable, resizable data grid — renders the table grid via the
-// extracted engine (sdk/gui/table-grid.ts: sort, column resize/drag-
+// private DOM engine (sdk/gui/table-grid-dom.ts: sort, column resize/drag-
 // reorder, sticky thead, optional `persist` localStorage state; the
 // tanstack-table-core engine under vendor/tanstack-table/). The yore-table
 // rules (js/app-styles.js's `cbTableSheet()`) are one of the base sheets
 // adopted into every app root, so a DataTable caller stays zero-CSS — no
-// importCss/styles: plumbing, no async fetch. (js/folder-view.js's raw
-// `createTableGrid` consumer gets the same base sheet for free.)
+// importCss/styles: plumbing, no async fetch. DataTable is the only public
+// table surface; apps never import the DOM engine.
 //
 // Declarative: `.columns([...])` + `.data(rows)` (or `.bindData(signal)` to
 // track a reactive list). Row interaction reports VALUES, not DOM
@@ -2987,7 +2987,7 @@ export interface DataTableRowClickInfo {
   readonly ctrlOrMeta: boolean;
 }
 export class DataTable<T = unknown> extends Widget {
-  private readonly grid: TableGridController<T>;
+  private readonly grid: TableGridDomController<T>;
   private onRowClickFn: ((row: T, index: number, info: DataTableRowClickInfo) => void) | null =
     null;
   private onRowDblClickFn: ((row: T, index: number) => void) | null = null;
@@ -2995,7 +2995,7 @@ export class DataTable<T = unknown> extends Widget {
   constructor() {
     super("div");
     this.grow().minH(0);
-    this.grid = createTableGrid<T>(this.node.raw, {
+    this.grid = createTableGridDom<T>(this.node.raw, {
       onRowClick: (row, index, info) => {
         this.onRowClickFn?.(row, index, info);
       },
@@ -3029,7 +3029,7 @@ export class DataTable<T = unknown> extends Widget {
     return this;
   }
   /** Row data (imperative — call again to replace). */
-  data(rows: T[]): this {
+  data(rows: readonly T[]): this {
     this.grid.setData(rows);
     return this;
   }
@@ -3066,6 +3066,11 @@ export class DataTable<T = unknown> extends Widget {
   refresh(): this {
     this.grid.refresh();
     return this;
+  }
+  /** Currently visible rows in their sorted on-screen order. Values only;
+   *  native row elements remain private to the DOM engine. */
+  visibleRows(): T[] {
+    return this.grid.getVisibleRows();
   }
 }
 

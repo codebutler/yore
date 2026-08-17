@@ -16,9 +16,8 @@
    the three above, it's NOT installed at the document level: grepping the
    whole tree found no light-DOM (non-shadow) consumer of its
    `yore-table-el`/`yore-table-host` markup, so this `@import` was already dead
-   weight (every renderer — the toolkit's `DataTable` widget and
-   js/folder-view.js's raw `createTableGrid()` — draws into a `mountWindow`
-   shadow root). It's adopted only into app shadow roots, the same as the
+   weight (every renderer uses the toolkit's `DataTable` widget inside a
+   `mountWindow` shadow root). It's adopted only into app shadow roots, the same as the
    embedded window-body sheet next to it in that module. */
 @import "tokens.css";
 @import "cursors.css";

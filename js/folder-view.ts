@@ -61,8 +61,8 @@ import { extractDropFiles, importDropFilesInto } from "./external-drop.ts";
 import { openIconMenu, openFolderMenu } from "./icon-menu.ts";
 import { isDropletEntry } from "./scripting/droplet-manifest.ts";
 import { wrapEl, type Host } from "../sdk/platform/dom.ts";
-// `sdk/gui/table-grid.ts` (list mode) and `sdk/gui/toolkit.ts` (icon mode's
-// IconGrid) are loaded lazily at the point of use.
+// `sdk/gui/toolkit.ts` (DataTable in list mode, IconGrid in icon mode) is
+// loaded lazily at the point of use.
 
 export interface FolderViewHandle {
   el: unknown; // opaque; use mountInto() in DOM-free contexts
@@ -99,8 +99,8 @@ const FOLDER_VIEW_CSS = `
   flex-direction: column;
   position: relative;
 }
-/* Phase 2d retired the <yore-table> custom element — createTableGrid
-   renders into a .yore-table-host div. Keep the flex fill so list mode
+/* Phase 2d retired the <yore-table> custom element — DataTable renders a
+   .yore-table-host widget. Keep the flex fill so list mode
    stretches to the pane height (thead sticky; empty space scrolls with
    the host, matching icon-mode's full-pane grid). */
 .yore-folder-view-list-wrap > .yore-table-host {
@@ -112,11 +112,6 @@ const FOLDER_VIEW_CSS = `
 .yore-folder-view-list-wrap > .yore-table-host tbody tr.drop-target {
   outline: 1px solid rgb(var(--c-accent) / 0.85);
   outline-offset: -1px;
-}
-.yore-folder-view-list-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 .yore-folder-view-list-glyph {
   width: 18px;
@@ -307,6 +302,7 @@ export function createFolderView(opts: {
   // null in list mode / before the first icon-mode render.
   /** @type {{ dispose: () => void } | null} */
   let iconGrid: { dispose: () => void } | null = null;
+  let listGrid: { dispose: () => void } | null = null;
 
   // Fire-and-forget — handle errors locally so callers stay sync.
   function render() {
@@ -324,6 +320,10 @@ export function createFolderView(opts: {
     if (iconGrid) {
       iconGrid.dispose();
       iconGrid = null;
+    }
+    if (listGrid) {
+      listGrid.dispose();
+      listGrid = null;
     }
     while (root.firstChild) root.removeChild(root.firstChild);
     let entries: FolderEntry[] = [];
@@ -547,7 +547,7 @@ export function createFolderView(opts: {
   }
 
   async function buildListBody(entries: readonly FolderEntry[], listErr: Error | null) {
-    const { createTableGrid } = await import("../sdk/gui/table-grid.ts");
+    const { DataTable, Span } = await import("../sdk/gui/toolkit.ts");
     const wrap = document.createElement("div");
     wrap.className = "yore-folder-view-list-wrap";
 
@@ -599,9 +599,8 @@ export function createFolderView(opts: {
       grid.refresh();
     }
 
-    const tableHost = document.createElement("div");
-    const grid = createTableGrid<FolderEntry>(tableHost, {
-      onRowClick: (row, index, info) => {
+    const grid = new DataTable<FolderEntry>()
+      .onRowClick((row, index, info) => {
         if (
           row.type === "folder"
             ? !acceptFolders
@@ -609,7 +608,7 @@ export function createFolderView(opts: {
         ) {
           return; // row isn't selectable in this picker mode
         }
-        const orderedRows = grid.getVisibleRows();
+        const orderedRows = grid.visibleRows();
         if (multi && info.shift && anch) {
           const aIdx = orderedRows.findIndex((r) => r.path === anch);
           const bIdx = orderedRows.findIndex((r) => r.path === row.path);
@@ -632,63 +631,64 @@ export function createFolderView(opts: {
           anch = row.path;
         }
         commitSelection();
-      },
-      onRowDblClick: (row) => onOpen(row),
-    });
-    grid.setPersist("folder-view.list");
-    grid.setColumns([
-      {
-        id: "name",
-        header: "Name",
-        sortable: true,
-        width: 280,
-        accessor: (r) => (r.label || r.name || "").toLowerCase(),
-        cell: (r) => {
-          const wrap = document.createElement("span");
-          wrap.className = "yore-folder-view-list-name";
-          const syncStatus = getSyncStatus(r.path);
-          const glyphEl = createGlyph(glyphForEntry(r), {
-            className: "yore-folder-view-list-glyph",
-            isAlias: r.type === "alias" || r.type === "shortcut",
-            isShared: r.type === "folder" && isSharedPath(r.path),
-            syncStatus,
-          });
-          glyphEl.dataset.syncPath = r.path;
-          if (syncStatus !== "idle") {
-            tooltip(glyphEl, syncStatus === "syncing-up" ? "Uploading…" : "Downloading…");
-          }
-          wrap.appendChild(glyphEl);
-          upgradeGlyphWhenDetected(glyphEl, r);
-          const label = document.createElement("span");
-          label.textContent = r.label || r.name || "";
-          wrap.appendChild(label);
-          return wrap;
+      })
+      .onRowDblClick((row) => onOpen(row))
+      .persist("folder-view.list")
+      .rowClass((row) => (sel.has(row.path) ? "is-selected" : null));
+    listGrid = grid;
+    const tableHost = grid.__deprecated_el;
+
+    grid
+      .columns([
+        {
+          id: "name",
+          header: "Name",
+          sortable: true,
+          width: 280,
+          accessor: (r) => (r.label || r.name || "").toLowerCase(),
+          cell: (r) => {
+            const syncStatus = getSyncStatus(r.path);
+            const glyphEl = createGlyph(glyphForEntry(r), {
+              className: "yore-folder-view-list-glyph",
+              isAlias: r.type === "alias" || r.type === "shortcut",
+              isShared: r.type === "folder" && isSharedPath(r.path),
+              syncStatus,
+            });
+            glyphEl.dataset.syncPath = r.path;
+            if (syncStatus !== "idle") {
+              tooltip(glyphEl, syncStatus === "syncing-up" ? "Uploading…" : "Downloading…");
+            }
+            upgradeGlyphWhenDetected(glyphEl, r);
+            return new Span()
+              .inlineFlex()
+              .items("center")
+              .gap(6)
+              .adoptEl(glyphEl)
+              .child(new Span(r.label || r.name || ""));
+          },
         },
-      },
-      { id: "type", header: "Kind", sortable: true, width: 110, accessor: (r) => kindLabel(r) },
-      {
-        id: "size",
-        header: "Size",
-        sortable: true,
-        width: 90,
-        align: "right",
-        accessor: (r) => (r.type === "folder" ? -1 : r.size || 0),
-        cell: (r) => (r.type === "folder" ? "—" : formatBytes(r.size || 0)),
-      },
-      {
-        id: "modified",
-        header: "Modified",
-        sortable: true,
-        width: 150,
-        accessor: (r) => r.modifiedAt || 0,
-        cell: (r) => (r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : "—"),
-      },
-    ]);
-    grid.setData(entries);
+        { id: "type", header: "Kind", sortable: true, width: 110, accessor: (r) => kindLabel(r) },
+        {
+          id: "size",
+          header: "Size",
+          sortable: true,
+          width: 90,
+          align: "right",
+          accessor: (r) => (r.type === "folder" ? -1 : r.size || 0),
+          cell: (r) => (r.type === "folder" ? "—" : formatBytes(r.size || 0)),
+        },
+        {
+          id: "modified",
+          header: "Modified",
+          sortable: true,
+          width: 150,
+          accessor: (r) => r.modifiedAt || 0,
+          cell: (r) => (r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : "—"),
+        },
+      ])
+      .data(entries);
 
-    grid.setRowClass((r) => (sel.has(r.path) ? "is-selected" : null));
-
-    grid.host.addEventListener("contextmenu", (e) => {
+    const onTableContext = (e: MouseEvent) => {
       const trEl = (e.target as HTMLElement).closest("tbody tr");
       // Consume so the event doesn't reach document-level handlers
       // (e.g. the desktop's Toys/New menu) when hosted outside a window.
@@ -701,7 +701,7 @@ export function createFolderView(opts: {
         return;
       }
       const idx = Array.prototype.indexOf.call(trEl.parentElement!.children, trEl);
-      const rows = grid.getVisibleRows();
+      const rows = grid.visibleRows();
       const entry = rows[idx];
       if (!entry) return;
       e.preventDefault();
@@ -709,54 +709,71 @@ export function createFolderView(opts: {
         onOpen: (en) => onOpen(en as FolderEntry),
         root: (e.target as Node).getRootNode(),
       });
-    });
+    };
+    tableHost.addEventListener("contextmenu", onTableContext);
+    grid.own(() => tableHost.removeEventListener("contextmenu", onTableContext));
 
-    grid.setOnRowEl((tr, entry) => {
-      makeDraggable(tr, entry.path, {
-        getDragPaths: () => {
-          if (!sel.has(entry.path)) return [entry.path];
-          const paths = [...sel];
-          return paths.length > 1 ? paths : [entry.path];
-        },
-        onDragStart: ({ paths }) => {
-          if (paths.length <= 1) return;
-          const pathSet = new Set(paths);
-          for (const otherTr of grid.host.querySelectorAll("tbody tr")) {
-            const idx = Array.prototype.indexOf.call(otherTr.parentElement!.children, otherTr);
-            const rows = grid.getVisibleRows();
-            const e = rows[idx];
-            if (e && pathSet.has(e.path)) otherTr.classList.add("dragging");
-          }
-        },
-        onDragEnd: () => {
-          for (const t of grid.host.querySelectorAll("tbody tr.dragging")) {
-            t.classList.remove("dragging");
-          }
-        },
-      });
-      if (
-        entry.type === "folder" &&
-        isWritablePath(entry.path) &&
-        !isUserReadOnly(entry.path) &&
-        !readOnly
-      ) {
-        makeFolderDropTarget(
-          tr,
-          async (srcPaths) => {
-            for (const sp of srcPaths) await dropOnFolder(sp, entry.path);
+    // Folder View remains one of the explicitly DOM-owned applications for
+    // now. DataTable owns table construction and sorting; this local observer
+    // decorates each newly rendered row with the existing file drag/drop
+    // behavior without exposing row elements through DataTable's public API.
+    const wiredRows = new WeakSet<HTMLTableRowElement>();
+    const wireTableRows = (): void => {
+      const rows = grid.visibleRows();
+      for (const [index, tr] of tableHost.querySelectorAll("tbody tr").entries()) {
+        if (!(tr instanceof HTMLTableRowElement) || wiredRows.has(tr)) continue;
+        const entry = rows[index];
+        if (!entry) continue;
+        wiredRows.add(tr);
+        makeDraggable(tr, entry.path, {
+          getDragPaths: () => {
+            if (!sel.has(entry.path)) return [entry.path];
+            const paths = [...sel];
+            return paths.length > 1 ? paths : [entry.path];
           },
-          {
-            accept: (sps) => sps.every((sp) => sp !== entry.path),
-            onExternalDrop: async (dt: DataTransfer) => {
-              const files = extractDropFiles(dt);
-              if (files.length) await importDropFilesInto(files, entry.path);
+          onDragStart: ({ paths }) => {
+            if (paths.length <= 1) return;
+            const pathSet = new Set(paths);
+            const visibleRows = grid.visibleRows();
+            for (const [otherIndex, otherTr] of tableHost.querySelectorAll("tbody tr").entries()) {
+              const otherEntry = visibleRows[otherIndex];
+              if (otherEntry && pathSet.has(otherEntry.path)) otherTr.classList.add("dragging");
+            }
+          },
+          onDragEnd: () => {
+            for (const tr of tableHost.querySelectorAll("tbody tr.dragging")) {
+              tr.classList.remove("dragging");
+            }
+          },
+        });
+        if (
+          entry.type === "folder" &&
+          isWritablePath(entry.path) &&
+          !isUserReadOnly(entry.path) &&
+          !readOnly
+        ) {
+          makeFolderDropTarget(
+            tr,
+            async (srcPaths) => {
+              for (const sp of srcPaths) await dropOnFolder(sp, entry.path);
             },
-          },
-        );
+            {
+              accept: (sps) => sps.every((sp) => sp !== entry.path),
+              onExternalDrop: async (dt: DataTransfer) => {
+                const files = extractDropFiles(dt);
+                if (files.length) await importDropFilesInto(files, entry.path);
+              },
+            },
+          );
+        }
       }
-    });
+    };
+    const rowObserver = new MutationObserver(wireTableRows);
+    rowObserver.observe(tableHost, { childList: true, subtree: true });
+    grid.own(() => rowObserver.disconnect());
+    wireTableRows();
 
-    wrap.appendChild(grid.host);
+    wrap.appendChild(tableHost);
     return wrap;
   }
 
@@ -835,6 +852,10 @@ export function createFolderView(opts: {
     if (iconGrid) {
       iconGrid.dispose();
       iconGrid = null;
+    }
+    if (listGrid) {
+      listGrid.dispose();
+      listGrid = null;
     }
     while (root.firstChild) root.removeChild(root.firstChild);
   }

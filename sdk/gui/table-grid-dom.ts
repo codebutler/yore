@@ -1,12 +1,11 @@
-// table-grid.ts — the extracted <yore-table> engine as a plain, DOM-owning
-// factory instead of a custom element. Phase 2d of the shell-migration epic:
+// table-grid-dom.ts — the private DOM engine behind the public DataTable
+// Widget. Phase 2d of the shell-migration epic:
 // un-wraps sdk/gui/toolkit.ts's `DataTable` widget off the `<yore-table>`
 // custom element (retired) by lifting its @tanstack/table-core state engine
-// + render loop into `createTableGrid(host, opts)`, so BOTH the toolkit
-// widget AND the one remaining raw consumer (js/folder-view.js's list mode)
-// share the exact same engine without a custom-element registration.
+// + render loop into this module. Apps never import this file; DataTable owns
+// the host and lifecycle and is the sole public table surface.
 //
-// `createTableGrid(host)` renders `<table class="yore-table-el">` (thead +
+// `createTableGridDom(host)` renders `<table class="yore-table-el">` (thead +
 // tbody) INTO `host` and adds `host.yore-table-host` — the same DOM shape
 // `<yore-table>` used to produce, so the yore-table rules (js/app-styles.js's
 // `cbTableSheet()`, a base sheet adopted into every app root) style it with
@@ -49,7 +48,7 @@ import type {
   Updater,
 } from "@tanstack/table-core";
 
-export interface TableGridColumn<T = unknown> {
+export interface TableGridDomColumn<T = unknown> {
   readonly id: string;
   readonly header?: string;
   readonly accessor?: (row: T) => unknown;
@@ -65,21 +64,21 @@ export interface TableGridColumn<T = unknown> {
   readonly maxWidth?: number;
 }
 
-export interface TableGridRowClickInfo {
+export interface TableGridDomRowClickInfo {
   readonly shift: boolean;
   readonly ctrlOrMeta: boolean;
 }
 
-export interface TableGridOpts<T = unknown> {
-  onRowClick?: (row: T, index: number, info: TableGridRowClickInfo) => void;
+export interface TableGridDomOpts<T = unknown> {
+  onRowClick?: (row: T, index: number, info: TableGridDomRowClickInfo) => void;
   onRowDblClick?: (row: T, index: number) => void;
 }
 
-export interface TableGridController<T = unknown> {
-  /** The scroll-container host passed to `createTableGrid` — append this,
+export interface TableGridDomController<T = unknown> {
+  /** The scroll-container host passed to `createTableGridDom` — append this,
    *  not any internal element, when placing the grid in the DOM. */
   readonly host: HTMLElement;
-  setColumns(cols: readonly TableGridColumn<T>[]): void;
+  setColumns(cols: readonly TableGridDomColumn<T>[]): void;
   setData(rows: readonly T[]): void;
   setRowClass(fn: ((row: T, i: number) => string | null) | null): void;
   setOnRowEl(fn: ((tr: HTMLTableRowElement, row: T, i: number) => void) | null): void;
@@ -141,7 +140,10 @@ function writePersist(key: string, snap: PersistSnapshot): void {
   }
 }
 
-function specByCol<T>(specs: readonly TableGridColumn<T>[], id: string): TableGridColumn<T> | null {
+function specByCol<T>(
+  specs: readonly TableGridDomColumn<T>[],
+  id: string,
+): TableGridDomColumn<T> | null {
   for (const s of specs) if (s.id === id) return s;
   return null;
 }
@@ -155,10 +157,10 @@ function appendInto(host: HTMLElement, value: string | Node | null | undefined):
   host.textContent = String(value);
 }
 
-export function createTableGrid<T = unknown>(
+export function createTableGridDom<T = unknown>(
   host: HTMLElement,
-  opts: TableGridOpts<T> = {},
-): TableGridController<T> {
+  opts: TableGridDomOpts<T> = {},
+): TableGridDomController<T> {
   host.classList.add("yore-table-host");
 
   const tableEl = document.createElement("table");
@@ -169,7 +171,7 @@ export function createTableGrid<T = unknown>(
   tableEl.appendChild(tbodyEl);
   host.appendChild(tableEl);
 
-  let columns: readonly TableGridColumn<T>[] = [];
+  let columns: readonly TableGridDomColumn<T>[] = [];
   let data: readonly T[] = [];
   let state: TableState = freshState();
   let table: Table<T> | null = null;

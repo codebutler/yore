@@ -750,39 +750,54 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
-          <td>
-            <code>GUI-13</code><br /><span class="gate">IN PROGRESS</span>
-          </td>
+          <td><input type="checkbox" checked disabled /></td>
+          <td><code>GUI-13</code><br /><span class="ready">DONE</span></td>
           <td>
             Exported DOM API in <code>sdk/gui/table-grid.ts</code>: native
             host/row handles, <code>Node</code>-producing cells, and native
             mouse callbacks.
           </td>
           <td>
-            Use the existing <code>DataTable</code> only if it is proven to
-            preserve the consumer's row content, selection, sorting, column
+            The existing <code>DataTable</code> preserves the consumer's row
+            content, selection, sorting, column
             resizing/persistence, row-drag source, multi-row drag state, folder
             drop, and external-file drop. Compiler inventory proved headers are
             string-only and row callbacks need only Shift/Ctrl-or-Meta, so those
-            exported payloads are value-only now. Native host, row, and cell
-            ownership remain in the Folder View consumer.
+            exported payloads are value-only now. Folder View remains an
+            explicitly DOM-owned application and retains its row drag/drop
+            decoration through the existing deprecated element escape; no
+            native row or host method was added to <code>DataTable</code>.
           </td>
           <td>
-            Stop if any behavior is absent. Do not keep
-            <code>createTableGrid</code> behind a wrapper or add native escape
-            methods to <code>DataTable</code>.
+            Completed without a replacement wrapper or new native escape.
+            Filer list mode was verified interactively after the migration.
+            The DOM engine now lives in the internal
+            <code>table-grid-dom.ts</code> module and is imported only by
+            <code>DataTable</code>. The former public factory and its module
+            path are deleted.
           </td>
           <td>
-            <pre><code class="language-diff">- const grid = createTableGrid(host, options);
-+ // STOP: migrate only after DataTable proves full behavior parity.</code></pre>
+            <pre><code class="language-diff">- const grid = createTableGrid&lt;FolderEntry&gt;(tableHost, options);
+- grid.setColumns(columns);
+- grid.setData(entries);
+- wrap.appendChild(grid.host);
++ const grid = new DataTable&lt;FolderEntry&gt;()
++   .onRowClick(onRowClick)
++   .onRowDblClick(onRowDblClick)
++   .columns(columns)
++   .data(entries);
++ wrap.appendChild(grid.__deprecated_el); // existing Folder View DOM debt</code></pre>
           </td>
           <td>
             <pre><code class="language-diff">- export interface TableGridColumn&lt;T&gt; { /* Node output */ }
 - export interface TableGridOpts&lt;T&gt; { /* native events */ }
 - export interface TableGridController&lt;T&gt; { /* native handles */ }
 - export function createTableGrid&lt;T&gt;(host: HTMLElement, ...): TableGridController&lt;T&gt;;
-+ // Existing DataTable only after full behavior proof.</code></pre>
++ export class DataTable&lt;T&gt; extends Widget {
++   columns(columns: ReadonlyArray&lt;DataTableColumn&lt;T&gt;&gt;): this;
++   data(rows: readonly T[]): this;
++   visibleRows(): T[];
++ }</code></pre>
           </td>
         </tr>
 

@@ -282,10 +282,10 @@ async function ensureModal() {
     // userOpenedModal like every other close path (fail toasts reappear once
     // Status is gone).
     win._closeAction = () => hideStatusWindow();
-    els.connect.on("click", () => ensureOnline().catch(() => {}));
-    els.retry.on("click", () => ensureOnline().catch(() => {}));
-    els.cancel.on("click", () => cancelConnect());
-    els.disconnect.on("click", () => disconnect());
+    els.connect.onClick(() => ensureOnline().catch(() => {}));
+    els.retry.onClick(() => ensureOnline().catch(() => {}));
+    els.cancel.onClick(() => cancelConnect());
+    els.disconnect.onClick(() => disconnect());
     modalWin = win; // publish only once fully wired
     bindFabricSignals();
     updateModalForState();

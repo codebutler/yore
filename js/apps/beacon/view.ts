@@ -693,10 +693,8 @@ function beaconView(
     })
       .items("start")
       .child(main);
-    row.on("contextmenu", (e) => {
-      e.preventDefault();
-      const p = e as Pointerish;
-      openPostMenu(p.clientX, p.clientY, ev);
+    row.onRightClick(({ x, y }) => {
+      openPostMenu(x, y, ev);
     });
     return row;
   }

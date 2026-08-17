@@ -509,7 +509,7 @@
         <tr>
           <td><input type="checkbox" disabled /></td>
           <td>
-            <code>GUI-06</code><br /><span class="gate">COMPILER GATE</span>
+            <code>GUI-06</code><br /><span class="gate">IN PROGRESS</span>
           </td>
           <td>
             <code
@@ -521,7 +521,11 @@
             The already-existing named callback for the exact control and event
             semantics, such as <code>onClick</code>, <code>onRightClick</code>,
             <code>onResize</code>, or the control's finite key/input/change
-            callback.
+            callback. The delete-first TypeScript pass reduced app-source
+            callers from 66 to 52 by applying only exact existing operations:
+            <code>onClick</code>, <code>onRightClick</code>,
+            <code>onBlur</code>, <code>onKey</code>, and
+            <code>TextArea.onKeyDown</code>.
           </td>
           <td>
             Stop if a literal event has no named operation preserving payload,

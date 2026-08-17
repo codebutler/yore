@@ -135,11 +135,10 @@ function cardsView(cx: ViewCx): {
       const hit = jumpToLetter(ch);
       if (hit) selectCard(hit);
     });
-  jumpInput.on("keydown", (e) => {
-    const ke = e as Event & { key: string };
-    if (ke.key === "Enter") {
+  jumpInput.onKey((key, preventDefault) => {
+    if (key === "Enter") {
       jumpInput.clear();
-      e.preventDefault();
+      preventDefault();
     }
   });
   const toolbar = new Toolbar()
@@ -278,7 +277,7 @@ function cardsView(cx: ViewCx): {
         const ok = updatePubkeyField(id, field, v);
         input.border(ok ? accent(0.4) : danger(0.7));
       })
-      .on("blur", () => {
+      .onBlur(() => {
         const id = activeId.get();
         const card = getCard(id);
         if (!id || !card) return;

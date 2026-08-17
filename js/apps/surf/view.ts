@@ -169,7 +169,7 @@ function surfView(
     urlInput.value(history.current()?.url || "");
     urlInput.selectAll();
   });
-  urlInput.on("blur", () => {
+  urlInput.onBlur(() => {
     editing = false;
     paintUrlBar();
   });

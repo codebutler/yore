@@ -144,7 +144,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .onEnter((v) => h.onPageCommit(v))
     .onBlur((v) => h.onPageCommit(v));
   pageInput.on("focus", () => pageInputFocused.set(true));
-  pageInput.on("blur", () => pageInputFocused.set(false));
+  pageInput.onBlur(() => pageInputFocused.set(false));
   const pageTotal = new Label().opacity(0.7).nowrap().bindText(pageTotalText);
   const nextBtn = new IconButton("chevron-down", "Next page (↓)").onClick(h.onNext);
   const zoomOutBtn = new IconButton("minus", "Zoom out (−)").onClick(h.onZoomOut);

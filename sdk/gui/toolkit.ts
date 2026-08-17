@@ -1231,36 +1231,40 @@ export class Widget {
     return this;
   }
   onClick(fn: (e: ClickInfo) => void): this {
-    return this.on("click", (ev) => {
-      const me = ev as MouseEvent;
-      const r = this.node.measure();
-      fn({
-        x: me.clientX,
-        y: me.clientY,
-        left: r.left,
-        top: r.top,
-        right: r.right,
-        bottom: r.bottom,
-      });
-    });
+    return this.own(
+      this.node.on("click", (ev) => {
+        const me = ev as MouseEvent;
+        const r = this.node.measure();
+        fn({
+          x: me.clientX,
+          y: me.clientY,
+          left: r.left,
+          top: r.top,
+          right: r.right,
+          bottom: r.bottom,
+        });
+      }),
+    );
   }
   /** Right-click handler with preventDefault, carrying the same bounds as
    *  onClick — the seam for a widget whose context menu anchors to its own box
    *  (Terminal's "+" defaults menu). */
   onRightClick(fn: (e: ClickInfo) => void): this {
-    return this.on("contextmenu", (ev) => {
-      ev.preventDefault();
-      const me = ev as MouseEvent;
-      const r = this.node.measure();
-      fn({
-        x: me.clientX,
-        y: me.clientY,
-        left: r.left,
-        top: r.top,
-        right: r.right,
-        bottom: r.bottom,
-      });
-    });
+    return this.own(
+      this.node.on("contextmenu", (ev) => {
+        ev.preventDefault();
+        const me = ev as MouseEvent;
+        const r = this.node.measure();
+        fn({
+          x: me.clientX,
+          y: me.clientY,
+          left: r.left,
+          top: r.top,
+          right: r.right,
+          bottom: r.bottom,
+        });
+      }),
+    );
   }
   /** Tie an external disposer (an effect, a subscription) to this widget's
    *  lifecycle — run when the widget is disposed. */
@@ -2675,10 +2679,12 @@ export class Tree extends Widget {
   /** Keyboard on the focused tree (Delete/F2/Enter shortcuts acting on the
    *  current selection) — receives the key and a preventDefault. */
   onKeys(fn: (key: string, preventDefault: () => void) => void): this {
-    return this.on("keydown", (e) => {
-      const ke = e as Event & { key: string };
-      fn(ke.key, () => e.preventDefault());
-    });
+    return this.own(
+      this.node.on("keydown", (e) => {
+        const ke = e as Event & { key: string };
+        fn(ke.key, () => e.preventDefault());
+      }),
+    );
   }
 
   private _toggle(node: TreeNode): void {
@@ -3594,7 +3600,7 @@ export class Checkbox extends Widget {
     );
   }
   onChange(fn: (checked: boolean) => void): this {
-    return this.on("change", () => fn(this.input.getChecked()));
+    return this.own(this.node.on("change", () => fn(this.input.getChecked())));
   }
   disabled(on = true): this {
     this.input.setDisabled(on);
@@ -3946,7 +3952,7 @@ export class Slider extends Widget {
     );
   }
   onInput(fn: (value: number) => void): this {
-    return this.on("input", () => fn(Number(this.node.getValue())));
+    return this.own(this.node.on("input", () => fn(Number(this.node.getValue()))));
   }
 }
 
@@ -4030,14 +4036,16 @@ class TabItem extends Widget {
             .borderBottom(accent(subtle ? 0.12 : 0.16))
             .weight(600),
       )
-      .onClick(() => current.set(value))
-      .on("keydown", (e) => {
+      .onClick(() => current.set(value));
+    this.own(
+      this.node.on("keydown", (e) => {
         const ke = e as KeyboardEvent;
         if ((ke.key === "Enter" || ke.key === " ") && !ke.repeat) {
           ke.preventDefault();
           this.click();
         }
-      });
+      }),
+    );
     if (trailing) this.child(trailing);
   }
 }
@@ -5216,14 +5224,16 @@ export class Select extends Widget {
     );
 
     this.setEntries(options);
-    this.on("click", () => this.toggle());
-    this.on("keydown", (e) => {
-      const ke = e as KeyboardEvent;
-      if (ke.key === "Enter" || ke.key === " ") {
-        ke.preventDefault();
-        this.toggle();
-      }
-    });
+    this.onClick(() => this.toggle());
+    this.own(
+      this.node.on("keydown", (e) => {
+        const ke = e as KeyboardEvent;
+        if (ke.key === "Enter" || ke.key === " ") {
+          ke.preventDefault();
+          this.toggle();
+        }
+      }),
+    );
     this.own(() => this._handle?.close());
   }
 

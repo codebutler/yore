@@ -468,7 +468,7 @@ function initializePathBar(
       field.attr("autocapitalize", "off");
       field.attr("autocomplete", "off");
       field.value(currentPath);
-      field.on("blur", () => exitEdit());
+      field.onBlur(() => exitEdit());
       field.onInput(() => void updateCompletions());
       fieldWidget = field;
       scroll.child(field);

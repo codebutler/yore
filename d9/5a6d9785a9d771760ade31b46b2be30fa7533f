@@ -1,0 +1,26 @@
+js/linux/linux-store.test.ts
+  s_5c319dde45a577::t_9049c4c098bd65 340-346,377
+js/vfs/index.ts
+  s_5c319dde45a577::t_9049c4c098bd65 715-719
+js/linux/linux-store.ts
+  s_5c319dde45a577::t_9049c4c098bd65 70-71,573-577
+js/vfs/user-fs.ts
+  s_5c319dde45a577::t_9049c4c098bd65 137-138,144-148,152-171,420
+  s_5c319dde45a577::t_b793acd2107fd5 421
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "d95a6d9785a9d771760ade31b46b2be30fa7533f",
+  "prompts": {},
+  "sessions": {
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -87,3 +87,34 @@ When two low-level modes are intentionally supported, suffixes and compatibility
 comments are not enough. They need separate release identities, separate local
 state, one explicit selection point, and tests that make accidental retirement
 hard.
+
+## Postscript: the disk was still a hidden coupling
+
+Two days later, the first real mode switch exposed an overclaim in that last
+paragraph. The channel ISOs and offline metadata were separate, but the
+installed `/dev/vdb` was still shared. Yore correctly rejected an MMU boot
+mirror while starting NOMMU, then attached the common disk anyway. The NOMMU
+bootstrap found the disk's success stamp, skipped its own seed, and executed the
+MMU `wasm-system` as PID 1. The incompatible process contract ended exactly as
+it should have: `Kernel panic - not syncing: Attempted to kill init!`.
+
+The fix moved the separation boundary one layer deeper. MMU retains the legacy
+`state.json` and `disks/vdb` paths so existing installations do not migrate.
+NOMMU now owns `state-nommu.json` and `disks/vdb-nommu`. The home directory
+remains shared deliberately; the system store and its PID 1 do not. A regression
+test writes different sectors and system paths to both disks, materializes each,
+and proves neither can observe the other's state.
+
+The bootloader needed the same treatment. Both installed profiles begin with
+generation 1, so a shared `boot/generation-1` let whichever mode activated last
+replace the other's recovery kernel. Durable boot generations, current
+pointers, and rollback selections now live under `boot/mmu` and `boot/nommu`.
+The old shared paths remain only as a validated guest-to-host handoff for images
+already in the channel; pc imports them into the matching namespace before they
+can become authoritative.
+
+NOMMU also became the conservative default while the software-MMU path receives
+more field testing. The transferable lesson is sharper than the original one:
+mode identity must follow every persistent artifact that contains mode-specific
+executables. Filtering the bootloader was necessary, but it could not make a
+shared root filesystem coherent.

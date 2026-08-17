@@ -1,15 +1,21 @@
 // linux-store.ts — host-side state for installed NixOS persistence (#177).
 //
 // Layout under /Home/Library/Linux/:
-//   state.json                         { installed, generation, kernelAbi, … }
-//   disks/vdb                          CBHD sparse dirty overlay (512-byte sectors)
-//   boot/current/manifest.json          pointer/commit marker for next boot
-//   boot/generation-N/{vmlinux,initramfs,manifest} retained recovery generations
-//   boot/selected.json                 generation selected for the next boot
+//   state.json                         MMU { installed, generation, kernelAbi, … }
+//   state-nommu.json                   NOMMU state metadata
+//   disks/vdb                          MMU CBHD sparse dirty overlay (legacy path)
+//   disks/vdb-nommu                    NOMMU CBHD sparse dirty overlay
+//   boot/mmu/current/manifest.json      MMU pointer/commit marker for next boot
+//   boot/mmu/generation-N/{...}         retained MMU recovery generations
+//   boot/mmu/selected.json              MMU generation selected for next boot
+//   boot/nommu/{current,generation-N,selected.json} equivalent NOMMU records
+//   boot/{current,generation-N,selected.json} guest compatibility handoff
 //   home/                              optional offline user-data peek
 //
 // Mirrors the Machines product contract (save/load/delete overlay + Reset) for
-// the single Linux state disk. VFS is injectable for bun tests.
+// the two mode-coherent Linux state disks. MMU keeps the legacy paths so an
+// existing installation is never migrated or copied merely to add NOMMU.
+// VFS is injectable for bun tests.
 
 import {
   applyDiskOverlayStream,
@@ -17,6 +23,7 @@ import {
   inspectDiskOverlayBlobStream,
   TINYEMU_BLOCK_SIZE,
 } from "../apps/machines/disk-overlay.ts";
+import type { LinuxMode } from "./mode.ts";
 
 export const LINUX_ROOT = "/Home/Library/Linux";
 export const LINUX_LOCK_NAME = "cb.linux.state";
@@ -33,9 +40,9 @@ export const DEFAULT_STATE_DISK_BYTES = 1792 * 1024 * 1024; // 1.75 GiB
 
 export type LinuxState = {
   installed: boolean;
-  /** Memory model of the kernel/initramfs currently mirrored under boot/current. */
+  /** Memory model of the kernel/initramfs in this mode's boot/current. */
   bootMode?: "mmu" | "nommu";
-  /** Host bootloader generation currently pointed at by boot/current. */
+  /** Host bootloader generation currently pointed at by this mode's boot/current. */
   generation?: number;
   kernelAbi?: number;
   systemPath?: string;
@@ -57,20 +64,23 @@ export type LinuxStoreVfs = {
   list(path: string): Promise<Array<{ path?: string; name?: string }>>;
 };
 
-export function linuxStatePath(): string {
-  return `${LINUX_ROOT}/state.json`;
+export function linuxStatePath(mode: LinuxMode = "mmu"): string {
+  return mode === "nommu" ? `${LINUX_ROOT}/state-nommu.json` : `${LINUX_ROOT}/state.json`;
 }
-export function linuxDiskPath(): string {
-  return `${LINUX_ROOT}/disks/vdb`;
+export function linuxDiskPath(mode: LinuxMode = "mmu"): string {
+  return mode === "nommu" ? `${LINUX_ROOT}/disks/vdb-nommu` : `${LINUX_ROOT}/disks/vdb`;
 }
 export function linuxBootDir(): string {
   return `${LINUX_ROOT}/boot`;
 }
-export function linuxBootCurrentDir(): string {
-  return `${LINUX_ROOT}/boot/current`;
+export function linuxBootModeDir(mode: LinuxMode = "mmu"): string {
+  return `${linuxBootDir()}/${mode}`;
 }
-export function linuxBootSelectedPath(): string {
-  return `${LINUX_ROOT}/boot/selected.json`;
+export function linuxBootCurrentDir(mode: LinuxMode = "mmu"): string {
+  return `${linuxBootModeDir(mode)}/current`;
+}
+export function linuxBootSelectedPath(mode: LinuxMode = "mmu"): string {
+  return `${linuxBootModeDir(mode)}/selected.json`;
 }
 export function linuxHomeDir(): string {
   return `${LINUX_ROOT}/home`;
@@ -117,9 +127,12 @@ export async function ensureLinuxTree(v?: LinuxStoreVfs): Promise<void> {
   await mkdirp(vfs, `${LINUX_ROOT}/home`);
 }
 
-export async function loadLinuxState(v?: LinuxStoreVfs): Promise<LinuxState | null> {
+export async function loadLinuxState(
+  v?: LinuxStoreVfs,
+  mode: LinuxMode = "mmu",
+): Promise<LinuxState | null> {
   const vfs = await vfsOf(v);
-  const path = linuxStatePath();
+  const path = linuxStatePath(mode);
   const st = await vfs.stat(path);
   if (!st || st.type === "folder") return null;
   try {
@@ -139,33 +152,43 @@ export async function loadLinuxState(v?: LinuxStoreVfs): Promise<LinuxState | nu
   }
 }
 
-export async function saveLinuxState(state: LinuxState, v?: LinuxStoreVfs): Promise<void> {
+export async function saveLinuxState(
+  state: LinuxState,
+  v?: LinuxStoreVfs,
+  mode: LinuxMode = "mmu",
+): Promise<void> {
   const vfs = await vfsOf(v);
   await ensureLinuxTree(vfs);
   const body = JSON.stringify({ ...state, updatedAt: new Date().toISOString() }, null, 2);
-  await vfs.write(linuxStatePath(), {
+  const path = linuxStatePath(mode);
+  await vfs.write(path, {
     type: "file",
     body,
     mime: "application/json",
     size: body.length,
-    origName: "state.json",
+    origName: path.slice(path.lastIndexOf("/") + 1),
     versioning: false,
   });
 }
 
-export async function saveStateDiskOverlay(blob: Blob, v?: LinuxStoreVfs): Promise<void> {
+export async function saveStateDiskOverlay(
+  blob: Blob,
+  v?: LinuxStoreVfs,
+  mode: LinuxMode = "mmu",
+): Promise<void> {
   const vfs = await vfsOf(v);
   await ensureLinuxTree(vfs);
   if (!blob || blob.size === 0) {
-    await deleteStateDiskOverlay(vfs);
+    await deleteStateDiskOverlay(vfs, mode);
     return;
   }
-  await vfs.write(linuxDiskPath(), {
+  const path = linuxDiskPath(mode);
+  await vfs.write(path, {
     type: "file",
     blob,
     mime: "application/octet-stream",
     size: blob.size,
-    origName: "vdb",
+    origName: path.slice(path.lastIndexOf("/") + 1),
     versioning: false,
   });
 }
@@ -173,11 +196,15 @@ export async function saveStateDiskOverlay(blob: Blob, v?: LinuxStoreVfs): Promi
 /** Append one incremental CBHD save to the durable state-disk journal.
  * Empty saves are ignored. Concatenated CBHD frames are replayed in order at
  * boot, so later writes win without rewriting all previously dirty sectors. */
-export async function appendStateDiskOverlay(blob: Blob, v?: LinuxStoreVfs): Promise<boolean> {
+export async function appendStateDiskOverlay(
+  blob: Blob,
+  v?: LinuxStoreVfs,
+  mode: LinuxMode = "mmu",
+): Promise<boolean> {
   const vfs = await vfsOf(v);
   if ((await inspectDiskOverlayBlobStream(blob, STATE_SECTOR)).blocks === 0) return false;
   await ensureLinuxTree(vfs);
-  const writer = await vfs.openWrite(linuxDiskPath(), {
+  const writer = await vfs.openWrite(linuxDiskPath(mode), {
     append: true,
     mime: "application/octet-stream",
     versioning: false,
@@ -190,9 +217,12 @@ export async function appendStateDiskOverlay(blob: Blob, v?: LinuxStoreVfs): Pro
   return true;
 }
 
-export async function loadStateDiskOverlay(v?: LinuxStoreVfs): Promise<Blob | undefined> {
+export async function loadStateDiskOverlay(
+  v?: LinuxStoreVfs,
+  mode: LinuxMode = "mmu",
+): Promise<Blob | undefined> {
   const vfs = await vfsOf(v);
-  const path = linuxDiskPath();
+  const path = linuxDiskPath(mode);
   const st = await vfs.stat(path);
   if (!st || st.type === "folder") return undefined;
   if (typeof st.size === "number" && st.size === 0) return undefined;
@@ -204,9 +234,12 @@ export async function loadStateDiskOverlay(v?: LinuxStoreVfs): Promise<Blob | un
   }
 }
 
-export async function deleteStateDiskOverlay(v?: LinuxStoreVfs): Promise<void> {
+export async function deleteStateDiskOverlay(
+  v?: LinuxStoreVfs,
+  mode: LinuxMode = "mmu",
+): Promise<void> {
   const vfs = await vfsOf(v);
-  const path = linuxDiskPath();
+  const path = linuxDiskPath(mode);
   if (await vfs.stat(path)) await vfs.remove(path);
 }
 
@@ -217,13 +250,14 @@ export async function deleteStateDiskOverlay(v?: LinuxStoreVfs): Promise<void> {
 export async function materializeStateDiskImage(
   diskBytes: number = DEFAULT_STATE_DISK_BYTES,
   v?: LinuxStoreVfs,
+  mode: LinuxMode = "mmu",
 ): Promise<Uint8Array> {
   const bytes = Math.floor(diskBytes / STATE_SECTOR) * STATE_SECTOR;
   // SharedArrayBuffer so kernel-host can hand the same bytes to every worker
   // without a second multi-hundred-MB / GiB copy.
   const sab = new SharedArrayBuffer(bytes);
   const image = new Uint8Array(sab);
-  const overlay = await loadStateDiskOverlay(v);
+  const overlay = await loadStateDiskOverlay(v, mode);
   if (!overlay) return image;
   await applyDiskOverlayBlobStreamInPlace(image, overlay, STATE_SECTOR);
   return image;
@@ -242,9 +276,12 @@ export async function resetLinuxState(
   v?: LinuxStoreVfs,
 ): Promise<void> {
   const vfs = await vfsOf(v);
-  await deleteStateDiskOverlay(vfs);
-  const statePath = linuxStatePath();
-  if (await vfs.stat(statePath)) await vfs.remove(statePath);
+  await deleteStateDiskOverlay(vfs, "mmu");
+  await deleteStateDiskOverlay(vfs, "nommu");
+  for (const mode of ["mmu", "nommu"] as const) {
+    const statePath = linuxStatePath(mode);
+    if (await vfs.stat(statePath)) await vfs.remove(statePath);
+  }
   await emptyTree(vfs, linuxBootDir());
   if (!opts.keepHome) {
     await emptyTree(vfs, linuxHomeDir());
@@ -270,7 +307,15 @@ export type BootMirror = {
   manifest: BootMirrorManifest | null;
 };
 
-async function loadBootMirrorDir(dir: string, v?: LinuxStoreVfs): Promise<BootMirror | null> {
+const guestBootCurrentDir = () => `${linuxBootDir()}/current`;
+const guestBootSelectedPath = () => `${linuxBootDir()}/selected.json`;
+
+async function loadBootMirrorDir(
+  dir: string,
+  currentDir: string,
+  generationsDir: string,
+  v?: LinuxStoreVfs,
+): Promise<BootMirror | null> {
   const vfs = await vfsOf(v);
   let manifest: BootMirrorManifest | null = null;
   try {
@@ -292,10 +337,15 @@ async function loadBootMirrorDir(dir: string, v?: LinuxStoreVfs): Promise<BootMi
     /* current may be a manifest-only pointer to a retained generation */
   }
 
-  if (dir !== linuxBootCurrentDir()) return null;
+  if (dir !== currentDir) return null;
   const generation = Math.floor(manifest?.generation ?? 0);
   if (!Number.isFinite(generation) || generation < 1) return null;
-  const retained = await loadBootMirrorDir(`${linuxBootDir()}/generation-${generation}`, vfs);
+  const retained = await loadBootMirrorDir(
+    `${generationsDir}/generation-${generation}`,
+    currentDir,
+    generationsDir,
+    vfs,
+  );
   if (!retained?.manifest || retained.manifest.generation !== generation) return null;
   if (
     retained.manifest.kernelAbi !== manifest?.kernelAbi ||
@@ -307,24 +357,59 @@ async function loadBootMirrorDir(dir: string, v?: LinuxStoreVfs): Promise<BootMi
   return { ...retained, manifest };
 }
 
-export function loadBootMirror(v?: LinuxStoreVfs): Promise<BootMirror | null> {
-  return loadBootMirrorDir(linuxBootCurrentDir(), v);
+async function loadNamespacedBootMirror(
+  v?: LinuxStoreVfs,
+  mode: LinuxMode = "mmu",
+): Promise<BootMirror | null> {
+  return loadBootMirrorDir(
+    linuxBootCurrentDir(mode),
+    linuxBootCurrentDir(mode),
+    linuxBootModeDir(mode),
+    v,
+  );
+}
+
+export async function loadBootMirror(
+  v?: LinuxStoreVfs,
+  mode: LinuxMode = "mmu",
+): Promise<BootMirror | null> {
+  const namespaced = await loadNamespacedBootMirror(v, mode);
+  if (namespaced) return namespaced;
+
+  // Current published guests export to the legacy shared directory. Treat it
+  // only as an import source, and only when its manifest proves the mode.
+  const legacy = await loadBootMirrorDir(
+    guestBootCurrentDir(),
+    guestBootCurrentDir(),
+    linuxBootDir(),
+    v,
+  );
+  return legacy?.manifest?.mode === mode ? legacy : null;
 }
 
 export function loadBootGeneration(
   generation: number,
   v?: LinuxStoreVfs,
+  mode: LinuxMode = "mmu",
 ): Promise<BootMirror | null> {
   const gen = Math.floor(generation);
   if (!Number.isFinite(gen) || gen < 1) return Promise.resolve(null);
-  return loadBootMirrorDir(`${linuxBootDir()}/generation-${gen}`, v);
+  return loadBootMirrorDir(
+    `${linuxBootModeDir(mode)}/generation-${gen}`,
+    linuxBootCurrentDir(mode),
+    linuxBootModeDir(mode),
+    v,
+  );
 }
 
-export async function listBootGenerations(v?: LinuxStoreVfs): Promise<number[]> {
+export async function listBootGenerations(
+  v?: LinuxStoreVfs,
+  mode: LinuxMode = "mmu",
+): Promise<number[]> {
   const vfs = await vfsOf(v);
   let entries: Array<{ path?: string; name?: string }>;
   try {
-    entries = await vfs.list(linuxBootDir());
+    entries = await vfs.list(linuxBootModeDir(mode));
   } catch {
     return [];
   }
@@ -337,7 +422,8 @@ export async function listBootGenerations(v?: LinuxStoreVfs): Promise<number[]> 
 
 /**
  * Write a host bootloader generation mirror (G5). Copies kernel+initrd+manifest
- * into boot/generation-N/ and updates boot/current/ for the next cold boot.
+ * into boot/MODE/generation-N/ and updates boot/MODE/current/ for the next
+ * cold boot. Equal generation numbers in MMU and NOMMU never collide.
  */
 export async function writeBootMirror(
   opts: {
@@ -351,9 +437,10 @@ export async function writeBootMirror(
   const vfs = await vfsOf(v);
   const gen = Math.floor(opts.generation);
   if (!Number.isFinite(gen) || gen < 1) throw new Error("boot mirror: invalid generation");
-  const genDir = `${linuxBootDir()}/generation-${gen}`;
+  const mode = opts.manifest.mode ?? "mmu";
+  const genDir = `${linuxBootModeDir(mode)}/generation-${gen}`;
   await mkdirp(vfs, genDir);
-  await mkdirp(vfs, linuxBootCurrentDir());
+  await mkdirp(vfs, linuxBootCurrentDir(mode));
 
   const asBlob = (x: Blob | ArrayBuffer | Uint8Array): Blob => {
     if (x instanceof Blob) return x;
@@ -392,14 +479,14 @@ export async function writeBootMirror(
   // duplicating 50+ MiB of boot blobs in IndexedDB (and, for guest exports,
   // transferring them over synchronous 9P twice). Direct legacy current blobs
   // remain readable, but new writes remove them before flipping the manifest.
-  const cur = linuxBootCurrentDir();
+  const cur = linuxBootCurrentDir(mode);
   for (const name of ["vmlinux.wasm", "initramfs.cpio.gz"]) {
     const path = `${cur}/${name}`;
     if (await vfs.stat(path)) await vfs.remove(path);
   }
   await writeText(cur, "manifest.json", manifestBody);
 
-  const prev = (await loadLinuxState(vfs)) || {
+  const prev = (await loadLinuxState(vfs, mode)) || {
     installed: true,
     diskBytes: DEFAULT_STATE_DISK_BYTES,
   };
@@ -413,29 +500,76 @@ export async function writeBootMirror(
       systemPath: opts.manifest.system ?? prev.systemPath,
     },
     vfs,
+    mode,
   );
 }
 
 export async function writeBootSelection(
   manifest: BootMirrorManifest | null,
   v?: LinuxStoreVfs,
+  mode: LinuxMode = manifest?.mode ?? "mmu",
 ): Promise<void> {
   const vfs = await vfsOf(v);
-  const path = linuxBootSelectedPath();
+  const path = linuxBootSelectedPath(mode);
+  const handoff = guestBootSelectedPath();
   if (!manifest) {
     if (await vfs.stat(path)) await vfs.remove(path);
+    if (await vfs.stat(handoff)) await vfs.remove(handoff);
     return;
   }
   await ensureLinuxTree(vfs);
+  await mkdirp(vfs, linuxBootModeDir(mode));
   const body = JSON.stringify(manifest, null, 2);
-  await vfs.write(path, {
-    type: "file",
-    body,
-    mime: "application/json",
-    size: body.length,
-    origName: "selected.json",
-    versioning: false,
-  });
+  for (const selectedPath of [path, handoff]) {
+    await vfs.write(selectedPath, {
+      type: "file",
+      body,
+      mime: "application/json",
+      size: body.length,
+      origName: "selected.json",
+      versioning: false,
+    });
+  }
+}
+
+/** Import the current guest export into its durable mode namespace. The shared
+ * path is a compatibility handoff for already-published guests, never the
+ * authoritative boot record. */
+export async function archiveGuestBootMirror(
+  mode: LinuxMode,
+  v?: LinuxStoreVfs,
+  onlyIfNamespacedMissing = false,
+): Promise<boolean> {
+  const vfs = await vfsOf(v);
+  const namespaced = await loadNamespacedBootMirror(vfs, mode);
+  if (onlyIfNamespacedMissing && namespaced) return true;
+  const mirror = await loadBootMirrorDir(
+    guestBootCurrentDir(),
+    guestBootCurrentDir(),
+    linuxBootDir(),
+    vfs,
+  );
+  if (!mirror?.manifest || mirror.manifest.mode !== mode) return false;
+  const generation = Math.floor(mirror.manifest.generation ?? 0);
+  if (!Number.isFinite(generation) || generation < 1) return false;
+  if (
+    namespaced?.manifest?.generation === generation &&
+    namespaced.manifest.kernelAbi === mirror.manifest.kernelAbi &&
+    namespaced.manifest.mode === mirror.manifest.mode &&
+    namespaced.manifest.system === mirror.manifest.system
+  ) {
+    return true;
+  }
+  await writeBootMirror(
+    {
+      generation,
+      vmlinux: mirror.vmlinux,
+      initramfs: mirror.initramfs,
+      manifest: mirror.manifest,
+    },
+    vfs,
+  );
+  return true;
 }
 
 class BootGenerationValidationError extends Error {}
@@ -468,14 +602,14 @@ function assertBootGeneration(
     );
 }
 
-/** Select a retained generation for boot and synchronize boot/current + state. */
+/** Select a retained generation and synchronize this mode's boot/current + state. */
 export async function selectBootGeneration(
   generation: number,
   expected: { mode: "mmu" | "nommu"; kernelAbi: number },
   v?: LinuxStoreVfs,
 ): Promise<BootMirrorManifest & { generation: number }> {
   const vfs = await vfsOf(v);
-  const mirror = await loadBootGeneration(generation, vfs);
+  const mirror = await loadBootGeneration(generation, vfs, expected.mode);
   assertBootGeneration(generation, mirror, expected);
   await writeBootMirror(
     {
@@ -486,20 +620,20 @@ export async function selectBootGeneration(
     },
     vfs,
   );
-  await writeBootSelection(mirror.manifest, vfs);
+  await writeBootSelection(mirror.manifest, vfs, expected.mode);
   return mirror.manifest;
 }
 
-/** Select the newest retained generation older than boot/current. */
+/** Select the newest retained generation older than this mode's boot/current. */
 export async function rollbackBootGeneration(
   expected: { mode: "mmu" | "nommu"; kernelAbi: number },
   v?: LinuxStoreVfs,
 ): Promise<BootMirrorManifest & { generation: number }> {
-  const current = await loadBootMirror(v);
+  const current = await loadBootMirror(v, expected.mode);
   const currentGeneration = current?.manifest?.generation;
   if (!Number.isInteger(currentGeneration) || (currentGeneration as number) < 1)
     throw new Error("The current Linux system has no generation metadata.");
-  const candidates = (await listBootGenerations(v))
+  const candidates = (await listBootGenerations(v, expected.mode))
     .filter((generation) => generation < (currentGeneration as number))
     .sort((a, b) => b - a);
   for (const generation of candidates) {

@@ -308,7 +308,7 @@ export function buildJoinChatView(
   const h = mountView(chrome, (cx: ViewCx) => {
     void cx;
     const nameInput = new Input().wFull().placeholder("#cool-lounge");
-    const pwInput = new Input().wFull().attr("type", "password");
+    const pwInput = new Input().wFull().type("password");
     function go(): void {
       const raw = nameInput.getValue().trim();
       if (!raw) return;

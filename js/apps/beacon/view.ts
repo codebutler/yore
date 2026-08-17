@@ -757,8 +757,8 @@ function beaconView(
     // untrusted in the general case), so scripts never execute either way.
     const bodyHtml = ev.format === "html" ? ev.body || "" : mdToHtml(ev.body || "");
     const frame = new ContentFrame()
-      .attr("sandbox", ARTICLE_SANDBOX)
-      .attr("srcdoc", wrapMarkdownHtml(bodyHtml, ARTICLE_CSS))
+      .sandbox(ARTICLE_SANDBOX)
+      .srcdoc(wrapMarkdownHtml(bodyHtml, ARTICLE_CSS))
       .grow()
       .wFull()
       .borderNone()
@@ -787,14 +787,14 @@ function beaconView(
       .padY(4)
       .padX(6)
       .placeholder("Post title")
-      .attr("maxlength", "200");
+      .maxLen(200);
     const body = new TextArea()
       .grow()
       .minH(0)
       .resize("none")
       .placeholder("Write your post… Markdown supported.");
     const preview = new ContentFrame()
-      .attr("sandbox", ARTICLE_SANDBOX)
+      .sandbox(ARTICLE_SANDBOX)
       .grow()
       .minH(0)
       .wFull()
@@ -829,7 +829,7 @@ function beaconView(
       effect(() => {
         if (composeTab.get() === "preview") {
           // Same wrapper + sheet as the reader, so Preview is WYSIWYG.
-          preview.attr("srcdoc", wrapMarkdownHtml(mdToHtml(body.getValue() || ""), ARTICLE_CSS));
+          preview.srcdoc(wrapMarkdownHtml(mdToHtml(body.getValue() || ""), ARTICLE_CSS));
         } else {
           body.focus();
         }

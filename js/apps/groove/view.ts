@@ -111,7 +111,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
     .onClick(() => cx.dispatch("toggle-play"));
 
   const bpmInput = new Input({ bare: true })
-    .attr("type", "number")
+    .type("number")
     .attr("min", "40")
     .attr("max", "240")
     .attr("step", "1")

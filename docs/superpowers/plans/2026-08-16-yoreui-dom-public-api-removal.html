@@ -609,7 +609,7 @@
         <tr>
           <td><input type="checkbox" disabled /></td>
           <td>
-            <code>GUI-09</code><br /><span class="gate">COMPILER GATE</span>
+            <code>GUI-09</code><br /><span class="gate">IN PROGRESS</span>
           </td>
           <td>
             <code>Widget.attr</code>, <code>Widget.bindAttr</code>, and
@@ -618,7 +618,16 @@
           <td>
             For each compiler-produced literal attribute/data key, use an
             existing named control, state, or accessibility operation with the
-            same value semantics.
+            same value semantics. The first delete-first pass has migrated the
+            exact existing cases for <code>Input.type(...)</code>,
+            <code>Input.maxLen(...)</code>,
+            <code>TextArea.spellcheck(false)</code>,
+            <code>TextArea.bindReadOnly(...)</code>,
+            <code>Button.bindDisabled(...)</code>, and the existing
+            <code>ContentFrame.sandbox(...)</code>/<code>srcdoc(...)</code>
+            operations. Generic ARIA, autocomplete, remaining input
+            constraints, content-frame policy attributes, and data keys remain
+            on the compiler inventory.
           </td>
           <td>
             Stop on any missing accessibility/state operation. Do not add a

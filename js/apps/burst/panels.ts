@@ -245,7 +245,7 @@ function sectionHead(text: string, opts: { sticky?: boolean; trailing?: Widget }
  *  commits the gesture. */
 function colorInput(get: () => string, set: (v: string) => void, cb: BurstPanelsCallbacks): Input {
   const i = new Input({ bare: true })
-    .attr("type", "color")
+    .type("color")
     .w(44)
     .h(22)
     .padX(0)
@@ -279,7 +279,7 @@ function numberInput(
   cb: BurstPanelsCallbacks,
   opts: { min?: number; step?: number } = {},
 ): Input {
-  const i = new Input({ bare: true }).attr("type", "number").w(64);
+  const i = new Input({ bare: true }).type("number").w(64);
   if (opts.min != null) i.attr("min", String(opts.min));
   if (opts.step != null) i.attr("step", String(opts.step));
   i.value(String(get()));

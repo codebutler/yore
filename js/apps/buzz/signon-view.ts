@@ -139,10 +139,7 @@ function signonView(cx: ViewCx, chrome: WindowChrome, opts: SignonOpts): Interna
     .padX(14)
     .bindText(computed(() => (busy.get() ? "Signing on…" : "SIGN ON")))
     .onClick(() => opts.onSignOn(name.get().trim()));
-  goBtn.bindAttr(
-    "disabled",
-    computed(() => (busy.get() ? "" : null)),
-  );
+  goBtn.bindDisabled(busy);
 
   const actions = new Box().flexRow().justify("end").padX(14).padT(8).padB(14).child(goBtn);
 

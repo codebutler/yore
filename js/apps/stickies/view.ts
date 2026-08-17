@@ -75,11 +75,8 @@ export function buildStickyBody(chrome: WindowChrome, opts: StickyBodyOpts): Sti
     )
     .color("inherit")
     .focusStyle((s) => s.outline("none"))
-    .attr("spellcheck", "false")
-    .bindAttr(
-      "readonly",
-      computed(() => (opts.readOnly.get() ? "" : null)),
-    )
+    .spellcheck(false)
+    .bindReadOnly(opts.readOnly)
     .onInput(opts.onInput)
     .on("blur", () => opts.onBlur());
 

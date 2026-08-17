@@ -308,7 +308,7 @@ function cardsView(cx: ViewCx): {
     .lineHeight(1.35)
     .resize("none")
     .focusStyle((s) => s.outline("none"))
-    .attr("spellcheck", "false")
+    .spellcheck(false)
     .placeholder("Notes…")
     .onInput((v) => {
       const id = activeId.get();

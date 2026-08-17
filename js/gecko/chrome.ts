@@ -507,7 +507,7 @@ export async function handlePrompt(
     case "userPass": {
       const user = new tk.Input({ bare: true }).cls("yore-input-flat").w("100%");
       const pass = new tk.Input({ bare: true }).cls("yore-input-flat").w("100%");
-      pass.attr("type", "password");
+      pass.type("password");
       if (req.user) user.value(req.user);
       const body = new tk.Box().child(new tk.Label().text(message)).child(user).child(pass);
       const ok = await customDialog({

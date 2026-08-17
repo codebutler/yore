@@ -740,7 +740,7 @@ export async function promptDate(
     .bg("var(--bg-input)")
     .color(fg(1))
     .border(accent(0.5));
-  input.attr("type", "date");
+  input.type("date");
   if (opts.defaultValue != null) input.value(String(opts.defaultValue));
   body.child(input);
   // openDialog focuses the first input field once the dialog is mounted.

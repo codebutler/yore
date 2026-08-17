@@ -1,0 +1,32 @@
+js/linux/linux-store.test.ts
+  s_5c319dde45a577::t_669e8ff3661981 249
+  s_5c319dde45a577::t_6351b0501ef2b3 43-46,352-357,489-494,498-502
+js/linux/kernel-service.ts
+  s_5c319dde45a577::t_669e8ff3661981 145-146,406-408,503-504,506-507,521
+  s_5c319dde45a577::t_ef5a277a041a8b 74,522-523,530,683
+js/linux/linux-store.ts
+  s_5c319dde45a577::t_669e8ff3661981 26,197-210,278,295-299,312,337,342-346,348
+  s_5c319dde45a577::t_0fb78bf436af77 720-722
+vendor/linux-wasm/SOURCE.md
+  s_5c319dde45a577::t_fedf68fdebe8b0 140
+vendor/linux-wasm/runtime/boot.js
+  s_5c319dde45a577::t_356cb67f8a959d 83,192,276
+vendor/linux-wasm/runtime/kernel-host.js
+  s_5c319dde45a577::t_bf109d756abec9 814-817,827
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "2d7c55f4c4f5892582f18b358af907f874aa4e11",
+  "prompts": {},
+  "sessions": {
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

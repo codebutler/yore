@@ -6,9 +6,9 @@
 // can call Widget.reorderable() without reaching into shell chrome.
 //
 // Contract:
-//   - Widget.reorderable owns the DOM wiring and adopts the indicator
-//     micro-sheet (REORDER_CSS).
-//   - Each item carries REORDER_ITEM_CLASS + data-id + draggable="true"
+//   - Widget.reorderable owns the DOM wiring and applies drag/drop appearance
+//     through the widget style system.
+//   - Each item carries its stable data-id + draggable="true"
 //     (Widget.reorderItem(id)).
 //   - Nested click targets that must NOT start a drag (a tab's close
 //     button) opt out with data-no-drag (Widget.noDrag()).
@@ -22,30 +22,8 @@
 //     between two Terminal windows.
 //
 // The DOM wiring lives privately beside Widget.reorderable in toolkit.ts.
-// This module contains only the public value contract, indicator CSS, and
-// pure list transformation.
-
-export const REORDER_STRIP_CLASS = "yore-reorder-strip";
-export const REORDER_ITEM_CLASS = "yore-reorder-item";
-
-/** Micro-sheet for the strip host's rootCss — dims the source while in
- *  flight and paints an accent edge on the half of the target the drop
- *  will land. Axis flips via data-reorder-axis on the strip. */
-export const REORDER_CSS = `
-.${REORDER_ITEM_CLASS}.dragging { opacity: 0.4; }
-.${REORDER_STRIP_CLASS} .${REORDER_ITEM_CLASS}.drop-before {
-  box-shadow: inset 2px 0 0 0 rgb(var(--c-accent) / 0.95);
-}
-.${REORDER_STRIP_CLASS} .${REORDER_ITEM_CLASS}.drop-after {
-  box-shadow: inset -2px 0 0 0 rgb(var(--c-accent) / 0.95);
-}
-.${REORDER_STRIP_CLASS}[data-reorder-axis="y"] .${REORDER_ITEM_CLASS}.drop-before {
-  box-shadow: inset 0 2px 0 0 rgb(var(--c-accent) / 0.95);
-}
-.${REORDER_STRIP_CLASS}[data-reorder-axis="y"] .${REORDER_ITEM_CLASS}.drop-after {
-  box-shadow: inset 0 -2px 0 0 rgb(var(--c-accent) / 0.95);
-}
-`;
+// This module contains only the public value contract, stable selector names,
+// and pure list transformation.
 
 export interface ReorderableOpts {
   /** Called when the user drops — mutate the backing list (see applyReorder). */

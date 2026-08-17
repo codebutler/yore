@@ -653,7 +653,7 @@ async function doMountWindow(manifest: WindowManifest) {
   bindWindowFrame(surface);
 
   // Document-menu click handler. The titlebar is stamped synchronously in
-  // WindowSurface's constructor (before mount), so .yore-title is already in
+  // WindowSurface's constructor (before mount), so the semantic title is already in
   // the DOM by this point.
   if (manifest.document) {
     // Capture the narrowed cfg — the awaited import (and the deferred click
@@ -668,7 +668,7 @@ async function doMountWindow(manifest: WindowManifest) {
     installDocumentClose(win, docCfg);
     installDocumentRename(win, docCfg);
     installDocumentDirtyTracking(win, docCfg);
-    const titleEl = win.querySelector("yore-titlebar > .yore-title");
+    const titleEl = win.querySelector("yore-titlebar > yore-title");
     if (titleEl) {
       // Single click → menu. Double click on the label → rename. The
       // browser fires both click events of a dblclick before dblclick
@@ -678,7 +678,7 @@ async function doMountWindow(manifest: WindowManifest) {
         e.stopPropagation();
         // While the label is in edit mode, the user is positioning the
         // text caret. Suppress menu interactions until rename commits.
-        if (titleEl.querySelector(".yore-title-label[contenteditable]")) return;
+        if (titleEl.querySelector("yore-title-label[contenteditable]")) return;
         if (win._docClickTimer) clearTimeout(win._docClickTimer);
         win._docClickTimer = setTimeout(() => {
           win._docClickTimer = null;

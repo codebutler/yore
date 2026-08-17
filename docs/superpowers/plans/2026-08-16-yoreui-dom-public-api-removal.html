@@ -650,25 +650,24 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
+          <td><input type="checkbox" checked disabled /></td>
           <td>
-            <code>GUI-10</code><br /><span class="gate">IN PROGRESS</span>
+            <code>GUI-10</code><br /><span class="ready">DONE</span>
           </td>
           <td>
-            <code>Widget.rootCss</code>. <code>Widget.style</code> and
-            <code>Widget.readStyle</code> are removed.
+            <code>Widget.style</code>, <code>Widget.readStyle</code>, and
+            <code>Widget.rootCss</code> are removed.
           </td>
           <td>
             The delete-first compiler pass migrated every generic property
             write to a typed modifier, including layout, visibility,
             overflow, transforms, image fitting, borders, and glyph metrics.
-            The sole remaining target is stylesheet adoption through
-            <code>rootCss</code>; DOM-only CSS must move behind its named owner.
+            Stylesheet adoption moved behind each named owner; no public CSS
+            string seam remains.
           </td>
           <td>
-            Stop on a pseudo-selector, animation, descendant selector, or media
-            query without an exact named owner. Do not replace
-            <code>rootCss</code> with a renamed stylesheet/string escape.
+            Completed without replacing <code>rootCss</code> with a renamed
+            stylesheet/string escape.
           </td>
           <td>
             <pre><code class="language-diff">- widget.style("overflow-x", "auto");
@@ -678,7 +677,7 @@
             <pre><code class="language-diff"> export class Widget {
 -  style(property: string, value: string): this;
 -  readStyle(property: string): string;
-   rootCss(css: string): this;
+-  rootCss(css: string): this;
  }</code></pre>
           </td>
         </tr>

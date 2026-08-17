@@ -103,28 +103,6 @@ export function initWindowShortcuts() {
 // that would either sit under the taskbar or (at `menu`) absurdly high.
 const HELP_Z = 11000;
 
-// The classic css/yore-kb-help.css dark-mode override used hand-picked blues
-// that don't quite match the token helpers' dark accent (rgb(120 180 255)
-// at 0.55/0.6 vs the classic's rgb(140 195 255) at the same alphas) — close
-// but a real byte-diff delta. Reproduced verbatim via the toolkit's rootCss
-// escape hatch (gui-apps.md: legitimate here since this module sits outside
-// js/apps/**, so the toolkit-purity gate banning app-side rootCss doesn't
-// apply) keyed on classes the two widgets below carry, instead of dropping
-// dark-mode fidelity for token convenience.
-const DARK_CSS = `
-@media (prefers-color-scheme: dark) {
-  .kb-help-panel {
-    border-color: rgb(140 195 255 / 0.6);
-    box-shadow: 4px 4px 0 rgb(120 180 255 / 0.18);
-  }
-  .kb-help-kbd {
-    border-color: rgb(140 195 255 / 0.5);
-    background: rgb(100 170 255 / 0.07);
-    color: rgb(200 225 255 / 0.95);
-  }
-}
-`;
-
 let shell: HelpShell | null = null; // { surface, panel }
 let buildToken = 0;
 let helpUnregister: (() => void) | null = null;
@@ -280,7 +258,7 @@ async function buildShell(tk: Engine) {
   }
 
   const surface = new HelpSurface()
-    .cls("yore-popup") // hit-test contract — see sdk/gui/menu.ts's header
+    .popupChrome() // hit-test contract — see sdk/gui/menu.ts's header
     .inset(0)
     .z(HELP_Z)
     .flexCol()
@@ -296,14 +274,17 @@ async function buildShell(tk: Engine) {
   // covers backdrop AND panel.
   surface.contentRoot.adoptedStyleSheets = await layeredBaseSheets();
 
-  const panel = new HelpPanel().flexCol().cls("kb-help-panel");
-  panel.minW(320).maxW(480);
-  panel.padT(18).padX(22).padB(14);
-  panel.border(accent(0.55));
-  panel.bg(bgWindow());
-  panel.color(fg(0.85));
-  panel.shadow(`4px 4px 0 ${accent(0.2)}`);
-  panel.rootCss(DARK_CSS);
+  const panel = new HelpPanel()
+    .flexCol()
+    .minW(320)
+    .maxW(480)
+    .padT(18)
+    .padX(22)
+    .padB(14)
+    .border(accent(0.55))
+    .bg(bgWindow())
+    .color(fg(0.85))
+    .shadow(`4px 4px 0 ${accent(0.2)}`);
 
   // The classic sheet declared `.yore-kb-help-title { margin-bottom: 6px }`,
   // but the panel was a plain (non-flex) block container there, where
@@ -352,18 +333,24 @@ async function buildShell(tk: Engine) {
 
 function buildRow(tk: Pick<Engine, "Box" | "accent" | "fg">, key: string, label: string) {
   const { Box, accent, fg } = tk;
-  const row = new Box().flexRow().gap(12).padY(2).size(15);
-  row.items("baseline"); // flexRow() defaults align-items to center
+  const row = new Box()
+    .flexRow()
+    .items("baseline") // flexRow() defaults align-items to center
+    .gap(12)
+    .padY(2)
+    .size(15);
 
-  const kbd = new Box().cls("kb-help-kbd");
-  kbd.flex("0 0 auto").minW(86);
-  kbd.padY(1).padX(6);
-  kbd.border(accent(0.5));
-  kbd.bg(accent(0.06));
-  kbd.size(14);
-  kbd.color(fg(0.95));
-  kbd.align("center");
-  kbd.text(key);
+  const kbd = new Box()
+    .flex("0 0 auto")
+    .minW(86)
+    .padY(1)
+    .padX(6)
+    .border(accent(0.5))
+    .bg(accent(0.06))
+    .size(14)
+    .color(fg(0.95))
+    .align("center")
+    .text(key);
 
   const labelSpan = new Box().growAuto().color(fg(0.75)).text(label);
 

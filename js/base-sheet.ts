@@ -487,20 +487,6 @@ button[data-kind="ghost"] {
 }
 button[data-kind="ghost"]:hover  { background: rgb(var(--c-accent) / 0.1); border-color: rgb(var(--c-accent) / 0.3); }
 
-/* Action button row (Save / Cancel / Delete trios). End-aligned by
-   default; flip via \`data-align="start"\` or \`"between"\`. Apps add
-   their own class for padding / background / mobile tweaks. */
-.yore-actions {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  justify-content: flex-end;
-  flex: 0 0 auto;
-}
-.yore-actions[data-align="start"]   { justify-content: flex-start; }
-.yore-actions[data-align="between"] { justify-content: space-between; }
-.yore-actions[data-align="center"]  { justify-content: center; }
-
 /* Titled bordered panel — uppercase dim title + content below. Used
    for stat cards, sidebar sections, monitor panels. Compose with
    \`data-flush\` to drop the border + bg (just the title-on-content
@@ -959,30 +945,6 @@ yore-toolbar > button .px-icon { width: 14px; height: 14px; }
    siblings to the end of a flex container. Replaces every per-app
    .X-spacer that's just \`flex: 1\`. */
 .spacer { flex: 1 1 auto; }
-
-/* Flat-until-focus input. Looks like a label at rest, picks up
-   chrome on hover/focus. Used by editable address bars (Filer path,
-   Browser URL, Cards jump-to-letter). */
-.yore-input-flat {
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-  letter-spacing: 0.02em;
-  color: rgb(var(--c-fg) / 0.85);
-  background: transparent;
-  border: 1px solid transparent;
-  padding: 2px 6px;
-  outline: none;
-  min-width: 0;
-}
-.yore-input-flat:hover {
-  background: rgb(var(--c-accent) / 0.06);
-  border-color: rgb(var(--c-accent) / 0.25);
-}
-.yore-input-flat:focus {
-  background: var(--bg-window);
-  border-color: rgb(var(--c-accent) / 0.55);
-  color: rgb(var(--c-fg));
-}
 
 /* Empty-state placeholder text. Used in lists / trees / grids that
    have no content to show ("No items", "Select a key", etc.). */
@@ -1570,23 +1532,6 @@ export const SCROLLBAR_CSS = `
 ::-webkit-scrollbar-button:horizontal:end:increment {
     border-top: 1px solid rgb(var(--c-accent) / 0.4);
     border-left: 1px solid rgb(var(--c-accent) / 0.4);
-}
-
-/* Smaller (10px) variant — opt in per-element with \`.yore-scroll-thin\`. Same
-   accent-tinted look, just a narrower gutter and shorter chevron buttons
-   (mirrors the group-subordinate cluster scrollbar in Amp's amp-window.ts).
-   Used by the Help sidebar; the class out-specifies the universal 16px rule. */
-.yore-scroll-thin::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-}
-.yore-scroll-thin::-webkit-scrollbar-button:vertical:start:decrement,
-.yore-scroll-thin::-webkit-scrollbar-button:vertical:end:increment {
-    height: 10px;
-}
-.yore-scroll-thin::-webkit-scrollbar-button:horizontal:start:decrement,
-.yore-scroll-thin::-webkit-scrollbar-button:horizontal:end:increment {
-    width: 10px;
 }
 
 /* Dark-mode scrollbar tweaks: alpha-tweaked variants + embedded-SVG chevron

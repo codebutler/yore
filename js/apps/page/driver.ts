@@ -212,8 +212,8 @@ img.clipart { display: inline-block; vertical-align: middle; max-width: 160px; m
 img.clipart.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset: 2px; border-radius: 2px; }
 @media print {
   :host(.printing) yore-statusbar,
-  :host(.printing) .write-banner,
-  :host(.printing) .write-find-panel { display: none !important; }
+  :host(.printing) [role="search"],
+  :host(.printing) [role="status"] { display: none !important; }
   :host(.printing) .write-editor {
     position: static !important; width: auto !important; height: auto !important;
     max-height: none !important; overflow: visible !important; padding: 0 !important;

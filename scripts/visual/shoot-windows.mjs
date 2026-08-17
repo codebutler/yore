@@ -102,7 +102,7 @@ await page.goto(`${BASE}/?user=${encodeURIComponent(SCREEN_NAME)}&welcome=0&save
 // fill it if empty, then click Log On + wait for it to go away. If ?user=
 // already handled it, the panel never appears and the wait just times out.
 try {
-  const logOn = page.locator("button.yore-dialog-btn.primary").filter({ hasText: /log on/i });
+  const logOn = page.locator(".yore-dialog").getByRole("button", { name: /log on/i });
   await logOn.waitFor({ state: "visible", timeout: 6000 });
   const input = page.locator(".boot-field-row input").first();
   if ((await input.count()) && !(await input.inputValue())) await input.fill(SCREEN_NAME);

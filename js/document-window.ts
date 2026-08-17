@@ -640,7 +640,7 @@ async function ensureDocumentsDir(documentCfg: DocumentCfg) {
 // Saved files are renamed in place. followById on the app side picks up
 // the new path and refreshes the displayed label.
 export function installDocumentRename(win: DocWin, documentCfg: DocumentCfg) {
-  const labelEl = win.querySelector?.("yore-titlebar > .yore-title > .yore-title-label");
+  const labelEl = win.querySelector?.("yore-titlebar > yore-title > yore-title-label");
   if (!labelEl) return;
   labelEl.addEventListener(
     "dblclick",

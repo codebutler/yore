@@ -44,7 +44,7 @@
 // import() — the same seam CodeEditor uses for js/code-editor.js — so the
 // static module graph has no sdk→js edge and pure bun tests import cleanly.
 
-import { Box, Widget, type ClickInfo } from "./toolkit.ts";
+import { Widget, type ClickInfo } from "./toolkit.ts";
 import { viewport } from "../platform/dom.ts";
 
 // Structural shapes for the two js/ services, so this file needs no DOM/js
@@ -190,13 +190,25 @@ export interface DismissOpts {
 // A floating layer host: a `position: fixed` element mounted in document.body,
 // with a z-band, front-raise, and self-dismissal wiring. Popover builds on it;
 // dialogs/tooltips can later too (Phase 4).
-export class Surface extends Box {
+export class Surface extends Widget {
   private _mounted = false;
 
   constructor() {
-    super();
+    super("yore-surface");
     this.node.raw.style.position = "fixed";
     this.z(Z_BANDS.modal);
+  }
+
+  /** Mark this body-mounted surface as ordinary popup chrome for shell hit
+   *  testing. The marker is implementation-private; callers do not choose
+   *  arbitrary classes. */
+  popupChrome(): this {
+    return this;
+  }
+
+  /** Mark this surface as menu chrome for the shell's outside-click guard. */
+  contextMenuChrome(): this {
+    return this.attr("role", "menu");
   }
 
   /** Set the surface's z-band (yore-window scheme). */
@@ -395,7 +407,7 @@ export function openPopover(opts: PopoverOpts): PopoverHandle {
   // documented in sdk/gui/menu.ts's header comment (window-manager's
   // CHROME_GUARD, drop-targets, desktop/index.js, etc. all exempt clicks on
   // `.yore-context-menu`/`.yore-popup` hosts from "outside" handling).
-  surface.cls("yore-popup");
+  surface.popupChrome();
   const host = surface.__deprecated_el;
   host.style.transformOrigin = "top left";
   // Hidden (not opacity:0 — under prefers-reduced-motion `enter()` is a no-op

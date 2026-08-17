@@ -163,7 +163,7 @@ export function detailPanel(text: ReadSignal<string>, isEmpty: ReadSignal<boolea
     .wordBreak("break-all")
     .minW(0)
     .minH(0)
-    .cls("yore-selectable")
+    .selectable()
     .bindText(text)
     .bindStyle(
       "color",

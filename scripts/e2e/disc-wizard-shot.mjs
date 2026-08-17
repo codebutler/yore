@@ -39,7 +39,7 @@ await page.waitForSelector(`${WIN} [data-page="welcome"]:not([hidden])`, { timeo
 await snap("setup-welcome");
 
 // 2. Install page — click Next, then drive the progress bar to 62%.
-await page.locator(`${WIN} .setup-next`).click({ timeout: 10_000 });
+await page.locator(`${WIN} [aria-label="Installer next"]`).click({ timeout: 10_000 });
 await page.waitForSelector(`${WIN} [data-page="progress"]:not([hidden])`, { timeout: 10_000 });
 await page.evaluate(() => window.__ui.progress(620_000));
 await snap("setup-wizard");

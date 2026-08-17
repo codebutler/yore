@@ -993,7 +993,7 @@ function beaconView(
     .fill()
     .child(toolbar.flexNone())
     .child(mainSplit)
-    .child(new StatusBar().cls("yore-selectable").child(new Label().bindText(statusText)));
+    .child(new StatusBar().selectable().child(new Label().bindText(statusText)));
 
   function cleanup(): void {
     tray.remove(TRAY_ID);

@@ -51,9 +51,9 @@ await page.evaluate((pkgId) => {
   window.__install = import("/js/packages/install.ts").then((m) => m.ensurePackage(pkgId));
 }, PKG);
 await page.waitForSelector(`${WIN} [data-page="welcome"]:not([hidden])`, { timeout: 15000 });
-await page.locator(`${WIN} .setup-next`).click();
+await page.locator(`${WIN} [aria-label="Installer next"]`).click();
 await page.waitForSelector(`${WIN} [data-page="finish"]:not([hidden])`, { timeout: 600000 });
-await page.locator(`${WIN} .setup-next`).click();
+await page.locator(`${WIN} [aria-label="Installer next"]`).click();
 await page.evaluate(() => window.__install);
 console.log("install: OK");
 
@@ -102,7 +102,7 @@ await page.evaluate(async () => {
   await openApp("butler");
 });
 await page.waitForSelector(`${WIN} [data-page="welcome"]:not([hidden])`, { timeout: 30000 });
-await page.locator(`${WIN} .setup-cancel`).click();
+await page.locator(`${WIN} [aria-label="Installer cancel"]`).click();
 await page.waitForFunction(
   () =>
     document.querySelector('.yore-window[app="butler"]')?.$root?.textContent?.includes("cancelled"),

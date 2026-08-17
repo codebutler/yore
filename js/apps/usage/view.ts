@@ -386,7 +386,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
   // ── statusbar ──
   const status = new StatusBar().child(
     new Label()
-      .cls("yore-selectable")
+      .selectable()
       .nowrap()
       .ellipsis()
       .bindText(

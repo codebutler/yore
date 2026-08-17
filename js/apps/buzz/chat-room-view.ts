@@ -214,7 +214,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .size(13)
     .lineHeight(1.45)
     .color(fg(0.9))
-    .cls("yore-selectable")
+    .selectable()
     .child(each(convo.messages, renderMsg, new Box().flexCol()));
   log.hostEl((el) => {
     logEl = el;
@@ -372,11 +372,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .child(
       // grow() so the roster fills the pane's full height — without it the
       // scroll host sizes to its content and the list floats in a short box.
-      each(
-        convo.members,
-        memberRow,
-        new Box().flexCol().grow().scrollY().cls("yore-scroll-thin").minH(0),
-      ),
+      each(convo.members, memberRow, new Box().flexCol().grow().scrollY().thinScrollbar().minH(0)),
     );
 
   const split = new SplitView(mainPane, membersPane, {

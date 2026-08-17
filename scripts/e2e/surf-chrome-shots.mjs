@@ -126,7 +126,7 @@ await page.evaluate(async () => {
 });
 
 async function clickInstallerNext() {
-  const next = page.locator('.yore-window[app="installer"] .setup-next');
+  const next = page.locator('.yore-window[app="installer"] [aria-label="Installer next"]');
   try {
     if (!(await next.count())) return false;
     const btn = next.first();

@@ -420,7 +420,7 @@ export function adoptMicroSheet(el: Element, css: string): boolean {
 /** The resolved event target, tested against selectors without naming a DOM
  *  type. `closest(sel)` mirrors `Element.closest(sel) != null` (does the target
  *  or any ancestor match?); `dataOf(sel, key)` reads `data-<key>` off the
- *  nearest matching ancestor (a row's `data-node-id`). */
+ *  nearest matching ancestor (a row's stable `data-id`). */
 export interface DelegatedTarget {
   closest(selector: string): boolean;
   dataOf(selector: string, key: string): string | null;

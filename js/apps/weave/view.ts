@@ -496,7 +496,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     }),
   );
   const status = new StatusBar()
-    .cls("yore-selectable")
+    .selectable()
     .tabularNums()
     .flexNone()
     .child(treeToggle)

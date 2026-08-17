@@ -171,7 +171,7 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .size(13)
     .lineHeight(1.45)
     .color(fg(0.9))
-    .cls("yore-selectable")
+    .selectable()
     .child(each(convo.messages, renderMsg, new Box().flexCol()));
   log.hostEl((el) => {
     logEl = el;

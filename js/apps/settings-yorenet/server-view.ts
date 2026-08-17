@@ -253,7 +253,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
 
     const pubkeyTile = identityTile("Pubkey", pubkey);
     pubkeyTile.valueWidget
-      .cls("yore-selectable")
+      .selectable()
       .tooltip("Click to copy")
       .cursor("pointer")
       .onClick(() => {

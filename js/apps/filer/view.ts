@@ -181,7 +181,7 @@ export function buildFilerView(
     tipOn: "Hide sidebar",
     tipOff: "Show sidebar",
   });
-  const statusLabel = new Label().cls("yore-selectable").bindText(statusText);
+  const statusLabel = new Label().selectable().bindText(statusText);
   const status = new StatusBar().gap(6).child(sidebarToggle).child(statusLabel);
 
   // The toolbar + find bar span the FULL window width, above both the

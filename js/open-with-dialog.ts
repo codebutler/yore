@@ -139,6 +139,7 @@ export async function openWithDialog(entry: FileOpenerEntry): Promise<void> {
     list.appendChild(empty);
   }
 
+  let acceptDialog = () => {};
   for (const app of apps) {
     const row = document.createElement("div");
     row.className = "ow-row";
@@ -155,20 +156,16 @@ export async function openWithDialog(entry: FileOpenerEntry): Promise<void> {
       for (const r of list.querySelectorAll(".ow-row")) r.classList.remove("is-selected");
       row.classList.add("is-selected");
     });
-    // Double-click opens immediately — click the dialog's real primary
-    // button (a sibling in the same shadow root) so customDialog settles
-    // through its own OK path; resolving a side promise would leave the
-    // dialog mounted.
+    // Double-click opens immediately through the dialog's retained primary
+    // control, without querying its rendered button.
     row.addEventListener("dblclick", () => {
       selectedId = app.id;
-      const root = row.getRootNode() as ShadowRoot | Document;
-      const ok = root.querySelector?.(".yore-dialog-btn.primary") as HTMLElement | null;
-      ok?.click();
+      acceptDialog();
     });
     list.appendChild(row);
   }
 
-  const result = await customDialog({
+  const dialog = customDialog({
     title: "Open With",
     body,
     okLabel: "Open",
@@ -178,6 +175,8 @@ export async function openWithDialog(entry: FileOpenerEntry): Promise<void> {
     // customDialog defaults to a centered modal — correct here: this is a
     // system "which app?" prompt, not a sheet about the active window.
   });
+  acceptDialog = dialog.primary.accept;
+  const result = await dialog;
 
   if (result === "__save") return saveToDisk(withPath);
   if (result === true && selectedId) {

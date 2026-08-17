@@ -32,9 +32,8 @@ for (const file of tsFiles(APPS_DIR)) {
     if (/new\s+Widget\s*\(/.test(lines[i])) {
       offenders.push(`${file.slice(ROOT.length)}:${i + 1}: ${lines[i].trim()}`);
     }
-    // App-side CSS strings — rootCss is a TOOLKIT-internal escape hatch
-    // (see gui-apps.md); apps express styling through fluent methods or a
-    // widget that owns its micro-sheet internally (Throbber, SplitView).
+    // The public rootCss escape is retired. Apps express styling through
+    // fluent methods or a named widget that owns its sheet internally.
     if (/\.rootCss\s*\(/.test(lines[i])) {
       offenders.push(`${file.slice(ROOT.length)}:${i + 1}: ${lines[i].trim()} (app-side rootCss)`);
     }
@@ -43,7 +42,7 @@ for (const file of tsFiles(APPS_DIR)) {
 
 if (offenders.length) {
   console.error(
-    "✗ toolkit-purity gate: raw `new Widget(tag)` / app-side `.rootCss()` in app code — use a named toolkit component instead (add one to sdk/gui/toolkit.ts if it's missing):",
+    "✗ toolkit-purity gate: raw `new Widget(tag)` / retired `.rootCss()` in app code — use a named toolkit component instead (add one to sdk/gui/toolkit.ts if it's missing):",
   );
   for (const o of offenders) console.error("  " + o);
   process.exit(1);
@@ -71,5 +70,5 @@ if (domHosts.length) {
   process.exit(1);
 }
 
-console.log("✓ toolkit-purity gate: no raw new Widget(tag) or app rootCss in js/apps.");
+console.log("✓ toolkit-purity gate: no raw new Widget(tag) or retired rootCss in js/apps.");
 console.log("✓ no-dom-host gate: no classic dom-host.js DOM bridges remain.");

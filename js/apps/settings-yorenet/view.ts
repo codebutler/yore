@@ -127,11 +127,7 @@ function yoreNetSettingsView(
         .child(sharingTabs.remoteShellWidget),
     )
     .child(
-      new StatusBar()
-        .flexNone()
-        .wFull()
-        .cls("yore-selectable")
-        .child(new Span().bindText(statusBarText)),
+      new StatusBar().flexNone().wFull().selectable().child(new Span().bindText(statusBarText)),
     );
 
   return { root, refresh };

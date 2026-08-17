@@ -760,11 +760,10 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
     fileInputWidget.value(draft.path);
     const filePickWidget = new Button("Choose…");
     let pickRequested = false;
+    let acceptDialog = () => {};
     filePickWidget.onClick(() => {
       pickRequested = true;
-      // customDialog is body-mounted, so its primary button lives in the
-      // light document — click it to force-resolve, then run pickPath.
-      document.querySelector<HTMLButtonElement>(".yore-dialog .yore-dialog-btn.primary")?.click();
+      acceptDialog();
     });
     fileRow.child(fileInputWidget).child(filePickWidget);
     wrap.child(fileRow);
@@ -789,12 +788,14 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
     linkSel.addEventListener("change", syncRows);
     syncRows();
 
-    const ok = await customDialog({
+    const dialog = customDialog({
       title: "Button",
       body: wrap,
       okLabel: "OK",
       cancelLabel: "Cancel",
     });
+    acceptDialog = dialog.primary.accept;
+    const ok = await dialog;
 
     const snapshot = {
       label: labelInputWidget.getValue(),

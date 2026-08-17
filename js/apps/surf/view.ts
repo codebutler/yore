@@ -149,13 +149,9 @@ function surfView(
   const servers = (): ServerInfo[] => getServers() as ServerInfo[];
 
   // ── URL bar ─────────────────────────────────────────────────────────
-  // Bare Input + the base sheet's .yore-input-flat face — exactly the classic
-  // control. The classic sheet ALSO declared Geist Mono 13px on .browser-url,
-  // but that rule was dead (base.css `input[type="text"]`, 0-1-1, beats the
-  // class) — the input really painted the base 14px VT323 face, so the port
-  // adds only the flex sizing.
+  // Shared flat-until-focused URL input.
   const urlInput = new Input({ bare: true })
-    .cls("yore-input-flat")
+    .flat()
     .grow()
     .attr("spellcheck", "false")
     .attr("autocomplete", "off")
@@ -775,7 +771,7 @@ function surfView(
     }),
   );
   const status = new StatusBar()
-    .cls("yore-selectable")
+    .selectable()
     .tabularNums()
     .flexNone()
     .child(toggleBtn)

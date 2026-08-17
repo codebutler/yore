@@ -903,7 +903,7 @@ export function init() {
 // ── Desktop-click deactivation ─────────────────────────────────────────
 // Clicking the desktop (anywhere outside a window or chrome) removes
 // .active from all windows. Carve-out grows as new chrome surfaces appear.
-const CHROME_GUARD = `${WINDOW_SEL}, yore-taskbar, yore-start-menu, yore-start-button, yore-task-button, yore-tray, yore-tray-icon, yore-desktop-icon, .yore-context-menu, .yore-popup, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim`;
+const CHROME_GUARD = `${WINDOW_SEL}, yore-taskbar, yore-start-menu, yore-start-button, yore-task-button, yore-tray, yore-tray-icon, yore-desktop-icon, yore-surface, .yore-context-menu, .yore-popup, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim`;
 document.addEventListener("pointerdown", (e) => {
   if ((e.target as HTMLElement).closest(CHROME_GUARD)) return;
   document.querySelectorAll(`${WINDOW_SEL}.active`).forEach((w) => w.classList.remove("active"));

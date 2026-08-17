@@ -131,7 +131,7 @@ function buildEventsSub(
   const list = each(
     visible,
     (evt) => buildLogRow(evt, selectedId),
-    new Box().scroll().size(14).lineHeight(1.3).minH(0).cls("yore-selectable"),
+    new Box().scroll().size(14).lineHeight(1.3).minH(0).selectable(),
   );
 
   const detail = detailPanel(

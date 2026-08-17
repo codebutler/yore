@@ -189,7 +189,7 @@ if (nav.flag !== "1") throw new Error("gecko flag not on");
 // the Finish button often detaches as the window closes; never fail the run
 // on that race.
 async function clickInstallerNext() {
-  const next = page.locator('.yore-window[app="installer"] .setup-next');
+  const next = page.locator('.yore-window[app="installer"] [aria-label="Installer next"]');
   try {
     if (!(await next.count())) return false;
     const btn = next.first();

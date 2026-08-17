@@ -364,7 +364,7 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
   const groupsBody = new Box()
     .flex("1")
     .scrollY()
-    .cls("yore-scroll-thin")
+    .thinScrollbar()
     .minH(0)
     .child(group("Online Now", onlineSig, (r) => buddyRow(r)))
     .child(

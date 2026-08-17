@@ -58,12 +58,7 @@ import {
   type Keyframes,
 } from "./style-rule.ts";
 import { snapWithElastic } from "./drag-math.ts";
-import {
-  REORDER_CSS,
-  REORDER_ITEM_CLASS,
-  REORDER_STRIP_CLASS,
-  type ReorderableOpts,
-} from "./drag-reorder.ts";
+import { type ReorderableOpts } from "./drag-reorder.ts";
 // #627 Phase 2: the toolkit's DOM writes route through the platform node
 // handle (`El`) instead of touching `HTMLElement` directly. `Widget` owns one
 // `El` per element; the core write path (style/class/text/attr/children/events/
@@ -320,7 +315,10 @@ function isNoBorderValue(v: string): boolean {
   return t === "" || t === "none" || t === "0";
 }
 
-const ITEM_SEL = `.${REORDER_ITEM_CLASS}`;
+const ITEM_SEL = "[draggable][data-id]";
+const REORDER_DRAG_VISUAL = Symbol("reorderDragVisual");
+const REORDER_DROP_VISUAL = Symbol("reorderDropVisual");
+const widgetByElement = new WeakMap<Element, Widget>();
 let mimeSeq = 0;
 
 function cssAttrEscape(value: string): string {
@@ -328,14 +326,18 @@ function cssAttrEscape(value: string): string {
 }
 
 function clearDropIndicators(host: El): void {
-  for (const el of host.queryAll(`${ITEM_SEL}.drop-before, ${ITEM_SEL}.drop-after`)) {
-    el.removeClass("drop-before");
-    el.removeClass("drop-after");
+  for (const el of host.queryAll(ITEM_SEL)) {
+    widgetByElement.get(el.raw)?.[REORDER_DROP_VISUAL](null);
   }
 }
 
 function itemEl(host: El, id: string): El | null {
   return host.query(`${ITEM_SEL}[data-id="${cssAttrEscape(id)}"]`);
+}
+
+function itemWidget(host: El, id: string): Widget | null {
+  const el = itemEl(host, id);
+  return el ? (widgetByElement.get(el.raw) ?? null) : null;
 }
 
 function wireReorderable(host: El, opts: ReorderableOpts): () => void {
@@ -360,8 +362,7 @@ function wireReorderable(host: El, opts: ReorderableOpts): () => void {
     pending = { id, after };
     const el = id ? itemEl(host, id) : null;
     if (!el) return;
-    el.toggleClass("drop-after", after);
-    el.toggleClass("drop-before", !after);
+    widgetByElement.get(el.raw)?.[REORDER_DROP_VISUAL]({ axis, after });
   }
 
   const disposers = [
@@ -375,10 +376,10 @@ function wireReorderable(host: El, opts: ReorderableOpts): () => void {
       dragId = id;
       e.data.setEffectAllowed("move");
       e.data.setData(mime, id);
-      itemEl(host, id)?.addClass("dragging");
+      itemWidget(host, id)?.[REORDER_DRAG_VISUAL](true);
     }),
     host.onDragDelegated("dragend", () => {
-      if (dragId) itemEl(host, dragId)?.removeClass("dragging");
+      if (dragId) itemWidget(host, dragId)?.[REORDER_DRAG_VISUAL](false);
       dragId = null;
       pending = null;
       clearDropIndicators(host);
@@ -420,7 +421,7 @@ function wireReorderable(host: El, opts: ReorderableOpts): () => void {
       const drop = pending ?? { id: t.dataOf(ITEM_SEL, "id"), after: false };
       const srcId = e.data.getData(mime) || local;
       clearDropIndicators(host);
-      if (dragId) itemEl(host, dragId)?.removeClass("dragging");
+      if (dragId) itemWidget(host, dragId)?.[REORDER_DRAG_VISUAL](false);
       dragId = null;
       pending = null;
       if (!srcId) return;
@@ -477,9 +478,37 @@ export class Widget {
   // (mid-drag suppression) still wins — inline beats ANY class, layered or
   // not — without this class needing to know about that at all.
   private _transitionClass: string | null = null;
+  private _reorderDragClass: string | null = null;
+  private _reorderDropClass: string | null = null;
 
   protected constructor(tag: string) {
     this.node = createEl(tag);
+    widgetByElement.set(this.node.raw, this);
+  }
+
+  [REORDER_DRAG_VISUAL](active: boolean): void {
+    if (this._reorderDragClass) {
+      this.node.removeClass(this._reorderDragClass);
+      this._reorderDragClass = null;
+    }
+    if (!active) return;
+    this._reorderDragClass = styleRule({ opacity: "0.4" });
+    this.node.addClass(this._reorderDragClass);
+  }
+
+  [REORDER_DROP_VISUAL](visual: { axis: "x" | "y"; after: boolean } | null): void {
+    if (this._reorderDropClass) {
+      this.node.removeClass(this._reorderDropClass);
+      this._reorderDropClass = null;
+    }
+    if (!visual) return;
+    this._reorderDropClass = styleRule({
+      boxShadow:
+        visual.axis === "y"
+          ? `inset 0 ${visual.after ? -2 : 2}px 0 0 ${accent(0.95)}`
+          : `inset ${visual.after ? -2 : 2}px 0 0 0 ${accent(0.95)}`,
+    });
+    this.node.addClass(this._reorderDropClass);
   }
 
   // Run `fn`'s style setters against an overlay layer instead of the base.
@@ -577,11 +606,6 @@ export class Widget {
     for (const child of children) this.disposers.push(() => child.dispose());
     return this;
   }
-  cls(name: string): this {
-    this.node.addClass(name);
-    return this;
-  }
-
   when(cond: boolean, fn: (w: this) => void): this {
     if (cond) fn(this);
     return this;
@@ -793,6 +817,9 @@ export class Widget {
   boxBorder(): this {
     return this.set("box-sizing", "border-box");
   }
+  boxContent(): this {
+    return this.set("box-sizing", "content-box");
+  }
   nowrap(): this {
     this.set("white-space", "nowrap");
     return this.set("overflow", "hidden");
@@ -858,26 +885,6 @@ export class Widget {
    *  (ResizeObserver — content-box CSS px), disposed with the widget. */
   onResize(fn: (w: number, h: number) => void): this {
     this.disposers.push(this.node.observeSize(fn));
-    return this;
-  }
-  /** ESCAPE HATCH: adopt a micro-sheet into the widget's containing shadow
-   *  root — for the few CSS-only features inline styles can't express:
-   *  `@keyframes`, pseudo-elements, and rules keyed on classes a DOM-owning
-   *  js module toggles (a splitter's `.is-dragging`). Pair with `.cls()`
-   *  class hooks. The containing root isn't known until the widget lands in
-   *  one, so adoption happens on first layout (Progress.chunky's trick);
-   *  sheets are deduped per css text and adopted once per root. */
-  rootCss(css: string): this {
-    // NOT one-shot: Chromium delivers the initial RO callback even for a
-    // DETACHED element (root = the element itself / a DocumentFragment).
-    // A disconnect-first callback spent its single shot on that delivery
-    // and the sheet was silently never adopted for any widget constructed
-    // detached longer than a frame — modal dialogs (built in a fragment,
-    // then moved into the <dialog> host) lost the entire FRAME_CSS when
-    // they were the first WindowSurface on the page (the mobile-boot
-    // warning dialog). Keep observing until the element has landed in a
-    // real root and adoption actually succeeded.
-    this.disposers.push(this.node.adoptWhenRooted(css));
     return this;
   }
   /** display:inline-flex + centered items — a button/chip sitting in text
@@ -969,6 +976,9 @@ export class Widget {
     const u = (v: number | string) => (typeof v === "number" ? `${v}px` : v);
     return this.set("transform", `translate(${u(x)}, ${u(y)})`);
   }
+  rotate(degrees: number): this {
+    return this.set("transform", `rotate(${degrees}deg)`);
+  }
   transformOrigin(v: "top left" | "bottom left"): this {
     return this.set("transform-origin", v);
   }
@@ -1038,6 +1048,9 @@ export class Widget {
   }
   pointerEvents(v: "auto" | "none"): this {
     return this.set("pointer-events", v);
+  }
+  touchAction(v: "auto" | "none" | "pan-x" | "pan-y" | "manipulation"): this {
+    return this.set("touch-action", v);
   }
   wrapAnywhere(): this {
     return this.set("overflow-wrap", "anywhere");
@@ -1212,6 +1225,42 @@ export class Widget {
     this.set("-webkit-user-select", "none");
     return this.set("user-select", "none");
   }
+  /** Make this display surface and all of its descendants copy-selectable.
+   *  The descendant rule is required because the desktop reset assigns
+   *  `user-select:none` to every element individually. */
+  selectable(): this {
+    this.set("-webkit-user-select", "text");
+    this.set("user-select", "text");
+    this.node.addClass(
+      styleRule({
+        "& *": {
+          "-webkit-user-select": "text",
+          userSelect: "text",
+        },
+      }),
+    );
+    return this;
+  }
+  /** Compact scrollbars for subordinate panes. The standard property covers
+   *  Firefox; the pseudo-element rules preserve the existing 10px WebKit
+   *  geometry without exposing a class name to callers. */
+  thinScrollbar(): this {
+    this.scrollbarWidth("thin");
+    this.node.addClass(
+      styleRule({
+        "&::-webkit-scrollbar": { width: "10px", height: "10px" },
+        "&::-webkit-scrollbar-button:vertical:start:decrement, &::-webkit-scrollbar-button:vertical:end:increment":
+          {
+            height: "10px",
+          },
+        "&::-webkit-scrollbar-button:horizontal:start:decrement, &::-webkit-scrollbar-button:horizontal:end:increment":
+          {
+            width: "10px",
+          },
+      }),
+    );
+    return this;
+  }
   wFull(): this {
     return this.set("width", "100%");
   }
@@ -1352,13 +1401,6 @@ export class Widget {
   offsetHeight(): number {
     return this.node.offsetHeight();
   }
-  /** Stamp a `data-*` value (fluent) — `dataAttr("nodeId", id)` writes
-   *  `data-node-id`, which a delegated container resolves back via
-   *  `DelegatedTarget.dataOf`. */
-  dataAttr(key: string, value: string): this {
-    this.node.setData(key, value);
-    return this;
-  }
   /** Append a child widget WITHOUT the disposer bookkeeping `child()` does — a
    *  container that clears and rebuilds its children each render owns their
    *  lifecycle itself (Tree's row list). */
@@ -1384,13 +1426,6 @@ export class Widget {
   /** Whether this widget is currently attached to a document. */
   isConnected(): boolean {
     return this.node.isConnected();
-  }
-  /** Write a `data-*` attribute (kebab-cased) — imperative dataset for a program
-   *  stamping a hint a sibling reads back (folder-view's `folderDropPath`), so it
-   *  never reaches `.el.dataset`. */
-  setData(key: string, value: string): this {
-    this.node.setData(key, value);
-    return this;
   }
   /** Whether `node` is this widget's element or a descendant of it — a
    *  containment hit-test (an outside-pointer handler checking whether a
@@ -1468,17 +1503,15 @@ export class Widget {
    *  `each()` re-asserts DOM order. Indicators + MIME isolation live in
    *  `sdk/gui/drag-reorder.ts` — terminal's tab strip is the reference. */
   reorderable(opts: ReorderableOpts): this {
-    this.cls(REORDER_STRIP_CLASS);
     if (opts.axis === "y") this.attr("data-reorder-axis", "y");
-    this.rootCss(REORDER_CSS);
     this.own(wireReorderable(this.node, opts));
     return this;
   }
 
   /** Mark this widget as a reorderable strip item (pair with a host's
-   *  `.reorderable()`). Sets `data-id`, the item class, and `draggable`. */
+   *  `.reorderable()`). Sets the stable item id and `draggable`. */
   reorderItem(id: string): this {
-    return this.cls(REORDER_ITEM_CLASS).id(id).attr("draggable", "true");
+    return this.id(id).attr("draggable", "true");
   }
 
   /** Opt a nested click target out of a parent `.reorderItem`'s HTML5 drag
@@ -2382,7 +2415,7 @@ export class Sidebar extends Widget {
       // scrollbar (js/base-sheet.js's SCROLLBAR_CSS) so it doesn't spend rail
       // width on the default 16px bar. Every Sidebar consumer (glyphs/beacon/
       // surf/omnia/mail/server) inherits it.
-      .cls("yore-scroll-thin")
+      .thinScrollbar()
       .padY(6)
       .bg(accent(0.03))
       .noSelect()
@@ -2529,7 +2562,7 @@ export class Tree extends Widget {
       // Trees are folder/nav rails (filer/weave/internals) — narrow by
       // nature, so use the smaller 10px scrollbar (js/base-sheet.js's
       // SCROLLBAR_CSS).
-      .cls("yore-scroll-thin")
+      .thinScrollbar()
       .font("'VT323', monospace")
       .size(14)
       .noSelect()
@@ -2537,16 +2570,12 @@ export class Tree extends Widget {
       .attr("tabindex", "0");
     this.own(
       this.node.onDelegated("click", (t, e) => {
-        const id = t.dataOf(".yore-tree-row", "nodeId");
+        const id = t.dataOf('[role="treeitem"][data-id]', "id");
         if (id == null) return;
         const node = this._find(id);
         if (!node) return;
         const isBranch = Array.isArray(node.children);
         e.stopPropagation();
-        if (isBranch && t.closest("[data-role='twist']")) {
-          this._toggle(node);
-          return;
-        }
         this.value(node.id);
         for (const fn of this._selectCbs) fn(node.id, isBranch ? "branch" : "leaf");
         // Auto-expand a collapsed branch when its label is clicked — the
@@ -2556,7 +2585,7 @@ export class Tree extends Widget {
     );
     this.own(
       this.node.onDelegated("contextmenu", (t, e) => {
-        const id = t.dataOf(".yore-tree-row", "nodeId");
+        const id = t.dataOf('[role="treeitem"][data-id]', "id");
         const node = id ? this._find(id) : null;
         e.preventDefault();
         const detail = {
@@ -2574,7 +2603,7 @@ export class Tree extends Widget {
     this.own(
       this.node.onDragDelegated("dragstart", (t, e) => {
         if (!this._dndEnabled) return;
-        const id = t.dataOf(".yore-tree-row", "nodeId");
+        const id = t.dataOf('[role="treeitem"][data-id]', "id");
         if (id == null) return;
         this._dragId = id;
         e.data.setEffectAllowed("move");
@@ -2590,7 +2619,7 @@ export class Tree extends Widget {
     this.own(
       this.node.onDragDelegated("dragover", (t, e) => {
         if (!this._dndEnabled || this._dragId == null) return;
-        const target = this._dropTarget(t.dataOf(".yore-tree-row", "nodeId"));
+        const target = this._dropTarget(t.dataOf('[role="treeitem"][data-id]', "id"));
         if (target === undefined) return; // invalid → no drop here
         e.preventDefault();
         e.data.setDropEffect("move");
@@ -2605,7 +2634,7 @@ export class Tree extends Widget {
     this.own(
       this.node.onDragDelegated("drop", (t, e) => {
         if (!this._dndEnabled || this._dragId == null) return;
-        const target = this._dropTarget(t.dataOf(".yore-tree-row", "nodeId"));
+        const target = this._dropTarget(t.dataOf('[role="treeitem"][data-id]', "id"));
         this._clearDrop();
         const source = this._dragId;
         this._dragId = null;
@@ -2746,8 +2775,6 @@ export class Tree extends Widget {
   }
   private _buildRow(node: TreeNode, depth: number, isBranch: boolean): Widget {
     const row = new Box()
-      .cls("yore-tree-row")
-      .cls(isBranch ? "is-branch" : "is-leaf")
       .flexRow()
       .gap(4)
       .padY(1)
@@ -2755,12 +2782,12 @@ export class Tree extends Widget {
       .padR(4)
       .cursor("pointer")
       .attr("role", "treeitem")
+      .id(node.id)
       .hover((s) => s.bg(accent(0.08)))
       .selected(
         computed(() => node.id === this._value),
         (s) => s.bg(accent(0.22)),
       );
-    row.dataAttr("nodeId", node.id);
     if (isBranch) row.attr("aria-expanded", this._expanded.has(node.id) ? "true" : "false");
     // Drag start/end are handled by the container's delegated listeners
     // (wired in the constructor); the row only opts in via `draggable`.
@@ -2768,22 +2795,23 @@ export class Tree extends Widget {
 
     if (isBranch) {
       const isOpen = this._expanded.has(node.id);
-      const twist = new Span()
-        .cls("px-icon")
-        .cls(isOpen ? "px-chevron-down" : "px-chevron-right")
+      const twist = new Icon(isOpen ? "chevron-down" : "chevron-right")
         .w(14)
         .h(14)
         .flex("0 0 14px")
         .opacity(0.7)
-        .hover((s) => s.opacity(1));
-      twist.dataAttr("role", "twist");
+        .hover((s) => s.opacity(1))
+        .on("click", (event) => {
+          event.stopPropagation();
+          this._toggle(node);
+        });
       row.child(twist);
     } else {
       row.child(new Span().w(14).h(14).flex("0 0 14px"));
     }
 
     if (node.icon) {
-      row.child(new Span().cls("px-icon").cls(node.icon).w(16).h(16).flex("0 0 16px"));
+      row.child(new Icon(node.icon.replace(/^px-/, "")).w(16).h(16).flex("0 0 16px"));
     }
 
     row.child(
@@ -2959,7 +2987,7 @@ export interface IconGridTileOptions {
 // exported `wire*` helpers directly, exactly as before (see icon-tile.js's
 // own header + CLAUDE.md's Icons/Desktop sections). IconGrid is for a REAL
 // grid: a container that lays tiles out in rows/columns and clips/scrolls.
-export class IconGrid extends Box {
+export class IconGrid extends Widget {
   private readonly _tileSelector: string;
   private _unwireMarquee: (() => void) | null = null;
 
@@ -2973,9 +3001,8 @@ export class IconGrid extends Box {
    *  `.yore-folder-view-tile`, which filer-window.ts also queries directly —
    *  see the class doc). */
   constructor(opts: { tileSelector?: string } = {}) {
-    super();
+    super("yore-icon-grid");
     this._tileSelector = opts.tileSelector ?? ".yore-icon-tile";
-    this.cls("yore-icon-grid");
     this.grow().minH(0).relative();
     this.colsAutoFill(80).gap(8).p(10).alignContent("start").justify("start").scrollY();
     // The faint 10px grid-line background wash — CSS-only (a two-layer
@@ -3063,22 +3090,9 @@ export class IconGrid extends Box {
 // divider; "y" stacks them with a horizontal row-resize divider (scribe's
 // editor/REPL split — the one caller so far that isn't a left/right rail).
 // Collapsible sides: bindShowA/bindShowB hide the pane + divider together.
-// The divider draws its rule as a solid BORDER on the separating side
-// (border-left for a vertical col-resize split, border-bottom for a
-// horizontal row-resize split) rather than a background fill: a border snaps
-// to the device pixel grid, so the 1px line stays a crisp hairline even when
-// the flex layout lands the divider slot on a fractional boundary (a bg-filled
-// 1px flex item antialiases to a soft grey stripe there). The rest/hover/active
-// colors and thickness are a real `styleRule`-backed class (the toolkit's
-// first `styleRule` consumer — see sdk/gui/style-rule.ts) with genuine
-// `&:hover`/`&:active` CSS pseudo-selectors, built fresh per instance so a
-// caller's dividerColor/dividerHoverColor/dividerPx overrides (scribe's two
-// splitters use the classic fg-.15/accent-.4/5px recipe instead of the
-// accent-.3/.6/1px default) land in the class instead of fighting
-// inline-style-vs-stylesheet specificity. `styleRule` dedups by content, so
-// every default-styled x-axis divider across the app shares ONE class. The
-// invisible ±4px grab-strip (paints nothing, `&::before`) rides in the same
-// class, in the `base` layer (structural, not a state).
+// The divider is a 1px visual rule inside a 9px hit target whose negative
+// margins keep layout spacing unchanged. Rest/hover/active colors are normal
+// fluent background refinements; no caller-visible selector is involved.
 
 export interface SplitViewOpts {
   mode?: "px" | "ratio";
@@ -3127,20 +3141,29 @@ export class SplitView extends Box {
     const divColor = opts.dividerColor ?? accent(0.3);
     const divHover = opts.dividerHoverColor ?? accent(0.6);
     const divPx = opts.dividerPx ?? 1;
-    const borderProp = this.axis === "x" ? "border-left" : "border-bottom";
-    const dividerClass = styleRule({
-      [borderProp]: `${divPx}px solid ${divColor}`,
-      "&::before": {
-        content: '""',
-        position: "absolute",
-        inset: this.axis === "x" ? "0 -4px" : "-4px 0",
-      },
-      "&:hover": { [borderProp]: `${divPx}px solid ${divHover}` },
-      "&:active": { [borderProp]: `${divPx}px solid ${divHover}` },
-    });
-    this.divider = new Box().flexNone().relative().z(1).cls(dividerClass);
-    if (this.axis === "x") this.divider.cursor("col-resize");
-    else this.divider.cursor("row-resize");
+    const line = (color: string) =>
+      this.axis === "x"
+        ? `linear-gradient(to right, transparent 0 4px, ${color} 4px ${4 + divPx}px, transparent ${4 + divPx}px)`
+        : `linear-gradient(to bottom, transparent 0 4px, ${color} 4px ${4 + divPx}px, transparent ${4 + divPx}px)`;
+    this.divider = new Box()
+      .flexNone()
+      .relative()
+      .z(1)
+      .bg(line(divColor))
+      .hover((d) => d.bg(line(divHover)))
+      .active((d) => d.bg(line(divHover)));
+    if (this.axis === "x") {
+      this.divider
+        .w(divPx + 8)
+        .mL(-4)
+        .mR(-4)
+        .cursor("col-resize");
+    } else {
+      this.divider
+        .h(divPx + 8)
+        .mY(-4)
+        .cursor("row-resize");
+    }
     if (this.mode === "ratio") {
       // "1 1 0" (equal-ish, growable) lives in the class as the pre-ratio
       // resting look; apply the real stored/default ratio ("0 0 X%", fixed)
@@ -3149,7 +3172,7 @@ export class SplitView extends Box {
       // not just callers that pair ratio mode with a collapsible pane B
       // (whose bindShowB effect applies it a tick later, redundantly but
       // harmlessly, since it runs synchronously right after construction).
-      a.cls(styleRule({ flex: "1 1 0" }));
+      a.flex("1 1 0");
       this.applyRatio(this.storedRatio());
     } else {
       this.applyPx(this.storedPx());
@@ -3389,7 +3412,7 @@ export class Spacer extends Widget {
 // js/app-styles.js's embedded window-body sheet (26px min-height, 4px 10px
 // padding, hairline accent-.3 top border, accent-.06 tint, dim fg-.5 14px
 // text, never wraps). Put counts/actions inside; add
-// `.cls("yore-selectable")` on a Label child if its text should be copyable.
+// `.selectable()` on a Label child if its text should be copyable.
 // Keep this in sync with js/app-styles.js's `WINDOW_BODY_CSS` — an earlier
 // version drifted (tasks' bespoke values) and no longer matched real
 // yore-statusbar elements sitting in neighboring windows.
@@ -3547,7 +3570,8 @@ function ensureThrobberClass(): string {
 export class Throbber extends Box {
   constructor(icon: string) {
     super();
-    this.cls("yore-throbber").inlineFlex().justify("center").cls(ensureThrobberClass());
+    this.node.addClass(ensureThrobberClass());
+    this.inlineFlex().justify("center");
     this.child(new Icon(icon).w(18).h(18));
   }
   bindLoading(src: ReadSignal<boolean>): this {
@@ -3560,14 +3584,17 @@ export class Throbber extends Box {
 export class Glyph extends Widget {
   constructor(spec: unknown) {
     super("span");
+    this.node.addClass("yore-glyph");
     glyphProvider?.(this.node.raw, spec);
   }
   glyphMetrics(opts: {
+    box?: number;
     icon: number;
     overlay?: number;
     overlayOffset?: number;
     accent?: number;
   }): this {
+    if (opts.box != null) this.set("--yore-glyph-size", `${opts.box}px`);
     this.set("--yore-glyph-icon", `${opts.icon}px`);
     if (opts.overlay != null) this.set("--yore-glyph-overlay", `${opts.overlay}px`);
     if (opts.overlayOffset != null) {
@@ -3644,48 +3671,82 @@ export class Radio extends Widget {
   }
 }
 
-// Native <progress> — the OS-standard bar (flat retro track + the marching
-// indeterminate hatch come from the adopted base sheet). `chunky()` opts into
-// the Win9x/NSIS segmented block fill (solid accent blocks with thin gaps —
-// the Setup wizard's bar). The segment fill lives on ::-webkit-progress-value /
-// ::-moz-progress-bar, which inline styles can't reach, so chunky() adopts a
-// tiny shared sheet into the widget's containing shadow root on first layout.
+// A composed progress bar. The track and fill are ordinary widgets so both
+// determinate and indeterminate presentation stay in the fluent style system;
+// no native progress pseudo-elements or owner stylesheet are needed.
 const CHUNK_PX = 13; // solid block period: 11px block + 2px gap
-// The chunky segment fill lives on ::-webkit-progress-value / ::-moz-progress-bar,
-// which inline styles can't reach — so it's a micro-sheet adopted into the
-// widget's containing root on first layout (El.adoptWhenRooted dedups it per
-// root by css text).
-// Track fill is scoped to `[value]` so an indeterminate chunky bar (no value
-// attr — post-download "Installing…" phase) keeps the base sheet's marching
-// hatch instead of a flat `--bg-input` track that looks stuck.
-const CHUNKY_CSS = `progress.yore-chunky[value]::-webkit-progress-bar{background:var(--bg-input);}
-progress.yore-chunky::-webkit-progress-value{background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / 0.85) 0 11px, transparent 11px 13px);transition:width 0.2s linear;}
-progress.yore-chunky::-moz-progress-bar{background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / 0.85) 0 11px, transparent 11px 13px);}`;
-export class Progress extends Widget {
+let progressMarch: Keyframes | null = null;
+function progressMarchKeyframes(): Keyframes {
+  return (progressMarch ??= keyframes("yore-progress-march", {
+    to: { backgroundPosition: "-14px 0" },
+  }));
+}
+
+class ProgressFill extends Box {
   constructor() {
-    super("progress");
-    this.node.attr("max", "100");
+    super();
+    this.h("100%").flexNone().transition("width", 200, "linear");
+  }
+
+  determinate(value: number, chunky: boolean): void {
+    this.set("animation", "none")
+      .w(`${value}%`)
+      .bg(
+        chunky
+          ? `repeating-linear-gradient(90deg, ${accent(0.85)} 0 11px, transparent 11px 13px)`
+          : accent(0.55),
+      );
+  }
+
+  indeterminate(): void {
+    this.wFull()
+      .bg(
+        `linear-gradient(-45deg, ${accent(0.3)} 25%, transparent 25% 50%, ` +
+          `${accent(0.3)} 50% 75%, transparent 75%) 0 0 / 14px 14px`,
+      )
+      .play(progressMarchKeyframes(), { ms: 600, loop: true });
+  }
+}
+
+export class Progress extends Widget {
+  private readonly bar = new ProgressFill();
+  private progressValue: number | null = null;
+  private isChunky = false;
+
+  constructor() {
+    super("div");
+    this.flexRow()
+      .wFull()
+      .h(8)
+      .bg(accent(0.08))
+      .border(accent(0.35))
+      .rounded(0)
+      .clip()
+      .vAlign("middle")
+      .attr("role", "progressbar")
+      .attr("aria-valuemin", "0")
+      .attr("aria-valuemax", "100")
+      .child(this.bar);
+    this.renderProgress();
   }
   /** Set the value (0..max); null → indeterminate (the marching hatch). */
   value(v: number | null): this {
-    if (v == null) this.node.removeAttr("value");
-    else this.node.attr("value", String(v));
+    this.progressValue = v == null ? null : Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;
+    this.renderProgress();
     return this;
   }
   /** True while no determinate value is set. */
   isIndeterminate(): boolean {
-    return this.node.progressPosition() < 0;
+    return this.progressValue == null;
   }
   currentValue(): number {
-    return this.node.progressValue();
+    return this.progressValue ?? 0;
   }
   /** NSIS segmented block fill (18px tall, fg-.4 border, accent blocks). */
   chunky(): this {
-    this.node.addClass("yore-chunky");
+    this.isChunky = true;
     this.h(18).border(fg(0.4));
-    // The containing root isn't known until the widget lands in one — adopt
-    // the pseudo-element sheet on first layout (same trick as Canvas sizing).
-    this.disposers.push(this.node.adoptWhenRooted(CHUNKY_CSS));
+    this.renderProgress();
     return this;
   }
   /** Set the fill as a fraction 0..1, snapped DOWN to whole chunky blocks so
@@ -3698,6 +3759,21 @@ export class Progress extends Widget {
       value = Math.min(100, ((blocks * CHUNK_PX) / inner) * 100);
     }
     return this.value(value);
+  }
+
+  private renderProgress(): void {
+    if (this.progressValue == null) {
+      this.bg(accent(0.08)).attr("aria-valuetext", "Loading");
+      this.node.removeAttr("aria-valuenow");
+      this.bar.indeterminate();
+      return;
+    }
+    this.bg(this.isChunky ? bgInput() : accent(0.08)).attr(
+      "aria-valuenow",
+      String(this.progressValue),
+    );
+    this.node.removeAttr("aria-valuetext");
+    this.bar.determinate(this.progressValue, this.isChunky);
   }
 }
 
@@ -3725,26 +3801,54 @@ export class Toolbar extends Widget {
       .clip();
   }
 }
-// A real <button> self-classed `.yore-toolbar-btn` (the same class the old
-// <yore-tool-button> custom element added on connect) — the button FACE
-// (border, hover/active wash, `[data-active]` pressed state, disabled
-// dimming) is a class selector in base-sheet.js, not a tag selector, so it
-// applies unchanged. Using a real <button> also gives Enter/Space
-// activation and focusability for free — the custom element's
-// role="button"/tabindex/keydown shim is no longer needed. The classic
-// `toolbar-action` act-delegation event is NOT carried over: toolkit
-// buttons wire onClick → cx.dispatch directly.
+// A real <button> carrying the standard toolbar face directly. Using a real
+// button also gives Enter/Space activation and focusability for free.
 export class ToolButton extends Widget {
   constructor(label?: string) {
     super("button");
-    this.attr("type", "button").cls("yore-toolbar-btn");
+    this.attr("type", "button")
+      .inlineFlex()
+      .items("center")
+      .justify("center")
+      .gap(6)
+      .padY(3)
+      .padX(10)
+      .font("'VT323', monospace")
+      .size(14)
+      .letterSpacing(0.04)
+      .lineHeight(1)
+      .border(accent(0.4))
+      .bg(bgButton())
+      .color(fg(0.9))
+      .cursor("pointer")
+      .flexNone()
+      .minW(0)
+      .hover((b) => b.bg(accent(0.12)))
+      .active((b) => b.bg(accent(0.2)));
+    this.node.addClass(
+      styleRule({
+        "&[data-active='true']": {
+          background: accent(0.22),
+          borderColor: accent(0.7),
+        },
+        "&:disabled, &[disabled]": {
+          opacity: "0.4",
+          cursor: "var(--cursor-default)",
+          pointerEvents: "none",
+        },
+      }),
+    );
     if (label != null) this.text(label);
   }
-  /** Icon-mode tool button: the borderless/transparent square face (was the
-   *  `icon` attribute → `.yore-toolbar-btn--icon` class translation the custom
-   *  element performed on connect; applied directly now) and paints the glyph. */
+  /** Icon-mode tool button: compact transparent square face plus glyph. */
   icon(name: string): this {
-    return this.cls("yore-toolbar-btn--icon").child(new Icon(name));
+    return this.w(24)
+      .h(22)
+      .p(0)
+      .border("transparent")
+      .bg("transparent")
+      .hover((b) => b.bg(accent(0.12)).border(accent(0.55)).color(accent()))
+      .child(new Icon(name).w(14).h(14));
   }
   disabled(on = true): this {
     this.node.setDisabled(on);
@@ -3844,15 +3948,13 @@ export class NavGroup extends Box {
 // `keepOpen` fields are simply unused, not silently dropped behavior. The
 // caret glyph (`::after` content on the old yore-menu-button tag) is now a
 // real child span, since the widget no longer renders that tag.
-export class MenuButton extends Widget {
+export class MenuButton extends ToolButton {
   private _menuFn: (() => unknown[] | Promise<unknown[]>) | null = null;
   private _open = signal<boolean>(false);
   private _handle: { close(): void } | null = null;
 
   constructor(label?: string) {
-    super("button");
-    this.attr("type", "button").cls("yore-toolbar-btn");
-    if (label != null) this.text(label);
+    super(label);
     this.child(new Span("▾").inlineFlex().mL(4).size(11).lineHeight("1").opacity(0.7));
     this.bindAttr(
       "aria-expanded",
@@ -4168,9 +4270,9 @@ export class ContentFrame extends Widget {
 // `mobile` convention one level in).
 //
 // `.css(sheetText)` adopts a content stylesheet into the nested root (call
-// once, at construction — unlike `Widget.rootCss`, the nested root exists
-// from the constructor, so there's no "wait for the widget to land somewhere"
-// step). `.loadHtml(html)` replaces the nested root's entire content.
+// once, at construction; the nested root exists immediately, so there is no
+// "wait for the widget to land somewhere" step). `.loadHtml(html)` replaces
+// the nested root's entire content.
 // `.onIntent(fn)` is a delegated click listener scoped to the nested root: it
 // walks up from the click target to the nearest ancestor (within this
 // content) carrying a `data-*` attribute and reports `{ name, value }` — e.g.
@@ -5380,6 +5482,21 @@ export class Input extends Widget {
       .border(accent(0.4))
       .size(16)
       .focusStyle((i) => i.outline("none").border(accent(0.8)));
+  }
+  /** Flat-until-focused text field used by address bars and compact editors. */
+  flat(): this {
+    return this.font("'VT323', monospace")
+      .size(14)
+      .letterSpacing(0.02)
+      .color(fg(0.85))
+      .bg("transparent")
+      .border("transparent")
+      .padY(2)
+      .padX(6)
+      .outline("none")
+      .minW(0)
+      .hover((i) => i.bg(accent(0.06)).border(accent(0.25)))
+      .focusStyle((i) => i.bg(bgWindow()).border(accent(0.55)).color(fg()));
   }
   private get field(): El {
     return this.node;

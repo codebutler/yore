@@ -208,7 +208,11 @@ export function buildRegistryTab(): Box {
         .spellcheck(false);
       queueMicrotask(() => void ta.focus());
       const actions = new Box()
-        .cls("yore-actions")
+        .flexRow()
+        .items("center")
+        .justify("end")
+        .gap(6)
+        .flexNone()
         .child(
           monBtn("Save").onClick(async () => {
             try {
@@ -239,11 +243,17 @@ export function buildRegistryTab(): Box {
         .grow()
         .minH(60)
         .color(fg(0.9))
-        .cls("yore-selectable")
+        .selectable()
         .text(registryValuePreview(raw)),
     );
     wrap.child(
-      new Box().cls("yore-actions").child(monBtn("Edit").onClick(() => editing.set(true))),
+      new Box()
+        .flexRow()
+        .items("center")
+        .justify("end")
+        .gap(6)
+        .flexNone()
+        .child(monBtn("Edit").onClick(() => editing.set(true))),
     );
     return wrap;
   }

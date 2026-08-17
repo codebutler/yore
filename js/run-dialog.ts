@@ -364,25 +364,23 @@ export async function openRunDialog(initialValue = "") {
   // toolkit (see loadPopupEngine).
   function buildSuggestionRow(s: Suggestion) {
     const row = new engine.Box().flexRow().gap(10).padX(10).padY(4).lineHeight("16px");
-    const icoBox = new engine.Box().flexNone().w(16).h(16).relative().inlineFlex().justify("center")
-      .rootCss(`
-        & .px-icon { width: 16px; height: 16px; }
-        & .yore-glyph-overlay {
-          position: absolute;
-          right: -3px;
-          bottom: -3px;
-          width: 9px;
-          height: 9px;
-          color: rgb(var(--c-accent) / 1);
-          filter:
-            drop-shadow(1px 0 0 var(--bg-window))
-            drop-shadow(-1px 0 0 var(--bg-window))
-            drop-shadow(0 1px 0 var(--bg-window))
-            drop-shadow(0 -1px 0 var(--bg-window));
-        }
-      `);
+    const icoBox = new engine.Box()
+      .flexNone()
+      .w(16)
+      .h(16)
+      .relative()
+      .inlineFlex()
+      .justify("center");
     if (s.icon) {
-      icoBox.child(new engine.Glyph(s.icon));
+      icoBox.child(
+        new engine.Glyph(s.icon).glyphMetrics({
+          box: 16,
+          icon: 16,
+          overlay: 9,
+          overlayOffset: -3,
+          accent: 1,
+        }),
+      );
     }
     row.child(icoBox);
     row.child(new engine.Span(s.label).flexNone().whiteSpace("nowrap"));

@@ -35,7 +35,7 @@ import { isMobile } from "./mobile.ts";
 // body rendering (the deleted css/yore-dialog.css's `.yore-dialog-body`/
 // `.yore-dialog-buttons`/`.yore-dialog-btn` rules were the last thing standing in
 // its way, epic #420 dialogs PR4). Those class names are still stamped on the
-// built elements (`.cls(...)`) purely as a compatibility hook — base-sheet.js's
+// built elements purely as a compatibility hook — base-sheet.js's
 // global `user-select:none` reset opts `.yore-dialog-body` back into text
 // selection. `customDialog`'s `body` option accepts either a toolkit Widget
 // (own construction — the file picker's body is one, shell-migration epic
@@ -219,7 +219,7 @@ function openDialog({
       // Content — body + optional action row. yore-window wraps these in its
       // <yore-body>; the chrome (titlebar + close) is the window's own.
       const bodyBox = new Box()
-        .cls("yore-dialog-body")
+        .selectable()
         .padX(16)
         .padT(16)
         .padB(18)
@@ -244,31 +244,21 @@ function openDialog({
       // renders for confirm/custom unless the caller opts out (`cancel:
       // false`) — e.g. an auto-apply dialog with a single "Done" button (the
       // changes already committed live, so there's nothing to cancel).
-      const btnsBox = new Box()
-        .cls("yore-actions")
-        .cls("yore-dialog-buttons")
-        .flexRow()
-        .justify("end")
-        .flexNone()
-        .gap(8)
-        .padX(12)
-        .padB(12);
+      const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
       if (mobile) {
         btnsBox.padT(12).padX(16).padB("calc(12px + env(safe-area-inset-bottom))").gap(10);
       }
       if ((mode === "confirm" || mode === "custom") && showCancel) {
-        const cancelBtn = new Button(cancelLabel || "Cancel")
-          .cls("yore-dialog-btn")
-          .dialog({ mobile });
+        const cancelBtn = new Button(cancelLabel || "Cancel").dialog({ mobile });
         cancelBtn.onClick(() => resolveWith(false));
         btnsBox.child(cancelBtn);
       }
       for (const extra of extraButtons || []) {
-        const btn = new Button(extra.label).cls("yore-dialog-btn").dialog({ mobile });
+        const btn = new Button(extra.label).dialog({ mobile });
         btn.onClick(() => resolveWith(extra.value));
         btnsBox.child(btn);
       }
-      const okBtn = new Button(okLabel || "OK").cls("yore-dialog-btn").cls("primary").dialog({
+      const okBtn = new Button(okLabel || "OK").dialog({
         primary: true,
         mobile,
       });
@@ -562,7 +552,7 @@ export function progressDialog({
       const mobile = isMobile();
 
       const bodyBox = new Box()
-        .cls("yore-dialog-body")
+        .selectable()
         .flexCol()
         .gap(12)
         .padX(16)
@@ -581,21 +571,11 @@ export function progressDialog({
       if (pendingFrac !== undefined) bar.value(pendingFrac == null ? null : pendingFrac * 100);
       bodyBox.child(label).child(bar);
 
-      const btnsBox = new Box()
-        .cls("yore-actions")
-        .cls("yore-dialog-buttons")
-        .flexRow()
-        .justify("end")
-        .flexNone()
-        .gap(8)
-        .padX(12)
-        .padB(12);
+      const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
       if (mobile) {
         btnsBox.padT(12).padX(16).padB("calc(12px + env(safe-area-inset-bottom))").gap(10);
       }
-      const cancelBtn = new Button(cancelLabel || "Cancel")
-        .cls("yore-dialog-btn")
-        .dialog({ mobile });
+      const cancelBtn = new Button(cancelLabel || "Cancel").dialog({ mobile });
       cancelBtn.onClick(() => doCancel());
       btnsBox.child(cancelBtn);
 
@@ -682,14 +662,8 @@ export async function promptDialog(
   const { Box, Label, Input } = await loadToolkit();
   const body = new Box();
   if (message) body.child(new Label().text(message));
-  // Bare Input + the `yore-input-flat` face (js/apps/surf/view.ts and
-  // js/apps/cards/view.ts use the same recipe): a plain `<input type="text">`
-  // styled entirely by the adopted base sheet's `input[type="text"]` rule
-  // (font/color/bg/border/padding) plus `.yore-input-flat`'s hover/focus
-  // refinements (its own OWN resting-state declarations are lower-specificity
-  // than the base type-selector rule and never paint — this reproduces that
-  // exactly, not "fixes" it, per CLAUDE.md's "port what painted" rule).
-  const input = new Input({ bare: true }).cls("yore-input-flat").w("100%").boxBorder();
+  // Shared flat-until-focused text-field recipe.
+  const input = new Input({ bare: true }).flat().w("100%").boxBorder();
   if (opts.placeholder) input.placeholder(opts.placeholder);
   if (opts.defaultValue != null) input.value(String(opts.defaultValue));
   body.child(input);
@@ -790,7 +764,7 @@ export async function textFieldDialog(
   const { Box, Label, Span, Input, Select } = await loadToolkit();
   const body = new Box();
   if (opts.label) body.child(new Label().text(opts.label));
-  const input = new Input({ bare: true }).cls("yore-input-flat").w("100%").boxBorder();
+  const input = new Input({ bare: true }).flat().w("100%").boxBorder();
   if (opts.placeholder) input.placeholder(opts.placeholder);
   if (opts.defaultValue != null) input.value(String(opts.defaultValue));
   body.child(input);

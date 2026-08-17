@@ -85,7 +85,7 @@ export function buildProcessesTab(): Box {
     .flexCol()
     .fill()
     .minH(0)
-    .cls("yore-selectable")
+    .selectable()
     .child(table)
     .child(emptyEl)
     .child(footer);

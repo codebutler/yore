@@ -31,9 +31,9 @@ const FLOAT_LEFT = "left";
 const FLOAT_RIGHT = "right";
 const FLOAT_NONE = "none";
 
-// Also the `onOutsideClick` exemption selector — the dismissal listener is
-// parameterized by a SELECTOR STRING (a value) rather than by a node.
-const POPOVER_CLASS = "write-float-popover";
+// Also the `onOutsideClick` exemption selector. The toolbar's accessible
+// identity is the same identity used by the platform hit test.
+const POPOVER_SELECTOR = '[role="toolbar"][aria-label="Image layout"]';
 
 interface FloatState {
   popover: Box;
@@ -69,7 +69,6 @@ export function hideFloatPopover(entry: PageEntry): void {
 // browser drops, silently leaving Button's default accent border in place.
 function floatButton(key: string, current: Signal<string>) {
   return new Button()
-    .cls(`${POPOVER_CLASS}-btn`)
     .minW(0)
     .w(26)
     .h(24)
@@ -103,7 +102,8 @@ function ensurePopover(entry: PageEntry): FloatState {
     .child(new Icon("chevron-right"));
 
   const popover = new Box()
-    .cls(POPOVER_CLASS)
+    .attr("role", "toolbar")
+    .attr("aria-label", "Image layout")
     .absolute()
     .z(5)
     .flexRow()
@@ -156,7 +156,7 @@ function ensurePopover(entry: PageEntry): FloatState {
     // Clicks outside the editor (toolbar, statusbar, another window, the
     // desktop) dismiss; clicks inside the editor are already routed through
     // the driver's embed-click handler, and the popover itself is exempt.
-    surface.onOutsideClick({ exemptSelector: `.${POPOVER_CLASS}` }, () => {
+    surface.onOutsideClick({ exemptSelector: POPOVER_SELECTOR }, () => {
       if (!hidden.get()) dismiss(entry, state);
     });
     // Any non-modifier key in the editor means the caret moved or the user

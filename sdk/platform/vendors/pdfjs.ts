@@ -50,10 +50,9 @@ const THUMB_MARGIN = "200% 0px";
 // `--font-height`/`--scale-x`/`--rotate` custom props, consumed by a
 // `calc()`/`transform` rule on the PARENT selector) — this is the toolkit's
 // one sanctioned "third party's own injected DOM the toolkit doesn't own"
-// case (.claude/rules/gui-apps.md's `rootCss` note, CodeMirror's `.cm-editor`
-// is the other). Adapted verbatim from pdf.js's web/pdf_viewer.css. Injected
-// once per host, scoped to the window's shadow root alongside the pages it
-// styles.
+// case (CodeMirror's `.cm-editor` is the other). Adapted verbatim from
+// pdf.js's web/pdf_viewer.css. Injected once per host, scoped to the window's
+// shadow root alongside the pages it styles.
 const TEXT_LAYER_CSS = `
 .textLayer {
   position: absolute;

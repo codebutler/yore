@@ -137,7 +137,7 @@ function onOutsidePointer(e: PointerEvent) {
   // The Pin/Unpin context menu overlays the start menu — clicking on
   // it should dismiss only the context menu (its own handler), not the
   // parent start menu underneath.
-  if (target.closest(".yore-context-menu")) return;
+  if (target.closest('yore-surface[role="menu"], .yore-context-menu')) return;
   closeMenu();
 }
 

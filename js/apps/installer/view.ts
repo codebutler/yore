@@ -9,6 +9,7 @@ import {
   Window,
   Box,
   Label,
+  Heading,
   Button,
   Checkbox,
   Icon,
@@ -63,9 +64,7 @@ export interface FooterCfg {
 
 type Page =
   // Welcome and Finish share the banner layout; `role` keeps the classic
-  // data-page hook (external drivers — scripts/e2e/disc-wizard-shot.mjs,
-  // scripts/linux-demo/disc-boot-cc.mjs — target [data-page] + .setup-* /
-  // .nsis-finish-title, so the port carries them as inert hooks).
+  // External drivers target the visible page and accessible action names.
   | { kind: "banner"; role: "welcome" | "finish"; title: string; text: string }
   | { kind: "components"; title: string; text: string; rows: ComponentRow[] }
   | { kind: "progress" };
@@ -164,13 +163,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
           .justify("center")
           .gap(12)
           .p(22)
-          .child(
-            new Label()
-              .cls(role === "finish" ? "nsis-finish-title" : "nsis-welcome-title")
-              .size("1.4em")
-              .weight(700)
-              .text(title),
-          )
+          .child(new Heading(1, title).size("1.4em").weight(700))
           .child(new Label().color(fg(0.75)).preLine().text(text)),
       );
   }
@@ -281,7 +274,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
     const cfg = btnCfg(key);
     return (
       new Button(defLabel)
-        .cls(`setup-${key}`) // inert hook for external wizard drivers
+        .attr("aria-label", `Installer ${key}`)
         // Absent AND false both hide (classic setFooter semantics).
         .bindHidden(computed(() => !cfg.get()))
         .bindDisabled(computed(() => (cfg.get() || {}).enabled === false))

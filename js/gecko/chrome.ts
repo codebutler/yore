@@ -505,8 +505,8 @@ export async function handlePrompt(
       return { ok: true, button: Number(result) };
     }
     case "userPass": {
-      const user = new tk.Input({ bare: true }).cls("yore-input-flat").w("100%");
-      const pass = new tk.Input({ bare: true }).cls("yore-input-flat").w("100%");
+      const user = new tk.Input({ bare: true }).flat().w("100%");
+      const pass = new tk.Input({ bare: true }).flat().w("100%");
       pass.type("password");
       if (req.user) user.value(req.user);
       const body = new tk.Box().child(new tk.Label().text(message)).child(user).child(pass);

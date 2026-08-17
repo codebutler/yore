@@ -122,7 +122,7 @@ function cardsView(cx: ViewCx): {
 
   // ── toolbar ──
   const jumpInput = new Input({ bare: true })
-    .cls("yore-input-flat")
+    .flat()
     .w(110)
     .size(15)
     .maxLen(1)
@@ -165,7 +165,7 @@ function cardsView(cx: ViewCx): {
   const listPane = new Box()
     .minW(0)
     .scrollY()
-    .cls("yore-scroll-thin")
+    .thinScrollbar()
     .bg(accent(0.03))
     .boxBorder()
     .child(

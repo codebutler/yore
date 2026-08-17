@@ -192,7 +192,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     .gap(6)
     .child(
       new Label()
-        .cls("yore-selectable")
+        .selectable()
         .bindText(computed(() => countText(remaining.get(), items.get().length))),
     )
     .child(new Box().grow())

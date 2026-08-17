@@ -178,12 +178,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   thumbsHostBox.hostEl((el) => {
     thumbsHost = el;
   });
-  const thumbsPane = new Box()
-    .grow()
-    .minH(0)
-    .scrollY()
-    .cls("yore-scroll-thin")
-    .child(thumbsHostBox);
+  const thumbsPane = new Box().grow().minH(0).scrollY().thinScrollbar().child(thumbsHostBox);
 
   const outlineTree = new Tree().p(4);
   outlineTree.bindVisible(computed(() => outlineNodes.get().length > 0));
@@ -197,7 +192,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .grow()
     .minH(0)
     .scrollY()
-    .cls("yore-scroll-thin")
+    .thinScrollbar()
     .child(outlineTree)
     .child(outlineEmpty);
 
@@ -256,7 +251,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .flexCol()
     .child(searchBar)
     .child(searchSummaryLabel)
-    .child(new Box().grow().minH(0).scrollY().cls("yore-scroll-thin").child(resultsBox))
+    .child(new Box().grow().minH(0).scrollY().thinScrollbar().child(resultsBox))
     .child(searchEmpty);
 
   const tabbedPane = new TabbedPane(
@@ -355,9 +350,9 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
 
   // ── Status bar ───────────────────────────────────────────────────
   const status = new StatusBar()
-    .child(new Label().cls("yore-selectable").bindText(statusPageText))
+    .child(new Label().selectable().bindText(statusPageText))
     .child(new Box().grow())
-    .child(new Label().cls("yore-selectable").tabularNums().bindText(statusZoomText));
+    .child(new Label().selectable().tabularNums().bindText(statusZoomText));
 
   const root = new Window(chrome).fill().minH(0).child(toolbar).child(main).child(status);
 

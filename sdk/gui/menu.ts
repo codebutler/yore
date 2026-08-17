@@ -24,7 +24,7 @@
 // sdk/gui stays decoupled from js/: layeredBaseSheets + the keyboard broker
 // are reached via runtime dynamic import(), same seam surface.ts uses.
 
-import { Box, Span, type ClickInfo } from "./toolkit.ts";
+import { Box, Icon, Span, type ClickInfo } from "./toolkit.ts";
 import {
   Surface,
   EDGE_MARGIN,
@@ -373,14 +373,17 @@ export function closeAllMenus(): void {
 export interface KbRow {
   el: HTMLElement;
   label?: string;
+  /** Initial selection used by menu-owned rows without requiring a class. */
+  current?: boolean;
+  /** Apply/remove keyboard highlight styling. Custom DOM menus may omit this
+   *  and retain their existing class-based presentation. */
+  setHighlighted?: (highlighted: boolean) => void;
   /** Runs on Enter/Space/click. Return `false` to opt out of auto-close
    *  (submenu-parent rows, keepOpen rows). */
   activate: () => boolean | void;
   /** Runs on ArrowRight (folders/submenus that expand without closing). */
   expand?: () => void;
 }
-
-const HIGHLIGHT_CLASS = "is-highlighted";
 
 /** Wire a freshly-mounted menu level for keyboard navigation. Returns an
  *  unregister function — call it from the menu's close path so the broker
@@ -395,7 +398,7 @@ export function wireMenuKeyboard(
 ): () => void {
   if (items.length === 0) return () => {};
 
-  let active = items.findIndex((it) => it.el.classList.contains("is-current"));
+  let active = items.findIndex((it) => it.current ?? it.el.classList.contains("is-current"));
   if (active < 0) active = 0;
   applyHighlight(items, active);
 
@@ -481,7 +484,10 @@ export function wireMenuKeyboard(
 
 function applyHighlight(items: KbRow[], idx: number): void {
   for (let i = 0; i < items.length; i++) {
-    items[i].el.classList.toggle(HIGHLIGHT_CLASS, i === idx);
+    const item = items[i];
+    const highlighted = i === idx;
+    if (item.setHighlighted) item.setHighlighted(highlighted);
+    else item.el.classList.toggle("is-highlighted", highlighted);
   }
   const el = items[idx]?.el;
   el?.scrollIntoView({ block: "nearest" });
@@ -518,77 +524,102 @@ function fgColor(a: number): string {
   return `rgb(var(--c-fg) / ${a})`;
 }
 
-// The engine-owned rootCss micro-sheet — the genuinely CSS-only residue
-// (::after indicator masks + the safe-zone hover-suppress rule keyed on a
-// DOM-owned class toggle carried on the shadow HOST, reachable from inside
-// the shadow only via :host()). Everything else below is fluent inline
-// styling, matching the toolkit's zero-CSS posture for app code (this is
-// sdk/gui's own engine, not app code — the documented rootCss exception).
-const MENU_ROOT_CSS = `
-.cbm-item.is-current::after {
-  content: '';
-  display: inline-block;
-  width: 0.9em;
-  height: 0.9em;
-  margin-left: 6px;
-  vertical-align: -0.125em;
-  background-color: currentColor;
-  mask: url(${CHECK_ICON}) center/contain no-repeat;
-  -webkit-mask: url(${CHECK_ICON}) center/contain no-repeat;
-  opacity: 0.7;
-}
-.cbm-item.has-radio::after,
-.cbm-item.has-check::after {
-  content: '';
-  margin-left: 0;
-  width: 0.9em;
-  height: 0.9em;
-  background-color: currentColor;
-  opacity: 0.7;
-}
-.cbm-item.has-radio::after {
-  mask: url(${RADIO_OFF_ICON}) center/contain no-repeat;
-  -webkit-mask: url(${RADIO_OFF_ICON}) center/contain no-repeat;
-  opacity: 0.35;
-}
-.cbm-item.has-radio.is-current::after {
-  mask: url(${RADIO_ON_ICON}) center/contain no-repeat;
-  -webkit-mask: url(${RADIO_ON_ICON}) center/contain no-repeat;
-  opacity: 1;
-}
-.cbm-item.has-check::after {
-  mask: url(${CHECK_OFF_ICON}) center/contain no-repeat;
-  -webkit-mask: url(${CHECK_OFF_ICON}) center/contain no-repeat;
-  opacity: 0.45;
-}
-.cbm-item.has-check.is-current::after {
-  mask: url(${CHECK_ON_ICON}) center/contain no-repeat;
-  -webkit-mask: url(${CHECK_ON_ICON}) center/contain no-repeat;
-  opacity: 1;
-}
-:host(.safe-zone-active) .cbm-item:not(.is-open):not(.is-highlighted):hover {
-  background: transparent;
-}
-.cbm-item.is-highlighted {
-  background: rgb(var(--c-accent) / 0.32);
-  outline: 1px solid rgb(var(--c-accent) / 0.7);
-  outline-offset: -1px;
-}
-.cbm-item.has-submenu.is-open {
-  background: rgb(var(--c-accent) / 0.18);
-}
-`;
-
 class Glyph extends Box {
   constructor(pxClass: string | null, url?: string) {
     super();
     this.flexNone().w(14).h(14);
-    if (pxClass) this.cls("px-icon").cls(pxClass);
+    if (pxClass) this.child(new Icon(pxClass.replace(/^px-/, "")).w(14).h(14));
     if (url) {
       this.set("background-color", "currentColor");
       this.set("-webkit-mask", `url(${url}) center/contain no-repeat`);
       this.set("mask", `url(${url}) center/contain no-repeat`);
     }
+  }
+}
+
+class MenuIndicator extends Box {
+  constructor(
+    private readonly kind: "radio" | "check",
+    current: boolean,
+  ) {
+    super();
+    this.flexNone().w("0.9em").h("0.9em");
+    this.setCurrent(current);
+  }
+
+  setCurrent(current: boolean): this {
+    const url =
+      this.kind === "radio"
+        ? current
+          ? RADIO_ON_ICON
+          : RADIO_OFF_ICON
+        : current
+          ? CHECK_ON_ICON
+          : CHECK_OFF_ICON;
+    return this.bg("currentColor")
+      .set("-webkit-mask", `url(${url}) center/contain no-repeat`)
+      .set("mask", `url(${url}) center/contain no-repeat`)
+      .opacity(current ? 1 : this.kind === "radio" ? 0.35 : 0.45);
+  }
+}
+
+class MenuRow extends Box {
+  private highlighted = false;
+  private open = false;
+  private hovered = false;
+  private hoverSuppressed = false;
+  private indicator: MenuIndicator | null = null;
+
+  constructor(
+    private current: boolean,
+    private readonly indicatorKind: "radio" | "check" | undefined,
+  ) {
+    super();
+    this.renderState();
+  }
+
+  setIndicator(indicator: MenuIndicator): this {
+    this.indicator = indicator;
+    return this;
+  }
+
+  setCurrent(current: boolean): void {
+    this.current = current;
+    this.indicator?.setCurrent(current);
+    this.renderState();
+  }
+
+  setHighlighted(highlighted: boolean): void {
+    this.highlighted = highlighted;
+    this.renderState();
+  }
+
+  setOpen(open: boolean): void {
+    this.open = open;
+    this.renderState();
+  }
+
+  setHovered(hovered: boolean): void {
+    this.hovered = hovered;
+    this.renderState();
+  }
+
+  setHoverSuppressed(suppressed: boolean): void {
+    this.hoverSuppressed = suppressed;
+    this.renderState();
+  }
+
+  private renderState(): void {
+    const background = this.highlighted
+      ? accentColor(0.32)
+      : this.open || (this.current && !this.indicatorKind)
+        ? accentColor(0.18)
+        : this.hovered && !this.hoverSuppressed && !this.indicatorKind
+          ? accentColor(0.1)
+          : "transparent";
+    this.bg(background)
+      .outline(this.highlighted ? `1px solid ${accentColor(0.7)}` : "none")
+      .outlineOffset(-1);
   }
 }
 
@@ -600,8 +631,8 @@ interface LevelCtrl {
   surface: Surface;
   container: Box;
   depth: number;
-  parentRowEl?: HTMLElement;
-  parentSurfaceEl?: HTMLElement;
+  rows: Array<{ item: MenuItem; row: MenuRow }>;
+  parentRow?: MenuRow;
   outsideListener?: (ev: Event) => void;
   unregisterKb?: () => void;
 }
@@ -619,7 +650,7 @@ function teardownLevel(ctrl: LevelCtrl): void {
     document.removeEventListener("pointerdown", ctrl.outsideListener, true);
     ctrl.outsideListener = undefined;
   }
-  ctrl.parentRowEl?.classList.remove("is-open");
+  ctrl.parentRow?.setOpen(false);
   void ctrl.surface
     .exit({ opacity: "0", transform: "scale(0.94)" }, 120)
     .then(() => ctrl.surface.dispose());
@@ -639,7 +670,7 @@ interface RootAnchor {
 interface MountOpts {
   items: MenuItem[];
   band?: ZBand;
-  attachTo?: { parentRow: HTMLElement; parentSurfaceEl: HTMLElement; parentDepth: number };
+  attachTo?: { parentRow: MenuRow; parentCtrl: LevelCtrl };
   depth: number;
   cursor: Point | null;
   root?: RootAnchor;
@@ -651,7 +682,7 @@ function mountLevel(opts: MountOpts): void {
 
   const surface = new Surface();
   surface.band(opts.band ?? "menu");
-  surface.cls("yore-context-menu").transformOrigin("top left").visibility("hidden");
+  surface.contextMenuChrome().transformOrigin("top left").visibility("hidden");
   surface.mountToBody();
 
   const shadow = surface.__deprecated_el.attachShadow({ mode: "open" });
@@ -664,8 +695,7 @@ function mountLevel(opts: MountOpts): void {
     .shadow(`2px 2px 0 ${accentColor(0.2)}`)
     .font("'VT323', monospace")
     .size(14)
-    .padY(2)
-    .rootCss(MENU_ROOT_CSS);
+    .padY(2);
   shadow.appendChild(container.__deprecated_el);
   surface.own(() => container.dispose());
 
@@ -673,8 +703,8 @@ function mountLevel(opts: MountOpts): void {
     surface,
     container,
     depth: opts.depth,
-    parentRowEl: opts.attachTo?.parentRow,
-    parentSurfaceEl: opts.attachTo?.parentSurfaceEl,
+    rows: [],
+    parentRow: opts.attachTo?.parentRow,
   };
   stack.push({
     depth: opts.depth,
@@ -713,20 +743,23 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
   const menuH = host.offsetHeight;
 
   if (opts.attachTo) {
-    const parentRect = opts.attachTo.parentSurfaceEl.getBoundingClientRect();
-    const rowRect = opts.attachTo.parentRow.getBoundingClientRect();
+    const parentRect = opts.attachTo.parentCtrl.surface.__deprecated_el.getBoundingClientRect();
+    const rowRect = opts.attachTo.parentRow.__deprecated_el.getBoundingClientRect();
     const { left, top, side } = placeFlyoutMenu(parentRect, rowRect, menuW, menuH, vp);
     host.style.left = `${left}px`;
     host.style.top = `${top}px`;
-    opts.attachTo.parentRow.classList.add("is-open");
+    opts.attachTo.parentRow.setOpen(true);
     if (opts.cursor) {
       safeZone.begin({
         rect: host.getBoundingClientRect(),
         cursorX: opts.cursor.x,
         cursorY: opts.cursor.y,
         side,
-        onActive: (active) =>
-          opts.attachTo!.parentSurfaceEl.classList.toggle("safe-zone-active", active),
+        onActive: (active) => {
+          for (const { row } of opts.attachTo!.parentCtrl.rows) {
+            row.setHoverSuppressed(active);
+          }
+        },
       });
     }
   } else if (opts.root?.mode === "point") {
@@ -802,7 +835,7 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
   }
 }
 
-function openChildren(it: MenuItem, ctrl: LevelCtrl, cursor: Point | null): void {
+function openChildren(it: MenuItem, row: MenuRow, ctrl: LevelCtrl, cursor: Point | null): void {
   const itemsRaw = it.items!;
   void resolveItems(itemsRaw).then((items) => {
     // Re-check: this level might have been torn down while items resolved.
@@ -810,9 +843,8 @@ function openChildren(it: MenuItem, ctrl: LevelCtrl, cursor: Point | null): void
     mountLevel({
       items,
       attachTo: {
-        parentRow: (it as unknown as { _rowEl: HTMLElement })._rowEl,
-        parentSurfaceEl: ctrl.surface.__deprecated_el,
-        parentDepth: ctrl.depth,
+        parentRow: row,
+        parentCtrl: ctrl,
       },
       depth: ctrl.depth + 1,
       cursor,
@@ -836,8 +868,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
     return { el, kb: null };
   }
 
-  const row = new Box()
-    .cls("cbm-item")
+  const row = new MenuRow(!!it.current, it.indicator)
     .flexRow()
     .gap(8)
     .padX(10)
@@ -845,25 +876,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
     .cursor(it.disabled ? "default" : "pointer")
     .color(it.disabled ? fgColor(0.35) : fgColor(0.85));
   const hasSub = !!it.items;
-  if (hasSub) row.cls("has-submenu");
-  if (it.indicator === "radio") row.cls("has-radio");
-  if (it.indicator === "check") row.cls("has-check");
-  if (it.current) {
-    row.cls("is-current");
-    if (!it.indicator) row.bg(accentColor(0.18));
-  }
-  if (it.radioGroup) row.setData("radioGroup", it.radioGroup);
   if (it.disabled) row.noPointer();
-  // Plain hover wash — matches yore-menu.css's `:hover { background: accent(.1) }`.
-  // Indicator rows (has-radio/has-check) skip it: the ORIGINAL rule ordering
-  // puts their `background: transparent` reset AFTER the hover rule at equal
-  // specificity, so they never show the wash (the ::after glyph alone
-  // conveys interaction there). `.is-current`'s own inline tint always wins
-  // regardless (inline beats any class), matching the original too.
-  if (!it.disabled && !it.indicator) row.hover((s) => s.bg(accentColor(0.1)));
-  // Stash the row element ON the item so a lazily-resolved submenu (built
-  // asynchronously, after the row already exists) can still attach to it.
-  (it as unknown as { _rowEl: HTMLElement })._rowEl = row.__deprecated_el;
 
   if (it.icon) row.child(new Glyph(it.icon));
   else if (it.swatch) {
@@ -875,12 +888,22 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
   if (it.labelStyle) label.attr("style", it.labelStyle);
   row.child(label);
   if (it.trailingIcon) {
-    row.cls("has-trailing");
     row.child(new Glyph(it.trailingIcon).opacity(0.55));
   }
   if (hasSub) row.child(new Span("▸").opacity(0.7).size("0.9em"));
+  if (it.indicator) {
+    const indicator = new MenuIndicator(it.indicator, !!it.current);
+    row.setIndicator(indicator).child(indicator);
+  } else if (it.current) {
+    row.child(new Glyph(null, CHECK_ICON).mL(6).opacity(0.7));
+  }
+
+  ctrl.rows.push({ item: it, row });
 
   if (it.disabled) return { el: row, kb: null };
+
+  row.on("pointerenter", () => row.setHovered(true));
+  row.on("pointerleave", () => row.setHovered(false));
 
   let activate: (() => void) | null = null;
 
@@ -889,7 +912,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
       if (performance.now() - openedAt < HOVER_OPEN_DELAY_MS) return;
       const pe = e as PointerEvent;
       safeZone.open(pe.clientX, pe.clientY, () =>
-        openChildren(it, ctrl, { x: pe.clientX, y: pe.clientY }),
+        openChildren(it, row, ctrl, { x: pe.clientX, y: pe.clientY }),
       );
     });
     row.on("pointerleave", () => safeZone.cancelPending());
@@ -898,7 +921,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
       e.stopPropagation();
       safeZone.cancelPending();
       const pe = e as PointerEvent;
-      openChildren(it, ctrl, { x: pe.clientX, y: pe.clientY });
+      openChildren(it, row, ctrl, { x: pe.clientX, y: pe.clientY });
     });
   } else {
     row.on("pointerenter", (e) => {
@@ -915,10 +938,12 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
       }
       if (!it.keepOpen) return;
       if (it.radioGroup) {
-        const siblings = ctrl.container.__deprecated_el.querySelectorAll(
-          `[data-radio-group="${it.radioGroup}"]`,
-        );
-        for (const el of siblings) el.classList.toggle("is-current", el === row.__deprecated_el);
+        for (const sibling of ctrl.rows) {
+          if (sibling.item.radioGroup !== it.radioGroup) continue;
+          const current = sibling.row === row;
+          sibling.item.current = current;
+          sibling.row.setCurrent(current);
+        }
       }
     };
     const doActivate = activate;
@@ -933,9 +958,11 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
   const kb: KbRow = {
     el: row.__deprecated_el,
     label: it.label,
+    current: !!it.current,
+    setHighlighted: (highlighted) => row.setHighlighted(highlighted),
     activate: hasSub
       ? () => {
-          openChildren(it, ctrl, null);
+          openChildren(it, row, ctrl, null);
           return false;
         }
       : it.keepOpen
@@ -946,7 +973,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
         : () => {
             activate?.();
           },
-    expand: hasSub ? () => openChildren(it, ctrl, null) : undefined,
+    expand: hasSub ? () => openChildren(it, row, ctrl, null) : undefined,
   };
   return { el: row, kb };
 }

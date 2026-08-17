@@ -67,17 +67,6 @@ const pushKeyHandler = pushHandler as unknown as (
 
 const MAX_COMPLETIONS = 8;
 
-// The one genuinely CSS-only bit inline styles can't express: hiding the
-// crumb scroller's own scrollbar (`::-webkit-scrollbar` is a pseudo-element;
-// `scrollbar-width` alone only covers Firefox). Adopted via Widget.rootCss —
-// path-bar.js sits outside js/apps/**, so the toolkit-purity gate (which
-// forbids app-side rootCss — see .claude/rules/gui-apps.md) doesn't apply to
-// it, and this is exactly the escape hatch's intended shape: a rule keyed on
-// a stable class this module itself controls, nothing a fluent call reaches.
-const HIDE_SCROLLBAR_CSS = `
-.yore-path-bar-scroll::-webkit-scrollbar { display: none; }
-`;
-
 function splitPath(path: string) {
   // '/' → []; '/Home' → ['Home']; '/Home/Documents' → ['Home','Documents'].
   if (!path || path === "/") return [];
@@ -433,16 +422,14 @@ function initializePathBar(
     // Inner scroller holds the crumbs / text input; the crumb frame itself
     // stays put so the absolutely-positioned edit toggle never scrolls away.
     const scroll = new Box()
-      .cls("yore-path-bar-scroll")
       .growAuto()
       .minW(0)
       .flexRow()
       .items("center")
       .gap(2)
-      .rootCss(HIDE_SCROLLBAR_CSS);
+      .scrollbarWidth("none");
     scroll.overflowX("auto");
     scroll.overflowY("hidden");
-    scroll.scrollbarWidth("none");
     crumbsBox.child(scroll);
     crumbWidgets.push(scroll);
     scrollWidget = scroll;

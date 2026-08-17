@@ -88,21 +88,6 @@ const pushKeyHandler = pushHandler as unknown as (
   handler: (e: KeyboardEvent) => boolean,
 ) => () => void;
 
-// The one CSS-only thing inline styles can't express — the dark-mode
-// backdrop tint. Adopted via Surface.rootCss (a Widget escape hatch; see
-// gui-apps.md — this module sits outside js/apps/**, so the toolkit-purity
-// gate banning app-side rootCss doesn't apply here) onto `document` (a
-// Surface lives in light DOM, not inside a shadow root, so rootCss's
-// "adopt into the containing root" falls back to document — same posture
-// as any other system-window global rule per CLAUDE.md's App isolation
-// section).
-const BACKDROP_CSS = `
-.yore-ql-backdrop { background: rgb(0 0 0 / 0.18); }
-@media (prefers-color-scheme: dark) {
-  .yore-ql-backdrop { background: rgb(0 0 0 / 0.45); }
-}
-`;
-
 const TEXT_PREVIEW_BYTES = 64 * 1024;
 
 let sessionToken = 0;
@@ -257,44 +242,48 @@ async function buildShell(tk: Engine): Promise<Shell> {
   }
 
   const surface = new QuickLookSurface()
-    .cls("yore-popup") // hit-test contract — see sdk/gui/menu.ts's header
-    .cls("yore-ql-backdrop")
+    .popupChrome() // hit-test contract — see sdk/gui/menu.ts's header
     .band("modal")
     .inset(0)
     .flexCol()
     .items("center")
-    .justify("center");
-  surface.rootCss(BACKDROP_CSS);
+    .justify("center")
+    .bg("rgb(0 0 0 / 0.35)");
   surface.mountToBody();
   surface.contentRoot.adoptedStyleSheets = await layeredBaseSheets();
 
-  const panel = new QuickLookPanel().flexCol();
-  panel.bg(bgWindow());
-  panel.color(fg());
-  panel.w("min(720px, 80vw)");
-  panel.maxH("78vh");
-  panel.border(accent(), 2);
-  panel.shadow(`0 24px 64px rgb(0 0 0 / 0.25), 8px 8px 0 ${accent(0.18)}`);
+  const panel = new QuickLookPanel()
+    .flexCol()
+    .bg(bgWindow())
+    .color(fg())
+    .w("min(720px, 80vw)")
+    .maxH("78vh")
+    .border(accent(), 2)
+    .shadow(`0 24px 64px rgb(0 0 0 / 0.25), 8px 8px 0 ${accent(0.18)}`);
 
   // Structural rules come from .yore-glyph in base.css — only size vars are
   // tuned here (full-bleed 28px icon, larger overlay at -3px), matching the
   // retired css/yore-quick-look.css's `.yore-ql-glyph` block.
-  const glyphBox = new QuickLookGlyph()
-    .cls("yore-glyph")
-    .glyphMetrics({ icon: 28, overlay: 14, overlayOffset: -3, accent: 1 });
+  const glyphBox = new QuickLookGlyph().glyphMetrics({
+    icon: 28,
+    overlay: 14,
+    overlayOffset: -3,
+    accent: 1,
+  });
 
-  const title = new Box().size(18).color(fg()).ellipsis();
-  title.lineHeight(1.1);
-  const sub = new Box().size(13).color(fg(0.6)).ellipsis();
-  sub.lineHeight(1.1);
-  const titleWrap = new Box().flexCol();
-  titleWrap.minW(0);
-  titleWrap.grow(1);
+  const title = new Box().size(18).color(fg()).ellipsis().lineHeight(1.1);
+  const sub = new Box().size(13).color(fg(0.6)).ellipsis().lineHeight(1.1);
+  const titleWrap = new Box().flexCol().minW(0).grow(1);
   titleWrap.children([title, sub]);
 
-  const header = new Box().flexRow().gap(10).padX(12).padY(10).flexNone();
-  header.borderBottom(accent(0.4));
-  header.bg(accent(0.08));
+  const header = new Box()
+    .flexRow()
+    .gap(10)
+    .padX(12)
+    .padY(10)
+    .flexNone()
+    .borderBottom(accent(0.4))
+    .bg(accent(0.08));
   header.children([glyphBox, titleWrap]);
 
   // growAuto() (flex-basis: auto), not grow() (flex-basis: 0 — a DEFINITE
@@ -305,8 +294,7 @@ async function buildShell(tk: Engine): Promise<Shell> {
   // instead of growing to fit a taller min-height child (e.g. the folder/
   // detect-card wraps), overflowing silently. growAuto() still shrinks
   // (flex-shrink:1) when the panel hits its max-height cap on tall content.
-  const body = new Box().p(14).growAuto().minH(120).size(16);
-  body.overflow("auto");
+  const body = new Box().p(14).growAuto().minH(120).size(16).overflow("auto");
 
   panel.children([header, body]);
   surface.content(panel);
@@ -419,27 +407,20 @@ function buildEmptyBox(tk: Engine, text: string) {
 
 function buildDocBox(tk: Engine, text: string) {
   const { Box, fg } = tk;
-  const box = new Box();
-  box.whiteSpace("pre-wrap");
-  box.wordBreak("break-word");
-  box.lineHeight(1.4);
-  box.color(fg(0.9));
-  box.maxH("60vh");
-  box.text(text);
-  return box;
+  return new Box()
+    .whiteSpace("pre-wrap")
+    .wordBreak("break-word")
+    .lineHeight(1.4)
+    .color(fg(0.9))
+    .maxH("60vh")
+    .text(text);
 }
 
 const MONO_FONT = "'Geist Mono', 'VT323', monospace";
 
 function buildMetaLine(tk: Engine, text: string) {
   const { Box, fg } = tk;
-  const meta = new Box();
-  meta.alignSelf("flex-end");
-  meta.size(13);
-  meta.color(fg(0.55));
-  meta.font(MONO_FONT);
-  meta.text(text);
-  return meta;
+  return new Box().alignSelf("flex-end").size(13).color(fg(0.55)).font(MONO_FONT).text(text);
 }
 
 function checkerboardBg(accent: Engine["accent"]) {
@@ -543,7 +524,7 @@ function renderDetectionCard(entry: QlEntry, det: QlDetection, tk: Engine) {
     .align("center")
     .p(16);
   if (det.icon) {
-    const glyph = new Glyph(det.icon).cls("yore-glyph").glyphMetrics({ icon: 40, accent: 1 });
+    const glyph = new Glyph(det.icon).glyphMetrics({ icon: 40, accent: 1 });
     wrap.child(glyph);
   }
   const desc = new Box().size(18).color(fg(0.9)).maxW("60ch");

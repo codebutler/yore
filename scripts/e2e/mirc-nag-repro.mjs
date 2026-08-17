@@ -279,7 +279,7 @@ async function clickSetupNext(timeoutMs = 600000) {
       const win = document.querySelector('.yore-window[app="installer"]');
       if (!win || win.classList.contains("minimized")) return false;
       const btn =
-        win.querySelector("button.setup-next") ||
+        win.querySelector('button[aria-label="Installer next"]') ||
         [...(win.$root?.querySelectorAll("button") || [])].find((b) =>
           /^(Next|Finish)/i.test((b.textContent || "").trim()),
         );

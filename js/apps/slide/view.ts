@@ -193,7 +193,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
     .grow()
     .align("center")
     .cursor("pointer")
-    .cls("yore-selectable")
+    .selectable()
     .bindText(cardLabel)
     .onClick((e) => opts.onCardLabelClick(e));
   const chip = new Box()

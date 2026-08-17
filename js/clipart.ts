@@ -109,6 +109,7 @@ export async function openClipartPicker() {
   wrap.appendChild(empty);
 
   let selectedId: string | null = null;
+  let acceptDialog = () => {};
 
   function buildTile(item: { id: string; title: string; file: string }) {
     const tile = document.createElement("button");
@@ -124,9 +125,7 @@ export async function openClipartPicker() {
     tile.addEventListener("click", () => selectTile(item.id));
     tile.addEventListener("dblclick", () => {
       selectTile(item.id);
-      (
-        document.querySelector(".yore-dialog .yore-dialog-btn.primary") as HTMLElement | null
-      )?.click();
+      acceptDialog();
     });
     return tile;
   }
@@ -159,7 +158,9 @@ export async function openClipartPicker() {
   input.addEventListener("input", refresh);
   refresh();
 
-  const ok = await customDialog({ title: "Insert Clipart", body: wrap });
+  const dialog = customDialog({ title: "Insert Clipart", body: wrap });
+  acceptDialog = dialog.primary.accept;
+  const ok = await dialog;
   if (!ok || !selectedId) return null;
 
   const item = manifest.items.find((i) => i.id === selectedId);

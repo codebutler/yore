@@ -303,7 +303,7 @@ export function createFolderView(opts: {
   // Icon mode's toolkit IconGrid instance — each render builds a fresh one
   // (mirrors the pre-widget "fresh grid div every render" shape); we hold
   // the latest so doRender (next render) and destroy() can dispose it
-  // (unwires its marquee listener, disconnects its rootCss ResizeObserver).
+  // (unwires its marquee listener and private stylesheet observer).
   // null in list mode / before the first icon-mode render.
   /** @type {{ dispose: () => void } | null} */
   let iconGrid: { dispose: () => void } | null = null;
@@ -367,7 +367,6 @@ export function createFolderView(opts: {
     const folderWritable =
       !entriesOverride && isWritablePath(currentPath) && !isUserReadOnly(currentPath) && !readOnly;
     if (folderWritable) {
-      grid.setData("folderDropPath", currentPath);
       makeFolderDropTarget(
         grid.__deprecated_el,
         async (srcPaths) => {
@@ -385,8 +384,10 @@ export function createFolderView(opts: {
     if (listErr) {
       grid.child(
         new Box()
-          .cls("yore-folder-view-error")
-          .cls("yore-selectable")
+          .p(12)
+          .color("rgb(var(--c-error, 200 60 60) / 1)")
+          .font("'VT323', monospace")
+          .selectable()
           .text("Cannot list " + currentPath + ": " + listErr.message),
       );
     }
@@ -790,7 +791,7 @@ export function createFolderView(opts: {
       // IconGrid's own container class (see buildIconBody) — the widget no
       // longer stamps the retired `.yore-folder-view-grid` class (its layout/
       // background styling moved into the widget itself).
-      const grid = /** @type {HTMLElement | null} */ (root.querySelector(".yore-icon-grid"));
+      const grid = /** @type {HTMLElement | null} */ (root.querySelector("yore-icon-grid"));
       if (grid) syncSelectionFromGrid(grid);
     }
     return consumed;

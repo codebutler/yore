@@ -69,7 +69,7 @@
 // field is public, so the same `el.classList.add("visible")` line that
 // drives a yore-window today drives a WindowSurface unchanged.
 
-import { Box, Widget, Span, type ClickInfo } from "./toolkit.ts";
+import { Box, Icon, Widget, Span, type ClickInfo } from "./toolkit.ts";
 import { Z_BANDS, type ZBand } from "./surface.ts";
 import { snapToCell } from "./drag-math.ts";
 import { createEl, toggleRootClass, type El, type Dispose } from "../platform/dom.ts";
@@ -147,8 +147,8 @@ const MAXIMIZE_ICON = new URL("../../img/icons/hackernoon/regular/expand.svg", i
 // Pixel values copied verbatim from css/yore-window.css so a WindowSurface's
 // resting frame is a byte-for-byte visual match (see the verification
 // harness / png-diff). This is TOOLKIT-tier code (sdk/gui/, not
-// js/apps/**), so `.rootCss()` — normally an app-forbidden escape hatch — is
-// its sanctioned use: the few things inline fluent styles can't express
+// js/apps/**), and WindowSurface adopts it privately: the few things inline
+// fluent styles can't express
 // (pseudo-elements for the button glyphs, the dark-mode media query for the
 // resize-handle SVG, `:not(.active)`/`:hover` combinators). Keyed on
 // `.yore-window*` classes instead of the `yore-window` tag so this sheet is
@@ -180,55 +180,55 @@ const FRAME_CSS = `
     width 0.16s cubic-bezier(0.2, 0.85, 0.3, 1),
     opacity 0.5s ease;
 }
-.yore-window-titlebar {
+yore-titlebar {
   cursor: var(--cursor-grab);
   touch-action: none;
 }
-.yore-window-titlebar:active {
+yore-titlebar:active {
   cursor: var(--cursor-grabbing);
 }
-.yore-window:not(.active) .yore-window-titlebar {
+.yore-window:not(.active) yore-titlebar {
   background: none !important;
 }
-.yorew-btn {
+:is(yore-close, yore-minimize, yore-maximize, yore-collapse) {
   display: block;
   position: relative;
   flex: 0 0 auto;
   cursor: var(--cursor-pointer);
 }
-.yorew-btn:active {
+:is(yore-close, yore-minimize, yore-maximize, yore-collapse):active {
   background: color-mix(in srgb, rgb(var(--c-fg)) 10%, var(--bg-button));
 }
-.yorew-btn::after,
-.yorew-btn::before {
+:is(yore-close, yore-minimize, yore-maximize, yore-collapse)::after,
+:is(yore-close, yore-minimize, yore-maximize, yore-collapse)::before {
   content: "";
   position: absolute;
   opacity: 0;
   transition: opacity 0.15s ease;
 }
-.yorew-btn:hover::after {
+:is(yore-close, yore-minimize, yore-maximize, yore-collapse):hover::after {
   opacity: 1;
 }
-.yorew-btn--close::after {
+yore-close::after {
   inset: 0;
   background-color: rgb(var(--c-fg));
   mask: url(${CLOSE_ICON}) center/contain no-repeat;
   -webkit-mask: url(${CLOSE_ICON}) center/contain no-repeat;
 }
-.yorew-btn--min::after {
+yore-minimize::after {
   left: 2px;
   right: 2px;
   bottom: 1px;
   height: 1px;
   background: currentColor;
 }
-.yorew-btn--max::after {
+yore-maximize::after {
   inset: 1px;
   background-color: currentColor;
   mask: url(${MAXIMIZE_ICON}) center/contain no-repeat;
   -webkit-mask: url(${MAXIMIZE_ICON}) center/contain no-repeat;
 }
-.yorew-btn--collapse::after {
+yore-collapse::after {
   left: 2px;
   right: 2px;
   top: 50%;
@@ -236,10 +236,10 @@ const FRAME_CSS = `
   background: currentColor;
   transform: translateY(-50%);
 }
-.yore-window.collapsed .yorew-btn--collapse::after {
+.yore-window.collapsed yore-collapse::after {
   display: none;
 }
-.yore-window.collapsed .yorew-btn--collapse::before {
+.yore-window.collapsed yore-collapse::before {
   left: 2px;
   right: 2px;
   top: 50%;
@@ -248,22 +248,22 @@ const FRAME_CSS = `
   transform: translateY(-50%);
   box-shadow: 0 -2px 0 currentColor, 0 2px 0 currentColor;
 }
-.yore-window.collapsed .yorew-btn--collapse:hover::before {
+.yore-window.collapsed yore-collapse:hover::before {
   opacity: 1;
 }
-.yore-window-resize {
+yore-resize {
   touch-action: none;
   background-repeat: no-repeat;
   background-position: center;
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='%23284870' stroke-opacity='0.6' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>");
 }
 @media (prefers-color-scheme: dark) {
-  .yore-window-resize {
+  yore-resize {
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='%23a0c8ff' stroke-opacity='0.5' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>");
   }
 }
-.yore-window.collapsed .yore-window-resize,
-.yore-window.maximized .yore-window-resize {
+.yore-window.collapsed yore-resize,
+.yore-window.maximized yore-resize {
   display: none;
 }
 
@@ -284,34 +284,34 @@ const FRAME_CSS = `
  * sheet's [skin="paper"] :host-context rules. */
 /* !important: the titlebar's display:flex comes from .flexRow() at
  * construction (inline), so a plain display:none here would never win. */
-.yore-window[skin="paper"]:not(.active) .yore-window-titlebar {
+.yore-window[skin="paper"]:not(.active) yore-titlebar {
   display: none !important;
 }
-.yore-window[skin="paper"]:not(.active) .yore-window-resize {
+.yore-window[skin="paper"]:not(.active) yore-resize {
   opacity: 0;
   pointer-events: none;
 }
-.yore-window[skin="paper"].active .yore-window-resize {
+.yore-window[skin="paper"].active yore-resize {
   opacity: 1;
 }
-.yore-window[skin="paper"] .yorew-btn--collapse {
+.yore-window[skin="paper"] yore-collapse {
   display: none;
 }
 /* Close glyph recolor (accent, not --c-fg) — the box border/fill are set
- * inline above; the glyph itself is a pseudo-element (.yorew-btn--close::after's
- * mask), which CSS must own. Not .active-dependent, but co-located with the
+ * inline above; the glyph itself is the close control's pseudo-element
+ * mask, which CSS must own. Not .active-dependent, but co-located with the
  * rest of the paper block; wins over the base rule by source order (same
  * specificity, no !important needed since neither side is inline). */
-.yore-window[skin="paper"] .yorew-btn--close::after {
+.yore-window[skin="paper"] yore-close::after {
   background-color: rgb(var(--c-accent));
 }
 /* Active titlebar: punch the stripe pattern up from 0.25 to 0.5 so the
  * accent reads as a clearly colored header strip. Both properties are set
  * inline at construction (the default 0.25 stripe + the accent border-
  * bottom), so overriding them for the active+paper case needs !important —
- * same reasoning as the general ":not(.active) .yore-window-titlebar
+ * same reasoning as the general inactive-titlebar
  * {background: none !important}" rule above. */
-.yore-window[skin="paper"].active .yore-window-titlebar {
+.yore-window[skin="paper"].active yore-titlebar {
   background: repeating-linear-gradient(
     0deg,
     transparent 0px, transparent 1px,
@@ -323,11 +323,11 @@ const FRAME_CSS = `
   /* The title pill + close button fills are set inline (light-mode values)
    * at construction; dark mode swaps the color-mix blend target from white
    * to black, so this also needs !important to win over the inline style. */
-  .yore-window[skin="paper"] .yore-window-title {
+.yore-window[skin="paper"] yore-title {
     background: color-mix(in srgb, rgb(var(--c-accent)) 28%, black) !important;
     color: color-mix(in srgb, rgb(var(--c-accent)) 60%, white) !important;
   }
-  .yore-window[skin="paper"] .yorew-btn--close {
+  .yore-window[skin="paper"] yore-close {
     background: color-mix(in srgb, rgb(var(--c-accent)) 28%, black) !important;
   }
 }
@@ -354,12 +354,12 @@ const FRAME_CSS = `
  * chrome so a mid-boot reveal (taskbar button, Show Desktop, relaunch) shows
  * a titled window with a boot panel instead of a blank frameless box, and
  * hands the frame over to the guest by tagging .wl-csd at adoption. */
-.yore-window.wl-csd .yore-window-titlebar {
+.yore-window.wl-csd yore-titlebar {
   display: none !important;
 }
 /* Late CSD flip (geometry insets after an SSD mount) must also drop pc's
  * resize grip — it is created at mount when noResize is false. */
-.yore-window.wl-csd .yore-window-resize {
+.yore-window.wl-csd yore-resize {
   display: none !important;
 }
 /* The window's bottom edge. The frame border is committed inline with
@@ -413,10 +413,10 @@ const FRAME_CSS = `
  * out-specifying a plain hide rule, but specificity can't beat this
  * !important — so the exception moves into the hide itself and the
  * dialog titlebar simply keeps its inline display:flex. */
-html.mobile .yore-window:not(.yore-dialog) > .yore-window-titlebar {
+html.mobile .yore-window:not(.yore-dialog) > yore-titlebar {
   display: none !important;
 }
-html.mobile .yore-window > .yore-window-resize {
+html.mobile .yore-window > yore-resize {
   display: none !important;
 }
 /* border/box-shadow are committed INLINE at construction (this.border(...)/
@@ -538,12 +538,12 @@ html.yore-window-dragging * {
 
 /* The titlebar is NOT a drag handle (modals are centered; sheets follow their
  * parent), so drop the grab cursor the window titlebar carries. */
-.yore-window.yore-dialog .yore-window-titlebar { cursor: var(--cursor-default); }
+.yore-window.yore-dialog yore-titlebar { cursor: var(--cursor-default); }
 
 /* No roll-up affordance on a dialog — WindowSurface always stamps a
  * yore-collapse button, so suppress it. Close is the only chrome button
  * (minimize/maximize are suppressed at mount via noMinimize/noMaximize). */
-.yore-window.yore-dialog .yorew-btn--collapse { display: none; }
+.yore-window.yore-dialog yore-collapse { display: none; }
 
 /* Dialogs/sheets and the Run launcher sit OUTSIDE the window activation stack
  * (a modal lives in a fixed toolkit host div; a sheet/Run loses focus only by
@@ -558,15 +558,15 @@ html.yore-window-dragging * {
 .yore-window.yore-run-dialog.fade-in.visible:not(.active) { opacity: 1; }
 .yore-window.yore-dialog:not(.active) :is(button, [role="button"]),
 .yore-window.yore-run-dialog:not(.active) :is(button, [role="button"]) { pointer-events: auto; }
-.yore-window.yore-dialog:not(.active) .yore-window-titlebar,
-.yore-window.yore-run-dialog:not(.active) .yore-window-titlebar {
+.yore-window.yore-dialog:not(.active) yore-titlebar,
+.yore-window.yore-run-dialog:not(.active) yore-titlebar {
   background: repeating-linear-gradient(
     0deg, transparent 0px, transparent 1px,
     rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px
   ) !important;
 }
-.yore-window.yore-dialog:not(.active) .yore-title,
-.yore-window.yore-run-dialog:not(.active) .yore-title { background: var(--bg-button); }
+.yore-window.yore-dialog:not(.active) yore-title,
+.yore-window.yore-run-dialog:not(.active) yore-title { background: var(--bg-button); }
 
 /* Mobile: dialogs become full-screen windows — phone-sized screens have no
  * room for a centered popover that's smaller than the viewport. The dialog
@@ -598,12 +598,12 @@ html.mobile .yore-dialog {
  * (this.h()/this.padX() in the titlebar-building branch above), so plain
  * declarations silently lose here — same reasoning as the paper-skin and
  * general mobile !important rules above. */
-html.mobile .yore-dialog .yore-window-titlebar {
+html.mobile .yore-dialog yore-titlebar {
   height: 44px !important;
   padding: 0 8px !important;
   flex: 0 0 auto;
 }
-html.mobile .yore-dialog .yore-title {
+html.mobile .yore-dialog yore-title {
   font-size: 16px;
   height: auto !important;
   line-height: 1.2 !important;
@@ -710,12 +710,11 @@ const BUTTON_TAG: Record<"close" | "min" | "max" | "collapse", string> = {
 class WinButton extends Widget {
   constructor(kind: "close" | "min" | "max" | "collapse", size: number) {
     super(BUTTON_TAG[kind]);
-    this.cls("yorew-btn").cls(`yorew-btn--${kind}`);
     this.w(size).h(size);
     this.border("rgb(var(--c-fg) / 0.7)");
     this.bg("var(--bg-button)");
     this.color("rgb(var(--c-fg) / 0.7)");
-    this.rootCss(FRAME_CSS);
+    this.disposers.push(this.node.adoptWhenRooted(FRAME_CSS));
   }
 }
 
@@ -727,22 +726,25 @@ class WindowTitleBar extends Widget {
   onCollapseDoubleClick(fn: () => void): this {
     return this.own(
       this.node.onDelegated("dblclick", (target) => {
-        if (!target.closest(".yorew-btn, [data-document-title]")) fn();
+        if (
+          !target.closest(
+            ":is(yore-close, yore-minimize, yore-maximize, yore-collapse), [data-document-title]",
+          )
+        )
+          fn();
       }),
     );
   }
 }
 
-class WindowTitleLabel extends Span {
+class WindowTitleLabel extends Widget {
   private readonly suffix: El | null;
 
   constructor(label: string, suffixText?: string) {
-    super(label);
-    this.cls("yore-title-label");
+    super("yore-title-label");
+    this.text(label);
     if (suffixText) {
       this.suffix = createEl("span");
-      this.suffix.addClass("yore-title-suffix");
-      this.suffix.addClass("yore-window-title-suffix");
       this.suffix.text(suffixText);
       this.node.append(this.suffix);
     } else {
@@ -802,6 +804,30 @@ class WindowTitleLabel extends Span {
   }
 }
 
+class WindowTitle extends Widget {
+  constructor() {
+    super("yore-title");
+  }
+}
+
+class WindowTitleIcon extends Icon {
+  constructor(name: string) {
+    super(name.replace(/^px-/, ""));
+  }
+}
+
+class WindowTitleChevron extends Span {
+  constructor() {
+    super("▾");
+  }
+}
+
+class WindowResizeHandle extends Widget {
+  constructor() {
+    super("yore-resize");
+  }
+}
+
 /** A plain-element reproduction of `<yore-window>` (js/components/yore-window.js)
  *  — the frame + titlebar + resize + drag/resize/collapse/activate behaviors,
  *  as a toolkit widget. See the file header for the full parity/deviation
@@ -841,19 +867,18 @@ class WindowTitleLabel extends Span {
  *     group, and syncs the key-handler stack exactly like before.
  *   - Document-window title chrome (file-icon / label / suffix / rename
  *     chevron / click target) IS built, with the SAME light-DOM shape
- *     yore-window.js stamps: `yore-titlebar > .yore-title > .yore-title-label`
- *     (optionally preceded by `.yore-title-icon` and followed by
- *     `.yore-title-chevron`; a `.yore-title-suffix` sits inside `.yore-title-
- *     label`). `js/document-window.js`'s `installDocumentRename` and
+ *     yore-window.js stamps: `yore-titlebar > yore-title >
+ *     yore-title-label`, optionally with icon and chevron children.
+ *     `js/document-window.js`'s `installDocumentRename` and
  *     `js/app-mount.js`'s document-menu click wiring both query this shape
  *     UNCHANGED. The titlebar/close/minimize/maximize/collapse/resize
  *     elements are also given their classic TAG names (`yore-titlebar`,
  *     `yore-close`, `yore-minimize`, `yore-maximize`, `yore-collapse`, `yore-resize`,
  *     `yore-body` for the body host) alongside their `yorew-*`/`yore-window-*`
- *     styling classes — free of charge for any global (non-shadow) stylesheet
+ *     semantic data markers — free of charge for any global (non-shadow) stylesheet
  *     keyed on those descendant tags (this file's own dialog-frame FRAME_CSS
- *     rules — see below — `.yore-window-titlebar`/`.yorew-btn--collapse`/
- *     `.yore-title`; `css/yore-file-picker-dialog.css`'s `yore-body` rule) once its ROOT
+ *     rules — see below — and `css/yore-file-picker-dialog.css`'s `yore-body`
+ *     rule) once its ROOT
  *     selector is updated to the tag-agnostic union (see that file's Phase 3c
  *     edit) — only the OUTER `yore-window` root token needed fixing, every
  *     descendant-tag selector kept matching for free.
@@ -904,7 +929,10 @@ export class WindowSurface extends Box {
     this.name = opts.name;
     this._appSheets = opts.appSheets ?? null;
 
-    this.cls("yore-window").cls("fade-in").cls("grid-highlight").rootCss(FRAME_CSS);
+    this.node.addClass("yore-window");
+    this.node.addClass("fade-in");
+    this.node.addClass("grid-highlight");
+    this.disposers.push(this.node.adoptWhenRooted(FRAME_CSS));
     this.node.setData("name", opts.name);
     if (opts.group) this.node.setData("group", opts.group);
     if (opts.groupLead) this.node.setData("groupLead", "1");
@@ -1006,7 +1034,7 @@ export class WindowSurface extends Box {
     const band: ZBand = opts.sticky ? "sticky" : opts.alwaysOnTop ? "alwaysOnTop" : "windowBase";
     this.z(Z_BANDS[band]);
 
-    if (opts.minimized) this.cls("minimized");
+    if (opts.minimized) this.node.addClass("minimized");
 
     // ── Titlebar ──
     const wantTitlebar = !opts.noTitlebar;
@@ -1016,8 +1044,8 @@ export class WindowSurface extends Box {
     // centered) and its per-widget accent coloring (close button, title
     // pill) are genuinely paper-specific. These are resolved HERE, inline,
     // at construction — not left to CSS — because inline style always wins
-    // over a stylesheet rule of any specificity; a `.yore-window[skin="paper"]
-    // .yore-window-titlebar { height: 14px }` rule could never override an
+    // over a stylesheet rule of any specificity; a paper-window descendant
+    // titlebar rule could never override an
     // already-applied `.h(20)`. Only the genuinely RUNTIME-state-dependent
     // paper rules (things that toggle with `.active`, which isn't known at
     // construction time) live in FRAME_CSS below.
@@ -1025,7 +1053,6 @@ export class WindowSurface extends Box {
     const compact = opts.utility || isPaper || !!opts.compact;
     if (wantTitlebar) {
       const tb = new WindowTitleBar()
-        .cls("yore-window-titlebar")
         .flexRow()
         .justify(isPaper ? "start" : "center")
         .relative()
@@ -1050,7 +1077,7 @@ export class WindowSurface extends Box {
         // from the host's inline `--c-accent`, set per-window by Stickies'
         // colors.ts) instead of the system --bg-button/fg face — reproduces
         // `yore-window[skin="paper"] yore-close` verbatim. The glyph itself
-        // (`.yorew-btn--close::after`'s mask color) stays CSS since it's a
+        // (the close control's `::after` mask color) stays CSS since it's a
         // pseudo-element (see the paper block in FRAME_CSS).
         if (isPaper) {
           b.border("rgb(var(--c-accent) / 0.75)");
@@ -1087,9 +1114,7 @@ export class WindowSurface extends Box {
         tb.child(b);
       });
 
-      const titleSpan = new Span()
-        .cls("yore-window-title")
-        .cls("yore-title")
+      const titleSpan = new WindowTitle()
         .font("'VT323', monospace")
         .size(compact ? 11 : 16)
         .letterSpacing(0.05)
@@ -1102,7 +1127,7 @@ export class WindowSurface extends Box {
         .ellipsis();
       // Paper's title pill is absolutely centered (a left-anchored yore-close
       // would otherwise shove it off-center in the flex-start titlebar) and
-      // non-interactive — reproduces `yore-window[skin="paper"] .yore-title`
+      // non-interactive — reproduces the paper title treatment
       // verbatim.
       if (isPaper) {
         titleSpan.absolute().left("50%").noPointer();
@@ -1118,14 +1143,14 @@ export class WindowSurface extends Box {
       if (opts.document) {
         titleSpan.attr("data-document-title", "");
         if (opts.documentIcon) {
-          titleSpan.child(new Span().cls("yore-title-icon").cls("px-icon").cls(opts.documentIcon));
+          titleSpan.child(new WindowTitleIcon(opts.documentIcon));
         }
       }
       const labelText = new WindowTitleLabel(opts.label ?? opts.name, opts.labelSuffix);
       this.titleLabelSpan = labelText;
       titleSpan.child(labelText);
       if (opts.document) {
-        titleSpan.child(new Span("▾").cls("yore-title-chevron"));
+        titleSpan.child(new WindowTitleChevron());
       }
       tb.child(titleSpan);
 
@@ -1167,8 +1192,7 @@ export class WindowSurface extends Box {
 
     // ── Resize handle ──
     if (!opts.noResize) {
-      const r = new Box()
-        .cls("yore-window-resize")
+      const r = new WindowResizeHandle()
         .absolute()
         .bottom(0)
         .right(0)
@@ -1339,14 +1363,14 @@ export class WindowSurface extends Box {
 
   /** Retitle a live window — mirrors CbWindow.setTitle (updates the
    *  rendered label; the suffix span is untouched, matching the original's
-   *  "preserves any .yore-title-suffix"). */
+   *  "preserves any title suffix"). */
   setTitle(label: string | null | undefined): void {
     const text = label == null ? "" : String(label);
     this.node.raw.setAttribute("label", text);
     if (!this.titleLabelSpan) return;
     // Replace only the leading text run (matching CbWindow.setTitle) so a
-    // `.yore-title-suffix` child span — nested INSIDE `.yore-title-label`,
-    // same shape as yore-window.js — survives a retitle untouched.
+    // The suffix child is nested inside the title label and survives a
+    // retitle untouched.
     this.titleLabelSpan.setLabel(text);
   }
 
@@ -1544,10 +1568,10 @@ export class WindowSurface extends Box {
     let swallowClick = false;
     this.own(
       this.node.onDelegated("pointerdown", (t) => {
-        if (t.closest(".yorew-btn--close, .yorew-btn--min, .yorew-btn--collapse")) return;
+        if (t.closest("yore-close, yore-minimize, yore-collapse")) return;
         const wasInactive = !this.node.hasClass("active");
         this.activate();
-        if (wasInactive && !t.closest(".yore-window-titlebar")) swallowClick = true;
+        if (wasInactive && !t.closest("yore-titlebar")) swallowClick = true;
       }),
     );
     // Capture phase: the swallow guard must beat the app's own click handlers.
@@ -1587,7 +1611,7 @@ export class WindowSurface extends Box {
     const dragAnywhere = !!this.opts.dragAnywhere;
     const wholeWindowSource = !this.titlebarEl || dragAnywhere;
     const handle: Widget = wholeWindowSource ? this : (this.titlebarEl as Widget);
-    // `.yorew-btn` = the close/minimize/collapse squares. `[data-document-title]`
+    // `:is(yore-close, yore-minimize, yore-maximize, yore-collapse)` = the close/minimize/collapse squares.
     // = a document window's title pill, which is a CLICK TARGET (opens the
     // document menu, wired in app-mount.js) — starting a drag from it swallows
     // the click (draggable() preventDefaults + captures the pointer on
@@ -1595,7 +1619,10 @@ export class WindowSurface extends Box {
     // click while the rest of the titlebar stays a drag handle. On a
     // non-document window the plain title span carries no such marker, so it
     // keeps dragging the window as before.
-    const ignoreParts = [".yorew-btn", "[data-document-title]"];
+    const ignoreParts = [
+      ":is(yore-close, yore-minimize, yore-maximize, yore-collapse)",
+      "[data-document-title]",
+    ];
     if (wholeWindowSource) {
       ignoreParts.push(
         "textarea",
@@ -1604,7 +1631,7 @@ export class WindowSurface extends Box {
         "select",
         '[contenteditable=""]',
         '[contenteditable="true"]',
-        ".yore-window-resize",
+        "yore-resize",
         "[data-no-drag]",
       );
     }

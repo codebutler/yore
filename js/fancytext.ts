@@ -600,6 +600,7 @@ export async function openFancyTextPicker({ initialText = "", initialStyle = nul
   wrap.appendChild(grid);
 
   let selectedId = Number(initialStyle) || FANCY_TEXT_STYLES[0].id;
+  let acceptDialog = () => {};
   const tiles = new Map();
 
   function buildTile(style: FancyTextStyle) {
@@ -611,11 +612,7 @@ export async function openFancyTextPicker({ initialText = "", initialStyle = nul
     tile.addEventListener("click", () => selectTile(style.id));
     tile.addEventListener("dblclick", () => {
       selectTile(style.id);
-      // Programmatically click the dialog's OK button.
-      const ok = document.querySelector(
-        ".yore-dialog .yore-dialog-btn.primary",
-      ) as HTMLElement | null;
-      ok?.click();
+      acceptDialog();
     });
     grid.appendChild(tile);
     tiles.set(style.id, tile);
@@ -651,7 +648,9 @@ export async function openFancyTextPicker({ initialText = "", initialStyle = nul
     for (const id of tiles.keys()) renderTile(id);
   });
 
-  const ok = await customDialog({ title: "Insert FancyText", body: wrap });
+  const dialog = customDialog({ title: "Insert FancyText", body: wrap });
+  acceptDialog = dialog.primary.accept;
+  const ok = await dialog;
   if (!ok) return null;
   return { text: input.value || DEFAULT_TEXT, styleId: selectedId };
 }

@@ -150,7 +150,7 @@ const DIALOG_HOST_CSS = `
  * construction (.flexRow()), which beats any stylesheet rule of plain
  * specificity — same reasoning as sdk/gui/window-surface.ts's FRAME_CSS
  * paper-skin rules. */
-.yore-window.yore-dialog-sheet .yore-window-titlebar { display: none !important; }
+.yore-window.yore-dialog-sheet yore-titlebar { display: none !important; }
 `;
 
 let dialogHostStyleSheet: CSSStyleSheet | null = null;

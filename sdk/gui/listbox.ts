@@ -22,7 +22,7 @@
 //
 // sdk/gui stays decoupled from js/: nothing here imports a js/ module.
 
-import { Box, Widget, accent, bgWindow, type ClickInfo } from "./toolkit.ts";
+import { Box, Widget, accent, bgWindow, signal, type ClickInfo, type Signal } from "./toolkit.ts";
 import { Surface, computePlacement, type Bounds, type Placement, type ZBand } from "./surface.ts";
 import { viewport } from "../platform/dom.ts";
 
@@ -80,7 +80,7 @@ export interface ListboxHandle<T> {
    *  flip may change once the new content's size is known). Clears the
    *  highlight (caller re-applies via `setHighlight` if it wants one). */
   setItems(items: T[]): void;
-  /** Toggle the `is-highlighted` class on row `index` (or none, for -1). */
+  /** Apply the listbox highlight treatment to row `index` (or none, for -1). */
   setHighlight(index: number): void;
   /** Whether `node` is the listbox's host or lives inside its shadow content
    *  — for a caller that runs its OWN outside-pointerdown/dismissal logic
@@ -93,37 +93,9 @@ export interface ListboxHandle<T> {
   close(): void;
 }
 
-const HIGHLIGHT_CLASS = "is-highlighted";
-
 function toBounds(a: ClickInfo | Bounds): Bounds {
   return { left: a.left, top: a.top, right: a.right, bottom: a.bottom };
 }
-
-// The genuinely CSS-only residue — a hover-suppress-while-highlighted rule
-// keyed on a sibling class, the same shape as menu.ts's safe-zone rule.
-// Nothing indicator-mask here: rows are fully caller-rendered.
-//
-// Adopted DIRECTLY alongside the layered base sheets below (NOT via
-// `Widget.rootCss()`'s ResizeObserver-driven auto-adoption) — rootCss adopts
-// lazily, on the container's first resize after landing in a real root, by
-// APPENDING to `shadow.adoptedStyleSheets`. That races this module's own
-// `shadow.adoptedStyleSheets = sheets` assignment (below): rows only render
-// once `sheetsReady` (i.e. strictly AFTER that assignment already ran), so
-// the container's first-ever resize — and thus rootCss's adoption — always
-// lands AFTER the assignment, which would silently REPLACE the array and
-// drop it. (menu.ts's `mountLevel` gets away with `.rootCss()` because its
-// rows are added synchronously, before the sheets promise settles, so its
-// resize/adoption race the other way and usually win — not a foundation to
-// build on here.) Building the sheet explicitly and folding it into the
-// SAME assignment sidesteps the race entirely.
-const LISTBOX_ROOT_SHEET = new CSSStyleSheet();
-LISTBOX_ROOT_SHEET.replaceSync(`
-.yore-listbox-row.${HIGHLIGHT_CLASS} {
-  background: rgb(var(--c-accent) / 0.32);
-  outline: 1px solid rgb(var(--c-accent) / 0.7);
-  outline-offset: -1px;
-}
-`);
 
 /** Open an anchored, update-in-place typeahead listbox. */
 export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
@@ -134,7 +106,7 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
   surface.band(opts.band ?? "menu");
   // Every Surface-based floater stamps `yore-popup` — the hit-test contract
   // documented in sdk/gui/menu.ts's header comment.
-  surface.cls("yore-popup");
+  surface.popupChrome();
   surface
     .transformOrigin(placement === "top-start" ? "bottom left" : "top left")
     .visibility("hidden");
@@ -162,6 +134,7 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
   surface.own(() => container.dispose());
 
   let rowWidgets: Widget[] = [];
+  let rowHighlights: Signal<boolean>[] = [];
   let sheetsReady = false;
   let pendingItems: T[] | null = null;
   let revealed = false;
@@ -177,10 +150,11 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
   function disposeRows(): void {
     for (const w of rowWidgets) w.dispose();
     rowWidgets = [];
+    rowHighlights = [];
   }
 
   function applyHighlight(): void {
-    rowWidgets.forEach((w, i) => w.toggleClass(HIGHLIGHT_CLASS, i === highlightIndex));
+    rowHighlights.forEach((highlighted, i) => highlighted.set(i === highlightIndex));
     rowWidgets[highlightIndex]?.scrollIntoView();
   }
 
@@ -188,7 +162,13 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
     disposeRows();
     items.forEach((item, i) => {
       const row = opts.renderRow(item, i);
-      row.cls("yore-listbox-row");
+      const highlighted = signal(false);
+      row.selected(highlighted, (style) =>
+        style
+          .bg(accent(0.32))
+          .outline(`1px solid ${accent(0.7)}`)
+          .outlineOffset(-1),
+      );
       row.on("pointerdown", (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -204,6 +184,7 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
       // keystrokes and re-dispose already-torn-down rows at final close.
       container.__deprecated_el.appendChild(row.__deprecated_el);
       rowWidgets.push(row);
+      rowHighlights.push(highlighted);
     });
     applyHighlight();
   }
@@ -267,7 +248,7 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
     .then((m) => m.layeredBaseSheets())
     .then((sheets) => {
       if (!surface.isConnected()) return; // closed before sheets resolved
-      shadow.adoptedStyleSheets = [...sheets, LISTBOX_ROOT_SHEET];
+      shadow.adoptedStyleSheets = sheets;
       sheetsReady = true;
       if (pendingItems) {
         const items = pendingItems;

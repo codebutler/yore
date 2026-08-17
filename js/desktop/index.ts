@@ -692,7 +692,9 @@ export async function initDesktop() {
     const target = ev.target as HTMLElement;
     return !!(
       target.closest &&
-      target.closest(`${WINDOW_SEL}, yore-taskbar, yore-start-menu, .yore-context-menu`)
+      target.closest(
+        `${WINDOW_SEL}, yore-taskbar, yore-start-menu, yore-surface, .yore-context-menu`,
+      )
     );
   };
   document.addEventListener("drop", (ev) => {

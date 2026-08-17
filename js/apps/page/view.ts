@@ -198,7 +198,7 @@ export function buildPageView(chrome: WindowChrome, opts: PageViewOpts): PageVie
     .child(plainButton("printer", "Print (Ctrl/⌘+P)", () => opts.onPrint()));
 
   const banner = new Label()
-    .cls("write-banner") // functional hook: the driver's print sheet hides it
+    .attr("role", "status")
     .text("Read only — this file lives on another machine.")
     .padX(10)
     .padY(4)

@@ -44,7 +44,7 @@ export function buildVfsTab(): Box {
 
   // .mon-perf-stats yore-selectable
   const stats = new Label()
-    .cls("yore-selectable")
+    .selectable()
     .size(14)
     .tabularNums()
     .color(fg(0.9))

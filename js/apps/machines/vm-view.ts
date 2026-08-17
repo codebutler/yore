@@ -374,7 +374,7 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
     return row;
   }).flexNone();
 
-  const statusLabel = new Label().cls("yore-selectable").bindText(statusText);
+  const statusLabel = new Label().selectable().bindText(statusText);
   const status = new StatusBar().child(statusLabel).child(new Spacer()).child(deviceCluster);
 
   const root = new Window(chrome).fill().minH(0);

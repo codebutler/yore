@@ -64,7 +64,7 @@ let userOpenedModal = false;
 type ToolkitMod = typeof ToolkitModule;
 interface DialupKit {
   Box: ToolkitMod["Box"];
-  Span: ToolkitMod["Span"];
+  Icon: ToolkitMod["Icon"];
   Button: ToolkitMod["Button"];
   accent: ToolkitMod["accent"];
   fg: ToolkitMod["fg"];
@@ -73,7 +73,7 @@ let kitPromise: Promise<DialupKit> | null = null;
 function loadKit(): Promise<DialupKit> {
   return (kitPromise ??= import("../../sdk/gui/toolkit.ts").then((m) => ({
     Box: m.Box,
-    Span: m.Span,
+    Icon: m.Icon,
     Button: m.Button,
     accent: m.accent,
     fg: m.fg,
@@ -102,16 +102,13 @@ function setShown(w: Widget, on: boolean) {
 // stats grid; right-aligned action row). Mobile (Windows CE) fills the
 // window: hero grows, body claims the middle, actions stretch to the bottom.
 function buildDialupBody(kit: DialupKit): { root: Widget; els: ModalEls } {
-  const { Box, Span, Button, accent, fg } = kit;
+  const { Box, Button, Icon, accent, fg } = kit;
   const mobile = isMobile();
 
   // Bare `px-icon px-modem` sprite span — the classic markup used a single
   // px-icon span (48px tall exactly), NOT the composited Glyph widget (whose
   // .yore-glyph wrapper is 4px taller); "port what painted".
-  const modem = new Span()
-    .cls("px-icon")
-    .cls("px-modem")
-    .size(mobile ? 96 : 48);
+  const modem = new Icon("modem").size(mobile ? 96 : 48);
   modem.attr("aria-hidden", "true");
   const logo = new Box()
     .flexCol()

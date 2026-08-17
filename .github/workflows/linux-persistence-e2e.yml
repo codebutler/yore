@@ -52,6 +52,7 @@ jobs:
           LINUX_BOOT_TIMEOUT_MS: "3600000"
           LINUX_COMMAND_TIMEOUT_MS: "900000"
         run: |
+          mkdir -p linux-persistence-artifacts
           xvfb-run -a node scripts/e2e/linux-persistence.mjs \
             http://127.0.0.1:8977 linux-persistence-artifacts \
             2>&1 | tee linux-persistence-artifacts/run.log

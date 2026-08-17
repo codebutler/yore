@@ -53,7 +53,9 @@ const shot = async (name) => {
   await page.screenshot({ path: `${ARTIFACTS}/${name}.png`, fullPage: true });
 };
 async function loadDesktop() {
-  await page.goto(`${BASE}/?user=${USER}`, { waitUntil: "domcontentloaded" });
+  await page.goto(`${BASE}/?user=${USER}&saver=0&welcome=0`, {
+    waitUntil: "domcontentloaded",
+  });
   await page.waitForSelector("yore-taskbar", { timeout: 30_000 });
 }
 

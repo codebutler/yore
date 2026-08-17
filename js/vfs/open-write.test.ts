@@ -8,6 +8,7 @@ import {
   createWriter,
   partsByteLength,
   recordParts,
+  storedPartsPayload,
   truncateParts,
   type OpenWriteStore,
 } from "./open-write.ts";
@@ -33,6 +34,13 @@ describe("recordParts / coalesce / truncate", () => {
     expect(await blob.text()).toBe("hello");
   });
 
+  test("storedPartsPayload keeps one IndexedDB representation", () => {
+    const parts = [new Blob(["hel"]), new Blob(["lo"])];
+    expect(storedPartsPayload(parts)).toEqual({ blobs: parts });
+    expect(storedPartsPayload(parts)).not.toHaveProperty("blob");
+    expect(storedPartsPayload([]).blob?.size).toBe(0);
+  });
+
   test("truncateParts slices the last part", async () => {
     const parts = [new Blob(["abcd"]), new Blob(["efgh"])];
     expect(partsByteLength(truncateParts(parts, 0))).toBe(0);
@@ -56,19 +64,27 @@ describe("recordParts / coalesce / truncate", () => {
 });
 
 describe("createWriter", () => {
-  function memStore(): OpenWriteStore & { saved: { parts: Blob[]; size: number } | null } {
+  function memStore(): OpenWriteStore & {
+    saved: { parts: Blob[]; size: number } | null;
+    saveCount: number;
+  } {
     const state: { saved: { parts: Blob[]; size: number; mime?: string } | null } = {
       saved: null,
     };
+    let saveCount = 0;
     return {
       get saved() {
         return state.saved;
+      },
+      get saveCount() {
+        return saveCount;
       },
       async load() {
         if (!state.saved) return null;
         return { parts: state.saved.parts.slice(), mime: state.saved.mime };
       },
       async save(parts, meta) {
+        saveCount += 1;
         state.saved = { parts: parts.slice(), size: meta.size, mime: meta.mime };
       },
     };
@@ -98,6 +114,37 @@ describe("createWriter", () => {
     await w2.write(new Blob(["def"]));
     await w2.close();
     expect(await coalesceBlob(store.saved!.parts).text()).toBe("abcdef");
+  });
+
+  test("close does not re-persist an already-durable write", async () => {
+    const store = memStore();
+    const w = await createWriter("/Home/x.bin", store, { append: false });
+    expect(store.saveCount).toBe(1); // create/truncate
+    await w.write(new Blob(["abc"]));
+    expect(store.saveCount).toBe(2);
+    await w.close();
+    await w.close();
+    expect(store.saveCount).toBe(2);
+  });
+
+  test("deferred writes persist once at flush or close", async () => {
+    const store = memStore();
+    const w = await createWriter("/Home/x.bin", store, {
+      append: false,
+      deferPersistence: true,
+    });
+    expect(store.saveCount).toBe(1); // create/truncate remains immediately visible
+    await w.write(new Blob(["abc"]));
+    await w.write(new Blob(["def"]));
+    expect(w.size).toBe(6);
+    expect(store.saved?.size).toBe(0);
+    await w.flush();
+    expect(store.saveCount).toBe(2);
+    expect(await coalesceBlob(store.saved!.parts).text()).toBe("abcdef");
+    await w.write(new Blob(["ghi"]));
+    await w.close();
+    expect(store.saveCount).toBe(3);
+    expect(await coalesceBlob(store.saved!.parts).text()).toBe("abcdefghi");
   });
 
   test("truncate shrinks durable bytes", async () => {

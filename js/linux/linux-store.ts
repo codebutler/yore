@@ -3,7 +3,7 @@
 // Layout under /Home/Library/Linux/:
 //   state.json                         { installed, generation, kernelAbi, … }
 //   disks/vdb                          CBHD sparse dirty overlay (512-byte sectors)
-//   boot/current/{vmlinux,initramfs,manifest}   host bootloader mirror
+//   boot/current/manifest.json          pointer/commit marker for next boot
 //   boot/generation-N/{vmlinux,initramfs,manifest} retained recovery generations
 //   boot/selected.json                 generation selected for the next boot
 //   home/                              optional offline user-data peek
@@ -272,24 +272,39 @@ export type BootMirror = {
 
 async function loadBootMirrorDir(dir: string, v?: LinuxStoreVfs): Promise<BootMirror | null> {
   const vfs = await vfsOf(v);
+  let manifest: BootMirrorManifest | null = null;
+  try {
+    manifest = JSON.parse(await (await vfs.readBlob(`${dir}/manifest.json`)).text());
+  } catch {
+    /* optional for legacy current mirrors */
+  }
+
   try {
     const vmlinuxBlob = await vfs.readBlob(`${dir}/vmlinux.wasm`);
     const initrdBlob = await vfs.readBlob(`${dir}/initramfs.cpio.gz`);
-    if (!vmlinuxBlob.size || !initrdBlob.size) return null;
-    let manifest: BootMirrorManifest | null = null;
-    try {
-      manifest = JSON.parse(await (await vfs.readBlob(`${dir}/manifest.json`)).text());
-    } catch {
-      /* optional for legacy current mirrors */
-    }
+    if (!vmlinuxBlob.size || !initrdBlob.size) throw new Error("incomplete boot mirror");
     return {
       vmlinux: await vmlinuxBlob.arrayBuffer(),
       initramfs: await initrdBlob.arrayBuffer(),
       manifest,
     };
   } catch {
+    /* current may be a manifest-only pointer to a retained generation */
+  }
+
+  if (dir !== linuxBootCurrentDir()) return null;
+  const generation = Math.floor(manifest?.generation ?? 0);
+  if (!Number.isFinite(generation) || generation < 1) return null;
+  const retained = await loadBootMirrorDir(`${linuxBootDir()}/generation-${generation}`, vfs);
+  if (!retained?.manifest || retained.manifest.generation !== generation) return null;
+  if (
+    retained.manifest.kernelAbi !== manifest?.kernelAbi ||
+    retained.manifest.mode !== manifest?.mode ||
+    retained.manifest.system !== manifest?.system
+  ) {
     return null;
   }
+  return { ...retained, manifest };
 }
 
 export function loadBootMirror(v?: LinuxStoreVfs): Promise<BootMirror | null> {
@@ -373,10 +388,15 @@ export async function writeBootMirror(
   await writeBin(genDir, "initramfs.cpio.gz", initramfs);
   await writeText(genDir, "manifest.json", manifestBody);
 
-  // Flatten into boot/current/ (host cold-boot path; no symlink support required).
+  // current/ is a tiny committed pointer to the retained generation. Avoid
+  // duplicating 50+ MiB of boot blobs in IndexedDB (and, for guest exports,
+  // transferring them over synchronous 9P twice). Direct legacy current blobs
+  // remain readable, but new writes remove them before flipping the manifest.
   const cur = linuxBootCurrentDir();
-  await writeBin(cur, "vmlinux.wasm", vmlinux);
-  await writeBin(cur, "initramfs.cpio.gz", initramfs);
+  for (const name of ["vmlinux.wasm", "initramfs.cpio.gz"]) {
+    const path = `${cur}/${name}`;
+    if (await vfs.stat(path)) await vfs.remove(path);
+  }
   await writeText(cur, "manifest.json", manifestBody);
 
   const prev = (await loadLinuxState(vfs)) || {

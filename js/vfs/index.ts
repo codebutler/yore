@@ -25,6 +25,7 @@ import {
   createWriter,
   recordParts,
   coalesceBlob,
+  storedPartsPayload,
   type OpenWriteOpts,
   type VfsWriter,
 } from "./open-write.ts";
@@ -673,18 +674,14 @@ export async function openWrite(path: string, opts: OpenWriteOpts = {}): Promise
         if (parent !== "/" && !(await stat(parent))) {
           throw new Error("ENOENT: parent not found: " + parent);
         }
-        const blob = parts.length ? coalesceBlob(parts, meta.mime || mime) : new Blob([]);
         const rec: Record<string, unknown> = {
           type: "file",
-          blob,
+          ...storedPartsPayload(parts),
           mime: meta.mime || mime || "application/octet-stream",
           size: meta.size,
           origName: basename(path),
           versioning: meta.versioning,
         };
-        // Keep parts for efficient further appends (Chrome reuses already-
-        // persisted Blob handles on the next put).
-        if (parts.length) rec.blobs = parts.slice();
         await write(path, rec);
       },
     },

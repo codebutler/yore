@@ -1362,13 +1362,6 @@ export class Widget {
   rect(): Rect {
     return this.node.measure();
   }
-  /** Imperatively toggle a class — the non-reactive counterpart to
-   *  `bindClass`, for a transient state marker a container flips on a child
-   *  (SplitView's `.is-dragging` on its divider). */
-  toggleClass(name: string, on: boolean): this {
-    this.node.toggleClass(name, on);
-    return this;
-  }
   /** Observe this widget's content-box size (ResizeObserver, CSS px); caller
    *  owns the returned disposer. Lets a program re-pin scroll / re-layout on
    *  resize without constructing its own observer over `.el`. */
@@ -2623,6 +2616,10 @@ class TreeRow extends Box {
     if (expanded != null) this.node.attr("aria-expanded", expanded ? "true" : "false");
     if (draggable) this.node.attr("draggable", "true");
   }
+  dropTarget(on: boolean): this {
+    this.node.toggleClass("is-drop-target", on);
+    return this;
+  }
 }
 
 export class Tree extends Widget {
@@ -2631,7 +2628,7 @@ export class Tree extends Widget {
   private _value: string | null = null;
   private _dndEnabled = false;
   private _dragId: string | null = null;
-  private _rowEls = new Map<string, Widget>();
+  private _rowEls = new Map<string, TreeRow>();
   private _selectCbs: Array<(id: string, kind: "branch" | "leaf") => void> = [];
   private _toggleCbs: Array<(id: string, expanded: boolean) => void> = [];
   private _contextCbs: Array<(d: { kind: string; id: string; x: number; y: number }) => void> = [];
@@ -2829,14 +2826,14 @@ export class Tree extends Widget {
   private _highlightDrop(target: TreeDropTarget): void {
     this._clearDrop();
     if (target == null) {
-      this.toggleClass("is-drop-root", true);
+      this.node.toggleClass("is-drop-root", true);
       return;
     }
-    this._rowEls.get(target)?.toggleClass("is-drop-target", true);
+    this._rowEls.get(target)?.dropTarget(true);
   }
   private _clearDrop(): void {
-    this.toggleClass("is-drop-root", false);
-    for (const w of this._rowEls.values()) w.toggleClass("is-drop-target", false);
+    this.node.toggleClass("is-drop-root", false);
+    for (const row of this._rowEls.values()) row.dropTarget(false);
   }
 
   private _render(): void {
@@ -2855,7 +2852,7 @@ export class Tree extends Widget {
       }
     }
   }
-  private _buildRow(node: TreeNode, depth: number, isBranch: boolean): Widget {
+  private _buildRow(node: TreeNode, depth: number, isBranch: boolean): TreeRow {
     const row = new TreeRow(isBranch ? this._expanded.has(node.id) : null, this._dndEnabled)
       .flexRow()
       .gap(4)
@@ -3197,10 +3194,16 @@ export interface SplitViewOpts {
    *  neighbor should fill the remainder instead. */
   fixedPane?: "a" | "b";
 }
+class SplitDivider extends Box {
+  dragging(on: boolean): this {
+    this.node.toggleClass("is-dragging", on);
+    return this;
+  }
+}
 export class SplitView extends Box {
   private readonly paneA: Widget;
   private readonly paneB: Widget;
-  private readonly divider: Box;
+  private readonly divider: SplitDivider;
   private readonly mode: "px" | "ratio";
   private readonly axis: "x" | "y";
   private readonly sizeOpts: SplitViewOpts;
@@ -3221,7 +3224,7 @@ export class SplitView extends Box {
       this.axis === "x"
         ? `linear-gradient(to right, transparent 0 4px, ${color} 4px ${4 + divPx}px, transparent ${4 + divPx}px)`
         : `linear-gradient(to bottom, transparent 0 4px, ${color} 4px ${4 + divPx}px, transparent ${4 + divPx}px)`;
-    this.divider = new Box()
+    this.divider = new SplitDivider()
       .flexNone()
       .relative()
       .z(1)
@@ -3380,7 +3383,7 @@ export class SplitView extends Box {
       axis: this.axis,
       onStart: () => {
         startSize = this.mode === "px" ? this.fixedPaneSize() : this.paneASize();
-        this.divider.toggleClass("is-dragging", true);
+        this.divider.dragging(true);
       },
       onMove: (info) => {
         const delta = this.axis === "x" ? info.dx : info.dy;
@@ -3394,7 +3397,7 @@ export class SplitView extends Box {
         }
       },
       onEnd: () => {
-        this.divider.toggleClass("is-dragging", false);
+        this.divider.dragging(false);
         this.persist();
       },
     });

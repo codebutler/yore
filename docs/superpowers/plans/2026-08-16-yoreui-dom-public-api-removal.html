@@ -579,27 +579,27 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
-          <td>
-            <code>GUI-08</code><br /><span class="gate">COMPILER GATE</span>
-          </td>
+          <td><input type="checkbox" checked disabled /></td>
+          <td><code>GUI-08</code><br /><span class="ready">DONE</span></td>
           <td>
             <code>Widget.cls(name)</code> and
             <code>Widget.toggleClass(name, on)</code>.
           </td>
           <td>
-            For each compiler-produced literal class, use an existing finite
-            state or appearance method that preserves the same visual and
-            behavioral meaning.
+            The delete-first compiler pass found only toolkit-owned transient
+            state after <code>cls()</code> callers were migrated. Tree drop
+            highlighting and SplitView dragging now stay behind the private
+            semantic operations <code>TreeRow.dropTarget(...)</code> and
+            <code>SplitDivider.dragging(...)</code>. Native class writes remain
+            private to those owners.
           </td>
           <td>
-            Stop on the first literal without an exact existing method. Do not
-            introduce a class enum, class bag, renamed class function, or
-            one-to-one method whose only meaning is that CSS class.
+            Completed with no public class enum, class bag, renamed class
+            function, or application-visible class operation.
           </td>
           <td>
-            <pre><code class="language-diff">- widget.cls("literal-class");
-+ // STOP: approve the existing finite method for this literal first.</code></pre>
+            <pre><code class="language-diff">- divider.toggleClass("is-dragging", on);
++ divider.dragging(on);</code></pre>
           </td>
           <td>
             <pre><code class="language-diff"> export class Widget {
@@ -610,35 +610,28 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
-          <td>
-            <code>GUI-09</code><br /><span class="gate">IN PROGRESS</span>
-          </td>
+          <td><input type="checkbox" checked disabled /></td>
+          <td><code>GUI-09</code><br /><span class="ready">DONE</span></td>
           <td>
             <code>Widget.attr</code>, <code>Widget.bindAttr</code>, and
             <code>Widget.setData</code>.
           </td>
           <td>
-            For each compiler-produced literal attribute/data key, use an
-            existing named control, state, or accessibility operation with the
-            same value semantics. The first delete-first pass has migrated the
-            exact existing cases for <code>Input.type(...)</code>,
-            <code>Input.maxLen(...)</code>,
-            <code>TextArea.spellcheck(false)</code>,
-            <code>TextArea.bindReadOnly(...)</code>,
-            <code>Button.bindDisabled(...)</code>, and the existing
-            <code>ContentFrame.sandbox(...)</code>/<code>srcdoc(...)</code>
-            operations. Generic ARIA, autocomplete, remaining input
-            constraints, content-frame policy attributes, and data keys remain
-            on the compiler inventory.
+            Every compiler-produced key now uses a named semantic operation:
+            accessibility labels/states/regions, control identity and label
+            association, typed input configuration and bounds, button state,
+            image source/alt text, table column span, content-frame policy,
+            HTML-view mobile layout, and the subtle Tabs option. Fixed drag,
+            tree, progress, tab, menu, and window markers remain private to
+            their owning toolkit implementation.
           </td>
           <td>
-            Stop on any missing accessibility/state operation. Do not add a
-            generic attribute, dataset, ARIA bag, or renamed substitute.
+            Completed without a generic attribute, dataset, ARIA bag, or renamed
+            attribute substitute.
           </td>
           <td>
-            <pre><code class="language-diff">- widget.attr("literal-name", value);
-+ // STOP: approve the existing named operation for this literal first.</code></pre>
+            <pre><code class="language-diff">- button.attr("aria-label", label);
++ button.ariaLabel(label);</code></pre>
           </td>
           <td>
             <pre><code class="language-diff"> export class Widget {

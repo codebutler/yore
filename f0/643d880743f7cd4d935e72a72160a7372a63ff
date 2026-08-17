@@ -1,0 +1,133 @@
+js/path-bar.ts
+  s_f1a5bd6f484102::t_d6e0c03a173ac2 203,400,453-455
+js/apps/viewer/view.ts
+  s_f1a5bd6f484102::t_5f7494a0e53846 140-141,154
+js/apps/page/float.ts
+  s_f1a5bd6f484102::t_5bc43b067e2e04 105-106
+js/apps/burst/panels.ts
+  s_f1a5bd6f484102::t_a91ee5ca14dd57 282
+js/apps/beacon/view.ts
+  s_f1a5bd6f484102::t_99c835005a12f7 496-497,858
+  s_f1a5bd6f484102::t_275cb3e8460d29 857
+js/apps/hearts/view.ts
+  s_f1a5bd6f484102::t_6f4e77d1c42cff 99
+js/apps/mail/mail-window.ts
+  s_f1a5bd6f484102::t_c8287700daad95 86
+  s_f1a5bd6f484102::t_5f7494a0e53846 70,81,84,112
+js/apps/buzz/buzz-window.ts
+  s_f1a5bd6f484102::t_5f7494a0e53846 83
+js/apps/chirp/view.ts
+  s_f1a5bd6f484102::t_d6e0c03a173ac2 216,573,966
+sdk/gui/window-surface.ts
+  s_f1a5bd6f484102::t_e609f704025225 811-815,1149
+js/apps/cards/view.ts
+  s_f1a5bd6f484102::t_a91ee5ca14dd57 129-130,207,209,264-265,267
+js/apps/solitaire/view.ts
+  s_f1a5bd6f484102::t_5bc43b067e2e04 139,184-185
+  s_f1a5bd6f484102::t_6f4e77d1c42cff 156
+js/run-dialog.ts
+  s_f1a5bd6f484102::t_d6e0c03a173ac2 298-299
+sdk/gui/surface.ts
+  s_f1a5bd6f484102::t_e609f704025225 211-212
+js/apps/page/view.ts
+  s_f1a5bd6f484102::t_5bc43b067e2e04 201
+js/apps/text/view.ts
+  s_f1a5bd6f484102::t_6f4e77d1c42cff 133
+sdk/gui/toolkit.ts
+  s_f1a5bd6f484102::t_1fe11d4c18f297 2214,2346,2413-2419,2425,2439,2496-2497
+  s_f1a5bd6f484102::t_897d4a9212d347 1989,3940-3941
+  s_f1a5bd6f484102::t_9c38c056336cc5 1604,1984-1985,2076,3934,4310-4313,4350,4377-4380,5665-5673,5802-5805
+  s_f1a5bd6f484102::t_0fd0e5b75dea77 5285,5398-5404,5775,5793
+  s_f1a5bd6f484102::t_3cbf184cd9b9f6 1895-1898,1937-1940,1979-1983
+  s_f1a5bd6f484102::t_275cb3e8460d29 2073-2075,4243-4249,4251
+  s_f1a5bd6f484102::t_304500f6590d08 4176-4177,4224-4229,4308-4309
+  s_f1a5bd6f484102::t_8f1cdbd1a519a9 2619-2627,2650-2652,2859
+  s_f1a5bd6f484102::t_b1516db172b979 1539-1543,1566-1593
+  s_f1a5bd6f484102::t_9a2223eae8fc33 4959-4962,5642-5664
+  s_f1a5bd6f484102::t_c8287700daad95 1557,1565,3452,3882,3933
+  s_f1a5bd6f484102::t_df04017ecd6328 1506,1514-1516,1522,1525,1534-1538,1544-1556,1558-1564,1594,1602-1603
+  s_f1a5bd6f484102::t_2394b83fd45b1b 3451,3466,3881,3929-3932,4000,4007,4034,4099
+  s_f1a5bd6f484102::t_45285aef981b91 3800-3802,3839-3840,3845-3846
+js/apps/buzz/signon-view.ts
+  s_f1a5bd6f484102::t_6f4e77d1c42cff 77
+scripts/e2e/disc-wizard-shot.mjs
+  s_f1a5bd6f484102::t_f22f7cadc449a5 38,43,51
+js/apps/settings-network/view.ts
+  s_f1a5bd6f484102::t_5f7494a0e53846 148-149,216,229,550
+js/apps/filer/view.ts
+  s_f1a5bd6f484102::t_5f7494a0e53846 129
+js/boot-session.ts
+  s_f1a5bd6f484102::t_27c46ee5953189 242
+  s_f1a5bd6f484102::t_c8287700daad95 200
+  s_f1a5bd6f484102::t_7b464417fc5b64 225,231,243
+js/apps/weave/view.ts
+  s_f1a5bd6f484102::t_ac8907cfd0db2a 178
+  s_f1a5bd6f484102::t_5f7494a0e53846 159
+  s_f1a5bd6f484102::t_6f4e77d1c42cff 459
+  s_f1a5bd6f484102::t_c8287700daad95 290
+js/apps/settings-display/view.ts
+  s_f1a5bd6f484102::t_f22f7cadc449a5 47-48,70-72
+js/apps/tasks/view.ts
+  s_f1a5bd6f484102::t_f22f7cadc449a5 157-160,168,244-245,272,285
+scripts/linux-demo/disc-boot-cc.mjs
+  s_f1a5bd6f484102::t_f22f7cadc449a5 131
+js/apps/terminal/view.ts
+  s_f1a5bd6f484102::t_aff0aab11cc5ef 79-80,143
+js/apps/groove/view.ts
+  s_f1a5bd6f484102::t_a91ee5ca14dd57 115
+js/apps/wire/view.ts
+  s_f1a5bd6f484102::t_99c835005a12f7 119-120
+scripts/e2e/butler-model-install.mjs
+  s_f1a5bd6f484102::t_f22f7cadc449a5 53,55,104
+js/apps/omnia/content.ts
+  s_f1a5bd6f484102::t_5f7494a0e53846 292
+js/version-history.ts
+  s_f1a5bd6f484102::t_5f7494a0e53846 124
+js/apps/installer/view.ts
+  s_f1a5bd6f484102::t_f22f7cadc449a5 33-38,145,205,249,280
+  s_f1a5bd6f484102::t_897d4a9212d347 86
+js/apps/machines/view.ts
+  s_f1a5bd6f484102::t_a91ee5ca14dd57 316
+js/apps/chirp/chirp-window.ts
+  s_f1a5bd6f484102::t_d6e0c03a173ac2 212
+js/apps/usage/view.ts
+  s_f1a5bd6f484102::t_aff0aab11cc5ef 162
+  s_f1a5bd6f484102::t_6f4e77d1c42cff 131-132
+js/apps/settings-sync/view.ts
+  s_f1a5bd6f484102::t_99c835005a12f7 71
+js/network/status-window.ts
+  s_f1a5bd6f484102::t_7b464417fc5b64 112
+js/apps/atlas/view.ts
+  s_f1a5bd6f484102::t_6f4e77d1c42cff 47,80
+js/apps/amp/view.ts
+  s_f1a5bd6f484102::t_6f4e77d1c42cff 12,133,152,198-199,211-212,219-220
+js/apps/omnia/view.ts
+  s_f1a5bd6f484102::t_99c835005a12f7 103-104
+sdk/gui/menu.ts
+  s_f1a5bd6f484102::t_e609f704025225 89-95,894
+js/apps/internals/chrome.ts
+  s_f1a5bd6f484102::t_5f7494a0e53846 129
+js/apps/page/find.ts
+  s_f1a5bd6f484102::t_5bc43b067e2e04 119-120
+js/apps/surf/view.ts
+  s_f1a5bd6f484102::t_99c835005a12f7 156-157,590,713,721
+  s_f1a5bd6f484102::t_c8287700daad95 714-720
+js/apps/settings-yorenet/status-view.ts
+  s_f1a5bd6f484102::t_99c835005a12f7 141-142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "f0643d880743f7cd4d935e72a72160a7372a63ff",
+  "prompts": {},
+  "sessions": {
+    "s_f1a5bd6f484102": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00298-425a-7023-afc5-ec78144ac34f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

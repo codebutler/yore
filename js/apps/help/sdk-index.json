@@ -2684,6 +2684,12 @@
           ]
         },
         {
+          "path": "js/linux/disk-journal-store.ts",
+          "title": "disk-journal-store",
+          "blurb": "Mode-isolated IndexedDB backing for Linux's large compressed disk chunks.",
+          "exports": ["writeLinuxDiskChunk", "readLinuxDiskChunk", "deleteLinuxDiskChunks"]
+        },
+        {
           "path": "js/linux/guest-audio.ts",
           "title": "guest-audio",
           "blurb": "the Linux guest's speaker (nix-wasm#145).",
@@ -2731,10 +2737,15 @@
             "appendStateDiskOverlay",
             "loadStateDiskOverlay",
             "stateDiskOverlayByteLength",
+            "recoverInterruptedLinuxInstall",
             "deleteStateDiskOverlay",
             "materializeStateDiskImage",
             "applyStateDiskOverlayBytes",
             "resetLinuxState",
+            "advertiseGuestBootDurability",
+            "acknowledgeGuestBootExport",
+            "guestBootCommitMatches",
+            "guestBootExportManifest",
             "loadBootMirror",
             "loadBootGeneration",
             "listBootGenerations",

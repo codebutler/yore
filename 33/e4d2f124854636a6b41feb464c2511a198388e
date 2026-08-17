@@ -1,0 +1,21 @@
+scripts/e2e/linux-persistence.mjs
+  s_5c319dde45a577::t_89b558cebbcc2a 56-58
+.github/workflows/linux-persistence-e2e.yml
+  s_5c319dde45a577::t_89b558cebbcc2a 55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "33e4d2f124854636a6b41feb464c2511a198388e",
+  "prompts": {},
+  "sessions": {
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

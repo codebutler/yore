@@ -1,0 +1,25 @@
+js/linux/linux-store.ts
+  s_5c319dde45a577::t_c7cc490571c518 8-9,190-191,195-207,212,219-225,227-228,231-306,317-320,329,344-348
+  s_5c319dde45a577::t_331b0a7f91a80d 226,229-230
+js/linux/linux-store.test.ts
+  s_5c319dde45a577::t_c7cc490571c518 217,220,222-224
+  s_5c319dde45a577::t_331b0a7f91a80d 236-255
+scripts/e2e/linux-persistence.mjs
+  s_5c319dde45a577::t_c7cc490571c518 195-196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "9af1b69d0538537403abf31810a1505ec820d811",
+  "prompts": {},
+  "sessions": {
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

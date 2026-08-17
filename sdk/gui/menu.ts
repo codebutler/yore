@@ -95,7 +95,6 @@ export interface MenuOpenOpts {
   placement?: Placement;
   matchWidth?: boolean;
   items: MenuItem[] | (() => MenuItem[] | Promise<MenuItem[]>);
-  className?: string;
   band?: ZBand;
   /** Extra px pulled between the menu's near edge and the anchor point —
    *  e.g. the taskbar's flip-up context menu keeps its bottom edge 4px
@@ -639,7 +638,6 @@ interface RootAnchor {
 
 interface MountOpts {
   items: MenuItem[];
-  className?: string;
   band?: ZBand;
   attachTo?: { parentRow: HTMLElement; parentSurfaceEl: HTMLElement; parentDepth: number };
   depth: number;
@@ -657,8 +655,6 @@ function mountLevel(opts: MountOpts): void {
     .cls("yore-context-menu")
     .style("transform-origin", "top left")
     .style("visibility", "hidden");
-  if (opts.className)
-    for (const name of opts.className.split(/\s+/).filter(Boolean)) surface.cls(name);
   surface.mountToBody();
 
   const shadow = surface.__deprecated_el.attachShadow({ mode: "open" });
@@ -809,19 +805,13 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
   }
 }
 
-function openChildren(
-  it: MenuItem,
-  ctrl: LevelCtrl,
-  cursor: Point | null,
-  className?: string,
-): void {
+function openChildren(it: MenuItem, ctrl: LevelCtrl, cursor: Point | null): void {
   const itemsRaw = it.items!;
   void resolveItems(itemsRaw).then((items) => {
     // Re-check: this level might have been torn down while items resolved.
     if (!ctrl.surface.isConnected()) return;
     mountLevel({
       items,
-      className,
       attachTo: {
         parentRow: (it as unknown as { _rowEl: HTMLElement })._rowEl,
         parentSurfaceEl: ctrl.surface.__deprecated_el,
@@ -981,7 +971,6 @@ export function openMenu(opts: MenuOpenOpts): MenuHandle {
       : { mode: "point", x: opts.x ?? 0, y: opts.y ?? 0, cursorGap: opts.cursorGap };
     mountLevel({
       items,
-      className: opts.className,
       band: opts.band,
       depth: 0,
       cursor: null,

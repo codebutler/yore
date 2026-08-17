@@ -821,7 +821,7 @@
         <tr>
           <td><input type="checkbox" disabled /></td>
           <td>
-            <code>GUI-15</code><br /><span class="gate">COMPILER GATE</span>
+            <code>GUI-15</code><br /><span class="gate">IN PROGRESS</span>
           </td>
           <td>
             <code>KbRow.el</code>, exported <code>wireMenuKeyboard</code>, and
@@ -830,7 +830,10 @@
           <td>
             Menu owns keyboard navigation internally. Each current icon and
             appearance literal maps to an existing finite icon/appearance value;
-            value-only menu commands and callbacks keep their current names.
+            value-only menu commands and callbacks keep their current names. The
+            unused public <code>MenuOpenOpts.className</code> and its private
+            plumbing are removed. Start Menu still consumes the exported native
+            keyboard row/helper contract.
           </td>
           <td>
             Stop if keyboard behavior, lazy submenu behavior, disabled/radio

@@ -1,0 +1,38 @@
+js/linux/linux-store.test.ts
+  s_5c319dde45a577::t_39f90b6f20c824 11,14,122-159,230-235,248-249,253-271
+  s_5c319dde45a577::t_65f2ba8aed7b53 272
+js/apps/linux/help.md
+  s_5c319dde45a577::t_5aa01c6e3fd24f 12-14
+docs/linux.md
+  s_5c319dde45a577::t_39f90b6f20c824 51,53-55,437,510-512,759,767
+js/linux/mode.ts
+  s_5c319dde45a577::t_5aa01c6e3fd24f 1-2,18
+js/linux/linux-store.ts
+  s_5c319dde45a577::t_5aa01c6e3fd24f 4-7,14-16,24,65-66,68-69,125-128,130,150-154,158-159,164,169-173,177,180-181,186,194-198,202,215-218,220,232-235,237,248,255,274-279,434-435,449
+js/linux/kernel-service.ts
+  s_5c319dde45a577::t_5aa01c6e3fd24f 240,246,251,463,474-485,508-509,518,528,530
+docs/superpowers/specs/2026-07-27-linux-nixos-persistence-design.md
+  s_5c319dde45a577::t_39f90b6f20c824 51-55
+blog/2026-08-15-two-linuxes-one-channel.md
+  s_5c319dde45a577::t_563ce72740b932 90-112
+js/linux/mode.test.ts
+  s_5c319dde45a577::t_5aa01c6e3fd24f 4-7,17
+js/apps/linux/index.ts
+  s_5c319dde45a577::t_5aa01c6e3fd24f 255
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "c0f2b521101cf93774fdab6a138f6fb51c843ede",
+  "prompts": {},
+  "sessions": {
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

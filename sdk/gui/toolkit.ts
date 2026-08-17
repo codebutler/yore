@@ -362,7 +362,7 @@ export class Widget {
   // not — without this class needing to know about that at all.
   private _transitionClass: string | null = null;
 
-  constructor(tag: string) {
+  protected constructor(tag: string) {
     this.node = createEl(tag);
   }
 
@@ -1579,9 +1579,8 @@ export class Label extends Widget {
 }
 
 // ── Semantic primitives ────────────────────────────────────────────────
-// Every HTML tag an app renders comes from the toolkit — app code never
-// passes a tag name (`new Widget("span")` is banned in js/apps, enforced by
-// scripts/check-toolkit-purity.mjs). These are deliberately thin: a typed
+// Every HTML tag an app renders comes from the toolkit — callers use named
+// widgets rather than passing tag names to Widget. These are deliberately thin: a typed
 // name for the tag plus an optional constructor text, nothing else — styling
 // stays fluent, and anything with real behavior (Button, Input, ContentFrame,
 // Table below…) is its own component. Box is the "div" of this family.
@@ -2170,7 +2169,7 @@ export interface SidebarGroup {
 // content-generated strip, rendered here as a real label (styling
 // identical: uppercase, 11px, 0.06em tracking, dim, "8px 12px 2px" pad).
 function sidebarSectionHeader(header: string): Widget {
-  return new Widget("div")
+  return new Box()
     .text(header)
     .size(11)
     .upper()
@@ -2185,7 +2184,7 @@ function sidebarItem(
   current: Signal<string> | Signal<string | null>,
   onPick: (id: string) => void,
 ): Widget {
-  const it = new Widget("div")
+  const it = new Box()
     .attr("value", item.id)
     .attr("role", "button")
     .flexRow()
@@ -2266,7 +2265,7 @@ export class Sidebar extends Widget {
       opts.onChange?.(id);
     };
     for (const group of groups) {
-      const section = new Widget("div").flexCol();
+      const section = new Box().flexCol();
       // != null, not truthy: an EMPTY header ("") still renders the section's
       // heading strip — its padding is part of the layout (server's rail
       // shifts without it).
@@ -2322,7 +2321,7 @@ export class SelectList<T = string> extends Widget {
       rows,
       (item) => {
         if (item.empty) {
-          return new Widget("li")
+          return new Box()
             .italic()
             .color(fg(0.5))
             .padX(10)
@@ -2330,7 +2329,7 @@ export class SelectList<T = string> extends Widget {
             .align("center")
             .text(item.label);
         }
-        const row = new Widget("li")
+        const row = new Box()
           .flexRow()
           .gap(6)
           .padX(10)
@@ -2615,7 +2614,7 @@ export class Tree extends Widget {
     }
   }
   private _buildRow(node: TreeNode, depth: number, isBranch: boolean): Widget {
-    const row = new Widget("div")
+    const row = new Box()
       .cls("yore-tree-row")
       .cls(isBranch ? "is-branch" : "is-leaf")
       .flexRow()
@@ -2638,7 +2637,7 @@ export class Tree extends Widget {
 
     if (isBranch) {
       const isOpen = this._expanded.has(node.id);
-      const twist = new Widget("span")
+      const twist = new Span()
         .cls("px-icon")
         .cls(isOpen ? "px-chevron-down" : "px-chevron-right")
         .w(14)
@@ -2649,15 +2648,15 @@ export class Tree extends Widget {
       twist.dataAttr("role", "twist");
       row.child(twist);
     } else {
-      row.child(new Widget("span").w(14).h(14).flex("0 0 14px"));
+      row.child(new Span().w(14).h(14).flex("0 0 14px"));
     }
 
     if (node.icon) {
-      row.child(new Widget("span").cls("px-icon").cls(node.icon).w(16).h(16).flex("0 0 16px"));
+      row.child(new Span().cls("px-icon").cls(node.icon).w(16).h(16).flex("0 0 16px"));
     }
 
     row.child(
-      new Widget("span")
+      new Span()
         .text(node.label || "")
         .flex("1 1 auto")
         .minW(0)
@@ -2667,7 +2666,7 @@ export class Tree extends Widget {
 
     if (node.count != null) {
       row.child(
-        new Widget("span")
+        new Span()
           .text(`(${node.count})`)
           .opacity(0.55)
           .size(12)
@@ -3472,7 +3471,7 @@ export class Checkbox extends Widget {
       this.flexRow().gap(6);
       this.input = createEl("input");
       this.node.append(this.input);
-      this.child(new Widget("span").text(label));
+      this.child(new Span(label));
     }
     this.input.attr("type", "checkbox");
     this.cursor("pointer");

@@ -1167,7 +1167,7 @@ export class WindowSurface extends Box {
 
     // ── Resize handle ──
     if (!opts.noResize) {
-      const r = new Widget("yore-resize")
+      const r = new Box()
         .cls("yore-window-resize")
         .absolute()
         .bottom(0)

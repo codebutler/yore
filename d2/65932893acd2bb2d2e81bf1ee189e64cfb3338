@@ -1,0 +1,49 @@
+js/path-bar.ts
+  s_f1a5bd6f484102::t_a9a9a8338899a9 410,443-445,465
+js/gecko/popup-host.ts
+  s_f1a5bd6f484102::t_cfd3c20191314e 170
+sdk/gui/window-surface.ts
+  s_f1a5bd6f484102::t_a9a9a8338899a9 1109
+sdk/gui/toolkit.ts
+  s_f1a5bd6f484102::t_759890e511d796 1041,1206,3565-3578,5906
+  s_f1a5bd6f484102::t_882ef17a0790b4 642-643,1039-1040
+  s_f1a5bd6f484102::t_a9a9a8338899a9 5771
+  s_f1a5bd6f484102::t_676d5bb87dea01 650-651,933-934,953-954,972-974,1183-1205
+js/run-dialog.ts
+  s_f1a5bd6f484102::t_a9a9a8338899a9 318
+sdk/gui/listbox.ts
+  s_f1a5bd6f484102::t_a9a9a8338899a9 139-140
+docs/superpowers/plans/2026-08-16-yoreui-dom-public-api-removal.html
+  s_f1a5bd6f484102::t_9cab36ee26655d 658-659,662-666,669-671,674-675
+  s_f1a5bd6f484102::t_d76e9c931c1016 681
+js/apps/chirp/chirp-window.ts
+  s_f1a5bd6f484102::t_a9a9a8338899a9 126
+js/quick-look.ts
+  s_f1a5bd6f484102::t_36e5ff56d744a8 77,220,227-231,276,282-284,309,437,653
+  s_f1a5bd6f484102::t_cfd3c20191314e 546
+  s_f1a5bd6f484102::t_1af4db857ed877 23-26
+js/network/status-window.ts
+  s_f1a5bd6f484102::t_a9a9a8338899a9 86,216,350
+  s_f1a5bd6f484102::t_36e5ff56d744a8 87-92,96,225-226
+sdk/gui/menu.ts
+  s_f1a5bd6f484102::t_cfd3c20191314e 654
+  s_f1a5bd6f484102::t_a9a9a8338899a9 871
+js/version-history.ts
+  s_f1a5bd6f484102::t_a9a9a8338899a9 123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "d265932893acd2bb2d2e81bf1ee189e64cfb3338",
+  "prompts": {},
+  "sessions": {
+    "s_f1a5bd6f484102": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00298-425a-7023-afc5-ec78144ac34f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

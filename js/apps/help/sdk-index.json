@@ -2696,6 +2696,12 @@
           "exports": ["GUEST_FS_PORT", "GUEST_FS_MOUNT", "serveGuestFs"]
         },
         {
+          "path": "js/linux/guest-sync.ts",
+          "title": "guest-sync",
+          "blurb": "",
+          "exports": ["syncGuestFilesystems"]
+        },
+        {
           "path": "js/linux/kernel-service.ts",
           "title": "kernel-service",
           "blurb": "the singleton linux-wasm kernel behind the Linux app (ticket #74, docs/linux.md §13.1).",
@@ -2712,6 +2718,7 @@
             "DEFAULT_STATE_DISK_BYTES",
             "linuxStatePath",
             "linuxDiskPath",
+            "linuxDiskJournalDir",
             "linuxBootDir",
             "linuxBootModeDir",
             "linuxBootCurrentDir",
@@ -2723,6 +2730,7 @@
             "saveStateDiskOverlay",
             "appendStateDiskOverlay",
             "loadStateDiskOverlay",
+            "stateDiskOverlayByteLength",
             "deleteStateDiskOverlay",
             "materializeStateDiskImage",
             "applyStateDiskOverlayBytes",

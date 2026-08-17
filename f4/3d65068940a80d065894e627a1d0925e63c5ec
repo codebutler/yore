@@ -1,0 +1,27 @@
+js/linux/linux-store.ts
+  s_5c319dde45a577::t_5f18e2984d8ce6 216-219,223,302-303,312-314,316,328,332,447
+  s_5c319dde45a577::t_ceba65eec75c6f 24,28,206,210,224-227,230,259,269,281-282,315,317,330,401-412,437-446,448-465
+js/apps/machines/disk-overlay.ts
+  s_5c319dde45a577::t_ceba65eec75c6f 123-153
+js/linux/linux-store.test.ts
+  s_5c319dde45a577::t_ceba65eec75c6f 25,264-266
+  s_5c319dde45a577::t_29d7d437f86a6b 261-263
+scripts/e2e/linux-persistence.mjs
+  s_5c319dde45a577::t_ceba65eec75c6f 195,201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "f43d65068940a80d065894e627a1d0925e63c5ec",
+  "prompts": {},
+  "sessions": {
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

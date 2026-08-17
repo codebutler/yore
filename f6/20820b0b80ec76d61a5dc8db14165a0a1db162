@@ -1,0 +1,96 @@
+js/apps/weave/view.ts
+  s_f1a5bd6f484102::t_9645c9fe10aa02 369,372
+  s_f1a5bd6f484102::t_83e9054734047a 390
+js/apps/groove/view.ts
+  s_f1a5bd6f484102::t_4e1aaf92a1dd6f 130,195,197,199
+  s_f1a5bd6f484102::t_d357604db30906 196
+js/apps/usage/view.ts
+  s_f1a5bd6f484102::t_83e9054734047a 163-164,338-339,350
+js/apps/calendar/views/week.ts
+  s_f1a5bd6f484102::t_4e1aaf92a1dd6f 209-210,255-256
+js/apps/calendar/views/month.ts
+  s_f1a5bd6f484102::t_d357604db30906 131-132
+  s_f1a5bd6f484102::t_4e1aaf92a1dd6f 147-148
+js/apps/butler/view.ts
+  s_f1a5bd6f484102::t_4e1aaf92a1dd6f 139-140
+js/apps/installer/view.ts
+  s_f1a5bd6f484102::t_4e1aaf92a1dd6f 239
+js/apps/page/view.ts
+  s_f1a5bd6f484102::t_d357604db30906 146
+js/apps/paint/view.ts
+  s_f1a5bd6f484102::t_d357604db30906 178
+  s_f1a5bd6f484102::t_75dd896714d68d 177,179-180
+js/apps/wire/view.ts
+  s_f1a5bd6f484102::t_83e9054734047a 458
+js/apps/surf/view.ts
+  s_f1a5bd6f484102::t_75dd896714d68d 163,617,729
+js/apps/buzz/buddy-list-view.ts
+  s_f1a5bd6f484102::t_4e1aaf92a1dd6f 271,296
+js/apps/page/float.ts
+  s_f1a5bd6f484102::t_75dd896714d68d 139
+  s_f1a5bd6f484102::t_d357604db30906 138
+js/apps/tasks/view.ts
+  s_f1a5bd6f484102::t_75dd896714d68d 262
+js/apps/viewer/view.ts
+  s_f1a5bd6f484102::t_83e9054734047a 146,204-205
+js/folder-view.ts
+  s_f1a5bd6f484102::t_83e9054734047a 421,423-424
+js/apps/buzz/chat-room-view.ts
+  s_f1a5bd6f484102::t_4e1aaf92a1dd6f 343
+js/apps/burst/panels.ts
+  s_f1a5bd6f484102::t_f0b21dd899d07f 311-312
+  s_f1a5bd6f484102::t_4e1aaf92a1dd6f 43,267,294,313,323,927,931
+js/apps/stickies/view.ts
+  s_f1a5bd6f484102::t_75dd896714d68d 81
+js/apps/machines/gallery-view.ts
+  s_f1a5bd6f484102::t_75dd896714d68d 112
+js/apps/terminal/view.ts
+  s_f1a5bd6f484102::t_d357604db30906 85
+  s_f1a5bd6f484102::t_83e9054734047a 86-87
+js/run-dialog.ts
+  s_f1a5bd6f484102::t_83e9054734047a 320,337,343
+  s_f1a5bd6f484102::t_d357604db30906 319,336,342
+sdk/gui/menu.ts
+  s_f1a5bd6f484102::t_d357604db30906 926,958
+  s_f1a5bd6f484102::t_607c36c73cb24c 911,916-920,922-923,927-928,930,933-938,959-960
+sdk/gui/toolkit.ts
+  s_f1a5bd6f484102::t_9dddac84a232ad 3192-3193,3196-3205
+  s_f1a5bd6f484102::t_c067ff4ecbc568 1325
+  s_f1a5bd6f484102::t_607c36c73cb24c 2920-2921
+  s_f1a5bd6f484102::t_63caf94e262c54 193-210,1326-1336,1339-1344,1347-1348,1350-1356,1361-1368,1376
+  s_f1a5bd6f484102::t_9683e2553a1ab2 6054
+  s_f1a5bd6f484102::t_9645c9fe10aa02 4260,4297-4300,4348,4358-4362,4372-4373
+  s_f1a5bd6f484102::t_d357604db30906 1345
+  s_f1a5bd6f484102::t_f0b21dd899d07f 1886-1887,3758-3759
+  s_f1a5bd6f484102::t_0b41d1cacd1a49 1892-1899,2421-2422,2452-2460,2490,2504,3183-3191,3194-3195,3206-3208,4371,4374,4413-4415,5069-5074,5772-5778,5927-5930,5961-5964,6049-6053,6055-6061
+  s_f1a5bd6f484102::t_cd1e513565cae6 3209
+js/apps/beacon/view.ts
+  s_f1a5bd6f484102::t_c3dc3a0af10093 53,521,541
+sdk/gui/window-surface.ts
+  s_f1a5bd6f484102::t_607c36c73cb24c 1107-1108
+js/apps/settings-screensaver/view.ts
+  s_f1a5bd6f484102::t_75dd896714d68d 101,114
+js/path-bar.ts
+  s_f1a5bd6f484102::t_d357604db30906 404
+sdk/gui/listbox.ts
+  s_f1a5bd6f484102::t_d357604db30906 172
+  s_f1a5bd6f484102::t_607c36c73cb24c 173-174,178-180
+docs/superpowers/plans/2026-08-16-yoreui-dom-public-api-removal.html
+  s_f1a5bd6f484102::t_f0b21dd899d07f 510-511,519-531,534-536,539-546
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "f620820b0b80ec76d61a5dc8db14165a0a1db162",
+  "prompts": {},
+  "sessions": {
+    "s_f1a5bd6f484102": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00298-425a-7023-afc5-ec78144ac34f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

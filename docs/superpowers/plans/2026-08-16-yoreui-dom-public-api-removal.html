@@ -752,7 +752,7 @@
         <tr>
           <td><input type="checkbox" disabled /></td>
           <td>
-            <code>GUI-13</code><br /><span class="gate">COMPILER GATE</span>
+            <code>GUI-13</code><br /><span class="gate">IN PROGRESS</span>
           </td>
           <td>
             Exported DOM API in <code>sdk/gui/table-grid.ts</code>: native
@@ -763,7 +763,10 @@
             Use the existing <code>DataTable</code> only if it is proven to
             preserve the consumer's row content, selection, sorting, column
             resizing/persistence, row-drag source, multi-row drag state, folder
-            drop, and external-file drop.
+            drop, and external-file drop. Compiler inventory proved headers are
+            string-only and row callbacks need only Shift/Ctrl-or-Meta, so those
+            exported payloads are value-only now. Native host, row, and cell
+            ownership remain in the Folder View consumer.
           </td>
           <td>
             Stop if any behavior is absent. Do not keep

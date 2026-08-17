@@ -610,7 +610,7 @@ export function createFolderView(opts: {
 
     const tableHost = document.createElement("div");
     const grid = createTableGrid<FolderEntry>(tableHost, {
-      onRowClick: (row, index, ev) => {
+      onRowClick: (row, index, info) => {
         if (
           row.type === "folder"
             ? !acceptFolders
@@ -619,7 +619,7 @@ export function createFolderView(opts: {
           return; // row isn't selectable in this picker mode
         }
         const orderedRows = grid.getVisibleRows();
-        if (multi && ev && ev.shiftKey && anch) {
+        if (multi && info.shift && anch) {
           const aIdx = orderedRows.findIndex((r) => r.path === anch);
           const bIdx = orderedRows.findIndex((r) => r.path === row.path);
           if (aIdx >= 0 && bIdx >= 0) {
@@ -631,7 +631,7 @@ export function createFolderView(opts: {
             sel.add(row.path);
             anch = row.path;
           }
-        } else if (multi && ev && (ev.metaKey || ev.ctrlKey)) {
+        } else if (multi && info.ctrlOrMeta) {
           if (sel.has(row.path)) sel.delete(row.path);
           else sel.add(row.path);
           anch = row.path;

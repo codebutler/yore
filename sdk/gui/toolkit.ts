@@ -2847,11 +2847,8 @@ export class DataTable<T = unknown> extends Widget {
     super("div");
     this.grow().minH(0);
     this.grid = createTableGrid<T>(this.node.raw, {
-      onRowClick: (row, index, ev) => {
-        this.onRowClickFn?.(row, index, {
-          shift: ev.shiftKey,
-          ctrlOrMeta: ev.ctrlKey || ev.metaKey,
-        });
+      onRowClick: (row, index, info) => {
+        this.onRowClickFn?.(row, index, info);
       },
       onRowDblClick: (row, index) => {
         this.onRowDblClickFn?.(row, index);

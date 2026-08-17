@@ -43,7 +43,6 @@ import type {
   CellContext,
   ColumnDef,
   Header,
-  HeaderContext,
   Row,
   Table,
   TableState,
@@ -52,8 +51,7 @@ import type {
 
 export interface TableGridColumn<T = unknown> {
   readonly id: string;
-  /** String OR a render function receiving the tanstack header context. */
-  readonly header?: string | ((ctx: HeaderContext<T, unknown>) => string | Node);
+  readonly header?: string;
   readonly accessor?: (row: T) => unknown;
   /** Custom cell content — defaults to the accessor value, stringified. The
    *  `ctx` (tanstack cell context) is passed through for callers that need
@@ -67,9 +65,14 @@ export interface TableGridColumn<T = unknown> {
   readonly maxWidth?: number;
 }
 
+export interface TableGridRowClickInfo {
+  readonly shift: boolean;
+  readonly ctrlOrMeta: boolean;
+}
+
 export interface TableGridOpts<T = unknown> {
-  onRowClick?: (row: T, index: number, ev: MouseEvent) => void;
-  onRowDblClick?: (row: T, index: number, ev: MouseEvent) => void;
+  onRowClick?: (row: T, index: number, info: TableGridRowClickInfo) => void;
+  onRowDblClick?: (row: T, index: number) => void;
 }
 
 export interface TableGridController<T = unknown> {
@@ -418,10 +421,13 @@ export function createTableGrid<T = unknown>(
         if (cls) for (const c of String(cls).split(/\s+/)) if (c) tr.classList.add(c);
       }
       tr.addEventListener("click", (ev) => {
-        opts.onRowClick?.(row.original, i, ev);
+        opts.onRowClick?.(row.original, i, {
+          shift: ev.shiftKey,
+          ctrlOrMeta: ev.ctrlKey || ev.metaKey,
+        });
       });
-      tr.addEventListener("dblclick", (ev) => {
-        opts.onRowDblClick?.(row.original, i, ev);
+      tr.addEventListener("dblclick", () => {
+        opts.onRowDblClick?.(row.original, i);
       });
       for (const cell of row.getVisibleCells() as Cell<T, unknown>[]) {
         const td = document.createElement("td");

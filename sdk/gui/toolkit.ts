@@ -2695,24 +2695,16 @@ export class Tree extends Widget {
 // record, never a `<tr>`), matching the toolkit's "no held references"
 // contract. `.rowClass(fn)` is the `.is-selected` seam — drive it from a
 // selection Set/computed, same shape as the engine's raw `setRowClass`.
-// A column's `cell` MAY return a Widget (unwrapped to its element)
-// alongside the raw element/string the engine already accepts, so a
-// rendered cell can use ordinary toolkit children (an icon + label pair)
-// without the app reaching for DOM.
-//
-// `.onRowEl(fn)` is an ESCAPE HATCH mirroring the engine's own `setOnRowEl`
-// (an opaque per-`<tr>` hook for DOM-owning wiring a declarative API can't
-// express — drag sources, folder-drop targets) — same contract as
-// `Widget.hostEl`: the receiving module casts the opaque handle itself:
-//   table.onRowEl((trEl, row, i) => wireDomOnlyDrag(trEl, row));
+// A column's `cell` may return a Widget (unwrapped only inside this DOM-owning
+// implementation), string, or number, so rendered cells can use ordinary
+// toolkit children without the app reaching for DOM.
 export interface DataTableColumn<T> {
   readonly id: string;
   readonly header: string;
   readonly accessor: (row: T) => string | number;
-  /** Custom cell content — a Widget (unwrapped), a raw DOM Node, or a
-   *  string (the engine's default when omitted is the accessor value,
-   *  stringified). */
-  readonly cell?: (row: T) => string | Node | Widget;
+  /** Custom cell content. The engine's default when omitted is the accessor
+   *  value, stringified. */
+  readonly cell?: (row: T) => string | number | Widget;
   readonly sortable?: boolean;
   readonly resizable?: boolean;
   readonly width?: number;
@@ -2761,7 +2753,7 @@ export class DataTable<T = unknown> extends Widget {
         cell: c.cell
           ? (row: T): string | Node => {
               const out = c.cell?.(row);
-              return out instanceof Widget ? out.__deprecated_el : (out ?? "");
+              return out instanceof Widget ? out.__deprecated_el : String(out ?? "");
             }
           : undefined,
       })),
@@ -2791,12 +2783,6 @@ export class DataTable<T = unknown> extends Widget {
    *  original value + its rendered index. */
   rowClass(fn: (row: T, i: number) => string | null): this {
     this.grid.setRowClass(fn);
-    return this;
-  }
-  /** ESCAPE HATCH: per-row DOM wiring the declarative API can't express
-   *  (drag sources, drop targets) — see the class doc. */
-  onRowEl(fn: (trEl: unknown, row: T, i: number) => void): this {
-    this.grid.setOnRowEl(fn as (tr: HTMLTableRowElement, row: T, i: number) => void);
     return this;
   }
   onRowClick(fn: (row: T, index: number, info: DataTableRowClickInfo) => void): this {
@@ -2837,8 +2823,8 @@ export interface IconGridTileOptions {
 // tile CONTENT: icon-tile.js's own header has always drawn this line —
 // "Both the desktop and Filer paint their own tile DOM... but the
 // interactive contract is identical" — so `.tile(el, opts)` takes an already
-// -built element (an ESCAPE HATCH, same posture as `Widget.hostEl`/`adoptEl`/
-// `DataTable.onRowEl`) and wires icon-tile.js's per-tile click/dblclick/
+// -built element (an ESCAPE HATCH, same posture as `Widget.hostEl`/`adoptEl`)
+// and wires icon-tile.js's per-tile click/dblclick/
 // contextmenu contract (`wireTileBehaviors`) onto it.
 //
 // The free-positioned desktop is NOT a consumer of this widget — its icons

@@ -13,7 +13,9 @@ export function syncGuestFilesystems(
   opts: { timeoutMs?: number } = {},
 ): Promise<void> {
   const timeoutMs = opts.timeoutMs ?? 30_000;
-  const marker = `__YORE_SYNC_${Date.now()}_${++syncSequence}__`;
+  const stamp = Date.now();
+  const sequence = ++syncSequence;
+  const marker = `__YORE_SYNC_${stamp}_${sequence}__`;
   const decoder = new TextDecoder();
 
   return new Promise((resolve, reject) => {
@@ -33,8 +35,7 @@ export function syncGuestFilesystems(
 
     unsubscribe = console.onData((bytes) => {
       output += decoder.decode(bytes, { stream: true });
-      const firstNewline = output.indexOf("\n");
-      if (firstNewline >= 0 && output.slice(firstNewline + 1).includes(marker)) finish();
+      if (output.includes(marker)) finish();
     });
     timer = setTimeout(
       () =>
@@ -47,7 +48,10 @@ export function syncGuestFilesystems(
     );
 
     try {
-      console.write(`sync && printf '%s\\n' '${marker}'\n`);
+      // Assemble the marker in printf output. Embedding the complete marker in
+      // the input lets a buffered prompt or line-wrapped command echo satisfy
+      // the wait before sync has actually returned.
+      console.write(`sync && printf '__YORE_SYNC_%s_%s__\\n' '${stamp}' '${sequence}'\n`);
     } catch (error) {
       finish(error instanceof Error ? error : new Error(String(error)));
     }

@@ -1,0 +1,72 @@
+js/vfs/index.ts
+  s_5c319dde45a577::t_5db919ecd1c3db 28,679
+js/linux/kernel-service.ts
+  s_5c319dde45a577::t_5c5ba59a136eab 139-142,249,420,471,486,496,665
+  s_5c319dde45a577::t_80f2aff06c651c 511-515
+  s_5c319dde45a577::t_5aa01c6e3fd24f 240,246,251,463,474-485,508-509,518,528,530
+vendor/linux-wasm/runtime/ninep/server.js
+  s_5c319dde45a577::t_792b9bff7ecdd7 261-263,273-276,292-293,295,301-303,309-310,312-318,321-323,350,422-426,447-449,453-458,468,470-473,524-531,555,562,578,611-612
+  s_5c319dde45a577::t_fd1a7939c8822a 277-291,294,296-300,304-308,311,319-320,516-523
+js/vfs/open-write.test.ts
+  s_5c319dde45a577::t_bd297d2d690481 11,37-43,67-70,74,79-81,87,119-127
+  s_5c319dde45a577::t_dd4dabac920cda 129
+  s_5c319dde45a577::t_fe6d7fd8d57e68 128,130-149
+docs/linux.md
+  s_5c319dde45a577::t_49f43d37c6842a 11-16,25
+  s_5c319dde45a577::t_34014ba016e3c4 17-18,516
+  s_5c319dde45a577::t_bdae792bdc073e 21-24
+  s_5c319dde45a577::t_8858fece6639a6 19-20,517
+  s_5c319dde45a577::t_39f90b6f20c824 51,53-55,437,510-512,759,767
+js/vfs/open-write.ts
+  s_5c319dde45a577::t_b676aeb97328af 9-10,38
+  s_5c319dde45a577::t_497f671d0ae952 83-89
+  s_5c319dde45a577::t_70abbf32558501 26-31,42,140,144,187-188,194-195,199
+  s_5c319dde45a577::t_11b829f329c285 36,40
+  s_5c319dde45a577::t_eaff1044ff2774 145,157-160,165,186,193,204-209,214-219
+js/linux/linux-store.ts
+  s_5c319dde45a577::t_5f86f7106d7ac8 8,307-313,324-336,339,423-426,428-431
+  s_5c319dde45a577::t_4ff7c53c338aba 317
+  s_5c319dde45a577::t_5aa01c6e3fd24f 4-7,14-16,24,65-66,68-69,125-128,130,150-154,158-159,164,169-173,177,180-181,186,194-198,202,215-218,220,232-235,237,248,255,274-279,434-435,449
+js/linux/linux-store.test.ts
+  s_5c319dde45a577::t_5f86f7106d7ac8 296-297,406
+  s_5c319dde45a577::t_1c07d740411184 305-332
+  s_5c319dde45a577::t_39f90b6f20c824 11,14,122-159,230-235,248-249,253-271
+  s_5c319dde45a577::t_65f2ba8aed7b53 272
+vendor/linux-wasm/SOURCE.md
+  s_5c319dde45a577::t_e0010aa95a956a 140
+vendor/linux-wasm/runtime/boot.js
+  s_5c319dde45a577::t_d4235e86bc1f6e 134-136
+js/linux/no-typed-guest-env.test.ts
+  s_5c319dde45a577::t_404be054a52b91 43-53
+js/apps/machines/backends/v86-9p-bridge.test.ts
+  s_5c319dde45a577::t_404be054a52b91 14,25-43,119-180
+  s_5c319dde45a577::t_b758420aabb5b1 181
+js/apps/linux/help.md
+  s_5c319dde45a577::t_5aa01c6e3fd24f 12-14
+js/linux/mode.ts
+  s_5c319dde45a577::t_5aa01c6e3fd24f 1-2,18
+docs/superpowers/specs/2026-07-27-linux-nixos-persistence-design.md
+  s_5c319dde45a577::t_39f90b6f20c824 51-55
+blog/2026-08-15-two-linuxes-one-channel.md
+  s_5c319dde45a577::t_563ce72740b932 90-112
+js/linux/mode.test.ts
+  s_5c319dde45a577::t_5aa01c6e3fd24f 4-7,17
+js/apps/linux/index.ts
+  s_5c319dde45a577::t_5aa01c6e3fd24f 255
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "314dfef26c4bcc3eb51cbf5f66da80a02b5512c1",
+  "prompts": {},
+  "sessions": {
+    "s_5c319dde45a577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00220-b034-74a0-aa1f-01865dc7dce2",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

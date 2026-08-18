@@ -1,5 +1,6 @@
 // wasm4-window.ts — the DOM-owning driver for WASM-4. The toolkit view
-// (view.ts) builds the host and hands it here via `.hostEl()`; everything
+// (view.ts) builds the host and hands it here through the counted deprecated
+// native handoff; everything
 // that genuinely needs DOM — the searchable catalog grid, the <wasm4-app>
 // player, the loading/error overlays, the runtime <script>/CSS injection,
 // the disk-prefix element, and the boot-fetch interceptor — is reached
@@ -8,7 +9,7 @@
 // Same seam as doom-window.ts: DOM-FREE (#627 Phase 3 §3), checked with the
 // no-DOM lib by tsconfig.nodom.json — it builds its own stage markup with
 // native DOM construction; mounting the built
-// stage into the opaque `.hostEl()` handout goes through `Host.mount`.
+// stage into that existing native owner is the file's one counted handoff.
 //
 // Shadow DOM notes:
 //  - <wasm4-app> is a Lit custom element that mounts its OWN shadow root; its
@@ -24,9 +25,9 @@ import {
   mountToDocumentBody,
   whenElementDefined,
   type Dispose,
-  type Host,
   adoptElementWhenRooted,
 } from "../../../sdk/platform/dom.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
 import {
   loadClassicScript,
   adoptDocumentCss,
@@ -161,7 +162,7 @@ export interface Wasm4Driver {
   teardown(): void;
 }
 
-export function createWasm4Driver(hostEl: Host): Wasm4Driver {
+export function createWasm4Driver(host: Box): Wasm4Driver {
   // Build the stage structure (the classic template.html stage, verbatim:
   // data-state: picker|loading|playing|error). STAGE_CSS is adopted onto the
   // stage box itself (adoptWhenRooted retries until it lands in a real root
@@ -247,7 +248,7 @@ export function createWasm4Driver(hostEl: Host): Wasm4Driver {
   errorOverlay.append(errBackBtn);
   stage.append(errorOverlay);
 
-  hostEl.mount(stage);
+  host.__deprecated_el.append(stage);
 
   // ── Wire the picker chrome ────────────────────────────────────────────
   (() => {

@@ -366,7 +366,7 @@ export async function pickPath({
   // (js/folder-view.js's folderViewSheet() sets flex/min-height/display on
   // `.yore-folder-view`); this wrapper just carries the framing border.
   const viewHost = new Box().flexCol().growAuto().minH(0).border(accent(0.35));
-  viewHost.adoptEl(view.el);
+  view.mountInto(viewHost);
   paneBox.child(viewHost);
 
   // Places rail | listing pane — a real resizable SplitView (persisted

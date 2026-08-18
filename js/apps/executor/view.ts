@@ -4,12 +4,10 @@
 // owns the canvas and the engine lifecycle. Same `.hostEl()` seam as DOOM.
 
 import { Window, Box, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface ExecutorView {
   root: Window;
-  /** Hand the stage host element to the DOM driver (executor-window.ts). */
-  withHost(fn: (el: Host) => void): void;
+  host: Box;
 }
 
 export function buildExecutorView(chrome: WindowChrome): ExecutorView {
@@ -17,6 +15,6 @@ export function buildExecutorView(chrome: WindowChrome): ExecutorView {
   const root = new Window(chrome).fill().bg("#000").child(host);
   return {
     root,
-    withHost: (fn) => host.hostEl(fn),
+    host,
   };
 }

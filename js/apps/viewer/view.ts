@@ -39,7 +39,6 @@ import {
   type TreeNode,
   type SelectOption,
 } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface SearchMatchItem {
   k: number;
@@ -71,8 +70,8 @@ export interface ViewerViewHandle {
   /** Opaque host elements — render-engine.ts appends the real pdf.js canvas/
    *  IntersectionObserver-driven DOM into these. Never read/cast in .ts app
    *  code — pass straight through to render-engine.ts (see `Widget.hostEl`). */
-  scrollHost: Host;
-  thumbsHost: Host;
+  scrollHost: Box;
+  thumbsHost: Box;
 
   sidebarCollapsed: Signal<boolean>;
   activeTab: Signal<string>;
@@ -174,10 +173,6 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
 
   // ── Sidebar (Pages / Contents / Find) ───────────────────────────────
   const thumbsHostBox = new Box().flexCol().items("center").gap(10).padX(8).padY(12);
-  let thumbsHost: Host | null = null;
-  thumbsHostBox.hostEl((el) => {
-    thumbsHost = el;
-  });
   const thumbsPane = new Box().grow().minH(0).scrollY().thinScrollbar().child(thumbsHostBox);
 
   const outlineTree = new Tree().p(4);
@@ -292,10 +287,6 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
 
   // ── Page scroll area (real DOM owned by render-engine.ts) ────────────────
   const scrollHostBox = new Box().grow().relative().scrollY().bg(fg(0.1));
-  let scrollHost: Host | null = null;
-  scrollHostBox.hostEl((el) => {
-    scrollHost = el;
-  });
 
   const emptyOverlay = new Box()
     .absolute()
@@ -357,10 +348,8 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
 
   return {
     root,
-    // `.hostEl()` above fires synchronously, so both are set by now — TS
-    // control-flow narrowing doesn't reach across that closure boundary.
-    scrollHost: scrollHost!,
-    thumbsHost: thumbsHost!,
+    scrollHost: scrollHostBox,
+    thumbsHost: thumbsHostBox,
     sidebarCollapsed,
     activeTab,
     outlineNodes,

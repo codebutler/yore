@@ -8,7 +8,6 @@
 // nodom-checked (`tsconfig.nodom.json`). The pure board rules live in
 // reversi-model.ts (bun-tested).
 
-import type { Host } from "../../../sdk/platform/dom.ts";
 import { Box, accent, fg } from "../../../sdk/gui/toolkit.ts";
 import {
   EMPTY,
@@ -39,7 +38,7 @@ export interface ReversiDriver {
   unmount(): void;
 }
 
-export function createReversiDriver(host: Host, callbacks: ReversiCallbacks): ReversiDriver {
+export function createReversiDriver(container: Box, callbacks: ReversiCallbacks): ReversiDriver {
   const board = new Box()
     .gridCols("repeat(8, 40px)")
     .gridRows("repeat(8, 40px)")
@@ -48,8 +47,8 @@ export function createReversiDriver(host: Host, callbacks: ReversiCallbacks): Re
     .bg(accent(0.1))
     .w("max-content")
     .alignSelf("center")
-    .shadow(`inset 0 0 0 1px ${fg(0.2)}`)
-    .mountInto(host);
+    .shadow(`inset 0 0 0 1px ${fg(0.2)}`);
+  container.child(board);
 
   const state = {
     board: initialBoard(),

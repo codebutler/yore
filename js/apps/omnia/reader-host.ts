@@ -12,10 +12,11 @@
 import { readURL } from "../../vfs/index.ts";
 import { CancelError } from "../../packages/install.ts";
 import { corpusBase, imagesBase, imagesInstalled, escapeHtml } from "./sections.ts";
-import { onElementDelegated, wordAtPoint, viewport, type Host } from "../../../sdk/platform/dom.ts";
+import { onElementDelegated, wordAtPoint, viewport } from "../../../sdk/platform/dom.ts";
+import type { HtmlView } from "../../../sdk/gui/toolkit.ts";
 
 export function createReaderHost(
-  webviewEl: Host | null,
+  webview: HtmlView,
   hooks: {
     lookup: (word: string) => Promise<{ html: string } | null>;
     isCurrent: (token: number) => boolean;
@@ -29,8 +30,7 @@ export function createReaderHost(
   // narrowed non-null — TS control-flow narrowing doesn't reach into the
   // nested functions below that close over it, but a `const` whose own
   // inferred type is already non-null needs no narrowing there.
-  if (!webviewEl) throw new Error("[omnia] reader host: no HtmlView host");
-  const maybeRoot = webviewEl.shadowContent();
+  const maybeRoot = webview.__deprecated_el.shadowRoot;
   if (!maybeRoot) throw new Error("[omnia] reader host: HtmlView has no content root");
 
   const root = maybeRoot;

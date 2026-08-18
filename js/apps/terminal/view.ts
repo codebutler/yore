@@ -27,7 +27,6 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { tabGlyph, rendererLabel, providerById } from "./terminal-model.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface MenuBounds {
   left: number;
@@ -54,8 +53,7 @@ export interface TerminalViewOpts {
 
 export interface TerminalViewHandle {
   root: Window;
-  /** Hand the panes host element to the DOM driver (terminal-window.ts). */
-  withHost(fn: (el: Host) => void): void;
+  panesHost: Box;
 }
 
 export function buildTerminalView(
@@ -168,6 +166,6 @@ export function buildTerminalView(
 
   return {
     root,
-    withHost: (fn) => panesHost.hostEl(fn),
+    panesHost,
   };
 }

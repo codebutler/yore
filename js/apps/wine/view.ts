@@ -33,12 +33,10 @@ import {
   fg,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface WineViewHandle {
   root: Window;
-  /** Hand the content host element to the DOM driver. */
-  withHost(fn: (el: Host) => void): void;
+  host: Box;
   /** Narrate boot progress in the window body (mirrors the progress dialog). */
   setStatus(text: string): void;
   /** Guest surface adopted — drop the boot panel, the canvas is the body now. */
@@ -76,7 +74,7 @@ export function buildWineView(
   if (!bare) root.boxBorder().bg("var(--bg-window)");
   return {
     root,
-    withHost: (fn) => host.hostEl(fn),
+    host,
     setStatus: (t) => status.set(t),
     clearLoading: () => booting.set(false),
   };
@@ -84,12 +82,12 @@ export function buildWineView(
 
 export interface GuestFrameHandle {
   root: Window;
-  withHost(fn: (el: Host) => void): void;
+  host: Box;
 }
 
 export function buildGuestFrame(chrome: WindowChrome, bare = false): GuestFrameHandle {
   const host = new Box().grow().relative().clip().minH(0);
   const root = new Window(chrome).flexCol().fill().child(host);
   if (!bare) root.boxBorder().bg("var(--bg-window)");
-  return { root, withHost: (fn) => host.hostEl(fn) };
+  return { root, host };
 }

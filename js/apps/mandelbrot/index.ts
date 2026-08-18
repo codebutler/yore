@@ -12,9 +12,8 @@
 // (continuous escape time) softens the contour bands so they don't
 // alias at the boundary.
 //
-// #627: DOM-free. Draws through a platform CanvasEl (a real fullscreen
-// canvas, mounted via mountCanvasToDocumentBody — same "js/lib/toy-shell.ts
-// makeWallpaperHost" shape every other full-window canvas wallpaper uses).
+// #627: DOM-free. Draws through the GUI Canvas Widget mounted as a fullscreen
+// surface, matching every other full-window canvas wallpaper.
 // Input rides onGlobalPointerStream with `family: "mouse"` + `phase:
 // "capture"`, which reproduces the classic document-capture mouse listeners
 // exactly; the viewport reads go through platform's viewport()/onWindowResize
@@ -27,15 +26,11 @@ import {
   onGlobalPointerStream,
   onWindowResize,
   viewport,
+  mountToDocumentBody,
   type Dispose,
   type PointerSample,
 } from "../../../sdk/platform/dom.ts";
-import {
-  createCanvas,
-  mountCanvasToDocumentBody,
-  type CanvasEl,
-} from "../../../sdk/platform/canvas.ts";
-import { prefersDark } from "../../../sdk/gui/toolkit.ts";
+import { Canvas, prefersDark } from "../../../sdk/gui/toolkit.ts";
 
 const SIM_SCALE = 4; // px per sim cell; Mandelbrot is expensive, so 4 stays under ~80k cells
 const ALPHA_CAP = 200; // a bit higher than Turing — Mandelbrot has large solid interior regions that need contrast to read
@@ -74,7 +69,7 @@ function adaptiveMaxIter(halfW: number) {
 export function create() {
   let active = false;
   let paused = false;
-  let canvas: CanvasEl | null = null;
+  let canvas: Canvas | null = null;
   let ctx: OffscreenCanvasRenderingContext2D | null = null;
   let imageData: ImageData | null = null;
   let rafId: number | null = null;
@@ -132,20 +127,20 @@ export function create() {
   }
 
   function buildCanvas() {
-    canvas = createCanvas();
+    canvas = new Canvas()
+      .fixed()
+      .inset()
+      .w("100vw")
+      .h("100vh")
+      .z(10000)
+      .pointerEvents("none")
+      .willChange("transform");
     // will-change: transform promotes the canvas to its own GPU layer.
     // Without it, the sim-resolution canvas (much smaller than its CSS
     // box) sometimes failed to composite at all on this page — pixels
     // were in the backing store but never blitted to the screen. The
     // hint is essentially free here since we repaint every frame anyway.
-    canvas.style("position", "fixed");
-    canvas.style("inset", "0");
-    canvas.style("width", "100vw");
-    canvas.style("height", "100vh");
-    canvas.style("z-index", "10000");
-    canvas.style("pointer-events", "none");
-    canvas.style("will-change", "transform");
-    disposeMount = mountCanvasToDocumentBody(canvas);
+    disposeMount = mountToDocumentBody(canvas.__deprecated_el);
   }
 
   function allocate() {

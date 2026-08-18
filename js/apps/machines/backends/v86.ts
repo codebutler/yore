@@ -17,7 +17,7 @@
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. The on-screen canvas is `sdk/platform/engine-host.ts`'s
 // `createBlitCanvas()` — a plain, never-transferred 2D canvas sized through
-// content ATTRIBUTES (not `sdk/platform/canvas.ts`'s `CanvasEl`, which PINS
+// content ATTRIBUTES (not the GUI Canvas Widget, which pins
 // the element's intrinsic size at `transferControlToOffscreen()` time — wrong
 // here, since `screen-host.ts`'s `fitWindowToGuest` re-fits the yore-window by
 // watching those same attributes with a `MutationObserver` on every guest
@@ -32,7 +32,7 @@ import { createKeyTranslator } from "./v86-keymap.ts";
 import { mouseDbg } from "./mouse-debug.ts";
 import { v86AbsPayload } from "./v86-abs-pointer.ts";
 import { mountGuestScreen } from "./screen.ts";
-import type { Host } from "../../../../sdk/platform/dom.ts";
+import type { Box } from "../../../../sdk/gui/toolkit.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge, createVirtioSerialBridge } from "./v86-serial-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
@@ -241,7 +241,7 @@ export const v86Backend: Backend = {
       },
     ];
   },
-  async boot(container: Host, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(container: Box, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
     const cv = createBlitCanvas();
     // Seed an initial size so fitWindowToGuest has dimensions before the first
     // frame; the worker reports the real resolution on the first ImageBitmap.
@@ -845,7 +845,7 @@ export const v86Backend: Backend = {
           setTimeout(resolve, 1000); // don't hang teardown if the worker is wedged
         });
         worker.terminate();
-        screen.remove();
+        screen.dispose();
       },
     };
   },

@@ -33,7 +33,6 @@ import {
   type SlideWin,
   type SlideShareModule,
 } from "./slide-window.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 import { pathLabel } from "./slide-model.ts";
 import type { SlideShareEntry } from "./share.ts";
 import type * as ShareModule from "./share.ts";
@@ -138,12 +137,7 @@ function newEntry(path: string | null, win: SlideWin, view: SlideViewHandle): Sl
 
 // Build the driver over the view's stage host + run its ready (load + history).
 function attachDriver(entry: SlideEntry): Promise<void> {
-  let hostEl: Host | null = null;
-  entry.view.withStageHost((el) => {
-    hostEl = el;
-  });
-  if (!hostEl) throw new Error("Slide stage host was not provided");
-  entry.driver = createSlideDriver(hostEl, entry);
+  entry.driver = createSlideDriver(entry.view.stageHost, entry);
   return entry.driver.ready;
 }
 

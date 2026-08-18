@@ -50,10 +50,10 @@
 // settings persist to IndexedDB via CCFS, inside the engine.
 
 import { createEngineHost, type EngineHost } from "../../../sdk/platform/engine-host.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
 import {
   devicePixelRatio,
   type Dispose,
-  type Host,
   elementWindow,
   observeElementSize,
 } from "../../../sdk/platform/dom.ts";
@@ -90,7 +90,7 @@ export function getInstance(): unknown {
 }
 
 export interface BootEngineOptions {
-  host: Host; // opaque handle to stage element; wrapped internally
+  host: Box;
   onStatus?: ((text: string) => void) | null;
 }
 
@@ -104,7 +104,7 @@ export async function bootEngine({ host, onStatus = null }: BootEngineOptions): 
   if (!host) throw new Error("bootEngine: host is required");
   // Unwrap the opaque host ONCE at entry (the DOM-free driver posture — see
   // doom-window.ts / pinball-window.ts).
-  const stageEl = host.node();
+  const stageEl = host.__deprecated_el;
 
   bootPromise = (async () => {
     // Create the engine host, which abstracts away all DOM interactions.

@@ -20,13 +20,12 @@
 import { promptDialog } from "../../dialog.ts";
 import * as vfs from "../../vfs/index.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
+import { Canvas, type Box } from "../../../sdk/gui/toolkit.ts";
 import {
   onElementPointerStream,
   onElementWheel,
   observeElementSize,
-  type Host,
 } from "../../../sdk/platform/dom.ts";
-import { createCanvas } from "../../../sdk/platform/canvas.ts";
 import {
   worldX,
   worldY,
@@ -149,9 +148,9 @@ export interface AtlasEngine {
  * AtlasState signals). Returns the plain-function handle view.ts's toolbar
  * calls drive.
  */
-export function mountAtlasEngine(hostEl: Host, state: AtlasState): AtlasEngine {
-  const canvasEl = createCanvas();
-  const el = canvasEl.el;
+export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
+  const canvasEl = new Canvas();
+  const el = canvasEl.__deprecated_el;
   el.classList.add("atlas-canvas");
   el.style.setProperty("display", "block");
   el.style.setProperty("width", "100%");
@@ -169,7 +168,7 @@ export function mountAtlasEngine(hostEl: Host, state: AtlasState): AtlasEngine {
   el.style.setProperty("--atlas-border", "rgb(var(--c-fg) / 0.35)");
   el.style.setProperty("--atlas-road", "rgb(var(--c-accent) / 0.85)");
   el.style.setProperty("--atlas-ink", "rgb(var(--c-fg))");
-  hostEl.mount(el);
+  host.child(canvasEl);
 
   const ctx = canvasEl.ctx();
   let data: AtlasData | null = null;

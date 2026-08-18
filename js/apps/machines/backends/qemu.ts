@@ -28,7 +28,7 @@
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. Same canvas/pointer-lock/keyboard shape as v86.ts —
 // see that file's header for the rationale (plain `createBlitCanvas()`, not
-// `sdk/platform/canvas.ts`'s `CanvasEl`; `sdk/platform/pointer-lock.ts`;
+// the GUI `Canvas` Widget; `sdk/platform/pointer-lock.ts`;
 // `onGlobalKeys`).
 
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
@@ -39,7 +39,7 @@ import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.ts";
 import { mouseDbg } from "./mouse-debug.ts";
 import { qcodeForKeyEvent } from "./qemu-keymap.ts";
 import { mountGuestScreen } from "./screen.ts";
-import type { Host } from "../../../../sdk/platform/dom.ts";
+import type { Box } from "../../../../sdk/gui/toolkit.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge } from "./v86-serial-bridge.ts";
 import { createAudioBridge, type QemuAudioBridge } from "./qemu-audio-bridge.ts";
@@ -244,7 +244,7 @@ export const qemuBackend: Backend = {
       },
     ];
   },
-  async boot(container: Host, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(container: Box, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
     const config = profile.config as unknown as QemuConfig;
 
     // Everything the guest needs is vendored (all three arches under
@@ -894,7 +894,7 @@ export const qemuBackend: Backend = {
         });
         // Terminating this worker also kills QEMU's nested pthread workers.
         worker.terminate();
-        screen.remove();
+        screen.dispose();
       },
     };
   },

@@ -17,7 +17,8 @@
 // `appWindows(...).find(w => w.classList...)` shape.
 
 import { appWindows } from "../../app-registry.ts";
-import { viewport, type Host, observeElementAttrs } from "../../../sdk/platform/dom.ts";
+import { viewport, observeElementAttrs } from "../../../sdk/platform/dom.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
 import { windowHandle } from "../../../sdk/platform/window.ts";
 import type { BootProgress } from "./backends/backend-types.ts";
 
@@ -52,8 +53,8 @@ export function findManagerWindow(): unknown {
 // vm-window.js. `win` is an opaque yore-window handle, resized through
 // `windowHandle(win).setFrame(...)`; `host` is the screenHost `.hostEl()`
 // box — `host.query`/`observeElementAttrs`/`canvasSize` do the actual DOM work.
-function fitWindowToGuest(win: unknown, host: Host): void {
-  const canvas = host.query("canvas");
+function fitWindowToGuest(win: unknown, host: Box): void {
+  const canvas = host.__deprecated_el.querySelector("canvas");
   if (!(canvas instanceof HTMLCanvasElement)) return;
   const CHROME_W = 6; // borders
   const CHROME_H = 58; // toolbar + statusbar + borders
@@ -76,7 +77,7 @@ function fitWindowToGuest(win: unknown, host: Host): void {
  * booted. Returns the backend's `VmHandle` (opaque to the DOM-free caller).
  */
 export async function bootGuestScreen(
-  hostEl: Host,
+  hostEl: Box,
   winEl: unknown,
   backend: unknown,
   profile: unknown,

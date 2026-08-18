@@ -495,7 +495,7 @@ export function loadClassicScript(url: string): Promise<HTMLScriptElement> {
 
 // ── the worker-blit canvas (Machines' v86/qemu backends) ────────────────
 //
-// Distinct from `sdk/platform/canvas.ts`'s `CanvasEl`: that primitive calls
+// Distinct from the GUI `Canvas` Widget: that Widget calls
 // `transferControlToOffscreen()`, which PINS the element's intrinsic
 // `width`/`height` content ATTRIBUTES at transfer time — later resizes go
 // through the offscreen context only and never touch the element's own

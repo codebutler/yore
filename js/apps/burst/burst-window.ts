@@ -77,7 +77,7 @@ import {
   type BurstPanelsCallbacks,
   type BurstPanelsHandle,
 } from "./panels.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
 import { createHistory, historyKeydown } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { isTextInput } from "../../keyboard.ts";
@@ -304,11 +304,11 @@ function adoptSheet(rootNode: ShadowRoot | Document): void {
 }
 
 export function createBurstDriver(
-  hosts: { stage: Host; rail: Host },
+  hosts: { stage: Box; rail: Box },
   entry: BurstEntry,
 ): BurstDriver {
   // ── Stage DOM (pane A) ──────────────────────────────────────────────────
-  const wrap = hosts.stage.node();
+  const wrap = hosts.stage.__deprecated_el;
   wrap.className = "burst-canvas-wrap";
   const stage = document.createElement("div");
   stage.className = "burst-stage";
@@ -324,7 +324,7 @@ export function createBurstDriver(
 
   // ── Rail (pane B) — a panels.ts widget tree mounted whole ───────────────
   const panelsView = createPanelsView(panelCallbacks(entry));
-  panelsView.root.mountInto(hosts.rail);
+  hosts.rail.child(panelsView.root);
   entry.panels = panelsView;
 
   entry.root = stage.getRootNode();

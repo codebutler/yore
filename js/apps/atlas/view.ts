@@ -52,10 +52,7 @@ export function buildAtlasView(chrome: WindowChrome): AtlasViewHandle {
   const state = createAtlasState();
 
   const stage = new Box().grow().minH(0).relative().clip();
-  let engine!: AtlasEngine;
-  stage.hostEl((el) => {
-    engine = mountAtlasEngine(el, state);
-  });
+  const engine: AtlasEngine = mountAtlasEngine(stage, state);
 
   const toolbar = new Toolbar();
   toolbar.children([

@@ -7,10 +7,10 @@
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. The canvas is a plain native element (never
-// `sdk/platform/canvas.ts`'s `CanvasEl`) — `js/wasm-worker/basilisk-host.ts`
+// the GUI `Canvas` Widget) — `js/wasm-worker/basilisk-host.ts`
 // calls `getContext("2d")` on it itself, same reason as minivmac.ts.
 
-import { type Host } from "../../../../sdk/platform/dom.ts";
+import type { Box } from "../../../../sdk/gui/toolkit.ts";
 import { BASILISKII_PROFILES } from "./basiliskii-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startBasiliskEngine } from "../../../wasm-worker/basilisk-host.ts";
@@ -132,15 +132,19 @@ export const basiliskiiBackend: Backend = {
   catalog(): Profile[] {
     return BASILISKII_PROFILES;
   },
-  async boot(container: Host, profile, savedState, _onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(container: Box, profile, savedState, _onProgress, diskOverlay): Promise<VmHandle> {
     acquireSlot("basiliskii", "Basilisk II");
     try {
       const config = profile.config as unknown as BasiliskConfig;
       const [sw, sh] = config.screen ?? [640, 480];
 
+      // Deliberately not the Canvas Widget: startBasiliskEngine owns this
+      // element's native getContext() lifecycle itself; mixing that with
+      // Canvas's local or worker rendering ownership would give the surface
+      // two owners.
       const canvas = document.createElement("canvas");
-      canvas.setAttribute("width", String(sw));
-      canvas.setAttribute("height", String(sh));
+      canvas.width = sw;
+      canvas.height = sh;
       const screen = mountGuestScreen(container, canvas);
 
       const romBytes = await bytesOf(config.rom);
@@ -303,7 +307,7 @@ export const basiliskiiBackend: Backend = {
           const files = (await engine?.destroy()) ?? [];
           engine = null;
           if (files.length) await flushExtfsToHome(files);
-          screen.remove();
+          screen.dispose();
           releaseSlot("basiliskii");
         },
       };

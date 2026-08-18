@@ -11,7 +11,7 @@
 //
 // DOM-free: uses HTMLElement primitives from sdk/platform/dom.ts.
 
-import { type Host } from "../../../../sdk/platform/dom.ts";
+import { Box } from "../../../../sdk/gui/toolkit.ts";
 
 import { ATTR_CAPTURE_INPUT } from "../../../input-capture.ts";
 
@@ -22,13 +22,8 @@ import { ATTR_CAPTURE_INPUT } from "../../../input-capture.ts";
  * `sdk/platform/dom.ts`/`engine-host.ts`, never a raw element). Returns the
  * wrapper element.
  */
-export function mountGuestScreen(container: Host, canvas: HTMLElement): HTMLElement {
-  const screen = document.createElement("div");
-  screen.style.setProperty("position", "absolute");
-  screen.style.setProperty("inset", "0");
-  screen.style.setProperty("display", "flex");
-  screen.style.setProperty("alignItems", "center");
-  screen.style.setProperty("justifyContent", "center");
+export function mountGuestScreen(container: Box, canvas: HTMLElement): Box {
+  const screen = new Box().absolute().inset(0).flexRow().items("center").justify("center");
 
   const canvasEl = canvas;
   canvasEl.style.setProperty("display", "block");
@@ -41,7 +36,7 @@ export function mountGuestScreen(container: Host, canvas: HTMLElement): HTMLElem
   // canvas holds keyboard focus — see isInputCaptured() in input-capture.ts.
   canvasEl.setAttribute(ATTR_CAPTURE_INPUT, "");
 
-  screen.append(canvasEl);
-  container.mount(screen);
+  screen.__deprecated_el.append(canvasEl);
+  container.child(screen);
   return screen;
 }

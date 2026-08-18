@@ -31,14 +31,13 @@ import {
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
 import type { TreeNodeData } from "./store.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export type FilerViewMode = "icons" | "list";
 
 export interface FilerViewHandle {
   root: Window;
   pathBarBox: Box;
-  bodyHost: Host;
+  bodyHost: Box;
   tree: Tree;
   viewMode: Signal<FilerViewMode>;
   sidebarVisible: Signal<boolean>;
@@ -170,10 +169,6 @@ export function buildFilerView(
   });
 
   const bodyHostBox = new Box().flexCol().grow().minW(0).minH(0);
-  let bodyHost: Host | null = null;
-  bodyHostBox.hostEl((el) => {
-    bodyHost = el;
-  });
 
   const sidebarToggle = new StatusToggle(sidebarVisible, {
     icon: "sidebar",
@@ -212,7 +207,7 @@ export function buildFilerView(
   return {
     root,
     pathBarBox,
-    bodyHost: bodyHost!,
+    bodyHost: bodyHostBox,
     tree,
     viewMode,
     sidebarVisible,

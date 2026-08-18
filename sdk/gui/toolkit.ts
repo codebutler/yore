@@ -60,7 +60,6 @@ import {
 import { snapWithElastic } from "./drag-math.ts";
 import { type ReorderableOpts } from "./drag-reorder.ts";
 import {
-  asHost,
   keySampleFrom,
   onElementPointerStream,
   pointerSampleFrom,
@@ -69,7 +68,6 @@ import {
   type DelegatedTarget,
   type DragData,
   type DragMechanics,
-  type Host,
   type KeySample,
   type PointerSample,
   type PointerStreamOpts,
@@ -981,6 +979,11 @@ export class Widget {
   cursor(name: string): this {
     return this.set("cursor", `var(--cursor-${name})`);
   }
+  /** A complete CSS cursor value for a runtime-generated cursor image. Static
+   *  themed cursors should continue to use cursor(name). */
+  cursorValue(value: string): this {
+    return this.set("cursor", value);
+  }
   flexCol(): this {
     this.set("display", "flex");
     return this.set("flex-direction", "column");
@@ -1027,26 +1030,8 @@ export class Widget {
     this.set("text-overflow", "ellipsis");
     return this.nowrap();
   }
-  /** ESCAPE HATCH: hand the widget's element to a DOM-owning module (a
-   *  playback backend, an emscripten engine, an app-local `-window.ts` driver)
-   *  as an OPAQUE, TYPED handle — `Host`, a class with its own methods (mount/
-   *  append/style/query/…), NOT `unknown` (see `sdk/platform/dom.ts`'s `Host`
-   *  header and `.claude/rules/platform-layering.md`). A program may hold the
-   *  handle and hand it back to a `sdk/platform/` seam, or call its methods
-   *  directly; reading a private field off it is a compile error, and a
-   *  literal forgery cannot be written (no public shape to match without a
-   *  cast). Minting one via `asHost` is blocked by a gate rather than by the
-   *  type system — `scripts/check-host-mint.mjs` allows that import only from
-   *  `sdk/gui/**` and `sdk/platform/**`. A deliberate `el as unknown as Host`
-   *  still compiles; it is banned by rule 1 of `platform-layering.md`, not by
-   *  a compiler. This is the seam for "the module renders into my box". */
-  hostEl(fn: (el: Host) => void): this {
-    fn(asHost(this.node));
-    return this;
-  }
   /** Bind a `sdk/platform/` CAPABILITY to this widget's element and return
-   *  whatever it builds — the TYPED counterpart to `.hostEl()`, which hands
-   *  out an `unknown` the receiver has to cast. The `HTMLElement` goes to the platform
+   *  whatever it builds. The `HTMLElement` goes to the platform
    *  attach function and never to the caller, so a DOM-free program gets the
    *  capability's own typed surface (`RichTextSurface`, a `TextField`, …)
    *  without an untyped hole in the middle.
@@ -1058,26 +1043,6 @@ export class Widget {
    *  Burst prove the shape). */
   attachPlatform<T>(attach: (el: HTMLElement) => T): T {
     return attach(this.node);
-  }
-  /** ESCAPE HATCH: the reverse of `.hostEl()` — append THIS widget's root as a
-   *  child of a foreign `Host` the caller doesn't own (a DOM-free renderer
-   *  that builds a Widget tree and must hand it back through someone else's
-   *  `.hostEl()` handout — e.g. Mail's preview-renderer registry passing
-   *  Calendar's invite-card renderer its raw preview container). Never a DOM
-   *  type on the caller's side. */
-  mountInto(host: Host): this {
-    host.mount(this.node);
-    return this;
-  }
-  /** ESCAPE HATCH: adopt a host-created element (an OS component like the
-   *  seek bar) as a child, with optional inline styles applied here at the
-   *  DOM boundary (the classic per-app CSS that styled the adopted child
-   *  has no toolkit home). */
-  adoptEl(el: unknown, css?: Record<string, string>): this {
-    const node = el as HTMLElement;
-    if (css) for (const [k, v] of Object.entries(css)) node.style.setProperty(k, v);
-    this.node.appendChild(node);
-    return this;
   }
   /** Observe the widget's CSS box: `fn(w, h)` fires on layout changes
    *  (ResizeObserver — content-box CSS px), disposed with the widget. */
@@ -1195,6 +1160,9 @@ export class Widget {
   relative(): this {
     return this.set("position", "relative");
   }
+  fixed(): this {
+    return this.set("position", "fixed");
+  }
   z(n: number): this {
     return this.set("z-index", `${n}`);
   }
@@ -1249,6 +1217,9 @@ export class Widget {
   }
   touchAction(v: "auto" | "none" | "pan-x" | "pan-y" | "manipulation"): this {
     return this.set("touch-action", v);
+  }
+  willChange(value: string): this {
+    return this.set("will-change", value);
   }
   wrapAnywhere(): this {
     return this.set("overflow-wrap", "anywhere");
@@ -1407,7 +1378,9 @@ export class Widget {
   scrollbarWidth(v: "auto" | "thin" | "none"): this {
     return this.set("scrollbar-width", v);
   }
-  display(v: "" | "none" | "block" | "flex" | "grid" | "inline" | "inline-flex"): this {
+  display(
+    v: "" | "none" | "block" | "flex" | "grid" | "inline" | "inline-block" | "inline-flex",
+  ): this {
     return this.set("display", v);
   }
   visibility(v: "visible" | "hidden"): this {
@@ -1478,6 +1451,9 @@ export class Widget {
   wFull(): this {
     return this.set("width", "100%");
   }
+  hFull(): this {
+    return this.set("height", "100%");
+  }
   borderCollapse(): this {
     return this.set("border-collapse", "collapse");
   }
@@ -1488,7 +1464,10 @@ export class Widget {
     return this.set("font-variant-numeric", "tabular-nums");
   }
   pixelated(): this {
-    return this.set("image-rendering", "pixelated");
+    return this.imageRendering("pixelated");
+  }
+  imageRendering(value: "auto" | "pixelated" | "crisp-edges"): this {
+    return this.set("image-rendering", value);
   }
   /** Scroll the nearest scrollable ancestor just enough to show this widget. */
   scrollIntoView(): this {
@@ -2237,9 +2216,8 @@ export class Img extends Widget {
    *  contradicting the paragraph above; the latch is gone, and the caller's
    *  own guard — which it needs regardless — is the only one.
    *
-   *  Added with that first consumer, which until now re-typed the `.hostEl()`
-   *  handout into a hand-declared `addEventListener` shape to do this; the
-   *  typed `Host` handout rejects that, correctly. */
+   *  Added with that first consumer, replacing its hand-declared native
+   *  `addEventListener` shape. */
   onLoad(fn: () => void): this {
     this.disposers.push(listen(this.node, "load", fn));
     return this;
@@ -4762,8 +4740,8 @@ export class TabbedPane extends TabStripBase {
 // wiring that needs real DOM access (link/form interception reading
 // `contentDocument`, as in surf/weave's `wireFrame` and help's
 // `wireFrameLinks`) stays app-specific and OUT of this widget — hand the
-// element to that DOM-owning helper via the inherited `.hostEl(fn)` escape
-// hatch, same as before. This widget only owns the three iframe-level knobs
+// element to that DOM-owning helper through the counted temporary native-node
+// getter. This widget only owns the three iframe-level knobs
 // that are pure attribute/property sets, no contentDocument reach-in.
 export class ContentFrame extends Widget {
   constructor() {
@@ -4831,8 +4809,8 @@ export class ContentFrame extends Widget {
 // build itself (or DID build, as raw HTML) never hands back a live reference.
 //
 // For DOM work the click/HTML model can't express — image hydration off a
-// disc, a floating popover, dblclick word lookup — the inherited `.hostEl(fn)`
-// escape hatch hands a DOM-side host module this widget's host element;
+// disc, a floating popover, dblclick word lookup — the counted temporary
+// native-node getter hands a DOM-side owner this widget's host element;
 // `el.shadowRoot` IS the nested content root to query/mutate/append into
 // (omnia's reader-host.js is the reference: it renders figures/popovers
 // straight into the HtmlView's own content root, so both the DOM and the CSS
@@ -5815,14 +5793,11 @@ export class ShareStatus extends Widget {
   }
 }
 
-// A dropdown that renders its OWN styled trigger (a chevron'd button matching
-// base.css's `yore-select` face byte-for-byte) and opens its options through the
+// A dropdown that renders its own styled trigger (the retired yore-select
+// face) and opens its options through the
 // toolkit's `openPopover`/`openMenu` with `matchWidth` — the first consumer of
 // the Surface/Popover primitive (sdk/gui/surface.ts) via the full menu engine
-// in sdk/gui/menu.ts. It NO LONGER wraps
-// the `<yore-select>` custom element: dropping that wrapper removes the last
-// toolkit dependency on js/menu.js's chrome for the dropdown popup (Phase 4
-// unifies the rest). Value is a string; `onChange` fires with the picked
+// in sdk/gui/menu.ts. Value is a string; `onChange` fires with the picked
 // value. A `{ header: "Section" }` entry renders as a display-only group
 // header row between options.
 export interface SelectOption {
@@ -5839,7 +5814,7 @@ export type SelectEntry = SelectOption | SelectHeader;
 
 // The dropdown chevron, resolved against this module (not the document base)
 // so it works under the /pc/ subpath — same reason css-import absolutizes
-// url()s. Matches base.css's `yore-select::after` glyph.
+// url()s.
 const SELECT_CHEVRON_URL = new URL(
   "../../img/icons/pixelarticons/chevron-down-2.svg",
   import.meta.url,
@@ -5859,7 +5834,7 @@ export class Select extends Widget {
 
   constructor(options: ReadonlyArray<SelectEntry>) {
     super("div");
-    // Reproduce base.css's `yore-select` closed face exactly (see that rule):
+    // Preserve the retired yore-select closed face:
     // inline-block, VT323/14, 0.03em tracking, fg(.9) on --bg-input, accent
     // border, 4px 22px 4px 6px padding (the 22px reserves the chevron slot),
     // 18px line-height, hover wash, and the open/focus outline.
@@ -6326,8 +6301,10 @@ export class SearchField extends Box {
 
 // A 2D drawing surface — GPUI's `canvas()` element (a paint closure, not a
 // retained child tree). The imperative-handle problem is solved WITHOUT leaking
-// the DOM into app code: the toolkit owns the <canvas> element and immediately
-// `transferControlToOffscreen()`s it, so the context the app draws with is a
+// the DOM into app code: the toolkit owns the <canvas> element and lazily
+// `transferControlToOffscreen()`s it when drawing is first requested, so the
+// same Widget can instead transfer its untouched surface to a worker before a
+// local context is claimed. The context a local app draws with is a
 // real OffscreenCanvasRenderingContext2D — a WebWorker-lib type, legal under
 // the app no-DOM gate (tsconfig.nodom.json compiles against es2022+webworker).
 //
@@ -6352,28 +6329,66 @@ export interface CanvasPointer {
   readonly y: number;
 }
 export class Canvas extends Widget {
-  #off: OffscreenCanvas;
-  #ctx: OffscreenCanvasRenderingContext2D;
+  #off: OffscreenCanvas | null = null;
+  #ctx: OffscreenCanvasRenderingContext2D | null = null;
+  #transferredToWorker = false;
+  #contextOptions: { readonly willReadFrequently?: boolean } | undefined;
   #size = signal<CanvasSize>({ w: 0, h: 0 });
   #fixed: CanvasSize | null = null;
 
-  constructor() {
+  constructor(contextOptions?: { readonly willReadFrequently?: boolean }) {
     super("canvas");
     // Kill the inline-element baseline gap; ride the style layer so a later
     // state flush can't clobber it.
     this.set("display", "block");
-    this.#off = (this.node as HTMLCanvasElement).transferControlToOffscreen();
-    const ctx = this.#off.getContext("2d");
-    if (!ctx) throw new Error("Canvas: 2d context unavailable");
-    this.#ctx = ctx;
+    this.#contextOptions = contextOptions;
     const ro = new ResizeObserver(() => this.#measure());
     ro.observe(this.node);
     this.disposers.push(() => ro.disconnect());
   }
 
+  #ensureContext(): OffscreenCanvasRenderingContext2D {
+    if (this.#transferredToWorker) {
+      throw new Error("Canvas: rendering control belongs to a worker");
+    }
+    if (this.#ctx) return this.#ctx;
+    const off = (this.node as HTMLCanvasElement).transferControlToOffscreen();
+    const ctx = off.getContext("2d", this.#contextOptions);
+    if (!ctx) throw new Error("Canvas: 2d context unavailable");
+    this.#off = off;
+    this.#ctx = ctx;
+    if (this.#fixed) {
+      off.width = this.#fixed.w;
+      off.height = this.#fixed.h;
+      this.#size.set(this.#fixed);
+    } else {
+      this.#measure();
+    }
+    return ctx;
+  }
+
   /** The offscreen 2D context owned by this canvas widget. */
   context(): OffscreenCanvasRenderingContext2D {
-    return this.#ctx;
+    return this.#ensureContext();
+  }
+
+  /** Compatibility spelling used by existing drawing owners. */
+  ctx(): OffscreenCanvasRenderingContext2D {
+    return this.#ensureContext();
+  }
+
+  /** Transfer this canvas to a worker before any local 2D context is claimed.
+   *  The worker chooses and owns its rendering context. */
+  transferToWorker(width: number, height: number): OffscreenCanvas {
+    if (this.#ctx || this.#off || this.#transferredToWorker) {
+      throw new Error("Canvas: rendering control was already claimed");
+    }
+    const off = (this.node as HTMLCanvasElement).transferControlToOffscreen();
+    off.width = width;
+    off.height = height;
+    this.#off = off;
+    this.#transferredToWorker = true;
+    return off;
   }
 
   /** Device-pixel ratio used when a caller sizes a fixed backing store. */
@@ -6388,10 +6403,43 @@ export class Canvas extends Widget {
    *  Without this, the bitmap tracks the CSS box at devicePixelRatio. */
   backing(w: number, h: number): this {
     this.#fixed = { w, h };
-    this.#off.width = w;
-    this.#off.height = h;
+    const ctx = this.#ensureContext();
+    ctx.canvas.width = w;
+    ctx.canvas.height = h;
     this.#size.set({ w, h });
     return this;
+  }
+
+  setBacking(w: number, h: number): this {
+    return this.backing(w, h);
+  }
+
+  clientBox(): { width: number; height: number; dpr: number } {
+    return {
+      width: this.node.clientWidth,
+      height: this.node.clientHeight,
+      dpr: this.dpr(),
+    };
+  }
+
+  clientRect(): Rect {
+    return this.rect();
+  }
+
+  computedStyle(property: string): string {
+    return getComputedStyle(this.node).getPropertyValue(property);
+  }
+
+  fitBackingToClientBox(): { width: number; height: number; dpr: number } {
+    const box = this.clientBox();
+    if (box.width && box.height) {
+      this.#fixed = null;
+      const ctx = this.#ensureContext();
+      ctx.canvas.width = Math.round(box.width * box.dpr);
+      ctx.canvas.height = Math.round(box.height * box.dpr);
+      this.#size.set({ w: box.width, h: box.height });
+    }
+    return box;
   }
 
   #measure(): void {
@@ -6400,26 +6448,29 @@ export class Canvas extends Widget {
     const w = this.node.clientWidth;
     const h = this.node.clientHeight;
     if (!w || !h) return;
-    this.#off.width = Math.round(w * dpr);
-    this.#off.height = Math.round(h * dpr);
+    if (this.#ctx) {
+      this.#ctx.canvas.width = Math.round(w * dpr);
+      this.#ctx.canvas.height = Math.round(h * dpr);
+    }
     this.#size.set({ w, h });
   }
 
   #applyTransform(): void {
     const dpr = this.#fixed ? 1 : globalThis.devicePixelRatio || 1;
-    this.#ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.#ensureContext().setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   /** Reactive paint: runs once the widget has a size, and again whenever a
    *  signal read inside `fn` changes — or the widget resizes. Draw in CSS
    *  pixels (backing pixels under `.backing()`); the transform is pre-applied. */
   paint(fn: (ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void): this {
+    const ctx = this.#ensureContext();
     return this.own(
       effect(() => {
         const size = this.#size.get();
         if (!size.w) return;
         this.#applyTransform();
-        fn(this.#ctx, size);
+        fn(ctx, size);
       }),
     );
   }
@@ -6429,6 +6480,7 @@ export class Canvas extends Widget {
   onFrame(
     fn: (dt: number, ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void,
   ): this {
+    const ctx = this.#ensureContext();
     let raf = 0;
     let last = performance.now();
     const loop = (t: number) => {
@@ -6437,7 +6489,7 @@ export class Canvas extends Widget {
       const size = this.#size.get();
       if (size.w) {
         this.#applyTransform();
-        fn(dt, this.#ctx, size);
+        fn(dt, ctx, size);
       }
       raf = requestAnimationFrame(loop);
     };
@@ -6457,6 +6509,16 @@ export class Canvas extends Widget {
 
   onPointerLeave(fn: () => void): this {
     return this.own(listen(this.node, "pointerleave", fn));
+  }
+
+  focus(): this {
+    this.node.focus();
+    return this;
+  }
+
+  blur(): this {
+    this.node.blur();
+    return this;
   }
 }
 

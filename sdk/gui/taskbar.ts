@@ -991,45 +991,6 @@ html[data-taskbar-edge="right"] yore-show-desktop {
     cursor: var(--cursor-grabbing);
 }
 
-/* Taskbar hover preview (js/taskbar/task-preview.js) — a live thumbnail of
-   the window, rasterized via html-in-canvas, floating above its task button.
-   Body-mounted floater, so it lives in this global sheet. */
-.yore-task-preview {
-    position: fixed;
-    z-index: 100000;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 8px;
-    background: var(--bg-window);
-    border: 1px solid rgb(var(--c-fg) / 0.25);
-    box-shadow: 0 6px 22px rgb(0 0 0 / 0.28);
-    pointer-events: none;
-    opacity: 0;
-    transform: translateY(4px);
-    transition:
-        opacity 0.12s ease,
-        transform 0.12s ease;
-}
-.yore-task-preview.visible {
-    opacity: 1;
-    transform: translateY(0);
-}
-.yore-task-preview-title {
-    font-size: 13px;
-    line-height: 1.1;
-    color: rgb(var(--c-fg) / 0.85);
-    max-width: 240px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.yore-task-preview-thumb {
-    display: block;
-    border: 1px solid rgb(var(--c-fg) / 0.15);
-    background: var(--bg-window);
-}
-
 /* Virtual-desktop buzz (js/virtual-desktops.js) — its own taskbar group next
    to Show Desktop, a 2×2 grid of cells with the current desktop highlighted.
    The border-left is its left divider; Show Desktop's own border-left forms the
@@ -1041,30 +1002,6 @@ html[data-taskbar-edge="right"] yore-show-desktop {
     padding: 0 9px;
     height: 100%;
     border-left: 1px solid rgb(var(--c-accent) / 0.35);
-}
-.yore-buzz {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2px;
-    width: 16px;
-    height: 16px;
-}
-.yore-buzz-cell {
-    margin: 0;
-    padding: 0;
-    border: 0;
-    border-radius: 1px;
-    background: rgb(var(--c-fg) / 0.25);
-    cursor: var(--cursor-pointer);
-}
-.yore-buzz-cell:hover {
-    background: rgb(var(--c-fg) / 0.45);
-}
-.yore-buzz-cell.is-active {
-    background: rgb(var(--c-accent) / 0.95);
-}
-.yore-buzz-cell.is-active:hover {
-    background: rgb(var(--c-accent) / 1);
 }
 html.mobile .yore-desktop-buzz {
     display: none;
@@ -1166,11 +1103,6 @@ html[data-taskbar-edge="right"] .yore-desktop-buzz {
   .yore-ql-glyph > .px-icon {
     width: 16px;
     height: 16px;
-  }
-  .yore-ql-broken {
-    width: 12px;
-    height: 12px;
-    border: 1px dashed rgb(var(--c-fg) / 0.45);
   }
 }
 

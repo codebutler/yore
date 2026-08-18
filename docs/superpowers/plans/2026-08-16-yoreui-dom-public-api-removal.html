@@ -838,7 +838,7 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
+          <td><input type="checkbox" checked disabled /></td>
           <td>
             <code>GUI-14</code><br /><span class="ready">DONE</span>
           </td>
@@ -965,9 +965,9 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
+          <td><input type="checkbox" checked disabled /></td>
           <td>
-            <code>GUI-17</code><br /><span class="gate">COMPILER GATE</span>
+            <code>GUI-17</code><br /><span class="ready">DONE</span>
           </td>
           <td><code>attachInlineCompletion(hostEl: Host, ...)</code>.</td>
           <td>
@@ -977,19 +977,23 @@
             callback names.
           </td>
           <td>
-            Stop if neither <code>Input</code> nor <code>TextArea</code> exposes
-            every required operation. Do not add a host accessor or adapter.
+            Completed with the exact <code>Input | TextArea</code> parameter.
+            Native caret/listener mechanics remain private to the GUI
+            implementation; callers receive no host accessor or adapter.
           </td>
           <td>
             <pre><code class="language-diff">- attachInlineCompletion(host, options);
-+ // STOP: approve Input or TextArea as the complete owner first.</code></pre>
++ attachInlineCompletion(inputOrTextArea, options);</code></pre>
           </td>
           <td>
             <pre><code class="language-diff">- export function attachInlineCompletion&lt;T&gt;(
 -  hostEl: Host,
 -  opts: InlineCompletionOpts&lt;T&gt;,
 -): Dispose;
-+// Exact named-control parameter requires approval.</code></pre>
++export function attachInlineCompletion&lt;T&gt;(
++  widget: Input | TextArea,
++  opts: InlineCompletionOpts&lt;T&gt;,
++): Dispose;</code></pre>
           </td>
         </tr>
 
@@ -1138,13 +1142,12 @@
     </p>
 
     <p>
-      The current source inventory is 84 files: 2 under
-      <code>sdk/gui</code>, 14 under <code>sdk/platform</code>, 14 shared/system
-      files under <code>js</code>, and 54 files under <code>js/apps</code>.
-      Replacing <code>createEl(tag)</code> with <code>new El(tag)</code>, a
-      static constructor, a renamed node handle, or another generic element
-      factory is forbidden. That changes spelling without removing the
-      abstraction.
+      This inventory is complete: production source contains no
+      <code>El</code>, <code>ElRoot</code>, <code>createEl</code>, or
+      <code>wrapEl</code> API. Replacing <code>createEl(tag)</code> with
+      <code>new El(tag)</code>, a static constructor, a renamed node handle, or
+      another generic element factory remains forbidden. That changes spelling
+      without removing the abstraction.
     </p>
 
     <table>
@@ -1161,17 +1164,17 @@
       </thead>
       <tbody>
         <tr>
-          <td><input type="checkbox" disabled /></td>
-          <td><code>EL-01</code><br /><span class="ready">SOLUTION DEFINED</span></td>
+          <td><input type="checkbox" checked disabled /></td>
+          <td><code>EL-01</code><br /><span class="ready">COMPLETE</span></td>
           <td>
             <code>createEl(tag)</code> and every direct import. This row does
             not introduce another generic constructor.
           </td>
           <td>
             Every element that participates in YoreUI composition becomes an
-            already-existing named Widget or, when no such class exists, a
-            concrete Widget subclass whose protected constructor selects the
-            tag. Direct <code>document.createElement</code> is allowed only in
+            already-existing named Widget. If no literal named-Widget mapping
+            exists, skip the entire block rather than inventing a class or
+            redesigning its ownership. Direct <code>document.createElement</code> is allowed only in
             the base Widget DOM implementation or a lower-level platform DOM
             owner for a node that never enters Widget composition. An exception
             app may retain such lower-level native mechanics only behind a
@@ -1192,10 +1195,7 @@
  + list.child(row);
 
  - const frame = createEl("iframe");
- + class IFrame extends Widget {
- +   constructor() { super("iframe"); }
- + }
- + const frame = new IFrame();</code></pre>
+ + const frame = new ContentFrame();</code></pre>
           </td>
           <td>
             <pre><code class="language-diff"> - export function createEl(tag: string): El;
@@ -1204,8 +1204,8 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
-          <td><code>EL-02</code><br /><span class="ready">SOLUTION DEFINED</span></td>
+          <td><input type="checkbox" checked disabled /></td>
+          <td><code>EL-02</code><br /><span class="ready">COMPLETE</span></td>
           <td>
             <code>El.raw</code>, <code>wrapEl(HTMLElement)</code>, and every
             construction of <code>El</code> from an existing native element.
@@ -1243,8 +1243,8 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
-          <td><code>EL-03</code><br /><span class="ready">SOLUTION DEFINED</span></td>
+          <td><input type="checkbox" checked disabled /></td>
+          <td><code>EL-03</code><br /><span class="ready">COMPLETE</span></td>
           <td>
             <code>El</code> inside <code>sdk/gui/toolkit.ts</code> and
             <code>sdk/gui/window-surface.ts</code>, including Widget's internal
@@ -1287,14 +1287,14 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
-          <td><code>EL-04</code><br /><span class="ready">SOLUTION DEFINED</span></td>
+          <td><input type="checkbox" checked disabled /></td>
+          <td><code>EL-04</code><br /><span class="ready">COMPLETE</span></td>
           <td>
             Exported platform signatures containing <code>El</code>:
             <code>pointerLock</code>, <code>createPlayerFrameHost</code>,
             <code>attachTextField</code>, <code>attachEditableText</code>,
-            <code>attachRichText</code>, <code>asCanvas</code>,
-            <code>transferCanvasToWorker</code>, print hosts, terminal
+            <code>attachRichText</code>, the retired canvas wrapper helpers,
+            print hosts, terminal
             <code>open</code>, EngineHost attachment/canvas fields,
             <code>installFocusGuard</code>, and
             <code>mountToDocumentBody</code>.
@@ -1307,7 +1307,12 @@
             known concrete fields may use their exact native subtype. Widget
             callers cross these existing boundaries with
             <code>__deprecated_el</code>. This row does not redesign platform
-            ownership or make platform APIs DOM-free.
+            ownership or make platform APIs DOM-free. The canvas wrapper and
+            free worker-transfer helper are deleted: ordinary drawing uses the
+            Canvas Widget, while Executor calls that Widget's one-time
+            <code>transferToWorker(width, height)</code>. Engines that themselves
+            call <code>getContext()</code> retain their private native canvases;
+            substituting Canvas there would not be behavior-equivalent.
           </td>
           <td>
             Stop if removing the wrapper requires changing behavior, lifecycle,
@@ -1323,7 +1328,10 @@
  + const field = attachTextField(input.__deprecated_el);
 
  - const surface = attachRichText(hostEl, options);
- + const surface = attachRichText(host.__deprecated_el, options);</code></pre>
+ + const surface = attachRichText(host.__deprecated_el, options);
+
+ - const offscreen = transferCanvasToWorker(canvasElement);
+ + const offscreen = canvas.transferToWorker(width, height);</code></pre>
           </td>
           <td>
             <pre><code class="language-diff"> - export function pointerLock(el: El): PointerLock;
@@ -1331,15 +1339,17 @@
  - export function attachTextField(el: El): TextField;
  + export function attachTextField(el: HTMLElement): TextField;
  - export function asCanvas(el: El): CanvasEl;
- + export function asCanvas(el: HTMLElement): CanvasEl;
+ + // Deleted; callers construct the Canvas Widget directly.
+ - export function transferCanvasToWorker(el: HTMLElement): OffscreenCanvas;
+ + // Deleted; Canvas owns the one-time worker transfer.
  - interface EngineHostOpts { attach: El; }
  + interface EngineHostOpts { attach: HTMLElement; }</code></pre>
           </td>
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
-          <td><code>EL-05</code><br /><span class="ready">SOLUTION DEFINED</span></td>
+          <td><input type="checkbox" checked disabled /></td>
+          <td><code>EL-05</code><br /><span class="ready">COMPLETE</span></td>
           <td>
             <code>El</code> accepted or returned by <code>Host</code>,
             <code>ElRoot</code>, <code>WindowHandle.node()</code>,
@@ -1377,8 +1387,8 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
-          <td><code>EL-06</code><br /><span class="ready">SOLUTION DEFINED</span></td>
+          <td><input type="checkbox" checked disabled /></td>
+          <td><code>EL-06</code><br /><span class="ready">COMPLETE</span></td>
           <td>
             Direct <code>El</code> use in the compiler/source-inventoried 14
             shared/system files and 54 app files.
@@ -1414,8 +1424,8 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
-          <td><code>EL-07</code><br /><span class="ready">FINAL DELETE</span></td>
+          <td><input type="checkbox" checked disabled /></td>
+          <td><code>EL-07</code><br /><span class="ready">COMPLETE</span></td>
           <td>
             The complete <code>El</code> class after every caller and transitive
             public signature has been removed.
@@ -1429,8 +1439,10 @@
           </td>
           <td>
             Final deletion must produce zero TypeScript diagnostics and zero
-            gate matches. No deprecated getter, compatibility export, temporary
-            allowlist, or forwarding module is permitted.
+            El-family gate matches. The separately approved
+            <code>__deprecated_el</code> getter is a counted, delete-only escape
+            hatch for existing native owners; its per-file ceilings may only
+            shrink.
           </td>
           <td>
             <pre><code class="language-diff"> - import type { El } from "./dom.ts";

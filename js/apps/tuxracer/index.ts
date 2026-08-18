@@ -32,10 +32,7 @@ export function create() {
     },
     (chrome) => {
       const view = buildTuxRacerView(chrome);
-      // hostEl runs synchronously — driver is assigned before build returns.
-      view.withHost((el) => {
-        driver = createTuxRacerDriver(el);
-      });
+      driver = createTuxRacerDriver(view.host);
       return { driver: () => driver! };
     },
     {

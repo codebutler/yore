@@ -6,6 +6,7 @@
 // DOM module — not imported by bun tests.
 
 import { Surface } from "../../sdk/gui/surface.ts";
+import { Canvas } from "../../sdk/gui/toolkit.ts";
 import { dbg, type GeckoPopup } from "./chrome.ts";
 
 export interface PopupHostEngine {
@@ -35,7 +36,7 @@ interface LivePopup {
   w: number;
   h: number;
   surface: Surface;
-  canvas: HTMLCanvasElement;
+  canvas: Canvas;
 }
 
 function mods(e: MouseEvent | WheelEvent): number {
@@ -44,13 +45,9 @@ function mods(e: MouseEvent | WheelEvent): number {
   );
 }
 
-function blitBgra(canvas: HTMLCanvasElement, w: number, h: number, pixels: Uint8Array): void {
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = Math.max(1, w);
-    canvas.height = Math.max(1, h);
-  }
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
+function blitBgra(canvas: Canvas, w: number, h: number, pixels: Uint8Array): void {
+  canvas.setBacking(Math.max(1, w), Math.max(1, h));
+  const ctx = canvas.ctx();
   const img = ctx.createImageData(w, h);
   const dst = new Uint32Array(img.data.buffer);
   const n = Math.min(dst.length, pixels.byteLength >>> 2);
@@ -105,7 +102,7 @@ export function createPopupHost(opts: {
   }
 
   function bindInput(p: LivePopup): void {
-    const cv = p.canvas;
+    const cv = p.canvas.__deprecated_el;
     cv.tabIndex = -1;
     const toEngine = (e: MouseEvent | WheelEvent) => {
       const r = cv.getBoundingClientRect();
@@ -168,13 +165,8 @@ export function createPopupHost(opts: {
   function createOne(pop: GeckoPopup): LivePopup {
     const surface = new Surface();
     surface.band("menu").popupChrome().p(0).m(0).clip().lineHeight(0).pointerEvents("auto");
-    const canvas = document.createElement("canvas");
-    canvas.tabIndex = -1;
-    canvas.style.display = "block";
-    canvas.style.width = "100%";
-    canvas.style.height = "100%";
-    canvas.style.outline = "none";
-    surface.adoptEl(canvas);
+    const canvas = new Canvas().tabIndex(-1).display("block").wFull().hFull().outline("none");
+    surface.child(canvas);
     surface.mountToBody();
     surface.dismissOn({ outside: true, escape: true }, rollup);
     const livePop: LivePopup = {

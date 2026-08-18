@@ -171,11 +171,8 @@ function stage(): WobblyStage | null {
 }
 
 /** A 1×1 transparent source for the frame before the host has any bitmap. */
-function blankSource(): HTMLCanvasElement {
-  const c = document.createElement("canvas");
-  c.width = 1;
-  c.height = 1;
-  return c;
+function blankSource(): OffscreenCanvas {
+  return new OffscreenCanvas(1, 1);
 }
 
 export type WobbleHandle = {

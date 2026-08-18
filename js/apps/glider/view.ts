@@ -6,7 +6,6 @@
 // app CSS: fluent styles + token colors only; the canvas/overlay styling is the
 // driver's adopted sheet. Same shape as the Pinball toolkit port.
 
-import type { Host } from "../../../sdk/platform/dom.ts";
 import {
   Window,
   Box,
@@ -37,7 +36,7 @@ export interface GliderViewOpts {
 
 export interface GliderView {
   root: Window;
-  withStageHost(fn: (el: Host) => void): void;
+  stageHost: Box;
   setRoom(text: string): void;
   setLives(text: string): void;
   setScore(text: string): void;
@@ -99,7 +98,7 @@ function gliderView(cx: ViewCx, opts: GliderViewOpts): GliderViewBody {
 
   return {
     root,
-    withStageHost: (fn) => stageHost.hostEl(fn),
+    stageHost,
     setRoom: (text) => room.set(text),
     setLives: (text) => lives.set(text),
     setScore: (text) => score.set(text),

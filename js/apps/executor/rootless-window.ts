@@ -18,9 +18,9 @@
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. Everything element/canvas-DOM lives behind
-// `sdk/platform/dom.ts` (`HTMLElement`, `Host`, typed events, `onWindowResize`,
-// `mountToDocumentBody`) and `sdk/platform/canvas.ts` (`CanvasEl`,
-// `createCanvas`, `dataUrlFromImageData`) — this file never names a DOM type
+// `sdk/platform/dom.ts` (typed events and `onWindowResize`) and the GUI
+// `Canvas` Widget; cursor encoding remains in `dataUrlFromImageData`. This
+// file never names a DOM type
 // or touches `.raw`.
 
 import { mountToolkitWindow } from "../../gui-app.ts";
@@ -38,7 +38,8 @@ import {
   onElementKeys,
 } from "../../../sdk/platform/dom.ts";
 import { windowHandle } from "../../../sdk/platform/window.ts";
-import { createCanvas, dataUrlFromImageData, type CanvasEl } from "../../../sdk/platform/canvas.ts";
+import { dataUrlFromImageData } from "../../../sdk/platform/canvas.ts";
+import { Box, Canvas } from "../../../sdk/gui/toolkit.ts";
 
 // ── wasm ABI (byte-for-byte sync with vendor/executor yorebridge.cpp) ──────
 
@@ -122,7 +123,7 @@ interface GuestView {
    *  through to closeWindow/showWindowGroup, never touched directly. */
   win: unknown;
   winEl: HTMLElement | null;
-  canvas: CanvasEl | null;
+  canvas: Canvas | null;
   image: ImageData | null;
   w: number;
   h: number;
@@ -334,7 +335,7 @@ export function createRootlessCompositor(
   // ── per-window input wiring: canvas-local → guest-global coords ───────
 
   function wireInput(view: GuestView): () => void {
-    const cv = view.canvas!.el;
+    const cv = view.canvas!.__deprecated_el;
     const toGuest = (p: PointerSample) => {
       const rect = cv.getBoundingClientRect();
       return {
@@ -442,28 +443,21 @@ export function createRootlessCompositor(
       (chrome) => {
         view.setTitle = (t) => chrome.setTitle(t);
         const frame = buildExecutorView(chrome);
-        frame.withHost((el) => {
-          // Clip the buffer to the visible desktop (below the menubar /
-          // on-screen); the canvas may be larger and offset negatively.
-          el.style("overflow", "hidden");
-          const canvas = el.canvas();
+        {
+          frame.host.clip();
+          const canvas = new Canvas();
+          frame.host.child(canvas);
           canvas.setBacking(w, h);
           // data-no-drag: the guest's own titlebar handles dragging (same
           // seam as the Wayland compositor's CSD clients / Wine native).
-          canvas.el.dataset["noDrag"] = "";
+          canvas.__deprecated_el.dataset["noDrag"] = "";
           // tabindex=0: a bare <canvas> is not focusable, so without this
           // `cv.focus()` in wireInput's drag-start is a no-op and the
           // canvas-scoped keydown/keyup listeners never fire (dead keyboard).
-          canvas.el.setAttribute("tabindex", "0");
-          canvas.style("position", "absolute");
-          canvas.style("left", "0");
-          canvas.style("top", "0");
-          canvas.style("display", "block");
-          canvas.style("outline", "none");
-          canvas.style("cursor", cursorCss);
+          canvas.tabIndex(0).absolute().left(0).top(0).outline("none").cursorValue(cursorCss);
           view.canvas = canvas;
           view.image = new ImageData(w, h);
-        });
+        }
         return frame;
       },
     ).then(({ win }) => {
@@ -551,11 +545,8 @@ export function createRootlessCompositor(
     const vis = visibleHostSize(view);
     view.cropLeft = Math.max(0, vis.x - view.gx);
     view.cropTop = Math.max(0, vis.y - view.gy);
-    canvas.style("width", view.w + "px");
-    canvas.style("height", view.h + "px");
-    canvas.style("left", -view.cropLeft + "px");
-    canvas.style("top", -view.cropTop + "px");
-    const host = canvas.el.parentElement;
+    canvas.w(view.w).h(view.h).left(-view.cropLeft).top(-view.cropTop);
+    const host = canvas.__deprecated_el.parentElement;
     host?.style.setProperty("overflow", "hidden");
     let dw = 0;
     let dh = 0;
@@ -579,8 +570,7 @@ export function createRootlessCompositor(
     winEl.style.setProperty("left", vis.x + "px");
     winEl.style.setProperty("top", vis.y + "px");
     if (view.canvas) {
-      view.canvas.style("left", -view.cropLeft + "px");
-      view.canvas.style("top", -view.cropTop + "px");
+      view.canvas.left(-view.cropLeft).top(-view.cropTop);
     }
   }
 
@@ -670,7 +660,7 @@ export function createRootlessCompositor(
   let strip: {
     win: unknown;
     winEl: HTMLElement | null;
-    canvas: CanvasEl | null;
+    canvas: Canvas | null;
     image: ImageData | null;
     unwire: (() => void) | null;
     w: number;
@@ -682,7 +672,7 @@ export function createRootlessCompositor(
     const st = {
       win: null as unknown,
       winEl: null as HTMLElement | null,
-      canvas: null as CanvasEl | null,
+      canvas: null as Canvas | null,
       image: null as ImageData | null,
       unwire: null as (() => void) | null,
       w,
@@ -712,21 +702,17 @@ export function createRootlessCompositor(
       },
       (chrome) => {
         const frame = buildExecutorView(chrome);
-        frame.withHost((el) => {
-          const canvas = el.canvas();
+        {
+          const canvas = new Canvas();
+          frame.host.child(canvas);
           canvas.setBacking(w, h);
-          canvas.el.dataset["noDrag"] = "";
+          canvas.__deprecated_el.dataset["noDrag"] = "";
           // tabindex=0 — see the content-window mount above; the strip canvas
           // goes through the same wireInput()/cv.focus()/cv.onKeys() path.
-          canvas.el.setAttribute("tabindex", "0");
-          canvas.style("position", "absolute");
-          canvas.style("left", "0");
-          canvas.style("top", "0");
-          canvas.style("display", "block");
-          canvas.style("outline", "none");
+          canvas.tabIndex(0).absolute().left(0).top(0).outline("none");
           st.canvas = canvas;
           st.image = new ImageData(w, h);
-        });
+        }
         return frame;
       },
     ).then(({ win }) => {
@@ -756,9 +742,8 @@ export function createRootlessCompositor(
       // so any body chrome inset lands on the frame, not clipped canvas.
       showWindowGroup(win);
       if (st.canvas) {
-        st.canvas.style("width", w + "px");
-        st.canvas.style("height", h + "px");
-        const host = st.canvas.el.parentElement;
+        st.canvas.w(w).h(h);
+        const host = st.canvas.__deprecated_el.parentElement;
         const dw = host ? winEl.offsetWidth - host.clientWidth : 0;
         const dh = host ? winEl.offsetHeight - host.clientHeight : 0;
         winEl.style.setProperty("width", w + Math.max(0, dw) + "px");
@@ -824,35 +809,31 @@ export function createRootlessCompositor(
   // ── the dropdown-menu overlay (full-desktop, while a menu is down) ─────
 
   let overlay: {
-    el: HTMLElement;
+    host: Box;
     detach: Dispose;
-    canvases: { canvas: CanvasEl; l: number; t: number; w: number; h: number }[];
+    canvases: { canvas: Canvas; l: number; t: number; w: number; h: number }[];
     unwire: () => void;
   } | null = null;
 
   function ensureOverlay(): void {
     if (overlay) return;
-    const el = document.createElement("div");
     // Above every Yore window (the documented full-desktop overlay band) and
     // capturing ALL pointer input while a menu is tracked — MenuSelect owns
     // the mouse, exactly like the real Mac.
-    el.style.setProperty("position", "fixed");
-    el.style.setProperty("inset", "0");
-    el.style.setProperty("z-index", "10000");
-    el.style.setProperty("cursor", "var(--cursor-default)");
+    const host = new Box().fixed().inset(0).z(10000).cursor("default");
     const fwd = (type: number) => (p: PointerSample) => {
       p.preventDefault();
       pushInput(type, Math.round(p.clientX), Math.round(p.clientY), 0);
     };
-    const disposeStream = onElementPointerStream(el, {
+    const disposeStream = onElementPointerStream(host.__deprecated_el, {
       onDown: fwd(IN_DOWN),
       onMove: fwd(IN_MOVE),
       onUp: fwd(IN_UP),
       onContextMenu: (p) => p.preventDefault(),
     });
-    const detach = mountToDocumentBody(el);
+    const detach = mountToDocumentBody(host.__deprecated_el);
     overlay = {
-      el,
+      host,
       detach,
       canvases: [],
       unwire: disposeStream,
@@ -863,6 +844,7 @@ export function createRootlessCompositor(
     if (!overlay) return;
     overlay.unwire();
     overlay.detach();
+    overlay.host.dispose();
     overlay = null;
   }
 
@@ -892,15 +874,11 @@ export function createRootlessCompositor(
       if (w <= 0 || h <= 0) continue;
       let c = overlay.canvases[i];
       if (!c || c.l !== l || c.t !== t || c.w !== w || c.h !== h) {
-        if (c) c.canvas.el.remove();
-        const canvas = createCanvas();
+        if (c) c.canvas.dispose();
+        const canvas = new Canvas();
         canvas.setBacking(w, h);
-        canvas.style("position", "absolute");
-        canvas.style("left", l + "px");
-        canvas.style("top", t + "px");
-        canvas.style("width", w + "px");
-        canvas.style("height", h + "px");
-        overlay.el.append(canvas.el);
+        canvas.absolute().left(l).top(t).w(w).h(h);
+        overlay.host.child(canvas);
         c = { canvas, l, t, w, h };
         overlay.canvases[i] = c;
       }
@@ -909,7 +887,7 @@ export function createRootlessCompositor(
       c.canvas.ctx().putImageData(img, 0, 0);
     }
     while (overlay.canvases.length > menuCount) {
-      overlay.canvases.pop()?.canvas.el.remove();
+      overlay.canvases.pop()?.canvas.dispose();
     }
   }
 
@@ -917,9 +895,9 @@ export function createRootlessCompositor(
 
   function applyCursor(css: string): void {
     cursorCss = css;
-    for (const v of views.values()) v.canvas?.style("cursor", css);
-    strip?.canvas?.style("cursor", css);
-    if (overlay) overlay.el.style.setProperty("cursor", css);
+    for (const v of views.values()) v.canvas?.cursorValue(css);
+    strip?.canvas?.cursorValue(css);
+    overlay?.host.cursorValue(css);
   }
 
   function syncCursor(): void {
@@ -1071,8 +1049,7 @@ export function createRootlessCompositor(
         view.w = w;
         view.h = h;
         view.canvas.setBacking(w, h);
-        view.canvas.style("width", w + "px");
-        view.canvas.style("height", h + "px");
+        view.canvas.w(w).h(h);
         view.image = new ImageData(w, h);
         view.lastDirtySeq = 0; // force full reblit
         fitView(view);

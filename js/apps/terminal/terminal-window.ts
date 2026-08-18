@@ -27,7 +27,8 @@ import { dispatchUrl, isInternalUrl } from "../../url-schemes.ts";
 import { notify } from "../../notify.ts";
 import { beep } from "../../audio.ts";
 import { tooltip } from "../../tooltip.ts";
-import { type Host, type KeySample } from "../../../sdk/platform/dom.ts";
+import { type KeySample } from "../../../sdk/platform/dom.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
 import { createXtermRenderer } from "./renderer-xterm.ts";
 import { openSession } from "./session.ts";
 import { openShSession } from "../../ash/sh-session.ts";
@@ -153,10 +154,11 @@ interface TabHeavy {
 }
 
 export function createTerminalDriver(
-  hostEl: Host,
+  hostWidget: Box,
   store: TerminalStore,
   cb: TerminalDriverCallbacks,
 ): TerminalDriver {
+  const hostEl = hostWidget.__deprecated_el;
   const heavy = new Map<string, TabHeavy>();
   let disposed = false;
 
@@ -235,7 +237,7 @@ export function createTerminalDriver(
       killHeavy(det.heavy);
       return;
     }
-    hostEl.mount(det.heavy.screen);
+    hostEl.append(det.heavy.screen);
     heavy.set(det.tab.id, det.heavy);
     // Numbering is per-window, so an adopted tab can arrive with a number this
     // window already shows — give it a fresh one (and re-label it if it was
@@ -328,7 +330,7 @@ export function createTerminalDriver(
     screen.style.setProperty("position", "absolute");
     screen.style.setProperty("inset", "0");
     screen.style.setProperty("background", "var(--bg-input)");
-    hostEl.mount(screen);
+    hostEl.append(screen);
 
     // Build the renderer (Ghostty's is async — it compiles WASM the first time).
     let renderer: Renderer;
@@ -468,11 +470,17 @@ export function createTerminalDriver(
 
   // Refocus the active tab on any pointer activity in the panes (doom-style),
   // and keep the active grid fitted as the window resizes.
-  hostEl.onPointerDown(() => focusActive());
-  const stopObserveSize = hostEl.onResize(() => {
+  const onPointerDown = (): void => focusActive();
+  hostEl.addEventListener("pointerdown", onPointerDown);
+  const resizeObserver = new ResizeObserver(() => {
     const id = store.activeId.get();
     if (id) heavy.get(id)?.renderer.fit();
   });
+  resizeObserver.observe(hostEl);
+  const stopObserveSize = (): void => {
+    hostEl.removeEventListener("pointerdown", onPointerDown);
+    resizeObserver.disconnect();
+  };
 
   return {
     newTab,

@@ -12,8 +12,7 @@
 // ./render.js, ./menu.js, ./sprites.js, ./state.js — index.ts owns the sim +
 // alerts + tray services; this driver only owns the device DOM + render loop.
 
-import { type Host } from "../../../sdk/platform/dom.ts";
-import { createCanvas } from "../../../sdk/platform/canvas.ts";
+import { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { Box, Button, Label, accent, bgWindow, fg } from "../../../sdk/gui/toolkit.ts";
 import { drawLCD, startRenderLoop, stopRenderLoop } from "./render.ts";
 import { handleButton } from "./menu.ts";
@@ -40,8 +39,9 @@ export interface EggDriver {
   paint(): void;
 }
 
-export function createEggDriver(host: Host, sink: EggSink): EggDriver {
-  const root = new Box().flexRow().justify("center").padT(14).padX(18).padB(18).mountInto(host);
+export function createEggDriver(host: Box, sink: EggSink): EggDriver {
+  const root = new Box().flexRow().justify("center").padT(14).padX(18).padB(18);
+  host.child(root);
   const device = new Box()
     .w(220)
     .padT(22)
@@ -78,17 +78,12 @@ export function createEggDriver(host: Host, sink: EggSink): EggDriver {
       "radial-gradient(ellipse at 50% 40%, light-dark(#c8d7a8, #aac28a) 0%, light-dark(#9eb084, #7c9268) 75%, light-dark(#889a72, #647a52) 100%)",
     );
 
-  const canvasSurface = createCanvas();
-  canvasSurface.style("position", "absolute");
-  canvasSurface.style("inset", "0");
-  canvasSurface.style("width", "100%");
-  canvasSurface.style("height", "100%");
-  canvasSurface.style("image-rendering", "pixelated");
+  const canvasSurface = new Canvas().absolute().inset().wFull().hFull().pixelated();
   // 48x32 LCD backing store; CSS scales it up with image-rendering: pixelated.
   canvasSurface.setBacking(48, 32);
 
   bezel.child(glow);
-  bezel.__deprecated_el.append(canvasSurface.el);
+  bezel.child(canvasSurface);
 
   const buttons = new Box().flexRow().gap(16).mT(4);
 

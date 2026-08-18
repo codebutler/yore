@@ -38,7 +38,6 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 import { isMobile } from "../../mobile.ts";
 import {
   LETTERS,
@@ -279,9 +278,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     onRandom: () => void openRandom(),
     onXref: (title: string) => void openXref(title),
   });
-  let webviewEl: Host | null = null;
-  content.hostEl((el) => (webviewEl = el));
-  const host = createReaderHost(webviewEl, {
+  const host = createReaderHost(content.webview, {
     lookup: (word: string) => byKey.get("dictionary")!.lookup!(word),
     isCurrent: (token: number) => token === reqToken,
     activeKey: () => active.key,

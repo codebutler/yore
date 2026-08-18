@@ -23,7 +23,8 @@ import { createNetBridge } from "./v86-net-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { createRawXtermTerminal } from "../../../../sdk/platform/vendors/xterm-terminal.ts";
-import { type Host, observeElementSize } from "../../../../sdk/platform/dom.ts";
+import { observeElementSize } from "../../../../sdk/platform/dom.ts";
+import { Box } from "../../../../sdk/gui/toolkit.ts";
 import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 
 // Guest NIC MAC allocation on the shared vnet bridge — a module-level counter
@@ -99,7 +100,7 @@ export const tinyemuBackend: Backend = {
   catalog(): Profile[] {
     return TINYEMU_PROFILES;
   },
-  async boot(container: Host, profile, _savedState, onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(container: Box, profile, _savedState, onProgress, diskOverlay): Promise<VmHandle> {
     const config = profile.config as unknown as TinyEmuConfig;
 
     // Native virtio-9p pc-VFS bridge (#658): raw 9P T-messages from the
@@ -120,13 +121,9 @@ export const tinyemuBackend: Backend = {
     }
 
     // Mount surface: fill the screen host with a dark terminal panel.
-    const mount = document.createElement("div");
-    mount.style.setProperty("position", "absolute");
-    mount.style.setProperty("inset", "0");
-    mount.style.setProperty("background", "#000");
-    mount.style.setProperty("padding", "4px");
-    mount.style.setProperty("boxSizing", "border-box");
-    container.mount(mount);
+    const mount = new Box().absolute().inset(0).bg("#000").p(4).boxBorder();
+    container.child(mount);
+    const mountElement = mount.__deprecated_el;
 
     const term = createRawXtermTerminal({
       fontFamily: "'VT323', monospace",
@@ -135,7 +132,7 @@ export const tinyemuBackend: Backend = {
       convertEol: false, // the guest tty already emits CRLF
       scrollback: 2000,
     });
-    term.open(mount);
+    term.open(mountElement);
     term.fit();
     term.focus();
 
@@ -217,7 +214,7 @@ export const tinyemuBackend: Backend = {
       worker.postMessage({ type: "resize", cols, rows });
     });
     // Re-fit on window resize.
-    const offResize = observeElementSize(mount, () => term.fit());
+    const offResize = observeElementSize(mountElement, () => term.fit());
 
     onProgress?.({ loaded: 0, fileName: "riscv64 guest" });
     let diskOverlayBuf: ArrayBuffer | null = null;
@@ -320,7 +317,7 @@ export const tinyemuBackend: Backend = {
         offResize();
         worker.terminate();
         term.dispose();
-        mount.remove();
+        mount.dispose();
       },
     };
   },

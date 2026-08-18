@@ -39,7 +39,7 @@ export async function startEngine({
    *  MUST be a plain, never-transferred canvas: this file calls
    *  `getContext("2d")` on it directly, which throws on one whose control was
    *  already handed to an `OffscreenCanvas` (e.g. via
-   *  `sdk/platform/canvas.ts`'s `CanvasEl`). */
+   *  the GUI `Canvas` Widget). */
   canvas: HTMLElement;
   romBytes: Uint8Array;
   diskBytes: Uint8Array;

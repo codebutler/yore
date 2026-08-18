@@ -3,9 +3,9 @@
 // layer down — no DOM Keyframe type crosses the boundary); the effect ids
 // come from model.js's TRANSITIONS. Used by play.js + present.js after they
 // render the destination card, which hand the card element across as a typed
-// `HTMLElement` (both are true DOM drivers, `tsconfig.drivers.json` — they build the
-// card with `document.createElement` and wrap it once via `direct native element` before
-// calling in). clip-path / opacity only — no box movement — so the card's
+// `HTMLElement` (both are true DOM drivers in `tsconfig.drivers.json`, and
+// their card renderer owns the native node before calling in). clip-path /
+// opacity only — no box movement — so the card's
 // own `overflow: hidden` clipping is unaffected.
 
 import { type AnimFrame } from "../../../sdk/platform/dom.ts";

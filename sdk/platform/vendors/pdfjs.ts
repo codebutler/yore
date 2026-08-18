@@ -1,15 +1,15 @@
 // sdk/platform/vendors/pdfjs.ts — pdf.js's DOM-owning rendering glue (#627
 // Phase 3 §5, the viewer port). pdf.js is a vendored, third-party DOM surface
 // for two reasons that don't fit `sdk/platform/canvas.ts`'s transfer-based
-// `CanvasEl`: (1) `TextLayer.render()` builds its own live child `<span>`
+// the GUI `Canvas` Widget: (1) `TextLayer.render()` builds its own live child `<span>`
 // tree straight into a container element, with per-span inline styles keyed
 // to base rules only pdf.js's own stylesheet defines — there is no "hand it a
 // context" seam, the library owns real DOM; and (2) the page canvases feed
 // thumbnails and a search-highlight walk built on `Range`/`TreeWalker`,
-// real-DOM-only APIs. `CanvasEl` is deliberately NOT used for the page
+// real-DOM-only APIs. The GUI `Canvas` Widget is deliberately NOT used for the page
 // canvases either: pdf.js's own `page.render()` wants a genuine on-DOM
 // `CanvasRenderingContext2D` from `canvas.getContext("2d", …)`, not the
-// transfer-based `OffscreenCanvasRenderingContext2D` `CanvasEl` hands out (a
+// transfer-based `OffscreenCanvasRenderingContext2D` the GUI `Canvas` hands out (a
 // canvas whose control has been transferred offscreen can no longer have
 // `getContext` called on the element the way this integration needs).
 //
@@ -37,7 +37,7 @@
 // down; the next `buildPageSlots()`/`buildThumbs()` call replaces them.
 
 import { TextLayer } from "../../../vendor/pdfjs/pdfjs.mjs";
-import type { Dispose, Host } from "../dom.ts";
+import type { Dispose } from "../dom.ts";
 
 /** Thumbnails render at this CSS width, px. */
 export const THUMB_WIDTH = 116;
@@ -215,9 +215,7 @@ export interface PdfPageHost {
   scrollCurrentHighlightIntoView(idx: number): void;
 }
 
-export function createPdfPageHost(scrollHost: Host, thumbsHost: Host): PdfPageHost {
-  const scroll = scrollHost.node();
-  const thumbsWrap = thumbsHost.node();
+export function createPdfPageHost(scroll: HTMLElement, thumbsWrap: HTMLElement): PdfPageHost {
   const doc = scroll.ownerDocument;
 
   const styleEl = doc.createElement("style");

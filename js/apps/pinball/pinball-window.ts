@@ -4,7 +4,7 @@
 // host element via `.hostEl()`; everything genuinely per-frame — the 2D
 // canvas, the game-over overlay, the hand-rolled arcade physics, and the rAF
 // loop — lives here, expressed entirely through `sdk/platform/dom.ts` +
-// `canvas.ts`'s opaque handles (`HTMLElement`/`CanvasEl`/`Host`, the module-level
+// the GUI Canvas Widget and typed platform operations (the module-level
 // `onGlobalKeys`). No DOM type is named anywhere in this file —
 // it's checked DOM-free by tsconfig.nodom.json, same gate as every other
 // toolkit app. (It used to be a DOM-typed `tsconfig.drivers.json` driver, back
@@ -20,13 +20,8 @@
 // sub-stepped 6× per frame so the ball can't tunnel; ball speed is clamped after
 // each sub-step.
 
-import {
-  onGlobalKeys,
-  type Dispose,
-  type Host,
-  type KeySample,
-} from "../../../sdk/platform/dom.ts";
-import { createCanvas } from "../../../sdk/platform/canvas.ts";
+import { onGlobalKeys, type Dispose, type KeySample } from "../../../sdk/platform/dom.ts";
+import { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { Box, Label, keyframes } from "../../../sdk/gui/toolkit.ts";
 
 // ── Geometry / tuning ──────────────────────────────────────────────
@@ -171,17 +166,16 @@ export interface PinballDriver {
   stop(): void;
 }
 
-export function createPinballDriver(host: Host, sink: PinballSink): PinballDriver {
-  const stage = new Box().relative().w(PF_W).h(PF_H).bg("rgb(var(--c-fg) / 0.04)").mountInto(host);
-  const canvasEl = createCanvas();
-  canvasEl.style("display", "block");
-  canvasEl.style("width", `${PF_W}px`);
-  canvasEl.style("height", `${PF_H}px`);
-  canvasEl.style(
-    "background",
-    "radial-gradient(circle at 50% 35%, rgb(var(--c-accent) / 0.10), rgb(var(--c-accent) / 0.02) 70%), rgb(var(--c-fg) / 0.03)",
-  );
-  stage.__deprecated_el.append(canvasEl.el);
+export function createPinballDriver(container: Box, sink: PinballSink): PinballDriver {
+  const stage = new Box().relative().w(PF_W).h(PF_H).bg("rgb(var(--c-fg) / 0.04)");
+  container.child(stage);
+  const canvasEl = new Canvas()
+    .w(PF_W)
+    .h(PF_H)
+    .bg(
+      "radial-gradient(circle at 50% 35%, rgb(var(--c-accent) / 0.10), rgb(var(--c-accent) / 0.02) 70%), rgb(var(--c-fg) / 0.03)",
+    );
+  stage.child(canvasEl);
   canvasEl.setBacking(PF_W, PF_H);
 
   const overlay = new Box()

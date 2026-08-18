@@ -1,5 +1,5 @@
 // executor-window.ts — the page-side driver for Executor. The toolkit view
-// hands the stage host here via `.hostEl()`; the framed screen <canvas>,
+// hands the stage Widget here; the framed screen <canvas>,
 // input forwarding, audio playback, and clipboard bridging all go through
 // `sdk/platform/` (dom.ts/canvas.ts) so this file never names a DOM type.
 //
@@ -14,8 +14,8 @@
 // the engine's SharedArrayBuffer heap directly (rootless snapshot table,
 // input ring, futex rings) — the same cross-thread SAB seams as before, just
 // with the module's home moved off the page. Framed mode transfers the
-// visible `<canvas>`'s rendering control to the worker via
-// `sdk/platform/canvas.ts`'s `transferCanvasToWorker` — a genuinely
+// visible Canvas Widget's rendering control to the worker via its one-time
+// `transferToWorker()` operation — a genuinely
 // different shape from `sdk/platform/engine-host.ts`'s `EngineHost.boot()`
 // (an in-page glue that calls `getContext` on the element itself; see that
 // module's header), so this driver builds its canvas directly with
@@ -62,14 +62,13 @@ import {
   onGlobalKeys,
   onGlobalPointerStream,
   installFocusGuard,
-  type Host,
   type PointerSample,
   type KeySample,
   type Dispose,
   onElementPointerStream,
   elementHasFocus,
 } from "../../../sdk/platform/dom.ts";
-import { transferCanvasToWorker } from "../../../sdk/platform/canvas.ts";
+import { Box, Canvas } from "../../../sdk/gui/toolkit.ts";
 
 // The /yore futex ring's data region — the per-round read/write chunk cap for
 // the standalone SAB the worker's VFSFS root mount blocks on (the worker
@@ -203,11 +202,11 @@ function debugFlag(key: string): boolean {
   return localStorageGet(key) === "1";
 }
 
-/** Frameless mode mounts NO screen window: pass hostEl=null and no page-side
+/** Frameless mode mounts NO screen window: omit hostWidget and no page-side
  *  canvas exists at all (the SDL screen canvas is a dummy OffscreenCanvas in
  *  the worker; input arrives via the bridge ring, never a canvas). */
 export function createExecutorDriver(
-  hostEl: Host | null,
+  hostWidget: Box | null,
   opts: ExecutorDriverOptions = {},
 ): ExecutorInstance {
   // Per-instance identity (docs/executor-per-instance-plan.md). The default
@@ -225,33 +224,34 @@ export function createExecutorDriver(
   // transferred to the worker at boot (SDL's software blit paints it from
   // there); this element keeps the page jobs — focus, and the input listeners
   // that forward into the worker.
-  let canvasEl: HTMLElement | null = null;
-  if (hostEl != null) {
-    const host = hostEl;
-    host.clear();
-    const stage = document.createElement("div");
-    stage.style.setProperty("position", "relative");
-    stage.style.setProperty("width", "100%");
-    stage.style.setProperty("height", "100%");
-    stage.style.setProperty("display", "flex");
-    stage.style.setProperty("align-items", "center");
-    stage.style.setProperty("justify-content", "center");
-    stage.style.setProperty("background", "#000");
-    stage.style.setProperty("overflow", "hidden");
-    const cv = document.createElement("canvas");
-    cv.setAttribute("id", "canvas");
-    cv.setAttribute("width", String(SCREEN_W));
-    cv.setAttribute("height", String(SCREEN_H));
-    cv.setAttribute("tabindex", "-1");
-    cv.style.setProperty("display", "block");
-    cv.style.setProperty("width", SCREEN_W + "px");
-    cv.style.setProperty("height", SCREEN_H + "px");
-    cv.style.setProperty("background", "#000");
-    cv.style.setProperty("outline", "0");
-    onElementPointerStream(cv, { onContextMenu: (p) => p.preventDefault() });
-    stage.append(cv);
-    host.mount(stage);
-    canvasEl = cv;
+  let canvasEl: Canvas | null = null;
+  let canvasNative: HTMLElement | null = null;
+  if (hostWidget) {
+    hostWidget.clearChildren();
+    const stage = new Box()
+      .relative()
+      .wFull()
+      .hFull()
+      .flexRow()
+      .items("center")
+      .justify("center")
+      .bg("#000")
+      .clip();
+    const canvas = new Canvas()
+      .controlId("canvas")
+      .tabIndex(-1)
+      .display("block")
+      .w(SCREEN_W)
+      .h(SCREEN_H)
+      .bg("#000")
+      .outline("none");
+    canvasNative = canvas.__deprecated_el;
+    onElementPointerStream(canvasNative, {
+      onContextMenu: (p) => p.preventDefault(),
+    });
+    stage.child(canvas);
+    hostWidget.child(stage);
+    canvasEl = canvas;
   }
 
   let worker: Worker | null = null;
@@ -553,7 +553,7 @@ export function createExecutorDriver(
 
       // Host provided → framed (the canvas IS the Mac screen), even when the
       // global decoration preference is frameless.
-      const rootless = hostEl == null && rootlessEnabled();
+      const rootless = hostWidget == null && rootlessEnabled();
       // Rootless: the guest screen IS the Yore desktop (identity coordinate
       // map) — size it to the viewport minus the taskbar. Whole-screen apps
       // (MacPaint's gray "desk" window with its palettes) then fill the
@@ -665,7 +665,7 @@ export function createExecutorDriver(
       };
       const transfer: Transferable[] = [];
       if (canvasEl) {
-        const offscreen = transferCanvasToWorker(canvasEl);
+        const offscreen = canvasEl.transferToWorker(SCREEN_W, SCREEN_H);
         bootMsg.canvas = offscreen;
         transfer.push(offscreen);
       }
@@ -682,10 +682,10 @@ export function createExecutorDriver(
         }
       }, 1000);
 
-      if (canvasEl) {
-        cleanups.push(wireFramedInput(canvasEl, w));
+      if (canvasEl && canvasNative) {
+        cleanups.push(wireFramedInput(canvasNative, w));
         canvasEl.focus();
-        installFocusGuard(canvasEl, { isLive: () => !!worker });
+        installFocusGuard(canvasNative, { isLive: () => !!worker });
       }
 
       await ready;
@@ -731,7 +731,7 @@ export function createExecutorDriver(
   // the frontmost content window). Framed: focus the screen canvas.
   function raise(): void {
     if (compositor) compositor.raise();
-    else if (canvasEl?.isConnected) canvasEl.focus();
+    else if (canvasNative?.isConnected) canvasEl?.focus();
   }
 
   return { boot, teardown, raise, group };

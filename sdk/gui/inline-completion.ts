@@ -1,5 +1,5 @@
 // sdk/gui/inline-completion.ts — a generic "trigger-character + fragment"
-// inline completion popover for an opaque `.hostEl()` text-field handout.
+// inline completion popover owned by an exact Input or TextArea.
 // App-neutral: the trigger character, the candidate source, and the row
 // renderer are all caller-supplied opts — nothing here names any one app's
 // grammar or CSS classes. Built on `openListbox` (sdk/gui/listbox.ts, itself
@@ -17,13 +17,12 @@
 // lives in sdk/gui (an app-neutral widget layer, same posture as
 // `openListbox`/`openMenu`), not sdk/platform (the DOM-capability boundary).
 //
-// The host element arrives as a `Host` handle and is unwrapped via
-// `Host.node()` (sdk/platform/dom.ts) — same posture as every other
-// `.hostEl()` consumer — so a DOM-free caller never holds a DOM type itself.
+// Native text-control mechanics stay private here; callers provide an exact
+// Input or TextArea and never hold a DOM type.
 
-import { Box, type Widget } from "./toolkit.ts";
+import { Box, type Input, type TextArea, type Widget } from "./toolkit.ts";
 import { openListbox, type ListboxHandle } from "./listbox.ts";
-import type { Host, Dispose } from "../platform/dom.ts";
+import type { Dispose } from "../platform/dom.ts";
 
 export interface InlineCompletionOpts<T> {
   /** The single character that starts a completion fragment (e.g. "@"). */
@@ -45,11 +44,14 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Attach trigger-character inline completion to an opaque `.hostEl()`
- *  textarea/input handout. Returns a disposer that removes the listeners and
+/** Attach trigger-character inline completion to an exact textarea/input
+ *  widget. Returns a disposer that removes the listeners and
  *  closes any open popover. */
-export function attachInlineCompletion<T>(hostEl: Host, opts: InlineCompletionOpts<T>): Dispose {
-  const el = hostEl.node();
+export function attachInlineCompletion<T>(
+  widget: Input | TextArea,
+  opts: InlineCompletionOpts<T>,
+): Dispose {
+  const el = widget.__deprecated_el;
   if (!(el instanceof HTMLInputElement) && !(el instanceof HTMLTextAreaElement)) {
     throw new Error("Inline completion requires an input or textarea");
   }

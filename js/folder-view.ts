@@ -56,14 +56,12 @@ import { dropOnFolder } from "./drop-action.ts";
 import { extractDropFiles, importDropFilesInto } from "./external-drop.ts";
 import { openIconMenu, openFolderMenu } from "./icon-menu.ts";
 import { isDropletEntry } from "./scripting/droplet-manifest.ts";
-import { type Host } from "../sdk/platform/dom.ts";
 import type { Box, IconGrid, IconGridKeyInput } from "../sdk/gui/toolkit.ts";
 // `sdk/gui/toolkit.ts` (DataTable in list mode, IconGrid in icon mode) is
 // loaded lazily at the point of use.
 
 export interface FolderViewHandle {
-  el: unknown; // opaque; use mountInto() in DOM-free contexts
-  mountInto: (host: Host) => void;
+  mountInto: (host: Box) => void;
   refresh: () => void;
   navigate: (path: string) => void;
   setViewMode: (mode: string) => void;
@@ -290,7 +288,7 @@ export function createFolderView(opts: {
   function render() {
     doRender().catch((err) => {
       console.error("[folder-view] render:", err);
-      while (root.firstChild) root.removeChild(root.firstChild);
+      root.replaceChildren();
       const errEl = document.createElement("div");
       errEl.className = "yore-folder-view-error yore-selectable";
       errEl.textContent = "Render failed: " + (err?.message || err);
@@ -307,7 +305,7 @@ export function createFolderView(opts: {
       listGrid.dispose();
       listGrid = null;
     }
-    while (root.firstChild) root.removeChild(root.firstChild);
+    root.replaceChildren();
     let entries: FolderEntry[] = [];
     let listErr: Error | null = null;
     if (entriesOverride) {
@@ -619,12 +617,9 @@ export function createFolderView(opts: {
               tooltip(glyphEl, syncStatus === "syncing-up" ? "Uploading…" : "Downloading…");
             }
             upgradeGlyphWhenDetected(glyphEl, r);
-            return new Span()
-              .inlineFlex()
-              .items("center")
-              .gap(6)
-              .adoptEl(glyphEl)
-              .child(new Span(r.label || r.name || ""));
+            const cell = new Span().inlineFlex().items("center").gap(6);
+            cell.__deprecated_el.append(glyphEl);
+            return cell.child(new Span(r.label || r.name || ""));
           },
         },
         { id: "type", header: "Kind", sortable: true, width: 110, accessor: (r) => kindLabel(r) },
@@ -796,7 +791,7 @@ export function createFolderView(opts: {
       listGrid.dispose();
       listGrid = null;
     }
-    while (root.firstChild) root.removeChild(root.firstChild);
+    root.replaceChildren();
   }
 
   // Live sync overlays: patch glyph classes without a full folder refresh.
@@ -809,9 +804,8 @@ export function createFolderView(opts: {
 
   render();
   return {
-    el: root as unknown,
-    mountInto(host: Host) {
-      host.mount(root);
+    mountInto(host: Box) {
+      host.__deprecated_el.append(root);
     },
     refresh,
     navigate,

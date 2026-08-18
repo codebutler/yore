@@ -38,10 +38,7 @@ export function create() {
     },
     (chrome) => {
       const view = buildDoomView(chrome);
-      // hostEl runs synchronously — driver is assigned before build returns.
-      view.withHost((el) => {
-        driver = createDoomDriver(el);
-      });
+      driver = createDoomDriver(view.host);
       return { driver: () => driver! };
     },
     {

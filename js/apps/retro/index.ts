@@ -30,9 +30,7 @@ export function create() {
         emulationMenuItems: () => driver?.emulationMenuItems() ?? [],
         helpMenuItems: () => driver?.helpMenuItems() ?? [],
       });
-      view.withStageHost((el) => {
-        driver = createRetroDriver(el, { setStatus: (text) => view.setStatus(text) });
-      });
+      driver = createRetroDriver(view.stageHost, { setStatus: (text) => view.setStatus(text) });
       return view;
     },
     {

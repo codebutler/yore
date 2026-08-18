@@ -15,7 +15,8 @@
 // tsconfig.nodom.json. Never a `.raw` read — mounting the built stage into
 // the opaque `.hostEl()` handout goes through `Host.mount`.
 
-import { type Host, adoptElementWhenRooted } from "../../../sdk/platform/dom.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
+import { adoptElementWhenRooted } from "../../../sdk/platform/dom.ts";
 import { createEngineHost } from "../../../sdk/platform/engine-host.ts";
 
 // The classic style.css, verbatim — the game's own stylesheet styles a
@@ -63,7 +64,7 @@ export interface TuxRacerDriver {
   teardown(): void;
 }
 
-export function createTuxRacerDriver(hostEl: Host): TuxRacerDriver {
+export function createTuxRacerDriver(host: Box): TuxRacerDriver {
   const stage = document.createElement("div");
   stage.classList.add("stage");
   stage.setAttribute("id", "game");
@@ -165,7 +166,7 @@ export function createTuxRacerDriver(hostEl: Host): TuxRacerDriver {
   loadingOverlay.append(loadingSpan);
   stage.append(loadingOverlay);
 
-  hostEl.mount(stage);
+  host.__deprecated_el.append(stage);
 
   let gameHandle: { stop(): void } | null = null;
   let booting = false;

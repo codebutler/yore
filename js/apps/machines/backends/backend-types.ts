@@ -163,7 +163,7 @@
 // unavoidable `.mount()` call. `VmHandle`'s methods are likewise plain
 // data/functions — no DOM type is named anywhere in this contract.
 
-import type { Host } from "../../../../sdk/platform/dom.ts";
+import type { Box } from "../../../../sdk/gui/toolkit.ts";
 
 /** Stable gallery entry for one bootable OS/config. `config` is
  *  backend-private: the manager persists it opaquely and hands it back to
@@ -338,7 +338,7 @@ export interface Backend {
   /** optional: the profile's downloadable part-streamed OS images (see header) */
   imageAssets?(profile: Profile): ImageAsset[];
   boot(
-    container: Host,
+    container: Box,
     profile: Profile,
     savedState?: Blob,
     onProgress?: (p: BootProgress) => void,

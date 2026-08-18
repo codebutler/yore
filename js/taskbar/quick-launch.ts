@@ -22,6 +22,7 @@ import type { GlyphSpec } from "../icon-glyph.ts";
 import { wireDragReorder } from "./drag-reorder.ts";
 import { createQuickLaunchIcon } from "./elements.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
+import { Box, fg } from "../../sdk/gui/toolkit.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
@@ -132,9 +133,8 @@ async function rebuild() {
     if (r && r.glyph) {
       paintGlyph(glyphHost, r.glyph);
     } else {
-      const ph = document.createElement("div");
-      ph.className = "yore-ql-broken";
-      glyphHost.appendChild(ph);
+      const placeholder = new Box().w(12).h(12).border(fg(0.45), 1, "dashed");
+      glyphHost.appendChild(placeholder.__deprecated_el);
     }
   }
   // Leave animation: shrink to zero width + fade, then yank the DOM.

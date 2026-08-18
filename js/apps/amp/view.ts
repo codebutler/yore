@@ -1,11 +1,11 @@
 // view.ts — Amp's toolkit chrome. Four window bodies:
 //   • Controls (lead): the Winamp-style display grid (time readout + now-playing
-//     marquee host + volume/panel-toggle row), the seek-bar host, and the
+//     marquee + volume/panel-toggle row), the seek bar, and the
 //     transport row (prev/play/pause/stop/next/eject + shuffle/repeat/cat).
-//   • Viz / Playlist: each is a `.hostEl()` box handed to the DOM driver.
+//   • Viz / Playlist: retained Widget surfaces owned by the driver.
 //   • Sequencer: direct Box/Canvas widget composition from sequencer.ts.
 // Zero app body CSS: fluent widget styles + token colors; the driver adopts the
-// surface + keyframe sheets. Play/pause visibility, toggle-active state, and the
+// cluster-chrome sheet. Play/pause visibility, toggle-active state, and the
 // time/state readout are all driven by store signals — no imperative UI poking.
 
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -25,7 +25,6 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import type { AmpStore, PanelId } from "./store.ts";
 import type { AmpDriver } from "./amp-window.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface ControlsCallbacks {
   onPlay: () => void;
@@ -104,7 +103,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(timeCur)
     .child(metaRow);
 
-  // Now-playing marquee — irreducibly imperative; the driver fills this host.
+  // Now-playing marquee — the driver fills this retained widget.
   const nowPlayingHost = new Box().grow().minW(0);
   const trackBox = new Box()
     .flexRow()
@@ -248,28 +247,27 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(seekHost)
     .child(transport);
 
-  // Hand the imperative hosts to the driver (runs synchronously in this owner).
-  nowPlayingHost.hostEl((el) => driver.attachNowPlaying(el));
-  seekHost.hostEl((el) => driver.attachSeek(el));
+  driver.attachNowPlaying(nowPlayingHost);
+  driver.attachSeek(seekHost);
 
   return { root };
 }
 
 // ── single-host companion windows ────────────────────────────────────────────
-function hostWindow(chrome: WindowChrome, attach: (el: Host) => void): ViewHandle {
+function hostWindow(chrome: WindowChrome, attach: (host: Box) => void): ViewHandle {
   return mountView(chrome, (cx) => {
     const host = new Box().grow().fill().minW(0).minH(0).relative();
     const root = new Window(cx.chrome).flexCol().fill().bg("var(--bg-window)").child(host);
-    host.hostEl(attach);
+    attach(host);
     return { root };
   });
 }
 
 export function buildVizView(chrome: WindowChrome, driver: AmpDriver): ViewHandle {
-  return hostWindow(chrome, (el) => driver.attachViz(el));
+  return hostWindow(chrome, (host) => driver.attachViz(host));
 }
 export function buildPlaylistView(chrome: WindowChrome, driver: AmpDriver): ViewHandle {
-  return hostWindow(chrome, (el) => driver.attachPlaylist(el));
+  return hostWindow(chrome, (host) => driver.attachPlaylist(host));
 }
 export function buildSequencerView(chrome: WindowChrome, driver: AmpDriver): ViewHandle {
   return mountView(chrome, (cx) => {

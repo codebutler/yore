@@ -146,7 +146,7 @@ export const EDGE_MARGIN = 8;
 // openMenu + sdk/gui/listbox.ts's openListbox). A menu/select/popover opened
 // FROM inside an open modal dialog therefore always paints above it purely
 // by z-index — no reparenting, no MutationObserver, no top-layer
-// coordination — which is what makes a yore-select dropdown inside e.g. the
+// coordination — which is what makes a Select dropdown inside e.g. the
 // Log Off panel render correctly.
 //
 // Escape arbitration is the OTHER half of "who's on top", and it's owned
@@ -188,7 +188,7 @@ export interface DismissOpts {
 }
 
 // A floating layer host: a `position: fixed` element mounted in document.body,
-// with a z-band, front-raise, and self-dismissal wiring. Popover builds on it;
+// with a z-band and self-dismissal wiring. Popover builds on it;
 // dialogs/tooltips can later too (Phase 4).
 export class Surface extends Widget {
   private _mounted = false;
@@ -215,15 +215,6 @@ export class Surface extends Widget {
   /** Set the surface's z-band (yore-window scheme). */
   band(b: ZBand): this {
     return this.z(Z_BANDS[b]);
-  }
-
-  /** Bring the surface to the front of its z-band by making it the last
-   *  child of `document.body` — same z-index resolves to DOM order, so a
-   *  re-append paints it over earlier same-band siblings. */
-  raise(): this {
-    const parent = this.node.parentNode;
-    if (parent) parent.appendChild(this.node);
-    return this;
   }
 
   /** Append the host to `document.body`. Idempotent. */

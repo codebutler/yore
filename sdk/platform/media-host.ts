@@ -8,7 +8,7 @@
 // deliberately doesn't carry (same rationale as canvas.ts owning
 // `HTMLCanvasElement`/`OffscreenCanvas`).
 //
-// THE TYPING TRICK (precedent: canvas.ts's `CanvasEl.ctx()`). `MediaHost.video`
+// THE TYPING TRICK (precedent: the GUI `Canvas.context()`). `MediaHost.video`
 // hands back the REAL <video> element, narrowed to the `MediaSurface`
 // structural shape (`videoWidth`/`videoHeight` — the two reads cam's filter
 // pipeline needs every frame). Because the runtime value genuinely IS the
@@ -33,7 +33,7 @@
 //     of a raw `MediaStreamConstraints` (a DOM type program code — and even
 //     this file's own public signature — must not name).
 
-import { type Host, type Dispose } from "./dom.ts";
+import { type Dispose } from "./dom.ts";
 import type { CanvasSurface } from "./canvas.ts";
 
 /** The platform-owned <video> element, narrowed to the two live reads a
@@ -55,8 +55,7 @@ export interface CameraConstraints {
 }
 
 export interface MediaHostOpts {
-  /** Opaque host handle the <video> mounts into (a `.hostEl()` handout). */
-  attach: Host;
+  attach: HTMLElement;
   className?: string;
   /** false = fully transparent + non-interactive: cam's hidden frame source,
    *  drawn FROM but never shown directly. Default true (flick's visible

@@ -34,10 +34,7 @@ export function create() {
     },
     (chrome) => {
       const view = buildWasm4View(chrome);
-      // hostEl runs synchronously — driver is assigned before build returns.
-      view.withHost((el) => {
-        driver = createWasm4Driver(el);
-      });
+      driver = createWasm4Driver(view.host);
       return { driver: () => driver! };
     },
   );

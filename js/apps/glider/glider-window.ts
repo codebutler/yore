@@ -1,15 +1,14 @@
 // glider-window.ts — the DOM-FREE playfield driver for Glider (#627 Phase 3
 // capability-host port). The toolkit view (view.ts) builds the chrome (New
 // Game toolbar + ROOM/LIVES/SCORE statusbar) and hands this file the empty
-// stage host element via `.hostEl()`; everything genuinely per-frame — the
+// stage host element via the counted deprecated native handoff; everything genuinely per-frame — the
 // 512×342 1-bit canvas, the game-over/pause overlay, the physics step, the
 // rAF loop, and the keyboard input — lives here, expressed entirely through
-// `sdk/platform/dom.ts` + `canvas.ts`'s opaque handles (the `Host` methods
-// `.mount`/`.adoptStyles`/`.addClass`, plus `asCanvas` and `onGlobalKeys`).
+// the Canvas Widget plus the value-only input helpers in `sdk/platform/dom.ts`.
 // No DOM type is named anywhere in this file — it's checked
 // DOM-free by tsconfig.nodom.json, same gate as every other toolkit app. (It
 // used to be a
-// DOM-typed `tsconfig.drivers.json` driver, back when `.hostEl()` handed out
+// DOM-typed `tsconfig.drivers.json` driver, back when the public Widget API handed out
 // a raw `HTMLElement` and keyup only had `document.addEventListener` to reach
 // for; the capability-host primitives retired that need. Same shape as the
 // Pinball toolkit port, `js/apps/pinball/pinball-window.ts`.)
@@ -18,13 +17,8 @@
 // / renderGame — which internally drive rooms.ts / entities.ts / sprites.ts) and
 // ./sounds.ts (play); this file only wires them to the canvas + input + HUD.
 
-import {
-  onGlobalKeys,
-  type Dispose,
-  type Host,
-  type KeySample,
-} from "../../../sdk/platform/dom.ts";
-import { createCanvas } from "../../../sdk/platform/canvas.ts";
+import { onGlobalKeys, type Dispose, type KeySample } from "../../../sdk/platform/dom.ts";
+import { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { Box, Label, keyframes, prefersDark } from "../../../sdk/gui/toolkit.ts";
 import { createGame, stepGame, renderGame } from "./game.ts";
 import { play as playFx } from "./sounds.ts";
@@ -60,15 +54,11 @@ export interface GliderDriver {
   stop(): void;
 }
 
-export function createGliderDriver(host: Host, sink: GliderSink): GliderDriver {
-  const stage = new Box().relative().w(W).h(H).bg("#000").mountInto(host);
-  const canvasEl = createCanvas();
-  canvasEl.style("display", "block");
-  canvasEl.style("width", `${W}px`);
-  canvasEl.style("height", `${H}px`);
-  canvasEl.style("image-rendering", "pixelated");
-  canvasEl.style("background", "#fff");
-  stage.__deprecated_el.append(canvasEl.el);
+export function createGliderDriver(container: Box, sink: GliderSink): GliderDriver {
+  const stage = new Box().relative().w(W).h(H).bg("#000");
+  container.child(stage);
+  const canvasEl = new Canvas().w(W).h(H).pixelated().bg("#fff");
+  stage.child(canvasEl);
   canvasEl.setBacking(W, H);
   const ctx = canvasEl.ctx();
   ctx.imageSmoothingEnabled = false;

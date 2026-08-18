@@ -114,7 +114,7 @@ export interface ViewerEngine {
 }
 
 export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle): ViewerEngine {
-  const host = createPdfPageHost(view.scrollHost, view.thumbsHost);
+  const host = createPdfPageHost(view.scrollHost.__deprecated_el, view.thumbsHost.__deprecated_el);
 
   const v = {
     ready: false,

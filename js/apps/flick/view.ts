@@ -33,7 +33,6 @@ import { FRAME_ROWS } from "./asciimation.ts";
 import { createAsciimationBackend } from "./asciimation-backend.ts";
 import { createVideoBackend } from "./video-backend.ts";
 import type { PlaybackBackend } from "./backend-types.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 // Canonical ASCIImation viewport. Jansen's original player ran at a fixed
 // 67×13 grid; locking the on-screen <pre> to those dimensions keeps content
@@ -85,10 +84,6 @@ function flickView(
   const playing = signal(false);
   const progressText = signal("— / —");
   const screenShown = signal(true); // hidden while the video backend owns the stage
-  // Opaque element handles for the DOM-owning backends (hostEl escape hatch).
-  let stageEl: Host | null = null;
-  let screenEl: Host | null = null;
-
   // ── Stage ───────────────────────────────────────────────────────────
   const screen = new CodeBlock()
     .m(0)
@@ -100,8 +95,7 @@ function flickView(
     .lineHeight(1.0)
     .letterSpacing(0)
     .whiteSpace("pre")
-    .align("left")
-    .hostEl((el) => (screenEl = el));
+    .align("left");
   screen.bindHidden(computed(() => !screenShown.get()));
 
   const stage = new Box()
@@ -110,8 +104,7 @@ function flickView(
     .items("center")
     .justify("center")
     .clip()
-    .child(screen)
-    .hostEl((el) => (stageEl = el));
+    .child(screen);
 
   // Pick the largest font size that fits the canonical 67 × 13 frame box
   // into the stage, and lock the <pre>'s width to that box. Without the
@@ -214,6 +207,8 @@ function flickView(
     .selected(playing, (s) => s.bg(accent(0.22)).border(accent(0.7)))
     .onClick(() => cx.dispatch("toggle-play"));
 
+  const seekWrap = new Box().grow().flexRow().items("center").child(seek.grow());
+
   const transport = new Box()
     .flexRow()
     .items("center")
@@ -223,7 +218,7 @@ function flickView(
     .borderTop(chrome40)
     .bg(bgButton())
     .child(playBtn)
-    .child(new Box().grow().flexRow().items("center").adoptEl(seek.el, { flex: "1" }))
+    .child(seekWrap)
     .child(
       new Label()
         .size(14)
@@ -284,8 +279,8 @@ function flickView(
     // takes `unknown`, same posture as the asciimation backend's `screen`).
     backend =
       kind === "asciimation"
-        ? createAsciimationBackend({ screen: screenEl, callbacks })
-        : createVideoBackend({ stage: stageEl, callbacks });
+        ? createAsciimationBackend({ screen, callbacks })
+        : createVideoBackend({ stage, callbacks });
 
     try {
       if (kind === "asciimation") await backend.load({ file });

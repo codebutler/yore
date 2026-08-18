@@ -68,8 +68,8 @@ import {
   observeElementSize,
   onElementPointerStream,
 } from "../../sdk/platform/dom.ts";
-import { createCanvas, type CanvasSurface, type CanvasBox } from "../../sdk/platform/canvas.ts";
-import { Box, StatusBar, Toolbar, prefersDark } from "../../sdk/gui/toolkit.ts";
+import type { CanvasSurface, CanvasBox } from "../../sdk/platform/canvas.ts";
+import { Box, Canvas, StatusBar, Toolbar, prefersDark } from "../../sdk/gui/toolkit.ts";
 import { pushHandler } from "../keyboard.ts";
 import {
   getObstacleRects,
@@ -133,15 +133,15 @@ function toObstacle(r: {
 // when constructing their host.
 export function makeWallpaperHost({ id, pointerEvents = "none" }: MakeWallpaperHostOpts): ToyHost {
   const proc = getProc(id);
-  const canvas = createCanvas();
-  const el = canvas.el;
+  const canvas = new Canvas()
+    .fixed()
+    .inset()
+    .w("100vw")
+    .h("100vh")
+    .z(10000)
+    .pointerEvents(pointerEvents);
+  const el = canvas.__deprecated_el;
   el.setAttribute("id", id + "-canvas");
-  el.style.setProperty("position", "fixed");
-  el.style.setProperty("inset", "0");
-  el.style.setProperty("width", "100vw");
-  el.style.setProperty("height", "100vh");
-  el.style.setProperty("z-index", "10000");
-  el.style.setProperty("pointer-events", pointerEvents);
   const disposeMount = mountToDocumentBody(el);
 
   let box = applyCanvasTransform(canvas);
@@ -233,15 +233,9 @@ export function makeWindowedHost({
   win,
   pointerEvents = "auto",
 }: MakeWindowedHostOpts): ToyHost {
-  const canvas = createCanvas();
-  const el = canvas.el;
-  el.style.setProperty("position", "absolute");
-  el.style.setProperty("inset", "0");
-  el.style.setProperty("width", "100%");
-  el.style.setProperty("height", "100%");
-  el.style.setProperty("display", "block");
-  el.style.setProperty("pointer-events", pointerEvents);
-  area.__deprecated_el.append(el);
+  const canvas = new Canvas().absolute().inset().wFull().hFull().pointerEvents(pointerEvents);
+  const el = canvas.__deprecated_el;
+  area.child(canvas);
 
   let box = applyCanvasTransform(canvas);
 

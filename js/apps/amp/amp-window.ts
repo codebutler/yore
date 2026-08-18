@@ -1,31 +1,28 @@
 // amp-window.ts — Amp's DOM-free driver. The toolkit views (view.ts) build the
 // chrome as widgets (transport buttons, sliders, toggles, the display grid)
-// and hand this file the empty host boxes for the surfaces that are
-// irreducibly imperative: the now-playing marquee, the shared seek-bar
-// component, the spectrum visualizer canvas + its rAF feedback loop, the
-// Winamp-style drag-to-reorder playlist. The two-pane sequencer is direct
-// Widget composition delegated to sequencer.ts. #807 DOM-free port: every DOM
-// write here uses native DOM/`CanvasEl` inside this existing driver — no
-// `document`/`window` reads, no `.raw`, no DOM type names. Registered in
-// tsconfig.nodom.json (es2022+webworker lib). Also owns the two CSS
-// adoptions the toolkit can't express: the cluster CHROME (light-DOM host
-// selectors, adopted GLOBALLY) and the surface BODY styles + keyframes
-// (adopted into each window's shadow root).
+// and hand this file retained widgets for the now-playing marquee, shared
+// seek-bar, visualizer, playlist, and sequencer. #807 DOM-free port: every
+// surface is direct Widget composition; no document/window reads or native
+// node types cross this module. The only remaining stylesheet is cluster
+// chrome that targets sibling window frames and therefore cannot be expressed
+// by a body widget's own style modifiers.
 
-import {
-  mountToDocumentBody,
-  fontsReady,
-  setBodyCursor,
-  type Host,
-  adoptMicroSheet,
-  onElementDelegated,
-  onElementDrag,
-  childUnderPoint,
-} from "../../../sdk/platform/dom.ts";
-import { createCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
+import { fontsReady } from "../../../sdk/platform/dom.ts";
+import { adoptDocumentCss } from "../../../sdk/platform/engine-host.ts";
 import { ditherPattern } from "../../../sdk/gui/dither.ts";
-import { Box, prefersDark } from "../../../sdk/gui/toolkit.ts";
+import {
+  accent,
+  Box,
+  Canvas,
+  fg,
+  Icon,
+  keyframes,
+  Span,
+  type Keyframes,
+} from "../../../sdk/gui/toolkit.ts";
+import { applyReorder } from "../../../sdk/gui/drag-reorder.ts";
 import { hasAnalysers, readFrequencyData, readWaveData } from "../../../sdk/platform/audio.ts";
+import { isMobile } from "../../mobile.ts";
 import { createSeekBar } from "../../components/seek-bar.ts";
 import { mountSequencer, type SequencerHandle, type SequencerMidi } from "./sequencer.ts";
 import type { AmpStore, VizMode } from "./store.ts";
@@ -60,111 +57,25 @@ html.mobile .yore-window[app="amp"][name="Viz"] {
 }
 `;
 
-// ── CSS: surface BODY styles (per shadow root) ───────────────────────────────
-// The remaining driver-owned surfaces (viz canvas, playlist rows, and the
-// now-playing marquee) with their keyframes. Bare selectors — adopted into the
-// window's shadow root, which IS the scope. Ported from the classic style.css
-// body rules; hardcoded per-app dark overrides dropped (the tokens flip).
-const BODY_CSS = `
-.amp-viz {
-  display: block; width: 100%; height: 100%; border: none;
-  background: rgb(var(--c-accent) / 0.05); image-rendering: pixelated;
-}
-:host([mobile]) .amp-viz { background: rgb(var(--c-accent) / 0.18); }
-
-.amp-now-playing {
-  font-family: "Bitcount Single Ink", "VT323", monospace;
-  font-size: 16px; line-height: 1.1; text-align: left;
-  color: rgb(var(--c-fg) / 0.9);
-  overflow: hidden; white-space: nowrap; width: 100%;
-}
-.amp-now-playing-text { display: inline-block; will-change: transform; }
-.amp-now-playing.is-overflowing .amp-now-playing-text {
-  animation: amp-now-playing-ticker var(--scroll-duration, 12s)
-    steps(var(--scroll-steps, 30)) infinite;
-}
-@keyframes amp-now-playing-ticker {
-  from { transform: translateX(0); }
-  to { transform: translateX(calc(-1 * var(--scroll-distance, 0px))); }
-}
-
-.amp-playlist {
-  list-style: none; margin: 0; padding: 0; border: none;
-  background: rgb(var(--c-accent) / 0.04);
-  font-family: "VT323", monospace; font-size: 14px;
-  overflow-y: auto; height: 100%; min-height: 0;
-}
-.amp-playlist-item {
-  display: flex; align-items: center; gap: 8px; padding: 3px 8px;
-  cursor: var(--cursor-pointer); color: rgb(var(--c-fg) / 0.75);
-  border-bottom: 1px dashed rgb(var(--c-accent) / 0.15);
-}
-.amp-playlist-item:last-child { border-bottom: none; }
-.amp-playlist-item:hover { background: rgb(var(--c-accent) / 0.08); }
-.amp-playlist-item.is-current {
-  background: rgb(var(--c-accent) / 0.18); color: rgb(var(--c-fg) / 1);
-}
-.amp-playlist-item.is-dragging {
-  pointer-events: none; background: rgb(var(--c-accent) / 0.28);
-  outline: 1px solid rgb(var(--c-accent) / 0.7); outline-offset: -1px;
-}
-.amp-playlist-num { color: rgb(var(--c-fg) / 0.45); min-width: 22px; text-align: right; }
-.amp-playlist-title {
-  flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.amp-playlist-status {
-  flex: 0 0 auto; min-width: 12px; text-align: right;
-  color: rgb(var(--c-fg) / 0.55); font-size: 12px;
-}
-.amp-playlist-item.is-loading .amp-playlist-status::before {
-  content: ""; display: inline-block; width: 1em; height: 1em;
-  vertical-align: -0.125em; background-color: currentColor;
-  mask: url(img/icons/pixelarticons/more-horizontal.svg) center/contain no-repeat;
-  -webkit-mask: url(img/icons/pixelarticons/more-horizontal.svg) center/contain no-repeat;
-  animation: amp-loading-pulse 0.9s ease-in-out infinite;
-}
-@keyframes amp-loading-pulse {
-  0%, 100% { opacity: 0.25; } 50% { opacity: 1; }
-}
-
-/* Compact scrollbars across the cluster. A light-DOM host selector like
-   \`.yore-window[group]:not([group-lead]) ::-webkit-scrollbar\` can't reach our
-   shadow-rooted bodies (the body lives in yore-body's shadow root), so the
-   panels regress to the default 16px scrollbar without this. Restate it
-   scoped to :host — the yore-body shadow host — so it applies inside every
-   Amp window's shadow root this sheet is adopted into. */
-:host ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-:host ::-webkit-scrollbar-button:vertical:start:decrement,
-:host ::-webkit-scrollbar-button:vertical:end:increment {
-  height: 10px;
-}
-:host ::-webkit-scrollbar-button:horizontal:start:decrement,
-:host ::-webkit-scrollbar-button:horizontal:end:increment {
-  width: 10px;
-}
-`;
-
 let chromeAdopted = false;
 export function adoptClusterChrome(): void {
   if (chromeAdopted) return;
   chromeAdopted = true;
   // CLUSTER_CHROME_CSS targets OTHER windows' light-DOM chrome (sibling
-  // .yore-window frames), so it must land in `document.adoptedStyleSheets`,
-  // not any one shadow root. Mount a throwaway marker into document.body
-  // (adoptMicroSheet resolves an element's root to `document` once it's
-  // actually connected there), adopt, then unmount it — the sheet stays
-  // adopted regardless of the marker's own lifetime.
-  const marker = document.createElement("div");
-  const unmount = mountToDocumentBody(marker);
-  adoptMicroSheet(marker, CLUSTER_CHROME_CSS);
-  unmount();
+  // .yore-window frames), so it belongs to the document rather than any one
+  // app-body Widget.
+  adoptDocumentCss("amp-cluster-chrome", CLUSTER_CHROME_CSS);
 }
 
 const NOW_PLAYING_SEPARATOR = "   •   ";
 const STEP_MS = 350;
+let nowPlayingTicker: Keyframes | null = null;
+function tickerFrames(): Keyframes {
+  return (nowPlayingTicker ??= keyframes("amp-now-playing-ticker", {
+    from: { transform: "translateX(0)" },
+    to: { transform: "translateX(-50%)" },
+  }));
+}
 
 const VIZ_ZOOM = 1.04;
 const VIZ_FADE = 0.95;
@@ -179,10 +90,10 @@ export interface AmpDriverCallbacks {
 }
 
 export interface AmpDriver {
-  attachNowPlaying(host: Host): void;
-  attachSeek(host: Host): void;
-  attachViz(host: Host): void;
-  attachPlaylist(host: Host): void;
+  attachNowPlaying(host: Box): void;
+  attachSeek(host: Box): void;
+  attachViz(host: Box): void;
+  attachPlaylist(host: Box): void;
   attachSequencer(host: Box): void;
 
   setNowPlaying(text: string): void;
@@ -209,20 +120,22 @@ export interface AmpDriver {
 }
 
 export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDriver {
-  // Hosts / built surfaces. `nowPlayingHost` is the OPAQUE `.hostEl()` handout
-  // (the marquee box itself is the styled/measured surface, so the driver marks
-  // it up through the platform's host helpers rather than unwrapping it);
-  // `nowPlayingText` is the one child span it owns.
-  let nowPlayingHost: Host | null = null;
-  let nowPlayingText: HTMLElement | null = null;
-  let vizCanvas: CanvasEl | null = null;
-  let playlistEl: HTMLElement | null = null;
+  // Hosts / built surfaces. The marquee and playlist are ordinary retained
+  // widgets; only the audio engine remains imperative.
+  let nowPlayingHost: Box | null = null;
+  let nowPlayingText: Span | null = null;
+  let vizCanvas: Canvas | null = null;
+  let playlist: Box | null = null;
+  const playlistRows = new Map<
+    string,
+    { row: Box; number: Span; status: Icon; hovered: boolean }
+  >();
   let seqHandle: SequencerHandle | null = null;
   let seek: ReturnType<typeof createSeekBar> | null = null;
 
-  // Viz feedback buffer (device-px backing size tracked ourselves — CanvasEl
+  // Viz feedback buffer (device-px backing size tracked ourselves — Canvas
   // doesn't expose the current backing width/height, only writes) + bar peaks.
-  let vizBuffer: CanvasEl | null = null;
+  let vizBuffer: Canvas | null = null;
   let vizBackingW = 0;
   let vizBackingH = 0;
   let rafId = 0;
@@ -232,20 +145,25 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
 
   // Right-click anywhere over a driven surface opens the backend menu. Takes
   // the OPAQUE host handle — all four surfaces wire it identically.
-  function wireContextMenu(hostEl: Host): void {
-    hostEl.onDelegated("contextmenu", (_target, e) => {
+  function wireContextMenu(host: Box): void {
+    host.onRightClick((event) => {
       if (store.audioMode.get()) return;
-      e.preventDefault();
-      cb.onBackendMenu(e.x, e.y);
+      cb.onBackendMenu(event.x, event.y);
     });
   }
 
   // ── now-playing marquee ─────────────────────────────────────────────────
-  function attachNowPlaying(hostEl: Host): void {
-    hostEl.adoptSheet(BODY_CSS);
-    hostEl.addClass("amp-now-playing");
-    nowPlayingHost = hostEl;
-    wireContextMenu(hostEl);
+  function attachNowPlaying(host: Box): void {
+    host
+      .font('"Bitcount Single Ink", "VT323", monospace')
+      .size(16)
+      .lineHeight(1.1)
+      .align("left")
+      .color(fg(0.9))
+      .nowrap()
+      .wFull();
+    nowPlayingHost = host;
+    wireContextMenu(host);
   }
 
   function setNowPlaying(text: string): void {
@@ -254,166 +172,123 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     // Replace the single text span (rather than mutating it) so the marquee
     // keyframe animation restarts from the top on every track change — the
     // pre-port clearChildren()+fresh-span behavior.
-    nowPlayingText?.remove();
-    const span = document.createElement("span");
-    span.classList.add("amp-now-playing-text");
-    span.textContent = text;
-    host.mount(span);
+    nowPlayingText?.dispose();
+    const span = new Span(text).display("inline-block").willChange("transform");
+    host.replaceChildren(span);
     nowPlayingText = span;
     const measure = (): void => {
-      const singleW = span.scrollWidth;
-      if (singleW <= host.clientWidth() + 2) {
-        host.toggleClass("is-overflowing", false);
-        return;
-      }
-      span.textContent = text + NOW_PLAYING_SEPARATOR;
-      const unitW = span.scrollWidth;
-      span.textContent = text + NOW_PLAYING_SEPARATOR + text + NOW_PLAYING_SEPARATOR;
-      host.toggleClass("is-overflowing", true);
+      if (span.scrollWidth() <= host.rect().width + 2) return;
+      span.text(text + NOW_PLAYING_SEPARATOR + text + NOW_PLAYING_SEPARATOR);
       const charCount = (text + NOW_PLAYING_SEPARATOR).length;
-      host.style("--scroll-distance", unitW + "px");
-      host.style("--scroll-steps", String(charCount));
-      host.style("--scroll-duration", (charCount * STEP_MS) / 1000 + "s");
+      span.play(tickerFrames(), {
+        ms: charCount * STEP_MS,
+        loop: true,
+        ease: `steps(${charCount})`,
+      });
     };
     fontsReady().then(() => requestAnimationFrame(measure));
   }
 
   // ── seek bar ────────────────────────────────────────────────────────────
-  function attachSeek(hostEl: Host): void {
+  function attachSeek(host: Box): void {
     seek = createSeekBar({
       ariaLabel: "Track position",
       onScrub: (ms: number) => cb.onSeek(ms * 0.001),
     });
-    seek.mountInto(hostEl);
+    host.child(seek);
   }
 
   // ── playlist ────────────────────────────────────────────────────────────
-  function attachPlaylist(hostEl: Host): void {
-    hostEl.adoptSheet(BODY_CSS);
-    hostEl.addClass("amp-body--playlist");
-    hostEl.style("height", "100%");
-    hostEl.style("min-height", "0");
-    const ol = document.createElement("ol");
-    ol.classList.add("amp-playlist");
-    hostEl.mount(ol);
-    playlistEl = ol;
-    wireContextMenu(hostEl);
+  function attachPlaylist(host: Box): void {
+    host.h("100%").minH(0);
+    playlist = new Box()
+      .flexCol()
+      .scrollY()
+      .scrollbarWidth("thin")
+      .hFull()
+      .minH(0)
+      .bg(accent(0.04))
+      .font('"VT323", monospace')
+      .size(14)
+      .reorderable({
+        axis: "y",
+        onReorder(source, target, after) {
+          const reordered = applyReorder(store.library, (item) => item.file, source, target, after);
+          store.reorderLibrary(reordered.map((item) => item.file));
+          renderPlaylist();
+          cb.onReorder();
+        },
+      });
+    host.child(playlist);
+    wireContextMenu(host);
     renderPlaylist();
   }
 
   function renderPlaylist(): void {
-    const list = playlistEl;
+    const list = playlist;
     if (!list) return;
-    list.replaceChildren();
+    for (const { row } of playlistRows.values()) row.dispose();
+    playlistRows.clear();
+    list.clearChildren();
     store.library.forEach((item, i) => {
-      const li = document.createElement("li");
-      li.classList.add("amp-playlist-item");
-      li.dataset["file"] = item.file;
-      let suppressClick = false;
-      onElementDelegated(li, "click", () => {
-        if (suppressClick) {
-          suppressClick = false;
-          return;
-        }
-        cb.onPlayTrack(item);
-      });
-      attachReorderHandlers(li, list, (v) => {
-        suppressClick = v;
-      });
-
-      const num = document.createElement("span");
-      num.classList.add("amp-playlist-num");
-      num.textContent = String(i + 1).padStart(2, "0");
-      li.append(num);
-
-      const title = document.createElement("span");
-      title.classList.add("amp-playlist-title");
-      title.textContent = item.title;
-      li.append(title);
-
-      const status = document.createElement("span");
-      status.classList.add("amp-playlist-status");
-      li.append(status);
-
-      list.append(li);
+      const number = new Span(String(i + 1).padStart(2, "0"))
+        .color(fg(0.45))
+        .minW(22)
+        .align("right");
+      const title = new Span(item.title).flex("1 1 auto").ellipsis();
+      const status = new Icon("more-horizontal")
+        .flexNone()
+        .w(12)
+        .h(12)
+        .minW(12)
+        .color(fg(0.55))
+        .display("none");
+      const state = {
+        row: new Box(),
+        number,
+        status,
+        hovered: false,
+      };
+      state.row
+        .flexRow()
+        .items("center")
+        .gap(8)
+        .padY(3)
+        .padX(8)
+        .cursor("pointer")
+        .color(fg(0.75))
+        .when(i < store.library.length - 1, (row) => row.borderBottom(accent(0.15), 1, "dashed"))
+        .reorderItem(item.file)
+        .onClick(() => cb.onPlayTrack(item))
+        .onHoverChange((hovered) => {
+          state.hovered = hovered;
+          paintPlaylistRow(item.file, state);
+        })
+        .children([number, title, status]);
+      playlistRows.set(item.file, state);
+      list.child(state.row);
     });
     const cur = store.currentItem.get();
-    if (cur) highlightPlaylist(cur.file);
+    highlightPlaylist(cur?.file ?? null);
   }
 
-  // Winamp drag-to-reorder: the row stays put while neighbours swap past it.
-  // WINDOW-scoped onDrag (`scope: "window"`), matching the pre-port window
-  // listeners — and required here: the gesture REPARENTS its own drag surface
-  // on every swap, and Chromium implicitly releases pointer capture when the
-  // capturing element leaves the document, so a captured drag would go deaf
-  // after the first swap (never firing onEnd, leaving the row stuck with
-  // `is-dragging`'s `pointer-events: none` and the body cursor grabbing).
-  // childUnderPoint does the coordinate hit-test — the dragged row is
-  // `pointer-events: none` while dragging, so the hit resolves to the sibling
-  // underneath, same as the classic code's elementFromPoint.
-  function attachReorderHandlers(
-    li: HTMLElement,
-    list: HTMLElement,
-    setSuppressClick: (v: boolean) => void,
+  function paintPlaylistRow(
+    file: string,
+    state: { row: Box; hovered: boolean },
+    current = store.currentItem.get()?.file ?? null,
   ): void {
-    let dragging = false;
-    let startY = 0;
-    onElementDrag(li, {
-      scope: "window",
-      onStart(p) {
-        startY = p.clientY;
-        dragging = false;
-      },
-      onMove(p) {
-        if (!dragging) {
-          if (Math.abs(p.clientY - startY) < 4) return;
-          dragging = true;
-          li.classList.add("is-dragging");
-          setBodyCursor("var(--cursor-grabbing)");
-        }
-        const under = childUnderPoint(list, p.clientX, p.clientY, ".amp-playlist-item");
-        if (!under || under === li) return;
-        const liIdx = Array.prototype.indexOf.call(list.children, li);
-        const underIdx = Array.prototype.indexOf.call(list.children, under);
-        if (liIdx < underIdx) list.insertBefore(li, under.nextSibling);
-        else list.insertBefore(li, under);
-        syncOrderFromDom(list);
-      },
-      onEnd() {
-        if (!dragging) return;
-        li.classList.remove("is-dragging");
-        setBodyCursor("");
-        setSuppressClick(true);
-      },
-    });
-  }
-
-  function syncOrderFromDom(list: HTMLElement): void {
-    store.reorderLibrary(
-      Array.from(
-        list.querySelectorAll<HTMLElement>(".amp-playlist-item"),
-        (element) => element.dataset["file"] ?? "",
-      ),
-    );
-    list.querySelectorAll(".amp-playlist-item").forEach((el, i) => {
-      const num = el.querySelector(".amp-playlist-num");
-      if (num) num.textContent = String(i + 1).padStart(2, "0");
-    });
-    cb.onReorder();
+    const active = file === current;
+    state.row.bg(accent(active ? 0.18 : state.hovered ? 0.08 : 0)).color(fg(active ? 1 : 0.75));
   }
 
   function highlightPlaylist(file: string | null): void {
-    if (!playlistEl) return;
-    playlistEl.querySelectorAll<HTMLElement>(".amp-playlist-item").forEach((el) => {
-      el.classList.toggle("is-current", el.dataset["file"] === file);
-    });
+    for (const [rowFile, state] of playlistRows) paintPlaylistRow(rowFile, state, file);
   }
 
   function setPlaylistLoading(file: string | null, on: boolean): void {
-    if (!playlistEl) return;
-    playlistEl.querySelectorAll<HTMLElement>(".amp-playlist-item").forEach((el) => {
-      el.classList.toggle("is-loading", on && el.dataset["file"] === file);
-    });
+    for (const [rowFile, state] of playlistRows) {
+      state.status.display(on && rowFile === file ? "block" : "none");
+    }
   }
 
   // ── sequencer (delegated to sequencer.ts) ───────────────────────────────
@@ -444,14 +319,18 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   }
 
   // ── visualizer ──────────────────────────────────────────────────────────
-  function attachViz(hostEl: Host): void {
-    hostEl.adoptSheet(BODY_CSS);
-    const canvas = hostEl.canvas();
-    canvas.addClass("amp-viz");
-    canvas.style("cursor", "var(--cursor-pointer)");
+  function attachViz(host: Box): void {
+    const canvas = new Canvas()
+      .cursor("pointer")
+      .fill()
+      .border("none")
+      .bg(accent(isMobile() ? 0.18 : 0.05))
+      .color(accent(0.9))
+      .pixelated();
+    host.child(canvas);
     vizCanvas = canvas;
     canvas.onClick(() => cycleVizMode());
-    wireContextMenu(hostEl);
+    wireContextMenu(host);
   }
 
   function cycleVizMode(): void {
@@ -490,7 +369,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     const ctx = canvas.ctx();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.scale(box.dpr, box.dpr);
-    if (!vizBuffer) vizBuffer = createCanvas();
+    if (!vizBuffer) vizBuffer = new Canvas();
     vizBuffer.setBacking(wantW, wantH);
   }
 
@@ -502,8 +381,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     const box = canvas.clientBox();
     const W = box.width;
     const H = box.height;
-    const isDark = prefersDark();
-    const fg = isDark ? "rgba(140, 195, 255, 0.9)" : "rgba(40, 70, 140, 0.85)";
+    const drawColor = canvas.computedStyle("color") || "rgba(40, 70, 140, 0.85)";
     const mode = store.vizMode.get();
 
     if (mode === "bars") {
@@ -523,7 +401,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       const GRAVITY = 0.00045;
       // Bayer-dithered bar fills (sdk/gui/dither.ts, cached pattern — cheap
       // at 60fps); the peak caps below stay solid fg for a crisp edge.
-      const barFill = ditherPattern(ctx, fg, 0.5) ?? fg;
+      const barFill = ditherPattern(ctx, drawColor, 0.5) ?? drawColor;
       for (let i = 0; i < N_BARS; i++) {
         const x0 = Math.round((i / N_BARS) * W);
         const x1 = Math.round(((i + 1) / N_BARS) * W);
@@ -548,7 +426,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
         }
         if (barPeaks[i] > v + 0.02) {
           const peakY = Math.round(H - barPeaks[i] * H);
-          ctx.fillStyle = fg;
+          ctx.fillStyle = drawColor;
           ctx.fillRect(x0, peakY, w, 2);
         }
       }
@@ -572,7 +450,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       const cy = H / 2;
       const baseR = Math.min(W, H) * 0.1;
       const ampR = Math.min(W, H) * 0.18;
-      ctx.strokeStyle = fg;
+      ctx.strokeStyle = drawColor;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       for (let i = 0; i < data.length; i++) {
@@ -608,7 +486,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       }
       const data = readWaveData();
       if (!data) return;
-      ctx.strokeStyle = fg;
+      ctx.strokeStyle = drawColor;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       for (let i = 0; i < data.length; i++) {

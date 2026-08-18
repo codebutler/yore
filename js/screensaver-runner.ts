@@ -17,6 +17,8 @@ import { startApp, stopApp, currentVisualId } from "./app-registry.ts";
 import { enterSaverMode, exitSaverMode } from "./canvas-grid.ts";
 import { pushHandler } from "./keyboard.ts";
 import { property as busProperty } from "./bus.ts";
+import { Box } from "../sdk/gui/toolkit.ts";
+import { mountToDocumentBody } from "../sdk/platform/dom.ts";
 
 async function closeAllMenus() {
   const m = await import("../sdk/gui/menu.ts");
@@ -62,7 +64,7 @@ let run: SaverRun = {
   pointerListeners: null,
 };
 
-let backdrop: HTMLDivElement | null = null;
+let backdrop: Box | null = null;
 let contextmenuGuarded = false;
 
 export function isSaverActive() {
@@ -79,9 +81,8 @@ export function isInputShielded() {
 
 function ensureBackdrop() {
   if (backdrop) return backdrop;
-  backdrop = document.createElement("div");
-  backdrop.id = "saver-backdrop";
-  document.body.appendChild(backdrop);
+  backdrop = new Box().controlId("saver-backdrop");
+  mountToDocumentBody(backdrop.__deprecated_el);
   return backdrop;
 }
 

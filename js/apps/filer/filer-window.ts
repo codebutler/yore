@@ -293,7 +293,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
         );
       },
     });
-    v.bodyHost.clear();
+    v.bodyHost.clearChildren();
     folderView.mountInto(v.bodyHost);
 
     v.root.title(pathLabel(path));

@@ -1,5 +1,5 @@
 // tic80-window.ts — the driver for TIC-80. The toolkit view (view.ts) builds
-// the letterboxed stage host and hands it here via `.hostEl()`; this file owns
+// the letterboxed stage host and hands it here as a Box; this file owns
 // the boot/error overlays, the cart-folder seeding, and the boot/reboot
 // lifecycle. The irreducibly-DOM half — the `<canvas>` element, its focus /
 // refocus-guard wiring, and the OffscreenCanvas handoff — lives in
@@ -10,12 +10,11 @@
 // OFF-thread:
 // engine.ts spawns the worker, transfers the canvas via
 // `EngineHost.takeOffscreen()`, forwards input, plays the worker's PCM, and
-// runs the sync-VFS servicer. Same `.hostEl()` seam as DOSBox / ScummVM.
+// runs the sync-VFS servicer.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
-// tsconfig.nodom.json. It builds its own stage/overlay markup with
-// native DOM construction (never `wrapUnknown`) — mounting the
-// built stage into the opaque `.hostEl()` handout goes through `Host.mount`.
+// tsconfig.nodom.json. Its stage and overlays are direct Widget composition;
+// only the existing EngineHost owns the emulator canvas.
 //
 // The console's filesystem IS the VFS folder /Home/TIC-80, live: TIC-80's
 // persist dir is a VFSFS mount serviced by engine.ts (#660), so `dir` lists the
@@ -28,12 +27,8 @@ import { write, readBlob } from "../../vfs/index.ts";
 import { readVfsTree, ensureVfsDir } from "../../wasm-fs/index.ts";
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import {
-  type Dispose,
-  type Host,
-  adoptElementWhenRooted,
-  observeElementSize,
-} from "../../../sdk/platform/dom.ts";
+import { type Dispose, observeElementSize } from "../../../sdk/platform/dom.ts";
+import { Box, Icon, Span } from "../../../sdk/gui/toolkit.ts";
 import { createEngineHost, type EngineHost } from "../../../sdk/platform/engine-host.ts";
 import { bootEngine, shutdownEngine, getInstance, typeCommand } from "./engine.ts";
 
@@ -46,30 +41,6 @@ const LIBRARY_DIR = "/Home/Library/TIC-80";
 // per-cart license/provenance table). Copied into /Home/TIC-80 only when that
 // folder doesn't exist yet.
 const BUNDLED_CARTS = ["8_bit_panda.tic", "wolf_80.tic", "grow_quickly.tic", "nibiruman.tic"];
-
-// The classic style.css, verbatim (bare selectors — the shadow is the scope).
-const STAGE_CSS = `
-yore-body { padding: 0; }
-.tic80-stage {
-  position: relative; overflow: hidden; width: 100%; height: 100%;
-  background: #1a1c2c; display: flex; align-items: center; justify-content: center;
-}
-.tic80-canvas {
-  display: block; width: 100%; height: 100%;
-  image-rendering: pixelated; image-rendering: crisp-edges; background: #1a1c2c; outline: 0;
-}
-.tic80-stage[data-state="ready"] .tic80-overlay { display: none; }
-.tic80-stage:not([data-state="ready"]) .tic80-canvas { visibility: hidden; }
-.tic80-overlay {
-  position: absolute; inset: 0; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 10px; text-align: center;
-  padding: 24px; background: #1a1c2c; color: #94b0c2;
-}
-.tic80-overlay[hidden] { display: none; }
-.tic80-stage:not([data-state="idle"]) .tic80-overlay[data-when="idle"] { display: none; }
-.tic80-bigicon { width: 44px; height: 44px; opacity: 0.85; }
-.tic80-msg { margin: 0; font-size: 18px; letter-spacing: 0.04em; }
-.tic80-errmsg { color: #b13e53; }`;
 
 // TIC-80's full frame (240×136 screen + built-in border) — the 16:9 aspect the
 // displayed canvas is always fitted to.
@@ -84,43 +55,51 @@ export interface Tic80Driver {
   teardown(): Promise<void>;
 }
 
-export function createTic80Driver(hostEl: Host): Tic80Driver {
-  const stage = document.createElement("div");
-  stage.classList.add("tic80-stage");
-  stage.dataset["state"] = "idle";
-  adoptElementWhenRooted(stage, STAGE_CSS);
-
-  const idleOverlay = document.createElement("div");
-  idleOverlay.classList.add("tic80-overlay");
-  idleOverlay.dataset["when"] = "idle";
-  const idleIcon = document.createElement("span");
-  idleIcon.classList.add("px-icon");
-  idleIcon.classList.add("px-cartridge");
-  idleIcon.classList.add("tic80-bigicon");
-  const idleMsg = document.createElement("p");
-  idleMsg.classList.add("tic80-msg");
-  idleMsg.textContent = "Booting TIC-80…";
-  idleOverlay.append(idleIcon);
-  idleOverlay.append(idleMsg);
-  stage.append(idleOverlay);
-
-  const errorOverlay = document.createElement("div");
-  errorOverlay.classList.add("tic80-overlay");
-  errorOverlay.dataset["when"] = "error";
-  errorOverlay.hidden = true;
-  const errorIcon = document.createElement("span");
-  errorIcon.classList.add("px-icon");
-  errorIcon.classList.add("px-info-box");
-  errorIcon.classList.add("tic80-bigicon");
-  const errorMsg = document.createElement("p");
-  errorMsg.classList.add("tic80-msg");
-  errorMsg.classList.add("tic80-errmsg");
-  errorMsg.textContent = "TIC-80 failed to start.";
-  errorOverlay.append(errorIcon);
-  errorOverlay.append(errorMsg);
-  stage.append(errorOverlay);
-
-  hostEl.mount(stage);
+export function createTic80Driver(host: Box): Tic80Driver {
+  const stage = new Box()
+    .relative()
+    .clip()
+    .fill()
+    .bg("#1a1c2c")
+    .flexRow()
+    .items("center")
+    .justify("center");
+  const idleOverlay = new Box()
+    .absolute()
+    .inset(0)
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .gap(10)
+    .align("center")
+    .p(24)
+    .bg("#1a1c2c")
+    .color("#94b0c2")
+    .children([
+      new Icon("cartridge").w(44).h(44).opacity(0.85),
+      new Span("Booting TIC-80…").m(0).size(18).letterSpacing(0.04),
+    ]);
+  const errorMsg = new Span("TIC-80 failed to start.")
+    .m(0)
+    .size(18)
+    .letterSpacing(0.04)
+    .color("#b13e53");
+  const errorOverlay = new Box()
+    .absolute()
+    .inset(0)
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .gap(10)
+    .align("center")
+    .p(24)
+    .bg("#1a1c2c")
+    .color("#94b0c2")
+    .display("none")
+    .children([new Icon("info-box").w(44).h(44).opacity(0.85), errorMsg]);
+  stage.children([idleOverlay, errorOverlay]);
+  host.child(stage);
+  const stageElement = stage.__deprecated_el;
 
   // The live EngineHost/canvas for the current boot — rebuilt on every (re)boot,
   // since a transferred canvas can't be transferred a second time (openFile
@@ -143,11 +122,11 @@ export function createTic80Driver(hostEl: Host): Tic80Driver {
   function fitBox(): void {
     const host = engineHost;
     if (!host) return;
-    const s = Math.min(stage.clientWidth / FRAME_W, stage.clientHeight / FRAME_H);
+    const s = Math.min(stageElement.clientWidth / FRAME_W, stageElement.clientHeight / FRAME_H);
     if (s <= 0) return;
     host.setCssSize(Math.round(FRAME_W * s), Math.round(FRAME_H * s));
   }
-  observeElementSize(stage, fitBox);
+  observeElementSize(stageElement, fitBox);
 
   // First launch ever: create /Home/TIC-80 and copy the bundled carts in. A
   // folder that already HAS carts is left as the user keeps it. (Gate on actual
@@ -231,8 +210,8 @@ export function createTic80Driver(hostEl: Host): Tic80Driver {
         return true;
       }
 
-      stage.dataset["state"] = "idle";
-      errorOverlay.hidden = true;
+      idleOverlay.display("flex");
+      errorOverlay.display("none");
 
       // Ensure both VFS folders exist before boot: the carts folder (seeded
       // with bundled carts on first launch) and the hidden config folder (so
@@ -257,29 +236,36 @@ export function createTic80Driver(hostEl: Host): Tic80Driver {
           // runs there); nothing on this thread re-probes or re-dispatches a
           // size, so the host installs no resize wiring at all.
           sizing: "attr-driven",
-          attach: stage,
+          attach: stageElement,
           size: { width: 240, height: 136 },
           tabIndex: -1,
           // The original stage markup carried oncontextmenu="event.preventDefault()"
           // — without it, right-click over the engine canvas pops the browser menu.
           contextMenu: "suppress",
         });
-        host.canvasEl().classList.add("tic80-canvas");
+        const canvas = host.canvasEl();
+        canvas.style.display = "block";
+        canvas.style.imageRendering = "pixelated";
+        canvas.style.background = "#1a1c2c";
+        canvas.style.outline = "0";
+        canvas.style.visibility = "hidden";
         engineHost = host;
         disposeRefocus = host.installRefocusGuard();
         fitBox();
 
         await bootEngine({ host });
-        stage.dataset["state"] = "ready";
+        canvas.style.visibility = "visible";
+        idleOverlay.display("none");
         running = true;
         return true;
       } catch (err) {
         console.warn("[tic80] boot failed:", err);
-        stage.dataset["state"] = "error";
-        errorOverlay.hidden = false;
-        errorMsg.textContent =
+        idleOverlay.display("none");
+        errorOverlay.display("flex");
+        errorMsg.text(
           "TIC-80 failed to start: " +
-          String((err as { message?: unknown } | null)?.message || err);
+            String((err as { message?: unknown } | null)?.message || err),
+        );
         return false;
       }
     } finally {

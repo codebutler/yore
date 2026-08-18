@@ -85,7 +85,7 @@ export interface ToyShellFrame {
 
 export interface MakeWallpaperHostOpts {
   id: string;
-  pointerEvents?: string;
+  pointerEvents?: "auto" | "none";
 }
 
 export interface MakeWindowedHostOpts {
@@ -93,7 +93,7 @@ export interface MakeWindowedHostOpts {
   /** The opaque pc-window handle `mountWindow()`/`getSingletonWindow()`
    *  hand back — never unwrapped by the caller (#627 Phase 3 §2). */
   win: unknown;
-  pointerEvents?: string;
+  pointerEvents?: "auto" | "none";
 }
 
 /** The typed shape of js/lib/toy-shell.ts. Real exports now (toy-shell.ts is

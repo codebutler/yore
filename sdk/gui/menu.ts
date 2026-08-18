@@ -78,19 +78,10 @@ export interface MenuItem {
   trailingIcon?: string;
   /** Action runs but the menu stays open (settings rows). */
   keepOpen?: boolean;
-  /** Raw inline CSS for the label (e.g. a font-family preview). */
-  labelStyle?: string;
 }
 
 export interface MenuHandle {
   close(): void;
-}
-
-class MenuLabel extends Span {
-  constructor(text: string, inlineStyle?: string) {
-    super(text);
-    if (inlineStyle) this.node.setAttribute("style", inlineStyle);
-  }
 }
 
 export interface MenuOpenOpts {
@@ -891,7 +882,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
     chip.bg(it.swatch).border("rgb(0 0 0 / 0.25)");
     row.child(chip);
   }
-  const label = new MenuLabel(it.label ?? "", it.labelStyle).grow();
+  const label = new Span(it.label ?? "").grow();
   row.child(label);
   if (it.trailingIcon) {
     row.child(new Glyph(it.trailingIcon).opacity(0.55));

@@ -576,7 +576,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .minH(56)
       .wFull()
       .onInput((v) => composeText.set(v));
-    ta.hostEl((el) => onCleanup(attachAutocomplete(el, { getCandidates: autocompleteCandidates })));
+    onCleanup(attachAutocomplete(ta, { getCandidates: autocompleteCandidates }));
 
     const preview = new Box()
       .relative()
@@ -970,7 +970,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .grow()
       .onInput((v) => replyText.set(v));
     replyTA = ta;
-    ta.hostEl((el) => onCleanup(attachAutocomplete(el, { getCandidates: autocompleteCandidates })));
+    onCleanup(attachAutocomplete(ta, { getCandidates: autocompleteCandidates }));
     const btn = new Button("Reply")
       .bindDisabled(computed(() => replyText.get().trim().length === 0))
       .onClick(async () => {

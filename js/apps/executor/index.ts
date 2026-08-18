@@ -320,16 +320,14 @@ function createManager() {
       },
       (chrome) => {
         const view = buildExecutorView(chrome);
-        view.withHost((el) => {
-          driver = createExecutorDriver(el, {
-            onGuestExit: () => onInstanceExit(FRAMED_KEY),
-            startupApp: () => startupApp,
-            instanceKey: FRAMED_KEY,
-            group: "executor-framed",
-            appLabel: "Executor",
-            appIcon: "px-apple",
-            idbfsDir: idbfsDirFor(FRAMED_KEY),
-          });
+        driver = createExecutorDriver(view.host, {
+          onGuestExit: () => onInstanceExit(FRAMED_KEY),
+          startupApp: () => startupApp,
+          instanceKey: FRAMED_KEY,
+          group: "executor-framed",
+          appLabel: "Executor",
+          appIcon: "px-apple",
+          idbfsDir: idbfsDirFor(FRAMED_KEY),
         });
         return null;
       },

@@ -19,7 +19,6 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface ReversiViewOpts {
   onNew(): void;
@@ -27,7 +26,7 @@ export interface ReversiViewOpts {
 
 export interface ReversiView {
   root: Window;
-  withBoardHost(fn: (el: Host) => void): void;
+  boardHost: Box;
   setScore(b: number, w: number): void;
   setStatus(text: string): void;
   dispose(): void;
@@ -134,7 +133,7 @@ function reversiView(cx: ViewCx, opts: ReversiViewOpts): ReversiViewBody {
 
   return {
     root,
-    withBoardHost: (fn) => boardHost.hostEl(fn),
+    boardHost,
     setScore: (b, w) => {
       scoreB.set(b);
       scoreW.set(w);

@@ -50,7 +50,7 @@ if (offenders.length) {
 
 // No-dom-host gate: the classic `dom-host.js` DOM-bridge file is fully retired
 // (the unification pass converted every one into a typed app-local `.ts`
-// driver over the `.hostEl()` escape hatch — atlas/viewer/machines/filer/…).
+// driver whose native ownership is explicit — atlas/viewer/machines/filer/…).
 // A reappearing `dom-host.js` means an app is smuggling untyped DOM code back
 // in, invisible to the strict `.ts` typecheck — fail loudly so it becomes a
 // typed driver instead.
@@ -64,7 +64,7 @@ for (const name of readdirSync(APPS_DIR)) {
 }
 if (domHosts.length) {
   console.error(
-    "✗ no-dom-host gate: classic dom-host.js DOM bridges are retired — convert to a typed app-local .ts driver over `.hostEl()` (see js/apps/filer/filer-window.ts):",
+    "✗ no-dom-host gate: classic dom-host.js DOM bridges are retired — convert to a typed app-local .ts driver with explicit native ownership (see js/apps/filer/filer-window.ts):",
   );
   for (const d of domHosts) console.error("  " + d);
   process.exit(1);

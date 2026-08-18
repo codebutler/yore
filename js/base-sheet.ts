@@ -274,47 +274,6 @@ input:disabled, textarea:disabled, select:disabled {
   cursor: var(--cursor-not-allowed);
 }
 
-/* yore-select — a plain (unregistered) element, built by createSelect() in
-   js/components/yore-select.js, drop-in styled replacement for <select>.
-   Styled to match the native select; opens via openMenu so the popup
-   matches the rest of the OS chrome. */
-yore-select {
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-  letter-spacing: 0.03em;
-  color: rgb(var(--c-fg) / 0.9);
-  background: var(--bg-input);
-  border: 1px solid rgb(var(--c-accent) / 0.4);
-  padding: 4px 22px 4px 6px;
-  position: relative;
-  cursor: var(--cursor-pointer);
-  display: inline-block;
-  box-sizing: border-box;
-  user-select: none;
-  line-height: 18px;
-}
-yore-select::after {
-  content: '';
-  position: absolute;
-  right: 3px;
-  top: 50%;
-  width: 14px;
-  height: 14px;
-  margin-top: -7px;
-  background: currentColor;
-  mask: url(../img/icons/pixelarticons/chevron-down-2.svg) center/contain no-repeat;
-  -webkit-mask: url(../img/icons/pixelarticons/chevron-down-2.svg) center/contain no-repeat;
-  opacity: 0.55;
-  pointer-events: none;
-}
-yore-select:hover { background: rgb(var(--c-accent) / 0.05); }
-yore-select:focus,
-yore-select[aria-expanded="true"] {
-  outline: 1px solid rgb(var(--c-accent) / 0.6);
-  outline-offset: -1px;
-}
-yore-select[disabled] { opacity: 0.55; cursor: var(--cursor-not-allowed); }
-
 /* Checkbox + radio — the native UA box is replaced (appearance:none) with a
    square that matches the form chrome: bordered box on --bg-input, accent fill
    on check. Checkbox shows the pixelarticons check glyph (mask + accent), radio

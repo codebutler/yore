@@ -61,7 +61,6 @@ const light = [
   ["bun", ["scripts/check-no-inline-type-imports.mjs"]],
   ["bun", ["scripts/check-window-policy-dom.mjs"]],
   ["bun", ["scripts/check-platform-imports.mjs"]],
-  ["bun", ["scripts/check-host-mint.mjs"]],
   ["bun", ["scripts/check-deprecated-widget-el.mjs"]],
   ["bun", ["scripts/check-sharedjs-dom.mjs"]],
   ["bun", ["scripts/check-vnet-route-names.mjs"]],

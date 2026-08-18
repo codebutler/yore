@@ -12,7 +12,6 @@
 import { getPreviewRenderer } from "../../mail/preview-renderers.ts";
 import { customDialog } from "../../dialog.ts";
 import { Box, Input, Checkbox, Span, FieldLabel } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 // The slice of a mail envelope this driver reads (the full protocol shape
 // lives in js/mail/protocol.js; payload typing is a separate burn-down).
@@ -32,27 +31,27 @@ export interface MailPreview {
 // already hands the renderer an opaque `unknown` host (js/mail/preview-renderers.ts
 // is itself DOM-free by design), so this file passes `hostEl` straight through
 // without ever unwrapping it (a `Host` is assignable to `unknown`).
-export function createMailPreview(hostEl: Host): MailPreview {
-  hostEl.style("white-space", "pre-wrap");
-  hostEl.style("word-break", "break-word");
+export function createMailPreview(host: Box): MailPreview {
+  const plainBody = (text: string): void => {
+    host.replaceChildren(new Box().text(text));
+  };
   return {
     setBody(env: unknown) {
       const e = env as EnvelopeSlice | null | undefined;
-      hostEl.clear();
       const renderer = e?.kind ? getPreviewRenderer(e.kind) : null;
       if (renderer) {
         try {
-          renderer(env, hostEl);
+          host.replaceChildren(renderer(env));
         } catch (err) {
           console.error("[mail] preview renderer threw:", err);
-          hostEl.text(e?.body || "");
+          plainBody(e?.body || "");
         }
       } else {
-        hostEl.text(e?.body || "");
+        plainBody(e?.body || "");
       }
     },
     clear() {
-      hostEl.clear();
+      host.replaceChildren();
     },
   };
 }

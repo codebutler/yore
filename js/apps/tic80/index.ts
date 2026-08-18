@@ -1,8 +1,8 @@
 // TIC-80 — the nesbox fantasy console, official Emscripten build vendored under
 // vendor/tic80/. Single yore-window that boots straight into the TIC-80 console.
 // This is an sdk/gui toolkit app: index.ts (lifecycle, DOM-free), view.ts
-// (window UI, DOM-free — just the letterboxed stage host), and tic80-window.ts
-// (the window-chrome + boot/reboot driver behind the view's `.hostEl()` host,
+// (window UI, DOM-free — just the letterboxed stage widget), and tic80-window.ts
+// (the window-chrome + boot/reboot driver behind the view's stage widget,
 // DOM-free over sdk/platform/engine-host.ts). engine.ts (worker + servicer +
 // input/audio bridge) + tic80-worker.ts (the engine worker) round it out.
 //
@@ -43,10 +43,7 @@ export function create() {
     },
     (chrome) => {
       const view = buildTic80View(chrome);
-      // hostEl runs synchronously — driver is assigned before build returns.
-      view.withHost((el) => {
-        driver = createTic80Driver(el);
-      });
+      driver = createTic80Driver(view.host);
       return { driver: () => driver! };
     },
     {

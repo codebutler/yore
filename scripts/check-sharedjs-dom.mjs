@@ -40,8 +40,8 @@ import { join, relative } from "node:path";
 const DOM_GLOBALS = new Set(["document", "window", "customElements", "getComputedStyle"]);
 const HTML_ELEMENT_RE = /^HTML\w*Element$/;
 
-// The measured shared-js DOM surface at gate-landing time (2026-08-13, 110
-// files). DELETE-ONLY — see the ratchet contract above.
+// The measured shared-js DOM surface at gate-landing time, reduced by each
+// completed migration. DELETE-ONLY — see the ratchet contract above.
 const SHARED_DOM_DEBT_FILES = new Set([
   "js/accent-prefs.ts",
   "js/activity.ts",
@@ -58,12 +58,9 @@ const SHARED_DOM_DEBT_FILES = new Set([
   "js/buzz/presence.ts",
   "js/buzz/sounds.ts",
   "js/canvas-grid.ts",
-  "js/chirp/media.ts",
   "js/clipboard.ts",
   "js/code-editor.ts",
-  "js/components/seek-bar.ts",
   "js/components/virtual-list.ts",
-  "js/components/yore-select.ts",
   "js/cursor-paths.ts",
   "js/cursor.ts",
   "js/desktop-obstacles.ts",
@@ -105,7 +102,6 @@ const SHARED_DOM_DEBT_FILES = new Set([
   "js/midi-playback.ts",
   "js/mobile.ts",
   "js/net-web/iframe-nav.ts",
-  "js/notify.ts",
   "js/open-with-dialog.ts",
   "js/packages/verify.ts",
   "js/preview-stamp.ts",

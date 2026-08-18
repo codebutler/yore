@@ -1,16 +1,13 @@
 // scummvm-window.ts — the driver for ScummVM. The toolkit view (view.ts)
-// builds the black stage host and hands it here via `.hostEl()`; this file
+// builds the black stage host and hands it here as a Box; this file
 // owns the canvas + loading/error overlays and the boot/resize/teardown
 // lifecycle, driven entirely through `sdk/platform/engine-host.ts`'s
 // `EngineHost` (canvas creation/attrs, the getElementById shim, the
 // "external" (user-resizable) sizing + snug-fit choreography via
-// `fitToCanvas`, the refocus guard, title routing, and teardown). Same
-// `.hostEl()` seam as DOOM / Cam / ClassiCube / DOSBox.
+// `fitToCanvas`, the refocus guard, title routing, and teardown).
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
-// tsconfig.nodom.json. Builds its own stage/canvas/placeholder markup with
-// native DOM construction (never `wrapUnknown`) — mounting the
-// built stage into the opaque `.hostEl()` handout goes through `Host.mount`.
+// tsconfig.nodom.json. Its stage and placeholders are direct Widget composition.
 // engine.ts (the worker boot/teardown state machine, also DOM-free now) is
 // imported for its real types; scummvm-worker.ts / games.ts stay classic/
 // program modules (the worker + bundled-game seeding).
@@ -24,41 +21,8 @@
 import { isMobile } from "../../mobile.ts";
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { type Host, adoptElementWhenRooted } from "../../../sdk/platform/dom.ts";
+import { Box, InlineCode, Progress, Span } from "../../../sdk/gui/toolkit.ts";
 import { createEngineHost } from "../../../sdk/platform/engine-host.ts";
-
-// The classic style.css, verbatim (bare selectors — the shadow is the scope).
-const STAGE_CSS = `
-yore-body { padding: 0; }
-.svm-stage {
-  position: relative; overflow: hidden; background: #000;
-  width: 640px; height: 480px;
-  display: flex; align-items: center; justify-content: center;
-}
-.svm-canvas { display: block; image-rendering: pixelated; background: #000; outline: 0; }
-.svm-stage .svm-placeholder { display: none; }
-.svm-stage:not([data-mode="ready"]) .svm-canvas { visibility: hidden; }
-.svm-stage[data-mode="empty"]   .svm-placeholder[data-state="empty"]   { display: flex; }
-.svm-stage[data-mode="loading"] .svm-placeholder[data-state="loading"] { display: flex; }
-.svm-stage[data-mode="error"]   .svm-placeholder[data-state="error"]   { display: flex; }
-.svm-placeholder {
-  position: absolute; inset: 0; flex-direction: column;
-  align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 24px;
-  background: radial-gradient(ellipse at center, rgb(28 48 80 / 0.5), rgb(0 0 0 / 0.85) 65%), #00050a;
-  color: #eee; font-family: 'VT323', monospace;
-}
-.svm-title {
-  font-family: 'Workbench', monospace; font-size: 40px; letter-spacing: 0.14em;
-  color: #e8a33d; text-shadow: 0 2px 0 rgb(0 0 0 / 0.7);
-}
-.svm-line { font-size: 16px; opacity: 0.85; }
-.svm-hint { opacity: 0.5; font-size: 14px; margin-top: 10px; }
-.svm-placeholder code {
-  font-family: 'Geist Mono', monospace; font-size: 12px; padding: 1px 4px;
-  background: rgb(255 255 255 / 0.08); border-radius: 2px;
-}
-.svm-progress { width: 280px; }
-.svm-progress-label { min-height: 20px; }`;
 
 export interface ScummvmDriver {
   /** Start-menu launch / re-show: boot (or focus) the engine. */
@@ -66,11 +30,106 @@ export interface ScummvmDriver {
   teardown(): void;
 }
 
-export function createScummvmDriver(hostEl: Host): ScummvmDriver {
-  const stage = document.createElement("div");
-  stage.classList.add("svm-stage");
-  stage.dataset["mode"] = "loading";
-  adoptElementWhenRooted(stage, STAGE_CSS);
+export function createScummvmDriver(container: Box): ScummvmDriver {
+  const stage = new Box()
+    .relative()
+    .clip()
+    .bg("#000")
+    .w(640)
+    .h(480)
+    .flexRow()
+    .items("center")
+    .justify("center");
+  const stageElement = stage.__deprecated_el;
+
+  const placeholderBackground =
+    "radial-gradient(ellipse at center, rgb(28 48 80 / 0.5), rgb(0 0 0 / 0.85) 65%), #00050a";
+  const placeholderEmpty = new Box()
+    .absolute()
+    .inset(0)
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .gap(6)
+    .align("center")
+    .p(24)
+    .bg(placeholderBackground)
+    .color("#eee")
+    .font("'VT323', monospace")
+    .display("none")
+    .children([
+      new Span("ScummVM")
+        .font("'Workbench', monospace")
+        .size(40)
+        .letterSpacing(0.14)
+        .color("#e8a33d")
+        .textShadow("0 2px 0 rgb(0 0 0 / 0.7)"),
+      new Span("Engine artifacts not vendored.").size(16).opacity(0.85),
+      new Box()
+        .mT(10)
+        .size(14)
+        .opacity(0.5)
+        .children([
+          new Span("See "),
+          new InlineCode("vendor/scummvm/README.md")
+            .font("'Geist Mono', monospace")
+            .size(12)
+            .padY(1)
+            .padX(4)
+            .bg("rgb(255 255 255 / 0.08)")
+            .rounded(2),
+        ]),
+    ]);
+  const progressLabel = new Span("Loading…").size(16).opacity(0.85).minH(20);
+  const progressBar = new Progress().w(280).value(0);
+  const placeholderLoading = new Box()
+    .absolute()
+    .inset(0)
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .gap(6)
+    .align("center")
+    .p(24)
+    .bg(placeholderBackground)
+    .color("#eee")
+    .font("'VT323', monospace")
+    .children([
+      new Span("ScummVM")
+        .font("'Workbench', monospace")
+        .size(40)
+        .letterSpacing(0.14)
+        .color("#e8a33d")
+        .textShadow("0 2px 0 rgb(0 0 0 / 0.7)"),
+      progressLabel,
+      progressBar,
+      new Span("Freeware games distributed with ScummVM").mT(10).size(14).opacity(0.5),
+    ]);
+  const placeholderError = new Box()
+    .absolute()
+    .inset(0)
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .gap(6)
+    .align("center")
+    .p(24)
+    .bg(placeholderBackground)
+    .color("#eee")
+    .font("'VT323', monospace")
+    .display("none")
+    .children([
+      new Span("ScummVM")
+        .font("'Workbench', monospace")
+        .size(40)
+        .letterSpacing(0.14)
+        .color("#e8a33d")
+        .textShadow("0 2px 0 rgb(0 0 0 / 0.7)"),
+      new Span("Failed to start — see console.").size(16).opacity(0.85),
+    ]);
+  stage.children([placeholderEmpty, placeholderLoading, placeholderError]);
+  container.child(stage);
+  let mode: "empty" | "loading" | "ready" | "error" = "loading";
 
   // Engine host: owns the <canvas> element, its specialHTMLTargets/
   // getElementById wiring, the resize/snug-fit choreography, the refocus
@@ -83,7 +142,7 @@ export function createScummvmDriver(hostEl: Host): ScummvmDriver {
   const host = createEngineHost({
     canvasId: "scummvm-canvas",
     sizing: "external",
-    attach: stage,
+    attach: stageElement,
     size: { width: 640, height: 480 },
     tabIndex: -1,
     // The original stage markup carried oncontextmenu="event.preventDefault()"
@@ -94,73 +153,23 @@ export function createScummvmDriver(hostEl: Host): ScummvmDriver {
       minHeight: 200,
       windowBorder: { width: 2, height: 22 }, // 1px borders / 20px titlebar + borders
       resizeWindow: !isMobile(),
-      readyGate: () => stage.dataset["mode"] === "ready",
+      readyGate: () => mode === "ready",
     },
   });
-  host.canvasEl().classList.add("svm-canvas");
+  const canvas = host.canvasEl();
+  canvas.style.display = "block";
+  canvas.style.imageRendering = "pixelated";
+  canvas.style.background = "#000";
+  canvas.style.outline = "0";
+  canvas.style.visibility = "hidden";
 
-  // Placeholder (empty state)
-  const placeholderEmpty = document.createElement("div");
-  placeholderEmpty.classList.add("svm-placeholder");
-  placeholderEmpty.dataset["state"] = "empty";
-  const titleEmpty = document.createElement("div");
-  titleEmpty.classList.add("svm-title");
-  titleEmpty.textContent = "ScummVM";
-  const lineEmpty = document.createElement("div");
-  lineEmpty.classList.add("svm-line");
-  lineEmpty.textContent = "Engine artifacts not vendored.";
-  const hintEmpty = document.createElement("div");
-  hintEmpty.classList.add("svm-line");
-  hintEmpty.classList.add("svm-hint");
-  const codeEmpty = document.createElement("code");
-  codeEmpty.textContent = "vendor/scummvm/README.md";
-  hintEmpty.textContent = "See ";
-  hintEmpty.append(codeEmpty);
-  placeholderEmpty.append(titleEmpty);
-  placeholderEmpty.append(lineEmpty);
-  placeholderEmpty.append(hintEmpty);
-  stage.append(placeholderEmpty);
-
-  // Placeholder (loading state)
-  const placeholderLoading = document.createElement("div");
-  placeholderLoading.classList.add("svm-placeholder");
-  placeholderLoading.dataset["state"] = "loading";
-  const titleLoading = document.createElement("div");
-  titleLoading.classList.add("svm-title");
-  titleLoading.textContent = "ScummVM";
-  const progressLabel = document.createElement("div");
-  progressLabel.classList.add("svm-line");
-  progressLabel.classList.add("svm-progress-label");
-  progressLabel.textContent = "Loading…";
-  const progressBar = document.createElement("progress");
-  progressBar.classList.add("svm-progress");
-  progressBar.setAttribute("max", "100");
-  progressBar.value = 0;
-  const hintLoading = document.createElement("div");
-  hintLoading.classList.add("svm-line");
-  hintLoading.classList.add("svm-hint");
-  hintLoading.textContent = "Freeware games distributed with ScummVM";
-  placeholderLoading.append(titleLoading);
-  placeholderLoading.append(progressLabel);
-  placeholderLoading.append(progressBar);
-  placeholderLoading.append(hintLoading);
-  stage.append(placeholderLoading);
-
-  // Placeholder (error state)
-  const placeholderError = document.createElement("div");
-  placeholderError.classList.add("svm-placeholder");
-  placeholderError.dataset["state"] = "error";
-  const titleError = document.createElement("div");
-  titleError.classList.add("svm-title");
-  titleError.textContent = "ScummVM";
-  const lineError = document.createElement("div");
-  lineError.classList.add("svm-line");
-  lineError.textContent = "Failed to start — see console.";
-  placeholderError.append(titleError);
-  placeholderError.append(lineError);
-  stage.append(placeholderError);
-
-  hostEl.mount(stage);
+  function setMode(next: typeof mode): void {
+    mode = next;
+    placeholderEmpty.display(next === "empty" ? "flex" : "none");
+    placeholderLoading.display(next === "loading" ? "flex" : "none");
+    placeholderError.display(next === "error" ? "flex" : "none");
+    canvas.style.visibility = next === "ready" ? "visible" : "hidden";
+  }
 
   let bootStarted = false;
 
@@ -201,7 +210,7 @@ export function createScummvmDriver(hostEl: Host): ScummvmDriver {
         probe = null;
       }
       if (!probe?.ok) {
-        stage.dataset["mode"] = "empty";
+        setMode("empty");
         bootStarted = false;
         return false;
       }
@@ -210,23 +219,23 @@ export function createScummvmDriver(hostEl: Host): ScummvmDriver {
       // on-screen display size (resizing the yore-window rescales it).
       host.setCssSize(640, 480);
 
-      stage.dataset["mode"] = "loading";
+      setMode("loading");
       try {
         const engine = await import("./engine.ts");
         await engine.bootEngine({
           host,
           onProgress: ({ label: text, received, total }) => {
-            progressLabel.textContent = text;
-            if (total) progressBar.value = Math.min(100, Math.round((received / total) * 100));
+            progressLabel.text(text);
+            if (total) progressBar.value(Math.min(100, Math.round((received / total) * 100)));
           },
         });
-        stage.dataset["mode"] = "ready";
+        setMode("ready");
         queueMicrotask(() => host.focus());
         running = true;
         return true;
       } catch (e) {
         console.warn("[scummvm] boot failed:", e);
-        stage.dataset["mode"] = "error";
+        setMode("error");
         bootStarted = false;
         return false;
       }

@@ -6,7 +6,7 @@
 // live TTS waveform, the thought/asleep chrome, the SAM→WebAudio voice with
 // its playback-synced text reveal, and the Microsoft Agent character
 // controller from agent.ts) lives here, but reaches the DOM only through
-// sdk/platform/dom.ts's `HTMLElement` handles and sdk/platform/canvas.ts's `CanvasEl`
+// sdk/platform DOM handles and the GUI `Canvas` Widget
 // — this file names no lib-dom type of its own, and is listed in
 // tsconfig.nodom.json next to agent.ts/models.ts (#627 Phase 3). The pure
 // agent helpers + STANDARD_ANIMATIONS stay in agent.ts (with agent.test.ts);
@@ -16,13 +16,9 @@ import { createVoice } from "../../tts/index.ts";
 import { createAgent, STANDARD_ANIMATIONS } from "./agent.ts";
 import { splitStageDirections } from "./butler-model.ts";
 import { effect } from "../../../sdk/gui/reactive.ts";
+import { Canvas, type Box } from "../../../sdk/gui/toolkit.ts";
 import type { ButlerStore } from "./store.ts";
-import {
-  type Host,
-  adoptMicroSheet,
-  elementWindow,
-  onElementDelegated,
-} from "../../../sdk/platform/dom.ts";
+import { adoptMicroSheet, elementWindow, onElementDelegated } from "../../../sdk/platform/dom.ts";
 
 // The character surface CSS the toolkit can't express: the mask sprite, the
 // mouth cut-out geometry, the asleep/thought chrome, and the gesture keyframes
@@ -42,12 +38,7 @@ const CHARACTER_CSS = `
   -webkit-mask: url(img/icons/noun-project/robot.svg) center/contain no-repeat;
   cursor: var(--cursor-pointer);
 }
-.butler-mouth {
-  position: absolute; left: 20px; top: 22px; width: 23px; height: 13px;
-  pointer-events: none;
-}
 .butler-face.is-asleep .butler-character { opacity: 0.55; }
-.butler-face.is-asleep .butler-mouth { opacity: 0.55; }
 .butler-zzz {
   display: none; position: absolute; left: 46px; top: 2px;
   font-family: 'VT323', monospace; font-size: 13px; letter-spacing: 0.1em;
@@ -181,13 +172,13 @@ interface RenderSegment {
 }
 
 export function createButlerDriver(
-  charHostEl: Host,
-  replyHostEl: Host,
+  charHost: Box,
+  replyHost: Box,
   opts: ButlerDriverOpts,
 ): ButlerDriver {
   const { store } = opts;
-  const face = charHostEl.node();
-  const reply = replyHostEl.node();
+  const face = charHost.__deprecated_el;
+  const reply = replyHost.__deprecated_el;
 
   face.classList.add("butler-face");
   reply.classList.add("butler-reply");
@@ -205,9 +196,8 @@ export function createButlerDriver(
   // host `face` wraps) — call it between the character/zzz appends so the
   // child order comes out character → mouth → zzz without a redundant
   // re-append.
-  const mouth = charHostEl.canvas();
-  mouth.addClass("butler-mouth");
-  mouth.attr("aria-hidden", "true");
+  const mouth = new Canvas().ariaHidden().absolute().left(20).top(22).w(23).h(13).noPointer();
+  face.append(mouth.__deprecated_el);
   face.append(zzz);
 
   const voice = createVoice();
@@ -510,7 +500,9 @@ export function createButlerDriver(
   // Asleep chrome (dim sprite + zZz) tracks store.asleep. Owned by the view's
   // reactive root (this driver is built inside mountView's setup).
   const disposeAsleep = effect(() => {
-    face.classList.toggle("is-asleep", store.asleep.get());
+    const asleep = store.asleep.get();
+    face.classList.toggle("is-asleep", asleep);
+    mouth.opacity(asleep ? 0.55 : 1);
   });
 
   // Draw the idle mouth once the window has laid out (clientWidth is 0 until).

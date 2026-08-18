@@ -7,7 +7,7 @@
 // the DOM-free view.ts through the toolkit's `.hostEl()` escape hatch (an
 // opaque `Host` handle — see view.ts's comment), unwrapped via `Host.node()`.
 
-import type { Host } from "../../../sdk/platform/dom.ts";
+import type { CodeBlock } from "../../../sdk/gui/toolkit.ts";
 import {
   parseAsciimation,
   totalDurationMs,
@@ -17,7 +17,7 @@ import {
 import type { PlaybackBackend, PlaybackCallbacks } from "./backend-types.ts";
 
 export interface AsciimationBackendOpts {
-  screen: Host | null;
+  screen: CodeBlock;
   callbacks: PlaybackCallbacks;
 }
 
@@ -30,7 +30,6 @@ export function createAsciimationBackend({
   screen,
   callbacks,
 }: AsciimationBackendOpts): AsciimationBackend {
-  if (!screen) throw new Error("ASCIImation requires a screen host");
   const screenHost = screen;
   let frames: AsciimationFrame[] | null = null;
   let idx = 0;

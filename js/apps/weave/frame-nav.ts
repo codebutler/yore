@@ -13,7 +13,7 @@
 // AND the root tsconfig's real dom lib, see the comment on IframeArg.
 
 import { wireIframeNav } from "../../net-web/iframe-nav.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
+import type { ContentFrame } from "../../../sdk/gui/toolkit.ts";
 
 export interface FrameNavHandlers {
   onPost?: (fields: Record<string, string>, action: string) => void;
@@ -31,6 +31,6 @@ export interface FrameNavHandlers {
 type IframeArg = Parameters<typeof wireIframeNav>[0];
 
 /** @param frameEl the ContentFrame widget's opaque `.hostEl` handle. */
-export function wireFrame(frameEl: Host, handlers: FrameNavHandlers): void {
-  wireIframeNav(frameEl.node() as IframeArg, handlers);
+export function wireFrame(frame: ContentFrame, handlers: FrameNavHandlers): void {
+  wireIframeNav(frame.__deprecated_el as IframeArg, handlers);
 }

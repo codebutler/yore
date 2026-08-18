@@ -37,7 +37,6 @@ import {
   onGlobalPointerStream,
   setBodyCursor,
   type Dispose,
-  type Host,
   type KeySample,
   type PointerSample,
   adoptMicroSheet,
@@ -45,6 +44,7 @@ import {
   onElementDelegated,
   onElementKeys,
 } from "../../../sdk/platform/dom.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
 import {
   attachEditableText,
   attachTextField,
@@ -260,12 +260,8 @@ function styleAll(el: HTMLElement, props: Record<string, string>): void {
   for (const [prop, value] of Object.entries(props)) el.style.setProperty(prop, value);
 }
 
-export function createSheetDriver(
-  gridHost: Host,
-  formulaHost: Host,
-  entry: SheetEntry,
-): SheetDriver {
-  const host = gridHost.node();
+export function createSheetDriver(gridHost: Box, formulaHost: Box, entry: SheetEntry): SheetDriver {
+  const host = gridHost.__deprecated_el;
   const view = entry.view;
 
   // Adopt the grid content sheet into this window's shadow root (once).
@@ -296,7 +292,7 @@ export function createSheetDriver(
   const inputEl = document.createElement("input");
   inputEl.setAttribute("type", "text");
   inputEl.classList.add("sheet-formula-input");
-  formulaHost.mount(inputEl);
+  formulaHost.__deprecated_el.append(inputEl);
   const formula = attachTextField(inputEl);
   entry.formula = formula;
 

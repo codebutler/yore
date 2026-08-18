@@ -21,7 +21,8 @@ import { alertDialog } from "../../dialog.ts";
 import { pickPath } from "../../file-picker.ts";
 import { readBlob, stat } from "../../vfs/index.ts";
 import { entryFilename } from "../../file-handlers.ts";
-import { type Host, adoptElementWhenRooted, elementWindow } from "../../../sdk/platform/dom.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
+import { adoptElementWhenRooted, elementWindow } from "../../../sdk/platform/dom.ts";
 import { createPlayerFrameHost, type FramePost } from "../../../sdk/platform/iframe-host.ts";
 import { searchGames, resolveSwf, thumbUrl, type CatalogGame } from "./store.ts";
 
@@ -278,7 +279,7 @@ function buildStage(): Stage {
   };
 }
 
-export function createFlashDriver(host: Host, sink: FlashSink): FlashDriver {
+export function createFlashDriver(container: Box, sink: FlashSink): FlashDriver {
   const {
     stage,
     gridEl,
@@ -291,7 +292,7 @@ export function createFlashDriver(host: Host, sink: FlashSink): FlashDriver {
     errBackBtn,
   } = buildStage();
   adoptElementWhenRooted(stage, STAGE_CSS);
-  host.mount(stage);
+  container.__deprecated_el.append(stage);
 
   const frames = createPlayerFrameHost(playerEl, "fl-frame");
   let framePost: FramePost | null = null;

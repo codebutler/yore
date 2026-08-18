@@ -36,13 +36,11 @@ export function create() {
         onNewGame: () => driver?.newGame(),
         onKeyDown: (e) => driver?.onKeyDown(e) ?? false,
       });
-      view.withStageHost((el) => {
-        driver = createGliderDriver(el, {
-          setRoom: (text) => view.setRoom(text),
-          setLives: (text) => view.setLives(text),
-          setScore: (text) => view.setScore(text),
-          isActive: () => chrome.visible.get(),
-        });
+      driver = createGliderDriver(view.stageHost, {
+        setRoom: (text) => view.setRoom(text),
+        setLives: (text) => view.setLives(text),
+        setScore: (text) => view.setScore(text),
+        isActive: () => chrome.visible.get(),
       });
       return view;
     },

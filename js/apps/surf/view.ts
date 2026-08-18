@@ -85,7 +85,7 @@ import {
   type ServerInfo,
   type NetError,
 } from "./store.ts";
-import { wireFrameNav, setFrameDisplay } from "./iframe-driver.ts";
+import { wireFrameNav } from "./iframe-driver.ts";
 
 // srcdoc content gets allow-same-origin (but NOT allow-scripts) so the page
 // can't run JS yet we can still read its DOM to intercept in-page link
@@ -258,7 +258,7 @@ function surfView(
     // display:none, EnsureBrowser latches a tiny viewport (e.g. 589×295) and
     // the page background never fills the content area.
     engineView.unpark();
-    if (frameHost) setFrameDisplay(frameHost, "none");
+    frame.setHidden(true);
     setLoading(true);
     try {
       // Two rAFs: let flex/absolute layout assign the real content-box size
@@ -598,19 +598,15 @@ function surfView(
   // POST forms POST to the same peer, GET forms reload with a query string.
   // onLinkClick/submitPost are function declarations (hoisted), so this can
   // wire before their definitions below.
-  let frameHost: unknown = null;
-  frame.hostEl((el) => {
-    frameHost = el;
-    wireFrameNav(el, {
-      onLink: onLinkClick,
-      onPost: (fields: Record<string, string>) => void submitPost(fields),
-      onGet: (fields: Record<string, string>) => {
-        const current = history.current();
-        if (!current || !current.url) return;
-        const href = buildGetFormUrl(current.url, fields);
-        if (href) void navigate(href);
-      },
-    });
+  wireFrameNav(frame, {
+    onLink: onLinkClick,
+    onPost: (fields: Record<string, string>) => void submitPost(fields),
+    onGet: (fields: Record<string, string>) => {
+      const current = history.current();
+      if (!current || !current.url) return;
+      const href = buildGetFormUrl(current.url, fields);
+      if (href) void navigate(href);
+    },
   });
 
   // Clear the loading indicator when the iframe's new srcdoc has been parsed.
@@ -648,7 +644,7 @@ function surfView(
   pageSurface.own(
     effect(() => {
       const eng = useEngine.get();
-      if (frameHost) setFrameDisplay(frameHost, eng ? "none" : "");
+      frame.setHidden(eng);
       if (eng) engineView.unpark();
       else engineView.park();
     }),

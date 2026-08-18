@@ -20,6 +20,7 @@ import { captureDesktopHost, hostsEnabled } from "./html-canvas.ts";
 import { fxEnabled } from "./window-effects/prefs.ts";
 import type { WindowEl } from "./window-manager/window-el.ts";
 import type { MenuItem } from "../sdk/gui/menu.ts";
+import { Box, Button, accent, fg } from "../sdk/gui/toolkit.ts";
 
 export const NUM_DESKTOPS = 4;
 
@@ -148,27 +149,34 @@ function buzzEl() {
   return document.querySelector<HTMLElement>("yore-taskbar .yore-desktop-buzz");
 }
 
+let renderedBuzz: Box | null = null;
+
 function renderBuzz() {
   const el = buzzEl();
   if (!el) return;
-  el.textContent = "";
-  const grid = document.createElement("span");
-  grid.className = "yore-buzz";
+  renderedBuzz?.dispose();
+  const grid = new Box().cols(2).gap(2).w(16).h(16);
   for (let i = 0; i < NUM_DESKTOPS; i++) {
-    const cell = document.createElement("button");
-    cell.type = "button";
-    cell.className = "yore-buzz-cell" + (i === current ? " is-active" : "");
-    cell.title = "";
-    cell.setAttribute("aria-label", `Desktop ${i + 1}`);
+    const active = i === current;
+    const cell = new Button()
+      .m(0)
+      .p(0)
+      .borderNone()
+      .rounded(1)
+      .bg(active ? accent(0.95) : fg(0.25))
+      .cursor("pointer")
+      .ariaLabel(`Desktop ${i + 1}`)
+      .hover((style) => style.bg(active ? accent() : fg(0.45)));
     // Click a square → spin straight to that desktop (rotating through any in
     // between). stopPropagation so the buzz's own click doesn't also fire.
-    cell.addEventListener("click", (e) => {
-      e.stopPropagation();
+    cell.onClick((event) => {
+      event.consume();
       switchToDesktop(i);
     });
-    grid.appendChild(cell);
+    grid.child(cell);
   }
-  el.appendChild(grid);
+  renderedBuzz = grid;
+  el.replaceChildren(grid.__deprecated_el);
   el.dataset.tooltip = `Desktop ${current + 1} of ${NUM_DESKTOPS}`;
 }
 

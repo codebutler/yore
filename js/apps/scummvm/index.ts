@@ -35,10 +35,7 @@ export function create() {
     },
     (chrome) => {
       const view = buildScummvmView(chrome);
-      // hostEl runs synchronously — driver is assigned before build returns.
-      view.withHost((el) => {
-        driver = createScummvmDriver(el);
-      });
+      driver = createScummvmDriver(view.host);
       return { driver: () => driver! };
     },
     {

@@ -568,13 +568,13 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
             view.setTitle = (t) => setWindowLabel(view.winEl, t);
           }
           const frame = buildGuestFrame(chrome, chromeless);
-          frame.withHost((hostEl) => {
-            const hostBox = hostEl.node();
+          {
+            const hostBox = frame.host.__deprecated_el;
             const canvas = makeCanvas(view);
             hostBox.appendChild(canvas);
             view.host = hostBox;
             bindCanvas(view, canvas);
-          });
+          }
           return frame;
         },
       );

@@ -18,6 +18,7 @@ import { paintGlyph } from "./icon-glyph.ts";
 import {
   setTooltipProvider,
   setGlyphProvider,
+  Box,
   signal,
   type WindowChrome,
 } from "../sdk/gui/toolkit.ts";
@@ -158,21 +159,19 @@ export function toolkitApp<T>(
   const instances = new WeakMap<Element, T>();
 
   async function show() {
+    let mount: Box | null = null;
     const win = await mountWindow({
       ...opts,
       layeredBase: true,
       onClose: opts.hideOnClose ? hide : undefined,
       body: () => {
-        const mount = document.createElement("div");
-        mount.className = "yore-mount";
-        mount.style.cssText = "width:100%;height:100%;min-width:0;min-height:0;";
+        mount = new Box().wFull().hFull().minW(0).minH(0);
         return mount;
       },
-      setup(win: CbWindow, root: ParentNode) {
-        const mount = root.querySelector(".yore-mount");
-        if (mount instanceof HTMLElement) {
+      setup(win: CbWindow) {
+        if (mount) {
           const el = win as unknown as Element;
-          const value = build(windowChrome(win, mount));
+          const value = build(windowChrome(win, mount.__deprecated_el));
           instances.set(el, value);
           if (hooks.onClose) onWindowClose(el, () => hooks.onClose?.(value));
         }
@@ -280,20 +279,20 @@ export async function mountToolkitInstanceWindow<T>(
   opts: ToolkitInstanceWindowOpts,
   build: (chrome: WindowChrome) => T,
 ): Promise<{ win: unknown; value: T }> {
+  let mount: Box | null = null;
   const win = await mountWindow({
     ...opts,
     layeredBase: true,
     body: () => {
-      const mount = document.createElement("div");
-      mount.className = "yore-mount";
-      mount.style.cssText = "width:100%;height:100%;min-width:0;min-height:0;";
+      mount = new Box().wFull().hFull().minW(0).minH(0);
       return mount;
     },
-    setup(win: CbWindow, root: ParentNode) {
-      const mount = root.querySelector(".yore-mount");
-      if (mount instanceof HTMLElement) {
-        instanceValues.set(win as unknown as Element, build(windowChrome(win, mount)));
-      }
+    setup(win: CbWindow) {
+      if (!mount) return;
+      instanceValues.set(
+        win as unknown as Element,
+        build(windowChrome(win, mount.__deprecated_el)),
+      );
     },
     // `document` is opaque to the toolkit (typed `unknown` above); app-mount
     // wires the DocumentCfg. Cast past WindowManifest's concrete `document`.
@@ -335,8 +334,8 @@ export function onWindowClose(win: unknown, fn: (win: unknown) => void): void {
 // windows that neither toolkitApp's singleton path nor mountToolkitInstanceWindow's
 // instanceKey path cover — e.g. Machines' "New Virtual Machine" gallery sheet
 // (mountWindow's `sheet` option, no instanceKey) and Scribe's per-window editor+
-// REPL panes. Both hand-roll the same yore-mount div + querySelector + windowChrome
-// dance inline; this factors it into one call. `manifest` is passed straight to
+// REPL panes. Both need the same retained mount Box + windowChrome wiring;
+// this factors it into one call. `manifest` is passed straight to
 // mountWindow (any option works) minus body/setup, which this owns; `build(chrome)`
 // runs against the mount point like toolkitApp's body callback. Unlike
 // mountToolkitInstanceWindow it does NOT remember `build`'s value across a cache
@@ -348,18 +347,16 @@ export async function mountToolkitWindow<T>(
   build: (chrome: WindowChrome) => T,
 ): Promise<{ win: unknown; value: T | undefined }> {
   let value: T | undefined;
+  let mount: Box | null = null;
   const win = await mountWindow({
     ...manifest,
     layeredBase: true,
     body: () => {
-      const mount = document.createElement("div");
-      mount.className = "yore-mount";
-      mount.style.cssText = "width:100%;height:100%;min-width:0;min-height:0;";
+      mount = new Box().wFull().hFull().minW(0).minH(0);
       return mount;
     },
-    setup(win: CbWindow, root: ParentNode) {
-      const mount = root.querySelector(".yore-mount");
-      if (mount instanceof HTMLElement) value = build(windowChrome(win, mount));
+    setup(win: CbWindow) {
+      if (mount) value = build(windowChrome(win, mount.__deprecated_el));
     },
     // `manifest` is a caller-supplied Record — app/title/etc. are validated at
     // the caller. Cast to the concrete WindowManifest the mount expects.

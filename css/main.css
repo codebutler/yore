@@ -28,8 +28,8 @@
    indicator masks + the safe-zone hover-suppress rule) — nothing in the repo
    still needs a `.yore-context-menu*` CSS RULE. The six guard sites that
    hit-test the bare `.yore-context-menu` CLASS NAME (window-manager's
-   CHROME_GUARD, desktop/context-menu.js, desktop/index.js, drop-targets.js,
-   taskbar/start-menu.js, crosshair/index.js) are unaffected — they match a
+   CHROME_GUARD, desktop/context-menu.ts, desktop/index.ts, drop-targets.ts,
+   taskbar/start-menu.ts, crosshair/index.ts) are unaffected — they match a
    class the engine stamps via `classList` at runtime, independent of whether
    any stylesheet declares a rule for it. See sdk/gui/surface.ts's
    "Class-vocabulary contract" section for the full guard list. */
@@ -85,16 +85,10 @@
    consumer (filer-window.ts, file-picker.js) adopts into its own
    `styles: [...]` array, same posture as js/icon-tile.js's iconTileSheet().
    No light-DOM consumer ever needed this sheet document-wide. */
-/* yore-taskbar.css + yore-quick-launch.css used to @import here. They now live
-   in sdk/gui/taskbar.ts, adopted into `document.adoptedStyleSheets` at
-   js/taskbar/index.js's initTaskbar() (adoptTaskbarStyles()) — see that
-   file's header for the full relocation rationale (shell-migration epic
-   #420, taskbar phase T2) and the .yore-tooltip split-out to js/tooltip.js.
-   yore-start-menu.css used to @import right after them. It now ALSO lives in
-   sdk/gui/taskbar.ts (adoptStartMenuStyles(), taskbar phase T3), adopted
-   from js/taskbar/start-menu.js's initStartMenu(). Same "adopted sheets
-   sort after every real sheet" caveat as the base.css/icons.css move noted
-   above. */
+/* The retired taskbar, Quick Launch, and Start-menu sheets are not imported
+   here. Their retained Widget trees own component styling through fluent
+   modifiers. sdk/gui/taskbar.ts retains only document/media rules that cannot
+   attach to one Widget; js/tooltip.ts owns the desktop-wide tooltip floater. */
 /* yore-desktop-icon.css used to @import here. Shell-migration epic #420,
    desktop phase D2: it split in two (zero selector overlap between the
    halves) — the desktop-only chrome (yore-desktop/yore-desktop-icon +

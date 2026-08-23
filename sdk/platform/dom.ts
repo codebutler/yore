@@ -73,7 +73,7 @@ export interface PointerSample {
   consume(): void;
   /** Composed-path closest test — true when the pointer landed on (or inside)
    *  an element matching `selector`, false otherwise. A wallpaper game skips
-   *  pointers that hit real desktop chrome (`hits(".yore-window, yore-taskbar, …")`)
+   *  pointers that hit real desktop chrome (`hits(".yore-window, #yore-taskbar, …")`)
    *  without ever naming a DOM node; pierces shadow roots. */
   hits(selector: string): boolean;
 }

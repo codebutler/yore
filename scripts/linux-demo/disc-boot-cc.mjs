@@ -83,7 +83,7 @@ await page.addInitScript(() => {
   } catch {}
 });
 await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentloaded" });
-await page.waitForSelector("yore-taskbar", { timeout: 20000 });
+await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 
 // Verify our route URL matches the live registry entry (catch a registry bump).
 const linuxBaseUrl = await page.evaluate(async () => {

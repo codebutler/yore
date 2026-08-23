@@ -13,12 +13,15 @@ import { getMasterVolume, setMasterVolume, isMuted, setMuted, audioProp } from "
 import { getEdge } from "./edge.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
 import { accent, bgWindow, Box, fg } from "../../sdk/gui/toolkit.ts";
+import { Surface } from "../../sdk/gui/surface.ts";
+import type { Dispose } from "../../sdk/gui/reactive.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
 }
 
-let flyout: { widget: Box; el: HTMLElement } | null = null;
+let flyout: Surface | null = null;
+let outsideTimer: ReturnType<typeof setTimeout> | null = null;
 
 function iconClass() {
   const v = getMasterVolume();
@@ -95,9 +98,8 @@ function makeSlider() {
 
 function openFlyout(anchorEl: Element) {
   closeFlyout({ instant: true });
-  const widget = new Box()
-    .fixed()
-    .z(10000)
+  const widget = new Surface()
+    .band("taskbar")
     .padY(10)
     .padX(14)
     .bg(bgWindow())
@@ -107,10 +109,9 @@ function openFlyout(anchorEl: Element) {
       `repeating-linear-gradient(0deg, transparent 0px, transparent 1px, ${accent(0.03)} 1px, ${accent(0.03)} 2px)`,
     )
     .transformOrigin("bottom center")
-    .child(makeSlider());
-  const el = widget.__deprecated_el;
-  flyout = { widget, el };
-  document.body.append(el);
+    .child(makeSlider())
+    .mountToBody();
+  flyout = widget;
 
   // Position centered above the tray icon before the entry transform begins.
   const a = anchorEl.getBoundingClientRect();
@@ -139,36 +140,39 @@ function openFlyout(anchorEl: Element) {
 
   // Outside-click closes (deferred so the same pointerdown that opened
   // the flyout doesn't immediately dismiss it).
-  setTimeout(() => {
+  outsideTimer = setTimeout(() => {
+    outsideTimer = null;
     document.addEventListener("pointerdown", onOutside, true);
   }, 0);
 }
 
 function closeFlyout(opts: { instant?: boolean } = {}) {
+  if (outsideTimer !== null) {
+    clearTimeout(outsideTimer);
+    outsideTimer = null;
+  }
   document.removeEventListener("pointerdown", onOutside, true);
   if (!flyout) return;
   const current = flyout;
   flyout = null;
   if (opts.instant) {
-    current.widget.dispose();
+    current.dispose();
     return;
   }
-  void current.widget
-    .exit({ transform: "scale(0.5)", opacity: 0 }, 140)
-    .then(() => current.widget.dispose());
+  void current.exit({ transform: "scale(0.5)", opacity: 0 }, 140).then(() => current.dispose());
 }
 
 function onOutside(e: PointerEvent) {
   if (!flyout) return;
   const t = e.target instanceof Element ? e.target : null;
-  if (t && flyout.el.contains(t)) return;
+  if (t && flyout.attachPlatform((el) => el.contains(t))) return;
   // A click on the tray icon itself toggles via the onClick handler;
   // skip the outside-click close so we don't immediately re-close.
-  if (t?.closest('yore-tray-icon[data-id="volume"]')) return;
+  if (t?.closest('#yore-tray > [data-id="volume"]')) return;
   closeFlyout();
 }
 
-export function initVolume() {
+export function initVolume(): Dispose {
   addTray({
     id: "volume",
     label: "Volume",
@@ -185,5 +189,9 @@ export function initVolume() {
       ]);
     },
   });
-  audioProp.on(refreshIcon);
+  const offAudio = audioProp.on(refreshIcon);
+  return () => {
+    offAudio();
+    closeFlyout({ instant: true });
+  };
 }

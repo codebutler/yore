@@ -14,7 +14,7 @@ import { workingArea } from "../window-manager/index.ts";
 import { clampToMain } from "./section-layout.ts";
 
 const DESKTOP_GUARD =
-  ".yore-window, yore-taskbar, yore-start-menu, yore-desktop-icon, yore-surface, .yore-context-menu, a, button, input, textarea, select, label, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim";
+  ".yore-window, #yore-taskbar, #yore-start-menu, yore-desktop-icon, yore-surface, .yore-context-menu, a, button, input, textarea, select, label, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim";
 
 // Lazy — re-evaluates currentVisual/savedWp + wallpaper list each open.
 function wallpaperItems() {

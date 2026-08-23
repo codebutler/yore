@@ -4,9 +4,8 @@
 // Shell-migration epic #420, desktop phase D2. `<yore-desktop>` /
 // `<yore-desktop-icon>` are already plain elements, not registered custom
 // elements (js/desktop/index.js, `document.createElement("yore-desktop-icon")`)
-// — this phase just relocates their CSS the same way taskbar phase T2/T3
-// relocated the taskbar/start-menu sheets (sdk/gui/taskbar.ts): verbatim
-// into a toolkit-tier CONSTRUCTED CSSStyleSheet, adopted onto `document`
+// — this phase relocates their CSS into a toolkit-tier constructed
+// CSSStyleSheet, adopted onto `document`
 // exactly once, instead of a real `@import`.
 //
 // ── Why a SPLIT, not one wholesale relocation ──
@@ -30,9 +29,8 @@
 // `yore-desktop`/`yore-desktop-icon` aren't toolkit widgets — they're plain
 // elements stamped by js/desktop/index.js's own renderer, so there's no
 // widget-class call site to attach an inline default to. Same posture as
-// sdk/gui/taskbar.ts's TASKBAR_CSS: a pure relocation, same selectors, same
-// cascade shape, different delivery mechanism (constructed sheet vs. a real
-// `@import`).
+// This remains a pure relocation: same selectors and cascade shape, different
+// delivery mechanism (constructed sheet vs. a real `@import`).
 //
 // ── Parity ledger — source file → destination ──
 //   css/yore-desktop-icon.css (desktop-only rules) → DESKTOP_CSS below
@@ -46,8 +44,8 @@
 // ── Cascade-origin note ──
 // Adopted stylesheets sort AFTER every real `<link>`/`@import` sheet at
 // equal specificity (constructed-sheet ordering rule — same as
-// js/base-sheet.js's base.css/icons.css move and sdk/gui/taskbar.ts's
-// taskbar/start-menu move). The one documented equal-specificity tie this
+// js/base-sheet.js's base.css/icons.css move). The one documented
+// equal-specificity tie this
 // sheet used to be party to — base.css's `.yore-glyph` size vars vs.
 // `.yore-desktop-glyph`'s override (js/base-sheet.js's "six css/ files"
 // comment) — still resolves the same way after the move: base.css/icons.css
@@ -68,13 +66,11 @@
 //
 // ── Idempotent, once-only adoption ──
 // adoptDesktopStyles() is called (AWAITED) from the first statement of
-// initDesktop(). Unlike the taskbar's fire-and-forget `.then(...)`, this call is AWAITED — initDesktop()
-// already awaits the VFS listing (rerender()) before stamping any icons, so
+// initDesktop(). The call is awaited; initDesktop() already awaits the VFS
+// listing (rerender()) before stamping any icons, so
 // awaiting the style adoption first guarantees no unstyled icon ever
-// flashes (the taskbar's bar/menu children are stamped synchronously
-// before their sheet settles, which is why that one can stay
-// fire-and-forget; the desktop's icon stamping is async regardless, so
-// there's no cost to awaiting here too).
+// flashes. Desktop icon stamping is async regardless, so there is no added
+// startup delay from awaiting style adoption here.
 
 let adopted = false;
 

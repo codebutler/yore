@@ -357,7 +357,7 @@ await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
 await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {
   timeout: 60000,
 });
-await page.waitForSelector("yore-taskbar", { timeout: 60000 });
+await page.waitForSelector("#yore-taskbar", { timeout: 60000 });
 
 if (process.env.MIRC_NET_PREFLIGHT === "1") {
   const preflight = await page.evaluate(async () => {

@@ -107,7 +107,7 @@ export function consumeUncaughtDropFlag() {
 // drag is effectively cancelled. (Mirrors the chrome guards used in
 // window-manager and desktop file-drop handling.)
 const NON_DESKTOP_GUARD =
-  ".yore-window, yore-taskbar, yore-start-menu, yore-start-button, yore-task-button, yore-tray, yore-tray-icon, yore-surface, .yore-context-menu, .yore-popup";
+  ".yore-window, #yore-taskbar, #yore-start-menu, yore-surface, .yore-context-menu, .yore-popup";
 
 // Install the suppression handlers once at module load. Without them
 // the browser plays a "snap back to source" animation on every drop

@@ -697,7 +697,7 @@ export async function initDesktop() {
     return !!(
       target.closest &&
       target.closest(
-        `${WINDOW_SEL}, yore-taskbar, yore-start-menu, yore-surface, .yore-context-menu`,
+        `${WINDOW_SEL}, #yore-taskbar, #yore-start-menu, yore-surface, .yore-context-menu`,
       )
     );
   };

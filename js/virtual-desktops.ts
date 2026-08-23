@@ -20,7 +20,8 @@ import { captureDesktopHost, hostsEnabled } from "./html-canvas.ts";
 import { fxEnabled } from "./window-effects/prefs.ts";
 import type { WindowEl } from "./window-manager/window-el.ts";
 import type { MenuItem } from "../sdk/gui/menu.ts";
-import { Box, Button, accent, fg } from "../sdk/gui/toolkit.ts";
+import { Box, GhostButton, accent, effect, fg, signal } from "../sdk/gui/toolkit.ts";
+import type { Signal } from "../sdk/gui/toolkit.ts";
 
 export const NUM_DESKTOPS = 4;
 
@@ -145,43 +146,13 @@ export function prevDesktop() {
 // ── Taskbar buzz ────────────────────────────────────────────────────
 // A 2×2 cell grid in its own taskbar group (next to Show Desktop). Clicking a
 // square switches to that desktop; right-click picks one from a menu.
-function buzzEl() {
-  return document.querySelector<HTMLElement>("yore-taskbar .yore-desktop-buzz");
-}
-
 let renderedBuzz: Box | null = null;
-
-function renderBuzz() {
-  const el = buzzEl();
-  if (!el) return;
-  renderedBuzz?.dispose();
-  const grid = new Box().cols(2).gap(2).w(16).h(16);
-  for (let i = 0; i < NUM_DESKTOPS; i++) {
-    const active = i === current;
-    const cell = new Button()
-      .m(0)
-      .p(0)
-      .borderNone()
-      .rounded(1)
-      .bg(active ? accent(0.95) : fg(0.25))
-      .cursor("pointer")
-      .ariaLabel(`Desktop ${i + 1}`)
-      .hover((style) => style.bg(active ? accent() : fg(0.45)));
-    // Click a square → spin straight to that desktop (rotating through any in
-    // between). stopPropagation so the buzz's own click doesn't also fire.
-    cell.onClick((event) => {
-      event.consume();
-      switchToDesktop(i);
-    });
-    grid.child(cell);
-  }
-  renderedBuzz = grid;
-  el.replaceChildren(grid.__deprecated_el);
-  el.dataset.tooltip = `Desktop ${current + 1} of ${NUM_DESKTOPS}`;
-}
+let buzzActive: Signal<boolean>[] = [];
+let buzzLabel: Signal<string> | null = null;
 
 function updateBuzz() {
-  renderBuzz();
+  for (let i = 0; i < buzzActive.length; i++) buzzActive[i].set(i === current);
+  buzzLabel?.set(`Desktop ${current + 1} of ${NUM_DESKTOPS}`);
 }
 
 export function initVirtualDesktops() {
@@ -195,30 +166,7 @@ export function initVirtualDesktops() {
     return true;
   });
 
-  const el = buzzEl();
-  if (el) {
-    renderBuzz();
-    // Only the squares themselves switch desktops (wired per-cell in
-    // renderBuzz); the gaps/background are inert.
-    el.addEventListener("contextmenu", async (ev) => {
-      const e = /** @type {MouseEvent} */ (ev);
-      e.preventDefault();
-      e.stopPropagation();
-      const { openContextMenu } = await import("../sdk/gui/menu.ts");
-      /** @type {MenuItem[]} */
-      const items: MenuItem[] = [];
-      for (let i = 0; i < NUM_DESKTOPS; i++) {
-        items.push({
-          label: `Desktop ${i + 1}`,
-          indicator: /** @type {"radio"} */ ("radio"),
-          current: i === current,
-          radioGroup: "virtual-desktops",
-          action: () => switchToDesktop(i),
-        });
-      }
-      openContextMenu(e.clientX, e.clientY, items);
-    });
-  }
+  updateBuzz();
 
   pushHandler("virtual-desktops", (e) => {
     if (!e.ctrlKey || !e.altKey || e.metaKey) return false;
@@ -248,6 +196,67 @@ export function initVirtualDesktops() {
     const ric = window.requestIdleCallback;
     if (ric) ric(warm, { timeout: 1500 });
     else setTimeout(warm, 800);
-    if (el) el.addEventListener("pointerenter", warm, { once: true });
+    renderedBuzz?.onHoverChange((hovered) => {
+      if (hovered) warm();
+    });
   }
+}
+
+export function createDesktopBuzz(): Box {
+  const active = Array.from({ length: NUM_DESKTOPS }, (_, i) => signal(i === current));
+  const label = signal(`Desktop ${current + 1} of ${NUM_DESKTOPS}`);
+  const grid = new Box().cols(2).gap(2).w(16).h(16);
+  for (let i = 0; i < NUM_DESKTOPS; i++) {
+    grid.child(
+      new GhostButton()
+        .m(0)
+        .p(0)
+        .borderNone()
+        .rounded(1)
+        .bg(fg(0.25))
+        .cursor("pointer")
+        .ariaLabel(`Desktop ${i + 1}`)
+        .hover((style) => style.bg(fg(0.45)))
+        .selected(active[i], (style) => style.bg(accent(0.95)))
+        .onClick((event) => {
+          event.consume();
+          switchToDesktop(i);
+        }),
+    );
+  }
+  const root = new Box()
+    .inlineFlex()
+    .items("center")
+    .justify("center")
+    .flexNone()
+    .h("100%")
+    .bindTooltip(label)
+    .child(grid)
+    .onRightClick((event) => {
+      event.consume();
+      void import("../sdk/gui/menu.ts").then(({ openContextMenu }) => {
+        const items: MenuItem[] = [];
+        for (let i = 0; i < NUM_DESKTOPS; i++) {
+          items.push({
+            label: `Desktop ${i + 1}`,
+            indicator: "radio",
+            current: i === current,
+            radioGroup: "virtual-desktops",
+            action: () => switchToDesktop(i),
+          });
+        }
+        openContextMenu(event.x, event.y, items);
+      });
+    });
+  renderedBuzz = root;
+  buzzActive = active;
+  buzzLabel = label;
+  root.own(effect(() => root.ariaLabel(label.get())));
+  root.own(() => {
+    if (renderedBuzz !== root) return;
+    renderedBuzz = null;
+    buzzActive = [];
+    buzzLabel = null;
+  });
+  return root;
 }

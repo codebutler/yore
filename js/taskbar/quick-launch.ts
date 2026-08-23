@@ -1,9 +1,4 @@
-// Quick Launch strip — Win98-style pinned-app launchers between the
-// start button and the task buttons.
-//
-// Pins live in /Home/Library/Launcher as regular alias entries; their
-// `ordinal` field is the left-to-right sort key (gap = 100). Same VFS
-// subscription / re-render model as js/desktop/index.js.
+// Quick Launch strip — retained toolkit views over pinned alias entries.
 
 import {
   list as vfsList,
@@ -18,11 +13,20 @@ import { APPS, loadAppModule, openApp } from "../app-registry.ts";
 import { openEntry, type OpenableEntry } from "../file-opener.ts";
 import { paintGlyph, glyphForEntry, glyphForApp } from "../icon-glyph.ts";
 import type { GlyphSpec } from "../icon-glyph.ts";
-
-import { wireDragReorder } from "./drag-reorder.ts";
-import { createQuickLaunchIcon } from "./elements.ts";
+import { isMobile } from "../mobile.ts";
+import { isVertical, taskbarEdge } from "./edge.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
-import { Box, fg } from "../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Span,
+  bindWidget,
+  computed,
+  each,
+  effect,
+  signal,
+  type Signal,
+} from "../../sdk/gui/toolkit.ts";
+import { accent, fg } from "../../sdk/gui/toolkit.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
@@ -31,41 +35,29 @@ function openContextMenu(x: number, y: number, items: MenuItem[]) {
 const PIN_DIR = "/Home/Library/Launcher";
 const REORDER_MIME = "application/x-yore-ql-reorder";
 
-let stripEl: Element | null = null;
-
-// The slice of a Launcher-dir VFS entry this module reads (vfs list/stat
-// return loosely-typed records — this is the structural shape we rely on).
 interface PinEntry {
   type?: string;
   name?: string;
   label?: string;
   path: string;
-  // (A stored pin icon may be a literal null at runtime — every read here is
-  // truthiness-guarded, so the narrower optional type keeps glyphForEntry's
-  // GlyphEntry shape satisfied.)
   icon?: GlyphSpec;
   target?: string;
   appId?: string;
   ordinal?: number;
 }
 
-// A quick-launch icon element, with the leave-animation guard expando.
-type QlIconEl = HTMLElement & { _leaving?: boolean };
+interface PinResolution {
+  entry: PinEntry;
+  glyph: GlyphSpec | null;
+  appId: string | null;
+}
 
-// Structural view over the app registry for string indexing (APPS is a huge
-// literal union — same pattern as glyphForApp in js/icon-glyph.ts).
 const appsById = APPS as Record<string, { label?: string } | undefined>;
 
-// Resolve a pin's alias chain once to figure out what to launch and
-// which glyph to draw. Returns { entry, glyph, appId } or null when
-// the chain is broken (target was deleted).
-async function resolvePin(pinEntry: PinEntry) {
+async function resolvePin(pinEntry: PinEntry): Promise<PinResolution | null> {
   try {
     const target = (await resolveAlias(pinEntry.path)) as PinEntry | null;
     if (!target) return null;
-    // Pin can override the inherited icon explicitly; otherwise prefer
-    // the target's own icon, then its launcher icon (apps), then the
-    // shared cascade. Same precedence the desktop uses for aliases.
     const glyph = pinEntry.icon || glyphForApp(target.appId ?? "") || glyphForEntry(target);
     return { entry: target, glyph, appId: target.appId || null };
   } catch {
@@ -73,162 +65,31 @@ async function resolvePin(pinEntry: PinEntry) {
   }
 }
 
-function tooltipFor(pinEntry: PinEntry) {
-  // Strip trailing extensions like ".app" so the tooltip reads as the
-  // human name, not "Notes.app".
+function tooltipFor(pinEntry: PinEntry): string {
   const name = pinEntry.label || pinEntry.name || "";
   return name.replace(/\.(app|wp|sav)$/, "");
 }
 
-async function rebuild() {
-  if (!stripEl) return;
-  const strip = stripEl;
-  const entries = (await vfsList(PIN_DIR)) as PinEntry[];
-  entries.sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
-
-  const resolved = [];
-  for (const e of entries) {
-    const r = await resolvePin(e);
-    resolved.push({ pin: e, resolved: r });
-  }
-
-  // Toggle the empty-state class so the strip collapses to zero width
-  // (matches <yore-tray>'s .is-empty behavior).
-  strip.classList.toggle("is-empty", resolved.length === 0);
-
-  // Diff: existing icons keyed by pin path.
-  const have = new Map<string | undefined, QlIconEl>();
-  for (const el of strip.querySelectorAll<QlIconEl>("yore-quick-launch-icon")) {
-    have.set(el.dataset.pinPath, el);
-  }
-  const want = new Set<string>();
-  for (const { pin, resolved: r } of resolved) {
-    want.add(pin.path);
-    let el = have.get(pin.path);
-    if (!el) {
-      const fresh: QlIconEl = createQuickLaunchIcon();
-      el = fresh;
-      el.dataset.pinPath = pin.path;
-      // Skip the .entering slide-in during the initial bootstrap render
-      // so seeded pins paint in place. tray.js takes the same approach
-      // via .bootstrapping + finishBootstrap's double-rAF.
-      const animate = !strip.classList.contains("bootstrapping");
-      if (animate) {
-        el.classList.add("entering");
-        requestAnimationFrame(() => fresh.classList.remove("entering"));
-      }
-      strip.appendChild(el);
-      wireIcon(el);
-    } else {
-      // Keep DOM order in sync with ordinal order (drag-reorder rewrites
-      // ordinals; we re-append in iteration order here).
-      strip.appendChild(el);
-    }
-    el.dataset.tooltip = tooltipFor(pin);
-    el.classList.toggle("is-broken", !r);
-
-    const glyphHost = el.querySelector<HTMLElement>(".yore-ql-glyph");
-    if (!glyphHost) continue;
-    glyphHost.replaceChildren();
-    if (r && r.glyph) {
-      paintGlyph(glyphHost, r.glyph);
-    } else {
-      const placeholder = new Box().w(12).h(12).border(fg(0.45), 1, "dashed");
-      glyphHost.appendChild(placeholder.__deprecated_el);
-    }
-  }
-  // Leave animation: shrink to zero width + fade, then yank the DOM.
-  // _leaving flag guards against the diff retriggering mid-transition.
-  for (const [path, el] of have) {
-    if (path !== undefined && want.has(path)) continue;
-    if (el._leaving) continue;
-    el._leaving = true;
-    el.classList.add("leaving");
-    setTimeout(() => el.remove(), 200);
-  }
-}
-
-function wireIcon(el: HTMLElement) {
-  el.addEventListener("click", async (ev) => {
-    ev.preventDefault();
-    ev.stopPropagation();
-    // If the icon was clicked while hosted inside the Start menu (mobile),
-    // dismiss the menu so the launched window has the foreground.
-    if (el.closest("yore-start-menu, .yore-start-menu")?.classList.contains("open")) {
-      document.dispatchEvent(new CustomEvent("yore-start:close"));
-    }
-    const pinPath = el.dataset.pinPath;
-    if (!pinPath) return;
-    const pin = (await vfsStat(pinPath)) as PinEntry | null;
-    if (!pin) return;
-    const r = await resolvePin(pin);
-    if (!r) return; // broken — silent for now
-    // Quick Launch is a pure launcher — show only, never toggle. Clicking
-    // a pinned app whose window is already open is a no-op (or a focus,
-    // depending on the app's show() impl), never a close.
-    if (r.appId && appsById[r.appId]) {
-      const mod = await loadAppModule(r.appId);
-      mod.show?.();
-      return;
-    }
-    openEntry(r.entry as OpenableEntry);
-  });
-
-  el.addEventListener("contextmenu", async (ev) => {
-    ev.preventDefault();
-    ev.stopPropagation();
-    const pinPath = el.dataset.pinPath;
-    if (!pinPath) return;
-    const pin = (await vfsStat(pinPath)) as PinEntry | null;
-    if (!pin) return;
-    const r = await resolvePin(pin);
-    const items: MenuItem[] = [];
-    if (r) {
-      items.push({
-        label: "Open",
-        action: () => {
-          if (r.appId && appsById[r.appId]) openApp(r.appId);
-          else openEntry(r.entry as OpenableEntry);
-        },
-      });
-      items.push({ separator: true });
-    }
-    items.push({ label: "Unpin from Taskbar", action: () => unpinFromQuickLaunch(pinPath) });
-    openContextMenu(ev.clientX, ev.clientY, items);
-  });
-
-  // Drag-reorder within the strip — shared taskbar helper (js/taskbar/
-  // drag-reorder.js), the same vertical drop-indicator + half-of-target
-  // after-semantics the task-button strip uses.
-  wireDragReorder(el, {
-    strip: () => stripEl,
-    mime: REORDER_MIME,
-    itemSelector: "yore-quick-launch-icon",
-    getId: (node) => node.dataset.pinPath ?? "",
-    onReorder: (srcPath, refPath, after) => {
-      reorder(srcPath, refPath, after);
-    },
-  });
+async function freshPin(
+  path: string,
+): Promise<{ pin: PinEntry; resolved: PinResolution | null } | null> {
+  const pin = (await vfsStat(path).catch(() => null)) as PinEntry | null;
+  if (!pin) return null;
+  return { pin, resolved: await resolvePin(pin) };
 }
 
 // Move `srcPath` so it lands before (or after) `refPath`, then give it an
-// ordinal between its new neighbors. The `after` flag (from which half of
-// `refPath` the pointer was over) is what lets a pin move rightward or to
-// the very end — the old before-only logic couldn't. Renumbers the whole
-// strip with a 100-gap when neighbors are too close to fit a fresh value.
-async function reorder(srcPath: string, refPath: string, after: boolean) {
+// ordinal between its new neighbors.
+async function reorder(srcPath: string, refPath: string, after: boolean): Promise<void> {
   if (srcPath === refPath) return;
   const entries = (await vfsList(PIN_DIR)) as PinEntry[];
   entries.sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
   const srcIdx = entries.findIndex((e) => e.path === srcPath);
   if (srcIdx < 0) return;
-  // Index space excluding the dragged pin — `insertIdx` is where it lands.
   const others = entries.filter((e) => e.path !== srcPath);
   const refIdx = others.findIndex((e) => e.path === refPath);
   if (refIdx < 0) return;
   const insertIdx = after ? refIdx + 1 : refIdx;
-  // No-op: the pin already occupies that slot (its gap index in the
-  // src-excluded list equals its current index in the full list).
   if (insertIdx === srcIdx) return;
   const leftN = others[insertIdx - 1];
   const rightN = others[insertIdx];
@@ -236,12 +97,11 @@ async function reorder(srcPath: string, refPath: string, after: boolean) {
   const rightOrd = rightN ? (rightN.ordinal ?? leftOrd + 200) : leftOrd + 200;
   const newOrd = (leftOrd + rightOrd) / 2;
   if (newOrd - leftOrd < 1 || rightOrd - newOrd < 1) {
-    // Collision — renumber the whole strip with a 100-gap, in target order.
     const order = others.slice();
     order.splice(insertIdx, 0, entries[srcIdx]);
     let n = 100;
-    for (const e of order) {
-      await vfsPatch(e.path, { ordinal: n });
+    for (const entry of order) {
+      await vfsPatch(entry.path, { ordinal: n });
       n += 100;
     }
     return;
@@ -249,19 +109,15 @@ async function reorder(srcPath: string, refPath: string, after: boolean) {
   await vfsPatch(srcPath, { ordinal: newOrd });
 }
 
-// ── Public API ───────────────────────────────────────────────────────
-
-// Check whether any pin already resolves to (or directly aliases) the
-// given target path. Used to gate the menu label between "Pin to
-// Taskbar" and "Unpin from Taskbar".
+// Check whether any pin already resolves to (or directly aliases) a target.
 export async function isPinned(targetPath: string) {
   if (!targetPath) return false;
   const entries = (await vfsList(PIN_DIR).catch(() => [])) as PinEntry[];
-  for (const e of entries) {
-    if (e.type !== "alias") continue;
-    if (e.target === targetPath) return true;
+  for (const entry of entries) {
+    if (entry.type !== "alias") continue;
+    if (entry.target === targetPath) return true;
     try {
-      const resolved = await resolveAlias(e.path);
+      const resolved = await resolveAlias(entry.path);
       if (resolved && resolved.path === targetPath) return true;
     } catch {
       /* broken — ignore */
@@ -270,10 +126,6 @@ export async function isPinned(targetPath: string) {
   return false;
 }
 
-// Pin a launchable entry. Accepts either a VFS entry object (uses
-// `entry.path` as the alias target) or a `{ name, target, icon }`
-// object for callers that already have a target path in hand (e.g. the
-// task-button menu, which resolves the running app's .app path).
 export async function pinToQuickLaunch(spec: {
   name?: string | null;
   target?: string | null;
@@ -293,15 +145,16 @@ export async function pinToQuickLaunch(spec: {
     n++;
   }
   const maxOrd = entries.reduce((m, e) => Math.max(m, e.ordinal ?? 0), 0);
-  const icon = spec.icon || null;
   try {
-    await vfsMkAlias(PIN_DIR + "/" + name, target, { ordinal: maxOrd + 100, icon });
+    await vfsMkAlias(PIN_DIR + "/" + name, target, {
+      ordinal: maxOrd + 100,
+      icon: spec.icon || null,
+    });
   } catch (err) {
     console.error("[quick-launch] pin failed:", err);
   }
 }
 
-// Remove a pin by its alias path inside /Home/Library/Launcher.
 export async function unpinFromQuickLaunch(pinPath: string) {
   try {
     await vfsRemove(pinPath);
@@ -310,18 +163,15 @@ export async function unpinFromQuickLaunch(pinPath: string) {
   }
 }
 
-// Find the pin path (inside /Home/Library/Launcher) that resolves to the
-// given target, or null. Used by Unpin actions invoked from places
-// that don't already know the pin's own path (desktop / start menu).
 export async function findPinByTarget(targetPath: string) {
   if (!targetPath) return null;
   const entries = (await vfsList(PIN_DIR).catch(() => [])) as PinEntry[];
-  for (const e of entries) {
-    if (e.type !== "alias") continue;
-    if (e.target === targetPath) return e.path;
+  for (const entry of entries) {
+    if (entry.type !== "alias") continue;
+    if (entry.target === targetPath) return entry.path;
     try {
-      const resolved = await resolveAlias(e.path);
-      if (resolved && resolved.path === targetPath) return e.path;
+      const resolved = await resolveAlias(entry.path);
+      if (resolved && resolved.path === targetPath) return entry.path;
     } catch {
       /* ignore */
     }
@@ -329,20 +179,224 @@ export async function findPinByTarget(targetPath: string) {
   return null;
 }
 
-export function initQuickLaunch() {
-  stripEl = document.querySelector(".yore-quick-launch");
-  if (!stripEl) return;
-  const strip = stripEl;
-  // .bootstrapping suppresses transitions on the strip and its children
-  // during the initial render so seeded pins land in their final state
-  // without sliding in. Two RAFs match tray.js's finishBootstrap: the
-  // first lets layout settle, the second gives styles a frame to flush
-  // before transitions are re-enabled.
-  strip.classList.add("bootstrapping");
-  rebuild().then(() => {
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => strip.classList.remove("bootstrapping"));
-    });
+export function createQuickLaunch(onLaunch: () => void): Box {
+  type PinModel = {
+    readonly path: string;
+    readonly pin: Signal<PinEntry>;
+    readonly resolved: Signal<PinResolution | null>;
+    view: Box | null;
+    leaving: boolean;
+    leaveTimer: ReturnType<typeof setTimeout> | null;
+  };
+  const pins = new Map<string, PinModel>();
+  const models = signal<PinModel[]>([]);
+  const activeCount = signal(0);
+  const bootstrapping = signal(true);
+  let revision = 0;
+  let disposed = false;
+
+  const makeModel = (entry: PinEntry): PinModel => ({
+    path: entry.path,
+    pin: signal(entry),
+    resolved: signal<PinResolution | null>(null),
+    view: null,
+    leaving: false,
+    leaveTimer: null,
   });
-  vfsSubscribe(PIN_DIR, rebuild);
+
+  const pinWidget = (model: PinModel): Box => {
+    const size = isMobile() ? 24 : 18;
+    const glyphSize = isMobile() ? 24 : 16;
+    const broken = computed(() => !model.resolved.get());
+    const root = new Box()
+      .inlineFlex()
+      .items("center")
+      .justify("center")
+      .flexNone()
+      .w(size)
+      .h(size)
+      .overflow("hidden")
+      .cursor("pointer")
+      .color(fg(0.85))
+      .transition("width, opacity, margin-right", 180, "ease-out")
+      .hover((s) => s.color(accent(0.95)).bg(accent(0.08)))
+      .selected(broken, (s) => s.opacity(0.5))
+      .reorderItem(model.path)
+      .bindTooltip(computed(() => tooltipFor(model.pin.get())))
+      .ariaLabel(tooltipFor(model.pin.get()));
+    root.own(effect(() => root.ariaLabel(tooltipFor(model.pin.get()))));
+    const glyph = bindWidget(() => {
+      const spec = model.resolved.get()?.glyph;
+      if (!spec) return new Box().w(12).h(12).border(fg(0.45), 1, "dashed");
+      const host = new Span()
+        .inlineFlex()
+        .items("center")
+        .justify("center")
+        .w(glyphSize)
+        .h(glyphSize);
+      host.attachPlatform((el) => paintGlyph(el, spec));
+      return host;
+    });
+    root.child(glyph);
+    model.view = root;
+    root.own(() => {
+      if (model.view === root) model.view = null;
+    });
+    root.onClick(async (event) => {
+      event.consume();
+      if (model.leaving) return;
+      onLaunch();
+      const fresh = await freshPin(model.path);
+      const resolved = fresh?.resolved;
+      if (!resolved) return;
+      if (resolved.appId && appsById[resolved.appId]) {
+        void loadAppModule(resolved.appId).then((mod) => mod.show?.());
+      } else {
+        void openEntry(resolved.entry as OpenableEntry);
+      }
+    });
+    root.onRightClick(async (event) => {
+      event.consume();
+      const pinPath = model.path;
+      const x = event.x;
+      const y = event.y;
+      const fresh = await freshPin(pinPath);
+      const resolved = fresh?.resolved;
+      const menu: MenuItem[] = [];
+      if (resolved) {
+        menu.push({
+          label: "Open",
+          action: () => {
+            onLaunch();
+            if (resolved.appId && appsById[resolved.appId]) openApp(resolved.appId);
+            else openEntry(resolved.entry as OpenableEntry);
+          },
+        });
+        menu.push({ separator: true });
+      }
+      menu.push({ label: "Unpin from Taskbar", action: () => void unpinFromQuickLaunch(pinPath) });
+      openContextMenu(x, y, menu);
+    });
+    if (model.leaving) void root.exit({ width: "0px", opacity: "0", marginRight: "-2px" }, 180);
+    else if (!bootstrapping.get())
+      root.enter({ width: "0px", opacity: "0", marginRight: "-2px" }, 180);
+    return root;
+  };
+
+  const rebuild = async (): Promise<void> => {
+    const token = ++revision;
+    const entries = ((await vfsList(PIN_DIR).catch(() => [])) as PinEntry[]).sort(
+      (a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0),
+    );
+    const resolved = await Promise.all(
+      entries.map(async (entry) => [entry, await resolvePin(entry)] as const),
+    );
+    if (disposed || token !== revision) return;
+    const previous = models.get();
+    const next = new Set<string>();
+    const active: PinModel[] = [];
+    for (const [entry, result] of resolved) {
+      next.add(entry.path);
+      let model = pins.get(entry.path);
+      if (!model) {
+        model = makeModel(entry);
+        pins.set(entry.path, model);
+      }
+      if (model.leaving) {
+        model.leaving = false;
+        if (model.leaveTimer) clearTimeout(model.leaveTimer);
+        model.leaveTimer = null;
+        model.view?.enter({ width: "0px", opacity: "0", marginRight: "-2px" }, 180);
+      }
+      model.pin.set(entry);
+      model.resolved.set(result);
+      active.push(model);
+    }
+    activeCount.set(active.length);
+
+    const leaving = previous.filter((model) => !next.has(model.path));
+    for (const model of leaving) {
+      if (model.leaving) continue;
+      model.leaving = true;
+      void model.view?.exit({ width: "0px", opacity: "0", marginRight: "-2px" }, 180);
+      model.leaveTimer = setTimeout(() => {
+        if (!model.leaving || disposed) return;
+        pins.delete(model.path);
+        model.leaveTimer = null;
+        models.set(models.get().filter((item) => item !== model));
+      }, 200);
+    }
+
+    // Keep each leaving model in the slot it occupied in the previous
+    // retained list. Active pins still take the freshly sorted VFS order;
+    // inserting the leaving rows at their old indices prevents repeated VFS
+    // notifications from dropping or shifting an in-flight exit.
+    const ordered = active.slice();
+    for (const model of leaving) {
+      const oldIndex = previous.indexOf(model);
+      ordered.splice(Math.min(oldIndex < 0 ? ordered.length : oldIndex, ordered.length), 0, model);
+    }
+    models.set(ordered);
+  };
+
+  const host = new Box()
+    .controlId("yore-quick-launch")
+    .inlineFlex()
+    .items("center")
+    .gap(2)
+    .padX(6)
+    .borderRight(accent(0.35))
+    .overflow("hidden")
+    .flexNone()
+    .transition("padding-left, padding-right, border-right-width, opacity", 180, "ease-out")
+    .bindStyle(
+      "padding-left",
+      computed(() => (activeCount.get() ? "6px" : "0px")),
+    )
+    .bindStyle(
+      "padding-right",
+      computed(() => (activeCount.get() ? "6px" : "0px")),
+    )
+    .bindStyle(
+      "border-right-width",
+      computed(() => (activeCount.get() ? "1px" : "0px")),
+    )
+    .bindStyle(
+      "opacity",
+      computed(() => (activeCount.get() ? "1" : "0")),
+    )
+    .bindStyle(
+      "transition",
+      computed(() =>
+        bootstrapping.get()
+          ? "none"
+          : "padding-left 180ms ease-out, padding-right 180ms ease-out, border-right-width 180ms ease-out, opacity 180ms ease-out",
+      ),
+    );
+  host.child(
+    bindWidget(() => {
+      const vertical = isVertical(taskbarEdge.get());
+      const strip = (vertical ? new Box().flexCol() : new Box().flexRow())
+        .items("center")
+        .gap(2)
+        .reorderable({
+          axis: vertical ? "y" : "x",
+          mime: REORDER_MIME,
+          onReorder: (srcPath, refPath, after) => void reorder(srcPath, refPath, after),
+        });
+      return each(models, pinWidget, strip);
+    }),
+  );
+  host.own(vfsSubscribe(PIN_DIR, () => void rebuild()));
+  host.own(() => {
+    disposed = true;
+    revision++;
+    activeCount.set(0);
+    for (const model of pins.values()) if (model.leaveTimer) clearTimeout(model.leaveTimer);
+    pins.clear();
+  });
+  void rebuild().finally(() => {
+    requestAnimationFrame(() => requestAnimationFrame(() => bootstrapping.set(false)));
+  });
+  return host;
 }

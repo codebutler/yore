@@ -57,7 +57,7 @@ for (const engine of engines) {
       timeout: 120000,
     });
     await page.waitForFunction(
-      () => !!document.querySelector("yore-taskbar") && !!navigator.serviceWorker?.controller,
+      () => !!document.querySelector("#yore-taskbar") && !!navigator.serviceWorker?.controller,
       null,
       { timeout: 90000 },
     );
@@ -67,7 +67,7 @@ for (const engine of engines) {
     }, engine);
     await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
     await page.waitForFunction(
-      () => !!document.querySelector("yore-taskbar") && !!navigator.serviceWorker?.controller,
+      () => !!document.querySelector("#yore-taskbar") && !!navigator.serviceWorker?.controller,
       null,
       { timeout: 90000 },
     );

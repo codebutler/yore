@@ -64,10 +64,9 @@
 //                        unlike base.css/icons.css which DO reference
 //                        `img/icons/...` and need it), so the embedded copy
 //                        needs no base-URL rewriting either. Same
-//                        parity-ledger relocation pattern as
-//                        sdk/gui/taskbar.ts's `TASKBAR_CSS`/`START_MENU_CSS`
-//                        (verbatim rule text, not re-inlined onto any
-//                        toolkit widget — window-body.css's yore-toolbar/
+//                        one-time constructed-sheet pattern used for the
+//                        document/media residue in sdk/gui/taskbar.ts
+//                        (window-body.css's yore-toolbar/
 //                        yore-statusbar rules are still what styles the
 //                        LEGACY `<yore-toolbar>`/`<yore-statusbar>` tags that
 //                        toy-shell/chopper/wasm4/page still construct

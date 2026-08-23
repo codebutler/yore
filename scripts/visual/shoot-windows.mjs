@@ -438,11 +438,9 @@ const SCENES = [
   },
   {
     name: "sys-start-menu",
-    shoot: "yore-start-menu, .yore-start-menu",
+    shoot: "#yore-start-menu",
     open: async () => {
-      (
-        document.querySelector("yore-start-button") || document.querySelector(".yore-start-button")
-      )?.click();
+      document.querySelector("#yore-start-button")?.click();
     },
   },
   // Network Status window (tray Status…). Offline/not-connected chrome —
@@ -574,7 +572,7 @@ for (const sc of SCENES) {
         document.querySelectorAll("dialog.yore-dialog").forEach((d) => d.remove());
         document
           .querySelectorAll(
-            ".yore-context-menu,.yore-file-picker,.yore-ql-backdrop,yore-start-menu,.yore-start-menu,.yore-modal-host,.yore-dialog-sheet-dim",
+            ".yore-context-menu,.yore-file-picker,.yore-ql-backdrop,#yore-start-menu,.yore-modal-host,.yore-dialog-sheet-dim",
           )
           .forEach((e) => e.remove());
         document.querySelectorAll(".yore-window:not([data-pre-scene])").forEach((w) => w.remove());

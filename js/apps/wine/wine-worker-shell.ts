@@ -134,7 +134,7 @@ function ensureApiTable(): Promise<unknown> {
 // it). This is the guest's screen size in native mode. (Replicates the
 // unexported helper in wine-window.ts — both files are DOM drivers.)
 function desktopSize(): { w: number; h: number } {
-  const taskbar = document.querySelector("yore-taskbar");
+  const taskbar = document.querySelector("#yore-taskbar");
   const taskH = taskbar instanceof HTMLElement ? taskbar.offsetHeight : 40;
   return {
     w: Math.max(320, window.innerWidth),

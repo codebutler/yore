@@ -160,7 +160,7 @@ await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
 await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {
   timeout: 60000,
 });
-await page.waitForSelector("yore-taskbar", { timeout: 60000 });
+await page.waitForSelector("#yore-taskbar", { timeout: 60000 });
 
 // Drive openExe in the background — Setup wizard blocks ensurePackageBlob.
 const openPromise = page.evaluate(async () => {

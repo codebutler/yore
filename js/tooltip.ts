@@ -18,12 +18,9 @@
 
 import { isMobile } from "./mobile.ts";
 
-// Micro-sheet for the shared `.yore-tooltip` floater — relocated here from
-// css/yore-taskbar.css (shell-migration epic #420, taskbar phase T2). The
-// tooltip is a desktop-wide floater OWNED by this module, not the taskbar;
-// it only used to ride the taskbar's global sheet because that was the only
-// adopted-globally sheet handy. Adopted once, idempotently, alongside the
-// rest of installTooltipManager()'s one-time setup — see that function.
+// Micro-sheet for the shared `.yore-tooltip` floater. The tooltip is
+// desktop-wide chrome owned by this module, not by any individual control.
+// It is adopted once alongside installTooltipManager()'s one-time setup.
 const TOOLTIP_CSS = `
 /* Shared custom hover tooltip — used by any element carrying
    \`data-tooltip\`. Managed by js/tooltip.js; single shared element

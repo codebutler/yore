@@ -1,5 +1,5 @@
 // Window lifecycle: close / minimize / restore / maximize / show / hide.
-// Owns the FLIP morph that targets <yore-task-button> in the taskbar.
+// Owns the FLIP morph that targets the matching retained task-button Widget.
 //
 // Close vs. minimize are two distinct affordances:
 //   • Close (×) DESTROYS the window — fade out, remove from the DOM, fire
@@ -11,7 +11,7 @@
 //   • Minimize (_) / collapse HIDES the window — FLIP morph into the task
 //     button, which stays so the user can restore it.
 //
-// Target element for the minimize FLIP is <yore-task-button> in the taskbar
+// Target element for the minimize FLIP is the task-button control in the taskbar
 // (falling back to the tray icon for tray-only apps like Egg).
 //
 // Bus signals emitted from this module (subscribers receive the yore-window):
@@ -46,6 +46,7 @@ import {
   type WindowEl,
 } from "./window-manager/window-el.ts";
 import { windowHandle } from "../sdk/platform/window.ts";
+import { taskButtonControlId } from "./taskbar/window-identity.ts";
 // Type-only: the frame widget's intent surface (`bindWindowFrameActions`
 // below) and the menu-item shape. The runtime objects arrive as parameters /
 // through the lazy menu import — no static runtime edge into sdk/gui.
@@ -70,20 +71,13 @@ function clusterMembers(win: WindowEl): WindowEl[] {
     : [win];
 }
 
-function targetIdFor(win: WindowEl) {
-  return win.dataset.taskId || null;
-}
-
 // FLIP morph target for this window. Prefers the task button; falls
 // back to the tray icon for tray-only apps (Egg).
 function taskButtonFor(win: WindowEl) {
-  const id = targetIdFor(win);
-  if (id) {
-    const btn = document.querySelector(`yore-task-button[data-target="${id}"]`);
-    if (btn) return btn;
-  }
+  const btn = document.getElementById(taskButtonControlId(win));
+  if (btn) return btn;
   if (win.dataset.trayId) {
-    return document.querySelector(`yore-tray-icon[data-id="${win.dataset.trayId}"]`);
+    return document.querySelector(`#yore-tray > [data-id="${CSS.escape(win.dataset.trayId)}"]`);
   }
   return null;
 }
@@ -352,8 +346,7 @@ export function showWindowGroup(leadEl: unknown, { bringToFront: doBringToFront 
   }
 }
 
-// Mark a window as requesting attention. The taskbar button pulses
-// (yore-task-button.attention in sdk/gui/taskbar.ts, formerly yore-taskbar.css)
+// Mark a window as requesting attention. The retained taskbar button pulses
 // until the window is activated, at which point the attribute is cleared
 // by bringToFront in window-manager. Use for events that should surface
 // non-intrusively (e.g. Buzz: incoming IM while the window isn't focused).

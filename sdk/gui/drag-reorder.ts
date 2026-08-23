@@ -1,8 +1,7 @@
 // Shared HTML5 drag-to-reorder for toolkit strips (terminal tabs today;
-// any each()-driven row/tab strip tomorrow). Same half-of-target hit-test
-// the taskbar's js/taskbar/drag-reorder.ts uses: dropping on the trailing
-// half of an item inserts after it, so the far end of the strip is
-// reachable. Lives in sdk/gui (not js/taskbar) so DOM-free toolkit apps
+// any each()-driven row/tab strip tomorrow). Dropping on the trailing half
+// of an item inserts after it, so the far end of the strip is reachable.
+// Lives in sdk/gui so DOM-free toolkit apps
 // can call Widget.reorderable() without reaching into shell chrome.
 //
 // Contract:

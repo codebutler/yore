@@ -253,7 +253,7 @@ async function closeApp(page, id) {
 async function bootDesktop(page) {
   await suppressBootWindows(page);
   await page.goto(BASE + URL_PARAMS, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("yore-taskbar", { timeout: 60000 });
+  await page.waitForSelector("#yore-taskbar", { timeout: 60000 });
   await page.waitForTimeout(2000);
   await freezeTransitions(page);
 }

@@ -1,34 +1,23 @@
-// System tray API. Apps register icons here for ambient status / quick
-// access (Egg attention dot, Amp play indicator, etc.).
-//
-//   tray.add({ id, label, icon, onClick, onContextMenu, attention, playing })
-//   tray.update(id, { label?, icon?, attention?, playing? })
-//   tray.remove(id)
-//   tray.has(id) — query whether an icon is currently registered
-//   tray.setStyleVars(id, { '--foo': '1.0', … }) — push CSS custom
-//                 properties to the icon element (for realtime visual
-//                 effects like Amp's EQ bars)
-//
-// `add` is idempotent — calling it on an existing id overwrites the spec
-// and re-renders without duplicating the icon. Callers that just need
-// "register if absent" should call add() directly; reach for has() only
-// when the registration decision depends on prior state.
-//
-//   id            unique key
-//   label         tooltip + aria-label
-//   icon          Pixelarticon class (e.g. 'px-bug') OR a DOM node to
-//                 use as the glyph (e.g. a small <canvas>)
-//   attention     truthy → pulsing red dot overlay
-//   playing       truthy → animated EQ-bars overlay (Amp uses this
-//                 to signal background playback while windows are hidden)
-//
-// Icons render into <yore-tray> inside the taskbar. The tray container is
-// looked up at call time so apps can register before/after the taskbar
-// mounts (the registration is buffered until the container exists).
+// System tray API. Persistent app registrations are kept separately from
+// the taskbar-owned Widget views so the taskbar can be rebuilt safely.
 
 import { registerTrayIcon, unregisterTrayIcon } from "../app-registry.ts";
-import { refreshIfShowing as refreshTooltipIfShowing } from "../tooltip.ts";
-import { createTrayIcon } from "./elements.ts";
+import { refreshIfShowing, tooltip } from "../tooltip.ts";
+import { isMobile } from "../mobile.ts";
+import { isVertical, taskbarEdge } from "./edge.ts";
+import {
+  Box,
+  Icon,
+  Span,
+  bindWidget,
+  computed,
+  each,
+  keyframes,
+  prefersReducedMotion,
+  signal,
+  type Signal,
+} from "../../sdk/gui/toolkit.ts";
+import { accent, fg } from "../../sdk/gui/toolkit.ts";
 
 export interface TrayIconSpec {
   id: string;
@@ -41,180 +30,369 @@ export interface TrayIconSpec {
   onContextMenu?: (e: MouseEvent) => void;
 }
 
-type TrayIconEl = HTMLElement & { _clickWired?: boolean; _ctxWired?: boolean };
+type TrayRecord = { readonly id: string; readonly spec: Signal<TrayIconSpec> };
+type TrayView = {
+  readonly record: TrayRecord;
+  readonly root: Box;
+  readonly glyph: Box;
+  readonly dot: Span;
+  readonly eq: Box;
+  registered: boolean;
+  clickOff: (() => void) | null;
+  contextOff: (() => void) | null;
+};
 
-const icons = new Map<string, TrayIconSpec>(); // id → { label, icon, attention, onClick, onContextMenu }
+const records = new Map<string, TrayRecord>();
+const views = new Map<string, TrayView>();
+const renderedRecords = signal<TrayRecord[]>([]);
+const count = signal(0);
+const bootstrapping = signal(true);
+let trayHost: Box | null = null;
+let trayGeneration = 0;
 
-function trayEl() {
-  return document.querySelector("yore-tray");
+const activityFlash = keyframes("yore-network-activity", {
+  from: { filter: "brightness(1.8)" },
+  to: { filter: "brightness(1)" },
+});
+const attentionPulse = keyframes("yore-tray-pulse", {
+  "0%, 100%": { transform: "scale(1)", opacity: "1" },
+  "50%": { transform: "scale(1.3)", opacity: "0.6" },
+});
+
+function glyphWidget(source: { get(): TrayIconSpec }): Box {
+  const size = isMobile() ? 22 : 16;
+  const slot = new Box().inlineFlex().items("center").justify("center").w(size).h(size);
+  return slot.child(
+    bindWidget(() => {
+      const icon = source.get().icon;
+      if (typeof icon === "string") return new Icon(icon.replace(/^px-/, "")).w(size).h(size);
+      const host = new Span().inlineFlex().items("center").justify("center").w(size).h(size);
+      if (icon instanceof Node) {
+        host.attachPlatform((el) => el.appendChild(icon));
+      }
+      return host;
+    }),
+  );
 }
 
-// Toggle the .is-empty class on the container so the strip itself
-// (border-left + padding + opacity) animates away when the last icon
-// leaves and animates back when one is added.
-function syncEmptyState() {
-  const tray = trayEl();
-  if (!tray) return;
-  const hasAny = tray.querySelector("yore-tray-icon:not(.leaving)");
-  tray.classList.toggle("is-empty", !hasAny);
+function makeView(record: TrayRecord): TrayView {
+  const size = isMobile() ? 32 : 18;
+  const attention = computed(() => !!record.spec.get().attention);
+  const playing = computed(() => !!record.spec.get().playing);
+  const glyph = glyphWidget(record.spec)
+    .transition("opacity", 120, "ease-out")
+    .bindStyle(
+      "opacity",
+      computed(() => (playing.get() ? "0" : "1")),
+    );
+  const dot = new Span()
+    .absolute()
+    .top(1)
+    .right(1)
+    .w(6)
+    .h(6)
+    .rounded("50%")
+    .bg("rgb(255 68 68)")
+    .shadow("0 0 4px rgb(255 80 80 / 0.7)")
+    .pointerEvents("none")
+    .bindVisible(attention)
+    .bindStyle(
+      "animation",
+      computed(() =>
+        attention.get() ? `${attentionPulse.name} 1.4s ease-in-out infinite` : "none",
+      ),
+    );
+  const bars = [1, 2, 3].map((i) =>
+    new Span()
+      .w(4)
+      .h("100%")
+      .bg(accent(0.95))
+      .bindStyle(
+        "transform",
+        signal(
+          prefersReducedMotion()
+            ? "scaleY(0.6)"
+            : `scaleY(calc(var(--eq-${i}, 0.2) * 0.85 + 0.15))`,
+        ),
+      ),
+  );
+  const eq = new Box()
+    .absolute()
+    .inset(0)
+    .flexRow()
+    .items("end")
+    .justify("center")
+    .gap(2)
+    .p(2)
+    .boxBorder()
+    .pointerEvents("none")
+    .transition("opacity", 120, "ease-out")
+    .bindStyle(
+      "opacity",
+      computed(() => (playing.get() ? "1" : "0")),
+    )
+    .children(bars);
+  const root = new Box()
+    .id(record.id)
+    .relative()
+    .inlineFlex()
+    .items("center")
+    .justify("center")
+    .flexNone()
+    .w(size)
+    .h(size)
+    .overflow("hidden")
+    .cursor("pointer")
+    .color(fg(0.85))
+    .transition("width, opacity, margin-right", 180, "ease-out")
+    .hover((s) => s.color(accent(0.95)))
+    .bindPressed(attention)
+    .selected(attention, (s) => s.color(accent(0.95)))
+    .children([glyph, dot, eq]);
+  const view = {
+    record,
+    root,
+    glyph,
+    dot,
+    eq,
+    registered: false,
+    clickOff: null,
+    contextOff: null,
+  };
+  return view;
 }
 
-function setGlyph(node: Element, icon: TrayIconSpec["icon"]) {
-  // node is the inner yore-tray-glyph span. Replace its content.
-  node.textContent = "";
-  if (!icon) return;
-  if (typeof icon === "string") {
-    // Pixelarticon class
-    node.className = "yore-tray-glyph px-icon " + icon;
-  } else if (icon instanceof Node) {
-    node.className = "yore-tray-glyph";
-    node.appendChild(icon);
-  }
+function syncHandlers(view: TrayView): void {
+  view.clickOff?.();
+  view.contextOff?.();
+  view.clickOff = null;
+  view.contextOff = null;
+  view.root.attachPlatform((el) => {
+    const spec = view.record.spec.get();
+    if (spec.onClick) {
+      const onClick = (event: Event) => {
+        const callback = view.record.spec.get().onClick;
+        if (!callback) return;
+        event.preventDefault();
+        callback(event as MouseEvent);
+      };
+      el.addEventListener("click", onClick);
+      view.clickOff = () => el.removeEventListener("click", onClick);
+    }
+    const onContextMenu = (event: Event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      view.record.spec.get().onContextMenu?.(event as MouseEvent);
+    };
+    el.addEventListener("contextmenu", onContextMenu);
+    view.contextOff = () => el.removeEventListener("contextmenu", onContextMenu);
+  });
 }
 
-function render(id: string) {
-  const tray = trayEl();
-  if (!tray) return;
-  const spec = icons.get(id);
-  if (!spec) return;
-  let el = tray.querySelector<TrayIconEl>(`yore-tray-icon[data-id="${id}"]`);
-  if (!el) {
-    const fresh: TrayIconEl = createTrayIcon();
-    el = fresh;
-    el.dataset.id = id;
-    // Enter animation: starts collapsed (width 0, opacity 0) and
-    // transitions to natural width on the next frame.
-    el.classList.add("entering");
-    tray.appendChild(el);
-    registerTrayIcon(id, el);
-    // Drop the is-empty class FIRST so the container re-expands in the
-    // same frame the icon starts sliding in.
-    syncEmptyState();
-    requestAnimationFrame(() => fresh.classList.remove("entering"));
-  }
-  // data-tooltip drives the custom hover tooltip (see js/tooltip.js).
-  // We deliberately do NOT set the `title` attribute — the browser's
-  // native tooltip would race with ours.
-  el.dataset.tooltip = spec.label || id;
-  el.setAttribute("aria-label", spec.label || id);
-  // If the tooltip is already visible for this icon, refresh its text
-  // in place so updates (e.g. Amp's now-playing change) don't wait
-  // for a re-hover.
-  refreshTooltipIfShowing(el);
-  if (spec.attention) el.setAttribute("attention", "");
-  else el.removeAttribute("attention");
-  if (spec.playing) el.setAttribute("playing", "");
-  else el.removeAttribute("playing");
-
-  const glyph = el.querySelector(".yore-tray-glyph");
-  if (glyph) setGlyph(glyph, spec.icon);
-
-  const onClick = spec.onClick;
-  if (onClick && !el._clickWired) {
-    el._clickWired = true;
-    el.addEventListener("click", (e) => {
-      e.preventDefault();
-      onClick(e);
-    });
-  }
-  const onContextMenu = spec.onContextMenu;
-  if (onContextMenu && !el._ctxWired) {
-    el._ctxWired = true;
-    el.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
-      onContextMenu(e);
-    });
-  }
+function registerView(view: TrayView): void {
+  if (view.registered) return;
+  view.root.attachPlatform((el) => {
+    registerTrayIcon(view.record.id, el);
+    tooltip(el, view.record.spec.get().label || view.record.id);
+    refreshIfShowing(el);
+  });
+  view.registered = true;
+  syncHandlers(view);
 }
 
-export function add(spec: TrayIconSpec) {
+function unregisterView(view: TrayView): void {
+  if (!view.registered) return;
+  view.root.attachPlatform((el) => {
+    unregisterTrayIcon(view.record.id, el);
+    tooltip(el, null);
+  });
+  view.registered = false;
+  view.clickOff?.();
+  view.contextOff?.();
+  view.clickOff = null;
+  view.contextOff = null;
+}
+
+function disposeView(view: TrayView): void {
+  unregisterView(view);
+  view.root.dispose();
+}
+
+function mount(record: TrayRecord): Box {
+  const existing = views.get(record.id);
+  if (existing?.record === record) return existing.root;
+  if (existing) disposeView(existing);
+  const view = makeView(record);
+  views.set(record.id, view);
+  registerView(view);
+  const spec = record.spec.get();
+  view.root.ariaLabel(spec.label || record.id);
+  if (!bootstrapping.get()) {
+    view.root.enter({ width: "0px", opacity: "0", marginRight: "-4px" }, 180);
+  }
+  view.root.own(() => {
+    unregisterView(view);
+    if (views.get(record.id) === view) views.delete(record.id);
+  });
+  return view.root;
+}
+
+function updateRendered(record: TrayRecord): void {
+  const view = views.get(record.id);
+  if (!view) return;
+  const spec = record.spec.get();
+  view.root.ariaLabel(spec.label || record.id);
+  if (view.registered) {
+    view.root.attachPlatform((el) => tooltip(el, spec.label || record.id));
+    view.root.attachPlatform((el) => refreshIfShowing(el));
+  }
+  if (view.registered) syncHandlers(view);
+}
+
+export function createTray(): Box {
+  if (trayHost) return trayHost;
+  bootstrapping.set(true);
+  const generation = ++trayGeneration;
+  const host = new Box()
+    .controlId("yore-tray")
+    .inlineFlex()
+    .items("center")
+    .gap(4)
+    .padX(8)
+    .borderLeft(accent(0.35))
+    .borderTop(accent(0.35))
+    .overflow("hidden")
+    .bindStyle(
+      "flex-wrap",
+      computed(() => (isVertical(taskbarEdge.get()) ? "wrap" : "nowrap")),
+    )
+    .bindStyle(
+      "justify-content",
+      computed(() => (isVertical(taskbarEdge.get()) ? "center" : "start")),
+    )
+    .bindStyle(
+      "padding-top",
+      computed(() => (isVertical(taskbarEdge.get()) ? "6px" : "0px")),
+    )
+    .bindStyle(
+      "padding-bottom",
+      computed(() => (isVertical(taskbarEdge.get()) ? "6px" : "0px")),
+    )
+    .bindStyle(
+      "border-top-width",
+      computed(() => (isVertical(taskbarEdge.get()) && count.get() ? "1px" : "0px")),
+    )
+    .transition(
+      "padding-left, padding-right, border-left-width, border-top-width, opacity",
+      180,
+      "ease-out",
+    )
+    .bindStyle(
+      "padding-left",
+      computed(() => (count.get() ? (isVertical(taskbarEdge.get()) ? "6px" : "8px") : "0px")),
+    )
+    .bindStyle(
+      "padding-right",
+      computed(() => (count.get() ? (isVertical(taskbarEdge.get()) ? "6px" : "8px") : "0px")),
+    )
+    .bindStyle(
+      "border-left-width",
+      computed(() => (count.get() && !isVertical(taskbarEdge.get()) ? "1px" : "0px")),
+    )
+    .bindStyle(
+      "opacity",
+      computed(() => (count.get() ? "1" : "0")),
+    )
+    .bindStyle(
+      "transition",
+      computed(() =>
+        bootstrapping.get()
+          ? "none"
+          : "padding-left 180ms ease-out, padding-right 180ms ease-out, border-left-width 180ms ease-out, border-top-width 180ms ease-out, opacity 180ms ease-out",
+      ),
+    );
+  trayHost = host;
+  each(renderedRecords, (record) => mount(record), host);
+  host.own(() => {
+    if (trayHost === host && trayGeneration === generation) {
+      trayHost = null;
+      bootstrapping.set(true);
+    }
+  });
+  return host;
+}
+
+export function add(spec: TrayIconSpec): void {
   if (!spec || !spec.id) throw new Error("tray.add: id required");
-  icons.set(spec.id, { ...spec });
-  render(spec.id);
-}
-
-export function has(id: string) {
-  return icons.has(id);
-}
-
-// Restart the `.is-active` flash animation on a tray icon's inner glyph.
-// Used by the network module to pulse the modem when WebRTC traffic
-// arrives. Removes the class, forces a reflow, then re-adds — so the
-// CSS keyframes restart even if the previous flash hasn't finished.
-// No-ops when the icon isn't registered or hasn't rendered yet.
-export function flashActivity(id: string) {
-  const tray = trayEl();
-  if (!tray) return;
-  const el = tray.querySelector<HTMLElement>(`yore-tray-icon[data-id="${id}"]`);
-  if (!el) return;
-  const glyph = el.querySelector<HTMLElement>(".yore-tray-glyph");
-  if (!glyph) return;
-  glyph.classList.remove("is-active");
-  void glyph.offsetWidth;
-  glyph.classList.add("is-active");
-}
-
-// Set CSS custom properties on a tray icon's DOM element. Used by apps
-// that drive realtime visual effects on their tray icon (Amp's EQ bars
-// read `--eq-1`/`--eq-2`/`--eq-3` from CSS, fed from FFT analyser
-// readings each frame). Pass an object of `{ '--prop-name': value }`.
-// No-ops when the icon isn't registered or hasn't rendered yet, so
-// callers can fire-and-forget on every animation tick.
-export function setStyleVars(id: string, vars: Record<string, string>) {
-  const tray = trayEl();
-  if (!tray) return;
-  const el = tray.querySelector<HTMLElement>(`yore-tray-icon[data-id="${id}"]`);
-  if (!el) return;
-  for (const prop in vars) {
-    el.style.setProperty(prop, vars[prop]);
+  const record = records.get(spec.id);
+  if (record) {
+    record.spec.set({ ...spec });
+    updateRendered(record);
+    return;
   }
+  const next = { id: spec.id, spec: signal({ ...spec }) };
+  records.set(spec.id, next);
+  const rendered = [...renderedRecords.get().filter((record) => record.id !== spec.id), next];
+  renderedRecords.set(rendered);
+  count.set(records.size);
 }
 
-export function update(id: string, patch: Partial<TrayIconSpec>) {
-  const cur = icons.get(id);
-  if (!cur) return;
-  icons.set(id, { ...cur, ...patch });
-  render(id);
+export function has(id: string): boolean {
+  return records.has(id);
 }
 
-export function remove(id: string) {
-  icons.delete(id);
-  const tray = trayEl();
-  if (!tray) return;
-  const el = tray.querySelector(`yore-tray-icon[data-id="${id}"]`);
-  if (!el) return;
-  // Unregister from the owning process record immediately — the icon
-  // is logically gone now even though its DOM lingers for the
-  // collapse-and-fade animation.
-  unregisterTrayIcon(id, el);
-  // Leave animation: collapse width + fade, then yank from the DOM.
-  // syncEmptyState skips .leaving icons, so the strip collapse animates
-  // in parallel with the last icon's slide-out.
-  el.classList.add("leaving");
-  syncEmptyState();
-  setTimeout(() => el.remove(), 200);
+export function flashActivity(id: string): void {
+  views.get(id)?.glyph.play(activityFlash, { ms: 220, ease: "ease-out" });
 }
 
-// Called by initTaskbar after the tray container is mounted, so any
-// icons registered before that point land in the DOM. The
-// `.bootstrapping` class stays on the tray until finishBootstrap()
-// fires (main.js calls it after eager apps have all mounted their
-// icons) — that's what suppresses the strip-expand / icon-slide
-// animations on initial load.
-export function flushPending() {
-  for (const id of icons.keys()) render(id);
-  syncEmptyState();
+export function setStyleVars(id: string, vars: Record<string, string>): void {
+  const view = views.get(id);
+  if (!view?.registered) return;
+  view.root.attachPlatform((el) => {
+    for (const [name, value] of Object.entries(vars)) el.style.setProperty(name, value);
+  });
 }
 
-// Drop `.bootstrapping` so subsequent add/remove operations animate
-// normally. Caller must invoke this only after every eager app has
-// had a chance to register its tray icon — otherwise the late
-// registrations slide in (the bug this exists to prevent). Two RAFs:
-// layout settles after the first, styles flush after the second.
-export function finishBootstrap() {
-  const tray = trayEl();
-  if (!tray) return;
+export function update(id: string, patch: Partial<TrayIconSpec>): void {
+  const record = records.get(id);
+  if (!record) return;
+  record.spec.set({ ...record.spec.get(), ...patch });
+  updateRendered(record);
+}
+
+export function remove(id: string): void {
+  const record = records.get(id);
+  if (!record) return;
+  records.delete(id);
+  count.set(records.size);
+  const removeRenderedRecord = () => {
+    const rendered = renderedRecords.get().filter((item) => item !== record);
+    renderedRecords.set(rendered);
+  };
+  const view = views.get(id);
+  if (!view || !trayHost) {
+    removeRenderedRecord();
+    return;
+  }
+  unregisterView(view);
+  void view.root
+    .exit({ width: "0px", opacity: "0", "margin-right": "-4px" }, 180)
+    .then(removeRenderedRecord);
+}
+
+export function flushPending(): void {
+  renderedRecords.set([...records.values()]);
+}
+
+export function finishBootstrap(): void {
+  const host = trayHost;
+  const generation = trayGeneration;
+  if (!host) return;
   requestAnimationFrame(() => {
-    requestAnimationFrame(() => tray.classList.remove("bootstrapping"));
+    if (trayHost !== host || trayGeneration !== generation) return;
+    requestAnimationFrame(() => {
+      if (trayHost !== host || trayGeneration !== generation) return;
+      bootstrapping.set(false);
+    });
   });
 }

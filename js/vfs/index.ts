@@ -26,6 +26,7 @@ import {
   readLinuxDiskChunk,
   writeLinuxDiskChunk,
 } from "../linux/disk-journal-store.ts";
+import { isUserReadOnly } from "./user-write-policy.ts";
 import {
   createWriter,
   recordParts,
@@ -536,41 +537,9 @@ export async function stat(path: string): Promise<VfsEntry | null> {
   return null;
 }
 
-// System-managed subtrees the user must not edit directly through the
-// shell (Filer/Desktop). Apps internal to grid (Mail, Calendar, Cards,
-// the Trash machinery) write here via the raw VFS API — that path is
-// unaffected. Only the user-facing surfaces (context menus, drag-drop)
-// consult isUserReadOnly() and refuse the action.
-const USER_READONLY_PREFIXES = ["/Home/Library", "/Home/Trash"];
-// Carve-outs under USER_READONLY_PREFIXES that the user IS allowed to
-// edit through the shell — these are app-managed locations whose
-// "drop a file in" semantics we want to expose. /Home/Library/Startup
-// is the only one today: the boot orchestrator opens every entry it
-// finds there, so the user (or an app) can drop an alias in to make
-// something auto-launch. /Home/Library/Scripts holds user-authored Wren
-// scripts (Droplets/ is scanned at boot by js/scripting/droplets.js) —
-// the user manages those files directly in Filer. /Home/Library/Discs
-// holds installed disc-package .iso files (issue #288); the user deletes
-// one in Filer to uninstall that package, so it must be user-writable
-// through the shell even though Library otherwise isn't.
-// /Home/Library/Machines holds Machines' downloaded OS disk images
-// (issue #605, js/apps/machines/image-store.ts) — same deal as Discs:
-// deleting an image's folder in Filer uninstalls it.
-// /Home/Library/Mac is Executor's Mac disk (mirrored into the guest as
-// vol:/mac) — the user drops classic Mac software into it via Filer, so
-// it must stay shell-writable even though Library otherwise isn't.
-const USER_WRITABLE_EXCEPTIONS = [
-  "/Home/Library/Startup",
-  "/Home/Library/Scripts",
-  "/Home/Library/Discs",
-  "/Home/Library/Machines",
-  "/Home/Library/Mac",
-];
-export function isUserReadOnly(path: string) {
-  if (typeof path !== "string") return false;
-  if (USER_WRITABLE_EXCEPTIONS.some((p) => path === p || path.startsWith(p + "/"))) return false;
-  return USER_READONLY_PREFIXES.some((p) => path === p || path.startsWith(p + "/"));
-}
+// Filer/Desktop consult this user-facing policy before mutations. The VFS
+// mount policy below still owns actual backend writability.
+export { isUserReadOnly };
 
 // True iff `path` can be written to (i.e. some backend mount covers it).
 // Listing-mount-only paths (and intermediate synthetic folders) return
@@ -1298,10 +1267,10 @@ export async function init() {
   await ensureFolder("/Home/Shared", { icon: appFolderIcon("px-users") });
   await ensureFolder("/Home/Sync", { icon: appFolderIcon("px-sync") });
   await ensureFolder("/Home/Trash", { icon: "px-trash" });
-  // /Home/Library — system-owned umbrella for app data the user doesn't
-  // edit directly (Mail/Calendar/Cards) plus the taskbar's pinned-app
-  // list. Lives under /Home so it shares the userFS backend;
-  // conventionally hidden from PC's top-level view.
+  // /Home/Library — conventional umbrella for app data
+  // (Mail/Calendar/Cards) plus the taskbar's pinned-app list. It is normal
+  // user-owned /Home content: Filer may rename, move, or delete anything in
+  // it. The folder remains conventionally hidden from PC's top-level view.
   //
   // App-owned subfolders here (Library/Mail, Library/Page, …) are NOT
   // seeded — each owning app creates and icons its own folder on launch

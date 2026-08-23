@@ -91,14 +91,24 @@ interface NixConsoleSession {
   hangup(text?: string): void;
 }
 
+export type LinuxBootProgress =
+  | { stage: "preparing"; mode: LinuxMode }
+  | { stage: "restoring"; mode: LinuxMode; installed: boolean }
+  | { stage: "starting"; mode: LinuxMode; installed: boolean }
+  | { stage: "installing"; mode: LinuxMode }
+  | { stage: "saving"; mode: LinuxMode; written?: number; total?: number }
+  | { stage: "ready"; mode: LinuxMode }
+  | { stage: "error"; mode: LinuxMode; message: string };
+
 /**
- * @param {{ vfs?: { mount: Function, unmount: Function }, ctl?: CtlSeams, mode?: () => LinuxMode }} [opts]
+ * @param {{ vfs?: { mount: Function, unmount: Function }, ctl?: CtlSeams, mode?: () => LinuxMode, onBootProgress?: (progress: LinuxBootProgress) => void }} [opts]
  */
 export function createKernelService(
   opts: {
     vfs?: { mount: Function; unmount: Function };
     ctl?: CtlSeams;
     mode?: () => LinuxMode;
+    onBootProgress?: (progress: LinuxBootProgress) => void;
   } = {},
 ) {
   let handle: NixSystemHandle | null = null;
@@ -157,6 +167,11 @@ export function createKernelService(
   let autosaveTimer: ReturnType<typeof setInterval> | null = null;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let flushing: Promise<void> = Promise.resolve();
+  const reportBootProgress = (progress: LinuxBootProgress) => {
+    try {
+      opts.onBootProgress?.(progress);
+    } catch {}
+  };
 
   // pc (#141): tool-loading activity, so the Linux app can show a tray/toast
   // indicator while a big tool binary (nix.wasm ~16MB, clang.wasm ~57MB) is
@@ -236,6 +251,7 @@ export function createKernelService(
       .catch((e: unknown) => console.error("[linux] Greenfield pre-warm failed", e));
     const attempt = (async () => {
       const mode = opts.mode?.() ?? "mmu";
+      reportBootProgress({ stage: "preparing", mode });
       const lock = await acquireResourceLock(LINUX_LOCK_NAME);
       if (!lock) {
         throw new Error("Linux is already running in another tab — close it before starting here.");
@@ -268,6 +284,7 @@ export function createKernelService(
       stateDiskBytes = state.diskBytes;
       stateDiskInstalled = state.installed;
       activeMode = mode;
+      reportBootProgress({ stage: "restoring", mode, installed: state.installed });
       const stateImage = await materializeStateDiskImage(state.diskBytes, undefined, mode);
       await advertiseGuestBootDurability();
 
@@ -295,6 +312,7 @@ export function createKernelService(
       } else {
         await writeBootSelection(null, undefined, mode);
       }
+      reportBootProgress({ stage: "starting", mode, installed: state.installed });
       // Turn a kernel-worker death during boot into a real, surfaced error. The
       // vendored kernel-host's worker.onerror can only see a detail-less
       // ErrorEvent (blob-URL module worker) — it logs an opaque "[object Event]"
@@ -437,9 +455,17 @@ export function createKernelService(
         // every guest). Nothing Linux-specific to do here.
       }
       startDiskAutosave();
+      if (state.installed) reportBootProgress({ stage: "ready", mode });
+      else reportBootProgress({ stage: "installing", mode });
       return h;
     })();
     const guarded = attempt.catch(async (error) => {
+      const mode = activeMode ?? opts.mode?.() ?? "mmu";
+      reportBootProgress({
+        stage: "error",
+        mode,
+        message: error instanceof Error ? error.message : String(error),
+      });
       stopDiskAutosave();
       activeMode = null;
       stateDiskInstalled = false;
@@ -471,7 +497,13 @@ export function createKernelService(
   function startDiskAutosave() {
     stopDiskAutosave();
     if (!handle?.saveDisk) return;
-    autosaveTimer = setInterval(() => void persistStateDisk(), DISK_AUTOSAVE_MS);
+    // An incomplete first install has no bootable metadata and safely reseeds
+    // after interruption. Keep its dirties in the shared image until the guest
+    // exports a boot manifest, then persist one final ordered frame. Periodic
+    // snapshots here used to queue hundreds of MiB behind that final commit.
+    autosaveTimer = setInterval(() => {
+      if (stateDiskInstalled) void persistStateDisk();
+    }, DISK_AUTOSAVE_MS);
     installPollTimer = setInterval(() => void pollInstallDurability(), INSTALL_DURABILITY_POLL_MS);
     void pollInstallDurability();
   }
@@ -495,6 +527,7 @@ export function createKernelService(
         current.kernelAbi === ENGINE_ABI &&
         current.systemPath === manifest.system;
       if (currentMatches && (await guestBootCommitMatches(manifest))) return;
+      reportBootProgress({ stage: "saving", mode });
       await persistStateDisk();
     } finally {
       installPollInFlight = false;
@@ -572,19 +605,38 @@ export function createKernelService(
       // state.json must never claim an installed system whose disk is missing.
       const preparedInstall = await prepareBootMirrorState();
       const pending = captureStateDiskDelta();
+      const total = pending.reduce((bytes, overlay) => bytes + overlay.byteLength, 0);
+      let written = 0;
+      if (preparedInstall) reportBootProgress({ stage: "saving", mode, written, total });
       for (const overlay of pending) {
-        await appendStateDiskOverlay(overlay, undefined, mode);
+        await appendStateDiskOverlay(overlay, undefined, mode, (frameWritten) => {
+          if (preparedInstall) {
+            reportBootProgress({
+              stage: "saving",
+              mode,
+              written: written + frameWritten,
+              total,
+            });
+          }
+        });
+        written += overlay.byteLength;
         if (pendingDiskOverlays[0] === overlay) pendingDiskOverlays.shift();
       }
       if (preparedInstall) {
         await saveLinuxState(preparedInstall.state, undefined, mode);
         await acknowledgeGuestBootExport(preparedInstall.manifest);
+        reportBootProgress({ stage: "ready", mode });
         // The legacy guest handoff remains bootable if unload interrupts this
         // large archival copy. The next boot imports it before selection.
         await archiveGuestBootMirror(mode);
       }
     } catch (error) {
       console.error("[linux] state disk flush failed", error);
+      reportBootProgress({
+        stage: "error",
+        mode,
+        message: error instanceof Error ? error.message : String(error),
+      });
     }
   }
 

@@ -62,11 +62,14 @@ test("pagehide snapshots the worker disk synchronously before persistence", () =
   );
 });
 
-test("first install uses bounded interval snapshots instead of dirty-event debounce", () => {
+test("first install defers interval snapshots until its final durable commit", () => {
   const body = kernel.match(/function scheduleDiskAutosave\(\) \{([\s\S]*?)\n  \}/)?.[1];
   expect(body).toBeTruthy();
   expect(body).toContain("if (!stateDiskInstalled) return;");
   expect(body.indexOf("if (!stateDiskInstalled) return;")).toBeLessThan(
     body.indexOf("debounceTimer = setTimeout"),
   );
+  const interval = kernel.match(/function startDiskAutosave\(\) \{([\s\S]*?)\n  \}/)?.[1];
+  expect(interval).toBeTruthy();
+  expect(interval).toContain("if (stateDiskInstalled) void persistStateDisk();");
 });

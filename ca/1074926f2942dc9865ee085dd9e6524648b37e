@@ -1,0 +1,72 @@
+js/apps/slide/slide-window.ts
+  s_f1a5bd6f484102::t_a5a9b7de040476 271-280,622-626,629,639-641,644,650,664-666
+  s_f1a5bd6f484102::t_e41e2c3073f3ed 627-628,642
+js/taskbar/volume.ts
+  s_f1a5bd6f484102::t_421a1f792f3364 74,79,82-90
+  s_f1a5bd6f484102::t_13d714172f277c 15,21,37-55,59-60,65,75-78,80-81,98-115,117,138,149-151,153,156-158,162,164,178
+  s_f1a5bd6f484102::t_865c7c07b3ac0e 36
+docs/superpowers/plans/2026-08-16-yoreui-dom-public-api-removal.html
+  s_f1a5bd6f484102::t_718c9a0a1a8ede 1313-1316,1335-1340,1449-1453
+js/apps/machines/backends/mock.ts
+  s_f1a5bd6f484102::t_c634eb2e908a99 62
+js/apps/machines/backends/minivmac.ts
+  s_f1a5bd6f484102::t_151a2debf78ac5 16,61
+  s_f1a5bd6f484102::t_63b48f45581cc3 13-14
+  s_f1a5bd6f484102::t_d78b698a960b36 62,81
+js/apps/butler/butler-window.ts
+  s_f1a5bd6f484102::t_668e1cd879138a 6-7
+  s_f1a5bd6f484102::t_ad329cb48147f8 1,3-5
+  s_f1a5bd6f484102::t_12696716b0e19e 181,266,350-362,364
+  s_f1a5bd6f484102::t_6dc3721998a472 15-24,138,180,263-265,267-268,270,284-285,291-299,301-324,326-327,334-335,338,365,370,397,407
+  s_f1a5bd6f484102::t_865c7c07b3ac0e 344
+js/apps/terminal/terminal-window.ts
+  s_f1a5bd6f484102::t_6b0f98ea94d16e 408-429,440
+  s_f1a5bd6f484102::t_d99c54cc1da68c 19,30,142-144,169,200,241
+  s_f1a5bd6f484102::t_0fdd3ab872193e 177,352-354,358
+  s_f1a5bd6f484102::t_363e488ba59897 330-332,340,345,350-351,355-357,359,362-371,384
+  s_f1a5bd6f484102::t_f05af115eea313 404
+sdk/gui/toolkit.ts
+  s_f1a5bd6f484102::t_583acca0309178 36,3435
+  s_f1a5bd6f484102::t_9885f526266473 856-858,1148
+  s_f1a5bd6f484102::t_015dae70b4997f 1169-1170
+js/desktop/index.ts
+  s_f1a5bd6f484102::t_4d9a521f8561d6 67,329-334,336
+js/icon-tile.ts
+  s_f1a5bd6f484102::t_583acca0309178 12-15
+  s_f1a5bd6f484102::t_471f2c98b4672b 40,232,281,283-287,323-331,346
+js/preview-stamp.ts
+  s_f1a5bd6f484102::t_668e1cd879138a 7
+  s_f1a5bd6f484102::t_015dae70b4997f 9,27-41
+js/apps/machines/backends/screen.ts
+  s_f1a5bd6f484102::t_76586a14381030 13,22,25-40
+  s_f1a5bd6f484102::t_c26911df47650b 8-9,18-20
+js/apps/machines/backends/basiliskii.ts
+  s_f1a5bd6f484102::t_63b48f45581cc3 9-10
+  s_f1a5bd6f484102::t_e83a601f28c82e 12,140
+  s_f1a5bd6f484102::t_d78b698a960b36 141,191,250,255
+sdk/gui/desktop.ts
+  s_f1a5bd6f484102::t_4d9a521f8561d6 15
+  s_f1a5bd6f484102::t_583acca0309178 17,42-43
+scripts/check-deprecated-widget-el.mjs
+  s_f1a5bd6f484102::t_f0a72c27f7055c 26-27,48-49
+  s_f1a5bd6f484102::t_ece1812302f47b 28,39,53,56,61
+css/main.css
+  s_f1a5bd6f484102::t_b7329fa2ad8eae 101
+  s_f1a5bd6f484102::t_583acca0309178 103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.23",
+  "base_commit_sha": "ca1074926f2942dc9865ee085dd9e6524648b37e",
+  "prompts": {},
+  "sessions": {
+    "s_f1a5bd6f484102": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a00298-425a-7023-afc5-ec78144ac34f",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

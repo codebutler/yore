@@ -33,6 +33,7 @@ const context = await browser.newContext({
 const page = await context.newPage();
 const pageErrors = [];
 const consoleErrors = [];
+const bootTimings = [];
 let currentStep = "startup";
 page.on("pageerror", (error) => pageErrors.push(error.message));
 page.on("console", (message) => {
@@ -114,13 +115,56 @@ async function finishInstallerIfPresent() {
 }
 
 async function boot(mode, label, { expectInstaller = false } = {}) {
+  const startedAt = Date.now();
   step(`${label}: boot ${mode.toUpperCase()}`);
   await beginConsole();
+  const progressToast = page
+    .locator(".yore-notify")
+    .filter({ hasText: mode.toUpperCase() })
+    .filter({ has: page.locator("progress") });
+  const progressVisible = await progressToast
+    .first()
+    .waitFor({ state: "visible", timeout: 20_000 })
+    .then(() => true)
+    .catch(() => false);
+  check(progressVisible, `${label}: boot progress toast is visible`);
+  if (expectInstaller && progressVisible) await shot(`${label}-${mode}-progress`);
   const installer = await finishInstallerIfPresent();
   check(
     installer === expectInstaller,
     `${label}: installer ${expectInstaller ? "ran" : "was skipped"}`,
   );
+  if (expectInstaller) {
+    const durableProgress = progressToast
+      .filter({ hasText: "Saving the Linux system" })
+      .locator("progress[value]");
+    const durableProgressVisible = await durableProgress
+      .first()
+      .waitFor({ state: "visible", timeout: BOOT_TIMEOUT })
+      .then(() => true)
+      .catch(() => false);
+    const durableProgressAdvanced = durableProgressVisible
+      ? await page
+          .waitForFunction(
+            () =>
+              Array.from(document.querySelectorAll(".yore-notify")).some((toast) => {
+                const progress = toast.querySelector("progress[value]");
+                return (
+                  toast.textContent?.includes("Saving the Linux system") &&
+                  progress instanceof HTMLProgressElement &&
+                  progress.value > 0 &&
+                  progress.max > progress.value
+                );
+              }),
+            undefined,
+            { timeout: BOOT_TIMEOUT },
+          )
+          .then(() => true)
+          .catch(() => false)
+      : false;
+    check(durableProgressAdvanced, `${label}: durable save reports advancing byte progress`);
+    if (durableProgressAdvanced) await shot(`${label}-${mode}-saving`);
+  }
   await page.waitForFunction(
     () => window.__linux177?.ready || window.__linux177?.error,
     undefined,
@@ -146,6 +190,9 @@ async function boot(mode, label, { expectInstaller = false } = {}) {
     60_000,
   );
   await shot(`${label}-${mode}-booted`);
+  const durationMs = Date.now() - startedAt;
+  bootTimings.push({ mode, label, installer, durationMs });
+  console.log(`  info ${label}: boot ready in ${(durationMs / 1000).toFixed(1)}s`);
   return installer;
 }
 
@@ -391,6 +438,7 @@ try {
     failures,
     pageErrors,
     consoleErrors,
+    bootTimings,
     finishedAt: new Date().toISOString(),
   };
   writeFileSync(`${ARTIFACTS}/report.json`, JSON.stringify(report, null, 2));

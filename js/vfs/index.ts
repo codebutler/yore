@@ -25,6 +25,7 @@ import {
   deleteLinuxDiskChunks,
   readLinuxDiskChunk,
   writeLinuxDiskChunk,
+  writeLinuxDiskChunks,
 } from "../linux/disk-journal-store.ts";
 import { isUserReadOnly } from "./user-write-policy.ts";
 import {
@@ -687,7 +688,7 @@ export async function storageQuotaShortfall(bytesNeeded: number): Promise<string
 }
 
 /** Large Linux disk chunks live outside the general-purpose /Home database. */
-export { deleteLinuxDiskChunks, readLinuxDiskChunk, writeLinuxDiskChunk };
+export { deleteLinuxDiskChunks, readLinuxDiskChunk, writeLinuxDiskChunk, writeLinuxDiskChunks };
 
 // `opts` carries optional folder xattrs (currently just `icon`). On
 // fresh creates they're stamped into the initial record; on existing

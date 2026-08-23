@@ -8,6 +8,17 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
+> **Last updated:** 2026-08-23 (**visible and faster first-install commit**).
+> Starting Linux now owns a sticky progress toast from image preparation through
+> install, durable state-disk save, and readiness; the save phase reports actual
+> committed bytes. An incomplete first install no longer queues periodic disk
+> snapshots behind its final commit: it retains dirties in the shared image and
+> performs one ordered final snapshot after the guest exports its boot manifest.
+> The external journal compresses and commits bounded groups of up to eight 4 MiB
+> chunks per IndexedDB transaction, reducing transaction round-trips without
+> weakening the disk-before-metadata durability rule. Production acceptance
+> records per-boot timings and requires the progress toast to be visible.
+>
 > **Last updated:** 2026-08-16 (**bounded persistence-journal storage**).
 > Initial seed-copy dirties stay in the shared state image until the guest has
 > exported a valid installed boot mirror; they are then captured as one durable
@@ -507,8 +518,8 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 
 | File | Role |
 |---|---|
-| `js/linux/kernel-service.ts` | Thin boot orchestrator for the Yore app. Resolves the selected MMU/NOMMU image, acquires the Linux state lock, materializes that mode's sparse installed disk, chooses only a mode-compatible boot mirror, then calls `bootNixSystem({ stateDisk, vfs, vsock })` from the vendored engine. It journals incremental saves on dirty/autosave/pagehide/Shut Down once an installed boot mirror exists; first-install seed dirties remain in the live image and become one frame after activation, avoiding cumulative IndexedDB amplification. It wires `serveCtlVsock` plus `serveGuestFs`, holds the singleton kernel service + tray, and publishes `openConsole()`. |
-| `js/linux/linux-store.ts` | Host-side installed-system store under `/Home/Library/Linux`: independent MMU/NOMMU state metadata and append-only concatenated-CBHD state-disk journals, mode-tagged boot-mirror metadata, reset, and test-injectable VFS I/O. MMU keeps the original `state.json` + `disks/vdb`; NOMMU uses `state-nommu.json` + `disks/vdb-nommu`. `boot/current/manifest.json` resolves to the matching retained `generation-N` blobs, so cold boot and rollback do not duplicate the kernel/initramfs. Journal replay is in-place on the browser-safe 1.75 GiB `SharedArrayBuffer`, avoiding a second full disk copy; incomplete first boots recorded with the former 2 GiB capacity are repaired without shrinking installed disks. |
+| `js/linux/kernel-service.ts` | Thin boot orchestrator for the Yore app. Resolves the selected MMU/NOMMU image, acquires the Linux state lock, materializes that mode's sparse installed disk, chooses only a mode-compatible boot mirror, then calls `bootNixSystem({ stateDisk, vfs, vsock })` from the vendored engine. It reports preparation/install/durable-save/readiness progress to the Linux app. It journals incremental saves on dirty/autosave/pagehide/Shut Down once an installed boot mirror exists; first-install seed dirties remain in the live image and become one frame after activation, avoiding a queued 30-second snapshot series and cumulative IndexedDB amplification. It wires `serveCtlVsock` plus `serveGuestFs`, holds the singleton kernel service + tray, and publishes `openConsole()`. |
+| `js/linux/linux-store.ts` | Host-side installed-system store under `/Home/Library/Linux`: independent MMU/NOMMU state metadata and append-only concatenated-CBHD state-disk journals, mode-tagged boot-mirror metadata, reset, and test-injectable VFS I/O. MMU keeps the original `state.json` + `disks/vdb` paths and NOMMU uses `state-nommu.json` + `disks/vdb-nommu`. External journal records are gzip-compressed in 4 MiB pieces and durably committed in bounded batches of up to eight, with byte progress reported after each transaction. `boot/current/manifest.json` resolves to the matching retained `generation-N` blobs, so cold boot and rollback do not duplicate the kernel/initramfs. Journal replay is in-place on the browser-safe 1.75 GiB `SharedArrayBuffer`, avoiding a second full disk copy; incomplete first boots recorded with the former 2 GiB capacity are repaired without shrinking installed disks. |
 | `js/linux/mode.ts` | Persisted MMU/NOMMU preference (`yore.linux.mode`), conservatively defaulting to NOMMU while honoring an explicit saved choice. The tray selector shuts down a running guest before changing it; each new boot snapshots the selected mode. |
 | `js/packages/linux-channel.ts` | Reads the backward-compatible channel pointer. MMU accepts the legacy top-level entry and keeps `linux.iso`; NOMMU requires `variants.nommu` and uses `linux-nommu.iso`. Separate sidecars preserve both modes for offline boot. |
 | `js/linux/guest-fs.js` | The **/Linux mount lifecycle** (issue #472): listens on vsock port **1025** for the guest's `ninepd` (read-only 9P server, nix-wasm) dialing OUT; on connect runs the 9P client handshake and mounts `js/vfs/backends/guest-9p.js` at `/Linux` (removable). Drop/eject/shutdown unmounts; a reconnect replaces the mount. Bun-tested with a fake device looped to the vendored ninep server. |

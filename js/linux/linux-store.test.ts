@@ -404,6 +404,45 @@ describe("linux-store", () => {
     expect(await loadBootMirror(v)).toBeNull();
   });
 
+  it("materializes a gzip CBHD baseline before replaying writable journal frames", async () => {
+    const v = memVfs();
+    const baselineSector = new Uint8Array(STATE_SECTOR);
+    baselineSector[0] = 0x41;
+    const baselineBytes = packDiskOverlay([{ index: 1, data: baselineSector }], STATE_SECTOR);
+    const compressed = await new Response(
+      new Blob([baselineBytes]).stream().pipeThrough(new CompressionStream("gzip")),
+    ).blob();
+
+    const journalSector = new Uint8Array(STATE_SECTOR);
+    journalSector[0] = 0x72;
+    await appendStateDiskOverlay(
+      packDiskOverlay([{ index: 2, data: journalSector }], STATE_SECTOR),
+      v,
+      "nommu",
+    );
+    const source = {
+      id: "base-1",
+      pkgId: "linux-installed-nommu",
+      isoName: "linux-installed-nommu.iso",
+      version: "base-1",
+      url: "https://example/base.iso",
+      bytes: 123,
+      sha256: "abc",
+      minEngine: 14,
+      nixCacheBaseUrl: "https://example/cache",
+    };
+    const image = await materializeStateDiskImage(STATE_SECTOR * 4, v, "nommu", {
+      source,
+      overlay: compressed,
+      diskBytes: STATE_SECTOR * 4,
+      systemPath: "/nix/store/system",
+      generation: 1,
+      mode: "nommu",
+    });
+    expect(image[STATE_SECTOR]).toBe(0x41);
+    expect(image[STATE_SECTOR * 2]).toBe(0x72);
+  });
+
   it("keeps production disk chunks out of the shared VFS and drops them on reset", async () => {
     const chunks = new Map<string, Blob>();
     const deletedModes: Array<"mmu" | "nommu"> = [];

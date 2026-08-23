@@ -31,6 +31,23 @@ describe("Linux boot progress presentation", () => {
     });
   });
 
+  test("shows real preseeded-baseline materialization progress", () => {
+    expect(
+      presentLinuxBootProgress({
+        stage: "restoring",
+        mode: "nommu",
+        installed: false,
+        written: 16 * 1048576,
+        total: 64 * 1048576,
+      }),
+    ).toEqual({
+      title: "Linux — NOMMU",
+      text: "Creating the Linux system disk… 16 MB / 64 MB",
+      value: 16 * 1048576,
+      max: 64 * 1048576,
+    });
+  });
+
   test("marks ready and error states as finished", () => {
     expect(presentLinuxBootProgress({ stage: "ready", mode: "nommu" })).toMatchObject({
       text: "NOMMU Linux is ready.",

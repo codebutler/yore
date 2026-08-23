@@ -20,13 +20,19 @@ export function presentLinuxBootProgress(
   switch (progress.stage) {
     case "preparing":
       return { title, text: `Preparing ${mode} Linux…` };
-    case "restoring":
+    case "restoring": {
+      const hasBytes = progress.total != null && progress.total > 0 && progress.written != null;
       return {
         title,
-        text: progress.installed
-          ? "Restoring the installed system disk…"
-          : "Creating the Linux system disk…",
+        text: hasBytes
+          ? `${progress.installed ? "Restoring" : "Creating"} the Linux system disk… ${mib(progress.written!)} / ${mib(progress.total!)}`
+          : progress.installed
+            ? "Restoring the installed system disk…"
+            : "Creating the Linux system disk…",
+        value: hasBytes ? progress.written : undefined,
+        max: hasBytes ? progress.total : undefined,
       };
+    }
     case "starting":
       return { title, text: `Starting ${mode} Linux…` };
     case "installing":

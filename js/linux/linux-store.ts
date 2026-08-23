@@ -29,6 +29,11 @@ import {
   TINYEMU_BLOCK_SIZE,
 } from "../apps/machines/disk-overlay.ts";
 import type { LinuxMode } from "./mode.ts";
+import {
+  applyLinuxStateBaseline,
+  type LinuxStateBaseSource,
+  type LinuxStateBaseline,
+} from "./state-baseline.ts";
 
 export const LINUX_ROOT = "/Home/Library/Linux";
 export const LINUX_LOCK_NAME = "cb.linux.state";
@@ -52,6 +57,8 @@ export type LinuxState = {
   kernelAbi?: number;
   systemPath?: string;
   diskBytes: number;
+  /** Immutable preseeded filesystem beneath this installation's CBHD journal. */
+  base?: LinuxStateBaseSource;
   updatedAt?: string;
 };
 
@@ -557,6 +564,7 @@ export async function recoverInterruptedLinuxInstall(
   const recovered: LinuxState = {
     installed: false,
     diskBytes: state.diskBytes,
+    base: state.base,
   };
   await saveLinuxState(recovered, vfs, mode);
   return recovered;
@@ -580,12 +588,20 @@ export async function materializeStateDiskImage(
   diskBytes: number = DEFAULT_STATE_DISK_BYTES,
   v?: LinuxStoreVfs,
   mode: LinuxMode = "mmu",
+  baseline?: LinuxStateBaseline,
+  onBaselineProgress?: (written: number, total: number) => void,
 ): Promise<Uint8Array> {
   const bytes = Math.floor(diskBytes / STATE_SECTOR) * STATE_SECTOR;
   // SharedArrayBuffer so kernel-host can hand the same bytes to every worker
   // without a second multi-hundred-MB / GiB copy.
   const sab = new SharedArrayBuffer(bytes);
   const image = new Uint8Array(sab);
+  if (baseline) {
+    if (baseline.mode !== mode || baseline.diskBytes !== bytes) {
+      throw new Error("Linux state baseline does not match the selected state disk.");
+    }
+    await applyLinuxStateBaseline(image, baseline.overlay, STATE_SECTOR, onBaselineProgress);
+  }
   const vfs = await vfsOf(v);
   const basePath = linuxDiskPath(mode);
   const base = await vfs.stat(basePath);

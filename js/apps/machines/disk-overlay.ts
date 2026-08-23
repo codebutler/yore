@@ -246,6 +246,78 @@ export async function applyDiskOverlayBlobStreamInPlace(
   return target;
 }
 
+/** Replay one or more CBHD frames from an arbitrary byte stream. This is the
+ * bounded-memory path for compressed immutable baselines: callers can pipe a
+ * Blob through DecompressionStream and write directly into a SharedArrayBuffer
+ * without first materialising the expanded overlay as another giant Blob. */
+export async function applyDiskOverlayReadableStreamInPlace(
+  target: Uint8Array,
+  stream: ReadableStream<Uint8Array>,
+  expectedBlockSize?: number,
+  onProgress?: (written: number, total: number) => void,
+): Promise<Uint8Array> {
+  const reader = stream.getReader();
+  let current: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
+  let currentOffset = 0;
+  let ended = false;
+
+  async function readExactly(size: number, allowEof = false): Promise<Uint8Array | null> {
+    const output = new Uint8Array(size);
+    let written = 0;
+    while (written < size) {
+      if (currentOffset >= current.byteLength) {
+        const next = await reader.read();
+        if (next.done) {
+          ended = true;
+          if (allowEof && written === 0) return null;
+          throw new Error("disk overlay: truncated body");
+        }
+        current = next.value;
+        currentOffset = 0;
+        continue;
+      }
+      const count = Math.min(size - written, current.byteLength - currentOffset);
+      output.set(current.subarray(currentOffset, currentOffset + count), written);
+      written += count;
+      currentOffset += count;
+    }
+    return output;
+  }
+
+  try {
+    while (!ended) {
+      const headerBytes = await readExactly(16, true);
+      if (!headerBytes) break;
+      const frame = readHeader(headerBytes, 0);
+      if (expectedBlockSize != null && frame.blockSize !== expectedBlockSize) {
+        throw new Error(
+          `disk overlay: expected ${expectedBlockSize}-byte blocks, got ${frame.blockSize}`,
+        );
+      }
+      const entryBytes = 4 + frame.blockSize;
+      const entriesPerBatch = Math.max(1, Math.floor((4 * 1024 * 1024) / entryBytes));
+      for (let first = 0; first < frame.count; first += entriesPerBatch) {
+        const count = Math.min(entriesPerBatch, frame.count - first);
+        const batch = await readExactly(count * entryBytes);
+        if (!batch) throw new Error("disk overlay: truncated body");
+        const view = new DataView(batch.buffer, batch.byteOffset, batch.byteLength);
+        for (let i = 0; i < count; i++) {
+          const entryOffset = i * entryBytes;
+          const index = view.getUint32(entryOffset, true);
+          const destination = index * frame.blockSize;
+          if (destination + frame.blockSize <= target.byteLength) {
+            target.set(batch.subarray(entryOffset + 4, entryOffset + entryBytes), destination);
+          }
+        }
+        onProgress?.((first + count) * frame.blockSize, frame.count * frame.blockSize);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return target;
+}
+
 /** v86 buffer.get_state() shape: `[ [ [blockIndex, Uint8Array], ... ] ]`. */
 export function packFromV86State(state: unknown): Uint8Array {
   const pairs = Array.isArray(state) && Array.isArray(state[0]) ? state[0] : [];

@@ -2785,6 +2785,17 @@
           "exports": ["wrapNetForDebug"]
         },
         {
+          "path": "js/linux/state-baseline.ts",
+          "title": "state-baseline",
+          "blurb": "",
+          "exports": [
+            "PRESEEDED_STATE_FORMAT",
+            "PRESEEDED_STATE_ENCODING",
+            "applyLinuxStateBaseline",
+            "parseStateBaselineManifest"
+          ]
+        },
+        {
           "path": "js/linux/wayland-compositor.ts",
           "title": "wayland-compositor",
           "blurb": "host-side Greenfield Wayland compositor (Phase 2, sub-step 2a).",

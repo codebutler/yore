@@ -18,6 +18,16 @@
 > chunks per IndexedDB transaction, reducing transaction round-trips without
 > weakening the disk-before-metadata durability rule. Production acceptance
 > records per-boot timings and requires the progress toast to be visible.
+
+> **Last updated:** 2026-08-23 (**preseeded installed-system delivery**).
+> Current clients prefer channel schema 3 `installedVariants`: deterministic
+> ext2 state-disk baselines containing the initial `/nix` generation. pc
+> streams the compressed sparse baseline directly into the shared state disk,
+> using a module worker with determinate toast progress, then replays and
+> persists only later CBHD sector writes. This removes the
+> browser's per-install SquashFS expansion and full-disk recompression. Each
+> installation pins its exact immutable base; legacy installed journals remain
+> zero-based, and old pc clients keep using the schema-2 SquashFS variants.
 >
 > **Last updated:** 2026-08-16 (**bounded persistence-journal storage**).
 > Initial seed-copy dirties stay in the shared state image until the guest has

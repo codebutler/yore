@@ -173,3 +173,27 @@ The lesson is the same one that kept recurring through the dual-mode work:
 correct internal state is not enough. A long safety boundary needs both a
 bounded implementation and a visible name. Otherwise the user sees the last
 guest log line, not the work the system is actually waiting for.
+
+## Stop installing the recovery image in every browser
+
+The progress UI made the remaining cost measurable. A fresh NOMMU start spent
+about 11 seconds expanding the SquashFS seed inside the guest, then another 18
+seconds gzip-compressing and committing a roughly 1 GiB installed-disk journal.
+That was not an implementation detail worth shaving: the browser was building
+the same filesystem that the release pipeline already knew how to build.
+
+Channel schema 3 keeps the old `variants` map intact and adds
+`installedVariants`. Each new image carries a reproducible ext2 filesystem as a
+gzip-compressed sparse CBHD baseline. pc streams it directly into the shared
+state-disk buffer from a module worker, reporting actual materialized bytes in
+the sticky progress toast, and persists only sectors written after boot. The
+guest still sees a normal installed `/dev/vdb`, so Nix generations and recovery
+behavior do not change; only who performs the initial installation changes.
+
+An incremental journal is meaningful only relative to one base. The selected
+image's content address, URL, ABI, and cache URL therefore become installation
+metadata. Reopening Linux resolves that pinned image instead of today's channel
+head. Reset deliberately removes the pin and adopts the newest baseline, while
+an already-installed legacy zero-based disk is never rebased. This turns a
+minute-long browser install into release-time work without making channel
+updates capable of rewriting the meaning of durable user sectors.

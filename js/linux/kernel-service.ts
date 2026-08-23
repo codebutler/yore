@@ -33,6 +33,7 @@ import {
   advertiseGuestBootDurability,
   archiveGuestBootMirror,
   appendStateDiskOverlay,
+  deleteStateDiskOverlay,
   guestBootExportManifest,
   guestBootCommitMatches,
   loadBootMirror,
@@ -93,7 +94,13 @@ interface NixConsoleSession {
 
 export type LinuxBootProgress =
   | { stage: "preparing"; mode: LinuxMode }
-  | { stage: "restoring"; mode: LinuxMode; installed: boolean }
+  | {
+      stage: "restoring";
+      mode: LinuxMode;
+      installed: boolean;
+      written?: number;
+      total?: number;
+    }
   | { stage: "starting"; mode: LinuxMode; installed: boolean }
   | { stage: "installing"; mode: LinuxMode }
   | { stage: "saving"; mode: LinuxMode; written?: number; total?: number }
@@ -258,19 +265,22 @@ export function createKernelService(
       }
       stateLock = lock;
 
-      // The selected versioned `linux` image (vmlinux+initramfs+squashfs) is
-      // downloaded via the disc installer, verified, and persisted separately;
-      // mount it and read the three members out. The compiler toolchain is a
-      // separate lazy R2 cache (nixCacheBaseUrl). An incompatible (stale-cached)
-      // pc throws EngineTooOldError here instead of crashing mid-boot. (#315)
-      const img = await ensureLinuxImage({ mode });
-
       let state = await loadLinuxState(undefined, mode);
+      // A preseeded installation pins the immutable image beneath its journal.
+      // Resolve metadata first so channel updates never silently apply an old
+      // writable delta to a different ext2 baseline.
+      const img = await ensureLinuxImage({ mode, pinnedSource: state?.base });
+
       if (!state) {
-        const shortfall = await vfs.storageQuotaShortfall(DEFAULT_STATE_DISK_BYTES);
+        const diskBytes = img.stateBaseline?.diskBytes ?? DEFAULT_STATE_DISK_BYTES;
+        const shortfall = await vfs.storageQuotaShortfall(diskBytes);
         if (shortfall)
           throw new Error(`Not enough storage for the Linux system disk (${shortfall}).`);
-        state = { installed: false, diskBytes: DEFAULT_STATE_DISK_BYTES };
+        state = {
+          installed: false,
+          diskBytes,
+          base: img.stateBaseline?.source,
+        };
         await saveLinuxState(state, undefined, mode);
       } else {
         const recovered = await recoverInterruptedLinuxInstall(state, undefined, mode);
@@ -280,12 +290,48 @@ export function createKernelService(
           );
           state = recovered;
         }
+        // An interrupted legacy seed has no usable installed sectors. When a
+        // preseeded image is available, discard only that incomplete journal
+        // and restart from the verified baseline. Installed zero-based disks
+        // remain legacy forever and are never rebased.
+        if (!state.installed && !state.base && img.stateBaseline) {
+          await deleteStateDiskOverlay(undefined, mode);
+          state = {
+            installed: false,
+            diskBytes: img.stateBaseline.diskBytes,
+            base: img.stateBaseline.source,
+          };
+          await saveLinuxState(state, undefined, mode);
+        }
+      }
+      if (state.base) {
+        if (!img.stateBaseline || img.stateBaseline.source.id !== state.base.id) {
+          throw new Error(
+            "The Linux system baseline is missing or does not match this installation. " +
+              "Restore the pinned image or use Reset Linux.",
+          );
+        }
       }
       stateDiskBytes = state.diskBytes;
       stateDiskInstalled = state.installed;
       activeMode = mode;
       reportBootProgress({ stage: "restoring", mode, installed: state.installed });
-      const stateImage = await materializeStateDiskImage(state.diskBytes, undefined, mode);
+      const stateImage = await materializeStateDiskImage(
+        state.diskBytes,
+        undefined,
+        mode,
+        state.base ? img.stateBaseline : undefined,
+        state.base
+          ? (written, total) =>
+              reportBootProgress({
+                stage: "restoring",
+                mode,
+                installed: state.installed,
+                written,
+                total,
+              })
+          : undefined,
+      );
       await advertiseGuestBootDurability();
 
       // A published guest exports the shared compatibility handoff only after

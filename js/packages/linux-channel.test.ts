@@ -6,6 +6,7 @@ import {
   EngineTooOldError,
   ImageTooOldError,
 } from "./linux-channel.ts";
+import { getPackage } from "./registry.ts";
 import { ENGINE_ABI } from "../../vendor/linux-wasm/runtime/abi.js";
 
 const LATEST = {
@@ -34,10 +35,45 @@ const DUAL_LATEST = {
   },
 };
 
+const INSTALLED_LATEST = {
+  ...DUAL_LATEST,
+  schemaVersion: 3,
+  installedVariants: {
+    mmu: {
+      ...LATEST,
+      version: "installed-mmu",
+      image: { url: "https://h/installed/mmu.iso", bytes: 321, sha256: "ef" },
+    },
+    nommu: {
+      ...DUAL_LATEST.variants.nommu,
+      version: "installed-nommu",
+      image: { url: "https://h/installed/nommu.iso", bytes: 654, sha256: "01" },
+    },
+  },
+};
+
+function legacyImageMember(path: string) {
+  if (path.endsWith("manifest.json")) {
+    return new Blob([JSON.stringify({ version: 1, minEngine: ENGINE_ABI })]);
+  }
+  return new Blob([new Uint8Array([1, 2, 3])]);
+}
+
 test("production Linux installs use the off-thread Blob verifier", () => {
   const source = readFileSync(new URL("./linux-channel.ts", import.meta.url), "utf8");
   expect(source).toContain('(await import("./verify.ts")).verifyBlob');
   expect(source).not.toContain('(await import("./verify.ts")).verifyBytes');
+});
+
+test("removing Linux also drops every preseeded image and sidecar", () => {
+  expect(getPackage("linux").removeAlso).toEqual(
+    expect.arrayContaining([
+      "/Home/Library/Discs/linux-installed.iso",
+      "/Home/Library/Discs/linux-installed.channel.json",
+      "/Home/Library/Discs/linux-installed-nommu.iso",
+      "/Home/Library/Discs/linux-installed-nommu.channel.json",
+    ]),
+  );
 });
 
 function jsonResp(obj: unknown) {
@@ -66,6 +102,15 @@ test("resolveLinuxChannel selects the NOMMU variant and its independent install 
   expect(r.entry.url).toBe(DUAL_LATEST.variants.nommu.image.url);
   expect(r.entry.version).toBe("nommu-v3");
   expect(r.entry.sha256).toBe("cd");
+});
+
+test("resolveLinuxChannel prefers the preseeded image without hiding legacy variants", async () => {
+  const fetchImpl = /** @type {unknown} */ (async () => jsonResp(INSTALLED_LATEST)) as typeof fetch;
+  const r = await resolveLinuxChannel({ mode: "nommu", fetchImpl, stat: async () => null });
+  expect(r.entry.pkgId).toBe("linux-installed-nommu");
+  expect(r.entry.isoName).toBe("linux-installed-nommu.iso");
+  expect(r.entry.version).toBe("installed-nommu");
+  expect(r.entry.url).toBe(INSTALLED_LATEST.installedVariants.nommu.image.url);
 });
 
 test("resolveLinuxChannel keeps legacy pointers usable for MMU but rejects absent NOMMU", async () => {
@@ -105,7 +150,10 @@ test("resolveLinuxChannel (offline) checks only the selected mode's installed im
   const r = await resolveLinuxChannel({ mode: "nommu", fetchImpl, stat });
   expect(r.entry.isoName).toBe("linux-nommu.iso");
   expect(r.entry.version).toBe("nv");
-  expect(seen).toEqual(["/Home/Library/Discs/linux-nommu.iso"]);
+  expect(seen).toEqual([
+    "/Home/Library/Discs/linux-installed-nommu.iso",
+    "/Home/Library/Discs/linux-nommu.iso",
+  ]);
 });
 
 test("resolveLinuxChannel (offline, nothing installed) rethrows", async () => {
@@ -161,7 +209,7 @@ test("ensureLinuxImage: exact ABI match boots and persists the image ABI to the 
       if (p.endsWith("linux.channel.json")) return { id: "sc" };
       return null;
     },
-    readBlob: async () => new Blob([new Uint8Array([1, 2, 3])]),
+    readBlob: async (p: string) => legacyImageMember(p),
     write: async (p: string | number, rec: Record<string, unknown>) => {
       written[p] = rec;
     },
@@ -190,7 +238,7 @@ test("ensureLinuxImage: exact ABI match boots and persists the image ABI to the 
       }),
     },
   });
-  expect(typeof result.squashfs.byteLength).toBe("number");
+  expect(typeof result.squashfs?.byteLength).toBe("number");
   // The sidecar records the image's ABI so an offline reboot can re-check it.
   const sidecar = JSON.parse(await written["/Home/Library/Discs/linux.channel.json"].blob.text());
   expect(sidecar.minEngine).toBe(ENGINE_ABI);
@@ -203,7 +251,7 @@ test("ensureLinuxImage persists NOMMU metadata beside the NOMMU image", async ()
       if (p.endsWith("linux-nommu.iso")) return { id: "n", pkgVersion: 9, size: 10 };
       return {};
     },
-    readBlob: async () => new Blob([new Uint8Array([1, 2, 3])]),
+    readBlob: async (p: string) => legacyImageMember(p),
     write: async (p: string, rec: { blob: Blob }) => {
       written[p] = rec;
       return {};
@@ -239,6 +287,75 @@ test("ensureLinuxImage persists NOMMU metadata beside the NOMMU image", async ()
   expect(written["/Home/Library/Discs/linux.channel.json"]).toBeUndefined();
 });
 
+test("ensureLinuxImage resolves an installed journal's exact pinned preseeded baseline", async () => {
+  const pinnedSource = {
+    id: "installed-nommu",
+    pkgId: "linux-installed-nommu",
+    isoName: "linux-installed-nommu.iso",
+    version: "installed-nommu",
+    url: "https://h/installed/nommu.iso",
+    bytes: 654,
+    sha256: "01",
+    minEngine: ENGINE_ABI,
+    nixCacheBaseUrl: "https://h/nc",
+  };
+  const fakeVfs = {
+    stat: async (p: string) =>
+      p.endsWith("linux-installed-nommu.iso")
+        ? { id: "n", pkgVersion: "installed-nommu", size: 654 }
+        : null,
+    readBlob: async (p: string) => {
+      if (p.endsWith("manifest.json")) {
+        return new Blob([
+          JSON.stringify({
+            version: 1,
+            minEngine: ENGINE_ABI,
+            format: "preseeded-state-v1",
+            stateDisk: {
+              member: "state-baseline.cbhd.gz",
+              encoding: "gzip-cbhd-v1",
+              diskBytes: 4096,
+              system: "/nix/store/system",
+              generation: 1,
+              mode: "nommu",
+            },
+          }),
+        ]);
+      }
+      return new Blob([new Uint8Array([1, 2, 3])]);
+    },
+    write: async () => ({}),
+    mkdir: async () => {},
+  };
+  const result = await ensureLinuxImage({
+    mode: "nommu",
+    _resolve: async () => {
+      throw new Error("the moving channel must not resolve for a pinned install");
+    },
+    pinnedSource,
+    vfs: fakeVfs,
+    mountIso: async () => "/Discs/Linux System",
+    ejectBySourceId: () => false,
+    verify: async () => true,
+    installer: {
+      installerUI: () => ({
+        begin: async () => ({ signal: new AbortController().signal }),
+        progress: () => {},
+        finish: async () => {},
+        fail: async () => "cancel",
+        chooseComponents: async () => ["linux-installed-nommu"],
+      }),
+    },
+  });
+  expect(result.squashfs).toBeUndefined();
+  expect(result.stateBaseline).toMatchObject({
+    diskBytes: 4096,
+    generation: 1,
+    mode: "nommu",
+    source: { id: "installed-nommu", isoName: "linux-installed-nommu.iso" },
+  });
+});
+
 // Regression test: offline boot via ensureLinuxImage (not _resolve bypass).
 // The critical bug was that deps.stat was undefined for production calls,
 // so resolveLinuxChannel's offline branch always rethrew the network error.
@@ -265,7 +382,7 @@ test("ensureLinuxImage (offline, iso installed) boots without hitting fetch", as
         });
       }
       // All three guest members: vmlinux.wasm, initramfs.cpio.gz, base.squashfs
-      return new Blob([new Uint8Array([1, 2, 3])]);
+      return legacyImageMember(p);
     },
     write: async () => {},
   };
@@ -302,7 +419,7 @@ test("ensureLinuxImage (offline, iso installed) boots without hitting fetch", as
     installer: fakeInstaller,
   });
 
-  expect(typeof result.squashfs.byteLength).toBe("number");
+  expect(typeof result.squashfs?.byteLength).toBe("number");
   expect(result.nixCacheBaseUrl).toBe("https://h/nc");
 });
 

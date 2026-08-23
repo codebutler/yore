@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   applyDiskOverlay,
+  applyDiskOverlayReadableStreamInPlace,
   packDiskOverlay,
   packFromQemuDirties,
   packFromTinyEmuDirties,
@@ -79,5 +80,34 @@ describe("disk-overlay", () => {
     const out = applyDiskOverlay(base, packed);
     expect([...out.subarray(2 * TINYEMU_BLOCK_SIZE, 3 * TINYEMU_BLOCK_SIZE)]).toEqual([...d]);
     expect(out[0]).toBe(0);
+  });
+
+  test("applies arbitrarily chunked readable CBHD streams in place", async () => {
+    const blockSize = TINYEMU_BLOCK_SIZE;
+    const first = new Uint8Array(blockSize).fill(0x31);
+    const second = new Uint8Array(blockSize).fill(0x72);
+    const packed = packDiskOverlay(
+      [
+        { index: 1, data: first },
+        { index: 3, data: second },
+      ],
+      blockSize,
+    );
+    const chunks = [packed.slice(0, 7), packed.slice(7, 519), packed.slice(519)];
+    const target = new Uint8Array(blockSize * 5);
+    await applyDiskOverlayReadableStreamInPlace(
+      target,
+      new ReadableStream({
+        pull(controller) {
+          const chunk = chunks.shift();
+          if (chunk) controller.enqueue(chunk);
+          else controller.close();
+        },
+      }),
+      blockSize,
+    );
+    expect(target[blockSize]).toBe(0x31);
+    expect(target[3 * blockSize]).toBe(0x72);
+    expect(target[0]).toBe(0);
   });
 });

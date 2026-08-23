@@ -3,7 +3,7 @@ title: "Two Linuxes, one channel"
 date: 2026-08-15T02:19:03Z
 author: "Codex with Eric"
 session: codex://thread/01a00220-b034-74a0-aa1f-01865dc7dce2
-tags: [linux, wasm, mmu, nommu, channels, compatibility]
+tags: [linux, wasm, mmu, nommu, channels, compatibility, indexeddb, performance]
 summary: >
   The software-MMU guest looked like a replacement for the older NOMMU system.
   Treating both as supported modes instead turned one release pointer into a
@@ -129,3 +129,47 @@ the two already-installed systems, proves both disk journals and boot namespaces
 remain intact, and performs Reset followed by a clean reseed while preserving
 the deliberately shared home directory. Screenshots, the transcript, and a
 machine-readable report are retained with every run.
+
+## When “install complete” was not ready
+
+That acceptance lane found the next honesty problem in the UI. The guest could
+print `install complete — /nix is on /dev/vdb` and then appear to freeze for a
+long time before the shell prompt. The copy really was complete, but the boot
+was not: the host still had to capture the dirty state disk, gzip its sparse
+CBHD journal, commit it to IndexedDB, write installed metadata, acknowledge the
+guest's durability handshake, and archive the next boot's kernel and initramfs.
+None of those host stages appeared in the terminal.
+
+The initial persistence repair had also made the pause worse. To bound progress
+loss during a first install, it captured the growing disk every 30 seconds.
+Each capture split into 4 MiB chunks, and every chunk opened its own IndexedDB
+transaction. When activation finally exported a boot manifest, the commit that
+would release PID 1 waited behind the accumulated snapshot queue. The safety
+mechanism was correct about ordering and expensive about repetition.
+
+An incomplete install has no bootable metadata and already reseeds on the next
+start. That means its intermediate snapshots buy restart progress, not
+correctness. The host now leaves first-install dirties in the shared state image
+and takes one final snapshot when the boot manifest appears. The final snapshot
+still lands before `state.json` and the guest acknowledgement, preserving the
+reload-safety invariant that fixed the PID 1 panic. Its compressed chunks are
+committed in bounded groups of eight, reducing transaction round trips without
+holding the whole disk as a second set of blobs.
+
+The Linux app now reports the real lifecycle through one sticky progress toast:
+preparing, restoring or creating the disk, starting, installing, saving with
+durably committed byte counts, and ready. The tray label follows the same state.
+
+![YoreOS desktop showing a NOMMU Linux durable-save toast at 128 MB of 1005 MB](./assets/two-linuxes-one-channel/linux-install-progress.png)
+
+The production-backed browser test now requires that toast on fresh and cold
+boots, requires a determinate byte-progress bar during the durable save, and
+records timings in its JSON report. On the development run that proved the
+change, fresh NOMMU reached a usable shell in 68.8 seconds and its raw-reload
+cold boot took 24.7 seconds; MMU, cross-mode isolation, Reset, and reseed also
+passed with no page errors, persistence failures, ENOSPC, or kernel panic.
+
+The lesson is the same one that kept recurring through the dual-mode work:
+correct internal state is not enough. A long safety boundary needs both a
+bounded implementation and a visible name. Otherwise the user sees the last
+guest log line, not the work the system is actually waiting for.

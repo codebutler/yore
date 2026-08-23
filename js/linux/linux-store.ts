@@ -69,6 +69,10 @@ export type LinuxStoreVfs = {
   list(path: string): Promise<Array<{ path?: string; name?: string }>>;
   /** Optional production hooks for mode-isolated large-Blob storage. */
   writeLinuxDiskChunk?(mode: LinuxMode, path: string, blob: Blob): Promise<void>;
+  writeLinuxDiskChunks?(
+    mode: LinuxMode,
+    chunks: Array<{ path: string; blob: Blob }>,
+  ): Promise<void>;
   readLinuxDiskChunk?(mode: LinuxMode, path: string): Promise<Blob | undefined>;
   deleteLinuxDiskChunks?(mode: LinuxMode): Promise<void>;
 };
@@ -200,6 +204,9 @@ export async function saveStateDiskOverlay(
 
 const JOURNAL_FRAME_RE = /^frame-([0-9]+)$/;
 const JOURNAL_CHUNK_BYTES = 4 * 1024 * 1024;
+// Compress and commit at most 32 MiB of source data at once. This cuts the
+// transaction count by up to 8x while keeping peak transient memory bounded.
+const EXTERNAL_CHUNK_BATCH = 8;
 type StateDiskOverlay = Blob | Uint8Array;
 
 type StateDiskJournalFrame = {
@@ -350,6 +357,7 @@ async function writeStateDiskJournalFrame(
   overlay: StateDiskOverlay,
   vfs: LinuxStoreVfs,
   mode: LinuxMode,
+  onProgress?: (written: number, total: number) => void,
 ): Promise<void> {
   const dir = linuxDiskJournalDir(mode);
   await mkdirp(vfs, dir);
@@ -362,26 +370,54 @@ async function writeStateDiskJournalFrame(
     await vfs.remove(frameDir);
   }
   await mkdirp(vfs, frameDir);
-  const externalChunks = typeof vfs.writeLinuxDiskChunk === "function";
+  const externalChunks =
+    typeof vfs.writeLinuxDiskChunks === "function" || typeof vfs.writeLinuxDiskChunk === "function";
 
   const bytes = overlay instanceof Blob ? new Uint8Array(await overlay.arrayBuffer()) : overlay;
   const chunks = splitDiskOverlayStream(bytes, JOURNAL_CHUNK_BYTES);
-  for (const [index, frame] of chunks.entries()) {
-    // Hand IndexedDB compressed, bounded, independently replayable records.
-    const blob = await gzipStateDiskChunk(frame);
-    const chunkName = `chunk-${String(index).padStart(8, "0")}`;
-    const chunkPath = `${frameDir}/${chunkName}`;
-    if (externalChunks) {
-      await vfs.writeLinuxDiskChunk!(mode, chunkPath, blob);
-    } else {
-      await vfs.write(chunkPath, {
-        type: "file",
-        blob,
-        mime: "application/octet-stream",
-        size: blob.size,
-        origName: chunkName,
-        versioning: false,
-      });
+  let written = 0;
+  onProgress?.(written, bytes.byteLength);
+  if (typeof vfs.writeLinuxDiskChunks === "function") {
+    for (let start = 0; start < chunks.length; start += EXTERNAL_CHUNK_BATCH) {
+      const batch = chunks.slice(start, start + EXTERNAL_CHUNK_BATCH);
+      const records = await Promise.all(
+        batch.map(async (frame, offset) => {
+          const chunkName = `chunk-${String(start + offset).padStart(8, "0")}`;
+          return {
+            path: `${frameDir}/${chunkName}`,
+            blob: await gzipStateDiskChunk(frame),
+          };
+        }),
+      );
+      await vfs.writeLinuxDiskChunks(mode, records);
+      // Independent CBHD chunks each carry their own small stream header, so
+      // their encoded byte lengths can slightly exceed the source overlay.
+      written = Math.min(
+        bytes.byteLength,
+        written + batch.reduce((total, frame) => total + frame.byteLength, 0),
+      );
+      onProgress?.(written, bytes.byteLength);
+    }
+  } else {
+    for (const [index, frame] of chunks.entries()) {
+      // Hand IndexedDB compressed, bounded, independently replayable records.
+      const blob = await gzipStateDiskChunk(frame);
+      const chunkName = `chunk-${String(index).padStart(8, "0")}`;
+      const chunkPath = `${frameDir}/${chunkName}`;
+      if (externalChunks) {
+        await vfs.writeLinuxDiskChunk!(mode, chunkPath, blob);
+      } else {
+        await vfs.write(chunkPath, {
+          type: "file",
+          blob,
+          mime: "application/octet-stream",
+          size: blob.size,
+          origName: chunkName,
+          versioning: false,
+        });
+      }
+      written = Math.min(bytes.byteLength, written + frame.byteLength);
+      onProgress?.(written, bytes.byteLength);
     }
   }
 
@@ -434,6 +470,7 @@ export async function appendStateDiskOverlay(
   overlay: StateDiskOverlay,
   v?: LinuxStoreVfs,
   mode: LinuxMode = "mmu",
+  onProgress?: (written: number, total: number) => void,
 ): Promise<boolean> {
   const vfs = await vfsOf(v);
   const inspection =
@@ -442,7 +479,7 @@ export async function appendStateDiskOverlay(
       : inspectDiskOverlayStream(overlay, STATE_SECTOR);
   if (inspection.blocks === 0) return false;
   await ensureLinuxTree(vfs);
-  await writeStateDiskJournalFrame(overlay, vfs, mode);
+  await writeStateDiskJournalFrame(overlay, vfs, mode, onProgress);
   return true;
 }
 

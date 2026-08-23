@@ -77,6 +77,28 @@ export async function writeLinuxDiskChunk(
   await transaction(mode, "readwrite", (store) => store.put(blob, path));
 }
 
+/** Commit a bounded group of disk chunks in one transaction. The caller keeps
+ * batches small; this avoids one IndexedDB transaction round-trip per 4 MiB
+ * journal chunk without retaining an entire state disk in Blob form. */
+export async function writeLinuxDiskChunks(
+  mode: LinuxMode,
+  chunks: Array<{ path: string; blob: Blob }>,
+): Promise<void> {
+  if (!chunks.length) return;
+  const db = await openDatabase(mode);
+  const tx = db.transaction(STORE, "readwrite");
+  const complete = new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error("Linux disk database transaction failed"));
+    tx.onabort = () => reject(tx.error || new Error("Linux disk database transaction aborted"));
+  });
+  const store = tx.objectStore(STORE);
+  await Promise.all([
+    ...chunks.map(({ path, blob }) => requestResult(store.put(blob, path))),
+    complete,
+  ]);
+}
+
 export async function readLinuxDiskChunk(mode: LinuxMode, path: string): Promise<Blob | undefined> {
   return transaction<Blob | undefined>(mode, "readonly", (store) => store.get(path));
 }

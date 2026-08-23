@@ -336,6 +336,40 @@ describe("linux-store", () => {
     expect(image[STATE_SECTOR * 8192]).toBe(0x44);
   });
 
+  it("batches external chunks and reports durable byte progress", async () => {
+    const chunks = new Map<string, Blob>();
+    const batches: number[] = [];
+    const progress: Array<[number, number]> = [];
+    const v: LinuxStoreVfs = {
+      ...memVfs(),
+      async writeLinuxDiskChunks(mode, records) {
+        expect(mode).toBe("nommu");
+        batches.push(records.length);
+        for (const { path, blob } of records) chunks.set(`${mode}:${path}`, blob);
+      },
+      async readLinuxDiskChunk(mode, path) {
+        return chunks.get(`${mode}:${path}`);
+      },
+    };
+    const sector = new Uint8Array(STATE_SECTOR);
+    sector[0] = 0x45;
+    const overlay = packDiskOverlay(
+      Array.from({ length: 8193 }, (_, index) => ({ index, data: sector })),
+      STATE_SECTOR,
+    );
+
+    await appendStateDiskOverlay(overlay, v, "nommu", (written, total) => {
+      progress.push([written, total]);
+    });
+
+    expect(batches).toEqual([2]);
+    expect(progress).toEqual([
+      [0, overlay.byteLength],
+      [overlay.byteLength, overlay.byteLength],
+    ]);
+    expect((await materializeStateDiskImage(STATE_SECTOR * 8193, v, "nommu"))[0]).toBe(0x45);
+  });
+
   it("reset clears disk overlay and state", async () => {
     const v = memVfs();
     await saveLinuxState({ installed: true, diskBytes: 4096 }, v);

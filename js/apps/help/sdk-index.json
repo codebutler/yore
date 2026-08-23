@@ -991,7 +991,6 @@
             "invalidate",
             "list",
             "stat",
-            "isUserReadOnly",
             "isWritablePath",
             "isSharedPath",
             "read",
@@ -1092,6 +1091,12 @@
           "title": "user-fs",
           "blurb": "userFS — IndexedDB-backed read/write filesystem.",
           "exports": ["ROOT_ID", "userFS"]
+        },
+        {
+          "path": "js/vfs/user-write-policy.ts",
+          "title": "user-write-policy",
+          "blurb": "User-facing write policy for the writable /Home mount.",
+          "exports": ["isUserReadOnly", "isUserWritableEntry"]
         },
         {
           "path": "js/vfs/versions-policy.ts",

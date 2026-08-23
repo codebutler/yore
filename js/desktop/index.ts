@@ -64,6 +64,7 @@ import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../quick-look.ts
 import { notify } from "../notify.ts";
 import { MenuItem } from "../../sdk/gui/menu.ts";
 import type { GlyphSpec } from "../icon-glyph.ts";
+import { Box } from "../../sdk/gui/toolkit.ts";
 
 // The slice of a VFS entry the desktop reads (structural — vfsList's
 // inferred union is looser than any single record type).
@@ -325,11 +326,14 @@ function renderDesktopIcon(spec: IconSpec) {
   // (VFS-backed specs only — built-ins carry no entry).
   if (spec.entry) upgradeGlyphWhenDetected(glyphEl, spec.entry);
 
-  const label = document.createElement("div");
-  label.className = "yore-desktop-name";
+  const label = new Box()
+    .maxW(88)
+    .align("center")
+    .lineHeight(1.1)
+    .wordBreak("break-word")
+    .text(spec.name).__deprecated_el;
   label.dataset.role = "name";
-  label.textContent = spec.name;
-  icon.appendChild(label);
+  icon.append(label);
 
   // Shared click/dblclick/contextmenu wiring — right-click now
   // selects the icon before opening the menu (matches Filer).

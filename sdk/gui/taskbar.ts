@@ -534,69 +534,6 @@ yore-clock {
     }
 }
 
-/* Volume flyout — popped above the volume tray icon on click. CRT
-   chrome to match the dialog / start-menu vocabulary. Vertical custom
-   slider widget: track + fill-from-bottom + thumb on the value line. */
-.yore-volume-flyout {
-    position: fixed;
-    z-index: 10000;
-    padding: 10px 14px;
-    background: var(--bg-window);
-    border: 1px solid rgb(var(--c-accent) / 0.6);
-    box-shadow: 2px 2px 0 rgb(var(--c-accent) / 0.2);
-    background-image: repeating-linear-gradient(
-        0deg,
-        transparent 0px,
-        transparent 1px,
-        rgb(var(--c-accent) / 0.03) 1px,
-        rgb(var(--c-accent) / 0.03) 2px
-    );
-    transform-origin: bottom center;
-    transform: scale(0.5);
-    opacity: 0;
-    transition:
-        transform 140ms ease-out,
-        opacity 140ms ease-out;
-}
-.yore-volume-flyout.open {
-    transform: scale(1);
-    opacity: 1;
-}
-.yore-volume-flyout.closing {
-    transform: scale(0.5);
-    opacity: 0;
-}
-.yore-volume-track {
-    position: relative;
-    width: 12px;
-    height: 120px;
-    background: rgb(var(--c-accent) / 0.06);
-    border: 1px solid rgb(var(--c-accent) / 0.55);
-    cursor: var(--cursor-pointer);
-    touch-action: none;
-}
-.yore-volume-fill {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: var(--volume, 0%);
-    background: rgb(var(--c-accent) / 0.45);
-    pointer-events: none;
-}
-.yore-volume-thumb {
-    position: absolute;
-    left: -3px;
-    right: -3px;
-    height: 4px;
-    bottom: var(--volume, 0%);
-    transform: translateY(50%);
-    background: rgb(var(--c-accent) / 0.95);
-    border: 1px solid rgb(var(--c-fg) / 0.6);
-    box-sizing: content-box;
-    pointer-events: none;
-}
-
 /* ── Mobile (Windows CE) ────────────────────────────────────────────
    Taskbar flips to the top edge, all targets grow for touch, the per-
    window task buttons collapse into a single switcher button + drawer.

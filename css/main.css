@@ -98,9 +98,9 @@
 /* yore-desktop-icon.css used to @import here. Shell-migration epic #420,
    desktop phase D2: it split in two (zero selector overlap between the
    halves) — the desktop-only chrome (yore-desktop/yore-desktop-icon +
-   .yore-desktop-glyph/.yore-desktop-name) moved to sdk/gui/desktop.ts
+   .yore-desktop-glyph) moved to sdk/gui/desktop.ts
    (adoptDesktopStyles(), called from js/desktop/index.js's initDesktop()),
-   and the shared tile rules (.yore-marquee, .yore-tile-rename) moved to
+   and the shared tile rename rules (.yore-tile-rename) moved to
    js/icon-tile.js (iconTileSheet() / adoptIconTileStyles() — painted by
    the desktop AND Filer's + the file picker's shadow-DOM tile grids, which
    a document-adopted sheet can never reach). Same "adopted sheets sort

@@ -10,12 +10,10 @@
 // the next power-off migrates bytes into disks/hda and clears the snapshot.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
-// tsconfig.nodom.json. The canvas is a plain native element (never
-// the GUI Canvas Widget) — the
-// engine host (js/wasm-worker/worker-host.ts) calls `getContext("2d")` on it
-// itself, which throws on a transferred-offscreen canvas.
+// tsconfig.nodom.json. Canvas owns the mounted element/backing store while the
+// engine host paints through the temporary native boundary below.
 
-import type { Box } from "../../../../sdk/gui/toolkit.ts";
+import { Canvas, type Box } from "../../../../sdk/gui/toolkit.ts";
 import { MINIVMAC_PROFILES } from "./minivmac-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startEngine } from "../../../wasm-worker/worker-host.ts";
@@ -60,12 +58,8 @@ export const minivmacBackend: Backend = {
     // Acquire before any await so two near-simultaneous launches can't both pass.
     acquireSlot("minivmac", "Mini vMac");
     try {
-      // Deliberately not the Canvas Widget: startEngine owns this element's
-      // native getContext() lifecycle itself; mixing that with Canvas's local
-      // or worker rendering ownership would give the surface two owners.
-      const cv = document.createElement("canvas");
-      cv.width = 512;
-      cv.height = 342;
+      const cv = new Canvas().backing(512, 342);
+      const canvasEl = cv.__deprecated_el;
       const screen = mountGuestScreen(container, cv);
 
       const config = profile.config as unknown as MinivmacConfig;
@@ -84,7 +78,7 @@ export const minivmacBackend: Backend = {
       const activity = createActivityEmitter();
       const engine = await startEngine({
         engineUrl: ENGINE_URL,
-        canvas: cv,
+        canvas: canvasEl,
         romBytes, // Uint8Array — the harness copies into MEMFS / a disk SAB
         diskBytes,
         onDiskActivity: () => activity.pulse("hdd", "root"),

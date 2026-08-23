@@ -4,9 +4,9 @@
 // PR-preview deploys: the deploy workflow writes `preview-stamp.json` at the
 // preview root, and main.js only imports this module when the page is served
 // from a /pr-preview/ subpath (or with the `?previewstamp=1` dev override).
-// System chrome, not an app — light-DOM, globally-adopted CSS.
+// System chrome, not an app — a light-DOM Widget with fluent styles.
 
-import { importCss } from "./css-import.ts";
+import { Box, fg } from "../sdk/gui/toolkit.ts";
 
 export async function initPreviewStamp() {
   let stamp;
@@ -23,17 +23,22 @@ export async function initPreviewStamp() {
   }
   if (!stamp || typeof stamp !== "object") return;
 
-  const sheet = await importCss(import.meta.url, "../css/preview-stamp.css");
-  if (!document.adoptedStyleSheets.includes(sheet)) {
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-  }
-
-  const el = document.createElement("div");
-  el.className = "preview-stamp";
   const commit = stamp.commit ? String(stamp.commit).slice(0, 8) : "";
-  const line = document.createElement("div");
-  line.textContent = `PR Preview${stamp.pr ? ` #${stamp.pr}` : ""} · Build ${commit || "unknown"}`;
-  el.appendChild(line);
+  const widget = new Box()
+    .fixed()
+    .left(14)
+    .bottom(46)
+    .z("var(--z-desktop)")
+    .noPointer()
+    .noSelect()
+    .align("left")
+    .font('"VT323", monospace')
+    .size(16)
+    .lineHeight(1.25)
+    .color(fg(0.55))
+    .textShadow("0 1px 0 rgb(var(--c-bg) / 0.5)")
+    .text(`PR Preview${stamp.pr ? ` #${stamp.pr}` : ""} · Build ${commit || "unknown"}`);
+  const el = widget.__deprecated_el;
   // Live inside the virtual-desktop container so it's captured onto the cube
   // faces with the rest of the desktop. Insert it BEFORE #content (the window
   // layer) rather than appending: the stamp shares the window layer's

@@ -1310,9 +1310,10 @@
             ownership or make platform APIs DOM-free. The canvas wrapper and
             free worker-transfer helper are deleted: ordinary drawing uses the
             Canvas Widget, while Executor calls that Widget's one-time
-            <code>transferToWorker(width, height)</code>. Engines that themselves
-            call <code>getContext()</code> retain their private native canvases;
-            substituting Canvas there would not be behavior-equivalent.
+            <code>transferToWorker(width, height)</code>. Engines that paint by
+            calling <code>getContext()</code> receive the Canvas Widget's element
+            once through <code>__deprecated_el</code>; the Canvas remains the
+            mounted owner and the engine keeps its existing paint lifecycle.
           </td>
           <td>
             Stop if removing the wrapper requires changing behavior, lifecycle,
@@ -1331,7 +1332,12 @@
  + const surface = attachRichText(host.__deprecated_el, options);
 
  - const offscreen = transferCanvasToWorker(canvasElement);
- + const offscreen = canvas.transferToWorker(width, height);</code></pre>
+ + const offscreen = canvas.transferToWorker(width, height);
+
+ - const canvas = document.createElement("canvas");
+ - engine.attach(canvas);
+ + const canvas = new Canvas().backing(width, height);
+ + engine.attach(canvas.__deprecated_el);</code></pre>
           </td>
           <td>
             <pre><code class="language-diff"> - export function pointerLock(el: El): PointerLock;
@@ -1440,9 +1446,11 @@
           <td>
             Final deletion must produce zero TypeScript diagnostics and zero
             El-family gate matches. The separately approved
-            <code>__deprecated_el</code> getter is a counted, delete-only escape
-            hatch for existing native owners; its per-file ceilings may only
-            shrink.
+            <code>__deprecated_el</code> getter is a counted escape hatch for
+            existing native owners reached while replacing direct element
+            construction. The checked-in ceiling map is the freeze point after
+            that mechanical migration; from that point forward every per-file
+            ceiling may only shrink.
           </td>
           <td>
             <pre><code class="language-diff"> - import type { El } from "./dom.ts";

@@ -5,38 +5,39 @@
 // overflow) and letterbox sizing on the canvas (scale to fit, preserve
 // aspect, never upscale past the guest's native resolution, never scroll).
 //
-// Inline styles, not a stylesheet: this module creates these elements and
-// the emulator workers only paint pixels into the canvas — nothing else
-// styles them, so there is no cascade to fight and no app CSS to carry.
+// Widget modifiers style Canvas-owned screens. The two blit hosts that still
+// supply native canvases take the unchanged compatibility branch below.
 //
 // DOM-free: uses HTMLElement primitives from sdk/platform/dom.ts.
 
-import { Box } from "../../../../sdk/gui/toolkit.ts";
+import { Box, Canvas } from "../../../../sdk/gui/toolkit.ts";
 
 import { ATTR_CAPTURE_INPUT } from "../../../input-capture.ts";
 
 /**
- * Wrap `canvas` in a centering letterbox and mount it into `container`
- * (vm-view's screen host — an opaque `.hostEl()` handout). `canvas` is a
- * platform `HTMLElement` (every caller now builds its guest-screen canvas through
- * `sdk/platform/dom.ts`/`engine-host.ts`, never a raw element). Returns the
- * wrapper element.
+ * Wrap `canvas` in a centering letterbox and mount it into `container`.
+ * Canvas widgets remain owned by the Widget tree; existing native blit
+ * canvases retain their current driver ownership until those hosts migrate.
  */
-export function mountGuestScreen(container: Box, canvas: HTMLElement): Box {
+export function mountGuestScreen(container: Box, canvas: Canvas | HTMLElement): Box {
   const screen = new Box().absolute().inset(0).flexRow().items("center").justify("center");
 
-  const canvasEl = canvas;
-  canvasEl.style.setProperty("display", "block");
-  canvasEl.style.setProperty("width", "auto");
-  canvasEl.style.setProperty("height", "auto");
-  canvasEl.style.setProperty("maxWidth", "100%");
-  canvasEl.style.setProperty("maxHeight", "100%");
-  canvasEl.style.setProperty("imageRendering", "pixelated");
-  // Host Start-menu shortcuts (Meta tap / Ctrl+Esc) must yield while this
-  // canvas holds keyboard focus — see isInputCaptured() in input-capture.ts.
-  canvasEl.setAttribute(ATTR_CAPTURE_INPUT, "");
-
-  screen.__deprecated_el.append(canvasEl);
+  if (canvas instanceof Canvas) {
+    canvas.w("auto").h("auto").maxW("100%").maxH("100%").pixelated();
+    // Host Start-menu shortcuts (Meta tap / Ctrl+Esc) must yield while this
+    // canvas holds keyboard focus — see isInputCaptured() in input-capture.ts.
+    canvas.__deprecated_el.setAttribute(ATTR_CAPTURE_INPUT, "");
+    screen.child(canvas);
+  } else {
+    canvas.style.setProperty("display", "block");
+    canvas.style.setProperty("width", "auto");
+    canvas.style.setProperty("height", "auto");
+    canvas.style.setProperty("maxWidth", "100%");
+    canvas.style.setProperty("maxHeight", "100%");
+    canvas.style.setProperty("imageRendering", "pixelated");
+    canvas.setAttribute(ATTR_CAPTURE_INPUT, "");
+    screen.__deprecated_el.append(canvas);
+  }
   container.child(screen);
   return screen;
 }

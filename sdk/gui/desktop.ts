@@ -12,9 +12,9 @@
 // ── Why a SPLIT, not one wholesale relocation ──
 // css/yore-desktop-icon.css had two halves with ZERO selector overlap:
 //   - desktop-only, light-DOM chrome (`yore-desktop`, `yore-desktop-icon` +
-//     its state classes, `.yore-desktop-glyph`, `.yore-desktop-name`) — this
+//     its state classes and `.yore-desktop-glyph`) — this
 //     file.
-//   - shared tile behavior rules (`.yore-marquee`, `.yore-tile-rename` +
+//   - shared tile behavior rules (`.yore-tile-rename` +
 //     `:focus`) painted by js/icon-tile.js on THREE surfaces: the desktop
 //     (light DOM, reached by this sheet already), and Filer's + the file
 //     picker's shadow-DOM tile grids (which a document-adopted sheet can
@@ -39,8 +39,8 @@
 //     (verbatim, incl. comments — the icon-drag pointer-events rationale,
 //     the `.dragging` no-pointer-events-none note, the muted-selected
 //     tag-agnostic-union note for the WindowSurface cutover)
-//   css/yore-desktop-icon.css (shared tile rules: .yore-marquee,
-//     .yore-tile-rename, .yore-tile-rename:focus) → js/icon-tile.js's
+//   css/yore-desktop-icon.css (shared tile rules: .yore-tile-rename,
+//     .yore-tile-rename:focus) → js/icon-tile.js's
 //     TILE_CSS / iconTileSheet()
 //
 // ── Cascade-origin note ──
@@ -146,12 +146,6 @@ body:has(.yore-window.active) yore-desktop-icon.is-selected {
   --yore-glyph-overlay: 14px;
 }
 
-.yore-desktop-name {
-  max-width: 88px;
-  text-align: center;
-  line-height: 1.1;
-  word-break: break-word;
-}
 `;
 
 /**

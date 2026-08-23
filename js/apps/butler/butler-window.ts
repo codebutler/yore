@@ -1,14 +1,10 @@
-// butler-window.ts — the DOM-free driver for Butler. The toolkit view
+// butler-window.ts — Butler's imperative character driver. The toolkit view
 // (view.ts) builds the left/right chrome (status label, input, statusbar) and
-// hands this file the two empty host boxes — the 64×64 character face and the
-// reply area — via Widget.hostEl. Everything that is genuinely imperative
-// (the masked robot sprite, the Bender-style mouth <canvas> that draws the
-// live TTS waveform, the thought/asleep chrome, the SAM→WebAudio voice with
-// its playback-synced text reveal, and the Microsoft Agent character
-// controller from agent.ts) lives here, but reaches the DOM only through
-// sdk/platform DOM handles and the GUI `Canvas` Widget
-// — this file names no lib-dom type of its own, and is listed in
-// tsconfig.nodom.json next to agent.ts/models.ts (#627 Phase 3). The pure
+// hands this file the two empty boxes — the 64×64 character face and the
+// reply area. Reply/tip content is built from Widgets; the masked character
+// sprite, its animation classes, and the native agent controller remain the
+// explicit DOM-owned portion of this file. The Bender-style mouth uses the GUI
+// Canvas Widget; voice playback and text reveal stay imperative here. The pure
 // agent helpers + STANDARD_ANIMATIONS stay in agent.ts (with agent.test.ts);
 // the pure reply/label helpers in butler-model.ts.
 
@@ -16,7 +12,16 @@ import { createVoice } from "../../tts/index.ts";
 import { createAgent, STANDARD_ANIMATIONS } from "./agent.ts";
 import { splitStageDirections } from "./butler-model.ts";
 import { effect } from "../../../sdk/gui/reactive.ts";
-import { Canvas, type Box } from "../../../sdk/gui/toolkit.ts";
+import {
+  accent,
+  Box,
+  Button,
+  Canvas,
+  Checkbox,
+  fg,
+  Span,
+  type Widget,
+} from "../../../sdk/gui/toolkit.ts";
 import type { ButlerStore } from "./store.ts";
 import { adoptMicroSheet, elementWindow, onElementDelegated } from "../../../sdk/platform/dom.ts";
 
@@ -45,37 +50,6 @@ const CHARACTER_CSS = `
   color: rgb(var(--c-fg) / 0.8); pointer-events: none;
 }
 .butler-face.is-asleep .butler-zzz { display: block; }
-
-.butler-reply em { font-style: italic; color: rgb(var(--c-fg) / 0.65); }
-.butler-reply em.butler-thought { display: block; font-style: italic; color: rgb(var(--c-fg) / 0.6); }
-.butler-message {
-  padding: 4px 8px; border-radius: 4px;
-  background: rgb(var(--c-fg) / 0.06); color: rgb(var(--c-fg) / 0.8);
-}
-.butler-message.is-loading { font-style: italic; }
-
-/* Clippy-style tip balloon inside the reply pane */
-.butler-tip { display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.35; }
-.butler-tip-prompt { color: rgb(var(--c-fg) / 0.9); }
-.butler-tip-choices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.butler-tip-choices li { margin: 0; padding: 0; }
-.butler-tip-choice {
-  display: inline-flex; align-items: center; gap: 8px;
-  color: rgb(var(--c-accent)); text-decoration: underline;
-  cursor: var(--cursor-pointer); background: none; border: 0; padding: 0;
-  font: inherit; text-align: left;
-}
-.butler-tip-choice:hover { color: rgb(var(--c-accent) / 0.85); }
-.butler-tip-bullet {
-  width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto;
-  background: rgb(var(--c-accent)); box-shadow: inset 0 0 0 1px rgb(var(--c-fg) / 0.25);
-}
-.butler-tip-again {
-  display: inline-flex; align-items: center; gap: 6px;
-  margin-top: 2px; font-size: 12px; color: rgb(var(--c-fg) / 0.7);
-  cursor: var(--cursor-pointer); user-select: none;
-}
-.butler-tip-again input { margin: 0; cursor: var(--cursor-pointer); }
 
 @media (prefers-reduced-motion: no-preference) {
   .butler-face.is-nod { animation: butler-nod 0.7s ease-in-out; }
@@ -161,7 +135,7 @@ export interface ButlerDriver {
 }
 
 interface RenderSegment {
-  node: HTMLElement;
+  node: Span;
   start: number;
   end: number;
   full: string;
@@ -203,6 +177,8 @@ export function createButlerDriver(
   const voice = createVoice();
   let mouthRaf = 0;
   let speaking = false;
+  let replyWidgets: Widget[] = [];
+  let loadingMessage: Box | null = null;
 
   // The owning window — reached across the shadow boundary for MoveTo's window
   // glide. `closestWindow()` walks getRootNode()/host/closest for us and hands
@@ -284,8 +260,14 @@ export function createButlerDriver(
   function scrollReplyToBottom(): void {
     reply.scrollTop = reply.scrollHeight;
   }
+  function replaceReply(...widgets: Widget[]): void {
+    for (const widget of replyWidgets) widget.dispose();
+    replyWidgets = widgets;
+    loadingMessage = null;
+    replyHost.replaceChildren(...widgets);
+  }
   function clearReply(): void {
-    reply.textContent = "";
+    replaceReply();
   }
 
   const NORMAL_H = 120;
@@ -299,104 +281,93 @@ export function createButlerDriver(
 
   function showTipBalloon(opts: TipBalloonOpts): void {
     stopSpeaking();
-    reply.textContent = "";
-    const root = document.createElement("div");
-    root.classList.add("butler-tip");
-
-    const prompt = document.createElement("div");
-    prompt.classList.add("butler-tip-prompt");
-    prompt.textContent = opts.prompt;
-    root.append(prompt);
+    const root = new Box().flexCol().gap(8).size(13).lineHeight(1.35);
+    root.child(new Span(opts.prompt).color(fg(0.9)));
 
     // Built BEFORE the choice list so each button's handler closes over an
     // already-initialized binding — the previous shape declared it after the
     // loop and relied on the handler never running before the declaration
     // was reached.
-    const againBox = document.createElement("input");
-    againBox.setAttribute("type", "checkbox");
+    const againBox = new Checkbox("Don't show me this tip again")
+      .inlineFlex()
+      .items("center")
+      .mT(2)
+      .size(12)
+      .color(fg(0.7))
+      .noSelect();
 
-    const list = document.createElement("ul");
-    list.classList.add("butler-tip-choices");
+    const list = new Box().flexCol().gap(4).m(0).p(0);
     for (const c of opts.choices) {
-      const li = document.createElement("li");
-      const btn = document.createElement("button");
-      btn.setAttribute("type", "button");
-      btn.classList.add("butler-tip-choice");
-      btn.dataset["choice"] = c.id;
-      const bullet = document.createElement("span");
-      bullet.classList.add("butler-tip-bullet");
-      bullet.setAttribute("aria-hidden", "true");
-      const label = document.createElement("span");
-      label.textContent = c.label;
-      btn.append(bullet);
-      btn.append(label);
-      (() => {
-        const controller = new AbortController();
-        btn.addEventListener(
-          "click",
-          () => {
-            opts.onChoice(c.id, againBox.checked);
-          },
-          { signal: controller.signal },
-        );
-        return () => controller.abort();
-      })();
-      li.append(btn);
-      list.append(li);
+      const bullet = new Box()
+        .w(8)
+        .h(8)
+        .rounded("50%")
+        .flexNone()
+        .bg(accent())
+        .shadow(`inset 0 0 0 1px ${fg(0.25)}`);
+      list.child(
+        new Button()
+          .inlineFlex()
+          .items("center")
+          .gap(8)
+          .color(accent())
+          .underline()
+          .cursor("pointer")
+          .bg("none")
+          .noBorder()
+          .p(0)
+          .font("inherit")
+          .align("left")
+          .hover((style) => style.color(accent(0.85)))
+          .children([bullet, new Span(c.label)])
+          .onClick(() => opts.onChoice(c.id, againBox.isChecked())),
+      );
     }
-    root.append(list);
-
-    const againLabel = document.createElement("label");
-    againLabel.classList.add("butler-tip-again");
-    againLabel.append(againBox);
-    againLabel.append(document.createTextNode("Don't show me this tip again"));
-    root.append(againLabel);
-
-    reply.append(root);
+    root.children([list, againBox]);
+    replaceReply(root);
     setTipExpanded(true);
     scrollReplyToBottom();
   }
   function renderSegments(text: string): RenderSegment[] {
-    reply.textContent = "";
     const out: RenderSegment[] = [];
     for (const s of splitStageDirections(text)) {
-      const seg = s.em ? document.createElement("em") : document.createElement("span");
-      seg.textContent = s.text;
-      reply.append(seg);
+      const seg = new Span(s.text);
+      if (s.em) seg.italic().color(fg(0.65));
       out.push({ node: seg, start: s.start, end: s.end, full: s.text, last: s.text });
     }
+    replaceReply(...out.map((segment) => segment.node));
     return out;
   }
 
   function renderThought(text: string): void {
     stopSpeaking();
-    reply.textContent = "";
-    const em = document.createElement("em");
-    em.classList.add("butler-thought");
-    em.textContent = String(text ?? "");
-    reply.append(em);
+    replaceReply(new Span(String(text ?? "")).display("block").italic().color(fg(0.6)));
     scrollReplyToBottom();
   }
 
   function setLoadingMessage(msg: string | null): void {
     if (msg) {
-      let node = reply.querySelector(".butler-message.is-loading");
-      if (!node) {
-        reply.textContent = "";
-        node = document.createElement("div");
-        node.classList.add("butler-message");
-        node.classList.add("is-loading");
-        reply.append(node);
+      if (loadingMessage) {
+        loadingMessage.text(msg);
+      } else {
+        const node = new Box()
+          .padY(4)
+          .padX(8)
+          .rounded(4)
+          .bg(fg(0.06))
+          .color(fg(0.8))
+          .italic()
+          .text(msg);
+        replaceReply(node);
+        loadingMessage = node;
       }
-      node.textContent = msg;
-    } else {
-      const old = reply.querySelector(".butler-message.is-loading");
-      if (old) old.remove();
+    } else if (loadingMessage) {
+      clearReply();
     }
     scrollReplyToBottom();
   }
   function setError(msg: string): void {
-    reply.textContent = msg;
+    replaceReply(new Span(msg));
   }
 
   function stopSpeaking(): void {
@@ -423,7 +394,7 @@ export function createButlerDriver(
           else if (end <= s.start) next = "";
           else next = s.full.slice(0, end - s.start);
           if (s.last !== next) {
-            s.node.textContent = next;
+            s.node.text(next);
             s.last = next;
           }
         }
@@ -433,7 +404,7 @@ export function createButlerDriver(
       if (!store.voiceOn()) return resolve();
 
       for (const s of segments) {
-        s.node.textContent = "";
+        s.node.text("");
         s.last = "";
       }
       stopSpeaking();

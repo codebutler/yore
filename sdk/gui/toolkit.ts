@@ -33,7 +33,7 @@ import {
 import { TableGridModel, type TableGridModelHeader } from "./table-grid-model.ts";
 import type { MenuItem } from "./menu.ts";
 // The icon-tile grid substrate (marquee/deselect + the shared
-// .yore-marquee/.yore-tile-rename micro-sheet) — plain JS, statically importable
+// .yore-tile-rename micro-sheet) — plain JS, statically importable
 // here because toolkit.ts itself is only ever reached via a dynamic import
 // from a post-boot call site (see icon-tile.js's own header + CLAUDE.md's
 // TypeScript section). IconGrid below wraps it for a real grid CONTAINER;
@@ -853,6 +853,9 @@ export class Widget {
   bg(v: string): this {
     return this.set("background", v);
   }
+  backgroundImage(v: string): this {
+    return this.set("background-image", v);
+  }
   color(v: string): this {
     return this.set("color", v);
   }
@@ -1142,7 +1145,7 @@ export class Widget {
   rotate(degrees: number): this {
     return this.set("transform", `rotate(${degrees}deg)`);
   }
-  transformOrigin(v: "top left" | "bottom left"): this {
+  transformOrigin(v: "top left" | "bottom left" | "bottom center"): this {
     return this.set("transform-origin", v);
   }
   /** `backdrop-filter: blur(px)` — a modal scrim frosting the board behind it
@@ -1163,8 +1166,8 @@ export class Widget {
   fixed(): this {
     return this.set("position", "fixed");
   }
-  z(n: number): this {
-    return this.set("z-index", `${n}`);
+  z(v: number | string): this {
+    return this.set("z-index", `${v}`);
   }
   flexWrap(v: "wrap" | "nowrap"): this {
     return this.set("flex-wrap", v);
@@ -3429,8 +3432,7 @@ export interface IconGridKeyInput {
 //
 // It owns container-level deselect-on-empty-click and wraps
 // js/icon-tile.js's rubber-band marquee selection (`wireMarquee`) —
-// plus the shared `.yore-marquee`/
-// `.yore-tile-rename` micro-sheet (`iconTileSheet()`, adopted verbatim — see
+// plus the shared `.yore-tile-rename` micro-sheet (`iconTileSheet()`, adopted verbatim — see
 // `adoptIconTileMicroSheet` above). Tile content is an owned Widget; native
 // hit testing and events remain private to IconGrid.
 //

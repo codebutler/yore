@@ -268,12 +268,16 @@ export function createSlideDriver(host: Box, entry: SlideEntry): SlideDriver {
   // Driver-owned paint color input (a known toolkit gap). Lives in the view's
   // paint color slot; drives the paint tool's stroke color.
   let paintColor = "#000000";
-  const input = document.createElement("input");
-  input.type = "color";
-  input.value = paintColor;
-  input.style.cssText = "width:28px;height:22px;padding:1px;";
-  input.addEventListener("input", () => (paintColor = input.value));
-  view.paintColorHost.__deprecated_el.append(input);
+  const input = new Input({ bare: true })
+    .type("color")
+    .value(paintColor)
+    .w(28)
+    .h(22)
+    .p(1)
+    .onInput((value) => {
+      paintColor = value;
+    });
+  view.paintColorHost.child(input);
 
   // ── author + paint tool state ────────────────────────────────────────────
   let tool = "pointer";
@@ -615,17 +619,14 @@ export function createSlideDriver(host: Box, entry: SlideEntry): SlideDriver {
 
     const strokeRow = new Box().mB(8);
     strokeRow.child(new FieldLabel("Stroke").flexCol().mB(2));
-    const strokeColor = document.createElement("input");
-    strokeColor.type = "color";
-    strokeColor.value = obj.stroke || "#000000";
-    const strokeWidth = document.createElement("input");
-    strokeWidth.type = "range";
-    strokeWidth.min = "1";
-    strokeWidth.max = "20";
-    strokeWidth.value = String(obj.strokeWidth ?? 2);
-    strokeWidth.style.marginLeft = "8px";
-    strokeWidth.style.verticalAlign = "middle";
-    strokeRow.__deprecated_el.append(strokeColor, strokeWidth);
+    const strokeColor = new Input({ bare: true }).type("color").value(obj.stroke || "#000000");
+    const strokeWidth = new Input({ bare: true })
+      .type("range")
+      .value(String(obj.strokeWidth ?? 2))
+      .numericBounds({ min: 1, max: 20 })
+      .mL(8)
+      .vAlign("middle");
+    strokeRow.child(strokeColor).child(strokeWidth);
     wrap.child(strokeRow);
 
     const fillRow = new Box().mB(8);
@@ -635,18 +636,18 @@ export function createSlideDriver(host: Box, entry: SlideEntry): SlideDriver {
       { value: "none", label: "No fill" },
       { value: "solid", label: "Solid" },
     ]).value(hasFill ? "solid" : "none");
-    const fillColor = document.createElement("input");
-    fillColor.type = "color";
-    fillColor.value = hasFill ? obj.fill! : "#cccccc";
-    fillColor.style.marginLeft = "8px";
+    const fillColor = new Input({ bare: true })
+      .type("color")
+      .value(hasFill ? obj.fill! : "#cccccc")
+      .mL(8);
     fillRow.child(fillSel);
-    fillRow.__deprecated_el.append(fillColor);
+    fillRow.child(fillColor);
     wrap.child(fillRow);
 
     const syncFill = () => {
       const isLine = typeSel.getValue() === "line";
       fillRow.setHidden(isLine);
-      fillColor.style.display = fillSel.getValue() === "solid" && !isLine ? "" : "none";
+      fillColor.display(fillSel.getValue() === "solid" && !isLine ? "" : "none");
     };
     typeSel.onChange(syncFill);
     fillSel.onChange(syncFill);
@@ -660,9 +661,9 @@ export function createSlideDriver(host: Box, entry: SlideEntry): SlideDriver {
     });
     if (!ok) return;
     obj.shape = typeSel.getValue();
-    obj.stroke = strokeColor.value;
-    obj.strokeWidth = Number(strokeWidth.value) || 1;
-    obj.fill = fillSel.getValue() === "solid" ? fillColor.value : "none";
+    obj.stroke = strokeColor.getValue();
+    obj.strokeWidth = Number(strokeWidth.getValue()) || 1;
+    obj.fill = fillSel.getValue() === "solid" ? fillColor.getValue() : "none";
     rerender();
     scheduleSave();
   }

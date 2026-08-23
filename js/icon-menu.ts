@@ -32,6 +32,7 @@ import {
   findPinByTarget,
 } from "./taskbar/quick-launch.ts";
 import { MenuItem } from "../sdk/gui/menu.ts";
+import { isUserWritableEntry } from "./vfs/user-write-policy.ts";
 
 // Dynamic import: this module is statically imported by js/desktop/index.js
 // (part of main.js's pre-swControlled boot graph), so a static import of the
@@ -65,19 +66,10 @@ function isInTrash(path: string) {
 // savers) and remote netFS entries (anything not in a peer's Drop Box)
 // are read-only. The dispatcher now stamps a
 // `writable` boolean on every entry; honor it when set, and fall back
-// to type + path checks for callers that synthesize entry objects by
-// hand.
-const WRITABLE_TYPES = new Set(["folder", "note", "page", "alias", "image", "wren"]);
+// to backend + path checks for callers that synthesize entry objects by
+// hand. Record type is not a permissions boundary.
 function isWritableEntry(entry: IconEntry) {
-  if (!entry) return false;
-  if (!WRITABLE_TYPES.has(entry.type)) return false;
-  // System subtrees (/Home/Library, /Home/Trash and below) are read-
-  // only from the shell — even if the backend would accept the write,
-  // the user can't rename them, move them, or trash them.
-  if (isUserReadOnly(entry.path)) return false;
-  if (entry.writable === false) return false;
-  if (entry.writable === true) return true;
-  return isWritablePath(entry.path);
+  return isUserWritableEntry(entry, !!entry && isWritablePath(entry.path));
 }
 
 function dirname(path: string) {

@@ -259,7 +259,7 @@ export interface DraggableOpts {
 // yore-window: `root` is where the widget tree mounts (a shadow-root element),
 // `setTitle` retitles the window, `onKey` registers a window-level key handler.
 export interface WindowChrome {
-  readonly root: HTMLElement;
+  readonly root: Widget;
   setTitle(title: string): void;
   onKey(handler: (e: KeyInfo) => boolean | void): void;
   /** Bring the window to front (the host's activateWindow) — call from
@@ -2018,7 +2018,7 @@ export class Window extends Widget {
     super("div");
     // Every app root wants these; override per app if a window truly differs.
     this.flexCol().boxBorder();
-    chrome.root.appendChild(this.node);
+    chrome.root.child(this);
   }
   title(t: string): this {
     this.chrome.setTitle(t);

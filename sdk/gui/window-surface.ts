@@ -968,6 +968,21 @@ class WindowResizeHandle extends Widget {
  *     with a `.settling` transition on drop. Same motion curve, simpler
  *     DOM — see `wireDrag`/`wireResize`.
  */
+class WindowBodyContent extends Widget {
+  constructor() {
+    super("div");
+    this.set("display", "contents");
+  }
+
+  appendNative(node: unknown): void {
+    this.node.appendChild(node as Node);
+  }
+
+  mountIn(root: ShadowRoot): void {
+    root.appendChild(this.node);
+  }
+}
+
 export class WindowSurface extends Box {
   readonly name: string;
   _appSheets: CSSStyleSheet[] | null;
@@ -979,7 +994,7 @@ export class WindowSurface extends Box {
   private bodyHost: HTMLElement;
   private titleLabelSpan: WindowTitleLabel | null = null;
   private mounted = false;
-  private pendingBody: unknown[] = [];
+  private readonly bodyContent = new WindowBodyContent();
   private collapseHandler: (() => void) | null = null;
 
   // ── Intent + gesture value events (Decision 2) — see the file header ──
@@ -1003,6 +1018,7 @@ export class WindowSurface extends Box {
 
   constructor(opts: WindowSurfaceOptions) {
     super();
+    this.own(() => this.bodyContent.dispose());
     this.opts = opts;
     this.name = opts.name;
     this._appSheets = opts.appSheets ?? null;
@@ -1591,9 +1607,7 @@ export class WindowSurface extends Box {
    *  after construction) — this is the seam a 3c caller / this file's own
    *  verification harness uses to put content in the window. */
   body(w: Widget): this {
-    this.own(() => w.dispose());
-    if (this._contentRoot) this._contentRoot.appendChild(w.__deprecated_el);
-    else this.pendingBody.push(w.__deprecated_el);
+    this.bodyContent.child(w);
     return this;
   }
 
@@ -1607,8 +1621,7 @@ export class WindowSurface extends Box {
    *  Typed `unknown` (the raw-body escape hatch survives, its TYPE doesn't
    *  cross this layer — Decision 7); resolved to a node right here. */
   appendBodyNode(node: unknown): void {
-    if (this._contentRoot) this._contentRoot.appendChild(node as Node);
-    else this.pendingBody.push(node);
+    this.bodyContent.appendNative(node);
   }
 
   /** Mount into the desktop root (or a caller-supplied container — the
@@ -1631,8 +1644,7 @@ export class WindowSurface extends Box {
     const shadow = this.bodyHost.attachShadow({ mode: "open" });
     if (this._appSheets) shadow.adoptedStyleSheets = this._appSheets;
     this._contentRoot = shadow;
-    for (const n of this.pendingBody) shadow.appendChild(n as Node);
-    this.pendingBody = [];
+    this.bodyContent.mountIn(shadow);
     (container ?? desktopRoot()).appendChild(this.node);
     return this;
   }

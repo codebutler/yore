@@ -151,14 +151,11 @@ function openDialog({
     const defaultTitle = mode === "confirm" ? "Confirm" : mode === "custom" ? "" : "Alert";
 
     // Single settle path: clears the concurrency slot, drops the key handler,
-    // disposes the built widget tree, tears down the host/sheet (via the
-    // hooks set by mountWindow), resolves. `disposeContent` starts as a
-    // no-op — settling can race the async toolkit import/mount below (a
-    // second dialog request replaces this one before its widgets exist).
+    // and tears down the host/sheet (via the hooks set by mountWindow), whose
+    // WindowSurface owns and disposes the mounted widget tree.
     let settled = false;
     let offKeys: (() => void) | null = null;
     let win: WindowEl | null = null;
-    let disposeContent = () => {};
     const slot = { reject: () => resolveWith(cancelValue) };
     function resolveWith(value: unknown) {
       if (settled) return;
@@ -167,21 +164,15 @@ function openDialog({
       if (parentWin) {
         if (parentWin._cbSheet === slot) parentWin._cbSheet = null;
       } else if (screenDialog === slot) screenDialog = null;
-      // Sheet/modal teardown FIRST, then dispose the widget tree. disposeContent
-      // tears down the dialog body — if it runs before the sheet genie captures
-      // its texture, the warp animates a blank window (and the open path's
-      // sibling race left sheets popping in with no animation). Teardown may
-      // return a Promise that resolves when the close animation finishes.
+      // The sheet/modal teardown owns the window widget tree. It must run
+      // before resolution so a sheet's genie animation can capture live content.
       const sheetTd = win?._sheetTeardown;
       const modalTd = win?._modalTeardown;
       if (win) {
         win._sheetTeardown = undefined;
         win._modalTeardown = undefined;
       }
-      const finish = () => {
-        disposeContent();
-        resolve(value);
-      };
+      const finish = () => resolve(value);
       try {
         const tdResult = sheetTd?.() ?? modalTd?.();
         Promise.resolve(tdResult).then(finish, finish);
@@ -216,9 +207,25 @@ function openDialog({
     Promise.all([import("./app-mount.ts"), loadToolkit()]).then(([{ mountWindow }, tk]) => {
       const { Box, Button, Widget } = tk;
 
+      class DialogBody extends Box {
+        appendNative(node: unknown): void {
+          this.node.appendChild(node as Node);
+        }
+
+        focusFirstField(): boolean {
+          const field = this.node.querySelector("input, textarea, select") as
+            | (HTMLElement & { select?: () => void })
+            | null;
+          if (!field) return false;
+          field.focus();
+          field.select?.();
+          return true;
+        }
+      }
+
       // Content — body + optional action row. yore-window wraps these in its
       // <yore-body>; the chrome (titlebar + close) is the window's own.
-      const bodyBox = new Box()
+      const bodyBox = new DialogBody()
         .selectable()
         .padX(16)
         .padT(16)
@@ -237,7 +244,7 @@ function openDialog({
       // Boundary (#627): bodyContent is the caller's raw DOM Node — the
       // customDialog "hand-rolled body" escape hatch — so this has to append
       // through the live element, not a Widget API.
-      else if (bodyContent) bodyBox.__deprecated_el.appendChild(bodyContent as Node);
+      else if (bodyContent) bodyBox.appendNative(bodyContent);
       else bodyBox.text(message || "");
 
       // Action row. Every dialog has at least the primary button; Cancel
@@ -266,11 +273,6 @@ function openDialog({
       btnsBox.child(okBtn);
       okBtnRef = okBtn;
       applyPrimaryEnabled();
-
-      disposeContent = () => {
-        bodyBox.dispose();
-        btnsBox.dispose();
-      };
 
       return mountWindow({
         app: "dialog",
@@ -305,7 +307,7 @@ function openDialog({
         layeredBase: true,
         styles: styles || [],
         ...(parentWin ? { sheet: parentWin } : { modal: true }),
-        body: [bodyBox.__deprecated_el, btnsBox.__deprecated_el],
+        body: [bodyBox, btnsBox],
       }).then((w) => {
         win = w as WindowEl;
         if (settled) {
@@ -315,7 +317,7 @@ function openDialog({
           const modalTd = win._modalTeardown;
           win._sheetTeardown = undefined;
           win._modalTeardown = undefined;
-          Promise.resolve(sheetTd?.() ?? modalTd?.()).finally(() => disposeContent());
+          void Promise.resolve(sheetTd?.() ?? modalTd?.());
           return;
         }
         // Esc / backdrop-click (modal) and parent-gone (sheet) → cancel.
@@ -349,12 +351,7 @@ function openDialog({
           // Boundary (#627): the body may be a caller-supplied raw Node (see
           // above), so the first-field lookup has to be a plain DOM query
           // over possibly-mixed content — there's no Widget to ask.
-          const field = bodyBox.__deprecated_el.querySelector("input, textarea, select") as
-            | (HTMLElement & { select?: () => void })
-            | null;
-          if (field) field.focus();
-          else okBtn.focus();
-          if (field && field.select) field.select();
+          if (!bodyBox.focusFirstField()) okBtn.focus();
         });
       });
     });
@@ -520,7 +517,6 @@ export function progressDialog({
 } {
   let settled = false;
   let win: WindowEl | null = null;
-  let disposeContent = () => {};
   let labelRef: { text: (s: string) => void } | null = null;
   let barRef: { value: (v: number | null) => unknown } | null = null;
   // Buffer a setProgress() call that lands before the async mount resolves,
@@ -534,7 +530,6 @@ export function progressDialog({
   function teardown() {
     if (settled) return;
     settled = true;
-    disposeContent();
     if (win && destroyFn) destroyFn(win);
   }
   function doCancel() {
@@ -577,11 +572,6 @@ export function progressDialog({
       cancelBtn.onClick(() => doCancel());
       btnsBox.child(cancelBtn);
 
-      disposeContent = () => {
-        bodyBox.dispose();
-        btnsBox.dispose();
-      };
-
       return mountWindow({
         app: "dialog",
         title: title || "",
@@ -595,8 +585,7 @@ export function progressDialog({
         noResize: true,
         noTaskButton: true,
         layeredBase: true,
-        // Boundary (#627): mountWindow's `body` contract is raw DOM nodes.
-        body: [bodyBox.__deprecated_el, btnsBox.__deprecated_el],
+        body: [bodyBox, btnsBox],
       }).then((w) => {
         win = w as WindowEl;
         if (settled) {

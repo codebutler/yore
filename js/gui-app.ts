@@ -20,6 +20,7 @@ import {
   setGlyphProvider,
   Box,
   signal,
+  type Widget,
   type WindowChrome,
 } from "../sdk/gui/toolkit.ts";
 import { styleSheet } from "../sdk/gui/style-rule.ts";
@@ -113,7 +114,7 @@ export interface ToolkitAppHooks<T> {
 
 // Build a WindowChrome from a yore-window + the toolkit mount element. Exported
 // so apps with custom lifecycle can mount a toolkit view themselves.
-export function windowChrome(win: CbWindow, mount: HTMLElement): WindowChrome {
+export function windowChrome(win: CbWindow, mount: Widget): WindowChrome {
   // Reactive visibility for the view (chrome.visible): mirror the yore-window's
   // minimized/closed state so a view can pause its tickers in an effect
   // instead of a MutationObserver it isn't allowed to own (no-DOM gate).
@@ -171,7 +172,7 @@ export function toolkitApp<T>(
       setup(win: CbWindow) {
         if (mount) {
           const el = win as unknown as Element;
-          const value = build(windowChrome(win, mount.__deprecated_el));
+          const value = build(windowChrome(win, mount));
           instances.set(el, value);
           if (hooks.onClose) onWindowClose(el, () => hooks.onClose?.(value));
         }
@@ -289,10 +290,7 @@ export async function mountToolkitInstanceWindow<T>(
     },
     setup(win: CbWindow) {
       if (!mount) return;
-      instanceValues.set(
-        win as unknown as Element,
-        build(windowChrome(win, mount.__deprecated_el)),
-      );
+      instanceValues.set(win as unknown as Element, build(windowChrome(win, mount)));
     },
     // `document` is opaque to the toolkit (typed `unknown` above); app-mount
     // wires the DocumentCfg. Cast past WindowManifest's concrete `document`.
@@ -356,7 +354,7 @@ export async function mountToolkitWindow<T>(
       return mount;
     },
     setup(win: CbWindow) {
-      if (mount) value = build(windowChrome(win, mount.__deprecated_el));
+      if (mount) value = build(windowChrome(win, mount));
     },
     // `manifest` is a caller-supplied Record — app/title/etc. are validated at
     // the caller. Cast to the concrete WindowManifest the mount expects.

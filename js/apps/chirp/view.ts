@@ -872,14 +872,14 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         new Button("Edit Profile").onClick(() =>
           openEditProfile({
             profile: store.profileFor(pk),
-            parentWin: cx.chrome.root,
+            parentWin: cx.chrome.host,
             onSaved: () => store.touchProfiles(),
           }),
         ),
       );
       actions.child(
         new Button("Settings…").onClick(
-          () => void openChirpSettings({ parentWin: cx.chrome.root }),
+          () => void openChirpSettings({ parentWin: cx.chrome.host }),
         ),
       );
     } else {

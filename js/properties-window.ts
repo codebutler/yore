@@ -182,15 +182,22 @@ async function buildBody(
   if (existing) root.clearChildren();
 
   const head = new Box().flexRow().items("center").gap(10).padB(8).borderBottom(tk.accent(0.35));
-  const glyphEl = createGlyph(glyphForEntry(entry), {
-    isAlias: entry.type === "alias" || entry.type === "shortcut",
-    isShared: entry.type === "folder" && isSharedPath(entry.path as string),
-  });
-  head.__deprecated_el.append(glyphEl);
-  // A plain file upgrades to its plugin/libmagic-detected icon; an alias
-  // chases its target so an alias to a classic-Mac app / Windows executable
-  // shows the target's real extracted icon (keeping the alias badge).
-  upgradeGlyphWhenDetected(glyphEl, entry);
+  class EntryGlyph extends Box {
+    constructor() {
+      super();
+      this.set("display", "contents");
+      const glyph = createGlyph(glyphForEntry(entry), {
+        isAlias: entry.type === "alias" || entry.type === "shortcut",
+        isShared: entry.type === "folder" && isSharedPath(entry.path as string),
+      });
+      this.node.appendChild(glyph);
+      // A plain file upgrades to its plugin/libmagic-detected icon; an alias
+      // chases its target so an alias to a classic-Mac app / Windows executable
+      // shows the target's real extracted icon (keeping the alias badge).
+      upgradeGlyphWhenDetected(glyph, entry);
+    }
+  }
+  head.child(new EntryGlyph());
   head.child(
     new Label()
       .size(16)

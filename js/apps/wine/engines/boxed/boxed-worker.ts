@@ -6,6 +6,7 @@
 // Protocol:
 //   → { type:"boot", canvas, vendorBase, rootZip, rootZipBytes?, appZip?, program?, … }
 //   → { type:"input", ev:"mouse"|"key", … }  (SDL inject — see ScummVM/Executor)
+//   → { type:"debug-read-file", id, path } (diagnostic trace retrieval)
 //   → { type:"quit" }
 //   ← { type:"status"|"ready"|"log"|"fatal"|"exited"|"go"|"heartbeat" }
 
@@ -406,6 +407,35 @@ self.onmessage = (ev) => {
   } else if (msg.type === "input") {
     if (msg.ev === "mouse") injectMouse(msg);
     else if (msg.ev === "key") injectKey(msg);
+  } else if (msg.type === "debug-read-file") {
+    try {
+      const bytes = FS.readFile(String(msg.path || ""));
+      const copy = bytes.slice();
+      self.postMessage({ type: "debug-file", id: msg.id, path: msg.path, bytes: copy.buffer }, [
+        copy.buffer,
+      ]);
+    } catch (err) {
+      self.postMessage({
+        type: "debug-file",
+        id: msg.id,
+        path: msg.path,
+        error: (err && err.message) || String(err),
+      });
+    }
+  } else if (msg.type === "profile-control") {
+    try {
+      if (msg.action === "start") Module._yore_profile_start();
+      else if (msg.action === "stop") Module._yore_profile_stop();
+      else throw new Error("unknown profile action");
+      self.postMessage({ type: "profile-state", id: msg.id, action: msg.action });
+    } catch (err) {
+      self.postMessage({
+        type: "profile-state",
+        id: msg.id,
+        action: msg.action,
+        error: (err && err.message) || String(err),
+      });
+    }
   } else if (msg.type === "quit") {
     try {
       if (typeof Module !== "undefined" && Module._exit) Module._exit(0);
@@ -580,6 +610,7 @@ async function boot(msg) {
     resolution: msg.resolution || "800x600",
     sound: !!msg.sound,
     wineDebug: msg.wineDebug,
+    wineDebugFile: msg.wineDebugFile,
     onStatus: (m) => self.postMessage({ type: "status", message: m }),
     onStrace: (op, args, result, dt) => emitStrace("worker", op, args, result, dt),
     onLog: (m) => {
@@ -655,6 +686,7 @@ async function boot(msg) {
     mod.bwStrace = (op, args, result, dt) => emitStrace("worker", op, args, result, dt);
     if (msg.netSab) {
       mod.bwNetSab = msg.netSab;
+      mod.bwNetReadySab = msg.netReadySab;
       mod.bwNetOnGo = () => self.postMessage({ type: "go", drive: "net", t: Date.now() });
       mod.bwNetHeartbeat = () => self.postMessage({ type: "heartbeat" });
       if (msg.bwNetDebug) mod.bwNetDebug = true;

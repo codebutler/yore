@@ -12,7 +12,9 @@
 // envelope-shape-agnostic by design, so each side narrows with a cast at its
 // own boundary (Mail's mail-window.ts casts the host to HTMLElement;
 // Calendar's invite-card.ts casts the envelope to its own EnvelopeSlice).
-export type PreviewRenderer = (envelope: unknown, host: unknown) => void;
+import type { Widget } from "../../sdk/gui/toolkit.ts";
+
+export type PreviewRenderer = (envelope: unknown) => Widget;
 
 const previewRenderers = new Map<string, PreviewRenderer>();
 

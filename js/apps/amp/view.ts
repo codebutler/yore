@@ -1,15 +1,15 @@
 // view.ts — Amp's toolkit chrome. Four window bodies:
 //   • Controls (lead): the Winamp-style display grid (time readout + now-playing
-//     marquee host + volume/panel-toggle row), the seek-bar host, and the
+//     marquee + volume/panel-toggle row), the seek bar, and the
 //     transport row (prev/play/pause/stop/next/eject + shuffle/repeat/cat).
-//   • Viz / Playlist / Sequencer: each is a single `.hostEl()` box handed to the
-//     DOM driver (amp-window.ts), which owns the canvas / list / two-pane DOM.
+//   • Viz / Playlist: retained Widget surfaces owned by the driver.
+//   • Sequencer: direct Box/Canvas widget composition from sequencer.ts.
 // Zero app body CSS: fluent widget styles + token colors; the driver adopts the
-// surface + keyframe sheets. Play/pause visibility, toggle-active state, and the
+// cluster-chrome sheet. Play/pause visibility, toggle-active state, and the
 // time/state readout are all driven by store signals — no imperative UI poking.
 
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import { computed } from "../../../sdk/gui/reactive.ts";
 import {
   Window,
   Box,
@@ -25,7 +25,6 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import type { AmpStore, PanelId } from "./store.ts";
 import type { AmpDriver } from "./amp-window.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface ControlsCallbacks {
   onPlay: () => void;
@@ -51,12 +50,6 @@ export interface ControlsOpts {
 
 export interface ViewHandle {
   root: Widget;
-}
-
-// Active-state attribute for yore-tool-button (the adopted toolbar face paints the
-// wash from [data-active="true"]).
-function activeAttr(on: ReadSignal<boolean>): ReadSignal<string | null> {
-  return computed(() => (on.get() ? "true" : null));
 }
 
 export function buildControlsView(chrome: WindowChrome, opts: ControlsOpts): ViewHandle {
@@ -110,7 +103,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(timeCur)
     .child(metaRow);
 
-  // Now-playing marquee — irreducibly imperative; the driver fills this host.
+  // Now-playing marquee — the driver fills this retained widget.
   const nowPlayingHost = new Box().grow().minW(0);
   const trackBox = new Box()
     .flexRow()
@@ -136,7 +129,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
 
   const muteBtn = miniBtn(new ToolButton())
     .tooltip("Mute")
-    .bindAttr("data-active", activeAttr(store.muted))
+    .bindActive(store.muted)
     .child(muteIcon("volume", false))
     .child(muteIcon("volume-x", true))
     .onClick(() => cb.onToggleMute());
@@ -155,7 +148,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
         "opacity",
         computed(() => (store.panelOpen[id].get() ? "1" : "0.55")),
       )
-      .bindAttr("data-active", activeAttr(store.panelOpen[id]))
+      .bindActive(store.panelOpen[id])
       .onClick(() => cb.onTogglePanel(id));
 
   const volRow = new Box()
@@ -201,11 +194,8 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   const shuffleBtn = new ToolButton()
     .child(new Icon("shuffle"))
     .minW(32)
-    .bindAttr("data-active", activeAttr(store.shuffle))
-    .bindAttr(
-      "title",
-      computed(() => "Shuffle: " + (store.shuffle.get() ? "on" : "off")),
-    )
+    .bindActive(store.shuffle)
+    .bindTooltip(computed(() => "Shuffle: " + (store.shuffle.get() ? "on" : "off")))
     .onClick(() => cb.onToggleShuffle());
 
   const repeatOne = new Label()
@@ -217,22 +207,16 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(new Icon("repeat"))
     .minW(32)
     .child(repeatOne)
-    .bindAttr("data-active", activeAttr(computed(() => store.repeatMode.get() !== "off")))
-    .bindAttr(
-      "title",
-      computed(() => "Repeat: " + store.repeatMode.get()),
-    )
+    .bindActive(computed(() => store.repeatMode.get() !== "off"))
+    .bindTooltip(computed(() => "Repeat: " + store.repeatMode.get()))
     .onClick(() => cb.onCycleRepeat());
 
   const catBtn = new ToolButton()
     .child(new Icon("cat-pixel"))
     .minW(32)
     .tooltip("Cat Mode")
-    .bindAttr("data-active", activeAttr(store.isCatMode))
-    .bindAttr(
-      "disabled",
-      computed(() => (store.audioMode.get() ? "" : null)),
-    )
+    .bindActive(store.isCatMode)
+    .bindDisabled(store.audioMode)
     .onClick(() => cb.onToggleCat());
 
   const transport = new Box()
@@ -263,29 +247,33 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(seekHost)
     .child(transport);
 
-  // Hand the imperative hosts to the driver (runs synchronously in this owner).
-  nowPlayingHost.hostEl((el) => driver.attachNowPlaying(el));
-  seekHost.hostEl((el) => driver.attachSeek(el));
+  driver.attachNowPlaying(nowPlayingHost);
+  driver.attachSeek(seekHost);
 
   return { root };
 }
 
 // ── single-host companion windows ────────────────────────────────────────────
-function hostWindow(chrome: WindowChrome, attach: (el: Host) => void): ViewHandle {
+function hostWindow(chrome: WindowChrome, attach: (host: Box) => void): ViewHandle {
   return mountView(chrome, (cx) => {
     const host = new Box().grow().fill().minW(0).minH(0).relative();
     const root = new Window(cx.chrome).flexCol().fill().bg("var(--bg-window)").child(host);
-    host.hostEl(attach);
+    attach(host);
     return { root };
   });
 }
 
 export function buildVizView(chrome: WindowChrome, driver: AmpDriver): ViewHandle {
-  return hostWindow(chrome, (el) => driver.attachViz(el));
+  return hostWindow(chrome, (host) => driver.attachViz(host));
 }
 export function buildPlaylistView(chrome: WindowChrome, driver: AmpDriver): ViewHandle {
-  return hostWindow(chrome, (el) => driver.attachPlaylist(el));
+  return hostWindow(chrome, (host) => driver.attachPlaylist(host));
 }
 export function buildSequencerView(chrome: WindowChrome, driver: AmpDriver): ViewHandle {
-  return hostWindow(chrome, (el) => driver.attachSequencer(el));
+  return mountView(chrome, (cx) => {
+    const host = new Box().grow().fill().minW(0).minH(0).relative();
+    const root = new Window(cx.chrome).flexCol().fill().bg("var(--bg-window)").child(host);
+    driver.attachSequencer(host);
+    return { root };
+  });
 }

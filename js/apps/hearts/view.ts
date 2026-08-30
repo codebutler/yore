@@ -96,10 +96,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .onClick(() => cx.dispatch("new"));
   const muteBtn = menuButton()
     .tooltip("Mute (M)")
-    .bindAttr(
-      "aria-pressed",
-      computed(() => (muted.get() ? "true" : "false")),
-    )
+    .bindPressed(muted)
     .onClick(() => cx.dispatch("mute"))
     .child(new Icon("volume-2").bindName(computed(() => (muted.get() ? "volume-x" : "volume-2"))));
 

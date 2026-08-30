@@ -99,10 +99,10 @@ jobs:
             if [ "${{ steps.post.outputs.abi_changed }}" = "true" ]; then
               echo "> [!WARNING]"
               echo "> **ENGINE_ABI changed (\`${{ steps.pre.outputs.old_abi }}\` → \`${{ steps.post.outputs.new_abi }}\`).**"
-              echo "> Merge and **deploy this pc change BEFORE republishing the \`linux\` channel**"
+              echo "> Merge and **deploy this Yore computer change BEFORE republishing the \`linux\` channel**"
               echo "> to an image whose \`minEngine\` matches the new ABI. pc refuses to boot an"
               echo "> image whose \`minEngine\` exceeds the vendored engine's \`ENGINE_ABI\`, so a"
-              echo "> channel republish that lands first will surface \"reload pc to update\" for"
+              echo "> channel republish that lands first will surface \"reload YoreOS to update\" for"
               echo "> every user until this deploys. (Engine ≥ image boots fine; engine < image is"
               echo "> blocked.) See \`vendor/linux-wasm/SOURCE.md\` § Republish the guest."
             else

@@ -6,16 +6,17 @@
 // definition popover (both its lifecycle and positioning), and dblclick word
 // lookup. #627 Phase 3: DOM-free — the toolkit `HtmlView` widget hands this
 // module its own host element as an opaque handle via `.hostEl()`; every DOM
-// read/write goes through `sdk/platform/dom.ts`'s `El`/`ElRoot` handles and
+// read/write goes through `sdk/platform/dom.ts`'s `HTMLElement`/`ShadowRoot` handles and
 // `wordAtPoint` (never a raw `document`/`HTMLElement`/`ShadowRoot`/`Event`).
 
 import { readURL } from "../../vfs/index.ts";
 import { CancelError } from "../../packages/install.ts";
 import { corpusBase, imagesBase, imagesInstalled, escapeHtml } from "./sections.ts";
-import { createEl, wordAtPoint, viewport, type El, type Host } from "../../../sdk/platform/dom.ts";
+import { onElementDelegated, wordAtPoint, viewport } from "../../../sdk/platform/dom.ts";
+import type { HtmlView } from "../../../sdk/gui/toolkit.ts";
 
 export function createReaderHost(
-  webviewEl: Host | null,
+  webview: HtmlView,
   hooks: {
     lookup: (word: string) => Promise<{ html: string } | null>;
     isCurrent: (token: number) => boolean;
@@ -29,17 +30,27 @@ export function createReaderHost(
   // narrowed non-null — TS control-flow narrowing doesn't reach into the
   // nested functions below that close over it, but a `const` whose own
   // inferred type is already non-null needs no narrowing there.
-  if (!webviewEl) throw new Error("[omnia] reader host: no HtmlView host");
-  const maybeRoot = webviewEl.shadowContent();
+  const maybeRoot = webview.__deprecated_el.shadowRoot;
   if (!maybeRoot) throw new Error("[omnia] reader host: HtmlView has no content root");
 
   const root = maybeRoot;
 
+  function query(selector: string): HTMLElement | null {
+    const match = root.querySelector(selector);
+    return match instanceof HTMLElement ? match : null;
+  }
+
+  function queryAll(selector: string): HTMLElement[] {
+    return Array.from(root.querySelectorAll(selector)).filter(
+      (element): element is HTMLElement => element instanceof HTMLElement,
+    );
+  }
+
   function closePopover() {
-    root.query(".omnia-defn-pop")?.remove();
+    query(".omnia-defn-pop")?.remove();
   }
   function hasPopover() {
-    return !!root.query(".omnia-defn-pop");
+    return !!query(".omnia-defn-pop");
   }
 
   // World Nations profiles (#291) carry a flag + locator map that live on the
@@ -47,7 +58,7 @@ export function createReaderHost(
   // off the mounted volume; hide any asset that isn't on this disc (e.g. a map
   // when the disc was built flags-only) so the header stays tidy.
   async function hydrateNationMedia(token: number) {
-    const imgs = root.queryAll("img[data-omnia-nation]");
+    const imgs = queryAll("img[data-omnia-nation]");
     if (!imgs.length) return;
     let base;
     try {
@@ -57,9 +68,9 @@ export function createReaderHost(
     }
     if (!hooks.isCurrent(token)) return;
     for (const img of imgs) {
-      readURL(`${base}/nations-media/${img.getData("omniaNation")}`)
+      readURL(`${base}/nations-media/${img.dataset["omniaNation"]}`)
         .then((url) => {
-          if (hooks.isCurrent(token) && url) img.attr("src", url);
+          if (hooks.isCurrent(token) && url) img.setAttribute("src", url);
           else img.remove();
         })
         .catch(() => img.remove());
@@ -71,14 +82,14 @@ export function createReaderHost(
   // disc/corpus drift) — say so inline, so an installed-but-empty figure reads
   // as "not on this disc" rather than a silent blank. When the disc is NOT
   // installed, the install CTA already explains it, so just collapse the <img>.
-  function markFigureMissing(img: El, installed: boolean) {
+  function markFigureMissing(img: HTMLElement, installed: boolean) {
     const fig = img.closest(".omnia-fig");
-    if (!fig) return;
-    fig.addClass("omnia-fig-missing");
-    if (installed && !fig.query(".omnia-fig-note")) {
-      const note = createEl("div");
-      note.addClass("omnia-fig-note");
-      note.text("Figure not available on this disc.");
+    if (!(fig instanceof HTMLElement)) return;
+    fig.classList.add("omnia-fig-missing");
+    if (installed && !fig.querySelector(".omnia-fig-note")) {
+      const note = document.createElement("div");
+      note.classList.add("omnia-fig-note");
+      note.textContent = "Figure not available on this disc.";
       fig.append(note);
     }
   }
@@ -91,7 +102,7 @@ export function createReaderHost(
   // resolve against the active section's dir — snapshotted up front since the
   // async resolves outlive the call.
   async function hydrateFigures(token: number) {
-    const imgs = root.queryAll("img[data-omnia-img]");
+    const imgs = queryAll("img[data-omnia-img]");
     if (!imgs.length) return;
     const dir = hooks.activeKey();
     if (await imagesInstalled()) {
@@ -102,18 +113,18 @@ export function createReaderHost(
         return; // install cancelled mid-flight
       }
       if (!hooks.isCurrent(token)) return;
-      root.query(".omnia-fig-cta")?.remove(); // drop the install banner if present
+      query(".omnia-fig-cta")?.remove(); // drop the install banner if present
       for (const img of imgs) {
-        const name = img.getData("omniaImg");
+        const name = img.dataset["omniaImg"];
         readURL(`${base}/${dir}/${name}`)
           .then((url) => {
             if (hooks.isCurrent(token) && url) {
-              img.attr("src", url);
+              img.setAttribute("src", url);
               // Clear a "missing" mark/note left by an earlier no-disc render
               // (the Install-figures flow re-hydrates the same figures in place).
               const fig = img.closest(".omnia-fig");
-              fig?.removeClass("omnia-fig-missing");
-              fig?.query(".omnia-fig-note")?.remove();
+              fig?.classList.remove("omnia-fig-missing");
+              fig?.querySelector(".omnia-fig-note")?.remove();
             } else markFigureMissing(img, true);
           })
           .catch(() => markFigureMissing(img, true));
@@ -122,39 +133,45 @@ export function createReaderHost(
     }
     // Not installed: collapse the broken <img>s and offer to install.
     for (const img of imgs) markFigureMissing(img, false);
-    const banner = createEl("div");
-    banner.addClass("omnia-fig-cta");
+    const banner = document.createElement("div");
+    banner.classList.add("omnia-fig-cta");
     const n = imgs.length;
-    banner.html(
-      `<span>${n} figure${n === 1 ? "" : "s"} available on the Omnia Images disc.</span>`,
-    );
-    const btn = createEl("button");
-    btn.text("Install figures");
-    btn.on("click", async () => {
-      btn.setDisabled(true);
-      btn.text("Installing…");
-      try {
-        await imagesBase();
-      } catch (err) {
-        if (err instanceof CancelError) {
-          btn.setDisabled(false);
-          btn.text("Install figures");
-          return;
-        }
-        btn.text("Install failed");
-        return;
-      }
-      if (hooks.isCurrent(token)) hydrateFigures(token);
-    });
+    banner.innerHTML = `<span>${n} figure${n === 1 ? "" : "s"} available on the Omnia Images disc.</span>`;
+    const btn = document.createElement("button");
+    btn.textContent = "Install figures";
+    (() => {
+      const controller = new AbortController();
+      btn.addEventListener(
+        "click",
+        async () => {
+          btn.disabled = true;
+          btn.textContent = "Installing…";
+          try {
+            await imagesBase();
+          } catch (err) {
+            if (err instanceof CancelError) {
+              btn.disabled = false;
+              btn.textContent = "Install figures";
+              return;
+            }
+            btn.textContent = "Install failed";
+            return;
+          }
+          if (hooks.isCurrent(token)) hydrateFigures(token);
+        },
+        { signal: controller.signal },
+      );
+      return () => controller.abort();
+    })();
     banner.append(btn);
     // Place the banner just before the first figure. insertBefore requires the
     // reference node to be a DIRECT child of the article, but a rendered
     // figure is usually nested inside a block from the markdown — so walk up
     // to its top-level ancestor (and fall back to appending if there isn't one).
-    const article = root.query(".omnia-article");
-    const firstFig = root.query(".omnia-fig");
-    let ref: El | null = firstFig;
-    while (ref && !ref.parent()?.sameAs(article)) ref = ref.parent();
+    const article = query(".omnia-article");
+    const firstFig = query(".omnia-fig");
+    let ref: HTMLElement | null = firstFig;
+    while (ref && ref.parentElement !== article) ref = ref.parentElement;
     if (article) article.insertBefore(banner, ref);
     else root.insertBefore(banner, ref);
   }
@@ -169,7 +186,7 @@ export function createReaderHost(
   // Any click in the content root that ISN'T inside the popover dismisses it
   // (content.ts's HtmlView.onIntent handles section/random/xref navigation
   // separately, off the same clicks).
-  root.onDelegated("click", (target) => {
+  onElementDelegated(root, "click", (target) => {
     if (target.closest(".omnia-defn-pop")) return; // clicks inside the popover
     closePopover();
   });
@@ -178,27 +195,28 @@ export function createReaderHost(
   // Double-click a word in any article → Webster's 1913 definition in a
   // small floating card. Reuses the Dictionary section's lookup().
 
-  root.onDelegated("dblclick", async (_target, e) => {
+  onElementDelegated(root, "dblclick", async (_target, e) => {
     if (hooks.isHome()) return; // not on the Home splash
     let word = wordAtPoint(e.x, e.y);
-    if (!word) word = root.selectionText();
+    if (!word) {
+      const selectionRoot = root as ShadowRoot & { getSelection?: () => Selection | null };
+      word = (selectionRoot.getSelection?.() ?? window.getSelection())?.toString().trim() ?? "";
+    }
     if (!/^[A-Za-z][A-Za-z'-]{1,30}$/.test(word)) return;
     const res = await hooks.lookup(word);
     closePopover();
-    const pop = createEl("div");
-    pop.addClass("omnia-defn-pop");
-    pop.html(
-      `<div class="omnia-defn-pop-word">${escapeHtml(word)}</div>${
-        res ? res.html : `<p class="omnia-defn">Not in Webster's 1913.</p>`
-      }`,
-    );
+    const pop = document.createElement("div");
+    pop.classList.add("omnia-defn-pop");
+    pop.innerHTML = `<div class="omnia-defn-pop-word">${escapeHtml(word)}</div>${
+      res ? res.html : `<p class="omnia-defn">Not in Webster's 1913.</p>`
+    }`;
     root.append(pop);
     // Clamp to the window viewport.
     const w = 280;
     const x = Math.min(e.x, viewport().width - w - 12);
-    pop.style("left", `${Math.max(8, x)}px`);
-    pop.style("top", `${e.y + 14}px`);
-    pop.style("width", `${w}px`);
+    pop.style.setProperty("left", `${Math.max(8, x)}px`);
+    pop.style.setProperty("top", `${e.y + 14}px`);
+    pop.style.setProperty("width", `${w}px`);
   });
 
   return { hydrateEntry, closePopover, hasPopover };

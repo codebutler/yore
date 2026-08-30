@@ -140,7 +140,8 @@ function renderModule(m) {
 // \`manifest\` thunk. \`key\` is the Cache API key WebLLM requests at
 // runtime; \`url\` is the commit-pinned download source.
 
-/** @type {import('../files-install.js').FilesManifest} */
+import type { FilesManifest } from "../files-install.ts";
+
 export default {
   pkgId: ${JSON.stringify(m.pkgId)},
   modelId: ${JSON.stringify(m.modelId)},
@@ -149,7 +150,7 @@ export default {
   files: [
 ${rows}
   ],
-};
+} satisfies FilesManifest;
 `;
 }
 

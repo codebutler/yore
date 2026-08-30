@@ -58,7 +58,7 @@ function resolveHostname(hostname: string) {
   return nameIndex().get(hostname) || null; // { hostname, pubkey } or null
 }
 
-function folderNameForPubkey(pubkey: string): string | null {
+export function folderNameForPubkey(pubkey: string): string | null {
   for (const [name, peer] of nameIndex()) {
     if (peer.pubkey === pubkey) return name;
   }
@@ -219,9 +219,7 @@ export const netFS = {
   async read(sub: string) {
     const r = await this.stat(sub);
     if (!r) {
-      const err = new Error("ENOENT: " + sub) as Error & { code: string };
-      err.code = "ENOENT";
-      throw err;
+      throw new YoreError(`No such file: ${sub}`, "ENOENT");
     }
     return r;
   },
@@ -232,9 +230,7 @@ export const netFS = {
     if (!this.isWritablePath(sub)) throwErofs(sub);
     const peer = resolveHostname(hostname);
     if (!peer) {
-      const err = new Error("EOFFLINE: peer not online") as Error & { code: string };
-      err.code = "EOFFLINE";
-      throw err;
+      throw new YoreError("Peer is not online", "EOFFLINE");
     }
     // The host only accepts `body` (+ optional type/creator). Strip
     // anything else to keep the wire payload predictable.
@@ -290,9 +286,7 @@ export const netFS = {
   async readById(id: string) {
     const r = await this.statById(id);
     if (!r) {
-      const err = new Error("ENOENT: id " + id) as Error & { code: string };
-      err.code = "ENOENT";
-      throw err;
+      throw new YoreError(`No file with id ${id}`, "ENOENT");
     }
     return r;
   },
@@ -321,7 +315,6 @@ export const netFS = {
 };
 
 function throwErofs(sub: string): never {
-  const err = new Error("EROFS: " + sub) as Error & { code: string };
-  err.code = "EROFS";
-  throw err;
+  throw new YoreError(`Read-only path: ${sub}`, "EROFS");
 }
+import { YoreError } from "../errors.ts";

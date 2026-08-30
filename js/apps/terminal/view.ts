@@ -27,7 +27,6 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { tabGlyph, rendererLabel, providerById } from "./terminal-model.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface MenuBounds {
   left: number;
@@ -54,8 +53,7 @@ export interface TerminalViewOpts {
 
 export interface TerminalViewHandle {
   root: Window;
-  /** Hand the panes host element to the DOM driver (terminal-window.ts). */
-  withHost(fn: (el: Host) => void): void;
+  panesHost: Box;
 }
 
 export function buildTerminalView(
@@ -76,15 +74,15 @@ export function buildTerminalView(
       .color("inherit")
       .opacity(0.55)
       .hover((s) => s.opacity(1).bg(fg(0.15)))
-      .attr("tabindex", "-1")
-      .attr("aria-label", "Close tab")
+      .tabIndex(-1)
+      .ariaLabel("Close tab")
       // Opt out of the tab's HTML5 drag so a press on close never lifts it.
       .noDrag()
       .child(new Icon("close").size(12))
       // pointerdown (not click) so the tab isn't activated first.
-      .on("pointerdown", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
+      .onPointerPress((event) => {
+        event.preventDefault();
+        event.consume();
         opts.onCloseTab(tab.id);
       });
 
@@ -140,7 +138,7 @@ export function buildTerminalView(
     .color(fg(0.6))
     .cursor("pointer")
     .hover((s) => s.color(fg(1)).bg(fg(0.08)))
-    .attr("aria-label", "New tab")
+    .ariaLabel("New tab")
     .child(new Icon("plus").size(15))
     .onClick((e) => opts.onNewTab({ left: e.left, bottom: e.bottom }))
     .onRightClick((e) => opts.onNewTabDefaults({ left: e.left, bottom: e.bottom }));
@@ -168,6 +166,6 @@ export function buildTerminalView(
 
   return {
     root,
-    withHost: (fn) => panesHost.hostEl(fn),
+    panesHost,
   };
 }

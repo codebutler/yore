@@ -9,13 +9,17 @@
 // the SVGs come from; it just reads manifest.json.
 
 import { customDialog } from "./dialog.ts";
-import { importCss } from "./css-import.ts";
-
-const stylesPromise = importCss(import.meta.url, "../css/clipart.css").then(
-  (sheet: CSSStyleSheet) => {
-    document.adoptedStyleSheets.push(sheet);
-  },
-);
+import {
+  Box,
+  Button,
+  FieldLabel,
+  Grid,
+  Img,
+  Input,
+  Label,
+  computed,
+  signal,
+} from "../sdk/gui/toolkit.ts";
 
 // Document-relative (no leading slash) so the bundle resolves correctly when
 // the app is served under a subpath, not just at the origin root.
@@ -75,7 +79,6 @@ function matches(item: ClipartItem, q: string) {
 
 // Resolves to { dataUrl, title, id } on insert, or null on cancel.
 export async function openClipartPicker() {
-  await stylesPromise;
   let manifest: ClipartManifest;
   try {
     manifest = await loadManifest();
@@ -84,85 +87,113 @@ export async function openClipartPicker() {
     return null;
   }
 
-  const wrap = document.createElement("div");
-  wrap.className = "cp-picker";
+  const label = new FieldLabel("Search")
+    .font("'Geist Mono', monospace")
+    .size(12)
+    .upper()
+    .letterSpacing(0.04)
+    .color("rgb(var(--c-fg) / 0.6)");
+  const input = new Input()
+    .type("search")
+    .placeholder("cat, heart, gear…")
+    .flexNone()
+    .h("auto")
+    .padY(6)
+    .padX(8)
+    .size(14)
+    .font("inherit")
+    .border("rgb(var(--c-accent) / 0.35)")
+    .bg("var(--bg-input)")
+    .color("rgb(var(--c-fg))");
+  const grid = new Grid()
+    .gridCols("repeat(6, 1fr)")
+    .gap(4)
+    .bg("rgb(var(--c-accent) / 0.15)")
+    .border("rgb(var(--c-accent) / 0.4)")
+    .p(4)
+    .scrollY()
+    .minH(80)
+    .maxH(360);
+  const empty = new Label()
+    .text("No matches.")
+    .font("'Geist Mono', monospace")
+    .size(12)
+    .color("rgb(var(--c-fg) / 0.6)")
+    .align("center")
+    .p(12)
+    .setHidden(true);
+  const wrap = new Box()
+    .flexCol()
+    .gap(8)
+    .w("calc(min(560px, 92vw) - 32px)")
+    .boxBorder()
+    .children([label, input, grid, empty]);
 
-  const label = document.createElement("label");
-  label.className = "cp-label";
-  label.textContent = "Search";
-  wrap.appendChild(label);
-
-  const input = document.createElement("input");
-  input.className = "cp-search";
-  input.type = "search";
-  input.placeholder = "cat, heart, gear…";
-  wrap.appendChild(input);
-
-  const grid = document.createElement("div");
-  grid.className = "cp-grid";
-  wrap.appendChild(grid);
-
-  const empty = document.createElement("div");
-  empty.className = "cp-empty";
-  empty.textContent = "No matches.";
-  empty.hidden = true;
-  wrap.appendChild(empty);
-
-  let selectedId: string | null = null;
+  const selectedId = signal<string | null>(null);
+  let acceptDialog = () => {};
+  const visibleTileIds = new Set<string>();
 
   function buildTile(item: { id: string; title: string; file: string }) {
-    const tile = document.createElement("button");
-    tile.type = "button";
-    tile.className = "cp-tile";
-    tile.dataset.id = item.id;
-    tile.title = item.title;
-    const img = document.createElement("img");
-    img.src = BUNDLE_BASE + item.file;
-    img.alt = item.title;
-    img.draggable = false;
-    tile.appendChild(img);
-    tile.addEventListener("click", () => selectTile(item.id));
-    tile.addEventListener("dblclick", () => {
-      selectTile(item.id);
-      (
-        document.querySelector(".yore-dialog .yore-dialog-btn.primary") as HTMLElement | null
-      )?.click();
-    });
+    const img = new Img()
+      .src(BUNDLE_BASE + item.file)
+      .alt(item.title)
+      .fill()
+      .objectFit("contain")
+      .noPointer()
+      .noDrag();
+    const tile = new Button()
+      .type("button")
+      .minW(0)
+      .aspectRatio(1)
+      .p(4)
+      .bg("var(--bg-input)")
+      .border("rgb(var(--c-accent) / 0.35)")
+      .flexRow()
+      .justify("center")
+      .clip()
+      .tooltip(item.title)
+      .child(img)
+      .hover((button) =>
+        button.bg("rgb(var(--c-accent) / 0.08)").border("rgb(var(--c-accent) / 0.6)"),
+      )
+      .selected(
+        computed(() => selectedId.get() === item.id),
+        (button) => button.bg("rgb(var(--c-accent) / 0.18)").border("rgb(var(--c-accent))", 2).p(3),
+      )
+      .onClick(() => selectTile(item.id))
+      .onDoubleClick(() => {
+        selectTile(item.id);
+        acceptDialog();
+      });
+    visibleTileIds.add(item.id);
     return tile;
   }
 
   function selectTile(id: string) {
-    selectedId = id;
-    for (const el of grid.querySelectorAll(".cp-tile")) {
-      const t = el as HTMLElement;
-      t.dataset.active = String(t.dataset.id === id);
+    selectedId.set(id);
+  }
+
+  function refresh(q: string) {
+    const visible = manifest.items.filter((item) => matches(item, q));
+    visibleTileIds.clear();
+    grid.replaceChildren(...visible.map(buildTile));
+    empty.setHidden(visible.length > 0);
+    const selected = selectedId.get();
+    if (selected && !visibleTileIds.has(selected)) {
+      selectedId.set(null);
     }
   }
 
-  function refresh() {
-    const q = input.value;
-    while (grid.firstChild) grid.removeChild(grid.firstChild);
-    let n = 0;
-    for (const item of manifest.items) {
-      if (!matches(item, q)) continue;
-      grid.appendChild(buildTile(item));
-      n++;
-    }
-    empty.hidden = n > 0;
-    if (selectedId && !grid.querySelector(`.cp-tile[data-id="${CSS.escape(selectedId)}"]`)) {
-      selectedId = null;
-    } else if (selectedId) {
-      selectTile(selectedId);
-    }
-  }
+  input.onInput(refresh);
+  refresh(input.getValue());
 
-  input.addEventListener("input", refresh);
-  refresh();
+  const dialog = customDialog({ title: "Insert Clipart", body: wrap });
+  acceptDialog = dialog.primary.accept;
+  const ok = await dialog;
+  const selected = selectedId.get();
+  if (!ok || !selected) return null;
 
-  const ok = await customDialog({ title: "Insert Clipart", body: wrap });
-  if (!ok || !selectedId) return null;
-
-  const item = manifest.items.find((i) => i.id === selectedId);
+  const item = manifest.items.find((i) => i.id === selected);
   if (!item) return null;
   try {
     const dataUrl = await svgToDataUrl(item.file);

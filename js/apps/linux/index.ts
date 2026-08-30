@@ -22,6 +22,9 @@ import { createKernelService } from "../../linux/kernel-service.ts";
 import { collectApplications, groupApplications } from "../../linux/desktop-entries.ts";
 import { GUEST_FS_MOUNT } from "../../linux/guest-fs.ts";
 import { HVC_CONSOLES } from "../../../vendor/linux-wasm/runtime/index.js";
+import { confirmDialog } from "../../dialog.ts";
+import { linuxModeLabel, loadLinuxMode, saveLinuxMode, type LinuxMode } from "../../linux/mode.ts";
+import { bindPageHide } from "./linux-window.ts";
 
 const TRAY_ID = "linux";
 
@@ -33,6 +36,8 @@ interface DesktopFileEntry {
 }
 
 export function create() {
+  let selectedMode = loadLinuxMode();
+
   // /Ctl desktop-control seams (ticket #74 §10): read generates, write acts.
   // The guest drives these over AF_VSOCK via the `pcctl` agent: `pcctl open calc`
   // launches an app, `pcctl clipget` reads pc's clipboard, `pcctl notify hi`
@@ -55,7 +60,41 @@ export function create() {
     setClipboard: (s: string) => copyText(s),
     notify: (s: string) => notify(s, { title: "Linux" }),
   };
-  const kernel = createKernelService({ ctl });
+  const kernel = createKernelService({ ctl, mode: () => selectedMode });
+
+  let unbindPageHide: (() => void) | null = bindPageHide(() => {
+    kernel.flushCachedDiskOnPageHide();
+  });
+
+  async function selectMode(mode: LinuxMode) {
+    if (mode === selectedMode) return;
+    if (kernel.isStarting()) {
+      notify("Linux is still starting. Switch modes after startup completes.", { title: "Linux" });
+      return;
+    }
+    if (kernel.isBooted()) {
+      const ok = await confirmDialog(
+        `Switching to ${linuxModeLabel(mode)} will shut down Linux and end all guest processes.`,
+        { title: "Switch Linux Mode", okLabel: "Shut Down & Switch", cancelLabel: "Cancel" },
+      );
+      if (!ok) return;
+      await kernel.shutdown();
+    }
+    selectedMode = mode;
+    saveLinuxMode(mode);
+    notify(`Linux will use ${linuxModeLabel(mode)} on the next boot.`, { title: "Linux" });
+  }
+
+  function modeItems() {
+    const item = (mode: LinuxMode, label: string) => ({
+      label,
+      indicator: "radio" as const,
+      current: selectedMode === mode,
+      radioGroup: "linux-mode",
+      action: () => void selectMode(mode),
+    });
+    return [item("mmu", "MMU (virtual memory + fork)"), item("nommu", "NOMMU")];
+  }
 
   // Tool-loading indicator (#141): the first exec of a big tool (nix.wasm ~16MB,
   // clang.wasm ~57MB) downloads + compiles it (tens of seconds); after that it's
@@ -190,10 +229,59 @@ export function create() {
         { label: "New Terminal", action: openTerminal },
         // Lazy submenu — rebuilt from the live /Linux mount on every open.
         { label: "Applications", icon: "px-linux", items: applicationItems },
+        { label: `Memory Mode: ${linuxModeLabel(selectedMode)}`, items: modeItems },
         { separator: true },
-        { label: "Shut Down Linux", action: () => quitApp(TRAY_ID) },
+        { label: "Roll Back Linux…", action: () => void rollbackLinux() },
+        { label: "Reset Linux…", action: () => void resetLinux() },
+        { label: "Shut Down Linux", action: () => void shutDownLinux() },
       ],
     });
+  }
+
+  async function shutDownLinux() {
+    try {
+      await kernel.shutdown();
+    } catch (error) {
+      console.error("[linux] shut down failed", error);
+    }
+    unbindPageHide?.();
+    unbindPageHide = null;
+    tray.remove(TRAY_ID);
+    await quitApp(TRAY_ID);
+  }
+
+  async function resetLinux() {
+    const ok = await confirmDialog(
+      "Reset Linux to a fresh install from the current image? Installed packages, the Nix store, and boot generations will be erased. Your offline home copy under Library/Linux/home is kept.",
+      { title: "Reset Linux", okLabel: "Reset", cancelLabel: "Cancel" },
+    );
+    if (!ok) return;
+    try {
+      await kernel.resetLinux({ keepHome: true });
+      notify("Linux reset — next start installs from the selected image.", { title: "Linux" });
+    } catch (error) {
+      console.error("[linux] reset failed", error);
+      const message = error instanceof Error ? error.message : String(error);
+      notify(`Couldn't reset Linux — ${message}`, { title: "Linux" });
+    }
+  }
+
+  async function rollbackLinux() {
+    const ok = await confirmDialog(
+      "Shut down Linux and select the previous installed system generation? Files in your home directory are not changed.",
+      { title: "Roll Back Linux", okLabel: "Shut Down & Roll Back", cancelLabel: "Cancel" },
+    );
+    if (!ok) return;
+    try {
+      const selected = await kernel.rollbackLinux();
+      notify(`Linux generation ${selected.generation} will start on the next boot.`, {
+        title: "Linux",
+      });
+    } catch (error) {
+      console.error("[linux] rollback failed", error);
+      const message = error instanceof Error ? error.message : String(error);
+      notify(`Couldn't roll back Linux — ${message}`, { title: "Linux" });
+    }
   }
 
   // Published intent: bind the next free hvc console as a TerminalSession,
@@ -243,9 +331,22 @@ export function create() {
   // kernel.shutdown() hangs up any tabs still attached (they're Terminal's
   // windows — they stay open showing "[Linux has shut down]").
   function onQuit() {
-    kernel.shutdown();
+    unbindPageHide?.();
+    unbindPageHide = null;
+    void kernel.shutdown();
     tray.remove(TRAY_ID);
   }
 
-  return { show, hide, isVisible, onQuit, openConsole, launchGuestApp, openTrayMenu };
+  return {
+    show,
+    hide,
+    isVisible,
+    onQuit,
+    openConsole,
+    launchGuestApp,
+    openTrayMenu,
+    shutDownLinux,
+    resetLinux,
+    rollbackLinux,
+  };
 }

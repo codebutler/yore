@@ -7,7 +7,8 @@
 
 import { now } from "../time.ts";
 import { toggleAppVisibility } from "../app-registry.ts";
-import type { ClockEl } from "./elements.ts";
+import { isMobile } from "../mobile.ts";
+import { Box, Span, accent, fg } from "../../sdk/gui/toolkit.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -25,16 +26,40 @@ function fmtDate(d: Date) {
   return MONTHS[d.getMonth()] + " " + d.getDate() + " " + d.getFullYear();
 }
 
-export function initClock() {
-  const el = document.querySelector<ClockEl>("yore-clock");
-  if (!el) return;
-  el.style.cursor = "var(--cursor-pointer)";
-  el.addEventListener("click", () => toggleAppVisibility("clock"));
+export function createClock(): Box {
+  const mobile = isMobile();
+  const time = new Span()
+    .controlId("yore-clock-time")
+    .whiteSpace("nowrap")
+    .weight(500)
+    .when(mobile, (time) => time.size(16));
+  const date = new Span()
+    .controlId("yore-clock-date")
+    .whiteSpace("nowrap")
+    .color(fg(0.55))
+    .when(mobile, (date) => date.size(11));
+  const clock = new Box()
+    .inlineFlex()
+    .flexNone()
+    .items("center")
+    .gap(8)
+    .padX(10)
+    .borderLeft(accent(0.35))
+    .color(fg(0.85))
+    .whiteSpace("nowrap")
+    .when(mobile, (clock) => clock.lineHeight(1.05))
+    .cursorValue("var(--cursor-pointer)")
+    .ariaLabel("Clock")
+    .tooltip("Clock")
+    .child(time)
+    .child(date)
+    .onClick(() => toggleAppVisibility("clock"));
+
   let timer: ReturnType<typeof setInterval> | null = null;
   const tick = () => {
     const d = now();
-    el.setTime?.(fmtTime(d));
-    el.setDate?.(fmtDate(d));
+    time.text(fmtTime(d));
+    date.text(fmtDate(d));
   };
   const start = () => {
     if (timer) return;
@@ -47,9 +72,15 @@ export function initClock() {
       timer = null;
     }
   };
-  document.addEventListener("visibilitychange", () => {
+  const onVisibilityChange = () => {
     if (document.hidden) stop();
     else start();
+  };
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  clock.own(() => {
+    stop();
+    document.removeEventListener("visibilitychange", onVisibilityChange);
   });
   start();
+  return clock;
 }

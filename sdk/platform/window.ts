@@ -59,7 +59,7 @@
 // three. The gesture/INTENT value events live on the frame widget itself,
 // `sdk/gui/window-surface.ts`, where the policy binders subscribe at mount.)
 
-import { El, pointerSampleFrom, type Dispose, type PointerSample } from "./dom.ts";
+import { pointerSampleFrom, type Dispose, type PointerSample } from "./dom.ts";
 
 /** The class a mounted window's frame element carries (a `WindowSurface`'s
  *  `.yore-window` div — the `<yore-window>` custom element is retired).
@@ -285,13 +285,10 @@ export class WindowHandle {
   }
 
   // ── node access (the platform boundary) ─────────────────────────────────
-  /** This window's frame element as a platform node handle. For code being
-   *  ported OFF raw elements that still needs the full `El` surface (butler's
-   *  window glide reads `measure()`/`style()`); the not-yet-ported dom-typed
-   *  callers in `js/` reach the element through `El`'s documented transitional
-   *  `.raw`, so this module never grows a second escape hatch of its own. */
-  node(): El {
-    return new El(this.win);
+  /** This window's frame element for existing DOM-owning code that still
+   *  operates directly on the native frame. */
+  node(): HTMLElement {
+    return this.win;
   }
 
   /** The element that owns this window's desktop frame geometry — the host
@@ -299,8 +296,8 @@ export class WindowHandle {
    *  Above platform, prefer the geometry methods; this exists for the DOM-side
    *  animation code (the sheet slide's transition + rAF bookkeeping) that W4/W6
    *  port. */
-  frameNode(): El {
-    return new El(this.frameEl());
+  frameNode(): HTMLElement {
+    return this.frameEl();
   }
 
   private frameEl(): HTMLElement {
@@ -636,7 +633,13 @@ export class WindowHandle {
   /** Right-click anywhere inside the window, as a `PointerSample` (never a raw
    *  MouseEvent) — the caller decides whether to `preventDefault()`. */
   onContextMenu(fn: (p: PointerSample) => void): Dispose {
-    return this.node().on("contextmenu", (e) => fn(pointerSampleFrom(e as MouseEvent)));
+    return (() => {
+      const controller = new AbortController();
+      this.node().addEventListener("contextmenu", (e) => fn(pointerSampleFrom(e as MouseEvent)), {
+        signal: controller.signal,
+      });
+      return () => controller.abort();
+    })();
   }
 }
 
@@ -692,7 +695,7 @@ export function desktopRoot(): HTMLElement {
  *   otherwise, and minted a SECOND handle whose "element" was a `WindowHandle`
  *   — nothing failed at that point; it exploded the first time some method
  *   touched `classList`/`dataset`. `windowAt()` below has always opened with
- *   this guard, and the two have to agree on the same input. `El.closestWindow()`
+ *   this guard, and the two have to agree on the same input. `elementWindow()`
  *   returning a handle (#874 W1) made the slip easy to write.
  * * a non-object argument throws here, naming this function, instead of
  *   surfacing as a `WeakMap` "Invalid value used as weak map key" TypeError
@@ -712,7 +715,7 @@ export function windowHandle(win: unknown): WindowHandle {
  * The handle for `v` when `v` IS a window frame (or already a handle) — null
  * for anything else, including a descendant of a window. The handle-aware
  * replacement for `isWindowEl`-style guards on a value that may now arrive as
- * either (a `parent` option, after `El.closestWindow()` started returning
+ * either (a `parent` option, after `elementWindow()` started returning
  * handles).
  */
 export function windowAt(v: unknown): WindowHandle | null {

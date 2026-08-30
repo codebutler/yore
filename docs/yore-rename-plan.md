@@ -200,7 +200,7 @@ share dialogs say YoreLink.
 
 ### Phase 6 — Paths, deploy, guests ✅ (WASI `cb` module deferred)
 
-- [ ] `/mnt/pc` → `/mnt/yore` (Linux/Wine/DOS docs + guest tooling)
+- [x] `/mnt/pc` → `/mnt/yore` (Linux/QEMU guests + guest tooling; nix-wasm ABI 13)
 - [ ] WASI / sock prefixes `yore.sock_*` → `yore.sock_*` (**wasm rebuild** where baked in)
 - [ ] GitHub Pages: project path `/pc/` → `/yore/`; update
       `deploy.yml` / `pr-preview.yml` comments and any absolute assumptions

@@ -234,7 +234,7 @@ export function create() {
     } catch (e) {
       h.setBusy(false);
       h.setStatus("");
-      // joinLobby/ensureOnline reject with Object.assign(new Error(...), { code })
+      // joinLobby/ensureOnline reject with YoreError codes.
       // — an Error with a bolted-on `code` string, same idiom as cards/index.ts's
       // BAD_ARGS error.
       const code = e instanceof Error ? (e as Error & { code?: string }).code : undefined;

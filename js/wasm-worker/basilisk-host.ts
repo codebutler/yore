@@ -16,7 +16,6 @@ import { ETHER_RING_BYTES, createEtherRingWriter } from "./basilisk-ether-ring.t
 import { CLIPBOARD_BUFFER_SIZE, writeClipboardBuffer } from "./basilisk-clipboard.ts";
 import { CD_CTRL, CD_CTRL_BYTES, CD_MAX_BYTES, CD_OP } from "./basilisk-cd-mailbox.ts";
 import { copyText, getClipboardText as getPcClipboardText } from "../clipboard.ts";
-import type { El } from "../../sdk/platform/dom.ts";
 
 export interface BasiliskDirtyBlock {
   index: number;
@@ -65,11 +64,10 @@ export async function startBasiliskEngine({
   onAudioActivity,
 }: {
   engineUrl: string;
-  /** The on-screen `<canvas>`, as platform's `El` handle (so a DOM-free
-   *  caller — Machines' basiliskii.ts — never names `HTMLCanvasElement`
-   *  itself). MUST be a plain, never-transferred canvas: this file calls
+  /** The on-screen `<canvas>` element. It MUST be a plain, never-transferred
+   *  canvas: this file calls
    *  `getContext("2d")` on it directly. */
-  canvas: El;
+  canvas: HTMLElement;
   romBytes: Uint8Array;
   diskBytes: Uint8Array;
   /** Read-only side volumes (e.g. Infinite HD stub). */
@@ -85,7 +83,7 @@ export async function startBasiliskEngine({
   onNetSend?: (frame: Uint8Array) => void;
   onAudioActivity?: () => void;
 }): Promise<BasiliskEngineHandle> {
-  const canvas = canvasHandle.raw as HTMLCanvasElement;
+  const canvas = canvasHandle as HTMLCanvasElement;
   const controlSAB = new SharedArrayBuffer(CONTROL_I32_LEN * 4);
   const framebufferSAB = new SharedArrayBuffer(framebufferByteLength(maxW, maxH));
   const control = new Int32Array(controlSAB);

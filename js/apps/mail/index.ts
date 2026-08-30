@@ -103,9 +103,7 @@ export function create() {
     },
     (chrome) => {
       const v = buildMailView(chrome, mailViewOpts());
-      v.withPreviewBodyHost((el) => {
-        preview = createMailPreview(el);
-      });
+      preview = createMailPreview(v.previewBodyHost);
       const me = currentIdentity();
       v.setIdentity(me.signingPubkey, me.screenName || "");
       view = v;

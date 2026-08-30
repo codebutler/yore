@@ -17,6 +17,7 @@ import {
   isWritablePath,
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
+import { YoreError } from "../../errors.ts";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
 import { on as busOn } from "../../bus.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
@@ -32,14 +33,9 @@ import {
   type SlideWin,
   type SlideShareModule,
 } from "./slide-window.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 import { pathLabel } from "./slide-model.ts";
 import type { SlideShareEntry } from "./share.ts";
-
-// share.ts is dynamically imported at runtime (shareModule(), below) so the
-// network/collab stack stays out of Slide's cold-boot path — this is a
-// type-only import (fully erased) purely to name its exported shape.
-type ShareModule = typeof import("./share.ts");
+import type * as ShareModule from "./share.ts";
 
 // The full status payload from share.ts's hooks.onStatus, forwarded
 // verbatim to the statusbar chip + share-info dialog (never destructure-
@@ -141,12 +137,7 @@ function newEntry(path: string | null, win: SlideWin, view: SlideViewHandle): Sl
 
 // Build the driver over the view's stage host + run its ready (load + history).
 function attachDriver(entry: SlideEntry): Promise<void> {
-  let hostEl: Host | null = null;
-  entry.view.withStageHost((el) => {
-    hostEl = el;
-  });
-  if (!hostEl) throw new Error("Slide stage host was not provided");
-  entry.driver = createSlideDriver(hostEl, entry);
+  entry.driver = createSlideDriver(entry.view.stageHost, entry);
   return entry.driver.ready;
 }
 
@@ -175,8 +166,8 @@ export function create() {
   };
 
   // Sharing module is lazy — the network stack stays offline until Share.
-  let _share: ShareModule | null = null;
-  async function shareModule(): Promise<ShareModule> {
+  let _share: typeof ShareModule | null = null;
+  async function shareModule(): Promise<typeof ShareModule> {
     if (!_share) _share = await import("./share.ts");
     return _share;
   }
@@ -477,9 +468,7 @@ export function create() {
     const wins = liveSlides().filter(isWinVisible);
     const win = wins.find((w) => w.classList.contains("active")) || wins[wins.length - 1];
     if (!win) {
-      const err = new Error("no Slide stack window is open") as Error & { code?: string };
-      err.code = "APP_NOT_RUNNING";
-      throw err;
+      throw new YoreError("No Slide stack window is open", "APP_NOT_RUNNING");
     }
     return win as SlideWin & { _instance: SlideEntry };
   }

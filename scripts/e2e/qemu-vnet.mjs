@@ -247,21 +247,17 @@ console.log("OK: qemu-ga answered — clean shutdown ran before the stop");
 const CLIP_TOKEN = `clip-${Math.random().toString(36).slice(2, 8)}`;
 const clipOwns = await page.evaluate(async (token) => {
   const { qemuBackend } = await import("/js/apps/machines/backends/qemu.ts");
+  const { Box } = await import("/sdk/gui/toolkit.ts");
   const profile = qemuBackend.catalog().find((p) => p.id === "qemu-linux-x86_64");
-  const container = document.createElement("div");
-  container.style.cssText = "position:fixed;left:0;top:0;width:720px;height:400px;";
+  const containerWidget = new Box().fixed().left(0).top(0).w(720).h(400);
+  const container = containerWidget.__deprecated_el;
   document.body.appendChild(container);
   // Deterministic clipboard source (headless readText would otherwise reject).
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,
     value: { readText: async () => token, writeText: async () => {} },
   });
-  // `boot()` takes a `Host` handle, not a raw element (#627 Cut 1) — this
-  // script stands in for the toolkit, which is the legitimate minter, so it
-  // mints one the same way `Widget.hostEl()` does. Passing the bare div used
-  // to work only because the old seam took `unknown` and wrapped anything.
-  const { wrapEl, asHost } = await import("/sdk/platform/dom.ts");
-  const handle = await qemuBackend.boot(asHost(wrapEl(container)), profile, null, () => {});
+  const handle = await qemuBackend.boot(containerWidget, profile, null, () => {});
   const canvas = container.querySelector("canvas");
   canvas.focus();
   // Retry: re-click (each is a fresh clipboard pull) and re-probe until the
@@ -277,7 +273,7 @@ const clipOwns = await page.evaluate(async (token) => {
     owns = await handle.clipboardOwnsProbe();
   }
   await handle.destroy();
-  container.remove();
+  containerWidget.dispose();
   return owns;
 }, CLIP_TOKEN);
 if (!clipOwns) fail("clipboard browser→hub did not take ownership of the qemu clipboard peer");

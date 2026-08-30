@@ -597,7 +597,7 @@ async function probeWebrtc(opts: {
 // we've seen reachability — no peers, just relays. Random unguessable
 // slug means the probe room is effectively private.
 async function probeRelays(
-  trystero: typeof import("../../vendor/trystero/trystero.mjs"),
+  trysteroModule: typeof trystero,
   opts: { timeoutMs?: number; onProgress?: (p: { openCount: number; total: number }) => void },
 ) {
   const { timeoutMs = 4000, onProgress } = opts || {};
@@ -607,11 +607,11 @@ async function probeRelays(
     } catch {}
     return true;
   }
-  if (typeof trystero.getRelaySockets !== "function") return true; // can't introspect — assume ok
+  if (typeof trysteroModule.getRelaySockets !== "function") return true; // can't introspect — assume ok
   const slug = "probe-" + Math.random().toString(36).slice(2, 12);
   let probeRoom;
   try {
-    probeRoom = trystero.joinRoom({ appId: "yore-net-probe" }, slug);
+    probeRoom = trysteroModule.joinRoom({ appId: "yore-net-probe" }, slug);
   } catch (e) {
     console.warn("[network] relay probe joinRoom threw:", e);
     return false;
@@ -626,7 +626,10 @@ async function probeRelays(
     const start = Date.now();
     let lastOpen = -1;
     while (Date.now() - start < timeoutMs) {
-      const sockets = (trystero.getRelaySockets() || {}) as Record<string, { readyState?: number }>;
+      const sockets = (trysteroModule.getRelaySockets() || {}) as Record<
+        string,
+        { readyState?: number }
+      >;
       const all = Object.values(sockets);
       const openCount = all.filter((ws) => ws && ws.readyState === 1).length;
       if (openCount !== lastOpen && all.length > 0) {
@@ -729,7 +732,7 @@ function failConnect(code: string, message: string) {
   connectPromise = null;
   connectResolve = null;
   connectReject = null;
-  if (reject) reject(Object.assign(new Error(code), { code }));
+  if (reject) reject(new YoreError(message, code));
 }
 
 function cancelledConnect() {
@@ -740,7 +743,7 @@ function cancelledConnect() {
   connectPromise = null;
   connectResolve = null;
   connectReject = null;
-  if (reject) reject(Object.assign(new Error("cancelled"), { code: "cancelled" }));
+  if (reject) reject(new YoreError("Connection cancelled", "cancelled"));
 }
 
 export async function ensureOnline(): Promise<void> {
@@ -799,3 +802,4 @@ export function getRelayCount() {
     return 0;
   }
 }
+import { YoreError } from "../errors.ts";

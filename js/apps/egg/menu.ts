@@ -13,6 +13,8 @@
 
 import { ICONS } from "./sprites.ts";
 import { getState, mutate, type EggState } from "./state.ts";
+import type * as MinigameModule from "./minigame.ts";
+import type * as SoundsModule from "./sounds.ts";
 
 const menu = {
   cursor: 0, // index into ICONS
@@ -25,13 +27,13 @@ export function getMenu() {
 }
 
 // Lazy-imported to break the menu ↔ minigame import cycle.
-let minigameMod: typeof import("./minigame.ts") | null = null;
+let minigameMod: typeof MinigameModule | null = null;
 async function getMinigameMod() {
   if (!minigameMod) minigameMod = await import("./minigame.ts");
   return minigameMod;
 }
 
-let soundsMod: typeof import("./sounds.ts") | null = null;
+let soundsMod: typeof SoundsModule | null = null;
 async function getSoundsMod() {
   if (!soundsMod) soundsMod = await import("./sounds.ts");
   return soundsMod;

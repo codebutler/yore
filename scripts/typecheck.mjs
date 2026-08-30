@@ -42,9 +42,10 @@ async function pool(factories, limit) {
 }
 
 const heavy = [
-  () => run("bunx", ["tsc", "-p", "jsconfig.json"]),
-  () => run("bunx", ["tsc", "-p", "tsconfig.json"]),
-  () => run("bunx", ["tsc", "-p", "tsconfig.drivers.json"]),
+  // Force Bun to run TypeScript 7's ESM launcher; the system Node may be too old.
+  () => run("bun", ["--bun", "tsc", "-p", "jsconfig.json"]),
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.json"]),
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.drivers.json"]),
   // check-app-nodom.mjs shells out to `tsc -p tsconfig.nodom.json` and
   // filters diagnostics — treat it as a fourth tsc peer, not a light gate.
   () => run("bun", ["scripts/check-app-nodom.mjs"]),
@@ -52,15 +53,15 @@ const heavy = [
 
 const light = [
   ["bun", ["scripts/check-toyshell-dom.mjs"]],
-  ["bun", ["scripts/check-appjs-dom.mjs"]],
   ["bun", ["scripts/check-gui-dom.mjs"]],
   ["bun", ["scripts/check-toolkit-purity.mjs"]],
   ["bun", ["scripts/check-classic-path.mjs"]],
   ["bun", ["scripts/check-widget-docs.mjs"]],
   ["bun", ["scripts/check-ts-import-extensions.mjs"]],
+  ["bun", ["scripts/check-no-inline-type-imports.mjs"]],
   ["bun", ["scripts/check-window-policy-dom.mjs"]],
   ["bun", ["scripts/check-platform-imports.mjs"]],
-  ["bun", ["scripts/check-host-mint.mjs"]],
+  ["bun", ["scripts/check-deprecated-widget-el.mjs"]],
   ["bun", ["scripts/check-sharedjs-dom.mjs"]],
   ["bun", ["scripts/check-vnet-route-names.mjs"]],
   ["bun", ["scripts/check-workflow-paths.mjs"]],

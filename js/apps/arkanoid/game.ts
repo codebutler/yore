@@ -136,7 +136,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     if (
       !host.isWindowed &&
       e.hits(
-        ".yore-window, yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label",
+        ".yore-window, #yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label",
       )
     ) {
       return;

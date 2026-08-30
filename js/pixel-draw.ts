@@ -13,7 +13,7 @@
 /** The structural slice of a 2D context these primitives touch — satisfied by
  *  BOTH `CanvasRenderingContext2D` (DOM drivers — Slide) and the webworker-lib
  *  `OffscreenCanvasRenderingContext2D` (DOM-free callers holding a platform
- *  `CanvasEl.ctx()` — Paint, #627 Phase 5 stage 6), so one signature serves
+ *  `Canvas.context()` — Paint, #627 Phase 5 stage 6), so one signature serves
  *  either side of the platform boundary without a cast. Every name here exists
  *  in both the `dom` and `webworker` libs. */
 export interface Pixel2D {

@@ -13,34 +13,17 @@ import {
   candidateAppsFor,
   type OpenableEntry as FileOpenerEntry,
 } from "./file-opener.ts";
-import { paintGlyph } from "./icon-glyph.ts";
-import { iconsSheet as sharedIconsSheet } from "./base-sheet.ts";
-
-const iconsSheet = sharedIconsSheet();
-
-const listSheet = new CSSStyleSheet();
-listSheet.replaceSync(`
-  .ow-intro { margin: 0 0 10px; max-width: 320px; line-height: 1.35; }
-  .ow-intro b { word-break: break-all; }
-  .ow-list {
-    max-height: 260px;
-    overflow-y: auto;
-    border: 1px solid rgb(var(--c-fg) / 0.25);
-    background: var(--bg-input);
-  }
-  .ow-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 8px;
-    cursor: var(--cursor-pointer);
-    user-select: none;
-  }
-  .ow-row:hover { background: rgb(var(--c-fg) / 0.08); }
-  .ow-row.is-selected { background: rgb(var(--c-accent) / 0.3); }
-  .ow-row .px-icon { width: 18px; height: 18px; flex: 0 0 18px; }
-  .ow-empty { padding: 8px; opacity: 0.7; font-style: italic; }
-`);
+import {
+  Box,
+  Span,
+  Bold,
+  Icon,
+  signal,
+  computed,
+  accent,
+  fg,
+  bgInput,
+} from "../sdk/gui/toolkit.ts";
 
 // APPS' registry-entry shape varies per app (opens/openMimes/openExts/
 // secondaryOpens are declared ad hoc per entry, not a uniform interface) —
@@ -116,71 +99,66 @@ export async function openWithDialog(entry: FileOpenerEntry): Promise<void> {
     .sort((a, b) => a.label.localeCompare(b.label));
   const apps = [...candidates.map((c) => ({ id: c.id, label: c.label, icon: c.icon })), ...rest];
 
-  const body = document.createElement("div");
+  const intro = new Box()
+    .flexRow()
+    .flexWrap("wrap")
+    .mB(10)
+    .maxW(320)
+    .lineHeight(1.35)
+    .child(new Span("There’s no app set to open "))
+    .child(new Bold(entryName(entry)).wordBreak("break-all"))
+    .child(new Span(". Choose an application to open it with:"));
 
-  const intro = document.createElement("p");
-  intro.className = "ow-intro";
-  intro.append("There’s no app set to open ");
-  const strong = document.createElement("b");
-  strong.textContent = entryName(entry);
-  intro.append(strong, ". Choose an application to open it with:");
-  body.appendChild(intro);
+  const list = new Box().maxH(260).scrollY().border(fg(0.25)).bg(bgInput());
+  const body = new Box().child(intro).child(list);
 
-  const list = document.createElement("div");
-  list.className = "ow-list";
-  body.appendChild(list);
-
-  let selectedId = apps[0]?.id || null;
+  const selectedId = signal<string | null>(apps[0]?.id || null);
 
   if (!apps.length) {
-    const empty = document.createElement("div");
-    empty.className = "ow-empty";
-    empty.textContent = "No applications can open this file.";
-    list.appendChild(empty);
+    list.child(new Span("No applications can open this file.").p(8).opacity(0.7).italic());
   }
 
+  let acceptDialog = () => {};
   for (const app of apps) {
-    const row = document.createElement("div");
-    row.className = "ow-row";
-    row.dataset.id = app.id;
-    if (app.id === selectedId) row.classList.add("is-selected");
-    const glyph = document.createElement("span");
-    paintGlyph(glyph, app.icon || "px-file");
-    row.appendChild(glyph.firstChild || glyph);
-    const label = document.createElement("span");
-    label.textContent = app.label;
-    row.appendChild(label);
-    row.addEventListener("click", () => {
-      selectedId = app.id;
-      for (const r of list.querySelectorAll(".ow-row")) r.classList.remove("is-selected");
-      row.classList.add("is-selected");
+    const row = new Box()
+      .flexRow()
+      .items("center")
+      .gap(8)
+      .padX(8)
+      .padY(4)
+      .cursor("pointer")
+      .child(new Icon(app.icon || "px-file").size(18).flexNone())
+      .child(new Span(app.label))
+      .hover((style) => style.bg(fg(0.08)))
+      .selected(
+        computed(() => selectedId.get() === app.id),
+        (style) => style.bg(accent(0.3)),
+      )
+      .onClick(() => selectedId.set(app.id));
+    // Double-click opens immediately through the dialog's retained primary
+    // control, without querying its rendered button.
+    row.onDoubleClick(() => {
+      selectedId.set(app.id);
+      acceptDialog();
     });
-    // Double-click opens immediately — click the dialog's real primary
-    // button (a sibling in the same shadow root) so customDialog settles
-    // through its own OK path; resolving a side promise would leave the
-    // dialog mounted.
-    row.addEventListener("dblclick", () => {
-      selectedId = app.id;
-      const root = row.getRootNode() as ShadowRoot | Document;
-      const ok = root.querySelector?.(".yore-dialog-btn.primary") as HTMLElement | null;
-      ok?.click();
-    });
-    list.appendChild(row);
+    list.child(row);
   }
 
-  const result = await customDialog({
+  const dialog = customDialog({
     title: "Open With",
     body,
     okLabel: "Open",
     extraButtons: [{ label: "Save to Disk", value: "__save" }],
-    styles: [iconsSheet, listSheet],
     windowClass: "yore-open-with",
     // customDialog defaults to a centered modal — correct here: this is a
     // system "which app?" prompt, not a sheet about the active window.
   });
+  acceptDialog = dialog.primary.accept;
+  const result = await dialog;
 
   if (result === "__save") return saveToDisk(withPath);
-  if (result === true && selectedId) {
-    await openEntryWith(selectedId, entry);
+  const selected = selectedId.get();
+  if (result === true && selected) {
+    await openEntryWith(selected, entry);
   }
 }

@@ -41,10 +41,8 @@ export function create() {
       const view = buildEggView(chrome, {
         onKeyDown: (e) => driver?.onKey(e) ?? false,
       });
-      view.withDeviceHost((el) => {
-        driver = createEggDriver(el, {
-          activate: () => chrome.activate(),
-        });
+      driver = createEggDriver(view.deviceHost, {
+        activate: () => chrome.activate(),
       });
       return view;
     },

@@ -4,7 +4,7 @@
 // host element via `.hostEl()`; everything genuinely per-frame — the 2D
 // canvas, the game-over overlay, the hand-rolled arcade physics, and the rAF
 // loop — lives here, expressed entirely through `sdk/platform/dom.ts` +
-// `canvas.ts`'s opaque handles (`El`/`CanvasEl`/`Host`, the module-level
+// the GUI Canvas Widget and typed platform operations (the module-level
 // `onGlobalKeys`). No DOM type is named anywhere in this file —
 // it's checked DOM-free by tsconfig.nodom.json, same gate as every other
 // toolkit app. (It used to be a DOM-typed `tsconfig.drivers.json` driver, back
@@ -20,15 +20,9 @@
 // sub-stepped 6× per frame so the ball can't tunnel; ball speed is clamped after
 // each sub-step.
 
-import {
-  createEl,
-  onGlobalKeys,
-  type El,
-  type Dispose,
-  type Host,
-  type KeySample,
-} from "../../../sdk/platform/dom.ts";
-import { asCanvas } from "../../../sdk/platform/canvas.ts";
+import { onGlobalKeys, type Dispose, type KeySample } from "../../../sdk/platform/dom.ts";
+import { Canvas } from "../../../sdk/gui/toolkit.ts";
+import { Box, Label, keyframes } from "../../../sdk/gui/toolkit.ts";
 
 // ── Geometry / tuning ──────────────────────────────────────────────
 const PF_W = 360;
@@ -136,63 +130,10 @@ function flipperTip(
   return { x: pivot.x + dx, y: pivot.y + dy };
 }
 
-// The classic style.css stage/canvas/overlay rules, verbatim (bare selectors —
-// the shadow root is the scope). Adopted into the host's root once per root.
-const STAGE_CSS = `
-@keyframes pinball-overlay-pulse {
-  0%, 100% { opacity: 0.85; }
-  50%      { opacity: 1;    }
-}
-.pinball-stage {
-  position: relative;
-  width: 360px;
-  height: 600px;
-  background: rgb(var(--c-fg) / 0.04);
-}
-.pinball-canvas {
-  display: block;
-  width: 360px;
-  height: 600px;
-  background:
-    radial-gradient(circle at 50% 35%, rgb(var(--c-accent) / 0.10), rgb(var(--c-accent) / 0.02) 70%),
-    rgb(var(--c-fg) / 0.03);
-}
-.pinball-overlay {
-  position: absolute;
-  inset: 0;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 10px;
-  font-family: 'VT323', monospace;
-  color: rgb(var(--c-fg) / 0.95);
-  text-shadow: 0 0 6px rgb(var(--c-accent) / 0.6);
-  background: rgb(var(--c-accent) / 0.10);
-  backdrop-filter: blur(1px);
-  text-align: center;
-  cursor: var(--cursor-pointer);
-}
-.pinball-overlay.is-visible {
-  display: flex;
-  animation: pinball-overlay-pulse 1.6s ease-in-out infinite;
-}
-.pinball-overlay .pinball-overlay-title {
-  font-size: 42px;
-  letter-spacing: 0.04em;
-}
-.pinball-overlay .pinball-overlay-sub {
-  font-size: 18px;
-  color: rgb(var(--c-fg) / 0.7);
-}
-`;
-
-const styledRoots = new WeakSet<El>();
-function ensureStyles(el: El): void {
-  if (styledRoots.has(el)) return;
-  styledRoots.add(el);
-  el.adopt(STAGE_CSS);
-}
+const overlayPulse = keyframes("pinball-overlay-pulse", {
+  "0%, 100%": { opacity: "0.85" },
+  "50%": { opacity: "1" },
+});
 
 interface Palette {
   accent: string;
@@ -225,20 +166,37 @@ export interface PinballDriver {
   stop(): void;
 }
 
-export function createPinballDriver(host: Host, sink: PinballSink): PinballDriver {
-  const stage = host.node();
-  ensureStyles(stage);
-  stage.addClass("pinball-stage");
-
-  const canvas = createEl("canvas");
-  canvas.addClass("pinball-canvas");
-  stage.append(canvas);
-  const canvasEl = asCanvas(canvas);
+export function createPinballDriver(container: Box, sink: PinballSink): PinballDriver {
+  const stage = new Box().relative().w(PF_W).h(PF_H).bg("rgb(var(--c-fg) / 0.04)");
+  container.child(stage);
+  const canvasEl = new Canvas()
+    .w(PF_W)
+    .h(PF_H)
+    .bg(
+      "radial-gradient(circle at 50% 35%, rgb(var(--c-accent) / 0.10), rgb(var(--c-accent) / 0.02) 70%), rgb(var(--c-fg) / 0.03)",
+    );
+  stage.child(canvasEl);
   canvasEl.setBacking(PF_W, PF_H);
 
-  const overlayEl = createEl("div");
-  overlayEl.addClass("pinball-overlay");
-  stage.append(overlayEl);
+  const overlay = new Box()
+    .absolute()
+    .inset()
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .gap(10)
+    .font("'VT323', monospace")
+    .color("rgb(var(--c-fg) / 0.95)")
+    .textShadow("0 0 6px rgb(var(--c-accent) / 0.6)")
+    .bg("rgb(var(--c-accent) / 0.10)")
+    .backdropBlur(1)
+    .align("center")
+    .cursor("pointer")
+    .display("none")
+    .onClick(() => {
+      if (state.phase === "gameover") startNewGame();
+    });
+  stage.child(overlay);
   let ctx: OffscreenCanvasRenderingContext2D | null = null;
 
   let rafId: number | null = null;
@@ -388,20 +346,16 @@ export function createPinballDriver(host: Host, sink: PinballSink): PinballDrive
   }
 
   function setOverlay(on: boolean): void {
-    overlayEl.clearChildren();
+    overlay.clearChildren();
     if (!on) {
-      overlayEl.removeClass("is-visible");
+      overlay.display("none");
       return;
     }
-    const title = createEl("div");
-    title.addClass("pinball-overlay-title");
-    title.text("GAME OVER");
-    const sub = createEl("div");
-    sub.addClass("pinball-overlay-sub");
-    sub.text("Click to play again");
-    overlayEl.append(title);
-    overlayEl.append(sub);
-    overlayEl.addClass("is-visible");
+    overlay
+      .child(new Label().text("GAME OVER").size(42).letterSpacing(0.04))
+      .child(new Label().text("Click to play again").size(18).color("rgb(var(--c-fg) / 0.7)"))
+      .display("flex")
+      .play(overlayPulse, { ms: 1600, loop: true, ease: "ease-in-out" });
   }
 
   function updateScore(): void {
@@ -503,8 +457,8 @@ export function createPinballDriver(host: Host, sink: PinballSink): PinballDrive
   // ── Render ─────────────────────────────────────────────────────────
 
   function readPalette(): Palette {
-    const accent = (stage.computedStyle("--c-accent") || "180 180 200").trim();
-    const fg = (stage.computedStyle("--c-fg") || "230 230 230").trim();
+    const accent = (canvasEl.computedStyle("--c-accent") || "180 180 200").trim();
+    const fg = (canvasEl.computedStyle("--c-fg") || "230 230 230").trim();
     return {
       accent: `rgb(${accent})`,
       accentDim: `rgb(${accent} / 0.35)`,
@@ -657,10 +611,6 @@ export function createPinballDriver(host: Host, sink: PinballSink): PinballDrive
     }
   }
 
-  overlayEl.on("click", () => {
-    if (state.phase === "gameover") startNewGame();
-  });
-
   function loop(now: number): void {
     rafId = requestAnimationFrame(loop);
     if (!sink.isActive()) {
@@ -702,6 +652,7 @@ export function createPinballDriver(host: Host, sink: PinballSink): PinballDrive
       state.rightActive = false;
       state.spaceHeld = false;
       state.phase = "ready";
+      stage.dispose();
     },
   };
 }

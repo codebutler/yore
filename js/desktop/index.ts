@@ -64,6 +64,7 @@ import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../quick-look.ts
 import { notify } from "../notify.ts";
 import { MenuItem } from "../../sdk/gui/menu.ts";
 import type { GlyphSpec } from "../icon-glyph.ts";
+import { Box } from "../../sdk/gui/toolkit.ts";
 
 // The slice of a VFS entry the desktop reads (structural — vfsList's
 // inferred union is looser than any single record type).
@@ -109,11 +110,6 @@ const pushKeyHandler = pushHandler as unknown as (
   handler: (e: KeyboardEvent) => boolean,
 ) => () => void;
 
-// Dynamic import: this module is statically imported by main.js (part of
-// the pre-swControlled boot graph), so a static import of the .ts engine
-// would break the first uncontrolled page load — see main.js's
-// `swControlled` comment. openIconMenu (icon-menu.js, a .js module) does
-// its own equivalent dynamic import internally.
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
 }
@@ -330,11 +326,14 @@ function renderDesktopIcon(spec: IconSpec) {
   // (VFS-backed specs only — built-ins carry no entry).
   if (spec.entry) upgradeGlyphWhenDetected(glyphEl, spec.entry);
 
-  const label = document.createElement("div");
-  label.className = "yore-desktop-name";
+  const label = new Box()
+    .maxW(88)
+    .align("center")
+    .lineHeight(1.1)
+    .wordBreak("break-word")
+    .text(spec.name).__deprecated_el;
   label.dataset.role = "name";
-  label.textContent = spec.name;
-  icon.appendChild(label);
+  icon.append(label);
 
   // Shared click/dblclick/contextmenu wiring — right-click now
   // selects the icon before opening the menu (matches Filer).
@@ -521,17 +520,7 @@ async function rerender() {
 }
 
 export async function initDesktop() {
-  // Dynamically imported (never a static top-level import of this .js file)
-  // because sdk/gui/desktop.ts is a `.ts` module: a static top-level import
-  // would pull it into this module's eagerly-loaded graph — js/desktop/
-  // index.js is statically imported at the very top of main.js, BEFORE the
-  // service worker is guaranteed to control the page (see main.js's
-  // `swControlled` comment; sdk/gui/taskbar.ts's adoptTaskbarStyles() and
-  // js/app-mount.js's doMountWindow take the identical dodge). A static
-  // import here would reintroduce exactly that first-boot race.
-  // initDesktop() itself only runs from startSession(), which main.js gates
-  // on `await swControlled`, so the dynamic import is safe here — and it's
-  // AWAITED (unlike the taskbar's fire-and-forget `.then()`) so no icon can
+  // Await the sheet before any icon is stamped, so no icon can
   // ever stamp before its styles land; initDesktop() already awaits the VFS
   // listing below, so this costs nothing extra.
   const { adoptDesktopStyles } = await import("../../sdk/gui/desktop.ts");
@@ -707,7 +696,9 @@ export async function initDesktop() {
     const target = ev.target as HTMLElement;
     return !!(
       target.closest &&
-      target.closest(`${WINDOW_SEL}, yore-taskbar, yore-start-menu, .yore-context-menu`)
+      target.closest(
+        `${WINDOW_SEL}, #yore-taskbar, #yore-start-menu, yore-surface, .yore-context-menu`,
+      )
     );
   };
   document.addEventListener("drop", (ev) => {

@@ -594,8 +594,7 @@ function drawSprite(
   }
 }
 
-// The 8x8 tile is built on an `OffscreenCanvas` (not
-// `document.createElement("canvas")`) so this file stays DOM-free.
+// The 8x8 tile is built on an `OffscreenCanvas` so this file stays DOM-free.
 function ensureDither(
   ctx: OffscreenCanvasRenderingContext2D,
   fg: string,

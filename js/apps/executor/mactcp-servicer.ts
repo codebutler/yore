@@ -20,7 +20,7 @@
 // blocks in memory.atomic.wait32; here we park on waitAsync(ctrl, I_TURN,
 // TURN_WORKER), service() one request against the net bridge, write the
 // response, flip the turn back, notify the guest awake, and re-arm. The ring is
-// carved out of the guest's shared wasm heap at `_pc_mactcp_ring()`, exactly
+// carved out of the guest's shared wasm heap at `_yore_mactcp_ring()`, exactly
 // like the /mac ring — a separate ring so a blocking TCPRcv parked on the net
 // futex can't stall a /mac file call and vice-versa.
 //
@@ -42,7 +42,7 @@ type WaitAsync = (
 
 /** A futex ring carved out of a larger SharedArrayBuffer — Executor maps the
  *  guest's whole `wasmMemory` here with the fixed byte range at
- *  `_pc_mactcp_ring()`, so both the emulator pthread's driver and this servicer
+ *  `_yore_mactcp_ring()`, so both the emulator pthread's driver and this servicer
  *  read/write the same shared bytes. Same shape as the /mac RingRegion. */
 export interface MacTcpRingRegion {
   buffer: SharedArrayBuffer;

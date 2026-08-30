@@ -61,7 +61,7 @@ describe("windowHandle interning", () => {
     // The WeakMap is keyed by elements, so a handle used to MISS it and mint a
     // second handle wrapping the handle itself — silent until a method reached
     // for classList/dataset. `windowAt()` has always had this guard; the two
-    // agree now. `El.closestWindow()` returning a handle makes it reachable.
+    // agree now. `elementWindow()` returning a handle makes it reachable.
     const h = windowHandle(fakeWindow());
     expect(windowHandle(h)).toBe(h);
     expect(windowHandle(windowHandle(h))).toBe(h);

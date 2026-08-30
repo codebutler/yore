@@ -31,14 +31,12 @@ import { createPageDriver, type PageEntry, type PageWin } from "./driver.ts";
 import { onPageHide } from "../../../sdk/platform/dom.ts";
 import { pathLabel } from "./page-model.ts";
 import { clearDocumentContext } from "../../awareness-state.ts";
+import type * as ShareModule from "./share.ts";
 
 // Minimal, DOM-lib-independent view of the members this DOM-free lifecycle
-// file touches on a yore-window element. `mountToolkitInstanceWindow`'s `win`
-// is a real (but bare) `Element` — missing `.dataset`/`.setTitle`/
-// `._instance`, which only exist on the `HTMLElement` augmentation in
-// js/types/globals.d.ts — so every handle this file receives is treated as
-// `unknown` and narrowed to this shape at the point of use, mirroring
-// `_instance` already being `unknown` on that same ambient augmentation.
+// file touches on a yore-window element. `mountToolkitInstanceWindow` hands
+// out an opaque handle, so every value this file receives is treated as
+// `unknown` and narrowed to this app-owned shape at the point of use.
 interface WinHandle {
   classList: { contains(name: string): boolean };
   dataset: Record<string, string | undefined>;
@@ -46,11 +44,6 @@ interface WinHandle {
   setTitle(label: string): void;
   _instance?: PageEntry;
 }
-
-// The lazily-imported collab module (./share.ts), typed off its own exports
-// rather than duplicating yorelink/yorelink-doc.ts's unexported hook/status
-// shapes — same `typeof import(...)` pattern as js/apps/egg's lazy modules.
-type ShareModule = typeof import("./share.ts");
 
 // The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
 // off a share-status callback.
@@ -134,7 +127,7 @@ export function create() {
         if (!surface) return null;
         if (format === "pdf") {
           // pdfFromHost is export-pdf.ts's host-handle door: the surface hands
-          // over its content host as a platform `El`, and the one `.raw` read
+          // over its content host as a platform `HTMLElement`, and the one `.raw` read
           // lives inside that fenced module (design doc Decision 7, "Page's
           // PDF export").
           const { pdfFromHost } = await import("../../export-pdf.ts");
@@ -164,8 +157,8 @@ export function create() {
   };
 
   // Collab module is lazy — the network stack stays offline until Share.
-  let _share: ShareModule | null = null;
-  async function shareModule(): Promise<ShareModule> {
+  let _share: typeof ShareModule | null = null;
+  async function shareModule(): Promise<typeof ShareModule> {
     if (!_share) _share = await import("./share.ts");
     return _share;
   }

@@ -76,7 +76,7 @@
 //   layeredBase   — toolkit windows only (set by js/gui-app.ts, never by an
 //                   app manifest directly): adopts `layeredBaseSheets()`
 //                   (js/app-styles.js) instead of the default `appBaseSheets()`
-//                   — the shared base.css/icons.css/window-body/yore-table.css
+//                   — the shared base.css/icons.css/window-body rules
 //                   wrapped in `@layer legacy-base` so sdk/gui/toolkit.ts's
 //                   compiled pseudo-state classes (real :hover/:active/etc.,
 //                   in style-rule.ts's named layers) can outrank base.css's
@@ -219,19 +219,19 @@ import { bindWindowFrame } from "./window-manager/index.ts";
 import { hostModal, createModalHost, attachSheet } from "./window-manager/dialog-host.ts";
 import { APPS, registerWindow } from "./app-registry.ts";
 import { loadGeom, saveGeom } from "./window-geom-store.ts";
-import { DocumentCfg } from "./document-window.ts";
+import type { DocumentCfg } from "./document-window.ts";
 import type { WindowEl } from "./window-manager/window-el.ts";
 import { windowHandle } from "../sdk/platform/window.ts";
-import { El } from "../sdk/platform/dom.ts";
+
+import type { Widget as GuiWidget } from "../sdk/gui/toolkit.ts";
 
 // The manifest shape mountWindow accepts — one field per documented option
 // in the header comment above. Kept permissive (all optional except app +
 // title + body come from real call sites) since legacy .js callers are
-// loosely checked. `El` is accepted alongside a raw `Node` so a DOM-free
-// composer (js/lib/toy-shell.ts's `buildToyShell()`) can hand its wrapper
-// through opaquely — the `.raw` unwrap happens here, at the DOM boundary,
-// never in the caller (#627 Phase 3 §2).
-type BodyNode = Node | Node[] | El | null | undefined;
+// loosely checked. `HTMLElement` and toolkit Widgets are accepted alongside raw Nodes
+// so callers hand ownership to the mount boundary without unwrapping them.
+type BodyPart = Node | HTMLElement | GuiWidget | null | undefined;
+type BodyNode = BodyPart | BodyPart[];
 export interface WindowManifest {
   app: string;
   title: string;
@@ -418,16 +418,12 @@ export async function mountWindow(manifest: WindowManifest) {
 }
 
 async function doMountWindow(manifest: WindowManifest) {
-  // Dynamically imported (never a static top-level import of this .js file)
-  // because window-surface.ts is a `.ts` module: a static import would pull
-  // it into app-mount.js's eagerly-loaded module graph (app-mount.js is
-  // statically imported from boot-session.js, itself statically imported
-  // from main.js BEFORE the service worker is guaranteed to control the
-  // page — see main.js's `swControlled` comment). A dynamic import here
-  // only resolves once `doMountWindow` actually RUNS, which main.js now
-  // gates on `swControlled` before the first window (the Log On panel) ever
-  // mounts.
-  const { WindowSurface } = await import("../sdk/gui/window-surface.ts");
+  // Load the window surface when the first window is actually mounted rather
+  // than while the app-mount module is evaluated.
+  const [{ WindowSurface }, { Widget }] = await Promise.all([
+    import("../sdk/gui/window-surface.ts"),
+    import("../sdk/gui/toolkit.ts"),
+  ]);
 
   // Field map: manifest → WindowSurfaceOptions. Fields WindowSurfaceOptions
   // doesn't model (app, classNames, instanceKey, trayId, startClosed,
@@ -478,7 +474,7 @@ async function doMountWindow(manifest: WindowManifest) {
     mobile: isMobile(),
     minimized: manifest.minimized,
   });
-  const win = surface.el as WindowEl;
+  const win = surface.__deprecated_el as WindowEl;
 
   win.setAttribute("app", manifest.app);
   // Extra CSS classes (e.g. dialog windows tag themselves 'yore-dialog' so the
@@ -563,9 +559,10 @@ async function doMountWindow(manifest: WindowManifest) {
     });
   }
 
-  // Resolve the body before mounting the shadow root. body can be: a Node,
-  // an array of Nodes, a function returning either, or a Promise of either
-  // (template loaders are async). appendBodyNode queues each node until
+  // Resolve the body before mounting the shadow root. body can be a Node, HTMLElement,
+  // Widget, an array of those, a function returning one, or a Promise
+  // (template loaders are async). The surface owns Widgets; appendBodyNode
+  // queues native nodes until
   // `mountToContent` attaches the shadow (below), mirroring yore-window's old
   // "append light-DOM children before connect, connectedCallback wraps them
   // in <yore-body>" timing.
@@ -574,12 +571,14 @@ async function doMountWindow(manifest: WindowManifest) {
     rawBody && typeof (rawBody as Promise<BodyNode>).then === "function"
       ? await (rawBody as Promise<BodyNode>)
       : (rawBody as BodyNode);
-  const bodyNode = resolvedBody instanceof El ? resolvedBody.raw : resolvedBody;
-  if (Array.isArray(bodyNode)) {
-    for (const n of bodyNode) if (n) surface.appendBodyNode(n);
-  } else if (bodyNode) {
-    surface.appendBodyNode(bodyNode);
-  }
+  const appendBodyPart = (part: BodyPart): void => {
+    if (!part) return;
+    if (part instanceof Widget) surface.body(part);
+    else surface.appendBodyNode(part);
+  };
+  if (Array.isArray(resolvedBody)) {
+    for (const part of resolvedBody) appendBodyPart(part);
+  } else appendBodyPart(resolvedBody);
 
   // Every window's body renders in a shadow root on yore-body; resolve its
   // adopted stylesheet set before the shadow attaches (mountToContent
@@ -653,7 +652,7 @@ async function doMountWindow(manifest: WindowManifest) {
   bindWindowFrame(surface);
 
   // Document-menu click handler. The titlebar is stamped synchronously in
-  // WindowSurface's constructor (before mount), so .yore-title is already in
+  // WindowSurface's constructor (before mount), so the semantic title is already in
   // the DOM by this point.
   if (manifest.document) {
     // Capture the narrowed cfg — the awaited import (and the deferred click
@@ -668,7 +667,7 @@ async function doMountWindow(manifest: WindowManifest) {
     installDocumentClose(win, docCfg);
     installDocumentRename(win, docCfg);
     installDocumentDirtyTracking(win, docCfg);
-    const titleEl = win.querySelector("yore-titlebar > .yore-title");
+    const titleEl = win.querySelector("yore-titlebar > yore-title");
     if (titleEl) {
       // Single click → menu. Double click on the label → rename. The
       // browser fires both click events of a dblclick before dblclick
@@ -678,7 +677,7 @@ async function doMountWindow(manifest: WindowManifest) {
         e.stopPropagation();
         // While the label is in edit mode, the user is positioning the
         // text caret. Suppress menu interactions until rename commits.
-        if (titleEl.querySelector(".yore-title-label[contenteditable]")) return;
+        if (titleEl.querySelector("yore-title-label[contenteditable]")) return;
         if (win._docClickTimer) clearTimeout(win._docClickTimer);
         win._docClickTimer = setTimeout(() => {
           win._docClickTimer = null;

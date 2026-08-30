@@ -15,7 +15,7 @@
 import { makeDraggable } from "../drop-targets.ts";
 import { workingArea } from "../window-manager/index.ts";
 import { clampToMain } from "./section-layout.ts";
-import { wrapEl, type El } from "../../sdk/platform/dom.ts";
+import { onElementDragDelegated } from "../../sdk/platform/dom.ts";
 
 type DesktopIconEl = HTMLElement & { _persistPosition?: (pos: { x: number; y: number }) => void };
 
@@ -55,7 +55,7 @@ export function wireDesktopIconDrag(
   // it up for every selected sibling without each sibling needing to
   // know about every other. Refreshed on each render.
   (iconEl as DesktopIconEl)._persistPosition = onReposition;
-  const item = wrapEl(iconEl);
+  const item = iconEl;
   // Capture the grab offset + per-icon starting positions at dragstart
   // so dragend can place the icons where the cursor is *relative to the
   // original click point*, applying one delta to the whole selection.
@@ -63,30 +63,30 @@ export function wireDesktopIconDrag(
   let grabOffsetY = 0;
   let multiStart:
     | {
-        el: El;
+        el: HTMLElement;
         persist: ((pos: { x: number; y: number }) => void) | undefined;
         startRight: number;
         startTop: number;
       }[]
     | null = null; // null = single drag; otherwise snapshot of selected
-  item.onDragDelegated("dragstart", (_target, e) => {
-    const r = item.measure();
+  onElementDragDelegated(item, "dragstart", (_target, e) => {
+    const r = item.getBoundingClientRect();
     grabOffsetX = e.x - r.left;
     grabOffsetY = e.y - r.top;
     // Multi-reposition only when this icon is part of an active
     // multi-selection. Built-ins ride along too — they don't carry a
     // path but they do reposition.
     multiStart = null;
-    if (item.hasClass("is-selected")) {
+    if (item.classList.contains("is-selected")) {
       const all = selectedIcons(iconEl);
       if (all.length > 1) {
         multiStart = all.map((raw) => {
-          const el = wrapEl(raw);
+          const el = raw;
           return {
             el,
             persist: raw._persistPosition,
-            startRight: parseFloat(el.readStyle("right")) || 0,
-            startTop: parseFloat(el.readStyle("top")) || 0,
+            startRight: parseFloat(el.style.getPropertyValue("right")) || 0,
+            startTop: parseFloat(el.style.getPropertyValue("top")) || 0,
           };
         });
       }
@@ -99,9 +99,9 @@ export function wireDesktopIconDrag(
     // drop targets to consume.
     getDragPaths: srcPath
       ? () => {
-          if (!item.hasClass("is-selected")) return [srcPath];
+          if (!item.classList.contains("is-selected")) return [srcPath];
           const paths = selectedIcons(iconEl)
-            .map((raw) => wrapEl(raw).getData("path"))
+            .map((raw) => raw.dataset["path"])
             .filter((p): p is string => Boolean(p));
           return paths.length > 1 ? paths : [srcPath];
         }
@@ -110,7 +110,7 @@ export function wireDesktopIconDrag(
       if (!multiStart) return;
       // Dim every selected icon so the user sees the whole group is
       // in flight, not just the one the OS renders as the drag image.
-      for (const m of multiStart) m.el.addClass("dragging");
+      for (const m of multiStart) m.el.classList.add("dragging");
     },
     onDragEnd: ({ uncaught, clientX, clientY }) => {
       const snapshot = multiStart;
@@ -118,13 +118,13 @@ export function wireDesktopIconDrag(
       // Always clear the dragging class — we may have added it to
       // siblings that the source's own dragend wouldn't normally touch.
       if (snapshot) {
-        for (const m of snapshot) m.el.removeClass("dragging");
+        for (const m of snapshot) m.el.classList.remove("dragging");
       }
       // A folder or trash consumed the drop — the file moved away.
       if (!uncaught) return;
       // dragend with (0,0) means the OS cancelled the drag (Esc, etc.).
       if (clientX === 0 && clientY === 0) return;
-      const r = item.measure();
+      const r = item.getBoundingClientRect();
       // Anchor against the working area (not the raw viewport) so the
       // top-right model stays correct when the taskbar is docked on the
       // top or right edge and yore-desktop is inset away from those edges.
@@ -134,18 +134,18 @@ export function wireDesktopIconDrag(
       // Clamp into the main section so an icon can't be dropped into the
       // area owned by the Trash (or off-screen).
       if (snapshot) {
-        const deltaRight = newRight - (parseFloat(item.readStyle("right")) || 0);
-        const deltaTop = newTop - (parseFloat(item.readStyle("top")) || 0);
+        const deltaRight = newRight - (parseFloat(item.style.getPropertyValue("right")) || 0);
+        const deltaTop = newTop - (parseFloat(item.style.getPropertyValue("top")) || 0);
         for (const m of snapshot) {
           const pos = clampToMain({ x: m.startRight + deltaRight, y: m.startTop + deltaTop }, area);
-          m.el.style("right", pos.x + "px");
-          m.el.style("top", pos.y + "px");
+          m.el.style.setProperty("right", pos.x + "px");
+          m.el.style.setProperty("top", pos.y + "px");
           if (m.persist) m.persist(pos);
         }
       } else {
         const pos = clampToMain({ x: newRight, y: newTop }, area);
-        item.style("right", pos.x + "px");
-        item.style("top", pos.y + "px");
+        item.style.setProperty("right", pos.x + "px");
+        item.style.setProperty("top", pos.y + "px");
         onReposition(pos);
       }
     },

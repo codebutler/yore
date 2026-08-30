@@ -6,7 +6,7 @@
 //
 // DOM-free (#627 Phase 5 stage 6): replay draws onto the webworker-lib
 // `OffscreenCanvasRenderingContext2D` the paint driver hands out (a platform
-// `CanvasEl.ctx()`), and the baseline-image blit decodes through the
+// `Canvas.context()`), and the baseline-image blit decodes through the
 // platform's `decodeImage` — no DOM type is named (no-DOM gate,
 // tsconfig.nodom.json).
 //

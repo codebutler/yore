@@ -77,7 +77,7 @@ import {
   type BurstPanelsCallbacks,
   type BurstPanelsHandle,
 } from "./panels.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
 import { createHistory, historyKeydown } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { isTextInput } from "../../keyboard.ts";
@@ -198,10 +198,11 @@ export interface BurstShareInfo {
   update(s: unknown): void;
   close(): void;
 }
-// The yore-window handle as Burst uses it (setTitle/_history are stamped by
-// app-mount / index.ts; shared optional declarations in js/types/globals.d.ts).
+// The yore-window handle as Burst uses it (methods/state are stamped by
+// app-mount / index.ts and are deliberately local to window-shaped values).
 export interface BurstWin extends HTMLElement {
   setTitle(label: string): void;
+  setKeyHandler(fn: (e: KeyboardEvent) => boolean | void): void;
   // Declared explicitly (not just inherited) so the DOM-free index.ts — which
   // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
   // fails to resolve — still sees the members it drives on the opaque handle.
@@ -303,11 +304,11 @@ function adoptSheet(rootNode: ShadowRoot | Document): void {
 }
 
 export function createBurstDriver(
-  hosts: { stage: Host; rail: Host },
+  hosts: { stage: Box; rail: Box },
   entry: BurstEntry,
 ): BurstDriver {
   // ── Stage DOM (pane A) ──────────────────────────────────────────────────
-  const wrap = hosts.stage.node().raw;
+  const wrap = hosts.stage.__deprecated_el;
   wrap.className = "burst-canvas-wrap";
   const stage = document.createElement("div");
   stage.className = "burst-stage";
@@ -322,9 +323,8 @@ export function createBurstDriver(
   entry.overlay = overlay;
 
   // ── Rail (pane B) — a panels.ts widget tree mounted whole ───────────────
-  const rail = hosts.rail.node().raw;
   const panelsView = createPanelsView(panelCallbacks(entry));
-  rail.appendChild(panelsView.root.el);
+  hosts.rail.child(panelsView.root);
   entry.panels = panelsView;
 
   entry.root = stage.getRootNode();

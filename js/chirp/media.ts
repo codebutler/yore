@@ -7,8 +7,8 @@
 //
 // `hashBlob` and `mediaKind` are pure leaves (crypto.subtle + Blob only) →
 // bun-testable, as is `prepareMedia`'s video/audio pass-through branch.
-// `prepareImage` needs createImageBitmap + canvas, so the image branch runs in
-// the browser and is exercised via Playwright, not bun.
+// `prepareImage` needs createImageBitmap + OffscreenCanvas, so the image branch
+// runs in the browser and is exercised via Playwright, not bun.
 
 import { bytesToHex } from "../identity.ts";
 
@@ -74,16 +74,13 @@ export async function prepareImage(fileOrBlob: ImageBitmapSource, maxDim = 1600)
   const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
   const w = Math.max(1, Math.round(bitmap.width * scale));
   const h = Math.max(1, Math.round(bitmap.height * scale));
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
+  const canvas = new OffscreenCanvas(w, h);
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("2d canvas context unavailable");
   ctx.drawImage(bitmap, 0, 0, w, h);
   bitmap.close?.();
   const mime = "image/jpeg";
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, 0.85));
-  if (!blob) throw new Error("image encode failed");
+  const blob = await canvas.convertToBlob({ type: mime, quality: 0.85 });
   const hash = await hashBlob(blob);
   return { blob, mime, w, h, hash };
 }

@@ -10,7 +10,6 @@ import {
   Icon,
   Img,
   Span,
-  TextArea,
   Window,
   accent,
   bgButton,
@@ -23,8 +22,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { createComposer, scrollToBottom } from "./buzz-window.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
+import { createComposer } from "./buzz-window.ts";
 import { receiptGlyph, smileyTokens } from "./buzz-model.ts";
 import type { Body, ImMsg, BuzzStore } from "./store.ts";
 
@@ -124,7 +122,6 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
   }
 
   // ── message log ────────────────────────────────────────────────────────
-  let logEl: Host | null = null;
   function renderMsg(m: ImMsg): Box {
     if (m.system) {
       return new Box()
@@ -171,14 +168,11 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .size(13)
     .lineHeight(1.45)
     .color(fg(0.9))
-    .cls("yore-selectable")
+    .selectable()
     .child(each(convo.messages, renderMsg, new Box().flexCol()));
-  log.hostEl((el) => {
-    logEl = el;
-  });
   effect(() => {
     convo.messages.get();
-    setTimeout(() => scrollToBottom(logEl), 0);
+    setTimeout(() => log.resetScroll(Number.MAX_SAFE_INTEGER), 0);
   });
 
   const typing = new Box()
@@ -208,7 +202,6 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
       )
       .onClick(() => {
         sig.set(!sig.get());
-        composer.applyPreview();
       });
   }
 
@@ -228,8 +221,8 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .items("center")
     .border(accent(0.3))
     .bg(bgButton())
-    .padX(2);
-  colorSlot.hostEl((el) => composer.bindColor(el));
+    .padX(2)
+    .child(composer.colorInput);
 
   const toolbar = new Box()
     .flexRow()
@@ -248,17 +241,31 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .child(smileyBtn);
 
   // ── composer input ───────────────────────────────────────────────────────
-  const textarea = new TextArea()
+  const textarea = composer.textarea
     .grow()
     .wFull()
-    .rows(3)
     .resize("none")
     .font("'Cairo', 'Geist Mono', sans-serif")
     .size(13)
     .lineHeight(1.4)
     .padX(6)
-    .padY(4);
-  textarea.hostEl((el) => composer.bindTextarea(el));
+    .padY(4)
+    .bindStyle(
+      "font-weight",
+      computed(() => (bold.get() ? "700" : "400")),
+    )
+    .bindStyle(
+      "font-style",
+      computed(() => (italic.get() ? "italic" : "normal")),
+    )
+    .bindStyle(
+      "text-decoration",
+      computed(() => (underline.get() ? "underline" : "none")),
+    )
+    .bindStyle(
+      "color",
+      computed(() => (color.get() === "#000000" ? "" : color.get())),
+    );
   const inputRow = new Box()
     .flexRow()
     .gap(6)

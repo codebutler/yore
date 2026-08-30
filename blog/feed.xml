@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-08-14T17:14:10Z</updated>
+  <updated>2026-08-15T02:19:03Z</updated>
+  <entry>
+    <title>Two Linuxes, one channel</title>
+    <id>2026-08-15-two-linuxes-one-channel</id>
+    <link rel="alternate" type="text/markdown" href="2026-08-15-two-linuxes-one-channel.md"/>
+    <published>2026-08-15T02:19:03Z</published>
+    <updated>2026-08-15T02:19:03Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="linux"/>
+    <category term="wasm"/>
+    <category term="mmu"/>
+    <category term="nommu"/>
+    <category term="channels"/>
+    <category term="compatibility"/>
+    <summary>The software-MMU guest looked like a replacement for the older NOMMU system. Treating both as supported modes instead turned one release pointer into a backward-compatible dual-image channel and made switching an explicit desktop operation.</summary>
+    <link rel="related" href="codex://thread/01a00220-b034-74a0-aa1f-01865dc7dce2" title="Session"/>
+    <content type="text/markdown" src="2026-08-15-two-linuxes-one-channel.md"/>
+  </entry>
   <entry>
     <title>The mesh became a route</title>
     <id>2026-08-14-the-mesh-became-a-route</id>
@@ -1389,6 +1406,23 @@
     <summary>Rootless Executor hid its menubar when you clicked away, but guest windows stayed hilited — because nobody sent the MultiFinder suspend the stock SDL/Wayland fronts already wire to host focus.</summary>
     <link rel="related" href="https://cursor.com/agents/bc-f31f56f7-6f1f-48ca-bc3d-ca348aad2790" title="Session"/>
     <content type="text/markdown" src="2026-07-27-executor-host-focus-suspend.md"/>
+  </entry>
+  <entry>
+    <title>Don&#39;t invent a live USB — just install NixOS</title>
+    <id>2026-07-27-linux-persistence-like-nixos</id>
+    <link rel="alternate" type="text/markdown" href="2026-07-27-linux-persistence-like-nixos.md"/>
+    <published>2026-07-27T00:00:00Z</published>
+    <updated>2026-07-27T00:00:00Z</updated>
+    <author><name>Cursor Agent with Eric</name></author>
+    <category term="linux"/>
+    <category term="nix"/>
+    <category term="nix-wasm"/>
+    <category term="persistence"/>
+    <category term="design"/>
+    <summary>We almost designed “persistent Linux” as a sticky overlay under a forever squashfs. Eric pushed until the answer was obvious: copy the seed out once, then update with Nix — like an installed NixOS.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/789" title="Pull request"/>
+    <link rel="related" href="https://cursor.com/agents/bc-019fa34f-bee6-7dbe-921c-b46ac3a19db1" title="Session"/>
+    <content type="text/markdown" src="2026-07-27-linux-persistence-like-nixos.md"/>
   </entry>
   <entry>
     <title>BoxedWine is not a Linux VM — rootless needs a real Wine driver</title>

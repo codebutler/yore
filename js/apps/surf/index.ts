@@ -5,6 +5,7 @@
 // Scripting verbs act on the frontmost window via `active()`.
 
 import { toolkitApp } from "../../gui-app.ts";
+import { YoreError } from "../../errors.ts";
 import { ensureNetworkForBrowse } from "../../net-web/index.ts";
 import { buildSurfView, type SurfView } from "./view.ts";
 
@@ -55,9 +56,7 @@ export function create() {
   function front(): SurfView {
     const inst = app.active();
     if (!inst) {
-      const err = new Error("no Surf window is open") as Error & { code: string };
-      err.code = "APP_NOT_RUNNING";
-      throw err;
+      throw new YoreError("No Surf window is open", "APP_NOT_RUNNING");
     }
     return inst;
   }

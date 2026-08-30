@@ -213,7 +213,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .rounded("50%")
       .bg(fg(0.08))
       .bindStyle("object-fit", coverSig)
-      .bindAttr("src", srcSig);
+      .bindSrc(srcSig);
     let custom = false;
     store.identiconDataUri(pk, size).then((uri) => {
       if (!custom) srcSig.set(uri);
@@ -570,13 +570,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   function composer(): Box {
     const ta = new TextArea()
-      .attr("maxlength", String(MAX_CHARS))
+      .maxLen(MAX_CHARS)
       .placeholder("What's happening?")
       .resizable("vertical")
       .minH(56)
       .wFull()
       .onInput((v) => composeText.set(v));
-    ta.hostEl((el) => onCleanup(attachAutocomplete(el, { getCandidates: autocompleteCandidates })));
+    onCleanup(attachAutocomplete(ta, { getCandidates: autocompleteCandidates }));
 
     const preview = new Box()
       .relative()
@@ -963,14 +963,14 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   function replyComposer(): Box {
     const ta = new TextArea()
-      .attr("maxlength", String(MAX_CHARS))
+      .maxLen(MAX_CHARS)
       .placeholder("Post your reply")
       .resizable("vertical")
       .minH(48)
       .grow()
       .onInput((v) => replyText.set(v));
     replyTA = ta;
-    ta.hostEl((el) => onCleanup(attachAutocomplete(el, { getCandidates: autocompleteCandidates })));
+    onCleanup(attachAutocomplete(ta, { getCandidates: autocompleteCandidates }));
     const btn = new Button("Reply")
       .bindDisabled(computed(() => replyText.get().trim().length === 0))
       .onClick(async () => {
@@ -1504,7 +1504,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     .bg("var(--bg-window)")
     .child(new Tabs(TABS, tabSel))
     .child(body)
-    .child(new StatusBar().cls("yore-selectable").child(new Label().bindText(statusText)));
+    .child(new StatusBar().selectable().child(new Label().bindText(statusText)));
 
   // Tray attention: badge while unread accumulates AND the window isn't the
   // foreground view (index.ts owns tray add/remove; the badge is reactive here).

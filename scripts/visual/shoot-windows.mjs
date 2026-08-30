@@ -102,7 +102,7 @@ await page.goto(`${BASE}/?user=${encodeURIComponent(SCREEN_NAME)}&welcome=0&save
 // fill it if empty, then click Log On + wait for it to go away. If ?user=
 // already handled it, the panel never appears and the wait just times out.
 try {
-  const logOn = page.locator("button.yore-dialog-btn.primary").filter({ hasText: /log on/i });
+  const logOn = page.locator(".yore-dialog").getByRole("button", { name: /log on/i });
   await logOn.waitFor({ state: "visible", timeout: 6000 });
   const input = page.locator(".boot-field-row input").first();
   if ((await input.count()) && !(await input.inputValue())) await input.fill(SCREEN_NAME);
@@ -438,11 +438,9 @@ const SCENES = [
   },
   {
     name: "sys-start-menu",
-    shoot: "yore-start-menu, .yore-start-menu",
+    shoot: "#yore-start-menu",
     open: async () => {
-      (
-        document.querySelector("yore-start-button") || document.querySelector(".yore-start-button")
-      )?.click();
+      document.querySelector("#yore-start-button")?.click();
     },
   },
   // Network Status window (tray Status…). Offline/not-connected chrome —
@@ -574,7 +572,7 @@ for (const sc of SCENES) {
         document.querySelectorAll("dialog.yore-dialog").forEach((d) => d.remove());
         document
           .querySelectorAll(
-            ".yore-context-menu,.yore-file-picker,.yore-ql-backdrop,yore-start-menu,.yore-start-menu,.yore-modal-host,.yore-dialog-sheet-dim",
+            ".yore-context-menu,.yore-file-picker,.yore-ql-backdrop,#yore-start-menu,.yore-modal-host,.yore-dialog-sheet-dim",
           )
           .forEach((e) => e.remove());
         document.querySelectorAll(".yore-window:not([data-pre-scene])").forEach((w) => w.remove());

@@ -5,6 +5,7 @@
 import { test, expect } from "bun:test";
 import { vfsSyncBacking, type VfsBackingApi } from "./vfs-backing.ts";
 import { VfsError } from "../kernel/wasi/sync-vfs.ts";
+import { YoreError } from "../errors.ts";
 
 // A minimal js/vfs stand-in: a flat Map of absolute paths → node. Files hold
 // bytes; folders are markers. Enough surface for the backing to drive.
@@ -34,8 +35,8 @@ function fakeVfs(seed: Record<string, Node | string> = {}) {
     },
     async list(path) {
       const n = nodes.get(path);
-      if (!n) throw Object.assign(new Error("ENOENT: " + path), { code: "ENOENT" });
-      if (n.type !== "folder") throw Object.assign(new Error("ENOTDIR"), { code: "ENOTDIR" });
+      if (!n) throw new YoreError(`No such path: ${path}`, "ENOENT");
+      if (n.type !== "folder") throw new YoreError(`Not a directory: ${path}`, "ENOTDIR");
       const prefix = path === "/" ? "/" : path + "/";
       const out: Array<{ name: string; type: string }> = [];
       for (const [key, node] of nodes) {
@@ -48,13 +49,13 @@ function fakeVfs(seed: Record<string, Node | string> = {}) {
     },
     async readBlob(path) {
       const n = nodes.get(path);
-      if (!n) throw new Error("ENOENT: " + path); // message-only, like js/vfs read()
+      if (!n) throw new YoreError(`No such path: ${path}`, "ENOENT");
       if (n.type === "folder") return new Blob([]);
       return new Blob([n.bytes as BlobPart]);
     },
     async write(path, record) {
       if (!nodes.has(parentOf(path))) {
-        throw Object.assign(new Error("ENOENT: " + parentOf(path)), { code: "ENOENT" });
+        throw new YoreError(`No such path: ${parentOf(path)}`, "ENOENT");
       }
       const blob = (record as { blob: Blob }).blob;
       nodes.set(path, { type: "file", bytes: new Uint8Array(await blob.arrayBuffer()) });
@@ -63,12 +64,12 @@ function fakeVfs(seed: Record<string, Node | string> = {}) {
       if (!nodes.has(path)) nodes.set(path, { type: "folder" });
     },
     async remove(path) {
-      if (!nodes.has(path)) throw Object.assign(new Error("ENOENT: " + path), { code: "ENOENT" });
+      if (!nodes.has(path)) throw new YoreError(`No such path: ${path}`, "ENOENT");
       nodes.delete(path);
     },
     async move(src, dst) {
       const n = nodes.get(src);
-      if (!n) throw Object.assign(new Error("ENOENT: " + src), { code: "ENOENT" });
+      if (!n) throw new YoreError(`No such path: ${src}`, "ENOENT");
       nodes.delete(src);
       nodes.set(dst, n);
     },
@@ -183,7 +184,7 @@ test("a read-only mount surfaces EROFS from the underlying vfs", async () => {
   const roApi: VfsBackingApi = {
     ...api,
     async write() {
-      throw Object.assign(new Error("EROFS"), { code: "EROFS" });
+      throw new YoreError("Read-only filesystem", "EROFS");
     },
   };
   const fs = vfsSyncBacking(roApi, "/Home/Games");

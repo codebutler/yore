@@ -39,7 +39,6 @@ import {
   type TreeNode,
   type SelectOption,
 } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface SearchMatchItem {
   k: number;
@@ -71,8 +70,8 @@ export interface ViewerViewHandle {
   /** Opaque host elements — render-engine.ts appends the real pdf.js canvas/
    *  IntersectionObserver-driven DOM into these. Never read/cast in .ts app
    *  code — pass straight through to render-engine.ts (see `Widget.hostEl`). */
-  scrollHost: Host;
-  thumbsHost: Host;
+  scrollHost: Box;
+  thumbsHost: Box;
 
   sidebarCollapsed: Signal<boolean>;
   activeTab: Signal<string>;
@@ -137,21 +136,21 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .minW(0)
     .h(22)
     .align("center")
-    .attr("inputmode", "numeric")
-    .attr("aria-label", "Page number")
+    .inputMode("numeric")
+    .ariaLabel("Page number")
     .tooltip("Page number")
     .bindValue(pageInputValue)
     .onEnter((v) => h.onPageCommit(v))
     .onBlur((v) => h.onPageCommit(v));
-  pageInput.on("focus", () => pageInputFocused.set(true));
-  pageInput.on("blur", () => pageInputFocused.set(false));
+  pageInput.onFocus(() => pageInputFocused.set(true));
+  pageInput.onBlur(() => pageInputFocused.set(false));
   const pageTotal = new Label().opacity(0.7).nowrap().bindText(pageTotalText);
   const nextBtn = new IconButton("chevron-down", "Next page (↓)").onClick(h.onNext);
   const zoomOutBtn = new IconButton("minus", "Zoom out (−)").onClick(h.onZoomOut);
   const zoomSelect = new Select([])
     .minW(104)
     .tooltip("Zoom")
-    .attr("aria-label", "Zoom")
+    .ariaLabel("Zoom")
     .bindOptions(zoomOptions)
     .bindValue(zoomValue)
     .onChange(h.onZoomChange);
@@ -174,16 +173,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
 
   // ── Sidebar (Pages / Contents / Find) ───────────────────────────────
   const thumbsHostBox = new Box().flexCol().items("center").gap(10).padX(8).padY(12);
-  let thumbsHost: Host | null = null;
-  thumbsHostBox.hostEl((el) => {
-    thumbsHost = el;
-  });
-  const thumbsPane = new Box()
-    .grow()
-    .minH(0)
-    .scrollY()
-    .cls("yore-scroll-thin")
-    .child(thumbsHostBox);
+  const thumbsPane = new Box().grow().minH(0).scrollY().thinScrollbar().child(thumbsHostBox);
 
   const outlineTree = new Tree().p(4);
   outlineTree.bindVisible(computed(() => outlineNodes.get().length > 0));
@@ -197,7 +187,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .grow()
     .minH(0)
     .scrollY()
-    .cls("yore-scroll-thin")
+    .thinScrollbar()
     .child(outlineTree)
     .child(outlineEmpty);
 
@@ -206,9 +196,8 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   // keystroke (including its built-in clear button) — drive the engine's
   // debounced search off it (same recipe as Atlas's city search).
   searchField.own(effect(() => h.onSearchInput(searchQuery.get())));
-  searchField.on("keydown", (e) => {
-    const ke = e as Event & { key: string; shiftKey: boolean };
-    if (ke.key === "Enter") h.onSearchEnter(ke.shiftKey);
+  searchField.onKeys((key) => {
+    if (key.kind === "down" && key.key === "Enter") h.onSearchEnter(key.shift);
   });
   const searchBar = new Box().flexNone().p(8).child(searchField);
   const searchSummaryLabel = new Label().opacity(0.7).size(13).padX(10).bindText(searchSummary);
@@ -256,7 +245,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .flexCol()
     .child(searchBar)
     .child(searchSummaryLabel)
-    .child(new Box().grow().minH(0).scrollY().cls("yore-scroll-thin").child(resultsBox))
+    .child(new Box().grow().minH(0).scrollY().thinScrollbar().child(resultsBox))
     .child(searchEmpty);
 
   const tabbedPane = new TabbedPane(
@@ -298,10 +287,6 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
 
   // ── Page scroll area (real DOM owned by render-engine.ts) ────────────────
   const scrollHostBox = new Box().grow().relative().scrollY().bg(fg(0.1));
-  let scrollHost: Host | null = null;
-  scrollHostBox.hostEl((el) => {
-    scrollHost = el;
-  });
 
   const emptyOverlay = new Box()
     .absolute()
@@ -355,18 +340,16 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
 
   // ── Status bar ───────────────────────────────────────────────────
   const status = new StatusBar()
-    .child(new Label().cls("yore-selectable").bindText(statusPageText))
+    .child(new Label().selectable().bindText(statusPageText))
     .child(new Box().grow())
-    .child(new Label().cls("yore-selectable").tabularNums().bindText(statusZoomText));
+    .child(new Label().selectable().tabularNums().bindText(statusZoomText));
 
   const root = new Window(chrome).fill().minH(0).child(toolbar).child(main).child(status);
 
   return {
     root,
-    // `.hostEl()` above fires synchronously, so both are set by now — TS
-    // control-flow narrowing doesn't reach across that closure boundary.
-    scrollHost: scrollHost!,
-    thumbsHost: thumbsHost!,
+    scrollHost: scrollHostBox,
+    thumbsHost: thumbsHostBox,
     sidebarCollapsed,
     activeTab,
     outlineNodes,

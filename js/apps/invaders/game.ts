@@ -20,7 +20,7 @@ import type { PointerSample } from "../../../sdk/platform/dom.ts";
 // returns empty), so this is a no-op in app mode but reasonable as default.
 const INVADERS_OBSTACLES = [".yore-window:not(.minimized)"];
 const POINTER_GUARD =
-  ".yore-window, yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label";
+  ".yore-window, #yore-taskbar, yore-desktop-icon, a, button, input, textarea, select, label";
 
 const PIXEL = 4;
 const ALIEN_COUNT = 24;

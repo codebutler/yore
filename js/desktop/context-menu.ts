@@ -5,11 +5,6 @@
 // outside, viewport clamping) live in sdk/gui/menu.ts. The "New" submenu
 // is registry-driven — adding a new createable type means adding a
 // `creates:` entry to the owning app, no changes here.
-//
-// Dynamic import of the .ts engine: this module is statically imported by
-// main.js (part of the pre-swControlled boot graph), so a static import of
-// a .ts file would break the first uncontrolled page load — see main.js's
-// `swControlled` comment.
 
 import { appsByCategory, currentVisualId, creatableFiles } from "../app-registry.ts";
 import { setWallpaper, getWallpaper } from "./wallpaper.ts";
@@ -19,7 +14,7 @@ import { workingArea } from "../window-manager/index.ts";
 import { clampToMain } from "./section-layout.ts";
 
 const DESKTOP_GUARD =
-  ".yore-window, yore-taskbar, yore-start-menu, yore-desktop-icon, .yore-context-menu, a, button, input, textarea, select, label, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim";
+  ".yore-window, #yore-taskbar, #yore-start-menu, yore-desktop-icon, yore-surface, .yore-context-menu, a, button, input, textarea, select, label, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim";
 
 // Lazy — re-evaluates currentVisual/savedWp + wallpaper list each open.
 function wallpaperItems() {

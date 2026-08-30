@@ -20,6 +20,7 @@ import { windowHandle } from "../../sdk/platform/window.ts";
 // Type-only: the frame widget's intent/gesture surface. The runtime object
 // arrives as `bindWindowFrame`'s parameter — no runtime edge into sdk/gui.
 import type { WindowSurface } from "../../sdk/gui/window-surface.ts";
+import type * as WobblyModule from "../window-effects/wobbly.ts";
 
 // Bus topic for window register/unregister/class-change events.
 // Subscribers re-derive state from listWindows() / classList.
@@ -36,7 +37,7 @@ export const Z = Object.freeze({
   windowBase: 100, // yore-window stack — auto-incremented from here
   alwaysOnTop: 700, // yore-window[always-on-top] stack — capped <modal
   modal: 800, // start menu, context menus, toasts
-  taskbar: 1000, // yore-taskbar — always above everything below
+  taskbar: 1000, // taskbar Surface — always above everything below
   vignette: 1800, // #vignette overlay
   // Boot curtain (js/boot-session.js) is a hardcoded 100000 — above every
   // normal window/taskbar/vignette, below dialogs (a Log On panel painting
@@ -703,7 +704,7 @@ window.addEventListener("resize", () => {
 // the first drag may start a frame or two into the gesture. `beginWobble`
 // self-gates (hosts off / effect disabled / window unwrapped → null) and the
 // window's real geometry is never touched by the effect.
-let wobblyMod: typeof import("../window-effects/wobbly.ts") | null = null;
+let wobblyMod: typeof WobblyModule | null = null;
 let wobblyLoad: Promise<void> | null = null;
 function wobbleGesture(win: HTMLElement, grab: { x: number; y: number } | null) {
   let handle: { release(): void } | null = null;
@@ -741,7 +742,7 @@ function wobbleGesture(win: HTMLElement, grab: { x: number; y: number } | null) 
  * policy's (release the springs only once the drop has fully settled).
  */
 export function bindWindowFrame(surface: WindowSurface): void {
-  const el = surface.el as WindowEl;
+  const el = surface.__deprecated_el as WindowEl;
   const h = windowHandle(el);
 
   // The frame constructor seeds only the band BASE z; assign the real next
@@ -902,7 +903,7 @@ export function init() {
 // ── Desktop-click deactivation ─────────────────────────────────────────
 // Clicking the desktop (anywhere outside a window or chrome) removes
 // .active from all windows. Carve-out grows as new chrome surfaces appear.
-const CHROME_GUARD = `${WINDOW_SEL}, yore-taskbar, yore-start-menu, yore-start-button, yore-task-button, yore-tray, yore-tray-icon, yore-desktop-icon, .yore-context-menu, .yore-popup, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim`;
+const CHROME_GUARD = `${WINDOW_SEL}, #yore-taskbar, #yore-start-menu, yore-desktop-icon, yore-surface, .yore-context-menu, .yore-popup, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim`;
 document.addEventListener("pointerdown", (e) => {
   if ((e.target as HTMLElement).closest(CHROME_GUARD)) return;
   document.querySelectorAll(`${WINDOW_SEL}.active`).forEach((w) => w.classList.remove("active"));

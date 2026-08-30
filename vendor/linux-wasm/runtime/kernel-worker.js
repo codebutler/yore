@@ -320,6 +320,14 @@ import { SharedQueues } from "./virtio/shared-queues.js";
         baseEnv: user_executable_imports.env,
         archBits: arch_bits,
         log: (m) => log(m),
+        mmu: own_pt_base
+          ? {
+              ptBase: own_pt_base,
+              syscall2: user_executable_imports.env.__wasm_syscall_2,
+              stackPointer: user_executable_imports.env.__stack_pointer,
+              getTlsBase: user_executable_instance.exports.__get_tls_base,
+            }
+          : undefined,
       });
       dyn_loader.registerMain({
         instance: user_executable_instance,
@@ -341,6 +349,14 @@ import { SharedQueues } from "./virtio/shared-queues.js";
       ffi_trampolines = new FfiTrampolines({
         memory,
         table: user_executable_imports.env.__indirect_function_table,
+        mmu: own_pt_base
+          ? {
+              ptBase: own_pt_base,
+              syscall2: user_executable_imports.env.__wasm_syscall_2,
+              stackPointer: user_executable_imports.env.__stack_pointer,
+              getTlsBase: user_executable_instance.exports.__get_tls_base,
+            }
+          : undefined,
       });
     }
     return ffi_trampolines;
@@ -434,7 +450,7 @@ import { SharedQueues } from "./virtio/shared-queues.js";
   // synchronous transport probes (features/config/setup) and forwards the kick;
   // the main-thread instance does the async server round-trip + IRQ self-wake.
   const VW_DEV_9P = [
-    { dev: 4, tag: "pcroot", cid: 1 }, // VW_DEV_9P_ROOT — pc VFS export (aname "/")
+    { dev: 4, tag: "yoreroot", cid: 1 }, // VW_DEV_9P_ROOT — Yore VFS export (aname "/")
     { dev: 5, tag: "nixcache", cid: 2 }, // VW_DEV_9P_NIXCACHE — nix binary cache
   ];
   const ninepVirtioByDev = new Map(VW_DEV_9P.map((d) => [d.dev, d]));
@@ -1128,6 +1144,74 @@ import { SharedQueues } from "./virtio/shared-queues.js";
 
       // This is a global error handler that is used when calling Wasm code.
       const wasm_error = (error) => {
+        // pc (#196): worker.terminate() can land a V8 "termination exception"
+        // on whichever promise chain happens to be in flight in THIS worker
+        // right now: user_executable_chain's .catch(user_executable_error),
+        // which funnels here, or the .catch(wasm_error) directly below
+        // vmlinux_run. Traced all three .terminate() call sites in this repo:
+        // kill_task()'s case 2/3 terminates a task only once it's confirmed
+        // NOT running (task.running is false), but stop_secondary()
+        // (kernel-host.js:490) terminates a secondary CPU's worker
+        // UNCONDITIONALLY — including while it's parked mid-wasm inside
+        // _start_secondary, i.e. exactly the direct vmlinux_run ->
+        // .catch(wasm_error) chain below. That is the strongest in-engine
+        // (non-test-harness) case that this path is reachable; the test
+        // harness's own hard-kill teardown (runtime/demo/node/web-shims.mjs's
+        // terminateAllWorkers(), which every smoke's s.kill() drives) is a
+        // deliberate mid-wasm interrupt for fast test teardown, same effect.
+        // None of the three postMessage a shutdown notice before calling
+        // .terminate(). That's not the only channel available in principle —
+        // this worker shares SharedArrayBuffers with the host (see `locks`),
+        // so a host-written Atomics flag checked here IS feasible — but the
+        // structural check below is simpler and sufficient, so that route
+        // wasn't built.
+        //
+        // A termination exception is not a normal thrown value and has no
+        // useful JS representation (V8's own embedder docs describe its
+        // TryCatch handle as reading IsUndefined()); once TerminateExecution()
+        // has fired, further V8 work done while "handling" it — reading a
+        // property, describe_cpp_exception()'s WebAssembly.Exception probes,
+        // console.error()'s internal stringification of the value — can abort
+        // the isolate outright (SIGTRAP) instead of unwinding as an ordinary
+        // JS exception. That is exactly nix-wasm#196: CI's gtk shard killed a
+        // worker mid-wasm during teardown, this function touched the
+        // exception, node exited 133 AFTER every smoke had already printed
+        // PASS.
+        //
+        // So: check BEFORE touching `error` any further than this. `instanceof`
+        // does call GetMethod(rhs, @@hasInstance) and, absent an override, walks
+        // the LHS's prototype chain via [[GetPrototypeOf]] — trappable if `error`
+        // were a Proxy. It's safe HERE specifically: the RHS operands below are
+        // trusted intrinsics (`Error`, `WebAssembly.Exception`) with no custom
+        // @@hasInstance, and a non-object `error` (the realistic shape of a
+        // termination sentinel) short-circuits to `false` before
+        // [[GetPrototypeOf]] is ever invoked — no property read, no user code.
+        // `Trap` extends `Error`, and so do the WebAssembly spec's own error
+        // types (RuntimeError/CompileError/LinkError); `WebAssembly.Exception`
+        // (the wasm-EH tag-exception object describe_cpp_exception() decodes)
+        // does not extend Error, so it is listed separately. Teardown is not a
+        // bug: anything outside this allow-list is treated as the termination
+        // exception (or some other value we don't understand) and left alone.
+        if (!(error instanceof Error || error instanceof WebAssembly.Exception)) {
+          // Constant string only — no interpolation, no property access on
+          // `error` — so a genuine engine bug that throws some OTHER exotic
+          // value here doesn't vanish silently.
+          console.error("[user-exec] non-Error rejection swallowed (teardown?)");
+          // Never resolve. wasm_error is used directly as a .catch() handler
+          // (.catch(wasm_error).then(user_executable_chain) below) — a plain
+          // `return` here makes THAT .catch() RESOLVE, which fires the
+          // trailing .then(user_executable_chain) and starts a FRESH
+          // user-executable setup/run inside an isolate that is already
+          // terminating, instead of doing nothing. Pre-patch, wasm_error()
+          // always threw, so that .then() could never be reached on the
+          // error path; swallowing the exception must preserve that — it has
+          // to also STOP the chain, not just avoid re-reporting it. A promise
+          // that never settles does exactly that (and produces no unhandled
+          // rejection either), and V8 keeps re-terminating this worker
+          // regardless of what we return.
+          return new Promise(() => {});
+        }
+
         // console.error, not log(): log() drains into boot.js's onLog sink,
         // which defaults to a no-op — the page console is what the headless
         // harness (debug.mjs) actually captures.
@@ -1394,22 +1478,6 @@ import { SharedQueues } from "./virtio/shared-queues.js";
             },
             __wasm_dlopen: (bufPtr, bufLen, memoryBase, flags) => {
               if (Number(bufPtr) === 0) return 1; // dlopen(NULL) → the main program
-              // Software-MMU gap (loud, clean — never silent corruption): a
-              // REAL side module's code is instantiated by DynamicLoader
-              // without softmmu instrumentation, so under a nonzero pt_base
-              // its own loads/stores would bypass translation entirely and
-              // read/write the wrong physical bytes. Refuse the load until
-              // side-module instrumentation lands (nix-wasm#185;
-              // dlopen(NULL)+dlsym — the GModule/GtkBuilder path — is
-              // fully supported above/below, the main image IS instrumented).
-              if (own_pt_base) {
-                console.error(
-                  `[dl ${runner_name}] __wasm_dlopen: side modules are not yet ` +
-                    `softmmu-instrumented — refusing load under the software MMU ` +
-                    `(pt_base=0x${own_pt_base.toString(16)}); dlopen(NULL)/dlsym is unaffected`,
-                );
-                return -8; // -ENOEXEC → a clean dlerror, not a mis-executing module
-              }
               try {
                 const b = readUser(memory.buffer, own_pt_base, Number(bufPtr), Number(bufLen));
                 // musl RTLD_GLOBAL = 0x100; default (RTLD_LOCAL) modules don't
@@ -1450,41 +1518,40 @@ import { SharedQueues } from "./virtio/shared-queues.js";
             // Canonical-thunk targets (fpcast'd modules) get the (i64×128)->i64
             // ABI; the loader decides from which module owns table[funcIndex].
             __wasm_ffi_call: (funcIndex, argPtr, retPtr, sigPtr, sigLen) => {
-              // Software-MMU gap, same shape as __wasm_dlopen's (loud, clean):
-              // the generated trampoline is a runtime wasm module whose loads/
-              // stores at argPtr/retPtr are NOT softmmu-instrumented, so under
-              // a nonzero pt_base it would read args from / write the result to
-              // the wrong physical bytes. Refuse — the C backend turns a
-              // nonzero return into its loud wasm_ffi_unsupported() abort
-              // ("runtime trampoline call failed"), the existing never-mis-call
-              // contract. The static trampoline table (compiled INTO the
-              // calling binary, instrumented with it) is unaffected and covers
-              // every in-tree caller. Tracked with side-module instrumentation
-              // in nix-wasm#185.
-              if (own_pt_base) {
-                console.error(
-                  `[ffi ${runner_name}] __wasm_ffi_call: runtime trampolines are not yet ` +
-                    `softmmu-instrumented — refusing under the software MMU ` +
-                    `(pt_base=0x${own_pt_base.toString(16)}); the static-table fast path is unaffected`,
+              try {
+                // sigPtr is a user VA too. Gather it through host soft-uaccess;
+                // the generated trampoline then translates argPtr/retPtr itself
+                // through the checked pass and this process's pt_base.
+                const len = Number(sigLen) >>> 0;
+                // The descriptor starts with two bytes and has a one-byte
+                // parameter count, so 257 is its absolute representable max.
+                // Reject nonsense before readUser can allocate from it.
+                if (len < 2 || len > 257) return 1;
+                const sig = readUser(memory.buffer, own_pt_base, Number(sigPtr), len);
+                const CODES = [null, "i32", "i64", "f32", "f64"];
+                const np = sig[0];
+                if (sig.length !== 2 + np || sig[1] >= CODES.length) return 1;
+                const ret = CODES[sig[1]];
+                const params = [];
+                for (let i = 0; i < np; i++) {
+                  const p = CODES[sig[2 + i]];
+                  if (!p) return 1;
+                  params.push(p);
+                }
+                const canonical = ensure_dyn_loader().isCanonicalSlot(Number(funcIndex));
+                ensure_ffi().call(
+                  { params, result: ret },
+                  canonical,
+                  Number(funcIndex),
+                  Number(argPtr),
+                  Number(retPtr),
                 );
+                return 0;
+              } catch (e) {
+                if (!(e instanceof UserFault)) throw e;
+                console.error(`[ffi ${runner_name}] __wasm_ffi_call: ${e.message}`);
                 return 1;
               }
-              const u8 = new Uint8Array(memory.buffer);
-              const base = Number(sigPtr);
-              const CODES = [null, "i32", "i64", "f32", "f64"];
-              const np = u8[base];
-              const ret = CODES[u8[base + 1]];
-              const params = [];
-              for (let i = 0; i < np; i++) params.push(CODES[u8[base + 2 + i]]);
-              const canonical = ensure_dyn_loader().isCanonicalSlot(Number(funcIndex));
-              ensure_ffi().call(
-                { params, result: ret },
-                canonical,
-                Number(funcIndex),
-                Number(argPtr),
-                Number(retPtr),
-              );
-              return 0;
             },
 
             // __lsan_disable / __lsan_enable / __lsan_ignore_object — glib's

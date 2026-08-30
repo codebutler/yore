@@ -73,11 +73,8 @@ function dbg(...args: unknown[]): void {
 // / `#content`, siblings of the window they attach to. They're the only
 // thing that renders these classes, so the rules that style them belong
 // here, adopted globally, instead of in a shared system-chrome file. Adopted
-// lazily on first use (rather than at module load) since this module is
-// reachable from main.js's pre-service-worker static graph
-// (main.js → run-dialog.js → app-mount.js → here) and an early
-// `document.adoptedStyleSheets` write has no benefit before either helper
-// below is actually called.
+// lazily because an early `document.adoptedStyleSheets` write has no benefit
+// before either helper below is actually called.
 const DIALOG_HOST_CSS = `
 /* Modal host — a chrome-less, fixed-position div (createModalHost, below)
  * that only provides modality: top-of-stack z-index (--z-dialog, above the
@@ -153,7 +150,7 @@ const DIALOG_HOST_CSS = `
  * construction (.flexRow()), which beats any stylesheet rule of plain
  * specificity — same reasoning as sdk/gui/window-surface.ts's FRAME_CSS
  * paper-skin rules. */
-.yore-window.yore-dialog-sheet .yore-window-titlebar { display: none !important; }
+.yore-window.yore-dialog-sheet yore-titlebar { display: none !important; }
 `;
 
 let dialogHostStyleSheet: CSSStyleSheet | null = null;
@@ -175,7 +172,7 @@ type SlideBox = HTMLElement & { _cbSlideToken?: object };
 
 /** Cancel an in-flight slideFrame on this window (if any). */
 function cancelSlideFrame(win: HTMLElement) {
-  const box = windowHandle(win).frameNode().raw as SlideBox;
+  const box = windowHandle(win).frameNode() as SlideBox;
   box._cbSlideToken = undefined;
 }
 
@@ -187,7 +184,7 @@ function cancelSlideFrame(win: HTMLElement) {
  * slide's final setFrame landed after reveal.
  */
 function slideFrame(win: HTMLElement, left: number, top: number, ms: number) {
-  const box = windowHandle(win).frameNode().raw as SlideBox;
+  const box = windowHandle(win).frameNode() as SlideBox;
   box.style.transition = "";
   const from = windowHandle(win).liveFrame();
   const start = performance.now();
@@ -655,7 +652,7 @@ export function attachSheet(
   // yore-win-host when permanently hosted) so the window paints on top of it.
   // dim + frame share a parent and z-index band — DOM order is the tiebreaker.
   // Do NOT assume #content: hosted windows are lifted onto #yore-screen.
-  const sheetFrame = windowHandle(win).frameNode().raw;
+  const sheetFrame = windowHandle(win).frameNode();
   const layer = sheetFrame.parentNode || document.getElementById("content") || document.body;
   layer.insertBefore(dim, sheetFrame);
   // Click the dimmed parent area to dismiss (the sheet has no close button).
@@ -680,7 +677,7 @@ export function attachSheet(
   // sheet — so the sheet is fully visible with the parent's titlebar above it
   // (classic Mac OS X sheet). The parent's pre-sheet position is restored on
   // close.
-  const parentFrame = windowHandle(parentWin).frameNode().raw;
+  const parentFrame = windowHandle(parentWin).frameNode();
   parentFrame.style.transition = "";
   const origPos = windowHandle(parentWin).frame();
   const origLeft = origPos.left;
@@ -706,10 +703,10 @@ export function attachSheet(
   let pendingSlide: { left: number; top: number } | null = null;
   function place() {
     const tbH = titlebarH(parentWin);
-    const parentBox = windowHandle(parentWin).frameNode().raw;
+    const parentBox = windowHandle(parentWin).frameNode();
     const w = parentBox.offsetWidth || parentWin.offsetWidth;
     const h = parentBox.offsetHeight || parentWin.offsetHeight;
-    const sheetBoxEl = windowHandle(win).frameNode().raw;
+    const sheetBoxEl = windowHandle(win).frameNode();
     const sw = sheetBoxEl.offsetWidth || win.offsetWidth;
     const sh = sheetBoxEl.offsetHeight || win.offsetHeight;
     if (!sw || !sh) return;
@@ -770,9 +767,9 @@ export function attachSheet(
   let raf = 0;
   function pinSheetToParent() {
     const tbH = titlebarH(parentWin);
-    const parentBox = windowHandle(parentWin).frameNode().raw;
+    const parentBox = windowHandle(parentWin).frameNode();
     const { left, top, width: w, height: h } = windowHandle(parentWin).frame();
-    const sw = windowHandle(win).frameNode().raw.offsetWidth || win.offsetWidth;
+    const sw = windowHandle(win).frameNode().offsetWidth || win.offsetWidth;
     const z = parseInt(getComputedStyle(parentBox).zIndex, 10) || 0;
     dim.style.left = left + "px";
     dim.style.top = top + tbH + "px";
@@ -816,8 +813,8 @@ export function attachSheet(
   // start out wider than the sheet and shrink inward.
   const neckTarget = () => {
     const p = windowHandle(parentWin).frame();
-    const pw = p.width || windowHandle(parentWin).frameNode().raw.offsetWidth || 1;
-    const sheetHost = windowHandle(win).frameNode().raw;
+    const pw = p.width || windowHandle(parentWin).frameNode().offsetWidth || 1;
+    const sheetHost = windowHandle(win).frameNode();
     const sheetW =
       parseFloat(sheetHost.style.width) || sheetHost.offsetWidth || win.offsetWidth || 1;
     const width = Math.min(pw, sheetW);
@@ -835,10 +832,10 @@ export function attachSheet(
   // writes — CSS px, genie space; do NOT use GBC while skipped.
   const sheetBox = () => {
     const tbH = titlebarH(parentWin);
-    const parentBox = windowHandle(parentWin).frameNode().raw;
+    const parentBox = windowHandle(parentWin).frameNode();
     const { left, top, width: w } = windowHandle(parentWin).frame();
     const pw = w || parentBox.offsetWidth || 1;
-    const sheetHost = windowHandle(win).frameNode().raw;
+    const sheetHost = windowHandle(win).frameNode();
     const sw = parseFloat(sheetHost.style.width) || sheetHost.offsetWidth || win.offsetWidth || 1;
     const sh =
       parseFloat(sheetHost.style.height) || sheetHost.offsetHeight || win.offsetHeight || 1;
@@ -909,7 +906,7 @@ export function attachSheet(
     return new Promise((resolve) => {
       const finish = () => {
         if (raf) cancelAnimationFrame(raf);
-        windowHandle(parentWin).frameNode().raw.style.transition = "";
+        windowHandle(parentWin).frameNode().style.transition = "";
         dim.remove();
         // Drop the sheet AND its yore-win-host — a bare win.remove() leaves an
         // orphaned host on #yore-screen whose onpaint then throws

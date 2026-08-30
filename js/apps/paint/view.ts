@@ -1,15 +1,14 @@
 // Paint body view — the toolkit chrome for ONE paint window: the left toolbox
 // (8-tool grid + 4 size pips), the fg/bg swatch stack + 28-color palette, and
 // the yore-statusbar (tool name, coords, collab share-status chip). The center
-// canvas-wrap is an empty host `Box` handed to paint-window.ts (the DOM driver)
-// via `.hostEl()`, which builds the base/preview/cursor canvases + resize
-// handles into it. Everything else about a paint window (drawing, undo, file
+// canvas-wrap is an empty `Box` owned by the view. paint-window.ts composes
+// Canvas and Box widgets into it for the artwork, preview, cursors, and resize
+// handles. Everything else about a paint window (drawing, undo, file
 // load/save, collab, peer windows, followById) is lifecycle in index.ts over
 // the driver. Zero app CSS: fluent styles + token colors only (dark mode flips
 // for free); the Win95 bevels are inset box-shadows off the accent token, same
 // values the old style.css used.
 
-import type { Host } from "../../../sdk/platform/dom.ts";
 import {
   Window,
   Box,
@@ -41,8 +40,7 @@ export interface PaintViewOpts {
 
 export interface PaintViewHandle {
   root: Window;
-  /** Hand the canvas-wrap host element to the driver (paint-window.ts). */
-  withCanvasHost(fn: (el: Host) => void): void;
+  canvasHost: Box;
   setActiveTool(tool: string): void;
   setActiveSize(size: number): void;
   setFg(hex: string): void;
@@ -174,10 +172,10 @@ export function buildPaintView(chrome: WindowChrome, opts: PaintViewOpts): Paint
             .bg(color)
             .border("rgb(0 0 0 / 0.55)")
             .cursor("pointer")
-            .on("contextmenu", (e) => e.preventDefault())
-            .on("mousedown", (e) => {
-              e.preventDefault();
-              opts.onColorPick(color, (e as { button?: number }).button === 2);
+            .onRightClick(() => {})
+            .onPointerPress((event) => {
+              event.preventDefault();
+              opts.onColorPick(color, event.button === 2);
             }),
         ),
       );
@@ -221,7 +219,7 @@ export function buildPaintView(chrome: WindowChrome, opts: PaintViewOpts): Paint
 
   return {
     root,
-    withCanvasHost: (fn) => canvasHost.hostEl(fn),
+    canvasHost,
     setActiveTool: (tool) => {
       activeTool.set(tool);
       statusText.set(toolLabel(tool));

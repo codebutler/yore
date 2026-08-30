@@ -17,15 +17,12 @@ import {
   type Signal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export type CcState = "idle" | "ready" | "error";
 
 export interface ClassicubeView {
   root: Window;
-  /** Opaque host handle (see `Widget.hostEl`) — engine.js mounts the WebGL
-   *  <canvas> into this. Never read/unwrapped in .ts app code; pass through. */
-  screenHost: Host;
+  screenHost: Box;
   state: Signal<CcState>;
   statusText: Signal<string>;
 }
@@ -36,10 +33,6 @@ export function buildClassicubeView(chrome: WindowChrome): ClassicubeView {
 
   // The stage host: engine.js mounts its <canvas> into this box.
   const hostBox = new Box().absolute().inset(0);
-  let screenHost: Host | null = null;
-  hostBox.hostEl((el) => {
-    screenHost = el;
-  });
 
   // Loading / error overlay, layered over the stage; hidden once the launcher
   // is running (state === "ready"). A spinning ClassiCube cube while it loads.
@@ -76,7 +69,5 @@ export function buildClassicubeView(chrome: WindowChrome): ClassicubeView {
     .children([hostBox, overlay]);
 
   const root = new Window(chrome).fill().child(stage);
-  // `.hostEl()` above fires synchronously, so this is set by now — TS
-  // control-flow narrowing doesn't reach across that closure boundary.
-  return { root, screenHost: screenHost!, state, statusText };
+  return { root, screenHost: hostBox, state, statusText };
 }

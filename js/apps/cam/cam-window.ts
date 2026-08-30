@@ -3,7 +3,7 @@
 // touch now lives behind sdk/platform's media-host.ts (the <video> element +
 // getUserMedia) and canvas.ts (the output/sampler <canvas>es); MediaPipe
 // segmentation is sdk/platform/vendors/mediapipe.ts. This file only ever
-// holds opaque `MediaSurface`/`CanvasEl`/`MaskFrame` handles — the pure
+// holds opaque `MediaSurface`/Canvas/`MaskFrame` handles — the pure
 // filter render math (filters.ts) is untouched: its `video`/`canvas`/`ctx`
 // parameters are already structural (`unknown`-typed image sources), so the
 // real platform-owned objects satisfy them with zero adaptation. The
@@ -14,8 +14,7 @@ import { write as vfsWrite, stat as vfsStat } from "../../vfs/index.ts";
 import { FILTERS, applyNoBg } from "./filters.ts";
 import * as mediapipe from "../../../sdk/platform/vendors/mediapipe.ts";
 import { createMediaHost } from "../../../sdk/platform/media-host.ts";
-import { createCanvas } from "../../../sdk/platform/canvas.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
+import { Canvas, type Box } from "../../../sdk/gui/toolkit.ts";
 
 // One entry of filters.js's FILTERS table (checkJs:false — typed at the seam).
 type CamFilter = (typeof FILTERS)[number];
@@ -45,23 +44,24 @@ export interface CamDriver {
 
 // Build the output/sampler canvases + hidden source video inside `host` (the
 // opaque `.cam-view` element the view hands over) and return the driver.
-export function createCamDriver(hostEl: Host, cb: CamCallbacks): CamDriver {
-  const outSurface = hostEl.canvas();
+export function createCamDriver(host: Box, cb: CamCallbacks): CamDriver {
+  const outSurface = new Canvas()
+    .absolute()
+    .inset()
+    .wFull()
+    .hFull()
+    .objectFit("contain")
+    .bg("#000")
+    .imageRendering("auto");
+  host.child(outSurface);
   const outCtx = outSurface.ctx();
   // object-fit: contain output canvas, full-bleed. image-rendering flips per
   // filter (chunky filters want pixelated, PHOTO/CRT want smooth).
-  outSurface.style("position", "absolute");
-  outSurface.style("inset", "0");
-  outSurface.style("width", "100%");
-  outSurface.style("height", "100%");
-  outSurface.style("object-fit", "contain");
-  outSurface.style("background", "#000");
-  outSurface.style("image-rendering", "auto");
 
   // Hidden but laid out so frame delivery doesn't pause — the data source
   // for every filter, never shown directly.
   const media = createMediaHost({
-    attach: hostEl,
+    attach: host.__deprecated_el,
     visible: false,
     objectFit: "cover",
     autoplay: true,
@@ -69,7 +69,7 @@ export function createCamDriver(hostEl: Host, cb: CamCallbacks): CamDriver {
     playsInlineAttr: true,
   });
 
-  const samplerCtx = createCanvas({ willReadFrequently: true }).ctx();
+  const samplerCtx = new Canvas({ willReadFrequently: true }).ctx();
 
   const out = { canvas: outCtx.canvas, ctx: outCtx };
   const sampler = { canvas: samplerCtx.canvas, ctx: samplerCtx };
@@ -96,7 +96,7 @@ export function createCamDriver(hostEl: Host, cb: CamCallbacks): CamDriver {
   function applyFilterChrome(): void {
     const f = currentFilter();
     cb.onFilterLabel(f.label);
-    outSurface.style("image-rendering", f.pixelated ? "pixelated" : "auto");
+    outSurface.imageRendering(f.pixelated ? "pixelated" : "auto");
   }
   function setNoSignal(msg: string): void {
     cb.onOverlay(msg);

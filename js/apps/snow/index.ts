@@ -13,16 +13,55 @@
 //
 // #627: DOM-free — draw()'s ctx arrives as unknown and is narrowed to the
 // webworker-lib OffscreenCanvasRenderingContext2D once (same pattern as the
-// other canvas-grid wallpapers). Matter.js stays a structurally-typed
-// ambient global (js/types/globals.d.ts's MatterBody/MatterEngine/
-// MatterWorld — no DOM types in that shape), loaded via <script> per
-// CLAUDE.md's "third-party JS goes in as a script global" convention.
+// other canvas-grid wallpapers). Matter.js is loaded via <script> per
+// CLAUDE.md's "third-party JS goes in as a script global" convention; its
+// type surface stays local to Snow below.
 
 import { registerLayer } from "../../canvas-grid.ts";
 import { pushHandler } from "../../keyboard.ts";
 import { getObstacleRects } from "../../desktop-obstacles.ts";
 
-const OBSTACLE_SELECTORS = [".yore-window:not(.minimized)", "yore-taskbar", "yore-desktop-icon"];
+interface MatterVector {
+  x: number;
+  y: number;
+}
+interface MatterBody {
+  position: MatterVector;
+  [key: string]: unknown;
+}
+interface MatterWorld {
+  [key: string]: unknown;
+}
+interface MatterEngine {
+  world: MatterWorld;
+}
+interface MatterApi {
+  Bodies: {
+    rectangle(
+      x: number,
+      y: number,
+      width: number,
+      height: number,
+      options?: Record<string, unknown>,
+    ): MatterBody;
+  };
+  Engine: {
+    create(options?: Record<string, unknown>): MatterEngine;
+    update(engine: MatterEngine, delta?: number): void;
+  };
+  Composite: {
+    add(world: MatterWorld, body: MatterBody): void;
+    remove(world: MatterWorld, body: MatterBody): void;
+  };
+  Body: {
+    setPosition(body: MatterBody, position: MatterVector): void;
+    setVelocity(body: MatterBody, velocity: MatterVector): void;
+  };
+}
+
+const Matter = (globalThis as typeof globalThis & { Matter?: MatterApi }).Matter as MatterApi;
+
+const OBSTACLE_SELECTORS = [".yore-window:not(.minimized)", "#yore-taskbar", "yore-desktop-icon"];
 
 const SPAWN_RATE = 70; // flakes/sec
 const MAX_BODIES = 600;
@@ -69,7 +108,7 @@ export function create() {
 
   function start() {
     if (active) return;
-    if (typeof Matter === "undefined") {
+    if (!Matter) {
       console.warn("Snow: Matter.js global not loaded");
       return;
     }

@@ -12,9 +12,21 @@
 //      backgrounded). Amp branches on repeat mode; Tetris always
 //      restarts the same track.
 //
-// The global `Midi` parser from @tonejs/midi is loaded via <script> in
-// index.html. We type-check it here because importing without it loaded
-// fails in confusing ways.
+// The runtime `Midi` parser from @tonejs/midi is loaded via <script> in
+// index.html. Its shape is local to this integration instead of augmenting
+// every Window in the project.
+
+interface TonejsMidiNote {
+  time: number;
+}
+interface TonejsMidiTrack {
+  notes: TonejsMidiNote[];
+}
+interface TonejsMidi {
+  tracks: TonejsMidiTrack[];
+  duration: number;
+}
+type MidiConstructor = new (buffer: ArrayBuffer) => TonejsMidi;
 
 export function unwrapRiffMidi(buffer: ArrayBuffer) {
   const view = new DataView(buffer);
@@ -54,10 +66,11 @@ export async function loadMidiFile(url: URL | RequestInfo) {
   const res = await fetch(url);
   if (!res.ok) throw new Error("MIDI fetch failed: " + res.status + " " + url);
   const buffer = unwrapRiffMidi(await res.arrayBuffer());
-  if (typeof window.Midi !== "function") {
+  const Midi = (window as Window & { Midi?: MidiConstructor }).Midi;
+  if (typeof Midi !== "function") {
     throw new Error("@tonejs/midi global Midi not loaded");
   }
-  const midi = new window.Midi(buffer);
+  const midi = new Midi(buffer);
   return { midi, buffer, skipToSec: firstNoteSec(midi) };
 }
 

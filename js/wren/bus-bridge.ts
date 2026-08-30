@@ -25,10 +25,9 @@
 // closes over the VM's interpret hook so payload delivery wakes the
 // right VM.
 
-class BusError extends Error {
+class BusError extends YoreError {
   constructor(code: string, message: string) {
-    super(message);
-    this.code = code;
+    super(message, code);
   }
 }
 const fail = (code: string, message: string): never => {
@@ -220,3 +219,4 @@ export function createBusBridge({
 }
 
 export { BusError };
+import { YoreError } from "../errors.ts";

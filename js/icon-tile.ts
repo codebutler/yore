@@ -9,10 +9,10 @@
 //
 // ── TILE_CSS / iconTileSheet() / adoptIconTileStyles() ──
 // Shell-migration epic #420, desktop phase D2. These paint the two DOM
-// nodes this module creates itself — the rubber-band `.yore-marquee` div
-// (wireMarquee) and the `.yore-tile-rename` input (startInlineRename) — on
-// THREE different surfaces: the desktop (light DOM), and Filer's + the
-// file picker's shadow-DOM tile grids. That fan-out is why the rules moved
+// node this module creates itself — the `.yore-tile-rename` input
+// (startInlineRename) — on THREE different surfaces: the desktop (light DOM),
+// and Filer's + the file picker's shadow-DOM tile grids. The drag marquee is
+// now a Box styled entirely through Widget modifiers. The rename fan-out is why its rules moved
 // HERE instead of staying in the desktop-only sheet (sdk/gui/desktop.ts) —
 // a document-adopted sheet can never reach into a shadow root, so Filer/
 // the picker need their OWN copy of this CSS adopted into their own shadow
@@ -37,26 +37,9 @@
 
 import { CELL } from "./state.ts";
 import { isMobile } from "./mobile.ts";
+import { Box } from "../sdk/gui/toolkit.ts";
 
 const TILE_CSS = `
-/* Drag-select marquee. position: absolute relative to its appendTo
-   container — the painter (icon-tile.js) converts viewport clientX/Y
-   into container-local coords. pointer-events:none so it doesn't
-   interfere with the underlying pointermove flow. Shared by the
-   desktop and any other icon grid that wires wireMarquee(). Stacking
-   is the caller's problem — pick an appendTo whose stacking context
-   confines the marquee correctly (e.g. yore-desktop for the desktop, so
-   the marquee can't paint over windows inside the sibling #content
-   layer). The appendTo MUST be a positioning context (non-static
-   position) so the marquee uses it as offsetParent. */
-.yore-marquee {
-  position: absolute;
-  z-index: 1;
-  pointer-events: none;
-  border: 1px dashed rgb(var(--c-accent) / 0.7);
-  background: rgb(var(--c-accent) / 0.12);
-}
-
 /* Inline rename input — replaces the name label in-place. The renamer
    copies the label's classes + measured width/height onto the input so
    they occupy the same box. We zero padding/border, use OUTLINE for
@@ -154,16 +137,6 @@ export function wireTileBehaviors(
   }
 }
 
-// Call once per icon-grid container. Clicks on the empty area of the
-// container (not on a tile) clear the selection.
-export function wireGridDeselect(container: HTMLElement, tileSelector: string) {
-  if (!container) return;
-  container.addEventListener("click", (e) => {
-    if ((e.target as Element).closest(tileSelector)) return;
-    container.querySelectorAll(".is-selected").forEach((el) => el.classList.remove("is-selected"));
-  });
-}
-
 // Marquee (rubber-band) drag-selection. Pointerdown on `trigger` starts
 // a fixed-position rectangle that follows the cursor; every tile from
 // `getTiles()` whose bounding rect intersects the marquee is toggled
@@ -256,7 +229,7 @@ export function wireMarquee({
     const startX = e.clientX;
     const startY = e.clientY;
     let dragging = false;
-    let marquee: HTMLDivElement | null = null;
+    let marquee: { widget: Box; el: HTMLElement } | null = null;
     let lastEv: { clientX: number; clientY: number } = e;
     let scrollRaf: number | null = null;
 
@@ -305,12 +278,13 @@ export function wireMarquee({
       // case where position:fixed got captured by some ancestor's
       // containing block (transform/filter/contain) and painted the
       // box in the wrong place.
-      const host = m.offsetParent || document.body;
+      const host = m.el.offsetParent || document.body;
       const hostRect = host.getBoundingClientRect();
-      m.style.left = x1 - hostRect.left + host.scrollLeft + "px";
-      m.style.top = y1 - hostRect.top + host.scrollTop + "px";
-      m.style.width = w + "px";
-      m.style.height = h + "px";
+      m.widget
+        .left(x1 - hostRect.left + host.scrollLeft)
+        .top(y1 - hostRect.top + host.scrollTop)
+        .w(w)
+        .h(h);
       for (const tile of getTiles()) {
         const r = tile.getBoundingClientRect();
         const hit = r.left < x2 && r.right > x1 && r.top < y2 && r.bottom > y1;
@@ -346,9 +320,15 @@ export function wireMarquee({
       if (!dragging && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
       if (!dragging) {
         dragging = true;
-        marquee = document.createElement("div");
-        marquee.className = "yore-marquee";
-        (appendTo || document.body).appendChild(marquee);
+        const widget = new Box()
+          .absolute()
+          .z(1)
+          .noPointer()
+          .border("rgb(var(--c-accent) / 0.7)", 1, "dashed")
+          .bg("rgb(var(--c-accent) / 0.12)");
+        const el = widget.__deprecated_el;
+        marquee = { widget, el };
+        (appendTo || document.body).appendChild(el);
         document.body.classList.add("yore-marquee-active");
         if (scrollContainer) scrollRaf = requestAnimationFrame(autoScroll);
       }
@@ -363,14 +343,14 @@ export function wireMarquee({
         scrollRaf = null;
       }
       if (marquee) {
-        marquee.remove();
+        marquee.widget.dispose();
         marquee = null;
       }
       if (dragging) {
         document.body.classList.remove("yore-marquee-active");
-        // Browsers fire a synthetic `click` after pointerup, which
-        // wireGridDeselect interprets as "click on empty area → clear
-        // selection" and wipes the marquee result. Swallow that one click.
+        // Browsers fire a synthetic `click` after pointerup. A grid's
+        // empty-area handler would interpret it as a deselect and wipe the
+        // marquee result, so swallow that one click.
         window.addEventListener(
           "click",
           (ev) => {

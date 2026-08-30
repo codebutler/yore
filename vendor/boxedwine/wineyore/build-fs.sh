@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build Wine 11.0 + wineyore.drv into a BoxedWine FS zip (Wine-$VERSION-wineyore.zip).
 # Requires: gcc-multilib, mingw-w64 i686, flex/bison, X11/freetype i386 deps,
-#           zip, wine (host, for wineboot of the new prefix).
+#           zip/unzip, wine (host, for wineboot of the new prefix).
 # Roughly mirrors tools/buildWine/buildAll.sh's do_build for a single version,
 # with dlls/wineyore.drv dropped in before configure.
 set -euo pipefail
@@ -74,6 +74,11 @@ make -j"$JOBS"
 echo "==> install into $WORK/tmp_install"
 rm -rf "$WORK/tmp_install"
 mkdir -p "$WORK/tmp_install"
+# Build the prefix against the filesystem it will actually see in BoxedWine.
+# In particular, Wine resolves Z: while wineboot enumerates fonts. An empty
+# DESTDIR made Z: fall back to the build host and baked hundreds of nonexistent
+# /usr/share/fonts paths into the shipped registry.
+unzip -q "$WORK/TinyCore15WineBase.zip" -d "$WORK/tmp_install"
 make install DESTDIR="$WORK/tmp_install"
 if [[ -d "$WORK/tmp_install/opt/wine" ]]; then
   :
@@ -140,9 +145,11 @@ export WINEPREFIX="$WORK/tmp_install/home/username/.wine"
 export WINEARCH=win32
 HOST_WINE="$WORK/tmp_install/opt/wine/bin/wine"
 if [[ -x "$HOST_WINE" ]]; then
-  echo "==> wineboot (host) with built Wine"
+  echo "==> wineboot (host) against packaged guest root"
   rm -rf "$WINEPREFIX"
-  mkdir -p "$(dirname "$WINEPREFIX")"
+  mkdir -p "$WINEPREFIX/drive_c" "$WINEPREFIX/dosdevices"
+  ln -s ../drive_c "$WINEPREFIX/dosdevices/c:"
+  ln -s "$WORK/tmp_install" "$WINEPREFIX/dosdevices/z:"
   WINEDEBUG=-all "$HOST_WINE" wineboot -u || true
 else
   echo "warn: host wine binary missing; expecting an existing prefix" >&2
@@ -177,9 +184,34 @@ if [[ -f "$USER_REG" ]]; then
 "Graphics"="yore"
 EOF
   fi
-  # Host wineboot may bake Z:\tmp\… font paths — rewrite to guest layout.
-  sed -i 's|Z:\\\\tmp\\\\wineyore-fs-build\\\\tmp_install\\\\opt\\\\wine\\\\share\\\\wine\\\\fonts\\\\|Z:\\\\opt\\\\wine\\\\share\\\\wine\\\\fonts\\\\|g' "$USER_REG"
 fi
+
+if ! grep -q '^"Graphics"="yore"$' "$USER_REG"; then
+  echo "error: Wine prefix is not configured for Graphics=yore" >&2
+  exit 1
+fi
+
+# TinyCore bases and reused workspaces may still contain the retired winepc
+# driver. It targets /dev/pcwm, which the Yore BoxedWine build does not expose.
+rm -f \
+  "$WINEPREFIX/drive_c/windows/system32/winepc.drv" \
+  opt/wine/lib/wine/i386-unix/winepc.so \
+  opt/wine/lib/wine/i386-windows/winepc.drv
+
+# Do not ship a prefix whose font catalog points back into the build machine.
+# Each Z:-backed font must exist under the packaged root. This catches both the
+# historical /usr/share/fonts leak and workspace-specific /tmp paths.
+REGISTRY_FILES=("$WINEPREFIX"/*.reg)
+while IFS= read -r guest_font; do
+  if [[ ! -e "$WORK/tmp_install/$guest_font" ]]; then
+    echo "error: Wine registry font is absent from guest root: Z:\\${guest_font//\//\\}" >&2
+    exit 1
+  fi
+done < <(
+  grep -hEi '="Z:\\\\.*(fonts|Fonts)\\\\[^";]+"$' "${REGISTRY_FILES[@]}" 2>/dev/null |
+    sed -E 's|^.*="Z:\\\\(.*)"$|\1|; s|\\\\|/|g' |
+    sort -u
+)
 
 # Copy PE into system32 for the prefix (wineboot may already have linked it).
 SYS32="$WINEPREFIX/drive_c/windows/system32"
@@ -193,6 +225,18 @@ cp "$WORK/TinyCore15WineBase.zip" "$OUT"
 # -y: store symlinks as symlinks (don't follow z: → / into the host FS).
 # -q: quiet. Update in place over the TinyCore base.
 zip -uryq "$OUT" *
+
+# These files dominate measured Wine startup ZIP inflation and have a good
+# latency/size tradeoff. Method 0 lets BoxedWine seek/read them directly. Keep
+# large, poorly scoring DLLs (for example shell32.dll) deflated so the root
+# package does not grow by tens of megabytes for a few hundred milliseconds.
+bash "$PC_VENDOR/store-zip-entries.sh" "$OUT" \
+  lib/ld-linux.so.2 \
+  lib/libc.so.6 \
+  opt/wine/bin/wineserver \
+  opt/wine/lib/wine/i386-unix/ntdll.so \
+  opt/wine/lib/wine/i386-unix/win32u.so \
+  usr/local/lib/libfreetype.so.6.18.1
 
 # Build artifact name stays gitignored; shipping name is boxedwine.zip (Git LFS).
 cp "$OUT" "$PC_VENDOR/Wine-$VERSION-wineyore.zip"

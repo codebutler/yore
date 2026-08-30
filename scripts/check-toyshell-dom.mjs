@@ -2,23 +2,22 @@
 // js/lib/toy-shell.ts DOM-name gate (#627 Phase 3 §2).
 //
 // toy-shell.ts is a PROGRAM-layer file (js/lib/**) that composes
-// El/platform/toolkit — it is not itself a platform module, so its own
+// platform/toolkit APIs — it is not itself a platform module, so its own
 // source must never name a lib-dom type (HTMLElement, KeyboardEvent,
 // PointerEvent, Node, Element, CSSStyleSheet, …). Unlike
 // scripts/check-app-nodom.mjs (which proves DOM-freedom by compiling under a
 // no-dom tsc lib), a plain tsc run can't reliably catch this here: toy-shell
-// legitimately holds `El`/`CanvasSurface`-typed values built from platform
+// legitimately holds `CanvasSurface`-typed values built from platform
 // primitives whose OWN declarations reference dom-lib types, and TypeScript's
 // error-recovery for an unresolved type does not re-surface at every
 // downstream usage site — so a stray `HTMLElement` annotation or `as
 // KeyboardEvent` cast could silently NOT produce a fresh diagnostic. This
-// gate is textual/AST instead (same shape as check-appjs-dom.mjs /
+// gate is textual/AST instead (same shape as check-app-nodom.mjs /
 // check-gui-dom.mjs): it fails on a free reference to a DOM global, a DOM
 // type name used as a type annotation/assertion, or a `.raw` escape-hatch
-// read. `.el` is NOT banned here — CanvasEl/El's own `.el` accessor (an El,
-// never HTMLElement) is toy-shell's documented composition seam, distinct
-// from a WIDGET's transitional `.el` (HTMLElement) escape hatch.
-import ts from "typescript";
+// read. The temporary Widget native-node getter is separately counted by
+// check-deprecated-widget-el.mjs and may only shrink.
+import ts from "typescript-api";
 import { readFileSync } from "node:fs";
 import { relative } from "node:path";
 
@@ -70,7 +69,7 @@ function visit(node) {
       reportAt(node, `DOM type name \`${name}\` used as a type`);
     }
     if (isAccessName && name === "raw") {
-      reportAt(node, "`.raw` escape-hatch read — compose through El's own methods instead");
+      reportAt(node, "`.raw` escape-hatch read — compose through Widget methods instead");
     }
   }
   if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) {
@@ -82,10 +81,7 @@ function visit(node) {
   if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
     const callee = node.expression.text;
     if (callee === "wrapEl" || callee === "wrapUnknown") {
-      reportAt(
-        node,
-        `\`${callee}()\` call — toy-shell hands opaque handles through, it doesn't unwrap them`,
-      );
+      reportAt(node, `\`${callee}()\` call — the retired element-wrapper API must not return`);
     }
   }
   ts.forEachChild(node, visit);

@@ -11,14 +11,11 @@
 // (which abstracts file:/blob:/body: backings). Range writes read-modify-write
 // the whole record (v1: simple + correct; the VFS has no partial-write API).
 
+import { YoreError } from "../errors.ts";
+import type * as VfsModule from "../vfs/index.ts";
+
 const TYPE_DIR = "dir";
 const TYPE_FILE = "file";
-
-function vfsError(code: string, path: string): Error & { code: string } {
-  const e = new Error(`${code}: ${path}`) as Error & { code: string };
-  e.code = code;
-  return e;
-}
 
 // Minimal devfs view (#182 item 2): the desktop VFS has no /dev mount, but
 // shell idiom leans hard on /dev/null (`2>/dev/null`, `< /dev/null`). Model
@@ -28,8 +25,8 @@ function vfsError(code: string, path: string): Error & { code: string } {
 const DEV_DIR = "/dev";
 const DEV_NULL = "/dev/null";
 
-/** @param {import("../vfs/index.ts")} vfs the js/vfs module */
-export function createVfsAdapter(vfs: typeof import("../vfs/index.ts")) {
+/** @param {typeof VfsModule} vfs the js/vfs module */
+export function createVfsAdapter(vfs: typeof VfsModule) {
   async function readWhole(path: string) {
     const blob = await vfs.readBlob(path);
     return new Uint8Array(await blob.arrayBuffer());
@@ -44,7 +41,7 @@ export function createVfsAdapter(vfs: typeof import("../vfs/index.ts")) {
   }
   async function writeWhole(path: string, bytes: Uint8Array) {
     if (typeof vfs.isWritablePath === "function" && !vfs.isWritablePath(path)) {
-      throw vfsError("EROFS", path);
+      throw new YoreError(`Read-only path: ${path}`, "EROFS");
     }
     await vfs.write(path, {
       type: TYPE_FILE,
@@ -100,7 +97,7 @@ export function createVfsAdapter(vfs: typeof import("../vfs/index.ts")) {
     },
     async mkdir(path: string) {
       if (typeof vfs.isWritablePath === "function" && !vfs.isWritablePath(path)) {
-        throw vfsError("EROFS", path);
+        throw new YoreError(`Read-only path: ${path}`, "EROFS");
       }
       // vfs/index.ts's inferred mkdir signature requires its (runtime-optional)
       // opts arg — retype locally until that module's conversion lands.

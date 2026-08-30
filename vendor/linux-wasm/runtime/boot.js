@@ -56,7 +56,7 @@ const DEFAULT_CMDLINE =
 const enc = new TextEncoder();
 
 /**
- * Boot a linux-wasm kernel with a VFS mounted at /mnt/pc over 9P.
+ * Boot a linux-wasm kernel with a VFS mounted at /mnt/yore over 9P.
  *
  * @param {{
  *   vfs: any,                         // the async typed-record VFS (MemVfs in tests, pc vfs in prod)
@@ -66,7 +66,7 @@ const enc = new TextEncoder();
  *   cmdline?: string,                 // kernel command line
  *   onLog?: (text: string) => void,   // host/diagnostic log sink
  *   squashfs?: ArrayBuffer,           // #43: read-only base-system squashfs image, served to the guest as /dev/vdX over virtio-blk (copied into a SAB shared with every worker). Absent → blk device mounts empty.
- *   stateDisk?: { image: ArrayBuffer|SharedArrayBuffer|Uint8Array, onDirty?: () => void },  // #177: RW state disk (/dev/vdb); saveDisk() packs CBHD dirties
+ *   stateDisk?: { image: ArrayBuffer|SharedArrayBuffer|Uint8Array, onDirty?: () => void },  // #177: RW state disk (/dev/vdb); >64 MiB must be a full SharedArrayBuffer; saveDisk() packs incremental CBHD dirties
  *   nixCache?: any,                   // a read-only Nix binary cache VFS (createNixCacheExport); registered as the `nixcache` 9P export, mounted at /nix-cache so in-guest nix substitutes from it (#141)
  *   onModuleCached?: () => void,      // fires when a streamed user binary finishes compiling + caching host-side — lets the UI close a "loading <tool>…" indicator (#141)
  *   wayland?: { sendOut: (clientId: number, buffer: Uint8Array, fds: Uint8Array[]) => void, onClose?: (clientId: number) => void },  // Phase 4f: worker→main Greenfield bridge (fire-and-forget); onClose = guest closed a ctx
@@ -131,7 +131,9 @@ export async function bootLinux(opts) {
   // so big reads (e.g. a nix-env NAR fetch) aren't round-trip-bound on tiny
   // chunks. The server is transport-agnostic — it speaks bytes-in/bytes-out via
   // handle(frame, cid); the per-mount cid keeps each connection's state isolated.
-  const NINEP_MSIZE = 512 * 1024;
+  // Linux's stock virtio-9p transport caps msize at 500 KiB (512000 bytes).
+  // Request that exact ceiling so the guest does not warn and silently clamp.
+  const NINEP_MSIZE = 500 * 1024;
   // Register the user VFS at the root aname; the /nix-cache binary cache is
   // a second export when provided (#141).
   const exports = { "/": vfs };
@@ -271,7 +273,7 @@ export async function bootLinux(opts) {
      */
     net: os.net,
 
-    /** #177: pack dirty sectors from the RW state disk (CBHD Blob), or null. */
+    /** #177: pack and clear incremental RW state-disk dirties (CBHD Blob), or null. */
     saveDisk() {
       return os.saveDisk ? os.saveDisk() : null;
     },

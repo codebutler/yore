@@ -6,8 +6,8 @@
 // with their glow baked in — the per-frame draw becomes a cheap
 // drawImage instead of fillText + shadowBlur. Press Escape to stop.
 //
-// #627: DOM-free. The atlas is a webworker-lib `OffscreenCanvas` (never
-// `document.createElement("canvas")`), and the layer payload's `ctx` is
+// #627: DOM-free. The atlas is a webworker-lib `OffscreenCanvas`, and the
+// layer payload's `ctx` is
 // narrowed from `unknown` to `OffscreenCanvasRenderingContext2D` once at the
 // top of draw() — canvas-grid.ts's shared canvas is a real DOM
 // CanvasRenderingContext2D at runtime, but the two context types share the

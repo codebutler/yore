@@ -133,8 +133,10 @@ await page.evaluate(async (skipUpload) => {
   for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
 }, SKIP_UPLOAD);
 await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
-await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 60000 });
-await page.waitForSelector("yore-taskbar", { timeout: 60000 });
+await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {
+  timeout: 60000,
+});
+await page.waitForSelector("#yore-taskbar", { timeout: 60000 });
 
 if (CONTROL) {
   // No guest to watch — install the same heartbeat standalone so the metric is
@@ -268,7 +270,7 @@ if (CONTROL) {
         const win = document.querySelector('.yore-window[app="installer"]');
         if (!win || win.classList.contains("minimized")) return false;
         const btn =
-          win.querySelector("button.setup-next") ||
+          win.querySelector('button[aria-label="Installer next"]') ||
           [...(win.$root?.querySelectorAll("button") || [])].find((b) =>
             /^(Next|Finish)/i.test((b.textContent || "").trim()),
           );
@@ -315,7 +317,13 @@ async function guestRects() {
       .filter((w) => !w.classList.contains("minimized"))
       .map((w) => {
         const r = w.getBoundingClientRect();
-        return { name: w.getAttribute("name"), x: r.x, y: r.y, w: r.width, h: r.height };
+        return {
+          name: w.getAttribute("name"),
+          x: r.x,
+          y: r.y,
+          w: r.width,
+          h: r.height,
+        };
       }),
   );
 }
@@ -352,7 +360,7 @@ if (!CONTROL) {
     await step("nag-close", async () => {
       const rs = await guestRects();
       const nag = rs.filter((r) => r !== biggest(rs)).sort((a, b) => a.w * a.h - b.w * b.h)[0];
-      if (nag) await page.mouse.click(nag.x + nag.w / 2, nag.y + nag.h - 30);
+      if (nag) await page.mouse.click(nag.x + nag.w * 0.78, nag.y + nag.h * 0.93);
     });
     await step("menu-open", async () => {
       const r = biggest(await guestRects());

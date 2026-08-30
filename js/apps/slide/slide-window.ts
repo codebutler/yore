@@ -35,12 +35,17 @@ import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
 import { savedRangeWithin, restoreRange } from "../../shadow-selection.ts";
 import { tooltip } from "../../tooltip.ts";
 import type { SlideViewHandle } from "./view.ts";
+import type { PresentWin } from "./present.ts";
 import { SAVE_DEBOUNCE_MS, UNDO_MAX, stripSlideNav, truncate } from "./slide-model.ts";
-import { createSelect } from "../../components/yore-select.ts";
-import { Box, FieldLabel, Input, TextArea, Button } from "../../../sdk/gui/toolkit.ts";
-import { wrapEl, type Host } from "../../../sdk/platform/dom.ts";
+import { Box, FieldLabel, Input, Select, TextArea, Button } from "../../../sdk/gui/toolkit.ts";
 
 const ERASER = "#ffffff";
+
+function closestElement(target: EventTarget | null, selector: string): HTMLElement | null {
+  if (!(target instanceof Element)) return null;
+  const match = target.closest(selector);
+  return match instanceof HTMLElement ? match : null;
+}
 
 // Flush pending debounced saves when the page unloads (reload/tab close). The
 // one genuine `window` global Slide needs, parked here behind a callback (same
@@ -51,7 +56,7 @@ export function bindPageHide(fn: () => void): () => void {
 }
 
 // The yore-window handle as Slide uses it (setTitle/_history/_revert are stamped
-// by app-mount / index.ts; shared optional declarations in js/types/globals.d.ts).
+// by app-mount / index.ts and scoped to this window-shaped interface).
 export interface SlideWin extends HTMLElement {
   setTitle(label: string): void;
   // Declared explicitly (not just inherited) so the DOM-free index.ts — which
@@ -61,9 +66,8 @@ export interface SlideWin extends HTMLElement {
   classList: DOMTokenList;
   getAttribute(name: string): string | null;
   // The app's own per-window record, stashed on the yore-window element so it
-  // survives window-cache hits (matches globals.d.ts's global HTMLElement
-  // `_instance?: unknown` — narrowed to Slide's concrete shape here, same
-  // posture as `_history`/`_revert` below).
+  // survives window-cache hits, narrowed to Slide's concrete shape here in
+  // the same posture as `_history`/`_revert` below.
   _instance?: SlideEntry;
   _history?: DocWin["_history"];
   _revert?: DocWin["_revert"];
@@ -242,8 +246,8 @@ function adoptCardSheet(rootNode: ShadowRoot | Document): void {
   rootNode.adoptedStyleSheets = [...rootNode.adoptedStyleSheets, sheet];
 }
 
-export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
-  const stage = host.node().raw;
+export function createSlideDriver(host: Box, entry: SlideEntry): SlideDriver {
+  const stage = host.__deprecated_el;
   const view = entry.view;
 
   // Build the stage → frame → card DOM inside the view's host box.
@@ -264,14 +268,16 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
   // Driver-owned paint color input (a known toolkit gap). Lives in the view's
   // paint color slot; drives the paint tool's stroke color.
   let paintColor = "#000000";
-  view.withPaintColorHost((el) => {
-    const input = document.createElement("input");
-    input.type = "color";
-    input.value = paintColor;
-    input.style.cssText = "width:28px;height:22px;padding:1px;";
-    input.addEventListener("input", () => (paintColor = input.value));
-    el.node().raw.appendChild(input);
-  });
+  const input = new Input({ bare: true })
+    .type("color")
+    .value(paintColor)
+    .w(28)
+    .h(22)
+    .p(1)
+    .onInput((value) => {
+      paintColor = value;
+    });
+  view.paintColorHost.child(input);
 
   // ── author + paint tool state ────────────────────────────────────────────
   let tool = "pointer";
@@ -385,13 +391,14 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
       paintPointerDown(e);
       return;
     }
-    const target = e.target as HTMLElement;
+    const target = closestElement(e.target, "*");
+    if (!target) return;
     // Let the browser handle caret placement inside an editing text field.
-    if (target.closest?.('[contenteditable="true"]')) return;
+    if (target.closest('[contenteditable="true"]')) return;
     cardEl.focus();
     const activeLayer = entry.editLayer;
-    const objEl = target.closest<HTMLElement>(".slide-obj");
-    const handle = target.closest<HTMLElement>(".slide-resize");
+    const objEl = closestElement(target, ".slide-obj");
+    const handle = closestElement(target, ".slide-resize");
     if (objEl && objEl.dataset.layer !== activeLayer) {
       select(null);
       return;
@@ -502,7 +509,7 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
   // ── inline rich-text editing + format bar ────────────────────────────────
   cardEl.addEventListener("dblclick", (e: MouseEvent) => {
     if (entry.playState) return;
-    const objEl = (e.target as HTMLElement).closest<HTMLElement>(".slide-obj-text");
+    const objEl = closestElement(e.target, ".slide-obj-text");
     if (!objEl) return;
     const obj = findObj(objEl.dataset.id!);
     if (!obj) return;
@@ -571,8 +578,9 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
   // ── dblclick a button / shape → properties dialog ─────────────────────────
   cardEl.addEventListener("dblclick", async (e: MouseEvent) => {
     if (entry.playState) return;
-    const target = e.target as HTMLElement;
-    const btnEl = target.closest<HTMLElement>(".slide-obj-button");
+    const target = closestElement(e.target, "*");
+    if (!target) return;
+    const btnEl = closestElement(target, ".slide-obj-button");
     if (btnEl) {
       const obj = findObj(btnEl.dataset.id!);
       if (obj) {
@@ -581,7 +589,7 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
       }
       return;
     }
-    const shapeEl = target.closest<HTMLElement>(".slide-obj-shape");
+    const shapeEl = closestElement(target, ".slide-obj-shape");
     if (shapeEl) {
       const obj = findObj(shapeEl.dataset.id!);
       if (obj) {
@@ -593,66 +601,56 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
 
   async function openShapeDialog(obj: SlideObj): Promise<void> {
     const { customDialog } = await import("../../dialog.ts");
-    // Toolkit widgets for the row structure; the color/range inputs stay
-    // native (CLAUDE.md's documented "known gaps" — no custom helper yet)
-    // and `createSelect` stays the classic yore-select (an accepted helper, not
-    // a toolkit widget, since most of its construction sites are classic
-    // — non-toolkit — call sites; see CLAUDE.md's UI-primitives notes).
+    // Toolkit widgets for the row structure and selects; the color/range
+    // inputs stay native (CLAUDE.md's documented known gaps).
     const wrap = new Box();
 
     const typeRow = new Box().mB(8);
     typeRow.child(new FieldLabel("Shape").flexCol().mB(2));
-    const typeSel = createSelect({
-      options: [
-        { value: "rect", label: "Rectangle" },
-        { value: "ellipse", label: "Ellipse" },
-        { value: "line", label: "Line" },
-      ],
-      value: obj.shape || "rect",
-    });
-    typeSel.style.width = "100%";
-    typeRow.el.appendChild(typeSel);
+    const typeSel = new Select([
+      { value: "rect", label: "Rectangle" },
+      { value: "ellipse", label: "Ellipse" },
+      { value: "line", label: "Line" },
+    ])
+      .value(obj.shape || "rect")
+      .wFull();
+    typeRow.child(typeSel);
     wrap.child(typeRow);
 
     const strokeRow = new Box().mB(8);
     strokeRow.child(new FieldLabel("Stroke").flexCol().mB(2));
-    const strokeColor = document.createElement("input");
-    strokeColor.type = "color";
-    strokeColor.value = obj.stroke || "#000000";
-    const strokeWidth = document.createElement("input");
-    strokeWidth.type = "range";
-    strokeWidth.min = "1";
-    strokeWidth.max = "20";
-    strokeWidth.value = String(obj.strokeWidth ?? 2);
-    strokeWidth.style.marginLeft = "8px";
-    strokeWidth.style.verticalAlign = "middle";
-    strokeRow.el.append(strokeColor, strokeWidth);
+    const strokeColor = new Input({ bare: true }).type("color").value(obj.stroke || "#000000");
+    const strokeWidth = new Input({ bare: true })
+      .type("range")
+      .value(String(obj.strokeWidth ?? 2))
+      .numericBounds({ min: 1, max: 20 })
+      .mL(8)
+      .vAlign("middle");
+    strokeRow.child(strokeColor).child(strokeWidth);
     wrap.child(strokeRow);
 
     const fillRow = new Box().mB(8);
     fillRow.child(new FieldLabel("Fill").flexCol().mB(2));
     const hasFill = obj.fill && obj.fill !== "none";
-    const fillSel = createSelect({
-      options: [
-        { value: "none", label: "No fill" },
-        { value: "solid", label: "Solid" },
-      ],
-      value: hasFill ? "solid" : "none",
-    });
-    const fillColor = document.createElement("input");
-    fillColor.type = "color";
-    fillColor.value = hasFill ? obj.fill! : "#cccccc";
-    fillColor.style.marginLeft = "8px";
-    fillRow.el.append(fillSel, fillColor);
+    const fillSel = new Select([
+      { value: "none", label: "No fill" },
+      { value: "solid", label: "Solid" },
+    ]).value(hasFill ? "solid" : "none");
+    const fillColor = new Input({ bare: true })
+      .type("color")
+      .value(hasFill ? obj.fill! : "#cccccc")
+      .mL(8);
+    fillRow.child(fillSel);
+    fillRow.child(fillColor);
     wrap.child(fillRow);
 
     const syncFill = () => {
-      const isLine = typeSel.value === "line";
-      fillRow.el.hidden = isLine;
-      fillColor.style.display = fillSel.value === "solid" && !isLine ? "" : "none";
+      const isLine = typeSel.getValue() === "line";
+      fillRow.setHidden(isLine);
+      fillColor.display(fillSel.getValue() === "solid" && !isLine ? "" : "none");
     };
-    typeSel.addEventListener("change", syncFill);
-    fillSel.addEventListener("change", syncFill);
+    typeSel.onChange(syncFill);
+    fillSel.onChange(syncFill);
     syncFill();
 
     const ok = await customDialog({
@@ -662,10 +660,10 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
       cancelLabel: "Cancel",
     });
     if (!ok) return;
-    obj.shape = typeSel.value;
-    obj.stroke = strokeColor.value;
-    obj.strokeWidth = Number(strokeWidth.value) || 1;
-    obj.fill = fillSel.value === "solid" ? fillColor.value : "none";
+    obj.shape = typeSel.getValue();
+    obj.stroke = strokeColor.getValue();
+    obj.strokeWidth = Number(strokeWidth.getValue()) || 1;
+    obj.fill = fillSel.getValue() === "solid" ? fillColor.getValue() : "none";
     rerender();
     scheduleSave();
   }
@@ -710,9 +708,8 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
     const { customDialog } = await import("../../dialog.ts");
     const stack = entry.stack!;
 
-    // Toolkit widgets for the row structure; `createSelect` stays the
-    // classic yore-select (an accepted helper, not a toolkit widget) and the
-    // file-picker "Choose…" button keeps the documented pre-existing
+    // Toolkit widgets own the row structure and select; the file-picker
+    // "Choose…" button keeps the documented pre-existing
     // click-through-.yore-dialog-btn.primary compat hook unchanged.
     const wrap = new Box();
 
@@ -720,92 +717,88 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
     labelRow.child(new FieldLabel("Label").flexCol().mB(2));
     const labelInputWidget = new Input({ bare: true }).w("100%").boxBorder();
     labelInputWidget.value(draft.label);
-    const labelInput = labelInputWidget.el as HTMLInputElement;
     labelRow.child(labelInputWidget);
     wrap.child(labelRow);
 
     const linkRow = new Box().mB(8);
     linkRow.child(new FieldLabel("Link to").flexCol().mB(2));
-    const linkSel = createSelect({
-      options: [
-        { value: "rel:next", label: "Next card" },
-        { value: "rel:prev", label: "Previous card" },
-        { value: "rel:first", label: "First card" },
-        { value: "rel:last", label: "Last card" },
-        ...stack.cards.map((_, i) => ({ value: "card:" + i, label: `Card ${i + 1}` })),
-        { value: "url", label: "Open URL…" },
-        { value: "file", label: "Open file…" },
-        { value: "script", label: "Run script…" },
-      ],
-      value: draft.linkKey,
-    });
-    linkSel.style.width = "100%";
-    linkRow.el.appendChild(linkSel);
+    const linkSel = new Select([
+      { value: "rel:next", label: "Next card" },
+      { value: "rel:prev", label: "Previous card" },
+      { value: "rel:first", label: "First card" },
+      { value: "rel:last", label: "Last card" },
+      ...stack.cards.map((_, i) => ({ value: "card:" + i, label: `Card ${i + 1}` })),
+      { value: "url", label: "Open URL…" },
+      { value: "file", label: "Open file…" },
+      { value: "script", label: "Run script…" },
+    ])
+      .value(draft.linkKey)
+      .wFull();
+    linkRow.child(linkSel);
     wrap.child(linkRow);
 
     const urlRow = new Box().mB(8);
-    urlRow.el.hidden = true;
+    urlRow.setHidden(true);
     urlRow.child(new FieldLabel("URL").flexCol().mB(2));
     const urlInputWidget = new Input({ bare: true }).w("100%").boxBorder();
-    (urlInputWidget.el as HTMLInputElement).type = "url";
+    urlInputWidget.type("url");
     urlInputWidget.placeholder("https://…");
     urlInputWidget.value(draft.url);
-    const urlInput = urlInputWidget.el as HTMLInputElement;
     urlRow.child(urlInputWidget);
     wrap.child(urlRow);
 
     const fileRow = new Box().mB(8);
-    fileRow.el.hidden = true;
+    fileRow.setHidden(true);
     fileRow.child(new FieldLabel("File").flexCol().mB(2));
     const fileInputWidget = new Input({ bare: true }).w("80%").boxBorder();
-    (fileInputWidget.el as HTMLInputElement).readOnly = true;
+    fileInputWidget.readOnly();
     fileInputWidget.value(draft.path);
-    const fileInput = fileInputWidget.el as HTMLInputElement;
     const filePickWidget = new Button("Choose…");
     let pickRequested = false;
+    let acceptDialog = () => {};
     filePickWidget.onClick(() => {
       pickRequested = true;
-      // customDialog is body-mounted, so its primary button lives in the
-      // light document — click it to force-resolve, then run pickPath.
-      document.querySelector<HTMLButtonElement>(".yore-dialog .yore-dialog-btn.primary")?.click();
+      acceptDialog();
     });
     fileRow.child(fileInputWidget).child(filePickWidget);
     wrap.child(fileRow);
 
     const scriptRow = new Box().mB(8);
-    scriptRow.el.hidden = true;
+    scriptRow.setHidden(true);
     scriptRow.child(new FieldLabel("Script (Wren)").flexCol().mB(2));
     const scriptAreaWidget = new TextArea().rows(6).spellcheck(false);
     scriptAreaWidget.placeholder(
       'Slide.next()\nSlide.answer("Hello!")\nG["n"] = (G["n"] || 0) + 1  // persists across clicks',
     );
     scriptAreaWidget.value(draft.script);
-    scriptAreaWidget.el.style.resize = "vertical";
-    const scriptArea = scriptAreaWidget.el as HTMLTextAreaElement;
+    scriptAreaWidget.resize("vertical");
     scriptRow.child(scriptAreaWidget);
     wrap.child(scriptRow);
 
     const syncRows = () => {
-      urlRow.el.hidden = linkSel.value !== "url";
-      fileRow.el.hidden = linkSel.value !== "file";
-      scriptRow.el.hidden = linkSel.value !== "script";
+      const value = linkSel.getValue();
+      urlRow.setHidden(value !== "url");
+      fileRow.setHidden(value !== "file");
+      scriptRow.setHidden(value !== "script");
     };
-    linkSel.addEventListener("change", syncRows);
+    linkSel.onChange(syncRows);
     syncRows();
 
-    const ok = await customDialog({
+    const dialog = customDialog({
       title: "Button",
       body: wrap,
       okLabel: "OK",
       cancelLabel: "Cancel",
     });
+    acceptDialog = dialog.primary.accept;
+    const ok = await dialog;
 
     const snapshot = {
-      label: labelInput.value,
-      linkKey: linkSel.value,
-      url: urlInput.value,
-      path: fileInput.value,
-      script: scriptArea.value,
+      label: labelInputWidget.getValue(),
+      linkKey: linkSel.getValue(),
+      url: urlInputWidget.getValue(),
+      path: fileInputWidget.getValue(),
+      script: scriptAreaWidget.getValue(),
     };
     if (pickRequested) return { action: "pickFile", draft: snapshot };
     if (!ok) return { action: "cancel", draft: snapshot };
@@ -1087,7 +1080,7 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
     renderCurrent("present");
 
     const onClick = async (e: MouseEvent) => {
-      const btnEl = (e.target as HTMLElement).closest<HTMLElement>(".slide-obj-button");
+      const btnEl = closestElement(e.target, ".slide-obj-button");
       if (!btnEl) return;
       const layer = btnEl.dataset.layer;
       const card = stack.cards[stack.current];
@@ -1103,7 +1096,7 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
         (await scriptsPromise).run(obj.link.src);
       } else {
         const { executeLink } = await import("./link.ts");
-        executeLink(entry.win as import("./present.ts").PresentWin, obj.link);
+        executeLink(entry.win as PresentWin, obj.link);
       }
     };
     cardEl.addEventListener("click", onClick);
@@ -1133,7 +1126,7 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
       });
       if (stack.current !== p) {
         const { playTransition } = await import("./transition.ts");
-        playTransition(wrapEl(cardEl), card.transition || "none");
+        playTransition(cardEl, card.transition || "none");
       }
     }
 
@@ -1156,7 +1149,7 @@ export function createSlideDriver(host: Host, entry: SlideEntry): SlideDriver {
 
   async function startPresentation(): Promise<void> {
     const { startPresentation: run } = await import("./present.ts");
-    run(entry.win as import("./present.ts").PresentWin);
+    run(entry.win as PresentWin);
   }
 
   // Render the whole deck to a PDF (one card per page). Cards render into a

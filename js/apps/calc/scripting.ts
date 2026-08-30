@@ -10,6 +10,7 @@
 
 import { z } from "../../../vendor/zod/zod.mjs";
 import { loadAppModule } from "../../app-registry.ts";
+import { YoreError } from "../../errors.ts";
 import { Engine, dispatchKey } from "./calc.ts";
 
 interface CalcApp {
@@ -27,9 +28,7 @@ async function targetEngine(): Promise<Engine> {
     eng = calc.active();
   }
   if (!eng) {
-    const err = new Error("could not open a Calc window") as Error & { code?: string };
-    err.code = "APP_NOT_RUNNING";
-    throw err;
+    throw new YoreError("Could not open a Calc window", "APP_NOT_RUNNING");
   }
   return eng;
 }
@@ -45,9 +44,7 @@ export const schemas = {
 
 export async function press(args: z.infer<typeof schemas.press>): Promise<void> {
   if (!dispatchKey(await targetEngine(), args.key)) {
-    const err = new Error(`Calc.press: unrecognised key "${args.key}"`);
-    (err as Error & { code?: string }).code = "BAD_ARGS";
-    throw err;
+    throw new YoreError(`Calc.press: unrecognised key "${args.key}"`, "BAD_ARGS");
   }
 }
 
@@ -70,11 +67,10 @@ export async function evaluate(args: z.infer<typeof schemas.evaluate>): Promise<
   for (const ch of args.expression) {
     if (ch === " " || ch === "=") continue; // ignore spaces; we press = ourselves
     if (!dispatchKey(eng, ch)) {
-      const err = new Error(
+      throw new YoreError(
         `Calc.evaluate: unsupported character "${ch}" (digits, . and + - * / only)`,
+        "BAD_ARGS",
       );
-      (err as Error & { code?: string }).code = "BAD_ARGS";
-      throw err;
     }
   }
   dispatchKey(eng, "=");

@@ -332,7 +332,7 @@ export function create() {
           useBoxed ? "Starting BoxedWine…" : "Starting…",
         );
         let driver: WineDriver | undefined;
-        view.withHost((el) => {
+        {
           const cbs = {
             onStatus: (m: string) => view.setStatus(m),
             onAdopted: () => {
@@ -352,7 +352,7 @@ export function create() {
             getPrimaryWin: () => winRef,
           };
           driver = useBoxed
-            ? createBoxedWineDriver(el, cbs, {
+            ? createBoxedWineDriver(view.host, cbs, {
                 appZip: packagedBoxed ? boxedPkg!.appZip : "app.zip",
                 appZipBytes: packagedBoxed ? undefined : appZipBytes,
                 program,
@@ -360,8 +360,8 @@ export function create() {
                 instanceKey: String(entry.id ?? entry.path),
                 decorations: mode,
               })
-            : createWineWorkerDriver(el, cbs, mode, group);
-        });
+            : createWineWorkerDriver(view.host, cbs, mode, group);
+        }
         return { driver: driver!, booted: false };
       },
     );

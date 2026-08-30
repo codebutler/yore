@@ -32,14 +32,12 @@ mock.module("../../gui-app.ts", () => ({
 
 mock.module("./view.ts", () => ({
   buildTic80View: (_chrome: unknown) => ({
-    withHost(cb: (host: unknown) => void) {
-      cb({});
-    },
+    host: {},
   }),
 }));
 
 mock.module("./tic80-window.ts", () => ({
-  createTic80Driver: (_hostEl: unknown) => ({
+  createTic80Driver: (_host: unknown) => ({
     boot: async () => {
       calls.boot += 1;
       return true;

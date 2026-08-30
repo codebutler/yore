@@ -44,7 +44,7 @@
 // import() — the same seam CodeEditor uses for js/code-editor.js — so the
 // static module graph has no sdk→js edge and pure bun tests import cleanly.
 
-import { Box, Widget, type ClickInfo } from "./toolkit.ts";
+import { Widget, type ClickInfo } from "./toolkit.ts";
 import { viewport } from "../platform/dom.ts";
 
 // Structural shapes for the two js/ services, so this file needs no DOM/js
@@ -146,7 +146,7 @@ export const EDGE_MARGIN = 8;
 // openMenu + sdk/gui/listbox.ts's openListbox). A menu/select/popover opened
 // FROM inside an open modal dialog therefore always paints above it purely
 // by z-index — no reparenting, no MutationObserver, no top-layer
-// coordination — which is what makes a yore-select dropdown inside e.g. the
+// coordination — which is what makes a Select dropdown inside e.g. the
 // Log Off panel render correctly.
 //
 // Escape arbitration is the OTHER half of "who's on top", and it's owned
@@ -188,15 +188,28 @@ export interface DismissOpts {
 }
 
 // A floating layer host: a `position: fixed` element mounted in document.body,
-// with a z-band, front-raise, and self-dismissal wiring. Popover builds on it;
+// with a z-band and self-dismissal wiring. Popover builds on it;
 // dialogs/tooltips can later too (Phase 4).
-export class Surface extends Box {
+export class Surface extends Widget {
   private _mounted = false;
 
   constructor() {
-    super();
-    this.el.style.position = "fixed";
+    super("yore-surface");
+    this.node.style.position = "fixed";
     this.z(Z_BANDS.modal);
+  }
+
+  /** Mark this body-mounted surface as ordinary popup chrome for shell hit
+   *  testing. The marker is implementation-private; callers do not choose
+   *  arbitrary classes. */
+  popupChrome(): this {
+    return this;
+  }
+
+  /** Mark this surface as menu chrome for the shell's outside-click guard. */
+  contextMenuChrome(): this {
+    this.node.setAttribute("role", "menu");
+    return this;
   }
 
   /** Set the surface's z-band (yore-window scheme). */
@@ -204,22 +217,32 @@ export class Surface extends Box {
     return this.z(Z_BANDS[b]);
   }
 
-  /** Bring the surface to the front of its z-band by making it the last
-   *  child of `document.body` — same z-index resolves to DOM order, so a
-   *  re-append paints it over earlier same-band siblings. */
-  raise(): this {
-    const parent = this.el.parentNode;
-    if (parent) parent.appendChild(this.el);
-    return this;
-  }
-
   /** Append the host to `document.body`. Idempotent. */
   mountToBody(): this {
     if (!this._mounted) {
-      document.body.appendChild(this.el);
+      document.body.appendChild(this.node);
       this._mounted = true;
     }
     return this;
+  }
+
+  /** Own capture-phase outside-pointer detection while keeping the native
+   *  event and composed-path hit test inside the Surface owner. Subclasses
+   *  receive only the pointer position needed for finite dismissal policy. */
+  protected onOutsidePointerDown(fn: (point: { x: number; y: number }) => void): this {
+    const onDown = (ev: Event) => {
+      const pointer = ev as PointerEvent;
+      const path = pointer.composedPath?.() ?? [];
+      if (path.includes(this.node)) return;
+      fn({ x: pointer.clientX, y: pointer.clientY });
+    };
+    const timer = setTimeout(() => {
+      document.addEventListener("pointerdown", onDown, true);
+    }, 0);
+    return this.own(() => {
+      clearTimeout(timer);
+      document.removeEventListener("pointerdown", onDown, true);
+    });
   }
 
   /** Wire dismissal. `cb` runs on each requested trigger. All listeners are
@@ -228,20 +251,7 @@ export class Surface extends Box {
    *  click that opened the surface can't immediately dismiss it (js/menu.js
    *  does the same). */
   dismissOn(opts: DismissOpts, cb: () => void): this {
-    if (opts.outside) {
-      const onDown = (ev: Event) => {
-        const path = (ev as PointerEvent).composedPath?.() ?? [];
-        if (path.includes(this.el)) return; // inside the surface (through the shadow)
-        cb();
-      };
-      const timer = setTimeout(() => {
-        document.addEventListener("pointerdown", onDown, true);
-      }, 0);
-      this.own(() => {
-        clearTimeout(timer);
-        document.removeEventListener("pointerdown", onDown, true);
-      });
-    }
+    if (opts.outside) this.onOutsidePointerDown(() => cb());
     if (opts.escape) {
       // The broker import resolves from cache (gui-app.ts statically imports
       // keyboard.js) — practically a microtask, so Escape is wired
@@ -373,10 +383,6 @@ export interface PopoverOpts {
   matchWidth?: boolean;
   /** Z-band override (default "modal" — see the Z-bands note above). */
   band?: ZBand;
-  /** Extra class name(s) on the host, alongside the `yore-popup` hit-test class
-   *  every popover stamps (see the class-vocabulary contract in
-   *  sdk/gui/menu.ts's header comment) — space-separated. */
-  className?: string;
   /** Called once, when the popover is dismissed (outside click, Escape, or a
    *  programmatic `close()`). */
   onDismiss?: () => void;
@@ -399,9 +405,8 @@ export function openPopover(opts: PopoverOpts): PopoverHandle {
   // documented in sdk/gui/menu.ts's header comment (window-manager's
   // CHROME_GUARD, drop-targets, desktop/index.js, etc. all exempt clicks on
   // `.yore-context-menu`/`.yore-popup` hosts from "outside" handling).
-  surface.cls("yore-popup");
-  if (opts.className) for (const n of opts.className.split(/\s+/).filter(Boolean)) surface.cls(n);
-  const host = surface.el;
+  surface.popupChrome();
+  const host = surface.__deprecated_el;
   host.style.transformOrigin = "top left";
   // Hidden (not opacity:0 — under prefers-reduced-motion `enter()` is a no-op
   // and an inline opacity would never be cleared, leaving the popover
@@ -413,7 +418,7 @@ export function openPopover(opts: PopoverOpts): PopoverHandle {
   // sheets win the cascade over document-level unlayered base.css (see the
   // header comment), and so page CSS can't leak in.
   const shadow = host.attachShadow({ mode: "open" });
-  shadow.appendChild(opts.content.el);
+  shadow.appendChild(opts.content.__deprecated_el);
   // The surface owns the content's lifecycle: disposing the surface (close)
   // must cascade into the content widget so its effects/listeners — incl.
   // openMenu's broker-registered keyboard nav — are released, exactly like

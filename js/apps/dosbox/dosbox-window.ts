@@ -1,5 +1,5 @@
 // dosbox-window.ts — the driver for DOSBox. The toolkit view (view.ts) builds
-// the black stage host and hands it here via `.hostEl()`; this file owns the
+// the black stage host and hands it here as a Box; this file owns the
 // boot/error overlays and the boot/reboot lifecycle. The irreducibly-DOM
 // half — the `<canvas>` element, its focus/refocus-guard wiring, and (for a
 // glue-managed engine) the teardown choreography — lives in
@@ -11,10 +11,7 @@
 // `DosProgram` type.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
-// tsconfig.nodom.json. It builds its own stage/overlay markup with
-// `createEl`/`El` (never `wrapEl`/`.raw`) — mounting the built stage into the
-// opaque `.hostEl()` handout goes through `Host.mount`. Same posture as
-// `js/apps/doom/doom-window.ts`.
+// tsconfig.nodom.json. Its stage and overlays are direct Widget composition.
 //
 // Launched from the Start menu it mounts a persistent C: drive that is a LIVE
 // VFSFS view of /Home/Library/DOS: the emulator runs in a worker and its guest
@@ -27,35 +24,9 @@
 // be reused, so a rebooted host always gets a brand-new canvas element).
 
 import { readBlob } from "../../vfs/index.ts";
-import { createEl, type Host } from "../../../sdk/platform/dom.ts";
+import { Box, Icon, Span } from "../../../sdk/gui/toolkit.ts";
 import { createEngineHost, type EngineHost } from "../../../sdk/platform/engine-host.ts";
 import type { DosProgram as BootProgram } from "./engine.ts";
-
-// The classic style.css, verbatim (bare selectors — the shadow is the scope).
-const STAGE_CSS = `
-yore-body { padding: 0; }
-.dosbox-stage {
-  position: relative; overflow: hidden; width: 100%; height: 100%;
-  background: #000; display: flex; align-items: center; justify-content: center;
-}
-.dosbox-canvas {
-  display: block; width: 100% !important; height: 100% !important;
-  image-rendering: pixelated; image-rendering: crisp-edges; background: #000; outline: 0;
-}
-.dosbox-stage[data-state="ready"] .dosbox-overlay { display: none; }
-.dosbox-stage:not([data-state="ready"]) .dosbox-canvas { visibility: hidden; }
-.dosbox-overlay {
-  position: absolute; inset: 0; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 10px; text-align: center;
-  padding: 24px;
-  background: radial-gradient(ellipse at center, rgb(0 40 0 / 0.35), rgb(0 0 0 / 0.9) 70%), #000;
-  color: #cfe8cf; font-family: 'VT323', monospace;
-}
-.dosbox-overlay[hidden] { display: none; }
-.dosbox-stage:not([data-state="idle"]) .dosbox-overlay[data-when="idle"] { display: none; }
-.dosbox-bigicon { width: 44px; height: 44px; opacity: 0.85; }
-.dosbox-msg { margin: 0; font-size: 18px; letter-spacing: 0.04em; }
-.dosbox-errmsg { color: #e8a; }`;
 
 export interface DosboxDriver {
   /** Start-menu launch / re-show: boot (or focus) the persistent C: drive. */
@@ -65,49 +36,55 @@ export interface DosboxDriver {
   teardown(): Promise<void>;
 }
 
-export function createDosboxDriver(
-  hostEl: Host,
-  chrome: { setTitle(t: string): void },
-): DosboxDriver {
-  // Build the stage structure. STAGE_CSS is adopted onto the stage box
-  // itself (adoptWhenRooted retries until it lands in a real root — the
-  // stage isn't mounted yet at this point).
-  const stage = createEl("div");
-  stage.addClass("dosbox-stage");
-  stage.setData("state", "idle");
-  stage.adoptWhenRooted(STAGE_CSS);
-
-  const idleOverlay = createEl("div");
-  idleOverlay.addClass("dosbox-overlay");
-  idleOverlay.setData("when", "idle");
-  const idleIcon = createEl("span");
-  idleIcon.addClass("px-icon");
-  idleIcon.addClass("px-computer");
-  idleIcon.addClass("dosbox-bigicon");
-  const idleMsg = createEl("p");
-  idleMsg.addClass("dosbox-msg");
-  idleMsg.text("Booting DOSBox…");
-  idleOverlay.append(idleIcon);
-  idleOverlay.append(idleMsg);
-  stage.append(idleOverlay);
-
-  const errorOverlay = createEl("div");
-  errorOverlay.addClass("dosbox-overlay");
-  errorOverlay.setData("when", "error");
-  errorOverlay.setHidden(true);
-  const errorIcon = createEl("span");
-  errorIcon.addClass("px-icon");
-  errorIcon.addClass("px-info-box");
-  errorIcon.addClass("dosbox-bigicon");
-  const errorMsg = createEl("p");
-  errorMsg.addClass("dosbox-msg");
-  errorMsg.addClass("dosbox-errmsg");
-  errorMsg.text("DOSBox failed to start.");
-  errorOverlay.append(errorIcon);
-  errorOverlay.append(errorMsg);
-  stage.append(errorOverlay);
-
-  hostEl.mount(stage);
+export function createDosboxDriver(host: Box, chrome: { setTitle(t: string): void }): DosboxDriver {
+  const stage = new Box()
+    .relative()
+    .clip()
+    .fill()
+    .bg("#000")
+    .flexRow()
+    .items("center")
+    .justify("center");
+  const overlayBackground =
+    "radial-gradient(ellipse at center, rgb(0 40 0 / 0.35), rgb(0 0 0 / 0.9) 70%), #000";
+  const idleOverlay = new Box()
+    .absolute()
+    .inset(0)
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .gap(10)
+    .align("center")
+    .p(24)
+    .bg(overlayBackground)
+    .color("#cfe8cf")
+    .font("'VT323', monospace")
+    .children([
+      new Icon("computer").w(44).h(44).opacity(0.85),
+      new Span("Booting DOSBox…").m(0).size(18).letterSpacing(0.04),
+    ]);
+  const errorMsg = new Span("DOSBox failed to start.")
+    .m(0)
+    .size(18)
+    .letterSpacing(0.04)
+    .color("#e8a");
+  const errorOverlay = new Box()
+    .absolute()
+    .inset(0)
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .gap(10)
+    .align("center")
+    .p(24)
+    .bg(overlayBackground)
+    .color("#cfe8cf")
+    .font("'VT323', monospace")
+    .display("none")
+    .children([new Icon("info-box").w(44).h(44).opacity(0.85), errorMsg]);
+  stage.children([idleOverlay, errorOverlay]);
+  host.child(stage);
+  const stageElement = stage.__deprecated_el;
 
   // The live EngineHost/canvas for the current boot — reassigned on every
   // (re)boot, since DOSBox's wasm can't be re-instantiated in place and a
@@ -139,8 +116,8 @@ export function createDosboxDriver(
       engineHost.canvasEl().remove();
       engineHost = null;
     }
-    stage.setData("state", "idle");
-    errorOverlay.setHidden(true);
+    idleOverlay.display("flex");
+    errorOverlay.display("none");
 
     try {
       // EngineHost owns the <canvas> element + its focus/refocus-guard
@@ -151,12 +128,19 @@ export function createDosboxDriver(
       const host = createEngineHost({
         canvasId: "dosbox-canvas",
         sizing: "attr-driven",
-        attach: stage,
+        attach: stageElement,
         size: { width: 640, height: 400 },
         tabIndex: -1,
         contextMenu: "suppress",
       });
-      host.canvasEl().addClass("dosbox-canvas");
+      const canvas = host.canvasEl();
+      canvas.style.display = "block";
+      canvas.style.width = "100%";
+      canvas.style.height = "100%";
+      canvas.style.imageRendering = "pixelated";
+      canvas.style.background = "#000";
+      canvas.style.outline = "0";
+      canvas.style.visibility = "hidden";
       engineHost = host;
       disposeRefocus = host.installRefocusGuard();
 
@@ -165,13 +149,14 @@ export function createDosboxDriver(
         program,
         onTitle: (t: string) => chrome.setTitle("DOSBox — " + t),
       });
-      stage.setData("state", "ready");
+      canvas.style.visibility = "visible";
+      idleOverlay.display("none");
       chrome.setTitle(label ? "DOSBox — " + label : "DOSBox");
       host.focus();
     } catch (err) {
       console.warn("[dosbox] boot failed:", err);
-      stage.setData("state", "error");
-      errorOverlay.setHidden(false);
+      idleOverlay.display("none");
+      errorOverlay.display("flex");
       errorMsg.text(
         "DOSBox failed to start: " + String((err as { message?: unknown } | null)?.message || err),
       );
@@ -183,7 +168,7 @@ export function createDosboxDriver(
     const inst = getInstance();
     if (inst) {
       // Already running — just focus the canvas (don't disturb the session).
-      queueMicrotask(() => inst.canvasEl.focus({ preventScroll: true }));
+      queueMicrotask(() => inst.canvasEl.focus());
       return;
     }
     await bootInto(); // persistent /Home/Library/DOS mount

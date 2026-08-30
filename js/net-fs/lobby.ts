@@ -12,7 +12,7 @@ import { getTrystero, noteActivity, SELF } from "../network/index.ts";
 import type { Room } from "../../vendor/trystero/trystero.mjs";
 import { installPresenceProtocol } from "../network/presence.ts";
 import { loadOrCreate } from "../identity.ts";
-import { getIdentity } from "./identity.ts";
+import { getIdentity, type NetFsIdentity } from "./identity.ts";
 import { signHello, verifyHello } from "./hello.ts";
 import { emit as busEmit } from "../bus.ts";
 import {
@@ -21,6 +21,7 @@ import {
   ACT_HELLO,
   ACT_REQ,
   ACT_RESP,
+  ACT_EVT,
   ACT_IP6,
   HEARTBEAT_MS,
   STALE_MS,
@@ -42,6 +43,8 @@ export interface LobbyActions {
   recvReq<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
   sendResp(payload: unknown, target?: PeerTarget): unknown;
   recvResp<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
+  sendEvt(payload: unknown, target?: PeerTarget): unknown;
+  recvEvt<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
   /** Raw IPv6 overlay packets; payload is an ArrayBuffer/Uint8Array. */
   sendIp6(payload: Uint8Array | ArrayBuffer, target?: PeerTarget): void | Promise<void>;
   recvIp6<T = unknown>(fn: (payload: T, peerId: string | typeof SELF) => void): void;
@@ -58,12 +61,18 @@ let room: Room | null = null;
 let actions: LobbyActions | null = null;
 let staleSweepTimer: ReturnType<typeof setInterval> | null = null;
 let presence: ReturnType<typeof installPresenceProtocol> | null = null; // installPresenceProtocol's handle ({ announce, stop })
-let _identity: import("./identity.ts").NetFsIdentity | null = null;
+let _identity: NetFsIdentity | null = null;
 
 // peerId → { hostname, pubkey, peerId, ts }
 const roster = new Map<string, RosterEntry>();
 // pubkey → peerId (most-recent connection wins on multi-tab)
 const byPubkey = new Map<string, string>();
+const peerLeaveListeners = new Set<(peerId: string) => void>();
+
+export function onPeerLeave(fn: (peerId: string) => void) {
+  peerLeaveListeners.add(fn);
+  return () => peerLeaveListeners.delete(fn);
+}
 // Async signature checks that finish after a peer leaves must not resurrect it.
 const peerEpochs = new Map<string, number>();
 
@@ -98,6 +107,7 @@ export async function start() {
 
   const [sendReq, recvReq] = joined.makeAction(ACT_REQ);
   const [sendResp, recvResp] = joined.makeAction(ACT_RESP);
+  const [sendEvt, recvEvt] = joined.makeAction(ACT_EVT);
   const [sendIp6, recvIp6] = joined.makeAction(ACT_IP6);
   // Cast: Trystero's TargetPeers is string-only; our wrapped senders also
   // accept SELF (handled by the network layer's makeAction proxy).
@@ -106,6 +116,8 @@ export async function start() {
     recvReq: recvReq as unknown as LobbyActions["recvReq"],
     sendResp: wrapSend(sendResp) as LobbyActions["sendResp"],
     recvResp: recvResp as unknown as LobbyActions["recvResp"],
+    sendEvt: wrapSend(sendEvt) as LobbyActions["sendEvt"],
+    recvEvt: recvEvt as unknown as LobbyActions["recvEvt"],
     sendIp6: wrapSend(sendIp6) as LobbyActions["sendIp6"],
     recvIp6: recvIp6 as unknown as LobbyActions["recvIp6"],
   };
@@ -135,6 +147,7 @@ export async function start() {
   });
 
   joined.onPeerLeave((peerId) => {
+    for (const fn of peerLeaveListeners) fn(peerId);
     peerEpochs.set(peerId, (peerEpochs.get(peerId) ?? 0) + 1);
     const rec = roster.get(peerId);
     roster.delete(peerId);

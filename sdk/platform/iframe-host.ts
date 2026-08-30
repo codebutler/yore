@@ -24,7 +24,7 @@
 // standalone compilation root as much as to an imported one). Flash's Ruffle
 // glue is still a DOM-typed driver awaiting the same treatment.
 
-import { El, createEl, type Dispose } from "./dom.ts";
+import { type Dispose } from "./dom.ts";
 
 /** The host-side send half of a booted player frame. */
 export interface FramePost {
@@ -52,12 +52,12 @@ export interface PlayerFrameHost {
   teardown(): void;
 }
 
-/** Create a player-frame host appended into `attach` (an already-built El —
+/** Create a player-frame host appended into `attach` (an already-built HTMLElement —
  *  the driver's own stage box, same posture as `EngineHost`'s `attach`).
  *  `frameClass` is the CSS class stamped on each booted `<iframe>` (the
  *  driver's own stylesheet targets it, e.g. `.retro-frame` / `.fl-frame`). */
-export function createPlayerFrameHost(attach: El, frameClass: string): PlayerFrameHost {
-  let frame: El | null = null;
+export function createPlayerFrameHost(attach: HTMLElement, frameClass: string): PlayerFrameHost {
+  let frame: HTMLElement | null = null;
   let deliver: ((msg: unknown) => void) | null = null;
 
   // ONE listener for the host's lifetime (not re-registered per boot, unlike
@@ -67,7 +67,7 @@ export function createPlayerFrameHost(attach: El, frameClass: string): PlayerFra
   const onWindowMessage = (e: MessageEvent) => {
     if (!deliver || !frame) return;
     if (e.origin !== location.origin) return;
-    if (e.source !== (frame.raw as HTMLIFrameElement).contentWindow) return;
+    if (e.source !== (frame as HTMLIFrameElement).contentWindow) return;
     deliver(e.data);
   };
   window.addEventListener("message", onWindowMessage);
@@ -80,19 +80,15 @@ export function createPlayerFrameHost(attach: El, frameClass: string): PlayerFra
 
   function boot(src: string, onMessage: (msg: unknown) => void): FramePost {
     clear();
-    const el = createEl("iframe");
-    el.addClass(frameClass);
+    const el = document.createElement("iframe");
+    el.classList.add(frameClass);
     attach.append(el);
-    el.attr("src", src);
+    el.setAttribute("src", src);
     frame = el;
     deliver = onMessage;
     return {
       post(msg, transfer) {
-        (el.raw as HTMLIFrameElement).contentWindow?.postMessage(
-          msg,
-          location.origin,
-          transfer || [],
-        );
+        (el as HTMLIFrameElement).contentWindow?.postMessage(msg, location.origin, transfer || []);
       },
     };
   }

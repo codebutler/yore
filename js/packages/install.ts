@@ -5,6 +5,9 @@
 // in installCore() with injected deps so it unit-tests headless; ensureDisc
 // wires the real VFS / iso-mount / installer-app deps via dynamic import.
 
+import type * as VfsModule from "../vfs/index.ts";
+import type { PackageEntry } from "./registry.ts";
+
 export class CancelError extends Error {
   pkgId: string;
   constructor(pkgId: string) {
@@ -148,13 +151,13 @@ export interface InstallDeps {
 // single Finish, so this is reused for both a single install and each
 // component of a multi-package install.
 /**
- * @param {import('./registry.ts').PackageEntry} entry
+ * @param {PackageEntry} entry
  * @param {InstallDeps} deps
  * @param {boolean} isUpdate
  * @returns {Promise<string>}
  */
 async function runInstall(
-  entry: import("./registry.ts").PackageEntry,
+  entry: PackageEntry,
   deps: InstallDeps,
   isUpdate: boolean,
 ): Promise<string> {
@@ -200,14 +203,11 @@ async function runInstall(
  * Install (or re-mount) a single package, driving the Choose Components →
  * progress → Finish wizard. Re-mounts instantly if the current version is
  * already present; a stale version goes straight to the update flow.
- * @param {import('./registry.ts').PackageEntry} entry
+ * @param {PackageEntry} entry
  * @param {InstallDeps} deps
  * @returns {Promise<string>}
  */
-export async function installCore(
-  entry: import("./registry.ts").PackageEntry,
-  deps: InstallDeps,
-): Promise<string> {
+export async function installCore(entry: PackageEntry, deps: InstallDeps): Promise<string> {
   const { stat, mountIso, ui, unmountExisting } = deps;
   const isoPath = `${DISCS_DIR}/${entry.isoName}`;
 
@@ -262,7 +262,7 @@ export async function installCore(
 }
 
 export interface ComponentPlan {
-  entry: import("./registry.ts").PackageEntry;
+  entry: PackageEntry;
   optional: boolean;
   state: "missing" | "current" | "stale";
   existing: DiscRecord | null;
@@ -363,7 +363,7 @@ export async function installAppCore(
 const inflight: Map<string, Promise<string>> = new Map();
 
 /** Recursive mkdir over the VFS, ignoring already-existing segments. */
-function makeMkdirp(vfs: typeof import("../vfs/index.ts")) {
+function makeMkdirp(vfs: typeof VfsModule) {
   return async (dir: string) => {
     const parts = dir.split("/").filter(Boolean);
     let cur = "";

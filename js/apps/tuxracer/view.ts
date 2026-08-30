@@ -6,12 +6,11 @@
 // seam as ClassiCube / Cam: the host element is an opaque `Host` here.
 
 import { Window, Box, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 export interface TuxRacerView {
   root: Window;
   /** Hand the stage host element to the DOM driver (tuxracer-window.ts). */
-  withHost(fn: (el: Host) => void): void;
+  host: Box;
 }
 
 export function buildTuxRacerView(chrome: WindowChrome): TuxRacerView {
@@ -23,6 +22,6 @@ export function buildTuxRacerView(chrome: WindowChrome): TuxRacerView {
 
   return {
     root,
-    withHost: (fn) => host.hostEl(fn),
+    host,
   };
 }

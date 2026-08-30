@@ -28,7 +28,6 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { isMobile } from "../../mobile.ts";
 import { escapeHtml } from "./sections.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 import { homeSplashHtml } from "./store.ts";
 
 export { homeSplashHtml };
@@ -267,11 +266,8 @@ export interface OmniaContent {
   pane: Box;
   /** True while the HtmlView (vs. the empty placeholder) is showing. */
   shown: ReadSignal<boolean>;
-  /** Hand a DOM-side host module the HtmlView's opaque host handle (`.hostEl`
-   *  escape hatch) — `el.shadowContent()` is the nested content root to
-
-   *  query/mutate/append into. */
-  hostEl(fn: (el: Host) => void): void;
+  /** The rendered-content widget. DOM-only hydration stays in reader-host.ts. */
+  webview: HtmlView;
   /** Render a section entry: title + body HTML, scrolled to the top. */
   loadEntry(title: string, html: string): void;
   /** Render the Home splash. */
@@ -289,7 +285,7 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
 
   const webview = new HtmlView()
     .css(CONTENT_CSS)
-    .when(isMobile(), (w) => w.attr("mobile", ""))
+    .when(isMobile(), (w) => w.mobileLayout())
     .bindHidden(computed(() => !shown.get()))
     .onIntent(({ name, value }) => {
       if (name === "section") hooks.onSection(value);
@@ -308,7 +304,7 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
   return {
     pane,
     shown,
-    hostEl: (fn) => webview.hostEl(fn),
+    webview,
     loadEntry(title, html) {
       webview.loadHtml(wrapArticle(`<h1>${escapeHtml(title)}</h1>${html}`));
       shown.set(true);

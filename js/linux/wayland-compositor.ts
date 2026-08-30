@@ -59,6 +59,8 @@ import {
   shouldMapToplevel,
 } from "./wl-map-policy.ts";
 import type { WindowGeometry } from "./wl-map-policy.ts";
+import { getDevHook } from "../../sdk/platform/dev-hooks.ts";
+import type { WindowEl } from "../window-manager/window-el.ts";
 
 // Module-level guard: a Greenfield session owns process-global state (the single
 // window `message` listener for web-app frames, the wasm libs). Only one
@@ -69,7 +71,7 @@ import type { WindowGeometry } from "./wl-map-policy.ts";
 let sessionPromise: Promise<WaylandCompositor> | null = null;
 
 // Gated diagnostic logging (set `window.__linuxWlDebug = true` before boot).
-const wlDebug = typeof window !== "undefined" && window.__linuxWlDebug === true;
+const wlDebug = typeof window !== "undefined" && getDevHook("__linuxWlDebug") === true;
 
 /**
  * @property session
@@ -95,7 +97,7 @@ const wlDebug = typeof window !== "undefined" && window.__linuxWlDebug === true;
 export type WaylandCompositor = {
   session: CompositorSession;
   launchWebApp: (url: string | URL) => AppContext;
-  windows: () => Map<string, HTMLElement>;
+  windows: () => Map<string, WindowEl>;
   destroyGuestClient: (clientId: number | string) => void;
   feedFromGuest: (clientId: number | string, buffer: Uint8Array, fds?: Uint8Array[]) => void;
   setPushIn: (
@@ -139,7 +141,7 @@ export type WaylandCompositor = {
  * @property [_framedSize] last "WxH" body size handed to setBodySize (reframe dedup).
  */
 type SurfaceRecord = {
-  win: HTMLElement | null;
+  win: WindowEl | null;
   canvas: HTMLCanvasElement | null;
   ctx: CanvasRenderingContext2D | null;
   pending:
@@ -346,7 +348,7 @@ async function boot() {
       // galculator) are non-resizable anyway, so no grip is doubly correct.
       noResize: csd,
       noTaskButton: hideFromTaskbar(title),
-      setup(win: HTMLElement, root: { appendChild: (arg0: HTMLCanvasElement) => void }) {
+      setup(win: WindowEl, root: { appendChild: (arg0: HTMLCanvasElement) => void }) {
         if (record.destroying || !surfaces.has(key)) return;
         const canvas = document.createElement("canvas");
         canvas.width = 1;

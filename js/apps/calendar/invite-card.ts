@@ -32,7 +32,6 @@
 // tsconfig.nodom.json.
 
 import { Box, Span, Label, Button, type Widget } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 import {
   requireCurrent as currentMailIdentity,
   loadOrCreate as loadMailIdentity,
@@ -70,10 +69,8 @@ function appendRow(card: Box, label: string, value: Widget): void {
   card.child(row);
 }
 
-export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): void {
+export function renderInviteCard(envUnknown: unknown): Widget {
   const env = envUnknown as EnvelopeSlice | null | undefined;
-  const host = hostUnknown as Host;
-  host.reset({ padding: "8px 0" });
 
   let payload: InvitePayload | null = null;
   try {
@@ -87,8 +84,7 @@ export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): voi
       .text("(Could not parse invite payload.)")
       .color("rgb(201 58 58)")
       .italic();
-    err.mountInto(host);
-    return;
+    return err;
   }
   const invite = payload;
 
@@ -213,5 +209,5 @@ export function renderInviteCard(envUnknown: unknown, hostUnknown: unknown): voi
 
   card.child(new Box().flexRow().gap(6).mT(4).children([acceptBtn, declineBtn]));
 
-  card.mountInto(host);
+  return new Box().padY(8).child(card);
 }

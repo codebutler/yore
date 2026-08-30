@@ -300,7 +300,7 @@ const SETTLE_MS = 200;
  * lead clamps the whole cluster" and the release snap carries too.
  */
 export function bindClusterDrag(surface: WindowSurface): void {
-  const el = surface.el as WindowEl;
+  const el = surface.__deprecated_el as WindowEl;
   let headStart: { left: number; top: number } | null = null;
   let starts: Array<{ el: WindowEl; left: number; top: number }> | null = null;
 

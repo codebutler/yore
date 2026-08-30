@@ -24,10 +24,9 @@
 // desktop-only half here changes nothing); folderViewSheet() (js/folder-view.js
 // — picker-family PR-A2) styles that module's own `.yore-folder-view-*` DOM
 // (the flex container, list-mode chrome, icon-mode tile content), replacing
-// the retired `css/yore-folder-view.css`. folder-view.js's list mode embeds a
-// raw <yore-table>; its rules (js/app-styles.js's `cbTableSheet()`) are a base
-// sheet adopted into every app root, so no per-window adoption is needed for
-// it. js/path-bar.js needs no adopted sheet at all — it renders itself as
+// the retired `css/yore-folder-view.css`. Its list mode uses the retained
+// DataTable widget, so no table sheet is adopted here. js/path-bar.js needs no
+// adopted sheet at all — it renders itself as
 // sdk/gui toolkit widgets (picker-family PR-A3, which retired
 // css/yore-path-bar.css); only folder-view/icon-tile (the remaining classic
 // shared components this window hosts) are adopted here.
@@ -48,8 +47,7 @@ import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../../quick-look
 import { glyphForPath } from "../../icon-glyph.ts";
 import { createFolderView, folderViewSheet } from "../../folder-view.ts";
 import type { FolderViewHandle } from "../../folder-view.ts";
-import { createPathBar } from "../../path-bar.ts";
-import type { PathBarHandle } from "../../path-bar.ts";
+import { PathBar } from "../../path-bar.ts";
 import { iconTileSheet } from "../../icon-tile.ts";
 import { effect } from "../../../sdk/gui/toolkit.ts";
 import { setOpaqueWindowKeyHandler } from "../../../sdk/platform/dom.ts";
@@ -91,12 +89,8 @@ interface FilerEntry {
   [key: string]: unknown;
 }
 
-// js/path-bar.ts's `PathBarHandle` and js/folder-view.ts's `FolderViewHandle`
-// are imported directly (both types match their real createX() return shape
-// exactly, so no local narrowing/duplication is needed here). `el` on each is
-// the module's own documented "one deliberate `.el` boundary" (a raw element
-// handed to a DOM-owning host) — never read as a DOM type here; this file only
-// ever calls `.mountInto(host)`, which mounts it through the `Host` handle.
+// PathBar is a Widget and composes directly into the view. FolderView remains
+// the separate DOM-owned listing boundary.
 
 function findFilerForId(id: string): unknown | null {
   for (const win of appWindowHandles("filer")) {
@@ -202,8 +196,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
       }),
   );
   // Filer, like stickies' index.ts, hangs ad hoc per-window state off the
-  // raw window handle through the local FilerWin cast — never through the
-  // globals.d.ts HTMLElement augmentation (unreachable under the no-DOM lib).
+  // raw window handle through the local FilerWin cast.
   win = handle.win;
   view = handle.value;
 
@@ -228,7 +221,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
     view!.findQuery.set("");
   }
 
-  let pathBar: PathBarHandle | null = null;
+  let pathBar: PathBar | null = null;
   let folderView: FolderViewHandle | null = null;
   let lastFindResults: FilerEntry[] | null = null;
   // Last-rendered listing (icon/list body OR find results) — the DOM-free
@@ -265,10 +258,8 @@ export async function openFiler(path = "/"): Promise<unknown> {
       w._geomKey = `filer:${id}`;
     }
 
-    pathBar?.destroy();
-    // createPathBar is async (lazy-loads sdk/gui toolkit widgets) — see
-    // js/path-bar.js's header comment; refresh() is already async.
-    pathBar = await createPathBar({
+    pathBar?.dispose();
+    pathBar = new PathBar({
       path,
       onNavigate: (p: string) => nav.navigate(p),
       goBack: nav.goBack,
@@ -278,11 +269,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
       canGoForward: nav.canGoForward,
       canGoUp: nav.canGoUp,
     });
-    // pathBarHost/bodyHost are opaque `Host` handles (Widget.hostEl) —
-    // mountInto is the seam that mounts a foreign module's own element into
-    // a host without either side ever being read as a DOM type in this file.
-    v.pathBarHost.clear();
-    pathBar.mountInto(v.pathBarHost);
+    v.pathBarBox.replaceChildren(pathBar);
 
     folderView?.destroy();
     const findOpen = v.findVisible.get() && !!v.findQuery.get().trim();
@@ -306,7 +293,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
         );
       },
     });
-    v.bodyHost.clear();
+    v.bodyHost.clearChildren();
     folderView.mountInto(v.bodyHost);
 
     v.root.title(pathLabel(path));

@@ -10,14 +10,6 @@
 // `SCROLLBAR_CSS` comment below for how that's covered without a fetchable
 // file.
 //
-// Plain .js, NOT sdk/gui/*.ts: this module is imported SYNCHRONOUSLY at boot
-// by js/main.js, and on an uncontrolled first load (before sw.js has claimed
-// the page) the browser cannot parse raw TypeScript — see CLAUDE.md's
-// TypeScript section ("a page must be SW-controlled before it imports .ts").
-// Anything reachable from main.js's static import graph has to stay .js;
-// only lazy, post-SW dynamic imports (like app-styles.js's style-rule.ts
-// pull) are allowed to be .ts.
-//
 // tokens.css and cursors.css are deliberately NOT here — see those files:
 //   - cursors.css is located at runtime BY HREF: js/cursor-paths.js scans
 //     `document.styleSheets` for a sheet whose `.href` ends
@@ -282,47 +274,6 @@ input:disabled, textarea:disabled, select:disabled {
   cursor: var(--cursor-not-allowed);
 }
 
-/* yore-select — a plain (unregistered) element, built by createSelect() in
-   js/components/yore-select.js, drop-in styled replacement for <select>.
-   Styled to match the native select; opens via openMenu so the popup
-   matches the rest of the OS chrome. */
-yore-select {
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-  letter-spacing: 0.03em;
-  color: rgb(var(--c-fg) / 0.9);
-  background: var(--bg-input);
-  border: 1px solid rgb(var(--c-accent) / 0.4);
-  padding: 4px 22px 4px 6px;
-  position: relative;
-  cursor: var(--cursor-pointer);
-  display: inline-block;
-  box-sizing: border-box;
-  user-select: none;
-  line-height: 18px;
-}
-yore-select::after {
-  content: '';
-  position: absolute;
-  right: 3px;
-  top: 50%;
-  width: 14px;
-  height: 14px;
-  margin-top: -7px;
-  background: currentColor;
-  mask: url(../img/icons/pixelarticons/chevron-down-2.svg) center/contain no-repeat;
-  -webkit-mask: url(../img/icons/pixelarticons/chevron-down-2.svg) center/contain no-repeat;
-  opacity: 0.55;
-  pointer-events: none;
-}
-yore-select:hover { background: rgb(var(--c-accent) / 0.05); }
-yore-select:focus,
-yore-select[aria-expanded="true"] {
-  outline: 1px solid rgb(var(--c-accent) / 0.6);
-  outline-offset: -1px;
-}
-yore-select[disabled] { opacity: 0.55; cursor: var(--cursor-not-allowed); }
-
 /* Checkbox + radio — the native UA box is replaced (appearance:none) with a
    square that matches the form chrome: bordered box on --bg-input, accent fill
    on check. Checkbox shows the pixelarticons check glyph (mask + accent), radio
@@ -494,20 +445,6 @@ button[data-kind="ghost"] {
   border-color: transparent;
 }
 button[data-kind="ghost"]:hover  { background: rgb(var(--c-accent) / 0.1); border-color: rgb(var(--c-accent) / 0.3); }
-
-/* Action button row (Save / Cancel / Delete trios). End-aligned by
-   default; flip via \`data-align="start"\` or \`"between"\`. Apps add
-   their own class for padding / background / mobile tweaks. */
-.yore-actions {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  justify-content: flex-end;
-  flex: 0 0 auto;
-}
-.yore-actions[data-align="start"]   { justify-content: flex-start; }
-.yore-actions[data-align="between"] { justify-content: space-between; }
-.yore-actions[data-align="center"]  { justify-content: center; }
 
 /* Titled bordered panel — uppercase dim title + content below. Used
    for stat cards, sidebar sections, monitor panels. Compose with
@@ -967,30 +904,6 @@ yore-toolbar > button .px-icon { width: 14px; height: 14px; }
    siblings to the end of a flex container. Replaces every per-app
    .X-spacer that's just \`flex: 1\`. */
 .spacer { flex: 1 1 auto; }
-
-/* Flat-until-focus input. Looks like a label at rest, picks up
-   chrome on hover/focus. Used by editable address bars (Filer path,
-   Browser URL, Cards jump-to-letter). */
-.yore-input-flat {
-  font-family: 'VT323', monospace;
-  font-size: 14px;
-  letter-spacing: 0.02em;
-  color: rgb(var(--c-fg) / 0.85);
-  background: transparent;
-  border: 1px solid transparent;
-  padding: 2px 6px;
-  outline: none;
-  min-width: 0;
-}
-.yore-input-flat:hover {
-  background: rgb(var(--c-accent) / 0.06);
-  border-color: rgb(var(--c-accent) / 0.25);
-}
-.yore-input-flat:focus {
-  background: var(--bg-window);
-  border-color: rgb(var(--c-accent) / 0.55);
-  color: rgb(var(--c-fg));
-}
 
 /* Empty-state placeholder text. Used in lists / trees / grids that
    have no content to show ("No items", "Select a key", etc.). */
@@ -1478,8 +1391,8 @@ const ICONS_CSS_ABS = absolutizeUrls(ICONS_CSS, `${CSS_DIR}icons.css`);
 // variant), verbatim from the retired `css/scrollbar.css` — the third file
 // absorbed into this module (shell-migration epic #420 close-out, alongside
 // base.css/icons.css above). It joins them here rather than living in
-// js/app-styles.js (which owns yore-table.css and the embedded window-body
-// sheet — see that module's header) because scrollbar.css shares base.css's
+// js/app-styles.js (which owns the embedded window-body sheet — see that
+// module's header) because scrollbar.css shares base.css's
 // exact two-audience shape: DOCUMENT-level (every scrollable element in the
 // light-DOM system chrome — desktop, taskbar, dialogs) AND every app shadow
 // root (adopted via appBaseSheets() in js/app-styles.js, which imports
@@ -1578,23 +1491,6 @@ export const SCROLLBAR_CSS = `
 ::-webkit-scrollbar-button:horizontal:end:increment {
     border-top: 1px solid rgb(var(--c-accent) / 0.4);
     border-left: 1px solid rgb(var(--c-accent) / 0.4);
-}
-
-/* Smaller (10px) variant — opt in per-element with \`.yore-scroll-thin\`. Same
-   accent-tinted look, just a narrower gutter and shorter chevron buttons
-   (mirrors the group-subordinate cluster scrollbar in Amp's amp-window.ts).
-   Used by the Help sidebar; the class out-specifies the universal 16px rule. */
-.yore-scroll-thin::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-}
-.yore-scroll-thin::-webkit-scrollbar-button:vertical:start:decrement,
-.yore-scroll-thin::-webkit-scrollbar-button:vertical:end:increment {
-    height: 10px;
-}
-.yore-scroll-thin::-webkit-scrollbar-button:horizontal:start:decrement,
-.yore-scroll-thin::-webkit-scrollbar-button:horizontal:end:increment {
-    width: 10px;
 }
 
 /* Dark-mode scrollbar tweaks: alpha-tweaked variants + embedded-SVG chevron
@@ -1764,9 +1660,7 @@ export function layeredScrollbarSheet(layerName: string) {
 // never decided a cascade fight.
 //
 // scrollbar.css joined the two above in the shell-migration epic #420
-// close-out (the last two remaining `css/` base-sheet files, alongside
-// yore-table.css — see js/app-styles.js's header for that one). Its original
-// main.css slot sat right after cursors.css, ahead of yore-table.css and every
+// close-out. Its original main.css slot sat right after cursors.css, ahead of every
 // other yore-*.css file — hoisting it up here too is safe for the same reason
 // icons.css's hoist was: verified (grep of every css/ file + sdk/gui/*.ts)
 // that nothing else in the chain declares an equal-specificity rule for

@@ -11,6 +11,7 @@ import { test, expect, describe } from "bun:test";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
 import { createNinePServer } from "../../../../vendor/linux-wasm/runtime/ninep/server.js";
 import { MemVfs } from "../../../../vendor/linux-wasm/runtime/ninep/mem-vfs.js";
+import { createWriter } from "../../../vfs/open-write.ts";
 import {
   encode,
   decode,
@@ -21,6 +22,25 @@ import {
 
 async function makeServer() {
   const vfs = new MemVfs();
+  vfs.openWrite = async (path, opts = {}) =>
+    createWriter(
+      path,
+      {
+        async load() {
+          if (!(await vfs.stat(path))) return null;
+          const blob = await vfs.readBlob(path);
+          return { parts: [blob], mime: blob.type };
+        },
+        async save(parts, meta) {
+          await vfs.write(path, {
+            type: "file",
+            blob: new Blob(parts, meta.mime ? { type: meta.mime } : undefined),
+            size: meta.size,
+          });
+        },
+      },
+      opts,
+    );
   await vfs.mkdir("/Docs");
   await vfs.write("/Docs/hi.txt", { body: "hello 9p over virtio" });
   return createNinePServer({ vfs, msize: 65536 });
@@ -94,6 +114,69 @@ describe("v86 virtio-9p bridge", () => {
     );
     expect(r.type).toBe(P9.Tread + 1);
     expect(new TextDecoder().decode(r.data)).toBe("hello 9p over virtio");
+  });
+
+  test("deferred writers on the same path preserve sequential cross-fid writes", async () => {
+    const vfs = new MemVfs();
+    vfs.openWrite = async (path, opts = {}) =>
+      createWriter(
+        path,
+        {
+          async load() {
+            if (!(await vfs.stat(path))) return null;
+            return { parts: [await vfs.readBlob(path)] };
+          },
+          async save(parts, meta) {
+            await vfs.write(path, {
+              type: "file",
+              blob: new Blob(parts),
+              size: meta.size,
+            });
+          },
+        },
+        opts,
+      );
+    await vfs.mkdir("/Docs");
+    await vfs.write("/Docs/shared.bin", { type: "file", blob: new Blob([]), size: 0 });
+    const { worker } = wire(createNinePServer({ vfs, msize: 65536 }), 44);
+
+    for (const m of attachMsgs(1))
+      expect(decode(await worker.send(encode(m))).type).toBe(m.type + 1);
+    for (const [tag, fid] of [
+      [2, 2],
+      [3, 3],
+    ]) {
+      const walked = decode(
+        await worker.send(
+          encode({
+            type: P9.Twalk,
+            tag,
+            fid: 1,
+            newfid: fid,
+            wnames: ["Docs", "shared.bin"],
+          }),
+        ),
+      );
+      expect(walked.type).toBe(P9.Rwalk);
+      expect(
+        decode(await worker.send(encode({ type: P9.Tlopen, tag: tag + 10, fid, flags: 0 }))).type,
+      ).toBe(P9.Rlopen);
+    }
+
+    const abc = new TextEncoder().encode("abc");
+    const def = new TextEncoder().encode("def");
+    expect(
+      decode(await worker.send(encode({ type: P9.Twrite, tag: 20, fid: 2, offset: 0n, data: abc })))
+        .count,
+    ).toBe(3);
+    expect(
+      decode(await worker.send(encode({ type: P9.Twrite, tag: 21, fid: 3, offset: 3n, data: def })))
+        .count,
+    ).toBe(3);
+    await worker.send(encode({ type: P9.Tclunk, tag: 22, fid: 2 }));
+    await worker.send(encode({ type: P9.Tclunk, tag: 23, fid: 3 }));
+
+    expect(await (await vfs.readBlob("/Docs/shared.bin")).text()).toBe("abcdef");
   });
 
   test("out-of-order async replies route to the right request ids", async () => {

@@ -248,7 +248,7 @@ export function buildMachinesView(
   // exact same line between the panes, so the sidebar's own border is
   // dropped here to avoid doubling it — a convergence onto the canonical
   // widget, not a visual change (same color/thickness at rest).
-  const sidebar = new Box().relative().scroll().cls("yore-scroll-thin").bg(fg(0.03));
+  const sidebar = new Box().relative().scroll().thinScrollbar().bg(fg(0.03));
   sidebar.children([list, listEmpty]);
 
   // ── Details pane ──
@@ -271,14 +271,11 @@ export function buildMachinesView(
     rows.push([
       "IPv6 Address",
       net.ip6
-        ? new Span(net.ip6).cls("yore-selectable").minW(0).wordBreak("break-all")
+        ? new Span(net.ip6).selectable().minW(0).wordBreak("break-all")
         : new Span("learning…").opacity(0.6).italic(),
     ]);
     if (net.ip4) {
-      rows.push([
-        "IPv4 Address",
-        new Span(net.ip4).cls("yore-selectable").minW(0).wordBreak("break-all"),
-      ]);
+      rows.push(["IPv4 Address", new Span(net.ip4).selectable().minW(0).wordBreak("break-all")]);
     }
     const urlRow = new Box().flexRow().gap(8).items("start").minW(0);
     if (net.url) {
@@ -296,9 +293,7 @@ export function buildMachinesView(
           copyBtn.text("Copied!");
           setTimeout(() => copyBtn.text("Copy"), 1200);
         });
-      urlRow
-        .child(new Span(url).cls("yore-selectable").grow().minW(0).wordBreak("break-all"))
-        .child(copyBtn);
+      urlRow.child(new Span(url).selectable().grow().minW(0).wordBreak("break-all")).child(copyBtn);
     } else {
       urlRow.child(new Span("—").opacity(0.6));
     }
@@ -318,9 +313,7 @@ export function buildMachinesView(
       .grow()
       .minW(0)
       .tooltip("Comma/space-separated TCP/UDP ports; empty = all ports");
-    // Input has no disabled() helper; the section rebuilds on policy change,
-    // so a static attribute is enough.
-    if (!net.reachable) portsInput.attr("disabled", "");
+    portsInput.disabled(!net.reachable);
     const commitPorts = () => opts.onReachPorts(vmId, portsInput.getValue());
     portsInput.onEnter(commitPorts).onBlur(commitPorts);
     rows.push(["Allowed ports", portsInput]);
@@ -469,7 +462,7 @@ export function buildMachinesView(
     .flex("1 1 auto")
     .minH(0);
 
-  const statusLabel = new Label().cls("yore-selectable").bindText(statusText);
+  const statusLabel = new Label().selectable().bindText(statusText);
   const status = new StatusBar().child(statusLabel);
 
   const root = new Window(chrome).fill().minH(0);

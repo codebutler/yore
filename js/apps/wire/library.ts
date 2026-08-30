@@ -436,17 +436,6 @@ async function materializeBytesForIndex(rec: {
   return null;
 }
 
-// `interface Error { code?: string }` is declared globally in
-// js/types/globals.d.ts, but tsconfig.nodom.json compiles this file as a
-// standalone `files` root (no `include` glob), so that ambient .d.ts never
-// lands in the program and the property read fails there. A local cast
-// avoids depending on the global augmentation at all.
-function codedError(code: string): Error {
-  const err = new Error(code) as Error & { code: string };
-  err.code = code;
-  return err;
-}
-
 function bytesToHex(u8: Iterable<number> | ArrayLike<number>) {
   return Array.from(u8, (b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -584,13 +573,13 @@ export async function listTree(path: string): Promise<ListEntry[]> {
     );
   }
   if (!isPathShared(path)) {
-    throw codedError("EFORBIDDEN");
+    throw new YoreError(`Path is not shared: ${path}`, "EFORBIDDEN");
   }
   let entries: VfsListRow[];
   try {
     entries = (await vfsList(path)) as VfsListRow[];
   } catch {
-    throw codedError("ENOENT");
+    throw new YoreError(`Unable to list ${path}`, "ENOENT");
   }
   // path already passed isPathShared() above, so rootOf(path) is non-null.
   const root = rootOf(path) as string;
@@ -616,3 +605,4 @@ export async function listTree(path: string): Promise<ListEntry[]> {
       };
     });
 }
+import { YoreError } from "../../errors.ts";

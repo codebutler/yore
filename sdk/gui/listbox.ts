@@ -22,7 +22,7 @@
 //
 // sdk/gui stays decoupled from js/: nothing here imports a js/ module.
 
-import { Box, Widget, accent, bgWindow, type ClickInfo } from "./toolkit.ts";
+import { Box, Widget, accent, bgWindow, signal, type ClickInfo, type Signal } from "./toolkit.ts";
 import { Surface, computePlacement, type Bounds, type Placement, type ZBand } from "./surface.ts";
 import { viewport } from "../platform/dom.ts";
 
@@ -34,6 +34,22 @@ interface AppStylesModule {
 let appStylesPromise: Promise<AppStylesModule> | null = null;
 function loadAppStyles(): Promise<AppStylesModule> {
   return (appStylesPromise ??= import("../../js/app-styles.ts") as Promise<AppStylesModule>);
+}
+
+class ListboxSurface extends Surface {
+  ownOutsideDismissal(
+    canDismiss: (point: { x: number; y: number }) => boolean,
+    dismiss: () => void,
+  ): this {
+    return this.onOutsidePointerDown((point) => {
+      if (canDismiss(point)) dismiss();
+    });
+  }
+}
+
+export interface ListboxDismissPoint {
+  readonly x: number;
+  readonly y: number;
 }
 
 export interface ListboxOpts<T> {
@@ -58,7 +74,6 @@ export interface ListboxOpts<T> {
   /** Clamped scroll height. Default 60% of the viewport height (matches the
    *  classic run-dialog popup's `max-height: 60vh`). */
   maxHeight?: number;
-  className?: string;
   /** Z-band (default `"menu"` — the same band `openMenu` uses, so a listbox
    *  always renders above ordinary window/dialog chrome). */
   band?: ZBand;
@@ -73,6 +88,14 @@ export interface ListboxOpts<T> {
    *  module does not change the highlight itself; call `setHighlight()` in
    *  response if the caller wants hover-follows-highlight behavior. */
   onHover?: (item: T, index: number) => void;
+  /** Value-only veto for outside dismissal. Defaults to allowing dismissal.
+   *  Run uses the point to keep its suggestions open for clicks inside its
+   *  own window and while a child dialog is active. */
+  canDismissOutside?: (point: ListboxDismissPoint) => boolean;
+  /** Called after Listbox dismisses itself because of an outside pointer.
+   *  The caller clears its retained handle; explicit `close()` does not call
+   *  this hook because the caller already owns that state transition. */
+  onDismiss?: () => void;
 }
 
 export interface ListboxHandle<T> {
@@ -81,67 +104,31 @@ export interface ListboxHandle<T> {
    *  flip may change once the new content's size is known). Clears the
    *  highlight (caller re-applies via `setHighlight` if it wants one). */
   setItems(items: T[]): void;
-  /** Toggle the `is-highlighted` class on row `index` (or none, for -1). */
+  /** Apply the listbox highlight treatment to row `index` (or none, for -1). */
   setHighlight(index: number): void;
-  /** Whether `node` is the listbox's host or lives inside its shadow content
-   *  — for a caller that runs its OWN outside-pointerdown/dismissal logic
-   *  (rather than relying on a built-in dismissOn) and needs to recognize
-   *  "this click landed on my own listbox, not truly outside" (run-dialog's
-   *  outside-click handler is the reference case — it dismisses the listbox
-   *  without also closing the parent dialog, so it can't just delegate to a
-   *  baked-in outside-dismiss). */
-  contains(node: Node): boolean;
   close(): void;
 }
-
-const HIGHLIGHT_CLASS = "is-highlighted";
 
 function toBounds(a: ClickInfo | Bounds): Bounds {
   return { left: a.left, top: a.top, right: a.right, bottom: a.bottom };
 }
-
-// The genuinely CSS-only residue — a hover-suppress-while-highlighted rule
-// keyed on a sibling class, the same shape as menu.ts's safe-zone rule.
-// Nothing indicator-mask here: rows are fully caller-rendered.
-//
-// Adopted DIRECTLY alongside the layered base sheets below (NOT via
-// `Widget.rootCss()`'s ResizeObserver-driven auto-adoption) — rootCss adopts
-// lazily, on the container's first resize after landing in a real root, by
-// APPENDING to `shadow.adoptedStyleSheets`. That races this module's own
-// `shadow.adoptedStyleSheets = sheets` assignment (below): rows only render
-// once `sheetsReady` (i.e. strictly AFTER that assignment already ran), so
-// the container's first-ever resize — and thus rootCss's adoption — always
-// lands AFTER the assignment, which would silently REPLACE the array and
-// drop it. (menu.ts's `mountLevel` gets away with `.rootCss()` because its
-// rows are added synchronously, before the sheets promise settles, so its
-// resize/adoption race the other way and usually win — not a foundation to
-// build on here.) Building the sheet explicitly and folding it into the
-// SAME assignment sidesteps the race entirely.
-const LISTBOX_ROOT_SHEET = new CSSStyleSheet();
-LISTBOX_ROOT_SHEET.replaceSync(`
-.yore-listbox-row.${HIGHLIGHT_CLASS} {
-  background: rgb(var(--c-accent) / 0.32);
-  outline: 1px solid rgb(var(--c-accent) / 0.7);
-  outline-offset: -1px;
-}
-`);
 
 /** Open an anchored, update-in-place typeahead listbox. */
 export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
   const gap = opts.gap ?? 4;
   const placement: Placement = opts.placement ?? "top-start";
 
-  const surface = new Surface();
+  const surface = new ListboxSurface();
   surface.band(opts.band ?? "menu");
   // Every Surface-based floater stamps `yore-popup` — the hit-test contract
   // documented in sdk/gui/menu.ts's header comment.
-  surface.cls("yore-popup");
-  if (opts.className) for (const n of opts.className.split(/\s+/).filter(Boolean)) surface.cls(n);
-  surface.el.style.transformOrigin = placement === "top-start" ? "bottom left" : "top left";
-  surface.el.style.visibility = "hidden";
+  surface.popupChrome();
+  surface
+    .transformOrigin(placement === "top-start" ? "bottom left" : "top left")
+    .visibility("hidden");
   surface.mountToBody();
 
-  const shadow = surface.el.attachShadow({ mode: "open" });
+  const shadow = surface.__deprecated_el.attachShadow({ mode: "open" });
   const maxHeight = opts.maxHeight ?? Math.round(viewport().height * 0.6);
   // Border/bg/shadow/font match the classic bordered-floater look every
   // context menu and popup in the OS shares (menu.ts's `mountLevel` container
@@ -159,13 +146,15 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
     .padY(2)
     .maxH(maxHeight)
     .scrollY();
-  shadow.appendChild(container.el);
+  shadow.appendChild(container.__deprecated_el);
   surface.own(() => container.dispose());
 
   let rowWidgets: Widget[] = [];
+  let rowHighlights: Signal<boolean>[] = [];
   let sheetsReady = false;
   let pendingItems: T[] | null = null;
   let revealed = false;
+  let closed = false;
   // The caller's last-requested highlight, re-applied after EVERY row
   // render — not just when `setHighlight` is called directly. Needed because
   // `setItems()` before the sheets promise resolves only QUEUES the render
@@ -178,40 +167,49 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
   function disposeRows(): void {
     for (const w of rowWidgets) w.dispose();
     rowWidgets = [];
+    rowHighlights = [];
   }
 
   function applyHighlight(): void {
-    rowWidgets.forEach((w, i) => w.el.classList.toggle(HIGHLIGHT_CLASS, i === highlightIndex));
-    const el = rowWidgets[highlightIndex]?.el;
-    el?.scrollIntoView({ block: "nearest" });
+    rowHighlights.forEach((highlighted, i) => highlighted.set(i === highlightIndex));
+    rowWidgets[highlightIndex]?.scrollIntoView();
   }
 
   function renderRows(items: T[]): void {
     disposeRows();
     items.forEach((item, i) => {
       const row = opts.renderRow(item, i);
-      row.cls("yore-listbox-row");
-      row.on("pointerdown", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
+      const highlighted = signal(false);
+      row.selected(highlighted, (style) =>
+        style
+          .bg(accent(0.32))
+          .outline(`1px solid ${accent(0.7)}`)
+          .outlineOffset(-1),
+      );
+      row.onPointerPress((event) => {
+        event.preventDefault();
+        event.consume();
         opts.onActivate(item, i);
       });
       if (opts.onHover) {
-        row.on("mousemove", () => opts.onHover!(item, i));
+        row.onHoverChange((hovered) => {
+          if (hovered) opts.onHover!(item, i);
+        });
       }
       // Appended directly (not container.child(row)) — this module owns each
       // row's lifecycle itself (disposeRows() below, called on every
       // update-in-place render), so it must not also register into
       // container's own disposer list, which would grow unboundedly across
       // keystrokes and re-dispose already-torn-down rows at final close.
-      container.el.appendChild(row.el);
+      container.__deprecated_el.appendChild(row.__deprecated_el);
       rowWidgets.push(row);
+      rowHighlights.push(highlighted);
     });
     applyHighlight();
   }
 
   function reposition(): void {
-    const host = surface.el;
+    const host = surface.__deprecated_el;
     const rawAnchor = typeof opts.anchor === "function" ? opts.anchor() : opts.anchor;
     const anchor = toBounds(rawAnchor);
     const gapped: Bounds = {
@@ -254,22 +252,25 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
     applyHighlight();
   }
 
-  function contains(node: Node): boolean {
-    return surface.el.contains(node);
-  }
-
   function close(): void {
+    if (closed) return;
+    closed = true;
     disposeRows();
     surface.dispose();
   }
+
+  surface.ownOutsideDismissal(opts.canDismissOutside ?? (() => true), () => {
+    close();
+    opts.onDismiss?.();
+  });
 
   // Sheets are loaded once at open time (like openPopover/openMenu); until
   // they land the host stays hidden so nothing flashes unstyled.
   void loadAppStyles()
     .then((m) => m.layeredBaseSheets())
     .then((sheets) => {
-      if (!surface.el.isConnected) return; // closed before sheets resolved
-      shadow.adoptedStyleSheets = [...sheets, LISTBOX_ROOT_SHEET];
+      if (!surface.isConnected()) return; // closed before sheets resolved
+      shadow.adoptedStyleSheets = sheets;
       sheetsReady = true;
       if (pendingItems) {
         const items = pendingItems;
@@ -278,5 +279,5 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
       }
     });
 
-  return { setItems, setHighlight, contains, close };
+  return { setItems, setHighlight, close };
 }

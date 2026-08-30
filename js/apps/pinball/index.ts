@@ -34,12 +34,10 @@ export function create() {
         onNewGame: () => driver?.newGame(),
         onKeyDown: (e) => driver?.onKeyDown(e) ?? false,
       });
-      view.withStageHost((el) => {
-        driver = createPinballDriver(el, {
-          setScore: (n) => view.setScore(n),
-          setBalls: (text) => view.setBalls(text),
-          isActive: () => chrome.visible.get(),
-        });
+      driver = createPinballDriver(view.stageHost, {
+        setScore: (n) => view.setScore(n),
+        setBalls: (text) => view.setBalls(text),
+        isActive: () => chrome.visible.get(),
       });
       return view;
     },

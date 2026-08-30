@@ -74,12 +74,21 @@ diff --git a/source/kernel/kscheduler.cpp b/source/kernel/kscheduler.cpp
 diff --git a/source/kernel/syscall.cpp b/source/kernel/syscall.cpp
 --- a/source/kernel/syscall.cpp
 +++ b/source/kernel/syscall.cpp
-@@ -50,0 +51,56 @@
+@@ -50,0 +51,104 @@
 +#ifdef BOXEDWINE_YORE_DIAGNOSTICS
 +struct YoreSyscallBucket {
 +    U32 pid;
 +    U32 total;
 +    U32 counts[440];
++    U32 epollCalls;
++    U32 epollWaits;
++    U32 epollReadyCalls;
++    U32 epollReadyEvents;
++    U32 epollZeros;
++    U32 epollErrors;
++    U32 epollTimeoutZero;
++    U32 epollTimeoutInfinite;
++    U32 epollTimeoutPositive;
 +};
 +
 +static YoreSyscallBucket yoreSyscallBuckets[256];
@@ -95,6 +104,38 @@ diff --git a/source/kernel/syscall.cpp b/source/kernel/syscall.cpp
 +    if (syscallNo < 440) {
 +        bucket.counts[syscallNo]++;
 +    }
++    if (syscallNo == 256) {
++        bucket.epollCalls++;
++        S32 timeout = (S32)ARG4;
++        if (timeout == 0) {
++            bucket.epollTimeoutZero++;
++        } else if (timeout < 0) {
++            bucket.epollTimeoutInfinite++;
++        } else {
++            bucket.epollTimeoutPositive++;
++        }
++    }
++}
++
++static void yoreRecordSyscallResult(CPU* cpu, U32 syscallNo, U32 result) {
++    if (syscallNo != 256) {
++        return;
++    }
++    U32 pid = cpu->thread->process->id;
++    YoreSyscallBucket& bucket = yoreSyscallBuckets[pid % 256];
++    if (bucket.pid != pid) {
++        return;
++    }
++    if (result == (U32)-K_WAIT) {
++        bucket.epollWaits++;
++    } else if ((S32)result < 0) {
++        bucket.epollErrors++;
++    } else if (result == 0) {
++        bucket.epollZeros++;
++    } else {
++        bucket.epollReadyCalls++;
++        bucket.epollReadyEvents += result;
++    }
 +}
 +
 +void yoreLogAndResetSyscallSummary(U32 hotPid) {
@@ -103,6 +144,7 @@ diff --git a/source/kernel/syscall.cpp b/source/kernel/syscall.cpp
 +    U32 hotTotal = 0;
 +    U32 hotTopNr = 0;
 +    U32 hotTopCount = 0;
++    const YoreSyscallBucket* hotBucket = nullptr;
 +
 +    for (const auto& bucket : yoreSyscallBuckets) {
 +        allTotal += bucket.total;
@@ -115,6 +157,7 @@ diff --git a/source/kernel/syscall.cpp b/source/kernel/syscall.cpp
 +        }
 +        if (bucket.pid == hotPid) {
 +            hotTotal = bucket.total;
++            hotBucket = &bucket;
 +        }
 +    }
 +
@@ -126,8 +169,17 @@ diff --git a/source/kernel/syscall.cpp b/source/kernel/syscall.cpp
 +            allTopCount = allCounts[nr];
 +        }
 +    }
-+    klog_fmt("[YORE SYSCALLS] hotPid=%u hotTotal=%u hotTopNr=%u hotTopCount=%u allTotal=%u allTopNr=%u allTopCount=%u",
-+        hotPid, hotTotal, hotTopNr, hotTopCount, allTotal, allTopNr, allTopCount);
++    klog_fmt("[YORE SYSCALLS] hotPid=%u hotTotal=%u hotTopNr=%u hotTopCount=%u allTotal=%u allTopNr=%u allTopCount=%u epollCalls=%u epollWaits=%u epollReady=%u epollEvents=%u epollZero=%u epollErrors=%u epollTimeout0=%u epollTimeoutInf=%u epollTimeoutPos=%u",
++        hotPid, hotTotal, hotTopNr, hotTopCount, allTotal, allTopNr, allTopCount,
++        hotBucket ? hotBucket->epollCalls : 0, hotBucket ? hotBucket->epollWaits : 0,
++        hotBucket ? hotBucket->epollReadyCalls : 0, hotBucket ? hotBucket->epollReadyEvents : 0,
++        hotBucket ? hotBucket->epollZeros : 0, hotBucket ? hotBucket->epollErrors : 0,
++        hotBucket ? hotBucket->epollTimeoutZero : 0, hotBucket ? hotBucket->epollTimeoutInfinite : 0,
++        hotBucket ? hotBucket->epollTimeoutPositive : 0);
 +    memset(yoreSyscallBuckets, 0, sizeof(yoreSyscallBuckets));
 +}
++#endif
+@@ -1785,0 +1890,3 @@
++#ifdef BOXEDWINE_YORE_DIAGNOSTICS
++    yoreRecordSyscallResult(cpu, 256, result);
 +#endif

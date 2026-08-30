@@ -12,16 +12,16 @@ import { getMasterVolume, setMasterVolume, isMuted, setMuted, audioProp } from "
 
 import { getEdge } from "./edge.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
+import { accent, bgWindow, Box, fg } from "../../sdk/gui/toolkit.ts";
+import { Surface } from "../../sdk/gui/surface.ts";
+import type { Dispose } from "../../sdk/gui/reactive.ts";
 
-// Dynamic import: this module is statically imported by main.js (via
-// js/taskbar/index.js — part of the pre-swControlled boot graph), so a
-// static import of the .ts engine would break the first uncontrolled page
-// load — see main.js's `swControlled` comment.
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
 }
 
-let flyoutEl: HTMLDivElement | null = null;
+let flyout: Surface | null = null;
+let outsideTimer: ReturnType<typeof setTimeout> | null = null;
 
 function iconClass() {
   const v = getMasterVolume();
@@ -36,23 +36,36 @@ function refreshIcon() {
 }
 
 function makeSlider() {
-  const track = document.createElement("div");
-  track.className = "yore-volume-track";
-  const fill = document.createElement("div");
-  fill.className = "yore-volume-fill";
-  const thumb = document.createElement("div");
-  thumb.className = "yore-volume-thumb";
-  track.appendChild(fill);
-  track.appendChild(thumb);
+  const fill = new Box().absolute().left(0).right(0).bottom(0).bg(accent(0.45)).noPointer();
+  const thumb = new Box()
+    .absolute()
+    .left(-3)
+    .right(-3)
+    .h(4)
+    .bg(accent(0.95))
+    .border(fg(0.6))
+    .boxContent()
+    .noPointer()
+    .translate(0, "50%");
+  const track = new Box()
+    .relative()
+    .w(12)
+    .h(120)
+    .bg(accent(0.06))
+    .border(accent(0.55))
+    .cursor("pointer")
+    .touchAction("none")
+    .children([fill, thumb]);
 
   function paint() {
     const pct = Math.round(getMasterVolume() * 100);
-    track.style.setProperty("--volume", pct + "%");
+    fill.h(`${pct}%`);
+    thumb.bottom(`${pct}%`);
   }
   paint();
 
   function setFromY(clientY: number) {
-    const r = track.getBoundingClientRect();
+    const r = track.rect();
     const fromBottom = r.bottom - clientY;
     const v = Math.max(0, Math.min(1, fromBottom / r.height));
     setMasterVolume(v);
@@ -61,21 +74,23 @@ function makeSlider() {
     paint();
   }
 
-  // pointerdown on the track captures; subsequent move/up come back to
-  // it via setPointerCapture so the drag survives leaving the bar.
-  track.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    track.setPointerCapture(e.pointerId);
-    setFromY(e.clientY);
-    const onMove = (ev: PointerEvent) => setFromY(ev.clientY);
-    const onUp = () => {
-      track.removeEventListener("pointermove", onMove);
-      track.removeEventListener("pointerup", onUp);
-      track.removeEventListener("pointercancel", onUp);
-    };
-    track.addEventListener("pointermove", onMove);
-    track.addEventListener("pointerup", onUp);
-    track.addEventListener("pointercancel", onUp);
+  let dragging = false;
+  track.onPointerStream({
+    capture: true,
+    onDown: (e) => {
+      e.preventDefault();
+      dragging = true;
+      setFromY(e.clientY);
+    },
+    onMove: (e) => {
+      if (dragging) setFromY(e.clientY);
+    },
+    onUp: () => {
+      dragging = false;
+    },
+    onCancel: () => {
+      dragging = false;
+    },
   });
 
   return track;
@@ -83,18 +98,24 @@ function makeSlider() {
 
 function openFlyout(anchorEl: Element) {
   closeFlyout({ instant: true });
-  flyoutEl = document.createElement("div");
-  flyoutEl.className = "yore-popup yore-volume-flyout";
-  flyoutEl.appendChild(makeSlider());
-  document.body.appendChild(flyoutEl);
+  const widget = new Surface()
+    .band("taskbar")
+    .padY(10)
+    .padX(14)
+    .bg(bgWindow())
+    .border(accent(0.6))
+    .shadow(`2px 2px 0 ${accent(0.2)}`)
+    .backgroundImage(
+      `repeating-linear-gradient(0deg, transparent 0px, transparent 1px, ${accent(0.03)} 1px, ${accent(0.03)} 2px)`,
+    )
+    .transformOrigin("bottom center")
+    .child(makeSlider())
+    .mountToBody();
+  flyout = widget;
 
-  // Position centered above the tray icon. Use offsetWidth/Height (the
-  // layout-box size) instead of getBoundingClientRect — the flyout's
-  // initial transform: scale(0.5) would distort a getBoundingClientRect
-  // measurement and the centering math would be off by half its width.
+  // Position centered above the tray icon before the entry transform begins.
   const a = anchorEl.getBoundingClientRect();
-  const fw = flyoutEl.offsetWidth;
-  const fh = flyoutEl.offsetHeight;
+  const { width: fw, height: fh } = widget.rect();
   const clampX = (v: number) => Math.max(8, Math.min(window.innerWidth - fw - 8, v));
   const clampY = (v: number) => Math.max(8, Math.min(window.innerHeight - fh - 8, v));
   // Pop the flyout away from the taskbar's docked edge so it never
@@ -115,52 +136,50 @@ function openFlyout(anchorEl: Element) {
     left = clampX(a.left + a.width / 2 - fw / 2);
     top = Math.max(8, a.top - fh - 6);
   }
-  flyoutEl.style.left = left + "px";
-  flyoutEl.style.top = top + "px";
-
-  // Trigger the open animation on the next frame so the transition runs
-  // from the pre-mount transform/opacity state.
-  requestAnimationFrame(() => flyoutEl?.classList.add("open"));
+  widget.left(left).top(top).enter({ transform: "scale(0.5)", opacity: 0 }, 140);
 
   // Outside-click closes (deferred so the same pointerdown that opened
   // the flyout doesn't immediately dismiss it).
-  setTimeout(() => {
+  outsideTimer = setTimeout(() => {
+    outsideTimer = null;
     document.addEventListener("pointerdown", onOutside, true);
   }, 0);
 }
 
 function closeFlyout(opts: { instant?: boolean } = {}) {
+  if (outsideTimer !== null) {
+    clearTimeout(outsideTimer);
+    outsideTimer = null;
+  }
   document.removeEventListener("pointerdown", onOutside, true);
-  if (!flyoutEl) return;
-  const el = flyoutEl;
-  flyoutEl = null;
+  if (!flyout) return;
+  const current = flyout;
+  flyout = null;
   if (opts.instant) {
-    el.remove();
+    current.dispose();
     return;
   }
-  el.classList.remove("open");
-  el.classList.add("closing");
-  setTimeout(() => el.remove(), 160);
+  void current.exit({ transform: "scale(0.5)", opacity: 0 }, 140).then(() => current.dispose());
 }
 
 function onOutside(e: PointerEvent) {
-  if (!flyoutEl) return;
+  if (!flyout) return;
   const t = e.target instanceof Element ? e.target : null;
-  if (t && flyoutEl.contains(t)) return;
+  if (t && flyout.attachPlatform((el) => el.contains(t))) return;
   // A click on the tray icon itself toggles via the onClick handler;
   // skip the outside-click close so we don't immediately re-close.
-  if (t?.closest('yore-tray-icon[data-id="volume"]')) return;
+  if (t?.closest('#yore-tray > [data-id="volume"]')) return;
   closeFlyout();
 }
 
-export function initVolume() {
+export function initVolume(): Dispose {
   addTray({
     id: "volume",
     label: "Volume",
     icon: iconClass(),
     onClick: (e: MouseEvent) => {
       const icon = e.currentTarget;
-      if (flyoutEl) closeFlyout();
+      if (flyout) closeFlyout();
       else if (icon instanceof Element) openFlyout(icon);
     },
     onContextMenu: (e: MouseEvent) => {
@@ -170,5 +189,9 @@ export function initVolume() {
       ]);
     },
   });
-  audioProp.on(refreshIcon);
+  const offAudio = audioProp.on(refreshIcon);
+  return () => {
+    offAudio();
+    closeFlyout({ instant: true });
+  };
 }

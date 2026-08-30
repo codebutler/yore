@@ -1,4 +1,4 @@
-// Self-divert (L4): requests addressed to this pc's OWN key are served as
+// Self-divert (L4): requests addressed to this Yore computer's OWN key are served as
 // SELF — by named Host, by raw [v6] Host literal, or with no Host at all —
 // with zero peers online (the fetch seam is mocked; resolvePeer's SELF
 // loopback is covered by client.ts / the network layer).

@@ -21,6 +21,39 @@ export interface DirtyBlock {
   data: Uint8Array;
 }
 
+function readHeader(bytes: Uint8Array, offset: number) {
+  if (bytes.byteLength - offset < 16) throw new Error("disk overlay: truncated header");
+  if (
+    bytes[offset] !== 0x43 ||
+    bytes[offset + 1] !== 0x42 ||
+    bytes[offset + 2] !== 0x48 ||
+    bytes[offset + 3] !== 0x44
+  ) {
+    throw new Error("disk overlay: bad magic");
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset + offset, 16);
+  const version = view.getUint32(4, true);
+  if (version !== DISK_OVERLAY_VERSION) {
+    throw new Error(`disk overlay: unsupported version ${version}`);
+  }
+  const blockSize = view.getUint32(8, true);
+  const count = view.getUint32(12, true);
+  if (!blockSize || blockSize > 16 * 1024 * 1024) {
+    throw new Error(`disk overlay: absurd blockSize ${blockSize}`);
+  }
+  const frameBytes = 16 + count * (4 + blockSize);
+  if (!Number.isSafeInteger(frameBytes)) throw new Error("disk overlay: truncated body");
+  return { blockSize, count, frameBytes };
+}
+
+function readFrameHeader(bytes: Uint8Array, offset: number) {
+  const header = readHeader(bytes, offset);
+  if (header.frameBytes > bytes.byteLength - offset) {
+    throw new Error("disk overlay: truncated body");
+  }
+  return header;
+}
+
 export function packDiskOverlay(blocks: DirtyBlock[], blockSize: number): Uint8Array {
   if (!Number.isInteger(blockSize) || blockSize <= 0) {
     throw new RangeError(`packDiskOverlay: bad blockSize ${blockSize}`);
@@ -52,22 +85,8 @@ export function unpackDiskOverlay(bytes: Uint8Array): {
   blockSize: number;
   blocks: DirtyBlock[];
 } {
-  if (bytes.byteLength < 16) throw new Error("disk overlay: truncated header");
-  if (bytes[0] !== 0x43 || bytes[1] !== 0x42 || bytes[2] !== 0x48 || bytes[3] !== 0x44) {
-    throw new Error("disk overlay: bad magic");
-  }
+  const { blockSize, count } = readFrameHeader(bytes, 0);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const version = view.getUint32(4, true);
-  if (version !== DISK_OVERLAY_VERSION) {
-    throw new Error(`disk overlay: unsupported version ${version}`);
-  }
-  const blockSize = view.getUint32(8, true);
-  const count = view.getUint32(12, true);
-  if (!blockSize || blockSize > 16 * 1024 * 1024) {
-    throw new Error(`disk overlay: absurd blockSize ${blockSize}`);
-  }
-  const need = 16 + count * (4 + blockSize);
-  if (bytes.byteLength < need) throw new Error("disk overlay: truncated body");
   const blocks: DirtyBlock[] = [];
   let off = 16;
   for (let i = 0; i < count; i++) {
@@ -77,6 +96,123 @@ export function unpackDiskOverlay(bytes: Uint8Array): {
     off += 4 + blockSize;
   }
   return { blockSize, blocks };
+}
+
+/** Validate a concatenated CBHD journal without allocating per-block copies. */
+export function inspectDiskOverlayStream(
+  bytes: Uint8Array,
+  expectedBlockSize?: number,
+): { frames: number; blocks: number } {
+  let offset = 0;
+  let frames = 0;
+  let blocks = 0;
+  while (offset < bytes.byteLength) {
+    const frame = readFrameHeader(bytes, offset);
+    if (expectedBlockSize != null && frame.blockSize !== expectedBlockSize) {
+      throw new Error(
+        `disk overlay: expected ${expectedBlockSize}-byte blocks, got ${frame.blockSize}`,
+      );
+    }
+    frames++;
+    blocks += frame.count;
+    offset += frame.frameBytes;
+  }
+  return { frames, blocks };
+}
+
+/** Inspect concatenated CBHD Blob frames by reading only their 16-byte headers. */
+export async function inspectDiskOverlayBlobStream(
+  blob: Blob,
+  expectedBlockSize?: number,
+): Promise<{ frames: number; blocks: number }> {
+  let offset = 0;
+  let frames = 0;
+  let blocks = 0;
+  while (offset < blob.size) {
+    const headerBytes = new Uint8Array(await blob.slice(offset, offset + 16).arrayBuffer());
+    const frame = readHeader(headerBytes, 0);
+    if (offset + frame.frameBytes > blob.size) throw new Error("disk overlay: truncated body");
+    if (expectedBlockSize != null && frame.blockSize !== expectedBlockSize) {
+      throw new Error(
+        `disk overlay: expected ${expectedBlockSize}-byte blocks, got ${frame.blockSize}`,
+      );
+    }
+    frames++;
+    blocks += frame.count;
+    offset += frame.frameBytes;
+  }
+  return { frames, blocks };
+}
+
+/** Apply one or more concatenated CBHD overlays onto a pristine base image.
+ * Later records win, so the stream can be appended with incremental dirties
+ * without rewriting an ever-growing cumulative overlay. */
+export function applyDiskOverlayStreamInPlace(target: Uint8Array, stream: Uint8Array): Uint8Array {
+  let offset = 0;
+  while (offset < stream.byteLength) {
+    const { blockSize, count, frameBytes } = readFrameHeader(stream, offset);
+    const view = new DataView(stream.buffer, stream.byteOffset + offset, frameBytes);
+    let entryOffset = 16;
+    for (let i = 0; i < count; i++) {
+      const index = view.getUint32(entryOffset, true);
+      const destination = index * blockSize;
+      if (destination + blockSize <= target.byteLength) {
+        target.set(
+          stream.subarray(offset + entryOffset + 4, offset + entryOffset + 4 + blockSize),
+          destination,
+        );
+      }
+      entryOffset += 4 + blockSize;
+    }
+    offset += frameBytes;
+  }
+  return target;
+}
+
+/** Copy a pristine base, then replay a concatenated CBHD journal. */
+export function applyDiskOverlayStream(base: Uint8Array, stream: Uint8Array): Uint8Array {
+  return applyDiskOverlayStreamInPlace(new Uint8Array(base), stream);
+}
+
+/** Replay a CBHD Blob journal in bounded batches, preserving SAB backing and
+ * avoiding a full `blob.arrayBuffer()` copy during multi-gigabyte cold boots. */
+export async function applyDiskOverlayBlobStreamInPlace(
+  target: Uint8Array,
+  blob: Blob,
+  expectedBlockSize?: number,
+): Promise<Uint8Array> {
+  const maxBatchBytes = 4 * 1024 * 1024;
+  let offset = 0;
+  while (offset < blob.size) {
+    const headerBytes = new Uint8Array(await blob.slice(offset, offset + 16).arrayBuffer());
+    const frame = readHeader(headerBytes, 0);
+    if (offset + frame.frameBytes > blob.size) throw new Error("disk overlay: truncated body");
+    if (expectedBlockSize != null && frame.blockSize !== expectedBlockSize) {
+      throw new Error(
+        `disk overlay: expected ${expectedBlockSize}-byte blocks, got ${frame.blockSize}`,
+      );
+    }
+    const entryBytes = 4 + frame.blockSize;
+    const entriesPerBatch = Math.max(1, Math.floor(maxBatchBytes / entryBytes));
+    for (let first = 0; first < frame.count; first += entriesPerBatch) {
+      const count = Math.min(entriesPerBatch, frame.count - first);
+      const start = offset + 16 + first * entryBytes;
+      const chunk = new Uint8Array(
+        await blob.slice(start, start + count * entryBytes).arrayBuffer(),
+      );
+      const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+      for (let i = 0; i < count; i++) {
+        const entryOffset = i * entryBytes;
+        const index = view.getUint32(entryOffset, true);
+        const destination = index * frame.blockSize;
+        if (destination + frame.blockSize <= target.byteLength) {
+          target.set(chunk.subarray(entryOffset + 4, entryOffset + entryBytes), destination);
+        }
+      }
+    }
+    offset += frame.frameBytes;
+  }
+  return target;
 }
 
 /** v86 buffer.get_state() shape: `[ [ [blockIndex, Uint8Array], ... ] ]`. */

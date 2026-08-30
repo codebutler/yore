@@ -686,7 +686,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           t.getInt32(timevalWa + 4, true) / 1000;
       }
       for (;;) {
-        const readReady = readFds.filter((fd) => sockClient!.poll(fd) !== 0);
+        const readReady = readFds.filter((fd) => (sockClient!.poll(fd) & 1) !== 0);
         if (readReady.length || writeFds.length || performance.now() >= deadline) {
           if (readWa) writeFdSet(readWa, readReady);
           if (exceptWa) writeFdSet(exceptWa, []);

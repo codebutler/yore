@@ -10,6 +10,7 @@ import { toggleAppVisibility } from "../../app-registry.ts";
 import { loadAll, getAllSync, getTask, createTask, setDone } from "./store.ts";
 import { ensureTray } from "./tray.ts";
 import { buildTasksView, type TasksView } from "./view.ts";
+import { YoreError } from "../../errors.ts";
 
 export function create() {
   const win = toolkitApp<TasksView>(
@@ -45,9 +46,7 @@ export function create() {
   async function complete({ id }: { id: string }): Promise<void> {
     await loadAll();
     if (!getTask(id)) {
-      const err = new Error(`unknown task id "${id}"`);
-      (err as Error & { code?: string }).code = "BAD_ARGS";
-      throw err;
+      throw new YoreError(`Unknown task id "${id}"`, "BAD_ARGS");
     }
     await setDone(id, true);
   }

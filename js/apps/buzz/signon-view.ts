@@ -74,10 +74,7 @@ function signonView(cx: ViewCx, chrome: WindowChrome, opts: SignonOpts): Interna
     .value(name.get())
     .onInput((v) => name.set(v))
     .onEnter(() => opts.onSignOn(name.get().trim()));
-  nameInput.bindAttr(
-    "disabled",
-    computed(() => (busy.get() ? "" : null)),
-  );
+  nameInput.bindDisabled(busy);
 
   const logo = new Box()
     .flexNone()
@@ -139,10 +136,7 @@ function signonView(cx: ViewCx, chrome: WindowChrome, opts: SignonOpts): Interna
     .padX(14)
     .bindText(computed(() => (busy.get() ? "Signing on…" : "SIGN ON")))
     .onClick(() => opts.onSignOn(name.get().trim()));
-  goBtn.bindAttr(
-    "disabled",
-    computed(() => (busy.get() ? "" : null)),
-  );
+  goBtn.bindDisabled(busy);
 
   const actions = new Box().flexRow().justify("end").padX(14).padT(8).padB(14).child(goBtn);
 

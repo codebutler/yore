@@ -128,8 +128,8 @@ function makeChip(event: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     .hover((s) => s.bg(brighten(color)))
     .tooltip(tip)
     .text(label)
-    .on("click", (ev) => {
-      ev.stopPropagation();
+    .onClick((click) => {
+      click.consume();
       onEdit(event);
     });
 }
@@ -144,8 +144,8 @@ function makeMoreChip(count: number, extra: CalEvent, onEdit: (e: CalEvent) => v
     .padL(2)
     .hover((s) => s.color(fg()))
     .text("+ " + count + " more")
-    .on("click", (ev) => {
-      ev.stopPropagation();
+    .onClick((event) => {
+      event.consume();
       onEdit(extra);
     });
 }

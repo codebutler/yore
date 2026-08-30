@@ -14,10 +14,10 @@
 
 import { createMediaHost } from "../../../sdk/platform/media-host.ts";
 import type { PlaybackBackend, PlaybackCallbacks } from "./backend-types.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
 
 export interface VideoBackendOpts {
-  stage: Host | null;
+  stage: Box;
   callbacks: PlaybackCallbacks;
 }
 
@@ -28,7 +28,7 @@ export function createVideoBackend({ stage, callbacks }: VideoBackendOpts): Play
     // `.hostEl()` fires synchronously during view construction, well before
     // a backend is ever created (on the user's first play action) — same
     // guaranteed-non-null posture as the asciimation backend's `screen`.
-    attach: stage!,
+    attach: stage.__deprecated_el,
     className: "flick-video",
     layout: "block",
     objectFit: "contain",

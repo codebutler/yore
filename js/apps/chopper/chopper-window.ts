@@ -33,8 +33,9 @@ import { createGame, WORLD_H, WORLD_W } from "./game.ts";
 import { createAI } from "./ai.ts";
 import { renderFrame, createTheme, renderRadar, type ChopperTheme } from "./render.ts";
 import { attachInput, type ChopperInput } from "./input.ts";
-import { wrapEl, type Host, type KeySample } from "../../../sdk/platform/dom.ts";
-import { asCanvas, type CanvasEl } from "../../../sdk/platform/canvas.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
+import { type KeySample } from "../../../sdk/platform/dom.ts";
+import { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { createAlerts } from "./alerts.ts";
 import * as sound from "./sound.ts";
 import { openLobby } from "./lobby.ts";
@@ -50,7 +51,7 @@ import {
   onPeerJoined,
   onPeerLeft,
 } from "./net.ts";
-import { WINDOW_SEL } from "../../window-manager/window-el.ts";
+import { WINDOW_SEL, type WindowEl } from "../../window-manager/window-el.ts";
 
 const STATE_HZ = 20;
 
@@ -126,11 +127,6 @@ const STAGE_CSS = `
   background: rgb(var(--c-fg) / 0.06);
   border-bottom: 1px solid rgb(var(--c-fg) / 0.18);
 }
-.chopper-radar-canvas {
-  display: block;
-  width: 100%;
-  height: 28px;
-}
 .chopper-stage {
   position: relative;
   flex: 1;
@@ -142,11 +138,6 @@ const STAGE_CSS = `
       rgb(var(--c-fg) / 0.04) 70%,
       rgb(var(--c-fg) / 0.18) 100%
     );
-}
-.chopper-canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
 }
 .chopper-statusbar { gap: 12px; }
 .chopper-stat {
@@ -402,9 +393,9 @@ export interface ChopperDriver {
   stop(): void;
 }
 
-export function createChopperDriver(hostEl: Host): ChopperDriver {
+export function createChopperDriver(host: Box): ChopperDriver {
   const proc = getProc("chopper");
-  const body = hostEl.node().raw;
+  const body = host.__deprecated_el;
   const rootNode = body.getRootNode() as ShadowRoot | null;
   ensureStyles(rootNode);
   body.className = "chopper-body";
@@ -412,7 +403,7 @@ export function createChopperDriver(hostEl: Host): ChopperDriver {
   // reads --c-fg/--c-accent off it via getComputedStyle and passes them to
   // render.ts's createTheme(fg, accent). It's the shadow host's enclosing
   // window.
-  const win = rootNode?.host?.closest<HTMLElement>(WINDOW_SEL) ?? null;
+  const win = rootNode?.host?.closest<WindowEl>(WINDOW_SEL) ?? null;
 
   // ── Build the classic template DOM ────────────────────────────────
   const toolbar = mk("yore-toolbar", "chopper-toolbar");
@@ -433,17 +424,14 @@ export function createChopperDriver(hostEl: Host): ChopperDriver {
   toolbar.append(newBtn, pauseBtn, muteBtn, spacer1, fundsWrap, alertBarEl);
 
   const radarWrap = mk("div", "chopper-radar");
-  const radarCanvas = mk("canvas", "chopper-radar-canvas") as HTMLCanvasElement;
-  // transferControlToOffscreen() (inside asCanvas) hands back a GENUINE
-  // OffscreenCanvasRenderingContext2D — render.ts/sprites.ts (no-DOM app
-  // code) draw through it directly, with no cast at the driver boundary.
-  const radarSurface: CanvasEl = asCanvas(wrapEl(radarCanvas));
+  const radarSurface = new Canvas().display("block").wFull().h(28);
+  const radarCanvas = radarSurface.__deprecated_el;
   radarSurface.setBacking(640, 28);
   radarWrap.append(radarCanvas);
 
   const stage = mk("div", "chopper-stage");
-  const canvas = mk("canvas", "chopper-canvas") as HTMLCanvasElement;
-  const canvasSurface: CanvasEl = asCanvas(wrapEl(canvas));
+  const canvasSurface = new Canvas().display("block").wFull().hFull();
+  const canvas = canvasSurface.__deprecated_el;
   canvasSurface.setBacking(640, 360);
 
   const orderPanelEl = mk("div", "chopper-order-panel");
@@ -1018,7 +1006,7 @@ export function createChopperDriver(hostEl: Host): ChopperDriver {
       updateCamera(viewSide);
       if (!ctx || !radarCtx || !theme) return;
       // ctx/radarCtx are already the genuine OffscreenCanvasRenderingContext2D
-      // that `asCanvas()`'s transferControlToOffscreen() hands back — no cast
+      // that the Canvas Widget's transferred surface hands back — no cast
       // needed to call into render.ts/sprites.ts (no-DOM app code).
       renderFrame(ctx, gm as never, camera, theme, viewSide);
       renderRadar(radarCtx, gm as never, camera, theme, viewSide);
@@ -1089,7 +1077,7 @@ export function createChopperDriver(hostEl: Host): ChopperDriver {
   camera.x = 0;
   camera.y = 0;
 
-  input = attachInput(wrapEl(canvas), {
+  input = attachInput(canvas, {
     getCamera: () => camera,
     getCanvasSize: () => ({ cw: canvasSize.w, ch: canvasSize.h }),
     onMissileLaunch: () => game!.launchSmartMissile("player"),

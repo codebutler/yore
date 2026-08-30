@@ -19,7 +19,7 @@
 // THIS yore-window is the WM's active window, exactly like every other app's
 // keyboard input) — a property the module-level `onGlobalKeys` deliberately
 // does NOT have (it's unconditional/window-wide, see dom.ts's header note),
-// and the element-scoped `El.onKeys` requires literal DOM focus on the
+// and the element-scoped `onElementKeys` requires literal DOM focus on the
 // canvas, which chopper never grabs. That arbitration is `win.setKeyHandler`
 // (`sdk/gui/window-surface.ts`), a DOM-typed API that can't be called from
 // nodom code without naming `KeyboardEvent`. So chopper-window.ts (still a
@@ -43,7 +43,11 @@
 // accepted fire/bomb clicks anyway, so the reticle simply stops updating at
 // the canvas edge instead of continuing to update behind those panels.
 
-import { type El, type KeySample, type PointerSample } from "../../../sdk/platform/dom.ts";
+import {
+  type KeySample,
+  type PointerSample,
+  onElementPointerStream,
+} from "../../../sdk/platform/dom.ts";
 import { pointerLock, type PointerLock } from "../../../sdk/platform/pointer-lock.ts";
 
 export interface ChopperInputHandlers {
@@ -75,7 +79,7 @@ export interface ChopperInput {
 }
 
 export function attachInput(
-  canvas: El,
+  canvas: HTMLElement,
   {
     onPauseToggle,
     onMissileLaunch,
@@ -85,7 +89,7 @@ export function attachInput(
     getCanvasSize,
   }: ChopperInputHandlers = {},
 ): ChopperInput {
-  const canvasEl: El = canvas;
+  const canvasEl: HTMLElement = canvas;
   const pl: PointerLock = pointerLock(canvasEl);
 
   const state: ChopperInputState = {
@@ -102,21 +106,21 @@ export function attachInput(
   // own box, before the camera translates it to world coordinates. Seeded to
   // the box center; the real caller always supplies `getCanvasSize`, so this
   // fallback only matters for the sub-frame before the first pointer sample.
-  const aim = { sx: canvasEl.clientWidth() / 2, sy: canvasEl.clientHeight() / 2 };
+  const aim = { sx: canvasEl.clientWidth / 2, sy: canvasEl.clientHeight / 2 };
 
   function updateWorldAim(): void {
     const cam = getCamera?.() ?? { x: 0, w: 640, h: 360 };
     const { cw, ch } = getCanvasSize?.() ?? {
-      cw: canvasEl.clientWidth(),
-      ch: canvasEl.clientHeight(),
+      cw: canvasEl.clientWidth,
+      ch: canvasEl.clientHeight,
     };
     state.aimX = cam.x + (aim.sx / cw) * cam.w;
     state.aimY = (aim.sy / ch) * cam.h;
   }
 
   function clampAim(): void {
-    const cw = canvasEl.clientWidth();
-    const ch = canvasEl.clientHeight();
+    const cw = canvasEl.clientWidth;
+    const ch = canvasEl.clientHeight;
     aim.sx = Math.max(0, Math.min(cw, aim.sx));
     aim.sy = Math.max(0, Math.min(ch, aim.sy));
   }
@@ -131,7 +135,7 @@ export function attachInput(
 
   // ── Canvas pointer stream: click-to-lock, absolute aim while unlocked,
   //    fire/bomb button state ──
-  const offStream = canvasEl.onPointerStream({
+  const offStream = onElementPointerStream(canvasEl, {
     capture: true,
     onDown: (p: PointerSample) => {
       if (p.button === 0 && !pl.locked()) pl.request();
@@ -143,7 +147,7 @@ export function attachInput(
     },
     onMove: (p: PointerSample) => {
       if (pl.locked()) return; // onDelta owns aim while locked
-      const box = canvasEl.measure();
+      const box = canvasEl.getBoundingClientRect();
       aim.sx = p.clientX - box.left;
       aim.sy = p.clientY - box.top;
       clampAim();
@@ -159,7 +163,13 @@ export function attachInput(
     },
   });
 
-  const offContext = canvasEl.on("contextmenu", (e) => e.preventDefault());
+  const offContext = (() => {
+    const controller = new AbortController();
+    canvasEl.addEventListener("contextmenu", (e) => e.preventDefault(), {
+      signal: controller.signal,
+    });
+    return () => controller.abort();
+  })();
 
   // ── Keyboard: pure decision table over a KeySample (see module header for
   //    why the arbitrated registration itself lives in chopper-window.ts) ──

@@ -10,7 +10,6 @@ import {
   Img,
   Span,
   SplitView,
-  TextArea,
   Window,
   accent,
   bgButton,
@@ -27,8 +26,7 @@ import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { alertDialog, promptDialog } from "../../dialog.ts";
 import { current as currentIdentity } from "../../identity.ts";
 import { isOwnerOrOpOf, roomTopic, setTopic, kickFromRoom } from "./rooms.ts";
-import { createComposer, scrollToBottom } from "./buzz-window.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
+import { createComposer } from "./buzz-window.ts";
 import { clockLabel, containsMentionOf, messageTokens } from "./buzz-model.ts";
 import type { Body, BuzzStore, RoomMsg } from "./store.ts";
 
@@ -203,7 +201,6 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     return row;
   }
 
-  let logEl: Host | null = null;
   const log = new Box()
     .grow()
     .minH(0)
@@ -214,14 +211,11 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .size(13)
     .lineHeight(1.45)
     .color(fg(0.9))
-    .cls("yore-selectable")
+    .selectable()
     .child(each(convo.messages, renderMsg, new Box().flexCol()));
-  log.hostEl((el) => {
-    logEl = el;
-  });
   effect(() => {
     convo.messages.get();
-    setTimeout(() => scrollToBottom(logEl), 0);
+    setTimeout(() => log.resetScroll(Number.MAX_SAFE_INTEGER), 0);
   });
 
   // ── format toolbar ───────────────────────────────────────────────────────
@@ -241,7 +235,6 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
       )
       .onClick(() => {
         sig.set(!sig.get());
-        composer.applyPreview();
       });
   }
 
@@ -261,8 +254,8 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .items("center")
     .border(accent(0.3))
     .bg(bgButton())
-    .padX(2);
-  colorSlot.hostEl((el) => composer.bindColor(el));
+    .padX(2)
+    .child(composer.colorInput);
 
   const toolbar = new Box()
     .flexRow()
@@ -280,17 +273,31 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .child(colorSlot)
     .child(smileyBtn);
 
-  const textarea = new TextArea()
+  const textarea = composer.textarea
     .grow()
     .wFull()
-    .rows(2)
     .resize("none")
     .font("'Cairo', 'Geist Mono', sans-serif")
     .size(13)
     .lineHeight(1.4)
     .padX(6)
-    .padY(4);
-  textarea.hostEl((el) => composer.bindTextarea(el));
+    .padY(4)
+    .bindStyle(
+      "font-weight",
+      computed(() => (bold.get() ? "700" : "400")),
+    )
+    .bindStyle(
+      "font-style",
+      computed(() => (italic.get() ? "italic" : "normal")),
+    )
+    .bindStyle(
+      "text-decoration",
+      computed(() => (underline.get() ? "underline" : "none")),
+    )
+    .bindStyle(
+      "color",
+      computed(() => (color.get() === "#000000" ? "" : color.get())),
+    );
   const sendBtn = new Button().text("Send").onClick(() => void doSend());
   const inputRow = new Box()
     .flexRow()
@@ -340,7 +347,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
       row.child(new Icon("shield").size(12).color(accent(1)).tooltip("Owner/Op"));
     }
     row.onRightClick((e) => openContextMenu(e.x, e.y, memberMenuItems(m.pubkey, m.screenName)));
-    row.on("dblclick", () => {
+    row.onDoubleClick(() => {
       if (m.pubkey !== currentIdentity()?.signingPubkey) cb.onOpenIm(m.pubkey);
     });
     return row;
@@ -372,11 +379,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .child(
       // grow() so the roster fills the pane's full height — without it the
       // scroll host sizes to its content and the list floats in a short box.
-      each(
-        convo.members,
-        memberRow,
-        new Box().flexCol().grow().scrollY().cls("yore-scroll-thin").minH(0),
-      ),
+      each(convo.members, memberRow, new Box().flexCol().grow().scrollY().thinScrollbar().minH(0)),
     );
 
   const split = new SplitView(mainPane, membersPane, {

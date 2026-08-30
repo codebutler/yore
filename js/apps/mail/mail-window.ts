@@ -12,7 +12,6 @@
 import { getPreviewRenderer } from "../../mail/preview-renderers.ts";
 import { customDialog } from "../../dialog.ts";
 import { Box, Input, Checkbox, Span, FieldLabel } from "../../../sdk/gui/toolkit.ts";
-import type { Host } from "../../../sdk/platform/dom.ts";
 
 // The slice of a mail envelope this driver reads (the full protocol shape
 // lives in js/mail/protocol.js; payload typing is a separate burn-down).
@@ -32,27 +31,27 @@ export interface MailPreview {
 // already hands the renderer an opaque `unknown` host (js/mail/preview-renderers.ts
 // is itself DOM-free by design), so this file passes `hostEl` straight through
 // without ever unwrapping it (a `Host` is assignable to `unknown`).
-export function createMailPreview(hostEl: Host): MailPreview {
-  hostEl.style("white-space", "pre-wrap");
-  hostEl.style("word-break", "break-word");
+export function createMailPreview(host: Box): MailPreview {
+  const plainBody = (text: string): void => {
+    host.replaceChildren(new Box().text(text));
+  };
   return {
     setBody(env: unknown) {
       const e = env as EnvelopeSlice | null | undefined;
-      hostEl.clear();
       const renderer = e?.kind ? getPreviewRenderer(e.kind) : null;
       if (renderer) {
         try {
-          renderer(env, hostEl);
+          host.replaceChildren(renderer(env));
         } catch (err) {
           console.error("[mail] preview renderer threw:", err);
-          hostEl.text(e?.body || "");
+          plainBody(e?.body || "");
         }
       } else {
-        hostEl.text(e?.body || "");
+        plainBody(e?.body || "");
       }
     },
     clear() {
-      hostEl.clear();
+      host.replaceChildren();
     },
   };
 }
@@ -67,7 +66,7 @@ export async function pubkeyDialog(): Promise<{ hex: string; saveName: string } 
   const body = new Box();
   const inputWidget = new Input({ bare: true }).w("100%").boxBorder();
   inputWidget.placeholder("64 hex characters");
-  inputWidget.attr("spellcheck", "false");
+  inputWidget.spellcheck(false);
   body.child(inputWidget);
   body.child(
     new Box()
@@ -78,14 +77,12 @@ export async function pubkeyDialog(): Promise<{ hex: string; saveName: string } 
   );
 
   const saveRow = new Box().mT(8).flexRow().items("center").gap(4);
-  const cbWidget = new Checkbox().attr("id", "mail-compose-paste-save");
+  const cbWidget = new Checkbox().controlId("mail-compose-paste-save");
   const nameInputWidget = new Input({ bare: true });
   nameInputWidget.placeholder("Name");
-  nameInputWidget.attr("spellcheck", "false");
+  nameInputWidget.spellcheck(false);
   saveRow.child(cbWidget);
-  saveRow.child(
-    new FieldLabel(" Save to Address Book as: ").attr("for", "mail-compose-paste-save"),
-  );
+  saveRow.child(new FieldLabel(" Save to Address Book as: ").forControl("mail-compose-paste-save"));
   saveRow.child(nameInputWidget);
   body.child(saveRow);
 
@@ -111,7 +108,7 @@ export async function newCardDialog(prompt: string, defaultName: string): Promis
   nameRow.child(new Span("Name: "));
   const nameInputWidget = new Input({ bare: true });
   nameInputWidget.value(defaultName || "");
-  nameInputWidget.attr("spellcheck", "false");
+  nameInputWidget.spellcheck(false);
   nameRow.child(nameInputWidget);
   body.child(nameRow);
   setTimeout(() => nameInputWidget.focus(), 0);

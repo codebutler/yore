@@ -19,12 +19,7 @@
 // So the port carries no row-separator styling — that's parity, not a
 // regression.
 //
-// This module sits in the shared icon-context-menu's static import graph
-// (desktop/filer → icon-menu.js → version-history.js, pre-swControlled),
-// so — exactly like js/dialog.js and js/properties-window.js — the
-// toolkit is pulled in with a memoized DYNAMIC import rather than a
-// static top-level one; a static `sdk/gui/toolkit.ts` import here would
-// break the very first, pre-service-worker page load.
+// The toolkit is memoized and loaded when Version History is opened.
 
 import { customDialog } from "./dialog.ts";
 import {
@@ -35,8 +30,9 @@ import {
   readById,
 } from "./vfs/index.ts";
 import { diffLines, collapseContext } from "./diff-lines.ts";
+import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 
-type Toolkit = typeof import("../sdk/gui/toolkit.ts");
+type Toolkit = typeof ToolkitModule;
 type BoxWidget = InstanceType<Toolkit["Box"]>;
 
 let toolkitPromise: Promise<Toolkit> | null = null;
@@ -124,8 +120,8 @@ async function buildPreview(tk: Toolkit, panel: BoxWidget, entryId: string, vid:
     // font-line-height tall even with vertical-align, so a 1px-tall preview
     // still reserved ~20px of panel height. The classic `.yore-vh-image` rule
     // set `display: block` to collapse the panel to the image's own height.
-    img.style("display", "block");
-    img.attr("alt", "Version preview");
+    img.display("block");
+    img.alt("Version preview");
     img.src(snapshot.body as string);
     panel.child(img);
     return;

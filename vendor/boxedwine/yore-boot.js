@@ -13,6 +13,7 @@
 //     programArgs?: string,        // e.g. "-telnet 10.0.2.1" (appended after program)
 //     resolution?: string,         // e.g. "800x600"
 //     sound?: boolean,             // default false for spike
+//     jitPersistence?: boolean,    // opt in only when a JIT cache is imported/recorded
 //     onStatus?: (msg: string) => void,
 //     onLog?: (msg: string) => void,
 //   };
@@ -167,20 +168,47 @@
     // Do NOT disable explorer.exe — Wine 11's wineboot waits on the shell and
     // never reaches the app (measured: 175s of "ran main loop", no yorewm).
     params.push("-env", "WINEDLLOVERRIDES=mscoree,mshtml,winemenubuilder.exe=");
-    params.push("/bin/wine");
+    const wineCommand = ["/bin/wine"];
     if (program) {
-      params.push(program);
+      wineCommand.push(program);
       // Split on whitespace — PuTTY-style `-telnet 10.0.2.1`. No quoted
       // paths needed for Phase 1 demos.
       if (programArgs) {
         const extra = String(programArgs).trim().split(/\s+/).filter(Boolean);
-        for (let i = 0; i < extra.length; i++) params.push(extra[i]);
+        for (let i = 0; i < extra.length; i++) wineCommand.push(extra[i]);
       }
     } else {
-      params.push("explorer", "/desktop=shell");
+      wineCommand.push("explorer", "/desktop=shell");
+    }
+    // Diagnostic-only full Wine traces can contain millions of lines. Keep
+    // those writes entirely inside the BoxedWine worker/MEMFS and transfer the
+    // finished buffer once on request; routing each line through printErr →
+    // postMessage changes the workload being measured and can freeze the tab.
+    const wineDebugFile = boot.wineDebugFile != null ? String(boot.wineDebugFile) : "";
+    if (wineDebugFile) {
+      const shellQuote = function (value) {
+        return "'" + String(value).replace(/'/g, "'\\''") + "'";
+      };
+      // Warm the Wine prefix/session without relay first. Otherwise +relay
+      // profiles Wine's one-time wineboot/services startup instead of the app
+      // interval and can multiply launch time by more than 10×. The second
+      // Wine invocation creates the target process with the requested debug
+      // channels, preserving a full relay trace for that process.
+      const command =
+        "WINEDEBUG=-all '/bin/wine' wineboot -u >/dev/null 2>&1 && " +
+        wineCommand.map(shellQuote).join(" ") +
+        " 2>" +
+        shellQuote(wineDebugFile);
+      params.push("/bin/sh", "-c", command);
+    } else {
+      for (let i = 0; i < wineCommand.length; i++) params.push(wineCommand[i]);
     }
     log("Emulator params: " + params.join(" "));
-    strace("wine_args", "WINEDEBUG=" + wineDebug, params.join(" ").slice(0, 240));
+    strace(
+      "wine_args",
+      "WINEDEBUG=" + wineDebug + (wineDebugFile ? " file=" + wineDebugFile : ""),
+      params.join(" ").slice(0, 240),
+    );
     return params;
   }
 
@@ -277,6 +305,10 @@
       } catch (_) {}
     },
     onRuntimeInitialized: function () {
+      // Relocatable/persistent JIT blocks cost runtime throughput. Yore does
+      // not currently import a server JIT cache, so keep the faster normal
+      // compiler unless a cache/recording path explicitly opts in.
+      if (boot.jitPersistence !== true) return;
       try {
         if (typeof Module["_wasm_jit_set_persistence_active"] === "function") {
           Module["_wasm_jit_set_persistence_active"]();

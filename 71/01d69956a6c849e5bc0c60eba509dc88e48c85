@@ -1,0 +1,48 @@
+js/window-actions.ts
+  s_c3b6ea9ab7a35c::t_a9aecfeaac1454 976-987,999-1000
+  s_c3b6ea9ab7a35c::t_6201d52f35c51f 988-998
+js/taskbar/start-menu.ts
+  s_c3b6ea9ab7a35c::t_6f9ed1bee33338 30,61-141,451,520-522,526-529,613-614,625,712,758
+js/places-tree.ts
+  s_c3b6ea9ab7a35c::t_a16384c1efe742 29,321
+js/gecko/chrome.ts
+  s_c3b6ea9ab7a35c::t_a9aecfeaac1454 303-314
+js/apps/amp/index.ts
+  s_c3b6ea9ab7a35c::t_71b82f1e9619d4 53,594,598,603-608,610-611
+js/apps/chirp/view.ts
+  s_c3b6ea9ab7a35c::t_71b82f1e9619d4 944,1281,1293
+js/apps/linux/index.ts
+  s_c3b6ea9ab7a35c::t_71b82f1e9619d4 16,212,232
+js/icon-menu.ts
+  s_c3b6ea9ab7a35c::t_abdacf4662e0ce 34-35,146,231,248,283
+js/desktop/context-menu.ts
+  s_c3b6ea9ab7a35c::t_a16384c1efe742 15,70
+js/apps/machines/vm-view.ts
+  s_c3b6ea9ab7a35c::t_a16384c1efe742 325-330,336,341-348
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_abdacf4662e0ce 5956
+js/apps/atlas/map-canvas.ts
+  s_c3b6ea9ab7a35c::t_71b82f1e9619d4 23,685
+sdk/gui/menu.ts
+  s_c3b6ea9ab7a35c::t_43706c60275edf 807,871,880,950
+  s_c3b6ea9ab7a35c::t_acd6d6e8ec8a41 371,385
+  s_c3b6ea9ab7a35c::t_7ea31ae42550e5 27,57-58,77-78,372,374,376,384,392,398-399,405-406,481,483
+js/apps/weave/view.ts
+  s_c3b6ea9ab7a35c::t_a16384c1efe742 767-773,775-779,783-784,786-787,791-792
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "7101d69956a6c849e5bc0c60eba509dc88e48c85",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

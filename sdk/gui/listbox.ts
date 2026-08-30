@@ -37,9 +37,12 @@ function loadAppStyles(): Promise<AppStylesModule> {
 }
 
 class ListboxSurface extends Widget {
+  private readonly contentRoot: ShadowRoot;
+
   constructor() {
     super("yore-surface");
     this.fixed().z(Z_BANDS.modal);
+    this.contentRoot = this.node.attachShadow({ mode: "open" });
   }
 
   band(band: ZBand): this {
@@ -49,6 +52,19 @@ class ListboxSurface extends Widget {
   mount(): this {
     document.body.appendChild(this.node);
     return this;
+  }
+
+  mountContainer(container: ListboxContainer): this {
+    container.mountIn(this.contentRoot);
+    return this.own(() => container.dispose());
+  }
+
+  adoptStyles(sheets: CSSStyleSheet[]): void {
+    this.contentRoot.adoptedStyleSheets = sheets;
+  }
+
+  layoutSize(): { width: number; height: number } {
+    return { width: this.node.offsetWidth, height: this.node.offsetHeight };
   }
 
   ownOutsideDismissal(
@@ -65,6 +81,16 @@ class ListboxSurface extends Widget {
       clearTimeout(timer);
       document.removeEventListener("pointerdown", onDown, true);
     });
+  }
+}
+
+class ListboxContainer extends Box {
+  mountIn(root: ShadowRoot): void {
+    root.appendChild(this.node);
+  }
+
+  appendRow(row: Widget): void {
+    this.appendWidget(row);
   }
 }
 
@@ -148,13 +174,12 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
     .visibility("hidden");
   surface.mount();
 
-  const shadow = surface.__deprecated_el.attachShadow({ mode: "open" });
   const maxHeight = opts.maxHeight ?? Math.round(viewport().height * 0.6);
   // Border/bg/shadow/font match the classic bordered-floater look every
   // context menu and popup in the OS shares (menu.ts's `mountLevel` container
   // is the identical recipe) — the visual language a listbox floater is
   // still part of, even though it's a different interaction shape.
-  const container = new Box()
+  const container = new ListboxContainer()
     .flexCol()
     .minW(120)
     .boxBorder()
@@ -166,8 +191,7 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
     .padY(2)
     .maxH(maxHeight)
     .scrollY();
-  shadow.appendChild(container.__deprecated_el);
-  surface.own(() => container.dispose());
+  surface.mountContainer(container);
 
   let rowWidgets: Widget[] = [];
   let rowHighlights: Signal<boolean>[] = [];
@@ -221,7 +245,7 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
       // update-in-place render), so it must not also register into
       // container's own disposer list, which would grow unboundedly across
       // keystrokes and re-dispose already-torn-down rows at final close.
-      container.__deprecated_el.appendChild(row.__deprecated_el);
+      container.appendRow(row);
       rowWidgets.push(row);
       rowHighlights.push(highlighted);
     });
@@ -229,7 +253,6 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
   }
 
   function reposition(): void {
-    const host = surface.__deprecated_el;
     const rawAnchor = typeof opts.anchor === "function" ? opts.anchor() : opts.anchor;
     const anchor = toBounds(rawAnchor);
     const gapped: Bounds = {
@@ -241,13 +264,11 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
     // Transform-free measurement — see menu.ts/openPopover's identical note:
     // the host may start hidden/pre-layout, so offsetWidth/Height (not
     // getBoundingClientRect, which would report a stale/animated size).
-    const w = host.offsetWidth;
-    const h = host.offsetHeight;
+    const { width: w, height: h } = surface.layoutSize();
     const { left, top } = computePlacement(gapped, w, h, placement, viewport());
-    host.style.left = `${left}px`;
-    host.style.top = `${top}px`;
-    if (opts.matchWidth) host.style.minWidth = `${anchor.right - anchor.left}px`;
-    host.style.visibility = "";
+    surface.left(left).top(top);
+    if (opts.matchWidth) surface.minW(anchor.right - anchor.left);
+    surface.visibility("visible");
     // Match the classic run-dialog popup / openMenu / openPopover's open
     // feel — scale+fade in, ONCE (a re-render on every keystroke must not
     // re-fade — that would strobe). Repositioning on a later setItems() is
@@ -290,7 +311,7 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
     .then((m) => m.layeredBaseSheets())
     .then((sheets) => {
       if (!surface.isConnected()) return; // closed before sheets resolved
-      shadow.adoptedStyleSheets = sheets;
+      surface.adoptStyles(sheets);
       sheetsReady = true;
       if (pendingItems) {
         const items = pendingItems;

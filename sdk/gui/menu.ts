@@ -360,7 +360,7 @@ export class MenuStack<T = unknown> {
   }
 }
 
-const stack = new MenuStack<HTMLElement>();
+const stack = new MenuStack<MenuSurface>();
 
 export function closeAllMenus(): void {
   stack.closeAll();
@@ -628,10 +628,13 @@ interface LevelCtrl {
 }
 
 class MenuSurface extends Widget {
+  private readonly contentRoot: ShadowRoot;
+
   constructor() {
     super("yore-surface");
     this.fixed().z(Z_BANDS.modal);
     this.node.setAttribute("role", "menu");
+    this.contentRoot = this.node.attachShadow({ mode: "open" });
   }
 
   band(band: ZBand): this {
@@ -641,6 +644,36 @@ class MenuSurface extends Widget {
   mount(): this {
     document.body.appendChild(this.node);
     return this;
+  }
+
+  mountContainer(container: MenuContainer): this {
+    container.mountIn(this.contentRoot);
+    return this.own(() => container.dispose());
+  }
+
+  adoptStyles(sheets: CSSStyleSheet[]): void {
+    this.contentRoot.adoptedStyleSheets = sheets;
+  }
+
+  containsPath(path: EventTarget[]): boolean {
+    return path.includes(this.node);
+  }
+
+  layoutSize(): { width: number; height: number } {
+    return { width: this.node.offsetWidth, height: this.node.offsetHeight };
+  }
+
+  currentPosition(): { left: number; top: number } {
+    return {
+      left: parseFloat(this.node.style.left || "0"),
+      top: parseFloat(this.node.style.top || "0"),
+    };
+  }
+}
+
+class MenuContainer extends Box {
+  mountIn(root: ShadowRoot): void {
+    root.appendChild(this.node);
   }
 }
 
@@ -692,8 +725,7 @@ function mountLevel(opts: MountOpts): void {
   surface.transformOrigin("top left").visibility("hidden");
   surface.mount();
 
-  const shadow = surface.__deprecated_el.attachShadow({ mode: "open" });
-  const container = new Box()
+  const container = new MenuContainer()
     .flexCol()
     .minW(120)
     .boxBorder()
@@ -703,8 +735,7 @@ function mountLevel(opts: MountOpts): void {
     .font("'VT323', monospace")
     .size(14)
     .padY(2);
-  shadow.appendChild(container.__deprecated_el);
-  surface.own(() => container.dispose());
+  surface.mountContainer(container);
 
   const ctrl: LevelCtrl = {
     surface,
@@ -717,7 +748,7 @@ function mountLevel(opts: MountOpts): void {
     depth: opts.depth,
     teardown: () => teardownLevel(ctrl),
     onClose: opts.onClose,
-    data: surface.__deprecated_el,
+    data: surface,
   });
 
   const openedAt = performance.now();
@@ -735,30 +766,27 @@ function mountLevel(opts: MountOpts): void {
     .then((m) => m.layeredBaseSheets())
     .then((sheets) => {
       if (!surface.isConnected()) return; // torn down while sheets/items resolved
-      shadow.adoptedStyleSheets = sheets;
+      surface.adoptStyles(sheets);
       layoutLevel(ctrl, opts, kbItems);
     });
 }
 
 function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
-  const host = ctrl.surface.__deprecated_el;
   const vp: Viewport = viewport();
   // offsetWidth/Height are layout-based (transform-free) — the menu starts
   // at scale(0.94) so getBoundingClientRect would report the pre-animation
   // size and clamp against the wrong edge.
-  const menuW = host.offsetWidth;
-  const menuH = host.offsetHeight;
+  const { width: menuW, height: menuH } = ctrl.surface.layoutSize();
 
   if (opts.attachTo) {
-    const parentRect = opts.attachTo.parentCtrl.surface.__deprecated_el.getBoundingClientRect();
-    const rowRect = opts.attachTo.parentRow.__deprecated_el.getBoundingClientRect();
+    const parentRect = opts.attachTo.parentCtrl.surface.rect();
+    const rowRect = opts.attachTo.parentRow.rect();
     const { left, top, side } = placeFlyoutMenu(parentRect, rowRect, menuW, menuH, vp);
-    host.style.left = `${left}px`;
-    host.style.top = `${top}px`;
+    ctrl.surface.left(left).top(top);
     opts.attachTo.parentRow.setOpen(true);
     if (opts.cursor) {
       safeZone.begin({
-        rect: host.getBoundingClientRect(),
+        rect: ctrl.surface.rect(),
         cursorX: opts.cursor.x,
         cursorY: opts.cursor.y,
         side,
@@ -778,11 +806,9 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
       menuH,
       vp,
     );
-    host.style.left = `${left}px`;
-    host.style.top = `${top}px`;
+    ctrl.surface.left(left).top(top);
     if (maxHeight != null) {
-      host.style.maxHeight = `${maxHeight}px`;
-      host.style.overflowY = "auto";
+      ctrl.surface.maxH(maxHeight).scrollY();
     }
   } else if (opts.root?.mode === "rect") {
     const bounds = opts.root.bounds!;
@@ -793,25 +819,21 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
       opts.root.placement ?? "bottom-start",
       vp,
     );
-    host.style.left = `${left}px`;
-    host.style.top = `${top}px`;
-    if (opts.root.matchWidth) host.style.minWidth = `${bounds.right - bounds.left}px`;
+    ctrl.surface.left(left).top(top);
+    if (opts.root.matchWidth) ctrl.surface.minW(bounds.right - bounds.left);
   }
 
   // Final clamp — pulls the box back to at least EDGE_MARGIN from every
   // viewport edge (re-reads post-clamp size since max-height may have
   // shrunk it).
   {
-    const finalW = host.offsetWidth;
-    const finalH = host.offsetHeight;
-    const curLeft = parseFloat(host.style.left || "0");
-    const curTop = parseFloat(host.style.top || "0");
+    const { width: finalW, height: finalH } = ctrl.surface.layoutSize();
+    const { left: curLeft, top: curTop } = ctrl.surface.currentPosition();
     const { left, top } = clampToViewport(curLeft, curTop, finalW, finalH, vp);
-    host.style.left = `${left}px`;
-    host.style.top = `${top}px`;
+    ctrl.surface.left(left).top(top);
   }
 
-  host.style.visibility = "";
+  ctrl.surface.visibility("visible");
   // Match the classic js/menu.js open feel: scale(0.94)+fade → resting,
   // ~100ms — same call `openPopover`/`openListbox` make. Plain `Widget.enter()`
   // is safe here now that css/yore-menu.css (PR3 deleted it) no longer declares
@@ -832,7 +854,7 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
       const onOutside = (ev: Event) => {
         const path = (ev as PointerEvent).composedPath?.() ?? [];
         for (const entry of stack.all()) {
-          if (entry.data && path.includes(entry.data)) return;
+          if (entry.data?.containsPath(path)) return;
         }
         closeAllMenus();
       };

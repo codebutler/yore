@@ -192,11 +192,16 @@ export interface DismissOpts {
 // dialogs/tooltips can later too (Phase 4).
 class Surface extends Widget {
   private _mounted = false;
+  private readonly contentRoot: ShadowRoot;
 
-  constructor() {
+  constructor(content: Widget) {
     super("yore-surface");
     this.node.style.position = "fixed";
     this.z(Z_BANDS.modal);
+    this.contentRoot = this.node.attachShadow({ mode: "open" });
+    const contentRoot = new PopoverContentRoot(content);
+    contentRoot.mountIn(this.contentRoot);
+    this.own(() => contentRoot.dispose());
   }
 
   /** Mark this body-mounted surface as ordinary popup chrome for shell hit
@@ -224,6 +229,25 @@ class Surface extends Widget {
       this._mounted = true;
     }
     return this;
+  }
+
+  adoptStyles(sheets: CSSStyleSheet[]): void {
+    this.contentRoot.adoptedStyleSheets = sheets;
+  }
+
+  place(anchor: Bounds, opts: Pick<PopoverOpts, "matchWidth" | "placement">): void {
+    if (opts.matchWidth) this.node.style.minWidth = `${anchor.right - anchor.left}px`;
+    const placement = opts.placement ?? "bottom-start";
+    const { left, top } = computePlacement(
+      anchor,
+      this.node.offsetWidth,
+      this.node.offsetHeight,
+      placement,
+      viewport(),
+    );
+    this.node.style.left = `${left}px`;
+    this.node.style.top = `${top}px`;
+    this.node.style.visibility = "";
   }
 
   /** Own capture-phase outside-pointer detection while keeping the native
@@ -273,6 +297,17 @@ class Surface extends Widget {
       });
     }
     return this;
+  }
+}
+
+class PopoverContentRoot extends Widget {
+  constructor(content: Widget) {
+    super("div");
+    this.set("display", "contents").child(content);
+  }
+
+  mountIn(root: ShadowRoot): void {
+    root.appendChild(this.node);
   }
 }
 
@@ -399,31 +434,19 @@ function toBounds(a: ClickInfo | Bounds): Bounds {
 /** Open a positioned, self-dismissing, animated popover. Returns a handle
  *  whose `close()` runs the exit animation and tears everything down. */
 export function openPopover(opts: PopoverOpts): PopoverHandle {
-  const surface = new Surface();
+  const surface = new Surface(opts.content);
   if (opts.band) surface.band(opts.band);
   // Every Surface-based floater stamps `yore-popup` — the hit-test contract
   // documented in sdk/gui/menu.ts's header comment (window-manager's
   // CHROME_GUARD, drop-targets, desktop/index.js, etc. all exempt clicks on
   // `.yore-context-menu`/`.yore-popup` hosts from "outside" handling).
   surface.popupChrome();
-  const host = surface.__deprecated_el;
-  host.style.transformOrigin = "top left";
+  surface.transformOrigin("top left");
   // Hidden (not opacity:0 — under prefers-reduced-motion `enter()` is a no-op
   // and an inline opacity would never be cleared, leaving the popover
   // permanently invisible) until sheets adopt + we position.
-  host.style.visibility = "hidden";
+  surface.visibility("hidden");
   surface.mountToBody();
-
-  // Content lives in a shadow root so the layered base + toolkit styleRule
-  // sheets win the cascade over document-level unlayered base.css (see the
-  // header comment), and so page CSS can't leak in.
-  const shadow = host.attachShadow({ mode: "open" });
-  shadow.appendChild(opts.content.__deprecated_el);
-  // The surface owns the content's lifecycle: disposing the surface (close)
-  // must cascade into the content widget so its effects/listeners — incl.
-  // openMenu's broker-registered keyboard nav — are released, exactly like
-  // Widget.child() would have wired it (appendChild alone doesn't).
-  surface.own(() => opts.content.dispose());
 
   const anchor = toBounds(opts.anchor);
   let closed = false;
@@ -446,20 +469,8 @@ export function openPopover(opts: PopoverOpts): PopoverHandle {
     .then((m) => m.layeredBaseSheets())
     .then((sheets) => {
       if (closed) return;
-      shadow.adoptedStyleSheets = sheets;
-      if (opts.matchWidth) host.style.minWidth = `${anchor.right - anchor.left}px`;
-      // Transform-free measurement: the host may sit inside a scaled ancestor
-      // stacking context, and it starts at scale(0.94) for the enter animation,
-      // so getBoundingClientRect would report the wrong (pre-animation) size —
-      // offsetWidth/Height are layout-based (see js/menu.js's identical note,
-      // and adaptShadowCanvas's transform-free precedent).
-      const popW = host.offsetWidth;
-      const popH = host.offsetHeight;
-      const placement = opts.placement ?? "bottom-start";
-      const { left, top } = computePlacement(anchor, popW, popH, placement, viewport());
-      host.style.left = `${left}px`;
-      host.style.top = `${top}px`;
-      host.style.visibility = "";
+      surface.adoptStyles(sheets);
+      surface.place(anchor, opts);
       // Match js/menu.js's open feel: scale(0.94)+fade → resting, ~100ms.
       surface.enter({ opacity: "0", transform: "scale(0.94)" }, 100);
     });

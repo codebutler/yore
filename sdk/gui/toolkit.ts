@@ -799,6 +799,12 @@ export class Widget {
     for (const child of children) this.disposers.push(() => child.dispose());
     return this;
   }
+  /** Reassert the order of externally-owned retained children. Unlike
+   *  replaceChildren(), this does not take over their lifecycle. */
+  reconcileChildren(children: Widget[]): this {
+    for (const child of children) this.node.appendChild(child.node);
+    return this;
+  }
   when(cond: boolean, fn: (w: this) => void): this {
     if (cond) fn(this);
     return this;
@@ -1589,6 +1595,49 @@ export class Widget {
    *  resize without constructing its own observer over `.el`. */
   observeSize(fn: (w: number, h: number) => void): Dispose {
     return observeElementSize(this.node, fn);
+  }
+  /** Observe widgets entering this widget's scroll viewport. */
+  createViewportHydrator(marginPx = 200): ViewportHydrator {
+    const handlers = new Map<Element, { onShow: () => void; onHide: () => void }>();
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const h = handlers.get(entry.target);
+          if (!h) continue;
+          if (entry.isIntersecting) h.onShow();
+          else h.onHide();
+        }
+      },
+      { root: this.node, rootMargin: `${marginPx}px 0px` },
+    );
+    this.own(() => {
+      io.disconnect();
+      handlers.clear();
+    });
+    return {
+      observe: (widget, onShow, onHide) => {
+        const target = widget.node;
+        handlers.set(target, { onShow, onHide });
+        io.observe(target);
+        widget.own(() => {
+          io.unobserve(target);
+          handlers.delete(target);
+        });
+      },
+    };
+  }
+  /** Run a finite Web Animations sequence owned by this widget. */
+  animateFrames(frames: AnimFrame[], opts: AnimateOpts): Promise<void> {
+    const anim = this.node.animate(frames as Keyframe[], {
+      duration: opts.duration,
+      easing: opts.easing,
+      iterations: opts.iterations,
+      fill: opts.fill,
+    });
+    return anim.finished.then(
+      () => undefined,
+      () => undefined,
+    );
   }
   /** Horizontal scroll extent / position — the counterpart to the vertical
    *  scroll already on the handle (path-bar pins its crumb scroller to the
@@ -6552,7 +6601,7 @@ export function each<T, W extends Widget = Box>(
       // node (cheap, state-preserving) and inserts new ones in list order;
       // removed rows already detached themselves via their onCleanup/dispose.
       effect(() => {
-        for (const w of rows()) box.__deprecated_el.appendChild(w.__deprecated_el);
+        box.reconcileChildren(rows());
       });
       return dispose;
     }),
@@ -6571,6 +6620,23 @@ class ReactiveContent extends Box {
   }
 }
 
+class VirtualScroll extends Box {
+  createVirtualizer(opts: {
+    count: number;
+    estimateSize: () => number;
+    overscan: number;
+    onChange: () => void;
+  }): Virtualizer {
+    return new Virtualizer({
+      ...opts,
+      getScrollElement: () => this.node,
+      scrollToFn: elementScroll,
+      observeElementRect,
+      observeElementOffset,
+    });
+  }
+}
+
 // A virtualized reactive list — GPUI's `uniform_list`, on @tanstack/virtual-core.
 // Only the visible index window is rendered (fixed row height), so a huge list
 // stays a few dozen DOM nodes. Returns the scroll container; `items` drives the
@@ -6580,7 +6646,7 @@ export function virtualList<T>(
   opts: { estimateSize: number; overscan?: number },
   render: (item: T, index: number) => Widget,
 ): Box & { scrollToIndex(i: number): void } {
-  const scroll = new Box().scrollY().relative();
+  const scroll = new VirtualScroll().scrollY().relative();
   const spacer = new ReactiveContent().relative().wFull();
   scroll.child(spacer);
 
@@ -6608,13 +6674,9 @@ export function virtualList<T>(
   const rebuild = () => {
     cleanup?.();
     clearRows();
-    virt = new Virtualizer({
+    virt = scroll.createVirtualizer({
       count: data.length,
-      getScrollElement: () => scroll.__deprecated_el,
       estimateSize: () => opts.estimateSize,
-      scrollToFn: elementScroll,
-      observeElementRect,
-      observeElementOffset,
       overscan: opts.overscan ?? 8,
       onChange: paint,
     });
@@ -6648,32 +6710,7 @@ export interface ViewportHydrator {
   observe(w: Widget, onShow: () => void, onHide: () => void): void;
 }
 export function viewportHydrator(scrollRoot: Widget, marginPx = 200): ViewportHydrator {
-  const handlers = new Map<Element, { onShow: () => void; onHide: () => void }>();
-  const io = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        const h = handlers.get(entry.target);
-        if (!h) continue;
-        if (entry.isIntersecting) h.onShow();
-        else h.onHide();
-      }
-    },
-    { root: scrollRoot.__deprecated_el, rootMargin: `${marginPx}px 0px` },
-  );
-  scrollRoot.own(() => {
-    io.disconnect();
-    handlers.clear();
-  });
-  return {
-    observe(w, onShow, onHide) {
-      handlers.set(w.__deprecated_el, { onShow, onHide });
-      io.observe(w.__deprecated_el);
-      w.own(() => {
-        io.unobserve(w.__deprecated_el);
-        handlers.delete(w.__deprecated_el);
-      });
-    },
-  };
+  return scrollRoot.createViewportHydrator(marginPx);
 }
 
 // A reactive single-child slot: re-runs `render` (and swaps the child) whenever
@@ -6736,16 +6773,7 @@ export function animate(w: Widget, frames: AnimFrame[], o: AnimateOpts): Promise
     const last = frames[frames.length - 1];
     return last ? w.exit(last, 0) : Promise.resolve();
   }
-  const anim = w.__deprecated_el.animate(frames as Keyframe[], {
-    duration: o.duration,
-    easing: o.easing,
-    iterations: o.iterations,
-    fill: o.fill,
-  });
-  return anim.finished.then(
-    () => undefined,
-    () => undefined, // a cancelled animation rejects .finished — the contract is "resolves", not "resolves unless cancelled"
-  );
+  return w.animateFrames(frames, o);
 }
 
 /** A raw rAF-driven tween: calls `onFrame(t)` once per frame with `t` going

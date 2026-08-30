@@ -190,7 +190,7 @@ export interface DismissOpts {
 // A floating layer host: a `position: fixed` element mounted in document.body,
 // with a z-band and self-dismissal wiring. Popover builds on it;
 // dialogs/tooltips can later too (Phase 4).
-export class Surface extends Widget {
+class Surface extends Widget {
   private _mounted = false;
 
   constructor() {

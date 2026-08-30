@@ -46,6 +46,7 @@ import type { Widget } from "../sdk/gui/toolkit.ts";
 import { detectEntry, type Detection } from "./type-detect.ts";
 import { pushHandler } from "./keyboard.ts";
 import { SCROLLBAR_CSS } from "./base-sheet.ts";
+import { mountToDocumentBody } from "../sdk/platform/dom.ts";
 
 // The slice of a VFS entry Quick Look reads (structural — entries come from
 // stat/list/desktop items with looser shapes than any single record type).
@@ -72,7 +73,7 @@ type QlWidget = Widget;
 
 type Engine = Awaited<ReturnType<typeof loadEngine>>;
 type Shell = {
-  surface: InstanceType<Engine["Surface"]>;
+  surface: QlWidget;
   panel: InstanceType<Engine["Box"]>;
   glyphBox: InstanceType<Engine["Glyph"]> & { paint(entry: QlEntry): void };
   title: InstanceType<Engine["Box"]>;
@@ -178,14 +179,13 @@ function loadEngine() {
 function buildEnginePromise() {
   return Promise.all([
     import("../sdk/gui/toolkit.ts"),
-    import("../sdk/gui/surface.ts"),
     import("./app-styles.ts"),
     // Side-effect only: registers the toolkit's Glyph-widget icon provider
     // (setGlyphProvider → paintGlyph). Without this, a Glyph widget built
     // before any toolkit app window has ever mounted would silently paint
     // nothing — Quick Look can be the very first toolkit surface to open.
     import("./gui-app.ts"),
-  ]).then(([tk, surfaceMod, stylesMod]) => ({
+  ]).then(([tk, stylesMod]) => ({
     Box: tk.Box,
     Img: tk.Img,
     Glyph: tk.Glyph,
@@ -194,7 +194,7 @@ function buildEnginePromise() {
     fg: tk.fg,
     danger: tk.danger,
     bgWindow: tk.bgWindow,
-    Surface: surfaceMod.Surface,
+    Widget: tk.Widget,
     layeredBaseSheets: stylesMod.layeredBaseSheets,
   }));
 }
@@ -202,7 +202,7 @@ function buildEnginePromise() {
 // ── Shell (Surface + panel chrome) ──────────────────────────────────────
 
 async function buildShell(tk: Engine): Promise<Shell> {
-  const { Box, Glyph, Surface, layeredBaseSheets, accent, fg, bgWindow } = tk;
+  const { Box, Glyph, Widget, layeredBaseSheets, accent, fg, bgWindow } = tk;
 
   class QuickLookPanel extends Box {
     mountIn(root: ShadowRoot): void {
@@ -222,11 +222,12 @@ async function buildShell(tk: Engine): Promise<Shell> {
       upgradeGlyphWhenDetected(this.node, entry);
     }
   }
-  class QuickLookSurface extends Surface {
+  class QuickLookSurface extends Widget {
     readonly contentRoot: ShadowRoot;
 
     constructor() {
-      super();
+      super("yore-surface");
+      this.fixed().z(800);
       this.contentRoot = this.node.attachShadow({ mode: "open" });
       const onPointerDown = (event: PointerEvent) => {
         if (event.target === this.node) closeQuickLook();
@@ -239,17 +240,19 @@ async function buildShell(tk: Engine): Promise<Shell> {
       panel.mountIn(this.contentRoot);
       this.own(() => panel.dispose());
     }
+
+    mount(): void {
+      this.own(mountToDocumentBody(this.node));
+    }
   }
 
   const surface = new QuickLookSurface()
-    .popupChrome() // hit-test contract — see sdk/gui/menu.ts's header
-    .band("modal")
     .inset(0)
     .flexCol()
     .items("center")
     .justify("center")
     .bg("rgb(0 0 0 / 0.35)");
-  surface.mountToBody();
+  surface.mount();
   surface.contentRoot.adoptedStyleSheets = await layeredBaseSheets();
 
   const panel = new QuickLookPanel()

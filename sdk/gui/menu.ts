@@ -26,8 +26,8 @@
 
 import { Box, Icon, Span, Widget, type ClickInfo } from "./toolkit.ts";
 import {
-  Surface,
   EDGE_MARGIN,
+  Z_BANDS,
   computePlacement,
   type Bounds,
   type Placement,
@@ -618,13 +618,30 @@ function toBounds(a: ClickInfo | Bounds): Bounds {
 }
 
 interface LevelCtrl {
-  surface: Surface;
+  surface: MenuSurface;
   container: Box;
   depth: number;
   rows: Array<{ item: MenuItem; row: MenuRow }>;
   parentRow?: MenuRow;
   outsideListener?: (ev: Event) => void;
   unregisterKb?: () => void;
+}
+
+class MenuSurface extends Widget {
+  constructor() {
+    super("yore-surface");
+    this.fixed().z(Z_BANDS.modal);
+    this.node.setAttribute("role", "menu");
+  }
+
+  band(band: ZBand): this {
+    return this.z(Z_BANDS[band]);
+  }
+
+  mount(): this {
+    document.body.appendChild(this.node);
+    return this;
+  }
 }
 
 async function resolveItems(
@@ -670,10 +687,10 @@ interface MountOpts {
 function mountLevel(opts: MountOpts): void {
   stack.closeFrom(opts.depth);
 
-  const surface = new Surface();
+  const surface = new MenuSurface();
   surface.band(opts.band ?? "menu");
-  surface.contextMenuChrome().transformOrigin("top left").visibility("hidden");
-  surface.mountToBody();
+  surface.transformOrigin("top left").visibility("hidden");
+  surface.mount();
 
   const shadow = surface.__deprecated_el.attachShadow({ mode: "open" });
   const container = new Box()

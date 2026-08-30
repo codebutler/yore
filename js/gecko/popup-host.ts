@@ -5,8 +5,8 @@
 //
 // DOM module — not imported by bun tests.
 
-import { Surface } from "../../sdk/gui/surface.ts";
-import { Canvas } from "../../sdk/gui/toolkit.ts";
+import { Canvas, Widget } from "../../sdk/gui/toolkit.ts";
+import { pushHandler } from "../keyboard.ts";
 import { dbg, type GeckoPopup } from "./chrome.ts";
 
 export interface PopupHostEngine {
@@ -35,8 +35,37 @@ interface LivePopup {
   y: number;
   w: number;
   h: number;
-  surface: Surface;
+  surface: GeckoPopupSurface;
   canvas: Canvas;
+}
+
+class GeckoPopupSurface extends Widget {
+  constructor() {
+    super("yore-surface");
+    this.fixed().z(110000);
+  }
+
+  mount(): this {
+    document.body.appendChild(this.node);
+    return this;
+  }
+
+  dismiss(rollup: () => void): this {
+    const onOutside = (event: PointerEvent) => {
+      if (!event.composedPath().includes(this.node)) rollup();
+    };
+    const timer = setTimeout(() => document.addEventListener("pointerdown", onOutside, true), 0);
+    const unregister = pushHandler("gecko-popup", (event) => {
+      if (event.key !== "Escape") return false;
+      rollup();
+      return true;
+    });
+    return this.own(() => {
+      clearTimeout(timer);
+      document.removeEventListener("pointerdown", onOutside, true);
+      unregister();
+    });
+  }
 }
 
 function mods(e: MouseEvent | WheelEvent): number {
@@ -89,7 +118,7 @@ export function createPopupHost(opts: {
     return opts.canvas.getBoundingClientRect();
   }
 
-  function place(surface: Surface, x: number, y: number, w: number, h: number): void {
+  function place(surface: GeckoPopupSurface, x: number, y: number, w: number, h: number): void {
     const r = canvasOrigin();
     const sz = opts.engineSize();
     const sx = r.width / Math.max(1, sz.w);
@@ -163,12 +192,10 @@ export function createPopupHost(opts: {
   }
 
   function createOne(pop: GeckoPopup): LivePopup {
-    const surface = new Surface();
-    surface.band("menu").popupChrome().p(0).m(0).clip().lineHeight(0).pointerEvents("auto");
+    const surface = new GeckoPopupSurface().p(0).m(0).clip().lineHeight(0).pointerEvents("auto");
     const canvas = new Canvas().tabIndex(-1).display("block").wFull().hFull().outline("none");
     surface.child(canvas);
-    surface.mountToBody();
-    surface.dismissOn({ outside: true, escape: true }, rollup);
+    surface.mount().dismiss(rollup);
     const livePop: LivePopup = {
       id: pop.id,
       x: pop.x,

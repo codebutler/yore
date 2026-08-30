@@ -4,9 +4,9 @@
 
 import { isMobile } from "../mobile.ts";
 import { createDesktopBuzz } from "../virtual-desktops.ts";
-import { Surface } from "../../sdk/gui/surface.ts";
-import { Box, Icon, accent, bgWindow, computed, fg } from "../../sdk/gui/toolkit.ts";
+import { Box, Icon, Widget, accent, bgWindow, computed, fg } from "../../sdk/gui/toolkit.ts";
 import { adoptTaskbarStyles } from "../../sdk/gui/taskbar.ts";
+import { mountToDocumentBody } from "../../sdk/platform/dom.ts";
 import { applyEdge, edgeForPoint, getEdge, initEdge, isVertical, taskbarEdge } from "./edge.ts";
 import { createClock } from "./clock.ts";
 import { initTaskbarContextMenu } from "./context-menu.ts";
@@ -31,7 +31,18 @@ const START_BUTTON_BG =
   `light-dark(oklch(from ${bgWindow()} calc(l + 0.12) c h), ` +
   `oklch(from ${bgWindow()} calc(l + 0.12) calc(c + 0.06) h))`;
 
-export function initTaskbar(): Surface {
+class TaskbarRoot extends Widget {
+  constructor() {
+    super("yore-surface");
+    this.fixed().z(1000);
+  }
+
+  mount(): this {
+    return this.own(mountToDocumentBody(this.node));
+  }
+}
+
+export function initTaskbar(): Widget {
   adoptTaskbarStyles();
 
   const mobile = isMobile();
@@ -41,9 +52,8 @@ export function initTaskbar(): Surface {
   const atLeft = computed(() => !mobile && taskbarEdge.get() === "left");
   const atRight = computed(() => !mobile && taskbarEdge.get() === "right");
 
-  const root = new Surface()
+  const root = new TaskbarRoot()
     .controlId("yore-taskbar")
-    .band("taskbar")
     .flexRow()
     .items("stretch")
     .boxBorder()
@@ -236,5 +246,5 @@ export function initTaskbar(): Surface {
     });
   }
 
-  return root.mountToBody();
+  return root.mount();
 }

@@ -213,18 +213,16 @@ async function openHelp() {
 
 let enginePromise: ReturnType<typeof buildEngine> | null = null;
 function buildEngine() {
-  return Promise.all([
-    import("../sdk/gui/toolkit.ts"),
-    import("../sdk/gui/surface.ts"),
-    import("./app-styles.ts"),
-  ]).then(([tk, surfaceMod, stylesMod]) => ({
-    Box: tk.Box,
-    accent: tk.accent,
-    fg: tk.fg,
-    bgWindow: tk.bgWindow,
-    Surface: surfaceMod.Surface,
-    layeredBaseSheets: stylesMod.layeredBaseSheets,
-  }));
+  return Promise.all([import("../sdk/gui/toolkit.ts"), import("./app-styles.ts")]).then(
+    ([tk, stylesMod]) => ({
+      Box: tk.Box,
+      accent: tk.accent,
+      fg: tk.fg,
+      bgWindow: tk.bgWindow,
+      Widget: tk.Widget,
+      layeredBaseSheets: stylesMod.layeredBaseSheets,
+    }),
+  );
 }
 function loadEngine() {
   return (enginePromise ??= buildEngine());
@@ -235,18 +233,19 @@ type HelpShell = Awaited<ReturnType<typeof buildShell>>;
 // ── Shell (Surface + panel chrome) ──────────────────────────────────────
 
 async function buildShell(tk: Engine) {
-  const { Box, Surface, layeredBaseSheets, accent, fg, bgWindow } = tk;
+  const { Box, Widget, layeredBaseSheets, accent, fg, bgWindow } = tk;
 
   class HelpPanel extends Box {
     mountIn(root: ShadowRoot): void {
       root.appendChild(this.node);
     }
   }
-  class HelpSurface extends Surface {
+  class HelpSurface extends Widget {
     readonly contentRoot: ShadowRoot;
 
     constructor() {
-      super();
+      super("yore-surface");
+      this.fixed().z(HELP_Z);
       this.contentRoot = this.node.attachShadow({ mode: "open" });
       this.node.addEventListener("click", closeHelp);
       this.own(() => this.node.removeEventListener("click", closeHelp));
@@ -256,17 +255,19 @@ async function buildShell(tk: Engine) {
       panel.mountIn(this.contentRoot);
       this.own(() => panel.dispose());
     }
+
+    mount(): void {
+      document.body.appendChild(this.node);
+    }
   }
 
   const surface = new HelpSurface()
-    .popupChrome() // hit-test contract — see sdk/gui/menu.ts's header
     .inset(0)
-    .z(HELP_Z)
     .flexCol()
     .items("center")
     .justify("center")
     .bg("rgb(0 0 0 / 0.35)");
-  surface.mountToBody();
+  surface.mount();
   // Click ANYWHERE dismisses — including the panel itself (parity with the
   // classic `root.addEventListener("click", closeHelp)`, where the panel
   // was a descendant of the full-viewport root so every click bubbled to

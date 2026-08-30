@@ -1,10 +1,19 @@
 // Start menu — VFS-backed rows rendered as toolkit widgets. Floating hosts
-// are owned by Surface; native DOM is confined to the private keyboard-row
+// are owned by this module; native DOM is confined to the private floating-host
 // and outside-pointer seams.
 
-import { Box, Icon, Span, accent, bgWindow, computed, fg, signal } from "../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Icon,
+  Span,
+  Widget,
+  accent,
+  bgWindow,
+  computed,
+  fg,
+  signal,
+} from "../../sdk/gui/toolkit.ts";
 import type { Dispose, ReadSignal } from "../../sdk/gui/reactive.ts";
-import { Surface } from "../../sdk/gui/surface.ts";
 import { list as vfsList, stat as vfsStat, isSharedPath } from "../vfs/index.ts";
 import { APPS } from "../app-registry.ts";
 import { createGlyph, glyphForEntry } from "../icon-glyph.ts";
@@ -57,6 +66,18 @@ interface AppInfo {
   subItems?: () => Promise<Array<{ label?: string; icon?: string; onClick?: () => void }>>;
 }
 const appsById = APPS as Record<string, AppInfo | undefined>;
+
+class StartMenuSurface extends Widget {
+  constructor() {
+    super("yore-surface");
+    this.fixed().z(801);
+  }
+
+  mount(): this {
+    document.body.appendChild(this.node);
+    return this;
+  }
+}
 
 interface StartMenuKeyboardRow {
   row: Box;
@@ -141,11 +162,16 @@ function wireStartMenuKeyboard(
 
 const openState = signal(false);
 export const startMenuOpen: ReadSignal<boolean> = computed(() => openState.get());
-let main: Surface | null = null;
+let main: StartMenuSurface | null = null;
 let mainKbOff: Dispose | null = null;
 let outsideOff: Dispose | null = null;
 let openToken = 0;
-const submenuStack: Array<{ surface: Surface; depth: number; row: Box; kbOff?: Dispose }> = [];
+const submenuStack: Array<{
+  surface: StartMenuSurface;
+  depth: number;
+  row: Box;
+  kbOff?: Dispose;
+}> = [];
 const safeZone = new SafeZone();
 let quickLaunchRoot: Box | null = null;
 let quickLaunchSlot: Box | null = null;
@@ -391,7 +417,7 @@ export function closeStartMenu() {
   closeMenus();
 }
 
-function wireOutside(surface: Surface) {
+function wireOutside(surface: StartMenuSurface) {
   const listener = (event: PointerEvent) => {
     const path = event.composedPath();
     if (path.includes(surface.attachPlatform((el) => el))) return;
@@ -429,7 +455,7 @@ async function showSubmenu(
       : [];
   if (token !== openToken || !main?.isConnected() || !parent.isConnected()) return;
   const mobile = isMobile();
-  const surface = new Surface().band("modal").z(801).top(0).left(0);
+  const surface = new StartMenuSurface().top(0).left(0);
   const content = new Box()
     .flexCol()
     .minW(mobile ? 0 : 180)
@@ -447,7 +473,7 @@ async function showSubmenu(
     content.w("100%").h("100%");
   }
   surface.child(content);
-  surface.mountToBody();
+  surface.mount();
   const rowList: StartMenuKeyboardRow[] = [];
   if (mobile) {
     const back = new Box()
@@ -649,9 +675,8 @@ export async function toggleStartMenu() {
   const sideText = ((await getIdentity()) as { hostname?: string }).hostname || "";
   if (token !== openToken) return;
   const mobile = isMobile();
-  const surface = new Surface()
+  const surface = new StartMenuSurface()
     .controlId("yore-start-menu")
-    .band("modal")
     .top(0)
     .left(0)
     .minW(mobile ? 0 : 224)
@@ -717,7 +742,7 @@ export async function toggleStartMenu() {
   }
   content.child(list);
   surface.child(content);
-  surface.mountToBody();
+  surface.mount();
   main = surface;
   openState.set(true);
   const btn = mobile ? null : document.querySelector("#yore-start-button");

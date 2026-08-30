@@ -23,7 +23,7 @@
 // sdk/gui stays decoupled from js/: nothing here imports a js/ module.
 
 import { Box, Widget, accent, bgWindow, signal, type ClickInfo, type Signal } from "./toolkit.ts";
-import { Surface, computePlacement, type Bounds, type Placement, type ZBand } from "./surface.ts";
+import { Z_BANDS, computePlacement, type Bounds, type Placement, type ZBand } from "./surface.ts";
 import { viewport } from "../platform/dom.ts";
 
 // Same sdk↔js decoupling seam menu.ts/surface.ts use: reached via runtime
@@ -36,13 +36,34 @@ function loadAppStyles(): Promise<AppStylesModule> {
   return (appStylesPromise ??= import("../../js/app-styles.ts") as Promise<AppStylesModule>);
 }
 
-class ListboxSurface extends Surface {
+class ListboxSurface extends Widget {
+  constructor() {
+    super("yore-surface");
+    this.fixed().z(Z_BANDS.modal);
+  }
+
+  band(band: ZBand): this {
+    return this.z(Z_BANDS[band]);
+  }
+
+  mount(): this {
+    document.body.appendChild(this.node);
+    return this;
+  }
+
   ownOutsideDismissal(
     canDismiss: (point: { x: number; y: number }) => boolean,
     dismiss: () => void,
   ): this {
-    return this.onOutsidePointerDown((point) => {
+    const onDown = (event: PointerEvent) => {
+      if (event.composedPath().includes(this.node)) return;
+      const point = { x: event.clientX, y: event.clientY };
       if (canDismiss(point)) dismiss();
+    };
+    const timer = setTimeout(() => document.addEventListener("pointerdown", onDown, true), 0);
+    return this.own(() => {
+      clearTimeout(timer);
+      document.removeEventListener("pointerdown", onDown, true);
     });
   }
 }
@@ -122,11 +143,10 @@ export function openListbox<T>(opts: ListboxOpts<T>): ListboxHandle<T> {
   surface.band(opts.band ?? "menu");
   // Every Surface-based floater stamps `yore-popup` — the hit-test contract
   // documented in sdk/gui/menu.ts's header comment.
-  surface.popupChrome();
   surface
     .transformOrigin(placement === "top-start" ? "bottom left" : "top left")
     .visibility("hidden");
-  surface.mountToBody();
+  surface.mount();
 
   const shadow = surface.__deprecated_el.attachShadow({ mode: "open" });
   const maxHeight = opts.maxHeight ?? Math.round(viewport().height * 0.6);

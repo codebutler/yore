@@ -3,13 +3,24 @@
 // crosses the existing html-canvas boundary.
 
 import { hostsEnabled, captureWindow } from "../html-canvas.ts";
-import { bgWindow, Canvas, fg, Span, type Widget } from "../../sdk/gui/toolkit.ts";
-import { Surface } from "../../sdk/gui/surface.ts";
+import { bgWindow, Canvas, fg, Span, Widget } from "../../sdk/gui/toolkit.ts";
 import { taskbarEdge } from "./edge.ts";
 
 const HOVER_DELAY = 320;
 const MAX_W = 240;
 const MAX_H = 160;
+
+class PreviewSurface extends Widget {
+  constructor() {
+    super("yore-surface");
+    this.fixed().z(1000);
+  }
+
+  mount(): this {
+    document.body.appendChild(this.node);
+    return this;
+  }
+}
 
 function paintThumb(
   thumbnail: Canvas,
@@ -31,7 +42,7 @@ function paintThumb(
   ctx.drawImage(cap.canvas, 0, 0, sw, sh, 0, 0, bitmapW, bitmapH);
 }
 
-function place(popover: Surface, btn: Widget) {
+function place(popover: PreviewSurface, btn: Widget) {
   const r = btn.rect();
   const bounds = popover.rect();
   let left: number;
@@ -63,7 +74,7 @@ function place(popover: Surface, btn: Widget) {
 export function attachPreview(btn: Widget, getWindow: () => HTMLElement | null): void {
   if (!hostsEnabled()) return;
 
-  let popover: Surface | null = null;
+  let popover: PreviewSurface | null = null;
   let title: Span | null = null;
   let thumbnail: Canvas | null = null;
   let showTimer: ReturnType<typeof setTimeout> | undefined;
@@ -90,9 +101,7 @@ export function attachPreview(btn: Widget, getWindow: () => HTMLElement | null):
       .overflow("hidden")
       .ellipsis();
     thumbnail = new Canvas().border(fg(0.15)).bg(bgWindow());
-    popover = new Surface()
-      .band("taskbar")
-      .popupChrome()
+    popover = new PreviewSurface()
       .flexCol()
       .gap(6)
       .p(8)
@@ -105,7 +114,7 @@ export function attachPreview(btn: Widget, getWindow: () => HTMLElement | null):
       .transition("opacity, transform", 120)
       .ariaHidden()
       .children([title, thumbnail])
-      .mountToBody();
+      .mount();
   };
 
   const leave = () => {

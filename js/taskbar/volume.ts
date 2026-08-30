@@ -12,15 +12,26 @@ import { getMasterVolume, setMasterVolume, isMuted, setMuted, audioProp } from "
 
 import { getEdge } from "./edge.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
-import { accent, bgWindow, Box, fg } from "../../sdk/gui/toolkit.ts";
-import { Surface } from "../../sdk/gui/surface.ts";
+import { accent, bgWindow, Box, fg, Widget } from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/gui/reactive.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
 }
 
-let flyout: Surface | null = null;
+class VolumeSurface extends Widget {
+  constructor() {
+    super("yore-surface");
+    this.fixed().z(1000);
+  }
+
+  mount(): this {
+    document.body.appendChild(this.node);
+    return this;
+  }
+}
+
+let flyout: VolumeSurface | null = null;
 let outsideTimer: ReturnType<typeof setTimeout> | null = null;
 
 function iconClass() {
@@ -98,8 +109,7 @@ function makeSlider() {
 
 function openFlyout(anchorEl: Element) {
   closeFlyout({ instant: true });
-  const widget = new Surface()
-    .band("taskbar")
+  const widget = new VolumeSurface()
     .padY(10)
     .padX(14)
     .bg(bgWindow())
@@ -110,7 +120,7 @@ function openFlyout(anchorEl: Element) {
     )
     .transformOrigin("bottom center")
     .child(makeSlider())
-    .mountToBody();
+    .mount();
   flyout = widget;
 
   // Position centered above the tray icon before the entry transform begins.

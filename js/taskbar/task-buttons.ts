@@ -15,9 +15,9 @@ import {
   effect,
   keyframes,
   signal,
+  Widget,
 } from "../../sdk/gui/toolkit.ts";
 import type { Signal } from "../../sdk/gui/toolkit.ts";
-import { Surface as FloatingSurface } from "../../sdk/gui/surface.ts";
 import { on as busOn } from "../bus.ts";
 import { listWindows, bringToFront, TOPIC_WINDOWS_CHANGED } from "../window-manager/index.ts";
 import { closeWindow, minimizeWindow, restoreWindow, toggleMaximize } from "../window-actions.ts";
@@ -61,6 +61,18 @@ const attentionPulse = keyframes("yore-task-attention", {
   "0%, 100%": { backgroundColor: accent(0.1) },
   "50%": { backgroundColor: accent(0.4) },
 });
+
+class SwitcherSurface extends Widget {
+  constructor() {
+    super("yore-surface");
+    this.fixed().z(1000);
+  }
+
+  mount(): this {
+    document.body.appendChild(this.node);
+    return this;
+  }
+}
 function isLead(win: WindowEl) {
   if (win.hasAttribute("no-task-button")) {
     if (!isMobile()) return false;
@@ -418,7 +430,7 @@ export function createTaskButtons(): Box {
   switcher.child(switcherIcon).child(switcherTitle).child(switcherClose);
   root.child(switcher);
 
-  let drawer: { surface: FloatingSurface; items: Signal<TaskModel[]> } | null = null;
+  let drawer: { surface: SwitcherSurface; items: Signal<TaskModel[]> } | null = null;
   const closeDrawer = () => {
     if (!drawerOpen.get()) return;
     drawerOpen.set(false);
@@ -442,9 +454,8 @@ export function createTaskButtons(): Box {
   };
   const openDrawer = () => {
     if (drawerOpen.get()) return closeDrawer();
-    const surface = new FloatingSurface()
+    const surface = new SwitcherSurface()
       .controlId("yore-switcher-drawer")
-      .band("taskbar")
       .top("calc(40px + env(safe-area-inset-top))")
       .left(0)
       .right(0)
@@ -566,7 +577,7 @@ export function createTaskButtons(): Box {
     );
     content.children([showDesktop, rows]);
     surface.child(content);
-    surface.mountToBody();
+    surface.mount();
     const surfaceEl = surface.attachPlatform((el) => el);
     const switcherEl = switcher.attachPlatform((el) => el);
     const onOutsidePointerDown = (event: PointerEvent) => {

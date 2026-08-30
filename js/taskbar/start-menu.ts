@@ -27,8 +27,7 @@ import {
 } from "./quick-launch.ts";
 import { openRunDialog } from "../run-dialog.ts";
 import { DROPLETS_DIR } from "../scripting/droplet-manifest.ts";
-import { SafeZone } from "../../sdk/gui/menu.ts";
-import type { KbRow } from "../../sdk/gui/menu.ts";
+import { SafeZone, jumpToLetter } from "../../sdk/gui/menu.ts";
 import { adoptStartMenuStyles } from "../../sdk/gui/taskbar.ts";
 
 interface VfsEntry {
@@ -58,6 +57,87 @@ interface AppInfo {
   subItems?: () => Promise<Array<{ label?: string; icon?: string; onClick?: () => void }>>;
 }
 const appsById = APPS as Record<string, AppInfo | undefined>;
+
+interface StartMenuKeyboardRow {
+  row: Box;
+  label?: string;
+  setHighlighted: (highlighted: boolean) => void;
+  activate: () => void;
+  expand?: () => void;
+}
+
+interface KeyboardModule {
+  pushHandler(name: string, handler: (event: KeyboardEvent) => boolean | void): Dispose;
+}
+
+let keyboardPromise: Promise<KeyboardModule> | null = null;
+function loadKeyboard(): Promise<KeyboardModule> {
+  return (keyboardPromise ??= import("../keyboard.ts") as Promise<KeyboardModule>);
+}
+
+function wireStartMenuKeyboard(
+  items: StartMenuKeyboardRow[],
+  onClose: () => void,
+  opts: { onLeft?: () => void } = {},
+): Dispose {
+  if (!items.length) return () => {};
+  let active = 0;
+  const highlight = () => {
+    items.forEach((item, index) => item.setHighlighted(index === active));
+    items[active]?.row.scrollIntoView();
+  };
+  items.forEach((item, index) =>
+    item.row.onHoverChange((hovered) => {
+      if (!hovered || active === index) return;
+      active = index;
+      highlight();
+    }),
+  );
+  highlight();
+
+  let unregister: Dispose | null = null;
+  let cancelled = false;
+  void loadKeyboard().then((keyboard) => {
+    if (cancelled) return;
+    unregister = keyboard.pushHandler("start-menu", (event) => {
+      if (event.key === "Escape") {
+        onClose();
+        return true;
+      }
+      if (event.key === "ArrowDown") active = (active + 1) % items.length;
+      else if (event.key === "ArrowUp") active = (active - 1 + items.length) % items.length;
+      else if (event.key === "Home") active = 0;
+      else if (event.key === "End") active = items.length - 1;
+      else if (event.key === "ArrowRight" && items[active]?.expand) {
+        items[active].expand?.();
+        return true;
+      } else if (event.key === "ArrowLeft" && opts.onLeft) {
+        opts.onLeft();
+        return true;
+      } else if (event.key === "Enter" || event.key === " ") {
+        items[active]?.activate();
+        return true;
+      } else if (event.key === "Tab") {
+        onClose();
+        return true;
+      } else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const jump = jumpToLetter(
+          items.map((item) => item.label),
+          active,
+          event.key,
+        );
+        if (jump == null) return false;
+        active = jump;
+      } else return false;
+      highlight();
+      return true;
+    });
+  });
+  return () => {
+    cancelled = true;
+    unregister?.();
+  };
+}
 
 const openState = signal(false);
 export const startMenuOpen: ReadSignal<boolean> = computed(() => openState.get());
@@ -368,7 +448,7 @@ async function showSubmenu(
   }
   surface.child(content);
   surface.mountToBody();
-  const rowList: KbRow[] = [];
+  const rowList: StartMenuKeyboardRow[] = [];
   if (mobile) {
     const back = new Box()
       .flexRow()
@@ -433,21 +513,20 @@ async function showSubmenu(
       onActive: () => {},
     });
   }
-  const menu = await import("../../sdk/gui/menu.ts");
   if (token !== openToken || !main?.isConnected()) {
     surface.dispose();
     return;
   }
-  const off = menu.wireMenuKeyboard(
-    surface.attachPlatform((el) => el),
-    rowList,
-    () => removeSubmenusFromDepth(depth),
-    { onLeft: () => removeSubmenusFromDepth(depth) },
-  );
+  const off = wireStartMenuKeyboard(rowList, () => removeSubmenusFromDepth(depth), {
+    onLeft: () => removeSubmenusFromDepth(depth),
+  });
   submenuStack.push({ surface, depth, row: parent, kbOff: off });
 }
 
-function buildRow(item: StartMenuItem, ownerDepth: number): { row: Box; kb: KbRow | null } {
+function buildRow(
+  item: StartMenuItem,
+  ownerDepth: number,
+): { row: Box; kb: StartMenuKeyboardRow | null } {
   if (item.separator) return { row: new Box().h(1).bg(accent(0.35)), kb: null };
   const mobile = isMobile();
   const highlighted = signal(false);
@@ -531,8 +610,8 @@ function buildRow(item: StartMenuItem, ownerDepth: number): { row: Box; kb: KbRo
         ),
       );
     });
-  const kb = row.attachPlatform((el) => ({
-    el,
+  const kb: StartMenuKeyboardRow = {
+    row,
     label: item.label,
     setHighlighted: (value: boolean) => highlighted.set(value),
     activate: () => {
@@ -543,7 +622,7 @@ function buildRow(item: StartMenuItem, ownerDepth: number): { row: Box; kb: KbRo
       }
     },
     expand: folder ? () => void showSubmenu(row, item, ownerDepth) : undefined,
-  }));
+  };
   return { row, kb };
 }
 
@@ -630,7 +709,7 @@ export async function toggleStartMenu() {
     list.child(launcherSlot);
     quickLaunchSlot = launcherSlot;
   }
-  const kbItems: KbRow[] = [];
+  const kbItems: StartMenuKeyboardRow[] = [];
   for (const item of items) {
     const built = buildRow(item, 0);
     list.child(built.row);
@@ -672,16 +751,11 @@ export async function toggleStartMenu() {
   }
   refreshQuickLaunchLayout();
   surface.onResize(() => refreshQuickLaunchLayout());
-  const menu = await import("../../sdk/gui/menu.ts");
   if (token !== openToken) {
     surface.dispose();
     return;
   }
-  mainKbOff = menu.wireMenuKeyboard(
-    surface.attachPlatform((el) => el),
-    kbItems,
-    closeMenus,
-  );
+  mainKbOff = wireStartMenuKeyboard(kbItems, closeMenus);
   outsideOff = wireOutside(surface);
   surface.enter({ transform: rootSlideTransform() }, 180);
 }

@@ -13,6 +13,7 @@
 
 import { loadAppModule, registerService, quitApp, openApp, APPS } from "../../app-registry.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
+import { Icon } from "../../../sdk/gui/toolkit.ts";
 import * as tray from "../../taskbar/tray.ts";
 import * as vfs from "../../vfs/index.ts";
 import { openEntry } from "../../file-opener.ts";
@@ -208,7 +209,7 @@ export function create() {
     if (!groups.length) return [{ label: "No applications installed", disabled: true }];
     return groups.map((g) => ({
       label: g.category,
-      icon: CATEGORY_ICONS[g.category] || "px-blocks",
+      icon: new Icon((CATEGORY_ICONS[g.category] || "px-blocks").slice(3)),
       items: g.apps.map((a) => ({
         label: a.name,
         action: () => launchGuestApp(a.cmd),
@@ -228,7 +229,7 @@ export function create() {
       items: [
         { label: "New Terminal", action: openTerminal },
         // Lazy submenu — rebuilt from the live /Linux mount on every open.
-        { label: "Applications", icon: "px-linux", items: applicationItems },
+        { label: "Applications", icon: new Icon("linux"), items: applicationItems },
         { label: `Memory Mode: ${linuxModeLabel(selectedMode)}`, items: modeItems },
         { separator: true },
         { label: "Roll Back Linux…", action: () => void rollbackLinux() },

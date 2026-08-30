@@ -300,9 +300,18 @@ export function showContextMenu(
     y: pt.y,
     labels: items.map((i) => (i.separator ? "|" : i.label)),
   });
-  void import("../../sdk/gui/menu.ts").then((m) => {
-    m.openMenu({ x: pt.x, y: pt.y, items });
-  });
+  void Promise.all([import("../../sdk/gui/menu.ts"), import("../../sdk/gui/toolkit.ts")]).then(
+    ([menu, { Icon }]) => {
+      menu.openMenu({
+        x: pt.x,
+        y: pt.y,
+        items: items.map(({ icon, ...item }) => ({
+          ...item,
+          icon: icon ? new Icon(icon.slice(3)) : undefined,
+        })),
+      });
+    },
+  );
 }
 
 // ── Popup pixel protocol (Phase 2; bun-tested now so the decoder is frozen) ──

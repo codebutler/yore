@@ -50,6 +50,7 @@ import {
   setStyleVars as setTrayStyleVars,
 } from "../../taskbar/tray.ts";
 import { openMenu, openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
+import { Icon } from "../../../sdk/gui/toolkit.ts";
 import { windowHandle } from "../../../sdk/platform/window.ts";
 import { openApp, toggleAppVisibility, quitApp } from "../../app-registry.ts";
 import { setMusic, clearMusic } from "../../activity.ts";
@@ -590,19 +591,24 @@ export function create() {
     const item = store.currentItem.get();
     const items: MenuItem[] = [{ header: item ? item.title : "NO TRACK LOADED" }];
     if (store.playing.get()) {
-      items.push({ label: "Pause", icon: "px-pause-solid", action: () => playerPause() });
+      items.push({ label: "Pause", icon: new Icon("pause-solid"), action: () => playerPause() });
     } else {
       items.push({
         label: "Play",
-        icon: "px-play-solid",
+        icon: new Icon("play-solid"),
         action: () => void playerPlay(),
         disabled: !midi,
       });
     }
-    items.push({ label: "Stop", icon: "px-stop", action: () => playerStop(), disabled: !midi });
+    items.push({
+      label: "Stop",
+      icon: new Icon("stop"),
+      action: () => playerStop(),
+      disabled: !midi,
+    });
     items.push({ separator: true });
-    items.push({ label: "Previous", icon: "px-prev", action: () => playerPrev() });
-    items.push({ label: "Next", icon: "px-next", action: () => playerNext() });
+    items.push({ label: "Previous", icon: new Icon("prev"), action: () => playerPrev() });
+    items.push({ label: "Next", icon: new Icon("next"), action: () => playerNext() });
     items.push({ separator: true });
     items.push({ label: "Show Amp", action: () => void openApp("amp"), disabled: isVisible() });
     items.push({ label: "Quit", action: () => quitApp("amp") });

@@ -26,6 +26,7 @@ import {
 import type { VfsEntry } from "./vfs/entries.ts";
 import { glyphForEntry } from "./icon-glyph.ts";
 import { supportsHostMounts, mountHostFolder, isHostMount } from "./vfs/host-mount.ts";
+import { Icon } from "../sdk/gui/toolkit.ts";
 
 export interface TreeNodeData {
   id: string;
@@ -317,7 +318,7 @@ export function createTreeStore(opts: { onChange: () => void }): TreeStoreContro
         items: [
           {
             label: "Connect Host Folder…",
-            icon: HOST_ICON,
+            icon: new Icon(HOST_ICON.slice(3)),
             action: async () => {
               const p = await activate(id);
               if (p) onOpen(p);

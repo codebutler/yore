@@ -941,7 +941,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     if (items.length) items.push({ separator: true });
     items.push({
       label: "New List…",
-      icon: "px-plus",
+      icon: new Icon("plus"),
       action: async () => {
         const listName = await promptDialog("Name the new list:", { title: "New List" });
         if (listName == null || !listName.trim()) return;
@@ -1278,7 +1278,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       items: [
         {
           label: "Rename list…",
-          icon: "px-edit",
+          icon: new Icon("edit"),
           action: async () => {
             const list = (await getLists()).find((l) => l.id === id);
             const name = await promptDialog("Rename list:", {
@@ -1290,7 +1290,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         },
         {
           label: "Delete list",
-          icon: "px-trash",
+          icon: new Icon("trash"),
           action: async () => {
             const list = (await getLists()).find((l) => l.id === id);
             const ok = await confirmDialog(

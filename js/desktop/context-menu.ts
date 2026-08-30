@@ -12,6 +12,7 @@ import { createFile } from "../file-creator.ts";
 import { cursorPosition } from "../cursor.ts";
 import { workingArea } from "../window-manager/index.ts";
 import { clampToMain } from "./section-layout.ts";
+import { Icon } from "../../sdk/gui/toolkit.ts";
 
 const DESKTOP_GUARD =
   ".yore-window, #yore-taskbar, #yore-start-menu, yore-desktop-icon, yore-surface, .yore-context-menu, a, button, input, textarea, select, label, dialog.yore-dialog-sheet, .yore-dialog-sheet-dim";
@@ -66,7 +67,7 @@ function cursorToAnchor(cursor: { x: number; y: number }) {
 function newItems() {
   return creatableFiles().map((spec) => ({
     label: spec.label,
-    icon: spec.icon ?? undefined,
+    icon: spec.icon ? new Icon(spec.icon.slice(3)) : undefined,
     action: () => {
       const at = cursorToAnchor(cursorPosition());
       return createFile(spec as unknown as Parameters<typeof createFile>[0], "/Home/Desktop", {

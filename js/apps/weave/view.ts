@@ -764,24 +764,32 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     let items;
     if (d.kind === "leaf") {
       items = [
-        { label: "Open in Surf", icon: "px-external-link", action: () => void viewInSurf(d.id) },
-        { label: "Rename", icon: "px-edit", action: () => void renameItem(d.id) },
-        { label: "Duplicate", icon: "px-copy", action: () => void duplicatePage(d.id) },
+        {
+          label: "Open in Surf",
+          icon: new Icon("external-link"),
+          action: () => void viewInSurf(d.id),
+        },
+        { label: "Rename", icon: new Icon("edit"), action: () => void renameItem(d.id) },
+        { label: "Duplicate", icon: new Icon("copy"), action: () => void duplicatePage(d.id) },
         { separator: true },
-        { label: "Delete", icon: "px-trash", action: () => void deleteItem(d.id, false) },
+        {
+          label: "Delete",
+          icon: new Icon("trash"),
+          action: () => void deleteItem(d.id, false),
+        },
       ];
     } else if (d.kind === "branch") {
       items = [
-        { label: "New Page", icon: "px-plus", action: () => void newPage(d.id) },
-        { label: "New Folder", icon: "px-folder", action: () => void newFolder(d.id) },
+        { label: "New Page", icon: new Icon("plus"), action: () => void newPage(d.id) },
+        { label: "New Folder", icon: new Icon("folder"), action: () => void newFolder(d.id) },
         { separator: true },
-        { label: "Rename", icon: "px-edit", action: () => void renameItem(d.id) },
-        { label: "Delete", icon: "px-trash", action: () => void deleteItem(d.id, true) },
+        { label: "Rename", icon: new Icon("edit"), action: () => void renameItem(d.id) },
+        { label: "Delete", icon: new Icon("trash"), action: () => void deleteItem(d.id, true) },
       ];
     } else {
       items = [
-        { label: "New Page", icon: "px-plus", action: () => void newPage(SITE_ROOT) },
-        { label: "New Folder", icon: "px-folder", action: () => void newFolder(SITE_ROOT) },
+        { label: "New Page", icon: new Icon("plus"), action: () => void newPage(SITE_ROOT) },
+        { label: "New Folder", icon: new Icon("folder"), action: () => void newFolder(SITE_ROOT) },
       ];
     }
     openMenu({ x: d.x, y: d.y, items });

@@ -20,7 +20,7 @@
 import { promptDialog } from "../../dialog.ts";
 import * as vfs from "../../vfs/index.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
-import { Canvas, type Box } from "../../../sdk/gui/toolkit.ts";
+import { Canvas, Icon, type Box } from "../../../sdk/gui/toolkit.ts";
 import {
   onElementPointerStream,
   onElementWheel,
@@ -682,7 +682,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     const activeId = data?.edition || getActiveEditionId();
     // A not-yet-installed source shows a right-aligned download glyph
     // (installing happens on first pick, via the Setup wizard).
-    const needsInstall = (has: boolean) => (has ? undefined : "px-download");
+    const needsInstall = (has: boolean) => (has ? undefined : new Icon("download"));
     const items = [
       { header: "Roads" },
       ...(ROAD_SOURCES as SourceRow[]).map((s) => ({

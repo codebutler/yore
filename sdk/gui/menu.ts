@@ -24,7 +24,7 @@
 // sdk/gui stays decoupled from js/: layeredBaseSheets + the keyboard broker
 // are reached via runtime dynamic import(), same seam surface.ts uses.
 
-import { Box, Icon, Span, type ClickInfo } from "./toolkit.ts";
+import { Box, Icon, Span, Widget, type ClickInfo } from "./toolkit.ts";
 import {
   Surface,
   EDGE_MARGIN,
@@ -54,8 +54,8 @@ function loadAppStyles(): Promise<AppStylesModule> {
 
 export interface MenuItem {
   label?: string;
-  /** px- class rendered in the icon slot. */
-  icon?: string;
+  /** Widget rendered in the leading icon slot. */
+  icon?: Icon;
   /** A resolved CSS color rendered as a flat chip in the icon slot instead
    *  of `icon` (Stickies' paper picker). */
   swatch?: string;
@@ -74,8 +74,8 @@ export interface MenuItem {
   /** With `keepOpen`: activating this row repaints `is-current` across every
    *  row sharing the group, in place. */
   radioGroup?: string;
-  /** px- class rendered right-aligned (before the indicator). */
-  trailingIcon?: string;
+  /** Widget rendered right-aligned before the indicator. */
+  trailingIcon?: Icon;
   /** Action runs but the menu stays open (settings rows). */
   keepOpen?: boolean;
 }
@@ -368,14 +368,12 @@ export function closeAllMenus(): void {
 
 // ── Keyboard nav (absorbed from context-menu-keyboard.js) ──
 
-export interface KbRow {
-  el: HTMLElement;
+interface KbRow {
+  row: Widget;
   label?: string;
-  /** Initial selection used by menu-owned rows without requiring a class. */
+  /** Initial selection used by menu-owned rows. */
   current?: boolean;
-  /** Apply/remove keyboard highlight styling. Custom DOM menus may omit this
-   *  and retain their existing class-based presentation. */
-  setHighlighted?: (highlighted: boolean) => void;
+  setHighlighted: (highlighted: boolean) => void;
   /** Runs on Enter/Space/click. Return `false` to opt out of auto-close
    *  (submenu-parent rows, keepOpen rows). */
   activate: () => boolean | void;
@@ -383,33 +381,29 @@ export interface KbRow {
   expand?: () => void;
 }
 
-/** Wire a freshly-mounted menu level for keyboard navigation. Returns an
- *  unregister function — call it from the menu's close path so the broker
- *  handler doesn't outlive the DOM. Exported so custom-chrome menus (the
- *  start menu's sidebar + slide animation) can wire themselves directly
- *  instead of going through `openMenu`. */
-export function wireMenuKeyboard(
-  _menuEl: HTMLElement,
+/** Wire a freshly-mounted private menu level for keyboard navigation. */
+function wireMenuKeyboard(
   items: KbRow[],
   onClose: () => void,
   opts: { onLeft?: () => void } = {},
 ): () => void {
   if (items.length === 0) return () => {};
 
-  let active = items.findIndex((it) => it.current ?? it.el.classList.contains("is-current"));
+  let active = items.findIndex((it) => it.current);
   if (active < 0) active = 0;
   applyHighlight(items, active);
 
   const moveListeners: Array<() => void> = [];
   items.forEach((it, i) => {
-    const onMove = () => {
+    const onMove = (hovered: boolean) => {
+      if (!hovered) return;
       if (active !== i) {
         active = i;
         applyHighlight(items, active);
       }
     };
-    it.el.addEventListener("mousemove", onMove);
-    moveListeners.push(() => it.el.removeEventListener("mousemove", onMove));
+    it.row.onHoverChange(onMove);
+    moveListeners.push(() => {});
   });
 
   const unregisterBroker = pendingKeyboard((kb) =>
@@ -484,11 +478,9 @@ function applyHighlight(items: KbRow[], idx: number): void {
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
     const highlighted = i === idx;
-    if (item.setHighlighted) item.setHighlighted(highlighted);
-    else item.el.classList.toggle("is-highlighted", highlighted);
+    item.setHighlighted(highlighted);
   }
-  const el = items[idx]?.el;
-  el?.scrollIntoView({ block: "nearest" });
+  items[idx]?.row.scrollIntoView();
 }
 
 /** A broker registration that resolves from cache (a microtask in every real
@@ -812,7 +804,7 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
   // browser default (1 / none), exactly what `enter()` assumes.
   ctrl.surface.enter({ opacity: "0", transform: "scale(0.94)" }, 100);
 
-  ctrl.unregisterKb = wireMenuKeyboard(host, kbItems, () => stack.closeFrom(ctrl.depth), {
+  ctrl.unregisterKb = wireMenuKeyboard(kbItems, () => stack.closeFrom(ctrl.depth), {
     onLeft: ctrl.depth > 0 ? () => stack.closeFrom(ctrl.depth) : undefined,
   });
 
@@ -876,7 +868,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
   const hasSub = !!it.items;
   if (it.disabled) row.noPointer();
 
-  if (it.icon) row.child(new Glyph(it.icon));
+  if (it.icon) row.child(it.icon);
   else if (it.swatch) {
     const chip = new Box().flexNone().w(14).h(14).mR(6);
     chip.bg(it.swatch).border("rgb(0 0 0 / 0.25)");
@@ -885,7 +877,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
   const label = new Span(it.label ?? "").grow();
   row.child(label);
   if (it.trailingIcon) {
-    row.child(new Glyph(it.trailingIcon).opacity(0.55));
+    row.child(it.trailingIcon.opacity(0.55));
   }
   if (hasSub) row.child(new Span("▸").opacity(0.7).size("0.9em"));
   if (it.indicator) {
@@ -955,7 +947,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
   }
 
   const kb: KbRow = {
-    el: row.__deprecated_el,
+    row,
     label: it.label,
     current: !!it.current,
     setHighlighted: (highlighted) => row.setHighlighted(highlighted),

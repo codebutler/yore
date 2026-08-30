@@ -5953,7 +5953,7 @@ export class Select extends Widget {
           isSelectOption(e)
             ? {
                 label: e.label,
-                trailingIcon: e.trailingIcon,
+                trailingIcon: e.trailingIcon ? new Icon(e.trailingIcon.slice(3)) : undefined,
                 current: e.value === this._value.get(),
                 action: () => this.pick(e.value),
               }

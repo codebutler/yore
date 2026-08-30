@@ -322,18 +322,30 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
         x: e.left,
         y: e.top,
         items: [
-          { label: "Insert CD Image…", icon: "px-cd", disabled: busy, action: opts.onInsertCd },
+          {
+            label: "Insert CD Image…",
+            icon: new Icon("cd"),
+            disabled: busy,
+            action: opts.onInsertCd,
+          },
           // The mirrored upstream tools ISOs (VirtIO, SPICE, VMware Tools) —
           // a Windows guest installs drivers/agents from these. Downloaded on
           // first pick, then hot-inserted (#641).
           ...TOOLS_DISCS.map((d) => ({
             label: d.label,
-            icon: "px-download",
+            icon: new Icon("download"),
             disabled: busy,
             action: () => opts.onInsertToolsDisc(d.pkgId),
           })),
           ...(inserted
-            ? [{ label: "Eject", icon: "px-eject", disabled: busy, action: opts.onEjectCd }]
+            ? [
+                {
+                  label: "Eject",
+                  icon: new Icon("eject"),
+                  disabled: busy,
+                  action: opts.onEjectCd,
+                },
+              ]
             : []),
         ],
       });

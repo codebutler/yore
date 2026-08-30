@@ -967,42 +967,37 @@ const SNAP_MENU: Array<
   },
 ];
 
-// One SNAP_MENU row → a menu item — a plain `if` (rather than a ternary
-// inline in the `.map()` callback) so TS's discriminated-union narrowing
-// on `m.separator` reliably applies to `m.region`/`label`/`icon`.
-function snapMenuItem(
-  m: (typeof SNAP_MENU)[number],
-  currentRegion: string | null,
-  snap: (region: string) => void,
-): MenuItem {
-  if (!("region" in m)) return { separator: true };
-  return {
-    label: m.label,
-    icon: m.icon,
-    current: currentRegion === m.region,
-    action: () => snap(m.region),
-  };
-}
-
 function openWindowSnapMenu(win: WindowEl, anchor: { left: number; top: number; height: number }) {
   if (win.hasAttribute("no-maximize")) return;
   const maximized = win.classList.contains("maximized");
   const region = windowHandle(win).snapRegion();
   // Lazy: the menu engine (and its Surface machinery) loads on the first
   // right-click, not at boot — this module sits in the eager boot graph.
-  void import("../sdk/gui/menu.ts").then((menu) => {
-    const items: MenuItem[] = [
-      {
-        label: maximized ? "Restore" : "Maximize",
-        icon: "px-expand",
-        current: maximized,
-        action: () => toggleMaximize(win),
-      },
-      { separator: true },
-      ...SNAP_MENU.map((m) => snapMenuItem(m, region, (r) => snapWindow(win, r))),
-    ];
-    menu.openMenu({ x: anchor.left, y: anchor.top + anchor.height + 2, items });
-  });
+  void Promise.all([import("../sdk/gui/menu.ts"), import("../sdk/gui/toolkit.ts")]).then(
+    ([menu, { Icon }]) => {
+      const snapItems: MenuItem[] = SNAP_MENU.map((item) =>
+        "region" in item
+          ? {
+              label: item.label,
+              icon: new Icon(item.icon.slice(3)),
+              current: region === item.region,
+              action: () => snapWindow(win, item.region),
+            }
+          : { separator: true },
+      );
+      const items: MenuItem[] = [
+        {
+          label: maximized ? "Restore" : "Maximize",
+          icon: new Icon("expand"),
+          current: maximized,
+          action: () => toggleMaximize(win),
+        },
+        { separator: true },
+        ...snapItems,
+      ];
+      menu.openMenu({ x: anchor.left, y: anchor.top + anchor.height + 2, items });
+    },
+  );
 }
 
 /**

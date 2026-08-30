@@ -1,0 +1,1019 @@
+js/apps/calendar/calendar-model.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 6,56
+sdk/platform/pointer-lock.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 7-8,11,51-52
+js/apps/calendar/editor-view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-2,13,17,33
+js/apps/egg/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 26,45
+js/taskbar/task-buttons.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-2,4-20,22,26,37-57,60-63,69,84-86,90-95,113,119,124,147-151,155-159,161-273,283-310,312-430,432-434,436-574,576-583,585-625,627,629-681,683,686,688-691
+js/apps/executor/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 24,79,323-330,351
+scripts/visual/shoot-windows.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 105,441,443,575
+js/main.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 83-84
+js/apps/egg/egg-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 15-16,42-81,85-86,88,91-117,120-127,129
+scripts/check-platform-imports.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 30
+sdk/platform/dev-hooks.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-20
+js/apps/machines/backends/backend-types.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 166,341
+js/midi-playback.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 15-29,69-70,73
+scripts/linux-demo/cbwin-primitives.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 38
+js/apps/buzz/signon-view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 77,139
+CLAUDE.md
+  s_c3b6ea9ab7a35c::t_4918bad2064756 107,114-116,127,147,154,161,166-167,191
+js/apps/cards/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 125,129-130,138-139,141,168,207,209,264-265,267,274,305
+js/apps/hearts/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 99
+js/apps/omnia/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 102-103,281
+js/apps/classicube/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 25,72
+js/apps/stickies/stickies-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2
+js/apps/text/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 23,754,784
+js/apps/scribe/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 149
+js/net-fs/watch-table.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-23
+js/packages/linux-channel.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2,18-43,60-79,94-110,140,199-240
+  s_c3b6ea9ab7a35c::t_df62361c5d255f 241
+js/apps/calendar/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-3,35,61-67,89,93,106,115,144,174,177,193,201
+js/apps/asteroids/app.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 19-20,34-37,91-98
+js/apps/machines/backends/tinyemu.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 26-27,103,124-126,135,217,320
+js/apps/retro/retro-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 3,9,26-27,76-77,110-113,116-125,127-134,136-145,203,232
+.claude/rules/gui-apps.md
+  s_c3b6ea9ab7a35c::t_4918bad2064756 274-276,278-281,288
+js/apps/paint/paint-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-4,11-13,153-154,157-176,178,183-198,201-205,219,221-222,224-225,227-228,243,276,286,299,305,321,345-346,350,354-356,450,557,559,561,563-564,623,633,665
+js/apps/weave/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 158,175,287,366,369,387,455,487,523
+js/apps/arkanoid/game.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 139
+js/apps/flick/video-backend.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 17,20,31
+js/apps/beacon/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 53,496-497,521,541,694-695,758-759,788,795,830,855-856,995
+js/packages/linux-channel.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-3,13,17-21,35,42-47,94,137,143,147,160-166,169-175,178-179,183-184,190-192,210,222,245-246,248,257,273-276,307,318
+js/tooltip.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 21-23,184-185,187,229-231,238-240
+scripts/e2e/qemu-vnet.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 250,252-253,260,276
+js/apps/butler/butler-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1,3-7,15-24,26,32,138,149-150,154-155,157-160,162-166,173-174,180-181,185,187-188,261-267,270,278-279,284-285,291-299,301-324,326-327,334-335,338,344,350-362,364-365,370,455-462,466,474-476
+js/wren/app-dispatch.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 4,682
+js/apps/machines/gallery-view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 112
+js/taskbar/show-desktop.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-2,4,12-17,29-32,34-47,49-54,56-75,78-86,88-114,116,119-145,147
+sdk/platform/dom.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1,3-5,8-10,33,76,81,131,157,159,211,276,309,340,363,393,424,449-459,462-482,484-502,504-517,519-537,539-554,556-571,573-582,584-588,590-595,597-624,627-634,636-643,646-651,654-658,661-668,670-681,683,685,688-701,746,833,846,877,894,896,903,945,999,1002,1020,1024-1025
+js/apps/tic80/engine.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 50-52,183,204,226,241
+js/app-mount.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 79,222,225-226,231-234,421-426,477,562-565,574-581,655,670,680
+js/apps/chopper/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 35
+js/apps/tetris/app.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 18,40-45,116-133,150
+js/apps/tasks/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 13,49
+js/linux/no-typed-guest-env.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 43-53
+js/vfs/broadcast.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-23
+package.json
+  s_c3b6ea9ab7a35c::t_4918bad2064756 32,42
+js/apps/dosbox/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 4,6,13,18,21
+js/boot-session.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 33-34,48-50,105-106,112-113,118-119,144,190,198-200,209-211,225,230-231,242-243,252,329-330,337,476-477,492,526,554-555,566
+js/apps/internals/view-registry.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 211-215,246,250-256
+js/apps/settings-screensaver/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 101,114
+js/wren/bus-bridge.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 28,30,222
+js/network/tray.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 11,21-22,96
+sdk/platform/canvas.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 3-5,29,42,56-57
+js/apps/sheet/sheet-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 5-6,8,33,42-45,47,116,140-142,147-148,177,259-260,263-264,268,271-277,281-282,292-295,306-309,311-312,317-319,321-322,325-327,331-333,336-341,348-356,360-365,374,376-377,379-383,386-391,395,408-409,414,419,426-427,440,467,469-471,481,572,574,613,622,633,746-747,761,767,789,805,857,863-866,884,890-893,1065-1066,1068-1069,1071-1072,1082-1084,1096,1098,1107-1109,1115,1120,1124,1134
+js/apps/settings-yorenet/server-view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 256
+js/apps/butler/eval/run-scenario.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 15
+js/apps/linux/help.md
+  s_c3b6ea9ab7a35c::t_4918bad2064756 10-15
+js/apps/solitaire/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 139,156,184-185,236-239
+js/kernel/wasi/sync-vfs.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 19-20,66,70
+js/apps/atlas/map-canvas.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 23-28,151-159,166-171,189-190,198-199,209-210,218,243-244,397-398,561,602,609,634,642,803,824
+js/apps/slide/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 20,38,140,169-170,471
+js/taskbar/clock.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 10-11,29-57,61-62,75,78-82,85
+scripts/check-deprecated-widget-el.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-109
+sdk/platform/window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 62,288-291,299-300,636-642,698,718
+js/apps/walls/app.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 16,26-29,79-83,85-88
+js/apps/linux/linux-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-9
+js/apps/wine/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 335,355,363-364
+js/apps/omnia/content.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 269-270,288,307
+.claude/rules/executor.md
+  s_c3b6ea9ab7a35c::t_4918bad2064756 30
+js/apps/groove/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 114-115,130,195-197,199
+js/apps/stickies/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 14
+js/apps/mail/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 55,181,205,302
+js/apps/calendar/views/month.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 131-132,147-148
+js/awareness.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 28,57
+js/screensaver-runner.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 20-21,67,84-85,245
+scripts/wl-phase4a-drive.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 52
+js/apps/classicube/engine.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 9,53-59,93,107,123-127,136-137,143-144,188,197
+js/apps/wine/worker/winsock.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 41,83,101-109,299,371-372,405-408,414-430,503-505,510,529-530,541-542,544,547-548,555-557,574,577-580,589-591,597-608,631-632,642,657,663,676
+blog/2026-08-17-the-escape-hatch-got-a-counter.md
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-109
+blog/2026-08-14-drawing-the-abi-line.md
+  s_c3b6ea9ab7a35c::t_4918bad2064756 319-343
+js/vfs/plugins.js
+  s_c3b6ea9ab7a35c::t_4918bad2064756 28-30
+sdk/gui/card-table.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 34-35,73-117,132,150,156-188,190-285,287-300,324,345,347,403,422,425-426,436,445,467,571-577,579,581,599,628,648-655,657,670-671,689,691,746,748-749,751,757,763,773,779,787,797,809-810,830,833-834,838,888-889,909,914,950
+js/apps/flick/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 98,107,210-211,221,282-283
+js/kernel/wasi/sync-vfs.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 15-23,61-62,76-77,99-100,117-118,131-132,149
+scripts/check-no-inline-type-imports.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-67
+docs/superpowers/plans/2026-08-16-yoreui-dom-public-api-removal.html
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-1524
+js/apps/flick/asciimation-backend.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 10,20,30,33,114
+js/gui-app.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 21,29-30,90-91,162,168,171-172,174,282,287,290-295,337-338,350,355,358-359
+js/apps/buzz/buddy-list-view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 271,296,367
+js/apps/installer/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 12,33-38,73,86,145,171,205,239,249,280
+js/apps/help/sdk-index.json
+  s_c3b6ea9ab7a35c::t_4918bad2064756 347-352,658,947-952,1069,2240-2241,2286,2294,2326,2335,2341-2346,2702-2741,3586
+js/window-manager/window-el.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 22-26,28-49
+scripts/e2e/surf-chrome-shots.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 129
+js/net-fs/protocol.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 10,23
+scripts/e2e/guest-probe/wineprobe.c
+  s_c3b6ea9ab7a35c::t_4918bad2064756 47-49,247-317,516-517
+js/apps/omnia/reader-host.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 9,15-16,19,33,38-48,50,53,61,71,73,85,87-92,105,116,118,122,126-127,136-137,139-165,171-174,189,198,201-204,208-212,217-219
+js/apps/machines/backends/v86.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 20,35,51-52,244,251,614,616,639,674,714,726,728-738,848
+js/apps/retro/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 33
+js/apps/egg/lifecycle.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 10-12,50-51,78
+js/apps/paint/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 4-6,43,175-178,222
+js/chirp/media.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 10-11,77,83
+js/apps/buzz/scripts/console.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 9-11,16-24,28-29,34-51,71,73,75,125
+js/apps/paint/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 8-9,31,93-94,96,132-133
+js/apps/burst/burst-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 80,201-202,205,307,311,327
+js/network/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 600,610,614,629-632,735,746,805
+js/apps/terminal/terminal-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 19,29-30,142-144,157,161,169,177,200,241,330-332,340,345,350-359,362-371,384,400,404,408-429,440,478-480,484-488,506,508-514,516,518
+.claude/rules/disc-packages.md
+  s_c3b6ea9ab7a35c::t_4918bad2064756 296-301,305-306
+js/apps/wine/sab-pump.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-45
+js/wasm-worker/basilisk-host.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 67-68,70,86
+js/app-registry.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 211,217
+js/apps/doom/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 5-7,13,21
+js/apps/filer/filer-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 27-29,50,92-93,199,224,261-262,272,296
+js/apps/pinball/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 39,96
+scripts/e2e/disc-wizard-shot.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 38,42-43,51
+js/app-styles.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 67-69,441
+sdk/platform/audio.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-2,125-127,435-438
+js/vfs/backends/host-fs.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 9,152,158,222-223,235-236,269,272
+js/window-shortcuts.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 83-85,240-268,276-288,330,337-354
+js/apps/reversi/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 29,136
+scripts/e2e/mirc-nag-repro.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 7-21,48-49,65-73,93-138,150-158,259-261,270,282,296,326-355,360-387,389,415-419,430,434-442,452-459,559-578,583-654,706-708,739-748,756
+js/yorelink/share-dialogs.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 24,59-60,77-85,90-109,113-145,172,174,177,181
+js/apps/atlas/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 47,55,77
+sdk/platform/print.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 19,42
+js/tts/voices/flite.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 11,16
+js/apps/machines/backends/basiliskii.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 9-10,12,134,140-141,191,248-257,304
+js/apps/viewer/render-engine.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 117
+js/apps/invaders/game.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 23
+scripts/convert-jsdoc-to-ts.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 28
+scripts/e2e/butler-model-install.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 53-56,104-105
+js/apps/sheet/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 68-69,184-185
+js/vfs/backends/host-fs.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 135-137,234-235,261,268-269,278,299,308,310,317,319,323,326,341,354,360,375,377,386
+js/apps/scummvm/engine.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 46-52,227,253,268,280-293
+scripts/e2e/boxedwine-tcp.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 40
+js/apps/amp/sequencer.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 16-18,20,85,91-115,123-124,129-155,160,163,165-167,180-184,220-221,233,241,248,265,268
+scripts/check-toyshell-dom.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 5,10,15,18-20,72,84
+js/drop-targets.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 19,110,170-171,209-218,220,225,246-247,300-301,307,309,314,316-317
+js/apps/machines/backends/minivmac.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 13-14,16,57,61-62,81,113
+js/apps/buzz/im-window-view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 25,171,175,224-225,244,252-268
+js/apps/reversi/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 30-33
+js/wasm-worker/worker-host.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 38,42-43,57
+js/apps/flash/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 30,62
+js/apps/wine/engines/boxed/boxed-worker.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 9,410-438,613,689
+js/net-web/proxy.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 76,168
+scripts/e2e/boxedwine-any-exe.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 29,39
+js/desktop/context-menu.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 17
+scripts/linux-demo/disc-boot-cc.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 86,129,131-132
+js/apps/page/float.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 34-36,105-106,138-139,159
+js/vnet/config.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 7
+js/apps/tic80/index.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 35,40
+sdk/platform/media-host.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 7,11,36,58,139-141
+js/apps/burst/panels.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 43,249,267,283,294,311-313,323,927,931
+js/apps/cam/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 54-57
+scripts/e2e/wine-wordpad.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 60,70
+js/apps/sheet/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 38,117,136,154-155
+docs/linux.md
+  s_c3b6ea9ab7a35c::t_4918bad2064756 11-57,199,218,418-422,424,437-438,440,506,510-513,516-517,754-768,773-774,877,889
+js/scripting/dictionary.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 77,79,454
+js/apps/matrix/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 9-10
+js/html-canvas.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 537,731-732,734,822
+js/shell-server/p2p-host.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 50
+js/apps/internals/chrome.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 129,166
+js/apps/machines/screen-host.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 20-21,55-58,62,71,80
+js/apps/butler/tools.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 27,67
+scripts/linux-demo/maxmin-primitives.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 39
+js/apps/flash/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 31
+js/taskbar/start-menu.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-3,5-7,20,30-32,39,62-98,101-159,162-181,184-193,195-198,200-201,223-227,229-239,241-245,247-260,266-275,277,280-291,294-296,298-334,338,340-341,343,345-367,369-395,397-398,400-403,406-448,450-506,508-547,550-687,689-704,706-719
+js/tts/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 16,131-132
+js/document-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 643
+js/properties-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 11-12,15,22-24,52-53,160-164,168-182,189,282,285-291,315,342-345,348-351,354,367-368
+js/apps/page/find.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 119-120
+js/apps/scummvm/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 38
+js/apps/scummvm/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 4,6,13,18,21
+js/file-opener.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 36,56-64,217
+js/net-web/proxy-self.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1
+js/fancytext.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 603,615,651-653
+js/sync-fs/vfs-backing.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 8,38-39,52,58,67,72,187
+js/apps/chopper/input.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 22,46-50,82,92,109,114-115,122-123,138,150,166-172
+js/packages/install.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 8-10,154,160,206,210,265,366
+scripts/check-window-policy-dom.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 10-11,34
+js/apps/retro/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 30,62
+js/gecko/popup-host.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 9,39,48-50,92,97-101,105,167-169,182,213
+js/apps/dosbox/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 40
+sdk/gui/desktop.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 7-8,14,16,32-33,40-41,47-48,68-70,72-73
+js/gecko/chrome.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 508-510
+scripts/linux-demo/close-crash.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 47,84
+js/quick-look.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 19-21,23-26,77,205,207-215,217-262,267-276,279-286,297,300,306,410-416,423,441-445,527,610,634,650-651
+sdk/gui/drag-reorder.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2-4,8-10,23-25
+docs/superpowers/plans/2026-08-16-yoreui-internals-and-packages.md
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-854
+js/apps/slide/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 58-59,192,230-231
+scripts/e2e/executor-wan.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 134-135
+js/apps/executor/mactcp-servicer.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 190
+js/taskbar/volume.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 15-17,23-24,39-58,62-63,68,77-93,101-116,118,139,143-144,150-153,155-157,159,162,166,168,171,175,182,192-196
+js/vfs/host-mount.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 89-91,202
+js/packages/manifests/butler-llama-3.2-1b.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 7-8,212
+js/apps/surf/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 8,59
+js/apps/executor/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 10,18
+js/net-web/client.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 10,112,127,137
+js/apps/cards/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 8,69
+js/apps/mines/app.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 14,24-26,79-84,90-91,93,95,97-98
+js/folder-sync/status-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 7,14,23,29,31,33,38,48-54,58,60,63-75,77-79,81,86,88,92-102,115
+docs/yore-rename-plan.md
+  s_c3b6ea9ab7a35c::t_4918bad2064756 203
+js/bsod.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 11-12,148,150
+js/apps/amp/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 3,5-6,8,12,106,132,151,197-198,210-211,218-219,250-251,257,261,267,270,273-278
+js/apps/invaders/app.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 15,29-30,79-80,82-84
+js/apps/slide/slide-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 38,40,44-49,59,69-70,249-250,271-280,394-395,397,400-401,512,581-583,592,604-605,610-617,622-629,635-644,648-650,652-653,663-666,711-712,725-737,741,744,751,754,758,761,767,774,779-782,784,787,793-794,797-801,1083,1099,1129,1152
+js/apps/executor/settings.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 12
+js/linux/mode.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-43
+js/apps/glider/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 39-43
+js/apps/wine/engines/boxed/boxed-driver.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 7,10,40,84,106,110,143-151,263-270,326,426-432,619-633,653,807,814,822,835-870
+js/window-manager/cluster.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 303
+sdk/platform/text-input.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 15,36,127-131,177,191,322
+js/apps/page/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 146,201
+js/apps/burst/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 56-57,162,175-176
+js/desktop/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 67,329-334,336,523,699-701
+js/apps/settings-yorenet/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 130
+sdk/gui/listbox.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 25,39-54,91-98,107,121,125-128,131,149,153,157,170,174-175,182-191,195-197,204,206,212,256-257,262-266,272-273,282
+js/window-effects/wobbly.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 174-175
+js/apps/wine/worker/winsock.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 6,74,255,257-258,260,263-264,266-267,270-271,341
+scripts/linux-demo/csd-frame.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 44
+js/packages/files-install.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 32,159,165,188,194,242,247,266,270
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 33-36,43,61,63-70,73,83,194-211,297-298,317-318,340-636,638-643,674-675,677-704,732-733,778-779,785,797-799,832,834,849-850,856-858,862-863,870-871,902-904,985-989,1024-1026,1037,1047,1053,1106-1107,1126-1127,1145-1150,1166-1170,1218-1226,1242-1243,1258-1259,1261,1274,1294,1297-1298,1314,1320,1323,1325-1328,1372-1397,1406-1453,1457-1459,1470-1473,1477,1484,1490,1497,1503-1514,1517-1556,1562-1567,1585,1591,1597,1600,1617,1630,1635,1639,1641-1643,1694,1715,1721,1723-1725,1731,1734,1740-1805,1812,1815-1817,1844,1873,1915,1925,1933,1972,2007-2008,2073-2074,2079-2086,2116-2119,2122-2124,2129-2131,2159-2162,2177-2180,2191-2192,2197-2205,2211,2222-2223,2225,2232,2243,2246-2247,2257,2262-2263,2294-2297,2299-2300,2303-2305,2309-2310,2435,2567,2608-2609,2623,2633-2648,2654,2668,2677,2691,2714,2719-2720,2726,2782,2790,2842-2854,2861,2874,2877-2879,2881-2882,2896-2897,2913,2915,2923,2929,2931,2939,2944,2946,3028-3033,3059,3062,3065-3066,3085-3086,3093,3101,3106-3110,3113,3117,3121,3131,3145-3149,3156-3157,3162-3164,3175-3191,3193-3196,3203-3205,3207,3209-3210,3214-3215,3222,3229,3235-3236,3250,3253-3406,3413-3425,3433-3437,3444-3451,3464,3466,3468-3502,3505,3509-3510,3513-3566,3568-3570,3591-3593,3622-3627,3631,3648-3670,3679,3811,3825,3879-3880,3894,3916,4008-4009,4012,4014,4074-4075,4088-4105,4113-4114,4119,4123,4126,4128,4130,4134,4138,4143,4148,4151,4163,4166,4170,4175-4177,4179-4211,4213-4216,4218-4231,4235-4236,4241,4244,4248,4250,4256,4264-4277,4295,4303-4304,4308-4339,4342,4344-4350,4353,4356-4363,4369-4370,4429,4436,4455,4461,4463-4464,4484,4487,4498,4530,4557-4560,4563,4567,4572,4577,4607-4608,4618,4655-4668,4674-4675,4680-4686,4688,4708,4718-4722,4731-4734,4745-4746,4754-4759,4763-4764,4769-4770,4773-4775,4799,4803-4805,4814-4815,4824-4828,4949-4956,4958-4976,4986,5005-5006,5032-5033,5385,5393-5394,5397,5401,5405-5409,5419-5427,5431-5432,5438-5443,5489-5490,5492-5494,5530-5531,5535,5545,5749,5770-5774,5776-5780,5782-5786,5798-5799,5802,5819,5839,5859-5865,5899-5908,5937,5940,6017,6024,6039-6055,6063,6067,6100-6129,6132-6134,6138-6144,6243,6261,6270-6273,6293-6296,6306-6309,6329-6332,6334-6337,6341,6346,6348,6352-6400,6408-6410,6415-6446,6450-6451,6453-6456,6462,6469,6475,6485,6494,6502-6524,6555,6563-6573,6584,6597,6599,6602-6603,6605-6606,6613,6661,6669-6670,6672-6673,6684,6690,6737,6739
+js/open-with-dialog.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 16-26,102-110,112-113,115,118,121,123-142,144,147,156-157,160-162
+js/taskbar/edge.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 17-19,23-24,26-27,29-30,32,36-37,42,50-55,59,63-67,70-71,74-79,84-93
+tsconfig.drivers.json
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2,4,19,22-45,47-48
+js/apps/internals/view-processes.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2,88
+js/folder-view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 49-51,59-61,64,71,91-95,113-115,281,284-285,291,304-308,337,347,363-366,372-377,379-380,384,389,391-392,397,400-401,407-408,450-451,504,508,560-561,569-570,582,592-623,625-644,646,659,667-687,689-696,698-723,725-729,731,735-738,790-794,807-808
+js/packages/manifests/butler-qwen3.5-9b.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 7-8,961
+js/window-manager/dialog-host.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 76-77,153,175,187,655,680,706,709,770,772,816-817,835,838,909
+js/apps/buzz/chat-room-view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 29,214,218,257-258,276,284-300,350,382
+js/apps/calendar/views/week.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 209-210,255-256
+js/preview-stamp.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 7,9,27-41
+scripts/e2e/boxedwine-rootless.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 132,163
+js/apps/butler/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 37,132,136-137
+js/apps/cam/cam-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 6,17,47-56,64,72,99
+js/taskbar/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-3,6-11,13-24,26-32,34-35,37-42,44-110,112-139,141-210,212-216,219,221-226,228-233,235-239
+js/apps/settings-sync/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 71
+js/apps/executor/mactcp-servicer.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 23,45
+js/packages/manifests/butler-qwen3-0.6b.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 7-8,135
+js/apps/wire/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 8,119-120,157-158,455-456,458,749-751
+js/export-pdf.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 138,143,147-148
+js/apps/doom/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 41
+blog/feed.xml
+  s_c3b6ea9ab7a35c::t_4918bad2064756 8-25,1410-1426
+js/apps/slide/transition.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2,6-8,11,13
+js/components/seek-bar.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 11,20-22,24,26-30,32-52,54-63,65-95,97-102,104-108,111-115,118-123,125-135
+js/apps/archiver/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 227
+scripts/check-toolkit-purity.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 35-36,45,53,67,73
+js/vnet/wan/consent.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 17,51-53,55-59,61-65,67,69-72,74,84
+js/apps/executor/executor-worker.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 160,256,519,570-571
+js/apps/scummvm/scummvm-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2,7,10,24,33-132,145,156,159-164,166-172,213,222,229,232,238
+js/apps/buzz/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 237
+scripts/e2e/surf-gecko-https-preview.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 48
+js/apps/calendar/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 3-4,29,110,112
+js/packages/manifests/butler-qwen3.5-4b.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 7-8,618
+js/apps/tuxracer/tuxracer-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 5,18-19,67-70,73,79-98,122,127-133,136-137,143-145,147-150,154-155,162-165,169,181,190-191,195-196,198-199
+sdk/platform/iframe-host.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 27,55,59-60,70,83-84,86,91
+sdk/platform/types/browser.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-14
+js/apps/wire/library.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 576,582,608
+js/run-dialog.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 11-12,15-16,23,36-37,50,52,57,72,293-294,313-316,331-332,337-338,359,370-378,396,414-423,425,516,522,526
+js/network/status-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 20,64,67,76,86-92,96,104-105,111-112,213,222-223,241,252,269,280-283,347
+js/apps/machines/store.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 16,152
+js/virtual-desktops.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 22-24,149-151,154-155,169,199-201,204-261
+  s_c3b6ea9ab7a35c::t_de846e33c237a0 262
+js/apps/snow/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 16-18,24-64,111
+js/apps/machines/disk-overlay.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 24-56,88,101-216
+  s_c3b6ea9ab7a35c::t_ea73a243688b8d 217
+js/apps/internals/view-performance.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 124
+js/mail/preview-renderers.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 15-17
+js/apps/executor/executor-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2,17-18,22,40,68-69,71,76,79,81,84,87,205,209,227-254,267,310-311,337,350,354,394,415,505,527,533-535,556,668,685-686,688,734
+js/apps/terminal/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 56,77-78,83-85,141,169
+js/desktop-obstacles.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 22
+.github/workflows/boxedwine-fs-disc.yml
+  s_c3b6ea9ab7a35c::t_4918bad2064756 10-11,44-46,94,98-107,118,122-132,154-182
+  s_c3b6ea9ab7a35c::t_340bc683a39d32 183
+js/apps/settings-display/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 47-48,70-72
+js/apps/classicube/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 10,29,38
+js/packages/manifests/butler-qwen2.5-3b.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 7-8,506
+js/apps/snake/app.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 20,23,33-34,88-90,92-93
+sdk/gui/table-grid-model.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-239
+js/apps/dosbox/engine.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 26,42-44,68,216,238,259,274,279
+scripts/e2e/wine-a11y-probe.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 136,163
+js/apps/pinball/pinball-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 7,23-25,133-136,169-178,181-199,349,351,354-358,460-461,655
+js/apps/settings-network/store.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 180-181,183,190-192,236,239,242-249
+js/apps/egg/menu.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 16-17,30,36
+js/apps/wasm4/wasm4-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2-3,7,11-12,28,30,165,170-173,175-176,179-180,183-187,190-197,199,202-203,206-207,210-216,218,221-227,229-231,235-240,242-243,245-247,251,254-287,293,299,301,303-305,313,322-332,335,337-341,345-347,350-354,362-363,371-372,379,390,416,431,454,457
+sdk/gui/inline-completion.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2,20-21,23,25,47-48,50-58,74,80-84,86-88,90,92-93,95,106-107,111-113,115,122,128-129,131-133,149-151,153,157-159
+js/wasm-canvas.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 71
+js/apps/settings-yorenet/status-view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 141-142
+js/apps/egg/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 44-45
+js/apps/linux/manifest.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 6
+js/apps/walls/game.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 23
+js/icon-tile.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 12-15,40,232,281,283-287,323-331,346,351-353
+js/taskbar/quick-launch.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1,16-17,19-29,49-53,57,68,73-78,82-83,103-104,112,116-118,120,149-152,169-171,173-174,182-243,245-399,401
+js/lib/toy-shell-types.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 9,25-26,77-78,80-83,88,92,96
+js/apps/reversi/reversi-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 5,7,11,41-51,60-62,68-99,111-117,218
+js/apps/egg/minigame.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 12,39
+js/apps/arkanoid/app.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 16,18,27-28,79-81,83-84
+js/apps/chopper/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 16,30
+js/apps/internals/view-network.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 253,312
+js/apps/mail/mail-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 34-37,44,47,50,54,69,80,83,85,111
+js/apps/slide/present.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 18,29-34,83,99
+js/linux/kernel-service.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 11-15,25-42,52-54,72-73,85,88-92,134-148,192-195,225-234,238-274,288-289,291-294,298,414,417-525,626,629-631,658-660,665-704,711-713,715
+js/taskbar/window-identity.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-16
+js/chirp/net.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 5-10,139
+js/pixel-draw.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 16
+.claude/rules/linux.md
+  s_c3b6ea9ab7a35c::t_4918bad2064756 12
+js/apps/chirp/chirp-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 14,86-87,97-99,125,127,211,354,506,555
+js/apps/dosbox/dosbox-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2,14,27,39-87,119-120,131,136-143,152-153,158-159,171
+js/vfs/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 16-17,23,28,219,229,276-279,298,308,405,679,776,780,812,1385
+js/apps/settings-network/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 4,148-149,216,229,475,478-479,484,501-502,506,512,517-518,550,644,651,653,925
+js/ash/vfs-adapter.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 14-16,28-29,44,100
+blog/2026-07-27-linux-persistence-like-nixos.md
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-114
+scripts/check-sharedjs-dom.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 4-8,14-15,21,27,32-34,36,43-45,157,196-197,200,208,211,217-219,221-223,229
+js/apps/calendar/calendar-editor-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-19,40,46,63-90,94,101-105,107-290,292-294,297-298,302-308,310-313,315-316,318-343,345,348-349,352-357,359-360,363-381,383,386,388,391-396,398-401,405-408,411-424,429,438-439,441,443-449,452-471,473,477,481-485,487-488,490-495,500-501,504-507,509,511-514,527-528,530,533,538-540,545-546
+js/lib/toy-shell.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 17,68-69,71-72,89-91,93-97,136-144,224,229,236-238,245,293
+js/linux/wayland-compositor.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 62-63,74,100,144,351
+js/window-effects/burn.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 149-152
+js/state.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 7-9,11,14
+js/apps/chirp/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 216,573,579,966,973,1507
+js/buzz/net.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 142,149,157,201,423
+js/apps/wasm4/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 14,22
+js/apps/settings-packages/store.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 92-94,96-99
+js/net-fs/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 61,222,233,289,318,320
+js/net-fs/lobby.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 15,24,46-47,64,70-75,110,119-120,150
+docs/terminal.md
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1578,2482
+js/path-bar.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 5,12,15,58-59,76,85,87-112,127,140,203,235-241,265,277,279,408-409,413,439-441,461-464,466,571-586
+scripts/typecheck.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 45-48,61,64
+js/apps/machines/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 251,274,278,296,316,465
+sdk/gui/surface.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 47,149,191,193,197-198,202-206,209-211,215-219,223,229-247,254,408-409,421
+sdk/platform/vendors/term/renderer-types.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 9,15,27
+js/apps/doom/doom-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2,13-14,25-26,46-57,69,76-131,134-153,156,159-167,170-179,182-208,216,225-227,232-234,278,285,289,298-299,302,316-330,333,338-347,351-352,402-404
+js/vfs/open-write.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 11,37-43,67-70,74,79-81,87,119-148
+  s_c3b6ea9ab7a35c::t_141b0a06aaccf2 149
+js/apps/amp/amp-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 3-11,13-23,25,65-67,72-78,93-97,123-132,136,138,148-149,151,156-166,175-177,180,183-187,193,198,202-223,228,230-231,234-269,272,275-281,285,289-291,295-300,322-330,333,372,384,404,429,453,489
+.github/workflows/sync-linux-engine.yml
+  s_c3b6ea9ab7a35c::t_4918bad2064756 102,105
+js/linux/linux-store.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-514
+js/apps/buzz/dialogs.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 225,242,311
+sdk/gui/drag-reorder.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2
+js/apps/tasks/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 157-160,168,195,244-245,262,272,285
+js/ifconfig-command.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 13
+js/net-fs/watch-table.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-52
+js/apps/butler/agent.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 251-252,259-260,294,300-307,349,357-358,362-366,369-370,373,383
+js/guest-ctl/tcp.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 9,14,19
+sdk/platform/vendors/xterm-terminal.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 27,55,173,214-215,387-388
+scripts/linux-demo/survives-close.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 43,48
+js/apps/internals/view-bus.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 134
+js/apps/calendar/calendar-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1,3,22,27,30-58,62-64,67-92,94,100,105
+scripts/check-gui-dom.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2,4-8,10-12,14-15,18-32,37-43,46-48,52,55-57,59-60,62,66-67
+sdk/gui/style-rule.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 46-55
+js/apps/amp/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 89,122
+js/apps/chopper/chopper-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 36-38,54,396,398,406,427-428,433-434,1009,1080
+scripts/e2e/boxedwine-ski-input.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 133
+scripts/e2e/qemu-clipboard.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 73-75,90-91,137
+js/apps/page/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 34,37-39,130,160-161
+js/apps/viewer/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 73-74,139-140,145-146,153,176,190,199-200,248,343,345,351-352
+js/bus.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 19-20,177
+js/scripting/droplets.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 43,98,102-106,110-125,135
+js/apps/mail/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 106
+js/packages/manifests/butler-llama-3.2-3b.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 7-8,464
+js/apps/machines/backends/qemu.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 31,42,54-55,247,262,636,689,751,753-763,897
+js/buzz/debug.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 6-7,44,48
+js/errors.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-13
+js/vfs/backends/guest-9p.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 59,61,145,154,166,175,197,207,235,330,335-337,351,432,548,560
+js/vfs/iso9660.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 221,267
+sdk/gui/menu.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 27,374-378,399,485-488,529,538-621,632-633,651,671,683,686,696-697,704-705,711,728,735,744-745,749,756-760,836,840,844-845,869,882,891-898,902-903,907-911,913-914,917-919,921,924-929,940-945,949-951,958,960-961,964,975
+js/apps/tuxracer/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 13,25
+js/packages/registry.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 18-19,41,65,93,101-108
+sdk/platform/window.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 64
+js/apps/internals/view-vfs.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 47
+js/apps/filer/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 39-40,127,131,139,178,209-210
+scripts/e2e/surf-gecko-hermetic.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 192
+scripts/e2e/surf-real-contextmenu.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 127
+index.html
+  s_c3b6ea9ab7a35c::t_4918bad2064756 33-34,39-41
+js/apps/machines/vm-view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 112,372,389
+js/errors.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-10
+js/notify.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-2,4-15,17-19,22-24,26-57,59-89,91-95,97-102,108-110,118,122-124,133,136,140-146,148-151,154-156
+js/taskbar/tray.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-2,5-20,33-43,45-51,53-75,78-162,165-189,192-231,233-247,249,252-325,327-331,333-353,356-390,392-396
+js/vfs/backends/iso-fs.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 116,139,142,153
+js/apps/wasm4/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 37
+js/file-picker.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 60,66-68,278,288-290,369,410
+js/window-manager/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 23,40,707,745,906
+scripts/linux-demo/resize-primitives.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 36
+js/net-fs/client.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 11,14,63,132,148,164,179,195-228
+js/apps/settings-network/store.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 178,181,185-190,194-196
+js/guest-ctl/vsock.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 7,34,40
+js/apps/surf/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 88,152,154,156-157,163,168,261,590,601-609,613,647,709-717,725,763
+scripts/check-app-nodom.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2-5,8,11,15-21,24-30,33-34,36-38,43-44,47-48
+blog/2026-08-15-two-linuxes-one-channel.md
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-89
+docs/superpowers/specs/2026-07-27-linux-nixos-persistence-design.md
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-54
+js/apps/page/driver.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 215-216
+js/apps/linux/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 25-27,39-40,63-97,232,234-236,241-286,334-336,340-351
+js/linux/pcm-worklet.js
+  s_c3b6ea9ab7a35c::t_4918bad2064756 16-24,28,73,97
+js/apps/machines/backends/mock.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 8,14,19,46-47,62,101,105,121
+js/apps/text/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 133
+scripts/build-butler-model-manifests.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 143-144,153
+js/vfs/backends/guest-9p.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 133-134,139,156
+js/apps/wine/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 39,70,77,85,92
+js/base-sheet.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1394-1395,1663
+css/main.css
+  s_c3b6ea9ab7a35c::t_4918bad2064756 19-20,27,31-32,57,88-91,95,97
+js/apps/wine/wine-worker-shell.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 27,66,137,173,179,397-398,407,1490
+js/linux/linux-store.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-346
+js/apps/terminal/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 134
+tsconfig.nodom.json
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2,4,16-17
+js/wren/app-dispatch.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 85,87,672
+js/dialog.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 38,51,136,139,222,240,247,252,257,261,308,352,553,572,576,599,663-664,715,765
+sdk/gui/window-surface.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 72,75-81,97-164,224-225,257,261,264,267,273,276-277,283,286,292,299,305,313,316,325,328,335,339-340,361,364,368,371,375-376,379,386,388,400,404,431,436,490,493,615,620,635-636,642-643,675,680,791-905,948-950,956,958-959,979-980,1010-1023,1036-1040,1052-1065,1115,1125-1126,1133,1158,1180-1182,1194,1207-1208,1211,1221,1223,1226,1230,1247,1256-1261,1267,1272,1291,1371,1390,1399,1403,1407,1411,1415,1430,1438,1443,1446-1447,1449-1451,1469,1478-1482,1484-1485,1514,1525,1533,1535,1538-1544,1546,1548,1553-1554,1557,1559,1562-1568,1570-1571,1577,1580,1582,1595-1596,1631,1636,1644-1646,1648,1653-1654,1689,1697-1700,1709,1725,1728-1729,1746,1754-1756,1762,1770-1772,1779,1803-1804,1819-1820,1835,1840,1844-1849,1859-1862,1864-1873
+js/apps/pinball/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 37-40
+sdk/gui/style-rule.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 10
+js/apps/stickies/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 78-79,81
+js/apps/sheet/overlay.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 7,13-14,24-25,54-55,144,152-153,157-160,162-165,167,170,181-182,184-187,195-196,239,246,253,265-269,319-324,332-333,336,350-351,356,358,362-363,370,372,379-381,384,389-390,392-396,405,412,417-420,456-459,464-466,468-469,478,480-489,492-498,506,520,524-525,528,530,532-538,541-542,548,564,566,571,580,585
+js/apps/glider/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 39,101
+js/apps/tic80/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 4-5,46
+js/apps/paint/strokes.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 9
+js/clipart.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 12-22,90-134,137-168,173,176-183,187-188,190-194,196
+sdk/gui/taskbar.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-3,6,9-10,14,17-18,22-27,29,31-37,42,54-55
+js/linux/mode.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-33
+sdk/platform/vendors/ghostty-terminal.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 29-30,59,391-392
+js/apps/tic80/tic80-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2,13,16-17,30-31,58-102,125,129,213-214,239,246-251,257-258,263-264
+js/apps/glider/game.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 597
+js/taskbar/task-preview.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2-3,6-8,14-17,26-29,31,34-60,63,65-68,70,74,78-127,130,138-149,153,158-164
+  s_c3b6ea9ab7a35c::t_dfefbc33fd7b53 165
+js/apps/usage/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 131-132,162-164,338-339,350,385
+js/window-effects/cube.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 98,181
+scripts/e2e/wine-freeze-probe.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 136-139,273,320-326,363
+js/apps/tuxracer/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 35
+js/apps/chomp/app.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 15,29-30,89-91,93-94
+js/apps/weave/frame-nav.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 16,34-35
+js/apps/buzz/buzz-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-3,21-31,77,102-103,113-115,142-152,164-168,170,179,186-190,201-202,204,206,211,224-225,237,241,244,246,249,251,253,255,257,267,270-280,282-289,292,327-329,331,334
+js/window-actions.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2,14,49,77-78,80,108,137,349,535,1013
+js/apps/help/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 241
+js/net-fs/host.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 19,28,30-36,38,81-88,95-100,106-111,145-149,165-195,197
+  s_c3b6ea9ab7a35c::t_961a69c7e8476e 196,198
+js/scripting/permissions.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 20-21,24,26
+js/apps/mandelbrot/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 15-16,29,33,72,130-137,143
+js/apps/tic80/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 3-4,6,12-13,21,24
+js/apps/calendar/invite-card.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 72,87,212
+js/apps/machines/backends/vsock-mux.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 24,95,141,159,183,207
+js/desktop/icon-drag.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 18,58,66,72-73,80,84,88-89,102,104,113,121,127,137-138,141-142,147-148
+js/apps/machines/backends/screen.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 8-9,11,13,18-20,22-23,25-41
+js/apps/surf/iframe-driver.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 13,22,30
+js/taskbar/context-menu.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 4,10-11,14-15,26-27,38-39
+scripts/chirp/verify-tray.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 19,29-31,33,37,46,55
+js/apps/machines/backends/v86-9p-bridge.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 14,25-43,119-179
+  s_c3b6ea9ab7a35c::t_58af3338d5b342 180-181
+js/apps/wine/worker/guest-main.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 689
+js/apps/cam/view.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 35,124
+js/kernel/wasi/futex.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 26-35,84,135,293
+js/apps/burst/index.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 36,39,48,102,132-135,169-170
+sdk/platform/engine-host.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 35,76-77,114,120,217,219-220,359,498,521-522,535-536,545-546,561,602-604,606-607,610-616,620,646,661-662,664,668-669,688-689,705,776,798,806-807
+js/vfs/open-write.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 9-10,26-31,36,38,40,42,83-89,140,144-145,157-160,165,186-188,193-195,199,204-209,214-219
+sdk/platform/rich-text.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 32,34,65-72,286-287,306-307,470-471,1016
+js/version-history.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 22,33,35,123-124
+js/apps/wine/sab-pump.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 52,60-73,84-95
+sdk/gui/table-grid-model.test.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-41
+scripts/e2e/cut1-driver-smoke.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2-5,13-14,55-57,96,256,414-415
+js/apps/calc/scripting.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 13,31,47,70,72
+js/apps/flash/flash-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 10,24-25,171-174,176-177,182-190,194-215,221-223,228-232,236-245,249-259,282,294-295,304,308,319,322,324-326,357,359,403-413,416-421,425-427,430-436,441-442,450,455,550,616-647
+js/css-import.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 73-74
+js/apps/machines/image-store.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 28,175
+js/vfs/broadcast.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 1-34
+js/apps/executor/rootless-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 2,21-23,36-38,41-42,44,46-47,115-116,125-126,265-266,338,340,350,358,383,446-449,453,457,460,472,475,481,548-550,553-555,557-558,570-571,573,662-663,674-675,705-707,709,712,715,726,728,732-735,745-750,812,814,823,828,834,836,847,877-878,880-881,890,898-900,952-953,964,967-968,993,1043,1052,1064-1065,1067-1068,1092
+js/apps/glider/glider-window.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 4,7,11,20-22,29-32,57-61,66-88,101,103,106-115,223
+scripts/linux-demo/shoot-newtab-menu.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 30
+js/apps/wine/rootless-host.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 571-572,577
+scripts/e2e/boxedwine-ski.mjs
+  s_c3b6ea9ab7a35c::t_4918bad2064756 104
+sdk/platform/vendors/pdfjs.ts
+  s_c3b6ea9ab7a35c::t_4918bad2064756 4,9,12,40,53-55,218
+bun.lock
+  s_c3b6ea9ab7a35c::t_ec2748636b5a9b 21,31,200-241,280
+vendor/boxedwine/boxedwine-instrumentation.test.ts
+  s_c3b6ea9ab7a35c::t_15f2612cd5cd7c 3,7-34,48-141
+vendor/boxedwine/boxedwine.js
+  s_c3b6ea9ab7a35c::t_47db8ab0b7b531 1
+vendor/boxedwine/build.sh
+  s_c3b6ea9ab7a35c::t_11e6d51171a943 32-33,35-36
+vendor/boxedwine/diagnostics/README.md
+  s_c3b6ea9ab7a35c::t_86df1fa3267af4 1-36
+vendor/boxedwine/diagnostics/yore-profile.cpp
+  s_c3b6ea9ab7a35c::t_80181be3e311b0 1-493
+vendor/boxedwine/diagnostics/yore-profile.h
+  s_c3b6ea9ab7a35c::t_f0d2e596c7cedc 1-22
+vendor/boxedwine/patches/buffered-wine-profile.patch
+  s_c3b6ea9ab7a35c::t_0a183afec010f3 1-214
+vendor/boxedwine/patches/launch-hotloop-diagnostics.patch
+  s_c3b6ea9ab7a35c::t_5a8fadb7752dd5 77,83-91,107-138,147,160,172-178,182-185
+vendor/boxedwine/patches/sockets-vnet.patch
+  s_c3b6ea9ab7a35c::t_086ac00acfe9bf 5,723-747,796,1845-1847,4190-4202
+vendor/boxedwine/patches/worker-mainloop-setimmediate.patch
+  s_c3b6ea9ab7a35c::t_8ed433080b221b 1-19
+vendor/boxedwine/store-zip-entries.sh
+  s_c3b6ea9ab7a35c::t_bb209815126175 1-42
+vendor/boxedwine/wineyore/BUILD.md
+  s_c3b6ea9ab7a35c::t_dee528fd7f999e 38,47-48,50-51,66-70
+vendor/boxedwine/wineyore/build-fs.sh
+  s_c3b6ea9ab7a35c::t_5294cff0cbe545 4,77-81,148,150-152,189-215,229-240
+vendor/boxedwine/yore-boot.js
+  s_c3b6ea9ab7a35c::t_c59faaeadc2bee 16,171,173,178,181-204,207-211,308-311
+vendor/boxedwine/yore-net.js
+  s_c3b6ea9ab7a35c::t_b8395448f962ca 34-35,52-59,212-220
+vendor/executor/SOURCE.md
+  s_c3b6ea9ab7a35c::t_849d565001eb29 17-19,42
+vendor/executor/build.sh
+  s_c3b6ea9ab7a35c::t_7b3f9fa1c5db64 45
+vendor/executor/executor.mjs
+  s_c3b6ea9ab7a35c::t_7b38e92cb7dff5 2-3
+vendor/linux-wasm/SOURCE.md
+  s_c3b6ea9ab7a35c::t_c9546ebbb31813 11-14,22-23,42,48,51-52,57-61,64,67-72,79-83,85-86,106,108,113,134,140
+vendor/linux-wasm/runtime/abi.js
+  s_c3b6ea9ab7a35c::t_98e5023ea66813 100-112
+vendor/linux-wasm/runtime/boot-nix-system.js
+  s_c3b6ea9ab7a35c::t_15b358e836abf8 24
+vendor/linux-wasm/runtime/boot.js
+  s_c3b6ea9ab7a35c::t_31d5cd2d95de84 59,69,134-136,276
+vendor/linux-wasm/runtime/dylink.js
+  s_c3b6ea9ab7a35c::t_fdecf6449a5c60 50,435-440,445,451-471,710-717,823-828
+vendor/linux-wasm/runtime/ffi-codegen.js
+  s_c3b6ea9ab7a35c::t_a7b1370184214a 28,88-97,102-105,112-119,124,126-132,136-146,329-338,340,343-348,355-361,378-401,405,408-412
+vendor/linux-wasm/runtime/kernel-host.js
+  s_c3b6ea9ab7a35c::t_02f7e4ade2f36f 36,130-133,818-820
+vendor/linux-wasm/runtime/kernel-worker.js
+  s_c3b6ea9ab7a35c::t_1c3ac4295fefa4 323-330,352-359,453,1147-1214,1521-1547,1549-1552
+vendor/linux-wasm/runtime/mmu-uaccess.js
+  s_c3b6ea9ab7a35c::t_f03982753cf080 16-19
+vendor/linux-wasm/runtime/ninep/server.js
+  s_c3b6ea9ab7a35c::t_796f92101f8f34 239,261-263,273-323,350,422-426,447-449,453-458,468,470-473,516-531,555,562,578,611-612
+vendor/linux-wasm/runtime/softmmu-pass.js
+  s_c3b6ea9ab7a35c::t_7c572f7d5b5692 214-221,241-304,386-396,405-409,613-732,952-957,975-986,996,998-1008,1042-1046,1049,1067-1076,1085-1092,1128-1205,1213-1217,1227-1235,1238,1241,1243-1259,1262-1295,1319-1324,1326-1329,1359-1362,1364-1365,1396,1447,1450-1452,1906,1917-1926,1930,1998-1999,2024,2060-2068,2098,2101-2105,2142-2144,2153-2156,2179-2180,2228-2312,2401-2407,2412,2432-2443,2445-2453,2455
+vendor/linux-wasm/runtime/virtio/blk-disk.js
+  s_c3b6ea9ab7a35c::t_21f7520b8aa2b7 16-19,118-186
+vendor/linux-wasm/runtime/virtio/ninep-device.js
+  s_c3b6ea9ab7a35c::t_c4cfac7f22a541 10
+vendor/qemu/SOURCE.md
+  s_c3b6ea9ab7a35c::t_3bca9a1b52c2e1 257-258
+vendor/wine-demos/mirc/README.md
+  s_c3b6ea9ab7a35c::t_46e61841e4ac76 9-27
+vendor/wine-demos/mirc/build-package.sh
+  s_c3b6ea9ab7a35c::t_160abf929b9df6 1-27
+vendor/wine-demos/mirc/mirc.ini
+  s_c3b6ea9ab7a35c::t_999fb09419881e 9-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "f6ee6552003477ca140cc5f87972edf6108b4e45",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

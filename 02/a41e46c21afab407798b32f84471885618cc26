@@ -1,0 +1,31 @@
+sdk/gui/window-surface.ts
+  s_c3b6ea9ab7a35c::t_f67e89db95fc74 971-985,997,1021,1610,1624,1647
+js/apps/chirp/view.ts
+  s_c3b6ea9ab7a35c::t_8b4930f26e2b83 875,882
+js/properties-window.ts
+  s_c3b6ea9ab7a35c::t_ab84b04eac8463 185-200
+js/dialog.ts
+  s_c3b6ea9ab7a35c::t_70fff8d229b66b 154-155,167-168,175,210-225,228,247,310,320,354,588
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_8b4930f26e2b83 262,2021
+js/gui-app.ts
+  s_c3b6ea9ab7a35c::t_8b4930f26e2b83 117,175,357
+  s_c3b6ea9ab7a35c::t_92eddaae1727aa 293
+  s_c3b6ea9ab7a35c::t_9ffd7834152821 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "02a41e46c21afab407798b32f84471885618cc26",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

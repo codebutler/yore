@@ -1,0 +1,139 @@
+js/gui-app.ts
+  s_c3b6ea9ab7a35c::t_0e3a044b859aa8 25,53,116,118,122-123,141,156-157,167,173,177,182,214,272,279,303,305,341
+  s_c3b6ea9ab7a35c::t_8ef9efd05ddd84 278
+  s_c3b6ea9ab7a35c::t_e59efac118a03d 212-213,321
+  s_c3b6ea9ab7a35c::t_c985d2cb8870d7 261,325
+js/document-window.ts
+  s_c3b6ea9ab7a35c::t_dbb368fa6b1b36 312-314,316-318,320-329
+  s_c3b6ea9ab7a35c::t_cd040e373619bc 46
+  s_c3b6ea9ab7a35c::t_5bd4b36724b52c 60,80,211,315,319,446,449,453,573
+  s_c3b6ea9ab7a35c::t_13a2394e690470 280
+  s_c3b6ea9ab7a35c::t_07f851f2756104 659-661
+  s_c3b6ea9ab7a35c::t_08b0da5d19fc44 330-331
+js/apps/sheet/index.ts
+  s_c3b6ea9ab7a35c::t_a25577005a67d7 84,271
+  s_c3b6ea9ab7a35c::t_b5a05dd1d347ca 306
+js/apps/burst/burst-window.ts
+  s_c3b6ea9ab7a35c::t_a25577005a67d7 83,204-205,347,1355,1362,1366,1370,1383,1389,1391
+js/folder-sync/status-window.ts
+  s_c3b6ea9ab7a35c::t_0e32bce2c1b9ba 134
+js/app-registry.ts
+  s_c3b6ea9ab7a35c::t_babf0694202db3 497,716-718
+js/window-manager/dialog-host.ts
+  s_c3b6ea9ab7a35c::t_7e6f9dbe48e18d 531,535,645-646,649-650
+js/apps/scribe/index.ts
+  s_c3b6ea9ab7a35c::t_59e822be70bc83 42,59
+js/boot-session.ts
+  s_c3b6ea9ab7a35c::t_f152efb616b0a8 35,147-148,293,312,454,459,536,548
+js/window-actions.ts
+  s_c3b6ea9ab7a35c::t_d0a45cfff63a47 514,612,851
+  s_c3b6ea9ab7a35c::t_717405c924c1eb 48,74-78,978-984,1018-1022
+  s_c3b6ea9ab7a35c::t_1a1314f48a6dec 320-321,360,373,406,458,560,582,709
+  s_c3b6ea9ab7a35c::t_a205b241006cda 917
+  s_c3b6ea9ab7a35c::t_a7f52310489956 859-860,897-898
+js/doc-export.ts
+  s_c3b6ea9ab7a35c::t_5cd7c930fa489c 61
+js/linux/wayland-compositor.ts
+  s_c3b6ea9ab7a35c::t_ab6935961d9656 51-52,99,143,334-344,361-362,364-366
+  s_c3b6ea9ab7a35c::t_4a70e9780e6068 138,173,651,957,1122
+  s_c3b6ea9ab7a35c::t_37433d836b832d 1124,1275-1276,1279,1343,1403,1407,1427,1431-1432
+  s_c3b6ea9ab7a35c::t_900f7c05680ef6 804,807,826,828,855,857-858,861,876,892,924,926,934-937,940,966
+  s_c3b6ea9ab7a35c::t_48d830d9cfedf5 439-442,457,513-514,628-629,642-643,657,672,692,725
+js/run-dialog.ts
+  s_c3b6ea9ab7a35c::t_5b5ec015e8f55f 26,96,113,419-426,533,543
+js/apps/buzz/index.ts
+  s_c3b6ea9ab7a35c::t_ccba88e26935e9 70,87,186,262,366,403,477,498,524,685,846,853,989
+js/dialog.ts
+  s_c3b6ea9ab7a35c::t_038188beeaa97e 18,158,169-170,308,312-313,318,320,513,584,594
+js/apps/wine/wine-worker-shell.ts
+  s_c3b6ea9ab7a35c::t_ccba88e26935e9 420
+js/linux/xwayland-client-lifetime.test.ts
+  s_c3b6ea9ab7a35c::t_800cd564bf214b 14
+js/apps/burst/index.ts
+  s_c3b6ea9ab7a35c::t_a25577005a67d7 52,73,220,304
+sdk/gui/window-surface.ts
+  s_c3b6ea9ab7a35c::t_04a4025b7696d4 87,771-780,1321-1338,1341-1342
+  s_c3b6ea9ab7a35c::t_f25d8ad743c0cc 1340
+  s_c3b6ea9ab7a35c::t_1d39fe3950281a 1479
+  s_c3b6ea9ab7a35c::t_7e6f9dbe48e18d 1339
+  s_c3b6ea9ab7a35c::t_ab96f8f680e974 1343
+js/app-mount.ts
+  s_c3b6ea9ab7a35c::t_7e6f9dbe48e18d 736
+  s_c3b6ea9ab7a35c::t_e59efac118a03d 212-213,746
+  s_c3b6ea9ab7a35c::t_ddfdba959dfd02 223
+  s_c3b6ea9ab7a35c::t_529d5839378c05 626,629,631
+  s_c3b6ea9ab7a35c::t_4f6bf4060640d9 475-476,505,526,531,533,586,593,605,613-615,656,666-667,671-673,677-678,692,704-705,707,711,715,743,748,759,761
+  s_c3b6ea9ab7a35c::t_a671ad08f0a665 283-285
+  s_c3b6ea9ab7a35c::t_dbb368fa6b1b36 640-641
+  s_c3b6ea9ab7a35c::t_9e987a722e5fa8 324,328,357,380,385,401
+js/apps/page/index.ts
+  s_c3b6ea9ab7a35c::t_b5a05dd1d347ca 310
+  s_c3b6ea9ab7a35c::t_a25577005a67d7 36,78,275
+js/window-manager/index.ts
+  s_c3b6ea9ab7a35c::t_fbc6b11f5f88e5 19,25-28,196-197,204-205,393,619-620,634,716-717,721,732,752,759-760,762,766,768,773,782
+  s_c3b6ea9ab7a35c::t_07f851f2756104 633,756
+js/scripting/droplets.ts
+  s_c3b6ea9ab7a35c::t_3cefd34312a9dc 42,94,192-194
+js/apps/slide/slide-window.ts
+  s_c3b6ea9ab7a35c::t_b5a05dd1d347ca 1051,1053-1054,1058-1059,1101,1135-1136,1179
+  s_c3b6ea9ab7a35c::t_a00f6f7e7020cb 60
+js/apps/text/share.ts
+  s_c3b6ea9ab7a35c::t_5cd7c930fa489c 14,32,230
+js/apps/text/index.ts
+  s_c3b6ea9ab7a35c::t_ecc56cb83089c7 29,60,114,219,673,743,747
+js/apps/burst/share.ts
+  s_c3b6ea9ab7a35c::t_a25577005a67d7 13,40,121
+js/apps/paint/index.ts
+  s_c3b6ea9ab7a35c::t_6492cd3948a1e1 60,275
+js/apps/slide/index.ts
+  s_c3b6ea9ab7a35c::t_5c541123c93243 91,289,325,469
+js/html-canvas.ts
+  s_c3b6ea9ab7a35c::t_7e6f9dbe48e18d 704-705
+js/apps/wine/rootless-host.ts
+  s_c3b6ea9ab7a35c::t_ccba88e26935e9 586
+sdk/platform/window.ts
+  s_c3b6ea9ab7a35c::t_07f851f2756104 684-686
+  s_c3b6ea9ab7a35c::t_622894eef87678 254-260,262-263,579,592-596,622-625,627,647-653,659-683,687-744
+  s_c3b6ea9ab7a35c::t_0acf4bf61aa0a2 261
+  s_c3b6ea9ab7a35c::t_3b73e378958716 630-633,635-642
+  s_c3b6ea9ab7a35c::t_a671ad08f0a665 597-621
+  s_c3b6ea9ab7a35c::t_1d39fe3950281a 575,581-584,626,628-629,634,643-646
+  s_c3b6ea9ab7a35c::t_ccba88e26935e9 654-658
+  s_c3b6ea9ab7a35c::t_c032b87b3137c5 331-334
+  s_c3b6ea9ab7a35c::t_1e58f4ef0195d8 546-557,568-574,576-578
+  s_c3b6ea9ab7a35c::t_3f113406440681 580,745
+js/apps/paint/paint-window.ts
+  s_c3b6ea9ab7a35c::t_6492cd3948a1e1 638
+js/window-manager/window-el.ts
+  s_c3b6ea9ab7a35c::t_1d39fe3950281a 28
+js/apps/paint/share.ts
+  s_c3b6ea9ab7a35c::t_5cd7c930fa489c 21,50
+js/undo-history.ts
+  s_c3b6ea9ab7a35c::t_17d996c768e25f 36,229-233
+js/window-manager/cluster.ts
+  s_c3b6ea9ab7a35c::t_1d39fe3950281a 364
+  s_c3b6ea9ab7a35c::t_5bbdeff84e9a2a 33,302-313,315,320,323,327,329,334-335,338-339,346-347,359,362-363,370-372,374-375,381-384
+js/state.ts
+  s_c3b6ea9ab7a35c::t_37433d836b832d 3-4,10,15
+js/network/status-window.ts
+  s_c3b6ea9ab7a35c::t_0e32bce2c1b9ba 275,279,323
+js/properties-window.ts
+  s_c3b6ea9ab7a35c::t_c4d81d76db7d80 380-381
+  s_c3b6ea9ab7a35c::t_5298622b7c793c 20,24,330,353
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "ed722c86fddca200d949461fd06e0c41741db402",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

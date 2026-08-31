@@ -7,7 +7,13 @@ import { RWidget } from "./widget.ts";
 
 export class RButton extends RWidget {
   constructor(
-    recipe: "button" | "tool-button" | "ghost-button" | "segmented-item" | "tab" = "button",
+    recipe:
+      | "button"
+      | "tool-button"
+      | "ghost-button"
+      | "segmented-item"
+      | "segmented-pill-item"
+      | "tab" = "button",
   ) {
     super("button", recipe);
     this.control({ enabled: true }).semantics({ role: "button" });

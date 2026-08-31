@@ -188,7 +188,8 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
     .padX(8)
     .padY(6)
     .borderBottom(fg(0.12))
-    .children([search, catSelect, ratingSeg]);
+    .children([search, catSelect]);
+  bar.mountRetainedRoot(ratingSeg);
 
   // ── Results table ──
   const table = new DataTable<CompatEntry>()

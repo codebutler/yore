@@ -98,6 +98,13 @@ textarea[data-yore-recipe="input"] { height:auto; padding:4px 6px; font-family:'
 [data-yore-recipe="segmented-bar"] { box-sizing:border-box; display:flex; align-items:center; justify-content:center; border-bottom:1px solid rgb(var(--c-accent) / .25); }
 [data-yore-recipe="segmented-item"] { box-sizing:border-box; min-width:0; height:31px; border:1px solid transparent; border-radius:0; background:transparent; color:rgb(var(--c-fg) / .9); padding:5px 14px; font:inherit; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="segmented-item"][aria-pressed="true"] { background:rgb(var(--c-accent) / .45); }
+[data-yore-recipe="segmented-pill-bar"] { box-sizing:border-box; display:flex; align-items:stretch; gap:1px; }
+[data-yore-recipe="segmented-pill-item"] { box-sizing:border-box; flex:1 1 0; min-width:0; border:1px solid rgb(var(--c-fg) / .2); border-radius:0; padding:2px 0; background:transparent; color:rgb(var(--c-fg) / .7); font:inherit; font-size:13px; line-height:1.2; cursor:var(--cursor-pointer, pointer); }
+[data-yore-recipe="segmented-pill-item"]:first-child { border-radius:3px 0 0 3px; }
+[data-yore-recipe="segmented-pill-item"]:last-child { border-radius:0 3px 3px 0; }
+[data-yore-recipe="segmented-pill-item"]:not(:first-child) { border-left:0 solid transparent; }
+[data-yore-recipe="segmented-pill-item"]:hover { background:rgb(var(--c-fg) / .1); }
+[data-yore-recipe="segmented-pill-item"][aria-pressed="true"] { border-color:rgb(var(--c-accent) / .85); background:rgb(var(--c-accent) / .85); color:var(--bg-window); }
 [data-yore-recipe="tabs"] { box-sizing:border-box; display:flex; flex-wrap:nowrap; gap:2px; padding:4px 6px 0; border-bottom:1px solid rgb(var(--c-accent) / .4); background:rgb(var(--c-accent) / .08); overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; }
 [data-yore-recipe="tab"] { box-sizing:border-box; display:inline-flex; align-items:center; flex:0 0 auto; gap:6px; margin-bottom:-1px; border:1px solid rgb(var(--c-accent) / .3); border-bottom:0; border-radius:0; padding:4px 14px 5px; background:rgb(var(--c-accent) / .04); color:rgb(var(--c-fg) / .65); font-family:'VT323',monospace; font-size:14px; line-height:15px; white-space:nowrap; outline:none; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="tab"]:hover { color:rgb(var(--c-fg) / .9); }

@@ -127,6 +127,11 @@ export {
   RShareStatus as ShareStatus,
   type RShareStatusInfo as ShareStatusInfo,
 } from "./widgets/share-status.ts";
+export {
+  RSegmented,
+  RSegmented as Segmented,
+  type RSegmentedOptions as SegmentedOpts,
+} from "./widgets/segmented.ts";
 // Transitional names for dependency-closed retained subtrees that coexist
 // with legacy widgets during #950. Applications still import the public
 // toolkit facade; implementations remain one-per-file under ./widgets.
@@ -2408,88 +2413,6 @@ export class GhostButton extends Button {
       .minW(0) // tightly-fitted glyph buttons — no dialog minimum
       .hover((b) => b.bg("transparent"))
       .active((b) => b.bg("transparent"));
-  }
-}
-
-// A segmented control (filter tabs): one strip of flat buttons, exactly one
-// selected, driven by a Signal — the OS-standard look (centered, hairline
-// bottom border, selected segment washed in accent). Clicking a segment sets
-// the signal; the selected style tracks it reactively.
-export interface SegmentedOpts<T> {
-  /** "tabs" (default): the borderless underline-tab strip. "pill": a joined
-   *  bordered pill group — rounded outer corners, 1px gaps, solid-accent
-   *  selected segment (omnia's Titles/Full-text scope toggle). */
-  variant?: "tabs" | "pill";
-  /** Fires after the signal updates when the USER picks a segment (not on
-   *  programmatic .set) — omnia re-renders its list here. */
-  onChange?: (value: T) => void;
-}
-export class Segmented<T> extends Box {
-  constructor(
-    options: ReadonlyArray<{ value: T; label: string }>,
-    current: Signal<T>,
-    opts: SegmentedOpts<T> = {},
-  ) {
-    super();
-    const pick = (value: T) => {
-      if (current.get() === value) return;
-      current.set(value);
-      opts.onChange?.(value);
-    };
-    if (opts.variant === "pill") {
-      this.flexRow()
-        .items("stretch")
-        .gap(1)
-        .children(
-          options.map(({ value, label }, i) => {
-            const first = i === 0;
-            const last = i === options.length - 1;
-            const b = new GhostButton(label)
-              .grow()
-              .padY(2)
-              .padX(0)
-              .size(13)
-              .lineHeight(1.2)
-              .border(fg(0.2))
-              .bg("transparent")
-              .color(fg(0.7))
-              .cursor("pointer")
-              .rounded(first ? "3px 0 0 3px" : last ? "0 3px 3px 0" : 0)
-              .hover((s) => s.bg(fg(0.1)))
-              .selectedSolid(computed(() => current.get() === value))
-              // Border-color tracks selection separately from the shorthand
-              // so the non-first segments' removed left border survives the
-              // selected state.
-              .bindStyle(
-                "border-color",
-                computed(() => (current.get() === value ? accent(0.85) : fg(0.2))),
-              )
-              .onClick(() => pick(value));
-            if (!first) b.borderLeft("transparent", 0);
-            return b;
-          }),
-        );
-      return;
-    }
-    this.flexRow()
-      .justify("center")
-      .borderBottom(accent(0.25))
-      .children(
-        options.map(({ value, label }) =>
-          new Button(label)
-            .bg("transparent")
-            .border("transparent")
-            .rounded(0)
-            .minW(0) // segments are tabs, not command buttons
-            .padX(14)
-            .padY(5)
-            .selected(
-              computed(() => current.get() === value),
-              (b) => b.bg(accent(0.45)),
-            )
-            .onClick(() => pick(value)),
-        ),
-      );
   }
 }
 

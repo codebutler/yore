@@ -266,10 +266,9 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     .bindStyle(
       "border-right",
       computed(() => (modeSig.get() === "home" ? "none" : `1px solid ${fg(0.15)}`)),
-    )
-    .child(scopeRow)
-    .child(letters)
-    .child(vlist);
+    );
+  listCol.mountRetainedRoot(scopeRow);
+  listCol.child(letters).child(vlist);
 
   // ── Reader pane ─────────────────────────────────────────────────────
   // content.ts owns the HtmlView + empty-placeholder pane; this view only

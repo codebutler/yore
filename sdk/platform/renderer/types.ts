@@ -392,6 +392,8 @@ export type PaintRecipe =
   | "scroll-region"
   | "segmented-bar"
   | "segmented-item"
+  | "segmented-pill-bar"
+  | "segmented-pill-item"
   | "tabs"
   | "tab"
   | "tabs-subtle"

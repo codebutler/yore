@@ -47,6 +47,7 @@ import {
   Select,
   SearchField,
   SectionHeader,
+  Segmented,
   ShareStatus,
   Sidebar,
   Slider,
@@ -1109,6 +1110,60 @@ test("grouped selects and bound slider ranges stay semantic", () => {
   });
   sliderValue.set(35);
   expect(slider.state.control.value).toBe("35");
+});
+
+test("pill segmented controls preserve joined geometry and ignore repeat picks", () => {
+  const renderer = new RecordingRenderer();
+  const current = signal<"month" | "week">("month");
+  const changes: string[] = [];
+  const segmented = new Segmented(
+    [
+      { value: "month", label: "Month" },
+      { value: "week", label: "Week" },
+    ],
+    current,
+    { variant: "pill", onChange: (value) => changes.push(value) },
+  );
+  const [month, week] = segmented.childNodes;
+  const pressSegment = (id: RetainedNode["id"]) => ({
+    type: "press" as const,
+    id,
+    button: 0,
+    clientX: 10,
+    clientY: 10,
+    clickCount: 1,
+    pointerType: "mouse" as const,
+    bounds: { left: 0, top: 0, right: 100, bottom: 24, width: 100, height: 24 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+
+  expect(segmented.snapshot()).toMatchObject({
+    state: { paint: { recipe: "segmented-pill-bar" } },
+    children: [
+      {
+        state: {
+          paint: { recipe: "segmented-pill-item" },
+          semantics: { pressed: true },
+        },
+      },
+      {
+        state: {
+          paint: { recipe: "segmented-pill-item" },
+          semantics: { pressed: false },
+        },
+      },
+    ],
+  });
+
+  segmented.mount(renderer, "pill-segmented-test");
+  renderer.emit(pressSegment(week.id));
+  expect(current.get()).toBe("week");
+  expect(month.state.semantics.pressed).toBe(false);
+  expect(week.state.semantics.pressed).toBe(true);
+  expect(changes).toEqual(["week"]);
+  renderer.emit(pressSegment(week.id));
+  expect(changes).toEqual(["week"]);
+  segmented.dispose();
 });
 
 test("gradient copy, hidden bindings, and progress modes stay semantic", () => {

@@ -93,6 +93,7 @@ export { RGrid as Grid } from "./widgets/grid.ts";
 export { RHeading as Heading } from "./widgets/heading.ts";
 export { RFieldset as Fieldset } from "./widgets/fieldset.ts";
 export { RLegend as Legend } from "./widgets/legend.ts";
+export { RLabeledToolButton as LabeledToolButton } from "./widgets/labeled-tool-button.ts";
 export type {
   CodeEditorCollaborationId,
   CodeEditorLanguage,
@@ -2406,40 +2407,6 @@ export class GhostButton extends Button {
       .minW(0) // tightly-fitted glyph buttons — no dialog minimum
       .hover((b) => b.bg("transparent"))
       .active((b) => b.bg("transparent"));
-  }
-}
-
-/** A vertical icon-over-label toolbar action — the labeled counterpart of
- *  IconButton (archiver's Open/Extract/View/Up strip, machines' manager
- *  toolbar; unification #420 promotion). Ghost face: chromeless at rest,
- *  hairline-bordered wash on hover, accent wash while pressed. The tooltip
- *  defaults to the label — call .tooltip() after construction to override. */
-export class LabeledToolButton extends GhostButton {
-  constructor(icon: string, label: string) {
-    super();
-    this.flexCol()
-      .items("center")
-      .justify("center")
-      .gap(3)
-      .minW(56)
-      .padX(8)
-      .padY(5)
-      .rounded(4)
-      .color(fg(0.9))
-      .cursor("pointer")
-      // line-height:1 used to leak in from base-sheet.js's `yore-toolbar >
-      // button` descendant selector (a plain <button> direct child of the
-      // old <yore-toolbar> tag) — now that Toolbar renders a <div>, that
-      // selector no longer matches, so pin the same value explicitly to
-      // keep the icon-over-label column the same height (archiver's
-      // Open/Extract/View/Up strip, machines' manager toolbar).
-      .lineHeight(1)
-      .hover((b) => b.border(fg(0.2)).bg(fg(0.06)))
-      .active((b) => b.bg(accent(0.18)).border(accent(0.4)))
-      .tooltip(label)
-      .ariaLabel(label)
-      .child(new Icon(icon).w(22).h(22))
-      .child(new Label().text(label).size(12));
   }
 }
 

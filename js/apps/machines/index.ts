@@ -630,11 +630,11 @@ export function createMachines() {
               onDownload: () => start(),
             }),
         );
-        // Every close path (Cancel button, Escape, ×) lands here: abort the
-        // download and, unless it already completed, report a cancel.
-        const unsub = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
-          if (closingWin !== win) return;
-          unsub();
+        // Every close path (Cancel button, Escape, ×) lands here through the
+        // normalized opaque-window identity seam: dispose the retained owner,
+        // abort the download, and unless it completed report a cancel.
+        onWindowClose(win, () => {
+          dlView?.dispose();
           ctl.abort();
           done(false);
         });

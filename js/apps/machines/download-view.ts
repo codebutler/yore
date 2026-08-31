@@ -10,17 +10,16 @@ import {
   Window,
   Box,
   Span,
-  Para,
   Icon,
   Button,
   Label,
   Progress,
-  signal,
-  computed,
   fg,
   warn,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../../sdk/gui/retained-widgets.ts";
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 import { fmtMem } from "./store.ts";
 import type { ImageDownloadProgress } from "./image-store.ts";
 
@@ -31,6 +30,7 @@ export interface DownloadViewHandle {
   setPhase(phase: DownloadPhase): void;
   setProgress(p: ImageDownloadProgress): void;
   setError(message: string): void;
+  dispose(): void;
 }
 
 export interface DownloadViewOpts {
@@ -44,10 +44,10 @@ export interface DownloadViewOpts {
   onDownload: () => void;
 }
 
-export function buildDownloadView(
+function downloadView(
   chrome: WindowChrome,
   opts: DownloadViewOpts,
-): DownloadViewHandle {
+): Omit<DownloadViewHandle, "dispose"> {
   const phase = signal<DownloadPhase>("prompt");
   const progress = signal<ImageDownloadProgress>({
     loaded: opts.resumeBytes,
@@ -66,21 +66,21 @@ export function buildDownloadView(
         .flexCol()
         .gap(2)
         .child(new Span(opts.imageName).weight(700))
-        .child(new Span(`${fmtMem(opts.size)} disk image`).opacity(0.7).size("0.9em")),
+        .child(new Span(`${fmtMem(opts.size)} disk image`).opacity(0.7).size(14.4)),
     );
 
-  const resumeNote = new Para(
+  const resumeNote = new Label(
     opts.resumeBytes > 0
       ? `Resuming — ${fmtMem(opts.resumeBytes)} of ${fmtMem(opts.size)} is already downloaded.`
       : "",
   )
     .m(0)
-    .size("0.9em")
+    .size(14.4)
     .opacity(0.75)
     .bindVisible(computed(() => opts.resumeBytes > 0 && phase.get() === "prompt"));
 
   // ── Progress phase ──
-  const bar = new Progress().chunky().w("100%");
+  const bar = new Progress().chunky().wFull();
   const pctText = computed(() => {
     const p = progress.get();
     return p.total > 0 ? `${Math.floor((p.loaded / p.total) * 100)}%` : "";
@@ -101,7 +101,7 @@ export function buildDownloadView(
         .child(new Span("").bindText(pctText).opacity(0.8)),
     )
     .child(bar)
-    .child(new Label().size("0.9em").opacity(0.7).bindText(statusText))
+    .child(new Label().size(14.4).opacity(0.7).bindText(statusText))
     .bindVisible(computed(() => phase.get() === "downloading"));
 
   const errorBox = new Label()
@@ -110,12 +110,13 @@ export function buildDownloadView(
     .bindText(error)
     .bindVisible(computed(() => phase.get() === "error"));
 
-  const body = new Box().flex("1 1 auto").minH(0).scroll().flexCol().gap(12).p(14);
+  const body = new Box().grow().minH(0).scroll().flexCol().gap(12).p(14);
   body.children([head, resumeNote, progressBox, errorBox]);
 
   // ── Footer ──
-  const cancelBtn = new Button("Cancel").minW(76).padX(14).padY(3).onClick(opts.onCancel);
-  const downloadBtn = new Button("Download")
+  const cancelBtn = new Button().text("Cancel").minW(76).padX(14).padY(3).onClick(opts.onCancel);
+  const downloadBtn = new Button()
+    .text("Download")
     .minW(76)
     .padX(14)
     .padY(3)
@@ -139,4 +140,11 @@ export function buildDownloadView(
       phase.set("error");
     },
   };
+}
+
+export function buildDownloadView(
+  chrome: WindowChrome,
+  opts: DownloadViewOpts,
+): DownloadViewHandle {
+  return mountView(chrome, () => downloadView(chrome, opts));
 }

@@ -18,6 +18,7 @@ export async function runRetainedDomContract() {
   const { computed, signal } = reactive;
   const routedEvents = [];
   const controlEvents = [];
+  const labeledPresses = [];
   const gestureEvents = [];
   const host = document.createElement("div");
   host.id = "retained-dom-contract-host";
@@ -66,6 +67,9 @@ export async function runRetainedDomContract() {
   const checkbox = new Checkbox()
     .ariaLabel("Contract checkbox")
     .onChange((value) => controlEvents.push(`checked:${value}`));
+  const labeledCheckbox = new Checkbox("Labeled choice").onClick(() =>
+    labeledPresses.push("press"),
+  );
   const slider = new Slider(25, 0, 100, 5)
     .ariaLabel("Contract slider")
     .onInput((value) => controlEvents.push(`slider:${value}`));
@@ -111,6 +115,7 @@ export async function runRetainedDomContract() {
     .append(heading)
     .append(separator)
     .append(checkbox)
+    .append(labeledCheckbox)
     .append(slider)
     .append(select)
     .append(progress)
@@ -238,6 +243,14 @@ export async function runRetainedDomContract() {
   }
   checkboxElement.checked = true;
   checkboxElement.dispatchEvent(new Event("change", { bubbles: true }));
+  const labeledInput = [...host.querySelectorAll('input[type="checkbox"]')].find(
+    (element) => element !== checkboxElement,
+  );
+  const labeledText = labeledInput?.nextElementSibling;
+  if (!(labeledInput instanceof HTMLInputElement) || !(labeledText instanceof HTMLElement)) {
+    throw new Error("retained labeled checkbox was not realized");
+  }
+  labeledText.click();
   sliderElement.value = "40";
   sliderElement.dispatchEvent(new InputEvent("input", { bubbles: true }));
   selectElement.value = "all";
@@ -250,6 +263,8 @@ export async function runRetainedDomContract() {
     selectedOption: selectElement.value,
     progressValue: progressElement.value,
     progressMax: progressElement.max,
+    labeledText: labeledText.textContent,
+    labeledPresses: labeledPresses.length,
   };
   const gestureElement = host.querySelector('[aria-label="Contract gesture"]');
   if (!(gestureElement instanceof HTMLElement)) throw new Error("gesture target was not realized");

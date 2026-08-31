@@ -86,6 +86,8 @@ try {
     selectedOption: "all",
     progressValue: 0.4,
     progressMax: 1,
+    labeledText: "Labeled choice",
+    labeledPresses: 1,
   });
   assert.deepEqual(result.gestures.events, [
     "pointer:down",

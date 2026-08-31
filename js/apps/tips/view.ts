@@ -11,6 +11,7 @@
 // app's own URL scheme, see js/url-schemes.js) so a boot-time launch lands in
 // openUrl() — same as Stickies. system-defaults.js seeds it on first run.
 
+import { signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import {
   Window,
   Box,
@@ -18,12 +19,9 @@ import {
   Button,
   Checkbox,
   Icon,
-  signal,
-  computed,
   accent,
   fg,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../../sdk/gui/retained-widgets.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { now } from "../../time.ts";
 import { TIPS, tipIndexForDate } from "./tips.ts";
@@ -79,7 +77,7 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
   // overrides (the bulb hangs at the top of the full-height accent band).
   const banner = new Box()
     .flexRow()
-    .flexNone()
+    .shrink(0)
     .w(96)
     .items("start")
     .justify("center")
@@ -96,7 +94,7 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
     .gap(8)
     .padY(14)
     .padX(16)
-    .child(new Label().size(22).weight(700).text("Did You Know…"))
+    .child(new Label().size(22).weight("bold").text("Did You Know…"))
     .child(
       new Label()
         .size(15)
@@ -107,7 +105,7 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
 
   const footer = new Box()
     .flexRow()
-    .flexNone()
+    .shrink(0)
     .items("center")
     .justify("between")
     .gap(12)
@@ -119,8 +117,16 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
       new Box()
         .flexRow()
         .gap(8)
-        .child(new Button("Next Tip").onClick(() => cx.dispatch("next-tip")))
-        .child(new Button("Close").onClick(() => cx.dispatch("close"))),
+        .child(
+          new Button().text("Next Tip").onClick(() => {
+            cx.dispatch("next-tip");
+          }),
+        )
+        .child(
+          new Button().text("Close").onClick(() => {
+            cx.dispatch("close");
+          }),
+        ),
     );
 
   // items("stretch") undoes flexRow()'s align-items:center so the banner

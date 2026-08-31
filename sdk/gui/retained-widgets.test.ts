@@ -213,6 +213,31 @@ test("retained controls synchronize typed native value events", () => {
   ]);
 });
 
+test("labeled check controls and edge borders stay semantic", () => {
+  const checkbox = new Checkbox("Remember me").checked(true).disabled();
+  const footer = new Box().borderTop(fg(0.15)).borderRight(accent(0.3), 2).child(checkbox);
+
+  expect(footer.snapshot()).toMatchObject({
+    state: {
+      paint: {
+        borderTop: { color: fg(0.15), width: 1, pattern: "solid" },
+        borderRight: { color: accent(0.3), width: 2, pattern: "solid" },
+      },
+    },
+    children: [
+      {
+        kind: "checkbox",
+        state: {
+          content: { text: "Remember me" },
+          layout: { mode: "row", gap: 6 },
+          control: { checked: true, enabled: false },
+          semantics: { role: "checkbox", checked: true },
+        },
+      },
+    ],
+  });
+});
+
 test("pointer, wheel, and drag samples route without native event objects", () => {
   const renderer = new RecordingRenderer();
   const samples: string[] = [];

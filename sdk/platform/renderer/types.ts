@@ -180,6 +180,10 @@ export interface PaintState {
   readonly foreground?: ThemeColor;
   readonly background?: ThemeColor;
   readonly border?: BorderState;
+  readonly borderTop?: BorderState;
+  readonly borderRight?: BorderState;
+  readonly borderBottom?: BorderState;
+  readonly borderLeft?: BorderState;
   readonly shadow?: ShadowState;
   readonly transform?: TransformState;
   readonly motion?: MotionState;

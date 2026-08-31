@@ -240,6 +240,30 @@ export class RWidget extends RetainedNode {
     return this.paint({ border: { color, width, pattern } });
   }
 
+  borderTop(color: ThemeColor, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
+    return this.paint({ borderTop: { color, width, pattern } });
+  }
+
+  borderRight(
+    color: ThemeColor,
+    width = 1,
+    pattern: "solid" | "dashed" | "dotted" = "solid",
+  ): this {
+    return this.paint({ borderRight: { color, width, pattern } });
+  }
+
+  borderBottom(
+    color: ThemeColor,
+    width = 1,
+    pattern: "solid" | "dashed" | "dotted" = "solid",
+  ): this {
+    return this.paint({ borderBottom: { color, width, pattern } });
+  }
+
+  borderLeft(color: ThemeColor, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
+    return this.paint({ borderLeft: { color, width, pattern } });
+  }
+
   shadow(
     color: ThemeColor,
     offsetX = 0,
@@ -634,9 +658,11 @@ export class RTextArea extends RTextControl {
 }
 
 class RCheckControl extends RWidget {
-  constructor(kind: "checkbox" | "radio", checked = false) {
+  constructor(kind: "checkbox" | "radio", checked = false, label?: string) {
     super(kind);
     this.control({ checked, enabled: true }).semantics({ role: kind, checked });
+    this.flexRow().gap(6).cursor("pointer");
+    if (label !== undefined) this.text(label);
   }
 
   checked(value: boolean): this {
@@ -651,6 +677,10 @@ class RCheckControl extends RWidget {
     return this.own(effect(() => this.control({ enabled: !value.get() })));
   }
 
+  disabled(value = true): this {
+    return this.control({ enabled: !value });
+  }
+
   onChange(handler: (checked: boolean) => void): this {
     return this.onChangeEvent((event) => {
       const checked = event.checked ?? false;
@@ -661,8 +691,8 @@ class RCheckControl extends RWidget {
 }
 
 export class RCheckbox extends RCheckControl {
-  constructor(checked = false) {
-    super("checkbox", checked);
+  constructor(label?: string, checked = false) {
+    super("checkbox", checked, label);
   }
 }
 

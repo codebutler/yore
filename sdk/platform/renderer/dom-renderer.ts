@@ -30,6 +30,8 @@ interface Attachment {
   readonly id: WidgetId;
   readonly kind: WidgetKind;
   readonly element: HTMLElement;
+  readonly controlElement: HTMLElement | null;
+  readonly contentElement: HTMLElement | null;
   parent: WidgetId | null;
   children: WidgetId[];
   iconClass: string | null;
@@ -116,14 +118,18 @@ function elementFor(kind: WidgetKind): HTMLElement {
     case "text-area":
       return document.createElement("textarea");
     case "checkbox": {
+      const label = document.createElement("label");
       const input = document.createElement("input");
       input.type = "checkbox";
-      return input;
+      label.append(input, document.createElement("span"));
+      return label;
     }
     case "radio": {
+      const label = document.createElement("label");
       const input = document.createElement("input");
       input.type = "radio";
-      return input;
+      label.append(input, document.createElement("span"));
+      return label;
     }
     case "slider": {
       const input = document.createElement("input");
@@ -229,6 +235,10 @@ function textControl(element: HTMLElement): HTMLInputElement | HTMLTextAreaEleme
     : null;
 }
 
+function nativeControl(attachment: Attachment): HTMLElement {
+  return attachment.controlElement ?? attachment.element;
+}
+
 function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void {
   const style = element.style;
   if ("mode" in changes) {
@@ -323,6 +333,21 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     setStyle(
       style,
       "border",
+      border && `${border.width}px ${border.pattern} ${color(border.color)}`,
+    );
+  }
+  const borderEdges = [
+    ["borderTop", "border-top"],
+    ["borderRight", "border-right"],
+    ["borderBottom", "border-bottom"],
+    ["borderLeft", "border-left"],
+  ] as const;
+  for (const [key, property] of borderEdges) {
+    if (!(key in changes)) continue;
+    const border = changes[key];
+    setStyle(
+      style,
+      property,
       border && `${border.width}px ${border.pattern} ${color(border.color)}`,
     );
   }
@@ -459,7 +484,11 @@ function applyNamedPaintStates(element: HTMLElement, states: PaintState["states"
 
 function applyContent(attachment: Attachment, changes: Partial<ContentState>): void {
   const { element, kind } = attachment;
-  if ("text" in changes && attachment.children.length === 0) {
+  if ("text" in changes && attachment.contentElement) {
+    const value = changes.text ?? "";
+    if (attachment.contentElement.textContent !== value)
+      attachment.contentElement.textContent = value;
+  } else if ("text" in changes && attachment.children.length === 0) {
     const value = changes.text ?? "";
     if (element.textContent !== value) element.textContent = value;
   }
@@ -484,7 +513,8 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   if ("tooltip" in changes) setAttribute(element, "title", changes.tooltip);
 }
 
-function applyControl(element: HTMLElement, changes: Partial<ControlState>): void {
+function applyControl(attachment: Attachment, changes: Partial<ControlState>): void {
+  const element = nativeControl(attachment);
   const input = textControl(element);
   if ("value" in changes) {
     const value = changes.value ?? "";
@@ -548,12 +578,12 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RetainedSnaps
   applyLayout(attachment.element, snapshot.state.layout);
   applyPaint(attachment.element, snapshot.state.paint);
   applyContent(attachment, snapshot.state.content);
-  applySemantics(attachment.element, snapshot.state.semantics);
+  applySemantics(nativeControl(attachment), snapshot.state.semantics);
   applyInteractions(attachment, snapshot.state.interactions);
   reconcileChildren(tree, attachment, snapshot.children, new Map());
   // Select values resolve against their realized option children, so control
   // state is the final step of initial realization.
-  applyControl(attachment.element, snapshot.state.control);
+  applyControl(attachment, snapshot.state.control);
 }
 
 function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
@@ -562,10 +592,14 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     complete(tree, existing, snapshot);
     return existing;
   }
+  const element = elementFor(snapshot.kind);
+  const compoundControl = snapshot.kind === "checkbox" || snapshot.kind === "radio";
   const attachment: Attachment = {
     id: snapshot.id,
     kind: snapshot.kind,
-    element: elementFor(snapshot.kind),
+    element,
+    controlElement: compoundControl ? element.querySelector<HTMLInputElement>("input") : null,
+    contentElement: compoundControl ? element.querySelector<HTMLElement>("span") : null,
     parent: null,
     children: [],
     iconClass: null,
@@ -719,6 +753,10 @@ function installEventRouting(tree: DomTree, root: HTMLElement): void {
     const event = nativeEvent as MouseEvent;
     const target = eventAttachment(tree, event);
     if (!target) return;
+    // Activating a compound label emits one click from the label/span and a
+    // second synthetic click from its native input. Route only the input click
+    // so one user activation remains one retained press.
+    if (target.controlElement && event.target !== target.controlElement) return;
     respond(
       event,
       tree.events({
@@ -736,14 +774,14 @@ function installEventRouting(tree: DomTree, root: HTMLElement): void {
   listen(tree, root, "input", (event) => {
     const target = eventAttachment(tree, event);
     if (!target) return;
-    const control = textControl(target.element);
+    const control = textControl(nativeControl(target));
     if (control)
       respond(event, tree.events({ type: "input", id: target.id, value: control.value }));
   });
   listen(tree, root, "change", (event) => {
     const target = eventAttachment(tree, event);
     if (!target) return;
-    const element = target.element;
+    const element = nativeControl(target);
     const value = "value" in element ? String((element as HTMLInputElement).value) : "";
     const checked = element instanceof HTMLInputElement ? element.checked : null;
     respond(event, tree.events({ type: "change", id: target.id, value, checked }));
@@ -962,10 +1000,10 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
           applyContent(current, patch.changes);
           break;
         case "control":
-          applyControl(current.element, patch.changes);
+          applyControl(current, patch.changes);
           break;
         case "semantics":
-          applySemantics(current.element, patch.changes);
+          applySemantics(nativeControl(current), patch.changes);
           break;
         case "interactions":
           applyInteractions(current, patch.changes);
@@ -979,16 +1017,18 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
 
   command(tree: DomTree, command: RenderCommand): RenderResult {
     if (tree.stopped) throw new Error("retained DOM tree is unmounted");
-    const element = attachment(tree, command.id).element;
+    const current = attachment(tree, command.id);
+    const element = current.element;
+    const control = nativeControl(current);
     switch (command.type) {
       case "focus":
-        element.focus({ preventScroll: command.preventScroll });
+        control.focus({ preventScroll: command.preventScroll });
         return { type: "none" };
       case "blur":
-        element.blur();
+        control.blur();
         return { type: "none" };
       case "activate":
-        element.click();
+        control.click();
         return { type: "none" };
       case "measure": {
         const rect = element.getBoundingClientRect();
@@ -1011,10 +1051,10 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
         element.scrollTo({ left: command.left, top: command.top });
         return { type: "none" };
       case "read-text-selection": {
-        const control = textControl(element);
-        const start = control?.selectionStart;
-        const end = control?.selectionEnd;
-        const direction = control?.selectionDirection ?? "none";
+        const text = textControl(control);
+        const start = text?.selectionStart;
+        const end = text?.selectionEnd;
+        const direction = text?.selectionDirection ?? "none";
         return {
           type: "text-selection",
           selection:
@@ -1024,9 +1064,9 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
         };
       }
       case "set-text-selection": {
-        const control = textControl(element);
-        if (!control) throw new Error("text selection requires a text control");
-        control.setSelectionRange(
+        const text = textControl(control);
+        if (!text) throw new Error("text selection requires a text control");
+        text.setSelectionRange(
           command.selection.start,
           command.selection.end,
           command.selection.direction,

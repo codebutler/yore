@@ -1,0 +1,39 @@
+js/apps/flick/view.ts
+  s_c3b6ea9ab7a35c::t_beb6e130d0fb6e 26,341,362
+js/apps/stickies/index.ts
+  s_c3b6ea9ab7a35c::t_21eac888883c3a 15,171
+js/apps/mail/index.ts
+  s_c3b6ea9ab7a35c::t_19afcf3f373924 49
+  s_c3b6ea9ab7a35c::t_6f43d9b07768d7 45,118
+js/apps/linux/index.ts
+  s_c3b6ea9ab7a35c::t_5d824f76819782 17,95
+js/apps/text/index.ts
+  s_c3b6ea9ab7a35c::t_5d824f76819782 43,237
+js/apps/sheet/index.ts
+  s_c3b6ea9ab7a35c::t_5a06d61073f389 28,311
+  s_c3b6ea9ab7a35c::t_19afcf3f373924 32
+js/apps/slide/index.ts
+  s_c3b6ea9ab7a35c::t_5d824f76819782 25,334
+js/apps/paint/index.ts
+  s_c3b6ea9ab7a35c::t_5d824f76819782 25,30,285
+js/apps/burst/index.ts
+  s_c3b6ea9ab7a35c::t_5d824f76819782 27,313
+js/apps/machines/index.ts
+  s_c3b6ea9ab7a35c::t_d4e61dbc3e80b9 74,255
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "bed305ae3945ba840a28a4bd9db944f9edbdeb69",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

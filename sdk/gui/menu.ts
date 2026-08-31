@@ -385,7 +385,7 @@ interface KbRow {
 function wireMenuKeyboard(
   items: KbRow[],
   onClose: () => void,
-  opts: { onLeft?: () => void } = {},
+  opts: { onLeft?: () => void; onActivateClose?: () => void } = {},
 ): () => void {
   if (items.length === 0) return () => {};
 
@@ -449,7 +449,10 @@ function wireMenuKeyboard(
       }
       if (e.key === "Enter" || e.key === " ") {
         const ret = items[active].activate();
-        if (ret !== false) onClose();
+        // A selected leaf dismisses the whole menu stack, just like the
+        // pointer path in buildRow. Escape/ArrowLeft still close only the
+        // current submenu level so keyboard users can walk back up.
+        if (ret !== false) (opts.onActivateClose ?? onClose)();
         return true;
       }
       if (e.key === "Tab") {
@@ -845,6 +848,7 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts, kbItems: KbRow[]): void {
 
   ctrl.unregisterKb = wireMenuKeyboard(kbItems, () => stack.closeFrom(ctrl.depth), {
     onLeft: ctrl.depth > 0 ? () => stack.closeFrom(ctrl.depth) : undefined,
+    onActivateClose: closeAllMenus,
   });
 
   // One outside-click listener per stack — registered on the root, next

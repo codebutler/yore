@@ -75,7 +75,7 @@ interface FilerWin {
   _filerCurrentPath?: string | null;
   _filerSelectedPaths?: Set<string>;
   _geomKey?: string | null;
-  setAttribute(name: string, value: string): void;
+  setIcon(icon: string | null): void;
 }
 
 // A recursive-Find/folder-listing row's structural slice (payload typing
@@ -299,7 +299,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
     v.root.title(pathLabel(path));
     v.findScopeText.set("in " + pathLabel(path));
     const winIcon = path === "/" ? "px-computer" : (await glyphForPath(path)) || "px-folder";
-    w.setAttribute("icon", typeof winIcon === "string" ? winIcon : "px-folder");
+    w.setIcon(typeof winIcon === "string" ? winIcon : "px-folder");
     await tree.setCurrentPath(path);
     refreshTree();
   }

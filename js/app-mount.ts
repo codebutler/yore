@@ -616,6 +616,15 @@ async function doMountWindow(manifest: WindowManifest) {
     }
   }
 
+  // The semantic frame handle is the lifetime boundary for every mounted
+  // window. Removing its native frame (ordinary close, modal host teardown,
+  // sheet teardown, or process sweep) must dispose the retained
+  // WindowSurface exactly once so its body widgets, listeners, and reactive
+  // effects do not outlive the frame. The shared handle observer fires only
+  // after a real disconnect; temporary html-in-canvas reparenting remains
+  // connected and therefore does not tear the surface down.
+  frame.onDisconnect(() => surface.dispose());
+
   // ── Frame policy binding (#627 / #874 W2) ──
   // The WindowSurface is pure mechanics; the policy layer binds its intent/
   // gesture events and injects gesture policy here, at mount time:

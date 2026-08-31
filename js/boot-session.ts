@@ -291,10 +291,6 @@ export function showLogin({
       let off: (() => void) | null = null;
       let finished = false;
       let win: WindowHandle | null = null;
-      const disposeContent = () => {
-        bodyBox.dispose();
-        btnsBox.dispose();
-      };
       const finish = async (commit: boolean) => {
         if (finished) return;
         let name = "";
@@ -308,7 +304,6 @@ export function showLogin({
           loginChime(); // fire-and-forget; plays as the panel closes / curtain lifts
         }
         if (off) off();
-        disposeContent();
         win?.takeModalTeardown()?.(); // close the login modal
         if (ownCurtain) removeCurtain(c); // Log Off: lift its own curtain
         // boot: leave the curtain for runBootSession to lift
@@ -454,8 +449,6 @@ export function showLogOffDialog() {
       let win: WindowHandle | null = null;
       const close = () => {
         if (off) off();
-        bodyBox.dispose();
-        btnsBox.dispose();
         win?.takeModalTeardown()?.();
         removeCurtain(c);
       };
@@ -543,8 +536,6 @@ function showMobileWarning() {
           } catch {}
         }
         if (off) off();
-        bodyBox.dispose();
-        btnsBox.dispose();
         win?.takeModalTeardown()?.();
         resolve();
       };

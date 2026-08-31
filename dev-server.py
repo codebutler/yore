@@ -10,7 +10,7 @@
 # headers, so production stamps them in sw.js
 # (registered by boot.js before any module loads); this serves them directly.
 #
-# Usage: python3 dev-server.py [port]   (default 8000)
+# Usage: python3 dev-server.py [port]   (default 8000, loopback only)
 
 import sys
 import mimetypes
@@ -64,8 +64,8 @@ class NoCacheHandler(SimpleHTTPRequestHandler):
 
 if __name__ == '__main__':
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
-    with ThreadingHTTPServer(('', port), NoCacheHandler) as httpd:
-        print(f'serving on http://localhost:{port} (no-cache)')
+    with ThreadingHTTPServer(('127.0.0.1', port), NoCacheHandler) as httpd:
+        print(f'serving on http://127.0.0.1:{port} (no-cache)')
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:

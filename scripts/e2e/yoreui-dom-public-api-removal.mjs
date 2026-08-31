@@ -1,0 +1,754 @@
+// Browser acceptance coverage for the YoreUI DOM-public-API removal plan.
+//
+// Run against the repository dev server (which supplies the required
+// COOP/COEP + no-cache headers):
+//   python3 dev-server.py 8000
+//   bun scripts/e2e/yoreui-dom-public-api-removal.mjs
+
+// This deliberately drives the public, semantic APIs in page code. DOM reads
+// below are assertions made by the external test driver, not app call sites.
+
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const BASE = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+const ONLY = process.env.YORE_E2E_ONLY || "";
+const results = [];
+const pageErrors = [];
+
+const browser = await chromium.launch({
+  args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+});
+const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+page.setDefaultTimeout(12_000);
+page.on("pageerror", (error) => pageErrors.push(String(error?.stack || error?.message || error)));
+await page.addInitScript(() => {
+  try {
+    localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
+  } catch {}
+});
+
+async function step(name, fn) {
+  if (ONLY && !name.toLowerCase().includes(ONLY.toLowerCase())) return;
+  await fn();
+  results.push(name);
+  console.log(`PASS ${name}`);
+}
+
+async function waitForDesktop() {
+  await page.goto(`${BASE}/?user=YoreUI%20E2E&saver=0&welcome=0&mocknet=1`, {
+    waitUntil: "domcontentloaded",
+  });
+  await page.waitForSelector("#yore-taskbar", { state: "visible", timeout: 20_000 });
+  await page.waitForFunction(
+    async () => {
+      try {
+        const registry = await import("/js/app-registry.ts");
+        return registry.appsByKind("app").length > 0;
+      } catch {
+        return false;
+      }
+    },
+    null,
+    { timeout: 20_000 },
+  );
+  await page.evaluate(() => document.fonts.ready);
+}
+
+function menuRows() {
+  return page.locator('yore-surface[role="menu"]');
+}
+
+try {
+  await waitForDesktop();
+
+  await step("menu keyboard, lazy submenu, disabled/radio/keepOpen", async () => {
+    await page.evaluate(async () => {
+      const { openMenu } = await import("/sdk/gui/menu.ts");
+      window.__yoreMenuProbe = { actions: [], closes: 0 };
+      openMenu({
+        x: 180,
+        y: 150,
+        onClose: () => window.__yoreMenuProbe.closes++,
+        items: [
+          { label: "Alpha", action: () => window.__yoreMenuProbe.actions.push("alpha") },
+          {
+            label: "Disabled",
+            disabled: true,
+            action: () => window.__yoreMenuProbe.actions.push("disabled"),
+          },
+          {
+            label: "Lazy",
+            items: async () => [
+              { label: "Child", action: () => window.__yoreMenuProbe.actions.push("child") },
+            ],
+          },
+          {
+            label: "Radio A",
+            current: true,
+            indicator: "radio",
+            radioGroup: "mode",
+            keepOpen: true,
+            action: () => window.__yoreMenuProbe.actions.push("radio-a"),
+          },
+          {
+            label: "Radio B",
+            indicator: "radio",
+            radioGroup: "mode",
+            keepOpen: true,
+            action: () => window.__yoreMenuProbe.actions.push("radio-b"),
+          },
+          {
+            label: "Keep",
+            keepOpen: true,
+            action: () => window.__yoreMenuProbe.actions.push("keep"),
+          },
+          { label: "Zulu", action: () => window.__yoreMenuProbe.actions.push("zulu") },
+        ],
+      });
+    });
+    await menuRows().first().waitFor({ state: "visible" });
+
+    // Current radio is the initial keyboard selection; Home/End prove the
+    // absorbed navigation policy, and disabled never enters the key rows.
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowRight");
+    await page.waitForFunction(
+      () => document.querySelectorAll('yore-surface[role="menu"]').length === 2,
+    );
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(
+      () => document.querySelectorAll('yore-surface[role="menu"]').length === 0,
+    );
+    assert.deepEqual(await page.evaluate(() => window.__yoreMenuProbe.actions), ["child"]);
+
+    await page.evaluate(async () => {
+      const { openMenu } = await import("/sdk/gui/menu.ts");
+      openMenu({
+        x: 180,
+        y: 150,
+        items: [
+          {
+            label: "Radio A",
+            current: true,
+            indicator: "radio",
+            radioGroup: "mode",
+            keepOpen: true,
+            action: () => window.__yoreMenuProbe.actions.push("radio-a"),
+          },
+          {
+            label: "Radio B",
+            indicator: "radio",
+            radioGroup: "mode",
+            keepOpen: true,
+            action: () => window.__yoreMenuProbe.actions.push("radio-b"),
+          },
+          {
+            label: "Keep",
+            keepOpen: true,
+            action: () => window.__yoreMenuProbe.actions.push("keep"),
+          },
+          { label: "Zulu", action: () => window.__yoreMenuProbe.actions.push("zulu") },
+        ],
+      });
+    });
+    await menuRows().first().waitFor({ state: "visible" });
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    assert.equal(await menuRows().count(), 1, "radio keepOpen should retain the menu");
+    await page.keyboard.press("End");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Enter");
+    assert.equal(await menuRows().count(), 1, "command keepOpen should retain the menu");
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(
+      () => document.querySelectorAll('yore-surface[role="menu"]').length === 0,
+    );
+    assert.deepEqual(await page.evaluate(() => window.__yoreMenuProbe.actions), [
+      "child",
+      "radio-b",
+      "keep",
+      "zulu",
+    ]);
+  });
+
+  await step("popover placement, Escape/outside dismissal, one-time disposal", async () => {
+    await page.evaluate(async () => {
+      const { Box } = await import("/sdk/gui/toolkit.ts");
+      const { openPopover } = await import("/sdk/gui/surface.ts");
+      window.__yorePopoverProbe = { dismisses: 0, disposes: 0 };
+      class Probe extends Box {
+        dispose() {
+          window.__yorePopoverProbe.disposes++;
+          super.dispose();
+        }
+      }
+      window.__yorePopoverHandle = openPopover({
+        anchor: {
+          left: innerWidth - 12,
+          right: innerWidth - 4,
+          top: innerHeight - 12,
+          bottom: innerHeight - 4,
+        },
+        placement: "bottom-end",
+        content: new Probe().w(180).h(90).text("Popover probe"),
+        onDismiss: () => window.__yorePopoverProbe.dismisses++,
+      });
+    });
+    const popover = page.locator("yore-surface").filter({ hasText: "Popover probe" });
+    await popover.waitFor({ state: "visible" });
+    const rect = await popover.boundingBox();
+    assert.ok(rect && rect.x >= 8 && rect.y >= 8);
+    assert.ok(rect.x + rect.width <= 1272 && rect.y + rect.height <= 852);
+    await page.keyboard.press("Escape");
+    await popover.waitFor({ state: "detached" });
+    assert.deepEqual(await page.evaluate(() => window.__yorePopoverProbe), {
+      dismisses: 1,
+      disposes: 1,
+    });
+
+    await page.evaluate(async () => {
+      const { Box } = await import("/sdk/gui/toolkit.ts");
+      const { openPopover } = await import("/sdk/gui/surface.ts");
+      openPopover({
+        anchor: { left: 300, right: 340, top: 200, bottom: 220 },
+        content: new Box().text("Outside probe"),
+        onDismiss: () => window.__yorePopoverProbe.dismisses++,
+      });
+    });
+    const outside = page.locator("yore-surface").filter({ hasText: "Outside probe" });
+    await outside.waitFor({ state: "visible" });
+    await page.mouse.click(5, 5);
+    await outside.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => window.__yorePopoverProbe.dismisses), 2);
+  });
+
+  await step("semantic window mount, drag, resize, minimize/maximize/close", async () => {
+    await page.evaluate(async () => {
+      const { mountToolkitWindow } = await import("/js/gui-app.ts");
+      const { Box } = await import("/sdk/gui/toolkit.ts");
+      const { showWindowGroup } = await import("/js/window-actions.ts");
+      const { win } = await mountToolkitWindow(
+        { app: "yore-e2e", title: "Semantic Window", width: 420, height: 300 },
+        (chrome) => chrome.root.child(new Box().text("Semantic body")),
+      );
+      win.setFrame({ left: 250, top: 160, width: 420, height: 300 });
+      showWindowGroup(win);
+      window.__yoreWindowProbe = win;
+    });
+    const win = page.locator('.yore-window[app="yore-e2e"]');
+    await win.waitFor({ state: "visible" });
+    await win.getByText("Semantic body").waitFor({ state: "visible" });
+    const beforeDrag = await win.boundingBox();
+    const titlebar = win.locator("yore-titlebar");
+    const tb = await titlebar.boundingBox();
+    assert.ok(beforeDrag && tb);
+    await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(tb.x + tb.width / 2 + 64, tb.y + tb.height / 2 + 40, { steps: 6 });
+    await page.mouse.up();
+    const afterDrag = await win.boundingBox();
+    assert.ok(afterDrag && afterDrag.x > beforeDrag.x + 40 && afterDrag.y > beforeDrag.y + 20);
+
+    const grip = win.locator("yore-resize");
+    const gr = await grip.boundingBox();
+    assert.ok(gr);
+    await page.mouse.move(gr.x + gr.width / 2, gr.y + gr.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(gr.x + gr.width / 2 + 56, gr.y + gr.height / 2 + 32, { steps: 6 });
+    await page.mouse.up();
+    const afterResize = await win.boundingBox();
+    assert.ok(
+      afterResize &&
+        afterResize.width > afterDrag.width + 30 &&
+        afterResize.height > afterDrag.height + 15,
+    );
+
+    await page.evaluate(async () => {
+      const { minimizeWindow } = await import("/js/window-actions.ts");
+      minimizeWindow(window.__yoreWindowProbe);
+    });
+    await page.waitForFunction(() =>
+      document.querySelector('.yore-window[app="yore-e2e"]')?.classList.contains("minimized"),
+    );
+    await page.evaluate(async () => {
+      const { restoreWindow } = await import("/js/window-actions.ts");
+      restoreWindow(window.__yoreWindowProbe);
+    });
+    await page.waitForFunction(
+      () =>
+        !document.querySelector('.yore-window[app="yore-e2e"]')?.classList.contains("minimized"),
+    );
+
+    const floating = await win.boundingBox();
+    await page.evaluate(async () => {
+      const { maximizeWindow } = await import("/js/window-actions.ts");
+      maximizeWindow(window.__yoreWindowProbe);
+    });
+    await page.waitForFunction(() =>
+      document.querySelector('.yore-window[app="yore-e2e"]')?.classList.contains("maximized"),
+    );
+    const maximized = await win.boundingBox();
+    assert.ok(floating && maximized && maximized.width > floating.width);
+    await page.evaluate(async () => {
+      const { unmaximizeWindow } = await import("/js/window-actions.ts");
+      unmaximizeWindow(window.__yoreWindowProbe);
+    });
+    await page.waitForFunction(
+      () =>
+        !document.querySelector('.yore-window[app="yore-e2e"]')?.classList.contains("maximized"),
+    );
+    const restored = await win.boundingBox();
+    assert.ok(restored && Math.abs(restored.width - floating.width) < 3);
+    await page.waitForFunction(
+      () => !document.querySelector('.yore-window[app="yore-e2e"]')?.hasAttribute("data-animating"),
+    );
+
+    const closed = await page.evaluate(async () => {
+      const { closeWindow } = await import("/js/window-actions.ts");
+      return closeWindow(window.__yoreWindowProbe);
+    });
+    assert.equal(closed, true);
+    await win.waitFor({ state: "detached" });
+  });
+
+  await step("dialog widget ownership and Start Menu keyboard parity", async () => {
+    await page.evaluate(async () => {
+      const { Box } = await import("/sdk/gui/toolkit.ts");
+      const { customDialog } = await import("/js/dialog.ts");
+      window.__yoreDialogProbe = { disposes: 0, result: null };
+      class Probe extends Box {
+        dispose() {
+          window.__yoreDialogProbe.disposes++;
+          super.dispose();
+        }
+      }
+      customDialog({
+        title: "Widget Dialog",
+        body: new Probe().text("Owned dialog widget"),
+        okLabel: "Accept",
+      }).then((result) => (window.__yoreDialogProbe.result = result));
+    });
+    const dialog = page.locator('.yore-window.yore-dialog[name="Widget Dialog"]');
+    await dialog.waitFor({ state: "visible" });
+    await dialog.getByRole("button", { name: "Accept" }).click();
+    await dialog.waitFor({ state: "detached" });
+    await page.waitForFunction(
+      () => window.__yoreDialogProbe.result === true && window.__yoreDialogProbe.disposes === 1,
+    );
+    assert.deepEqual(await page.evaluate(() => window.__yoreDialogProbe), {
+      disposes: 1,
+      result: true,
+    });
+
+    await page.locator("#yore-start-button").click();
+    const start = page.locator("#yore-start-menu");
+    await start.waitFor({ state: "visible" });
+    // Its keyboard broker is loaded lazily after the async VFS-backed menu
+    // construction; visible layout can precede that registration by a turn.
+    await page.waitForTimeout(100);
+    await page.keyboard.press("End");
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Escape");
+    await start.waitFor({ state: "detached" });
+  });
+
+  await step("listbox outside-dismissal veto and retained row lifecycle", async () => {
+    await page.evaluate(async () => {
+      const { Box } = await import("/sdk/gui/toolkit.ts");
+      const { openListbox } = await import("/sdk/gui/listbox.ts");
+      window.__yoreListboxProbe = { activated: [], dismissed: 0 };
+      const handle = openListbox({
+        anchor: { left: 220, right: 420, top: 260, bottom: 290 },
+        placement: "bottom-start",
+        matchWidth: true,
+        renderRow: (item) => new Box().padX(6).padY(6).text(item),
+        onActivate: (item) => window.__yoreListboxProbe.activated.push(item),
+        canDismissOutside: ({ x }) => x > 50,
+        onDismiss: () => window.__yoreListboxProbe.dismissed++,
+      });
+      handle.setItems(["First suggestion", "Second suggestion"]);
+      handle.setHighlight(1);
+      window.__yoreListboxHandle = handle;
+    });
+    await page.locator("yore-surface").last().waitFor({ state: "visible" });
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("yore-surface")].some((host) =>
+        host.shadowRoot?.textContent?.includes("First suggestion"),
+      ),
+    );
+    await page.evaluate(() => {
+      const host = [...document.querySelectorAll("yore-surface")].find((candidate) =>
+        candidate.shadowRoot?.textContent?.includes("First suggestion"),
+      );
+      host?.setAttribute("data-yore-e2e", "listbox");
+    });
+    const listbox = page.locator('yore-surface[data-yore-e2e="listbox"]');
+    await listbox.getByText("First suggestion").click();
+    assert.deepEqual(await page.evaluate(() => window.__yoreListboxProbe.activated), [
+      "First suggestion",
+    ]);
+    await page.mouse.click(5, 5);
+    assert.equal(await listbox.count(), 1, "value-only veto should retain the listbox");
+    await page.mouse.click(1000, 50);
+    await listbox.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => window.__yoreListboxProbe.dismissed), 1);
+  });
+
+  await step("Quick Look, shortcut help, and Gecko popup hosts", async () => {
+    await page.evaluate(async () => {
+      const vfs = await import("/js/vfs/index.ts");
+      const quickLook = await import("/js/quick-look.ts");
+      await quickLook.openQuickLook(await vfs.stat("/Home/Documents"));
+    });
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("yore-surface")].some((host) =>
+        host.shadowRoot?.textContent?.includes("Documents"),
+      ),
+    );
+    await page.evaluate(() => {
+      const host = [...document.querySelectorAll("yore-surface")].find((candidate) =>
+        candidate.shadowRoot?.textContent?.includes("Documents"),
+      );
+      host?.setAttribute("data-yore-e2e", "quick-look");
+    });
+    const quickLook = page.locator('yore-surface[data-yore-e2e="quick-look"]');
+    await quickLook.waitFor({ state: "visible" });
+    await page.keyboard.press("Escape");
+    await quickLook.waitFor({ state: "detached" });
+
+    await page.evaluate(async () => (await import("/js/window-shortcuts.ts")).toggleHelp());
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("yore-surface")].some((host) =>
+        host.shadowRoot?.textContent?.includes("KEYBOARD SHORTCUTS"),
+      ),
+    );
+    await page.evaluate(() => {
+      const host = [...document.querySelectorAll("yore-surface")].find((candidate) =>
+        candidate.shadowRoot?.textContent?.includes("KEYBOARD SHORTCUTS"),
+      );
+      host?.setAttribute("data-yore-e2e", "shortcut-help");
+    });
+    const help = page.locator('yore-surface[data-yore-e2e="shortcut-help"]');
+    await help.waitFor({ state: "visible" });
+    await page.keyboard.press("Escape");
+    await help.waitFor({ state: "detached" });
+
+    await page.evaluate(async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 400;
+      canvas.height = 300;
+      Object.assign(canvas.style, {
+        position: "fixed",
+        left: "100px",
+        top: "100px",
+        width: "400px",
+        height: "300px",
+      });
+      document.body.appendChild(canvas);
+      window.__yoreGeckoProbe = { rollups: 0 };
+      const { createPopupHost } = await import("/js/gecko/popup-host.ts");
+      const host = createPopupHost({
+        canvas,
+        engineSize: () => ({ w: 400, h: 300 }),
+        engine: () => ({ rollup: () => window.__yoreGeckoProbe.rollups++ }),
+      });
+      host.sync([
+        {
+          id: 7,
+          x: 20,
+          y: 30,
+          w: 24,
+          h: 16,
+          pixels: new Uint8Array(24 * 16 * 4).fill(180),
+        },
+      ]);
+      window.__yoreGeckoHost = host;
+      window.__yoreGeckoCanvas = canvas;
+    });
+    const geckoPopup = page.locator("yore-surface canvas").last();
+    await geckoPopup.waitFor({ state: "visible" });
+    const popupRect = await geckoPopup.boundingBox();
+    assert.ok(popupRect && popupRect.x >= 100 && popupRect.y >= 100);
+    await page.mouse.click(900, 80);
+    await page.waitForFunction(() => window.__yoreGeckoProbe.rollups === 1);
+    await geckoPopup.waitFor({ state: "detached" });
+    await page.evaluate(() => {
+      window.__yoreGeckoHost.destroy();
+      window.__yoreGeckoCanvas.remove();
+    });
+  });
+
+  await step("Run, Properties, Network, Filer path, and parented sheet flows", async () => {
+    await page.evaluate(async () => (await import("/js/run-dialog.ts")).openRunDialog("te"));
+    const run = page.locator('.yore-window[app="run"]');
+    await run.waitFor({ state: "visible" });
+    await run.locator("input").fill("te");
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("yore-surface")].some((host) =>
+        /Text|Terminal/.test(host.shadowRoot?.textContent ?? ""),
+      ),
+    );
+    await page.evaluate(() => {
+      const host = [...document.querySelectorAll("yore-surface")].find((candidate) =>
+        /Text|Terminal/.test(candidate.shadowRoot?.textContent ?? ""),
+      );
+      host?.setAttribute("data-yore-e2e", "run-suggestions");
+    });
+    const suggestions = page.locator('yore-surface[data-yore-e2e="run-suggestions"]');
+    await suggestions.waitFor({ state: "visible" });
+    const inputRect = await run.locator("input").boundingBox();
+    assert.ok(inputRect);
+    await page.mouse.click(inputRect.x + inputRect.width / 2, inputRect.y + inputRect.height / 2);
+    assert.equal(await suggestions.count(), 1, "Run owns clicks inside its window");
+    await page.mouse.click(1100, 100);
+    await suggestions.waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await run.waitFor({ state: "detached" });
+
+    await page.evaluate(async () => {
+      window.__yoreLogOffDone = false;
+      (await import("/js/boot-session.ts"))
+        .showLogOffDialog()
+        .then(() => (window.__yoreLogOffDone = true));
+    });
+    const logOff = page.locator('.yore-window[name="Log Off Yore"]');
+    await logOff.waitFor({ state: "visible" });
+    await logOff.getByRole("button", { name: "Cancel" }).click();
+    await logOff.waitFor({ state: "detached" });
+    await page.waitForFunction(() => window.__yoreLogOffDone === true);
+
+    await page.evaluate(async () => {
+      const vfs = await import("/js/vfs/index.ts");
+      await (
+        await import("/js/properties-window.ts")
+      ).showProperties(await vfs.stat("/Home/Documents"));
+      await (await import("/js/network/tray.ts")).openNetworkStatus();
+      await (await import("/js/app-registry.ts")).openApp("filer");
+    });
+    const properties = page.locator('.yore-window[app="properties"]');
+    const network = page.locator('.yore-window[app="network"]');
+    const filer = page.locator('.yore-window[app="filer"]');
+    await properties.waitFor({ state: "visible" });
+    await network.waitFor({ state: "visible" });
+    await filer.waitFor({ state: "visible" });
+    assert.ok(await filer.getByText(/Home|Computer/).count(), "Filer path UI should mount");
+    if (pageErrors.length) {
+      throw new Error(`system flow page error: ${pageErrors.join(" | ")}`);
+    }
+
+    await page.evaluate(async () => {
+      const { mountToolkitWindow } = await import("/js/gui-app.ts");
+      const { Box } = await import("/sdk/gui/toolkit.ts");
+      const { showWindowGroup } = await import("/js/window-actions.ts");
+      const { customDialog } = await import("/js/dialog.ts");
+      const { win } = await mountToolkitWindow(
+        { app: "yore-sheet-parent", title: "Sheet Parent", width: 440, height: 300 },
+        (chrome) => chrome.root.child(new Box().text("Parent body")),
+      );
+      showWindowGroup(win);
+      window.__yoreSheetParent = win;
+      window.__yoreSheetResult = null;
+      customDialog({
+        title: "Attached Sheet",
+        body: new Box().text("Sheet body"),
+        parent: win,
+      }).then((result) => (window.__yoreSheetResult = result));
+    });
+    const parent = page.locator('.yore-window[app="yore-sheet-parent"]');
+    const sheet = page.locator('.yore-window.yore-dialog-sheet[name="Attached Sheet"]');
+    await sheet.waitFor({ state: "visible" });
+    assert.equal(await parent.locator("yore-body").getAttribute("inert"), "");
+    await sheet.getByRole("button", { name: "OK" }).click();
+    await sheet.waitFor({ state: "detached" });
+    assert.equal(await parent.locator("yore-body").getAttribute("inert"), null);
+
+    await page.evaluate(async () => {
+      const { closeWindow } = await import("/js/window-actions.ts");
+      const { windowHandle } = await import("/sdk/platform/window.ts");
+      const wins = [
+        ...document.querySelectorAll(
+          '.yore-window[app="properties"],.yore-window[app="network"],.yore-window[app="filer"]',
+        ),
+      ];
+      for (const win of wins) await closeWindow(windowHandle(win));
+      await closeWindow(window.__yoreSheetParent);
+    });
+  });
+
+  await step("cluster carry and document title/dirty/history semantics", async () => {
+    await page.evaluate(async () => {
+      const { mountToolkitWindow } = await import("/js/gui-app.ts");
+      const { Box } = await import("/sdk/gui/toolkit.ts");
+      const { showWindowGroup } = await import("/js/window-actions.ts");
+      const make = (manifest, text) =>
+        mountToolkitWindow(manifest, (chrome) => chrome.root.child(new Box().text(text)));
+      const lead = await make(
+        {
+          app: "yore-cluster",
+          title: "Cluster Lead",
+          group: "yore-e2e-cluster",
+          groupLead: true,
+          width: 320,
+          height: 220,
+        },
+        "Lead body",
+      );
+      const child = await make(
+        {
+          app: "yore-cluster",
+          title: "Cluster Child",
+          group: "yore-e2e-cluster",
+          dockTo: "Cluster Lead",
+          dockSide: "right",
+          width: 240,
+          height: 220,
+        },
+        "Child body",
+      );
+      lead.win.setFrame({ left: 180, top: 180, width: 320, height: 220 });
+      child.win.setFrame({ left: 500, top: 180, width: 240, height: 220 });
+      showWindowGroup(lead.win);
+      window.__yoreClusterLead = lead.win;
+    });
+    const lead = page.locator('.yore-window[app="yore-cluster"][group-lead]');
+    const child = page.locator('.yore-window[app="yore-cluster"]:not([group-lead])');
+    await lead.waitFor({ state: "visible" });
+    await child.waitFor({ state: "visible" });
+    await page.waitForTimeout(150);
+    const leadBefore = await lead.boundingBox();
+    const childBefore = await child.boundingBox();
+    const title = await lead.locator("yore-titlebar").boundingBox();
+    assert.ok(leadBefore && childBefore && title);
+    await page.mouse.move(title.x + title.width / 2, title.y + title.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(title.x + title.width / 2 + 72, title.y + title.height / 2 + 48, {
+      steps: 8,
+    });
+    await page.mouse.up();
+    const leadAfter = await lead.boundingBox();
+    const childAfter = await child.boundingBox();
+    assert.ok(leadAfter && childAfter);
+    assert.ok(Math.abs(leadAfter.x - leadBefore.x - (childAfter.x - childBefore.x)) < 3);
+    assert.ok(Math.abs(leadAfter.y - leadBefore.y - (childAfter.y - childBefore.y)) < 3);
+
+    await page.evaluate(async () => {
+      const registry = await import("/js/app-registry.ts");
+      const text = await registry.loadAppModule("text");
+      await text.newDoc({ text: "browser document probe" });
+    });
+    const doc = page.locator('.yore-window[app="text"][document]');
+    await doc.waitFor({ state: "visible" });
+    assert.equal(await doc.getAttribute("data-dirty"), "1");
+    const documentState = await page.evaluate(async () => {
+      const { windowHandle } = await import("/sdk/platform/window.ts");
+      const handle = windowHandle(document.querySelector('.yore-window[app="text"][document]'));
+      handle._history?.undo?.();
+      handle._history?.redo?.();
+      return {
+        title: handle.label(),
+        canUndo: handle._history?.canUndo?.(),
+        hasUndo: typeof handle._history?.undo === "function",
+        hasRedo: typeof handle._history?.redo === "function",
+      };
+    });
+    assert.ok(documentState.title.length > 0);
+    assert.equal(typeof documentState.canUndo, "boolean");
+    assert.equal(documentState.hasUndo, true);
+    assert.equal(documentState.hasRedo, true);
+
+    await page.evaluate(async () => {
+      const { closeWindow, setWindowDirty } = await import("/js/window-actions.ts");
+      setWindowDirty(window.__yoreClusterLead, false);
+      await closeWindow(window.__yoreClusterLead);
+    });
+    await lead.waitFor({ state: "detached" });
+  });
+
+  await step("Wayland CSD and Wine native guest-window boundaries", async () => {
+    await page.evaluate(async () => {
+      const { mountWindow } = await import("/js/app-mount.ts");
+      const { showWindowGroup } = await import("/js/window-actions.ts");
+      const body = document.createElement("div");
+      body.textContent = "Guest-owned frame";
+      body.style.width = "100%";
+      body.style.height = "100%";
+      const win = await mountWindow({
+        app: "wine-e2e",
+        title: "Native Guest",
+        width: 340,
+        height: 280,
+        body,
+      });
+      showWindowGroup(win);
+      win.setClientDecorated(true);
+      window.__yoreNativeGuest = win;
+      window.__yoreNativeBody = body;
+    });
+    const native = page.locator('.yore-window[app="wine-e2e"]');
+    await native.waitFor({ state: "visible" });
+    assert.ok(await native.evaluate((el) => el.classList.contains("wl-csd")));
+    await page.waitForFunction(() => {
+      const titlebar = document.querySelector('.yore-window[app="wine-e2e"] yore-titlebar');
+      return !!titlebar && getComputedStyle(titlebar).display === "none";
+    });
+    assert.equal(
+      await native.locator("yore-titlebar").evaluate((el) => getComputedStyle(el).display),
+      "none",
+    );
+
+    await page.evaluate(async () => {
+      const { createWineRootlessHost } = await import("/js/apps/wine/rootless-host.ts");
+      const win = window.__yoreNativeGuest;
+      window.__yoreWineProbe = { adopted: 0, outbound: 0 };
+      const host = createWineRootlessHost({
+        mode: "native",
+        appId: "wine-e2e",
+        getPrimaryHostEl: () => window.__yoreNativeBody,
+        getPrimaryWin: () => win.node(),
+        onHostToGuest: () => window.__yoreWineProbe.outbound++,
+        onAdopted: () => window.__yoreWineProbe.adopted++,
+      });
+      host.handleGuestMessage({
+        type: "CREATE",
+        hwnd: 0x101,
+        parent: 0,
+        style: 0x10cf0000,
+        exstyle: 0,
+        x: 120,
+        y: 110,
+        w: 320,
+        h: 240,
+        title: "Wine Native Probe",
+      });
+      host.handleGuestMessage({
+        type: "SURFACE_FLUSH",
+        hwnd: 0x101,
+        x: 0,
+        y: 0,
+        w: 320,
+        h: 240,
+        format: 1,
+        pitch: 320 * 4,
+        pixels: new Uint8Array(320 * 240 * 4).fill(90),
+      });
+      window.__yoreWineHost = host;
+    });
+    await page.waitForFunction(() => window.__yoreWineProbe.adopted === 1);
+    await native.locator("canvas").waitFor({ state: "visible" });
+    await page.evaluate(async () => {
+      window.__yoreWineHost.dispose();
+      const { closeWindow } = await import("/js/window-actions.ts");
+      await closeWindow(window.__yoreNativeGuest);
+    });
+    await native.waitFor({ state: "detached" });
+  });
+
+  assert.deepEqual(pageErrors, [], `page errors:\n${pageErrors.join("\n")}`);
+  console.log(`\n${results.length} browser acceptance groups passed.`);
+} finally {
+  await browser.close();
+}

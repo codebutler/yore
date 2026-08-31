@@ -32,6 +32,16 @@ interface Attachment {
   parent: WidgetId | null;
   children: WidgetId[];
   iconClass: string | null;
+  interactions: Partial<Record<keyof InteractionState, boolean>>;
+}
+
+interface DragTrack {
+  readonly attachment: Attachment;
+  readonly pointerType: "mouse" | "touch" | "pen" | "unknown";
+  readonly startX: number;
+  readonly startY: number;
+  lastX: number;
+  lastY: number;
 }
 
 const RETAINED_CSS = `
@@ -58,6 +68,7 @@ class DomTree {
   readonly attachments = new Map<WidgetId, Attachment>();
   readonly elements = new WeakMap<Element, WidgetId>();
   readonly listeners: Array<() => void> = [];
+  readonly drags = new Map<number, DragTrack>();
   stopped = false;
 
   constructor(
@@ -171,6 +182,17 @@ function px(value: number | undefined): string | undefined {
   return value === undefined ? undefined : `${value}px`;
 }
 
+function transform(value: PaintState["transform"]): string | undefined {
+  if (!value) return undefined;
+  const parts: string[] = [];
+  if (value.translateX !== undefined || value.translateY !== undefined)
+    parts.push(`translate(${value.translateX ?? 0}px, ${value.translateY ?? 0}px)`);
+  if (value.scaleX !== undefined || value.scaleY !== undefined)
+    parts.push(`scale(${value.scaleX ?? 1}, ${value.scaleY ?? value.scaleX ?? 1})`);
+  if (value.rotateDegrees !== undefined) parts.push(`rotate(${value.rotateDegrees}deg)`);
+  return parts.join(" ") || undefined;
+}
+
 function setAttribute(element: HTMLElement, name: string, value: string | undefined): void {
   if (value === undefined) element.removeAttribute(name);
   else element.setAttribute(name, value);
@@ -280,6 +302,29 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       "box-shadow",
       shadow &&
         `${shadow.inset ? "inset " : ""}${shadow.offsetX}px ${shadow.offsetY}px ${shadow.blur}px ${shadow.spread}px ${color(shadow.color)}`,
+    );
+  }
+  if ("transform" in changes) setStyle(style, "transform", transform(changes.transform));
+  if ("motion" in changes) {
+    const motion = changes.motion;
+    const properties = {
+      opacity: "opacity",
+      transform: "transform",
+      background: "background-color",
+      foreground: "color",
+      border: "border-color",
+      shadow: "box-shadow",
+    } as const;
+    setStyle(
+      style,
+      "transition",
+      motion &&
+        motion.properties
+          .map(
+            (property) =>
+              `${properties[property]} ${motion.durationMs}ms ${motion.easing} ${motion.delayMs ?? 0}ms`,
+          )
+          .join(", "),
     );
   }
   if ("radius" in changes) setStyle(style, "border-radius", px(changes.radius));
@@ -411,9 +456,13 @@ function applySemantics(element: HTMLElement, changes: Partial<SemanticsState>):
   if ("live" in changes) setAttribute(element, "aria-live", changes.live);
 }
 
-function applyInteractions(_element: HTMLElement, _changes: Partial<InteractionState>): void {
-  // Listener presence is semantic state. Typed event routing is installed in
-  // the renderer integration slice; it never crosses a native event upward.
+function applyInteractions(attachment: Attachment, changes: Partial<InteractionState>): void {
+  for (const [key, value] of Object.entries(changes) as Array<
+    [keyof InteractionState, boolean | undefined]
+  >) {
+    if (value === undefined) delete attachment.interactions[key];
+    else attachment.interactions[key] = value;
+  }
 }
 
 function complete(tree: DomTree, attachment: Attachment, snapshot: RetainedSnapshot): void {
@@ -421,7 +470,7 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RetainedSnaps
   applyPaint(attachment.element, snapshot.state.paint);
   applyContent(attachment, snapshot.state.content);
   applySemantics(attachment.element, snapshot.state.semantics);
-  applyInteractions(attachment.element, snapshot.state.interactions);
+  applyInteractions(attachment, snapshot.state.interactions);
   reconcileChildren(tree, attachment, snapshot.children, new Map());
   // Select values resolve against their realized option children, so control
   // state is the final step of initial realization.
@@ -441,6 +490,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     parent: null,
     children: [],
     iconClass: null,
+    interactions: {},
   };
   tree.attachments.set(snapshot.id, attachment);
   tree.elements.set(attachment.element, snapshot.id);
@@ -514,6 +564,25 @@ function eventAttachment(tree: DomTree, event: Event): Attachment | null {
     element = element.parentElement;
   }
   return null;
+}
+
+function interactionAttachment(
+  tree: DomTree,
+  event: Event,
+  interaction: keyof InteractionState,
+): Attachment | null {
+  for (const value of event.composedPath()) {
+    if (!(value instanceof Element)) continue;
+    const id = tree.elements.get(value);
+    if (id === undefined) continue;
+    const candidate = tree.attachments.get(id);
+    if (candidate?.interactions[interaction]) return candidate;
+  }
+  return null;
+}
+
+function pointerType(value: string): "mouse" | "touch" | "pen" | "unknown" {
+  return value === "mouse" || value === "touch" || value === "pen" ? value : "unknown";
 }
 
 function modifiers(event: MouseEvent | KeyboardEvent): {
@@ -622,6 +691,130 @@ function installEventRouting(tree: DomTree, root: HTMLElement): void {
     };
   listen(tree, root, "keydown", key("down"));
   listen(tree, root, "keyup", key("up"));
+  const pointer =
+    (phase: "down" | "move" | "up" | "cancel" | "enter" | "leave") =>
+    (nativeEvent: Event): void => {
+      const event = nativeEvent as PointerEvent;
+      const target = eventAttachment(tree, event);
+      if (target) {
+        respond(
+          event,
+          tree.events({
+            type: "pointer",
+            id: target.id,
+            phase,
+            pointerId: event.pointerId,
+            pointerType: pointerType(event.pointerType),
+            primary: event.isPrimary,
+            button: event.button,
+            buttons: event.buttons,
+            clientX: event.clientX,
+            clientY: event.clientY,
+            pressure: event.pressure,
+            bounds: rect(target.element),
+            modifiers: modifiers(event),
+          }),
+        );
+      }
+
+      if (phase === "down") {
+        const dragTarget = interactionAttachment(tree, event, "drag");
+        if (dragTarget) {
+          const track: DragTrack = {
+            attachment: dragTarget,
+            pointerType: pointerType(event.pointerType),
+            startX: event.clientX,
+            startY: event.clientY,
+            lastX: event.clientX,
+            lastY: event.clientY,
+          };
+          tree.drags.set(event.pointerId, track);
+          respond(
+            event,
+            tree.events({
+              type: "drag",
+              id: dragTarget.id,
+              phase: "start",
+              pointerId: event.pointerId,
+              pointerType: track.pointerType,
+              startX: track.startX,
+              startY: track.startY,
+              clientX: event.clientX,
+              clientY: event.clientY,
+              deltaX: 0,
+              deltaY: 0,
+              stepX: 0,
+              stepY: 0,
+              bounds: rect(dragTarget.element),
+              modifiers: modifiers(event),
+            }),
+          );
+        }
+      } else {
+        const track = tree.drags.get(event.pointerId);
+        if (track) {
+          const dragPhase =
+            phase === "move"
+              ? "move"
+              : phase === "cancel"
+                ? "cancel"
+                : phase === "up"
+                  ? "end"
+                  : null;
+          if (dragPhase) {
+            respond(
+              event,
+              tree.events({
+                type: "drag",
+                id: track.attachment.id,
+                phase: dragPhase,
+                pointerId: event.pointerId,
+                pointerType: track.pointerType,
+                startX: track.startX,
+                startY: track.startY,
+                clientX: event.clientX,
+                clientY: event.clientY,
+                deltaX: event.clientX - track.startX,
+                deltaY: event.clientY - track.startY,
+                stepX: event.clientX - track.lastX,
+                stepY: event.clientY - track.lastY,
+                bounds: rect(track.attachment.element),
+                modifiers: modifiers(event),
+              }),
+            );
+            track.lastX = event.clientX;
+            track.lastY = event.clientY;
+            if (dragPhase !== "move") tree.drags.delete(event.pointerId);
+          }
+        }
+      }
+    };
+  listen(tree, root, "pointerdown", pointer("down"));
+  listen(tree, root, "pointermove", pointer("move"));
+  listen(tree, root, "pointerup", pointer("up"));
+  listen(tree, root, "pointercancel", pointer("cancel"));
+  listen(tree, root, "pointerenter", pointer("enter"), true);
+  listen(tree, root, "pointerleave", pointer("leave"), true);
+  listen(tree, root, "wheel", (nativeEvent) => {
+    const event = nativeEvent as WheelEvent;
+    const target = eventAttachment(tree, event);
+    if (!target) return;
+    const unit = event.deltaMode === 1 ? "line" : event.deltaMode === 2 ? "page" : "pixel";
+    respond(
+      event,
+      tree.events({
+        type: "wheel",
+        id: target.id,
+        deltaX: event.deltaX,
+        deltaY: event.deltaY,
+        unit,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        bounds: rect(target.element),
+        modifiers: modifiers(event),
+      }),
+    );
+  });
   const focus =
     (focused: boolean) =>
     (event: Event): void => {
@@ -696,7 +889,7 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
           applySemantics(current.element, patch.changes);
           break;
         case "interactions":
-          applyInteractions(current.element, patch.changes);
+          applyInteractions(current, patch.changes);
           break;
         case "children":
           reconcileChildren(tree, current, patch.children, futureParents);

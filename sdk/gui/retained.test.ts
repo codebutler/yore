@@ -60,6 +60,50 @@ describe("retained widget kernel", () => {
     expect(renderer.commands).toEqual([{ type: "focus", id: field.id }]);
   });
 
+  test("typed widget capabilities flush and issue semantic renderer commands", () => {
+    const renderer = new RecordingRenderer();
+    const field = new RetainedNode("text-field");
+    field.mount(renderer, "desktop");
+    field.paint({ opacity: 0.5 });
+    renderer.commandResults.push({
+      type: "rect",
+      rect: { left: 1, top: 2, right: 31, bottom: 22, width: 30, height: 20 },
+    });
+
+    expect(field.measure()).toEqual({
+      left: 1,
+      top: 2,
+      right: 31,
+      bottom: 22,
+      width: 30,
+      height: 20,
+    });
+    renderer.commandResults.push({
+      type: "text-selection",
+      selection: { start: 2, end: 4, direction: "forward" },
+    });
+    expect(field.textSelection()).toEqual({ start: 2, end: 4, direction: "forward" });
+    field
+      .setTextSelection({ start: 1, end: 3 })
+      .scrollIntoView("center")
+      .scrollTo(4, 12)
+      .capturePointer(7)
+      .releasePointer(7);
+
+    expect(renderer.batches[0]).toEqual([
+      { type: "paint", id: field.id, changes: { opacity: 0.5 } },
+    ]);
+    expect(renderer.commands).toEqual([
+      { type: "measure", id: field.id },
+      { type: "read-text-selection", id: field.id },
+      { type: "set-text-selection", id: field.id, selection: { start: 1, end: 3 } },
+      { type: "scroll-into-view", id: field.id, block: "center" },
+      { type: "scroll-to", id: field.id, left: 4, top: 12 },
+      { type: "capture-pointer", id: field.id, pointerId: 7 },
+      { type: "release-pointer", id: field.id, pointerId: 7 },
+    ]);
+  });
+
   test("routes typed renderer events capture-to-bubble without exposing native events", () => {
     const renderer = new RecordingRenderer();
     const calls: string[] = [];

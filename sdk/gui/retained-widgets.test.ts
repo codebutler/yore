@@ -85,7 +85,12 @@ test("typed layout and content primitives produce closed semantic state", () => 
       .children([new Heading(2, "Library"), new Image("/icon.png", "Library icon")]),
     new Stack().h(40).children([overlay]),
     new Separator(),
-    new Label("Framed").border(fg(0.4)).shadow(fg(0.2), 1, 2, 4),
+    new Label("Framed")
+      .border(fg(0.4))
+      .shadow(fg(0.2), 1, 2, 4)
+      .translate(3, 4)
+      .scale(1.1)
+      .motion(["transform", "opacity"], 120, "ease-out", 10),
   ]);
   const snapshot = tree.snapshot();
 
@@ -120,6 +125,13 @@ test("typed layout and content primitives produce closed semantic state", () => 
   expect(snapshot.children[3].state.paint).toMatchObject({
     border: { width: 1, pattern: "solid" },
     shadow: { offsetX: 1, offsetY: 2, blur: 4, spread: 0 },
+    transform: { translateX: 3, translateY: 4, scaleX: 1.1, scaleY: 1.1 },
+    motion: {
+      properties: ["transform", "opacity"],
+      durationMs: 120,
+      easing: "ease-out",
+      delayMs: 10,
+    },
   });
 });
 
@@ -165,6 +177,65 @@ test("retained controls synchronize typed native value events", () => {
     },
     { kind: "progress", state: { control: { progress: 0.4, max: 1 } } },
   ]);
+});
+
+test("pointer, wheel, and drag samples route without native event objects", () => {
+  const renderer = new RecordingRenderer();
+  const samples: string[] = [];
+  const target = new Box()
+    .onPointer((event) => samples.push(`pointer:${event.phase}:${event.pointerId}`))
+    .onWheel((event) => samples.push(`wheel:${event.deltaY}:${event.unit}`))
+    .onDrag((event) => samples.push(`drag:${event.phase}:${event.deltaX}:${event.deltaY}`));
+  target.mount(renderer, "events");
+  const bounds = { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 };
+  const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+
+  renderer.emit({
+    type: "pointer",
+    id: target.id,
+    phase: "down",
+    pointerId: 4,
+    pointerType: "pen",
+    primary: true,
+    button: 0,
+    buttons: 1,
+    clientX: 5,
+    clientY: 6,
+    pressure: 0.5,
+    bounds,
+    modifiers,
+  });
+  renderer.emit({
+    type: "wheel",
+    id: target.id,
+    deltaX: 0,
+    deltaY: 12,
+    unit: "pixel",
+    clientX: 5,
+    clientY: 6,
+    bounds,
+    modifiers,
+  });
+  renderer.emit({
+    type: "drag",
+    id: target.id,
+    phase: "move",
+    pointerId: 4,
+    pointerType: "pen",
+    startX: 5,
+    startY: 6,
+    clientX: 13,
+    clientY: 16,
+    deltaX: 8,
+    deltaY: 10,
+    stepX: 3,
+    stepY: 4,
+    bounds,
+    modifiers,
+  });
+
+  expect(samples).toEqual(["pointer:down:4", "wheel:12:pixel", "drag:move:8:10"]);
+  expect(target.state.interactions).toMatchObject({ pointer: true, wheel: true, drag: true });
 });
 
 test("double-click handlers receive the typed click count", () => {

@@ -4,6 +4,7 @@ export function runRetainedDomContract() {
     retainedWidgets;
   const routedEvents = [];
   const controlEvents = [];
+  const gestureEvents = [];
   const host = document.createElement("div");
   host.id = "retained-dom-contract-host";
   host.style.cssText = "position:fixed;left:20px;top:20px;width:500px;height:400px;z-index:200000";
@@ -62,6 +63,14 @@ export function runRetainedDomContract() {
     .value("done")
     .onChange((value) => controlEvents.push(`select:${value}`));
   const progress = new Progress(0.4, 1).ariaLabel("Contract progress");
+  const gesture = new Box()
+    .h(24)
+    .ariaLabel("Contract gesture")
+    .translate(2, 3)
+    .motion(["transform", "opacity"], 120, "ease-out")
+    .onPointer((event) => gestureEvents.push(`pointer:${event.phase}`))
+    .onWheel((event) => gestureEvents.push(`wheel:${event.deltaY}:${event.unit}`))
+    .onDrag((event) => gestureEvents.push(`drag:${event.phase}:${event.deltaX}:${event.deltaY}`));
   const root = new RetainedNode("column")
     .layout({ gap: 4 })
     .append(left)
@@ -76,7 +85,8 @@ export function runRetainedDomContract() {
     .append(checkbox)
     .append(slider)
     .append(select)
-    .append(progress);
+    .append(progress)
+    .append(gesture);
 
   const mounted = root.mount(new DomRetainedRenderer(), host);
   const input = host.querySelector('input[aria-label="Retained field"]');
@@ -85,7 +95,7 @@ export function runRetainedDomContract() {
     throw new Error("initial semantic DOM was not realized");
   }
 
-  mounted.command({ type: "focus", id: field.id, preventScroll: true });
+  field.focus(true);
   input.value = "typed";
   const inputEvent = new InputEvent("input", { bubbles: true, cancelable: true });
   input.dispatchEvent(inputEvent);
@@ -109,12 +119,8 @@ export function runRetainedDomContract() {
     keyPrevented: keyEvent.defaultPrevented,
     pressPrevented: pressEvent.defaultPrevented,
   };
-  mounted.command({
-    type: "set-text-selection",
-    id: field.id,
-    selection: { start: 2, end: 4, direction: "forward" },
-  });
-  scrollElement.scrollTop = 31;
+  field.setTextSelection({ start: 2, end: 4, direction: "forward" });
+  scroller.scrollTo(0, 31);
 
   // Both parent order patches flush together. The renderer must move the same
   // browser node without an intermediate detach.
@@ -164,8 +170,8 @@ export function runRetainedDomContract() {
     sameNode: reinsertedScroller === scrollElement,
   };
 
-  const selection = mounted.command({ type: "read-text-selection", id: field.id });
-  const measurement = mounted.command({ type: "measure", id: field.id });
+  const selection = field.textSelection();
+  const measurement = field.measure();
   const gridElement = host.querySelector('[aria-label="Base grid"]');
   const stackElement = host.querySelector('[aria-label="Base stack"]');
   const overlayElement = host.querySelector('[aria-label="Stack overlay"]');
@@ -216,6 +222,33 @@ export function runRetainedDomContract() {
     progressValue: progressElement.value,
     progressMax: progressElement.max,
   };
+  const gestureElement = host.querySelector('[aria-label="Contract gesture"]');
+  if (!(gestureElement instanceof HTMLElement)) throw new Error("gesture target was not realized");
+  const pointerInit = {
+    bubbles: true,
+    cancelable: true,
+    pointerId: 9,
+    pointerType: "mouse",
+    isPrimary: true,
+    button: 0,
+    buttons: 1,
+  };
+  gestureElement.dispatchEvent(
+    new PointerEvent("pointerdown", { ...pointerInit, clientX: 10, clientY: 20 }),
+  );
+  gestureElement.dispatchEvent(
+    new PointerEvent("pointermove", { ...pointerInit, clientX: 17, clientY: 29 }),
+  );
+  gestureElement.dispatchEvent(
+    new PointerEvent("pointerup", { ...pointerInit, buttons: 0, clientX: 20, clientY: 31 }),
+  );
+  gestureElement.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 8, deltaMode: 0 }));
+  const gestureStyle = getComputedStyle(gestureElement);
+  const gestures = {
+    events: gestureEvents,
+    transform: gestureStyle.transform,
+    transition: gestureStyle.transition,
+  };
   mounted.dispose();
 
   return {
@@ -225,9 +258,10 @@ export function runRetainedDomContract() {
     afterReinsert,
     eventState,
     selection,
-    measured: measurement.type === "rect" && measurement.rect.width > 0,
+    measured: measurement.width > 0,
     basePrimitives,
     controls,
+    gestures,
     unmounted: host.childElementCount === 0,
   };
 }

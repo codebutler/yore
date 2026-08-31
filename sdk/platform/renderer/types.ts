@@ -108,6 +108,29 @@ export interface ShadowState {
   readonly inset?: boolean;
 }
 
+export interface TransformState {
+  readonly translateX?: number;
+  readonly translateY?: number;
+  readonly scaleX?: number;
+  readonly scaleY?: number;
+  readonly rotateDegrees?: number;
+}
+
+export type MotionProperty =
+  | "opacity"
+  | "transform"
+  | "background"
+  | "foreground"
+  | "border"
+  | "shadow";
+
+export interface MotionState {
+  readonly properties: readonly MotionProperty[];
+  readonly durationMs: number;
+  readonly delayMs?: number;
+  readonly easing: "linear" | "ease" | "ease-in" | "ease-out" | "ease-in-out";
+}
+
 export interface TypographyState {
   readonly family?: "ui" | "mono";
   readonly size?: number;
@@ -141,6 +164,8 @@ export interface PaintState {
   readonly background?: ThemeColor;
   readonly border?: BorderState;
   readonly shadow?: ShadowState;
+  readonly transform?: TransformState;
+  readonly motion?: MotionState;
   readonly radius?: number;
   readonly opacity?: number;
   readonly typography?: TypographyState;
@@ -220,6 +245,7 @@ export interface InteractionState {
   readonly input?: boolean;
   readonly change?: boolean;
   readonly pointer?: boolean;
+  readonly wheel?: boolean;
   readonly keyboard?: boolean;
   readonly focus?: boolean;
   readonly scroll?: boolean;
@@ -344,6 +370,49 @@ export type RetainedEvent =
       readonly top: number;
       readonly width: number;
       readonly height: number;
+    }
+  | {
+      readonly type: "pointer";
+      readonly id: WidgetId;
+      readonly phase: "down" | "move" | "up" | "cancel" | "enter" | "leave";
+      readonly pointerId: number;
+      readonly pointerType: "mouse" | "touch" | "pen" | "unknown";
+      readonly primary: boolean;
+      readonly button: number;
+      readonly buttons: number;
+      readonly clientX: number;
+      readonly clientY: number;
+      readonly pressure: number;
+      readonly bounds: Rect;
+      readonly modifiers: EventModifiers;
+    }
+  | {
+      readonly type: "wheel";
+      readonly id: WidgetId;
+      readonly deltaX: number;
+      readonly deltaY: number;
+      readonly unit: "pixel" | "line" | "page";
+      readonly clientX: number;
+      readonly clientY: number;
+      readonly bounds: Rect;
+      readonly modifiers: EventModifiers;
+    }
+  | {
+      readonly type: "drag";
+      readonly id: WidgetId;
+      readonly phase: "start" | "move" | "end" | "cancel";
+      readonly pointerId: number;
+      readonly pointerType: "mouse" | "touch" | "pen" | "unknown";
+      readonly startX: number;
+      readonly startY: number;
+      readonly clientX: number;
+      readonly clientY: number;
+      readonly deltaX: number;
+      readonly deltaY: number;
+      readonly stepX: number;
+      readonly stepY: number;
+      readonly bounds: Rect;
+      readonly modifiers: EventModifiers;
     };
 
 export type RetainedEventResponse =

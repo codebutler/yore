@@ -65,10 +65,7 @@ try {
     keyPrevented: true,
     pressPrevented: true,
   });
-  assert.deepEqual(result.selection, {
-    type: "text-selection",
-    selection: { start: 2, end: 4, direction: "forward" },
-  });
+  assert.deepEqual(result.selection, { start: 2, end: 4, direction: "forward" });
   assert.equal(result.measured, true);
   assert.deepEqual(result.basePrimitives, {
     gridDisplay: "grid",
@@ -88,6 +85,17 @@ try {
     progressValue: 0.4,
     progressMax: 1,
   });
+  assert.deepEqual(result.gestures.events, [
+    "pointer:down",
+    "drag:start:0:0",
+    "pointer:move",
+    "drag:move:7:9",
+    "pointer:up",
+    "drag:end:10:11",
+    "wheel:8:pixel",
+  ]);
+  assert.equal(result.gestures.transform, "matrix(1, 0, 0, 1, 2, 3)");
+  assert.equal(result.gestures.transition, "transform 0.12s ease-out, opacity 0.12s ease-out");
   assert.equal(result.unmounted, true);
   assert.deepEqual(errors, []);
   console.log("PASS retained DOM identity, focus, caret, scroll, commands, and disposal");

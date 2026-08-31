@@ -6,6 +6,7 @@
 
 import type {
   Length,
+  MotionProperty,
   PaintRecipe,
   RetainedEvent,
   RetainedEventResponse,
@@ -17,6 +18,9 @@ import { RetainedKeyedChildren, RetainedNode } from "./retained.ts";
 import type { WindowChrome } from "./toolkit.ts";
 
 export type PressSample = Extract<RetainedEvent, { type: "press" }>;
+export type PointerSample = Extract<RetainedEvent, { type: "pointer" }>;
+export type WheelSample = Extract<RetainedEvent, { type: "wheel" }>;
+export type DragSample = Extract<RetainedEvent, { type: "drag" }>;
 export type LengthValue = number | Length;
 
 const insets = (top: number, right = top, bottom = top, left = right) => ({
@@ -206,6 +210,31 @@ export class RWidget extends RetainedNode {
     });
   }
 
+  translate(x: number, y: number): this {
+    return this.paint({
+      transform: { ...this.state.paint.transform, translateX: x, translateY: y },
+    });
+  }
+
+  scale(x: number, y = x): this {
+    return this.paint({ transform: { ...this.state.paint.transform, scaleX: x, scaleY: y } });
+  }
+
+  rotate(degrees: number): this {
+    return this.paint({
+      transform: { ...this.state.paint.transform, rotateDegrees: degrees },
+    });
+  }
+
+  motion(
+    properties: readonly MotionProperty[],
+    durationMs: number,
+    easing: "linear" | "ease" | "ease-in" | "ease-out" | "ease-in-out" = "ease",
+    delayMs = 0,
+  ): this {
+    return this.paint({ motion: { properties, durationMs, easing, delayMs } });
+  }
+
   color(value: ThemeColor): this {
     return this.paint({ foreground: value });
   }
@@ -272,6 +301,18 @@ export class RWidget extends RetainedNode {
 
   onDoubleClick(handler: (sample: PressSample) => RetainedEventResponse | void): this {
     return this.onPress((sample) => (sample.clickCount > 1 ? handler(sample) : undefined));
+  }
+
+  onPointer(handler: (sample: PointerSample) => RetainedEventResponse | void): this {
+    return this.onPointerEvent(handler);
+  }
+
+  onWheel(handler: (sample: WheelSample) => RetainedEventResponse | void): this {
+    return this.onWheelEvent(handler);
+  }
+
+  onDrag(handler: (sample: DragSample) => RetainedEventResponse | void): this {
+    return this.onDragEvent(handler);
   }
 }
 

@@ -10,6 +10,7 @@ import type {
   InteractionState,
   LayoutState,
   PaintState,
+  Rect,
   RetainedEvent,
   RetainedEventResponse,
   RetainedEventSink,
@@ -20,6 +21,7 @@ import type {
   RetainedSnapshot,
   RetainedState,
   SemanticsState,
+  TextSelection,
   WidgetId,
   WidgetKind,
 } from "../platform/renderer/types.ts";
@@ -30,6 +32,7 @@ export type {
   InteractionState,
   LayoutState,
   PaintState,
+  Rect,
   RetainedEvent,
   RetainedEventResponse,
   RetainedEventSink,
@@ -40,6 +43,7 @@ export type {
   RetainedSnapshot,
   RetainedState,
   SemanticsState,
+  TextSelection,
   WidgetId,
   WidgetKind,
 } from "../platform/renderer/types.ts";
@@ -206,6 +210,27 @@ export class RetainedNode {
     return this.#on("scroll", handler, phase);
   }
 
+  onPointerEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "pointer" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("pointer", handler, phase);
+  }
+
+  onWheelEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "wheel" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("wheel", handler, phase);
+  }
+
+  onDragEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "drag" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("drag", handler, phase);
+  }
+
   updateControlFromRenderer(changes: Partial<ControlState>): void {
     assertAlive(this);
     merge(this.state.control, changes);
@@ -318,6 +343,57 @@ export class RetainedNode {
     assertAlive(this);
     if (!this._root) throw new Error("retained widget is not mounted");
     this._root.command({ type: "activate", id: this.id });
+    return this;
+  }
+
+  measure(): Rect {
+    assertAlive(this);
+    if (!this._root) throw new Error("retained widget is not mounted");
+    const result = this._root.command({ type: "measure", id: this.id });
+    if (result.type !== "rect") throw new Error("renderer returned no measurement");
+    return result.rect;
+  }
+
+  scrollIntoView(block: "nearest" | "start" | "center" | "end" = "nearest"): this {
+    assertAlive(this);
+    if (!this._root) throw new Error("retained widget is not mounted");
+    this._root.command({ type: "scroll-into-view", id: this.id, block });
+    return this;
+  }
+
+  scrollTo(left: number, top: number): this {
+    assertAlive(this);
+    if (!this._root) throw new Error("retained widget is not mounted");
+    this._root.command({ type: "scroll-to", id: this.id, left, top });
+    return this;
+  }
+
+  textSelection(): TextSelection | null {
+    assertAlive(this);
+    if (!this._root) throw new Error("retained widget is not mounted");
+    const result = this._root.command({ type: "read-text-selection", id: this.id });
+    if (result.type !== "text-selection") throw new Error("renderer returned no text selection");
+    return result.selection;
+  }
+
+  setTextSelection(selection: TextSelection): this {
+    assertAlive(this);
+    if (!this._root) throw new Error("retained widget is not mounted");
+    this._root.command({ type: "set-text-selection", id: this.id, selection });
+    return this;
+  }
+
+  capturePointer(pointerId: number): this {
+    assertAlive(this);
+    if (!this._root) throw new Error("retained widget is not mounted");
+    this._root.command({ type: "capture-pointer", id: this.id, pointerId });
+    return this;
+  }
+
+  releasePointer(pointerId: number): this {
+    assertAlive(this);
+    if (!this._root) throw new Error("retained widget is not mounted");
+    this._root.command({ type: "release-pointer", id: this.id, pointerId });
     return this;
   }
 
@@ -587,6 +663,7 @@ export class RecordingRenderer<TTarget = string> implements RetainedRenderer<
   readonly mounts: RecordingTree<TTarget>[] = [];
   readonly batches: RenderPatch[][] = [];
   readonly commands: RenderCommand[] = [];
+  readonly commandResults: RenderResult[] = [];
   readonly unmounts: RecordingTree<TTarget>[] = [];
 
   mount(
@@ -605,7 +682,7 @@ export class RecordingRenderer<TTarget = string> implements RetainedRenderer<
 
   command(_tree: RecordingTree<TTarget>, command: RenderCommand): RenderResult {
     this.commands.push(command);
-    return { type: "none" };
+    return this.commandResults.shift() ?? { type: "none" };
   }
 
   unmount(tree: RecordingTree<TTarget>): void {

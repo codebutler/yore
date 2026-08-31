@@ -90,6 +90,9 @@ export { REngineSurface as EngineSurface } from "./widgets/engine-surface.ts";
 export { RAssistantCharacter as AssistantCharacter } from "./widgets/assistant-character.ts";
 export { RForm as Form } from "./widgets/form.ts";
 export { RGrid as Grid } from "./widgets/grid.ts";
+export { RHeading as Heading } from "./widgets/heading.ts";
+export { RFieldset as Fieldset } from "./widgets/fieldset.ts";
+export { RLegend as Legend } from "./widgets/legend.ts";
 export type {
   CodeEditorCollaborationId,
   CodeEditorLanguage,
@@ -2075,13 +2078,6 @@ export class Para extends Widget {
     if (text !== undefined) this.text(text);
   }
 }
-/** A heading — `level` picks h1…h6. */
-export class Heading extends Widget {
-  constructor(level: 1 | 2 | 3 | 4 | 5 | 6, text?: string) {
-    super("h" + level);
-    if (text !== undefined) this.text(text);
-  }
-}
 /** Bold inline text — the `<b>`. */
 export class Bold extends Widget {
   constructor(text?: string) {
@@ -2119,27 +2115,6 @@ export class CodeBlock extends Widget {
 export class Article extends Widget {
   constructor() {
     super("article");
-  }
-}
-/** A fieldset group, with its `<legend>` sibling below. */
-export class Fieldset extends Widget {
-  constructor() {
-    super("fieldset");
-    // Defeat the UA's `fieldset { min-inline-size: min-content }`, which no
-    // caller wants: a fieldset otherwise refuses to shrink below its widest
-    // child, so one wide descendant (a DataTable with fixed column widths,
-    // a long unbroken string) pushes the fieldset past its container and the
-    // SCROLL LANDS ON THE PANEL instead of on the child that owns it. Every
-    // group-box caller wants the fieldset to take the container's width and
-    // let an overflow-auto child scroll itself. `min-width` (physical) beats
-    // the UA's logical `min-inline-size` in the cascade.
-    this.minW(0);
-  }
-}
-export class Legend extends Widget {
-  constructor(text?: string) {
-    super("legend");
-    if (text !== undefined) this.text(text);
   }
 }
 /** A form-control caption — the `<label>`. (Label, the div, predates this;

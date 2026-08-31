@@ -6,17 +6,15 @@
 // screen (screen-host.ts): the host
 // element is an opaque `Host` here, passed straight to engine.js.
 
+import { Window, Box, Throbber } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
-  Box,
-  Label,
-  Throbber,
-  signal,
-  computed,
+  Box as RetainedBox,
+  Label as RetainedLabel,
   accent,
-  type Signal,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+  rgb,
+} from "../../../sdk/gui/retained-widgets.ts";
+import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 
 export type CcState = "idle" | "ready" | "error";
 
@@ -36,28 +34,26 @@ export function buildClassicubeView(chrome: WindowChrome): ClassicubeView {
 
   // Loading / error overlay, layered over the stage; hidden once the launcher
   // is running (state === "ready"). A spinning ClassiCube cube while it loads.
-  // bindHidden rides the OUTER box (no inline display of its own, so the UA
-  // `hidden` display:none applies); the inner box owns the flex layout — a
-  // flex widget's inline `display:flex` would beat `[hidden]` (toolkit.ts's
-  // bindHidden caveat).
+  // The outer compatibility box only mounts the retained overlay while the
+  // engine's native canvas host remains on the legacy capability seam.
   const throbber = new Throbber("classicube")
     .color(accent(0.85))
     .bindLoading(computed(() => state.get() === "idle"));
-  const overlayInner = new Box()
+  const overlayInner = new RetainedBox()
     .fill()
     .flexCol()
     .items("center")
     .justify("center")
     .gap(12)
-    .bg("rgb(10 12 28 / 0.94)")
-    .color("#d5d9ec")
-    .children([throbber, new Label().bindText(statusText).size(18)]);
+    .bg(rgb(10, 12, 28, 0.94))
+    .color(rgb(213, 217, 236))
+    .children([throbber, new RetainedLabel().bindText(statusText).size(18)]);
   const overlay = new Box()
     .absolute()
     .inset(0)
     .z(2)
-    .bindHidden(computed(() => state.get() === "ready"))
-    .child(overlayInner);
+    .bindHidden(computed(() => state.get() === "ready"));
+  overlay.mountRetainedRoot(overlayInner);
 
   const stage = new Box()
     .grow()

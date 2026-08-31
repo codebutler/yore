@@ -62,6 +62,7 @@ import {
   StatTile,
   StatusToggle,
   TextArea,
+  Throbber,
   Toolbar,
   ToolButton,
   Tree,
@@ -1104,6 +1105,29 @@ test("gradient copy, hidden bindings, and progress modes stay semantic", () => {
   expect(progress.currentValue()).toBe(0);
   hidden.set(true);
   expect(copy.state.layout.hidden).toBe(true);
+});
+
+test("throbber keeps fixed glyph metrics and semantic loading state", () => {
+  const loading = signal(false);
+  const throbber = new Throbber("classicube").bindLoading(loading);
+
+  expect(throbber.snapshot()).toMatchObject({
+    state: { paint: { recipe: "throbber" }, semantics: { busy: false } },
+    children: [
+      {
+        kind: "icon",
+        state: {
+          layout: {
+            width: { unit: "px", value: 18 },
+            height: { unit: "px", value: 18 },
+          },
+        },
+      },
+    ],
+  });
+
+  loading.set(true);
+  expect(throbber.state.semantics.busy).toBe(true);
 });
 
 test("paper windows and ruled notes retain value and read-only state", () => {

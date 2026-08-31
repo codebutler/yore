@@ -109,6 +109,13 @@ textarea[data-yore-recipe="input"] { height:auto; padding:4px 6px; font-family:'
 [data-yore-recipe="tab-subtle"][aria-selected="true"] { border-color:rgb(var(--c-accent) / .5); border-bottom-color:rgb(var(--c-accent) / .12); background:rgb(var(--c-accent) / .12); color:rgb(var(--c-fg) / .95); font-weight:600; }
 [data-yore-recipe="tab-subtle"]:focus-visible { outline:1px dotted rgb(var(--c-accent) / .85); outline-offset:-3px; }
 [data-yore-recipe="status-bar"] { box-sizing:border-box; display:flex; align-items:center; min-height:26px; padding:4px 10px; border-top:1px solid rgb(var(--c-accent) / .3); background:rgb(var(--c-accent) / .06); color:rgb(var(--c-fg) / .5); font-size:14px; white-space:nowrap; }
+[data-yore-recipe="throbber"] { perspective:80px; }
+[data-yore-recipe="throbber"] .px-icon { transform-style:preserve-3d; }
+[data-yore-recipe="throbber"][aria-busy="true"] .px-icon, [data-yore-recipe="throbber"]:hover .px-icon { animation:yore-retained-throbber-spin 1.6s linear infinite; }
+[data-yore-recipe="throbber"]:hover:not([aria-busy="true"]) .px-icon { animation-duration:.9s; }
+[data-yore-recipe="throbber"]:hover { cursor:var(--cursor-pointer, pointer); }
+@keyframes yore-retained-throbber-spin { from { transform:rotateX(-12deg) rotateY(0deg); } to { transform:rotateX(-12deg) rotateY(360deg); } }
+@media (prefers-reduced-motion:reduce) { [data-yore-recipe="throbber"] .px-icon { animation:none !important; } }
 [data-yore-recipe="progress"], [data-yore-recipe="progress-chunky"] { box-sizing:border-box; display:block; width:100%; height:8px; appearance:none; border:1px solid rgb(var(--c-accent) / .35); border-radius:0; overflow:hidden; background:var(--bg-input); }
 [data-yore-recipe="progress-chunky"] { height:18px; border-color:rgb(var(--c-fg) / .4); }
 [data-yore-recipe="progress"]::-webkit-progress-bar, [data-yore-recipe="progress-chunky"]::-webkit-progress-bar { background:var(--bg-input); }
@@ -1140,6 +1147,7 @@ function applySemantics(element: HTMLElement, changes: Partial<SemanticsState>):
   if ("valueMin" in changes) setAttribute(element, "aria-valuemin", changes.valueMin?.toString());
   if ("valueMax" in changes) setAttribute(element, "aria-valuemax", changes.valueMax?.toString());
   if ("disabled" in changes) setAttribute(element, "aria-disabled", changes.disabled?.toString());
+  if ("busy" in changes) setAttribute(element, "aria-busy", changes.busy?.toString());
   if ("expanded" in changes) setAttribute(element, "aria-expanded", changes.expanded?.toString());
   if ("pressed" in changes) setAttribute(element, "aria-pressed", changes.pressed?.toString());
   if ("checked" in changes) setAttribute(element, "aria-checked", changes.checked?.toString());

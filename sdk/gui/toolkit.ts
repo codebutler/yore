@@ -94,6 +94,7 @@ export { RHeading as Heading } from "./widgets/heading.ts";
 export { RFieldset as Fieldset } from "./widgets/fieldset.ts";
 export { RLegend as Legend } from "./widgets/legend.ts";
 export { RLabeledToolButton as LabeledToolButton } from "./widgets/labeled-tool-button.ts";
+export { RThrobber as Throbber } from "./widgets/throbber.ts";
 export type {
   CodeEditorCollaborationId,
   CodeEditorLanguage,
@@ -3979,67 +3980,6 @@ export class Icon extends Widget {
   }
   bindName(src: ReadSignal<string>): this {
     return this.own(effect(() => this.name(src.get())));
-  }
-}
-
-// Throbber's spin keyframes + hover-driven animation — the toolkit's first
-// `keyframes()` consumer. This is a CSS-STATE-driven loop (bound to a real
-// `:hover` pseudo-class and an `.is-loading` toggle class), not a JS-started
-// one-shot/loop, so it's expressed as a compiled `styleRule()` class that
-// references the registered animation name directly (the "class-based loop
-// equivalent" `.play()` isn't a fit for: `.play()` is for a JS call site
-// that decides WHEN to start/stop; here CSS itself decides, from hover/
-// loading state, exactly like every other pseudo-state refinement on
-// Widget). Reduced motion is covered by style-rule.ts's shared `[class*=
-// "yore-"]` override — no separate handling needed here.
-// Layer routing note (style-rule.ts's LAYER_MARKERS): any nested key
-// containing ":hover" is routed to the "hover" @layer, one priority above
-// "base" — so `&.is-loading .px-icon` (no ":hover" substring) lands in
-// "base" while `&:hover .px-icon` / `&:hover:not(.is-loading) .px-icon`
-// both land in "hover". That's exactly the priority the original hand-
-// written CSS needed: loading-while-hovered must show the SLOW spin, which
-// falls out here because `:hover:not(.is-loading)` simply never matches
-// while loading (mutual exclusion via `:not()`, not layer/specificity
-// tie-breaking) — the hover-layer rules are ordered internally exactly
-// like plain CSS source order, so the 0.9s override still applies AFTER
-// the 1.6s hover rule when hovering-but-not-loading.
-//
-// Computed LAZILY on first Throbber construction (not at module top level —
-// mirrors Progress.chunky's `ensureChunkySheet`), so importing toolkit.ts
-// doesn't unconditionally touch CSSStyleSheet for apps that never use a
-// Throbber; `styleRule`/`keyframes` are content-deduped internally, so a
-// second Throbber instance's call is a cheap map lookup, not a re-insert.
-let throbberClass: string | null = null;
-function ensureThrobberClass(): string {
-  if (throbberClass) return throbberClass;
-  const spin = keyframes("yore-throbber-spin", {
-    from: { transform: "rotateX(-12deg) rotateY(0deg)" },
-    to: { transform: "rotateX(-12deg) rotateY(360deg)" },
-  });
-  throbberClass = styleRule({
-    perspective: "80px",
-    "& .px-icon": { "transform-style": "preserve-3d" },
-    "&.is-loading .px-icon": { animation: `${spin.name} 1.6s linear infinite` },
-    "&:hover .px-icon": { animation: `${spin.name} 1.6s linear infinite` },
-    "&:hover:not(.is-loading) .px-icon": { "animation-duration": "0.9s" },
-    "&:hover": { cursor: "var(--cursor-pointer)" },
-  });
-  return throbberClass;
-}
-
-// A centered icon badge that does a 3D peek-spin on hover, and spins
-// continuously while `bindLoading` is active (Surf's URL-bar globe). Layout/
-// paint chrome around it (padding, background, borders) is the caller's —
-// Throbber owns only the CSS-only spin mechanism + the icon child.
-export class Throbber extends Box {
-  constructor(icon: string) {
-    super();
-    this.node.classList.add(ensureThrobberClass());
-    this.inlineFlex().justify("center");
-    this.child(new Icon(icon).w(18).h(18));
-  }
-  bindLoading(src: ReadSignal<boolean>): this {
-    return this.bindClass("is-loading", src);
   }
 }
 

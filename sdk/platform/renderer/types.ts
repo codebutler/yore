@@ -395,6 +395,7 @@ export type PaintRecipe =
   | "tabs-subtle"
   | "tab-subtle"
   | "status-bar"
+  | "throbber"
   | "progress"
   | "progress-chunky"
   | "paper-window"
@@ -551,6 +552,7 @@ export interface SemanticsState {
   readonly valueMin?: number;
   readonly valueMax?: number;
   readonly disabled?: boolean;
+  readonly busy?: boolean;
   readonly expanded?: boolean;
   readonly pressed?: boolean;
   readonly checked?: boolean;

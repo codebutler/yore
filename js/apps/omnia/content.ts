@@ -8,22 +8,17 @@
 // (the data side — article counts, the Article of the Day pick) stays in
 // store.ts; this module just wraps it for rendering.
 //
-// Real DOM work the click/HTML model can't express — figure/nation-media
-// hydration off the disc, the definition popover's DOM lifecycle, dblclick
-// word lookup — stays in reader-host.js, which now operates on this HtmlView's
-// nested content root (via the inherited `.hostEl()` escape hatch) instead of
-// the app's own shadow root, so the popover's DOM AND its CSS both live
-// inside the same isolated boundary. This module is DOM-free like the rest
-// of the app (see .claude/rules/gui-apps.md) — HTML is handed to
-// `HtmlView.loadHtml()` as a string; nothing here touches `document` or a
-// widget's `.el`.
+// Figure/nation-media hydration and dictionary lookup stay value-only in
+// reader-host.ts. HtmlView's private renderer realizes keyed resources,
+// word hit-testing, popover placement, and dismissal.
 
 import {
-  Box,
+  RBox as Box,
   EmptyState,
-  HtmlView,
+  RHtmlView as HtmlView,
   signal,
   computed,
+  type HtmlDocumentResource,
   type ReadSignal,
 } from "../../../sdk/gui/toolkit.ts";
 import { isMobile } from "../../mobile.ts";
@@ -79,17 +74,24 @@ const CONTENT_CSS = `
   color: rgb(var(--c-fg) / 0.7);
   text-align: center;
 }
-.omnia-fig-missing img {
+.omnia-fig img[data-yore-resource-state="loading"],
+.omnia-fig img[data-yore-resource-state="hidden"],
+.omnia-fig img[data-yore-resource-state="missing"],
+.omnia-nation-media img[data-yore-resource-state="loading"],
+.omnia-nation-media img[data-yore-resource-state="hidden"],
+.omnia-nation-media img[data-yore-resource-state="missing"] {
   display: none;
 }
-.omnia-fig-note {
+.omnia-fig:has(img[data-yore-resource-state="missing"])::after {
+  content: "Figure not available on this disc.";
+  display: block;
   margin-top: 4px;
   font-size: 12px;
   font-style: italic;
   color: rgb(var(--c-fg) / 0.5);
 }
 .omnia-fig-cta {
-  display: flex;
+  display: none;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
@@ -98,6 +100,26 @@ const CONTENT_CSS = `
   max-width: 62ch;
   border: 1px solid rgb(var(--c-accent) / 0.4);
   background: rgb(var(--c-accent) / 0.08);
+}
+.omnia-fig-cta[data-yore-resource-state="ready"],
+.omnia-fig-cta[data-yore-resource-state="loading"],
+.omnia-fig-cta[data-yore-resource-state="missing"] {
+  display: flex;
+}
+.omnia-fig-install-busy,
+.omnia-fig-install-failed,
+.omnia-fig-cta[data-yore-resource-state="loading"] .omnia-fig-install-idle,
+.omnia-fig-cta[data-yore-resource-state="missing"] .omnia-fig-install-idle {
+  display: none;
+}
+.omnia-fig-cta[data-yore-resource-state="loading"] .omnia-fig-install-busy,
+.omnia-fig-cta[data-yore-resource-state="missing"] .omnia-fig-install-failed {
+  display: inline;
+}
+.omnia-fig-cta[data-yore-resource-state="loading"] button,
+.omnia-fig-cta[data-yore-resource-state="missing"] button {
+  pointer-events: none;
+  opacity: 0.6;
 }
 .omnia-fig-cta span {
   color: rgb(var(--c-fg) / 0.8);
@@ -234,23 +256,13 @@ const CONTENT_CSS = `
 :host([mobile]) .omnia-edition {
   font-size: 44px;
 }
-.omnia-defn-pop {
-  position: fixed;
-  z-index: 50;
-  max-height: 260px;
-  overflow-y: auto;
-  padding: 10px 12px;
-  background: var(--bg-window);
-  border: 1px solid rgb(var(--c-fg) / 0.4);
-  box-shadow: 2px 2px 0 rgb(var(--c-fg) / 0.25);
-}
 .omnia-defn-pop-word {
   font-weight: 700;
   font-size: 16px;
   margin-bottom: 4px;
   color: rgb(var(--c-accent) / 1);
 }
-.omnia-defn-pop .omnia-defn {
+.omnia-defn-pop-content .omnia-defn {
   margin: 0;
   font-size: 14px;
 }`;
@@ -259,6 +271,7 @@ export interface OmniaContentHooks {
   onSection(key: string): void;
   onRandom(): void;
   onXref(title: string): void;
+  onInstallFigures(): void;
 }
 
 export interface OmniaContent {
@@ -266,10 +279,10 @@ export interface OmniaContent {
   pane: Box;
   /** True while the HtmlView (vs. the empty placeholder) is showing. */
   shown: ReadSignal<boolean>;
-  /** The rendered-content widget. DOM-only hydration stays in reader-host.ts. */
+  /** The rendered-content widget. Value-only hydration stays in reader-host.ts. */
   webview: HtmlView;
   /** Render a section entry: title + body HTML, scrolled to the top. */
-  loadEntry(title: string, html: string): void;
+  loadEntry(title: string, html: string, resources: readonly HtmlDocumentResource[]): void;
   /** Render the Home splash. */
   loadHome(html: string): void;
   /** Hide the content, showing the "Select an entry to read." placeholder. */
@@ -291,6 +304,7 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
       if (name === "section") hooks.onSection(value);
       else if (name === "random") hooks.onRandom();
       else if (name === "xref") hooks.onXref(value);
+      else if (name === "install-figures") hooks.onInstallFigures();
     });
 
   // Matches the real OS empty-state inline recipe pixel-for-pixel; retained
@@ -298,18 +312,16 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
   // inline display declaration.
   const empty = new EmptyState("Select an entry to read.").bindHidden(shown);
 
-  const pane = new Box().relative().scrollY().padY(18).padX(24);
-  pane.mountRetainedRoot(empty);
-  pane.child(webview);
+  const pane = new Box().relative().scrollY().padY(18).padX(24).child(empty).child(webview);
 
   return {
     pane,
     shown,
     webview,
-    loadEntry(title, html) {
-      webview.loadHtml(wrapArticle(`<h1>${escapeHtml(title)}</h1>${html}`));
+    loadEntry(title, html, resources) {
+      webview.loadHtml(wrapArticle(`<h1>${escapeHtml(title)}</h1>${html}`), resources);
       shown.set(true);
-      pane.resetScroll(0);
+      pane.scrollTo(0, 0);
     },
     loadHome(html) {
       webview.loadHtml(wrapArticle(html));

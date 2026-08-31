@@ -89,6 +89,7 @@ import {
   fg,
   fr,
   percent,
+  px,
   rgb,
   transparent,
   treeBranchIds,
@@ -222,6 +223,41 @@ test("typed layout and content primitives produce closed semantic state", () => 
   });
   tracked.cols(2);
   expect(tracked.state.layout.columnTracks).toBeUndefined();
+});
+
+test("reactive grid tracks and edge borders stay typed", () => {
+  const compact = signal(false);
+  const grid = new Box()
+    .growAuto()
+    .hFull()
+    .gridRows([autoLength(), fr(1)])
+    .bindGridTracks(computed(() => (compact.get() ? [px(0), fr(1)] : [px(240), fr(1)])))
+    .bindBorderRight(computed(() => (compact.get() ? null : fg(0.15))))
+    .child(new Label("Row").lineHeight(px(17)));
+
+  expect(grid.snapshot()).toMatchObject({
+    state: {
+      layout: {
+        mode: "grid",
+        grow: 1,
+        shrink: 1,
+        basis: { unit: "auto" },
+        height: { unit: "fill" },
+        columnTracks: [
+          { unit: "px", value: 240 },
+          { unit: "fraction", value: 1 },
+        ],
+        rowTracks: [{ unit: "auto" }, { unit: "fraction", value: 1 }],
+      },
+      paint: { borderRight: { color: fg(0.15), width: 1, pattern: "solid" } },
+    },
+    children: [{ state: { paint: { typography: { lineHeight: { unit: "px", value: 17 } } } } }],
+  });
+
+  compact.set(true);
+  expect(grid.snapshot().state.layout.columnTracks).toEqual([px(0), fr(1)]);
+  expect(grid.snapshot().state.paint.borderRight).toBeUndefined();
+  grid.dispose();
 });
 
 test("preformatted code blocks retain semantic content and typography", () => {
@@ -1118,12 +1154,21 @@ test("retained HtmlView keeps trusted CSS, mobile state, and intents closed", ()
   const renderer = new RecordingRenderer();
   const intents: Array<{ name: string; value: string }> = [];
   const links: string[] = [];
+  const words: Array<{ word: string; x: number; y: number }> = [];
   const view = new RHtmlView()
     .css(".entry { color: red; }")
     .mobileLayout()
-    .loadHtml('<a class="entry" data-xref="Rome" href="https://example.com">Rome</a>')
+    .loadHtml(
+      '<a class="entry" data-xref="Rome" href="https://example.com">Rome</a>' +
+        '<img data-yore-resource="figure:rome">',
+      [
+        { key: "figure:rome", state: "loading" },
+        { key: "nation:rome", state: "hidden" },
+      ],
+    )
     .onIntent((intent) => intents.push(intent))
-    .onLink((href) => links.push(href));
+    .onLink((href) => links.push(href))
+    .onWordDoubleClick((sample) => words.push(sample));
 
   expect(view.snapshot()).toMatchObject({
     kind: "html-document",
@@ -1131,21 +1176,46 @@ test("retained HtmlView keeps trusted CSS, mobile state, and intents closed", ()
       content: {
         htmlStyles: ".entry { color: red; }",
         htmlMobile: true,
-        htmlDocument: '<a class="entry" data-xref="Rome" href="https://example.com">Rome</a>',
+        htmlResources: [
+          { key: "figure:rome", state: "loading" },
+          { key: "nation:rome", state: "hidden" },
+        ],
       },
-      interactions: { htmlIntent: true, link: true },
+      interactions: {
+        htmlIntent: true,
+        htmlPopoverDismiss: true,
+        htmlWord: true,
+        link: true,
+      },
     },
   });
 
   view.mount(renderer, "html-view-test");
+  view.resources([
+    { key: "figure:rome", state: "ready", source: "blob:rome" },
+    { key: "nation:rome", state: "missing" },
+  ]);
+  view.openPopover("<strong>Rome</strong>", { x: 40, y: 50, width: 280 });
+  expect(view.hasPopover()).toBe(true);
+  expect(view.snapshot().state.content).toMatchObject({
+    htmlResources: [
+      { key: "figure:rome", state: "ready", source: "blob:rome" },
+      { key: "nation:rome", state: "missing" },
+    ],
+    htmlPopover: { html: "<strong>Rome</strong>", x: 40, y: 50, width: 280 },
+  });
   renderer.emit({
     type: "html-intent",
     id: view.id,
     intent: { name: "xref", value: "Rome" },
   });
   renderer.emit({ type: "link", id: view.id, href: "https://example.com" });
+  renderer.emit({ type: "html-word", id: view.id, word: "Rome", x: 40, y: 50 });
+  renderer.emit({ type: "html-popover-dismiss", id: view.id });
   expect(intents).toEqual([{ name: "xref", value: "Rome" }]);
   expect(links).toEqual(["https://example.com"]);
+  expect(words).toEqual([{ word: "Rome", x: 40, y: 50 }]);
+  expect(view.hasPopover()).toBe(false);
   view.dispose();
 });
 

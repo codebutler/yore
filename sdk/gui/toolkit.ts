@@ -133,13 +133,34 @@ export {
   type RSegmentedOptions as SegmentedOpts,
 } from "./widgets/segmented.ts";
 // Transitional names for dependency-closed retained subtrees that coexist
-// with legacy widgets during #950. Applications still import the public
-// toolkit facade; implementations remain one-per-file under ./widgets.
+// with legacy widgets during #950. Applications still import the existing
+// toolkit API entrypoint; implementations remain one-per-file under ./widgets.
 export { RBox } from "./widgets/box.ts";
+export { RWindow } from "./widgets/window.ts";
+export { RLabel } from "./widgets/label.ts";
+export { RSpan } from "./widgets/span.ts";
+export { RGhostButton } from "./widgets/ghost-button.ts";
+export { RInput } from "./widgets/input.ts";
+export { RToolbar } from "./widgets/toolbar.ts";
+export { RStatusBar } from "./widgets/status-bar.ts";
+export { RListRow } from "./widgets/list-row.ts";
+export { RSplitView, type RSplitViewOptions } from "./widgets/split-view.ts";
+export { RVirtualList, type RVirtualListOptions } from "./widgets/virtual-list.ts";
+export {
+  RHtmlView,
+  type HtmlDocumentPopover,
+  type HtmlDocumentResource,
+  type RHtmlIntent,
+  type RHtmlWord,
+} from "./widgets/html-view.ts";
 export { RBold } from "./widgets/bold.ts";
 export { RSidebar, type RSidebarGroup } from "./widgets/sidebar.ts";
+export { RNavGroup } from "./widgets/nav-group.ts";
 export {
+  autoLength,
+  fr,
   percent,
+  px,
   rAccent,
   rDanger,
   rForeground,

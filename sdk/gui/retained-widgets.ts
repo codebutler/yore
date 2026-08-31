@@ -1,8 +1,9 @@
 // Transitional retained-widget aggregation for #950.
 //
 // Widget implementations live one-per-file in ./widgets. `toolkit.ts` remains
-// the public application façade; this barrel exists only while retained names
-// that still collide with legacy implementations move underneath that façade.
+// the existing public application API entrypoint; this barrel exists only
+// while retained names that still collide with legacy implementations move
+// underneath that API.
 // Do not add widget implementations or new long-lived app API here.
 
 export type {
@@ -129,7 +130,13 @@ import { REngineSurface } from "./widgets/engine-surface.ts";
 export { RHtmlDocument } from "./widgets/html-document.ts";
 import { RHtmlDocument } from "./widgets/html-document.ts";
 
-export { RHtmlView, type RHtmlIntent } from "./widgets/html-view.ts";
+export {
+  RHtmlView,
+  type HtmlDocumentPopover,
+  type HtmlDocumentResource,
+  type RHtmlIntent,
+  type RHtmlWord,
+} from "./widgets/html-view.ts";
 
 export { RRichTextEditor } from "./widgets/rich-text-editor.ts";
 import { RRichTextEditor } from "./widgets/rich-text-editor.ts";

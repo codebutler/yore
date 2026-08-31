@@ -10,6 +10,8 @@ import type {
   ContentState,
   ControlState,
   EngineSurfaceAction,
+  HtmlDocumentPopover,
+  HtmlDocumentResource,
   Insets,
   InteractionState,
   LayoutState,
@@ -41,6 +43,7 @@ import { CodeEditorSurface } from "../code-editor.ts";
 import { wireIframeNav } from "../web-view-navigation.ts";
 import { EngineSurface } from "../engine-surface.ts";
 import { AssistantCharacterSurface } from "./assistant-character.ts";
+import { wordAtPoint } from "../dom.ts";
 
 interface Attachment {
   readonly id: WidgetId;
@@ -51,6 +54,9 @@ interface Attachment {
   readonly documentRoot: ShadowRoot | null;
   documentProfile: "markdown" | null;
   documentStyles: string | null;
+  documentResources: readonly HtmlDocumentResource[];
+  documentPopover: HtmlDocumentPopover | null;
+  documentPopoverElement: HTMLElement | null;
   richText: RichTextSurface | null;
   richTextProfile: RichTextProfile | null;
   codeEditor: CodeEditorSurface | null;
@@ -703,6 +709,9 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
             : undefined;
     setStyle(style, "grid-template-columns", template);
   }
+  if ("rowTracks" in changes) {
+    setStyle(style, "grid-template-rows", changes.rowTracks?.map(length).join(" "));
+  }
   if ("columnSpan" in changes)
     setStyle(
       style,
@@ -869,7 +878,13 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       "font-weight",
       typography?.weight === "medium" ? "500" : typography?.weight?.toString(),
     );
-    setStyle(style, "line-height", typography?.lineHeight?.toString());
+    setStyle(
+      style,
+      "line-height",
+      typeof typography?.lineHeight === "number"
+        ? typography.lineHeight.toString()
+        : typography?.lineHeight && length(typography.lineHeight),
+    );
     setStyle(style, "text-align", typography?.align);
     setStyle(
       style,
@@ -1097,9 +1112,18 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
         return sheet;
       });
     }
-    if ("htmlDocument" in changes) {
+    if ("htmlResources" in changes) {
+      attachment.documentResources = changes.htmlResources ?? [];
+    }
+    if ("htmlPopover" in changes) {
+      attachment.documentPopover = changes.htmlPopover ?? null;
+    }
+    const documentChanged = "htmlDocument" in changes;
+    if (documentChanged) {
       attachment.documentRoot.innerHTML = changes.htmlDocument ?? "";
     }
+    if (documentChanged || "htmlResources" in changes) applyDocumentResources(attachment);
+    if (documentChanged || "htmlPopover" in changes) applyDocumentPopover(attachment);
   }
   if ("htmlMobile" in changes && kind === "html-document") {
     element.toggleAttribute("mobile", changes.htmlMobile ?? false);
@@ -1124,6 +1148,58 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   ) {
     attachment.assistantCharacter.update(changes.assistantCharacter);
   }
+}
+
+function applyDocumentResources(attachment: Attachment): void {
+  const root = attachment.documentRoot;
+  if (!root) return;
+  const resources = new Map(
+    attachment.documentResources.map((resource) => [resource.key, resource] as const),
+  );
+  for (const element of root.querySelectorAll<HTMLElement>("[data-yore-resource]")) {
+    const key = element.getAttribute("data-yore-resource");
+    const resource = key === null ? undefined : resources.get(key);
+    if (!resource) {
+      element.removeAttribute("data-yore-resource-state");
+      if (element instanceof HTMLImageElement) element.removeAttribute("src");
+      continue;
+    }
+    element.setAttribute("data-yore-resource-state", resource.state);
+    if (!(element instanceof HTMLImageElement)) continue;
+    if (resource.state === "ready" && resource.source !== undefined) {
+      element.src = resource.source;
+    } else {
+      element.removeAttribute("src");
+    }
+  }
+}
+
+function applyDocumentPopover(attachment: Attachment): void {
+  attachment.documentPopoverElement?.remove();
+  attachment.documentPopoverElement = null;
+  const root = attachment.documentRoot;
+  const popover = attachment.documentPopover;
+  if (!root || !popover) return;
+
+  const element = document.createElement("div");
+  element.dataset.yoreHtmlPopover = "";
+  element.innerHTML = popover.html;
+  const viewportWidth = window.innerWidth;
+  const rightmost = Math.max(8, viewportWidth - popover.width - 12);
+  const left = Math.max(8, Math.min(popover.x, rightmost));
+  element.style.position = "fixed";
+  element.style.zIndex = "50";
+  element.style.left = `${left}px`;
+  element.style.top = `${popover.y + 14}px`;
+  element.style.width = `${popover.width}px`;
+  element.style.maxHeight = "260px";
+  element.style.overflowY = "auto";
+  element.style.padding = "10px 12px";
+  element.style.background = "var(--bg-window)";
+  element.style.border = "1px solid rgb(var(--c-fg) / 0.4)";
+  element.style.boxShadow = "2px 2px 0 rgb(var(--c-fg) / 0.25)";
+  root.append(element);
+  attachment.documentPopoverElement = element;
 }
 
 function autoGrowTextArea(element: HTMLTextAreaElement, maxRows: number): void {
@@ -1270,6 +1346,9 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     documentRoot,
     documentProfile: null,
     documentStyles: null,
+    documentResources: [],
+    documentPopover: null,
+    documentPopoverElement: null,
     richText: null,
     richTextProfile: null,
     codeEditor: null,
@@ -1779,13 +1858,22 @@ function installEventRouting(tree: DomTree, root: HTMLElement): void {
       event.stopPropagation();
       return;
     }
+    const popoverTarget = interactionAttachment(tree, event, "htmlPopoverDismiss");
+    if (
+      popoverTarget?.documentPopoverElement &&
+      !event.composedPath().includes(popoverTarget.documentPopoverElement)
+    ) {
+      respond(event, tree.events({ type: "html-popover-dismiss", id: popoverTarget.id }));
+    }
     const intentTarget = interactionAttachment(tree, event, "htmlIntent");
     if (intentTarget) {
       for (const value of event.composedPath()) {
         if (!(value instanceof Element)) continue;
         if (value === intentTarget.element) break;
         for (const attribute of value.attributes) {
-          if (!attribute.name.startsWith("data-")) continue;
+          if (!attribute.name.startsWith("data-") || attribute.name.startsWith("data-yore-")) {
+            continue;
+          }
           respond(
             event,
             tree.events({
@@ -1835,6 +1923,29 @@ function installEventRouting(tree: DomTree, root: HTMLElement): void {
             : "mouse",
         bounds: rect(target.element),
         modifiers: modifiers(event),
+      }),
+    );
+  });
+  listen(tree, root, "dblclick", (nativeEvent) => {
+    const event = nativeEvent as MouseEvent;
+    const target = interactionAttachment(tree, event, "htmlWord");
+    if (!target?.documentRoot) return;
+    const rootSelection = target.documentRoot as ShadowRoot & {
+      getSelection?: () => Selection | null;
+    };
+    const word =
+      wordAtPoint(event.clientX, event.clientY) ||
+      (rootSelection.getSelection?.() ?? window.getSelection())?.toString().trim() ||
+      "";
+    if (!word) return;
+    respond(
+      event,
+      tree.events({
+        type: "html-word",
+        id: target.id,
+        word,
+        x: event.clientX,
+        y: event.clientY,
       }),
     );
   });

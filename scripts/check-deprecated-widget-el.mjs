@@ -29,7 +29,6 @@ const ceilings = new Map([
   ["js/apps/machines/backends/tinyemu.ts", 1],
   ["js/apps/machines/screen-host.ts", 1],
   ["js/apps/mandelbrot/index.ts", 1],
-  ["js/apps/omnia/reader-host.ts", 1],
   ["js/apps/pinball/pinball-window.ts", 1],
   ["js/apps/retro/retro-window.ts", 1],
   ["js/apps/scummvm/scummvm-window.ts", 1],

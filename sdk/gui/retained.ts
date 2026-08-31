@@ -138,6 +138,8 @@ function interactionFor(type: RetainedEvent["type"]): keyof InteractionState {
   if (type === "image-load") return "imageLoad";
   if (type === "image-error") return "imageError";
   if (type === "html-intent") return "htmlIntent";
+  if (type === "html-word") return "htmlWord";
+  if (type === "html-popover-dismiss") return "htmlPopoverDismiss";
   if (type === "engine-surface-status") return "engineSurfaceStatus";
   if (type === "engine-surface-location") return "engineSurfaceLocation";
   if (type === "engine-surface-title") return "engineSurfaceTitle";
@@ -290,6 +292,20 @@ export class RetainedNode {
     phase: RetainedEventPhase = "bubble",
   ): this {
     return this.#on("html-intent", handler, phase);
+  }
+
+  onHtmlWordEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "html-word" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("html-word", handler, phase);
+  }
+
+  onHtmlPopoverDismissEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "html-popover-dismiss" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("html-popover-dismiss", handler, phase);
   }
 
   onRichTextInputEvent(

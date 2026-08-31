@@ -250,6 +250,10 @@ export class RWidget extends RetainedNode {
     return this.layout({ grow: value, shrink: 1, basis: px(0) });
   }
 
+  growAuto(value = 1): this {
+    return this.layout({ grow: value, shrink: 1, basis: autoLength() });
+  }
+
   shrink(value = 1): this {
     return this.layout({ shrink: value });
   }
@@ -300,6 +304,10 @@ export class RWidget extends RetainedNode {
 
   wFull(): this {
     return this.layout({ width: fillLength() });
+  }
+
+  hFull(): this {
+    return this.layout({ height: fillLength() });
   }
 
   h(value: LengthValue): this {
@@ -440,6 +448,14 @@ export class RWidget extends RetainedNode {
     });
   }
 
+  bindGridTracks(tracks: ReadSignal<readonly Length[]>): this {
+    return this.own(effect(() => this.gridTracks(tracks.get())));
+  }
+
+  gridRows(tracks: readonly Length[]): this {
+    return this.layout({ mode: "grid", rowTracks: [...tracks] });
+  }
+
   colSpan(value: number): this {
     return this.layout({ columnSpan: value });
   }
@@ -510,6 +526,19 @@ export class RWidget extends RetainedNode {
     pattern: "solid" | "dashed" | "dotted" = "solid",
   ): this {
     return this.paint({ borderRight: { color, width, pattern } });
+  }
+
+  bindBorderRight(
+    color: ReadSignal<ThemeColor | null>,
+    width = 1,
+    pattern: "solid" | "dashed" | "dotted" = "solid",
+  ): this {
+    return this.own(
+      effect(() => {
+        const value = color.get();
+        this.paint({ borderRight: value ? { color: value, width, pattern } : undefined });
+      }),
+    );
   }
 
   borderBottom(
@@ -713,7 +742,7 @@ export class RWidget extends RetainedNode {
     return this.#stateStyle("focusWithin", apply);
   }
 
-  lineHeight(value: number): this {
+  lineHeight(value: number | Length): this {
     return this.paint({ typography: { ...this.state.paint.typography, lineHeight: value } });
   }
 

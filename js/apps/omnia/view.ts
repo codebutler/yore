@@ -10,34 +10,36 @@
 // gui-apps.md "Views are UI-only", issue #438 W4). The reading pane's
 // content itself — an HtmlView widget rendering rendered corpus/splash HTML
 // inside its own nested shadow root, styled by a content-scoped stylesheet —
-// lives in content.ts; its raw-DOM work (figure hydration, the definition
-// popover, dblclick word lookup) lives in reader-host.js. This file keeps
-// ONLY widget construction, signal wiring, and consuming what those modules
-// expose (issue #438).
+// lives in content.ts; keyed media hydration and dictionary lookup live in
+// reader-host.ts, while HtmlView's renderer owns native realization. This
+// file keeps ONLY widget construction, signal wiring, and consuming what
+// those modules expose (issue #438).
 
 import {
-  Window,
-  Box,
-  Label,
-  Span,
-  StatusBar,
-  GhostButton,
-  ListRow,
+  RWindow as Window,
+  RBox as Box,
+  RLabel as Label,
+  RSpan as Span,
+  RStatusBar as StatusBar,
+  RGhostButton as GhostButton,
+  RListRow as ListRow,
+  RInput as Input,
+  RNavGroup as NavGroup,
+  RToolbar as Toolbar,
+  RVirtualList as VirtualList,
   Segmented,
-  Sidebar,
-  SplitView,
-  type SidebarGroup,
-  bindWidget,
-  virtualList,
-  fg,
+  RSidebar as Sidebar,
+  RSplitView as SplitView,
+  type RSidebarGroup as SidebarGroup,
+  autoLength,
+  fr,
+  px,
+  rForeground as fg,
+  rTransparent,
+  rWindow,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
-import {
-  Input as RetainedInput,
-  NavGroup,
-  Toolbar as RetainedToolbar,
-} from "../../../sdk/gui/retained-widgets.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { isMobile } from "../../mobile.ts";
 import {
@@ -78,7 +80,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // the reader shows the Home landing or a section entry.
   let active: Section = encyclopedia;
   const modeSig = signal<"home" | "section">("home");
-  const activeKeySig = signal(active.key); // mirrors `active` for the sidebar
+  const railValue = signal("home");
   const selectedId = signal<string | null>(null);
   const activeLetter = signal("A"); // which letter the browse list is showing
   const searchMode = signal<"titles" | "fulltext">("titles"); // encyclopedia only
@@ -98,7 +100,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   const omniaHistory = createOmniaHistory();
 
   // ── Search box ──────────────────────────────────────────────────────
-  const searchInput = new RetainedInput({ bare: true })
+  const searchInput = new Input({ bare: true })
     .grow()
     .autocomplete("off")
     .spellcheck(false)
@@ -114,7 +116,9 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
       if (!v.trim()) return;
       modeSig.set("section");
       active = encyclopedia;
-      activeKeySig.set(active.key);
+      railValue.set(active.key);
+      ++reqToken;
+      host.clearEntry();
       content.showEmpty();
     }
     void renderList();
@@ -139,41 +143,26 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     home: { tooltip: "Home (Alt+Home)", onClick: () => goHome() },
   });
 
-  const toolbar = new RetainedToolbar().child(navGroup).child(searchInput);
-  const toolbarSlot = new Box();
-  toolbarSlot.mountRetainedRoot(toolbar);
+  const toolbar = new Toolbar().child(navGroup).child(searchInput);
 
   // ── Sidebar ─────────────────────────────────────────────────────────
   // Mobile keeps the 3-pane grid (`.omnia-main`) stacked vertically, so its
   // rail still needs its own CSS border; desktop's rail is a SplitView pane
   // whose divider replaces that border (see the `main` assembly below).
   const MOBILE = isMobile();
-  const sidebar = bindWidget(() => {
-    const mode = modeSig.get();
-    const ak = activeKeySig.get();
-    const groups: SidebarGroup[] = [
-      { items: [{ id: "home", label: "Home" }] },
-      { header: "Library", items: SECTIONS.map((s) => ({ id: s.key, label: s.label })) },
-    ];
-    // Throwaway signal — just seeds the initial [active] highlight; the real
-    // pick logic runs off `onChange` (fires on every click, even a re-click,
-    // matching the classic's unconditional sidebar-change → selectSection,
-    // which resets the list/search back to defaults even on a re-click).
-    const railValue = signal(mode === "home" ? "home" : ak);
-    const rail = new Sidebar(groups, railValue, { onChange: (v) => void selectSection(v) })
-      .wFull()
-      .h("100%")
-      .scrollY();
-    // yore-sidebar's own component CSS always paints a 1px border-right
-    // (css/yore-sidebar.css); the classic app overrode its color via an
-    // inline .borderRight(fg(0.15)) rather than removing it. On desktop the
-    // SplitView divider is that boundary line — .noBorder() kills the
-    // component's built-in border so there isn't a second (1px-narrower-
-    // content) line underneath it. Mobile keeps the classic override as-is.
-    if (MOBILE) rail.borderRight(fg(0.15));
-    else rail.noBorder();
-    return rail;
-  }).minH(0);
+  const groups: SidebarGroup[] = [
+    { items: [{ id: "home", label: "Home" }] },
+    { header: "Library", items: SECTIONS.map((s) => ({ id: s.key, label: s.label })) },
+  ];
+  const sidebar = new Sidebar(groups, railValue, {
+    onChange: (value) => void selectSection(value),
+  })
+    .wFull()
+    .hFull()
+    .scrollY()
+    .minH(0);
+  if (MOBILE) sidebar.borderRight(fg(0.15));
+  else sidebar.noBorder();
 
   // ── List column: scope toggle, A–Z strip, virtual list ──────────────
 
@@ -211,7 +200,8 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     .borderBottom(fg(0.15));
   for (const L of LETTERS) {
     letters.child(
-      new GhostButton(L)
+      new GhostButton()
+        .text(L)
         .growAuto()
         .minW(18)
         .padY(1)
@@ -219,7 +209,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
         .size(13)
         .lineHeight(1.2)
         .noBorder()
-        .bg("transparent")
+        .bg(rTransparent())
         .color(fg(0.7))
         .cursor("pointer")
         .hover((s) => s.bg(fg(0.1)))
@@ -239,17 +229,23 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // a bespoke fg(0.06) hover/border-bottom instead of the shared accent
   // washes, accent(0.25) instead of accent(0.2) for selected) — converging
   // onto ListRow is the fix, not something to preserve.
-  const vlist = virtualList(items, { estimateSize: 26 }, (entry) =>
-    new ListRow({
-      selected: computed(() => selectedId.get() === (entry.id ?? entry.word)),
-      onClick: () => void openEntry(entry),
-      borderBottom: true,
-    })
-      .h(26)
-      .boxBorder()
-      .lineHeight("17px")
-      .ellipsis()
-      .child(new Span().text(entry.label).ellipsis()),
+  const vlist = new VirtualList(
+    items,
+    {
+      estimateSize: 26,
+      key: (entry) => entry.id ?? entry.word ?? entry.label,
+    },
+    (entry) =>
+      new ListRow({
+        selected: computed(() => selectedId.get() === (entry.get().id ?? entry.get().word)),
+        onClick: () => void openEntry(entry.get()),
+        borderBottom: true,
+      })
+        .h(26)
+        .boxBorder()
+        .lineHeight(px(17))
+        .ellipsis()
+        .child(new Span().bindText(computed(() => entry.get().label)).ellipsis()),
   ).grow();
   const hint = new Box().p(10).color(fg(0.6)).italic().bindText(hintText).bindVisible(hintShown);
   vlist.child(hint);
@@ -263,24 +259,23 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     .clip()
     // Bound (not static) so the border drops on Home, where the list
     // column collapses to 0 width.
-    .bindStyle(
-      "border-right",
-      computed(() => (modeSig.get() === "home" ? "none" : `1px solid ${fg(0.15)}`)),
-    );
-  listCol.mountRetainedRoot(scopeRow);
-  listCol.child(letters).child(vlist);
+    .bindBorderRight(computed(() => (modeSig.get() === "home" ? null : fg(0.15))))
+    .child(scopeRow)
+    .child(letters)
+    .child(vlist);
 
   // ── Reader pane ─────────────────────────────────────────────────────
   // content.ts owns the HtmlView + empty-placeholder pane; this view only
-  // consumes it (mount + render calls) and hands reader-host.js the raw DOM
-  // handle it needs for figure/nation-media hydration, the definition
-  // popover, and dblclick word lookup.
+  // composes it and gives reader-host.ts value-only resource and dictionary
+  // work; the renderer owns image realization, word hit-testing, and popovers.
+  let host!: ReturnType<typeof createReaderHost>;
   const content = createOmniaContent({
     onSection: (key: string) => void selectSection(key),
     onRandom: () => void openRandom(),
     onXref: (title: string) => void openXref(title),
+    onInstallFigures: () => void host.installFigures(reqToken),
   });
-  const host = createReaderHost(content.webview, {
+  host = createReaderHost(content.webview, {
     lookup: (word: string) => byKey.get("dictionary")!.lookup!(word),
     isCurrent: (token: number) => token === reqToken,
     activeKey: () => active.key,
@@ -293,7 +288,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // fight that collapse. Mobile stacks all three panes in one grid column and
   // never adopts SplitView (it forces `display:flex` inline, which a
   // row-stacking layout can't override). listCol's border-right is reactive
-  // inline (its `bindStyle` above) and drops on Home for both layouts.
+  // retained border binding above and drops on Home for both layouts.
   const isHome = computed(() => modeSig.get() === "home");
   let main: Box;
   if (MOBILE) {
@@ -303,8 +298,8 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     main = new Box()
       .grow()
       .minH(0)
-      .gridCols("1fr")
-      .gridRows("auto auto 1fr")
+      .gridTracks([fr(1)])
+      .gridRows([autoLength(), autoLength(), fr(1)])
       .child(sidebar)
       .child(listCol)
       .child(content.pane);
@@ -317,11 +312,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
       .grow()
       .minW(0)
       .minH(0)
-      .gridCols("240px 1fr")
-      .bindStyle(
-        "grid-template-columns",
-        computed(() => (isHome.get() ? "0 1fr" : "240px 1fr")),
-      )
+      .bindGridTracks(computed(() => (isHome.get() ? [px(0), fr(1)] : [px(240), fr(1)])))
       .child(listCol)
       .child(content.pane);
     main = new SplitView(railPane, restPane, {
@@ -337,8 +328,8 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
 
   const root = new Window(cx.chrome)
     .fill()
-    .bg("var(--bg-window)")
-    .child(toolbarSlot)
+    .bg(rWindow())
+    .child(toolbar)
     .child(main)
     .child(statusbar);
 
@@ -393,8 +384,9 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     const token = ++reqToken;
     const { title, html } = await active.loadEntry(entry);
     if (token !== reqToken) return; // superseded
-    content.loadEntry(title, html);
-    host.hydrateEntry(token);
+    const document = host.prepareEntry(html);
+    content.loadEntry(title, document.html, document.resources);
+    host.hydrateEntry(token, document);
     recordView({ type: "entry", sectionKey: active.key, entry });
   }
 
@@ -404,7 +396,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     if (!entry) return;
     modeSig.set("section");
     active = encyclopedia;
-    activeKeySig.set(active.key);
+    railValue.set(active.key);
     setQuery("");
     void renderList();
     void openEntry(entry);
@@ -428,7 +420,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     } else if (view.type === "entry") {
       modeSig.set("section");
       active = byKey.get(view.sectionKey) ?? encyclopedia;
-      activeKeySig.set(active.key);
+      railValue.set(active.key);
       setQuery("");
       await active.ensureIndex();
       void renderList();
@@ -450,7 +442,6 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
 
   async function selectSection(key: string): Promise<void> {
     if (key === "home") {
-      modeSig.set("home");
       selectedId.set(null);
       setQuery("");
       await renderHome();
@@ -458,10 +449,12 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     }
     modeSig.set("section");
     active = byKey.get(key) ?? SECTIONS[0];
-    activeKeySig.set(active.key);
+    railValue.set(active.key);
     selectedId.set(null);
     searchMode.set("titles");
     setQuery("");
+    ++reqToken;
+    host.clearEntry();
     content.showEmpty();
     status.set(`Loading ${active.label}…`);
     await active.ensureIndex();
@@ -475,6 +468,9 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
 
   async function renderHome(): Promise<void> {
     modeSig.set("home");
+    railValue.set("home");
+    ++reqToken;
+    host.clearEntry();
 
     // Don't trigger the Setup wizard from the Contents splash — only surface
     // the Article of the Day if the disc is already installed.
@@ -492,7 +488,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     const pick = idx[Math.floor(Math.random() * idx.length)];
     modeSig.set("section");
     active = encyclopedia;
-    activeKeySig.set(active.key);
+    railValue.set(active.key);
     setQuery("");
     void renderList();
     void openEntry(pick);

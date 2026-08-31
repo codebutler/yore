@@ -178,6 +178,7 @@ export interface LayoutState {
   readonly wrap?: boolean;
   readonly columns?: number;
   readonly columnTracks?: readonly Length[];
+  readonly rowTracks?: readonly Length[];
   readonly autoColumnsMin?: number;
   readonly columnSpan?: number;
   readonly overflowX?: "visible" | "hidden" | "auto" | "scroll";
@@ -363,7 +364,7 @@ export interface TypographyState {
   readonly family?: "ui" | "mono" | "code" | "serif" | "display" | "technical" | "handwriting";
   readonly size?: number;
   readonly weight?: "normal" | "medium" | "bold" | number;
-  readonly lineHeight?: number;
+  readonly lineHeight?: number | Length;
   readonly align?: "left" | "center" | "right";
   readonly uppercase?: boolean;
   readonly nowrap?: boolean;
@@ -460,6 +461,24 @@ export interface PaintState {
   readonly recipe?: PaintRecipe;
 }
 
+export type HtmlDocumentResource =
+  | {
+      readonly key: string;
+      readonly state: "ready";
+      readonly source?: string;
+    }
+  | {
+      readonly key: string;
+      readonly state: "loading" | "missing" | "hidden";
+    };
+
+export interface HtmlDocumentPopover {
+  readonly html: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+}
+
 export interface ContentState {
   readonly text?: string;
   readonly headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
@@ -484,6 +503,8 @@ export interface ContentState {
   readonly htmlProfile?: "markdown";
   readonly htmlStyles?: string;
   readonly htmlMobile?: boolean;
+  readonly htmlResources?: readonly HtmlDocumentResource[];
+  readonly htmlPopover?: HtmlDocumentPopover;
   readonly richTextProfile?: RichTextProfile;
   readonly codeEditor?: CodeEditorState;
   readonly engineSurface?: EngineSurfaceState;
@@ -611,6 +632,8 @@ export interface InteractionState {
   readonly imageLoad?: boolean;
   readonly imageError?: boolean;
   readonly htmlIntent?: boolean;
+  readonly htmlWord?: boolean;
+  readonly htmlPopoverDismiss?: boolean;
   readonly richTextInput?: boolean;
   readonly richTextPaste?: boolean;
   readonly richTextSelection?: boolean;
@@ -773,6 +796,14 @@ export type RetainedEvent =
       readonly id: WidgetId;
       readonly intent: { readonly name: string; readonly value: string };
     }
+  | {
+      readonly type: "html-word";
+      readonly id: WidgetId;
+      readonly word: string;
+      readonly x: number;
+      readonly y: number;
+    }
+  | { readonly type: "html-popover-dismiss"; readonly id: WidgetId }
   | {
       readonly type: "rich-text-input";
       readonly id: WidgetId;

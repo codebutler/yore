@@ -10,6 +10,9 @@ import type {
   InteractionState,
   LayoutState,
   PaintState,
+  RetainedEvent,
+  RetainedEventResponse,
+  RetainedEventSink,
   RenderCommand,
   RenderPatch,
   RenderResult,
@@ -27,6 +30,9 @@ export type {
   InteractionState,
   LayoutState,
   PaintState,
+  RetainedEvent,
+  RetainedEventResponse,
+  RetainedEventSink,
   RenderCommand,
   RenderPatch,
   RenderResult,
@@ -40,6 +46,10 @@ export type {
 
 export type RetainedLifecycle = "detached" | "mounted" | "disposed";
 export type Dispose = () => void;
+export type RetainedEventPhase = "capture" | "bubble";
+export type RetainedEventHandler<E extends RetainedEvent = RetainedEvent> = (
+  event: E,
+) => RetainedEventResponse | void;
 
 type PatchArea = "layout" | "paint" | "content" | "control" | "semantics" | "interactions";
 
@@ -81,6 +91,20 @@ function merge<T extends object>(target: T, changes: Partial<T>): void {
   }
 }
 
+function strongerEventResponse(
+  current: RetainedEventResponse,
+  next: RetainedEventResponse | void,
+): RetainedEventResponse {
+  if (!next || next.type === "ignored") return current;
+  if (current.type === "consume" || next.type === "consume") return { type: "consume" };
+  return { type: "prevent-default" };
+}
+
+function interactionFor(type: RetainedEvent["type"]): keyof InteractionState {
+  if (type === "key") return "keyboard";
+  return type;
+}
+
 export class RetainedNode {
   readonly id = widgetId();
   readonly children: RetainedNode[] = [];
@@ -89,6 +113,10 @@ export class RetainedNode {
   _root: MountedRoot<unknown, unknown> | null = null;
   _lifecycle: RetainedLifecycle = "detached";
   #cleanups: Dispose[] = [];
+  #handlers = new Map<
+    RetainedEvent["type"],
+    { capture: RetainedEventHandler[]; bubble: RetainedEventHandler[] }
+  >();
 
   constructor(readonly kind: WidgetKind) {}
 
@@ -134,6 +162,48 @@ export class RetainedNode {
 
   interactions(changes: Partial<InteractionState>): this {
     return this.#update("interactions", changes);
+  }
+
+  onPress(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "press" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("press", handler, phase);
+  }
+
+  onInput(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "input" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("input", handler, phase);
+  }
+
+  onChange(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "change" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("change", handler, phase);
+  }
+
+  onKey(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "key" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("key", handler, phase);
+  }
+
+  onFocus(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "focus" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("focus", handler, phase);
+  }
+
+  onScroll(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "scroll" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("scroll", handler, phase);
   }
 
   updateControlFromRenderer(changes: Partial<ControlState>): void {
@@ -255,6 +325,7 @@ export class RetainedNode {
       parent.#queueChildren();
     }
     while (this.children.length) this.children[0].dispose();
+    this.#handlers.clear();
     for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();
     this._lifecycle = "disposed";
     if (root) root.queue({ type: "dispose", id: this.id });
@@ -266,6 +337,33 @@ export class RetainedNode {
     merge(this.state[area], changes);
     this._root?.queue({ type: area, id: this.id, changes } as RenderPatch);
     return this;
+  }
+
+  #on<E extends RetainedEvent>(
+    type: E["type"],
+    handler: RetainedEventHandler<E>,
+    phase: RetainedEventPhase,
+  ): this {
+    assertAlive(this);
+    let handlers = this.#handlers.get(type);
+    if (!handlers) {
+      handlers = { capture: [], bubble: [] };
+      this.#handlers.set(type, handlers);
+      const interaction = interactionFor(type);
+      this.interactions({ [interaction]: true });
+    }
+    handlers[phase].push(handler as RetainedEventHandler);
+    return this;
+  }
+
+  _dispatch(event: RetainedEvent, phase: RetainedEventPhase): RetainedEventResponse {
+    let response: RetainedEventResponse = { type: "ignored" };
+    const handlers = this.#handlers.get(event.type)?.[phase] ?? [];
+    for (const handler of handlers) {
+      response = strongerEventResponse(response, handler(event));
+      if (response.type === "consume") break;
+    }
+    return response;
   }
 
   #queueChildren(): void {
@@ -293,7 +391,9 @@ class MountedRoot<TTarget, TTree> {
 
   start(): void {
     if (this.#started) return;
-    this.#tree = this.renderer.mount(this.node.snapshot(), this.target);
+    this.#tree = this.renderer.mount(this.node.snapshot(), this.target, (event) =>
+      this.#dispatch(event),
+    );
     this.#started = true;
   }
 
@@ -346,6 +446,40 @@ class MountedRoot<TTarget, TTree> {
   command(command: RenderCommand): RenderResult {
     this.flush();
     return this.renderer.command(this.#tree, command);
+  }
+
+  #dispatch(event: RetainedEvent): RetainedEventResponse {
+    const find = (node: RetainedNode): RetainedNode | null => {
+      if (node.id === event.id) return node;
+      for (const child of node.children) {
+        const found = find(child);
+        if (found) return found;
+      }
+      return null;
+    };
+    const target = find(this.node);
+    if (!target || target._root !== this) return { type: "ignored" };
+
+    if (event.type === "input") target.updateControlFromRenderer({ value: event.value });
+    if (event.type === "change") {
+      target.updateControlFromRenderer({
+        value: event.value,
+        ...(event.checked === null ? {} : { checked: event.checked }),
+      });
+    }
+
+    const path: RetainedNode[] = [];
+    for (let node: RetainedNode | null = target; node; node = node.parent) path.push(node);
+    let response: RetainedEventResponse = { type: "ignored" };
+    for (let index = path.length - 1; index >= 0; index--) {
+      response = strongerEventResponse(response, path[index]._dispatch(event, "capture"));
+      if (response.type === "consume") return response;
+    }
+    for (const node of path) {
+      response = strongerEventResponse(response, node._dispatch(event, "bubble"));
+      if (response.type === "consume") return response;
+    }
+    return response;
   }
 
   unmount(): void {
@@ -422,6 +556,7 @@ export class RetainedKeyedChildren<T, K> {
 export interface RecordingTree<TTarget = string> {
   readonly root: RetainedSnapshot;
   readonly target: TTarget;
+  readonly events: RetainedEventSink;
 }
 
 export class RecordingRenderer<TTarget = string> implements RetainedRenderer<
@@ -433,8 +568,12 @@ export class RecordingRenderer<TTarget = string> implements RetainedRenderer<
   readonly commands: RenderCommand[] = [];
   readonly unmounts: RecordingTree<TTarget>[] = [];
 
-  mount(root: RetainedSnapshot, target: TTarget): RecordingTree<TTarget> {
-    const tree = { root, target };
+  mount(
+    root: RetainedSnapshot,
+    target: TTarget,
+    events: RetainedEventSink,
+  ): RecordingTree<TTarget> {
+    const tree = { root, target, events };
     this.mounts.push(tree);
     return tree;
   }
@@ -450,6 +589,11 @@ export class RecordingRenderer<TTarget = string> implements RetainedRenderer<
 
   unmount(tree: RecordingTree<TTarget>): void {
     this.unmounts.push(tree);
+  }
+
+  emit(event: RetainedEvent, tree = this.mounts.at(-1)): RetainedEventResponse {
+    if (!tree) throw new Error("recording renderer has no mounted tree");
+    return tree.events(event);
   }
 }
 

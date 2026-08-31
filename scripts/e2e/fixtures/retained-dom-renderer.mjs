@@ -1,5 +1,6 @@
 export function runRetainedDomContract() {
   const { RetainedNode, DomRetainedRenderer } = window.__retainedDomModules;
+  const routedEvents = [];
   const host = document.createElement("div");
   host.id = "retained-dom-contract-host";
   host.style.cssText = "position:fixed;left:20px;top:20px;width:500px;height:400px;z-index:200000";
@@ -7,7 +8,16 @@ export function runRetainedDomContract() {
 
   const field = new RetainedNode("text-field")
     .control({ value: "abcdef" })
-    .semantics({ label: "Retained field" });
+    .semantics({ label: "Retained field" })
+    .onInput((event) => {
+      routedEvents.push(`input:${event.value}`);
+      return { type: "prevent-default" };
+    })
+    .onKey((event) => {
+      routedEvents.push(`key:${event.kind}:${event.key}`);
+      return event.key === "Enter" ? { type: "consume" } : undefined;
+    })
+    .onFocus((event) => routedEvents.push(`focus:${event.focused}`));
   const left = new RetainedNode("column").append(field);
   const right = new RetainedNode("column");
 
@@ -15,6 +25,10 @@ export function runRetainedDomContract() {
   const second = new RetainedNode("label").content({ text: "second" });
   const third = new RetainedNode("label").content({ text: "third" });
   const list = new RetainedNode("list").append(first).append(second).append(third);
+  const save = new RetainedNode("button").content({ text: "Save" }).onPress(() => {
+    routedEvents.push("press:save");
+    return { type: "consume" };
+  });
 
   const tall = new RetainedNode("box").layout({ height: { unit: "px", value: 240 } });
   const scroller = new RetainedNode("scroll-view")
@@ -25,6 +39,7 @@ export function runRetainedDomContract() {
     .append(left)
     .append(right)
     .append(list)
+    .append(save)
     .append(scroller);
 
   const mounted = root.mount(new DomRetainedRenderer(), host);
@@ -35,6 +50,29 @@ export function runRetainedDomContract() {
   }
 
   mounted.command({ type: "focus", id: field.id, preventScroll: true });
+  input.value = "typed";
+  const inputEvent = new InputEvent("input", { bubbles: true, cancelable: true });
+  input.dispatchEvent(inputEvent);
+  const keyEvent = new KeyboardEvent("keydown", {
+    key: "Enter",
+    code: "Enter",
+    bubbles: true,
+    cancelable: true,
+  });
+  input.dispatchEvent(keyEvent);
+  const saveElement = [...host.querySelectorAll("button")].find(
+    (element) => element.textContent === "Save",
+  );
+  if (!saveElement) throw new Error("retained button was not realized");
+  const pressEvent = new MouseEvent("click", { bubbles: true, cancelable: true });
+  saveElement.dispatchEvent(pressEvent);
+  const eventState = {
+    events: routedEvents.slice(),
+    value: field.state.control.value,
+    inputPrevented: inputEvent.defaultPrevented,
+    keyPrevented: keyEvent.defaultPrevented,
+    pressPrevented: pressEvent.defaultPrevented,
+  };
   mounted.command({
     type: "set-text-selection",
     id: field.id,
@@ -71,7 +109,7 @@ export function runRetainedDomContract() {
 
   // Unrelated state and same-value controlled patches preserve native
   // selection and scroll. A detach/reinsert preserves attachment identity.
-  field.control({ value: "abcdef" }).paint({ opacity: 0.9 });
+  field.control({ value: "typed" }).paint({ opacity: 0.9 });
   scroller.paint({ radius: 3 });
   mounted.flush();
   const afterPatch = {
@@ -99,6 +137,7 @@ export function runRetainedDomContract() {
     reorderState,
     afterPatch,
     afterReinsert,
+    eventState,
     selection,
     measured: measurement.type === "rect" && measurement.rect.width > 0,
     unmounted: host.childElementCount === 0,

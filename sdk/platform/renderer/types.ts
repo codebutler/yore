@@ -178,6 +178,8 @@ export interface SemanticsState {
 
 export interface InteractionState {
   readonly press?: boolean;
+  readonly input?: boolean;
+  readonly change?: boolean;
   readonly pointer?: boolean;
   readonly keyboard?: boolean;
   readonly focus?: boolean;
@@ -260,8 +262,59 @@ export type RenderResult =
   | { readonly type: "rect"; readonly rect: Rect }
   | { readonly type: "text-selection"; readonly selection: TextSelection | null };
 
+export interface EventModifiers {
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+}
+
+export type RetainedEvent =
+  | {
+      readonly type: "press";
+      readonly id: WidgetId;
+      readonly button: number;
+      readonly clientX: number;
+      readonly clientY: number;
+      readonly bounds: Rect;
+      readonly modifiers: EventModifiers;
+    }
+  | { readonly type: "input"; readonly id: WidgetId; readonly value: string }
+  | {
+      readonly type: "change";
+      readonly id: WidgetId;
+      readonly value: string;
+      readonly checked: boolean | null;
+    }
+  | {
+      readonly type: "key";
+      readonly id: WidgetId;
+      readonly kind: "down" | "up";
+      readonly key: string;
+      readonly code: string;
+      readonly repeat: boolean;
+      readonly composing: boolean;
+      readonly modifiers: EventModifiers;
+    }
+  | { readonly type: "focus"; readonly id: WidgetId; readonly focused: boolean }
+  | {
+      readonly type: "scroll";
+      readonly id: WidgetId;
+      readonly left: number;
+      readonly top: number;
+      readonly width: number;
+      readonly height: number;
+    };
+
+export type RetainedEventResponse =
+  | { readonly type: "ignored" }
+  | { readonly type: "prevent-default" }
+  | { readonly type: "consume" };
+
+export type RetainedEventSink = (event: RetainedEvent) => RetainedEventResponse;
+
 export interface RetainedRenderer<TTarget, TTree> {
-  mount(root: RetainedSnapshot, target: TTarget): TTree;
+  mount(root: RetainedSnapshot, target: TTarget, events: RetainedEventSink): TTree;
   apply(tree: TTree, patches: readonly RenderPatch[]): void;
   command(tree: TTree, command: RenderCommand): RenderResult;
   unmount(tree: TTree): void;

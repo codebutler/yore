@@ -15,6 +15,8 @@ import type {
   RenderCommand,
   RenderPatch,
   RenderResult,
+  RetainedEventResponse,
+  RetainedEventSink,
   RetainedRenderer,
   RetainedSnapshot,
   SemanticsState,
@@ -33,11 +35,14 @@ interface Attachment {
 
 class DomTree {
   readonly attachments = new Map<WidgetId, Attachment>();
+  readonly elements = new WeakMap<Element, WidgetId>();
+  readonly listeners: Array<() => void> = [];
   stopped = false;
 
   constructor(
     readonly rootId: WidgetId,
     readonly target: Element,
+    readonly events: RetainedEventSink,
   ) {}
 }
 
@@ -358,6 +363,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     children: [],
   };
   tree.attachments.set(snapshot.id, attachment);
+  tree.elements.set(attachment.element, snapshot.id);
   complete(tree, attachment, snapshot);
   return attachment;
 }
@@ -410,6 +416,7 @@ function forget(tree: DomTree, id: WidgetId): void {
   if (!attachment) return;
   for (const child of attachment.children) forget(tree, child);
   attachment.element.remove();
+  tree.elements.delete(attachment.element);
   tree.attachments.delete(id);
 }
 
@@ -419,11 +426,159 @@ function attachment(tree: DomTree, id: WidgetId): Attachment {
   return found;
 }
 
+function eventAttachment(tree: DomTree, event: Event): Attachment | null {
+  let element = event.target instanceof Element ? event.target : null;
+  while (element) {
+    const id = tree.elements.get(element);
+    if (id !== undefined) return tree.attachments.get(id) ?? null;
+    element = element.parentElement;
+  }
+  return null;
+}
+
+function modifiers(event: MouseEvent | KeyboardEvent): {
+  shift: boolean;
+  alt: boolean;
+  ctrl: boolean;
+  meta: boolean;
+} {
+  return {
+    shift: event.shiftKey,
+    alt: event.altKey,
+    ctrl: event.ctrlKey,
+    meta: event.metaKey,
+  };
+}
+
+function rect(element: HTMLElement): {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+} {
+  const bounds = element.getBoundingClientRect();
+  return {
+    left: bounds.left,
+    top: bounds.top,
+    right: bounds.right,
+    bottom: bounds.bottom,
+    width: bounds.width,
+    height: bounds.height,
+  };
+}
+
+function respond(event: Event, response: RetainedEventResponse): void {
+  if (response.type === "ignored") return;
+  event.preventDefault();
+  if (response.type === "consume") event.stopPropagation();
+}
+
+function listen(
+  tree: DomTree,
+  element: HTMLElement,
+  type: string,
+  listener: EventListener,
+  capture = false,
+): void {
+  element.addEventListener(type, listener, capture);
+  tree.listeners.push(() => element.removeEventListener(type, listener, capture));
+}
+
+function installEventRouting(tree: DomTree, root: HTMLElement): void {
+  listen(tree, root, "click", (nativeEvent) => {
+    const event = nativeEvent as MouseEvent;
+    const target = eventAttachment(tree, event);
+    if (!target) return;
+    respond(
+      event,
+      tree.events({
+        type: "press",
+        id: target.id,
+        button: event.button,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        bounds: rect(target.element),
+        modifiers: modifiers(event),
+      }),
+    );
+  });
+  listen(tree, root, "input", (event) => {
+    const target = eventAttachment(tree, event);
+    if (!target) return;
+    const control = textControl(target.element);
+    if (control)
+      respond(event, tree.events({ type: "input", id: target.id, value: control.value }));
+  });
+  listen(tree, root, "change", (event) => {
+    const target = eventAttachment(tree, event);
+    if (!target) return;
+    const element = target.element;
+    const value = "value" in element ? String((element as HTMLInputElement).value) : "";
+    const checked = element instanceof HTMLInputElement ? element.checked : null;
+    respond(event, tree.events({ type: "change", id: target.id, value, checked }));
+  });
+  const key =
+    (kind: "down" | "up") =>
+    (nativeEvent: Event): void => {
+      const event = nativeEvent as KeyboardEvent;
+      const target = eventAttachment(tree, event);
+      if (!target) return;
+      respond(
+        event,
+        tree.events({
+          type: "key",
+          id: target.id,
+          kind,
+          key: event.key,
+          code: event.code,
+          repeat: event.repeat,
+          composing: event.isComposing,
+          modifiers: modifiers(event),
+        }),
+      );
+    };
+  listen(tree, root, "keydown", key("down"));
+  listen(tree, root, "keyup", key("up"));
+  const focus =
+    (focused: boolean) =>
+    (event: Event): void => {
+      const target = eventAttachment(tree, event);
+      if (target) respond(event, tree.events({ type: "focus", id: target.id, focused }));
+    };
+  listen(tree, root, "focusin", focus(true));
+  listen(tree, root, "focusout", focus(false));
+  listen(
+    tree,
+    root,
+    "scroll",
+    (event) => {
+      const target = eventAttachment(tree, event);
+      if (!target) return;
+      const element = target.element;
+      respond(
+        event,
+        tree.events({
+          type: "scroll",
+          id: target.id,
+          left: element.scrollLeft,
+          top: element.scrollTop,
+          width: element.scrollWidth,
+          height: element.scrollHeight,
+        }),
+      );
+    },
+    true,
+  );
+}
+
 export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
-  mount(root: RetainedSnapshot, target: Element): DomTree {
-    const tree = new DomTree(root.id, target);
+  mount(root: RetainedSnapshot, target: Element, events: RetainedEventSink): DomTree {
+    const tree = new DomTree(root.id, target, events);
     const rootAttachment = realize(tree, root);
     target.append(rootAttachment.element);
+    installEventRouting(tree, rootAttachment.element);
     return tree;
   }
 
@@ -535,6 +690,7 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
   unmount(tree: DomTree): void {
     if (tree.stopped) return;
     tree.stopped = true;
+    for (const dispose of tree.listeners.splice(0)) dispose();
     forget(tree, tree.rootId);
     tree.attachments.clear();
   }

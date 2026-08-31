@@ -60,6 +60,33 @@ describe("retained widget kernel", () => {
     expect(renderer.commands).toEqual([{ type: "focus", id: field.id }]);
   });
 
+  test("routes typed renderer events capture-to-bubble without exposing native events", () => {
+    const renderer = new RecordingRenderer();
+    const calls: string[] = [];
+    const root = new RetainedNode("column")
+      .onInput(() => calls.push("root capture"), "capture")
+      .onInput(() => {
+        calls.push("root bubble");
+        return { type: "consume" };
+      });
+    const field = new RetainedNode("text-field").onInput((event) => {
+      calls.push(`field ${event.value}`);
+      expect(field.state.control.value).toBe(event.value);
+      return { type: "prevent-default" };
+    });
+    root.append(field).mount(renderer, "desktop");
+
+    const response = renderer.emit({ type: "input", id: field.id, value: "new value" });
+
+    expect(calls).toEqual(["root capture", "field new value", "root bubble"]);
+    expect(response).toEqual({ type: "consume" });
+    expect(root.state.interactions.input).toBe(true);
+    expect(field.state.interactions.input).toBe(true);
+    expect(renderer.emit({ type: "input", id: 999 as typeof field.id, value: "lost" })).toEqual({
+      type: "ignored",
+    });
+  });
+
   test("reparenting and reordering preserve child identity", () => {
     const renderer = new RecordingRenderer();
     const root = new RetainedNode("row");

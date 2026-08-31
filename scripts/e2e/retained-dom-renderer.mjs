@@ -21,16 +21,13 @@ try {
   });
   await page.waitForFunction(
     async () => {
-      try {
-        await import("/sdk/gui/retained.ts");
-        return true;
-      } catch {
-        return false;
-      }
+      await navigator.serviceWorker.ready;
+      return navigator.serviceWorker.controller !== null;
     },
     null,
     { timeout: 20_000 },
   );
+  await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await page.evaluate(async () => {
     const [{ RetainedNode }, { DomRetainedRenderer }] = await Promise.all([
@@ -60,6 +57,13 @@ try {
   });
   assert.deepEqual(result.afterPatch, { focused: true, start: 2, end: 4, scrollTop: 31 });
   assert.deepEqual(result.afterReinsert, { sameNode: true });
+  assert.deepEqual(result.eventState, {
+    events: ["focus:true", "input:typed", "key:down:Enter", "press:save"],
+    value: "typed",
+    inputPrevented: true,
+    keyPrevented: true,
+    pressPrevented: true,
+  });
   assert.deepEqual(result.selection, {
     type: "text-selection",
     selection: { start: 2, end: 4, direction: "forward" },

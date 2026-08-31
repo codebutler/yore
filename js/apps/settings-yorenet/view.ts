@@ -11,16 +11,16 @@
 import { signal, computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  Window,
-  Box,
-  Dot,
-  TabbedPane,
-  StatusBar,
-  Span,
-  success,
-  fg,
-  transparent,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RDot as Dot,
+  RTabbedPane as TabbedPane,
+  RStatusBar as StatusBar,
+  RSpan as Span,
+  rSuccess as success,
+  rForeground as fg,
+  rTransparent as transparent,
+} from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { buildStatusView } from "./status-view.ts";
 import { buildSharingTabs } from "./sharing-view.ts";

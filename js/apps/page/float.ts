@@ -14,15 +14,15 @@
 // a `Rect` — never a node.
 
 import {
-  Box,
-  Button,
-  Icon,
-  accent,
-  bgWindow,
-  fg,
-  rgb,
-  transparent,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RBox as Box,
+  RButton as Button,
+  RIcon as Icon,
+  rAccent as accent,
+  rWindow as bgWindow,
+  rForeground as fg,
+  rRgb as rgb,
+  rTransparent as transparent,
+} from "../../../sdk/gui/toolkit.ts";
 import { computed, signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { Rect } from "../../../sdk/platform/renderer/types.ts";
 import type { PageEntry } from "./driver.ts";

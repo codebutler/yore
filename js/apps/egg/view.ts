@@ -3,12 +3,12 @@
 // primitives rather than an app-owned drawing context.
 
 import {
-  Window,
-  LcdDevice,
-  bgWindow,
-  fg,
+  RWindow as Window,
+  RLcdDevice as LcdDevice,
+  rWindow as bgWindow,
+  rForeground as fg,
   type LcdDeviceAction,
-} from "../../../sdk/gui/retained-widgets.ts";
+} from "../../../sdk/gui/toolkit.ts";
 import type { KeyInfo, WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { handleButton } from "./menu.ts";

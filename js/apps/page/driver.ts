@@ -22,13 +22,13 @@ import { parseSchemeUrl, hasScheme, dispatchUrl } from "../../url-schemes.ts";
 import { customDialog } from "../../dialog.ts";
 import { notify } from "../../notify.ts";
 import {
-  Box,
-  Button,
-  FieldLabel,
-  Input,
-  type RichTextEditor,
+  RBox as Box,
+  RButton as Button,
+  RFieldLabel as FieldLabel,
+  RInput as Input,
+  type RRichTextEditor as RichTextEditor,
   type RichTextFormatCommand,
-} from "../../../sdk/gui/retained-widgets.ts";
+} from "../../../sdk/gui/toolkit.ts";
 import type { PageViewHandle } from "./view.ts";
 import {
   SAVE_DEBOUNCE_MS,

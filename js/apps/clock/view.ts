@@ -9,20 +9,20 @@
 // CSS-size × dpr crisp mode).
 
 import {
-  Window,
-  Box,
-  Label,
-  Button,
-  Canvas,
-  Icon,
-  Grid,
-  bindWidget,
-  accent,
-  fg,
-  rgb,
+  RWindow as Window,
+  RBox as Box,
+  RLabel as Label,
+  RButton as Button,
+  RCanvas as Canvas,
+  RIcon as Icon,
+  RGrid as Grid,
+  bindRetained as bindWidget,
+  rAccent as accent,
+  rForeground as fg,
+  rRgb as rgb,
   viewportWidth,
   type CanvasPrimitive,
-} from "../../../sdk/gui/retained-widgets.ts";
+} from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
 import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

@@ -11,25 +11,25 @@
 // positioned over it). Both are toolkit widgets built by find.ts / float.ts.
 
 import {
-  Window,
-  Box,
-  Input,
-  Label,
-  Toolbar,
-  ToolButton,
-  ToolbarSeparator,
-  Spacer,
-  Select,
-  StatusBar,
-  ShareStatus,
-  accent,
-  fg,
-  bgWindow,
-  RichTextEditor,
+  RWindow as Window,
+  RBox as Box,
+  RInput as Input,
+  RLabel as Label,
+  RToolbar as Toolbar,
+  RToolButton as ToolButton,
+  RToolbarSeparator as ToolbarSeparator,
+  RSpacer as Spacer,
+  RSelect as Select,
+  RStatusBar as StatusBar,
+  RShareStatus as ShareStatus,
+  rAccent as accent,
+  rForeground as fg,
+  rWindow as bgWindow,
+  RRichTextEditor as RichTextEditor,
   type RichTextFormatCommand,
-  type ShareStatusInfo,
-  type Widget,
-} from "../../../sdk/gui/retained-widgets.ts";
+  type RShareStatusInfo as ShareStatusInfo,
+  type RWidget as Widget,
+} from "../../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

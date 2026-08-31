@@ -9,19 +9,19 @@
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  Window,
-  Box,
-  Label,
-  Span,
-  Bold,
-  Select,
-  Icon,
-  Panel,
-  EmptyState,
-  each,
-  accent,
-  fg,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RLabel as Label,
+  RSpan as Span,
+  RBold as Bold,
+  RSelect as Select,
+  RIcon as Icon,
+  RPanel as Panel,
+  REmptyState as EmptyState,
+  retainedEach as each,
+  rAccent as accent,
+  rForeground as fg,
+} from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { APPS } from "../../app-registry.ts";
 import { loadPermissions, setPermission as storeSetPermission, type PermValue } from "./store.ts";

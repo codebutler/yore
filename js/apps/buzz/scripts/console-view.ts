@@ -2,14 +2,14 @@
 // and window policy; this module owns only semantic output/status composition.
 
 import {
-  CodeBlock,
-  Span,
-  StatusBar,
-  Window,
-  bgWindow,
-  danger,
-  fg,
-} from "../../../../sdk/gui/retained-widgets.ts";
+  RCodeBlock as CodeBlock,
+  RSpan as Span,
+  RStatusBar as StatusBar,
+  RWindow as Window,
+  rWindow as bgWindow,
+  rDanger as danger,
+  rForeground as fg,
+} from "../../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../../sdk/gui/window-chrome.ts";
 import { mountView } from "../../../../sdk/gui/view.ts";
 

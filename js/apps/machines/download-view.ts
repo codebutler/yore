@@ -7,16 +7,16 @@
 // downloader and drives the handle's signals.
 
 import {
-  Window,
-  Box,
-  Span,
-  Icon,
-  Button,
-  Label,
-  Progress,
-  fg,
-  warn,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RSpan as Span,
+  RIcon as Icon,
+  RButton as Button,
+  RLabel as Label,
+  RProgress as Progress,
+  rForeground as fg,
+  rWarning as warn,
+} from "../../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView } from "../../../sdk/gui/view.ts";

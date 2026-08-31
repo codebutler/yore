@@ -27,9 +27,9 @@ import {
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
 import {
-  Label as RetainedLabel,
-  StatusBar as RetainedStatusBar,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RLabel as RetainedLabel,
+  RStatusBar as RetainedStatusBar,
+} from "../../../sdk/gui/toolkit.ts";
 import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import type { TreeNodeData } from "./store.ts";

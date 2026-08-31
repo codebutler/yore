@@ -9,21 +9,21 @@
 
 import { signal, computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import {
-  Box,
-  Span,
-  Bold,
-  Button,
-  GhostButton,
-  Checkbox,
-  Icon,
-  Dot,
-  EmptyState,
-  each,
-  accent,
-  fg,
-  success,
-  transparent,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RBox as Box,
+  RSpan as Span,
+  RBold as Bold,
+  RButton as Button,
+  RGhostButton as GhostButton,
+  RCheckbox as Checkbox,
+  RIcon as Icon,
+  RDot as Dot,
+  REmptyState as EmptyState,
+  retainedEach as each,
+  rAccent as accent,
+  rForeground as fg,
+  rSuccess as success,
+  rTransparent as transparent,
+} from "../../../sdk/gui/toolkit.ts";
 import { onCleanup } from "../../../sdk/gui/view.ts";
 import {
   getSharingEnabled,

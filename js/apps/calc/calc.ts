@@ -5,7 +5,14 @@
 
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
-import { Window, Label, Grid, Button, accent, fg } from "../../../sdk/gui/retained-widgets.ts";
+import {
+  RWindow as Window,
+  RLabel as Label,
+  RGrid as Grid,
+  RButton as Button,
+  rAccent as accent,
+  rForeground as fg,
+} from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
 type Op = "+" | "-" | "*" | "/";

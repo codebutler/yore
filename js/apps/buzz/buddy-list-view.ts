@@ -5,20 +5,20 @@
 // IM window. All state is signals in store.ts; this file is UI only.
 
 import {
-  Box,
-  Button,
-  Dot,
-  Icon,
-  Image,
-  Label,
-  Select,
-  Span,
-  Window,
-  accent,
-  bgButton,
-  each,
-  fg,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RBox as Box,
+  RButton as Button,
+  RDot as Dot,
+  RIcon as Icon,
+  RImage as Image,
+  RLabel as Label,
+  RSelect as Select,
+  RSpan as Span,
+  RWindow as Window,
+  rAccent as accent,
+  rButton as bgButton,
+  retainedEach as each,
+  rForeground as fg,
+} from "../../../sdk/gui/toolkit.ts";
 import { computed, effect, signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";

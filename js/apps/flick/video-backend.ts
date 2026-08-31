@@ -7,7 +7,7 @@
 // capability. Its renderer-private backend owns the native media element,
 // events, promises, and teardown; Flick sees only values and commands.
 
-import { VideoPlayer, type Box } from "../../../sdk/gui/retained-widgets.ts";
+import { RVideoPlayer as VideoPlayer, type RBox as Box } from "../../../sdk/gui/toolkit.ts";
 import type { PlaybackBackend, PlaybackCallbacks } from "./backend-types.ts";
 
 export interface VideoBackendOpts {

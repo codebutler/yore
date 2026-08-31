@@ -9,18 +9,18 @@
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  Window,
-  Box,
-  Label,
-  Span,
-  Button,
-  Checkbox,
-  Select,
-  Slider,
-  Icon,
-  FormRow,
-  fg,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RLabel as Label,
+  RSpan as Span,
+  RButton as Button,
+  RCheckbox as Checkbox,
+  RSelect as Select,
+  RSlider as Slider,
+  RIcon as Icon,
+  RFormRow as FormRow,
+  rForeground as fg,
+} from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
   createVoice,

@@ -20,10 +20,7 @@ import { customDialog } from "../../dialog.ts";
 import { on as busOn } from "../../bus.ts";
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
 import { Box, Label, Input, SelectList } from "../../../sdk/gui/toolkit.ts";
-import {
-  Notice as RetainedNotice,
-  Span as RetainedSpan,
-} from "../../../sdk/gui/retained-widgets.ts";
+import { RNotice as RetainedNotice, RSpan as RetainedSpan } from "../../../sdk/gui/toolkit.ts";
 import type { SelectListItem } from "../../../sdk/gui/toolkit.ts";
 
 /** 64 lowercase hex — the one shape openRemoteSession accepts. */

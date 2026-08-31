@@ -14,15 +14,15 @@
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  Window,
-  Box,
-  Label,
-  Button,
-  Checkbox,
-  Icon,
-  accent,
-  fg,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RLabel as Label,
+  RButton as Button,
+  RCheckbox as Checkbox,
+  RIcon as Icon,
+  rAccent as accent,
+  rForeground as fg,
+} from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { now } from "../../time.ts";
 import { TIPS, tipIndexForDate } from "./tips.ts";

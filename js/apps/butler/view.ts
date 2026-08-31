@@ -10,19 +10,19 @@
 
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
-  Window,
-  AssistantCharacter,
-  Box,
-  Label,
-  Icon,
-  TextArea,
-  fg,
-  accent,
-  bgInput,
-  bgWindow,
-  transparent,
-  type Widget,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RAssistantCharacter as AssistantCharacter,
+  RBox as Box,
+  RLabel as Label,
+  RIcon as Icon,
+  RTextArea as TextArea,
+  rForeground as fg,
+  rAccent as accent,
+  rInput as bgInput,
+  rWindow as bgWindow,
+  rTransparent as transparent,
+  type RWidget as Widget,
+} from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import type { ButlerStore } from "./store.ts";
 

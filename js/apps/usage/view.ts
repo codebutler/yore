@@ -5,26 +5,26 @@
 // usage-model.ts; this file only wires widgets to signals.
 
 import {
-  Window,
-  Box,
-  Span,
-  Label,
-  Icon,
-  Select,
-  Spacer,
-  Toolbar,
-  ToolButton,
-  SplitView,
-  DataTable,
-  StatusBar,
-  EmptyState,
-  Canvas,
-  accent,
-  fg,
-  bgWindow,
-  rgb,
+  RWindow as Window,
+  RBox as Box,
+  RSpan as Span,
+  RLabel as Label,
+  RIcon as Icon,
+  RSelect as Select,
+  RSpacer as Spacer,
+  RToolbar as Toolbar,
+  RToolButton as ToolButton,
+  RSplitView as SplitView,
+  RDataTable as DataTable,
+  RStatusBar as StatusBar,
+  REmptyState as EmptyState,
+  RCanvas as Canvas,
+  rAccent as accent,
+  rForeground as fg,
+  rWindow as bgWindow,
+  rRgb as rgb,
   type CanvasPrimitive,
-} from "../../../sdk/gui/retained-widgets.ts";
+} from "../../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

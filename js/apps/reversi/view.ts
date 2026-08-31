@@ -7,16 +7,16 @@
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  Window,
-  Box,
-  Label,
-  Button,
-  accent,
-  background,
-  fg,
-  bgButton,
-  bgWindow,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RLabel as Label,
+  RButton as Button,
+  rAccent as accent,
+  rBackground as background,
+  rForeground as fg,
+  rButton as bgButton,
+  rWindow as bgWindow,
+} from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
 export interface ReversiViewOpts {

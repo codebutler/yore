@@ -6,17 +6,17 @@
 
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  Box,
-  Button,
-  Checkbox,
-  Image,
-  Input,
-  Span,
-  TextArea,
-  Window,
-  accent,
-  fg,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RBox as Box,
+  RButton as Button,
+  RCheckbox as Checkbox,
+  RImage as Image,
+  RInput as Input,
+  RSpan as Span,
+  RTextArea as TextArea,
+  RWindow as Window,
+  rAccent as accent,
+  rForeground as fg,
+} from "../../../sdk/gui/toolkit.ts";
 import { signal } from "../../../sdk/gui/reactive.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { slugifyRoomName } from "./room-name.ts";

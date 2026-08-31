@@ -14,17 +14,17 @@
 // and every undo snapshot read.
 
 import {
-  Box,
-  Button,
-  Checkbox,
-  Icon,
-  Input,
-  Label,
-  accent,
-  bgButton,
-  fg,
+  RBox as Box,
+  RButton as Button,
+  RCheckbox as Checkbox,
+  RIcon as Icon,
+  RInput as Input,
+  RLabel as Label,
+  rAccent as accent,
+  rButton as bgButton,
+  rForeground as fg,
   type RichTextRange,
-} from "../../../sdk/gui/retained-widgets.ts";
+} from "../../../sdk/gui/toolkit.ts";
 import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { PageEntry } from "./driver.ts";
 

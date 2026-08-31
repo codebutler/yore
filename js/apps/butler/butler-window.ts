@@ -8,16 +8,16 @@ import { createAgent, STANDARD_ANIMATIONS } from "./agent.ts";
 import { splitStageDirections } from "./butler-model.ts";
 import { effect } from "../../../sdk/gui/reactive.ts";
 import {
-  accent,
-  AssistantCharacter,
-  Box,
-  Button,
-  Checkbox,
-  fg,
-  Span,
-  transparent,
-  type Widget,
-} from "../../../sdk/gui/retained-widgets.ts";
+  rAccent as accent,
+  RAssistantCharacter as AssistantCharacter,
+  RBox as Box,
+  RButton as Button,
+  RCheckbox as Checkbox,
+  rForeground as fg,
+  RSpan as Span,
+  rTransparent as transparent,
+  type RWidget as Widget,
+} from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import type { ButlerStore } from "./store.ts";
 

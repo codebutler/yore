@@ -10,18 +10,18 @@
 
 import { customDialog } from "./dialog.ts";
 import {
-  Box,
-  Button,
-  FieldLabel,
-  Grid,
-  Image,
-  Input,
-  Label,
-  accent,
-  bgInput,
-  fg,
+  RBox as Box,
+  RButton as Button,
+  RFieldLabel as FieldLabel,
+  RGrid as Grid,
+  RImage as Image,
+  RInput as Input,
+  RLabel as Label,
+  rAccent as accent,
+  rInput as bgInput,
+  rForeground as fg,
   viewportWidth,
-} from "../sdk/gui/retained-widgets.ts";
+} from "../sdk/gui/toolkit.ts";
 import { computed, signal } from "../sdk/gui/reactive.ts";
 
 // Document-relative (no leading slash) so the bundle resolves correctly when

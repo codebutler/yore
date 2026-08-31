@@ -6,22 +6,22 @@
 // `openGallery`).
 
 import {
-  Window,
-  Box,
-  Span,
-  Icon,
-  Button,
-  GhostButton,
-  Label,
-  Select,
-  SearchField,
-  Toolbar,
-  accent,
-  fg,
-  bgButton,
-  bgWindow,
-  each,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RSpan as Span,
+  RIcon as Icon,
+  RButton as Button,
+  RGhostButton as GhostButton,
+  RLabel as Label,
+  RSelect as Select,
+  RSearchField as SearchField,
+  RToolbar as Toolbar,
+  rAccent as accent,
+  rForeground as fg,
+  rButton as bgButton,
+  rWindow as bgWindow,
+  retainedEach as each,
+} from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView } from "../../../sdk/gui/view.ts";

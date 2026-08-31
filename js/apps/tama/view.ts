@@ -5,21 +5,21 @@
 // plus keyboard taps via the keymap. All logic lives in store.ts.
 
 import {
-  Box,
-  Button,
-  Canvas,
-  EmptyState,
-  GhostButton,
-  Label,
-  Spacer,
-  StatusBar,
-  StatusToggle,
-  Window,
-  accent,
-  rgb,
+  RBox as Box,
+  RButton as Button,
+  RCanvas as Canvas,
+  REmptyState as EmptyState,
+  RGhostButton as GhostButton,
+  RLabel as Label,
+  RSpacer as Spacer,
+  RStatusBar as StatusBar,
+  RStatusToggle as StatusToggle,
+  RWindow as Window,
+  rAccent as accent,
+  rRgb as rgb,
   type CanvasPrimitive,
   type DragSample,
-} from "../../../sdk/gui/retained-widgets.ts";
+} from "../../../sdk/gui/toolkit.ts";
 import { computed, effect } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";

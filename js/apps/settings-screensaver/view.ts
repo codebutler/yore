@@ -8,19 +8,19 @@
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  Window,
-  Box,
-  Label,
-  Span,
-  Button,
-  Checkbox,
-  Select,
-  Icon,
-  ListRow,
-  accent,
-  fg,
-  transparent,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RLabel as Label,
+  RSpan as Span,
+  RButton as Button,
+  RCheckbox as Checkbox,
+  RSelect as Select,
+  RIcon as Icon,
+  RListRow as ListRow,
+  rAccent as accent,
+  rForeground as fg,
+  rTransparent as transparent,
+} from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { APPS, eligibleSaverIds } from "../../app-registry.ts";
 import { glyphForApp } from "../../icon-glyph.ts";

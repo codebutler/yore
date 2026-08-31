@@ -3,15 +3,15 @@
 
 import { Box as LegacyBox } from "../../../sdk/gui/toolkit.ts";
 import {
-  Box,
-  GhostButton,
-  Grid,
-  Icon,
-  Span,
-  accent,
-  fg,
-  transparent,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RBox as Box,
+  RGhostButton as GhostButton,
+  RGrid as Grid,
+  RIcon as Icon,
+  RSpan as Span,
+  rAccent as accent,
+  rForeground as fg,
+  rTransparent as transparent,
+} from "../../../sdk/gui/toolkit.ts";
 import {
   addMonths,
   monthGridDays,

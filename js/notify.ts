@@ -2,17 +2,17 @@
 // YoreUI composition; only the final body mount crosses into platform DOM.
 
 import {
-  Box,
-  Span,
-  Bold,
-  Button,
-  Progress,
-  accent,
-  fg,
-  bgButton,
-  bgWindow,
-  rgb,
-} from "../sdk/gui/retained-widgets.ts";
+  RBox as Box,
+  RSpan as Span,
+  RBold as Bold,
+  RButton as Button,
+  RProgress as Progress,
+  rAccent as accent,
+  rForeground as fg,
+  rButton as bgButton,
+  rWindow as bgWindow,
+  rRgb as rgb,
+} from "../sdk/gui/toolkit.ts";
 import type { Dispose } from "../sdk/gui/retained.ts";
 import { mountRetainedToDocumentBody } from "../sdk/platform/retained-portal.ts";
 

@@ -5,20 +5,20 @@
 // shared js/mail/ services); this file is UI only. Zero app CSS.
 
 import {
-  Window,
-  Box,
-  Label,
-  Input,
-  TextArea,
-  Button,
-  GhostButton,
-  Spacer,
-  Icon,
-  accent,
-  fg,
-  bgInput,
-  bgWindow,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RLabel as Label,
+  RInput as Input,
+  RTextArea as TextArea,
+  RButton as Button,
+  RGhostButton as GhostButton,
+  RSpacer as Spacer,
+  RIcon as Icon,
+  rAccent as accent,
+  rForeground as fg,
+  rInput as bgInput,
+  rWindow as bgWindow,
+} from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 

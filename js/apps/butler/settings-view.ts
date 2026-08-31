@@ -3,16 +3,16 @@
 // immediately; refresh() re-syncs the controls whenever the window is shown.
 
 import {
-  Window,
-  Box,
-  Label,
-  Select,
-  Checkbox,
-  Button,
-  Spacer,
-  bgWindow,
+  RWindow as Window,
+  RBox as Box,
+  RLabel as Label,
+  RSelect as Select,
+  RCheckbox as Checkbox,
+  RButton as Button,
+  RSpacer as Spacer,
+  rWindow as bgWindow,
   type RSelectEntry as SelectEntry,
-} from "../../../sdk/gui/retained-widgets.ts";
+} from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 

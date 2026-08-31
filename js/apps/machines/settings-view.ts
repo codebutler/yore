@@ -8,19 +8,19 @@
 // the picked values back verbatim for index.ts to normalize + persist.
 
 import {
-  Window,
-  Box,
-  Span,
-  Icon,
-  Button,
-  Input,
-  Select,
-  Checkbox,
-  FormRow,
-  Panel,
-  fg,
-  bgWindow,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RSpan as Span,
+  RIcon as Icon,
+  RButton as Button,
+  RInput as Input,
+  RSelect as Select,
+  RCheckbox as Checkbox,
+  RFormRow as FormRow,
+  RPanel as Panel,
+  rForeground as fg,
+  rWindow as bgWindow,
+} from "../../../sdk/gui/toolkit.ts";
 import { signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView } from "../../../sdk/gui/view.ts";

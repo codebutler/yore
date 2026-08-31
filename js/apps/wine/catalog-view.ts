@@ -6,21 +6,21 @@
 // index.ts via callbacks.
 
 import {
-  Window,
-  Box,
-  Label,
-  Toolbar,
-  ToolButton,
-  Spacer,
-  StatusBar,
-  Sidebar,
-  SplitView,
-  SearchField,
-  DataTable,
-  Progress,
-  Select,
-  bgWindow,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RLabel as Label,
+  RToolbar as Toolbar,
+  RToolButton as ToolButton,
+  RSpacer as Spacer,
+  RStatusBar as StatusBar,
+  RSidebar as Sidebar,
+  RSplitView as SplitView,
+  RSearchField as SearchField,
+  RDataTable as DataTable,
+  RProgress as Progress,
+  RSelect as Select,
+  rWindow as bgWindow,
+} from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView } from "../../../sdk/gui/view.ts";

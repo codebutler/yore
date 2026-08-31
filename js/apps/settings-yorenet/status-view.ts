@@ -7,22 +7,22 @@
 
 import { signal, computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import {
-  Box,
-  Span,
-  Bold,
-  Button,
-  Badge,
-  Dot,
-  Icon,
-  Input,
-  Panel,
-  Spacer,
-  accent,
-  fg,
-  success,
-  warn,
+  RBox as Box,
+  RSpan as Span,
+  RBold as Bold,
+  RButton as Button,
+  RBadge as Badge,
+  RDot as Dot,
+  RIcon as Icon,
+  RInput as Input,
+  RPanel as Panel,
+  RSpacer as Spacer,
+  rAccent as accent,
+  rForeground as fg,
+  rSuccess as success,
+  rWarning as warn,
   autoLength,
-} from "../../../sdk/gui/retained-widgets.ts";
+} from "../../../sdk/gui/toolkit.ts";
 import { onCleanup } from "../../../sdk/gui/view.ts";
 import {
   networkState,

@@ -3,18 +3,18 @@
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  Window,
-  Box,
-  Label,
-  Span,
-  Button,
-  Input,
-  EmptyState,
-  each,
-  accent,
+  RWindow as Window,
+  RBox as Box,
+  RLabel as Label,
+  RSpan as Span,
+  RButton as Button,
+  RInput as Input,
+  REmptyState as EmptyState,
+  retainedEach as each,
+  rAccent as accent,
   autoLength,
-  fg,
-} from "../../../sdk/gui/retained-widgets.ts";
+  rForeground as fg,
+} from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { pickPath } from "../../file-picker.ts";
 import { promptDialog } from "../../dialog.ts";

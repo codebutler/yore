@@ -4,7 +4,12 @@
 // native host or app-local renderer is involved. The pure board rules live in
 // reversi-model.ts (bun-tested).
 
-import { Box, accent, background, fg } from "../../../sdk/gui/retained-widgets.ts";
+import {
+  RBox as Box,
+  rAccent as accent,
+  rBackground as background,
+  rForeground as fg,
+} from "../../../sdk/gui/toolkit.ts";
 import {
   EMPTY,
   BLACK,

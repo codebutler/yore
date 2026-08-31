@@ -10,23 +10,23 @@
 // inline style; colors come from the token helpers so dark mode flips for free.
 
 import {
-  Window,
-  Box,
-  Label,
-  GhostButton,
-  Icon,
-  StatusBar,
-  Spacer,
-  SplitView,
-  CodeEditor,
-  WebView,
-  ShareStatus,
-  fg,
-  bgWindow,
+  RWindow as Window,
+  RBox as Box,
+  RLabel as Label,
+  RGhostButton as GhostButton,
+  RIcon as Icon,
+  RStatusBar as StatusBar,
+  RSpacer as Spacer,
+  RSplitView as SplitView,
+  RCodeEditor as CodeEditor,
+  RWebView as WebView,
+  RShareStatus as ShareStatus,
+  rForeground as fg,
+  rWindow as bgWindow,
   type CodeEditorLanguage,
   type CodeEditorSelection,
-  type ShareStatusInfo,
-} from "../../../sdk/gui/retained-widgets.ts";
+  type RShareStatusInfo as ShareStatusInfo,
+} from "../../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView } from "../../../sdk/gui/view.ts";

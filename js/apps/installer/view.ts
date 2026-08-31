@@ -8,21 +8,21 @@
 import { signal, computed, effect, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  Window,
-  Box,
-  Label,
-  Heading,
-  Button,
-  Checkbox,
-  Icon,
-  Progress,
-  ListRow,
-  bindWidget,
-  accent,
-  fg,
-  bgInput,
-  bgWindow,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RLabel as Label,
+  RHeading as Heading,
+  RButton as Button,
+  RCheckbox as Checkbox,
+  RIcon as Icon,
+  RProgress as Progress,
+  RListRow as ListRow,
+  bindRetained as bindWidget,
+  rAccent as accent,
+  rForeground as fg,
+  rInput as bgInput,
+  rWindow as bgWindow,
+} from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { isMobile } from "../../mobile.ts";
 

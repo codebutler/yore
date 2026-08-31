@@ -17,10 +17,10 @@ import {
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import {
-  Box as RetainedBox,
-  StatTile,
-  each as retainedEach,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RBox as RetainedBox,
+  RStatTile as StatTile,
+  retainedEach,
+} from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, type ReadSignal, type Signal } from "../../../sdk/gui/reactive.ts";
 import {
   peerStatsProp,

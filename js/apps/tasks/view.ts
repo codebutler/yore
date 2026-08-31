@@ -5,23 +5,23 @@
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  Window,
-  Box,
-  Button,
-  Icon,
-  Input,
-  Label,
-  ListRow,
-  Segmented,
-  StatusBar,
+  RWindow as Window,
+  RBox as Box,
+  RButton as Button,
+  RIcon as Icon,
+  RInput as Input,
+  RLabel as Label,
+  RListRow as ListRow,
+  RSegmented as Segmented,
+  RStatusBar as StatusBar,
   bindKeyed,
-  bindWidget,
-  accent,
-  fg,
-  transparent,
-  warn,
+  bindRetained as bindWidget,
+  rAccent as accent,
+  rForeground as fg,
+  rTransparent as transparent,
+  rWarning as warn,
   type PressSample,
-} from "../../../sdk/gui/retained-widgets.ts";
+} from "../../../sdk/gui/toolkit.ts";
 import type { ThemeColor } from "../../../sdk/platform/renderer/types.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 

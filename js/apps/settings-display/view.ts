@@ -7,18 +7,18 @@
 import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  Window,
-  Box,
-  Label,
-  Checkbox,
-  Fieldset,
-  Legend,
-  FormRow,
-  GhostButton,
-  fg,
-  rgb,
-  transparent,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RLabel as Label,
+  RCheckbox as Checkbox,
+  RFieldset as Fieldset,
+  RLegend as Legend,
+  RFormRow as FormRow,
+  RGhostButton as GhostButton,
+  rForeground as fg,
+  rRgb as rgb,
+  rTransparent as transparent,
+} from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { hostsEnabled } from "../../html-canvas.ts";
 import { fxEnabled, setFxEnabled, type FxName } from "../../window-effects/prefs.ts";

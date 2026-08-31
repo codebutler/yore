@@ -11,19 +11,19 @@ import { CardTable } from "../../../sdk/gui/card-table.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  Window,
-  Box,
-  Button,
-  Icon,
-  Label,
-  Spacer,
-  each,
-  accent,
-  fg,
-  bgButton,
-  bgWindow,
-  rgb,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RButton as Button,
+  RIcon as Icon,
+  RLabel as Label,
+  RSpacer as Spacer,
+  retainedEach as each,
+  rAccent as accent,
+  rForeground as fg,
+  rButton as bgButton,
+  rWindow as bgWindow,
+  rRgb as rgb,
+} from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { GAME_ORDER, GAME_LABELS, difficultyLabel } from "./store.ts";
 

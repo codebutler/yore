@@ -9,19 +9,19 @@ import { CardTable } from "../../../sdk/gui/card-table.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  Window,
-  Box,
-  Label,
-  Button,
-  Icon,
-  Spacer,
-  each,
-  accent,
-  fg,
-  bgButton,
-  bgWindow,
-  rgb,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RLabel as Label,
+  RButton as Button,
+  RIcon as Icon,
+  RSpacer as Spacer,
+  retainedEach as each,
+  rAccent as accent,
+  rForeground as fg,
+  rButton as bgButton,
+  rWindow as bgWindow,
+  rRgb as rgb,
+} from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import type { MatchOverRow } from "./hearts.ts";
 

@@ -29,7 +29,11 @@ import {
   bindWidget,
   fg,
 } from "../../../sdk/gui/toolkit.ts";
-import { fg as retainedFg, percent, type MediaPlayer } from "../../../sdk/gui/retained-widgets.ts";
+import {
+  rForeground as retainedFg,
+  percent,
+  type RMediaPlayer as MediaPlayer,
+} from "../../../sdk/gui/toolkit.ts";
 import { computed, effect, signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";

@@ -8,11 +8,11 @@
 
 import { Window, Box, Throbber } from "../../../sdk/gui/toolkit.ts";
 import {
-  Box as RetainedBox,
-  Label as RetainedLabel,
-  accent,
-  rgb,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RBox as RetainedBox,
+  RLabel as RetainedLabel,
+  rAccent as accent,
+  rRgb as rgb,
+} from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 

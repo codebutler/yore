@@ -125,6 +125,7 @@ export {
 export {
   RShareStatus,
   RShareStatus as ShareStatus,
+  type RShareStatusInfo,
   type RShareStatusInfo as ShareStatusInfo,
 } from "./widgets/share-status.ts";
 export {
@@ -135,7 +136,60 @@ export {
 // Transitional names for dependency-closed retained subtrees that coexist
 // with legacy widgets during #950. Applications still import the existing
 // toolkit API entrypoint; implementations remain one-per-file under ./widgets.
+export { bindKeyed } from "./bind-keyed.ts";
+export { bindRetained } from "./bind-retained.ts";
+export { each as retainedEach } from "./each.ts";
+export { RAssistantCharacter } from "./widgets/assistant-character.ts";
+export { RAudioPlayer } from "./widgets/audio-player.ts";
+export { RWidget } from "./widgets/widget.ts";
 export { RBox } from "./widgets/box.ts";
+export { RButton } from "./widgets/button.ts";
+export { RCanvas } from "./widgets/canvas.ts";
+export { RCheckbox } from "./widgets/checkbox.ts";
+export { RCodeBlock } from "./widgets/code-block.ts";
+export { RCodeEditor } from "./widgets/code-editor.ts";
+export { RDataTable } from "./widgets/data-table.ts";
+export { REngineSurface } from "./widgets/engine-surface.ts";
+export { RFieldLabel } from "./widgets/field-label.ts";
+export { RFieldset } from "./widgets/fieldset.ts";
+export { RForm } from "./widgets/form.ts";
+export { RFormRow } from "./widgets/form-row.ts";
+export { RGrid } from "./widgets/grid.ts";
+export { RHeading } from "./widgets/heading.ts";
+export { RHtmlDocument } from "./widgets/html-document.ts";
+export { RIcon } from "./widgets/icon.ts";
+export { RImage } from "./widgets/image.ts";
+export { RLabeledToolButton } from "./widgets/labeled-tool-button.ts";
+export { RLcdDevice, type LcdDeviceAction } from "./widgets/lcd-device.ts";
+export { RLegend } from "./widgets/legend.ts";
+export { RListDetail } from "./widgets/list-detail.ts";
+export { RMediaPlayer } from "./widgets/media-player.ts";
+export { RNotice } from "./widgets/notice.ts";
+export { RPanel } from "./widgets/panel.ts";
+export { RParagraph } from "./widgets/paragraph.ts";
+export { RRadio } from "./widgets/radio.ts";
+export { RRichTextEditor } from "./widgets/rich-text-editor.ts";
+export { RSearchField } from "./widgets/search-field.ts";
+export { RSectionHeader } from "./widgets/section-header.ts";
+export { RSelect } from "./widgets/select.ts";
+export type { RSelectEntry } from "./widgets/select-types.ts";
+export { RSpacer } from "./widgets/spacer.ts";
+export { RStatTile } from "./widgets/stat-tile.ts";
+export { RStatusToggle } from "./widgets/status-toggle.ts";
+export { RTabbedPane } from "./widgets/tabbed-pane.ts";
+export { RTable } from "./widgets/table.ts";
+export { RTableBody } from "./widgets/table-body.ts";
+export { RTableCell } from "./widgets/table-cell.ts";
+export { RTableHead } from "./widgets/table-head.ts";
+export { RTableHeaderCell } from "./widgets/table-header-cell.ts";
+export { RTableRow } from "./widgets/table-row.ts";
+export { RTabs } from "./widgets/tabs.ts";
+export { RTextArea } from "./widgets/text-area.ts";
+export { RThrobber } from "./widgets/throbber.ts";
+export { RToolButton } from "./widgets/tool-button.ts";
+export { RTree, treeBranchIds as retainedTreeBranchIds } from "./widgets/tree.ts";
+export { RVideoPlayer } from "./widgets/video-player.ts";
+export { RWebView } from "./widgets/web-view.ts";
 export { RWindow } from "./widgets/window.ts";
 export { RLabel } from "./widgets/label.ts";
 export { RSpan } from "./widgets/span.ts";
@@ -155,23 +209,32 @@ export {
   type RHtmlWord,
 } from "./widgets/html-view.ts";
 export { RBold } from "./widgets/bold.ts";
-export { RSidebar, type RSidebarGroup } from "./widgets/sidebar.ts";
+export { RSidebar, type RSidebarGroup, type RSidebarItemSpec } from "./widgets/sidebar.ts";
 export { RNavGroup } from "./widgets/nav-group.ts";
 export {
   autoLength,
   fr,
   percent,
   px,
+  viewportWidth,
   rAccent,
+  rBackground,
+  rButton,
   rDanger,
   rForeground,
+  rInput,
   rRgb,
   rSuccess,
   rTransparent,
   rWarning,
   rWindow,
+  type ContextPressSample,
+  type DragSample,
+  type PressSample,
 } from "./widgets/widget.ts";
+export type { RTreeNode } from "./widgets/tree.ts";
 export type {
+  CanvasPrimitive,
   CodeEditorCollaborationId,
   CodeEditorLanguage,
   CodeEditorSelection,

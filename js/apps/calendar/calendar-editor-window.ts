@@ -17,12 +17,12 @@ import {
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import {
-  Box as RetainedBox,
-  Input as RetainedInput,
-  Radio,
-  Span as RetainedSpan,
-  type Widget as RetainedWidget,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RBox as RetainedBox,
+  RInput as RetainedInput,
+  RRadio as Radio,
+  RSpan as RetainedSpan,
+  type RWidget as RetainedWidget,
+} from "../../../sdk/gui/toolkit.ts";
 import {
   parseDateInput,
   parseTimeInput,

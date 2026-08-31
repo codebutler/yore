@@ -19,7 +19,7 @@ import {
   bgButton,
   bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
-import { Box as RetainedBox } from "../../../sdk/gui/retained-widgets.ts";
+import { RBox as RetainedBox } from "../../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";

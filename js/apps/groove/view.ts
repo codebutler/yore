@@ -5,21 +5,21 @@
 // actions into it.
 
 import {
-  Window,
-  Box,
-  Label,
-  Icon,
-  Input,
-  GhostButton,
-  Toolbar,
-  ToolButton,
-  Widget,
-  Span,
-  FieldLabel,
-  accent,
-  bgWindow,
-  transparent,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RLabel as Label,
+  RIcon as Icon,
+  RInput as Input,
+  RGhostButton as GhostButton,
+  RToolbar as Toolbar,
+  RToolButton as ToolButton,
+  RWidget as Widget,
+  RSpan as Span,
+  RFieldLabel as FieldLabel,
+  rAccent as accent,
+  rWindow as bgWindow,
+  rTransparent as transparent,
+} from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";

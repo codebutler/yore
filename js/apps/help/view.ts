@@ -24,23 +24,23 @@
 // content boundary and opaque markdown recipe; links return as href values.
 
 import {
-  Window,
-  Box,
-  Label,
-  Icon,
-  TabbedPane,
-  HtmlDocument,
-  Toolbar,
-  NavGroup,
-  Tree,
-  Span,
-  SplitView,
-  ListRow,
-  bindWidget,
-  accent,
-  fg,
-  bgWindow,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RLabel as Label,
+  RIcon as Icon,
+  RTabbedPane as TabbedPane,
+  RHtmlDocument as HtmlDocument,
+  RToolbar as Toolbar,
+  RNavGroup as NavGroup,
+  RTree as Tree,
+  RSpan as Span,
+  RSplitView as SplitView,
+  RListRow as ListRow,
+  bindRetained as bindWidget,
+  rAccent as accent,
+  rForeground as fg,
+  rWindow as bgWindow,
+} from "../../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";

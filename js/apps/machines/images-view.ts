@@ -6,16 +6,16 @@
 // boot of a machine that needs the image re-offers the download.
 
 import {
-  Window,
-  Box,
-  Span,
-  Icon,
-  Button,
-  EmptyState,
-  fg,
-  success,
-  each,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RSpan as Span,
+  RIcon as Icon,
+  RButton as Button,
+  REmptyState as EmptyState,
+  rForeground as fg,
+  rSuccess as success,
+  retainedEach as each,
+} from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView } from "../../../sdk/gui/view.ts";

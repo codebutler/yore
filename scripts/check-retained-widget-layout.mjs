@@ -4,6 +4,7 @@
 
 import ts from "typescript-api";
 import { readFileSync, readdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { basename, join } from "node:path";
 
 const root = process.cwd();
@@ -34,6 +35,19 @@ function kebabCase(name) {
 }
 
 const findings = [];
+const appBarrelImports = spawnSync(
+  "rg",
+  ["-n", "from\\s+[\\\"'][^\\\"']*retained-widgets\\.ts[\\\"']", "js", "-g", "*.ts"],
+  { cwd: root, encoding: "utf8" },
+);
+if (appBarrelImports.status !== 0 && appBarrelImports.status !== 1) {
+  findings.push(`could not inspect application imports: ${appBarrelImports.stderr.trim()}`);
+} else if (appBarrelImports.status === 0) {
+  for (const match of appBarrelImports.stdout.trim().split("\n")) {
+    if (match)
+      findings.push(`${match}: applications must import retained names from sdk/gui/toolkit.ts`);
+  }
+}
 const toolkit = parse(toolkitPath);
 const legacyToolkitClasses = toolkit.statements.filter(
   (statement) => ts.isClassDeclaration(statement) && isExported(statement),

@@ -11,19 +11,19 @@
 import { signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  Window,
-  Box,
-  Label,
-  Button,
-  Icon,
-  StatusBar,
-  ListRow,
-  each,
-  accent,
-  fg,
-  bgWindow,
-  bgInput,
-} from "../../../sdk/gui/retained-widgets.ts";
+  RWindow as Window,
+  RBox as Box,
+  RLabel as Label,
+  RButton as Button,
+  RIcon as Icon,
+  RStatusBar as StatusBar,
+  RListRow as ListRow,
+  retainedEach as each,
+  rAccent as accent,
+  rForeground as fg,
+  rWindow as bgWindow,
+  rInput as bgInput,
+} from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { loadPackageRows, type Pkg, type DiscRec, type Row } from "../../packages/status.ts";
 import {

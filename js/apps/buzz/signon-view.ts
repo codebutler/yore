@@ -7,16 +7,16 @@
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  Box,
-  Button,
-  Icon,
-  Input,
-  Span,
-  Window,
-  accent,
-  fg,
+  RBox as Box,
+  RButton as Button,
+  RIcon as Icon,
+  RInput as Input,
+  RSpan as Span,
+  RWindow as Window,
+  rAccent as accent,
+  rForeground as fg,
   percent,
-} from "../../../sdk/gui/retained-widgets.ts";
+} from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
 export interface SignonOpts {

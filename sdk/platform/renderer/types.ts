@@ -59,6 +59,7 @@ export type WidgetKind =
 export type Length =
   | { readonly unit: "px"; readonly value: number }
   | { readonly unit: "percent"; readonly value: number }
+  | { readonly unit: "viewport-width"; readonly value: number }
   | { readonly unit: "fraction"; readonly value: number }
   | { readonly unit: "auto" }
   | { readonly unit: "fill" }
@@ -96,6 +97,7 @@ export interface LayoutState {
   readonly paddingTop?: number;
   readonly paddingRight?: number;
   readonly paddingBottom?: number;
+  readonly paddingBottomSafeArea?: number;
   readonly paddingLeft?: number;
   readonly margin?: Insets;
   readonly align?: "start" | "center" | "end" | "stretch";
@@ -117,6 +119,11 @@ export interface LayoutState {
   readonly hidden?: boolean;
 }
 
+export interface RgbColor {
+  readonly rgb: readonly [number, number, number];
+  readonly opacity: number;
+}
+
 export type ThemeColor =
   | {
       readonly token:
@@ -130,7 +137,34 @@ export type ThemeColor =
       readonly opacity: number;
     }
   | { readonly token: "window" | "button" | "input" }
-  | { readonly rgb: readonly [number, number, number]; readonly opacity: number };
+  | RgbColor;
+
+export interface CanvasLine {
+  readonly type: "line";
+  readonly from: readonly [number, number];
+  readonly to: readonly [number, number];
+  readonly color: RgbColor;
+  readonly width?: number;
+  readonly cap?: "butt" | "round" | "square";
+}
+
+export interface CanvasCircle {
+  readonly type: "circle";
+  readonly center: readonly [number, number];
+  readonly radius: number;
+  readonly fill?: RgbColor;
+  readonly stroke?: RgbColor;
+  readonly strokeWidth?: number;
+}
+
+export type CanvasPrimitive = CanvasLine | CanvasCircle;
+
+export interface CanvasSceneState {
+  readonly width: number;
+  readonly height: number;
+  readonly pixelated?: boolean;
+  readonly primitives: readonly CanvasPrimitive[];
+}
 
 export interface BorderState {
   readonly width: number;
@@ -151,6 +185,7 @@ export interface OutlineState {
   readonly width: number;
   readonly color: ThemeColor;
   readonly offset: number;
+  readonly pattern?: "solid" | "dashed" | "dotted";
 }
 
 export interface GradientStop {
@@ -295,6 +330,7 @@ export interface ContentState {
   readonly imageSource?: string;
   readonly imageAlt?: string;
   readonly tooltip?: string;
+  readonly canvasScene?: CanvasSceneState;
 }
 
 export interface TextSelection {

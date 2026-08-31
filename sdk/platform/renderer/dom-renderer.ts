@@ -5,6 +5,7 @@
 // child reconciliation moves existing nodes instead of rebuilding subtrees.
 
 import type {
+  CanvasSceneState,
   ContentState,
   ControlState,
   Insets,
@@ -20,6 +21,7 @@ import type {
   RetainedEventSink,
   RetainedRenderer,
   RetainedSnapshot,
+  RgbColor,
   SemanticsState,
   ThemeColor,
   WidgetId,
@@ -275,6 +277,8 @@ function length(value: Length): string {
       return `${value.value}px`;
     case "percent":
       return `${value.value}%`;
+    case "viewport-width":
+      return `${value.value}vw`;
     case "fraction":
       return `${value.value}fr`;
     case "fill":
@@ -301,6 +305,50 @@ function color(value: ThemeColor): string {
     return `rgb(var(--c-${name}) / ${value.opacity})`;
   }
   return `var(--bg-${value.token})`;
+}
+
+function rgbColor(value: RgbColor): string {
+  const [red, green, blue] = value.rgb;
+  return `rgb(${red} ${green} ${blue} / ${value.opacity})`;
+}
+
+function drawCanvas(element: HTMLCanvasElement, scene: CanvasSceneState | undefined): void {
+  if (!scene) {
+    element.getContext("2d")?.clearRect(0, 0, element.width, element.height);
+    return;
+  }
+  const width = Math.max(1, Math.floor(scene.width));
+  const height = Math.max(1, Math.floor(scene.height));
+  if (element.width !== width) element.width = width;
+  if (element.height !== height) element.height = height;
+  element.style.display = "block";
+  element.style.imageRendering = scene.pixelated ? "pixelated" : "auto";
+  const context = element.getContext("2d");
+  if (!context) return;
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.clearRect(0, 0, width, height);
+  for (const primitive of scene.primitives) {
+    context.beginPath();
+    if (primitive.type === "line") {
+      context.lineCap = primitive.cap ?? "butt";
+      context.lineWidth = primitive.width ?? 1;
+      context.strokeStyle = rgbColor(primitive.color);
+      context.moveTo(...primitive.from);
+      context.lineTo(...primitive.to);
+      context.stroke();
+      continue;
+    }
+    context.arc(...primitive.center, primitive.radius, 0, Math.PI * 2);
+    if (primitive.fill) {
+      context.fillStyle = rgbColor(primitive.fill);
+      context.fill();
+    }
+    if (primitive.stroke) {
+      context.lineWidth = primitive.strokeWidth ?? 1;
+      context.strokeStyle = rgbColor(primitive.stroke);
+      context.stroke();
+    }
+  }
 }
 
 function linearGradient(value: PaintState["linearGradient"]): string | undefined {
@@ -406,6 +454,14 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   ] as const;
   for (const [key, property] of paddingEdges) {
     if (key in changes) setStyle(style, property, px(changes[key]));
+  }
+  if ("paddingBottomSafeArea" in changes) {
+    const base = changes.paddingBottomSafeArea;
+    setStyle(
+      style,
+      "padding-bottom",
+      base === undefined ? undefined : `calc(${base}px + env(safe-area-inset-bottom))`,
+    );
   }
   if ("margin" in changes) setStyle(style, "margin", changes.margin && insets(changes.margin));
   if ("align" in changes) {
@@ -527,7 +583,11 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   }
   if ("outline" in changes) {
     const outline = changes.outline;
-    setStyle(style, "outline", outline && `${outline.width}px solid ${color(outline.color)}`);
+    setStyle(
+      style,
+      "outline",
+      outline && `${outline.width}px ${outline.pattern ?? "solid"} ${color(outline.color)}`,
+    );
     setStyle(style, "outline-offset", outline && `${outline.offset}px`);
   }
   if ("transform" in changes) setStyle(style, "transform", transform(changes.transform));
@@ -698,7 +758,8 @@ function applyPaintRefinement(
   setStyle(
     element.style,
     `${prefix}outline`,
-    refinement?.outline && `${refinement.outline.width}px solid ${color(refinement.outline.color)}`,
+    refinement?.outline &&
+      `${refinement.outline.width}px ${refinement.outline.pattern ?? "solid"} ${color(refinement.outline.color)}`,
   );
   setStyle(
     element.style,
@@ -762,6 +823,8 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
     else element.setAttribute("aria-level", String(changes.headingLevel));
   }
   if ("tooltip" in changes) setAttribute(element, "title", changes.tooltip);
+  if ("canvasScene" in changes && element instanceof HTMLCanvasElement)
+    drawCanvas(element, changes.canvasScene);
 }
 
 function applyControl(attachment: Attachment, changes: Partial<ControlState>): void {

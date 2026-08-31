@@ -5,6 +5,7 @@
 // typed event handler; construction performs no platform work.
 
 import type {
+  CanvasPrimitive,
   Length,
   MotionProperty,
   PaintRefinementState,
@@ -12,6 +13,7 @@ import type {
   PaintState,
   RetainedEvent,
   RetainedEventResponse,
+  RgbColor,
   ShadowState,
   ThemeColor,
   WidgetKind,
@@ -22,6 +24,7 @@ import { TableGridModel, type TableGridModelHeader } from "./table-grid-model.ts
 import type { ReorderableOpts } from "./drag-reorder.ts";
 import type { WindowChrome } from "./toolkit.ts";
 
+export type { CanvasPrimitive } from "../platform/renderer/types.ts";
 export type { ReorderableOpts } from "./drag-reorder.ts";
 
 export type PressSample = Extract<RetainedEvent, { type: "press" }>;
@@ -79,13 +82,14 @@ export const rDanger = (opacity = 1): ThemeColor => ({ token: "danger", opacity 
 export const rWindow = (): ThemeColor => ({ token: "window" });
 export const rButton = (): ThemeColor => ({ token: "button" });
 export const rInput = (): ThemeColor => ({ token: "input" });
-export const rRgb = (red: number, green: number, blue: number, opacity = 1): ThemeColor => ({
+export const rRgb = (red: number, green: number, blue: number, opacity = 1): RgbColor => ({
   rgb: [red, green, blue],
   opacity,
 });
 export const rTransparent = (): ThemeColor => ({ rgb: [0, 0, 0], opacity: 0 });
 export const px = (value: number): Length => ({ unit: "px", value });
 export const percent = (value: number): Length => ({ unit: "percent", value });
+export const viewportWidth = (value: number): Length => ({ unit: "viewport-width", value });
 export const fr = (value: number): Length => ({ unit: "fraction", value });
 export const autoLength = (): Length => ({ unit: "auto" });
 export const fillLength = (): Length => ({ unit: "fill" });
@@ -121,8 +125,13 @@ export class RStyleRefinement {
     return this;
   }
 
-  outline(color: ThemeColor, width = 2, offset = 0): this {
-    this.value = { ...this.value, outline: { color, width, offset } };
+  outline(
+    color: ThemeColor,
+    width = 2,
+    offset = 0,
+    pattern: "solid" | "dashed" | "dotted" = "solid",
+  ): this {
+    this.value = { ...this.value, outline: { color, width, offset, pattern } };
     return this;
   }
 }
@@ -318,6 +327,10 @@ export class RWidget extends RetainedNode {
     return this.layout({ paddingBottom: value });
   }
 
+  padBSafeArea(value: number): this {
+    return this.layout({ paddingBottomSafeArea: value });
+  }
+
   padL(value: number): this {
     return this.layout({ paddingLeft: value });
   }
@@ -352,6 +365,11 @@ export class RWidget extends RetainedNode {
   mR(value: number): this {
     const current = this.state.layout.margin ?? insets(0);
     return this.layout({ margin: { ...current, right: value } });
+  }
+
+  mB(value: number): this {
+    const current = this.state.layout.margin ?? insets(0);
+    return this.layout({ margin: { ...current, bottom: value } });
   }
 
   wrap(): this {
@@ -442,8 +460,13 @@ export class RWidget extends RetainedNode {
     return this.paint({ borderLeft: { color, width, pattern } });
   }
 
-  outline(color: ThemeColor, width = 2, offset = 0): this {
-    return this.paint({ outline: { color, width, offset } });
+  outline(
+    color: ThemeColor,
+    width = 2,
+    offset = 0,
+    pattern: "solid" | "dashed" | "dotted" = "solid",
+  ): this {
+    return this.paint({ outline: { color, width, offset, pattern } });
   }
 
   shadow(
@@ -1399,6 +1422,53 @@ export class RImage extends RWidget {
 
   bindSource(value: ReadSignal<string>): this {
     return this.own(effect(() => this.source(value.get())));
+  }
+}
+
+export class RCanvas extends RWidget {
+  #width = 300;
+  #height = 150;
+  #pixelated = false;
+  #primitives: readonly CanvasPrimitive[] = [];
+
+  constructor() {
+    super("canvas");
+    this.#commitScene();
+  }
+
+  backing(width: number, height: number): this {
+    this.#width = Math.max(1, Math.floor(width));
+    this.#height = Math.max(1, Math.floor(height));
+    return this.#commitScene();
+  }
+
+  setBacking(width: number, height: number): this {
+    return this.backing(width, height);
+  }
+
+  pixelated(value = true): this {
+    this.#pixelated = value;
+    return this.#commitScene();
+  }
+
+  scene(primitives: readonly CanvasPrimitive[]): this {
+    this.#primitives = primitives;
+    return this.#commitScene();
+  }
+
+  bindScene(primitives: ReadSignal<readonly CanvasPrimitive[]>): this {
+    return this.own(effect(() => this.scene(primitives.get())));
+  }
+
+  #commitScene(): this {
+    return this.content({
+      canvasScene: {
+        width: this.#width,
+        height: this.#height,
+        pixelated: this.#pixelated,
+        primitives: this.#primitives,
+      },
+    });
   }
 }
 
@@ -3137,6 +3207,7 @@ export {
   RHeading as Heading,
   RIcon as Icon,
   RImage as Image,
+  RCanvas as Canvas,
   RSeparator as Separator,
   RBadge as Badge,
   RInlineCode as InlineCode,

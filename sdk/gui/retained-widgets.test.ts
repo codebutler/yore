@@ -7,6 +7,7 @@ import {
   Badge,
   Box,
   Button,
+  Canvas,
   Checkbox,
   DataTable,
   Dot,
@@ -181,6 +182,35 @@ test("typed layout and content primitives produce closed semantic state", () => 
   adaptive.cols(3);
   expect(adaptive.state.layout).toMatchObject({ mode: "grid", columns: 3 });
   expect(adaptive.state.layout.autoColumnsMin).toBeUndefined();
+});
+
+test("retained Canvas records a value-only fixed-backing scene", () => {
+  const scene = signal([
+    {
+      type: "line" as const,
+      from: [10, 10] as const,
+      to: [20, 30] as const,
+      color: rgb(20, 40, 90, 0.95),
+      width: 2,
+    },
+  ]);
+  const canvas = new Canvas().backing(140, 140).pixelated().bindScene(scene);
+  expect(canvas.snapshot()).toMatchObject({
+    kind: "canvas",
+    state: {
+      content: {
+        canvasScene: {
+          width: 140,
+          height: 140,
+          pixelated: true,
+          primitives: [{ type: "line", width: 2 }],
+        },
+      },
+    },
+  });
+  scene.set([]);
+  expect(canvas.state.content.canvasScene?.primitives).toHaveLength(0);
+  canvas.dispose();
 });
 
 test("named paint states and typed typography remain closed retained state", () => {

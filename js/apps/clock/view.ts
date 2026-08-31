@@ -16,15 +16,15 @@ import {
   Canvas,
   Icon,
   Grid,
-  signal,
-  computed,
-  effect,
   bindWidget,
   accent,
   fg,
-  prefersDark,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+  rgb,
+  viewportWidth,
+  type CanvasPrimitive,
+} from "../../../sdk/gui/retained-widgets.ts";
+import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
+import { prefersDark, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { buildMonthGrid } from "./month-grid.ts";
 import { now } from "../../time.ts";
@@ -49,37 +49,36 @@ const DOW = ["S", "M", "T", "W", "T", "F", "S"];
 // Analog face, drawn in BACKING pixels (140×140) — geometry identical to the
 // classic drawFace. `dark` picks concrete ink colors: a canvas fillStyle
 // can't resolve the CSS token vars.
-function drawFace(
-  ctx: OffscreenCanvasRenderingContext2D,
-  W: number,
-  H: number,
-  d: Date,
-  dark: boolean,
-): void {
+function faceScene(d: Date, dark: boolean): readonly CanvasPrimitive[] {
+  const W = 140;
+  const H = 140;
   const cx = W / 2;
   const cy = H / 2;
   const r = Math.min(cx, cy) - 3;
-  ctx.clearRect(0, 0, W, H);
-  ctx.lineCap = "butt";
-
-  const ink = dark ? "rgba(230,240,255,0.95)" : "rgba(20,40,90,0.95)";
-  const second = dark ? "rgba(255,120,120,0.95)" : "rgba(170,30,30,0.95)";
+  const ink = dark ? rgb(230, 240, 255, 0.95) : rgb(20, 40, 90, 0.95);
+  const second = dark ? rgb(255, 120, 120, 0.95) : rgb(170, 30, 30, 0.95);
+  const primitives: CanvasPrimitive[] = [];
 
   // Outer circle.
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.stroke();
+  primitives.push({
+    type: "circle",
+    center: [cx, cy],
+    radius: r,
+    stroke: ink,
+    strokeWidth: 2,
+  });
 
   // 12 hour ticks.
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * (r - 6), cy + Math.sin(a) * (r - 6));
-    ctx.lineTo(cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2));
-    ctx.stroke();
+    primitives.push({
+      type: "line",
+      from: [cx + Math.cos(a) * (r - 6), cy + Math.sin(a) * (r - 6)],
+      to: [cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2)],
+      color: ink,
+      width: 2,
+      cap: "butt",
+    });
   }
 
   const h = d.getHours() % 12;
@@ -90,33 +89,37 @@ function drawFace(
   const secA = (s / 60) * Math.PI * 2 - Math.PI / 2;
 
   // Hour hand.
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + Math.cos(hourA) * (r * 0.5), cy + Math.sin(hourA) * (r * 0.5));
-  ctx.stroke();
+  primitives.push({
+    type: "line",
+    from: [cx, cy],
+    to: [cx + Math.cos(hourA) * (r * 0.5), cy + Math.sin(hourA) * (r * 0.5)],
+    color: ink,
+    width: 3,
+    cap: "butt",
+  });
 
   // Minute hand.
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + Math.cos(minA) * (r * 0.78), cy + Math.sin(minA) * (r * 0.78));
-  ctx.stroke();
+  primitives.push({
+    type: "line",
+    from: [cx, cy],
+    to: [cx + Math.cos(minA) * (r * 0.78), cy + Math.sin(minA) * (r * 0.78)],
+    color: ink,
+    width: 2,
+    cap: "butt",
+  });
 
   // Second hand.
-  ctx.strokeStyle = second;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + Math.cos(secA) * (r * 0.85), cy + Math.sin(secA) * (r * 0.85));
-  ctx.stroke();
+  primitives.push({
+    type: "line",
+    from: [cx, cy],
+    to: [cx + Math.cos(secA) * (r * 0.85), cy + Math.sin(secA) * (r * 0.85)],
+    color: second,
+    cap: "butt",
+  });
 
   // Center hub.
-  ctx.fillStyle = ink;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 2, 0, Math.PI * 2);
-  ctx.fill();
+  primitives.push({ type: "circle", center: [cx, cy], radius: 2, fill: ink });
+  return primitives;
 }
 
 export interface ClockView {
@@ -188,10 +191,13 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
   const face = new Canvas()
     .backing(140, 140)
     .pixelated()
-    .w(mobile ? "min(78vw, 320px)" : 180)
-    .h(mobile ? "min(78vw, 320px)" : 180)
+    .w(mobile ? viewportWidth(78) : 180)
+    .h(mobile ? viewportWidth(78) : 180)
+    .maxW(mobile ? 320 : 180)
+    .maxH(mobile ? 320 : 180)
     .flexNone()
-    .paint((ctx, size) => drawFace(ctx, size.w, size.h, time.get(), prefersDark()));
+    .ariaLabel("Analog clock face")
+    .bindScene(computed(() => faceScene(time.get(), prefersDark())));
 
   // ── Digital readout ──────────────────────────────────────────────────
   const timeText = computed(() => {
@@ -238,8 +244,11 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
       .padY(1)
       .padX(6)
       .tooltip(tip)
+      .ariaLabel(tip)
       .child(new Icon(icon))
-      .onClick(() => cx.dispatch(action));
+      .onClick(() => {
+        cx.dispatch(action);
+      });
 
   const calTitle = new Label()
     .grow()
@@ -281,9 +290,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
       const el = cell(c.label);
       if (c.adjacent) el.color(fg(0.3));
       if (c.today) {
-        el.bg(accent(0.25))
-          .color(accent(1))
-          .outline(`1px dashed ${accent(0.6)}`);
+        el.bg(accent(0.25)).color(accent(1)).outline(accent(0.6), 1, 0, "dashed");
       }
       grid.child(el);
     }
@@ -303,12 +310,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     .child(digital)
     .child(cal);
   if (mobile) {
-    body
-      .fill()
-      .justify("around")
-      .padT(24)
-      .padX(20)
-      .padB("calc(24px + env(safe-area-inset-bottom))");
+    body.fill().justify("around").padT(24).padX(20).padBSafeArea(24);
   } else {
     body.padT(12).padX(14).padB(14);
   }

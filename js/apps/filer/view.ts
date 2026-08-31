@@ -19,17 +19,19 @@ import {
   SplitView,
   SearchField,
   StatusToggle,
-  StatusBar,
   Toolbar,
   Icon,
   ViewToggle,
-  signal,
   accent,
   fg,
-  type Signal,
-  type WindowChrome,
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
+import {
+  Label as RetainedLabel,
+  StatusBar as RetainedStatusBar,
+} from "../../../sdk/gui/retained-widgets.ts";
+import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import type { TreeNodeData } from "./store.ts";
 
 export type FilerViewMode = "icons" | "list";
@@ -175,8 +177,10 @@ export function buildFilerView(
     tipOn: "Hide sidebar",
     tipOff: "Show sidebar",
   });
-  const statusLabel = new Label().selectable().bindText(statusText);
-  const status = new StatusBar().gap(6).child(sidebarToggle).child(statusLabel);
+  const statusLabel = new RetainedLabel().selectable().bindText(statusText);
+  const retainedStatus = new RetainedStatusBar().gap(6).child(sidebarToggle).child(statusLabel);
+  const status = new Box();
+  status.mountRetainedRoot(retainedStatus);
 
   // The toolbar + find bar span the FULL window width, above both the
   // sidebar and the folder view (the classic root.appendChild(toolbar)

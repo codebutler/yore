@@ -99,6 +99,7 @@ export { RAudioPlayer as AudioPlayer } from "./widgets/audio-player.ts";
 export { RVideoPlayer as VideoPlayer } from "./widgets/video-player.ts";
 export { RArticle as Article } from "./widgets/article.ts";
 export { RContentFrame as ContentFrame } from "./widgets/content-frame.ts";
+export { RStatusToggle as StatusToggle } from "./widgets/status-toggle.ts";
 export type {
   CodeEditorCollaborationId,
   CodeEditorLanguage,
@@ -3795,39 +3796,6 @@ export class ListDetail extends SplitView {
     detailPane.child(detail.grow().minH(0));
 
     super(listPane, detailPane, { mode: "ratio", defaultRatio: 0.35, ...splitOpts });
-  }
-}
-
-// The chromeless statusbar toggle button (surf's sidebar eye, weave's pages/
-// preview toggles): a bare icon that tints accent while pressed, with
-// aria-pressed and swap-on-state tooltips. Clicking flips the signal.
-export class StatusToggle extends Widget {
-  constructor(
-    pressed: Signal<boolean>,
-    opts: { icon: string | ((on: boolean) => string); tipOn: string; tipOff: string },
-  ) {
-    super("button");
-    this.node.setAttribute("type", "button");
-    this.inlineFlex()
-      .justify("center")
-      .flexNone()
-      .padY(1)
-      .padX(3)
-      .noBorder()
-      .bg("transparent")
-      .color("inherit")
-      .cursor("pointer")
-      .hover((s) => s.color(fg(0.85)))
-      .selected(
-        computed(() => pressed.get()),
-        (s) => s.color(accent(1)),
-      )
-      .bindPressed(pressed)
-      .onClick(() => pressed.set(!pressed.get()));
-    const { icon } = opts;
-    if (typeof icon === "string") this.child(new Icon(icon).w(15).h(15));
-    else this.child(bindWidget(() => new Icon(icon(pressed.get())).w(15).h(15)).inlineFlex());
-    this.own(effect(() => this.tooltip(pressed.get() ? opts.tipOn : opts.tipOff)));
   }
 }
 

@@ -1,0 +1,37 @@
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_89b060d303d706 68
+  s_c3b6ea9ab7a35c::t_13f32b70fdac98 67
+sdk/platform/retained-preview-stamp.ts
+  s_c3b6ea9ab7a35c::t_89b060d303d706 1-38
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_13f32b70fdac98 312,1143
+  s_c3b6ea9ab7a35c::t_89b060d303d706 74,313,1144
+sdk/gui/widgets/screensaver-backdrop.test.ts
+  s_c3b6ea9ab7a35c::t_13f32b70fdac98 1-8
+sdk/gui/widgets/screensaver-backdrop.ts
+  s_c3b6ea9ab7a35c::t_13f32b70fdac98 1-10
+sdk/gui/widgets/preview-stamp.ts
+  s_c3b6ea9ab7a35c::t_89b060d303d706 1-21
+js/screensaver-runner.ts
+  s_c3b6ea9ab7a35c::t_13f32b70fdac98 20-21,67,84-85
+js/preview-stamp.ts
+  s_c3b6ea9ab7a35c::t_3c90f1d20415b3 2-3,5-6,22-25
+sdk/gui/widgets/preview-stamp.test.ts
+  s_c3b6ea9ab7a35c::t_89b060d303d706 1-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "dde1d4c332144ebc29d5f21679d67c1ce06ccc5f",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

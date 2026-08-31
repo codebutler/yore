@@ -62,6 +62,8 @@ export interface Insets {
 
 export interface LayoutState {
   readonly mode?: "block" | "row" | "column" | "grid" | "stack";
+  readonly position?: "relative" | "absolute";
+  readonly inset?: Insets;
   readonly width?: Length;
   readonly height?: Length;
   readonly minWidth?: Length;
@@ -96,6 +98,15 @@ export interface BorderState {
   readonly pattern: "solid" | "dashed" | "dotted";
 }
 
+export interface ShadowState {
+  readonly offsetX: number;
+  readonly offsetY: number;
+  readonly blur: number;
+  readonly spread: number;
+  readonly color: ThemeColor;
+  readonly inset?: boolean;
+}
+
 export interface TypographyState {
   readonly family?: "ui" | "mono";
   readonly size?: number;
@@ -128,6 +139,7 @@ export interface PaintState {
   readonly foreground?: ThemeColor;
   readonly background?: ThemeColor;
   readonly border?: BorderState;
+  readonly shadow?: ShadowState;
   readonly radius?: number;
   readonly opacity?: number;
   readonly typography?: TypographyState;
@@ -182,6 +194,7 @@ export interface SemanticsState {
     | "progressbar"
     | "radio"
     | "radiogroup"
+    | "separator"
     | "slider"
     | "status"
     | "tab"

@@ -187,7 +187,13 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
     setStyle(
       style,
       "display",
-      mode === undefined ? undefined : mode === "block" ? "block" : "flex",
+      mode === undefined
+        ? undefined
+        : mode === "row" || mode === "column"
+          ? "flex"
+          : mode === "grid"
+            ? "grid"
+            : "block",
     );
     setStyle(
       style,
@@ -196,6 +202,8 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
     );
     setStyle(style, "position", mode === "stack" ? "relative" : undefined);
   }
+  if ("position" in changes) setStyle(style, "position", changes.position);
+  if ("inset" in changes) setStyle(style, "inset", changes.inset && insets(changes.inset));
   const lengths: ReadonlyArray<[keyof LayoutState, string]> = [
     ["width", "width"],
     ["height", "height"],
@@ -261,6 +269,15 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       style,
       "border",
       border && `${border.width}px ${border.pattern} ${color(border.color)}`,
+    );
+  }
+  if ("shadow" in changes) {
+    const shadow = changes.shadow;
+    setStyle(
+      style,
+      "box-shadow",
+      shadow &&
+        `${shadow.inset ? "inset " : ""}${shadow.offsetX}px ${shadow.offsetY}px ${shadow.blur}px ${shadow.spread}px ${color(shadow.color)}`,
     );
   }
   if ("radius" in changes) setStyle(style, "border-radius", px(changes.radius));

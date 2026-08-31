@@ -5,6 +5,7 @@
 // typed event handler; construction performs no platform work.
 
 import type {
+  Length,
   PaintRecipe,
   RetainedEvent,
   RetainedEventResponse,
@@ -16,6 +17,7 @@ import { RetainedKeyedChildren, RetainedNode } from "./retained.ts";
 import type { WindowChrome } from "./toolkit.ts";
 
 export type PressSample = Extract<RetainedEvent, { type: "press" }>;
+export type LengthValue = number | Length;
 
 const insets = (top: number, right = top, bottom = top, left = right) => ({
   top,
@@ -27,8 +29,18 @@ const insets = (top: number, right = top, bottom = top, left = right) => ({
 export const rAccent = (opacity = 1): ThemeColor => ({ token: "accent", opacity });
 export const rForeground = (opacity = 1): ThemeColor => ({ token: "foreground", opacity });
 export const rWarning = (opacity = 1): ThemeColor => ({ token: "warning", opacity });
+export const rSuccess = (opacity = 1): ThemeColor => ({ token: "success", opacity });
+export const rDanger = (opacity = 1): ThemeColor => ({ token: "danger", opacity });
 export const rWindow = (): ThemeColor => ({ token: "window" });
 export const rTransparent = (): ThemeColor => ({ rgb: [0, 0, 0], opacity: 0 });
+export const px = (value: number): Length => ({ unit: "px", value });
+export const percent = (value: number): Length => ({ unit: "percent", value });
+export const fr = (value: number): Length => ({ unit: "fraction", value });
+export const autoLength = (): Length => ({ unit: "auto" });
+export const fillLength = (): Length => ({ unit: "fill" });
+export const contentLength = (): Length => ({ unit: "content" });
+
+const length = (value: LengthValue): Length => (typeof value === "number" ? px(value) : value);
 
 export class RWidget extends RetainedNode {
   constructor(kind: WidgetKind, recipe: PaintRecipe = "plain") {
@@ -82,7 +94,7 @@ export class RWidget extends RetainedNode {
   }
 
   fill(): this {
-    return this.layout({ width: { unit: "fill" }, height: { unit: "fill" } });
+    return this.layout({ width: fillLength(), height: fillLength() });
   }
 
   grow(value = 1): this {
@@ -93,20 +105,28 @@ export class RWidget extends RetainedNode {
     return this.layout({ shrink: value });
   }
 
-  w(value: number): this {
-    return this.layout({ width: { unit: "px", value } });
+  w(value: LengthValue): this {
+    return this.layout({ width: length(value) });
   }
 
-  h(value: number): this {
-    return this.layout({ height: { unit: "px", value } });
+  h(value: LengthValue): this {
+    return this.layout({ height: length(value) });
   }
 
-  minW(value: number): this {
-    return this.layout({ minWidth: { unit: "px", value } });
+  minW(value: LengthValue): this {
+    return this.layout({ minWidth: length(value) });
   }
 
-  minH(value: number): this {
-    return this.layout({ minHeight: { unit: "px", value } });
+  minH(value: LengthValue): this {
+    return this.layout({ minHeight: length(value) });
+  }
+
+  maxW(value: LengthValue): this {
+    return this.layout({ maxWidth: length(value) });
+  }
+
+  maxH(value: LengthValue): this {
+    return this.layout({ maxHeight: length(value) });
   }
 
   gap(value: number): this {
@@ -131,12 +151,59 @@ export class RWidget extends RetainedNode {
     return this.layout({ padding: { ...current, top: value, bottom: value } });
   }
 
+  m(value: number): this {
+    return this.layout({ margin: insets(value) });
+  }
+
+  margin(value: number): this {
+    return this.m(value);
+  }
+
+  marginX(value: number): this {
+    const current = this.state.layout.margin ?? insets(0);
+    return this.layout({ margin: { ...current, left: value, right: value } });
+  }
+
+  marginY(value: number): this {
+    const current = this.state.layout.margin ?? insets(0);
+    return this.layout({ margin: { ...current, top: value, bottom: value } });
+  }
+
+  wrap(): this {
+    return this.layout({ wrap: true });
+  }
+
+  gridCols(value: number): this {
+    return this.layout({ mode: "grid", columns: value });
+  }
+
+  scrollX(): this {
+    return this.layout({ overflowX: "auto" });
+  }
+
   scrollY(): this {
     return this.layout({ overflowY: "auto" });
   }
 
   rounded(value: number): this {
     return this.paint({ radius: value });
+  }
+
+  border(color: ThemeColor, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
+    return this.paint({ border: { color, width, pattern } });
+  }
+
+  shadow(
+    color: ThemeColor,
+    offsetX = 0,
+    offsetY = 2,
+    blur = 8,
+    spread = 0,
+    insetShadow = false,
+  ): this {
+    return this.paint({
+      shadow: { color, offsetX, offsetY, blur, spread, inset: insetShadow },
+    });
   }
 
   color(value: ThemeColor): this {
@@ -153,6 +220,22 @@ export class RWidget extends RetainedNode {
 
   size(value: number): this {
     return this.paint({ typography: { ...this.state.paint.typography, size: value } });
+  }
+
+  weight(value: "normal" | "medium" | "bold"): this {
+    return this.paint({ typography: { ...this.state.paint.typography, weight: value } });
+  }
+
+  mono(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, family: "mono" } });
+  }
+
+  textAlign(value: "left" | "center" | "right"): this {
+    return this.paint({ typography: { ...this.state.paint.typography, align: value } });
+  }
+
+  uppercase(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, uppercase: true } });
   }
 
   lineHeight(value: number): this {
@@ -219,6 +302,25 @@ export class RScrollView extends RWidget {
   }
 }
 
+export class RGrid extends RWidget {
+  constructor(columns = 1) {
+    super("grid");
+    this.layout({ mode: "grid", columns });
+  }
+}
+
+export class RStack extends RWidget {
+  constructor() {
+    super("stack");
+    this.layout({ mode: "stack" });
+  }
+
+  override append(child: RetainedNode): this {
+    child.layout({ position: "absolute", inset: insets(0) });
+    return super.append(child);
+  }
+}
+
 export class RWindow extends RWidget {
   constructor(private readonly chrome: WindowChrome) {
     super("application-window", "window");
@@ -243,10 +345,60 @@ export class RLabel extends RWidget {
   }
 }
 
+export class RText extends RWidget {
+  constructor(text?: string) {
+    super("text");
+    if (text !== undefined) this.text(text);
+  }
+}
+
+export class RHeading extends RWidget {
+  constructor(level: 1 | 2 | 3 | 4 | 5 | 6, text?: string) {
+    super("heading");
+    this.content({ headingLevel: level }).semantics({ role: "heading" });
+    if (text !== undefined) this.text(text);
+  }
+}
+
 export class RIcon extends RWidget {
   constructor(name: string) {
     super("icon");
     this.content({ icon: name }).semantics({ focusable: false });
+  }
+}
+
+export class RImage extends RWidget {
+  constructor(source?: string, alt = "") {
+    super("image");
+    this.content({ imageAlt: alt });
+    if (source !== undefined) this.source(source);
+  }
+
+  source(value: string): this {
+    return this.content({ imageSource: value });
+  }
+
+  alt(value: string): this {
+    return this.content({ imageAlt: value });
+  }
+
+  bindSource(value: ReadSignal<string>): this {
+    return this.own(effect(() => this.source(value.get())));
+  }
+}
+
+export class RSeparator extends RWidget {
+  constructor() {
+    super("separator");
+    this.semantics({ role: "separator" });
+  }
+}
+
+export class RBadge extends RWidget {
+  constructor(text?: string) {
+    super("badge");
+    this.rounded(8).padX(5).padY(0).size(11).bg(rAccent(0.25)).color(rForeground());
+    if (text !== undefined) this.text(text);
   }
 }
 
@@ -429,8 +581,15 @@ export {
   RRow as Row,
   RColumn as Column,
   RScrollView as ScrollView,
+  RGrid as Grid,
+  RStack as Stack,
   RLabel as Label,
+  RText as Text,
+  RHeading as Heading,
   RIcon as Icon,
+  RImage as Image,
+  RSeparator as Separator,
+  RBadge as Badge,
   RButton as Button,
   RInput as Input,
   RListRow as ListRow,
@@ -440,6 +599,8 @@ export {
   rAccent as accent,
   rForeground as fg,
   rWarning as warn,
+  rSuccess as success,
+  rDanger as danger,
   rWindow as bgWindow,
   rTransparent as transparent,
 };

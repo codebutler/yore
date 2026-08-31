@@ -1,5 +1,6 @@
 export function runRetainedDomContract() {
-  const { RetainedNode, DomRetainedRenderer } = window.__retainedDomModules;
+  const { RetainedNode, DomRetainedRenderer, retainedWidgets } = window.__retainedDomModules;
+  const { Box, Grid, Heading, Label, Separator, Stack } = retainedWidgets;
   const routedEvents = [];
   const host = document.createElement("div");
   host.id = "retained-dom-contract-host";
@@ -33,18 +34,33 @@ export function runRetainedDomContract() {
   const tall = new RetainedNode("box").layout({ height: { unit: "px", value: 240 } });
   const scroller = new RetainedNode("scroll-view")
     .layout({ height: { unit: "px", value: 50 }, overflowY: "scroll" })
+    .semantics({ label: "Contract scroller" })
     .append(tall);
+  const grid = new Grid(3)
+    .gap(5)
+    .ariaLabel("Base grid")
+    .children([new Label("one"), new Label("two"), new Label("three")]);
+  const stack = new Stack()
+    .h(30)
+    .ariaLabel("Base stack")
+    .child(new Box().ariaLabel("Stack overlay"));
+  const heading = new Heading(2, "Base heading");
+  const separator = new Separator();
   const root = new RetainedNode("column")
     .layout({ gap: 4 })
     .append(left)
     .append(right)
     .append(list)
     .append(save)
-    .append(scroller);
+    .append(scroller)
+    .append(grid)
+    .append(stack)
+    .append(heading)
+    .append(separator);
 
   const mounted = root.mount(new DomRetainedRenderer(), host);
   const input = host.querySelector('input[aria-label="Retained field"]');
-  const scrollElement = host.lastElementChild?.lastElementChild;
+  const scrollElement = host.querySelector('[aria-label="Contract scroller"]');
   if (!(input instanceof HTMLInputElement) || !(scrollElement instanceof HTMLElement)) {
     throw new Error("initial semantic DOM was not realized");
   }
@@ -123,13 +139,36 @@ export function runRetainedDomContract() {
   mounted.flush();
   root.append(scroller);
   mounted.flush();
-  const reinsertedScroller = host.lastElementChild?.lastElementChild;
+  const reinsertedScroller = host.querySelector('[aria-label="Contract scroller"]');
   const afterReinsert = {
     sameNode: reinsertedScroller === scrollElement,
   };
 
   const selection = mounted.command({ type: "read-text-selection", id: field.id });
   const measurement = mounted.command({ type: "measure", id: field.id });
+  const gridElement = host.querySelector('[aria-label="Base grid"]');
+  const stackElement = host.querySelector('[aria-label="Base stack"]');
+  const overlayElement = host.querySelector('[aria-label="Stack overlay"]');
+  const headingElement = host.querySelector('[role="heading"]');
+  const separatorElement = host.querySelector('[role="separator"]');
+  if (
+    !(gridElement instanceof HTMLElement) ||
+    !(stackElement instanceof HTMLElement) ||
+    !(overlayElement instanceof HTMLElement) ||
+    !(headingElement instanceof HTMLElement) ||
+    !(separatorElement instanceof HTMLElement)
+  ) {
+    throw new Error("retained base primitives were not realized");
+  }
+  const basePrimitives = {
+    gridDisplay: getComputedStyle(gridElement).display,
+    gridColumnCount: getComputedStyle(gridElement).gridTemplateColumns.split(" ").length,
+    stackPosition: getComputedStyle(stackElement).position,
+    overlayPosition: getComputedStyle(overlayElement).position,
+    overlayInset: getComputedStyle(overlayElement).inset,
+    headingLevel: headingElement.getAttribute("aria-level"),
+    separatorRole: separatorElement.getAttribute("role"),
+  };
   mounted.dispose();
 
   return {
@@ -140,6 +179,7 @@ export function runRetainedDomContract() {
     eventState,
     selection,
     measured: measurement.type === "rect" && measurement.rect.width > 0,
+    basePrimitives,
     unmounted: host.childElementCount === 0,
   };
 }

@@ -30,11 +30,12 @@ try {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await page.evaluate(async () => {
-    const [{ RetainedNode }, { DomRetainedRenderer }] = await Promise.all([
+    const [{ RetainedNode }, { DomRetainedRenderer }, retainedWidgets] = await Promise.all([
       import("/sdk/gui/retained.ts"),
       import("/sdk/platform/renderer/dom-renderer.ts"),
+      import("/sdk/gui/retained-widgets.ts"),
     ]);
-    window.__retainedDomModules = { RetainedNode, DomRetainedRenderer };
+    window.__retainedDomModules = { RetainedNode, DomRetainedRenderer, retainedWidgets };
   });
 
   const fixtureLoad = await page.evaluate(async () => {
@@ -69,6 +70,15 @@ try {
     selection: { start: 2, end: 4, direction: "forward" },
   });
   assert.equal(result.measured, true);
+  assert.deepEqual(result.basePrimitives, {
+    gridDisplay: "grid",
+    gridColumnCount: 3,
+    stackPosition: "relative",
+    overlayPosition: "absolute",
+    overlayInset: "0px",
+    headingLevel: "2",
+    separatorRole: "separator",
+  });
   assert.equal(result.unmounted, true);
   assert.deepEqual(errors, []);
   console.log("PASS retained DOM identity, focus, caret, scroll, commands, and disposal");

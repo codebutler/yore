@@ -1,0 +1,36 @@
+js/apps/machines/settings-view.ts
+  s_c3b6ea9ab7a35c::t_20091b503489b5 163
+  s_c3b6ea9ab7a35c::t_b36e16159c0a0c 23-26,55,84,87,113,127,137,152-153,164-165,186-191
+  s_c3b6ea9ab7a35c::t_fd3f485581b76a 192
+scripts/e2e/retained-machines-settings.mjs
+  s_c3b6ea9ab7a35c::t_417892b237ff1b 86
+  s_c3b6ea9ab7a35c::t_b09331d9ff0fdc 1-14,19-62,65-72,75-83,85,87-100,102-107,109-119,122-128,130-138,140-152
+  s_c3b6ea9ab7a35c::t_20091b503489b5 101,129
+  s_c3b6ea9ab7a35c::t_bae7eca324f42b 120-121
+  s_c3b6ea9ab7a35c::t_d3232dd508e8de 63-64
+  s_c3b6ea9ab7a35c::t_66b07051ece3ca 73-74
+  s_c3b6ea9ab7a35c::t_04fbe9afbd3646 15-18,84,108,139
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_3b54981a09282b 1398-1418
+js/apps/machines/index.ts
+  s_c3b6ea9ab7a35c::t_b36e16159c0a0c 544,568-571
+js/apps/machines/settings-view.test.ts
+  s_c3b6ea9ab7a35c::t_20091b503489b5 90-95
+  s_c3b6ea9ab7a35c::t_8a40616bd083cb 1-89,96-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "cef2440ad5de6d5fc665a6ad86b1336d75fb95b2",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

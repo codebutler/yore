@@ -13,7 +13,10 @@ import {
   Label,
   Link,
   Dot,
-  Badge,
+  Badge as RetainedBadge,
+  RBold as RetainedBold,
+  RBox as RetainedBox,
+  Notice as RetainedNotice,
   Select,
   Segmented,
   SearchField,
@@ -27,11 +30,14 @@ import {
   success,
   warn,
   danger,
-  bgWindow,
+  rDanger as retainedDanger,
+  rForeground as retainedFg,
+  rSuccess as retainedSuccess,
+  rWarning as retainedWarn,
+  rWindow as retainedBgWindow,
   type SelectEntry,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
-import { Notice as RetainedNotice } from "../../../sdk/gui/retained-widgets.ts";
 import {
   filterEntries,
   categoriesOf,
@@ -56,6 +62,19 @@ function ratingColor(rating: CompatRating): string {
       return danger();
     default:
       return fg(0.35);
+  }
+}
+
+function retainedRatingColor(rating: CompatRating) {
+  switch (rating) {
+    case "HIGH":
+      return retainedSuccess();
+    case "MEDIUM":
+      return retainedWarn();
+    case "LOW":
+      return retainedDanger();
+    default:
+      return retainedFg(0.35);
   }
 }
 
@@ -93,15 +112,20 @@ function commentCard(c: { tested_with: string; by: string; comment: string }): B
 function detailPane(entry: CompatEntry): Box {
   const pane = new Box().flexCol().gap(8).p(12).scroll().minH(0).grow();
 
-  pane.child(
-    new Box()
-      .flexRow()
-      .items("center")
-      .gap(10)
-      .flexWrap("wrap")
-      .child(new Bold(entry.name).size(18))
-      .child(new Badge().text(entry.rating).bg(ratingColor(entry.rating)).color(bgWindow())),
-  );
+  const title = new RetainedBox()
+    .flexRow()
+    .items("center")
+    .gap(10)
+    .flexWrap("wrap")
+    .child(new RetainedBold(entry.name).size(18))
+    .child(
+      new RetainedBadge(entry.rating)
+        .bg(retainedRatingColor(entry.rating))
+        .color(retainedBgWindow()),
+    );
+  const titleSlot = new Box();
+  titleSlot.mountRetainedRoot(title);
+  pane.child(titleSlot);
 
   if (entry.note) {
     const noticeSlot = new Box();

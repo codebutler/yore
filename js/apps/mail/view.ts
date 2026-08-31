@@ -14,19 +14,20 @@ import {
   Span,
   Toolbar,
   ToolButton,
-  Sidebar,
+  Badge as RetainedBadge,
+  RSidebar as RetainedSidebar,
   DataTable,
   SplitView,
-  Badge,
   EmptyState,
   Spacer,
-  signal,
-  computed,
   accent,
   fg,
-  type SidebarGroup,
-  type WindowChrome,
+  rAccent as retainedAccent,
+  rForeground as retainedFg,
+  type RSidebarGroup as RetainedSidebarGroup,
 } from "../../../sdk/gui/toolkit.ts";
+import { computed, signal } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { fromText, relTime, shortPub, type MailItem, type MailEnvelope } from "./mail-model.ts";
 
 export interface MailViewOpts {
@@ -93,12 +94,12 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
 
   // ── folder rail (Sidebar with reactive count badges) ────────────────────────
   const countBadge = (sig: () => number) =>
-    new Badge()
+    new RetainedBadge()
       .bindText(computed(() => String(sig())))
       .bindHidden(computed(() => sig() === 0))
-      .bg(accent(0.25))
-      .color(fg(0.85));
-  const folderGroups: SidebarGroup[] = [
+      .bg(retainedAccent(0.25))
+      .color(retainedFg(0.85));
+  const folderGroups: RetainedSidebarGroup[] = [
     {
       items: [
         { id: "Inbox", label: "Inbox", trailing: countBadge(() => inboxCount.get()) },
@@ -108,9 +109,11 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
       ],
     },
   ];
-  const folders = new Sidebar(folderGroups, folderSig, {
+  const folders = new RetainedSidebar(folderGroups, folderSig, {
     onChange: (v) => opts.onSelectFolder(v),
   });
+  const foldersSlot = new Box();
+  foldersSlot.mountRetainedRoot(folders);
 
   // ── message list ────────────────────────────────────────────────────────────
   const emptyShown = signal(false);
@@ -217,7 +220,7 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
     .grow()
     .minW(0)
     .minH(0);
-  const main = new SplitView(folders, listOverPreview, {
+  const main = new SplitView(foldersSlot, listOverPreview, {
     mode: "px",
     axis: "x",
     persistKey: "mail.folders.w",

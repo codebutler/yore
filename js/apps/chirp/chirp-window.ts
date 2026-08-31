@@ -21,8 +21,9 @@ import {
   FieldLabel,
   Widget,
   Span,
-  Bold,
-  Badge,
+  Badge as RetainedBadge,
+  RBold as RetainedBold,
+  RBox as RetainedBox,
   Dot,
   Panel,
   IconButton,
@@ -30,6 +31,7 @@ import {
   accent,
   monoFont,
   Img,
+  rForeground as retainedFg,
 } from "../../../sdk/gui/toolkit.ts";
 import { listUploads, type UploadAuditRow } from "../../nostr/audit.ts";
 import { blossomDelete, blossomServers } from "../../nostr/blossom.ts";
@@ -461,12 +463,14 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
 
   function uploadRow(row: UploadAuditRow): Widget {
     const deleted = !!row.deletedAt;
-    const head = new Box()
+    const head = new RetainedBox()
       .flexRow()
       .gap(6)
       .items("center")
-      .child(new Bold().font(monoFont()).size(14).text(shortHash(row.sha256)));
-    if (deleted) head.child(new Badge().text("deleted").bg(fg(0.15)));
+      .child(new RetainedBold(shortHash(row.sha256)).mono().size(14));
+    if (deleted) head.child(new RetainedBadge("deleted").bg(retainedFg(0.15)));
+    const headSlot = new Box();
+    headSlot.mountRetainedRoot(head);
     return new Box()
       .flexRow()
       .gap(10)
@@ -481,7 +485,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
           .gap(2)
           .grow()
           .minW(0)
-          .child(head)
+          .child(headSlot)
           .child(
             new Span()
               .size(13)

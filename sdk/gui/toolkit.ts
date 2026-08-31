@@ -108,6 +108,14 @@ export {
   type RNavGroupOptions as NavGroupOptions,
 } from "./widgets/nav-group.ts";
 export { RNotice as Notice } from "./widgets/notice.ts";
+export { RBadge, RBadge as Badge } from "./widgets/badge.ts";
+// Transitional names for dependency-closed retained subtrees that coexist
+// with legacy widgets during #950. Applications still import the public
+// toolkit facade; implementations remain one-per-file under ./widgets.
+export { RBox } from "./widgets/box.ts";
+export { RBold } from "./widgets/bold.ts";
+export { RSidebar, type RSidebarGroup } from "./widgets/sidebar.ts";
+export { rAccent, rDanger, rForeground, rSuccess, rWarning, rWindow } from "./widgets/widget.ts";
 export type {
   CodeEditorCollaborationId,
   CodeEditorLanguage,
@@ -4610,19 +4618,6 @@ export class HtmlView extends Widget {
     this.content.addEventListener("click", handler);
     this.disposers.push(() => this.content.removeEventListener("click", handler));
     return this;
-  }
-}
-
-// A small rounded pill for a count/status readout next to a label (a
-// sidebar unread count, a devtools error tally). Bakes in only the shared
-// pill shape (rounded, small text, a light accent tint) — extracted from
-// weave's console-error badge and beacon's sidebar unread pill, which agree
-// on the shape but differ on every color/spacing/text detail, so those stay
-// per-caller overrides (same "override what differs" contract as Button).
-export class Badge extends Label {
-  constructor() {
-    super();
-    this.rounded(8).padX(5).padY(0).size(11).bg(accent(0.25)).color(fg());
   }
 }
 

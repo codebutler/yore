@@ -6,6 +6,7 @@
 // redesign: header band with an icon tile + live summary line, full-bleed
 // panel rows.
 
+import { signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import {
   Window,
   Box,
@@ -16,13 +17,10 @@ import {
   Icon,
   Panel,
   EmptyState,
-  signal,
-  computed,
   each,
   accent,
   fg,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../../sdk/gui/retained-widgets.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { APPS } from "../../app-registry.ts";
 import { loadPermissions, setPermission as storeSetPermission, type PermValue } from "./store.ts";
@@ -30,8 +28,6 @@ import { loadPermissions, setPermission as storeSetPermission, type PermValue } 
 // Registry entries are inferred-typed .js modules keyed by dynamic ids —
 // widen once at the boundary.
 const APP_META = APPS as Record<string, { label?: string; icon?: string } | undefined>;
-const FONT = '"Share Tech Mono", "VT323", monospace';
-
 export interface SecurityView {
   refresh(): Promise<void>;
   dispose(): void;
@@ -132,7 +128,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
                 { value: "ask", label: "Ask" },
               ])
                 .flexNone()
-                .minW(80)
+                .w(80)
                 .value(perm.value)
                 .onChange((v) => void setPermission(perm.appId, v)),
             ),
@@ -157,7 +153,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     .gap(10)
     .padY(14)
     .padX(14)
-    .font(FONT)
+    .technicalFont()
     .size(16)
     .w(384)
     .color(fg(0.9))

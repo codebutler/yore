@@ -149,7 +149,7 @@ export interface NamedPaintStates {
 }
 
 export interface TypographyState {
-  readonly family?: "ui" | "mono" | "display";
+  readonly family?: "ui" | "mono" | "display" | "technical";
   readonly size?: number;
   readonly weight?: "normal" | "medium" | "bold";
   readonly lineHeight?: number;
@@ -160,6 +160,7 @@ export interface TypographyState {
   readonly wrapAnywhere?: boolean;
   readonly italic?: boolean;
   readonly letterSpacing?: number;
+  readonly ellipsis?: boolean;
 }
 
 export type PaintRecipe =
@@ -169,6 +170,7 @@ export type PaintRecipe =
   | "button"
   | "ghost-button"
   | "input"
+  | "select"
   | "list-row"
   | "scroll-region"
   | "segmented-bar"
@@ -192,6 +194,7 @@ export interface PaintState {
   readonly opacity?: number;
   readonly typography?: TypographyState;
   readonly cursor?: "default" | "pointer" | "text" | "grab" | "grabbing" | "move";
+  readonly pointerEvents?: "auto" | "none";
   readonly recipe?: PaintRecipe;
 }
 

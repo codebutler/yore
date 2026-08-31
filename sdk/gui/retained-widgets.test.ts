@@ -7,11 +7,13 @@ import {
   Box,
   Button,
   Checkbox,
+  EmptyState,
   Grid,
   Heading,
   Image,
   Label,
   List,
+  Panel,
   Progress,
   RBox,
   RLabel,
@@ -19,6 +21,7 @@ import {
   Select,
   Slider,
   Stack,
+  Span,
   SelectionModel,
   TextArea,
   Window,
@@ -232,6 +235,43 @@ test("labeled check controls and edge borders stay semantic", () => {
           layout: { mode: "row", gap: 6 },
           control: { checked: true, enabled: false },
           semantics: { role: "checkbox", checked: true },
+        },
+      },
+    ],
+  });
+});
+
+test("panel, empty state, and technical text remain typed composition", () => {
+  const summary = new Span("A long summary").ellipsis();
+  const empty = new EmptyState("Nothing here");
+  const panel = new Panel("Script Permissions").technicalFont().child(summary).child(empty);
+
+  expect(panel.snapshot()).toMatchObject({
+    state: {
+      layout: { mode: "column", gap: 6 },
+      paint: {
+        background: accent(0.04),
+        border: { color: accent(0.3), width: 1, pattern: "solid" },
+        typography: { family: "technical" },
+      },
+    },
+    children: [
+      {
+        state: {
+          content: { text: "Script Permissions" },
+          paint: { typography: { uppercase: true, letterSpacing: 0.06 } },
+        },
+      },
+      {
+        state: {
+          content: { text: "A long summary" },
+          paint: { typography: { ellipsis: true } },
+        },
+      },
+      {
+        state: {
+          content: { text: "Nothing here" },
+          paint: { pointerEvents: "none", typography: { italic: true, align: "center" } },
         },
       },
     ],

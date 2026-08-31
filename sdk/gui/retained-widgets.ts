@@ -144,6 +144,10 @@ export class RWidget extends RetainedNode {
     return this.layout({ shrink: value });
   }
 
+  flexNone(): this {
+    return this.layout({ grow: 0, shrink: 0 });
+  }
+
   w(value: LengthValue): this {
     return this.layout({ width: length(value) });
   }
@@ -330,12 +334,24 @@ export class RWidget extends RetainedNode {
     return this.paint({ typography: { ...this.state.paint.typography, family: "display" } });
   }
 
+  technicalFont(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, family: "technical" } });
+  }
+
   textAlign(value: "left" | "center" | "right"): this {
     return this.paint({ typography: { ...this.state.paint.typography, align: value } });
   }
 
   uppercase(): this {
     return this.paint({ typography: { ...this.state.paint.typography, uppercase: true } });
+  }
+
+  letterSpacing(value: number): this {
+    return this.paint({ typography: { ...this.state.paint.typography, letterSpacing: value } });
+  }
+
+  ellipsis(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, ellipsis: true } });
   }
 
   hover(apply: (style: RStyleRefinement) => void): this {
@@ -377,6 +393,10 @@ export class RWidget extends RetainedNode {
 
   cursor(value: "default" | "pointer" | "text" | "grab" | "grabbing" | "move"): this {
     return this.paint({ cursor: value });
+  }
+
+  noPointer(): this {
+    return this.paint({ pointerEvents: "none" });
   }
 
   bindVisible(value: ReadSignal<boolean>): this {
@@ -482,6 +502,47 @@ export class RLabel extends RWidget {
   constructor(text?: string) {
     super("label");
     if (text !== undefined) this.text(text);
+  }
+}
+
+export class RSpan extends RLabel {}
+
+export class RBold extends RLabel {
+  constructor(text?: string) {
+    super(text);
+    this.weight("bold");
+  }
+}
+
+export class REmptyState extends RLabel {
+  constructor(text?: string, opts: { overlay?: boolean } = {}) {
+    super(text);
+    this.italic().color(rForeground(0.55)).size(13).textAlign("center").noPointer();
+    if (opts.overlay) {
+      this.layout({ position: "absolute", inset: insets(0) })
+        .flexCol()
+        .items("center")
+        .justify("center");
+    } else {
+      this.padY(18).padX(14);
+    }
+  }
+}
+
+export class RPanel extends RBox {
+  readonly titleWidget?: RLabel;
+
+  constructor(title?: string) {
+    super();
+    this.flexCol().gap(6).border(rAccent(0.3)).bg(rAccent(0.04)).padX(10).padY(8);
+    if (title !== undefined) {
+      this.titleWidget = new RLabel(title)
+        .size(12)
+        .uppercase()
+        .letterSpacing(0.06)
+        .color(rForeground(0.6));
+      this.child(this.titleWidget);
+    }
   }
 }
 
@@ -732,7 +793,7 @@ export class ROption extends RWidget {
 
 export class RSelect extends RWidget {
   constructor(options: readonly { value: string; label: string }[] = []) {
-    super("select", "input");
+    super("select", "select");
     this.control({ enabled: true });
     this.children(options.map((option) => new ROption(option.value, option.label)));
   }
@@ -1040,6 +1101,10 @@ export {
   RGrid as Grid,
   RStack as Stack,
   RLabel as Label,
+  RSpan as Span,
+  RBold as Bold,
+  REmptyState as EmptyState,
+  RPanel as Panel,
   RText as Text,
   RHeading as Heading,
   RIcon as Icon,

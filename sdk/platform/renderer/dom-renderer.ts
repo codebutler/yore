@@ -57,6 +57,8 @@ const RETAINED_CSS = `
 [data-yore-recipe="ghost-button"] { box-sizing:border-box; min-width:0; border:1px solid transparent; border-radius:0; background:transparent; color:rgb(var(--c-fg) / .9); font:inherit; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="input"] { box-sizing:border-box; min-width:0; height:26px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:0 8px; background:var(--bg-input); color:rgb(var(--c-fg)); font-family:inherit; font-size:16px; outline:none; }
 [data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .8); }
+[data-yore-recipe="select"] { box-sizing:border-box; min-width:0; height:28px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 22px 4px 6px; background-color:var(--bg-input); color:rgb(var(--c-fg) / .9); font-family:'VT323',monospace; font-size:14px; letter-spacing:.03em; line-height:18px; outline:none; cursor:var(--cursor-pointer, pointer); }
+[data-yore-recipe="select"]:focus { border-color:rgb(var(--c-accent) / .8); }
 [data-yore-recipe="list-row"] { box-sizing:border-box; display:flex; align-items:center; gap:8px; padding:6px 10px; border-bottom:1px solid rgb(var(--c-accent) / .15); }
 [data-yore-recipe="list-row"]:hover { background:rgb(var(--c-accent) / .1); }
 [data-yore-recipe="scroll-region"] { position:relative; }
@@ -386,6 +388,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   if ("radius" in changes) setStyle(style, "border-radius", px(changes.radius));
   if ("opacity" in changes) setStyle(style, "opacity", changes.opacity?.toString());
   if ("cursor" in changes) setStyle(style, "cursor", changes.cursor);
+  if ("pointerEvents" in changes) setStyle(style, "pointer-events", changes.pointerEvents);
   if ("typography" in changes) {
     const typography = changes.typography;
     setStyle(
@@ -395,9 +398,11 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
         ? "var(--font-mono, monospace)"
         : typography?.family === "display"
           ? "'Bitcount Single Ink','VT323',monospace"
-          : typography?.family === "ui"
-            ? "var(--font-ui, sans-serif)"
-            : undefined,
+          : typography?.family === "technical"
+            ? "'Share Tech Mono','VT323',monospace"
+            : typography?.family === "ui"
+              ? "var(--font-ui, sans-serif)"
+              : undefined,
     );
     setStyle(style, "font-size", px(typography?.size));
     setStyle(style, "font-weight", typography?.weight);
@@ -432,7 +437,20 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       "font-style",
       typography?.italic === undefined ? undefined : typography.italic ? "italic" : "normal",
     );
-    setStyle(style, "letter-spacing", px(typography?.letterSpacing));
+    setStyle(
+      style,
+      "letter-spacing",
+      typography?.letterSpacing === undefined ? undefined : `${typography.letterSpacing}em`,
+    );
+    setStyle(
+      style,
+      "text-overflow",
+      typography?.ellipsis === undefined ? undefined : typography.ellipsis ? "ellipsis" : "clip",
+    );
+    if (typography?.ellipsis !== undefined) {
+      setStyle(style, "white-space", typography.ellipsis ? "nowrap" : "normal");
+      setStyle(style, "overflow", typography.ellipsis ? "hidden" : "visible");
+    }
   }
   if ("states" in changes) applyNamedPaintStates(element, changes.states);
   if ("recipe" in changes) setAttribute(element, "data-yore-recipe", changes.recipe);

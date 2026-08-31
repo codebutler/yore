@@ -20,6 +20,7 @@ import {
   FormRow,
   GhostButton,
   Grid,
+  RGlyph,
   Heading,
   Image,
   AudioPlayer,
@@ -44,6 +45,7 @@ import {
   Radio,
   RBox,
   RLabel,
+  RLink,
   RMenuButton,
   RSelectList,
   RViewToggle,
@@ -1029,6 +1031,47 @@ test("retained SelectList preserves keyed rows through updates and empty state",
     },
   });
   list.dispose();
+});
+
+test("retained links and host glyphs keep navigation and metrics semantic", () => {
+  const link = new RLink("https://example.com/source", "Example");
+  const accented = new RLink("https://example.com/accented", "Accented", { accented: true });
+  const glyph = new RGlyph(
+    { base: "px-file", overlay: "px-share" },
+    { box: 22, icon: 18, overlay: 9, overlayOffset: 1, badge: 8, accent: 0.7, isShared: true },
+  );
+
+  expect(link.snapshot()).toMatchObject({
+    kind: "link",
+    state: {
+      content: { text: "Example", externalHref: "https://example.com/source" },
+      paint: { recipe: "link" },
+      semantics: { role: "link" },
+    },
+  });
+  expect(accented.snapshot().state.paint.foreground).toEqual(accent());
+  expect(glyph.snapshot()).toMatchObject({
+    kind: "glyph",
+    state: {
+      content: {
+        glyph: {
+          spec: { base: "px-file", overlay: "px-share" },
+          metrics: {
+            box: 22,
+            icon: 18,
+            overlay: 9,
+            overlayOffset: 1,
+            badge: 8,
+            accent: 0.7,
+          },
+          isAlias: false,
+          isShared: true,
+        },
+      },
+    },
+  });
+  glyph.glyphMetrics({ box: 14, icon: 14 });
+  expect(glyph.snapshot().state.content.glyph?.metrics).toEqual({ box: 14, icon: 14 });
 });
 
 test("named paint states and typed typography remain closed retained state", () => {

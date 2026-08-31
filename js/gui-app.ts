@@ -22,6 +22,7 @@ import {
   type WindowChrome,
 } from "../sdk/gui/toolkit.ts";
 import { styleSheet } from "../sdk/gui/style-rule.ts";
+import { setRetainedGlyphProvider } from "../sdk/platform/renderer/dom-renderer.ts";
 import { windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
 // No OS-chrome custom-element registrations remain here: every toolkit widget
 // now renders plain elements with absorbed styling. Sidebar/Tabs/Tree/
@@ -35,6 +36,7 @@ import { windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
 // and its `Glyph` widget through the icon painter.
 setTooltipProvider((el, text) => void tooltip(el, text));
 setGlyphProvider((el, spec) => paintGlyph(el, spec as Parameters<typeof paintGlyph>[1]));
+setRetainedGlyphProvider((el, spec) => paintGlyph(el, spec as Parameters<typeof paintGlyph>[1]));
 
 // Adopt the toolkit's shared styleRule sheet into the DOCUMENT too (not just
 // every app shadow root — see js/app-styles.js `appBaseSheets()`), so a

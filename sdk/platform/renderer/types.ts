@@ -87,6 +87,8 @@ export type WidgetKind =
   | "code-block"
   | "heading"
   | "icon"
+  | "glyph"
+  | "link"
   | "image"
   | "separator"
   | "badge"
@@ -379,6 +381,7 @@ export interface TypographyState {
 
 export type PaintRecipe =
   | "plain"
+  | "link"
   | "window"
   | "toolbar"
   | "tool-button"
@@ -461,6 +464,8 @@ export interface ContentState {
   readonly headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
   readonly icon?: string;
   readonly trailingIcon?: string;
+  readonly externalHref?: string;
+  readonly glyph?: GlyphState;
   readonly imageSource?: string;
   readonly imageAlt?: string;
   readonly imageFit?: "contain" | "cover" | "fill";
@@ -481,6 +486,20 @@ export interface ContentState {
   readonly tooltip?: string;
   readonly canvasScene?: CanvasSceneState;
   readonly assistantCharacter?: AssistantCharacterState;
+}
+
+export interface GlyphState {
+  readonly spec: unknown;
+  readonly metrics: {
+    readonly box: number;
+    readonly icon: number;
+    readonly overlay?: number;
+    readonly overlayOffset?: number;
+    readonly badge?: number;
+    readonly accent?: number;
+  };
+  readonly isAlias: boolean;
+  readonly isShared: boolean;
 }
 
 export interface AssistantCharacterState {
@@ -531,6 +550,7 @@ export interface SemanticsState {
     | "list"
     | "listbox"
     | "listitem"
+    | "link"
     | "menu"
     | "menuitem"
     | "navigation"

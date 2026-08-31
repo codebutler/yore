@@ -74,6 +74,7 @@ interface DragTrack {
 
 const RETAINED_CSS = `
 [data-yore-recipe][hidden] { display:none !important; }
+[data-yore-recipe="link"] { color:inherit; }
 #preview-stamp { z-index:var(--z-desktop); text-shadow:0 1px 0 rgb(var(--c-bg) / .5); }
 [data-yore-recipe="window"] { box-sizing:border-box; background:var(--bg-window); color:rgb(var(--c-fg)); }
 [data-yore-recipe="toolbar"] { box-sizing:border-box; display:flex; align-items:center; min-width:0; min-height:30px; gap:4px; padding:4px; border-bottom:1px solid rgb(var(--c-accent) / .3); background:rgb(var(--c-accent) / .04); overflow:hidden; }
@@ -201,6 +202,14 @@ textarea[data-yore-recipe="input"] { height:auto; padding:4px 6px; font-family:'
 [data-yore-paint-focusWithin~="outline"]:focus-within { outline:var(--yore-focusWithin-outline) !important; outline-offset:var(--yore-focusWithin-outline-offset) !important; }
 `;
 
+let retainedGlyphProvider: ((element: HTMLElement, spec: unknown) => void) | null = null;
+
+export function setRetainedGlyphProvider(
+  provider: (element: HTMLElement, spec: unknown) => void,
+): void {
+  retainedGlyphProvider = provider;
+}
+
 class DomTree {
   readonly attachments = new Map<WidgetId, Attachment>();
   readonly elements = new WeakMap<Element, WidgetId>();
@@ -304,6 +313,12 @@ function elementFor(
       return document.createElement("td");
     case "image":
       return document.createElement("img");
+    case "link": {
+      const link = document.createElement("a");
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      return link;
+    }
     case "separator":
       return document.createElement("hr");
     case "canvas":
@@ -328,6 +343,7 @@ function elementFor(
     case "text":
     case "icon":
     case "badge":
+    case "glyph":
       return document.createElement("span");
     case "code-block":
       return document.createElement("pre");
@@ -1001,6 +1017,30 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
     attachment.iconClass = name ? `px-${name}` : null;
     element.classList.toggle("px-icon", !!name);
     if (attachment.iconClass) element.classList.add(attachment.iconClass);
+  }
+  if ("externalHref" in changes && element instanceof HTMLAnchorElement) {
+    setAttribute(element, "href", changes.externalHref);
+  }
+  if ("glyph" in changes && kind === "glyph") {
+    const glyph = changes.glyph;
+    element.classList.toggle("yore-glyph", glyph !== undefined);
+    element.classList.toggle("yore-alias-glyph", glyph?.isAlias ?? false);
+    element.classList.toggle("yore-shared-glyph", !glyph?.isAlias && (glyph?.isShared ?? false));
+    const metric = (name: string, value: string | number | undefined) => {
+      if (value === undefined) element.style.removeProperty(name);
+      else element.style.setProperty(name, String(value));
+    };
+    metric("--yore-glyph-size", glyph && `${glyph.metrics.box}px`);
+    metric("--yore-glyph-icon", glyph && `${glyph.metrics.icon}px`);
+    metric("--yore-glyph-overlay", glyph?.metrics.overlay && `${glyph.metrics.overlay}px`);
+    metric(
+      "--yore-glyph-overlay-offset",
+      glyph?.metrics.overlayOffset !== undefined ? `${glyph.metrics.overlayOffset}px` : undefined,
+    );
+    metric("--yore-glyph-badge", glyph?.metrics.badge && `${glyph.metrics.badge}px`);
+    metric("--yore-glyph-accent", glyph?.metrics.accent);
+    element.replaceChildren();
+    if (glyph) retainedGlyphProvider?.(element, glyph.spec);
   }
   if ("trailingIcon" in changes && kind === "option") {
     setAttribute(element, "data-yore-trailing-icon", changes.trailingIcon);

@@ -102,6 +102,10 @@ import { RHeading } from "./widgets/heading.ts";
 export { RIcon } from "./widgets/icon.ts";
 import { RIcon } from "./widgets/icon.ts";
 
+export { RGlyph, type RGlyphMetrics, type RGlyphOptions } from "./widgets/glyph.ts";
+
+export { RLink } from "./widgets/link.ts";
+
 export { RImage } from "./widgets/image.ts";
 import { RImage } from "./widgets/image.ts";
 

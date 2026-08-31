@@ -541,7 +541,7 @@ export function createMachines() {
     }
 
     settingsOpenFor = id;
-    const { win } = await mountToolkitWindow(
+    const { win, value: settingsView } = await mountToolkitWindow(
       {
         app: "machines",
         title: `${vm.name} — Settings`,
@@ -565,10 +565,10 @@ export function createMachines() {
           onResetDisk: () => void resetDisk(),
         }),
     );
-    // Cover every close path (Escape/× as well as the buttons above).
-    const unsub = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
-      if (closingWin !== win) return;
-      unsub();
+    // Cover every close path (Escape/× as well as the buttons above) through
+    // the normalized opaque-window identity seam.
+    onWindowClose(win, () => {
+      settingsView?.dispose();
       settingsOpenFor = null;
     });
   }

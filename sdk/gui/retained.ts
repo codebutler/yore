@@ -548,6 +548,13 @@ export class RetainedNode {
     return this;
   }
 
+  scrollToEnd(): this {
+    assertAlive(this);
+    if (!this._root) throw new Error("retained widget is not mounted");
+    this._root.command({ type: "scroll-to-end", id: this.id });
+    return this;
+  }
+
   textSelection(): TextSelection | null {
     assertAlive(this);
     if (!this._root) throw new Error("retained widget is not mounted");

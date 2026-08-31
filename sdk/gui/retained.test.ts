@@ -87,6 +87,7 @@ describe("retained widget kernel", () => {
       .setTextSelection({ start: 1, end: 3 })
       .scrollIntoView("center")
       .scrollTo(4, 12)
+      .scrollToEnd()
       .capturePointer(7)
       .releasePointer(7)
       .writeClipboard("fdcb::1");
@@ -100,6 +101,7 @@ describe("retained widget kernel", () => {
       { type: "set-text-selection", id: field.id, selection: { start: 1, end: 3 } },
       { type: "scroll-into-view", id: field.id, block: "center" },
       { type: "scroll-to", id: field.id, left: 4, top: 12 },
+      { type: "scroll-to-end", id: field.id },
       { type: "capture-pointer", id: field.id, pointerId: 7 },
       { type: "release-pointer", id: field.id, pointerId: 7 },
       { type: "write-clipboard", id: field.id, text: "fdcb::1" },

@@ -362,6 +362,7 @@ export interface TypographyState {
   readonly uppercase?: boolean;
   readonly nowrap?: boolean;
   readonly strike?: boolean;
+  readonly underline?: boolean;
   readonly wrapAnywhere?: boolean;
   readonly italic?: boolean;
   readonly letterSpacing?: number;
@@ -645,6 +646,7 @@ export type RenderCommand =
       readonly left: number;
       readonly top: number;
     }
+  | { readonly type: "scroll-to-end"; readonly id: WidgetId }
   | { readonly type: "read-text-selection"; readonly id: WidgetId }
   | {
       readonly type: "set-text-selection";

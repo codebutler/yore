@@ -845,11 +845,13 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
               : "normal",
     );
     setStyle(style, "word-break", typography?.wordBreak);
-    setStyle(
-      style,
-      "text-decoration",
-      typography?.strike === undefined ? undefined : typography.strike ? "line-through" : "none",
-    );
+    if (typography && ("strike" in typography || "underline" in typography)) {
+      const decorations = [
+        typography.strike ? "line-through" : null,
+        typography.underline ? "underline" : null,
+      ].filter(Boolean);
+      setStyle(style, "text-decoration", decorations.join(" ") || "none");
+    }
     setStyle(
       style,
       "overflow-wrap",
@@ -2000,6 +2002,9 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
         return { type: "none" };
       case "scroll-to":
         element.scrollTo({ left: command.left, top: command.top });
+        return { type: "none" };
+      case "scroll-to-end":
+        element.scrollTo({ left: element.scrollLeft, top: element.scrollHeight });
         return { type: "none" };
       case "read-text-selection": {
         const text = textControl(control);

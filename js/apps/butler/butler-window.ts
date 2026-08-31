@@ -1,7 +1,7 @@
 // butler-window.ts — Butler's voice/reply driver. The assistant character is a
-// first-class retained widget; only the still-legacy reply pane remains behind
-// this transitional driver. The pure agent helpers + STANDARD_ANIMATIONS stay
-// in agent.ts; reply/label helpers stay in butler-model.ts.
+// first-class retained widget and the reply pane is a retained subtree. The
+// pure agent helpers + STANDARD_ANIMATIONS stay in agent.ts; reply/label
+// helpers stay in butler-model.ts.
 
 import { createVoice } from "../../tts/index.ts";
 import { createAgent, STANDARD_ANIMATIONS } from "./agent.ts";
@@ -15,11 +15,11 @@ import {
   Checkbox,
   fg,
   Span,
+  transparent,
   type Widget,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../../sdk/gui/retained-widgets.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import type { ButlerStore } from "./store.ts";
-import { onElementDelegated } from "../../../sdk/platform/dom.ts";
 
 export interface ButlerDriverOpts {
   store: ButlerStore;
@@ -69,8 +69,8 @@ interface RenderSegment {
   end: number;
   full: string;
   // Mirrors the write-skip a `Text.nodeValue !== next` guard gave — avoids a
-  // redundant DOM write on every rAF reveal tick when the visible slice
-  // hasn't changed since the last one.
+  // redundant retained content patch on every rAF reveal tick when the visible
+  // slice hasn't changed since the last one.
   last: string;
 }
 
@@ -81,10 +81,6 @@ export function createButlerDriver(
   opts: ButlerDriverOpts,
 ): ButlerDriver {
   const { store } = opts;
-  const reply = replyHost.__deprecated_el;
-
-  reply.classList.add("butler-reply");
-  reply.classList.add("yore-selectable");
 
   const voice = createVoice();
   let mouthRaf = 0;
@@ -105,13 +101,13 @@ export function createButlerDriver(
 
   // ── reply rendering ──────────────────────────────────────────────────────
   function scrollReplyToBottom(): void {
-    reply.scrollTop = reply.scrollHeight;
+    replyHost.scrollToEnd();
   }
   function replaceReply(...widgets: Widget[]): void {
     for (const widget of replyWidgets) widget.dispose();
     replyWidgets = widgets;
     loadingMessage = null;
-    replyHost.replaceChildren(...widgets);
+    replyHost.replaceChildren(widgets);
   }
   function clearReply(): void {
     replaceReply();
@@ -145,10 +141,10 @@ export function createButlerDriver(
       const bullet = new Box()
         .w(8)
         .h(8)
-        .rounded("50%")
+        .rounded(999)
         .flexNone()
         .bg(accent())
-        .shadow(`inset 0 0 0 1px ${fg(0.25)}`);
+        .shadow(fg(0.25), 0, 0, 0, 1, true);
       list.child(
         new Button()
           .inlineFlex()
@@ -157,10 +153,9 @@ export function createButlerDriver(
           .color(accent())
           .underline()
           .cursor("pointer")
-          .bg("none")
+          .bg(transparent())
           .noBorder()
           .p(0)
-          .font("inherit")
           .align("left")
           .hover((style) => style.color(accent(0.85)))
           .children([bullet, new Span(c.label)])
@@ -185,7 +180,12 @@ export function createButlerDriver(
 
   function renderThought(text: string): void {
     stopSpeaking();
-    replaceReply(new Span(String(text ?? "")).display("block").italic().color(fg(0.6)));
+    replaceReply(
+      new Box()
+        .italic()
+        .color(fg(0.6))
+        .text(String(text ?? "")),
+    );
     scrollReplyToBottom();
   }
 
@@ -302,9 +302,9 @@ export function createButlerDriver(
     opts.onSettingsMenu(event.clientX, event.clientY);
     return { type: "prevent-default" };
   });
-  const disposeReplyContextMenu = onElementDelegated(reply, "contextmenu", (_t, e) => {
-    e.preventDefault();
-    opts.onSettingsMenu(e.x, e.y);
+  replyHost.onContextPress((event) => {
+    opts.onSettingsMenu(event.clientX, event.clientY);
+    return { type: "prevent-default" };
   });
 
   // Asleep chrome (dim sprite + zZz) tracks store.asleep. Owned by the view's
@@ -335,7 +335,6 @@ export function createButlerDriver(
     teardown() {
       stopSpeaking();
       disposeAsleep();
-      disposeReplyContextMenu();
       voice.dispose();
     },
   };

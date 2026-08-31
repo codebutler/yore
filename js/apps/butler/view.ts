@@ -1,16 +1,15 @@
 // view.ts — Butler's toolkit chrome. The PlainTalk-style companion window: the
-// left column holds the animated robot (a `.hostEl()` box filled by the DOM
-// driver, butler-window.ts) over the state label; the right column holds the
-// reply area (a second `.hostEl()` box the driver reveals text into, since the
-// per-character playback-synced reveal + <em> stage directions are irreducibly
-// imperative DOM) over the chevron + input row. Zero app CSS: fluent widget
-// styles + token colors; the driver adopts the sprite/keyframes sheet itself.
+// left column holds the retained animated robot over the state label; the
+// right column holds a retained reply surface over the chevron + input row.
+// Playback-synced text reveal and stage directions update retained Span values;
+// the renderer owns the character sprite, keyframes, and mouth canvas.
 //
 // The character panel is a FIXED 120px decorative column (not a resizable
 // SplitView) — matching the classic utility window; it's a fixed sprite, not a
 // nav rail, so there's nothing to resize.
 
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { Box as RetainedBox, fg as retainedFg } from "../../../sdk/gui/retained-widgets.ts";
 import {
   Window,
   AssistantCharacter,
@@ -21,16 +20,20 @@ import {
   fg,
   accent,
   type Widget,
-  type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import type { ButlerStore } from "./store.ts";
 
 export interface ButlerViewOpts {
   store: ButlerStore;
   onSend: (text: string) => void;
   onEscape: () => void;
-  // Hand the retained character and transitional reply host to the driver.
-  makeDriver: (character: AssistantCharacter, replyHost: Box, chrome: WindowChrome) => void;
+  // Hand the retained character and reply surface to the controller.
+  makeDriver: (
+    character: AssistantCharacter,
+    replySurface: RetainedBox,
+    chrome: WindowChrome,
+  ) => void;
 }
 
 export interface ButlerViewHandle {
@@ -69,16 +72,19 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
     .child(faceHost)
     .child(stateLabel);
 
-  // Right column: reply (driver-filled, scrolls) over the input row.
-  const replyHost = new Box()
-    .grow()
-    .minH(0)
+  // Right column: retained reply scroller over the input row.
+  const replyHost = new Box().grow().minH(0);
+  const replySurface = new RetainedBox()
+    .fill()
+    .boxBorder()
     .scrollY()
     .preWrap()
     .wrapAnywhere()
     .padX(8)
     .padY(8)
-    .borderBottom(fg(0.25));
+    .borderBottom(retainedFg(0.25))
+    .selectable();
+  replyHost.mountRetainedRoot(replySurface);
 
   const input = new TextArea()
     .rows(1)
@@ -127,7 +133,7 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
     .child(side)
     .child(main);
 
-  opts.makeDriver(character, replyHost, cx.chrome);
+  opts.makeDriver(character, replySurface, cx.chrome);
 
   // Track the input-row prompt tint to focus / disabled state (classic
   // :focus-within / :has(:disabled) rules).

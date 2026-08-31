@@ -36,8 +36,8 @@
 // against the real MS Agent vocabulary ("Greet", "Congratulate",
 // "GestureLeft", …) just work.
 //
-// The exports above the createAgent() controller are pure (no DOM) so
-// they import cleanly under `bun test` — see agent.test.js.
+// This whole module is value-driven and DOM-free, so the helpers and controller
+// import cleanly under `bun test` — see agent.test.ts.
 
 // The Microsoft Agent Standard Animation Set. A character that conforms
 // to this set could be selected as the default character. Reproduced from

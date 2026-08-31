@@ -740,6 +740,10 @@ export class RWidget extends RetainedNode {
     return this.paint({ typography: { ...this.state.paint.typography, strike: true } });
   }
 
+  underline(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, underline: true } });
+  }
+
   wrapAnywhere(): this {
     return this.paint({ typography: { ...this.state.paint.typography, wrapAnywhere: true } });
   }

@@ -19,8 +19,6 @@
     "js/apps/amp/amp-window.ts",
     "js/apps/burst/burst-window.ts",
     "js/apps/burst/export.ts",
-    "js/apps/butler/agent.ts",
-    "js/apps/butler/butler-window.ts",
     "js/apps/doom/doom-window.ts",
     "js/apps/dosbox/dosbox-window.ts",
     "js/apps/dosbox/engine.ts",

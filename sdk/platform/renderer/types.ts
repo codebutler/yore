@@ -344,6 +344,7 @@ export interface PaintRefinementState {
   readonly foreground?: ThemeColor;
   readonly background?: ThemeColor;
   readonly border?: BorderState;
+  readonly borderBottom?: BorderState;
   readonly shadow?: ShadowState;
   readonly outline?: OutlineState;
   readonly transform?: TransformState;

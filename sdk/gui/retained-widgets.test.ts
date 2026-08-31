@@ -86,6 +86,7 @@ import {
   background,
   bgButton,
   bgInput,
+  bgWindow,
   fg,
   fr,
   percent,
@@ -1229,6 +1230,7 @@ test("named paint states and typed typography remain closed retained state", () 
     .selected(selected, (style) => style.bg(accent(0.28)).color(fg(1)));
   const display = new Label("13").displayFont().textAlign("right");
   const modal = new Box().serif().weight(600).backdropBlur(2);
+  const focusRow = new Box().focusWithin((style) => style.borderBottom(accent(0.8), 1, "dashed"));
   const handwriting = new Label("Away").handwritingFont();
   const glyph = signal("volume-2");
   const icon = new Icon("volume-2").bindName(glyph);
@@ -1260,6 +1262,17 @@ test("named paint states and typed typography remain closed retained state", () 
   });
   expect(modal.snapshot()).toMatchObject({
     state: { paint: { backdropBlur: 2, typography: { family: "serif", weight: 600 } } },
+  });
+  expect(focusRow.snapshot()).toMatchObject({
+    state: {
+      paint: {
+        states: {
+          focusWithin: {
+            borderBottom: { color: accent(0.8), width: 1, pattern: "dashed" },
+          },
+        },
+      },
+    },
   });
   expect(handwriting.snapshot()).toMatchObject({
     state: { paint: { typography: { family: "handwriting" } } },
@@ -1799,6 +1812,39 @@ test("single-line inputs keep their source-compatible flexible geometry", () => 
         minWidth: { unit: "px", value: 0 },
         height: { unit: "px", value: 26 },
         minHeight: { unit: "px", value: 26 },
+      },
+    },
+  });
+});
+
+test("flat inputs retain typed compact hover and focus paint", () => {
+  const input = new Input({ bare: true }).flat();
+
+  expect(input.snapshot()).toMatchObject({
+    state: {
+      layout: {
+        minWidth: { unit: "px", value: 0 },
+        paddingTop: 2,
+        paddingRight: 6,
+        paddingBottom: 2,
+        paddingLeft: 6,
+      },
+      paint: {
+        foreground: fg(0.85),
+        background: { rgb: [0, 0, 0], opacity: 0 },
+        border: { color: { rgb: [0, 0, 0], opacity: 0 }, width: 1, pattern: "solid" },
+        typography: { size: 14, letterSpacing: 0.02 },
+        states: {
+          hover: {
+            background: accent(0.06),
+            border: { color: accent(0.25), width: 1, pattern: "solid" },
+          },
+          focus: {
+            background: bgWindow(),
+            foreground: fg(),
+            border: { color: accent(0.55), width: 1, pattern: "solid" },
+          },
+        },
       },
     },
   });

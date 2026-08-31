@@ -163,6 +163,7 @@ textarea[data-yore-recipe="input"] { height:auto; padding:4px 6px; font-family:'
 [data-yore-paint-hover~="background"]:hover:not(:disabled) { background-color:var(--yore-hover-background) !important; }
 [data-yore-paint-hover~="foreground"]:hover:not(:disabled) { color:var(--yore-hover-foreground) !important; }
 [data-yore-paint-hover~="border"]:hover:not(:disabled) { border:var(--yore-hover-border) !important; }
+[data-yore-paint-hover~="borderBottom"]:hover:not(:disabled) { border-bottom:var(--yore-hover-borderBottom) !important; }
 [data-yore-paint-hover~="shadow"]:hover:not(:disabled) { box-shadow:var(--yore-hover-shadow) !important; }
 [data-yore-paint-hover~="opacity"]:hover:not(:disabled) { opacity:var(--yore-hover-opacity) !important; }
 [data-yore-paint-hover~="weight"]:hover:not(:disabled) { font-weight:var(--yore-hover-weight) !important; }
@@ -170,6 +171,7 @@ textarea[data-yore-recipe="input"] { height:auto; padding:4px 6px; font-family:'
 *:hover > [data-yore-paint-parentHover~="background"] { background-color:var(--yore-parentHover-background) !important; }
 *:hover > [data-yore-paint-parentHover~="foreground"] { color:var(--yore-parentHover-foreground) !important; }
 *:hover > [data-yore-paint-parentHover~="border"] { border:var(--yore-parentHover-border) !important; }
+*:hover > [data-yore-paint-parentHover~="borderBottom"] { border-bottom:var(--yore-parentHover-borderBottom) !important; }
 *:hover > [data-yore-paint-parentHover~="shadow"] { box-shadow:var(--yore-parentHover-shadow) !important; }
 *:hover > [data-yore-paint-parentHover~="opacity"] { opacity:var(--yore-parentHover-opacity) !important; }
 *:hover > [data-yore-paint-parentHover~="weight"] { font-weight:var(--yore-parentHover-weight) !important; }
@@ -177,6 +179,7 @@ textarea[data-yore-recipe="input"] { height:auto; padding:4px 6px; font-family:'
 [data-yore-paint-pressed~="background"]:active:not(:disabled) { background-color:var(--yore-pressed-background) !important; }
 [data-yore-paint-pressed~="foreground"]:active:not(:disabled) { color:var(--yore-pressed-foreground) !important; }
 [data-yore-paint-pressed~="border"]:active:not(:disabled) { border:var(--yore-pressed-border) !important; }
+[data-yore-paint-pressed~="borderBottom"]:active:not(:disabled) { border-bottom:var(--yore-pressed-borderBottom) !important; }
 [data-yore-paint-pressed~="shadow"]:active:not(:disabled) { box-shadow:var(--yore-pressed-shadow) !important; }
 [data-yore-paint-pressed~="opacity"]:active:not(:disabled) { opacity:var(--yore-pressed-opacity) !important; }
 [data-yore-paint-pressed~="weight"]:active:not(:disabled) { font-weight:var(--yore-pressed-weight) !important; }
@@ -187,6 +190,7 @@ textarea[data-yore-recipe="input"] { height:auto; padding:4px 6px; font-family:'
 [data-yore-paint-selected~="background"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { background-color:var(--yore-selected-background) !important; }
 [data-yore-paint-selected~="foreground"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { color:var(--yore-selected-foreground) !important; }
 [data-yore-paint-selected~="border"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { border:var(--yore-selected-border) !important; }
+[data-yore-paint-selected~="borderBottom"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { border-bottom:var(--yore-selected-borderBottom) !important; }
 [data-yore-paint-selected~="shadow"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { box-shadow:var(--yore-selected-shadow) !important; }
 [data-yore-paint-selected~="opacity"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { opacity:var(--yore-selected-opacity) !important; }
 [data-yore-paint-selected~="weight"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { font-weight:var(--yore-selected-weight) !important; }
@@ -194,6 +198,7 @@ textarea[data-yore-recipe="input"] { height:auto; padding:4px 6px; font-family:'
 [data-yore-paint-focus~="background"]:focus { background-color:var(--yore-focus-background) !important; }
 [data-yore-paint-focus~="foreground"]:focus { color:var(--yore-focus-foreground) !important; }
 [data-yore-paint-focus~="border"]:focus { border:var(--yore-focus-border) !important; }
+[data-yore-paint-focus~="borderBottom"]:focus { border-bottom:var(--yore-focus-borderBottom) !important; }
 [data-yore-paint-focus~="shadow"]:focus { box-shadow:var(--yore-focus-shadow) !important; }
 [data-yore-paint-focus~="opacity"]:focus { opacity:var(--yore-focus-opacity) !important; }
 [data-yore-paint-focus~="weight"]:focus { font-weight:var(--yore-focus-weight) !important; }
@@ -202,6 +207,7 @@ textarea[data-yore-recipe="input"] { height:auto; padding:4px 6px; font-family:'
 [data-yore-paint-focusWithin~="background"]:focus-within { background-color:var(--yore-focusWithin-background) !important; }
 [data-yore-paint-focusWithin~="foreground"]:focus-within { color:var(--yore-focusWithin-foreground) !important; }
 [data-yore-paint-focusWithin~="border"]:focus-within { border:var(--yore-focusWithin-border) !important; }
+[data-yore-paint-focusWithin~="borderBottom"]:focus-within { border-bottom:var(--yore-focusWithin-borderBottom) !important; }
 [data-yore-paint-focusWithin~="shadow"]:focus-within { box-shadow:var(--yore-focusWithin-shadow) !important; }
 [data-yore-paint-focusWithin~="opacity"]:focus-within { opacity:var(--yore-focusWithin-opacity) !important; }
 [data-yore-paint-focusWithin~="weight"]:focus-within { font-weight:var(--yore-focusWithin-weight) !important; }
@@ -975,6 +981,12 @@ function applyPaintRefinement(
     `${prefix}border`,
     refinement?.border &&
       `${refinement.border.width}px ${refinement.border.pattern} ${color(refinement.border.color)}`,
+  );
+  setStyle(
+    element.style,
+    `${prefix}borderBottom`,
+    refinement?.borderBottom &&
+      `${refinement.borderBottom.width}px ${refinement.borderBottom.pattern} ${color(refinement.borderBottom.color)}`,
   );
   setStyle(
     element.style,

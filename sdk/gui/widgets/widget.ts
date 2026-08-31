@@ -120,6 +120,15 @@ export class RStyleRefinement {
     return this;
   }
 
+  borderBottom(
+    color: ThemeColor,
+    width = 1,
+    pattern: "solid" | "dashed" | "dotted" = "solid",
+  ): this {
+    this.value = { ...this.value, borderBottom: { color, width, pattern } };
+    return this;
+  }
+
   outline(
     color: ThemeColor,
     width = 2,

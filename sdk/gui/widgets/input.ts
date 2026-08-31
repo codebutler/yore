@@ -1,6 +1,7 @@
 // Retained Input widget infrastructure (#950).
 
 import { RTextControl } from "./text-control.ts";
+import { rAccent, rForeground, rTransparent, rWindow } from "./widget.ts";
 
 export class RInput extends RTextControl {
   constructor(opts: { bare?: boolean } = {}) {
@@ -24,5 +25,19 @@ export class RInput extends RTextControl {
 
   type(value: "text" | "search" | "url" | "color" | "date"): this {
     return this.control({ inputType: value });
+  }
+
+  /** Compact field that stays visually quiet until hover/focus. */
+  flat(): this {
+    return this.size(14)
+      .letterSpacing(0.02)
+      .color(rForeground(0.85))
+      .bg(rTransparent())
+      .border(rTransparent())
+      .padY(2)
+      .padX(6)
+      .minW(0)
+      .hover((style) => style.bg(rAccent(0.06)).border(rAccent(0.25)))
+      .focusStyle((style) => style.bg(rWindow()).border(rAccent(0.55)).color(rForeground()));
   }
 }

@@ -11,7 +11,7 @@ import { signal, computed, type ReadSignal } from "../../../sdk/gui/reactive.ts"
 import {
   RBox as Box,
   RSpan as Span,
-  RBold as Bold,
+  Bold,
   RButton as Button,
   RGhostButton as GhostButton,
   RCheckbox as Checkbox,

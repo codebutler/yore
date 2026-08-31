@@ -14,7 +14,6 @@ import {
   Link,
   Dot,
   Badge as RetainedBadge,
-  RBold as RetainedBold,
   RBox as RetainedBox,
   Notice as RetainedNotice,
   Select,
@@ -82,7 +81,7 @@ function commentCard(c: { tested_with: string; by: string; comment: string }): B
     .flexWrap("wrap")
     .size(13)
     .color(fg(0.6))
-    .child(new Bold(c.tested_with).color(fg(0.8)));
+    .child(new Bold(c.tested_with).color(retainedFg(0.8)));
   if (c.by) head.child(new Span(`— ${c.by}`));
   const card = new Box().flexCol().gap(4).p(8).bg(fg(0.04)).border(fg(0.1)).child(head);
   if (c.comment) card.child(new Para(c.comment).m(0).lineHeight(1.35));
@@ -97,7 +96,7 @@ function detailPane(entry: CompatEntry): Box {
     .items("center")
     .gap(10)
     .flexWrap("wrap")
-    .child(new RetainedBold(entry.name).size(18))
+    .child(new Bold(entry.name).size(18))
     .child(
       new RetainedBadge(entry.rating)
         .bg(retainedRatingColor(entry.rating))

@@ -1,5 +1,5 @@
-// Prompt interaction, permission lifetime/persistence, lifecycle, relative
-// typography, and visual proof for the retained script-permission dialog.
+// Public Bold API identity, inline prompt geometry, permission lifetime/
+// persistence, lifecycle, relative typography, and visual proof.
 
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -23,6 +23,14 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
 
+  assert.deepEqual(
+    await page.evaluate(async () => {
+      const { Bold, RBold } = await import("/sdk/gui/toolkit.ts");
+      return { sameConstructor: Bold === RBold, constructorName: Bold.name };
+    }),
+    { sameConstructor: true, constructorName: "RBold" },
+  );
+
   const onceId = `permission-once-${Date.now().toString(36)}`;
   await page.evaluate((appId) => {
     window.__scriptPermissionReady = import("/js/scripting/permissions.ts").then((module) => {
@@ -38,7 +46,8 @@ try {
   const dialog = page.locator('.yore-window.yore-dialog[name="Script Permission"]');
   await dialog.getByText("Allow scripts to control", { exact: false }).waitFor({ timeout: 20_000 });
   await page.evaluate(() => window.__scriptPermissionReady);
-  await dialog.getByText("Regression App", { exact: true }).waitFor();
+  const appLabel = dialog.getByText("Regression App", { exact: true });
+  await appLabel.waitFor();
   await page.waitForFunction(() => {
     const windowElement = document.querySelector(
       '.yore-window.yore-dialog[name="Script Permission"]',
@@ -46,6 +55,21 @@ try {
     return windowElement && Number.parseFloat(getComputedStyle(windowElement).opacity) >= 0.9;
   });
   await page.waitForTimeout(250);
+  const promptState = await appLabel.evaluate((element) => {
+    const parent = element.parentElement;
+    const children = parent ? [...parent.children] : [];
+    const tops = children.map((child) => child.getBoundingClientRect().top);
+    return {
+      tagName: element.tagName,
+      fontWeight: getComputedStyle(element).fontWeight,
+      text: parent?.textContent,
+      sameLine: tops.length > 0 && Math.max(...tops) - Math.min(...tops) < 1,
+    };
+  });
+  assert.equal(promptState.tagName, "SPAN");
+  assert.ok(promptState.fontWeight === "bold" || promptState.fontWeight === "700");
+  assert.equal(promptState.text, "Allow scripts to control Regression App?");
+  assert.equal(promptState.sameLine, true);
   const note = dialog.getByText(
     "“Always” and “Never” are remembered — change them later in Security settings.",
     { exact: true },

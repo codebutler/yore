@@ -116,7 +116,7 @@ export function createScriptPermissionGate() {
       const { customDialog } = await import("../dialog.ts");
       const {
         RBox: Box,
-        RBold: Bold,
+        Bold,
         RSpan: Span,
         RLabel: TextLabel,
       } = await import("../../sdk/gui/toolkit.ts");

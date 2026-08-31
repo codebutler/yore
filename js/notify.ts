@@ -4,7 +4,7 @@
 import {
   RBox as Box,
   RSpan as Span,
-  RBold as Bold,
+  Bold,
   RButton as Button,
   RProgress as Progress,
   rAccent as accent,

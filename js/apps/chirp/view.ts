@@ -27,6 +27,7 @@ import {
   Window,
   accent,
   bindWidget,
+  em,
   fg,
 } from "../../../sdk/gui/toolkit.ts";
 import {
@@ -376,7 +377,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .child(avatar(ev.author, 36, () => openProfile(ev.author, displayName)))
           .child(
             new Bold(displayName)
-              .cursor("var(--cursor-pointer)")
+              .cursor("pointer")
               .onClick(() => openProfile(ev.author, displayName)),
           )
           .child(new Span("@" + shortPubkey(ev.author)).opacity(0.55))
@@ -833,7 +834,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           new Box()
             .flexCol()
             .minW(0)
-            .child(new Bold(name).size("1.2em"))
+            .child(new Bold(name).size(em(1.2)))
             .child(new Span("@" + shortPubkey(pk)).opacity(0.55))
             .child(
               (() => {
@@ -1253,7 +1254,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         .padT(2)
         .padB(6)
         .borderBottom(fg(0.2), 2)
-        .child(new Bold().size("1.1em").bindText(computed(() => listMeta.get()?.name || "")))
+        .child(new Bold().size(em(1.1)).bindText(computed(() => listMeta.get()?.name || "")))
         .child(
           new Box()
             .mL("auto")

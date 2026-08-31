@@ -13,7 +13,7 @@ import {
   RBox as Box,
   RLabel as Label,
   RSpan as Span,
-  RBold as Bold,
+  Bold,
   RSelect as Select,
   RIcon as Icon,
   RPanel as Panel,

@@ -216,7 +216,7 @@ export {
   type RHtmlIntent,
   type RHtmlWord,
 } from "./widgets/html-view.ts";
-export { RBold } from "./widgets/bold.ts";
+export { RBold, RBold as Bold } from "./widgets/bold.ts";
 export { RSidebar, type RSidebarGroup, type RSidebarItemSpec } from "./widgets/sidebar.ts";
 export { RNavGroup } from "./widgets/nav-group.ts";
 export {
@@ -2222,13 +2222,6 @@ export class Label extends Widget {
 export class Span extends Widget {
   constructor(text?: string) {
     super("span");
-    if (text !== undefined) this.text(text);
-  }
-}
-/** Bold inline text — the `<b>`. */
-export class Bold extends Widget {
-  constructor(text?: string) {
-    super("b");
     if (text !== undefined) this.text(text);
   }
 }

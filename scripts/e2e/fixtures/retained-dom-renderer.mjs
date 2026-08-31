@@ -538,6 +538,104 @@ export function mountRetainedSplitViewContract(seedStorage = true) {
   return state();
 }
 
+export function mountRetainedRailFilterContract() {
+  const { DomRetainedRenderer, retainedWidgets, reactive } = window.__retainedDomModules;
+  const { Box, Label, SearchField, Sidebar } = retainedWidgets;
+  const { signal } = reactive;
+  const current = signal("all");
+  const query = signal("");
+  const state = { changes: [], contexts: [] };
+  const host = document.createElement("div");
+  host.id = "retained-rail-filter-contract-host";
+  host.style.cssText = [
+    "position:fixed",
+    "left:24px",
+    "top:24px",
+    "width:520px",
+    "height:260px",
+    "box-sizing:border-box",
+    "padding:10px",
+    "border:1px solid rgb(var(--c-accent) / .4)",
+    "background:var(--bg-window)",
+    "z-index:200002",
+  ].join(";");
+  document.body.append(host);
+
+  const sidebar = new Sidebar(
+    [
+      {
+        header: "Categories",
+        items: [
+          { id: "all", label: "All Programs", count: 12 },
+          {
+            id: "games",
+            label: "Games",
+            trailing: new Label("new").opacity(0.6),
+            onContext: (event) => state.contexts.push(`${event.clientX}:${event.clientY}`),
+          },
+          { id: "empty", label: "No programs", disabled: true },
+        ],
+      },
+    ],
+    current,
+    { onChange: (value) => state.changes.push(value) },
+  )
+    .w(180)
+    .h(238);
+  const search = new SearchField(query, { placeholder: "Search programs" }).w(290);
+  const content = new Box()
+    .grow()
+    .p(12)
+    .child(search)
+    .child(new Label("Filter contract").mT(16).opacity(0.6));
+  const root = new Box().flexRow().items("stretch").fill().gap(12).children([sidebar, content]);
+  const mounted = root.mount(new DomRetainedRenderer(), host);
+  const navigation = host.querySelector('[role="navigation"]');
+  const games = navigation?.querySelectorAll('[role="button"]')[1];
+  const input = host.querySelector('[aria-label="Search programs"]');
+  if (
+    !(navigation instanceof HTMLElement) ||
+    !(games instanceof HTMLElement) ||
+    !(input instanceof HTMLInputElement)
+  ) {
+    throw new Error("retained rail/filter controls were not realized");
+  }
+
+  const read = () => {
+    const rows = [...navigation.querySelectorAll('[role="button"]')];
+    const clear = host.querySelector('[aria-label="Clear"]');
+    return {
+      navRole: navigation.getAttribute("role"),
+      rowLabels: rows.map((row) => row.textContent.trim()),
+      selected: rows
+        .find((row) => row.getAttribute("aria-selected") === "true")
+        ?.textContent.trim(),
+      disabled: rows.at(-1)?.getAttribute("aria-disabled"),
+      disabledTabIndex: rows.at(-1)?.getAttribute("tabindex"),
+      query: query.get(),
+      inputValue: input.value,
+      clearDisplay: clear ? getComputedStyle(clear).display : null,
+      inputFocused: document.activeElement === input,
+      changes: [...state.changes],
+      contexts: [...state.contexts],
+      headerTransform: getComputedStyle(navigation.firstElementChild?.firstElementChild)
+        .textTransform,
+    };
+  };
+  window.__retainedRailQuery = query;
+  window.__retainedRailState = read;
+  window.__retainedRailGames = games;
+  window.__retainedRailInput = input;
+  window.__retainedRailIdentity = () =>
+    navigation.querySelectorAll('[role="button"]')[1] === games &&
+    host.querySelector('[aria-label="Search programs"]') === input;
+  window.__retainedRailDispose = () => {
+    mounted.dispose();
+    host.remove();
+  };
+  return read();
+}
+
 export function mountRetainedReorderContract() {
   const { DomRetainedRenderer, retainedWidgets } = window.__retainedDomModules;
   const { Box, Button, Label } = retainedWidgets;

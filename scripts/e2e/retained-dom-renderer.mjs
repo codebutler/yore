@@ -54,6 +54,7 @@ try {
       window.__retainedDomContract = fixture.runRetainedDomContract;
       window.__retainedTreeContract = fixture.mountRetainedTreeContract;
       window.__retainedSplitContract = fixture.mountRetainedSplitViewContract;
+      window.__retainedRailContract = fixture.mountRetainedRailFilterContract;
       window.__retainedReorderContract = fixture.mountRetainedReorderContract;
       window.__retainedIconGridContract = fixture.mountRetainedIconGridContract;
       window.__retainedVirtualListContract = fixture.mountRetainedVirtualListContract;
@@ -192,6 +193,60 @@ try {
   assert.equal(splitRemount.ratioStorage, "0.4200");
   await page.evaluate(() => window.__retainedSplitDispose());
   assert.equal(await splitHost.count(), 0);
+
+  const railInitial = await page.evaluate(() => window.__retainedRailContract());
+  assert.equal(railInitial.navRole, "navigation");
+  assert.deepEqual(railInitial.rowLabels, ["All Programs12", "Gamesnew", "No programs"]);
+  assert.equal(railInitial.selected, "All Programs12");
+  assert.equal(railInitial.disabled, "true");
+  assert.equal(railInitial.disabledTabIndex, "-1");
+  assert.equal(railInitial.query, "");
+  assert.equal(railInitial.inputValue, "");
+  assert.equal(railInitial.clearDisplay, "none");
+  assert.equal(railInitial.headerTransform, "uppercase");
+
+  const railHost = page.locator("#retained-rail-filter-contract-host");
+  const gamesRow = railHost.getByRole("button", { name: /Games\s*new/ });
+  await gamesRow.click();
+  let railState = await page.evaluate(() => window.__retainedRailState());
+  assert.equal(railState.selected, "Gamesnew");
+  assert.deepEqual(railState.changes, ["games"]);
+  assert.equal(await page.evaluate(() => window.__retainedRailIdentity()), true);
+  await gamesRow.click();
+  railState = await page.evaluate(() => window.__retainedRailState());
+  assert.deepEqual(railState.changes, ["games", "games"]);
+  await gamesRow.click({ button: "right" });
+  railState = await page.evaluate(() => window.__retainedRailState());
+  assert.equal(railState.contexts.length, 1);
+  await railHost.getByRole("button", { name: /All Programs\s*12/ }).focus();
+  await page.keyboard.press("Control+Enter");
+  railState = await page.evaluate(() => window.__retainedRailState());
+  assert.equal(railState.selected, "All Programs12");
+  assert.deepEqual(railState.changes, ["games", "games", "all"]);
+
+  const searchInput = railHost.getByRole("textbox", { name: "Search programs" });
+  await searchInput.fill("alpha");
+  railState = await page.evaluate(() => window.__retainedRailState());
+  assert.equal(railState.query, "alpha");
+  assert.equal(railState.inputValue, "alpha");
+  assert.notEqual(railState.clearDisplay, "none");
+  assert.equal(await page.evaluate(() => window.__retainedRailIdentity()), true);
+  await railHost.getByRole("button", { name: "Clear" }).click();
+  railState = await page.evaluate(() => window.__retainedRailState());
+  assert.equal(railState.query, "");
+  assert.equal(railState.inputValue, "");
+  assert.equal(railState.clearDisplay, "none");
+  assert.equal(railState.inputFocused, true);
+  await page.evaluate(() => window.__retainedRailQuery.set("external"));
+  railState = await page.evaluate(() => window.__retainedRailState());
+  assert.equal(railState.inputValue, "external");
+  assert.equal(await page.evaluate(() => window.__retainedRailIdentity()), true);
+
+  const railScreenshot = process.env.YORE_RAIL_SCREENSHOT || "/tmp/pc950-retained-rail-filter.png";
+  await railHost.screenshot({ path: railScreenshot });
+  console.log(`SCREENSHOT ${railScreenshot}`);
+  await page.evaluate(() => window.__retainedRailDispose());
+  assert.equal(await railHost.count(), 0);
 
   const treeInitial = await page.evaluate(() => window.__retainedTreeContract());
   assert.deepEqual(treeInitial.labels, ["Projects", "Alpha.txt", "Archive", "Shared"]);
@@ -446,7 +501,7 @@ try {
   assert.equal(await treeHost.count(), 0);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS retained DOM identity, SplitView, Tree, IconGrid, VirtualList, and reorder input, geometry, drag routing, persistence, and disposal",
+    "PASS retained DOM identity, SplitView, Sidebar, SearchField, Tree, IconGrid, VirtualList, and reorder input, geometry, drag routing, persistence, and disposal",
   );
 } finally {
   await browser.close();

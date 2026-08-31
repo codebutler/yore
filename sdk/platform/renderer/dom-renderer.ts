@@ -886,6 +886,7 @@ function applySemantics(element: HTMLElement, changes: Partial<SemanticsState>):
   if ("valueNow" in changes) setAttribute(element, "aria-valuenow", changes.valueNow?.toString());
   if ("valueMin" in changes) setAttribute(element, "aria-valuemin", changes.valueMin?.toString());
   if ("valueMax" in changes) setAttribute(element, "aria-valuemax", changes.valueMax?.toString());
+  if ("disabled" in changes) setAttribute(element, "aria-disabled", changes.disabled?.toString());
   if ("expanded" in changes) setAttribute(element, "aria-expanded", changes.expanded?.toString());
   if ("pressed" in changes) setAttribute(element, "aria-pressed", changes.pressed?.toString());
   if ("checked" in changes) setAttribute(element, "aria-checked", changes.checked?.toString());

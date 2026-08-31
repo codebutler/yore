@@ -389,6 +389,7 @@ export interface SemanticsState {
     | "listitem"
     | "menu"
     | "menuitem"
+    | "navigation"
     | "option"
     | "progressbar"
     | "radio"
@@ -410,6 +411,7 @@ export interface SemanticsState {
   readonly valueNow?: number;
   readonly valueMin?: number;
   readonly valueMax?: number;
+  readonly disabled?: boolean;
   readonly expanded?: boolean;
   readonly pressed?: boolean;
   readonly checked?: boolean;

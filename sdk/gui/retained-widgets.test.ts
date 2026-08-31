@@ -34,6 +34,9 @@ import {
   RLabel,
   Separator,
   Select,
+  SearchField,
+  SectionHeader,
+  Sidebar,
   Slider,
   Stack,
   Span,
@@ -383,6 +386,178 @@ test("retained SplitView supports fixed far panes, ratio axes, and reactive coll
   ).toEqual({ type: "prevent-default" });
   expect(ratioA.state.layout.basis).toEqual({ unit: "percent", value: 37 });
   ratio.dispose();
+});
+
+test("retained SearchField keeps two-way value, actions, and clear identity", () => {
+  const renderer = new RecordingRenderer();
+  const value = signal("");
+  const entered: string[] = [];
+  let escapes = 0;
+  const search = new SearchField(value, { placeholder: "Search programs" })
+    .spellcheck(false)
+    .onEnter((next) => entered.push(next))
+    .onEscape(() => escapes++);
+  const [icon, input, clear] = search.childNodes;
+  const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+  const key = (value: string) => ({
+    type: "key" as const,
+    id: input.id,
+    kind: "down" as const,
+    key: value,
+    code: value,
+    repeat: false,
+    composing: false,
+    modifiers,
+  });
+  const press = (id: RetainedNode["id"]) => ({
+    type: "press" as const,
+    id,
+    button: 0,
+    clientX: 8,
+    clientY: 8,
+    clickCount: 1,
+    pointerType: "mouse" as const,
+    bounds: { left: 0, top: 0, right: 16, bottom: 16, width: 16, height: 16 },
+    modifiers,
+  });
+
+  expect(icon.state.content.icon).toBe("search");
+  expect(input.state).toMatchObject({
+    control: { value: "", placeholder: "Search programs", spellcheck: false },
+    semantics: { label: "Search programs" },
+  });
+  expect(clear.state.layout.hidden).toBe(true);
+  search.mount(renderer, "retained-search-field");
+
+  renderer.emit({ type: "input", id: input.id, value: "alpha" });
+  expect(value.get()).toBe("alpha");
+  expect(clear.state.layout.hidden).toBe(false);
+  expect(search.childNodes).toEqual([icon, input, clear]);
+  value.set("beta");
+  expect(input.state.control.value).toBe("beta");
+  renderer.emit(key("Enter"));
+  renderer.emit(key("Escape"));
+  expect(entered).toEqual(["beta"]);
+  expect(escapes).toBe(1);
+
+  expect(renderer.emit(press(clear.id))).toEqual({ type: "ignored" });
+  expect(value.get()).toBe("");
+  expect(clear.state.layout.hidden).toBe(true);
+  expect(renderer.commands.at(-1)).toEqual({ type: "focus", id: input.id, preventScroll: false });
+  expect(search.childNodes).toEqual([icon, input, clear]);
+  search.dispose();
+});
+
+test("retained Sidebar composes accessible signal-selected navigation rows", () => {
+  const renderer = new RecordingRenderer();
+  const current = signal<string | null>("all");
+  const changes: string[] = [];
+  const contexts: string[] = [];
+  const trailing = new Label("new");
+  const extra = new Label("Nothing else");
+  const sidebar = new Sidebar(
+    [
+      {
+        header: "Categories",
+        items: [
+          { id: "all", label: "All Programs", count: 12 },
+          {
+            id: "games",
+            label: new Label("Games").ellipsis(),
+            trailing,
+            onContext: (event) => contexts.push(`${event.clientX}:${event.clientY}`),
+          },
+          { id: "empty", label: "No programs", disabled: true },
+        ],
+        extra,
+      },
+    ],
+    current,
+    { onChange: (value) => changes.push(value) },
+  );
+  const section = sidebar.childNodes[0];
+  const [header, all, games, disabled, renderedExtra] = section.childNodes;
+  const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+  const bounds = { left: 0, top: 0, right: 180, bottom: 22, width: 180, height: 22 };
+  const press = (id: RetainedNode["id"]) => ({
+    type: "press" as const,
+    id,
+    button: 0,
+    clientX: 20,
+    clientY: 20,
+    clickCount: 1,
+    pointerType: "mouse" as const,
+    bounds,
+    modifiers,
+  });
+
+  expect(sidebar.state.semantics.role).toBe("navigation");
+  expect(header).toMatchObject({
+    state: {
+      content: { text: "Categories" },
+      paint: { typography: { size: 11, uppercase: true, letterSpacing: 0.06 } },
+    },
+  });
+  expect(all.state.semantics).toMatchObject({
+    role: "button",
+    focusable: true,
+    tabIndex: 0,
+    selected: true,
+    disabled: false,
+  });
+  expect(all.childNodes.map((node) => node.state.content.text)).toEqual(["All Programs", "12"]);
+  expect(games.childNodes).toEqual([games.childNodes[0], trailing]);
+  expect(disabled.state.semantics).toMatchObject({
+    role: "button",
+    focusable: false,
+    tabIndex: -1,
+    disabled: true,
+  });
+  expect(renderedExtra).toBe(extra);
+
+  sidebar.mount(renderer, "retained-sidebar");
+  renderer.emit(press(games.id));
+  expect(current.get()).toBe("games");
+  expect(all.state.semantics.selected).toBe(false);
+  expect(games.state.semantics.selected).toBe(true);
+  expect(changes).toEqual(["games"]);
+  renderer.emit(press(games.id));
+  expect(changes).toEqual(["games", "games"]);
+  expect(
+    renderer.emit({
+      type: "context-press",
+      id: games.id,
+      clientX: 44,
+      clientY: 55,
+      modifiers,
+    }),
+  ).toEqual({ type: "prevent-default" });
+  expect(contexts).toEqual(["44:55"]);
+  expect(
+    renderer.emit({
+      type: "key",
+      id: all.id,
+      kind: "down",
+      key: "Enter",
+      code: "Enter",
+      repeat: false,
+      composing: false,
+      modifiers,
+    }),
+  ).toEqual({ type: "consume" });
+  expect(current.get()).toBe("all");
+  expect(changes).toEqual(["games", "games", "all"]);
+  expect(renderer.emit(press(disabled.id))).toEqual({ type: "ignored" });
+  sidebar.dispose();
+
+  const caption = new SectionHeader("Details").divider();
+  expect(caption.state).toMatchObject({
+    content: { text: "Details" },
+    paint: {
+      typography: { size: 12, uppercase: true, letterSpacing: 0.06 },
+      borderBottom: { width: 1 },
+    },
+  });
 });
 
 test("retained Canvas records a value-only fixed-backing scene", () => {

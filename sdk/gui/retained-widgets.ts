@@ -1523,6 +1523,133 @@ export class RSpacer extends RBox {
   }
 }
 
+export class RSectionHeader extends RLabel {
+  constructor(text?: string) {
+    super(text);
+    this.size(12).uppercase().letterSpacing(0.06).color(rForeground(0.55));
+  }
+
+  divider(color: ThemeColor = rForeground(0.12)): this {
+    return this.borderBottom(color);
+  }
+}
+
+export interface RSidebarItemSpec {
+  readonly id: string;
+  readonly label: string | RWidget;
+  readonly count?: number;
+  readonly trailing?: RWidget;
+  readonly disabled?: boolean;
+  readonly configure?: (item: RWidget) => void;
+  readonly onContext?: (event: ContextPressSample) => void;
+}
+
+export interface RSidebarGroup {
+  readonly header?: string;
+  readonly items: readonly RSidebarItemSpec[];
+  readonly extra?: RWidget;
+}
+
+export type SidebarItemSpec = RSidebarItemSpec;
+export type SidebarGroup = RSidebarGroup;
+
+/** A retained navigation rail composed from boxes, labels, and semantic
+ * button rows. Selection stays signal-driven and re-clicks still call
+ * `onChange`, matching the legacy sidebar contract. */
+export class RSidebar extends RBox {
+  constructor(
+    groups: readonly RSidebarGroup[],
+    current: Signal<string> | Signal<string | null>,
+    opts: { onChange?: (value: string) => void } = {},
+  ) {
+    super();
+    this.flexCol()
+      .scrollY()
+      .thinScrollbar()
+      .padY(6)
+      .bg(rAccent(0.03))
+      .noSelect()
+      .flexNone()
+      .minW(0)
+      .semantics({ role: "navigation" });
+
+    const pick = (id: string): void => {
+      (current as Signal<string>).set(id);
+      opts.onChange?.(id);
+    };
+    for (const group of groups) {
+      const section = new RBox().flexCol();
+      if (group.header !== undefined) {
+        section.child(new RSectionHeader(group.header).size(11).padT(8).padX(12).padB(2));
+      }
+      for (const item of group.items) section.child(this.#item(item, current, pick));
+      if (group.extra) section.child(group.extra);
+      this.child(section);
+    }
+  }
+
+  #item(
+    item: RSidebarItemSpec,
+    current: Signal<string> | Signal<string | null>,
+    pick: (id: string) => void,
+  ): RBox {
+    const enabled = !item.disabled;
+    const row = new RBox()
+      .flexRow()
+      .justify("between")
+      .gap(8)
+      .padY(3)
+      .padX(12)
+      .color(rForeground(0.85))
+      .size(13)
+      .semantics({
+        role: "button",
+        focusable: enabled,
+        tabIndex: enabled ? 0 : -1,
+        disabled: !enabled,
+      });
+    item.configure?.(row);
+    if (enabled) {
+      row
+        .cursor("pointer")
+        .hover((style) => style.bg(rAccent(0.08)))
+        .focusStyle((style) => style.outline(rAccent(0.85), 1, -3, "dotted"))
+        .selected({ get: () => current.get() === item.id }, (style) =>
+          style.bg(rAccent(0.22)).color(rForeground()).weight("bold"),
+        )
+        .onClick(() => pick(item.id))
+        .onKeyEvent((event) => {
+          if (
+            event.kind !== "down" ||
+            (event.key !== "Enter" && event.key !== " ") ||
+            event.composing
+          ) {
+            return;
+          }
+          pick(item.id);
+          return { type: "consume" };
+        });
+      if (item.onContext) {
+        row.onContextPress((event) => {
+          item.onContext?.(event);
+          return { type: "prevent-default" };
+        });
+      }
+    } else {
+      row.opacity(0.4).cursor("default").noPointer();
+    }
+
+    if (typeof item.label !== "string") row.child(item.label);
+    else if (item.count === undefined && !item.trailing) row.text(item.label);
+    else row.child(new RLabel(item.label));
+    if (item.count !== undefined) {
+      row.child(new RLabel(String(item.count)).opacity(0.55).tabularNums().size(11));
+    }
+    if (item.trailing) row.child(item.trailing);
+    return row;
+  }
+}
+
 export interface RSplitViewOptions {
   readonly mode?: "px" | "ratio";
   readonly axis?: "x" | "y";
@@ -2479,6 +2606,88 @@ export class RTextArea extends RTextControl {
 
   rows(value: number): this {
     return this.control({ rows: Math.max(1, Math.floor(value)) });
+  }
+}
+
+/** Search glyph + bare input + reactive clear affordance. The widget owns no
+ * filtering policy; callers bind their two-way value signal and optional
+ * key/blur actions. */
+export class RSearchField extends RBox {
+  readonly inputWidget: RInput;
+
+  constructor(value: Signal<string>, opts: { placeholder?: string } = {}) {
+    super();
+    const placeholder = opts.placeholder ?? "Find";
+    this.flexRow().gap(6).padX(8).padY(4).items("center");
+    this.child(new RIcon("search").w(14).h(14).opacity(0.6));
+    this.inputWidget = new RInput({ bare: true })
+      .grow()
+      .minW(0)
+      .h(20)
+      .bg(rTransparent())
+      .border(rTransparent())
+      .color(rForeground())
+      .size(14)
+      .focusStyle((style) => style.outline(rTransparent(), 0))
+      .placeholder(placeholder)
+      .ariaLabel(placeholder)
+      .bindValue(value)
+      .onInput((next) => value.set(next));
+    this.child(this.inputWidget);
+    this.child(
+      new RGhostButton()
+        .p(0)
+        .minW(0)
+        .w(16)
+        .h(16)
+        .inlineFlex()
+        .justify("center")
+        .color(rForeground(0.6))
+        .tooltip("Clear")
+        .ariaLabel("Clear")
+        .bindVisible({ get: () => value.get().length > 0 })
+        .child(new RIcon("close").w(11).h(11))
+        .onClick(() => {
+          value.set("");
+          this.inputWidget.focus();
+        }),
+    );
+  }
+
+  spellcheck(value: boolean): this {
+    this.inputWidget.spellcheck(value);
+    return this;
+  }
+
+  trailing(widget: RWidget): this {
+    return this.child(widget);
+  }
+
+  onEnter(handler: (value: string) => void): this {
+    this.inputWidget.onEnter(handler);
+    return this;
+  }
+
+  onEscape(handler: () => void): this {
+    this.inputWidget.onEscape(handler);
+    return this;
+  }
+
+  onBlur(handler: (value: string) => void): this {
+    this.inputWidget.onBlur(handler);
+    return this;
+  }
+
+  onKeys(
+    handler: (event: Extract<RetainedEvent, { type: "key" }>) => RetainedEventResponse | void,
+  ): this {
+    this.inputWidget.onKey(handler);
+    return this;
+  }
+
+  override focus(): this {
+    this.inputWidget.selectAll();
+    return this;
   }
 }
 
@@ -3505,6 +3714,8 @@ export {
   RBadge as Badge,
   RInlineCode as InlineCode,
   RSpacer as Spacer,
+  RSectionHeader as SectionHeader,
+  RSidebar as Sidebar,
   RSplitView as SplitView,
   RStatTile as StatTile,
   RIconGrid as IconGrid,
@@ -3526,6 +3737,7 @@ export {
   RStatusToggle as StatusToggle,
   RInput as Input,
   RTextArea as TextArea,
+  RSearchField as SearchField,
   RCheckbox as Checkbox,
   RRadio as Radio,
   RSlider as Slider,

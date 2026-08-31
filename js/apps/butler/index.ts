@@ -46,10 +46,12 @@ import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.ts";
 import { now } from "../../time.ts";
 import { createButlerStore } from "./store.ts";
 import { formatSize } from "./butler-model.ts";
-import { buildButlerView, buildButlerSettingsView } from "./view.ts";
+import { buildButlerView } from "./view.ts";
+import { buildButlerSettingsView } from "./settings-view.ts";
 import { createButlerDriver, type ButlerDriver } from "./butler-window.ts";
 import { presentProactiveTip } from "./proactive-present.ts";
-import type { ButlerViewHandle, ButlerSettingsHandle } from "./view.ts";
+import type { ButlerViewHandle } from "./view.ts";
+import type { ButlerSettingsHandle } from "./settings-view.ts";
 import type { ModelMessage, JSONValue } from "ai";
 
 // index.ts is DOM-free (no-DOM gate, tsconfig.nodom.json's webworker-only
@@ -160,6 +162,7 @@ export function create() {
     proactive = null;
     driver?.teardown();
     h.dispose?.();
+    settingsHandle?.dispose();
     store.dispose();
     tray.remove(TRAY_ID);
     void llm.unload();

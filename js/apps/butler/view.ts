@@ -17,15 +17,10 @@ import {
   Label,
   Glyph,
   TextArea,
-  Select,
-  Checkbox,
-  Button,
-  Spacer,
   fg,
   accent,
   type Widget,
   type WindowChrome,
-  type SelectEntry,
 } from "../../../sdk/gui/toolkit.ts";
 import type { ButlerStore } from "./store.ts";
 
@@ -140,103 +135,5 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
     root,
     focusInput: () => input.focus(),
     clearInput: () => input.clear(),
-  };
-}
-
-// ── Settings window ─────────────────────────────────────────────────────────
-// The classic settings sheet (customDialog attached to the main window) becomes
-// a small utility window here: Model + Voice-engine pickers, tool-calling +
-// voice toggles. Every control auto-applies on change (no Save/Cancel); Done
-// closes. refresh() re-syncs the controls to the live state on each open.
-
-export interface ButlerSettingsState {
-  model: string;
-  tools: boolean;
-  engine: string;
-  voice: boolean;
-  proactive: "off" | "tray" | "tips";
-  proactiveVoice: boolean;
-}
-export interface ButlerSettingsOpts {
-  modelOptions: SelectEntry[];
-  engineOptions: SelectEntry[];
-  proactiveOptions: SelectEntry[];
-  onModel: (id: string) => void;
-  onTools: (on: boolean) => void;
-  onEngine: (id: string) => void;
-  onVoice: (on: boolean) => void;
-  onProactive: (mode: "off" | "tray" | "tips") => void;
-  onProactiveVoice: (on: boolean) => void;
-  onResetDismissed: () => void;
-  onClose: () => void;
-}
-export interface ButlerSettingsHandle {
-  root: Widget;
-  refresh(state: ButlerSettingsState): void;
-}
-
-export function buildButlerSettingsView(
-  chrome: WindowChrome,
-  opts: ButlerSettingsOpts,
-): ButlerSettingsHandle {
-  return mountView(chrome, (cx) => settingsView(cx, opts));
-}
-
-function settingsView(cx: ViewCx, opts: ButlerSettingsOpts): ButlerSettingsHandle {
-  const modelSel = new Select(opts.modelOptions).onChange((v) => opts.onModel(v));
-  const modelRow = new Box().flexCol().gap(2).child(new Label().text("Model")).child(modelSel);
-
-  const toolsBox = new Checkbox("Enable tool calling (recommended only on 3B+ models)").onChange(
-    (on) => opts.onTools(on),
-  );
-
-  const engineSel = new Select(opts.engineOptions).onChange((v) => opts.onEngine(v));
-  const engineRow = new Box().flexCol().gap(2).child(new Label().text("Voice")).child(engineSel);
-
-  const voiceBox = new Checkbox("Enable voice").onChange((on) => opts.onVoice(on));
-
-  const proactiveSel = new Select(opts.proactiveOptions).onChange((v) => {
-    if (v === "off" || v === "tray" || v === "tips") opts.onProactive(v);
-  });
-  const proactiveRow = new Box()
-    .flexCol()
-    .gap(2)
-    .child(new Label().text("Proactive tips"))
-    .child(proactiveSel);
-  const proactiveVoiceBox = new Checkbox("Speak proactive tips").onChange((on) =>
-    opts.onProactiveVoice(on),
-  );
-  const resetDismissedBtn = new Button("Reset dismissed tips").onClick(() =>
-    opts.onResetDismissed(),
-  );
-
-  const doneBtn = new Button("Done").onClick(() => opts.onClose());
-  const footer = new Box().flexRow().items("center").child(new Spacer()).child(doneBtn);
-
-  const root = new Window(cx.chrome)
-    .flexCol()
-    .gap(10)
-    .padX(14)
-    .padY(14)
-    .bg("var(--bg-window)")
-    .child(modelRow)
-    .child(toolsBox)
-    .child(engineRow)
-    .child(voiceBox)
-    .child(proactiveRow)
-    .child(proactiveVoiceBox)
-    .child(resetDismissedBtn)
-    .child(footer);
-
-  return {
-    root,
-    refresh(state) {
-      modelSel.value(state.model);
-      toolsBox.checked(state.tools);
-      engineSel.value(state.engine);
-      voiceBox.checked(state.voice);
-      proactiveSel.value(state.proactive);
-      proactiveVoiceBox.checked(state.proactiveVoice);
-    },
   };
 }

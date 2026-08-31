@@ -279,6 +279,7 @@ export interface PaintState {
   readonly pointerEvents?: "auto" | "none";
   readonly touchAction?: "auto" | "none" | "manipulation";
   readonly userSelect?: "auto" | "none" | "text";
+  readonly scrollbar?: "auto" | "thin";
   readonly recipe?: PaintRecipe;
 }
 
@@ -359,6 +360,7 @@ export interface SemanticsState {
 export interface InteractionState {
   readonly press?: boolean;
   readonly outsidePress?: boolean;
+  readonly contextPress?: boolean;
   readonly input?: boolean;
   readonly change?: boolean;
   readonly pointer?: boolean;
@@ -464,6 +466,13 @@ export type RetainedEvent =
       readonly modifiers: EventModifiers;
     }
   | { readonly type: "outside-press"; readonly id: WidgetId }
+  | {
+      readonly type: "context-press";
+      readonly id: WidgetId;
+      readonly clientX: number;
+      readonly clientY: number;
+      readonly modifiers: EventModifiers;
+    }
   | { readonly type: "input"; readonly id: WidgetId; readonly value: string }
   | {
       readonly type: "change";

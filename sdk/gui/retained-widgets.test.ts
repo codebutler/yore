@@ -974,6 +974,173 @@ test("tab panes, stat tiles, trees, and icon actions compose without platform ha
   tree.dispose();
 });
 
+test("retained Tree preserves row identity through selection, collapse, reorder, and removal", () => {
+  const renderer = new RecordingRenderer();
+  const selections: string[] = [];
+  const toggles: string[] = [];
+  const contexts: string[] = [];
+  const keys: string[] = [];
+  const home = {
+    id: "home",
+    label: "Home",
+    children: [{ id: "readme", label: "readme.txt", icon: "file" }],
+  };
+  const shared = { id: "shared", label: "Shared", children: [] };
+  const tree = new Tree()
+    .nodes([home, shared])
+    .expanded(["home"])
+    .onSelect((id, kind) => selections.push(`${id}:${kind}`))
+    .onToggle((id, expanded) => toggles.push(`${id}:${expanded}`))
+    .onContext((detail) => contexts.push(`${detail.kind}:${detail.id}:${detail.x}:${detail.y}`))
+    .onKeys((key, preventDefault) => {
+      keys.push(key);
+      if (key === "Delete") preventDefault();
+    });
+  tree.mount(renderer, "tree");
+
+  const homeRow = tree.childNodes[0] as RetainedNode;
+  const readmeRow = tree.childNodes[1] as RetainedNode;
+  const sharedRow = tree.childNodes[2] as RetainedNode;
+  const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+  const bounds = { left: 0, top: 0, right: 200, bottom: 20, width: 200, height: 20 };
+
+  expect(
+    renderer.emit({
+      type: "press",
+      id: readmeRow.id,
+      button: 0,
+      clientX: 40,
+      clientY: 30,
+      clickCount: 1,
+      bounds,
+      modifiers,
+    }),
+  ).toEqual({ type: "consume" });
+  expect(selections).toEqual(["readme:leaf"]);
+  expect(readmeRow.state.semantics.selected).toBe(true);
+  expect(tree.childNodes[1]).toBe(readmeRow);
+
+  const twisty = homeRow.childNodes[0];
+  renderer.emit({
+    type: "press",
+    id: twisty.id,
+    button: 0,
+    clientX: 8,
+    clientY: 8,
+    clickCount: 1,
+    bounds,
+    modifiers,
+  });
+  expect(toggles).toEqual(["home:false"]);
+  expect(selections).toEqual(["readme:leaf"]);
+  expect(tree.childNodes).toEqual([homeRow, sharedRow]);
+  expect(readmeRow.lifecycle).toBe("detached");
+  tree.expand("home");
+  expect(tree.childNodes[1]).toBe(readmeRow);
+
+  tree.nodes([shared, home]);
+  expect(tree.childNodes).toEqual([sharedRow, homeRow, readmeRow]);
+  renderer.emit({
+    type: "context-press",
+    id: readmeRow.id,
+    clientX: 44,
+    clientY: 55,
+    modifiers,
+  });
+  expect(contexts).toEqual(["leaf:readme:44:55"]);
+  expect(
+    renderer.emit({
+      type: "context-press",
+      id: tree.id,
+      clientX: 10,
+      clientY: 180,
+      modifiers,
+    }),
+  ).toEqual({ type: "prevent-default" });
+  expect(contexts).toEqual(["leaf:readme:44:55", "root::10:180"]);
+  expect(
+    renderer.emit({
+      type: "key",
+      id: tree.id,
+      kind: "down",
+      key: "Delete",
+      code: "Delete",
+      repeat: false,
+      composing: false,
+      modifiers,
+    }),
+  ).toEqual({ type: "prevent-default" });
+  expect(keys).toEqual(["Delete"]);
+
+  tree.nodes([shared]);
+  expect(homeRow.lifecycle).toBe("disposed");
+  expect(readmeRow.lifecycle).toBe("disposed");
+  expect(sharedRow.lifecycle).toBe("mounted");
+  tree.dispose();
+  expect(sharedRow.lifecycle).toBe("disposed");
+});
+
+test("retained Tree drag/drop reports branch and root targets through typed geometry", () => {
+  const renderer = new RecordingRenderer();
+  const moves: string[] = [];
+  const tree = new Tree()
+    .nodes([
+      {
+        id: "source",
+        label: "Source",
+        children: [{ id: "nested", label: "Nested", children: [] }],
+      },
+      { id: "destination", label: "Destination", children: [] },
+    ])
+    .expanded(["source"])
+    .dnd()
+    .onMove((source, target) => moves.push(`${source}->${target ?? "root"}`));
+  tree.mount(renderer, "tree-dnd");
+  const [sourceRow, , destinationRow] = tree.childNodes;
+  const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+  const drag = (phase: "start" | "move" | "end", clientY: number, deltaY: number) => ({
+    type: "drag" as const,
+    id: sourceRow.id,
+    phase,
+    pointerId: 1,
+    pointerType: "mouse" as const,
+    startX: 20,
+    startY: 10,
+    clientX: 20,
+    clientY,
+    deltaX: 0,
+    deltaY,
+    stepX: 0,
+    stepY: deltaY,
+    bounds: { left: 0, top: 0, right: 200, bottom: 20, width: 200, height: 20 },
+    modifiers,
+  });
+  const rect = (top: number, bottom: number) => ({
+    type: "rect" as const,
+    rect: { left: 0, top, right: 200, bottom, width: 200, height: bottom - top },
+  });
+
+  renderer.emit(drag("start", 10, 0));
+  renderer.commandResults.push(rect(0, 120), rect(0, 20), rect(20, 40), rect(40, 60));
+  renderer.emit(drag("move", 50, 40));
+  expect(destinationRow.state.paint.outline).toMatchObject({ width: 1, offset: -1 });
+  renderer.commandResults.push(rect(0, 120), rect(0, 20), rect(20, 40), rect(40, 60));
+  renderer.emit(drag("end", 50, 40));
+  expect(moves).toEqual(["source->destination"]);
+  expect(destinationRow.state.paint.outline).toBeUndefined();
+
+  renderer.emit(drag("start", 10, 0));
+  renderer.commandResults.push(rect(0, 120), rect(0, 20), rect(20, 40));
+  renderer.emit(drag("end", 30, 20));
+  expect(moves).toEqual(["source->destination"]);
+
+  renderer.emit(drag("start", 10, 0));
+  renderer.commandResults.push(rect(0, 120), rect(0, 20), rect(20, 40), rect(40, 60));
+  renderer.emit(drag("end", 80, 70));
+  expect(moves).toEqual(["source->destination", "source->root"]);
+  tree.dispose();
+});
+
 test("typed layout refinements and reactive multi-shadows cover service status chrome", () => {
   const enabled = signal(true);
   const dot = new Dot(8).bindShadows(

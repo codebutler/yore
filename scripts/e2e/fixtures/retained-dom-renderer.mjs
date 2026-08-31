@@ -357,3 +357,70 @@ export async function runRetainedDomContract() {
     unmounted: host.childElementCount === 0,
   };
 }
+
+export function mountRetainedTreeContract() {
+  const { DomRetainedRenderer, retainedWidgets } = window.__retainedDomModules;
+  const { Tree } = retainedWidgets;
+  const host = document.createElement("div");
+  host.id = "retained-tree-contract-host";
+  host.style.cssText = [
+    "position:fixed",
+    "right:24px",
+    "top:24px",
+    "width:320px",
+    "height:280px",
+    "box-sizing:border-box",
+    "padding:8px",
+    "border:1px solid rgb(var(--c-accent) / .4)",
+    "background:var(--bg-window)",
+    "z-index:200001",
+  ].join(";");
+  document.body.append(host);
+
+  const state = { selections: [], toggles: [], contexts: [], keys: [], moves: [] };
+  const tree = new Tree()
+    .wFull()
+    .h(262)
+    .nodes([
+      {
+        id: "projects",
+        label: "Projects",
+        icon: "folder",
+        count: 2,
+        children: [
+          { id: "alpha", label: "Alpha.txt", icon: "file" },
+          { id: "archive", label: "Archive", icon: "folder", children: [] },
+        ],
+      },
+      { id: "shared", label: "Shared", icon: "folder", children: [] },
+    ])
+    .expanded(["projects"])
+    .dnd()
+    .onSelect((id, kind) => state.selections.push(`${id}:${kind}`))
+    .onToggle((id, expanded) => state.toggles.push(`${id}:${expanded}`))
+    .onContext((detail) => state.contexts.push(`${detail.kind}:${detail.id}`))
+    .onKeys((key, preventDefault) => {
+      state.keys.push(key);
+      if (key === "Delete") preventDefault();
+    })
+    .onMove((source, target) => state.moves.push(`${source}->${target ?? "root"}`));
+  const mounted = tree.mount(new DomRetainedRenderer(), host);
+  const alpha = host.querySelector('[role="treeitem"][aria-label="Alpha.txt"]');
+  if (!(alpha instanceof HTMLElement)) throw new Error("retained Tree rows were not realized");
+
+  window.__retainedTreeState = state;
+  window.__retainedTreeAlpha = alpha;
+  window.__retainedTreeIdentity = () =>
+    host.querySelector('[role="treeitem"][aria-label="Alpha.txt"]') === alpha;
+  window.__retainedTreeDispose = () => {
+    mounted.dispose();
+    host.remove();
+  };
+
+  return {
+    labels: [...host.querySelectorAll('[role="treeitem"]')].map((row) => row.ariaLabel),
+    rowHeight: alpha.getBoundingClientRect().height,
+    alphaPaddingLeft: getComputedStyle(alpha).paddingLeft,
+    scrollbar: getComputedStyle(host.querySelector('[role="tree"]')).scrollbarWidth,
+  };
+}

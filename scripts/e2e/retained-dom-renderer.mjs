@@ -45,6 +45,7 @@ try {
       const fixture =
         await import("/scripts/e2e/fixtures/retained-dom-renderer.mjs?retained-contract=1");
       window.__retainedDomContract = fixture.runRetainedDomContract;
+      window.__retainedTreeContract = fixture.mountRetainedTreeContract;
       return { ok: true };
     } catch (error) {
       return { ok: false, error: String(error?.stack || error?.message || error) };
@@ -111,8 +112,74 @@ try {
     focused: true,
   });
   assert.equal(result.unmounted, true);
+
+  const treeInitial = await page.evaluate(() => window.__retainedTreeContract());
+  assert.deepEqual(treeInitial.labels, ["Projects", "Alpha.txt", "Archive", "Shared"]);
+  assert.equal(treeInitial.alphaPaddingLeft, "16px");
+  assert.equal(treeInitial.scrollbar, "thin");
+  assert.ok(treeInitial.rowHeight >= 16 && treeInitial.rowHeight <= 20);
+
+  const treeHost = page.locator("#retained-tree-contract-host");
+  const tree = treeHost.locator('[role="tree"]');
+  const alpha = treeHost.locator('[role="treeitem"][aria-label="Alpha.txt"]');
+  await alpha.click();
+  const projects = treeHost.locator('[role="treeitem"][aria-label="Projects"]');
+  const collapse = projects.locator('[aria-label="Collapse"]');
+  assert.equal(
+    await collapse.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      return (
+        document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2) ===
+        element
+      );
+    }),
+    true,
+  );
+  await collapse.evaluate((element) => element.click());
+  assert.equal(await projects.getAttribute("aria-expanded"), "false");
+  const projectsTwisty = projects.locator("span").first();
+  assert.equal(await projectsTwisty.getAttribute("aria-label"), "Expand");
+  await projectsTwisty.evaluate((element) => element.click());
+  assert.equal(await page.evaluate(() => window.__retainedTreeIdentity()), true);
+  await alpha.click({ button: "right" });
+  await tree.focus();
+  await page.keyboard.press("Delete");
+
+  const drag = async (source, target) => {
+    const from = await source.boundingBox();
+    const to = await target.boundingBox();
+    assert.ok(from && to);
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 6 });
+    await page.mouse.up();
+  };
+  await drag(alpha, treeHost.locator('[role="treeitem"][aria-label="Shared"]'));
+  const treeBounds = await tree.boundingBox();
+  assert.ok(treeBounds);
+  await drag(alpha, {
+    boundingBox: async () => ({
+      x: treeBounds.x + 16,
+      y: treeBounds.y + treeBounds.height - 18,
+      width: 1,
+      height: 1,
+    }),
+  });
+
+  assert.deepEqual(await page.evaluate(() => window.__retainedTreeState), {
+    selections: ["alpha:leaf"],
+    toggles: ["projects:false", "projects:true"],
+    contexts: ["leaf:alpha"],
+    keys: ["Delete"],
+    moves: ["alpha->shared", "alpha->root"],
+  });
+  const screenshotPath = process.env.YORE_TREE_SCREENSHOT || "/tmp/pc950-retained-tree.png";
+  await treeHost.screenshot({ path: screenshotPath });
+  console.log(`SCREENSHOT ${screenshotPath}`);
+  await page.evaluate(() => window.__retainedTreeDispose());
+  assert.equal(await treeHost.count(), 0);
   assert.deepEqual(errors, []);
-  console.log("PASS retained DOM identity, focus, caret, scroll, commands, and disposal");
+  console.log("PASS retained DOM identity, Tree input, geometry, drag routing, and disposal");
 } finally {
   await browser.close();
 }

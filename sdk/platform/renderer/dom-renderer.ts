@@ -141,6 +141,7 @@ class DomTree {
   readonly elements = new WeakMap<Element, WidgetId>();
   readonly listeners: Array<() => void> = [];
   readonly drags = new Map<number, DragTrack>();
+  readonly suppressedClicks = new Set<WidgetId>();
   stopped = false;
 
   constructor(
@@ -547,6 +548,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   if ("pointerEvents" in changes) setStyle(style, "pointer-events", changes.pointerEvents);
   if ("touchAction" in changes) setStyle(style, "touch-action", changes.touchAction);
   if ("userSelect" in changes) setStyle(style, "user-select", changes.userSelect);
+  if ("scrollbar" in changes) setStyle(style, "scrollbar-width", changes.scrollbar);
   if ("typography" in changes) {
     const typography = changes.typography;
     setStyle(
@@ -983,6 +985,14 @@ function listen(
 function installEventRouting(tree: DomTree, root: HTMLElement): void {
   listen(tree, root, "click", (nativeEvent) => {
     const event = nativeEvent as MouseEvent;
+    for (const value of event.composedPath()) {
+      if (!(value instanceof Element)) continue;
+      const id = tree.elements.get(value);
+      if (id === undefined || !tree.suppressedClicks.delete(id)) continue;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const target = eventAttachment(tree, event);
     if (!target) return;
     // Activating a compound label emits one click from the label/span and a
@@ -999,6 +1009,21 @@ function installEventRouting(tree: DomTree, root: HTMLElement): void {
         clientY: event.clientY,
         clickCount: event.detail,
         bounds: rect(target.element),
+        modifiers: modifiers(event),
+      }),
+    );
+  });
+  listen(tree, root, "contextmenu", (nativeEvent) => {
+    const event = nativeEvent as MouseEvent;
+    const target = interactionAttachment(tree, event, "contextPress");
+    if (!target) return;
+    respond(
+      event,
+      tree.events({
+        type: "context-press",
+        id: target.id,
+        clientX: event.clientX,
+        clientY: event.clientY,
         modifiers: modifiers(event),
       }),
     );
@@ -1093,6 +1118,14 @@ function installEventRouting(tree: DomTree, root: HTMLElement): void {
             lastY: event.clientY,
           };
           tree.drags.set(event.pointerId, track);
+          // Synthetic contract events do not represent an active native pointer
+          // and browsers reject capture for them. Real pointer drags capture so
+          // routing continues after the pointer leaves a narrow source row.
+          try {
+            dragTarget.element.setPointerCapture(event.pointerId);
+          } catch {
+            // The drag still routes while the pointer remains inside the root.
+          }
           respond(
             event,
             tree.events({
@@ -1148,7 +1181,19 @@ function installEventRouting(tree: DomTree, root: HTMLElement): void {
             );
             track.lastX = event.clientX;
             track.lastY = event.clientY;
-            if (dragPhase !== "move") tree.drags.delete(event.pointerId);
+            if (dragPhase !== "move") {
+              if (
+                dragPhase === "end" &&
+                Math.hypot(event.clientX - track.startX, event.clientY - track.startY) >= 4
+              ) {
+                tree.suppressedClicks.add(track.attachment.id);
+                setTimeout(() => tree.suppressedClicks.delete(track.attachment.id), 0);
+              }
+              if (track.attachment.element.hasPointerCapture(event.pointerId)) {
+                track.attachment.element.releasePointerCapture(event.pointerId);
+              }
+              tree.drags.delete(event.pointerId);
+            }
           }
         }
       }

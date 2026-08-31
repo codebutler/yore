@@ -19,6 +19,25 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
+    const vfs = await import("/js/vfs/index.ts");
+    const mkdirp = async (path) => {
+      let current = "";
+      for (const part of path.split("/").filter(Boolean)) {
+        current += `/${part}`;
+        if (current !== "/Home" && !(await vfs.stat(current))) await vfs.mkdir(current);
+      }
+    };
+    await mkdirp("/Home/Library/Web/Public/assets");
+    await vfs.write("/Home/Library/Web/Public/index.html", {
+      type: "webpage",
+      name: "index.html",
+      body: "<h1>Retained Tree</h1>",
+    });
+    await vfs.write("/Home/Library/Web/Public/assets/site.css", {
+      type: "text",
+      name: "site.css",
+      body: "body { color: navy; }",
+    });
     const registry = await import("/js/app-registry.ts");
     await registry.openApp("settings-yorenet");
   });
@@ -42,6 +61,19 @@ try {
   await win.getByText(/Live data\. Visitors interact with this/).waitFor();
   await win.getByRole("button", { name: "Files", exact: true }).click();
   await win.getByText(/Read-only here/).waitFor();
+  const filesTree = win.getByRole("tree");
+  await filesTree.getByRole("treeitem", { name: "index.html" }).click();
+  assert.equal(
+    await filesTree.getByRole("treeitem", { name: "index.html" }).getAttribute("aria-selected"),
+    "true",
+  );
+  assert.deepEqual(await filesTree.getByRole("treeitem").allInnerTexts(), [
+    "assets",
+    "site.css",
+    "index.html",
+    "index.md",
+  ]);
+  await win.screenshot({ path: `${out}/pc-950-yorenet-files.png` });
   await win.getByRole("button", { name: "Request Log", exact: true }).click();
   await win.getByText(/In-memory only/).waitFor();
 
@@ -62,7 +94,7 @@ try {
   await win.waitFor({ state: "detached" });
   assert.deepEqual(errors, []);
   console.log("PASS YoreNet service tabs, live toggle, and close lifecycle");
-  for (const name of ["status", "sharing", "web", "shell"]) {
+  for (const name of ["status", "sharing", "web", "files", "shell"]) {
     console.log(`SHOT ${out}/pc-950-yorenet-${name}.png`);
   }
 } finally {

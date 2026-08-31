@@ -184,7 +184,7 @@ export class RetainedNode {
     assertAlive(this);
     const keep = new Set(children);
     if (keep.size !== children.length) throw new Error("duplicate retained child");
-    for (const child of [...this.children]) if (!keep.has(child)) this.remove(child);
+    for (const child of this.children.slice()) if (!keep.has(child)) this.remove(child);
     children.forEach((child, index) => this.insert(child, index));
     return this;
   }
@@ -300,7 +300,7 @@ class MountedRoot<TTarget, TTree> {
   queue(patch: RenderPatch): void {
     if (this.#stopped) return;
     if (patch.type === "dispose") {
-      for (const key of [...this.#coalesced.keys()]) {
+      for (const key of this.#coalesced.keys()) {
         if (key.startsWith(`${patch.id}:`)) this.#coalesced.delete(key);
       }
       this.#ordered = this.#ordered.filter(

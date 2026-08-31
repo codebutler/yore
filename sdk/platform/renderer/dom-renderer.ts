@@ -1,0 +1,541 @@
+// Private DOM realization for the retained UI protocol (#950).
+//
+// Browser nodes and browser-shaped operations stop here. The renderer keeps
+// one stable native node per mounted widget identity and updates it in place;
+// child reconciliation moves existing nodes instead of rebuilding subtrees.
+
+import type {
+  ContentState,
+  ControlState,
+  Insets,
+  InteractionState,
+  LayoutState,
+  Length,
+  PaintState,
+  RenderCommand,
+  RenderPatch,
+  RenderResult,
+  RetainedRenderer,
+  RetainedSnapshot,
+  SemanticsState,
+  ThemeColor,
+  WidgetId,
+  WidgetKind,
+} from "./types.ts";
+
+interface Attachment {
+  readonly id: WidgetId;
+  readonly kind: WidgetKind;
+  readonly element: HTMLElement;
+  parent: WidgetId | null;
+  children: WidgetId[];
+}
+
+class DomTree {
+  readonly attachments = new Map<WidgetId, Attachment>();
+  stopped = false;
+
+  constructor(
+    readonly rootId: WidgetId,
+    readonly target: Element,
+  ) {}
+}
+
+function elementFor(kind: WidgetKind): HTMLElement {
+  switch (kind) {
+    case "button":
+      return document.createElement("button");
+    case "text-field": {
+      const input = document.createElement("input");
+      input.type = "text";
+      return input;
+    }
+    case "text-area":
+      return document.createElement("textarea");
+    case "checkbox": {
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      return input;
+    }
+    case "radio": {
+      const input = document.createElement("input");
+      input.type = "radio";
+      return input;
+    }
+    case "slider": {
+      const input = document.createElement("input");
+      input.type = "range";
+      return input;
+    }
+    case "select":
+      return document.createElement("select");
+    case "progress":
+      return document.createElement("progress");
+    case "image":
+      return document.createElement("img");
+    case "separator":
+      return document.createElement("hr");
+    case "canvas":
+    case "engine-surface":
+      return document.createElement("canvas");
+    case "media-player":
+      return document.createElement("video");
+    case "web-view":
+      return document.createElement("iframe");
+    case "label":
+    case "text":
+    case "icon":
+    case "badge":
+      return document.createElement("span");
+    case "list":
+      return document.createElement("ul");
+    case "data-table":
+      return document.createElement("table");
+    case "application-window":
+    case "dialog":
+    case "sheet":
+      return document.createElement("section");
+    default:
+      return document.createElement("div");
+  }
+}
+
+function length(value: Length): string {
+  switch (value.unit) {
+    case "px":
+      return `${value.value}px`;
+    case "percent":
+      return `${value.value}%`;
+    case "fraction":
+      return `${value.value}fr`;
+    case "fill":
+      return "100%";
+    case "content":
+      return "fit-content";
+    case "auto":
+      return "auto";
+  }
+}
+
+function insets(value: Insets): string {
+  return `${value.top}px ${value.right}px ${value.bottom}px ${value.left}px`;
+}
+
+function color(value: ThemeColor): string {
+  if ("rgb" in value) {
+    const [red, green, blue] = value.rgb;
+    return `rgb(${red} ${green} ${blue} / ${value.opacity})`;
+  }
+  if ("opacity" in value) {
+    const name = value.token === "foreground" ? "fg" : value.token;
+    return `rgb(var(--c-${name}) / ${value.opacity})`;
+  }
+  return `var(--bg-${value.token})`;
+}
+
+function setStyle(style: CSSStyleDeclaration, name: string, value: string | undefined): void {
+  if (value === undefined) style.removeProperty(name);
+  else style.setProperty(name, value);
+}
+
+function px(value: number | undefined): string | undefined {
+  return value === undefined ? undefined : `${value}px`;
+}
+
+function setAttribute(element: HTMLElement, name: string, value: string | undefined): void {
+  if (value === undefined) element.removeAttribute(name);
+  else element.setAttribute(name, value);
+}
+
+function textControl(element: HTMLElement): HTMLInputElement | HTMLTextAreaElement | null {
+  return element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
+    ? element
+    : null;
+}
+
+function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void {
+  const style = element.style;
+  if ("mode" in changes) {
+    const mode = changes.mode;
+    setStyle(
+      style,
+      "display",
+      mode === undefined ? undefined : mode === "block" ? "block" : "flex",
+    );
+    setStyle(
+      style,
+      "flex-direction",
+      mode === "row" ? "row" : mode === "column" ? "column" : undefined,
+    );
+    setStyle(style, "position", mode === "stack" ? "relative" : undefined);
+  }
+  const lengths: ReadonlyArray<[keyof LayoutState, string]> = [
+    ["width", "width"],
+    ["height", "height"],
+    ["minWidth", "min-width"],
+    ["minHeight", "min-height"],
+    ["maxWidth", "max-width"],
+    ["maxHeight", "max-height"],
+  ];
+  for (const [key, property] of lengths) {
+    if (key in changes) {
+      const value = changes[key] as Length | undefined;
+      setStyle(style, property, value && length(value));
+    }
+  }
+  if ("grow" in changes) setStyle(style, "flex-grow", changes.grow?.toString());
+  if ("shrink" in changes) setStyle(style, "flex-shrink", changes.shrink?.toString());
+  if ("gap" in changes) setStyle(style, "gap", px(changes.gap));
+  if ("padding" in changes) setStyle(style, "padding", changes.padding && insets(changes.padding));
+  if ("margin" in changes) setStyle(style, "margin", changes.margin && insets(changes.margin));
+  if ("align" in changes) {
+    const align =
+      changes.align === "start" || changes.align === "end"
+        ? `flex-${changes.align}`
+        : changes.align;
+    setStyle(style, "align-items", align);
+  }
+  if ("justify" in changes) {
+    const values = {
+      start: "flex-start",
+      center: "center",
+      end: "flex-end",
+      between: "space-between",
+      around: "space-around",
+    } as const;
+    setStyle(style, "justify-content", changes.justify && values[changes.justify]);
+  }
+  if ("wrap" in changes)
+    setStyle(
+      style,
+      "flex-wrap",
+      changes.wrap === undefined ? undefined : changes.wrap ? "wrap" : "nowrap",
+    );
+  if ("columns" in changes)
+    setStyle(
+      style,
+      "grid-template-columns",
+      changes.columns === undefined ? undefined : `repeat(${changes.columns}, minmax(0, 1fr))`,
+    );
+  if ("overflowX" in changes) setStyle(style, "overflow-x", changes.overflowX);
+  if ("overflowY" in changes) setStyle(style, "overflow-y", changes.overflowY);
+  if ("hidden" in changes) element.hidden = changes.hidden ?? false;
+}
+
+function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
+  const style = element.style;
+  if ("foreground" in changes)
+    setStyle(style, "color", changes.foreground && color(changes.foreground));
+  if ("background" in changes)
+    setStyle(style, "background-color", changes.background && color(changes.background));
+  if ("border" in changes) {
+    const border = changes.border;
+    setStyle(
+      style,
+      "border",
+      border && `${border.width}px ${border.pattern} ${color(border.color)}`,
+    );
+  }
+  if ("radius" in changes) setStyle(style, "border-radius", px(changes.radius));
+  if ("opacity" in changes) setStyle(style, "opacity", changes.opacity?.toString());
+  if ("cursor" in changes) setStyle(style, "cursor", changes.cursor);
+  if ("typography" in changes) {
+    const typography = changes.typography;
+    setStyle(
+      style,
+      "font-family",
+      typography?.family === "mono"
+        ? "var(--font-mono, monospace)"
+        : typography?.family === "ui"
+          ? "var(--font-ui, sans-serif)"
+          : undefined,
+    );
+    setStyle(style, "font-size", px(typography?.size));
+    setStyle(style, "font-weight", typography?.weight);
+    setStyle(style, "line-height", typography?.lineHeight?.toString());
+    setStyle(style, "text-align", typography?.align);
+    setStyle(
+      style,
+      "text-transform",
+      typography?.uppercase === undefined ? undefined : typography.uppercase ? "uppercase" : "none",
+    );
+    setStyle(
+      style,
+      "white-space",
+      typography?.nowrap === undefined ? undefined : typography.nowrap ? "nowrap" : "normal",
+    );
+  }
+}
+
+function applyContent(attachment: Attachment, changes: Partial<ContentState>): void {
+  const { element, kind } = attachment;
+  if ("text" in changes && attachment.children.length === 0) {
+    const value = changes.text ?? "";
+    if (element.textContent !== value) element.textContent = value;
+  }
+  if ("icon" in changes && kind === "icon") {
+    const value = changes.icon ?? "";
+    if (element.textContent !== value) element.textContent = value;
+  }
+  if (element instanceof HTMLImageElement) {
+    if ("imageSource" in changes) {
+      if (changes.imageSource === undefined) element.removeAttribute("src");
+      else element.src = changes.imageSource;
+    }
+    if ("imageAlt" in changes) element.alt = changes.imageAlt ?? "";
+  }
+  if ("headingLevel" in changes) {
+    if (changes.headingLevel === undefined) element.removeAttribute("aria-level");
+    else element.setAttribute("aria-level", String(changes.headingLevel));
+  }
+}
+
+function applyControl(element: HTMLElement, changes: Partial<ControlState>): void {
+  const input = textControl(element);
+  if ("value" in changes) {
+    const value = changes.value ?? "";
+    if (input && input.value !== value) input.value = value;
+    else if (element instanceof HTMLSelectElement && element.value !== value) element.value = value;
+  }
+  if ("checked" in changes && element instanceof HTMLInputElement)
+    element.checked = changes.checked ?? false;
+  if ("selected" in changes && element instanceof HTMLOptionElement)
+    element.selected = changes.selected ?? false;
+  if ("enabled" in changes && "disabled" in element)
+    (element as HTMLButtonElement).disabled = changes.enabled === false;
+  if ("readOnly" in changes && input) input.readOnly = changes.readOnly ?? false;
+  if ("required" in changes && input) input.required = changes.required ?? false;
+  if ("placeholder" in changes && input) input.placeholder = changes.placeholder ?? "";
+  if (element instanceof HTMLInputElement) {
+    if ("min" in changes) setAttribute(element, "min", changes.min?.toString());
+    if ("max" in changes) setAttribute(element, "max", changes.max?.toString());
+    if ("step" in changes) setAttribute(element, "step", changes.step?.toString());
+  }
+  if ("progress" in changes && element instanceof HTMLProgressElement) {
+    setAttribute(element, "value", changes.progress?.toString());
+  }
+}
+
+function applySemantics(element: HTMLElement, changes: Partial<SemanticsState>): void {
+  if ("role" in changes) setAttribute(element, "role", changes.role);
+  if ("label" in changes) setAttribute(element, "aria-label", changes.label);
+  if ("description" in changes) setAttribute(element, "aria-description", changes.description);
+  if ("focusable" in changes && !("tabIndex" in changes))
+    element.tabIndex = changes.focusable ? 0 : -1;
+  if ("tabIndex" in changes) setAttribute(element, "tabindex", changes.tabIndex?.toString());
+  if ("expanded" in changes) setAttribute(element, "aria-expanded", changes.expanded?.toString());
+  if ("pressed" in changes) setAttribute(element, "aria-pressed", changes.pressed?.toString());
+  if ("current" in changes) setAttribute(element, "aria-current", changes.current?.toString());
+  if ("live" in changes) setAttribute(element, "aria-live", changes.live);
+}
+
+function applyInteractions(_element: HTMLElement, _changes: Partial<InteractionState>): void {
+  // Listener presence is semantic state. Typed event routing is installed in
+  // the renderer integration slice; it never crosses a native event upward.
+}
+
+function complete(tree: DomTree, attachment: Attachment, snapshot: RetainedSnapshot): void {
+  applyLayout(attachment.element, snapshot.state.layout);
+  applyPaint(attachment.element, snapshot.state.paint);
+  applyContent(attachment, snapshot.state.content);
+  applyControl(attachment.element, snapshot.state.control);
+  applySemantics(attachment.element, snapshot.state.semantics);
+  applyInteractions(attachment.element, snapshot.state.interactions);
+  reconcileChildren(tree, attachment, snapshot.children, new Map());
+}
+
+function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
+  const existing = tree.attachments.get(snapshot.id);
+  if (existing) {
+    complete(tree, existing, snapshot);
+    return existing;
+  }
+  const attachment: Attachment = {
+    id: snapshot.id,
+    kind: snapshot.kind,
+    element: elementFor(snapshot.kind),
+    parent: null,
+    children: [],
+  };
+  tree.attachments.set(snapshot.id, attachment);
+  complete(tree, attachment, snapshot);
+  return attachment;
+}
+
+function placeBefore(parent: HTMLElement, child: HTMLElement, before: ChildNode | null): void {
+  // moveBefore preserves focus/fullscreen/popover state, but the platform only
+  // permits its atomic path once both nodes participate in a live document.
+  if (parent.isConnected && child.isConnected) parent.moveBefore(child, before);
+  else parent.insertBefore(child, before);
+}
+
+function reconcileChildren(
+  tree: DomTree,
+  parent: Attachment,
+  snapshots: readonly RetainedSnapshot[],
+  futureParents: ReadonlyMap<WidgetId, WidgetId>,
+): void {
+  const nextIds = snapshots.map((snapshot) => snapshot.id);
+  const next = new Set(nextIds);
+  for (const id of parent.children) {
+    if (next.has(id)) continue;
+    const child = tree.attachments.get(id);
+    if (child) {
+      if (futureParents.has(id)) continue;
+      child.parent = null;
+      child.element.remove();
+    }
+  }
+  const realized = snapshots.map((snapshot) => realize(tree, snapshot));
+  let before: ChildNode | null = null;
+  for (let index = realized.length - 1; index >= 0; index--) {
+    const child = realized[index];
+    if (child.element.parentNode !== parent.element || child.element.nextSibling !== before) {
+      placeBefore(parent.element, child.element, before);
+    }
+    before = child.element;
+  }
+  for (const child of realized) {
+    if (child.parent !== null && child.parent !== parent.id) {
+      const oldParent = tree.attachments.get(child.parent);
+      if (oldParent) oldParent.children = oldParent.children.filter((id) => id !== child.id);
+    }
+    child.parent = parent.id;
+  }
+  parent.children = nextIds;
+}
+
+function forget(tree: DomTree, id: WidgetId): void {
+  const attachment = tree.attachments.get(id);
+  if (!attachment) return;
+  for (const child of attachment.children) forget(tree, child);
+  attachment.element.remove();
+  tree.attachments.delete(id);
+}
+
+function attachment(tree: DomTree, id: WidgetId): Attachment {
+  const found = tree.attachments.get(id);
+  if (!found) throw new Error(`retained DOM attachment ${id} is unavailable`);
+  return found;
+}
+
+export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
+  mount(root: RetainedSnapshot, target: Element): DomTree {
+    const tree = new DomTree(root.id, target);
+    const rootAttachment = realize(tree, root);
+    target.append(rootAttachment.element);
+    return tree;
+  }
+
+  apply(tree: DomTree, patches: readonly RenderPatch[]): void {
+    if (tree.stopped) throw new Error("retained DOM tree is unmounted");
+    const futureParents = new Map<WidgetId, WidgetId>();
+    for (const patch of patches) {
+      if (patch.type !== "children") continue;
+      for (const child of patch.children) futureParents.set(child.id, patch.id);
+    }
+    for (const patch of patches) {
+      if (patch.type === "dispose" || patch.type === "release") {
+        forget(tree, patch.id);
+        continue;
+      }
+      const current = attachment(tree, patch.id);
+      switch (patch.type) {
+        case "layout":
+          applyLayout(current.element, patch.changes);
+          break;
+        case "paint":
+          applyPaint(current.element, patch.changes);
+          break;
+        case "content":
+          applyContent(current, patch.changes);
+          break;
+        case "control":
+          applyControl(current.element, patch.changes);
+          break;
+        case "semantics":
+          applySemantics(current.element, patch.changes);
+          break;
+        case "interactions":
+          applyInteractions(current.element, patch.changes);
+          break;
+        case "children":
+          reconcileChildren(tree, current, patch.children, futureParents);
+          break;
+      }
+    }
+  }
+
+  command(tree: DomTree, command: RenderCommand): RenderResult {
+    if (tree.stopped) throw new Error("retained DOM tree is unmounted");
+    const element = attachment(tree, command.id).element;
+    switch (command.type) {
+      case "focus":
+        element.focus({ preventScroll: command.preventScroll });
+        return { type: "none" };
+      case "blur":
+        element.blur();
+        return { type: "none" };
+      case "activate":
+        element.click();
+        return { type: "none" };
+      case "measure": {
+        const rect = element.getBoundingClientRect();
+        return {
+          type: "rect",
+          rect: {
+            left: rect.left,
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+            width: rect.width,
+            height: rect.height,
+          },
+        };
+      }
+      case "scroll-into-view":
+        element.scrollIntoView({ block: command.block });
+        return { type: "none" };
+      case "scroll-to":
+        element.scrollTo({ left: command.left, top: command.top });
+        return { type: "none" };
+      case "read-text-selection": {
+        const control = textControl(element);
+        const start = control?.selectionStart;
+        const end = control?.selectionEnd;
+        const direction = control?.selectionDirection ?? "none";
+        return {
+          type: "text-selection",
+          selection:
+            start === null || start === undefined || end === null || end === undefined
+              ? null
+              : { start, end, direction },
+        };
+      }
+      case "set-text-selection": {
+        const control = textControl(element);
+        if (!control) throw new Error("text selection requires a text control");
+        control.setSelectionRange(
+          command.selection.start,
+          command.selection.end,
+          command.selection.direction,
+        );
+        return { type: "none" };
+      }
+      case "capture-pointer":
+        element.setPointerCapture(command.pointerId);
+        return { type: "none" };
+      case "release-pointer":
+        if (element.hasPointerCapture(command.pointerId))
+          element.releasePointerCapture(command.pointerId);
+        return { type: "none" };
+    }
+  }
+
+  unmount(tree: DomTree): void {
+    if (tree.stopped) return;
+    tree.stopped = true;
+    forget(tree, tree.rootId);
+    tree.attachments.clear();
+  }
+}

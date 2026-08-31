@@ -11,6 +11,7 @@ import {
   Grid,
   Heading,
   Image,
+  Input,
   Label,
   List,
   Panel,
@@ -275,6 +276,36 @@ test("panel, empty state, and technical text remain typed composition", () => {
         },
       },
     ],
+  });
+});
+
+test("tinted secondary buttons use an opaque retained recipe", () => {
+  const button = new Button().text("Join").tint();
+
+  expect(button.snapshot()).toMatchObject({
+    kind: "button",
+    state: {
+      content: { text: "Join" },
+      paint: { recipe: "tint-button" },
+      control: { enabled: true },
+      semantics: { role: "button" },
+    },
+  });
+});
+
+test("single-line inputs keep their source-compatible flexible geometry", () => {
+  const input = new Input();
+
+  expect(input.snapshot()).toMatchObject({
+    kind: "text-field",
+    state: {
+      layout: {
+        grow: 1,
+        shrink: 1,
+        minWidth: { unit: "px", value: 0 },
+        height: { unit: "px", value: 26 },
+      },
+    },
   });
 });
 

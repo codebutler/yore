@@ -168,6 +168,7 @@ export type PaintRecipe =
   | "window"
   | "toolbar"
   | "button"
+  | "tint-button"
   | "ghost-button"
   | "input"
   | "select"

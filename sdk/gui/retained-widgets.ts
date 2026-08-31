@@ -403,12 +403,29 @@ export class RWidget extends RetainedNode {
     return this.own(effect(() => this.layout({ hidden: !value.get() })));
   }
 
-  onClick(handler: (sample: PressSample) => RetainedEventResponse | void): this {
-    return this.onPress(handler);
+  onClick(handler: (sample: PressSample) => RetainedEventResponse | void | Promise<void>): this {
+    return this.onPress((sample) => {
+      const response = handler(sample);
+      if (response instanceof Promise) {
+        void response;
+        return;
+      }
+      return response;
+    });
   }
 
-  onDoubleClick(handler: (sample: PressSample) => RetainedEventResponse | void): this {
-    return this.onPress((sample) => (sample.clickCount > 1 ? handler(sample) : undefined));
+  onDoubleClick(
+    handler: (sample: PressSample) => RetainedEventResponse | void | Promise<void>,
+  ): this {
+    return this.onPress((sample) => {
+      if (sample.clickCount <= 1) return;
+      const response = handler(sample);
+      if (response instanceof Promise) {
+        void response;
+        return;
+      }
+      return response;
+    });
   }
 
   onPointer(handler: (sample: PointerSample) => RetainedEventResponse | void): this {
@@ -616,6 +633,10 @@ export class RButton extends RWidget {
   bindPressed(value: ReadSignal<boolean>): this {
     return this.own(effect(() => this.semantics({ pressed: value.get() })));
   }
+
+  tint(): this {
+    return this.paint({ recipe: "tint-button" });
+  }
 }
 
 class RTextControl extends RWidget {
@@ -709,6 +730,7 @@ class RTextControl extends RWidget {
 export class RInput extends RTextControl {
   constructor() {
     super("text-field");
+    this.grow().minW(0).h(26);
   }
 }
 

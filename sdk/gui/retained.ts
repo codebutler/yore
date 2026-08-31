@@ -229,6 +229,13 @@ export class RetainedNode {
     return this.#on("focus", handler, phase);
   }
 
+  onLinkEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "link" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("link", handler, phase);
+  }
+
   onScrollEvent(
     handler: RetainedEventHandler<Extract<RetainedEvent, { type: "scroll" }>>,
     phase: RetainedEventPhase = "bubble",

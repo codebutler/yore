@@ -23,12 +23,14 @@ import {
   AudioPlayer,
   VideoPlayer,
   WebView,
+  HtmlDocument,
   Icon,
   IconGrid,
   InlineCode,
   Input,
   Label,
   LabeledToolButton,
+  NavGroup,
   List,
   ListDetail,
   ListRow,
@@ -265,6 +267,55 @@ test("media players and web views retain capability state without native handles
   expect(audio.state.content.mediaSource).toBeUndefined();
   expect(frame.state.content).toMatchObject({ webDocument: "<p>Preview</p>" });
   expect(frame.state.content.webSource).toBeUndefined();
+});
+
+test("trusted documents and navigation groups remain closed retained composition", () => {
+  const renderer = new RecordingRenderer();
+  const canBack = signal(false);
+  const links: string[] = [];
+  const calls: string[] = [];
+  const document = new HtmlDocument("markdown")
+    .document('<div class="md-doc"><a href="help://tasks">Tasks</a></div>')
+    .onLink((href) => links.push(href));
+  const nav = new NavGroup({
+    back: { tooltip: "Back", enabled: canBack, onClick: () => calls.push("back") },
+    forward: { tooltip: "Forward", enabled: () => false, onClick: () => calls.push("forward") },
+    home: { tooltip: "Home", onClick: () => calls.push("home") },
+    gap: 2,
+  });
+  const root = new Box().child(nav).child(document);
+  root.mount(renderer, "help");
+
+  expect(root.snapshot()).toMatchObject({
+    children: [
+      {
+        kind: "box",
+        state: { layout: { mode: "row", gap: 2 } },
+        children: [
+          { kind: "button", state: { control: { enabled: false } } },
+          { kind: "button", state: { control: { enabled: false } } },
+          { kind: "button", state: { control: { enabled: true } } },
+        ],
+      },
+      {
+        kind: "html-document",
+        state: {
+          content: {
+            htmlProfile: "markdown",
+            htmlDocument: '<div class="md-doc"><a href="help://tasks">Tasks</a></div>',
+          },
+          interactions: { link: true },
+        },
+      },
+    ],
+  });
+  expect(renderer.emit({ type: "link", id: document.id, href: "help://tasks" })).toEqual({
+    type: "consume",
+  });
+  expect(links).toEqual(["help://tasks"]);
+  canBack.set(true);
+  expect(nav.backBtn.state.control.enabled).toBe(true);
+  root.dispose();
 });
 
 test("retained SplitView composes a clamped pixel divider with stable pane identity", () => {

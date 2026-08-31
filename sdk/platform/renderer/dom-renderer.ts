@@ -27,6 +27,7 @@ import type {
   WidgetId,
   WidgetKind,
 } from "./types.ts";
+import { MARKDOWN_DOCUMENT_CSS } from "./document-recipes.ts";
 
 interface Attachment {
   readonly id: WidgetId;
@@ -34,6 +35,8 @@ interface Attachment {
   readonly element: HTMLElement;
   readonly controlElement: HTMLElement | null;
   readonly contentElement: HTMLElement | null;
+  readonly documentRoot: ShadowRoot | null;
+  documentSheet: CSSStyleSheet | null;
   parent: WidgetId | null;
   children: WidgetId[];
   iconClass: string | null;
@@ -75,7 +78,7 @@ textarea[data-yore-recipe="input"] { height:auto; padding:4px 6px; font-family:'
 [data-yore-recipe="segmented-item"] { box-sizing:border-box; min-width:0; height:31px; border:1px solid transparent; border-radius:0; background:transparent; color:rgb(var(--c-fg) / .9); padding:5px 14px; font:inherit; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="segmented-item"][aria-pressed="true"] { background:rgb(var(--c-accent) / .45); }
 [data-yore-recipe="tabs"] { box-sizing:border-box; display:flex; flex-wrap:nowrap; gap:2px; padding:4px 6px 0; border-bottom:1px solid rgb(var(--c-accent) / .4); background:rgb(var(--c-accent) / .08); overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; }
-[data-yore-recipe="tab"] { box-sizing:border-box; display:inline-flex; align-items:center; flex:0 0 auto; gap:6px; margin-bottom:-1px; border:1px solid rgb(var(--c-accent) / .3); border-bottom:0; border-radius:0; padding:4px 14px 5px; background:rgb(var(--c-accent) / .04); color:rgb(var(--c-fg) / .65); font-family:'VT323',monospace; font-size:14px; white-space:nowrap; outline:none; cursor:var(--cursor-pointer, pointer); }
+[data-yore-recipe="tab"] { box-sizing:border-box; display:inline-flex; align-items:center; flex:0 0 auto; gap:6px; margin-bottom:-1px; border:1px solid rgb(var(--c-accent) / .3); border-bottom:0; border-radius:0; padding:4px 14px 5px; background:rgb(var(--c-accent) / .04); color:rgb(var(--c-fg) / .65); font-family:'VT323',monospace; font-size:14px; line-height:15px; white-space:nowrap; outline:none; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="tab"]:hover { color:rgb(var(--c-fg) / .9); }
 [data-yore-recipe="tab"][aria-selected="true"] { border-color:rgb(var(--c-accent) / .65); border-bottom-color:rgb(var(--c-accent) / .16); background:rgb(var(--c-accent) / .16); color:rgb(var(--c-fg) / .95); font-weight:600; }
 [data-yore-recipe="tab"]:focus-visible { outline:1px dotted rgb(var(--c-accent) / .85); outline-offset:-3px; }
@@ -266,6 +269,8 @@ function elementFor(
       return document.createElement(content.mediaType === "audio" ? "audio" : "video");
     case "web-view":
       return document.createElement("iframe");
+    case "html-document":
+      return document.createElement("div");
     case "label":
       return document.createElement("div");
     case "text-run":
@@ -884,6 +889,23 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
     if ("webReferrerPolicy" in changes)
       setAttribute(element, "referrerpolicy", changes.webReferrerPolicy);
   }
+  if (attachment.documentRoot) {
+    if ("htmlProfile" in changes) {
+      const css = changes.htmlProfile === "markdown" ? MARKDOWN_DOCUMENT_CSS : null;
+      if (css) {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(css);
+        attachment.documentSheet = sheet;
+        attachment.documentRoot.adoptedStyleSheets = [sheet];
+      } else {
+        attachment.documentSheet = null;
+        attachment.documentRoot.adoptedStyleSheets = [];
+      }
+    }
+    if ("htmlDocument" in changes) {
+      attachment.documentRoot.innerHTML = changes.htmlDocument ?? "";
+    }
+  }
   if ("headingLevel" in changes) {
     if (changes.headingLevel === undefined) element.removeAttribute("aria-level");
     else element.setAttribute("aria-level", String(changes.headingLevel));
@@ -995,12 +1017,16 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     (snapshot.kind === "checkbox" || snapshot.kind === "radio") &&
     snapshot.state.content.text !== undefined;
   const element = elementFor(snapshot.kind, compoundControl, snapshot.state.content);
+  const documentRoot =
+    snapshot.kind === "html-document" ? element.attachShadow({ mode: "open" }) : null;
   const attachment: Attachment = {
     id: snapshot.id,
     kind: snapshot.kind,
     element,
     controlElement: compoundControl ? element.querySelector<HTMLInputElement>("input") : null,
     contentElement: compoundControl ? element.querySelector<HTMLElement>("span") : null,
+    documentRoot,
+    documentSheet: null,
     parent: null,
     children: [],
     iconClass: null,
@@ -1162,6 +1188,18 @@ function installEventRouting(tree: DomTree, root: HTMLElement): void {
       event.preventDefault();
       event.stopPropagation();
       return;
+    }
+    const linkTarget = interactionAttachment(tree, event, "link");
+    if (linkTarget) {
+      const anchor = event
+        .composedPath()
+        .find((value): value is HTMLAnchorElement => value instanceof HTMLAnchorElement);
+      const href = anchor?.getAttribute("href");
+      if (href) {
+        event.preventDefault();
+        respond(event, tree.events({ type: "link", id: linkTarget.id, href }));
+        return;
+      }
     }
     // Route from the nearest node that actually owns a press interaction. A
     // compound button is commonly clicked through its text/icon child; using

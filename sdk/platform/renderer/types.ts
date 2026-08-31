@@ -55,6 +55,7 @@ export type WidgetKind =
   | "code-editor"
   | "media-player"
   | "web-view"
+  | "html-document"
   | "engine-surface";
 
 export type Length =
@@ -358,6 +359,8 @@ export interface ContentState {
   readonly webDocument?: string;
   readonly webSandbox?: string;
   readonly webReferrerPolicy?: "no-referrer";
+  readonly htmlDocument?: string;
+  readonly htmlProfile?: "markdown";
   readonly tooltip?: string;
   readonly canvasScene?: CanvasSceneState;
 }
@@ -449,6 +452,7 @@ export interface InteractionState {
   readonly drag?: boolean;
   readonly dragBlock?: boolean;
   readonly drop?: boolean;
+  readonly link?: boolean;
 }
 
 export interface RetainedState {
@@ -571,6 +575,7 @@ export type RetainedEvent =
       readonly modifiers: EventModifiers;
     }
   | { readonly type: "focus"; readonly id: WidgetId; readonly focused: boolean }
+  | { readonly type: "link"; readonly id: WidgetId; readonly href: string }
   | {
       readonly type: "scroll";
       readonly id: WidgetId;

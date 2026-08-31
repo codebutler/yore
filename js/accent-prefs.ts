@@ -29,21 +29,21 @@ export const ACCENT_KEY = "yore.accent";
 export interface AccentSwatch {
   readonly id: AccentId;
   readonly label: string;
-  /** CSS background for the picker circle (vivid, theme-independent). */
-  readonly swatch: string;
+  /** Vivid, theme-independent channels for the picker circle. */
+  readonly rgb: readonly [number, number, number];
 }
 
 // Swatch fills are the picker UI, not the live tokens — tokens.css owns
 // --c-accent / --c-fg per id. Keep this id list in sync with that file.
 export const ACCENT_SWATCHES: readonly AccentSwatch[] = [
-  { id: "blue", label: "Blue", swatch: "rgb(50 105 195)" },
-  { id: "purple", label: "Purple", swatch: "rgb(140 75 195)" },
-  { id: "pink", label: "Pink", swatch: "rgb(220 75 140)" },
-  { id: "red", label: "Red", swatch: "rgb(200 55 55)" },
-  { id: "orange", label: "Orange", swatch: "rgb(220 125 40)" },
-  { id: "yellow", label: "Yellow", swatch: "rgb(220 185 40)" },
-  { id: "green", label: "Green", swatch: "rgb(45 155 80)" },
-  { id: "gray", label: "Gray", swatch: "rgb(125 130 140)" },
+  { id: "blue", label: "Blue", rgb: [50, 105, 195] },
+  { id: "purple", label: "Purple", rgb: [140, 75, 195] },
+  { id: "pink", label: "Pink", rgb: [220, 75, 140] },
+  { id: "red", label: "Red", rgb: [200, 55, 55] },
+  { id: "orange", label: "Orange", rgb: [220, 125, 40] },
+  { id: "yellow", label: "Yellow", rgb: [220, 185, 40] },
+  { id: "green", label: "Green", rgb: [45, 155, 80] },
+  { id: "gray", label: "Gray", rgb: [125, 130, 140] },
 ];
 
 const IDS = new Set<string>(ACCENT_SWATCHES.map((s) => s.id));

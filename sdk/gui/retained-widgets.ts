@@ -38,6 +38,10 @@ export const rSuccess = (opacity = 1): ThemeColor => ({ token: "success", opacit
 export const rDanger = (opacity = 1): ThemeColor => ({ token: "danger", opacity });
 export const rWindow = (): ThemeColor => ({ token: "window" });
 export const rInput = (): ThemeColor => ({ token: "input" });
+export const rRgb = (red: number, green: number, blue: number, opacity = 1): ThemeColor => ({
+  rgb: [red, green, blue],
+  opacity,
+});
 export const rTransparent = (): ThemeColor => ({ rgb: [0, 0, 0], opacity: 0 });
 export const px = (value: number): Length => ({ unit: "px", value });
 export const percent = (value: number): Length => ({ unit: "percent", value });
@@ -68,6 +72,11 @@ export class RStyleRefinement {
 
   border(color: ThemeColor, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
     this.value = { ...this.value, border: { color, width, pattern } };
+    return this;
+  }
+
+  outline(color: ThemeColor, width = 2, offset = 0): this {
+    this.value = { ...this.value, outline: { color, width, offset } };
     return this;
   }
 }
@@ -115,6 +124,18 @@ export class RWidget extends RetainedNode {
 
   ariaLabel(value: string): this {
     return this.semantics({ label: value });
+  }
+
+  radioGroup(): this {
+    return this.semantics({ role: "radiogroup" });
+  }
+
+  radioControl(): this {
+    return this.semantics({ role: "radio" });
+  }
+
+  bindCheckedState(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.semantics({ checked: value.get() })));
   }
 
   flexRow(): this {
@@ -195,6 +216,16 @@ export class RWidget extends RetainedNode {
     return this.layout({ padding: { ...current, top: value, bottom: value } });
   }
 
+  padT(value: number): this {
+    const current = this.state.layout.padding ?? insets(0);
+    return this.layout({ padding: { ...current, top: value } });
+  }
+
+  padB(value: number): this {
+    const current = this.state.layout.padding ?? insets(0);
+    return this.layout({ padding: { ...current, bottom: value } });
+  }
+
   m(value: number): this {
     return this.layout({ margin: insets(value) });
   }
@@ -211,6 +242,11 @@ export class RWidget extends RetainedNode {
   marginY(value: number): this {
     const current = this.state.layout.margin ?? insets(0);
     return this.layout({ margin: { ...current, top: value, bottom: value } });
+  }
+
+  mT(value: number): this {
+    const current = this.state.layout.margin ?? insets(0);
+    return this.layout({ margin: { ...current, top: value } });
   }
 
   wrap(): this {
@@ -629,6 +665,47 @@ export class RBadge extends RWidget {
   }
 }
 
+export class RFieldset extends RWidget {
+  constructor() {
+    super("fieldset");
+    this.minW(0).semantics({ role: "group" });
+  }
+}
+
+export class RLegend extends RWidget {
+  constructor(text?: string) {
+    super("legend");
+    if (text !== undefined) this.text(text);
+  }
+}
+
+export class RFormRow extends RBox {
+  readonly labelWidget: RLabel;
+
+  constructor(
+    labelText: string,
+    control: RetainedNode | readonly RetainedNode[],
+    opts: {
+      labelWidth?: number | "auto";
+      gap?: number;
+      align?: "center" | "start";
+      justify?: "between";
+      labelAlign?: "left" | "right";
+    } = {},
+  ) {
+    super();
+    this.flexRow().gap(opts.gap ?? 8);
+    if (opts.align) this.items(opts.align);
+    if (opts.justify) this.justify(opts.justify);
+    this.labelWidget = new RLabel(labelText)
+      .flexNone()
+      .textAlign(opts.labelAlign ?? "right")
+      .w(opts.labelWidth === "auto" ? autoLength() : (opts.labelWidth ?? 64));
+    this.child(this.labelWidget);
+    this.addChildren(Array.isArray(control) ? control : [control]);
+  }
+}
+
 export class RButton extends RWidget {
   constructor(recipe: "button" | "ghost-button" | "segmented-item" = "button") {
     super("button", recipe);
@@ -645,6 +722,12 @@ export class RButton extends RWidget {
 
   tint(): this {
     return this.paint({ recipe: "tint-button" });
+  }
+}
+
+export class RGhostButton extends RButton {
+  constructor() {
+    super("ghost-button");
   }
 }
 
@@ -1174,7 +1257,11 @@ export {
   RImage as Image,
   RSeparator as Separator,
   RBadge as Badge,
+  RFieldset as Fieldset,
+  RLegend as Legend,
+  RFormRow as FormRow,
   RButton as Button,
+  RGhostButton as GhostButton,
   RInput as Input,
   RTextArea as TextArea,
   RCheckbox as Checkbox,
@@ -1195,5 +1282,6 @@ export {
   rDanger as danger,
   rWindow as bgWindow,
   rInput as bgInput,
+  rRgb as rgb,
   rTransparent as transparent,
 };

@@ -92,6 +92,7 @@ const RETAINED_CSS = `
 [data-yore-paint-focus~="shadow"]:focus { box-shadow:var(--yore-focus-shadow) !important; }
 [data-yore-paint-focus~="opacity"]:focus { opacity:var(--yore-focus-opacity) !important; }
 [data-yore-paint-focus~="transform"]:focus { transform:var(--yore-focus-transform) !important; }
+[data-yore-paint-focus~="outline"]:focus { outline:var(--yore-focus-outline) !important; outline-offset:var(--yore-focus-outline-offset) !important; }
 `;
 
 class DomTree {
@@ -155,6 +156,10 @@ function elementFor(kind: WidgetKind, compoundCheckControl = false): HTMLElement
       return document.createElement("option");
     case "progress":
       return document.createElement("progress");
+    case "fieldset":
+      return document.createElement("fieldset");
+    case "legend":
+      return document.createElement("legend");
     case "image":
       return document.createElement("img");
     case "separator":
@@ -494,6 +499,16 @@ function applyPaintRefinement(
     `${prefix}shadow`,
     refinement?.shadow &&
       `${refinement.shadow.inset ? "inset " : ""}${refinement.shadow.offsetX}px ${refinement.shadow.offsetY}px ${refinement.shadow.blur}px ${refinement.shadow.spread}px ${color(refinement.shadow.color)}`,
+  );
+  setStyle(
+    element.style,
+    `${prefix}outline`,
+    refinement?.outline && `${refinement.outline.width}px solid ${color(refinement.outline.color)}`,
+  );
+  setStyle(
+    element.style,
+    `${prefix}outline-offset`,
+    refinement?.outline === undefined ? undefined : `${refinement.outline.offset}px`,
   );
   setStyle(element.style, `${prefix}opacity`, refinement?.opacity?.toString());
   setStyle(element.style, `${prefix}transform`, transform(refinement?.transform));

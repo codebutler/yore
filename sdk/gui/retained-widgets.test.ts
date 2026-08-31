@@ -9,6 +9,9 @@ import {
   Button,
   Checkbox,
   EmptyState,
+  Fieldset,
+  FormRow,
+  GhostButton,
   Grid,
   Heading,
   Image,
@@ -16,6 +19,7 @@ import {
   Label,
   List,
   ListRow,
+  Legend,
   Panel,
   Progress,
   RBox,
@@ -32,6 +36,8 @@ import {
   bgInput,
   fg,
   percent,
+  rgb,
+  transparent,
 } from "./retained-widgets.ts";
 import { mountView } from "./view.ts";
 import type { WindowChrome } from "./toolkit.ts";
@@ -181,6 +187,66 @@ test("input surfaces use the closed theme token", () => {
 
   expect(card.snapshot()).toMatchObject({
     state: { paint: { background: { token: "input" } } },
+  });
+});
+
+test("fieldset and form rows retain semantic group composition", () => {
+  const checkbox = new Checkbox("Snap windows to grid");
+  const fieldset = new Fieldset()
+    .padT(6)
+    .padX(12)
+    .padB(10)
+    .mT(4)
+    .child(new Legend("Window placement"))
+    .child(new FormRow("Option", checkbox, { labelWidth: 44, align: "start" }));
+
+  expect(fieldset.snapshot()).toMatchObject({
+    kind: "fieldset",
+    state: {
+      layout: {
+        minWidth: { unit: "px", value: 0 },
+        padding: { top: 6, right: 12, bottom: 10, left: 12 },
+        margin: { top: 4, right: 0, bottom: 0, left: 0 },
+      },
+      semantics: { role: "group" },
+    },
+    children: [
+      { kind: "legend", state: { content: { text: "Window placement" } } },
+      {
+        kind: "box",
+        state: { layout: { mode: "row", align: "start", gap: 8 } },
+        children: [
+          { state: { content: { text: "Option" }, layout: { width: { unit: "px", value: 44 } } } },
+          { id: checkbox.id },
+        ],
+      },
+    ],
+  });
+});
+
+test("ghost radio buttons keep typed RGB, checked state, and focus outline", () => {
+  const checked = signal(true);
+  const purple = rgb(140, 75, 195);
+  const swatch = new GhostButton()
+    .bg(transparent())
+    .radioControl()
+    .bindCheckedState(checked)
+    .selected(checked, (style) => style.bg(purple))
+    .focusStyle((style) => style.outline(purple, 2, 1));
+
+  expect(swatch.snapshot()).toMatchObject({
+    kind: "button",
+    state: {
+      paint: {
+        recipe: "ghost-button",
+        background: { rgb: [0, 0, 0], opacity: 0 },
+        states: {
+          selected: { background: purple },
+          focus: { outline: { color: purple, width: 2, offset: 1 } },
+        },
+      },
+      semantics: { role: "radio", checked: true, selected: true },
+    },
   });
 });
 

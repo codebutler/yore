@@ -22,6 +22,8 @@ export type WidgetKind =
   | "image"
   | "separator"
   | "badge"
+  | "fieldset"
+  | "legend"
   | "button"
   | "text-field"
   | "text-area"
@@ -109,6 +111,12 @@ export interface ShadowState {
   readonly inset?: boolean;
 }
 
+export interface OutlineState {
+  readonly width: number;
+  readonly color: ThemeColor;
+  readonly offset: number;
+}
+
 export interface TransformState {
   readonly translateX?: number;
   readonly translateY?: number;
@@ -137,6 +145,7 @@ export interface PaintRefinementState {
   readonly background?: ThemeColor;
   readonly border?: BorderState;
   readonly shadow?: ShadowState;
+  readonly outline?: OutlineState;
   readonly transform?: TransformState;
   readonly opacity?: number;
 }
@@ -239,6 +248,7 @@ export interface SemanticsState {
     | "checkbox"
     | "dialog"
     | "heading"
+    | "group"
     | "list"
     | "listitem"
     | "menu"

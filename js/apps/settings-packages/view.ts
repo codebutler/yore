@@ -162,7 +162,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
         .items("center")
         .justify("center")
         .size(24)
-        .child(new Glyph(pkg.icon || "px-cd")),
+        .child(new Glyph(pkg.icon || "px-cd", { box: 28, icon: 24 })),
       trailing: actions,
     })
       .border(fg(0.18))

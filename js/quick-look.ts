@@ -211,7 +211,7 @@ async function buildShell(tk: Engine): Promise<Shell> {
   }
   class QuickLookGlyph extends Glyph {
     constructor() {
-      super("px-file");
+      super("px-file", { box: 28, icon: 28, overlay: 14, overlayOffset: -3, accent: 1 });
     }
 
     paint(entry: QlEntry): void {
@@ -267,12 +267,7 @@ async function buildShell(tk: Engine): Promise<Shell> {
   // Structural rules come from .yore-glyph in base.css — only size vars are
   // tuned here (full-bleed 28px icon, larger overlay at -3px), matching the
   // retired css/yore-quick-look.css's `.yore-ql-glyph` block.
-  const glyphBox = new QuickLookGlyph().glyphMetrics({
-    icon: 28,
-    overlay: 14,
-    overlayOffset: -3,
-    accent: 1,
-  });
+  const glyphBox = new QuickLookGlyph();
 
   const title = new Box().size(18).color(fg()).ellipsis().lineHeight(1.1);
   const sub = new Box().size(13).color(fg(0.6)).ellipsis().lineHeight(1.1);
@@ -527,7 +522,7 @@ function renderDetectionCard(entry: QlEntry, det: QlDetection, tk: Engine) {
     .align("center")
     .p(16);
   if (det.icon) {
-    const glyph = new Glyph(det.icon).glyphMetrics({ icon: 40, accent: 1 });
+    const glyph = new Glyph(det.icon, { box: 40, icon: 40, accent: 1 });
     wrap.child(glyph);
   }
   const desc = new Box().size(18).color(fg(0.9)).maxW("60ch");

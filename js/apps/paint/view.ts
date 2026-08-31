@@ -83,7 +83,7 @@ export function buildPaintView(chrome: WindowChrome, opts: PaintViewOpts): Paint
           .color(fg(0.85))
           .cursor("pointer")
           .tooltip(t.label)
-          .child(new Glyph(t.glyph).w(22).h(22))
+          .child(new Glyph(t.glyph, { box: 22, icon: 22 }))
           .hover((s) => s.bg(accent(0.1)))
           .selected(
             computed(() => activeTool.get() === t.id),

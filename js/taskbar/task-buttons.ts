@@ -184,6 +184,7 @@ function makeTaskButton(model: TaskModel): Box {
   const title = new Span().bindText(model.title).ellipsis().grow().upper();
   const glyph = new Span()
     .flexNone()
+    .size(14)
     .w(14)
     .h(14)
     .inlineFlex()
@@ -360,8 +361,14 @@ export function createTaskButtons(): Box {
     );
     return strip;
   })
+    .flexRow()
+    .items("stretch")
     .minW(0)
-    .grow();
+    .grow()
+    .bindStyle(
+      "flex-direction",
+      computed(() => (isVertical(taskbarEdge.get()) ? "column" : "row")),
+    );
   root.child(taskStrip);
 
   const switcherLabel = signal("—");

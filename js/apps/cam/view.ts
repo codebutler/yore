@@ -51,7 +51,7 @@ export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHa
     .gap(6)
     .tooltip("Filter")
     .child(filterLabel)
-    .child(new Glyph("px-chevron-down").color(accent(0.7)))
+    .child(new Glyph("px-chevron-down", { box: 14, icon: 14 }).color(accent(0.7)))
     .onClick((e) => opts.onFilterClick({ left: e.left, bottom: e.bottom }));
 
   const snapBtn = new ToolButton("SNAP")

@@ -108,7 +108,7 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
       }
     });
 
-  const prompt = new Glyph("px-chevron-right").color(fg(0.7));
+  const prompt = new Glyph("px-chevron-right", { box: 14, icon: 14 }).h("1.3em").color(fg(0.7));
   const inputRow = new Box()
     .flexRow()
     .items("center")

@@ -251,8 +251,9 @@ unwound into stores — the audit that closed it is the reference for what
   `Sidebar` (yore-sidebar on a Signal; item spec takes a Widget label,
   `trailing` for a Badge, `disabled` placeholder rows, nullable value
   signal — beacon/surf/omnia's rails), `Slider`, `Progress` (+ `.chunky()`),
-  `Select`, `TextArea`, `Link`, `Img`, `Icon`, `Glyph` (a bare `px-` sprite
-  span), `Input`, `AudioPlayer`/`VideoPlayer` (chrome'd `<audio>`/`<video>` —
+  `Select`, `TextArea`, `Link`, `Img`, `Icon`, `Glyph` (a host-painted glyph
+  whose constructor requires explicit `{ box, icon }` metrics), `Input`,
+  `AudioPlayer`/`VideoPlayer` (chrome'd `<audio>`/`<video>` —
   groove/flick), `Label` (a plain styled `<div>` text node — the non-semantic
   fallback when `Para`/`Span`/`Heading` don't fit), the semantic
   primitives + `Table` family (see "Apps are DOM-free" above),

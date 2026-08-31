@@ -225,93 +225,188 @@ try {
     assert.equal(await page.evaluate(() => window.__yorePopoverProbe.dismisses), 2);
   });
 
-  await step("semantic window mount, drag, resize, minimize/maximize/close", async () => {
-    await page.evaluate(async () => {
-      const { mountToolkitWindow } = await import("/js/gui-app.ts");
-      const { Box } = await import("/sdk/gui/toolkit.ts");
-      const { showWindowGroup } = await import("/js/window-actions.ts");
-      const { win } = await mountToolkitWindow(
-        { app: "yore-e2e", title: "Semantic Window", width: 420, height: 300 },
-        (chrome) => chrome.root.child(new Box().text("Semantic body")),
+  await step(
+    "semantic window and taskbar centering, drag, resize, minimize/maximize/close",
+    async () => {
+      await page.evaluate(async () => {
+        const { mountToolkitWindow } = await import("/js/gui-app.ts");
+        const { Box } = await import("/sdk/gui/toolkit.ts");
+        const { showWindowGroup } = await import("/js/window-actions.ts");
+        const { win } = await mountToolkitWindow(
+          { app: "yore-e2e", title: "Semantic Window", width: 420, height: 300 },
+          (chrome) => chrome.root.child(new Box().text("Semantic body")),
+        );
+        win.setFrame({ left: 250, top: 160, width: 420, height: 300 });
+        win.setIcon("px-calculator");
+        showWindowGroup(win);
+        window.__yoreWindowProbe = win;
+      });
+      const win = page.locator('.yore-window[app="yore-e2e"]');
+      await win.waitFor({ state: "visible" });
+      await win.getByText("Semantic body").waitFor({ state: "visible" });
+      await page.locator("#yore-quick-launch [data-id]").first().waitFor({ state: "visible" });
+      const taskbarGeometry = await page.evaluate(() => {
+        const bar = document.querySelector("#yore-taskbar");
+        if (!bar) return null;
+        const barRect = bar.getBoundingClientRect();
+        const center = barRect.top + barRect.height / 2;
+        const visible = (node) => node.getBoundingClientRect().width > 0;
+        const describe = (node) => {
+          const rect = node.getBoundingClientRect();
+          return { height: rect.height, centerDelta: rect.top + rect.height / 2 - center };
+        };
+        return {
+          barHeight: barRect.height,
+          startGlyphs: [...document.querySelectorAll("#yore-start-button .px-icon")]
+            .filter(visible)
+            .map(describe),
+          quickGlyphs: [...document.querySelectorAll("#yore-quick-launch .px-icon")]
+            .filter(visible)
+            .map(describe),
+          taskButtons: [...document.querySelectorAll('#yore-tasks [id^="yore-task-button-"]')]
+            .filter(visible)
+            .map(describe),
+          taskGlyphs: [
+            ...document.querySelectorAll('#yore-tasks [id^="yore-task-button-"] .px-icon'),
+          ]
+            .filter(visible)
+            .map(describe),
+        };
+      });
+      assert.ok(taskbarGeometry);
+      assert.equal(taskbarGeometry.barHeight, 28);
+      assert.equal(taskbarGeometry.startGlyphs.length, 1);
+      assert.ok(taskbarGeometry.quickGlyphs.length > 0);
+      assert.ok(taskbarGeometry.taskButtons.length > 0);
+      assert.ok(taskbarGeometry.taskGlyphs.length > 0);
+      assert.ok(
+        taskbarGeometry.startGlyphs.every(
+          ({ height, centerDelta }) =>
+            Math.abs(height - 16) < 0.1 && Math.abs(centerDelta - 0.5) < 0.1,
+        ),
+        `Start button glyph changed size or vertical center: ${JSON.stringify(taskbarGeometry)}`,
       );
-      win.setFrame({ left: 250, top: 160, width: 420, height: 300 });
-      showWindowGroup(win);
-      window.__yoreWindowProbe = win;
-    });
-    const win = page.locator('.yore-window[app="yore-e2e"]');
-    await win.waitFor({ state: "visible" });
-    await win.getByText("Semantic body").waitFor({ state: "visible" });
-    const beforeDrag = await win.boundingBox();
-    const titlebar = win.locator("yore-titlebar");
-    const tb = await titlebar.boundingBox();
-    assert.ok(beforeDrag && tb);
-    await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(tb.x + tb.width / 2 + 64, tb.y + tb.height / 2 + 40, { steps: 6 });
-    await page.mouse.up();
-    const afterDrag = await win.boundingBox();
-    assert.ok(afterDrag && afterDrag.x > beforeDrag.x + 40 && afterDrag.y > beforeDrag.y + 20);
+      assert.ok(
+        taskbarGeometry.quickGlyphs.every(
+          ({ height, centerDelta }) =>
+            Math.abs(height - 16) < 0.1 && Math.abs(centerDelta - 0.5) < 0.1,
+        ),
+        `Quick Launch glyphs changed size or vertical center: ${JSON.stringify(taskbarGeometry)}`,
+      );
+      assert.ok(
+        taskbarGeometry.taskButtons.every(
+          ({ height, centerDelta }) =>
+            Math.abs(height - 23) < 0.1 && Math.abs(centerDelta - 0.5) < 0.1,
+        ),
+        `window buttons changed height or vertical center: ${JSON.stringify(taskbarGeometry)}`,
+      );
+      assert.ok(
+        taskbarGeometry.taskGlyphs.every(
+          ({ height, centerDelta }) =>
+            Math.abs(height - 14) < 0.1 && Math.abs(centerDelta - 0.5) < 0.1,
+        ),
+        `window-button glyphs changed size or vertical center: ${JSON.stringify(taskbarGeometry)}`,
+      );
+      const beforeDrag = await win.boundingBox();
+      const titlebar = win.locator("yore-titlebar");
+      const tb = await titlebar.boundingBox();
+      assert.ok(beforeDrag && tb);
+      await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(tb.x + tb.width / 2 + 64, tb.y + tb.height / 2 + 40, { steps: 6 });
+      await page.mouse.up();
+      const afterDrag = await win.boundingBox();
+      assert.ok(afterDrag && afterDrag.x > beforeDrag.x + 40 && afterDrag.y > beforeDrag.y + 20);
 
-    const grip = win.locator("yore-resize");
-    const gr = await grip.boundingBox();
-    assert.ok(gr);
-    await page.mouse.move(gr.x + gr.width / 2, gr.y + gr.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(gr.x + gr.width / 2 + 56, gr.y + gr.height / 2 + 32, { steps: 6 });
-    await page.mouse.up();
-    const afterResize = await win.boundingBox();
-    assert.ok(
-      afterResize &&
-        afterResize.width > afterDrag.width + 30 &&
-        afterResize.height > afterDrag.height + 15,
-    );
+      const grip = win.locator("yore-resize");
+      const gr = await grip.boundingBox();
+      assert.ok(gr);
+      await page.mouse.move(gr.x + gr.width / 2, gr.y + gr.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(gr.x + gr.width / 2 + 56, gr.y + gr.height / 2 + 32, { steps: 6 });
+      await page.mouse.up();
+      const afterResize = await win.boundingBox();
+      assert.ok(
+        afterResize &&
+          afterResize.width > afterDrag.width + 30 &&
+          afterResize.height > afterDrag.height + 15,
+      );
 
-    await page.evaluate(async () => {
-      const { minimizeWindow } = await import("/js/window-actions.ts");
-      minimizeWindow(window.__yoreWindowProbe);
-    });
-    await page.waitForFunction(() =>
-      document.querySelector('.yore-window[app="yore-e2e"]')?.classList.contains("minimized"),
-    );
-    await page.evaluate(async () => {
-      const { restoreWindow } = await import("/js/window-actions.ts");
-      restoreWindow(window.__yoreWindowProbe);
-    });
-    await page.waitForFunction(
-      () =>
-        !document.querySelector('.yore-window[app="yore-e2e"]')?.classList.contains("minimized"),
-    );
+      await page.evaluate(async () => {
+        const { minimizeWindow } = await import("/js/window-actions.ts");
+        minimizeWindow(window.__yoreWindowProbe);
+      });
+      await page.waitForFunction(() =>
+        document.querySelector('.yore-window[app="yore-e2e"]')?.classList.contains("minimized"),
+      );
+      await page.evaluate(async () => {
+        const { restoreWindow } = await import("/js/window-actions.ts");
+        restoreWindow(window.__yoreWindowProbe);
+      });
+      await page.waitForFunction(
+        () =>
+          !document.querySelector('.yore-window[app="yore-e2e"]')?.classList.contains("minimized"),
+      );
 
-    const floating = await win.boundingBox();
-    await page.evaluate(async () => {
-      const { maximizeWindow } = await import("/js/window-actions.ts");
-      maximizeWindow(window.__yoreWindowProbe);
-    });
-    await page.waitForFunction(() =>
-      document.querySelector('.yore-window[app="yore-e2e"]')?.classList.contains("maximized"),
-    );
-    const maximized = await win.boundingBox();
-    assert.ok(floating && maximized && maximized.width > floating.width);
-    await page.evaluate(async () => {
-      const { unmaximizeWindow } = await import("/js/window-actions.ts");
-      unmaximizeWindow(window.__yoreWindowProbe);
-    });
-    await page.waitForFunction(
-      () =>
-        !document.querySelector('.yore-window[app="yore-e2e"]')?.classList.contains("maximized"),
-    );
-    const restored = await win.boundingBox();
-    assert.ok(restored && Math.abs(restored.width - floating.width) < 3);
-    await page.waitForFunction(
-      () => !document.querySelector('.yore-window[app="yore-e2e"]')?.hasAttribute("data-animating"),
-    );
+      const floating = await win.boundingBox();
+      await page.evaluate(async () => {
+        const { maximizeWindow } = await import("/js/window-actions.ts");
+        maximizeWindow(window.__yoreWindowProbe);
+      });
+      await page.waitForFunction(() =>
+        document.querySelector('.yore-window[app="yore-e2e"]')?.classList.contains("maximized"),
+      );
+      const maximized = await win.boundingBox();
+      assert.ok(floating && maximized && maximized.width > floating.width);
+      await page.evaluate(async () => {
+        const { unmaximizeWindow } = await import("/js/window-actions.ts");
+        unmaximizeWindow(window.__yoreWindowProbe);
+      });
+      await page.waitForFunction(
+        () =>
+          !document.querySelector('.yore-window[app="yore-e2e"]')?.classList.contains("maximized"),
+      );
+      const restored = await win.boundingBox();
+      assert.ok(restored && Math.abs(restored.width - floating.width) < 3);
+      await page.waitForFunction(
+        () =>
+          !document.querySelector('.yore-window[app="yore-e2e"]')?.hasAttribute("data-animating"),
+      );
 
-    const closed = await page.evaluate(async () => {
-      const { closeWindow } = await import("/js/window-actions.ts");
-      return closeWindow(window.__yoreWindowProbe);
+      const closed = await page.evaluate(async () => {
+        const { closeWindow } = await import("/js/window-actions.ts");
+        return closeWindow(window.__yoreWindowProbe);
+      });
+      assert.equal(closed, true);
+      await win.waitFor({ state: "detached" });
+    },
+  );
+
+  await step("explicit Glyph metrics preserve Butler prompt geometry", async () => {
+    await page.evaluate(async () => (await import("/js/app-registry.ts")).openApp("butler"));
+    const butler = page.locator('.yore-window[app="butler"]');
+    await butler.waitFor({ state: "visible" });
+    const prompt = butler.locator(".yore-glyph:has(> .px-chevron-right)");
+    await prompt.waitFor({ state: "visible" });
+    const promptGeometry = await prompt.evaluate((host) => {
+      const style = getComputedStyle(host);
+      const rect = host.getBoundingClientRect();
+      return {
+        box: style.getPropertyValue("--yore-glyph-size").trim(),
+        icon: style.getPropertyValue("--yore-glyph-icon").trim(),
+        layoutWidth: style.width,
+        layoutHeight: style.height,
+        width: rect.width,
+        height: rect.height,
+      };
     });
-    assert.equal(closed, true);
-    await win.waitFor({ state: "detached" });
+    assert.equal(promptGeometry.box, "14px");
+    assert.equal(promptGeometry.icon, "14px");
+    assert.equal(promptGeometry.layoutWidth, "14px");
+    assert.ok(Math.abs(Number.parseFloat(promptGeometry.layoutHeight) - 18.2) < 0.1);
+    assert.ok(Math.abs(promptGeometry.height / promptGeometry.width - 1.3) < 0.01);
+    await page.evaluate(async () => (await import("/js/app-registry.ts")).quitApp("butler"));
+    await butler.waitFor({ state: "detached" });
   });
 
   await step("dialog widget ownership and Start Menu keyboard parity", async () => {
@@ -346,6 +441,48 @@ try {
     await page.locator("#yore-start-button").click();
     const start = page.locator("#yore-start-menu");
     await start.waitFor({ state: "visible" });
+    const geometry = await start.evaluate((host) => {
+      const content = host.firstElementChild;
+      const sidebarText = content?.firstElementChild?.querySelector("span");
+      const list = content?.lastElementChild;
+      const sideRect = sidebarText?.getBoundingClientRect();
+      return {
+        rowHeights: list
+          ? [...list.children]
+              .map((row) => row.getBoundingClientRect().height)
+              .filter((height) => height > 1)
+          : [],
+        sidebar: sideRect ? { width: sideRect.width, height: sideRect.height } : null,
+        iconBoxes: list
+          ? [...list.querySelectorAll(".yore-glyph")].map((icon) => {
+              const rect = icon.getBoundingClientRect();
+              return { width: rect.width, height: rect.height };
+            })
+          : [],
+        paintedIconCount: list
+          ? list.querySelectorAll(
+              ".yore-glyph > .px-icon, .yore-glyph > img, .yore-glyph > .yore-glyph-inside",
+            ).length
+          : 0,
+      };
+    });
+    assert.ok(geometry.rowHeights.length > 10);
+    assert.ok(
+      geometry.rowHeights.every((height) => Math.abs(height - 24) < 0.5),
+      `desktop Start Menu rows changed height: ${geometry.rowHeights.join(", ")}`,
+    );
+    assert.ok(
+      geometry.sidebar && geometry.sidebar.height > geometry.sidebar.width,
+      `Start Menu sidebar text is not vertical: ${JSON.stringify(geometry.sidebar)}`,
+    );
+    assert.ok(geometry.iconBoxes.length > 10);
+    assert.equal(geometry.paintedIconCount, geometry.iconBoxes.length);
+    assert.ok(
+      geometry.iconBoxes.every(
+        ({ width, height }) => Math.abs(width - 16) < 0.5 && Math.abs(height - 16) < 0.5,
+      ),
+      `desktop Start Menu icon boxes changed size: ${JSON.stringify(geometry.iconBoxes)}`,
+    );
     // Its keyboard broker is loaded lazily after the async VFS-backed menu
     // construction; visible layout can precede that registration by a turn.
     await page.waitForTimeout(100);
@@ -354,6 +491,74 @@ try {
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Escape");
     await start.waitFor({ state: "detached" });
+  });
+
+  await step("desktop switcher preserves legacy cell colors", async () => {
+    const cells = page.locator('#yore-desktop-buzz [role="radio"]');
+    await cells.first().waitFor({ state: "visible" });
+    assert.equal(await cells.count(), 4);
+    const colors = await cells.evaluateAll((items) =>
+      items.map((item) => ({
+        checked: item.getAttribute("aria-checked"),
+        background: getComputedStyle(item).backgroundColor,
+      })),
+    );
+    assert.deepEqual(colors, [
+      { checked: "true", background: "rgba(40, 70, 140, 0.95)" },
+      { checked: "false", background: "rgba(40, 60, 120, 0.25)" },
+      { checked: "false", background: "rgba(40, 60, 120, 0.25)" },
+      { checked: "false", background: "rgba(40, 60, 120, 0.25)" },
+    ]);
+    await cells.first().hover();
+    assert.equal(
+      await cells.first().evaluate((item) => getComputedStyle(item).backgroundColor),
+      "rgb(40, 70, 140)",
+    );
+    await cells.nth(1).focus();
+    await page.keyboard.press("Space");
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelectorAll('#yore-desktop-buzz [role="radio"]')[1]
+          ?.getAttribute("aria-checked") === "true",
+    );
+    assert.equal(
+      await cells.nth(1).evaluate((item) => getComputedStyle(item).backgroundColor),
+      "rgba(40, 70, 140, 0.95)",
+    );
+    await cells.first().click();
+  });
+
+  await step("mobile Start Menu submenu isolates Quick Launch", async () => {
+    const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const mobileErrors = [];
+    mobile.on("pageerror", (error) => mobileErrors.push(String(error?.message || error)));
+    try {
+      await mobile.addInitScript(() => {
+        localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
+      });
+      await mobile.goto(
+        `${BASE}/?user=YoreUI%20Mobile%20E2E&saver=0&welcome=0&mocknet=1&mobile=1`,
+        { waitUntil: "domcontentloaded" },
+      );
+      await mobile.locator("#yore-start-button").waitFor({ state: "visible", timeout: 20_000 });
+      await mobile.locator("#yore-start-button").click();
+      await mobile.locator("#yore-start-menu").waitFor({ state: "visible" });
+      await mobile.getByText("Accessories", { exact: true }).click();
+      await mobile.waitForFunction(() => {
+        const quickLaunch = document.querySelector("#yore-quick-launch");
+        return quickLaunch && getComputedStyle(quickLaunch).display === "none";
+      });
+      await mobile.keyboard.press("Escape");
+      await mobile.waitForFunction(() => {
+        const quickLaunch = document.querySelector("#yore-quick-launch");
+        return quickLaunch && getComputedStyle(quickLaunch).display !== "none";
+      });
+      assert.equal(await mobile.locator("#yore-start-menu").count(), 1);
+      assert.deepEqual(mobileErrors, []);
+    } finally {
+      await mobile.close();
+    }
   });
 
   await step("listbox outside-dismissal veto and retained row lifecycle", async () => {

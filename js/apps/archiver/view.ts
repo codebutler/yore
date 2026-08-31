@@ -138,7 +138,7 @@ export function buildArchiverView(chrome: WindowChrome, store: ArchiverStore): A
     const spec = store.iconSpecFor(r.entry);
     return typeof spec === "string"
       ? new Icon(spec).w(16).h(16)
-      : new Glyph(spec).inlineFlex().w(16).h(16);
+      : new Glyph(spec, { box: 16, icon: 16 }).inlineFlex();
   }
 
   const table = new DataTable<ArcRow>()

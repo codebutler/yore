@@ -369,7 +369,7 @@ export async function openRunDialog(initialValue = "") {
       .justify("center");
     if (s.icon) {
       icoBox.child(
-        new engine.Glyph(s.icon).glyphMetrics({
+        new engine.Glyph(s.icon, {
           box: 16,
           icon: 16,
           overlay: 9,

@@ -232,11 +232,17 @@ export function createQuickLaunch(onLaunch: () => void): Box {
         .inlineFlex()
         .items("center")
         .justify("center")
+        .size(glyphSize)
         .w(glyphSize)
         .h(glyphSize);
       host.attachPlatform((el) => paintGlyph(el, spec));
       return host;
-    });
+    })
+      .inlineFlex()
+      .items("center")
+      .justify("center")
+      .w(glyphSize)
+      .h(glyphSize);
     root.child(glyph);
     model.view = root;
     root.own(() => {

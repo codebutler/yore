@@ -120,7 +120,7 @@ function screensaverView(
             .h(16)
             .size(16)
             .flexNone()
-            .child(new Glyph(glyphForApp(id) || "px-image")),
+            .child(new Glyph(glyphForApp(id) || "px-image", { box: 16, icon: 16 })),
         )
         .child(new Label().grow().text(APP_LABELS[id].label))
     );

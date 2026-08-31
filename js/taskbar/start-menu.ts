@@ -4,7 +4,7 @@
 
 import {
   Box,
-  Icon,
+  Glyph,
   Span,
   Widget,
   accent,
@@ -16,7 +16,7 @@ import {
 import type { Dispose, ReadSignal } from "../../sdk/gui/reactive.ts";
 import { list as vfsList, stat as vfsStat, isSharedPath } from "../vfs/index.ts";
 import { APPS } from "../app-registry.ts";
-import { createGlyph, glyphForEntry } from "../icon-glyph.ts";
+import { glyphForEntry, paintGlyph } from "../icon-glyph.ts";
 import type { GlyphSpec } from "../icon-glyph.ts";
 import { openEntry, type OpenableEntry } from "../file-opener.ts";
 import { lockScreen } from "../screensaver-orchestrator.ts";
@@ -172,6 +172,7 @@ const submenuStack: Array<{
   row: Box;
   kbOff?: Dispose;
 }> = [];
+const submenuDepth = signal(0);
 const safeZone = new SafeZone();
 let quickLaunchRoot: Box | null = null;
 let quickLaunchSlot: Box | null = null;
@@ -210,7 +211,9 @@ function placeInWorkingArea(
 export function positionQuickLaunchRoot(root: Box): Dispose {
   const generation = ++quickLaunchLayoutGeneration;
   quickLaunchRoot = root;
-  const visibleInMenu = computed(() => startMenuOpen.get() && isMobile());
+  const visibleInMenu = computed(
+    () => startMenuOpen.get() && isMobile() && submenuDepth.get() === 0,
+  );
   const position = computed(() => (visibleInMenu.get() ? "fixed" : ""));
   const left = signal("");
   const top = signal("");
@@ -265,26 +268,23 @@ export function positionQuickLaunchRoot(root: Box): Dispose {
   };
 }
 
-function glyphWidget(spec: GlyphSpec | null | undefined, entry?: VfsEntry): Span {
+function glyphWidget(spec: GlyphSpec | null | undefined, entry?: VfsEntry): Glyph {
   const size = isMobile() ? 22 : 16;
-  const host = new Span()
-    .flexNone()
-    .w(isMobile() ? 24 : 18)
-    .h(isMobile() ? 24 : 18)
-    .inlineFlex()
-    .items("center")
-    .justify("center");
-  if (typeof spec === "string" && spec.startsWith("px-") && !entry?.type)
-    host.child(new Icon(spec.slice(3)).w(size).h(size));
-  else
-    host.attachPlatform((el) => {
-      const glyph = createGlyph(spec, {
-        isAlias: entry?.type === "alias" || entry?.type === "shortcut",
-        isShared: entry?.type === "folder" && isSharedPath(entry.path || ""),
-      });
-      el.replaceChildren(glyph);
-    });
-  return host;
+  const resolved = spec || "px-file";
+  const glyph = new Glyph(resolved, {
+    isAlias: entry?.type === "alias" || entry?.type === "shortcut",
+    isShared: entry?.type === "folder" && isSharedPath(entry.path || ""),
+    box: size,
+    icon: size,
+    overlay: 9,
+    overlayOffset: -3,
+    badge: 6,
+    accent: 1,
+  });
+  glyph.attachPlatform((el) => {
+    if (!el.firstChild) paintGlyph(el, resolved);
+  });
+  return glyph;
 }
 
 function pinTargetForEntry(e: VfsEntry | undefined) {
@@ -380,6 +380,8 @@ function removeSubmenusFromDepth(depth: number) {
       )
       .then(() => entry.surface.dispose());
   }
+  submenuDepth.set(submenuStack.length);
+  refreshQuickLaunchLayout();
   if (submenuStack.length === 0) safeZone.end();
 }
 
@@ -547,6 +549,7 @@ async function showSubmenu(
     onLeft: () => removeSubmenusFromDepth(depth),
   });
   submenuStack.push({ surface, depth, row: parent, kbOff: off });
+  submenuDepth.set(submenuStack.length);
 }
 
 function buildRow(
@@ -712,6 +715,7 @@ export async function toggleStartMenu() {
             .translate("0.5em")
             .child(
               new Span(sideText)
+                .inlineFlex()
                 .rotate(-90)
                 .transformOrigin("bottom left")
                 .nowrap()

@@ -20,7 +20,7 @@ import { captureDesktopHost, hostsEnabled } from "./html-canvas.ts";
 import { fxEnabled } from "./window-effects/prefs.ts";
 import type { WindowEl } from "./window-manager/window-el.ts";
 import type { MenuItem } from "../sdk/gui/menu.ts";
-import { Box, GhostButton, accent, effect, fg, signal } from "../sdk/gui/toolkit.ts";
+import { Box, accent, computed, effect, fg, signal } from "../sdk/gui/toolkit.ts";
 import type { Signal } from "../sdk/gui/toolkit.ts";
 
 export const NUM_DESKTOPS = 4;
@@ -205,24 +205,29 @@ export function initVirtualDesktops() {
 export function createDesktopBuzz(): Box {
   const active = Array.from({ length: NUM_DESKTOPS }, (_, i) => signal(i === current));
   const label = signal(`Desktop ${current + 1} of ${NUM_DESKTOPS}`);
-  const grid = new Box().cols(2).gap(2).w(16).h(16);
+  const grid = new Box().cols(2).gap(2).w(16).h(16).radioGroup();
   for (let i = 0; i < NUM_DESKTOPS; i++) {
-    grid.child(
-      new GhostButton()
-        .m(0)
-        .p(0)
-        .borderNone()
-        .rounded(1)
-        .bg(fg(0.25))
-        .cursor("pointer")
-        .ariaLabel(`Desktop ${i + 1}`)
-        .hover((style) => style.bg(fg(0.45)))
-        .selected(active[i], (style) => style.bg(accent(0.95)))
-        .onClick((event) => {
-          event.consume();
-          switchToDesktop(i);
-        }),
-    );
+    const hovered = signal(false);
+    const cell = new Box()
+      .rounded(1)
+      .cursor("pointer")
+      .ariaLabel(`Desktop ${i + 1}`)
+      .radioControl()
+      .bindCheckedState(active[i])
+      .tabIndex(0)
+      .bindStyle(
+        "background",
+        computed(() =>
+          active[i].get() ? accent(hovered.get() ? 1 : 0.95) : fg(hovered.get() ? 0.45 : 0.25),
+        ),
+      )
+      .onHoverChange((value) => hovered.set(value))
+      .onClick((event) => {
+        event.consume();
+        switchToDesktop(i);
+      });
+    cell.onActivateKey(() => cell.click());
+    grid.child(cell);
   }
   const root = new Box()
     .inlineFlex()

@@ -407,6 +407,13 @@ export class RetainedNode {
     return this;
   }
 
+  writeClipboard(text: string): this {
+    assertAlive(this);
+    if (!this._root) throw new Error("retained widget is not mounted");
+    this._root.command({ type: "write-clipboard", id: this.id, text });
+    return this;
+  }
+
   mount<TTarget, TTree>(
     renderer: RetainedRenderer<TTarget, TTree>,
     target: TTarget,

@@ -16,6 +16,7 @@ import type {
 } from "../platform/renderer/types.ts";
 import { effect, root as ownerRoot, signal, type ReadSignal, type Signal } from "./reactive.ts";
 import { RetainedKeyedChildren, RetainedNode } from "./retained.ts";
+import { TableGridModel, type TableGridModelHeader } from "./table-grid-model.ts";
 import type { WindowChrome } from "./toolkit.ts";
 
 export type PressSample = Extract<RetainedEvent, { type: "press" }>;
@@ -230,6 +231,16 @@ export class RWidget extends RetainedNode {
     return this.layout({ padding: { ...current, bottom: value } });
   }
 
+  padL(value: number): this {
+    const current = this.state.layout.padding ?? insets(0);
+    return this.layout({ padding: { ...current, left: value } });
+  }
+
+  padR(value: number): this {
+    const current = this.state.layout.padding ?? insets(0);
+    return this.layout({ padding: { ...current, right: value } });
+  }
+
   m(value: number): this {
     return this.layout({ margin: insets(value) });
   }
@@ -251,6 +262,11 @@ export class RWidget extends RetainedNode {
   mT(value: number): this {
     const current = this.state.layout.margin ?? insets(0);
     return this.layout({ margin: { ...current, top: value } });
+  }
+
+  mR(value: number): this {
+    const current = this.state.layout.margin ?? insets(0);
+    return this.layout({ margin: { ...current, right: value } });
   }
 
   wrap(): this {
@@ -275,6 +291,14 @@ export class RWidget extends RetainedNode {
 
   scrollY(): this {
     return this.layout({ overflowY: "auto" });
+  }
+
+  clip(): this {
+    return this.layout({ overflowX: "hidden", overflowY: "hidden" });
+  }
+
+  resize(value: "none" | "horizontal" | "vertical" | "both"): this {
+    return this.layout({ resize: value });
   }
 
   rounded(value: number): this {
@@ -370,6 +394,10 @@ export class RWidget extends RetainedNode {
     return this.own(effect(() => this.paint({ opacity: value.get() })));
   }
 
+  bindBackground(value: ReadSignal<ThemeColor>): this {
+    return this.own(effect(() => this.paint({ background: value.get() })));
+  }
+
   size(value: number): this {
     return this.paint({ typography: { ...this.state.paint.typography, size: value } });
   }
@@ -392,6 +420,10 @@ export class RWidget extends RetainedNode {
 
   textAlign(value: "left" | "center" | "right"): this {
     return this.paint({ typography: { ...this.state.paint.typography, align: value } });
+  }
+
+  align(value: "left" | "center" | "right"): this {
+    return this.textAlign(value);
   }
 
   uppercase(): this {
@@ -421,6 +453,10 @@ export class RWidget extends RetainedNode {
 
   focusStyle(apply: (style: RStyleRefinement) => void): this {
     return this.#stateStyle("focus", apply);
+  }
+
+  focusWithin(apply: (style: RStyleRefinement) => void): this {
+    return this.#stateStyle("focusWithin", apply);
   }
 
   lineHeight(value: number): this {
@@ -457,6 +493,10 @@ export class RWidget extends RetainedNode {
 
   noPointer(): this {
     return this.paint({ pointerEvents: "none" });
+  }
+
+  noSelect(): this {
+    return this.paint({ userSelect: "none" });
   }
 
   bindVisible(value: ReadSignal<boolean>): this {
@@ -505,7 +545,7 @@ export class RWidget extends RetainedNode {
   }
 
   #stateStyle(
-    state: "hover" | "pressed" | "selected" | "focus",
+    state: "hover" | "pressed" | "selected" | "focus" | "focusWithin",
     apply: (style: RStyleRefinement) => void,
   ): this {
     const refinement = new RStyleRefinement();
@@ -706,6 +746,63 @@ export class RLegend extends RWidget {
   }
 }
 
+export class RFieldLabel extends RWidget {
+  constructor(text?: string) {
+    super("field-label");
+    if (text !== undefined) this.text(text);
+  }
+}
+
+export class RTable extends RWidget {
+  constructor() {
+    super("data-table");
+  }
+
+  fixedLayout(): this {
+    return this.layout({ tableLayout: "fixed" });
+  }
+
+  borderCollapse(): this {
+    return this.layout({ borderCollapse: true });
+  }
+}
+
+export class RTableHead extends RWidget {
+  constructor() {
+    super("table-head");
+  }
+}
+
+export class RTableBody extends RWidget {
+  constructor() {
+    super("table-body");
+  }
+}
+
+export class RTableRow extends RWidget {
+  constructor() {
+    super("table-row");
+  }
+}
+
+export class RTableHeaderCell extends RWidget {
+  constructor(text?: string) {
+    super("table-header-cell");
+    if (text !== undefined) this.text(text);
+  }
+}
+
+export class RTableCell extends RWidget {
+  constructor(text?: string) {
+    super("table-cell");
+    if (text !== undefined) this.text(text);
+  }
+
+  columnSpan(value: number): this {
+    return this.layout({ tableColumnSpan: Math.max(1, Math.floor(value)) });
+  }
+}
+
 export class RFormRow extends RBox {
   readonly labelWidget: RLabel;
 
@@ -734,13 +831,17 @@ export class RFormRow extends RBox {
 }
 
 export class RButton extends RWidget {
-  constructor(recipe: "button" | "ghost-button" | "segmented-item" = "button") {
+  constructor(recipe: "button" | "ghost-button" | "segmented-item" | "tab" = "button") {
     super("button", recipe);
     this.control({ enabled: true }).semantics({ role: "button" });
   }
 
   bindDisabled(value: ReadSignal<boolean>): this {
     return this.own(effect(() => this.control({ enabled: !value.get() })));
+  }
+
+  disabled(value = true): this {
+    return this.control({ enabled: !value });
   }
 
   bindPressed(value: ReadSignal<boolean>): this {
@@ -759,13 +860,17 @@ export class RGhostButton extends RButton {
 }
 
 class RTextControl extends RWidget {
-  constructor(kind: "text-field" | "text-area") {
-    super(kind, "input");
+  constructor(kind: "text-field" | "text-area", recipe: "input" | "bare-input" = "input") {
+    super(kind, recipe);
     this.control({ enabled: true });
   }
 
   value(value: string): this {
     return this.control({ value });
+  }
+
+  setValue(value: string): this {
+    return this.value(value);
   }
 
   getValue(): string {
@@ -790,6 +895,14 @@ class RTextControl extends RWidget {
 
   spellcheck(value: boolean): this {
     return this.control({ spellcheck: value });
+  }
+
+  readOnly(value = true): this {
+    return this.control({ readOnly: value });
+  }
+
+  inputMode(value: "numeric"): this {
+    return this.control({ inputMode: value });
   }
 
   bindValue(value: ReadSignal<string>): this {
@@ -828,6 +941,12 @@ class RTextControl extends RWidget {
     });
   }
 
+  onKey(
+    handler: (event: Extract<RetainedEvent, { type: "key" }>) => RetainedEventResponse | void,
+  ): this {
+    return this.onKeyEvent(handler);
+  }
+
   onBlurValue(handler: (value: string) => void): this {
     return this.onBlur(handler);
   }
@@ -855,9 +974,10 @@ class RTextControl extends RWidget {
 }
 
 export class RInput extends RTextControl {
-  constructor() {
-    super("text-field");
-    this.grow().minW(0).h(26);
+  constructor(opts: { bare?: boolean } = {}) {
+    super("text-field", opts.bare ? "bare-input" : "input");
+    this.minW(0);
+    if (!opts.bare) this.grow().h(26);
   }
 }
 
@@ -868,6 +988,10 @@ export class RTextArea extends RTextControl {
 
   ruledNote(): this {
     return this.grow().paint({ recipe: "ruled-note" });
+  }
+
+  rows(value: number): this {
+    return this.control({ rows: Math.max(1, Math.floor(value)) });
   }
 }
 
@@ -881,6 +1005,10 @@ class RCheckControl extends RWidget {
 
   checked(value: boolean): this {
     return this.control({ checked: value }).semantics({ checked: value });
+  }
+
+  isChecked(): boolean {
+    return this.state.control.checked ?? false;
   }
 
   bindChecked(value: ReadSignal<boolean>): this {
@@ -1302,6 +1430,216 @@ export class RStatusBar extends RBox {
   }
 }
 
+export class RNotice extends RBox {
+  constructor(tone: "info" | "error" = "info") {
+    super();
+    if (tone === "error") this.borderLeft(rDanger(), 3).bg(rDanger(0.08));
+    else this.borderLeft(rAccent(0.5), 3).bg(rAccent(0.06));
+  }
+}
+
+export class RDot extends RBox {
+  constructor(size = 8) {
+    super();
+    this.flexNone()
+      .w(size)
+      .h(size)
+      .rounded(size / 2);
+  }
+
+  bindColor(value: ReadSignal<ThemeColor>): this {
+    return this.bindBackground(value);
+  }
+}
+
+export interface RTabOption<T extends string> {
+  readonly value: T;
+  readonly label: string;
+}
+
+class RTab<T extends string> extends RBox {
+  constructor(option: RTabOption<T>, current: Signal<T>) {
+    super("tab");
+    const selected: ReadSignal<boolean> = { get: () => current.get() === option.value };
+    this.text(option.label)
+      .semantics({ role: "tab", focusable: true })
+      .selected(selected, () => {})
+      .onClick(() => current.set(option.value))
+      .onKeyEvent((event) => {
+        if (event.kind !== "down" || (event.key !== "Enter" && event.key !== " ")) return;
+        current.set(option.value);
+        return { type: "consume" };
+      });
+  }
+}
+
+export class RTabs<T extends string = string> extends RBox {
+  constructor(options: readonly RTabOption<T>[], current: Signal<T>) {
+    super("tabs");
+    this.semantics({ role: "tablist" });
+    for (const option of options) this.child(new RTab(option, current));
+  }
+}
+
+export interface RDataTableColumn<T> {
+  readonly id: string;
+  readonly header: string;
+  readonly accessor: (row: T) => string | number;
+  readonly cell?: (row: T) => string | number | RetainedNode;
+  readonly sortable?: boolean;
+  readonly resizable?: boolean;
+  readonly width?: number;
+  readonly minWidth?: number;
+  readonly maxWidth?: number;
+  readonly align?: "left" | "right" | "center";
+}
+
+export interface RDataTableRowClickInfo {
+  readonly shift: boolean;
+  readonly ctrlOrMeta: boolean;
+}
+
+export class RDataTable<T = unknown> extends RBox {
+  readonly #model: TableGridModel<T>;
+  #columns: readonly RDataTableColumn<T>[] = [];
+  #rowClass: ((row: T, index: number) => string | null) | null = null;
+  #onRowClick: ((row: T, index: number, info: RDataTableRowClickInfo) => void) | null = null;
+  #onRowDoubleClick: ((row: T, index: number) => void) | null = null;
+
+  constructor() {
+    super("scroll-region");
+    this.grow().minW(0).minH(0).scrollX().scrollY();
+    this.#model = new TableGridModel<T>(() => this.#render());
+  }
+
+  columns(columns: readonly RDataTableColumn<T>[]): this {
+    this.#columns = columns;
+    this.#model.setColumns(columns);
+    return this;
+  }
+
+  data(rows: readonly T[]): this {
+    this.#model.setData(rows);
+    return this;
+  }
+
+  bindData(source: ReadSignal<readonly T[]>): this {
+    return this.own(effect(() => this.#model.setData(source.get())));
+  }
+
+  persist(key: string): this {
+    this.#model.setPersist(key);
+    return this;
+  }
+
+  rowClass(value: (row: T, index: number) => string | null): this {
+    this.#rowClass = value;
+    this.#render();
+    return this;
+  }
+
+  onRowClick(value: (row: T, index: number, info: RDataTableRowClickInfo) => void): this {
+    this.#onRowClick = value;
+    return this;
+  }
+
+  onRowDblClick(value: (row: T, index: number) => void): this {
+    this.#onRowDoubleClick = value;
+    return this;
+  }
+
+  refresh(): this {
+    this.#render();
+    return this;
+  }
+
+  visibleRows(): T[] {
+    return this.#model.visibleRows();
+  }
+
+  #headerCell(header: TableGridModelHeader): RTableHeaderCell {
+    const spec = this.#columns.find((column) => column.id === header.id);
+    const cell = new RTableHeaderCell(header.label)
+      .w(header.width)
+      .weight("bold")
+      .align(spec?.align ?? "left")
+      .padY(2)
+      .padX(10)
+      .bg(rAccent(0.12))
+      .color(rForeground(0.95))
+      .borderBottom(rAccent(0.4))
+      .ellipsis();
+    if (header.sortable) {
+      cell
+        .cursor("pointer")
+        .hover((style) => style.bg(rAccent(0.22)))
+        .onClick(() => {
+          this.#model.toggleSorting(header.id);
+        });
+      if (header.sorted) {
+        cell.child(
+          new RIcon(header.sorted === "asc" ? "chevron-up-2" : "chevron-down-2")
+            .w(12)
+            .h(12)
+            .mR(0)
+            .opacity(0.85),
+        );
+      }
+    }
+    return cell;
+  }
+
+  #render(): void {
+    const headers = this.#model.headers();
+    if (!headers.length) {
+      this.replaceChildren([]);
+      return;
+    }
+    const headRow = new RTableRow();
+    for (const header of headers) headRow.child(this.#headerCell(header));
+    const head = new RTableHead().child(headRow);
+    const body = new RTableBody();
+    const specs = new Map(this.#columns.map((column) => [column.id, column]));
+    const rows = this.#model.rows();
+    for (let index = 0; index < rows.length; index++) {
+      const value = rows[index];
+      const row = new RTableRow()
+        .borderBottom(rAccent(0.12))
+        .when(index % 2 === 0, (widget) => widget.bg(rAccent(0.04)))
+        .hover((style) => style.bg(rAccent(0.1)))
+        .onClick((event) =>
+          this.#onRowClick?.(value.original, index, {
+            shift: event.modifiers.shift,
+            ctrlOrMeta: event.modifiers.ctrl || event.modifiers.meta,
+          }),
+        )
+        .onDoubleClick(() => this.#onRowDoubleClick?.(value.original, index));
+      const selected = this.#rowClass?.(value.original, index)
+        ?.split(/\s+/)
+        .includes("is-selected");
+      if (selected) row.bg(rAccent(0.22)).semantics({ selected: true });
+      for (const valueCell of value.cells) {
+        const spec = specs.get(valueCell.columnId);
+        if (!spec) continue;
+        const cell = new RTableCell()
+          .w(valueCell.width)
+          .padY(4)
+          .padX(10)
+          .align(spec.align ?? "left")
+          .ellipsis();
+        const content = spec.cell?.(valueCell.row) ?? spec.accessor(valueCell.row);
+        if (content instanceof RetainedNode) cell.child(content);
+        else cell.text(String(content ?? ""));
+        row.child(cell);
+      }
+      body.child(row);
+    }
+    this.replaceChildren([
+      new RTable().wFull().fixedLayout().borderCollapse().size(15).children([head, body]),
+    ]);
+  }
+}
+
 export class RSegmented<T extends string> extends RBox {
   constructor(options: readonly { value: T; label: string }[], current: Signal<T>) {
     super("segmented-bar");
@@ -1356,11 +1694,12 @@ export function bindKeyed<T, K>(
   return parent;
 }
 
-export function each<T>(
+export function each<T, THost extends RWidget = RBox>(
   source: ReadSignal<readonly T[]>,
   create: (value: T) => RetainedNode,
-): RBox {
-  return bindKeyed(new RBox(), source, (value) => value, create) as RBox;
+  host?: THost,
+): THost {
+  return bindKeyed(host ?? new RBox(), source, (value) => value, create) as THost;
 }
 
 // Stage-1 compatibility surface: these are the existing semantic authoring
@@ -1389,6 +1728,13 @@ export {
   RBadge as Badge,
   RFieldset as Fieldset,
   RLegend as Legend,
+  RFieldLabel as FieldLabel,
+  RTable as Table,
+  RTableHead as TableHead,
+  RTableBody as TableBody,
+  RTableRow as TableRow,
+  RTableHeaderCell as TableHeaderCell,
+  RTableCell as TableCell,
   RFormRow as FormRow,
   RButton as Button,
   RGhostButton as GhostButton,
@@ -1404,6 +1750,10 @@ export {
   RList as List,
   RListRow as ListRow,
   RStatusBar as StatusBar,
+  RNotice as Notice,
+  RDot as Dot,
+  RTabs as Tabs,
+  RDataTable as DataTable,
   RSegmented as Segmented,
   bindRetained as bindWidget,
   rAccent as accent,

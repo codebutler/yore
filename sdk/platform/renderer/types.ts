@@ -16,6 +16,7 @@ export type WidgetKind =
   | "scroll-view"
   | "split-view"
   | "label"
+  | "field-label"
   | "text"
   | "heading"
   | "icon"
@@ -37,6 +38,11 @@ export type WidgetKind =
   | "list"
   | "tree"
   | "data-table"
+  | "table-head"
+  | "table-body"
+  | "table-row"
+  | "table-header-cell"
+  | "table-cell"
   | "menu"
   | "dialog"
   | "sheet"
@@ -87,6 +93,10 @@ export interface LayoutState {
   readonly columnSpan?: number;
   readonly overflowX?: "visible" | "hidden" | "auto" | "scroll";
   readonly overflowY?: "visible" | "hidden" | "auto" | "scroll";
+  readonly resize?: "none" | "horizontal" | "vertical" | "both";
+  readonly tableLayout?: "auto" | "fixed";
+  readonly borderCollapse?: boolean;
+  readonly tableColumnSpan?: number;
   readonly hidden?: boolean;
 }
 
@@ -167,6 +177,7 @@ export interface NamedPaintStates {
   readonly pressed?: PaintRefinementState;
   readonly selected?: PaintRefinementState;
   readonly focus?: PaintRefinementState;
+  readonly focusWithin?: PaintRefinementState;
 }
 
 export interface TypographyState {
@@ -194,11 +205,14 @@ export type PaintRecipe =
   | "tint-button"
   | "ghost-button"
   | "input"
+  | "bare-input"
   | "select"
   | "list-row"
   | "scroll-region"
   | "segmented-bar"
   | "segmented-item"
+  | "tabs"
+  | "tab"
   | "status-bar"
   | "progress"
   | "progress-chunky"
@@ -224,6 +238,7 @@ export interface PaintState {
   readonly typography?: TypographyState;
   readonly cursor?: "default" | "pointer" | "text" | "grab" | "grabbing" | "move";
   readonly pointerEvents?: "auto" | "none";
+  readonly userSelect?: "auto" | "none" | "text";
   readonly recipe?: PaintRecipe;
 }
 
@@ -256,6 +271,8 @@ export interface ControlState {
   readonly autocomplete?: "on" | "off";
   readonly autocapitalize?: "none" | "sentences" | "words" | "characters";
   readonly spellcheck?: boolean;
+  readonly inputMode?: "numeric";
+  readonly rows?: number;
   readonly min?: number;
   readonly max?: number;
   readonly step?: number;
@@ -377,7 +394,8 @@ export type RenderCommand =
       readonly selection: TextSelection;
     }
   | { readonly type: "capture-pointer"; readonly id: WidgetId; readonly pointerId: number }
-  | { readonly type: "release-pointer"; readonly id: WidgetId; readonly pointerId: number };
+  | { readonly type: "release-pointer"; readonly id: WidgetId; readonly pointerId: number }
+  | { readonly type: "write-clipboard"; readonly id: WidgetId; readonly text: string };
 
 export type RenderResult =
   | { readonly type: "none" }

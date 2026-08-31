@@ -5,6 +5,7 @@
 // (Wisp uplink) tabs, enable checkbox, OK / Cancel / Apply row, and a live
 // status bar driven by the vnet bus topic.
 
+import { signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import {
   Window,
   Box,
@@ -33,14 +34,13 @@ import {
   Dot,
   DataTable,
   each,
-  signal,
-  computed,
   accent,
   fg,
   success,
   warn,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+  bgInput,
+  transparent,
+} from "../../../sdk/gui/retained-widgets.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { on } from "../../bus.ts";
 import { TOPIC_VNET_STATE } from "../../vnet/index.ts";
@@ -129,28 +129,26 @@ class IpInput {
     this.root = new Span()
       .flexRow()
       .border(accent(0.4))
-      .bg("var(--bg-input)")
+      .bg(bgInput())
       .padY(2)
       .padX(4)
-      .focusWithin((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
+      .focusWithin((s) => s.outline(accent(0.6), 1, -1));
     this.octets = [0, 1, 2, 3].map((i) =>
       new Input({ bare: true })
         .size(16)
         .color(fg(0.95))
-        .bg("transparent")
-        .borderNone()
-        .outline("none")
+        .bg(transparent())
         .w(30)
-        .align("center")
+        .textAlign("center")
         .padY(1)
         .padX(0)
         .maxLen(3)
         .inputMode("numeric")
         .ariaLabel(`octet ${i + 1}`)
-        .onKey((key, preventDefault) => {
-          if (key === ".") {
-            preventDefault();
+        .onKey((event) => {
+          if (event.kind === "down" && event.key === ".") {
             this.octets[i + 1]?.focus();
+            return { type: "consume" };
           }
         })
         .onInput((v) => {
@@ -207,28 +205,26 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .readOnly(true)
     .size(16)
     .color(fg(0.85))
-    .bg("var(--bg-input)")
+    .bg(bgInput())
     .border(accent(0.4))
     .padY(2)
     .padX(4)
-    .outline("none")
     .grow()
     .ariaLabel("IPv6 address")
     .bindValue(computed(() => vstatus.get().gateway6 || ""))
-    .focusStyle((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
+    .focusStyle((s) => s.outline(accent(0.6), 1, -1));
   const prefix6Input = new Input()
     .readOnly(true)
     .size(16)
     .color(fg(0.85))
-    .bg("var(--bg-input)")
+    .bg(bgInput())
     .border(accent(0.4))
     .padY(2)
     .padX(4)
-    .outline("none")
     .grow()
     .ariaLabel("IPv6 prefix")
     .bindValue(computed(() => vstatus.get().prefix6 || ""))
-    .focusStyle((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
+    .focusStyle((s) => s.outline(accent(0.6), 1, -1));
 
   // ── helpers ──
 
@@ -273,7 +269,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   function snBtn(label: string, onClick: () => void): Button {
     // tint() defaults to 13px; match the panel body (14) so footer actions
     // aren't a step smaller than the form they confirm.
-    return new Button(label).tint().size(16).nowrap().onClick(onClick);
+    return new Button().text(label).tint().size(16).nowrap().onClick(onClick);
   }
 
   // ── widget ↔ form-field marshaling ──
@@ -421,18 +417,11 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .border(accent(0.3))
     .padY(4)
     .padX(7)
-    .outline("none")
     .resize("vertical")
     .minH(52)
     // base.css textarea:focus (0-1-1) also paints its inset accent outline
     // over the classic sheet's lower-specificity outline:none — restore it.
-    .focusStyle((s) =>
-      s
-        .border(accent(0.65))
-        .bg(accent(0.1))
-        .outline(`1px solid ${accent(0.6)}`)
-        .outlineOffset(-1),
-    );
+    .focusStyle((s) => s.border(accent(0.65)).bg(accent(0.1)).outline(accent(0.6), 1, -1));
 
   const PORTS_EMPTY: VnetPort = { id: "\0empty", mac: "" };
   const portsList = each(
@@ -508,8 +497,8 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         resizable: false,
         accessor: () => "",
         cell: (r) => {
-          const btn = new Button("Copy").tint().size(13).padY(1).padX(5).nowrap();
-          return btn.onClick(() => void onCopyText(r.ipv6 || r.ipv4, btn, "Copy"));
+          const btn = new Button().text("Copy").tint().size(13).padY(1).padX(5).nowrap();
+          return btn.onClick(() => onCopyText(r.ipv6 || r.ipv4, btn, "Copy"));
         },
       },
     ])
@@ -518,15 +507,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .border(accent(0.4));
 
   /** Copy `text`, flashing the button that triggered it back to `restore`. */
-  async function onCopyText(text: string, btn: Button, restore: string): Promise<void> {
+  function onCopyText(text: string, btn: Button, restore: string): void {
     if (!text) return;
-    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
-    try {
-      await nav.clipboard?.writeText(text);
-    } catch (e) {
-      console.warn("[settings-network] clipboard:", e);
-      return;
-    }
+    btn.writeClipboard(text);
     btn.text("Copied!").disabled(true);
     setTimeout(() => {
       btn.text(restore).disabled(false);
@@ -589,7 +572,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
               .align("left")
               .size(14)
               .opacity(0.6)
-              .weight(400)
+              .weight("normal")
               .borderBottom(accent(0.2))
               .padT(1)
               .padR(5)

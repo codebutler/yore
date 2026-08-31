@@ -8,7 +8,10 @@ import {
   Box,
   Button,
   Checkbox,
+  DataTable,
+  Dot,
   EmptyState,
+  FieldLabel,
   Fieldset,
   FormRow,
   GhostButton,
@@ -20,6 +23,7 @@ import {
   List,
   ListRow,
   Legend,
+  Notice,
   Panel,
   Progress,
   RBox,
@@ -29,6 +33,13 @@ import {
   Slider,
   Stack,
   Span,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+  Tabs,
   SelectionModel,
   TextArea,
   Window,
@@ -715,4 +726,88 @@ test("keyed children retain an independent reactive ownership scope", () => {
   alternate.set(true);
   expect(renders).toBe(4);
   parent.dispose();
+});
+
+test("tabs, tables, status dots, and notices stay semantic retained composition", () => {
+  const current = signal<"general" | "services">("general");
+  const dotColor = signal(accent(0.7));
+  const simpleTable = new Table()
+    .fixedLayout()
+    .borderCollapse()
+    .child(
+      new TableHead().child(new TableRow().child(new TableHeaderCell("Address").align("left"))),
+    )
+    .child(new TableBody().child(new TableRow().child(new TableCell("fdcb::1").columnSpan(2))));
+  const tree = new Box().children([
+    new Tabs(
+      [
+        { value: "general", label: "General" },
+        { value: "services", label: "Services" },
+      ],
+      current,
+    ),
+    new FieldLabel().child(new Checkbox()).child(new Span("Enable network")),
+    new Notice("info").child(new Dot(8).bindColor(dotColor)),
+    simpleTable,
+  ]);
+
+  expect(tree.snapshot()).toMatchObject({
+    children: [
+      {
+        state: { paint: { recipe: "tabs" }, semantics: { role: "tablist" } },
+        children: [
+          { state: { paint: { recipe: "tab" }, semantics: { role: "tab", selected: true } } },
+          { state: { semantics: { role: "tab", selected: false } } },
+        ],
+      },
+      { kind: "field-label" },
+      { children: [{ state: { layout: { width: { unit: "px", value: 8 } } } }] },
+      {
+        kind: "data-table",
+        state: { layout: { tableLayout: "fixed", borderCollapse: true } },
+        children: [
+          { kind: "table-head" },
+          {
+            kind: "table-body",
+            children: [
+              { children: [{ kind: "table-cell", state: { layout: { tableColumnSpan: 2 } } }] },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  current.set("services");
+  expect(tree.childNodes[0]?.childNodes[1]?.state.semantics.selected).toBe(true);
+});
+
+test("retained data tables render headless sorting state into semantic table nodes", () => {
+  const rows = signal([
+    { id: "b", label: "Beta" },
+    { id: "a", label: "Alpha" },
+  ]);
+  const table = new DataTable<{ id: string; label: string }>()
+    .columns([{ id: "label", header: "Service", accessor: (row) => row.label, width: 140 }])
+    .bindData(rows)
+    .persist("retained-test-services");
+
+  expect(table.snapshot()).toMatchObject({
+    children: [
+      {
+        kind: "data-table",
+        children: [
+          { kind: "table-head" },
+          {
+            kind: "table-body",
+            children: [
+              { kind: "table-row", children: [{ kind: "table-cell" }] },
+              { kind: "table-row", children: [{ kind: "table-cell" }] },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  expect(table.visibleRows().map((row) => row.id)).toEqual(["b", "a"]);
+  table.dispose();
 });

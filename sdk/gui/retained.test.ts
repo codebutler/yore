@@ -88,7 +88,8 @@ describe("retained widget kernel", () => {
       .scrollIntoView("center")
       .scrollTo(4, 12)
       .capturePointer(7)
-      .releasePointer(7);
+      .releasePointer(7)
+      .writeClipboard("fdcb::1");
 
     expect(renderer.batches[0]).toEqual([
       { type: "paint", id: field.id, changes: { opacity: 0.5 } },
@@ -101,6 +102,7 @@ describe("retained widget kernel", () => {
       { type: "scroll-to", id: field.id, left: 4, top: 12 },
       { type: "capture-pointer", id: field.id, pointerId: 7 },
       { type: "release-pointer", id: field.id, pointerId: 7 },
+      { type: "write-clipboard", id: field.id, text: "fdcb::1" },
     ]);
   });
 

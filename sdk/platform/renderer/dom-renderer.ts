@@ -59,13 +59,19 @@ const RETAINED_CSS = `
 [data-yore-recipe="ghost-button"] { box-sizing:border-box; min-width:0; border:1px solid transparent; border-radius:0; background:transparent; color:rgb(var(--c-fg) / .9); font:inherit; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="input"] { box-sizing:border-box; min-width:0; height:26px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:0 8px; background:var(--bg-input); color:rgb(var(--c-fg)); font-family:inherit; font-size:16px; outline:none; }
 [data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .8); }
-[data-yore-recipe="select"] { box-sizing:border-box; min-width:0; height:28px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 22px 4px 6px; background-color:var(--bg-input); color:rgb(var(--c-fg) / .9); font-family:'VT323',monospace; font-size:14px; letter-spacing:.03em; line-height:18px; outline:none; cursor:var(--cursor-pointer, pointer); }
+[data-yore-recipe="bare-input"] { box-sizing:border-box; min-width:0; border:0; border-radius:0; padding:0; background:transparent; color:inherit; font-family:inherit; outline:none; }
+[data-yore-recipe="select"] { box-sizing:border-box; min-width:0; height:28px; appearance:none; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 22px 4px 6px; background-color:var(--bg-input); background-image:linear-gradient(45deg, transparent 50%, rgb(var(--c-accent) / .55) 50%),linear-gradient(135deg, rgb(var(--c-accent) / .55) 50%, transparent 50%); background-position:calc(100% - 8px) 12px,calc(100% - 5px) 12px; background-repeat:no-repeat; background-size:3px 3px; color:rgb(var(--c-fg) / .9); font-family:'VT323',monospace; font-size:14px; letter-spacing:.03em; line-height:18px; outline:none; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="select"]:focus { border-color:rgb(var(--c-accent) / .8); }
 [data-yore-recipe="list-row"] { box-sizing:border-box; }
 [data-yore-recipe="scroll-region"] { position:relative; }
 [data-yore-recipe="segmented-bar"] { box-sizing:border-box; display:flex; align-items:center; justify-content:center; border-bottom:1px solid rgb(var(--c-accent) / .25); }
 [data-yore-recipe="segmented-item"] { box-sizing:border-box; min-width:0; height:31px; border:1px solid transparent; border-radius:0; background:transparent; color:rgb(var(--c-fg) / .9); padding:5px 14px; font:inherit; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="segmented-item"][aria-pressed="true"] { background:rgb(var(--c-accent) / .45); }
+[data-yore-recipe="tabs"] { box-sizing:border-box; display:flex; flex-wrap:nowrap; gap:2px; padding:4px 6px 0; border-bottom:1px solid rgb(var(--c-accent) / .4); background:rgb(var(--c-accent) / .08); overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; }
+[data-yore-recipe="tab"] { box-sizing:border-box; display:inline-flex; align-items:center; flex:0 0 auto; gap:6px; margin-bottom:-1px; border:1px solid rgb(var(--c-accent) / .3); border-bottom:0; border-radius:0; padding:4px 14px 5px; background:rgb(var(--c-accent) / .04); color:rgb(var(--c-fg) / .65); font-family:'VT323',monospace; font-size:14px; white-space:nowrap; outline:none; cursor:var(--cursor-pointer, pointer); }
+[data-yore-recipe="tab"]:hover { color:rgb(var(--c-fg) / .9); }
+[data-yore-recipe="tab"][aria-selected="true"] { border-color:rgb(var(--c-accent) / .65); border-bottom-color:rgb(var(--c-accent) / .16); background:rgb(var(--c-accent) / .16); color:rgb(var(--c-fg) / .95); font-weight:600; }
+[data-yore-recipe="tab"]:focus-visible { outline:1px dotted rgb(var(--c-accent) / .85); outline-offset:-3px; }
 [data-yore-recipe="status-bar"] { box-sizing:border-box; display:flex; align-items:center; min-height:26px; padding:4px 10px; border-top:1px solid rgb(var(--c-accent) / .3); background:rgb(var(--c-accent) / .06); color:rgb(var(--c-fg) / .5); font-size:14px; white-space:nowrap; }
 [data-yore-recipe="progress"], [data-yore-recipe="progress-chunky"] { box-sizing:border-box; display:block; width:100%; height:8px; appearance:none; border:1px solid rgb(var(--c-accent) / .35); border-radius:0; overflow:hidden; background:var(--bg-input); }
 [data-yore-recipe="progress-chunky"] { height:18px; border-color:rgb(var(--c-fg) / .4); }
@@ -102,6 +108,13 @@ const RETAINED_CSS = `
 [data-yore-paint-focus~="opacity"]:focus { opacity:var(--yore-focus-opacity) !important; }
 [data-yore-paint-focus~="transform"]:focus { transform:var(--yore-focus-transform) !important; }
 [data-yore-paint-focus~="outline"]:focus { outline:var(--yore-focus-outline) !important; outline-offset:var(--yore-focus-outline-offset) !important; }
+[data-yore-paint-focusWithin~="background"]:focus-within { background-color:var(--yore-focusWithin-background) !important; }
+[data-yore-paint-focusWithin~="foreground"]:focus-within { color:var(--yore-focusWithin-foreground) !important; }
+[data-yore-paint-focusWithin~="border"]:focus-within { border:var(--yore-focusWithin-border) !important; }
+[data-yore-paint-focusWithin~="shadow"]:focus-within { box-shadow:var(--yore-focusWithin-shadow) !important; }
+[data-yore-paint-focusWithin~="opacity"]:focus-within { opacity:var(--yore-focusWithin-opacity) !important; }
+[data-yore-paint-focusWithin~="transform"]:focus-within { transform:var(--yore-focusWithin-transform) !important; }
+[data-yore-paint-focusWithin~="outline"]:focus-within { outline:var(--yore-focusWithin-outline) !important; outline-offset:var(--yore-focusWithin-outline-offset) !important; }
 `;
 
 class DomTree {
@@ -171,6 +184,20 @@ function elementFor(kind: WidgetKind, compoundCheckControl = false): HTMLElement
       return document.createElement("fieldset");
     case "legend":
       return document.createElement("legend");
+    case "field-label":
+      return document.createElement("label");
+    case "data-table":
+      return document.createElement("table");
+    case "table-head":
+      return document.createElement("thead");
+    case "table-body":
+      return document.createElement("tbody");
+    case "table-row":
+      return document.createElement("tr");
+    case "table-header-cell":
+      return document.createElement("th");
+    case "table-cell":
+      return document.createElement("td");
     case "image":
       return document.createElement("img");
     case "separator":
@@ -189,8 +216,6 @@ function elementFor(kind: WidgetKind, compoundCheckControl = false): HTMLElement
       return document.createElement("span");
     case "list":
       return document.createElement("ul");
-    case "data-table":
-      return document.createElement("table");
     case "application-window":
     case "dialog":
     case "sheet":
@@ -357,6 +382,20 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
     );
   if ("overflowX" in changes) setStyle(style, "overflow-x", changes.overflowX);
   if ("overflowY" in changes) setStyle(style, "overflow-y", changes.overflowY);
+  if ("resize" in changes) setStyle(style, "resize", changes.resize);
+  if ("tableLayout" in changes) setStyle(style, "table-layout", changes.tableLayout);
+  if ("borderCollapse" in changes)
+    setStyle(
+      style,
+      "border-collapse",
+      changes.borderCollapse === undefined
+        ? undefined
+        : changes.borderCollapse
+          ? "collapse"
+          : "separate",
+    );
+  if ("tableColumnSpan" in changes && element instanceof HTMLTableCellElement)
+    element.colSpan = changes.tableColumnSpan ?? 1;
   if ("hidden" in changes) element.hidden = changes.hidden ?? false;
 }
 
@@ -427,6 +466,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   if ("opacity" in changes) setStyle(style, "opacity", changes.opacity?.toString());
   if ("cursor" in changes) setStyle(style, "cursor", changes.cursor);
   if ("pointerEvents" in changes) setStyle(style, "pointer-events", changes.pointerEvents);
+  if ("userSelect" in changes) setStyle(style, "user-select", changes.userSelect);
   if ("typography" in changes) {
     const typography = changes.typography;
     setStyle(
@@ -511,7 +551,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
 
 function applyPaintRefinement(
   element: HTMLElement,
-  name: "hover" | "pressed" | "selected" | "focus",
+  name: "hover" | "pressed" | "selected" | "focus" | "focusWithin",
   refinement: PaintRefinementState | undefined,
 ): void {
   const prefix = `--yore-${name}-`;
@@ -561,6 +601,7 @@ function applyNamedPaintStates(element: HTMLElement, states: PaintState["states"
   applyPaintRefinement(element, "pressed", states?.pressed);
   applyPaintRefinement(element, "selected", states?.selected);
   applyPaintRefinement(element, "focus", states?.focus);
+  applyPaintRefinement(element, "focusWithin", states?.focusWithin);
 }
 
 function applyContent(attachment: Attachment, changes: Partial<ContentState>): void {
@@ -624,6 +665,8 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
   if ("autocapitalize" in changes && input)
     setAttribute(input, "autocapitalize", changes.autocapitalize);
   if ("spellcheck" in changes && input) input.spellcheck = changes.spellcheck ?? true;
+  if ("inputMode" in changes && input) input.inputMode = changes.inputMode ?? "";
+  if ("rows" in changes && element instanceof HTMLTextAreaElement) element.rows = changes.rows ?? 2;
   if (element instanceof HTMLInputElement) {
     if ("min" in changes) setAttribute(element, "min", changes.min?.toString());
     if ("max" in changes) setAttribute(element, "max", changes.max?.toString());
@@ -1171,6 +1214,15 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
       case "release-pointer":
         if (element.hasPointerCapture(command.pointerId))
           element.releasePointerCapture(command.pointerId);
+        return { type: "none" };
+      case "write-clipboard":
+        if (!navigator.clipboard) {
+          console.warn("[retained-renderer] clipboard is unavailable");
+          return { type: "none" };
+        }
+        void navigator.clipboard.writeText(command.text).catch((error: unknown) => {
+          console.warn("[retained-renderer] clipboard write failed:", error);
+        });
         return { type: "none" };
     }
   }

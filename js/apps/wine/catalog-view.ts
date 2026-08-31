@@ -13,7 +13,7 @@ import {
   RToolButton as ToolButton,
   Spacer,
   RStatusBar as StatusBar,
-  RSidebar as Sidebar,
+  Sidebar,
   RSplitView as SplitView,
   RSearchField as SearchField,
   DataTable,

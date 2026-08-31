@@ -238,7 +238,14 @@ export {
   type RHtmlWord,
 } from "./widgets/html-view.ts";
 export { RBold, RBold as Bold } from "./widgets/bold.ts";
-export { RSidebar, type RSidebarGroup, type RSidebarItemSpec } from "./widgets/sidebar.ts";
+export {
+  RSidebar,
+  RSidebar as Sidebar,
+  type RSidebarGroup,
+  type RSidebarGroup as SidebarGroup,
+  type RSidebarItemSpec,
+  type RSidebarItemSpec as SidebarItemSpec,
+} from "./widgets/sidebar.ts";
 export { RNavGroup } from "./widgets/nav-group.ts";
 export {
   autoLength,
@@ -2447,153 +2454,6 @@ export class GhostButton extends Button {
       .minW(0) // tightly-fitted glyph buttons — no dialog minimum
       .hover((b) => b.bg("transparent"))
       .active((b) => b.bg("transparent"));
-  }
-}
-
-// A left-rail category nav — renders the OS rail look directly (sections
-// with headers, items with optional count badges), no wrapped custom
-// element (the classic `<yore-sidebar>`/`-section`/`-item` chrome this once
-// wrapped is retired). Adapts to a Signal: clicking an item sets the
-// signal; setting the signal programmatically re-derives every item's
-// `.is-selected` state from the SAME `.selected()` binding driving the
-// click path.
-export interface SidebarItemSpec {
-  readonly id: string;
-  /** Plain text, or a Widget for custom label content (e.g. an ellipsized
-   *  Span) — a Widget label is placed as a child, so pair it with `trailing`
-   *  when the row needs a flex pair. */
-  readonly label: string | Widget;
-  readonly count?: number;
-  /** Rendered after the label inside the item (e.g. a Badge). */
-  readonly trailing?: Widget;
-  /** Non-selectable placeholder row (beacon's "No feeds yet"). */
-  readonly disabled?: boolean;
-  /** Per-item override applied to the constructed `yore-sidebar-item` host
-   *  before its content (e.g. surf's name-over-host flex-column rows) —
-   *  an escape hatch for the rare item whose OWN layout differs from the
-   *  shared row shape, not per-app restyling (use a light-tree CSS override
-   *  for that, same as every other self-contained component). */
-  readonly style?: (item: Widget) => void;
-  /** Right-click on the item (a context menu, etc.). */
-  readonly onContext?: (e: ClickInfo) => void;
-}
-export interface SidebarGroup {
-  readonly header?: string;
-  readonly items: ReadonlyArray<SidebarItemSpec>;
-  /** Extra content appended after the items, NOT wrapped as a
-   *  yore-sidebar-item (surf's "No servers found." placeholder message —
-   *  a different shape than a disabled item row). */
-  readonly extra?: Widget;
-}
-// A section header caption — the classic component's `[header]::before`
-// content-generated strip, rendered here as a real label (styling
-// identical: uppercase, 11px, 0.06em tracking, dim, "8px 12px 2px" pad).
-function sidebarSectionHeader(header: string): Widget {
-  return new Box()
-    .text(header)
-    .size(11)
-    .upper()
-    .letterSpacing(0.06)
-    .color(fg(0.55))
-    .padT(8)
-    .padX(12)
-    .padB(2);
-}
-class SidebarItem extends Box {
-  constructor(enabled: boolean) {
-    super();
-    this.node.setAttribute("role", "button");
-    if (enabled) this.node.setAttribute("tabindex", "0");
-  }
-}
-function sidebarItem(
-  item: SidebarItemSpec,
-  current: Signal<string> | Signal<string | null>,
-  onPick: (id: string) => void,
-): Widget {
-  const it = new SidebarItem(!item.disabled)
-    .flexRow()
-    .justify("between")
-    .gap(8)
-    .padY(3)
-    .padX(12)
-    .cursor("pointer")
-    .color(fg(0.85))
-    .size(13)
-    .outline("none");
-  if (item.style) item.style(it);
-  if (item.disabled) {
-    it.opacity(0.4).noPointer();
-  } else {
-    it.hover((s) => s.bg(accent(0.08)))
-      .focusStyle((s) => s.outline(`1px dotted ${accent(0.85)}`).outlineOffset(-3), {
-        visible: true,
-      })
-      .selected(
-        computed(() => current.get() === item.id),
-        (s) => s.bg(accent(0.22)).color(fg(1)).weight(600),
-      )
-      .onClick(() => onPick(item.id))
-      .onActivateKey(() => it.click());
-  }
-  // Plain text content like the classic markup — a wrapping div changes
-  // the item's line layout (caught by server's byte-diff). The count
-  // variant needs the flex pair, so only that case wraps.
-  if (typeof item.label !== "string") {
-    it.child(item.label);
-  } else if (item.count == null) {
-    it.text(item.label);
-  } else {
-    it.child(new Label().text(item.label));
-    it.child(new Label().text(String(item.count)).opacity(0.55).tabularNums().size(11));
-  }
-  if (item.trailing) it.child(item.trailing);
-  if (item.onContext) it.onRightClick(item.onContext);
-  return it;
-}
-export class Sidebar extends Widget {
-  // Accepts a nullable-value signal too (beacon clears its selection).
-  // `onChange` fires on EVERY click (even re-clicking the already-active
-  // item) — unlike the `current` signal, which is equality-memoized and
-  // won't re-notify on a same-value set. Callers whose click handling must
-  // always run (beacon/omnia/surf's async pick logic, which resets state
-  // on every click including a re-click) drive off `onChange`, not effects
-  // on `current`.
-  constructor(
-    groups: ReadonlyArray<SidebarGroup>,
-    current: Signal<string> | Signal<string | null>,
-    opts: { onChange?: (value: string) => void } = {},
-  ) {
-    super("div");
-    this.flexCol()
-      .scrollY()
-      // A sidebar is a narrow nav rail by definition — use the smaller 10px
-      // scrollbar (js/base-sheet.js's SCROLLBAR_CSS) so it doesn't spend rail
-      // width on the default 16px bar. Every Sidebar consumer (glyphs/beacon/
-      // surf/omnia/mail/server) inherits it.
-      .thinScrollbar()
-      .padY(6)
-      .bg(accent(0.03))
-      .noSelect()
-      .flex("0 0 auto")
-      .minW(0);
-    this.node.setAttribute("role", "navigation");
-    const onPick = (id: string): void => {
-      current.set(id);
-      opts.onChange?.(id);
-    };
-    for (const group of groups) {
-      const section = new Box().flexCol();
-      // != null, not truthy: an EMPTY header ("") still renders the section's
-      // heading strip — its padding is part of the layout (server's rail
-      // shifts without it).
-      if (group.header != null) section.child(sidebarSectionHeader(group.header));
-      for (const item of group.items) {
-        section.child(sidebarItem(item, current, onPick));
-      }
-      if (group.extra) section.child(group.extra);
-      this.child(section);
-    }
   }
 }
 

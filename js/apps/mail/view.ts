@@ -15,7 +15,7 @@ import {
   Toolbar,
   ToolButton,
   Badge as RetainedBadge,
-  RSidebar as RetainedSidebar,
+  Sidebar,
   DataTable,
   SplitView,
   EmptyState,
@@ -26,7 +26,7 @@ import {
   rForeground as retainedFg,
   RBox as TableCellBox,
   RSpan as TableCellSpan,
-  type RSidebarGroup as RetainedSidebarGroup,
+  type SidebarGroup,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
@@ -101,7 +101,7 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
       .bindHidden(computed(() => sig() === 0))
       .bg(retainedAccent(0.25))
       .color(retainedFg(0.85));
-  const folderGroups: RetainedSidebarGroup[] = [
+  const folderGroups: SidebarGroup[] = [
     {
       items: [
         { id: "Inbox", label: "Inbox", trailing: countBadge(() => inboxCount.get()) },
@@ -111,7 +111,7 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
       ],
     },
   ];
-  const folders = new RetainedSidebar(folderGroups, folderSig, {
+  const folders = new Sidebar(folderGroups, folderSig, {
     onChange: (v) => opts.onSelectFolder(v),
   });
   const foldersSlot = new Box();

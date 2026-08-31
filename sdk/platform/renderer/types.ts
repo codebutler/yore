@@ -458,6 +458,7 @@ export interface ContentState {
   readonly trailingIcon?: string;
   readonly imageSource?: string;
   readonly imageAlt?: string;
+  readonly imageFit?: "contain" | "cover" | "fill";
   readonly mediaType?: "audio" | "video";
   readonly mediaSource?: string;
   readonly mediaControls?: boolean;

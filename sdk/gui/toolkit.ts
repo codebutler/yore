@@ -89,6 +89,7 @@ export { RWebView as WebView } from "./widgets/web-view.ts";
 export { REngineSurface as EngineSurface } from "./widgets/engine-surface.ts";
 export { RAssistantCharacter as AssistantCharacter } from "./widgets/assistant-character.ts";
 export { RForm as Form } from "./widgets/form.ts";
+export { RGrid as Grid } from "./widgets/grid.ts";
 export type {
   CodeEditorCollaborationId,
   CodeEditorLanguage,
@@ -2194,12 +2195,6 @@ export class TableCell extends Widget {
   columnSpan(columns: number): this {
     this.node.setAttribute("colspan", String(columns));
     return this;
-  }
-}
-
-export class Grid extends Widget {
-  constructor() {
-    super("div");
   }
 }
 

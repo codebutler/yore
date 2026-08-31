@@ -14,12 +14,15 @@ import {
   Button,
   FieldLabel,
   Grid,
-  Img,
+  Image,
   Input,
   Label,
-  computed,
-  signal,
-} from "../sdk/gui/toolkit.ts";
+  accent,
+  bgInput,
+  fg,
+  viewportWidth,
+} from "../sdk/gui/retained-widgets.ts";
+import { computed, signal } from "../sdk/gui/reactive.ts";
 
 // Document-relative (no leading slash) so the bundle resolves correctly when
 // the app is served under a subpath, not just at the origin root.
@@ -88,44 +91,43 @@ export async function openClipartPicker() {
   }
 
   const label = new FieldLabel("Search")
-    .font("'Geist Mono', monospace")
+    .codeFont()
     .size(12)
-    .upper()
+    .uppercase()
     .letterSpacing(0.04)
-    .color("rgb(var(--c-fg) / 0.6)");
+    .color(fg(0.6));
   const input = new Input()
     .type("search")
     .placeholder("cat, heart, gear…")
     .flexNone()
-    .h("auto")
+    .h(28)
     .padY(6)
     .padX(8)
     .size(14)
-    .font("inherit")
-    .border("rgb(var(--c-accent) / 0.35)")
-    .bg("var(--bg-input)")
-    .color("rgb(var(--c-fg))");
-  const grid = new Grid()
-    .gridCols("repeat(6, 1fr)")
+    .border(accent(0.35))
+    .bg(bgInput())
+    .color(fg());
+  const grid = new Grid(6)
     .gap(4)
-    .bg("rgb(var(--c-accent) / 0.15)")
-    .border("rgb(var(--c-accent) / 0.4)")
+    .bg(accent(0.15))
+    .border(accent(0.4))
     .p(4)
     .scrollY()
     .minH(80)
     .maxH(360);
   const empty = new Label()
     .text("No matches.")
-    .font("'Geist Mono', monospace")
+    .codeFont()
     .size(12)
-    .color("rgb(var(--c-fg) / 0.6)")
+    .color(fg(0.6))
     .align("center")
     .p(12)
-    .setHidden(true);
+    .hidden(true);
   const wrap = new Box()
     .flexCol()
     .gap(8)
-    .w("calc(min(560px, 92vw) - 32px)")
+    .w(viewportWidth(92))
+    .maxW(528)
     .boxBorder()
     .children([label, input, grid, empty]);
 
@@ -134,31 +136,26 @@ export async function openClipartPicker() {
   const visibleTileIds = new Set<string>();
 
   function buildTile(item: { id: string; title: string; file: string }) {
-    const img = new Img()
-      .src(BUNDLE_BASE + item.file)
-      .alt(item.title)
+    const img = new Image(BUNDLE_BASE + item.file, item.title)
       .fill()
-      .objectFit("contain")
+      .fit("contain")
       .noPointer()
       .noDrag();
     const tile = new Button()
-      .type("button")
       .minW(0)
       .aspectRatio(1)
       .p(4)
-      .bg("var(--bg-input)")
-      .border("rgb(var(--c-accent) / 0.35)")
+      .bg(bgInput())
+      .border(accent(0.35))
       .flexRow()
       .justify("center")
       .clip()
       .tooltip(item.title)
       .child(img)
-      .hover((button) =>
-        button.bg("rgb(var(--c-accent) / 0.08)").border("rgb(var(--c-accent) / 0.6)"),
-      )
+      .hover((button) => button.bg(accent(0.08)).border(accent(0.6)))
       .selected(
         computed(() => selectedId.get() === item.id),
-        (button) => button.bg("rgb(var(--c-accent) / 0.18)").border("rgb(var(--c-accent))", 2).p(3),
+        (button) => button.bg(accent(0.18)).border(accent()),
       )
       .onClick(() => selectTile(item.id))
       .onDoubleClick(() => {
@@ -176,8 +173,9 @@ export async function openClipartPicker() {
   function refresh(q: string) {
     const visible = manifest.items.filter((item) => matches(item, q));
     visibleTileIds.clear();
-    grid.replaceChildren(...visible.map(buildTile));
-    empty.setHidden(visible.length > 0);
+    for (const child of grid.childNodes.slice()) child.dispose();
+    grid.replaceChildren(visible.map(buildTile));
+    empty.hidden(visible.length > 0);
     const selected = selectedId.get();
     if (selected && !visibleTileIds.has(selected)) {
       selectedId.set(null);

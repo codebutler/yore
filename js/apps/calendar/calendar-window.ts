@@ -1,6 +1,17 @@
-// Calendar mini-month, built entirely from toolkit widgets.
+// Calendar mini-month, built as one retained widget tree. The legacy Box is
+// only the temporary mount slot required by Calendar's not-yet-retained shell.
 
-import { Box, GhostButton, Grid, Icon, Span, accent, fg } from "../../../sdk/gui/toolkit.ts";
+import { Box as LegacyBox } from "../../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  GhostButton,
+  Grid,
+  Icon,
+  Span,
+  accent,
+  fg,
+  transparent,
+} from "../../../sdk/gui/retained-widgets.ts";
 import {
   addMonths,
   monthGridDays,
@@ -19,7 +30,7 @@ export interface CalendarDriverOpts {
 }
 
 export interface CalendarDriver {
-  root: Box;
+  root: LegacyBox;
   setBrowsing(d: Date): void;
   refreshMini(): void;
 }
@@ -28,7 +39,7 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
   let browsing = startOfMonth(opts.getFocus());
 
   const label = new Span().grow().align("center").weight(700).size(13);
-  const grid = new Grid().gridCols("repeat(7, 1fr)").gap(1);
+  const grid = new Grid(7).gap(1);
   const previous = new GhostButton()
     .tooltip("Previous month")
     .minW(0)
@@ -68,7 +79,8 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
       const outside = day.getMonth() !== browsing.getMonth();
       const isToday = sameDay(day, today);
       const isFocus = sameDay(day, focus);
-      const cell = new GhostButton(String(day.getDate()))
+      const cell = new GhostButton()
+        .text(String(day.getDate()))
         .tooltip(
           `${WEEKDAY_LABELS[day.getDay()]}, ${MONTH_LABELS[day.getMonth()]} ${day.getDate()}`,
         )
@@ -80,24 +92,28 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
         .lineHeight(1.4)
         .align("center")
         .color(outside ? fg(0.35) : fg())
-        .border(isToday ? accent(0.6) : "transparent")
-        .bg(isToday ? accent(0.18) : "transparent")
+        .border(isToday ? accent(0.6) : transparent())
+        .bg(isToday ? accent(0.18) : transparent())
         .hover((button) => button.bg(accent(0.18)))
         .onClick(() => {
           browsing = startOfMonth(day);
           opts.onPickDay(new Date(day));
           renderMini();
         });
-      if (isFocus) cell.outline(`1px solid ${accent()}`).weight(700);
+      if (isFocus) cell.outline(accent(), 1).weight(700);
       cells.push(cell);
     }
-    grid.replaceChildren(...cells);
+    for (const child of grid.childNodes.slice()) child.dispose();
+    grid.replaceChildren(cells);
   }
 
   renderMini();
 
+  const mount = new LegacyBox();
+  mount.mountRetainedRoot(root);
+
   return {
-    root,
+    root: mount,
     setBrowsing(d) {
       browsing = startOfMonth(d);
       renderMini();

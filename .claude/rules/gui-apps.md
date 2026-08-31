@@ -148,7 +148,7 @@ HTMLElement — using it fails the gate). What you use instead:
   caller, so the app gets the capability's own typed surface instead of an
   `unknown` it has to cast. Page's rich-text body is the reference use
   (`view.editorHost.attachPlatform((el) => attachRichText(el, …))` →
-  `RichTextSurface`). When ONE widget wants a capability, own it inside that
+  `RichTextEditor`). When ONE widget wants a capability, own it inside that
   widget instead (`Input` owns its `TextField`); `attachPlatform` is for a
   capability the toolkit hasn't wrapped yet — a generic `RichTextBody` widget
   is deliberately deferred until Slide and Burst prove the shape (#862).
@@ -312,7 +312,8 @@ unwound into stores — the audit that closed it is the reference for what
   `WebView` (a real browser-engine surface — injected `createGeckoEngine`
   factory, canvas + boot overlay, `.load({url,pubkey?})`/`.reload()`/
   `.park()`/`.unpark()`/`.disposeEngine()`; sdk must not import js/, so the
-  engine supply is always injected — Surf's experimental Gecko mode, #875).
+  engine supply is always injected — Surf's experimental Gecko mode, #875),
+  `EngineSurface` (renderer-owned injected engine lifecycle and navigation).
   **Unification-pass primitives (audit #420):** `ListRow` (the one
   selectable-row recipe — leading/trailing slots, baked hover+selected+pointer;
   the ~8-app row hand-roll), `ListDetail` (a `SplitView`-based master/detail

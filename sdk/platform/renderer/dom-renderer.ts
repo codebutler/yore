@@ -992,6 +992,7 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
       else element.src = changes.imageSource;
     }
     if ("imageAlt" in changes) element.alt = changes.imageAlt ?? "";
+    if ("imageFit" in changes) element.style.objectFit = changes.imageFit ?? "";
   }
   if (element instanceof HTMLMediaElement) {
     if ("mediaSource" in changes) {

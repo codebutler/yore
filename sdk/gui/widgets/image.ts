@@ -18,6 +18,10 @@ export class RImage extends RWidget {
     return this.content({ imageAlt: value });
   }
 
+  fit(value: "contain" | "cover" | "fill"): this {
+    return this.content({ imageFit: value });
+  }
+
   bindSource(value: ReadSignal<string | null>): this {
     return this.own(effect(() => this.source(value.get())));
   }

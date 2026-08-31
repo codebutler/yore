@@ -23,9 +23,11 @@ const INTERNAL = new Set([
 const toolkit = readFileSync(TOOLKIT, "utf8");
 const rules = readFileSync(RULES, "utf8");
 
-const exported = [...toolkit.matchAll(/export class (\w+) extends \w+/g)]
-  .map((m) => m[1])
-  .filter((name) => !INTERNAL.has(name));
+const declared = [...toolkit.matchAll(/export class (\w+) extends \w+/g)].map((match) => match[1]);
+const reexported = [
+  ...toolkit.matchAll(/export\s*\{\s*R\w+\s+as\s+(\w+)\s*\}\s*from\s*"\.\/widgets\//g),
+].map((match) => match[1]);
+const exported = [...new Set([...declared, ...reexported])].filter((name) => !INTERNAL.has(name));
 
 // A widget is "documented" if its name appears as a whole word anywhere in
 // the rules file (the Table family is covered by its collective enumeration).

@@ -9,6 +9,8 @@ import { basename, join } from "node:path";
 const root = process.cwd();
 const barrelPath = join(root, "sdk/gui/retained-widgets.ts");
 const widgetsPath = join(root, "sdk/gui/widgets");
+const toolkitPath = join(root, "sdk/gui/toolkit.ts");
+const legacyToolkitClassCeiling = 71;
 
 function parse(path) {
   return ts.createSourceFile(
@@ -32,6 +34,15 @@ function kebabCase(name) {
 }
 
 const findings = [];
+const toolkit = parse(toolkitPath);
+const legacyToolkitClasses = toolkit.statements.filter(
+  (statement) => ts.isClassDeclaration(statement) && isExported(statement),
+).length;
+if (legacyToolkitClasses !== legacyToolkitClassCeiling) {
+  findings.push(
+    `sdk/gui/toolkit.ts: contains ${legacyToolkitClasses} exported legacy classes; update the delete-only ceiling ${legacyToolkitClassCeiling}`,
+  );
+}
 const barrel = parse(barrelPath);
 for (const statement of barrel.statements) {
   if (ts.isClassDeclaration(statement) || ts.isFunctionDeclaration(statement)) {
@@ -80,5 +91,5 @@ if (findings.length > 0) {
 }
 
 console.log(
-  `✓ retained widget source-layout gate: ${widgetCount} widgets are one per file and retained-widgets.ts is logic-free.`,
+  `✓ retained widget source-layout gate: ${widgetCount} widgets are one per file, retained-widgets.ts is logic-free, and ${legacyToolkitClasses} legacy toolkit classes remain.`,
 );

@@ -1,0 +1,24 @@
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_86dea77279ea6c 13
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_86dea77279ea6c 105-109
+js/apps/omnia/view.ts
+  s_c3b6ea9ab7a35c::t_147c75866772fe 34-35
+  s_c3b6ea9ab7a35c::t_86dea77279ea6c 36-40,101,142-144,342
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "7873373af2dbc5ce922c4d52f4b6f2a69bdc38e2",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

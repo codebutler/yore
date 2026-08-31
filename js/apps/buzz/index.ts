@@ -3,8 +3,8 @@
 // and per-channel chat-room windows (instance-keyed), the secondary dialogs,
 // the net recv handlers that route incoming actions into store.ts, the manifest
 // bus-event mirroring, the tray icon, and browser online/offline + disconnection
-// detection. Every yore-window handle is the `Element` mountToolkitWindow/
-// mountToolkitInstanceWindow actually hand back; all UI lives in the view
+// detection. Window identity is the interned WindowHandle from
+// mountToolkitWindow / mountToolkitInstanceWindow; all UI lives in the view
 // files. No module-level mutable state — create() builds a fresh instance per
 // launch (the factory-closure rule).
 
@@ -81,9 +81,6 @@ import {
   buildPrefsView,
 } from "./dialogs.ts";
 
-// Opaque yore-window handle this DOM-free file touches (checked under
-// tsconfig.nodom.json — no real DOM type is available here). Mirrors the
-// text/index.ts `WinHandle` pattern.
 type WinHandle = WindowHandle;
 
 const SIGNON_PHASE_FLOOR_MS = { contacting: 800, authing: 900, buddyList: 700, done: 400 };
@@ -121,10 +118,8 @@ export function create() {
   let signedOn = false;
 
   // Window handles (hand-cached singletons + instance maps). mountToolkitWindow
-  // / mountToolkitInstanceWindow hand back a plain `Element` (the yore-window
-  // node); cast to the opaque `WinHandle` structural type once at entry since
-  // this file (like everywhere else that touches these handles) reads
-  // .dataset/.classList off it — never a real DOM element type.
+  // / mountToolkitInstanceWindow return the interned WindowHandle; visibility
+  // and attention go through flag() / requestAttention, not dataset/classList.
   let signonWin: WinHandle | null = null;
   let signonHandle: SignonHandle | null = null;
   let signonPromise: Promise<void> | null = null;

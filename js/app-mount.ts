@@ -131,6 +131,13 @@
 //                   'end' keep the child's own size and place it along
 //                   the parent's edge; use these when the docked window
 //                   is intentionally narrower or wider than its parent.
+//   dockFitHeight — pin a left/right-docked panel's bottom to the adjacent
+//                   column (Amp's Playlist tracks Amp+Viz). Boolean true
+//                   writes `dock-fit-height="column"`; a string writes that
+//                   value. Cluster reads presence, not the spelling.
+//   dockFitWidth  — inherit the dock parent's width on a top/bottom
+//                   start-align. False writes `dock-fit-width="false"` so
+//                   the child keeps its own width (Amp's Sequencer).
 //   userClosed    — start hidden, surviving cluster show/restore (i.e.
 //                   the panel is "off by default", revealable via an
 //                   explicit toggle but not by the lead being shown).
@@ -270,6 +277,8 @@ export interface WindowManifest {
   dockTo?: string;
   dockSide?: "left" | "right" | "top" | "bottom";
   dockAlign?: "start" | "center" | "end";
+  dockFitHeight?: boolean | string;
+  dockFitWidth?: boolean;
   onClose?: (win?: unknown) => unknown;
   /** Legacy no-op — shadow isolation is mandatory now, but callers still
    *  pass the flag. Accepted so those manifests keep type-checking. */
@@ -350,7 +359,10 @@ function persistKey(manifest: WindowManifest) {
 // the mount is still pending, or the window has been removed from the
 // DOM. Use this when you need to check for an existing instance
 // (e.g. focus-vs-reopen flows) without triggering a fresh mount.
-export function getInstanceWindow(appId: string, instanceKey?: string | number | null) {
+export function getInstanceWindow(
+  appId: string,
+  instanceKey?: string | number | null,
+): WindowHandle | null {
   const key = instanceKey != null ? `${appId}:${instanceKey}` : appId;
   const entry = cachedWindows.get(key);
   if (!entry || isPending(entry)) return null;
@@ -358,7 +370,7 @@ export function getInstanceWindow(appId: string, instanceKey?: string | number |
 }
 
 // Back-compat alias for surf — same as getInstanceWindow without a key.
-export function getSingletonWindow(appId: string) {
+export function getSingletonWindow(appId: string): WindowHandle | null {
   return getInstanceWindow(appId);
 }
 
@@ -376,7 +388,7 @@ export function clearInstanceCache(appId: string, instanceKey?: string | number 
 // All live yore-windows for an app, across every instanceKey. Skips
 // pending mounts and detached entries. Used by apps that need to walk
 // every open instance (e.g. flushing all paint canvases on pagehide).
-export function getAllInstanceWindows(appId: string) {
+export function getAllInstanceWindows(appId: string): WindowHandle[] {
   const out: WindowHandle[] = [];
   const prefix = appId + ":";
   for (const [key, entry] of cachedWindows) {
@@ -440,6 +452,8 @@ async function doMountWindow(manifest: WindowManifest) {
     dockTo: manifest.dockTo,
     dockSide: manifest.dockSide,
     dockAlign: manifest.dockAlign,
+    dockFitHeight: manifest.dockFitHeight,
+    dockFitWidth: manifest.dockFitWidth,
     noResize: manifest.noResize,
     resizeY: manifest.resizeY,
     noClose: manifest.noClose,

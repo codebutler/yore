@@ -22,6 +22,7 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../window-
 import { on as busOn } from "../bus.ts";
 import { copyText } from "../clipboard.ts";
 import { Box, Button, Label, Span } from "../../sdk/gui/toolkit.ts";
+import type { WindowHandle } from "../../sdk/platform/window.ts";
 
 // A collab session participant, as reported by y-session's onStatusChange
 // (js/yorelink/y-session.ts's `participants()`).
@@ -34,10 +35,6 @@ interface Participant {
 /**
  * @param {{ app: string, role: 'host'|'peer', link: string, parentWin?: unknown, onStop?: () => void }} opts
  */
-interface ShareInfoWin {
-  setKeyHandler?: (fn: (e: { key: string }) => boolean) => void;
-  remove: () => void;
-}
 
 export function makeShareInfo({
   app,
@@ -55,7 +52,7 @@ export function makeShareInfo({
   parentWin?: unknown;
   onStop?: () => void;
 }) {
-  let win: ShareInfoWin | null = null;
+  let win: WindowHandle | null = null;
   let listEl: Box | null = null;
   let headingEl: Box | null = null;
   let shown = false;
@@ -146,7 +143,7 @@ export function makeShareInfo({
     renderHeading();
     renderList();
 
-    win = await mountWindow({
+    const mounted = await mountWindow({
       app,
       title: "YoreLink",
       utility: true,
@@ -162,6 +159,7 @@ export function makeShareInfo({
       // reopen from the statusbar. Real teardown happens in close().
       onClose: () => hide(),
     });
+    win = mounted;
     shown = true;
     // Parent/child: the dialog dies with its document window.
     if (parentWin)
@@ -186,7 +184,7 @@ export function makeShareInfo({
         console.error("[share-info] onStop threw:", e);
       }
     });
-    win?.setKeyHandler?.((e: { key: string }) => {
+    mounted.setKeyHandler((e) => {
       if (e.key === "Escape") {
         hide();
         return true;

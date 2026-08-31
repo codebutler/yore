@@ -2,19 +2,13 @@
 // `boot()` attaches a `<canvas>` that the emulator paints into directly) into
 // vm-view's `screenHost` (`Widget.hostEl`'s opaque element), and fitting the
 // yore-window to the guest's native resolution afterward. Also the one lookup
-// that finds the "Machines" manager window among `appWindows("machines")` by
-// its `name` attribute, for the gallery sheet's `sheet:` anchor.
+// that finds the "Machines" manager window among the app's live handles by
+// `WindowHandle.name()`, for the gallery sheet's `sheet:` anchor.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. The screen container arrives as a `Host` handle
-// (`host.query`, `sdk/platform/dom.ts`); the yore-window stays `unknown` and
-// is resized through `windowHandle(win).setFrame(...)` (`sdk/platform/
-// window.ts`) — neither side of this file ever names a DOM type. `appWindows()`
-// (js/app-registry.ts, a DOM-typed module outside js/apps/) returns real
-// elements, but its own return-type errors under the no-DOM lib don't count
-// against this file's gate (only js/apps/** diagnostics do) — same tolerated
-// pattern archiver/index.ts already rides for the identical
-// `appWindows(...).find(w => w.classList...)` shape.
+// (`host.query`, `sdk/platform/dom.ts`); the yore-window is a WindowHandle
+// resized through `setFrame(...)` — neither side of this file names a DOM type.
 
 import { appWindows } from "../../app-registry.ts";
 import { viewport, observeElementAttrs } from "../../../sdk/platform/dom.ts";
@@ -34,14 +28,16 @@ interface VmBackend {
   ): Promise<unknown>;
 }
 
-/** The one "Machines" manager yore-window among `appWindows("machines")` —
+/** The one "Machines" manager yore-window among the app's live windows —
  *  which also includes every running-VM window (same app id, instance-
- *  keyed). `mountWindow` sets a window's `name` attr from its manifest
- *  title, so the manager is the one titled "Machines". Used as the gallery
- *  sheet's `sheet:` anchor. Returned as `unknown` so DOM-free callers keep
- *  treating the handle as opaque. */
+ *  keyed). `mountWindow` sets a window's name from its manifest title, so
+ *  the manager is the one titled "Machines". Used as the gallery sheet's
+ *  `sheet:` anchor. */
 export function findManagerWindow(): unknown {
-  return appWindows("machines").find((w) => w.getAttribute("name") === "Machines") ?? null;
+  for (const w of appWindows("machines")) {
+    if (w.name() === "Machines") return w;
+  }
+  return null;
 }
 
 // Size the VM window to the guest's native screen resolution (capped to the

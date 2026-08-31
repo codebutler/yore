@@ -77,7 +77,7 @@ interface TextEntry {
   win: WinHandle;
   view: TextViewHandle;
   // Alias for share.js, which reads .editor.getValue()/.setCollab() and
-  // .win.getAttribute("label") off the entry.
+  // .win.label() off the entry.
   editor: TextViewHandle["editor"];
   id: string | null;
   path: string | null;

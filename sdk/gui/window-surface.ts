@@ -713,6 +713,14 @@ export interface WindowSurfaceOptions {
   dockTo?: string;
   dockSide?: "top" | "bottom" | "left" | "right";
   dockAlign?: "start" | "center" | "end";
+  /** Pin a left/right-docked panel's bottom to the adjacent column
+   *  (`dock-fit-height` — Amp's Playlist tracks Amp+Viz). Presence is what
+   *  cluster.ts reads; `"column"` is the only shipped value. */
+  dockFitHeight?: boolean | string;
+  /** Inherit the dock parent's width on a top/bottom start-align. False
+   *  writes `dock-fit-width="false"` so a child keeps its own width
+   *  (Amp's Sequencer). */
+  dockFitWidth?: boolean;
 
   noResize?: boolean;
   /** Vertical-only resize (yore-window's `resize-y`). */
@@ -1044,6 +1052,12 @@ export class WindowSurface extends Box {
     if (opts.dockTo) this.node.dataset.dockTo = opts.dockTo;
     if (opts.dockSide) this.node.dataset.dockSide = opts.dockSide;
     if (opts.dockAlign) this.node.dataset.dockAlign = opts.dockAlign;
+    if (opts.dockFitHeight)
+      this.node.setAttribute(
+        "dock-fit-height",
+        opts.dockFitHeight === true ? "column" : opts.dockFitHeight,
+      );
+    if (opts.dockFitWidth === false) this.node.setAttribute("dock-fit-width", "false");
     if (opts.minId) this.node.dataset.minId = opts.minId;
     if (opts.utility) this.node.dataset.utility = "1";
     if (opts.document) this.node.dataset.document = "1";

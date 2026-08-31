@@ -210,9 +210,15 @@ export function unregisterWindow(winOrHandle: WindowEl | WindowHandle) {
 }
 
 // Snapshot of currently-registered windows. Taskbar re-derives state
-// (visible / active / minimized) from classList per call.
+// (visible / active / minimized) from classList per call. Chrome-only —
+// programs should use `listWindowHandles()`.
 export function listWindows() {
   return [...windows];
+}
+
+/** Interned handles for every registered window. Program-facing. */
+export function listWindowHandles(): WindowHandle[] {
+  return [...windows].map((w) => windowHandle(w));
 }
 
 function emitChange() {
@@ -518,6 +524,12 @@ export function activeWindow() {
   return null;
 }
 
+/** Interned handle for the frontmost non-minimized window. Program-facing. */
+export function activeWindowHandle(): WindowHandle | null {
+  const w = activeWindow();
+  return w ? windowHandle(w) : null;
+}
+
 // The `group` attribute of the window currently carrying the `.active` CSS
 // class (regardless of activeStack membership), or null when no window is
 // active or the active window is ungrouped. Lets a per-instance chrome band
@@ -543,10 +555,10 @@ export function activeWindowGroup(): string | null {
 // registered-window set (skipping hidden dataset.closed windows), preferring
 // a visible window over a minimized one. Returns null when the app has no
 // live window.
-export function frontmostWindow(app: string) {
+export function frontmostWindow(app: string): WindowHandle | null {
   for (let i = activeStack.length - 1; i >= 0; i--) {
     const w = activeStack[i];
-    if (document.body.contains(w) && w.getAttribute("app") === app) return w;
+    if (document.body.contains(w) && w.getAttribute("app") === app) return windowHandle(w);
   }
   let lastAny: WindowEl | null = null;
   let lastVisible: WindowEl | null = null;
@@ -556,7 +568,8 @@ export function frontmostWindow(app: string) {
     lastAny = w;
     if (!w.classList.contains("minimized")) lastVisible = w;
   }
-  return lastVisible || lastAny;
+  const found = lastVisible || lastAny;
+  return found ? windowHandle(found) : null;
 }
 
 // Back-compat alias used by the dock animation + various apps.

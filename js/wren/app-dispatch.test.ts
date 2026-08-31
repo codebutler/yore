@@ -48,17 +48,33 @@ function makeFixture({
   };
 }
 
-// A minimal yore-window stub for the targeting/raise tests. `id` lands on
-// dataset.instanceKey (the stable id ensureWindowId prefers); `label` is the
-// title resolveNamedWindow matches second.
-function stubWin({ id, label = null, minimized = false, active = false } = {}) {
+// A WindowHandle-shaped stub. `id` is instanceKey (the stable id
+// ensureWindowId prefers); `label` is the title resolveNamedWindow matches
+// second.
+function stubWin({
+  id,
+  label = "",
+  app = null,
+  group = null,
+  minimized = false,
+  active = false,
+  closed = false,
+  bounds = { left: 0, top: 0, width: 100, height: 100 },
+} = {}) {
+  const flags = { minimized, active, closed };
+  const frame = { ...bounds };
   return {
-    dataset: id != null ? { instanceKey: id } : {},
-    getAttribute: (k) => ({ label, name: label })[k] ?? null,
-    classList: {
-      contains: (c) => (c === "minimized" ? minimized : c === "active" ? active : false),
-    },
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+    instanceKey: () => id,
+    label: () => label || "",
+    name: () => label || "",
+    app: () => app,
+    group: () => group,
+    flag: (name) => !!flags[name],
+    setTitle: () => {},
+    setFrame: (geom) => Object.assign(frame, geom),
+    screenRect: () => frame,
+    _flags: flags,
+    _frame: frame,
   };
 }
 
@@ -159,8 +175,8 @@ test("launch on unknown app throws UNKNOWN_APP", async () => {
 });
 
 test("activate launches then focuses front window for windowed apps", async () => {
-  const w1 = { classList: { contains: (c) => c === "active" }, _name: "w1" };
-  const w2 = { classList: { contains: () => false }, _name: "w2" };
+  const w1 = stubWin({ id: "w1", active: true });
+  const w2 = stubWin({ id: "w2" });
   const inst = { show: async () => {} };
   const { dispatch, activations } = makeFixture({
     apps: { mail: { label: "Mail", kind: "app" } },
@@ -182,8 +198,8 @@ test("activate on a visual doesn't try to focus a window", async () => {
 });
 
 test("activate picks first non-minimized window", async () => {
-  const minimized = { classList: { contains: (c) => c === "minimized" } };
-  const visible = { classList: { contains: () => false } };
+  const minimized = stubWin({ minimized: true });
+  const visible = stubWin({});
   const { dispatch, activations } = makeFixture({
     apps: { text: { label: "Text", kind: "app" } },
     instances: { text: { show: async () => {} } },
@@ -194,8 +210,8 @@ test("activate picks first non-minimized window", async () => {
 });
 
 test("activate falls back to first window if all are minimized", async () => {
-  const m1 = { classList: { contains: (c) => c === "minimized" } };
-  const m2 = { classList: { contains: (c) => c === "minimized" } };
+  const m1 = stubWin({ minimized: true });
+  const m2 = stubWin({ minimized: true });
   const { dispatch, activations } = makeFixture({
     apps: { text: { label: "Text", kind: "app" } },
     instances: { text: { show: async () => {} } },
@@ -269,14 +285,13 @@ test("isVisible delegates to registry.isAppActive", () => {
 });
 
 test("windows snapshots have the expected shape", () => {
-  const win = {
-    dataset: { instanceKey: "42" },
-    getAttribute: (k) => ({ app: "text", label: "Hello.txt", group: null })[k],
-    classList: {
-      contains: (c) => c === "active",
-    },
-    getBoundingClientRect: () => ({ left: 100, top: 50, width: 800, height: 600 }),
-  };
+  const win = stubWin({
+    id: "42",
+    app: "text",
+    label: "Hello.txt",
+    active: true,
+    bounds: { left: 100, top: 50, width: 800, height: 600 },
+  });
   const { dispatch } = makeFixture({
     apps: { text: { label: "Text", kind: "app" } },
     windows: { text: [win] },
@@ -507,59 +522,38 @@ test("tell without opts (or without timeout) does not start a timer race", async
 
 // ── Win proxy operations ────────────────────────────────────────────────
 
-test("windows snapshots stamp a scriptId on uncached yore-window elements", () => {
-  const dataset = {}; // dataset is mutable; ensureWindowId writes scriptId
-  const win = {
-    dataset,
-    getAttribute: (k) => ({ app: "filer", label: "Documents" })[k] ?? null,
-    classList: { contains: () => false },
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 50 }),
-  };
+test("windows snapshots stamp a scriptId on uncached windows", () => {
+  const win = stubWin({ app: "filer", label: "Documents" });
   const { dispatch } = makeFixture({
     apps: { filer: { label: "Yore Computer", kind: "app" } },
     windows: { filer: [win] },
   });
   const snaps = dispatch.windows("filer");
   expect(snaps[0].id).toBeTruthy();
-  // The stamped id sticks for subsequent snapshots
+  expect(String(snaps[0].id).startsWith("w_")).toBe(true);
+  // The minted id sticks for subsequent snapshots
   const snaps2 = dispatch.windows("filer");
   expect(snaps2[0].id).toBe(snaps[0].id);
-  // ...and lives on the element's dataset
-  expect(dataset.scriptId).toBe(snaps[0].id);
 });
 
 test("windows snapshots prefer existing instanceKey over a fresh scriptId", () => {
-  const dataset = { instanceKey: "42" };
-  const win = {
-    dataset,
-    getAttribute: () => null,
-    classList: { contains: () => false },
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 }),
-  };
+  const win = stubWin({ id: "42" });
   const { dispatch } = makeFixture({
     apps: { text: { label: "Text", kind: "app" } },
     windows: { text: [win] },
   });
   expect(dispatch.windows("text")[0].id).toBe("42");
-  expect(dataset.scriptId).toBeUndefined();
 });
 
 test("getWindow returns a fresh snapshot via the ref", () => {
-  const dataset = { instanceKey: "42" };
-  let mini = false;
-  const win = {
-    dataset,
-    getAttribute: (k) => ({ app: "text", label: "Hello" })[k] ?? null,
-    classList: { contains: (c) => (c === "minimized" ? mini : false) },
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 }),
-  };
+  const win = stubWin({ id: "42", app: "text", label: "Hello" });
   const { dispatch } = makeFixture({
     apps: { text: { label: "Text", kind: "app" } },
     windows: { text: [win] },
   });
   const before = dispatch.getWindow({ app: "text", id: "42" });
   expect(before.minimized).toBe(false);
-  mini = true;
+  win._flags.minimized = true;
   const after = dispatch.getWindow({ app: "text", id: "42" });
   expect(after.minimized).toBe(true);
 });
@@ -705,16 +699,14 @@ test("read-only verbs bypass the permission gate", async () => {
 
 function makeSetFixture({ clamp } = {}) {
   const setTitles = [];
-  const style = {};
-  const win = {
-    dataset: { instanceKey: "42" },
-    style,
-    getAttribute: (k) => ({ app: "text", label: "Hello" })[k] ?? null,
-    classList: { contains: () => false },
-    getBoundingClientRect: () => ({ left: 10, top: 20, width: 300, height: 200 }),
-    setTitle: (t) => {
-      setTitles.push(t);
-    },
+  const win = stubWin({
+    id: "42",
+    app: "text",
+    label: "Hello",
+    bounds: { left: 10, top: 20, width: 300, height: 200 },
+  });
+  win.setTitle = (t) => {
+    setTitles.push(t);
   };
   const registry = {
     APPS: { text: { label: "Text", kind: "app" } },
@@ -727,7 +719,7 @@ function makeSetFixture({ clamp } = {}) {
     killApp: () => {},
   };
   const wm = { activateWindow: () => {}, ...(clamp ? { clampToViewport: clamp } : {}) };
-  return { dispatch: createAppDispatcher({ registry, wm }), win, style, setTitles };
+  return { dispatch: createAppDispatcher({ registry, wm }), win, setTitles };
 }
 
 test("setWindowProp title routes through win.setTitle", async () => {
@@ -737,9 +729,9 @@ test("setWindowProp title routes through win.setTitle", async () => {
   expect(snap.id).toBe("42");
 });
 
-test("setWindowProp bounds writes style and clamps position", async () => {
+test("setWindowProp bounds writes the frame and clamps position", async () => {
   const clamped = [];
-  const { dispatch, style } = makeSetFixture({
+  const { dispatch, win } = makeSetFixture({
     clamp: (w, x, y) => {
       clamped.push([x, y]);
       return { left: x + 5, top: y + 5 };
@@ -747,17 +739,16 @@ test("setWindowProp bounds writes style and clamps position", async () => {
   });
   await dispatch.setWindowProp({ app: "text", id: "42" }, "bounds", [50, 50, 900, 700]);
   expect(clamped).toEqual([[50, 50]]);
-  expect(style.width).toBe("900px");
-  expect(style.height).toBe("700px");
-  expect(style.left).toBe("55px");
-  expect(style.top).toBe("55px");
+  expect(win._frame).toEqual({ left: 55, top: 55, width: 900, height: 700 });
 });
 
 test("setWindowProp bounds works without a clamp helper (test/headless)", async () => {
-  const { dispatch, style } = makeSetFixture();
+  const { dispatch, win } = makeSetFixture();
   await dispatch.setWindowProp({ app: "text", id: "42" }, "bounds", [0, 0, 800, 600]);
-  expect(style.left).toBe("0px");
-  expect(style.top).toBe("0px");
+  expect(win._frame.left).toBe(0);
+  expect(win._frame.top).toBe(0);
+  expect(win._frame.width).toBe(800);
+  expect(win._frame.height).toBe(600);
 });
 
 test("setWindowProp rejects group and other snapshot props as read-only", async () => {
@@ -927,7 +918,7 @@ test("opts.window targets the named window BY ID and raises it before the verb r
     },
     windows: { text: [w1, w2] },
     wm: {
-      activateWindow: (w) => order.push(["raise", w.dataset.instanceKey]),
+      activateWindow: (w) => order.push(["raise", w.instanceKey()]),
     },
   });
   await dispatch.tell("text", "appendLine", { text: "x" }, { window: "b" });

@@ -10,7 +10,7 @@
 // rather than behind a DOM-boundary module.
 
 import { mountToolkitInstanceWindow, onWindowClose } from "../../gui-app.ts";
-import { appWindows } from "../../app-registry.ts";
+import { getAllInstanceWindows } from "../../app-mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { activateWindow } from "../../window-manager/index.ts";
 import { stat as vfsStat } from "../../vfs/index.ts";
@@ -65,7 +65,7 @@ async function openArchiver(path?: string): Promise<unknown> {
 }
 
 function findVisibleWin() {
-  return appWindows("archiver").find((w) => !w.classList.contains("minimized")) || null;
+  return getAllInstanceWindows("archiver").find((w) => !w.flag("minimized")) ?? null;
 }
 
 export function show(path?: string): Promise<unknown> {

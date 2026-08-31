@@ -494,7 +494,7 @@ const VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 // on kill, even if the module's onQuit() is missing, broken, or no-ops.
 
 import { emit as busEmit, on as busOn } from "./bus.ts";
-import { WindowHandle } from "../sdk/platform/window.ts";
+import { WindowHandle, windowAt, windowHandle } from "../sdk/platform/window.ts";
 
 // bus.emit's payload is optional at runtime; js/bus.ts is mid-conversion
 // and its inferred signature demands one — retype locally for the two
@@ -551,7 +551,8 @@ class ProcessRecord {
     // unregisterWindow) leave detached refs in the Set; isConnected
     // catches those instead of trusting them as alive.
     for (const w of this.windows) {
-      if (w.isConnected && !w.dataset.closed) return true;
+      const handle = windowHandle(w);
+      if (handle.isConnected() && !handle.flag("closed")) return true;
     }
     return false;
   }
@@ -593,6 +594,11 @@ class ProcessRecord {
 }
 
 const processes = new Map<string, ProcessRecord>();
+// Vite-only module overrides. Production never populates this map; in
+// development an accepted app update lands here so the next factory instance
+// comes from the revised native-ESM graph rather than the manifest thunk's
+// browser-cached namespace.
+const developmentModules = new Map<string, AppModule>();
 
 function ensureRecord(id: string) {
   let rec = processes.get(id);
@@ -732,32 +738,25 @@ export function unregisterWindow(id: string, winEl: HTMLElement) {
 // to every open instance" — broadcast events, flush state, etc. — and
 // for the focus-existing-or-mount-new pattern when they choose not to
 // rely on the cache.
-export function appWindows(id: string) {
+export function appWindows(id: string): WindowHandle[] {
   const rec = processes.get(id);
   if (!rec) return [];
-  const out: HTMLElement[] = [];
+  const out: WindowHandle[] = [];
   for (const w of rec.windows) {
-    if (w.isConnected && !w.dataset.closed) out.push(w);
+    const handle = windowHandle(w);
+    if (handle.isConnected() && !handle.flag("closed")) out.push(handle);
   }
   return out;
 }
 /** True when the app has at least one open (connected, not closed) window
- *  that isn't minimized — the DOM-free replacement for a
- *  document.querySelector-by-name + .dataset.closed/.minimized check. */
+ *  that isn't minimized. */
 export function isAppWindowVisible(id: string): boolean {
-  return appWindows(id).some((w) => !w.classList.contains("minimized"));
+  return appWindows(id).some((w) => !w.flag("minimized"));
 }
 
-// All live window handles (opaque) for an app, same as appWindows but typed
-// as unknown to maintain DOM-free opacity in app code.
-export function appWindowHandles(id: string) {
-  const rec = processes.get(id);
-  if (!rec) return [];
-  const out: unknown[] = [];
-  for (const w of rec.windows) {
-    if (w.isConnected && !w.dataset.closed) out.push(w);
-  }
-  return out;
+/** @deprecated Use `appWindows` — it already returns interned WindowHandles. */
+export function appWindowHandles(id: string): WindowHandle[] {
+  return appWindows(id);
 }
 export function registerTrayIcon(trayId: string, trayEl: Element) {
   const ownerId = trayOwnerFor(trayId);
@@ -806,7 +805,7 @@ async function loadApp(id: string) {
   if (!rec.module) {
     const entry = APPS[id];
     if (!entry) throw new Error("Unknown app: " + id);
-    rec.module = await entry.module();
+    rec.module = developmentModules.get(id) ?? (await entry.module());
   }
   rec.instance = typeof rec.module.create === "function" ? rec.module.create() : rec.module;
   notifyProcessesChanged();
@@ -856,9 +855,7 @@ export async function quitApp(id: string) {
   if (!rec || rec._quitting) return;
   rec._quitting = true;
   // Lead/ungrouped windows only — closeWindow handles cluster members.
-  const leads = appWindows(id).filter(
-    (w) => !w.hasAttribute("group") || w.hasAttribute("group-lead"),
-  );
+  const leads = appWindows(id).filter((w) => !w.group() || w.clusterLead());
   for (const w of leads) {
     let closed = false;
     try {
@@ -972,6 +969,58 @@ export function killApp(id: string) {
   teardownApp(id);
 }
 
+// Vite's app-entry acceptance boundary calls this with the newly evaluated
+// module namespace. Keep the desktop alive, but rebuild the changed app from
+// its normal create() factory so all retained widgets, signals, listeners, and
+// process resources cross the same teardown boundary as a real app restart.
+//
+// Multi-window/document instances cannot yet be replayed because the registry
+// does not retain the arguments that opened each window. Returning false asks
+// the dev client to perform a full reload instead of silently reopening the
+// wrong document or losing windows.
+export async function replaceAppModuleForDevelopment(id: string, nextModule: AppModule) {
+  const entry = APPS[id];
+  if (!entry) return false;
+  developmentModules.set(id, nextModule);
+
+  const rec = processes.get(id);
+  if (!rec?.instance) return true;
+
+  const windows = appWindows(id);
+  if (
+    typeof nextModule.create !== "function" ||
+    windows.length > 1 ||
+    windows.some((win) => win.instanceKey() != null)
+  ) {
+    return false;
+  }
+
+  const wasVisible = windows.some((win) => !win.flag("minimized"));
+  const hadAppFootprint = windows.length > 0 || rec.tray.size > 0;
+  const wasVisualActive = VISUAL_KINDS.has(entry.kind) && Boolean(rec.instance.isActive?.());
+
+  teardownApp(id);
+  if (!hadAppFootprint && !wasVisualActive) return true;
+
+  // Window disconnect observers run after remove(). Let the old generation's
+  // unregister/maybeQuit callbacks drain while no record exists; otherwise
+  // one of those callbacks can mistake the new generation's just-created
+  // record for the dead one and sweep the replacement window.
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+  const nextRecord = ensureRecord(id);
+  nextRecord.module = nextModule;
+  const nextInstance = await loadApp(id);
+
+  if (wasVisualActive) {
+    await nextInstance.start?.();
+  } else if (entry.kind === "app" && hadAppFootprint) {
+    await nextInstance.show?.();
+    if (!wasVisible) nextInstance.hide?.();
+  }
+  return true;
+}
+
 // Cooperative stop for a visual. Visuals have no onQuit() hook and
 // own no DOM/tray footprint, so the quit/maybeQuit flow doesn't
 // fit. Used by launchApp's toggle and the mutual-exclusion sweep when
@@ -1033,10 +1082,11 @@ function unloadVisual(id: string) {
 // cycles. Hidden windows (minimize, or a tray app's onClose) stay
 // connected and remain registered for re-show. Defer maybeQuit one tick so
 // every cluster member is settled before it re-checks.
-busOn(TOPIC_WINDOW_CLOSED, (win: HTMLElement) => {
-  const id = win.getAttribute("app");
-  if (!id) return;
-  if (!win.isConnected) unregisterWindow(id, win);
+busOn(TOPIC_WINDOW_CLOSED, (winRaw: unknown) => {
+  const win = windowAt(winRaw);
+  const id = win?.app();
+  if (!win || !id) return;
+  if (!win.isConnected()) unregisterWindow(id, win.node());
   setTimeout(() => maybeQuit(id), 0);
 });
 
@@ -1054,7 +1104,10 @@ export function listRunningProcesses() {
       icon: entry?.icon || null,
       kind: entry?.kind || "app",
       isVisual: VISUAL_KINDS.has(entry?.kind ?? ""),
-      windowCount: [...rec.windows].filter((w) => w.isConnected && !w.dataset.closed).length,
+      windowCount: [...rec.windows].filter((w) => {
+        const handle = windowHandle(w);
+        return handle.isConnected() && !handle.flag("closed");
+      }).length,
       hasTray: rec.tray.size > 0,
     });
   }

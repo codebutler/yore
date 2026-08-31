@@ -170,7 +170,7 @@ export function toolkitApp<T>(
     }
   }
   function isVisible() {
-    return appWindows(opts.app).some((w) => !windowHandle(w).flag("minimized"));
+    return appWindows(opts.app).some((w) => !w.flag("minimized"));
   }
   function active(): T | undefined {
     const w = frontmostWindow(opts.app);

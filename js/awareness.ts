@@ -6,7 +6,7 @@
 // Document text is intentionally allowed: Butler's model is on-device.
 
 import { on as busOn } from "./bus.ts";
-import { TOPIC_WINDOWS_CHANGED, activeWindow } from "./window-manager/index.ts";
+import { TOPIC_WINDOWS_CHANGED, activeWindowHandle } from "./window-manager/index.ts";
 import { activityProp } from "./activity.ts";
 import { networkState } from "./network/index.ts";
 import { screensaverActive } from "./screensaver-runner.ts";
@@ -77,15 +77,15 @@ function noteActivity(): void {
 }
 
 function refreshFocus(): void {
-  const w = activeWindow();
-  if (!w) {
+  const handle = activeWindowHandle();
+  if (!handle) {
     const cur = awarenessProp.get();
     if (cur.focus !== null) patch({ focus: null });
     return;
   }
-  const appId = w.getAttribute("app") || "";
-  const windowId = w.getAttribute("data-window-id") || w.id || null;
-  const title = w.getAttribute("label") || w.getAttribute("name") || appId || "Window";
+  const appId = handle.app() || "";
+  const windowId = handle.instanceKey() || null;
+  const title = handle.label() || handle.name() || appId || "Window";
   const cur = awarenessProp.get();
   const f = cur.focus;
   if (f && f.appId === appId && f.windowId === windowId && f.title === title) return;

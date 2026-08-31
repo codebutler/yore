@@ -32,13 +32,13 @@
 // shared components this window hosts) are adopted here.
 
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
-import { appWindowHandles } from "../../app-registry.ts";
+import { appWindows } from "../../app-registry.ts";
 import {
   subscribe as vfsSubscribe,
   stat as vfsStat,
   moveToTrash as vfsMoveToTrash,
 } from "../../vfs/index.ts";
-import { activateWindow, listWindows } from "../../window-manager/index.ts";
+import { activateWindow, listWindowHandles } from "../../window-manager/index.ts";
 import { isWindowMinimized } from "../../window-manager/window-el.ts";
 import { showWindowGroup } from "../../window-actions.ts";
 import { openEntry as openFileEntry } from "../../file-opener.ts";
@@ -93,7 +93,7 @@ interface FilerEntry {
 // the separate DOM-owned listing boundary.
 
 function findFilerForId(id: string): unknown | null {
-  for (const win of appWindowHandles("filer")) {
+  for (const win of appWindows("filer")) {
     if ((win as FilerWin)._filerCurrentId === id) return win;
   }
   return null;
@@ -474,7 +474,7 @@ export const moveToTrash = vfsMoveToTrash;
 // "Filer.showDesktop()" scripting verb — minimise every visible window.
 export async function showDesktop(): Promise<void> {
   const { minimizeWindow } = await import("../../window-actions.ts");
-  for (const w of listWindows()) {
-    if (!isWindowMinimized(w)) minimizeWindow(w);
+  for (const w of listWindowHandles()) {
+    if (!w.flag("minimized")) minimizeWindow(w);
   }
 }

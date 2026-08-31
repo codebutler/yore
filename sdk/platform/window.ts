@@ -675,6 +675,13 @@ export class WindowHandle {
     else this.win.setAttribute("icon", icon);
   }
 
+  /** Override the taskbar button caption (`task-label`). Null restores the
+   *  titlebar label. The taskbar watches this attribute live. */
+  setTaskLabel(label: string | null): void {
+    if (label == null) this.win.removeAttribute("task-label");
+    else this.win.setAttribute("task-label", label);
+  }
+
   setIconImage(imageUrl: string | null | undefined): void {
     if (imageUrl) this.win.dataset.iconImg = imageUrl;
     else delete this.win.dataset.iconImg;

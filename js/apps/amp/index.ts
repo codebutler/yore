@@ -8,12 +8,12 @@
 // (mp3/wav) path, the tray icon + spectrum EQ, the cluster layout / mobile
 // stack, and file opening. This file is checked under the no-DOM gate
 // (tsconfig.nodom.json — lib omits "dom", so HTMLElement/Element/KeyboardEvent/
-// AudioContext etc. don't exist here); every yore-window handle, key event,
-// audio element, MIDI payload, and backend instance is described by a local
-// structural interface (AmpWin/AmpKeyEvent/AmpAudioEl/AmpMidiInfo/AmpBackend)
-// instead of naming a real DOM type. All UI lives in view.ts and all
-// imperative surfaces in amp-window.ts. No module-level mutable state —
-// create() builds a fresh instance per launch.
+// AudioContext etc. don't exist here); window identity is the interned
+// WindowHandle from mountToolkitWindow, key events are WindowKeySample, and
+// audio/MIDI/backend instances stay on local structural interfaces
+// (AmpAudioEl/AmpMidiInfo/AmpBackend) instead of naming a real DOM type. All
+// UI lives in view.ts and all imperative surfaces in amp-window.ts. No
+// module-level mutable state — create() builds a fresh instance per launch.
 
 import { mountToolkitWindow } from "../../gui-app.ts";
 import {
@@ -39,7 +39,6 @@ import {
   getMasterGain,
   getAnalyserFFT,
 } from "../../../sdk/platform/audio.ts";
-import { isTextInput } from "../../keyboard.ts";
 import { isMobile } from "../../mobile.ts";
 import { pickPath } from "../../file-picker.ts";
 import { list as vfsList, stat as vfsStat } from "../../vfs/index.ts";
@@ -51,7 +50,7 @@ import {
 } from "../../taskbar/tray.ts";
 import { openMenu, openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { Icon } from "../../../sdk/gui/toolkit.ts";
-import { windowHandle } from "../../../sdk/platform/window.ts";
+import { windowAt, type WindowHandle, type WindowKeySample } from "../../../sdk/platform/window.ts";
 import { openApp, toggleAppVisibility, quitApp } from "../../app-registry.ts";
 import { setMusic, clearMusic } from "../../activity.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.ts";
@@ -86,27 +85,6 @@ const PANEL_TITLE: Record<PanelId, string> = {
 
 // ── Structural types (no-DOM gate: no HTMLElement/Element/KeyboardEvent/
 // AudioContext/AudioNode names may appear in this file) ─────────────────────
-
-// Amp's local view of a yore-window handle, without naming HTMLElement.
-interface AmpWin {
-  classList: { contains(cls: string): boolean };
-  dataset: { closed?: string };
-  setAttribute(name: string, value: string): void;
-  removeAttribute(name: string): void;
-  getAttribute(name: string): string | null;
-  addEventListener(type: string, listener: () => void): void;
-  remove(): void;
-  setKeyHandler?(fn: (e: AmpKeyEvent) => boolean | void): void;
-}
-
-// The subset of a real KeyboardEvent onPlayerKey reads.
-interface AmpKeyEvent {
-  key: string;
-  ctrlKey: boolean;
-  metaKey: boolean;
-  altKey: boolean;
-  shiftKey: boolean;
-}
 
 // The subset of a real HTMLAudioElement the audio-file playback path reads.
 interface AmpAudioEl {
@@ -163,11 +141,7 @@ async function loadBackend(name: string): Promise<AmpBackend> {
   return (await createBackend(name)) as unknown as AmpBackend;
 }
 
-function asAmpWin(el: unknown): AmpWin {
-  return el as AmpWin;
-}
-
-// The entry shape openFile/openFilePicker/openAudioEntry read (a VFS record
+// The entry shape openFile/openFilePicker/openAudioEntry read (a VFS record)
 // or Filer's synthetic Open-With payload) — deliberately loose/optional since
 // callers (Filer, the file picker, external "Open With ▸") don't all agree on
 // which fields are present.
@@ -187,11 +161,11 @@ export function create() {
   const store = createAmpStore();
 
   // Window handles (opaque).
-  let leadWin: AmpWin | null = null;
-  let vizWin: AmpWin | null = null;
-  let playlistWin: AmpWin | null = null;
-  let seqWin: AmpWin | null = null;
-  const panelWinFor = (id: PanelId): AmpWin | null =>
+  let leadWin: WindowHandle | null = null;
+  let vizWin: WindowHandle | null = null;
+  let playlistWin: WindowHandle | null = null;
+  let seqWin: WindowHandle | null = null;
+  const panelWinFor = (id: PanelId): WindowHandle | null =>
     id === "viz" ? vizWin : id === "playlist" ? playlistWin : seqWin;
 
   // Non-reactive playback plumbing.
@@ -617,14 +591,11 @@ export function create() {
   function refreshTrayLabel(): void {
     const item = store.currentItem.get();
     updateTray("amp", { label: item ? item.title : "Amp" });
-    if (leadWin) {
-      if (item) leadWin.setAttribute("task-label", item.title);
-      else leadWin.removeAttribute("task-label");
-    }
+    if (leadWin) leadWin.setTaskLabel(item ? item.title : null);
   }
   let lastTrayPlaying: boolean | null = null;
   function refreshTrayPlayingState(): void {
-    const isHidden = !leadWin || !!leadWin.dataset.closed;
+    const isHidden = !leadWin || leadWin.flag("closed");
     const shouldShow = !!(store.playing.get() && isHidden);
     if (shouldShow === lastTrayPlaying) return;
     lastTrayPlaying = shouldShow;
@@ -659,7 +630,7 @@ export function create() {
   function togglePanel(id: PanelId): void {
     const win = panelWinFor(id);
     if (!win) return;
-    const isHidden = win.classList.contains("minimized") || win.dataset.closed;
+    const isHidden = win.flag("minimized") || win.flag("closed");
     if (isHidden) showSingleWindow(win);
     else hideSingleWindow(win);
     syncPanelStates();
@@ -667,29 +638,26 @@ export function create() {
   function syncPanelStates(): void {
     for (const id of ["viz", "playlist", "sequencer"] as PanelId[]) {
       const win = panelWinFor(id);
-      const open = !!win && !win.classList.contains("minimized") && !win.dataset.closed;
+      const open = !!win && !win.flag("minimized") && !win.flag("closed");
       store.panelOpen[id].set(open);
     }
   }
 
   // ── keyboard ────────────────────────────────────────────────────────────
-  function onPlayerKey(e: AmpKeyEvent): boolean {
-    if (e.metaKey || e.ctrlKey || e.altKey) return false;
-    // The driver hands us real KeyboardEvents; AmpKeyEvent is just the
-    // structural subset this handler reads, so widen back for isTextInput.
-    if (isTextInput(e as unknown as Event)) return false;
+  function onPlayerKey(e: WindowKeySample): boolean {
+    if (e.meta || e.ctrl || e.alt || e.inText) return false;
     switch (e.key) {
       case " ":
         if (store.playing.get()) playerPause();
         else void playerPlay();
         return true;
       case "ArrowLeft":
-        if (e.shiftKey) playerPrev();
+        if (e.shift) playerPrev();
         else if (audioEl) seekTo(audioEl.currentTime - 5);
         else if (backend && midi) seekTo(backend.getPositionSec() - 5);
         return true;
       case "ArrowRight":
-        if (e.shiftKey) playerNext();
+        if (e.shift) playerNext();
         else if (audioEl) seekTo(audioEl.currentTime + 5);
         else if (backend && midi) seekTo(backend.getPositionSec() + 5);
         return true;
@@ -780,6 +748,7 @@ export function create() {
           height: PLAYLIST_H,
           dockTo: "Amp",
           dockSide: "right",
+          dockFitHeight: true,
         },
         (chrome) => buildPlaylistView(chrome, driver),
       ),
@@ -798,24 +767,22 @@ export function create() {
           height: SEQUENCER_H,
           dockTo: "Viz",
           dockSide: "bottom",
+          dockFitWidth: false,
           userClosed: true,
         },
         (chrome) => buildSequencerView(chrome, driver),
       ),
     ]);
-    leadWin = asAmpWin(lead.win);
-    vizWin = asAmpWin(viz.win);
-    playlistWin = asAmpWin(playlist.win);
-    seqWin = asAmpWin(seq.win);
+    leadWin = lead.win;
+    vizWin = viz.win;
+    playlistWin = playlist.win;
+    seqWin = seq.win;
 
-    // Cluster-topology attributes the classic set in each window's setup.
-    playlistWin.setAttribute("dock-fit-height", "column");
-    seqWin.setAttribute("dock-fit-width", "false");
     // Re-layout the sequencer grid when its window's geometry settles
     // (drag/resize end) — the platform handle's onGeomSettled replaced the
     // yore-window-geom-changed CustomEvent (#874 W2).
-    windowHandle(seqWin).onGeomSettled(() => driver.seqRelayout());
-    leadWin?.setKeyHandler?.((e) => onPlayerKey(e));
+    seqWin.onGeomSettled(() => driver.seqRelayout());
+    leadWin.setKeyHandler((e) => onPlayerKey(e));
 
     const { restoreClusterDocks, restoreClusterOpenState } =
       await import("../../window-manager/cluster.ts");
@@ -830,12 +797,12 @@ export function create() {
   function installLayout(): void {
     function layoutMobile(wa: AmpWorkArea): void {
       for (const w of [leadWin, vizWin, playlistWin, seqWin]) {
-        if (w?.classList.contains("maximized")) unmaximizeWindow(w);
+        if (w?.flag("maximized")) unmaximizeWindow(w);
       }
       const ctrlH = 132;
       const isOpen = (id: PanelId): boolean => {
         const el = panelWinFor(id);
-        return !!el && el.dataset.closed !== "1" && !el.classList.contains("minimized");
+        return !!el && !el.flag("closed") && !el.flag("minimized");
       };
       const subs = (["viz", "playlist", "sequencer"] as PanelId[]).filter(isOpen);
       const free = Math.max(0, wa.height - ctrlH);
@@ -890,8 +857,8 @@ export function create() {
     if (!store.currentItem.get()) driver.setNowPlaying("— No file —");
     // Subordinate panels can be closed via their own × — resync toggles.
     busOn(TOPIC_BEFORE_CLOSE, (closedWinRaw: unknown) => {
-      const closedWin = closedWinRaw as AmpWin | null;
-      if (closedWin && closedWin.getAttribute("group") === "amp") {
+      const closedWin = windowAt(closedWinRaw);
+      if (closedWin && closedWin.group() === "amp") {
         queueMicrotask(syncPanelStates);
       }
     });
@@ -916,7 +883,7 @@ export function create() {
   }
 
   function isVisible(): boolean {
-    return !!(leadWin && !leadWin.classList.contains("minimized"));
+    return !!(leadWin && !leadWin.flag("minimized"));
   }
 
   function onQuit(): void {

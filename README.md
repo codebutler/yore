@@ -8,19 +8,21 @@ WebRTC, paint pictures, edit documents, listen to music — all of it in
 a single static page with no backend.
 
 It's built as a single-page app of vanilla ES modules. No bundler, no
-build step, no framework, no test runner. You serve the directory and
-reload to see changes.
+build step, and no framework. Production serves the source tree directly.
 
 ## Running it
 
 ```
-python3 dev-server.py 8000
+bun run dev
 ```
 
-Then open <http://localhost:8000>. The bundled `dev-server.py` is a
-thin wrapper around Python's `http.server` that disables HTTP caching,
-which matters because ES module imports cache hard enough that a normal
-reload won't refetch them. Don't use `python3 -m http.server` directly.
+Then open <http://localhost:8000>. Vite is development-only: it serves
+the source as native ES modules, transpiles TypeScript on demand, and
+hot-restarts a changed app without rebuilding the desktop. It produces
+no bundle or generated output, and production does not run `vite build`.
+
+`python3 dev-server.py 8000` remains available when testing the exact
+production service-worker transpilation path.
 
 Any other static host works too (the production site is just these
 files uploaded to a CDN). Network features (Buddies, file sharing,
@@ -56,7 +58,8 @@ they all share the same canvas behind the windows.
 
 ```
 index.html          single entry — mounts <yore-desktop>, loads js/main.js
-dev-server.py       no-cache static server for local development
+vite.config.mts     development-only native-ESM server and app HMR boundary
+dev-server.py       production-shaped no-cache static server
 js/
   app-registry.js   single source of truth for every launchable thing
   main.js           boot

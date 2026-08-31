@@ -53,6 +53,8 @@
   const swUrl = new URL("sw.js", base).href;
   const mainUrl = new URL("./js/main.ts", base).href;
   const RELOAD_FLAG = "yore.boot.swReloaded";
+  const VITE_SW_RELOAD_FLAG = "yore.boot.viteSwRemoved";
+  const viteDev = window.__YORE_VITE_DEV__ === true;
 
   const fatal = (title, detail) => {
     // boot.js is a <head> script, so the early failures (no serviceWorker at
@@ -89,6 +91,33 @@
 
   const boot = async () => {
     const sw = navigator.serviceWorker;
+    if (viteDev) {
+      // Vite serves and transforms the TypeScript graph itself. A production
+      // sw.js left over from a dev-server.py session would intercept those
+      // transformed modules and run Sucrase over them a second time, defeating
+      // Vite's module graph and HMR client. Remove our registration and reload
+      // once if it still controls this document. Vite supplies COOP/COEP
+      // directly, so development remains cross-origin isolated without a SW.
+      const reg = sw ? await sw.getRegistration(new URL(".", swUrl).href) : undefined;
+      const controlledByOurs = sw?.controller?.scriptURL === swUrl;
+      if (reg?.active?.scriptURL === swUrl) await reg.unregister();
+      if (controlledByOurs) {
+        if (!sessionStorage.getItem(VITE_SW_RELOAD_FLAG)) {
+          sessionStorage.setItem(VITE_SW_RELOAD_FLAG, "1");
+          location.reload();
+          return;
+        }
+        fatal(
+          "Yore development server could not release the production service worker",
+          "Close this tab, then reopen the Vite development URL.",
+        );
+        return;
+      }
+      sessionStorage.removeItem(VITE_SW_RELOAD_FLAG);
+      await import(/* @vite-ignore */ mainUrl);
+      return;
+    }
+
     if (!sw) {
       fatal(
         "Yore cannot start in this browser",
@@ -166,7 +195,7 @@
     }
 
     sessionStorage.removeItem(RELOAD_FLAG);
-    await import(mainUrl);
+    await import(/* @vite-ignore */ mainUrl);
   };
 
   boot().catch((err) => {

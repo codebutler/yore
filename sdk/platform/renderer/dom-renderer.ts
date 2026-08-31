@@ -521,6 +521,12 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   }
   if ("radius" in changes) setStyle(style, "border-radius", px(changes.radius));
   if ("opacity" in changes) setStyle(style, "opacity", changes.opacity?.toString());
+  if ("backdropBlur" in changes)
+    setStyle(
+      style,
+      "backdrop-filter",
+      changes.backdropBlur === undefined ? undefined : `blur(${changes.backdropBlur}px)`,
+    );
   if ("cursor" in changes) setStyle(style, "cursor", changes.cursor);
   if ("pointerEvents" in changes) setStyle(style, "pointer-events", changes.pointerEvents);
   if ("touchAction" in changes) setStyle(style, "touch-action", changes.touchAction);
@@ -531,17 +537,25 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       style,
       "font-family",
       typography?.family === "mono"
-        ? "var(--font-mono, monospace)"
-        : typography?.family === "display"
-          ? "'Bitcount Single Ink','VT323',monospace"
-          : typography?.family === "technical"
-            ? "'Share Tech Mono','VT323',monospace"
-            : typography?.family === "ui"
-              ? "var(--font-ui, sans-serif)"
-              : undefined,
+        ? "'VT323',monospace"
+        : typography?.family === "code"
+          ? "'Geist Mono','VT323',monospace"
+          : typography?.family === "serif"
+            ? "'Instrument Serif',serif"
+            : typography?.family === "display"
+              ? "'Bitcount Single Ink','VT323',monospace"
+              : typography?.family === "technical"
+                ? "'Share Tech Mono','VT323',monospace"
+                : typography?.family === "ui"
+                  ? "var(--font-ui, sans-serif)"
+                  : undefined,
     );
     setStyle(style, "font-size", px(typography?.size));
-    setStyle(style, "font-weight", typography?.weight);
+    setStyle(
+      style,
+      "font-weight",
+      typography?.weight === "medium" ? "500" : typography?.weight?.toString(),
+    );
     setStyle(style, "line-height", typography?.lineHeight?.toString());
     setStyle(style, "text-align", typography?.align);
     setStyle(

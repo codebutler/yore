@@ -205,9 +205,9 @@ export interface NamedPaintStates {
 }
 
 export interface TypographyState {
-  readonly family?: "ui" | "mono" | "display" | "technical";
+  readonly family?: "ui" | "mono" | "code" | "serif" | "display" | "technical";
   readonly size?: number;
-  readonly weight?: "normal" | "medium" | "bold";
+  readonly weight?: "normal" | "medium" | "bold" | number;
   readonly lineHeight?: number;
   readonly align?: "left" | "center" | "right";
   readonly uppercase?: boolean;
@@ -270,6 +270,7 @@ export interface PaintState {
   readonly states?: NamedPaintStates;
   readonly radius?: number;
   readonly opacity?: number;
+  readonly backdropBlur?: number;
   readonly typography?: TypographyState;
   readonly cursor?: "default" | "pointer" | "text" | "grab" | "grabbing" | "move";
   readonly pointerEvents?: "auto" | "none";

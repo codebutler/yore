@@ -6,23 +6,21 @@
 // in board coordinates as the widget's children. Zero app CSS.
 
 import { CardTable } from "../../../sdk/gui/card-table.ts";
+import { signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import {
   Window,
   Box,
-  Grid,
   Label,
   Button,
   Icon,
   Spacer,
   each,
-  signal,
-  computed,
   accent,
   fg,
   bgButton,
   bgWindow,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+  rgb,
+} from "../../../sdk/gui/retained-widgets.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import type { MatchOverRow } from "./hearts.ts";
 
@@ -54,7 +52,7 @@ export interface HeartsView {
 // what painted. Toolkit Button's default is the wider dialog-command face, so
 // each property that differs is overridden.
 function menuButton(label?: string): Button {
-  const b = new Button(label)
+  const b = new Button()
     .minW(0)
     .size(16)
     .padX(10)
@@ -65,6 +63,7 @@ function menuButton(label?: string): Button {
     .color(fg(0.9))
     .hover((s) => s.bg(accent(0.12)))
     .active((s) => s.bg(accent(0.22)));
+  if (label !== undefined) b.text(label);
   return b;
 }
 
@@ -86,11 +85,11 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
 
   const newBtn = menuButton("New")
     .tooltip("New game (N)")
-    .onClick(() => cx.dispatch("new"));
+    .onClick(() => void cx.dispatch("new"));
   const muteBtn = menuButton()
     .tooltip("Mute (M)")
     .bindPressed(muted)
-    .onClick(() => cx.dispatch("mute"))
+    .onClick(() => void cx.dispatch("mute"))
     .child(new Icon("volume-2").bindName(computed(() => (muted.get() ? "volume-x" : "volume-2"))));
 
   const menu = new Box()
@@ -102,9 +101,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .padY(6)
     .borderBottom(accent(0.3))
     .bg(accent(0.06))
-    .child(
-      new Label().text("Hearts").font("'Instrument Serif', serif").size(20).color(fg()).padX(4),
-    )
+    .child(new Label().text("Hearts").serif().size(20).color(fg()).padX(4))
     .child(new Spacer())
     .child(newBtn)
     .child(muteBtn);
@@ -112,19 +109,12 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
   // ── the board + its overlay chrome ──
 
   const table = new CardTable().felt();
-  const tableHost = new Box().relative().flexNone();
 
   // The classic `.hearts-pass-btn`: centered at the board's top edge.
-  const passBtn = new Button("Pass")
-    .absolute()
-    .top(6)
-    // The retained table's 14px content padding lives inside its temporary
-    // legacy host; offset the host midpoint back to the original content-box
-    // midpoint until this overlay joins the retained root.
-    .left("calc(50% - 14px)")
-    .translate("-50%")
+  const passBtn = new Button()
+    .text("Pass")
     .minW(0)
-    .font("'VT323', monospace")
+    .mono()
     .size(16)
     .padY(4)
     .padX(16)
@@ -132,15 +122,17 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .bg(accent(0.18))
     .color(fg())
     .bindDisabled(computed(() => !passEnabled.get()))
-    .bindStyle(
-      "display",
-      computed(() => (passVisible.get() ? "" : "none")),
-    )
-    .bindStyle(
-      "opacity",
-      computed(() => (passEnabled.get() ? "" : "0.45")),
-    )
+    .bindVisible(passVisible)
+    .bindOpacity(computed(() => (passEnabled.get() ? 1 : 0.45)))
     .onClick(() => opts.onPassClick());
+  const passRow = new Box()
+    .absolute()
+    .top(6)
+    .left(0)
+    .right(0)
+    .flexRow()
+    .justify("center")
+    .child(passBtn);
 
   // The classic `.hearts-score`: top-right, one line per seat.
   const scorePanel = new Box()
@@ -172,31 +164,30 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .padX(22)
     .bg(bgWindow())
     .border(accent(0.5))
-    .shadow("0 8px 24px rgb(0 0 0 / 0.4)")
-    .font("'VT323', monospace")
+    .shadow(rgb(0, 0, 0, 0.4), 0, 8, 24)
+    .mono()
     .color(fg())
     .align("center")
     .child(
-      new Label()
-        .bindText(matchTitle)
-        .font("'Instrument Serif', serif")
-        .weight(400)
-        .size(30)
-        .letterSpacing(0.02)
-        .padB(12),
+      new Label().bindText(matchTitle).serif().weight(400).size(30).letterSpacing(0.02).padB(12),
     )
     .child(
       each(matchRows, (row) =>
-        new Grid()
-          .gridCols("24px 1fr auto")
+        new Box()
+          .flexRow()
           .gap(8)
           .padY(4)
           .padX(6)
           .size(18)
           .when(row.winner, (w) => w.bg(accent(0.16)).weight(600))
-          .child(new Label().text(String(row.place) + "."))
-          .child(new Label().text(row.seat))
-          .child(new Label().text(String(row.score))),
+          .child(
+            new Label()
+              .w(24)
+              .flexNone()
+              .text(String(row.place) + "."),
+          )
+          .child(new Label().grow().text(row.seat))
+          .child(new Label().flexNone().text(String(row.score))),
       ),
     )
     .child(
@@ -205,9 +196,10 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
         .flexRow()
         .justify("center")
         .child(
-          new Button("New Match")
+          new Button()
+            .text("New Match")
             .minW(0)
-            .font("'VT323', monospace")
+            .mono()
             .size(16)
             .padY(6)
             .padX(18)
@@ -220,24 +212,23 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     );
   const matchOverlay = new Box()
     .absolute()
-    .inset(0)
+    .top(0)
+    .right(0)
+    .bottom(0)
+    .left(0)
     .flexRow()
     .items("center")
     .justify("center")
-    .bg("rgb(0 0 0 / 0.35)")
+    .bg(rgb(0, 0, 0, 0.35))
     .z(1500)
     .backdropBlur(2)
-    .bindStyle(
-      "display",
-      computed(() => (matchOver.get() ? "" : "none")),
-    )
+    .bindVisible(computed(() => matchOver.get() !== null))
     .child(matchCard);
 
-  tableHost.child(passBtn).child(scorePanel).child(matchOverlay);
-  // Mount the card scene after the ordinary overlays: card z-bands then paint
-  // over pass/score chrome exactly as before, while matchOverlay's explicit
-  // z(1500) still wins for the end-of-match modal.
-  tableHost.mountRetainedRoot(table);
+  // The overlays are ordinary retained CardTable children. Piles/cards are
+  // appended by the game after setup, so their z-bands paint over pass/score
+  // chrome while matchOverlay's explicit z(1500) remains modal.
+  table.child(passRow).child(scorePanel).child(matchOverlay);
 
   const root = new Window(cx.chrome)
     .flexCol()
@@ -245,7 +236,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .bg(bgWindow())
     .color(fg())
     .child(menu)
-    .child(tableHost);
+    .child(table);
 
   return {
     root,

@@ -461,6 +461,10 @@ export class RWidget extends RetainedNode {
     return this.own(effect(() => this.paint({ opacity: value.get() })));
   }
 
+  backdropBlur(value: number): this {
+    return this.paint({ backdropBlur: value });
+  }
+
   bindBackground(value: ReadSignal<ThemeColor>): this {
     return this.own(effect(() => this.paint({ background: value.get() })));
   }
@@ -469,12 +473,20 @@ export class RWidget extends RetainedNode {
     return this.paint({ typography: { ...this.state.paint.typography, size: value } });
   }
 
-  weight(value: "normal" | "medium" | "bold"): this {
+  weight(value: "normal" | "medium" | "bold" | number): this {
     return this.paint({ typography: { ...this.state.paint.typography, weight: value } });
   }
 
   mono(): this {
     return this.paint({ typography: { ...this.state.paint.typography, family: "mono" } });
+  }
+
+  codeFont(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, family: "code" } });
+  }
+
+  serif(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, family: "serif" } });
   }
 
   displayFont(): this {
@@ -789,6 +801,14 @@ export class RIcon extends RWidget {
   constructor(name: string) {
     super("icon");
     this.content({ icon: name }).semantics({ focusable: false });
+  }
+
+  name(value: string): this {
+    return this.content({ icon: value });
+  }
+
+  bindName(value: ReadSignal<string>): this {
+    return this.own(effect(() => this.name(value.get())));
   }
 }
 

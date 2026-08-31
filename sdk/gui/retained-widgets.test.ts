@@ -18,6 +18,7 @@ import {
   Grid,
   Heading,
   Image,
+  Icon,
   InlineCode,
   Input,
   Label,
@@ -170,7 +171,7 @@ test("typed layout and content primitives produce closed semantic state", () => 
   });
 });
 
-test("named paint states and display typography remain closed retained state", () => {
+test("named paint states and typed typography remain closed retained state", () => {
   const selected = signal(false);
   const button = new Button()
     .text("+")
@@ -179,6 +180,9 @@ test("named paint states and display typography remain closed retained state", (
     .active((style) => style.bg(accent(0.2)))
     .selected(selected, (style) => style.bg(accent(0.28)).color(fg(1)));
   const display = new Label("13").displayFont().textAlign("right");
+  const modal = new Box().serif().weight(600).backdropBlur(2);
+  const glyph = signal("volume-2");
+  const icon = new Icon("volume-2").bindName(glyph);
   const hoverChild = new Box()
     .absolute()
     .top(2)
@@ -205,6 +209,11 @@ test("named paint states and display typography remain closed retained state", (
   expect(display.snapshot()).toMatchObject({
     state: { paint: { typography: { family: "display", align: "right" } } },
   });
+  expect(modal.snapshot()).toMatchObject({
+    state: { paint: { backdropBlur: 2, typography: { family: "serif", weight: 600 } } },
+  });
+  glyph.set("volume-x");
+  expect(icon.state.content.icon).toBe("volume-x");
   expect(hoverChild.snapshot()).toMatchObject({
     state: {
       layout: {

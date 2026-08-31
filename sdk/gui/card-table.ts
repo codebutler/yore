@@ -5,10 +5,10 @@
 // used to do, absorbed here so the card apps (solitaire's four variants,
 // hearts) are DOM-free rule modules over typed value events.
 //
-// CardTable itself is the retained scene. The two still-legacy window views
-// mount it through a temporary host beside their legacy overlay children;
-// hit routing, capture, measurement, paint, and motion never leave the closed
-// retained protocol.
+// CardTable itself is the retained scene. Hearts composes it directly into its
+// retained window; Solitaire's still-legacy window view temporarily mounts it
+// through a compatibility host. Hit routing, capture, measurement, paint, and
+// motion never leave the closed retained protocol.
 //
 // Contract (epic #627 decision 5 — no DOM event type crosses upward):
 //   - Rules go IN as pure predicates over ids: `canDrag(tap) → CardId[]|null`,
@@ -164,8 +164,8 @@ class CardView extends RetainedBox {
       .w(CARD_W)
       .h(CARD_H)
       .cursor("pointer")
-      .mono()
-      .weight("medium")
+      .codeFont()
+      .weight(500)
       .color(isRedSuit(spec.suit) ? rRgb(184, 32, 42) : rRgb(13, 15, 26))
       .shadow(rRgb(0, 0, 0, 0.18), 0, 1, 2)
       .motion(["shadow", "transform"], 120)
@@ -197,7 +197,7 @@ class CardView extends RetainedBox {
         .lineHeight(1.05)
         .align("center")
         .preLine()
-        .weight("bold")
+        .weight(700)
         .padT(2)
         .padX(3)
         .text(text),
@@ -224,7 +224,7 @@ class CardView extends RetainedBox {
         .lineHeight(1.05)
         .align("center")
         .preLine()
-        .weight("bold")
+        .weight(700)
         .padT(2)
         .padX(3)
         .rotate(180)

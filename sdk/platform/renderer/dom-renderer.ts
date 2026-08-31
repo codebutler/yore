@@ -40,6 +40,7 @@ import { pdfBytesFromTallElement } from "../pdf-raster.ts";
 import { CodeEditorSurface } from "../code-editor.ts";
 import { wireIframeNav } from "../web-view-navigation.ts";
 import { EngineSurface } from "../engine-surface.ts";
+import { AssistantCharacterSurface } from "./assistant-character.ts";
 
 interface Attachment {
   readonly id: WidgetId;
@@ -53,6 +54,7 @@ interface Attachment {
   richTextProfile: RichTextProfile | null;
   codeEditor: CodeEditorSurface | null;
   engineSurface: EngineSurface | null;
+  assistantCharacter: AssistantCharacterSurface | null;
   readonly capabilityDisposers: Array<() => void>;
   parent: WidgetId | null;
   children: WidgetId[];
@@ -298,6 +300,7 @@ function elementFor(
     case "label":
     case "desktop-icon-label":
     case "selection-marquee":
+    case "assistant-character":
       return document.createElement("div");
     case "text-run":
     case "text":
@@ -1037,6 +1040,13 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   if ("engineSurface" in changes && changes.engineSurface && attachment.engineSurface) {
     attachment.engineSurface.update(changes.engineSurface);
   }
+  if (
+    "assistantCharacter" in changes &&
+    changes.assistantCharacter &&
+    attachment.assistantCharacter
+  ) {
+    attachment.assistantCharacter.update(changes.assistantCharacter);
+  }
 }
 
 function applyControl(attachment: Attachment, changes: Partial<ControlState>): void {
@@ -1160,6 +1170,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     richTextProfile: null,
     codeEditor: null,
     engineSurface: null,
+    assistantCharacter: null,
     capabilityDisposers: [],
     parent: null,
     children: [],
@@ -1213,6 +1224,13 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
       },
     });
     attachment.engineSurface = surface;
+    attachment.capabilityDisposers.push(() => surface.dispose());
+  }
+  if (snapshot.kind === "assistant-character") {
+    const state = snapshot.state.content.assistantCharacter;
+    if (!state) throw new Error("retained assistant character requires initial state");
+    const surface = new AssistantCharacterSurface(attachment.element, state);
+    attachment.assistantCharacter = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "web-view" && attachment.element instanceof HTMLIFrameElement) {

@@ -84,6 +84,7 @@ export { RRichTextEditor as RichTextEditor } from "./widgets/rich-text-editor.ts
 export { RCodeEditor as CodeEditor } from "./widgets/code-editor.ts";
 export { RWebView as WebView } from "./widgets/web-view.ts";
 export { REngineSurface as EngineSurface } from "./widgets/engine-surface.ts";
+export { RAssistantCharacter as AssistantCharacter } from "./widgets/assistant-character.ts";
 export { RForm as Form } from "./widgets/form.ts";
 export type {
   CodeEditorCollaborationId,

@@ -1,22 +1,17 @@
-// butler-window.ts — Butler's imperative character driver. The toolkit view
-// (view.ts) builds the left/right chrome (status label, input, statusbar) and
-// hands this file the two empty boxes — the 64×64 character face and the
-// reply area. Reply/tip content is built from Widgets; the masked character
-// sprite, its animation classes, and the native agent controller remain the
-// explicit DOM-owned portion of this file. The Bender-style mouth uses the GUI
-// Canvas Widget; voice playback and text reveal stay imperative here. The pure
-// agent helpers + STANDARD_ANIMATIONS stay in agent.ts (with agent.test.ts);
-// the pure reply/label helpers in butler-model.ts.
+// butler-window.ts — Butler's voice/reply driver. The assistant character is a
+// first-class retained widget; only the still-legacy reply pane remains behind
+// this transitional driver. The pure agent helpers + STANDARD_ANIMATIONS stay
+// in agent.ts; reply/label helpers stay in butler-model.ts.
 
 import { createVoice } from "../../tts/index.ts";
-import { createAgent, GESTURES, STANDARD_ANIMATIONS } from "./agent.ts";
+import { createAgent, STANDARD_ANIMATIONS } from "./agent.ts";
 import { splitStageDirections } from "./butler-model.ts";
 import { effect } from "../../../sdk/gui/reactive.ts";
 import {
   accent,
+  AssistantCharacter,
   Box,
   Button,
-  Canvas,
   Checkbox,
   fg,
   Span,
@@ -24,74 +19,7 @@ import {
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import type { ButlerStore } from "./store.ts";
-import { adoptMicroSheet, onElementDelegated } from "../../../sdk/platform/dom.ts";
-
-// The character surface CSS the toolkit can't express: the mask sprite, the
-// mouth cut-out geometry, the asleep/thought chrome, and the gesture keyframes
-// (MS Agent's ~60 Standard Animations map onto this small vocabulary — see
-// agent.ts#resolveAnimation). Adopted into the window's shadow root once via
-// `native stylesheet adoption` (de-duped per root by sdk/platform/dom.ts's `adoptMicroSheet`),
-// the classic style.css character block ported verbatim.
-const CHARACTER_CSS = `
-.butler-face {
-  position: relative; width: 64px; height: 64px; flex: 0 0 auto;
-  transform-origin: 50% 90%;
-}
-.butler-character {
-  width: 64px; height: 64px;
-  background-color: rgb(var(--c-fg));
-  mask: url(img/icons/noun-project/robot.svg) center/contain no-repeat;
-  -webkit-mask: url(img/icons/noun-project/robot.svg) center/contain no-repeat;
-  cursor: var(--cursor-pointer);
-}
-.butler-face.is-asleep .butler-character { opacity: 0.55; }
-.butler-zzz {
-  display: none; position: absolute; left: 46px; top: 2px;
-  font-family: 'VT323', monospace; font-size: 13px; letter-spacing: 0.1em;
-  color: rgb(var(--c-fg) / 0.8); pointer-events: none;
-}
-.butler-face.is-asleep .butler-zzz { display: block; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .butler-face.is-nod { animation: butler-nod 0.7s ease-in-out; }
-  .butler-face.is-shake { animation: butler-shake 0.7s ease-in-out; }
-  .butler-face.is-wave { animation: butler-wave 1.2s ease-in-out; }
-  .butler-face.is-celebrate { animation: butler-celebrate 1.4s ease-in-out; }
-  .butler-face.is-sad { animation: butler-sad 1.4s ease-in-out; }
-  .butler-face.is-surprised { animation: butler-surprised 0.9s ease-out; }
-  .butler-face.is-confused { animation: butler-confused 1.1s ease-in-out; }
-  .butler-face.is-think { animation: butler-think 1.6s ease-in-out; }
-  .butler-face.is-listen { animation: butler-listen 1.2s ease-in-out; }
-  .butler-face.is-process { animation: butler-process 1.6s ease-in-out; }
-  .butler-face.is-announce { animation: butler-announce 0.9s ease-in-out; }
-  .butler-face.is-magic { animation: butler-celebrate 1.2s ease-in-out; }
-  .butler-face.is-blink { animation: butler-process 0.6s ease-in-out; }
-  .butler-face.is-idle { animation: butler-process 1.2s ease-in-out; }
-  .butler-face.is-show { animation: butler-show 0.7s ease-out; }
-  .butler-face.is-hide { animation: butler-hide 0.7s ease-in; }
-  .butler-face.is-gesture-left { animation: butler-gesture-left 0.9s ease-in-out; }
-  .butler-face.is-gesture-right { animation: butler-gesture-right 0.9s ease-in-out; }
-  .butler-face.is-gesture-up { animation: butler-gesture-up 0.9s ease-in-out; }
-  .butler-face.is-gesture-down { animation: butler-gesture-down 0.9s ease-in-out; }
-}
-@keyframes butler-nod { 0%,100% { transform: translateY(0); } 35% { transform: translateY(4px) scaleY(0.96); } 70% { transform: translateY(-1px); } }
-@keyframes butler-shake { 0%,100% { transform: rotate(0); } 20% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } 80% { transform: rotate(-5deg); } }
-@keyframes butler-wave { 0%,100% { transform: rotate(0); } 20% { transform: rotate(-9deg); } 40% { transform: rotate(7deg); } 60% { transform: rotate(-7deg); } 80% { transform: rotate(5deg); } }
-@keyframes butler-celebrate { 0%,100% { transform: translateY(0) scale(1); } 25% { transform: translateY(-8px) scale(1.04); } 50% { transform: translateY(0) scale(1); } 75% { transform: translateY(-5px) scale(1.03); } }
-@keyframes butler-sad { 0% { transform: translateY(0) rotate(0); } 100% { transform: translateY(4px) rotate(-3deg); filter: saturate(0.7); } }
-@keyframes butler-surprised { 0% { transform: scale(1); } 30% { transform: scale(1.12) translateY(-3px); } 100% { transform: scale(1); } }
-@keyframes butler-confused { 0%,100% { transform: rotate(0); } 25% { transform: rotate(6deg); } 50% { transform: rotate(-6deg); } 75% { transform: rotate(3deg); } }
-@keyframes butler-think { 0%,100% { transform: rotate(0); } 40%,70% { transform: rotate(-7deg); } }
-@keyframes butler-listen { 0%,100% { transform: rotate(0); } 50% { transform: rotate(7deg) translateY(-1px); } }
-@keyframes butler-process { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(0.97); opacity: 0.8; } }
-@keyframes butler-announce { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px) scale(1.03); } }
-@keyframes butler-show { 0% { transform: scale(0.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
-@keyframes butler-hide { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(0.4); opacity: 0; } }
-@keyframes butler-gesture-left { 0%,100% { transform: translateX(0) rotate(0); } 50% { transform: translateX(-6px) rotate(-6deg); } }
-@keyframes butler-gesture-right { 0%,100% { transform: translateX(0) rotate(0); } 50% { transform: translateX(6px) rotate(6deg); } }
-@keyframes butler-gesture-up { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-7px) scale(1.03); } }
-@keyframes butler-gesture-down { 0%,100% { transform: translateY(0); } 50% { transform: translateY(5px) scaleY(0.95); } }
-`;
+import { onElementDelegated } from "../../../sdk/platform/dom.ts";
 
 export interface ButlerDriverOpts {
   store: ButlerStore;
@@ -147,34 +75,16 @@ interface RenderSegment {
 }
 
 export function createButlerDriver(
-  charHost: Box,
+  character: AssistantCharacter,
   replyHost: Box,
   chrome: WindowChrome,
   opts: ButlerDriverOpts,
 ): ButlerDriver {
   const { store } = opts;
-  const face = charHost.__deprecated_el;
   const reply = replyHost.__deprecated_el;
 
-  face.classList.add("butler-face");
   reply.classList.add("butler-reply");
   reply.classList.add("yore-selectable");
-  adoptMicroSheet(face, CHARACTER_CSS);
-
-  const character = document.createElement("div");
-  character.classList.add("butler-character");
-  const zzz = document.createElement("div");
-  zzz.classList.add("butler-zzz");
-  zzz.textContent = "zZz";
-
-  face.append(character);
-  // Host.canvas() appends the canvas straight onto charHostEl (the same
-  // host `face` wraps) — call it between the character/zzz appends so the
-  // child order comes out character → mouth → zzz without a redundant
-  // re-append.
-  const mouth = new Canvas().ariaHidden().absolute().left(20).top(22).w(23).h(13).noPointer();
-  face.append(mouth.__deprecated_el);
-  face.append(zzz);
 
   const voice = createVoice();
   let mouthRaf = 0;
@@ -183,65 +93,8 @@ export function createButlerDriver(
   let loadingMessage: Box | null = null;
 
   // ── robot mouth (waveform) ──────────────────────────────────────────────
-  function mouthTrace(): string {
-    const triple = mouth.computedStyle("--c-accent").trim();
-    return triple ? `rgb(${triple})` : "rgb(40 70 140)";
-  }
-  function mouthCutout(): string {
-    return mouth.computedStyle("--bg-window").trim() || "#f2f6fa";
-  }
-  function mouthCtx(): OffscreenCanvasRenderingContext2D | null {
-    const box = mouth.fitBackingToClientBox();
-    if (!box.width || !box.height) return null;
-    return mouth.ctx();
-  }
-  function drawMouth(data: Uint8Array | number[] | null, trace?: string): void {
-    const ctx = mouthCtx();
-    if (!ctx) return;
-    const W = ctx.canvas.width;
-    const H = ctx.canvas.height;
-    const dpr = mouth.dpr();
-    const cy = H / 2;
-    const minHalf = 0.8 * dpr;
-    const maxHalf = H / 2;
-    const cols = 28;
-    const TAU = 0.26;
-    const top: number[][] = [];
-    const bot: number[][] = [];
-    const n = data?.length ?? 0;
-    for (let c = 0; c <= cols; c++) {
-      const t = c / cols;
-      const x = t * W;
-      let env = 0;
-      if (n) {
-        const a = Math.floor(t * (n - 1));
-        const b = Math.min(n - 1, Math.floor((t + 1 / cols) * (n - 1)));
-        for (let i = a; i <= b; i++) {
-          // n > 0 implies data is non-null (n = data?.length ?? 0).
-          const d = Math.abs(data![i] - 128) / 128;
-          if (d > env) env = d;
-        }
-      }
-      const open = 1 - Math.exp(-env / TAU);
-      const taper = Math.min(1, Math.min(t, 1 - t) / 0.12);
-      const half = minHalf + (maxHalf - minHalf) * open * taper;
-      top.push([x, cy - half]);
-      bot.push([x, cy + half]);
-    }
-    ctx.clearRect(0, 0, W, H);
-    ctx.beginPath();
-    ctx.moveTo(top[0][0], top[0][1]);
-    for (let i = 1; i < top.length; i++) ctx.lineTo(top[i][0], top[i][1]);
-    for (let i = bot.length - 1; i >= 0; i--) ctx.lineTo(bot[i][0], bot[i][1]);
-    ctx.closePath();
-    ctx.fillStyle = mouthCutout();
-    ctx.fill();
-    ctx.strokeStyle = trace ?? mouthTrace();
-    ctx.lineWidth = Math.max(1, dpr);
-    ctx.stroke();
-  }
   function drawMouthIdle(): void {
-    drawMouth(null, mouthTrace());
+    character.waveform(null);
   }
   function cancelMouthLoop(): void {
     if (mouthRaf) {
@@ -400,10 +253,9 @@ export function createButlerDriver(
       }
       stopSpeaking();
 
-      const trace = mouthTrace();
       const tick = () => {
         if (!speaking) return;
-        drawMouth(voice.getWaveform() as Uint8Array | number[] | null, trace);
+        character.waveform(voice.getWaveform() as Uint8Array | number[] | null);
         revealTo(Math.round(voice.progress() * text.length));
         mouthRaf = requestAnimationFrame(tick);
       };
@@ -435,13 +287,7 @@ export function createButlerDriver(
 
   // ── Microsoft Agent character controller ─────────────────────────────────
   const agent = createAgent({
-    setGesture: (gesture) => {
-      for (const category of Object.keys(GESTURES)) face.classList.remove(`is-${category}`);
-      if (gesture) {
-        void face.offsetWidth;
-        face.classList.add(`is-${gesture}`);
-      }
-    },
+    setGesture: (gesture) => character.gesture(gesture),
     windowRect: () => chrome.frame?.rect() ?? null,
     moveWindow: (left, top, durationMs) =>
       chrome.frame?.moveTo(left, top, durationMs) ?? Promise.resolve(),
@@ -451,16 +297,10 @@ export function createButlerDriver(
   });
 
   // ── wiring ────────────────────────────────────────────────────────────────
-  (() => {
-    const controller = new AbortController();
-    character.addEventListener("click", () => opts.onCharacterClick(), {
-      signal: controller.signal,
-    });
-    return () => controller.abort();
-  })();
-  const disposeCharFaceContextMenu = onElementDelegated(face, "contextmenu", (_t, e) => {
-    e.preventDefault();
-    opts.onSettingsMenu(e.x, e.y);
+  character.onClick(() => opts.onCharacterClick());
+  character.onContextPress((event) => {
+    opts.onSettingsMenu(event.clientX, event.clientY);
+    return { type: "prevent-default" };
   });
   const disposeReplyContextMenu = onElementDelegated(reply, "contextmenu", (_t, e) => {
     e.preventDefault();
@@ -471,12 +311,8 @@ export function createButlerDriver(
   // reactive root (this driver is built inside mountView's setup).
   const disposeAsleep = effect(() => {
     const asleep = store.asleep.get();
-    face.classList.toggle("is-asleep", asleep);
-    mouth.opacity(asleep ? 0.55 : 1);
+    character.asleep(asleep);
   });
-
-  // Draw the idle mouth once the window has laid out (clientWidth is 0 until).
-  requestAnimationFrame(drawMouthIdle);
 
   return {
     play: (animation) => agent.play(animation),
@@ -499,7 +335,6 @@ export function createButlerDriver(
     teardown() {
       stopSpeaking();
       disposeAsleep();
-      disposeCharFaceContextMenu();
       disposeReplyContextMenu();
       voice.dispose();
     },

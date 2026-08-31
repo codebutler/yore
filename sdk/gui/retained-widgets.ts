@@ -127,6 +127,9 @@ import { RCodeEditor } from "./widgets/code-editor.ts";
 export { RCanvas } from "./widgets/canvas.ts";
 import { RCanvas } from "./widgets/canvas.ts";
 
+export { RAssistantCharacter } from "./widgets/assistant-character.ts";
+import { RAssistantCharacter } from "./widgets/assistant-character.ts";
+
 export { RSeparator } from "./widgets/separator.ts";
 import { RSeparator } from "./widgets/separator.ts";
 
@@ -335,6 +338,7 @@ export {
   RRichTextEditor as RichTextEditor,
   RCodeEditor as CodeEditor,
   RCanvas as Canvas,
+  RAssistantCharacter as AssistantCharacter,
   RSeparator as Separator,
   RBadge as Badge,
   RInlineCode as InlineCode,

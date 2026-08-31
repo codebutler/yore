@@ -260,7 +260,9 @@ unwound into stores — the audit that closed it is the reference for what
   primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
-  `each`/`bindWidget`/`virtualList`/`viewportHydrator`, `Canvas`, `Badge`
+  `each`/`bindWidget`/`virtualList`/`viewportHydrator`, `Canvas`,
+  `AssistantCharacter` (renderer-owned assistant sprite, gestures, sleep state,
+  and speaking waveform), `Badge`
   (a small rounded count/status pill — weave's console-error tally and
   beacon's sidebar unread pill share the shape, not the colors: only
   rounded/padX/padY/size/bg/color defaults are baked in, everything else is

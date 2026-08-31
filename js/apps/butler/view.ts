@@ -13,6 +13,7 @@
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
   Window,
+  AssistantCharacter,
   Box,
   Label,
   Glyph,
@@ -28,8 +29,8 @@ export interface ButlerViewOpts {
   store: ButlerStore;
   onSend: (text: string) => void;
   onEscape: () => void;
-  // Hand the two host elements (character face, reply area) to the DOM driver.
-  makeDriver: (charHost: Box, replyHost: Box, chrome: WindowChrome) => void;
+  // Hand the retained character and transitional reply host to the driver.
+  makeDriver: (character: AssistantCharacter, replyHost: Box, chrome: WindowChrome) => void;
 }
 
 export interface ButlerViewHandle {
@@ -45,8 +46,10 @@ export function buildButlerView(chrome: WindowChrome, opts: ButlerViewOpts): But
 function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
   const { store } = opts;
 
-  // Left column: the 64×64 character face (driver-filled) over the state label.
-  const faceHost = new Box().w(64).h(64);
+  // Left column: the renderer-owned 64×64 character over the state label.
+  const faceHost = new Box().w(64).h(64).flexNone();
+  const character = new AssistantCharacter();
+  faceHost.mountRetainedRoot(character);
   const stateLabel = new Label()
     .size(12)
     .letterSpacing(0.05)
@@ -124,7 +127,7 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
     .child(side)
     .child(main);
 
-  opts.makeDriver(faceHost, replyHost, cx.chrome);
+  opts.makeDriver(character, replyHost, cx.chrome);
 
   // Track the input-row prompt tint to focus / disabled state (classic
   // :focus-within / :has(:disabled) rules).

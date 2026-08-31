@@ -68,6 +68,7 @@ export type WidgetKind =
   | "preview-stamp"
   | "desktop-icon-label"
   | "selection-marquee"
+  | "assistant-character"
   | "box"
   | "row"
   | "column"
@@ -465,6 +466,14 @@ export interface ContentState {
   readonly engineSurface?: EngineSurfaceState;
   readonly tooltip?: string;
   readonly canvasScene?: CanvasSceneState;
+  readonly assistantCharacter?: AssistantCharacterState;
+}
+
+export interface AssistantCharacterState {
+  readonly asleep: boolean;
+  readonly gesture: string | null;
+  readonly gestureRevision: number;
+  readonly waveform: readonly number[] | null;
 }
 
 export interface TextSelection {

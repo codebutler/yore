@@ -167,6 +167,7 @@ export { RHeading } from "./widgets/heading.ts";
 export { RHtmlDocument } from "./widgets/html-document.ts";
 export { RIcon } from "./widgets/icon.ts";
 export { RImage } from "./widgets/image.ts";
+export { RLink, RLink as Link } from "./widgets/link.ts";
 export { RLabeledToolButton } from "./widgets/labeled-tool-button.ts";
 export { RLcdDevice, type LcdDeviceAction } from "./widgets/lcd-device.ts";
 export { RLegend } from "./widgets/legend.ts";
@@ -2246,20 +2247,6 @@ export class FieldLabel extends Widget {
   forControl(id: string): this {
     this.node.setAttribute("for", id);
     return this;
-  }
-}
-
-// An external hyperlink (new tab, noopener). Inherits the surrounding text
-// color by default so a link inside running text (a statusbar line) doesn't
-// jump out in accent — pass `accented: true` for the browser-y look.
-export class Link extends Widget {
-  constructor(href: string, text: string, opts: { accented?: boolean } = {}) {
-    super("a");
-    this.node.setAttribute("href", href);
-    this.node.setAttribute("target", "_blank");
-    this.node.setAttribute("rel", "noopener noreferrer");
-    this.node.textContent = text;
-    if (!opts.accented) this.color("inherit");
   }
 }
 

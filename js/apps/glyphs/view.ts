@@ -226,7 +226,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   function sep(): Widget {
     return new Span().text("  ·  ");
   }
-  function setLabelWidget(set: IconSet): Widget {
+  function setLabelWidget(set: IconSet): Widget | Link {
     return set.source ? new Link(set.source, set.label) : new Span().text(set.label);
   }
   function nounCredit(d: GlyphData, file: string): Widget {
@@ -243,7 +243,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     const d = data.get();
     if (!d) return line;
     const sel = activeSelection.get();
-    const parts: Widget[] = [];
+    const parts: Array<Widget | Link> = [];
     if (sel) {
       const set = SET_BY_ID[sel.setId];
       const stem = sel.file.replace(/\.svg$/, "");

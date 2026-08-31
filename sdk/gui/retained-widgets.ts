@@ -109,6 +109,8 @@ export { RLink } from "./widgets/link.ts";
 export { RImage } from "./widgets/image.ts";
 import { RImage } from "./widgets/image.ts";
 
+export { RImg } from "./widgets/img.ts";
+
 export { RMediaPlayer } from "./widgets/media-player.ts";
 import { RMediaPlayer } from "./widgets/media-player.ts";
 

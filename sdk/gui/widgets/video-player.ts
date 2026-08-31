@@ -12,7 +12,7 @@ export class RVideoPlayer extends RMediaPlayer {
     return this.content({ mediaFit: value });
   }
 
-  pixelated(value = true): this {
+  override pixelated(value = true): this {
     return this.content({ mediaPixelated: value });
   }
 }

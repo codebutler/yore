@@ -30,6 +30,7 @@ import {
   Icon,
   IconGrid,
   RIconButton,
+  RImg,
   InlineCode,
   Input,
   Label,
@@ -1072,6 +1073,44 @@ test("retained links and host glyphs keep navigation and metrics semantic", () =
   });
   glyph.glyphMetrics({ box: 14, icon: 14 });
   expect(glyph.snapshot().state.content.glyph?.metrics).toEqual({ box: 14, icon: 14 });
+});
+
+test("retained Img preserves defaults and repeat load/error lifecycle", () => {
+  const renderer = new RecordingRenderer();
+  const source = signal<string | null>("/first.png");
+  const events: string[] = [];
+  const image = new RImg()
+    .bindSrc(source)
+    .alt("Preview")
+    .onLoad(() => events.push("load"))
+    .onError(() => events.push("error"));
+
+  expect(image.snapshot()).toMatchObject({
+    kind: "image",
+    state: {
+      layout: {
+        width: { unit: "fill" },
+        height: { unit: "fill" },
+      },
+      paint: { imageRendering: "pixelated" },
+      content: {
+        imageSource: "/first.png",
+        imageAlt: "Preview",
+        imageFit: "contain",
+        imageLoading: "lazy",
+      },
+      interactions: { imageLoad: true, imageError: true },
+    },
+  });
+
+  image.mount(renderer, "img-test");
+  renderer.emit({ type: "image-load", id: image.id });
+  renderer.emit({ type: "image-load", id: image.id });
+  renderer.emit({ type: "image-error", id: image.id });
+  expect(events).toEqual(["load", "load", "error"]);
+  source.set(null);
+  expect(image.snapshot().state.content.imageSource).toBeUndefined();
+  image.dispose();
 });
 
 test("named paint states and typed typography remain closed retained state", () => {

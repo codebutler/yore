@@ -455,6 +455,7 @@ export interface PaintState {
   readonly pointerEvents?: "auto" | "none";
   readonly touchAction?: "auto" | "none" | "manipulation";
   readonly userSelect?: "auto" | "none" | "text";
+  readonly imageRendering?: "auto" | "pixelated" | "crisp-edges";
   readonly scrollbar?: "auto" | "thin";
   readonly recipe?: PaintRecipe;
 }
@@ -469,6 +470,7 @@ export interface ContentState {
   readonly imageSource?: string;
   readonly imageAlt?: string;
   readonly imageFit?: "contain" | "cover" | "fill";
+  readonly imageLoading?: "lazy" | "eager";
   readonly mediaType?: "audio" | "video";
   readonly mediaSource?: string;
   readonly mediaControls?: boolean;
@@ -604,6 +606,8 @@ export interface InteractionState {
   readonly dragBlock?: boolean;
   readonly drop?: boolean;
   readonly link?: boolean;
+  readonly imageLoad?: boolean;
+  readonly imageError?: boolean;
   readonly richTextInput?: boolean;
   readonly richTextPaste?: boolean;
   readonly richTextSelection?: boolean;
@@ -759,6 +763,8 @@ export type RetainedEvent =
     }
   | { readonly type: "focus"; readonly id: WidgetId; readonly focused: boolean }
   | { readonly type: "link"; readonly id: WidgetId; readonly href: string }
+  | { readonly type: "image-load"; readonly id: WidgetId }
+  | { readonly type: "image-error"; readonly id: WidgetId }
   | {
       readonly type: "rich-text-input";
       readonly id: WidgetId;

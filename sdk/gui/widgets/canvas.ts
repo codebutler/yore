@@ -26,7 +26,7 @@ export class RCanvas extends RWidget {
     return this.backing(width, height);
   }
 
-  pixelated(value = true): this {
+  override pixelated(value = true): this {
     this.#pixelated = value;
     return this.#commitScene();
   }

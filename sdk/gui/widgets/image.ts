@@ -25,4 +25,12 @@ export class RImage extends RWidget {
   bindSource(value: ReadSignal<string | null>): this {
     return this.own(effect(() => this.source(value.get())));
   }
+
+  onLoad(handler: () => void): this {
+    return this.onImageLoadEvent(() => handler());
+  }
+
+  onError(handler: () => void): this {
+    return this.onImageErrorEvent(() => handler());
+  }
 }

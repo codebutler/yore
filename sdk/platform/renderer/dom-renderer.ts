@@ -839,6 +839,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   if ("pointerEvents" in changes) setStyle(style, "pointer-events", changes.pointerEvents);
   if ("touchAction" in changes) setStyle(style, "touch-action", changes.touchAction);
   if ("userSelect" in changes) setStyle(style, "user-select", changes.userSelect);
+  if ("imageRendering" in changes) setStyle(style, "image-rendering", changes.imageRendering);
   if ("scrollbar" in changes) setStyle(style, "scrollbar-width", changes.scrollbar);
   if ("typography" in changes) {
     const typography = changes.typography;
@@ -1052,6 +1053,7 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
     }
     if ("imageAlt" in changes) element.alt = changes.imageAlt ?? "";
     if ("imageFit" in changes) element.style.objectFit = changes.imageFit ?? "";
+    if ("imageLoading" in changes) element.loading = changes.imageLoading ?? "eager";
   }
   if (element instanceof HTMLMediaElement) {
     if ("mediaSource" in changes) {
@@ -1364,6 +1366,17 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
       media.removeEventListener("ended", reportStopped);
       media.pause();
       media.removeAttribute("src");
+    });
+  }
+  if (snapshot.kind === "image" && attachment.element instanceof HTMLImageElement) {
+    const image = attachment.element;
+    const onLoad = () => tree.events({ type: "image-load", id: attachment.id });
+    const onError = () => tree.events({ type: "image-error", id: attachment.id });
+    image.addEventListener("load", onLoad);
+    image.addEventListener("error", onError);
+    attachment.capabilityDisposers.push(() => {
+      image.removeEventListener("load", onLoad);
+      image.removeEventListener("error", onError);
     });
   }
   if (snapshot.kind === "web-view" && attachment.element instanceof HTMLIFrameElement) {

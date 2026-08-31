@@ -832,6 +832,14 @@ export class RWidget extends RetainedNode {
     return this.paint({ userSelect: "text" });
   }
 
+  pixelated(): this {
+    return this.imageRendering("pixelated");
+  }
+
+  imageRendering(value: "auto" | "pixelated" | "crisp-edges"): this {
+    return this.paint({ imageRendering: value });
+  }
+
   thinScrollbar(): this {
     return this.paint({ scrollbar: "thin" });
   }

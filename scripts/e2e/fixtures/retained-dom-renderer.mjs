@@ -170,13 +170,11 @@ export async function runRetainedDomContract() {
 
   // Reordering uses native state-preserving moves and does not recreate any
   // keyed child attachment.
-  const labelNodes = new Map(
-    [...host.querySelectorAll("li, span")].map((node) => [node.textContent, node]),
-  );
-  list.replaceChildren([third, first, second]);
-  mounted.flush();
   const listElement = host.querySelector("ul");
   if (!listElement) throw new Error("retained list was not realized");
+  const labelNodes = new Map([...listElement.children].map((node) => [node.textContent, node]));
+  list.replaceChildren([third, first, second]);
+  mounted.flush();
   const reordered = [...listElement.children];
   const reorderState = {
     order: reordered.map((node) => node.textContent),

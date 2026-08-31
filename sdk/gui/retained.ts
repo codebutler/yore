@@ -115,6 +115,7 @@ const stopsPropagation = (response: RetainedEventResponse): boolean =>
   response.type === "stop-propagation" || response.type === "consume";
 
 function interactionFor(type: RetainedEvent["type"]): keyof InteractionState {
+  if (type === "outside-press") return "outsidePress";
   if (type === "key") return "keyboard";
   return type;
 }
@@ -183,6 +184,13 @@ export class RetainedNode {
     phase: RetainedEventPhase = "bubble",
   ): this {
     return this.#on("press", handler, phase);
+  }
+
+  onOutsidePress(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "outside-press" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("outside-press", handler, phase);
   }
 
   onInputEvent(

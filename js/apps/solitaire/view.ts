@@ -2,13 +2,13 @@
 // strip (the four game buttons, then the Spider difficulty selector, stats,
 // undo, new, mute) over the CardTable widget (the felt board — every card,
 // pile, and drag lives inside it; #627 Phase 4 absorbed the old DOM driver).
-// The lifetime-stats popover is widgets here too, dismissed by the platform's
-// global pointer stream exactly like the classic document-level listener.
+// The lifetime-stats popover is widgets here too, dismissed by the retained
+// renderer's typed outside-press behavior.
 // Zero app CSS: fluent styles + token colors only; the felt fill is the
 // Window bg and the card styling is the widget's own sheet.
 
-import { onGlobalPointerStream } from "../../../sdk/platform/dom.ts";
 import { CardTable } from "../../../sdk/gui/card-table.ts";
+import { signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import {
   Window,
   Box,
@@ -17,15 +17,13 @@ import {
   Label,
   Spacer,
   each,
-  signal,
-  computed,
   accent,
   fg,
   bgButton,
   bgWindow,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+  rgb,
+} from "../../../sdk/gui/retained-widgets.ts";
+import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { GAME_ORDER, GAME_LABELS, difficultyLabel } from "./store.ts";
 
 export interface SolitaireViewOpts {
@@ -60,18 +58,11 @@ export interface SolitaireView {
 
 type SolitaireViewBody = Omit<SolitaireView, "dispose">;
 
-// The felt table — the classic `.solitaire-app` background, moved to the Window
-// bg so it fills the whole window (the board is fixed-size and shorter).
-const FELT =
-  `radial-gradient(circle at 30% 20%, ${accent(0.08)}, transparent 60%),` +
-  `radial-gradient(circle at 70% 80%, ${accent(0.1)}, transparent 55%),` +
-  `${accent(0.05)}`;
-
 // The classic `.solitaire-menu button` face (16px VT323, 4px 10px, accent
 // border, bg-button, accent .12/.22 hover/press). The active game additionally
 // gets the `.is-active` treatment (accent .22 fill, fg, bold).
 function menuButton(label?: string): Button {
-  return new Button(label)
+  const button = new Button()
     .minW(0)
     .size(16)
     .padX(10)
@@ -82,6 +73,8 @@ function menuButton(label?: string): Button {
     .color(fg(0.9))
     .hover((s) => s.bg(accent(0.12)))
     .active((s) => s.bg(accent(0.22)));
+  if (label !== undefined) button.text(label);
+  return button;
 }
 
 function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
@@ -123,16 +116,13 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
         computed(() => activeGame.get() === id),
         (s) => s.bg(accent(0.22)).color(fg()).weight(600),
       )
-      .onClick(() => cx.dispatch(`game-${GAME_ORDER.indexOf(id)}`)),
+      .onClick(() => void cx.dispatch(`game-${GAME_ORDER.indexOf(id)}`)),
   );
 
   const diffBtn = menuButton()
     .tooltip("Spider difficulty")
     .bindText(computed(() => difficultyLabel(difficulty.get())))
-    .bindStyle(
-      "display",
-      computed(() => (difficulty.get() == null ? "none" : "")),
-    )
+    .bindVisible(computed(() => difficulty.get() !== null))
     .onClick(() => opts.onDifficulty());
 
   const statsBtn = menuButton()
@@ -144,17 +134,17 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
   const undoBtn = menuButton()
     .tooltip("Undo (⌘Z)")
     .bindDisabled(computed(() => !canUndo.get()))
-    .onClick(() => cx.dispatch("undo"))
+    .onClick(() => void cx.dispatch("undo"))
     .child(new Icon("undo"));
 
   const newBtn = menuButton("New")
     .tooltip("New game (N)")
-    .onClick(() => cx.dispatch("new"));
+    .onClick(() => void cx.dispatch("new"));
 
   const muteBtn = menuButton()
     .tooltip("Mute (M)")
     .bindPressed(muted)
-    .onClick(() => cx.dispatch("mute"))
+    .onClick(() => void cx.dispatch("mute"))
     .child(new Icon("volume-2").bindName(computed(() => (muted.get() ? "volume-x" : "volume-2"))));
 
   const menu = new Box()
@@ -177,8 +167,6 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
   // The felt board — fixed-size (index sizes it per game), sits top-left
   // (classic layout); the felt Window bg fills the rest.
   const table = new CardTable();
-  const tableHost = new Box().relative().flexNone();
-  tableHost.mountRetainedRoot(table);
 
   // Lifetime-stats popover — the classic `.solitaire-stats-panel`, floating
   // over the board at the window's top-right, under the trophy button.
@@ -194,19 +182,16 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
     .padX(10)
     .bg(bgWindow())
     .border(accent(0.4))
-    .shadow("0 4px 12px rgb(0 0 0 / 0.25)")
-    .font("'VT323', monospace")
+    .shadow(rgb(0, 0, 0, 0.25), 0, 4, 12)
+    .mono()
     .size(15)
     .color(fg())
-    .bindStyle(
-      "display",
-      computed(() => (statsVisible.get() ? "" : "none")),
-    )
+    .bindVisible(statsVisible)
     .child(
       new Label()
         .text("Lifetime stats")
         .size(13)
-        .upper()
+        .uppercase()
         .letterSpacing(0.06)
         .color(fg(0.7))
         .padB(4),
@@ -223,39 +208,39 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
       ),
     );
 
-  // Dismiss on the next outside pointerdown (the classic document-level
-  // capture listener): armed while the panel shows; presses inside the panel
-  // or on the trophy toggle are ignored (the trophy's own click closes it).
-  let offDismiss: (() => void) | null = null;
+  // Dismiss on the next outside press. The one-tick arm preserves the classic
+  // behavior where the trophy press that opens the panel cannot close it in
+  // the same event turn; a later trophy press toggles it before the renderer's
+  // document-level outside route observes the click.
+  let dismissArmed = false;
+  let armTimer: ReturnType<typeof setTimeout> | null = null;
   function setStatsVisible(on: boolean): void {
     statsVisible.set(on);
+    dismissArmed = false;
+    if (armTimer !== null) clearTimeout(armTimer);
+    armTimer = null;
     if (on) {
-      setTimeout(() => {
-        if (!statsVisible.get() || offDismiss) return;
-        offDismiss = onGlobalPointerStream({
-          phase: "capture",
-          onDown: (p) => {
-            if (
-              p.hits('[role="dialog"][aria-label="Lifetime statistics"], [aria-label="Statistics"]')
-            )
-              return;
-            setStatsVisible(false);
-          },
-        });
+      armTimer = setTimeout(() => {
+        armTimer = null;
+        dismissArmed = statsVisible.get();
       }, 0);
-    } else if (offDismiss) {
-      offDismiss();
-      offDismiss = null;
     }
   }
+  statsPanel.bindOutsidePress(statsVisible, () => {
+    if (dismissArmed) setStatsVisible(false);
+  });
+  onCleanup(() => {
+    if (armTimer !== null) clearTimeout(armTimer);
+  });
 
   const root = new Window(cx.chrome)
     .flexCol()
     .fill()
-    .bg(FELT)
+    .relative()
+    .feltSurface()
     .color(fg())
     .child(menu)
-    .child(tableHost)
+    .child(table)
     .child(statsPanel);
 
   return {

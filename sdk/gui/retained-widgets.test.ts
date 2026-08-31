@@ -169,6 +169,8 @@ test("typed layout and content primitives produce closed semantic state", () => 
       delayMs: 10,
     },
   });
+  expect(new Label("Block label").kind).toBe("label");
+  expect(new Span("Inline text").kind).toBe("text-run");
 });
 
 test("named paint states and typed typography remain closed retained state", () => {
@@ -680,6 +682,32 @@ test("pointer, wheel, and drag samples route without native event objects", () =
 
   expect(samples).toEqual(["pointer:down:4", "wheel:12:pixel", "drag:move:8:10"]);
   expect(target.state.interactions).toMatchObject({ pointer: true, wheel: true, drag: true });
+});
+
+test("outside-press dismissal and felt surfaces stay renderer-owned", () => {
+  const renderer = new RecordingRenderer();
+  const enabled = signal(false);
+  let dismissals = 0;
+  const panel = new Box()
+    .dialogRegion()
+    .feltSurface()
+    .bindOutsidePress(enabled, () => dismissals++);
+  const root = new Box().child(panel);
+  const mounted = root.mount(renderer, "outside-press-test");
+
+  expect(panel.snapshot()).toMatchObject({
+    state: {
+      paint: { texture: "felt" },
+      semantics: { role: "dialog" },
+      interactions: { outsidePress: false },
+    },
+  });
+  enabled.set(true);
+  expect(panel.state.interactions.outsidePress).toBe(true);
+  renderer.emit({ type: "outside-press", id: panel.id });
+  expect(dismissals).toBe(1);
+
+  mounted.dispose();
 });
 
 test("keyed List retains rows, updates item signals, and disposes removed scopes", async () => {

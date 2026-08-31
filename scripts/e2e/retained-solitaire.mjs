@@ -46,6 +46,20 @@ try {
   assert.equal(await cards.count(), 52);
   await win.screenshot({ path: `${out}/pc-950-retained-solitaire.png` });
 
+  const statsButton = win.getByRole("button", { name: "Statistics", exact: true });
+  const statsDialog = win.getByRole("dialog", { name: "Lifetime statistics", exact: true });
+  await statsButton.click();
+  await statsDialog.waitFor();
+  await win.screenshot({ path: `${out}/pc-950-retained-solitaire-stats.png` });
+  await statsDialog.click();
+  assert.equal(await statsDialog.isVisible(), true);
+  await win.getByRole("button", { name: "Klondike", exact: true }).click();
+  await statsDialog.waitFor({ state: "hidden" });
+  await statsButton.click();
+  await statsDialog.waitFor();
+  await statsButton.click();
+  await statsDialog.waitFor({ state: "hidden" });
+
   const stock = piles.first();
   const stockBox = await stock.boundingBox();
   assert.ok(stockBox);
@@ -115,9 +129,10 @@ try {
   await win.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);
   console.log(
-    "PASS Solitaire retained pile tap, captured drag, snap-back, game rebuilds, and quit lifecycle",
+    "PASS Solitaire retained stats dismissal, pile tap, captured drag, snap-back, game rebuilds, and quit lifecycle",
   );
   console.log(`SHOT ${out}/pc-950-retained-solitaire.png`);
+  console.log(`SHOT ${out}/pc-950-retained-solitaire-stats.png`);
 } finally {
   await browser.close();
 }

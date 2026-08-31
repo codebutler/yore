@@ -95,30 +95,35 @@ const RETAINED_CSS = `
 [data-yore-paint-hover~="border"]:hover:not(:disabled) { border:var(--yore-hover-border) !important; }
 [data-yore-paint-hover~="shadow"]:hover:not(:disabled) { box-shadow:var(--yore-hover-shadow) !important; }
 [data-yore-paint-hover~="opacity"]:hover:not(:disabled) { opacity:var(--yore-hover-opacity) !important; }
+[data-yore-paint-hover~="weight"]:hover:not(:disabled) { font-weight:var(--yore-hover-weight) !important; }
 [data-yore-paint-hover~="transform"]:hover:not(:disabled) { transform:var(--yore-hover-transform) !important; }
 *:hover > [data-yore-paint-parentHover~="background"] { background-color:var(--yore-parentHover-background) !important; }
 *:hover > [data-yore-paint-parentHover~="foreground"] { color:var(--yore-parentHover-foreground) !important; }
 *:hover > [data-yore-paint-parentHover~="border"] { border:var(--yore-parentHover-border) !important; }
 *:hover > [data-yore-paint-parentHover~="shadow"] { box-shadow:var(--yore-parentHover-shadow) !important; }
 *:hover > [data-yore-paint-parentHover~="opacity"] { opacity:var(--yore-parentHover-opacity) !important; }
+*:hover > [data-yore-paint-parentHover~="weight"] { font-weight:var(--yore-parentHover-weight) !important; }
 *:hover > [data-yore-paint-parentHover~="transform"] { transform:var(--yore-parentHover-transform) !important; }
 [data-yore-paint-pressed~="background"]:active:not(:disabled) { background-color:var(--yore-pressed-background) !important; }
 [data-yore-paint-pressed~="foreground"]:active:not(:disabled) { color:var(--yore-pressed-foreground) !important; }
 [data-yore-paint-pressed~="border"]:active:not(:disabled) { border:var(--yore-pressed-border) !important; }
 [data-yore-paint-pressed~="shadow"]:active:not(:disabled) { box-shadow:var(--yore-pressed-shadow) !important; }
 [data-yore-paint-pressed~="opacity"]:active:not(:disabled) { opacity:var(--yore-pressed-opacity) !important; }
+[data-yore-paint-pressed~="weight"]:active:not(:disabled) { font-weight:var(--yore-pressed-weight) !important; }
 [data-yore-paint-pressed~="transform"]:active:not(:disabled) { transform:var(--yore-pressed-transform) !important; }
 [data-yore-paint-selected~="background"]:is([aria-selected="true"],[aria-pressed="true"]) { background-color:var(--yore-selected-background) !important; }
 [data-yore-paint-selected~="foreground"]:is([aria-selected="true"],[aria-pressed="true"]) { color:var(--yore-selected-foreground) !important; }
 [data-yore-paint-selected~="border"]:is([aria-selected="true"],[aria-pressed="true"]) { border:var(--yore-selected-border) !important; }
 [data-yore-paint-selected~="shadow"]:is([aria-selected="true"],[aria-pressed="true"]) { box-shadow:var(--yore-selected-shadow) !important; }
 [data-yore-paint-selected~="opacity"]:is([aria-selected="true"],[aria-pressed="true"]) { opacity:var(--yore-selected-opacity) !important; }
+[data-yore-paint-selected~="weight"]:is([aria-selected="true"],[aria-pressed="true"]) { font-weight:var(--yore-selected-weight) !important; }
 [data-yore-paint-selected~="transform"]:is([aria-selected="true"],[aria-pressed="true"]) { transform:var(--yore-selected-transform) !important; }
 [data-yore-paint-focus~="background"]:focus { background-color:var(--yore-focus-background) !important; }
 [data-yore-paint-focus~="foreground"]:focus { color:var(--yore-focus-foreground) !important; }
 [data-yore-paint-focus~="border"]:focus { border:var(--yore-focus-border) !important; }
 [data-yore-paint-focus~="shadow"]:focus { box-shadow:var(--yore-focus-shadow) !important; }
 [data-yore-paint-focus~="opacity"]:focus { opacity:var(--yore-focus-opacity) !important; }
+[data-yore-paint-focus~="weight"]:focus { font-weight:var(--yore-focus-weight) !important; }
 [data-yore-paint-focus~="transform"]:focus { transform:var(--yore-focus-transform) !important; }
 [data-yore-paint-focus~="outline"]:focus { outline:var(--yore-focus-outline) !important; outline-offset:var(--yore-focus-outline-offset) !important; }
 [data-yore-paint-focusWithin~="background"]:focus-within { background-color:var(--yore-focusWithin-background) !important; }
@@ -126,6 +131,7 @@ const RETAINED_CSS = `
 [data-yore-paint-focusWithin~="border"]:focus-within { border:var(--yore-focusWithin-border) !important; }
 [data-yore-paint-focusWithin~="shadow"]:focus-within { box-shadow:var(--yore-focusWithin-shadow) !important; }
 [data-yore-paint-focusWithin~="opacity"]:focus-within { opacity:var(--yore-focusWithin-opacity) !important; }
+[data-yore-paint-focusWithin~="weight"]:focus-within { font-weight:var(--yore-focusWithin-weight) !important; }
 [data-yore-paint-focusWithin~="transform"]:focus-within { transform:var(--yore-focusWithin-transform) !important; }
 [data-yore-paint-focusWithin~="outline"]:focus-within { outline:var(--yore-focusWithin-outline) !important; outline-offset:var(--yore-focusWithin-outline-offset) !important; }
 `;
@@ -223,6 +229,8 @@ function elementFor(kind: WidgetKind, compoundCheckControl = false): HTMLElement
     case "web-view":
       return document.createElement("iframe");
     case "label":
+      return document.createElement("div");
+    case "text-run":
     case "text":
     case "icon":
     case "badge":
@@ -527,6 +535,14 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       "backdrop-filter",
       changes.backdropBlur === undefined ? undefined : `blur(${changes.backdropBlur}px)`,
     );
+  if ("texture" in changes)
+    setStyle(
+      style,
+      "background",
+      changes.texture === "felt"
+        ? "radial-gradient(circle at 30% 20%, rgb(var(--c-accent) / .08), transparent 60%),radial-gradient(circle at 70% 80%, rgb(var(--c-accent) / .1), transparent 55%),rgb(var(--c-accent) / .05)"
+        : undefined,
+    );
   if ("cursor" in changes) setStyle(style, "cursor", changes.cursor);
   if ("pointerEvents" in changes) setStyle(style, "pointer-events", changes.pointerEvents);
   if ("touchAction" in changes) setStyle(style, "touch-action", changes.touchAction);
@@ -663,6 +679,11 @@ function applyPaintRefinement(
     refinement?.outline === undefined ? undefined : `${refinement.outline.offset}px`,
   );
   setStyle(element.style, `${prefix}opacity`, refinement?.opacity?.toString());
+  setStyle(
+    element.style,
+    `${prefix}weight`,
+    refinement?.weight === "medium" ? "500" : refinement?.weight?.toString(),
+  );
   setStyle(element.style, `${prefix}transform`, transform(refinement?.transform));
   setAttribute(
     element,
@@ -982,6 +1003,21 @@ function installEventRouting(tree: DomTree, root: HTMLElement): void {
       }),
     );
   });
+  const outsidePress = (nativeEvent: Event): void => {
+    const path = nativeEvent.composedPath();
+    for (const candidate of tree.attachments.values()) {
+      if (!candidate.interactions.outsidePress || path.includes(candidate.element)) continue;
+      respond(
+        nativeEvent,
+        tree.events({
+          type: "outside-press",
+          id: candidate.id,
+        }),
+      );
+    }
+  };
+  document.addEventListener("click", outsidePress);
+  tree.listeners.push(() => document.removeEventListener("click", outsidePress));
   listen(tree, root, "input", (event) => {
     const target = eventAttachment(tree, event);
     if (!target) return;

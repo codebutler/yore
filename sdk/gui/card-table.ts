@@ -5,10 +5,9 @@
 // used to do, absorbed here so the card apps (solitaire's four variants,
 // hearts) are DOM-free rule modules over typed value events.
 //
-// CardTable itself is the retained scene. Hearts composes it directly into its
-// retained window; Solitaire's still-legacy window view temporarily mounts it
-// through a compatibility host. Hit routing, capture, measurement, paint, and
-// motion never leave the closed retained protocol.
+// CardTable itself is the retained scene. Hearts and Solitaire compose it
+// directly into their retained windows; hit routing, capture, measurement,
+// paint, and motion never leave the closed retained protocol.
 //
 // Contract (epic #627 decision 5 — no DOM event type crosses upward):
 //   - Rules go IN as pure predicates over ids: `canDrag(tap) → CardId[]|null`,
@@ -543,6 +542,7 @@ export class CardTable extends RetainedBox {
     return (async () => {
       c.view.motion(["transform"], half, "ease-in").rotateY(90);
       await wait(half);
+      if (!this.isLive(c)) return;
       swap();
       c.view.motion(["transform"], half, "ease-out").rotateY(0);
       await wait(half);
@@ -632,6 +632,7 @@ export class CardTable extends RetainedBox {
     void (async () => {
       c.view.motion(["transform"], 45, "ease-out");
       for (const x of [-4, 4, -2, 0]) {
+        if (!this.isLive(c)) return;
         c.view.translate(x, 0);
         await wait(45);
       }
@@ -678,6 +679,10 @@ export class CardTable extends RetainedBox {
         for (let i = 0; i < launched; i++) {
           const f = cards[i];
           if (!f.alive) continue;
+          if (!this.isLive(f.c)) {
+            f.alive = false;
+            continue;
+          }
           f.vy += gravity;
           f.x += f.vx;
           f.y += f.vy;
@@ -731,6 +736,10 @@ export class CardTable extends RetainedBox {
     c.view.renderFace(c.faceUp, c.rank, c.suit);
   }
 
+  private isLive(c: TCard): boolean {
+    return this.tCards.get(c.id) === c && c.view.lifecycle !== "disposed";
+  }
+
   private setCardPos(c: TCard, x: number, y: number): void {
     c.x = x;
     c.y = y;
@@ -768,6 +777,7 @@ export class CardTable extends RetainedBox {
       c.view.translate(dx, dy);
       c.view.flush();
       await wait(0);
+      if (!this.isLive(c)) return;
       c.view.motion(["transform"], ms, "ease-out").translate(0, 0);
       await wait(ms);
     })();

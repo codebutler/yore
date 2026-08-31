@@ -16,6 +16,7 @@ export type WidgetKind =
   | "scroll-view"
   | "split-view"
   | "label"
+  | "text-run"
   | "field-label"
   | "text"
   | "heading"
@@ -193,6 +194,7 @@ export interface PaintRefinementState {
   readonly outline?: OutlineState;
   readonly transform?: TransformState;
   readonly opacity?: number;
+  readonly weight?: "normal" | "medium" | "bold" | number;
 }
 
 export interface NamedPaintStates {
@@ -271,6 +273,7 @@ export interface PaintState {
   readonly radius?: number;
   readonly opacity?: number;
   readonly backdropBlur?: number;
+  readonly texture?: "felt";
   readonly typography?: TypographyState;
   readonly cursor?: "default" | "pointer" | "text" | "grab" | "grabbing" | "move";
   readonly pointerEvents?: "auto" | "none";
@@ -355,6 +358,7 @@ export interface SemanticsState {
 
 export interface InteractionState {
   readonly press?: boolean;
+  readonly outsidePress?: boolean;
   readonly input?: boolean;
   readonly change?: boolean;
   readonly pointer?: boolean;
@@ -459,6 +463,7 @@ export type RetainedEvent =
       readonly bounds: Rect;
       readonly modifiers: EventModifiers;
     }
+  | { readonly type: "outside-press"; readonly id: WidgetId }
   | { readonly type: "input"; readonly id: WidgetId; readonly value: string }
   | {
       readonly type: "change";

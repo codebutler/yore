@@ -74,6 +74,11 @@ export class RStyleRefinement {
     return this;
   }
 
+  weight(value: "normal" | "medium" | "bold" | number): this {
+    this.value = { ...this.value, weight: value };
+    return this;
+  }
+
   border(color: ThemeColor, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
     this.value = { ...this.value, border: { color, width, pattern } };
     return this;
@@ -128,6 +133,10 @@ export class RWidget extends RetainedNode {
 
   ariaLabel(value: string): this {
     return this.semantics({ label: value });
+  }
+
+  dialogRegion(): this {
+    return this.semantics({ role: "dialog" });
   }
 
   radioGroup(): this {
@@ -446,6 +455,10 @@ export class RWidget extends RetainedNode {
     return this.paint({ background: value });
   }
 
+  feltSurface(): this {
+    return this.paint({ texture: "felt" });
+  }
+
   linearGradient(
     angleDegrees: number,
     stops: readonly { color: ThemeColor; position?: number }[],
@@ -602,6 +615,11 @@ export class RWidget extends RetainedNode {
     return this.own(effect(() => this.paint({ pointerEvents: value.get() ? "auto" : "none" })));
   }
 
+  bindOutsidePress(value: ReadSignal<boolean>, handler: () => void): this {
+    this.onOutsidePress(() => handler());
+    return this.own(effect(() => this.interactions({ outsidePress: value.get() })));
+  }
+
   bindVisible(value: ReadSignal<boolean>): this {
     return this.own(effect(() => this.layout({ hidden: !value.get() })));
   }
@@ -735,13 +753,17 @@ export class RWindow extends RWidget {
 }
 
 export class RLabel extends RWidget {
-  constructor(text?: string) {
-    super("label");
+  constructor(text?: string, kind: "label" | "text-run" = "label") {
+    super(kind);
     if (text !== undefined) this.text(text);
   }
 }
 
-export class RSpan extends RLabel {}
+export class RSpan extends RLabel {
+  constructor(text?: string) {
+    super(text, "text-run");
+  }
+}
 
 export class RBold extends RLabel {
   constructor(text?: string) {

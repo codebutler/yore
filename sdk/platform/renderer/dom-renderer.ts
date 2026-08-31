@@ -180,7 +180,11 @@ class DomTree {
   }
 }
 
-function elementFor(kind: WidgetKind, compoundCheckControl = false): HTMLElement {
+function elementFor(
+  kind: WidgetKind,
+  compoundCheckControl = false,
+  content: ContentState = {},
+): HTMLElement {
   switch (kind) {
     case "button":
       return document.createElement("button");
@@ -254,7 +258,7 @@ function elementFor(kind: WidgetKind, compoundCheckControl = false): HTMLElement
     case "engine-surface":
       return document.createElement("canvas");
     case "media-player":
-      return document.createElement("video");
+      return document.createElement(content.mediaType === "audio" ? "audio" : "video");
     case "web-view":
       return document.createElement("iframe");
     case "label":
@@ -848,6 +852,33 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
     }
     if ("imageAlt" in changes) element.alt = changes.imageAlt ?? "";
   }
+  if (element instanceof HTMLMediaElement) {
+    if ("mediaSource" in changes) {
+      if (changes.mediaSource === undefined) element.removeAttribute("src");
+      else element.src = changes.mediaSource;
+    }
+    if ("mediaControls" in changes) element.controls = changes.mediaControls ?? false;
+    if ("mediaFit" in changes) element.style.objectFit = changes.mediaFit ?? "";
+    if ("mediaPixelated" in changes)
+      element.style.imageRendering = changes.mediaPixelated ? "pixelated" : "auto";
+  }
+  if (element instanceof HTMLIFrameElement) {
+    const hasSource = "webSource" in changes;
+    const hasDocument = "webDocument" in changes;
+    if (hasSource && changes.webSource !== undefined) {
+      element.removeAttribute("srcdoc");
+      element.src = changes.webSource;
+    } else if (hasDocument && changes.webDocument !== undefined) {
+      element.removeAttribute("src");
+      element.srcdoc = changes.webDocument;
+    } else {
+      if (hasSource) element.removeAttribute("src");
+      if (hasDocument) element.removeAttribute("srcdoc");
+    }
+    if ("webSandbox" in changes) setAttribute(element, "sandbox", changes.webSandbox);
+    if ("webReferrerPolicy" in changes)
+      setAttribute(element, "referrerpolicy", changes.webReferrerPolicy);
+  }
   if ("headingLevel" in changes) {
     if (changes.headingLevel === undefined) element.removeAttribute("aria-level");
     else element.setAttribute("aria-level", String(changes.headingLevel));
@@ -958,7 +989,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
   const compoundControl =
     (snapshot.kind === "checkbox" || snapshot.kind === "radio") &&
     snapshot.state.content.text !== undefined;
-  const element = elementFor(snapshot.kind, compoundControl);
+  const element = elementFor(snapshot.kind, compoundControl, snapshot.state.content);
   const attachment: Attachment = {
     id: snapshot.id,
     kind: snapshot.kind,

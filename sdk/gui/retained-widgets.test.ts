@@ -20,6 +20,9 @@ import {
   Grid,
   Heading,
   Image,
+  AudioPlayer,
+  VideoPlayer,
+  WebView,
   Icon,
   IconGrid,
   InlineCode,
@@ -221,6 +224,47 @@ test("preformatted code blocks retain semantic content and typography", () => {
       content: { text: "first\nsecond" },
     },
   });
+});
+
+test("media players and web views retain capability state without native handles", () => {
+  const audioUrl = signal<string | null>("blob:audio");
+  const frameUrl = signal<string | null>("blob:document");
+  const audio = new AudioPlayer().bindSource(audioUrl);
+  const video = new VideoPlayer().source("blob:video");
+  const frame = new WebView().bindSource(frameUrl).sandbox("allow-same-origin").noBorder();
+
+  expect(audio.snapshot()).toMatchObject({
+    kind: "media-player",
+    state: {
+      content: { mediaType: "audio", mediaSource: "blob:audio", mediaControls: true },
+    },
+  });
+  expect(video.snapshot()).toMatchObject({
+    kind: "media-player",
+    state: {
+      layout: { width: { unit: "fill" }, height: { unit: "fill" } },
+      content: {
+        mediaType: "video",
+        mediaSource: "blob:video",
+        mediaControls: true,
+        mediaFit: "contain",
+        mediaPixelated: true,
+      },
+    },
+  });
+  expect(frame.snapshot()).toMatchObject({
+    kind: "web-view",
+    state: {
+      content: { webSource: "blob:document", webSandbox: "allow-same-origin" },
+      paint: { border: { width: 0 } },
+    },
+  });
+
+  audioUrl.set(null);
+  frame.document("<p>Preview</p>");
+  expect(audio.state.content.mediaSource).toBeUndefined();
+  expect(frame.state.content).toMatchObject({ webDocument: "<p>Preview</p>" });
+  expect(frame.state.content.webSource).toBeUndefined();
 });
 
 test("retained SplitView composes a clamped pixel divider with stable pane identity", () => {

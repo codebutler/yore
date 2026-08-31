@@ -36,7 +36,7 @@ async function openArchiver(path?: string): Promise<unknown> {
   // ToolkitWindowOpts) — a small parity gap vs. the classic's 380×240
   // floor; the window is resizable smaller than before until the toolkit
   // bridge grows that field.
-  const { win, value: store } = await mountToolkitInstanceWindow(
+  const { win, value: instance } = await mountToolkitInstanceWindow(
     {
       app: "archiver",
       instanceKey,
@@ -47,8 +47,8 @@ async function openArchiver(path?: string): Promise<unknown> {
     (chrome) => {
       const s = createArchiverStore();
       s.setOnTitle((name: string) => chrome.setTitle(name));
-      buildArchiverView(chrome, s);
-      return s;
+      const view = buildArchiverView(chrome, s);
+      return { store: s, view };
     },
   );
 
@@ -56,10 +56,13 @@ async function openArchiver(path?: string): Promise<unknown> {
   // handle + any preview blob URL just before it goes. onWindowClose is
   // idempotent per window, so a cache-hit re-open of the same instanceKey
   // never double-subscribes.
-  onWindowClose(win, () => store.dispose());
+  onWindowClose(win, () => {
+    instance.view.dispose();
+    instance.store.dispose();
+  });
 
   showWindowGroup(win);
-  if (path) await store.loadArchive(path);
+  if (path) await instance.store.loadArchive(path);
   activateWindow(win);
   return win;
 }

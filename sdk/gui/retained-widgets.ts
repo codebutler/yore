@@ -469,6 +469,10 @@ export class RWidget extends RetainedNode {
     return this.paint({ border: { color, width, pattern } });
   }
 
+  noBorder(): this {
+    return this.border(rTransparent(), 0);
+  }
+
   borderTop(color: ThemeColor, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
     return this.paint({ borderTop: { color, width, pattern } });
   }
@@ -1489,16 +1493,82 @@ export class RImage extends RWidget {
     if (source !== undefined) this.source(source);
   }
 
-  source(value: string): this {
-    return this.content({ imageSource: value });
+  source(value: string | null): this {
+    return this.content({ imageSource: value ?? undefined });
   }
 
   alt(value: string): this {
     return this.content({ imageAlt: value });
   }
 
-  bindSource(value: ReadSignal<string>): this {
+  bindSource(value: ReadSignal<string | null>): this {
     return this.own(effect(() => this.source(value.get())));
+  }
+}
+
+export class RMediaPlayer extends RWidget {
+  constructor(readonly mediaType: "audio" | "video") {
+    super("media-player");
+    this.content({ mediaType, mediaControls: true });
+  }
+
+  source(value: string | null): this {
+    return this.content({ mediaSource: value ?? undefined });
+  }
+
+  bindSource(value: ReadSignal<string | null>): this {
+    return this.own(effect(() => this.source(value.get())));
+  }
+
+  controls(value = true): this {
+    return this.content({ mediaControls: value });
+  }
+}
+
+export class RAudioPlayer extends RMediaPlayer {
+  constructor() {
+    super("audio");
+  }
+}
+
+export class RVideoPlayer extends RMediaPlayer {
+  constructor() {
+    super("video");
+    this.fill().content({ mediaFit: "contain", mediaPixelated: true });
+  }
+
+  fit(value: "contain" | "cover" | "fill"): this {
+    return this.content({ mediaFit: value });
+  }
+
+  pixelated(value = true): this {
+    return this.content({ mediaPixelated: value });
+  }
+}
+
+export class RWebView extends RWidget {
+  constructor() {
+    super("web-view");
+  }
+
+  source(value: string | null): this {
+    return this.content({ webSource: value ?? undefined, webDocument: undefined });
+  }
+
+  bindSource(value: ReadSignal<string | null>): this {
+    return this.own(effect(() => this.source(value.get())));
+  }
+
+  document(value: string): this {
+    return this.content({ webSource: undefined, webDocument: value });
+  }
+
+  sandbox(value: string): this {
+    return this.content({ webSandbox: value });
+  }
+
+  referrerPolicy(value: "no-referrer"): this {
+    return this.content({ webReferrerPolicy: value });
   }
 }
 
@@ -3835,6 +3905,10 @@ export {
   RHeading as Heading,
   RIcon as Icon,
   RImage as Image,
+  RMediaPlayer as MediaPlayer,
+  RAudioPlayer as AudioPlayer,
+  RVideoPlayer as VideoPlayer,
+  RWebView as WebView,
   RCanvas as Canvas,
   RSeparator as Separator,
   RBadge as Badge,

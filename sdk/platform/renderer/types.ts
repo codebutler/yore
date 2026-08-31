@@ -347,6 +347,15 @@ export interface ContentState {
   readonly trailingIcon?: string;
   readonly imageSource?: string;
   readonly imageAlt?: string;
+  readonly mediaType?: "audio" | "video";
+  readonly mediaSource?: string;
+  readonly mediaControls?: boolean;
+  readonly mediaFit?: "contain" | "cover" | "fill";
+  readonly mediaPixelated?: boolean;
+  readonly webSource?: string;
+  readonly webDocument?: string;
+  readonly webSandbox?: string;
+  readonly webReferrerPolicy?: "no-referrer";
   readonly tooltip?: string;
   readonly canvasScene?: CanvasSceneState;
 }

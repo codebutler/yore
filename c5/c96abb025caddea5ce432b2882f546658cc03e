@@ -1,0 +1,40 @@
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_04278dd0491875 122-126,140-167,333
+  s_c3b6ea9ab7a35c::t_418d5d9aaa1a6d 62,100,188
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_2220df77d67631 128-134,330-333,370-374,463-469
+  s_c3b6ea9ab7a35c::t_04278dd0491875 8,16,85,1428-1474,3210
+  s_c3b6ea9ab7a35c::t_418d5d9aaa1a6d 27,92
+js/apps/clock/view.ts
+  s_c3b6ea9ab7a35c::t_3480b75d1b240a 22-27,52-54,58-60,63-69,74-81,92-99,102-109,112-118,121-122,194-197,199-200,249-251
+  s_c3b6ea9ab7a35c::t_4c81a644aa6e09 247
+  s_c3b6ea9ab7a35c::t_78000283f79690 293,313
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_04278dd0491875 8,24,310-353,826-827
+  s_c3b6ea9ab7a35c::t_418d5d9aaa1a6d 280-281,458-465,586-588,590,761-762
+  s_c3b6ea9ab7a35c::t_78000283f79690 589
+scripts/e2e/retained-clock.mjs
+  s_c3b6ea9ab7a35c::t_4c81a644aa6e09 1-27,29-38,41-60,64-68,70-84,88-91
+  s_c3b6ea9ab7a35c::t_78000283f79690 61-63,69,85-87
+  s_c3b6ea9ab7a35c::t_bbc6e87d4a344f 28
+  s_c3b6ea9ab7a35c::t_446269b28c469b 39-40
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_04278dd0491875 10,187-213
+  s_c3b6ea9ab7a35c::t_f965729257fcc5 214-215
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "c5c96abb025caddea5ce432b2882f546658cc03e",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

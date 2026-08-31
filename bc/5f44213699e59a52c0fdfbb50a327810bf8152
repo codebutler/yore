@@ -1,0 +1,55 @@
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_1028e64e4fce21 111-133,167-168
+  s_c3b6ea9ab7a35c::t_e9d3c3cd6bee1f 248,373-415
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_22ba021db013fb 182-240
+  s_c3b6ea9ab7a35c::t_036f9e85c9a96d 88-93,128-134
+scripts/e2e/fixtures/retained-dom-renderer.mjs
+  s_c3b6ea9ab7a35c::t_036f9e85c9a96d 7,66-72,88-89,98,122-123,173-174,225-244,246-251,261,264
+  s_c3b6ea9ab7a35c::t_50461ce3776a53 73,245
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_50461ce3776a53 757-763
+  s_c3b6ea9ab7a35c::t_c5689393c9f25e 185-195,307-327
+  s_c3b6ea9ab7a35c::t_ba66a1c5a44d24 38-44,71,459-465,473,493,892
+  s_c3b6ea9ab7a35c::t_c63f0489374a9d 35
+  s_c3b6ea9ab7a35c::t_9ebd9366cabcf8 36,328-329,569-587,694-756,764-817
+  s_c3b6ea9ab7a35c::t_730bbbe9ea5152 37
+scripts/e2e/retained-dom-renderer.mjs
+  s_c3b6ea9ab7a35c::t_036f9e85c9a96d 68,88-97
+  s_c3b6ea9ab7a35c::t_50461ce3776a53 98
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_48034cace0787f 9,213-235
+  s_c3b6ea9ab7a35c::t_03648e09092973 21-23,236,305-316
+  s_59724dabfeb41f::t_a0901e23c43e91 237
+sdk/gui/retained.ts
+  s_c3b6ea9ab7a35c::t_23b66ce00679b6 13,24,35,46,349-398
+  s_c3b6ea9ab7a35c::t_e9d3c3cd6bee1f 213-233
+  s_c3b6ea9ab7a35c::t_590e3e7517ebe4 666,685
+  s_c3b6ea9ab7a35c::t_e0caab840cfb6a 399
+sdk/gui/retained.test.ts
+  s_c3b6ea9ab7a35c::t_22ba021db013fb 63-106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "bc5f44213699e59a52c0fdfbb50a327810bf8152",
+  "prompts": {},
+  "sessions": {
+    "s_59724dabfeb41f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05642-b1ac-7941-8b09-52face92e4ac",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

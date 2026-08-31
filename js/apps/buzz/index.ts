@@ -80,7 +80,7 @@ import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/stora
 import { openScriptsMenu } from "./scripts/menu.ts";
 import { STATUS_LABEL } from "./buzz-model.ts";
 import type { WindowHandle } from "../../../sdk/platform/window.ts";
-import { createBuzzStore } from "./store.ts";
+import { createBuzzStore, type RosterRec } from "./store.ts";
 import { buildBuddyListView, type BuddyListHandle } from "./buddy-list-view.ts";
 import { buildImView } from "./im-window-view.ts";
 import { buildRoomView } from "./chat-room-view.ts";
@@ -266,7 +266,12 @@ export function create() {
           height: 420,
           onClose: () => hide(),
         },
-        (chrome) => buildBuddyListView(chrome, { store, cb: buddyCallbacks }),
+        (chrome) =>
+          buildBuddyListView(chrome, {
+            store,
+            cb: buddyCallbacks,
+            readActivity: () => activityProp.get(),
+          }),
       );
       buddyWin = win;
       buddyHandle = value as BuddyListHandle;
@@ -296,6 +301,23 @@ export function create() {
     onScriptsMenu: (bounds: { left: number; bottom: number }) => void openScriptsMenu(bounds),
     onSetStatus: (v: string) => void setMyStatus(v),
     onAwayPicked: () => void openAwayDialog(),
+    onBuddyContext: (target: RosterRec, point: { x: number; y: number }) => {
+      const name = target.screenName || "";
+      const isBuddy = store.isBuddy(target.pubkey);
+      openContextMenu(point.x, point.y, [
+        { label: "Send Instant Message", action: () => void openImWindow(target.pubkey) },
+        { label: "Get Info", action: () => void openGetinfo(target.pubkey) },
+        { label: "Warn", action: () => void warnAction(target.pubkey) },
+        isBuddy
+          ? { label: "Remove Contact", action: () => void store.removeBuddy(target.pubkey) }
+          : { label: "Add Contact", action: () => void store.addBuddy(target.pubkey, name) },
+        {
+          label: "Add to Address Book",
+          action: () => void addToAddressBook(target.pubkey, name),
+        },
+        { label: "Block", action: () => void store.blockBuddy(target.pubkey, name) },
+      ]);
+    },
   };
 
   async function addToAddressBook(pubkey: string, name: string): Promise<void> {

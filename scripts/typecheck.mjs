@@ -55,6 +55,7 @@ const light = [
   ["bun", ["scripts/check-toyshell-dom.mjs"]],
   ["bun", ["scripts/check-gui-dom.mjs"]],
   ["bun", ["scripts/check-toolkit-purity.mjs"]],
+  ["bun", ["scripts/check-retained-boundary.mjs"]],
   ["bun", ["scripts/check-classic-path.mjs"]],
   ["bun", ["scripts/check-widget-docs.mjs"]],
   ["bun", ["scripts/check-ts-import-extensions.mjs"]],

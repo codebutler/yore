@@ -1,0 +1,268 @@
+// Renderer-neutral retained UI protocol (#950).
+//
+// This vocabulary is deliberately closed and semantic. It must not grow
+// generic tag, attribute, selector, class, style-property, or native-call
+// operations. Concrete renderers choose native representation privately.
+
+export type WidgetId = number & { readonly __widgetId: unique symbol };
+
+export type WidgetKind =
+  | "application-window"
+  | "box"
+  | "row"
+  | "column"
+  | "grid"
+  | "stack"
+  | "scroll-view"
+  | "split-view"
+  | "label"
+  | "text"
+  | "heading"
+  | "icon"
+  | "image"
+  | "separator"
+  | "badge"
+  | "button"
+  | "text-field"
+  | "text-area"
+  | "checkbox"
+  | "radio"
+  | "slider"
+  | "select"
+  | "progress"
+  | "list"
+  | "tree"
+  | "data-table"
+  | "menu"
+  | "dialog"
+  | "sheet"
+  | "popover"
+  | "tooltip"
+  | "canvas"
+  | "rich-text-editor"
+  | "code-editor"
+  | "media-player"
+  | "web-view"
+  | "engine-surface";
+
+export type Length =
+  | { readonly unit: "px"; readonly value: number }
+  | { readonly unit: "percent"; readonly value: number }
+  | { readonly unit: "fraction"; readonly value: number }
+  | { readonly unit: "auto" }
+  | { readonly unit: "fill" }
+  | { readonly unit: "content" };
+
+export interface Insets {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+export interface LayoutState {
+  readonly mode?: "block" | "row" | "column" | "grid" | "stack";
+  readonly width?: Length;
+  readonly height?: Length;
+  readonly minWidth?: Length;
+  readonly minHeight?: Length;
+  readonly maxWidth?: Length;
+  readonly maxHeight?: Length;
+  readonly grow?: number;
+  readonly shrink?: number;
+  readonly gap?: number;
+  readonly padding?: Insets;
+  readonly margin?: Insets;
+  readonly align?: "start" | "center" | "end" | "stretch";
+  readonly justify?: "start" | "center" | "end" | "between" | "around";
+  readonly wrap?: boolean;
+  readonly columns?: number;
+  readonly overflowX?: "visible" | "hidden" | "auto" | "scroll";
+  readonly overflowY?: "visible" | "hidden" | "auto" | "scroll";
+  readonly hidden?: boolean;
+}
+
+export type ThemeColor =
+  | {
+      readonly token: "accent" | "foreground" | "warning" | "success" | "danger" | "share";
+      readonly opacity: number;
+    }
+  | { readonly token: "window" | "button" | "input" }
+  | { readonly rgb: readonly [number, number, number]; readonly opacity: number };
+
+export interface BorderState {
+  readonly width: number;
+  readonly color: ThemeColor;
+  readonly pattern: "solid" | "dashed" | "dotted";
+}
+
+export interface TypographyState {
+  readonly family?: "ui" | "mono";
+  readonly size?: number;
+  readonly weight?: "normal" | "medium" | "bold";
+  readonly lineHeight?: number;
+  readonly align?: "left" | "center" | "right";
+  readonly uppercase?: boolean;
+  readonly nowrap?: boolean;
+}
+
+export interface PaintState {
+  readonly foreground?: ThemeColor;
+  readonly background?: ThemeColor;
+  readonly border?: BorderState;
+  readonly radius?: number;
+  readonly opacity?: number;
+  readonly typography?: TypographyState;
+  readonly cursor?: "default" | "pointer" | "text" | "grab" | "grabbing" | "move";
+  readonly recipe?: string;
+}
+
+export interface ContentState {
+  readonly text?: string;
+  readonly headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
+  readonly icon?: string;
+  readonly imageSource?: string;
+  readonly imageAlt?: string;
+}
+
+export interface TextSelection {
+  readonly start: number;
+  readonly end: number;
+  readonly direction?: "forward" | "backward" | "none";
+}
+
+export interface ControlState {
+  readonly value?: string;
+  readonly checked?: boolean;
+  readonly selected?: boolean;
+  readonly enabled?: boolean;
+  readonly readOnly?: boolean;
+  readonly required?: boolean;
+  readonly placeholder?: string;
+  readonly min?: number;
+  readonly max?: number;
+  readonly step?: number;
+  readonly progress?: number;
+}
+
+export interface SemanticsState {
+  readonly role?:
+    | "button"
+    | "checkbox"
+    | "dialog"
+    | "heading"
+    | "list"
+    | "listitem"
+    | "menu"
+    | "menuitem"
+    | "option"
+    | "progressbar"
+    | "radio"
+    | "radiogroup"
+    | "slider"
+    | "status"
+    | "tab"
+    | "tablist"
+    | "textbox"
+    | "tree"
+    | "treeitem";
+  readonly label?: string;
+  readonly description?: string;
+  readonly focusable?: boolean;
+  readonly tabIndex?: number;
+  readonly expanded?: boolean;
+  readonly pressed?: boolean;
+  readonly current?: boolean;
+  readonly live?: "off" | "polite" | "assertive";
+}
+
+export interface InteractionState {
+  readonly press?: boolean;
+  readonly pointer?: boolean;
+  readonly keyboard?: boolean;
+  readonly focus?: boolean;
+  readonly scroll?: boolean;
+  readonly drag?: boolean;
+  readonly drop?: boolean;
+}
+
+export interface RetainedState {
+  readonly layout: LayoutState;
+  readonly paint: PaintState;
+  readonly content: ContentState;
+  readonly control: ControlState;
+  readonly semantics: SemanticsState;
+  readonly interactions: InteractionState;
+}
+
+export interface RetainedSnapshot {
+  readonly id: WidgetId;
+  readonly kind: WidgetKind;
+  readonly state: RetainedState;
+  readonly children: readonly RetainedSnapshot[];
+}
+
+export type RenderPatch =
+  | { readonly type: "layout"; readonly id: WidgetId; readonly changes: Partial<LayoutState> }
+  | { readonly type: "paint"; readonly id: WidgetId; readonly changes: Partial<PaintState> }
+  | { readonly type: "content"; readonly id: WidgetId; readonly changes: Partial<ContentState> }
+  | { readonly type: "control"; readonly id: WidgetId; readonly changes: Partial<ControlState> }
+  | { readonly type: "semantics"; readonly id: WidgetId; readonly changes: Partial<SemanticsState> }
+  | {
+      readonly type: "interactions";
+      readonly id: WidgetId;
+      readonly changes: Partial<InteractionState>;
+    }
+  | {
+      readonly type: "children";
+      readonly id: WidgetId;
+      readonly children: readonly RetainedSnapshot[];
+    }
+  | { readonly type: "release"; readonly id: WidgetId }
+  | { readonly type: "dispose"; readonly id: WidgetId };
+
+export interface Rect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export type RenderCommand =
+  | { readonly type: "focus"; readonly id: WidgetId; readonly preventScroll?: boolean }
+  | { readonly type: "blur"; readonly id: WidgetId }
+  | { readonly type: "activate"; readonly id: WidgetId }
+  | { readonly type: "measure"; readonly id: WidgetId }
+  | {
+      readonly type: "scroll-into-view";
+      readonly id: WidgetId;
+      readonly block: "nearest" | "start" | "center" | "end";
+    }
+  | {
+      readonly type: "scroll-to";
+      readonly id: WidgetId;
+      readonly left: number;
+      readonly top: number;
+    }
+  | { readonly type: "read-text-selection"; readonly id: WidgetId }
+  | {
+      readonly type: "set-text-selection";
+      readonly id: WidgetId;
+      readonly selection: TextSelection;
+    }
+  | { readonly type: "capture-pointer"; readonly id: WidgetId; readonly pointerId: number }
+  | { readonly type: "release-pointer"; readonly id: WidgetId; readonly pointerId: number };
+
+export type RenderResult =
+  | { readonly type: "none" }
+  | { readonly type: "rect"; readonly rect: Rect }
+  | { readonly type: "text-selection"; readonly selection: TextSelection | null };
+
+export interface RetainedRenderer<TTarget, TTree> {
+  mount(root: RetainedSnapshot, target: TTarget): TTree;
+  apply(tree: TTree, patches: readonly RenderPatch[]): void;
+  command(tree: TTree, command: RenderCommand): RenderResult;
+  unmount(tree: TTree): void;
+}

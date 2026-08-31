@@ -1,0 +1,458 @@
+// Renderer-independent retained widget kernel (#950).
+//
+// Widget identity, ownership, lifecycle, typed state, batching, and command
+// ordering live here. This module has no DOM imports and no renderer-shaped
+// string protocol.
+
+import type {
+  ContentState,
+  ControlState,
+  InteractionState,
+  LayoutState,
+  PaintState,
+  RenderCommand,
+  RenderPatch,
+  RenderResult,
+  RetainedRenderer,
+  RetainedSnapshot,
+  RetainedState,
+  SemanticsState,
+  WidgetId,
+  WidgetKind,
+} from "../platform/renderer/types.ts";
+
+export type {
+  ContentState,
+  ControlState,
+  InteractionState,
+  LayoutState,
+  PaintState,
+  RenderCommand,
+  RenderPatch,
+  RenderResult,
+  RetainedRenderer,
+  RetainedSnapshot,
+  RetainedState,
+  SemanticsState,
+  WidgetId,
+  WidgetKind,
+} from "../platform/renderer/types.ts";
+
+export type RetainedLifecycle = "detached" | "mounted" | "disposed";
+export type Dispose = () => void;
+
+type PatchArea = "layout" | "paint" | "content" | "control" | "semantics" | "interactions";
+
+let nextWidgetId = 1;
+
+function widgetId(): WidgetId {
+  return nextWidgetId++ as WidgetId;
+}
+
+function emptyState(): RetainedState {
+  return {
+    layout: {},
+    paint: {},
+    content: {},
+    control: {},
+    semantics: {},
+    interactions: {},
+  };
+}
+
+function setRoot(node: RetainedNode, root: MountedRoot<unknown, unknown> | null): void {
+  node._root = root;
+  for (const child of node.children) setRoot(child, root);
+}
+
+function setLifecycle(node: RetainedNode, lifecycle: RetainedLifecycle): void {
+  node._lifecycle = lifecycle;
+  for (const child of node.children) setLifecycle(child, lifecycle);
+}
+
+function assertAlive(node: RetainedNode): void {
+  if (node.lifecycle === "disposed") throw new Error(`retained widget ${node.id} is disposed`);
+}
+
+function merge<T extends object>(target: T, changes: Partial<T>): void {
+  for (const [key, value] of Object.entries(changes) as Array<[keyof T, T[keyof T] | undefined]>) {
+    if (value === undefined) delete target[key];
+    else target[key] = value;
+  }
+}
+
+export class RetainedNode {
+  readonly id = widgetId();
+  readonly children: RetainedNode[] = [];
+  readonly state = emptyState();
+  parent: RetainedNode | null = null;
+  _root: MountedRoot<unknown, unknown> | null = null;
+  _lifecycle: RetainedLifecycle = "detached";
+  #cleanups: Dispose[] = [];
+
+  constructor(readonly kind: WidgetKind) {}
+
+  get lifecycle(): RetainedLifecycle {
+    return this._lifecycle;
+  }
+
+  snapshot(): RetainedSnapshot {
+    return {
+      id: this.id,
+      kind: this.kind,
+      state: {
+        layout: { ...this.state.layout },
+        paint: { ...this.state.paint },
+        content: { ...this.state.content },
+        control: { ...this.state.control },
+        semantics: { ...this.state.semantics },
+        interactions: { ...this.state.interactions },
+      },
+      children: this.children.map((child) => child.snapshot()),
+    };
+  }
+
+  layout(changes: Partial<LayoutState>): this {
+    return this.#update("layout", changes);
+  }
+
+  paint(changes: Partial<PaintState>): this {
+    return this.#update("paint", changes);
+  }
+
+  content(changes: Partial<ContentState>): this {
+    return this.#update("content", changes);
+  }
+
+  control(changes: Partial<ControlState>): this {
+    return this.#update("control", changes);
+  }
+
+  semantics(changes: Partial<SemanticsState>): this {
+    return this.#update("semantics", changes);
+  }
+
+  interactions(changes: Partial<InteractionState>): this {
+    return this.#update("interactions", changes);
+  }
+
+  updateControlFromRenderer(changes: Partial<ControlState>): void {
+    assertAlive(this);
+    merge(this.state.control, changes);
+  }
+
+  append(child: RetainedNode): this {
+    return this.insert(child, this.children.length);
+  }
+
+  insert(child: RetainedNode, index: number): this {
+    assertAlive(this);
+    assertAlive(child);
+    if (child === this || child.contains(this)) throw new Error("retained widget cycle");
+
+    const oldParent = child.parent;
+    const oldRoot = child._root;
+    if (oldParent) {
+      const oldIndex = oldParent.children.indexOf(child);
+      if (oldIndex >= 0) oldParent.children.splice(oldIndex, 1);
+      oldParent.#queueChildren();
+    }
+
+    const existing = this.children.indexOf(child);
+    if (existing >= 0) this.children.splice(existing, 1);
+    const at = Math.max(0, Math.min(index, this.children.length));
+    this.children.splice(at, 0, child);
+    child.parent = this;
+
+    const newRoot = this._root;
+    if (oldRoot && oldRoot !== newRoot) {
+      oldRoot.queue({ type: "release", id: child.id });
+      setRoot(child, null);
+      setLifecycle(child, "detached");
+    }
+    if (newRoot && child._root !== newRoot) {
+      setRoot(child, newRoot);
+      setLifecycle(child, this.lifecycle === "mounted" ? "mounted" : "detached");
+    } else if (newRoot && this.lifecycle === "mounted") {
+      setLifecycle(child, "mounted");
+    }
+    this.#queueChildren();
+    return this;
+  }
+
+  replaceChildren(children: readonly RetainedNode[]): this {
+    assertAlive(this);
+    const keep = new Set(children);
+    if (keep.size !== children.length) throw new Error("duplicate retained child");
+    for (const child of [...this.children]) if (!keep.has(child)) this.remove(child);
+    children.forEach((child, index) => this.insert(child, index));
+    return this;
+  }
+
+  remove(child: RetainedNode): boolean {
+    assertAlive(this);
+    const index = this.children.indexOf(child);
+    if (index < 0) return false;
+    this.children.splice(index, 1);
+    child.parent = null;
+    setRoot(child, null);
+    setLifecycle(child, "detached");
+    this.#queueChildren();
+    return true;
+  }
+
+  clear(): this {
+    assertAlive(this);
+    for (const child of this.children) {
+      child.parent = null;
+      setRoot(child, null);
+      setLifecycle(child, "detached");
+    }
+    this.children.length = 0;
+    this.#queueChildren();
+    return this;
+  }
+
+  contains(candidate: RetainedNode): boolean {
+    for (let current: RetainedNode | null = candidate; current; current = current.parent) {
+      if (current === this) return true;
+    }
+    return false;
+  }
+
+  own(dispose: Dispose): this {
+    assertAlive(this);
+    this.#cleanups.push(dispose);
+    return this;
+  }
+
+  flush(): void {
+    this._root?.flush();
+  }
+
+  mount<TTarget, TTree>(
+    renderer: RetainedRenderer<TTarget, TTree>,
+    target: TTarget,
+  ): MountedTree<TTarget, TTree> {
+    assertAlive(this);
+    if (this.parent) throw new Error("only an unparented retained widget can be mounted as a root");
+    if (this._root) throw new Error("retained widget is already attached to a renderer");
+    const root = new MountedRoot(renderer, target, this);
+    root.start();
+    setRoot(this, root as MountedRoot<unknown, unknown>);
+    setLifecycle(this, "mounted");
+    return new MountedTree(root);
+  }
+
+  dispose(): void {
+    if (this.lifecycle === "disposed") return;
+    const root = this._root;
+    if (this.parent) {
+      const parent = this.parent;
+      this.parent = null;
+      const index = parent.children.indexOf(this);
+      if (index >= 0) parent.children.splice(index, 1);
+      parent.#queueChildren();
+    }
+    while (this.children.length) this.children[0].dispose();
+    for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();
+    this._lifecycle = "disposed";
+    if (root) root.queue({ type: "dispose", id: this.id });
+    this._root = null;
+  }
+
+  #update<A extends PatchArea>(area: A, changes: Partial<RetainedState[A]>): this {
+    assertAlive(this);
+    merge(this.state[area], changes);
+    this._root?.queue({ type: area, id: this.id, changes } as RenderPatch);
+    return this;
+  }
+
+  #queueChildren(): void {
+    this._root?.queue({
+      type: "children",
+      id: this.id,
+      children: this.children.map((child) => child.snapshot()),
+    });
+  }
+}
+
+class MountedRoot<TTarget, TTree> {
+  #tree!: TTree;
+  #started = false;
+  #stopped = false;
+  #scheduled = false;
+  #coalesced = new Map<string, RenderPatch>();
+  #ordered: RenderPatch[] = [];
+
+  constructor(
+    readonly renderer: RetainedRenderer<TTarget, TTree>,
+    readonly target: TTarget,
+    readonly node: RetainedNode,
+  ) {}
+
+  start(): void {
+    if (this.#started) return;
+    this.#tree = this.renderer.mount(this.node.snapshot(), this.target);
+    this.#started = true;
+  }
+
+  queue(patch: RenderPatch): void {
+    if (this.#stopped) return;
+    if (patch.type === "dispose") {
+      for (const key of [...this.#coalesced.keys()]) {
+        if (key.startsWith(`${patch.id}:`)) this.#coalesced.delete(key);
+      }
+      this.#ordered = this.#ordered.filter(
+        (queued) => queued.id !== patch.id || queued.type === "dispose",
+      );
+      this.#ordered.push(patch);
+    } else if (
+      patch.type === "layout" ||
+      patch.type === "paint" ||
+      patch.type === "content" ||
+      patch.type === "control" ||
+      patch.type === "semantics" ||
+      patch.type === "interactions"
+    ) {
+      const key = `${patch.id}:${patch.type}`;
+      const previous = this.#coalesced.get(key);
+      this.#coalesced.set(
+        key,
+        previous && previous.type === patch.type
+          ? ({ ...patch, changes: { ...previous.changes, ...patch.changes } } as RenderPatch)
+          : patch,
+      );
+    } else if (patch.type === "children") {
+      this.#coalesced.set(`${patch.id}:children`, patch);
+    } else {
+      this.#ordered.push(patch);
+    }
+    if (this.#scheduled) return;
+    this.#scheduled = true;
+    queueMicrotask(() => this.flush());
+  }
+
+  flush(): void {
+    if (this.#stopped) return;
+    this.#scheduled = false;
+    const patches = [...this.#coalesced.values(), ...this.#ordered];
+    if (!patches.length) return;
+    this.renderer.apply(this.#tree, patches);
+    this.#coalesced.clear();
+    this.#ordered = [];
+  }
+
+  command(command: RenderCommand): RenderResult {
+    this.flush();
+    return this.renderer.command(this.#tree, command);
+  }
+
+  unmount(): void {
+    if (this.#stopped) return;
+    this.flush();
+    this.#stopped = true;
+    this.renderer.unmount(this.#tree);
+    setRoot(this.node, null);
+    if (this.node.lifecycle !== "disposed") setLifecycle(this.node, "detached");
+  }
+}
+
+export class MountedTree<TTarget, TTree> {
+  constructor(private readonly root: MountedRoot<TTarget, TTree>) {}
+
+  flush(): void {
+    this.root.flush();
+  }
+
+  command(command: RenderCommand): RenderResult {
+    return this.root.command(command);
+  }
+
+  unmount(): void {
+    this.root.unmount();
+  }
+
+  dispose(): void {
+    this.root.node.dispose();
+    this.root.unmount();
+  }
+}
+
+export interface KeyedChild<T> {
+  readonly value: T;
+  readonly node: RetainedNode;
+  readonly dispose?: Dispose;
+}
+
+export class RetainedKeyedChildren<T, K> {
+  #records = new Map<K, KeyedChild<T>>();
+
+  reconcile(
+    values: readonly T[],
+    key: (value: T) => K,
+    create: (value: T) => { node: RetainedNode; dispose?: Dispose },
+  ): readonly RetainedNode[] {
+    const next = new Map<K, KeyedChild<T>>();
+    for (const value of values) {
+      const id = key(value);
+      if (next.has(id)) throw new Error(`duplicate retained key: ${String(id)}`);
+      const existing = this.#records.get(id);
+      next.set(id, existing ?? { value, ...create(value) });
+    }
+    for (const [id, record] of this.#records) {
+      if (!next.has(id)) {
+        record.dispose?.();
+        record.node.dispose();
+      }
+    }
+    this.#records = next;
+    return [...next.values()].map((record) => record.node);
+  }
+
+  dispose(): void {
+    for (const record of this.#records.values()) {
+      record.dispose?.();
+      record.node.dispose();
+    }
+    this.#records.clear();
+  }
+}
+
+export interface RecordingTree<TTarget = string> {
+  readonly root: RetainedSnapshot;
+  readonly target: TTarget;
+}
+
+export class RecordingRenderer<TTarget = string> implements RetainedRenderer<
+  TTarget,
+  RecordingTree<TTarget>
+> {
+  readonly mounts: RecordingTree<TTarget>[] = [];
+  readonly batches: RenderPatch[][] = [];
+  readonly commands: RenderCommand[] = [];
+  readonly unmounts: RecordingTree<TTarget>[] = [];
+
+  mount(root: RetainedSnapshot, target: TTarget): RecordingTree<TTarget> {
+    const tree = { root, target };
+    this.mounts.push(tree);
+    return tree;
+  }
+
+  apply(_tree: RecordingTree<TTarget>, patches: readonly RenderPatch[]): void {
+    this.batches.push([...patches]);
+  }
+
+  command(_tree: RecordingTree<TTarget>, command: RenderCommand): RenderResult {
+    this.commands.push(command);
+    return { type: "none" };
+  }
+
+  unmount(tree: RecordingTree<TTarget>): void {
+    this.unmounts.push(tree);
+  }
+}
+
+export function resetRetainedIdsForTest(): void {
+  nextWidgetId = 1;
+}

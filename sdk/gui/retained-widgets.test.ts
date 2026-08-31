@@ -40,6 +40,7 @@ import {
   Notice,
   Panel,
   Progress,
+  Radio,
   RBox,
   RLabel,
   Separator,
@@ -928,6 +929,20 @@ test("numeric inputs retain their finite control contract", () => {
 test("password inputs retain their semantic control type", () => {
   const input = new Input().password();
   expect(input.state.control.inputType).toBe("password");
+});
+
+test("date inputs and radio groups retain their semantic control contracts", () => {
+  const date = new Input().type("date");
+  const radio = new Radio(true).group("recurrence-end");
+
+  expect(date.state.control.inputType).toBe("date");
+  expect(radio.snapshot()).toMatchObject({
+    kind: "radio",
+    state: {
+      control: { checked: true, enabled: true, group: "recurrence-end" },
+      semantics: { role: "radio", checked: true },
+    },
+  });
 });
 
 test("fieldset and form rows retain semantic group composition", () => {

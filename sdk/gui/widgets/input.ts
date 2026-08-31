@@ -22,7 +22,7 @@ export class RInput extends RTextControl {
     return this.control({ inputType: "password" });
   }
 
-  type(value: "text" | "search" | "url" | "color"): this {
+  type(value: "text" | "search" | "url" | "color" | "date"): this {
     return this.control({ inputType: value });
   }
 }

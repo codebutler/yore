@@ -101,6 +101,7 @@ export { RArticle as Article } from "./widgets/article.ts";
 export { RContentFrame as ContentFrame } from "./widgets/content-frame.ts";
 export { RStatusToggle as StatusToggle } from "./widgets/status-toggle.ts";
 export { RStatTile as StatTile } from "./widgets/stat-tile.ts";
+export { RRadio as Radio } from "./widgets/radio.ts";
 export type {
   CodeEditorCollaborationId,
   CodeEditorLanguage,
@@ -4003,24 +4004,6 @@ export class Checkbox extends Widget {
   disabled(on = true): this {
     this.input.disabled = on;
     if (on) this.cursor("default");
-    return this;
-  }
-}
-
-// A radio button (<input type=radio> — styled by the adopted base sheet).
-// The display-only usage (an XP dialog's "always checked" option row) pairs
-// `.disabled(true)` with `.checked(...)`.
-export class Radio extends Widget {
-  constructor() {
-    super("input");
-    this.node.setAttribute("type", "radio");
-  }
-  checked(on: boolean): this {
-    inputElement(this.node).checked = on;
-    return this;
-  }
-  disabled(on = true): this {
-    inputElement(this.node).disabled = on;
     return this;
   }
 }

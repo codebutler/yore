@@ -8,7 +8,6 @@ import {
   GhostButton,
   Icon,
   Input,
-  Radio,
   Select,
   Span,
   TextArea,
@@ -17,6 +16,13 @@ import {
   fg,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
+import {
+  Box as RetainedBox,
+  Input as RetainedInput,
+  Radio,
+  Span as RetainedSpan,
+  type Widget as RetainedWidget,
+} from "../../../sdk/gui/retained-widgets.ts";
 import {
   parseDateInput,
   parseTimeInput,
@@ -62,6 +68,8 @@ interface EventSeed {
 
 type RecurrenceEnd = "never" | "on" | "after";
 
+let recurrenceEndGroupSequence = 0;
+
 interface FormWidgets {
   root: Box;
   title: Input;
@@ -83,8 +91,8 @@ interface FormWidgets {
   rowRend: FormRow;
   rendValue(): RecurrenceEnd;
   setRend(value: RecurrenceEnd): void;
-  until: Input;
-  count: Input;
+  until: RetainedInput;
+  count: RetainedInput;
   attendeeChips: Box;
   attendeeList: Box;
   attendeePicker: Box;
@@ -198,34 +206,40 @@ function buildForm(): FormWidgets {
   const rowByday = formRow("On", byday).setHidden(true);
 
   let recurrenceEnd: RecurrenceEnd = "never";
-  const never = new Radio().checked(true);
-  const on = new Radio();
-  const after = new Radio();
-  const until = new Input().type("date").w(130).flexNone();
-  const count = new Input()
-    .type("number")
-    .numericBounds({ min: 1, max: 999 })
-    .value("10")
-    .w(50)
-    .flexNone();
+  const recurrenceEndGroup = `calendar-recurrence-end-${++recurrenceEndGroupSequence}`;
+  const never = new Radio(true).group(recurrenceEndGroup);
+  const on = new Radio().group(recurrenceEndGroup);
+  const after = new Radio().group(recurrenceEndGroup);
+  const until = new RetainedInput().type("date").w(130).flexNone();
+  const count = new RetainedInput().numeric({ min: 1, max: 999 }).value("10").w(50).flexNone();
   const setRend = (value: RecurrenceEnd) => {
     recurrenceEnd = value;
     never.checked(value === "never");
     on.checked(value === "on");
     after.checked(value === "after");
   };
-  const radioChoice = (radio: Radio, label: string, value: RecurrenceEnd, extra?: Widget) => {
-    const choice = new Box()
+  const radioChoice = (
+    radio: Radio,
+    label: string,
+    value: RecurrenceEnd,
+    extra?: RetainedWidget,
+  ) => {
+    radio.onChange((checked) => {
+      if (checked) setRend(value);
+    });
+    const labelWidget = new RetainedSpan(label).onClick(() => setRend(value));
+    const choice = new RetainedBox()
       .flexRow()
       .items("center")
       .gap(4)
       .size(12)
       .cursor("pointer")
-      .children([radio, new Span(label)]);
+      .children([radio, labelWidget])
+      .onClick(() => setRend(value));
     if (extra) choice.child(extra);
-    return choice.onClick(() => setRend(value));
+    return choice;
   };
-  const rend = new Box()
+  const rend = new RetainedBox()
     .flexRow()
     .items("center")
     .flexWrap("wrap")
@@ -234,9 +248,11 @@ function buildForm(): FormWidgets {
     .children([
       radioChoice(never, "Never", "never"),
       radioChoice(on, "On", "on", until),
-      radioChoice(after, "After", "after", count).child(new Span("occurrences")),
+      radioChoice(after, "After", "after", count).child(new RetainedSpan("occurrences")),
     ]);
-  const rowRend = formRow("Ends", rend).setHidden(true);
+  const rendSlot = new Box().grow();
+  rendSlot.mountRetainedRoot(rend);
+  const rowRend = formRow("Ends", rendSlot).setHidden(true);
 
   const notes = new TextArea()
     .rows(5)

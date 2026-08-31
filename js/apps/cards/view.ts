@@ -23,8 +23,9 @@ import {
   accent,
   fg,
   bgWindow,
-  success,
   danger,
+  rForeground as retainedFg,
+  rSuccess as retainedSuccess,
   type SelectListItem,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -57,12 +58,9 @@ export interface CardsView {
 
 function onlineDot(tracked: () => boolean, online: () => boolean): Dot {
   return new Dot(10)
-    .bindStyle(
-      "display",
-      computed(() => (tracked() ? "block" : "none")),
-    )
-    .bindColor(computed(() => (online() ? success(0.95) : fg(0.25))))
-    .bindRing(computed(() => (online() ? success(0.5) : fg(0.15))));
+    .bindHidden(computed(() => !tracked()))
+    .bindColor(computed(() => (online() ? retainedSuccess(0.95) : retainedFg(0.25))))
+    .bindRing(computed(() => (online() ? retainedSuccess(0.5) : retainedFg(0.15))));
 }
 
 function cardsView(cx: ViewCx): {
@@ -87,7 +85,7 @@ function cardsView(cx: ViewCx): {
       label: (c.title || "").trim() || "(untitled)",
       leading: c.buddiesPubkey
         ? new Dot(7).bindColor(
-            computed(() => (isOnline(c.buddiesPubkey) ? success(0.95) : fg(0.25))),
+            computed(() => (isOnline(c.buddiesPubkey) ? retainedSuccess(0.95) : retainedFg(0.25))),
           )
         : undefined,
     })),
@@ -230,9 +228,9 @@ function cardsView(cx: ViewCx): {
     .mB(8)
     .padT(4)
     .padX(4)
-    .padB(6)
-    .child(dot)
-    .child(titleInput);
+    .padB(6);
+  titleRow.mountRetainedRoot(dot);
+  titleRow.child(titleInput);
 
   function linkRow(
     label: string,

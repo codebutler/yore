@@ -27,9 +27,6 @@ import {
   EmptyState,
   bindWidget,
   fg,
-  success,
-  warn,
-  danger,
   rDanger as retainedDanger,
   rForeground as retainedFg,
   rSuccess as retainedSuccess,
@@ -50,21 +47,6 @@ export interface CompatViewHandle {
   root: Box;
 }
 
-// The original ARDI list page color-coded each row's rating stripe:
-// green HIGH, yellow MEDIUM, red LOW, grey NONE — mapped onto theme tokens.
-function ratingColor(rating: CompatRating): string {
-  switch (rating) {
-    case "HIGH":
-      return success();
-    case "MEDIUM":
-      return warn();
-    case "LOW":
-      return danger();
-    default:
-      return fg(0.35);
-  }
-}
-
 function retainedRatingColor(rating: CompatRating) {
   switch (rating) {
     case "HIGH":
@@ -79,11 +61,9 @@ function retainedRatingColor(rating: CompatRating) {
 }
 
 function ratingCell(rating: CompatRating): Box {
-  return new Box()
-    .flexRow()
-    .gap(6)
-    .child(new Dot(8).bg(ratingColor(rating)))
-    .child(new Span(rating));
+  const cell = new Box().flexRow().gap(6);
+  cell.mountRetainedRoot(new Dot(8).bg(retainedRatingColor(rating)));
+  return cell.child(new Span(rating));
 }
 
 // A label/value line in the detail pane; `value` may be any widget (a Link).

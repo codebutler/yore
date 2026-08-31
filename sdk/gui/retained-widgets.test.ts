@@ -2318,6 +2318,24 @@ test("typed layout refinements and reactive multi-shadows cover service status c
   layout.dispose();
 });
 
+test("status dot owns its static and reactive ring and glow geometry", () => {
+  const ringColor = signal(fg(0.15));
+  const dot = new Dot(10).ring(fg(0.2)).bindRing(ringColor);
+
+  expect(dot.state.paint.shadows).toMatchObject([
+    { offsetX: 0, offsetY: 0, blur: 0, spread: 1, inset: true },
+  ]);
+  ringColor.set(accent(0.5));
+  expect(dot.state.paint.shadows?.[0]?.color).toEqual(accent(0.5));
+
+  dot.glow(accent(0.6), accent(0.4));
+  expect(dot.state.paint.shadows).toMatchObject([
+    { offsetX: 0, offsetY: 0, blur: 6, spread: 0 },
+    { offsetX: 0, offsetY: 0, blur: 0, spread: 2 },
+  ]);
+  dot.dispose();
+});
+
 test("retained card-scene paint and interaction geometry stay typed", () => {
   const card = new Box("playing-card")
     .absolute()

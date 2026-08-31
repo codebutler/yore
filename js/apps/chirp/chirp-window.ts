@@ -31,6 +31,7 @@ import {
   accent,
   monoFont,
   Img,
+  rAccent as retainedAccent,
   rForeground as retainedFg,
 } from "../../../sdk/gui/toolkit.ts";
 import { listUploads, type UploadAuditRow } from "../../nostr/audit.ts";
@@ -334,14 +335,9 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
   const syncSave = () => saveBtn.disabled(!relaysDirty());
 
   function relayRow(url: string): Widget {
-    return new Box()
-      .flexRow()
-      .gap(8)
-      .items("center")
-      .padY(4)
-      .padX(2)
-      .borderBottom(fg(0.08))
-      .child(new Dot(6).bg(accent(0.6)))
+    const row = new Box().flexRow().gap(8).items("center").padY(4).padX(2).borderBottom(fg(0.08));
+    row.mountRetainedRoot(new Dot(6).bg(retainedAccent(0.6)));
+    return row
       .child(new Span().grow().minW(0).font(monoFont()).size(14).color(fg(0.9)).text(url))
       .child(
         new IconButton("close", "Remove relay").iconSize(12).onClick(() => {
@@ -442,15 +438,10 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
   // ── blossom servers panel ──
   const serversPanel = new Panel("Blossom media servers").gap(6);
   for (const url of blossomServers()) {
-    serversPanel.child(
-      new Box()
-        .flexRow()
-        .gap(8)
-        .items("center")
-        .padY(2)
-        .child(new Dot(6).bg(accent(0.7)))
-        .child(new Span().font(monoFont()).size(14).color(fg(0.85)).text(url)),
-    );
+    const row = new Box().flexRow().gap(8).items("center").padY(2);
+    row.mountRetainedRoot(new Dot(6).bg(retainedAccent(0.7)));
+    row.child(new Span().font(monoFont()).size(14).color(fg(0.85)).text(url));
+    serversPanel.child(row);
   }
   serversPanel.child(
     hint(

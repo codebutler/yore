@@ -75,7 +75,7 @@ import {
 // typed value samples instead of `as KeyboardEvent` casts in widget code.
 import { attachTextField, type TextField } from "../platform/text-input.ts";
 import { DomRetainedRenderer } from "../platform/renderer/dom-renderer.ts";
-import { type RetainedNode } from "./retained.ts";
+import { RetainedNode } from "./retained.ts";
 import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 import { prefersReducedMotion } from "./motion-preference.ts";
 
@@ -109,13 +109,22 @@ export {
 } from "./widgets/nav-group.ts";
 export { RNotice as Notice } from "./widgets/notice.ts";
 export { RBadge, RBadge as Badge } from "./widgets/badge.ts";
+export { RDot, RDot as Dot } from "./widgets/dot.ts";
 // Transitional names for dependency-closed retained subtrees that coexist
 // with legacy widgets during #950. Applications still import the public
 // toolkit facade; implementations remain one-per-file under ./widgets.
 export { RBox } from "./widgets/box.ts";
 export { RBold } from "./widgets/bold.ts";
 export { RSidebar, type RSidebarGroup } from "./widgets/sidebar.ts";
-export { rAccent, rDanger, rForeground, rSuccess, rWarning, rWindow } from "./widgets/widget.ts";
+export {
+  rAccent,
+  rDanger,
+  rForeground,
+  rSuccess,
+  rTransparent,
+  rWarning,
+  rWindow,
+} from "./widgets/widget.ts";
 export type {
   CodeEditorCollaborationId,
   CodeEditorLanguage,
@@ -2699,7 +2708,7 @@ export interface SelectListItem<T = string> {
   readonly id: T;
   readonly label: string;
   /** Rendered before the label — e.g. a presence dot (Cards' online indicator). */
-  readonly leading?: Widget;
+  readonly leading?: Widget | RetainedNode;
 }
 export interface SelectListOpts<T> {
   onChange?: (id: T) => void;
@@ -2749,7 +2758,8 @@ export class SelectList<T = string> extends Widget {
             (s) => s.bg(accent(0.28)).color(fg(1)),
           )
           .onClick(() => opts.onChange?.(item.id));
-        if (item.leading) row.child(item.leading);
+        if (item.leading instanceof RetainedNode) row.mountRetainedRoot(item.leading);
+        else if (item.leading) row.child(item.leading);
         row.child(new Span(item.label).ellipsis());
         return row;
       },
@@ -4715,45 +4725,6 @@ export class ListRow extends Box {
       return this;
     }
     return super.child(w);
-  }
-}
-
-// A small round status indicator — an online/unread/serving LED (cards' online
-// dot, beacon's unread/online dots, server's status LED). Bakes in only the
-// shared shape (flex-none square, fully rounded); color is always a per-caller
-// override — static `.bg(success())`/`.bg(danger())` or reactive `.bindColor()`
-// — since callers disagree on every state's tint. `.ring()` adds the inset
-// "hollow LED" look; `.glow()` adds the outer blurred halo "lit LED" look.
-export class Dot extends Box {
-  constructor(size = 8) {
-    super();
-    this.flexNone().w(size).h(size).rounded("50%");
-  }
-  /** Reactively drive the dot's fill color (e.g.
-   *  `.bindColor(computed(() => online.get() ? success() : fg(0.25)))`).
-   *  For a static color use the inherited `.bg(c)`. */
-  bindColor(src: ReadSignal<string>): this {
-    return this.bindStyle("background", src);
-  }
-  /** A thin inset ring around the dot (cards' hollow "tracked but offline"
-   *  look) — `inset 0 0 0 1px <color>`. */
-  ring(c: string): this {
-    return this.shadow(`inset 0 0 0 1px ${c}`);
-  }
-  /** Reactive counterpart of `.ring()` — drive the inset ring color from a
-   *  signal (cards' dot rings success(0.5) online / fg(0.15) offline). Pass
-   *  the resolved color; the `inset 0 0 0 1px` geometry is owned here. */
-  bindRing(src: ReadSignal<string>): this {
-    return this.bindStyle(
-      "box-shadow",
-      computed(() => `inset 0 0 0 1px ${src.get()}`),
-    );
-  }
-  /** An outer blurred halo for a "lit LED" glow (server's status panel) — a
-   *  soft blur plus a tight solid ring. Pass fully-resolved colors since the
-   *  two layers usually want different alphas. */
-  glow(blurColor: string, ringColor = blurColor): this {
-    return this.shadow(`0 0 6px ${blurColor}, 0 0 0 2px ${ringColor}`);
   }
 }
 

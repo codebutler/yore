@@ -1,0 +1,88 @@
+js/apps/paint/view.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 215
+js/dialog.ts
+  s_c3b6ea9ab7a35c::t_2ec03ec9cf3230 242
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_40a42fbbec5c83 51-62,120
+js/apps/chirp/view.ts
+  s_c3b6ea9ab7a35c::t_ff6a978c61882d 289
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 292,488,574,761,1137
+js/apps/slide/view.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 108,110,116,172,217
+js/apps/executor/compat-view.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 65,107,112,192,222
+js/apps/classicube/view.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 56
+js/apps/calendar/calendar-editor-window.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 254
+js/apps/sheet/view.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 121,123,125,129,131,173
+js/quick-look.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 657
+js/apps/chirp/chirp-window.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 339,442,464
+js/apps/wine/view.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 71
+js/apps/internals/view-bus.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 204
+js/apps/wire/browse-window.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 192
+scripts/e2e/retained-composition.mjs
+  s_c3b6ea9ab7a35c::t_271066bcdbc132 20-21,27-33,40,77-82,93-98,120-125,210-212
+  s_c3b6ea9ab7a35c::t_350a1cbf9298c9 1-7,9-13,15-16,18-19,41-42,44,46-55,61-62,66-69,71-76,83-92,99-119,126-151,153-162,164,172,174-175,177-178,180-182,185-188,204,206,208,213-215,217-218,220-222
+  s_c3b6ea9ab7a35c::t_09a08f90c7f941 163
+  s_c3b6ea9ab7a35c::t_a65163be717999 56-60,173,176,179,183,205,207,209
+  s_c3b6ea9ab7a35c::t_f7466b40017581 43,45,165-167,169
+  s_c3b6ea9ab7a35c::t_d9b334879f69e3 22-26,34-39
+  s_c3b6ea9ab7a35c::t_55acdc0ac60eca 168,170-171
+  s_c3b6ea9ab7a35c::t_2542da4f3452a6 200
+  s_c3b6ea9ab7a35c::t_2ec03ec9cf3230 8,14,17,63-65,70,152,184,189-199,201-203,216,219
+js/apps/calendar/view.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 79
+js/apps/flick/view.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 102
+js/apps/cam/view.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 72
+js/apps/filer/view.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 183
+js/apps/doom/doom-window.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 141
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_40a42fbbec5c83 917-921,926,3300
+js/apps/glyphs/view.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 203
+js/apps/internals/view-network.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 156,164
+js/apps/internals/view-processes.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 85
+js/apps/scummvm/scummvm-window.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 48,102
+js/apps/mail/view.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 116,130,205
+js/apps/burst/view.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 165
+js/apps/wire/view.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 282,466,555,702
+js/apps/viewer/view.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 161,163,186,243,309
+js/apps/amp/view.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 155
+js/apps/calendar/calendar-window.ts
+  s_c3b6ea9ab7a35c::t_4ce9259781a27d 113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "122ca15dccfe8e6106e511349da06a3854afdde1",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

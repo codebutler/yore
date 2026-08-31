@@ -1,0 +1,44 @@
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_4d099a0c0dca8b 216-240
+scripts/e2e/fixtures/retained-dom-renderer.mjs
+  s_c3b6ea9ab7a35c::t_b15e36f975badb 21,118,246-253,266-267
+  s_c3b6ea9ab7a35c::t_69d7c0c0ed5b57 70-72
+js/apps/tips/view.ts
+  s_c3b6ea9ab7a35c::t_0ea764de4b216e 120-129
+  s_c3b6ea9ab7a35c::t_4d099a0c0dca8b 14,24,80,97,108
+scripts/e2e/retained-tips.mjs
+  s_c3b6ea9ab7a35c::t_94936f691f66ac 1-22,26-29,32,34-37,40,42-44,69-88
+  s_c3b6ea9ab7a35c::t_151399075b5866 23-25
+  s_c3b6ea9ab7a35c::t_20605cce2b057d 30-31,33,38-39,41
+  s_c3b6ea9ab7a35c::t_a9085a5544b3e3 45-68
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_b15e36f975badb 756-759
+  s_c3b6ea9ab7a35c::t_0dddd82ab44673 601-602,1006
+  s_c3b6ea9ab7a35c::t_568f6301a9eeef 339-353,487-491,516-517,581,586,595-596,600
+  s_c3b6ea9ab7a35c::t_12e01144693b86 33-34,121,124-125,128,131-132,238-239
+  s_c3b6ea9ab7a35c::t_64caf1e0f717c2 777,784,1003,1020-1022,1025,1028,1031,1054-1057,1067-1069
+  s_c3b6ea9ab7a35c::t_72b06dcf586305 240-241
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_5553b38d413357 244-262,264-266,661,664-665,680-683,694-695
+  s_c3b6ea9ab7a35c::t_151399075b5866 243,263
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_5553b38d413357 183-186
+scripts/e2e/retained-dom-renderer.mjs
+  s_c3b6ea9ab7a35c::t_b15e36f975badb 89-90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "d4f1c5fc13c76c7c2fa4424b2876040285a5e1cf",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

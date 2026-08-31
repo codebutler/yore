@@ -11,16 +11,13 @@ import {
   Bold,
   Box,
   Button,
-  computed,
   each,
-  effect,
   EmptyState,
   Icon,
   Img,
   Input,
   Label,
   Para,
-  signal,
   Span,
   StatusBar,
   Tabs,
@@ -31,9 +28,10 @@ import {
   accent,
   bindWidget,
   fg,
-  type ReadSignal,
-  type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import { fg as retainedFg, percent, type MediaPlayer } from "../../../sdk/gui/retained-widgets.ts";
+import { computed, effect, signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import * as tray from "../../taskbar/tray.ts";
@@ -284,10 +282,12 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       if (!rec || !rec.blob) return;
       const url = URL.createObjectURL(rec.blob);
       if (kind === "video") {
-        slot.child(new VideoPlayer().src(url).maxW("100%").maxH(320).rounded(4));
+        slot.mountRetainedRoot(
+          new VideoPlayer().source(url).maxW(percent(100)).maxH(320).rounded(4),
+        );
         mediaUrls.add(url);
       } else if (kind === "audio") {
-        slot.child(new AudioPlayer().src(url).w("100%").maxW(360));
+        slot.mountRetainedRoot(new AudioPlayer().source(url).w(percent(100)).maxW(360));
         mediaUrls.add(url);
       } else {
         const img = new Img()
@@ -563,9 +563,17 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   function mediaPreviewEl(mime: string, url: string): Box {
     const kind = mediaKind(mime);
     if (kind === "video")
-      return new Box().child(new VideoPlayer().src(url).maxW(120).maxH(120).border(fg(0.2)));
-    if (kind === "audio") return new Box().child(new AudioPlayer().src(url).w(200).maxW(200));
+      return retainedMediaSlot(
+        new VideoPlayer().source(url).maxW(120).maxH(120).border(retainedFg(0.2)),
+      );
+    if (kind === "audio") return retainedMediaSlot(new AudioPlayer().source(url).w(200).maxW(200));
     return new Box().child(new Img().src(url).maxW(120).maxH(120).border(fg(0.2)));
+  }
+
+  function retainedMediaSlot(media: MediaPlayer): Box {
+    const slot = new Box();
+    slot.mountRetainedRoot(media);
+    return slot;
   }
 
   function composer(): Box {

@@ -95,6 +95,8 @@ export { RFieldset as Fieldset } from "./widgets/fieldset.ts";
 export { RLegend as Legend } from "./widgets/legend.ts";
 export { RLabeledToolButton as LabeledToolButton } from "./widgets/labeled-tool-button.ts";
 export { RThrobber as Throbber } from "./widgets/throbber.ts";
+export { RAudioPlayer as AudioPlayer } from "./widgets/audio-player.ts";
+export { RVideoPlayer as VideoPlayer } from "./widgets/video-player.ts";
 export type {
   CodeEditorCollaborationId,
   CodeEditorLanguage,
@@ -2237,37 +2239,6 @@ export class Img extends Widget {
    *  either outcome (idempotently — see `onLoad`). */
   onError(fn: () => void): this {
     this.disposers.push(listen(this.node, "error", fn));
-    return this;
-  }
-}
-
-// An audio player — a thin typed wrapper over `<audio controls>` (Archiver's
-// in-archive preview is the reference caller). Controls default on since the
-// widget has no purpose without a visible transport.
-export class AudioPlayer extends Widget {
-  constructor() {
-    super("audio");
-    this.node.setAttribute("controls", "");
-  }
-  src(url: string | null): this {
-    if (url == null) this.node.removeAttribute("src");
-    else this.node.setAttribute("src", url);
-    return this;
-  }
-}
-
-// A video player — `<video controls>`, contain + pixelated by default like
-// Img (Archiver's in-archive preview is the reference caller).
-export class VideoPlayer extends Widget {
-  constructor() {
-    super("video");
-    this.node.setAttribute("controls", "");
-    this.fill().pixelated();
-    this.set("object-fit", "contain");
-  }
-  src(url: string | null): this {
-    if (url == null) this.node.removeAttribute("src");
-    else this.node.setAttribute("src", url);
     return this;
   }
 }

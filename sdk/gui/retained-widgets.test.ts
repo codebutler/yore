@@ -47,6 +47,7 @@ import {
   TabbedPane,
   SelectionModel,
   Spacer,
+  SplitView,
   StatTile,
   StatusToggle,
   TextArea,
@@ -183,6 +184,205 @@ test("typed layout and content primitives produce closed semantic state", () => 
   adaptive.cols(3);
   expect(adaptive.state.layout).toMatchObject({ mode: "grid", columns: 3 });
   expect(adaptive.state.layout.autoColumnsMin).toBeUndefined();
+});
+
+test("retained SplitView composes a clamped pixel divider with stable pane identity", () => {
+  const renderer = new RecordingRenderer();
+  const paneA = new Box().grow();
+  const paneB = new Box().grow();
+  const split = new SplitView(paneA, paneB, {
+    defaultPx: 120,
+    min: 80,
+    max: 200,
+  });
+  const divider = split.divider;
+  const line = divider.childNodes[0];
+  const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+  const bounds = { left: 116, top: 0, right: 125, bottom: 240, width: 9, height: 240 };
+  const drag = (phase: "start" | "move" | "end", deltaX: number) => ({
+    type: "drag" as const,
+    id: divider.id,
+    phase,
+    pointerId: 4,
+    pointerType: "mouse" as const,
+    startX: 120,
+    startY: 20,
+    clientX: 120 + deltaX,
+    clientY: 20,
+    deltaX,
+    deltaY: 0,
+    stepX: deltaX,
+    stepY: 0,
+    bounds,
+    modifiers,
+  });
+  const measured = (width: number) => ({
+    type: "rect" as const,
+    rect: { left: 0, top: 0, right: width, bottom: 240, width, height: 240 },
+  });
+
+  expect(split.childNodes).toEqual([paneA, divider, paneB]);
+  expect(paneA.state.layout).toMatchObject({
+    grow: 0,
+    shrink: 0,
+    basis: { unit: "px", value: 120 },
+    width: { unit: "px", value: 120 },
+  });
+  expect(divider.state.layout).toMatchObject({
+    width: { unit: "px", value: 9 },
+    margin: { top: 0, right: -4, bottom: 0, left: -4 },
+  });
+  expect(divider.state.paint).toMatchObject({ cursor: "col-resize", touchAction: "none" });
+  expect(divider.state.semantics).toMatchObject({
+    role: "separator",
+    orientation: "vertical",
+    focusable: true,
+    tabIndex: 0,
+    valueNow: 120,
+    valueMin: 80,
+    valueMax: 200,
+  });
+  expect(line.state.layout).toMatchObject({
+    position: "absolute",
+    top: { unit: "px", value: 0 },
+    bottom: { unit: "px", value: 0 },
+    left: { unit: "px", value: 4 },
+    width: { unit: "px", value: 1 },
+  });
+
+  split.mount(renderer, "retained-split-px");
+  renderer.commandResults.push(measured(120));
+  expect(renderer.emit(drag("start", 0))).toEqual({ type: "prevent-default" });
+  expect(line.state.paint.background).toEqual({ token: "accent", opacity: 0.6 });
+  renderer.emit(drag("move", 100));
+  expect(paneA.state.layout.width).toEqual({ unit: "px", value: 200 });
+  expect(renderer.emit(drag("end", 100))).toEqual({ type: "consume" });
+  expect(line.state.paint.background).toEqual({ token: "accent", opacity: 0.3 });
+  expect(split.childNodes).toEqual([paneA, divider, paneB]);
+
+  renderer.commandResults.push(measured(200));
+  expect(
+    renderer.emit({
+      type: "key",
+      id: divider.id,
+      kind: "down",
+      key: "ArrowLeft",
+      code: "ArrowLeft",
+      repeat: false,
+      composing: false,
+      modifiers,
+    }),
+  ).toEqual({ type: "prevent-default" });
+  expect(paneA.state.layout.width).toEqual({ unit: "px", value: 192 });
+  expect(divider.state.semantics.valueNow).toBe(192);
+  split.dispose();
+});
+
+test("retained SplitView supports fixed far panes, ratio axes, and reactive collapse", () => {
+  const renderer = new RecordingRenderer();
+  const fixedA = new Box().grow();
+  const fixedB = new Box().grow();
+  const fixed = new SplitView(fixedA, fixedB, {
+    axis: "y",
+    fixedPane: "b",
+    defaultPx: 100,
+    min: 60,
+    max: 180,
+  });
+  const fixedDivider = fixed.divider;
+  const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+  const dragBounds = { left: 0, top: 296, right: 400, bottom: 305, width: 400, height: 9 };
+  const drag = (id: RetainedNode["id"], phase: "start" | "end", deltaY: number) => ({
+    type: "drag" as const,
+    id,
+    phase,
+    pointerId: 5,
+    pointerType: "mouse" as const,
+    startX: 20,
+    startY: 300,
+    clientX: 20,
+    clientY: 300 + deltaY,
+    deltaX: 0,
+    deltaY,
+    stepX: 0,
+    stepY: deltaY,
+    bounds: dragBounds,
+    modifiers,
+  });
+  const measured = (width: number, height: number) => ({
+    type: "rect" as const,
+    rect: { left: 0, top: 0, right: width, bottom: height, width, height },
+  });
+
+  expect(fixedB.state.layout.height).toEqual({ unit: "px", value: 100 });
+  expect(fixedDivider.state.paint.cursor).toBe("row-resize");
+  expect(fixedDivider.state.semantics.orientation).toBe("horizontal");
+  fixed.mount(renderer, "retained-split-fixed-b");
+  renderer.commandResults.push(measured(400, 100));
+  renderer.emit(drag(fixedDivider.id, "start", 0));
+  renderer.emit(drag(fixedDivider.id, "end", 30));
+  expect(fixedB.state.layout.height).toEqual({ unit: "px", value: 70 });
+  fixed.dispose();
+
+  const showA = signal(true);
+  const showB = signal(true);
+  const ratioA = new Box().grow();
+  const ratioB = new Box().grow();
+  const ratio = new SplitView(ratioA, ratioB, {
+    mode: "ratio",
+    axis: "y",
+    defaultRatio: 0.35,
+    min: 0.2,
+    max: 0.8,
+  })
+    .bindShowA(showA)
+    .bindShowB(showB);
+  const ratioDivider = ratio.divider;
+  ratio.mount(renderer, "retained-split-ratio");
+  expect(ratioA.state.layout.basis).toEqual({ unit: "percent", value: 35 });
+  expect(ratioDivider.state.semantics).toMatchObject({
+    orientation: "horizontal",
+    valueNow: 35,
+    valueMin: 20,
+    valueMax: 80,
+  });
+
+  renderer.commandResults.push(measured(400, 140));
+  renderer.emit(drag(ratioDivider.id, "start", 0));
+  renderer.commandResults.push(measured(400, 400));
+  renderer.emit(drag(ratioDivider.id, "end", 300));
+  expect(ratioA.state.layout.basis).toEqual({ unit: "percent", value: 80 });
+
+  showB.set(false);
+  expect(ratioB.state.layout.hidden).toBe(true);
+  expect(ratioDivider.state.layout.hidden).toBe(true);
+  expect(ratioA.state.layout).toMatchObject({
+    grow: 1,
+    shrink: 1,
+    basis: { unit: "px", value: 0 },
+  });
+  showB.set(true);
+  expect(ratioA.state.layout.basis).toEqual({ unit: "percent", value: 35 });
+  showA.set(false);
+  expect(ratioA.state.layout.hidden).toBe(true);
+  expect(ratioDivider.state.layout.hidden).toBe(true);
+  showA.set(true);
+  expect(ratioDivider.state.layout.hidden).toBe(false);
+
+  expect(
+    renderer.emit({
+      type: "key",
+      id: ratioDivider.id,
+      kind: "down",
+      key: "ArrowDown",
+      code: "ArrowDown",
+      repeat: false,
+      composing: false,
+      modifiers,
+    }),
+  ).toEqual({ type: "prevent-default" });
+  expect(ratioA.state.layout.basis).toEqual({ unit: "percent", value: 37 });
+  ratio.dispose();
 });
 
 test("retained Canvas records a value-only fixed-backing scene", () => {

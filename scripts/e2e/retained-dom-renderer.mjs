@@ -53,6 +53,7 @@ try {
         await import("/scripts/e2e/fixtures/retained-dom-renderer.mjs?retained-contract=1");
       window.__retainedDomContract = fixture.runRetainedDomContract;
       window.__retainedTreeContract = fixture.mountRetainedTreeContract;
+      window.__retainedSplitContract = fixture.mountRetainedSplitViewContract;
       window.__retainedReorderContract = fixture.mountRetainedReorderContract;
       window.__retainedIconGridContract = fixture.mountRetainedIconGridContract;
       window.__retainedVirtualListContract = fixture.mountRetainedVirtualListContract;
@@ -122,6 +123,75 @@ try {
     focused: true,
   });
   assert.equal(result.unmounted, true);
+
+  const splitInitial = await page.evaluate(() => window.__retainedSplitContract(true));
+  assert.ok(Math.abs(splitInitial.pixelWidth - 160) <= 0.5, JSON.stringify(splitInitial));
+  assert.equal(splitInitial.pixelHitWidth, 9);
+  assert.equal(splitInitial.ratioHitHeight, 9);
+  assert.equal(splitInitial.pixelLineWidth, 1);
+  assert.equal(splitInitial.ratioLineHeight, 1);
+  assert.equal(splitInitial.pixelOrientation, "vertical");
+  assert.equal(splitInitial.ratioOrientation, "horizontal");
+  assert.equal(splitInitial.pixelValue, "160");
+  assert.equal(splitInitial.ratioValue, "40");
+  assert.equal(splitInitial.pixelStorage, "160");
+  assert.equal(splitInitial.ratioStorage, "0.4000");
+
+  const splitHost = page.locator("#retained-split-contract-host");
+  const pixelDivider = splitHost.getByRole("separator").nth(0);
+  const ratioDivider = splitHost.getByRole("separator").nth(1);
+  const pixelBounds = await pixelDivider.boundingBox();
+  assert.ok(pixelBounds);
+  await page.mouse.move(pixelBounds.x + pixelBounds.width / 2, pixelBounds.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(pixelBounds.x + pixelBounds.width / 2 + 40, pixelBounds.y + 40, {
+    steps: 6,
+  });
+  await page.mouse.up();
+  let splitState = await page.evaluate(() => window.__retainedSplitState());
+  assert.ok(Math.abs(splitState.pixelWidth - 200) <= 0.5, JSON.stringify(splitState));
+  assert.equal(splitState.pixelStorage, "200");
+  assert.equal(await page.evaluate(() => window.__retainedSplitIdentity()), true);
+
+  await pixelDivider.focus();
+  assert.equal(await pixelDivider.evaluate((element) => document.activeElement === element), true);
+  // This fixture is body-mounted, so the bare-desktop icon navigator owns
+  // unmodified arrows. Ctrl makes that global broker yield while exercising
+  // the splitter's identical one-step retained keyboard path.
+  await page.keyboard.press("Control+ArrowLeft");
+  splitState = await page.evaluate(() => window.__retainedSplitState());
+  assert.ok(Math.abs(splitState.pixelWidth - 192) <= 0.5, JSON.stringify(splitState));
+  assert.equal(splitState.pixelValue, "192");
+  assert.equal(splitState.pixelStorage, "192");
+
+  await ratioDivider.focus();
+  await page.keyboard.press("Control+ArrowDown");
+  splitState = await page.evaluate(() => window.__retainedSplitState());
+  assert.equal(splitState.ratioValue, "42");
+  assert.equal(splitState.ratioStorage, "0.4200");
+
+  await page.evaluate(() => window.__retainedSplitShowPixelB.set(false));
+  splitState = await page.evaluate(() => window.__retainedSplitState());
+  assert.equal(splitState.pixelBDisplay, "none");
+  assert.equal(splitState.pixelDividerDisplay, "none");
+  await page.evaluate(() => window.__retainedSplitShowPixelB.set(true));
+  splitState = await page.evaluate(() => window.__retainedSplitState());
+  assert.notEqual(splitState.pixelBDisplay, "none");
+  assert.notEqual(splitState.pixelDividerDisplay, "none");
+  assert.equal(await page.evaluate(() => window.__retainedSplitIdentity()), true);
+
+  const splitScreenshot = process.env.YORE_SPLIT_SCREENSHOT || "/tmp/pc950-retained-split-view.png";
+  await splitHost.screenshot({ path: splitScreenshot });
+  console.log(`SCREENSHOT ${splitScreenshot}`);
+  await page.evaluate(() => window.__retainedSplitDispose());
+  const splitRemount = await page.evaluate(() => window.__retainedSplitContract(false));
+  assert.ok(Math.abs(splitRemount.pixelWidth - 192) <= 0.5, JSON.stringify(splitRemount));
+  assert.equal(splitRemount.pixelValue, "192");
+  assert.equal(splitRemount.ratioValue, "42");
+  assert.equal(splitRemount.pixelStorage, "192");
+  assert.equal(splitRemount.ratioStorage, "0.4200");
+  await page.evaluate(() => window.__retainedSplitDispose());
+  assert.equal(await splitHost.count(), 0);
 
   const treeInitial = await page.evaluate(() => window.__retainedTreeContract());
   assert.deepEqual(treeInitial.labels, ["Projects", "Alpha.txt", "Archive", "Shared"]);
@@ -376,7 +446,7 @@ try {
   assert.equal(await treeHost.count(), 0);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS retained DOM identity, Tree, IconGrid, VirtualList, and reorder input, geometry, drag routing, and disposal",
+    "PASS retained DOM identity, SplitView, Tree, IconGrid, VirtualList, and reorder input, geometry, drag routing, persistence, and disposal",
   );
 } finally {
   await browser.close();

@@ -425,6 +425,119 @@ export function mountRetainedTreeContract() {
   };
 }
 
+export function mountRetainedSplitViewContract(seedStorage = true) {
+  const { DomRetainedRenderer, retainedWidgets, reactive } = window.__retainedDomModules;
+  const { Box, Label, SplitView } = retainedWidgets;
+  const { signal } = reactive;
+  const pixelKey = "yore-splitter.retained-split-contract";
+  const ratioKey = "retained-split-ratio-contract";
+  if (seedStorage) {
+    localStorage.setItem(pixelKey, "160");
+    localStorage.setItem(ratioKey, "0.4000");
+  }
+
+  const host = document.createElement("div");
+  host.id = "retained-split-contract-host";
+  host.style.cssText = [
+    "position:fixed",
+    "left:24px",
+    "top:24px",
+    "width:640px",
+    "height:430px",
+    "box-sizing:border-box",
+    "padding:10px",
+    "border:1px solid rgb(var(--c-accent) / .4)",
+    "background:var(--bg-window)",
+    "z-index:200002",
+  ].join(";");
+  document.body.append(host);
+
+  const showPixelB = signal(true);
+  const pixelA = new Box()
+    .ariaLabel("Split pixel pane A")
+    .bg(retainedWidgets.accent(0.08))
+    .child(new Label("Pixel pane A").p(8));
+  const pixelB = new Box()
+    .grow()
+    .ariaLabel("Split pixel pane B")
+    .bg(retainedWidgets.accent(0.03))
+    .child(new Label("Pixel pane B").p(8));
+  const pixelSplit = new SplitView(pixelA, pixelB, {
+    persistKey: "retained-split-contract",
+    defaultPx: 120,
+    min: 96,
+    max: 260,
+  })
+    .wFull()
+    .h(190)
+    .bindShowB(showPixelB);
+
+  const ratioA = new Box()
+    .grow()
+    .ariaLabel("Split ratio pane A")
+    .bg(retainedWidgets.accent(0.08))
+    .child(new Label("Ratio pane A").p(8));
+  const ratioB = new Box()
+    .grow()
+    .ariaLabel("Split ratio pane B")
+    .bg(retainedWidgets.accent(0.03))
+    .child(new Label("Ratio pane B").p(8));
+  const ratioSplit = new SplitView(ratioA, ratioB, {
+    mode: "ratio",
+    axis: "y",
+    persistKey: ratioKey,
+    defaultRatio: 0.3,
+    min: 0.2,
+    max: 0.8,
+  })
+    .wFull()
+    .h(190);
+
+  const root = new Box().flexCol().gap(12).fill().children([pixelSplit, ratioSplit]);
+  const mounted = root.mount(new DomRetainedRenderer(), host);
+  const pixelElement = host.querySelector('[aria-label="Split pixel pane A"]');
+  const ratioElement = host.querySelector('[aria-label="Split ratio pane A"]');
+  if (!(pixelElement instanceof HTMLElement) || !(ratioElement instanceof HTMLElement)) {
+    throw new Error("retained SplitView panes were not realized");
+  }
+
+  const state = () => {
+    const separators = host.querySelectorAll('[role="separator"]');
+    const pixelDivider = separators[0];
+    const ratioDivider = separators[1];
+    const pixelLine = pixelDivider?.firstElementChild;
+    const ratioLine = ratioDivider?.firstElementChild;
+    return {
+      pixelWidth: pixelElement.getBoundingClientRect().width,
+      ratioHeight: ratioElement.getBoundingClientRect().height,
+      pixelHitWidth: pixelDivider?.getBoundingClientRect().width,
+      ratioHitHeight: ratioDivider?.getBoundingClientRect().height,
+      pixelLineWidth: pixelLine?.getBoundingClientRect().width,
+      ratioLineHeight: ratioLine?.getBoundingClientRect().height,
+      pixelOrientation: pixelDivider?.getAttribute("aria-orientation"),
+      ratioOrientation: ratioDivider?.getAttribute("aria-orientation"),
+      pixelValue: pixelDivider?.getAttribute("aria-valuenow"),
+      ratioValue: ratioDivider?.getAttribute("aria-valuenow"),
+      pixelStorage: localStorage.getItem(pixelKey),
+      ratioStorage: localStorage.getItem(ratioKey),
+      pixelBDisplay: getComputedStyle(host.querySelector('[aria-label="Split pixel pane B"]'))
+        .display,
+      pixelDividerDisplay: getComputedStyle(pixelDivider).display,
+    };
+  };
+
+  window.__retainedSplitShowPixelB = showPixelB;
+  window.__retainedSplitState = state;
+  window.__retainedSplitIdentity = () =>
+    host.querySelector('[aria-label="Split pixel pane A"]') === pixelElement &&
+    host.querySelector('[aria-label="Split ratio pane A"]') === ratioElement;
+  window.__retainedSplitDispose = () => {
+    mounted.dispose();
+    host.remove();
+  };
+  return state();
+}
+
 export function mountRetainedReorderContract() {
   const { DomRetainedRenderer, retainedWidgets } = window.__retainedDomModules;
   const { Box, Button, Label } = retainedWidgets;

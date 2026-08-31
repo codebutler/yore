@@ -321,7 +321,15 @@ export interface PaintState {
   readonly backdropBlur?: number;
   readonly texture?: "felt";
   readonly typography?: TypographyState;
-  readonly cursor?: "default" | "pointer" | "text" | "grab" | "grabbing" | "move" | "col-resize";
+  readonly cursor?:
+    | "default"
+    | "pointer"
+    | "text"
+    | "grab"
+    | "grabbing"
+    | "move"
+    | "col-resize"
+    | "row-resize";
   readonly pointerEvents?: "auto" | "none";
   readonly touchAction?: "auto" | "none" | "manipulation";
   readonly userSelect?: "auto" | "none" | "text";
@@ -398,6 +406,10 @@ export interface SemanticsState {
   readonly description?: string;
   readonly focusable?: boolean;
   readonly tabIndex?: number;
+  readonly orientation?: "horizontal" | "vertical";
+  readonly valueNow?: number;
+  readonly valueMin?: number;
+  readonly valueMax?: number;
   readonly expanded?: boolean;
   readonly pressed?: boolean;
   readonly checked?: boolean;

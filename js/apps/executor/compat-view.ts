@@ -14,7 +14,6 @@ import {
   Link,
   Dot,
   Badge,
-  Notice,
   Select,
   Segmented,
   SearchField,
@@ -24,8 +23,6 @@ import {
   StatusBar,
   EmptyState,
   bindWidget,
-  signal,
-  computed,
   fg,
   success,
   warn,
@@ -33,6 +30,8 @@ import {
   bgWindow,
   type SelectEntry,
 } from "../../../sdk/gui/toolkit.ts";
+import { computed, signal } from "../../../sdk/gui/reactive.ts";
+import { Notice as RetainedNotice } from "../../../sdk/gui/retained-widgets.ts";
 import {
   filterEntries,
   categoriesOf,
@@ -104,7 +103,11 @@ function detailPane(entry: CompatEntry): Box {
       .child(new Badge().text(entry.rating).bg(ratingColor(entry.rating)).color(bgWindow())),
   );
 
-  if (entry.note) pane.child(new Notice().p(8).size(13).text(entry.note));
+  if (entry.note) {
+    const noticeSlot = new Box();
+    noticeSlot.mountRetainedRoot(new RetainedNotice().p(8).size(13).text(entry.note));
+    pane.child(noticeSlot);
+  }
 
   const facts = new Box().flexCol().gap(4).size(14);
   if (entry.category) facts.child(detailRow("Category", entry.category));

@@ -19,7 +19,11 @@
 import { customDialog } from "../../dialog.ts";
 import { on as busOn } from "../../bus.ts";
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
-import { Box, Label, Input, SelectList, Notice, Span } from "../../../sdk/gui/toolkit.ts";
+import { Box, Label, Input, SelectList } from "../../../sdk/gui/toolkit.ts";
+import {
+  Notice as RetainedNotice,
+  Span as RetainedSpan,
+} from "../../../sdk/gui/retained-widgets.ts";
 import type { SelectListItem } from "../../../sdk/gui/toolkit.ts";
 
 /** 64 lowercase hex — the one shape openRemoteSession accepts. */
@@ -113,6 +117,19 @@ export async function pickRemoteServer(): Promise<string | null> {
       if (v.trim()) clicked.set(null);
     });
 
+  const notice = new RetainedNotice()
+    .padX(8)
+    .padY(6)
+    .size(14)
+    .child(
+      new RetainedSpan(
+        "The other computer must have Settings ▸ Sharing ▸ “Allow remote shell” on, " +
+          "and someone there has to approve the connection.",
+      ),
+    );
+  const noticeSlot = new Box();
+  noticeSlot.mountRetainedRoot(notice);
+
   const body = new Box()
     .flexCol()
     .gap(8)
@@ -121,18 +138,7 @@ export async function pickRemoteServer(): Promise<string | null> {
     .child(list)
     .child(new Label().text("Or connect by pubkey:").color("rgb(var(--c-fg) / 0.6)"))
     .child(manual)
-    .child(
-      new Notice()
-        .padX(8)
-        .padY(6)
-        .size(14)
-        .child(
-          new Span(
-            "The other computer must have Settings ▸ Sharing ▸ “Allow remote shell” on, " +
-              "and someone there has to approve the connection.",
-          ),
-        ),
-    );
+    .child(noticeSlot);
 
   const dlg = customDialog({
     title: "Remote shell",

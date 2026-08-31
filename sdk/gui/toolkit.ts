@@ -107,6 +107,7 @@ export {
   type RNavGroupAction as NavGroupAction,
   type RNavGroupOptions as NavGroupOptions,
 } from "./widgets/nav-group.ts";
+export { RNotice as Notice } from "./widgets/notice.ts";
 export type {
   CodeEditorCollaborationId,
   CodeEditorLanguage,
@@ -4622,23 +4623,6 @@ export class Badge extends Label {
   constructor() {
     super();
     this.rounded(8).padX(5).padY(0).size(11).bg(accent(0.25)).color(fg());
-  }
-}
-
-// An inline info/error banner — a bordered-left, tinted box for a persistent
-// hint or error line (server's KV/files/log panel banners, weave's preview-
-// store hint and console error rows). Bakes in only the tone-to-color mapping
-// every real caller agreed on (accent(.5) border / accent(.06) tint for info;
-// the error-red tint for error — both real error borders differ in alpha, so
-// that one stays a per-caller override same as Badge's colors).
-export class Notice extends Box {
-  constructor(tone: "info" | "error" = "info") {
-    super();
-    if (tone === "error") {
-      this.borderLeft(danger(), 3).bg(danger(0.08));
-    } else {
-      this.borderLeft(accent(0.5), 3).bg(accent(0.06));
-    }
   }
 }
 

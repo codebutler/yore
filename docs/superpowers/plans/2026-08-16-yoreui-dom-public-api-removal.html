@@ -350,10 +350,10 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
+          <td><input type="checkbox" checked disabled /></td>
           <td>
             <code>GUI-03B</code><br /><span class="gate"
-              >IMPLEMENTED · BROWSER PENDING</span
+              >COMPLETE · BROWSER VERIFIED</span
             >
           </td>
           <td>
@@ -394,10 +394,10 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
+          <td><input type="checkbox" checked disabled /></td>
           <td>
             <code>GUI-03C</code><br /><span class="gate"
-              >IMPLEMENTED · BROWSER PENDING</span
+              >COMPLETE · BROWSER VERIFIED</span
             >
           </td>
           <td>
@@ -433,10 +433,10 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
+          <td><input type="checkbox" checked disabled /></td>
           <td>
             <code>GUI-03D</code><br /><span class="gate"
-              >IMPLEMENTED · BROWSER PENDING</span
+              >COMPLETE · BROWSER VERIFIED</span
             >
           </td>
           <td>
@@ -898,10 +898,10 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
+          <td><input type="checkbox" checked disabled /></td>
           <td>
             <code>GUI-15</code><br /><span class="gate"
-              >IMPLEMENTED · BROWSER PENDING</span
+              >COMPLETE · BROWSER VERIFIED</span
             >
           </td>
           <td>
@@ -940,10 +940,10 @@
         </tr>
 
         <tr>
-          <td><input type="checkbox" disabled /></td>
+          <td><input type="checkbox" checked disabled /></td>
           <td>
             <code>GUI-16</code><br /><span class="gate"
-              >IMPLEMENTED · BROWSER PENDING</span
+              >COMPLETE · BROWSER VERIFIED</span
             >
           </td>
           <td>
@@ -1486,52 +1486,56 @@
     <h2>Execution evidence</h2>
 
     <p>
-      The implementation checkpoints below are complete on
-      <code>yoreui/remove-dom-public-api</code>. The five rows remain unchecked
-      only because the completion condition also requires browser behavior
-      evidence, and no in-app browser connection was available for the final
-      pass.
+      The implementation and browser checkpoints below are complete on
+      <code>yoreui/remove-dom-public-api</code>. The connected in-app browser
+      was unavailable, so the final pass used the repository's documented
+      standalone Playwright path against a loopback-only
+      <code>dev-server.py</code>. The repeatable harness at
+      <code>scripts/e2e/yoreui-dom-public-api-removal.mjs</code> passes all nine
+      acceptance groups with no page errors.
     </p>
 
     <table>
       <thead>
         <tr>
           <th>Row</th>
-          <th>Commit</th>
+          <th>Implementation / acceptance commits</th>
           <th>Static evidence</th>
-          <th>Browser evidence still required</th>
+          <th>Browser evidence</th>
         </tr>
       </thead>
       <tbody>
         <tr>
           <td><code>GUI-15</code></td>
-          <td><code>7101d699</code></td>
+          <td><code>7101d699</code><br /><code>e31ad27e</code></td>
           <td>
             Menu keyboard ownership is internal; the retired exported keyboard
             row/helper and CSS-shaped fields are absent. Typecheck, lint,
             formatting, and tests pass.
           </td>
           <td>
-            Arrow/Home/End navigation, lazy submenus, disabled and radio items,
-            keep-open commands, and Start Menu keyboard parity.
+            Passed Arrow/Home/End navigation, lazy submenu activation, disabled
+            rows, radio and keep-open commands, full-stack leaf dismissal, and
+            Start Menu keyboard parity.
           </td>
         </tr>
         <tr>
           <td><code>GUI-16</code></td>
-          <td><code>dd5b39e4</code></td>
+          <td><code>dd5b39e4</code><br /><code>e31ad27e</code></td>
           <td>
             Generic Surface ownership is implementation-private and the public
             popover contract is value-only. Typecheck, lint, formatting, and
             tests pass.
           </td>
           <td>
-            Popover placement/dismissal plus Quick Look, Window Shortcuts, and
-            Gecko popup behavior.
+            Passed edge-flipped popover placement, Escape/outside dismissal,
+            one-time teardown, Quick Look, Window Shortcuts help, and Gecko
+            popup placement/rollup.
           </td>
         </tr>
         <tr>
           <td><code>GUI-03B</code></td>
-          <td><code>084b8aca</code></td>
+          <td><code>084b8aca</code><br /><code>e31ad27e</code></td>
           <td>
             <code>toolkit.ts</code>, <code>surface.ts</code>,
             <code>menu.ts</code>, and <code>listbox.ts</code> contain no
@@ -1539,26 +1543,28 @@
             private mechanics. All repository gates pass.
           </td>
           <td>
-            Menu/listbox outside dismissal, widget composition/disposal, and
-            floating-surface lifecycle parity.
+            Passed menu and listbox outside dismissal (including the value-only
+            veto), retained row composition, explicit activation, highlight,
+            and floating-surface disposal/lifecycle checks.
           </td>
         </tr>
         <tr>
           <td><code>GUI-03C</code></td>
-          <td><code>02a41e46</code></td>
+          <td><code>02a41e46</code><br /><code>e31ad27e</code></td>
           <td>
             The named system windows mount Widgets through their owning window
             APIs; their scoped deprecated getter reads are absent. All
             repository gates pass.
           </td>
           <td>
-            Boot/session panels, Run, network status, Properties, path/Quick
-            Look, dialogs, and one-time widget disposal.
+            Passed desktop boot and Log Off session panel, Run suggestions,
+            Network Status, Properties, Filer path UI, Quick Look, modal and
+            parented-sheet dialogs, and single-owner widget disposal.
           </td>
         </tr>
         <tr>
           <td><code>GUI-03D</code></td>
-          <td><code>ed722c86</code></td>
+          <td><code>ed722c86</code><br /><code>e31ad27e</code></td>
           <td>
             Mount/cache/toolkit APIs return interned
             <code>WindowHandle</code> values; the five scoped window files have
@@ -1567,21 +1573,24 @@
             repository gates pass, including 2,449 tests.
           </td>
           <td>
-            Open/close/minimize/maximize, drag/resize/cluster carry, dialogs and
-            sheets, document title/dirty/history flows, Wayland SSD/CSD windows,
-            and Wine native guest windows.
+            Passed semantic open/close/minimize/restore/maximize, drag/resize,
+            docked cluster carry, modal/sheet lifecycle, document
+            title/dirty/history integration, late Wayland CSD adoption, and a
+            Wine native guest CREATE/SURFACE_FLUSH window.
           </td>
         </tr>
       </tbody>
     </table>
 
     <p>
-      Final repository result recorded after <code>ed722c86</code>:
+      Final repository result recorded after <code>e31ad27e</code>:
       <code>bun run lint</code>, <code>bun run format:check</code>,
       <code>bun run typecheck</code>, and <code>bun test</code> all pass. The
       source gates report zero El-family APIs and 65 counted
       <code>__deprecated_el</code> handoffs, all confined to their checked-in
-      native-owner ceilings.
+      native-owner ceilings; the shared-DOM ledger remains at 94 files. The
+      full test suite reports 2,449 passing tests, and the browser harness
+      reports 9 passing acceptance groups with zero page errors.
     </p>
 
     <h2>Explicitly outside this plan</h2>

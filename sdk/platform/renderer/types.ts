@@ -67,6 +67,7 @@ export type WidgetKind =
   | "screensaver-backdrop"
   | "preview-stamp"
   | "desktop-icon-label"
+  | "selection-marquee"
   | "box"
   | "row"
   | "column"

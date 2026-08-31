@@ -37,7 +37,11 @@
 
 import { CELL } from "./state.ts";
 import { isMobile } from "./mobile.ts";
-import { Box } from "../sdk/gui/toolkit.ts";
+import { RSelectionMarquee } from "../sdk/gui/widgets/selection-marquee.ts";
+import {
+  mountRetainedSelectionMarquee,
+  type RetainedSelectionMarqueeMount,
+} from "../sdk/platform/retained-selection-marquee.ts";
 
 const TILE_CSS = `
 /* Inline rename input — replaces the name label in-place. The renamer
@@ -216,7 +220,7 @@ export function wireMarquee({
   shouldStart?: (e: PointerEvent) => boolean;
   containment?: MarqueeContainment;
   scrollContainer?: Element | null;
-  appendTo?: Element | null;
+  appendTo?: HTMLElement | null;
 }) {
   adoptIconTileStyles();
   if (!trigger) return () => {};
@@ -229,7 +233,7 @@ export function wireMarquee({
     const startX = e.clientX;
     const startY = e.clientY;
     let dragging = false;
-    let marquee: { widget: Box; el: HTMLElement } | null = null;
+    let marquee: { widget: RSelectionMarquee; mount: RetainedSelectionMarqueeMount } | null = null;
     let lastEv: { clientX: number; clientY: number } = e;
     let scrollRaf: number | null = null;
 
@@ -278,13 +282,13 @@ export function wireMarquee({
       // case where position:fixed got captured by some ancestor's
       // containing block (transform/filter/contain) and painted the
       // box in the wrong place.
-      const host = m.el.offsetParent || document.body;
-      const hostRect = host.getBoundingClientRect();
-      m.widget
-        .left(x1 - hostRect.left + host.scrollLeft)
-        .top(y1 - hostRect.top + host.scrollTop)
-        .w(w)
-        .h(h);
+      const origin = m.mount.origin();
+      m.widget.frame(
+        x1 - origin.left + origin.scrollLeft,
+        y1 - origin.top + origin.scrollTop,
+        w,
+        h,
+      );
       for (const tile of getTiles()) {
         const r = tile.getBoundingClientRect();
         const hit = r.left < x2 && r.right > x1 && r.top < y2 && r.bottom > y1;
@@ -320,15 +324,9 @@ export function wireMarquee({
       if (!dragging && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
       if (!dragging) {
         dragging = true;
-        const widget = new Box()
-          .absolute()
-          .z(1)
-          .noPointer()
-          .border("rgb(var(--c-accent) / 0.7)", 1, "dashed")
-          .bg("rgb(var(--c-accent) / 0.12)");
-        const el = widget.__deprecated_el;
-        marquee = { widget, el };
-        (appendTo || document.body).appendChild(el);
+        const widget = new RSelectionMarquee();
+        const mount = mountRetainedSelectionMarquee(widget, appendTo || document.body);
+        marquee = { widget, mount };
         document.body.classList.add("yore-marquee-active");
         if (scrollContainer) scrollRaf = requestAnimationFrame(autoScroll);
       }
@@ -343,7 +341,7 @@ export function wireMarquee({
         scrollRaf = null;
       }
       if (marquee) {
-        marquee.widget.dispose();
+        marquee.mount.dispose();
         marquee = null;
       }
       if (dragging) {

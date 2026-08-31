@@ -47,7 +47,6 @@ const ceilings = new Map([
   ["js/folder-view.ts", 8],
   ["js/gecko/popup-host.ts", 1],
   ["js/gui-app.ts", 3],
-  ["js/icon-tile.ts", 1],
   ["js/lib/toy-shell.ts", 2],
   ["sdk/gui/listbox.ts", 5],
   ["sdk/gui/inline-completion.ts", 1],

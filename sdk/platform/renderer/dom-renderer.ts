@@ -297,6 +297,7 @@ function elementFor(
       return document.createElement("div");
     case "label":
     case "desktop-icon-label":
+    case "selection-marquee":
       return document.createElement("div");
     case "text-run":
     case "text":
@@ -1144,6 +1145,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
   if (snapshot.kind === "screensaver-backdrop") element.id = "saver-backdrop";
   if (snapshot.kind === "preview-stamp") element.id = "preview-stamp";
   if (snapshot.kind === "desktop-icon-label") element.dataset.role = "name";
+  if (snapshot.kind === "selection-marquee") element.dataset.yoreSystem = "selection-marquee";
   const documentRoot =
     snapshot.kind === "html-document" ? element.attachShadow({ mode: "open" }) : null;
   const attachment: Attachment = {

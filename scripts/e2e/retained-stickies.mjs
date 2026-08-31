@@ -18,19 +18,23 @@ try {
     waitUntil: "domcontentloaded",
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
-  const path = await page.evaluate(async () => {
-    const [{ createStickyRecord }, registry] = await Promise.all([
+  const sticky = await page.evaluate(async () => {
+    const [{ createStickyRecord }, registry, vfs] = await Promise.all([
       import("/js/apps/stickies/index.ts"),
       import("/js/app-registry.ts"),
+      import("/js/vfs/index.ts"),
     ]);
-    const stickyPath = await createStickyRecord();
-    await registry.openApp("stickies", stickyPath);
-    return stickyPath;
+    const stickyPath = await createStickyRecord({ x: 400, y: 320 });
+    const entry = await vfs.stat(stickyPath);
+    const app = await registry.loadAppModule("stickies");
+    await app.show(stickyPath);
+    return { path: stickyPath, id: entry.id };
   });
 
-  const win = page.locator('.yore-window[app="stickies"]').last();
+  const win = page.locator(`.yore-window[app="stickies"][data-instance-key="${sticky.id}"]`);
   const area = win.getByRole("textbox");
   await area.waitFor();
+  await area.click();
   await page.waitForFunction(
     (element) => getComputedStyle(element).opacity === "1",
     await win.elementHandle(),
@@ -42,7 +46,7 @@ try {
     const entry = await vfs.stat(stickyPath);
     const record = await vfs.readById(entry.id);
     return record.body === "Remember the milk\nCall Alice at 3";
-  }, path);
+  }, sticky.path);
   await win.screenshot({ path: `${out}/pc-950-retained-stickies.png` });
 
   await page.evaluate(async () => {

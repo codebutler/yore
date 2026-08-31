@@ -1,0 +1,168 @@
+js/window-manager/index.ts
+  s_1b377348c37f54::t_90d1b5d9bbbb31 558
+  s_1b377348c37f54::t_1fdbc10f31dbac 561,571-572
+  s_1b377348c37f54::t_0a07e464feb385 213-214,219-221
+  s_1b377348c37f54::t_efc6cab96a03bb 222,527-532
+  s_b27a34417bd4f2::t_a359e2569fc116 223
+js/apps/filer/filer-window.ts
+  s_1b377348c37f54::t_09e0d7551c7d81 35
+  s_1b377348c37f54::t_47514254664712 41
+  s_1b377348c37f54::t_603262bfa4f6c8 96
+  s_1b377348c37f54::t_7c2b3516857c48 477-478
+js/apps/stickies/stickies-window.ts
+  s_1b377348c37f54::t_1719badc8ade16 31
+  s_1b377348c37f54::t_2401a98ad2c86e 79-80
+js/wren/app-dispatch.ts
+  s_1b377348c37f54::t_34759cfcc3382b 72
+  s_1b377348c37f54::t_489d11c5eff519 254-258,260,262,268,272,275,288,290
+  s_1b377348c37f54::t_fabc91aa3f01eb 434,438,447,450,453,456,469,473,476,481-482,489
+  s_1b377348c37f54::t_70aacdece69f15 31
+  s_1b377348c37f54::t_c9a5e0ba2a3f7c 79
+  s_1b377348c37f54::t_75c221bb411f47 77-78,80
+  s_1b377348c37f54::t_8c5c128b0df2e2 135,137-151,155-158,160-165
+  s_1b377348c37f54::t_6f0d2263606c54 40-53,55
+  s_1b377348c37f54::t_a2d9b8729924ed 356
+js/gui-app.ts
+  s_1b377348c37f54::t_6aba67b9cfa1dd 173
+js/apps/buzz/index.ts
+  s_1b377348c37f54::t_096623a5a06012 6-7
+  s_1b377348c37f54::t_0ecbe5ec196d8d 121-122
+js/window-manager/window-el.ts
+  s_1b377348c37f54::t_81474d60b9d396 15
+  s_1b377348c37f54::t_55d554bcf26a77 13-14
+  s_1b377348c37f54::t_f2870ef2ee1163 103-104
+  s_1b377348c37f54::t_777c9313b65c36 97-100,106-109
+js/apps/amp/index.ts
+  s_1b377348c37f54::t_0c340cccc1ca7f 655
+  s_1b377348c37f54::t_fea88eaa09e4cb 11-16
+  s_1b377348c37f54::t_a43b8a95e30506 800
+  s_1b377348c37f54::t_99a064b38c27df 647-648
+  s_1b377348c37f54::t_439c1660193650 776-780,784-785
+  s_1b377348c37f54::t_41a02838d34f58 805
+  s_1b377348c37f54::t_dd7657b15389cd 633,641
+  s_c3b6ea9ab7a35c::t_77438a52aada2f 144
+  s_1b377348c37f54::t_ffa0ff10488bcb 594
+  s_c3b6ea9ab7a35c::t_4959af5f17e375 660
+  s_1b377348c37f54::t_e6c214e5c29e3d 164-168
+  s_1b377348c37f54::t_ac1e37a0d2fc2e 598
+  s_1b377348c37f54::t_def01e25bc6c81 751
+  s_1b377348c37f54::t_d547981282be45 886
+  s_1b377348c37f54::t_cba3171b1d7394 860-861
+  s_1b377348c37f54::t_be0f27f8a81f3e 770
+  s_1b377348c37f54::t_ea647fb6e7e22c 53
+js/yorelink/yorelink-doc.ts
+  s_1b377348c37f54::t_9b25ebdc6faac2 35
+  s_1b377348c37f54::t_7e58325e81e203 63-65
+  s_1b377348c37f54::t_4e1e4fa55c3a7f 231
+  s_1b377348c37f54::t_6adc17f9d36790 67
+js/app-mount.ts
+  s_1b377348c37f54::t_2e5470ff956786 280-281
+  s_1b377348c37f54::t_2cae2dbedbc611 455-456
+  s_1b377348c37f54::t_abb0f3de724545 373
+  s_1b377348c37f54::t_3b8828b726accf 391
+  s_1b377348c37f54::t_5814a1265a7015 362-365
+  s_1b377348c37f54::t_4e588838339291 134-140
+js/apps/butler/tools.ts
+  s_1b377348c37f54::t_76276a6cb89693 54,57-58
+js/apps/archiver/index.ts
+  s_1b377348c37f54::t_595df759e85670 13
+  s_1b377348c37f54::t_1ad170c0417f46 68
+js/app-registry.ts
+  s_1b377348c37f54::t_1af173f7c9e65b 741,744,746-747,752,754,757-759
+  s_1b377348c37f54::t_0a676b5c015ccf 858
+  s_b6926463cf0717::t_c330327ca5ddff 597-601,808,972-992,994-997,999-1004,1011-1021
+  s_1b377348c37f54::t_e258d75fc29197 497
+  s_b6926463cf0717::t_12489507e18ff4 1005-1010
+  s_1b377348c37f54::t_4409541b7b84eb 1107-1110
+  s_1b377348c37f54::t_659b75f07e9399 1085-1089
+  s_1b377348c37f54::t_c9c18867642703 993,998
+  s_1b377348c37f54::t_730687908bac18 554-555
+  s_b6926463cf0717::t_efffc1b6aeaf44 1022-1023
+js/apps/text/index.ts
+  s_1b377348c37f54::t_4c5e82a39a4c0e 80
+js/awareness.ts
+  s_1b377348c37f54::t_1d2eec46028725 9
+  s_1b377348c37f54::t_310aa11073d86c 80-81,86-88
+js/scripting/system-events.ts
+  s_1b377348c37f54::t_ed5ee0fe23d918 83-86,88-90
+  s_1b377348c37f54::t_6424d58ecc9593 116,121
+  s_1b377348c37f54::t_7edd840f1bcd27 22
+  s_1b377348c37f54::t_b95e67814a3d5a 136-137
+js/wren/app-dispatch.test.ts
+  s_1b377348c37f54::t_c25b6650903bab 51-65,67-77
+  s_1b377348c37f54::t_a3ed670721309a 702-709,722
+  s_1b377348c37f54::t_ab877a1ce9db7f 556
+  s_1b377348c37f54::t_d65d9528c21273 732,734,742,746,748-751
+  s_1b377348c37f54::t_d29a5cb1c339c5 178-179
+  s_1b377348c37f54::t_c8134c62256cef 921
+  s_1b377348c37f54::t_c128c26d81675a 201-202
+  s_1b377348c37f54::t_de83ef43d6e326 525-526,533-534,540,549
+  s_1b377348c37f54::t_0862cab8eb5537 288-294
+  s_1b377348c37f54::t_bf73b29e124d8b 213-214
+sdk/gui/window-surface.ts
+  s_1b377348c37f54::t_c19518df8d51eb 1055-1060
+  s_1b377348c37f54::t_8b71646e11dbee 716-723
+js/apps/wine/index.ts
+  s_1b377348c37f54::t_bcd6b21218412c 533,537
+  s_1b377348c37f54::t_8c5b19cb9268cd 20-21
+sdk/platform/window.ts
+  s_1b377348c37f54::t_f9470f632638a6 678-684
+js/apps/machines/screen-host.ts
+  s_1b377348c37f54::t_1cff3da9047c6d 31,33-35,39-40
+  s_1b377348c37f54::t_d8788f05bcbad4 37-38
+  s_b6926463cf0717::t_e483a73b2fed66 5-6,10-11
+js/yorelink/share-dialogs.ts
+  s_1b377348c37f54::t_959f19433ed8e8 187
+  s_1b377348c37f54::t_b7fd08e29dd3d7 25
+  s_1b377348c37f54::t_fe30c8c05343d0 146,162
+  s_c3b6ea9ab7a35c::t_106ca2b2a788b5 55
+js/apps/stickies/index.ts
+  s_1b377348c37f54::t_f98d37458de352 368
+  s_1b377348c37f54::t_b63b9d4fdf140d 326
+  s_1b377348c37f54::t_705453aef1cab7 459,465
+  s_1b377348c37f54::t_f2f44292f9612e 15
+  s_c3b6ea9ab7a35c::t_048b464d7002b8 6-12
+  s_1b377348c37f54::t_a4455a4639a1a0 78
+  s_1b377348c37f54::t_885e94780cde9c 434,436-438
+  s_1b377348c37f54::t_182da85e745391 161,164-165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "1027105e5caefd0a64ff9c8e262368812ed38795",
+  "prompts": {},
+  "sessions": {
+    "s_1b377348c37f54": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "307e0f94-e0c5-4bc7-99de-48f294f8ecfb",
+        "model": "default"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_b27a34417bd4f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0546b-1ac9-72b0-94be-cf7a72f51f1c",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_b6926463cf0717": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "f9406423-66b0-4c9a-b352-7bfbc5ac4e1b",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

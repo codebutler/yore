@@ -110,6 +110,7 @@ export {
 export { RNotice as Notice } from "./widgets/notice.ts";
 export { RBadge, RBadge as Badge } from "./widgets/badge.ts";
 export { RDot, RDot as Dot } from "./widgets/dot.ts";
+export { RInlineCode, RInlineCode as InlineCode } from "./widgets/inline-code.ts";
 // Transitional names for dependency-closed retained subtrees that coexist
 // with legacy widgets during #950. Applications still import the public
 // toolkit facade; implementations remain one-per-file under ./widgets.
@@ -120,6 +121,7 @@ export {
   rAccent,
   rDanger,
   rForeground,
+  rRgb,
   rSuccess,
   rTransparent,
   rWarning,
@@ -2115,18 +2117,6 @@ export class Bold extends Widget {
   constructor(text?: string) {
     super("b");
     if (text !== undefined) this.text(text);
-  }
-}
-/** Inline code — the `<code>`. */
-export class InlineCode extends Widget {
-  constructor(text?: string) {
-    super("code");
-    if (text !== undefined) this.text(text);
-  }
-  /** The "chip" face — tinted bg + tight pad + small radius (server's
-   *  codeChip / weave's code hint chips, unification #420). */
-  chip(): this {
-    return this.bg(accent(0.1)).padY(0).padX(4).rounded(2);
   }
 }
 /** A preformatted block — the `<pre>`. */

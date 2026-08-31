@@ -5,7 +5,7 @@ import { rForeground } from "./widget.ts";
 
 export class RInlineCode extends RLabel {
   constructor(text?: string) {
-    super(text);
+    super(text, "text-run");
     this.mono();
   }
 

@@ -21,7 +21,7 @@
 import { isMobile } from "../../mobile.ts";
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { Box, InlineCode, Progress, Span } from "../../../sdk/gui/toolkit.ts";
+import { Box, InlineCode, Progress, Span, rRgb } from "../../../sdk/gui/toolkit.ts";
 import { createEngineHost } from "../../../sdk/platform/engine-host.ts";
 
 export interface ScummvmDriver {
@@ -44,6 +44,15 @@ export function createScummvmDriver(container: Box): ScummvmDriver {
 
   const placeholderBackground =
     "radial-gradient(ellipse at center, rgb(28 48 80 / 0.5), rgb(0 0 0 / 0.85) 65%), #00050a";
+  const readmeHint = new Box().mT(10).size(14).opacity(0.5).child(new Span("See "));
+  readmeHint.mountRetainedRoot(
+    new InlineCode("vendor/scummvm/README.md")
+      .size(12)
+      .padY(1)
+      .padX(4)
+      .bg(rRgb(255, 255, 255, 0.08))
+      .rounded(2),
+  );
   const placeholderEmpty = new Box()
     .absolute()
     .inset(0)
@@ -65,20 +74,7 @@ export function createScummvmDriver(container: Box): ScummvmDriver {
         .color("#e8a33d")
         .textShadow("0 2px 0 rgb(0 0 0 / 0.7)"),
       new Span("Engine artifacts not vendored.").size(16).opacity(0.85),
-      new Box()
-        .mT(10)
-        .size(14)
-        .opacity(0.5)
-        .children([
-          new Span("See "),
-          new InlineCode("vendor/scummvm/README.md")
-            .font("'Geist Mono', monospace")
-            .size(12)
-            .padY(1)
-            .padX(4)
-            .bg("rgb(255 255 255 / 0.08)")
-            .rounded(2),
-        ]),
+      readmeHint,
     ]);
   const progressLabel = new Span("Loading…").size(16).opacity(0.85).minH(20);
   const progressBar = new Progress().w(280).value(0);

@@ -22,7 +22,7 @@
 
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { Box, Button, InlineCode, Span } from "../../../sdk/gui/toolkit.ts";
+import { Box, Button, InlineCode, Span, rRgb } from "../../../sdk/gui/toolkit.ts";
 import { setDevHook } from "../../../sdk/platform/dom.ts";
 import { createEngineHost } from "../../../sdk/platform/engine-host.ts";
 import * as net from "./net.ts";
@@ -131,25 +131,25 @@ export function createDoomDriver(container: Box): DoomDriver {
   };
 
   // Placeholder (empty state)
+  const readmeHint = new Box()
+    .flexRow()
+    .items("center")
+    .gap(4)
+    .size(14)
+    .opacity(0.6)
+    .child(new Span("See"));
+  readmeHint.mountRetainedRoot(
+    new InlineCode("vendor/doom/README.md")
+      .size(12)
+      .padY(1)
+      .padX(4)
+      .bg(rRgb(255, 255, 255, 0.08))
+      .rounded(2),
+  );
   const placeholderEmpty = placeholder().children([
     title(),
     new Span("Engine artifacts not vendored.").size(16).opacity(0.85),
-    new Box()
-      .flexRow()
-      .items("center")
-      .gap(4)
-      .size(14)
-      .opacity(0.6)
-      .children([
-        new Span("See"),
-        new InlineCode("vendor/doom/README.md")
-          .font("'Geist Mono', monospace")
-          .size(12)
-          .padY(1)
-          .padX(4)
-          .bg("rgb(255 255 255 / 0.08)")
-          .rounded(2),
-      ]),
+    readmeHint,
   ]);
 
   // Modes placeholder

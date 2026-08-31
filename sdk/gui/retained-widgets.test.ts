@@ -230,6 +230,15 @@ test("preformatted code blocks retain semantic content and typography", () => {
       content: { text: "first\nsecond" },
     },
   });
+  const inline = new InlineCode("/Home").chip();
+  expect(inline.snapshot()).toMatchObject({
+    kind: "text-run",
+    state: {
+      content: { text: "/Home" },
+      layout: { mode: "row", inline: true },
+      paint: { typography: { family: "mono" } },
+    },
+  });
 });
 
 test("article and compatibility frame retain semantic native intent", () => {
@@ -1958,7 +1967,7 @@ test("tab panes, stat tiles, trees, and icon actions compose without platform ha
           },
         ],
       },
-      { kind: "label" },
+      { kind: "text-run" },
       { kind: "box", state: { layout: { grow: 1 } } },
       { kind: "button", state: { paint: { recipe: "tint-button" } } },
     ],

@@ -1,0 +1,23 @@
+js/vnet/wan/consent.ts
+  s_c3b6ea9ab7a35c::t_769f7d3f38f162 71
+  s_c3b6ea9ab7a35c::t_70610dc4bfc85a 11-15,17-23,57-60,66,91
+scripts/e2e/retained-wan-consent.mjs
+  s_c3b6ea9ab7a35c::t_769f7d3f38f162 44-47
+  s_c3b6ea9ab7a35c::t_5e06eb5854cf9b 1-43,48-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "7c33a9427c9c8b980da29f90755335fab4c91af9",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

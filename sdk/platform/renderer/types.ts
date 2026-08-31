@@ -230,6 +230,7 @@ export type PaintRecipe =
   | "plain"
   | "window"
   | "toolbar"
+  | "tool-button"
   | "button"
   | "tint-button"
   | "ghost-button"
@@ -304,6 +305,7 @@ export interface TextSelection {
 
 export interface ControlState {
   readonly value?: string;
+  readonly inputType?: "text" | "number";
   readonly checked?: boolean;
   readonly group?: string;
   readonly selected?: boolean;
@@ -345,6 +347,7 @@ export interface SemanticsState {
     | "status"
     | "tab"
     | "tablist"
+    | "toolbar"
     | "textbox"
     | "tree"
     | "treeitem";

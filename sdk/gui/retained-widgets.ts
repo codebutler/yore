@@ -598,6 +598,11 @@ export class RWidget extends RetainedNode {
     return this.own(effect(() => this.semantics({ selected: value.get() })));
   }
 
+  pressed(value: ReadSignal<boolean>, apply: (style: RStyleRefinement) => void): this {
+    this.#stateStyle("selected", apply);
+    return this.own(effect(() => this.semantics({ pressed: value.get() })));
+  }
+
   focusStyle(apply: (style: RStyleRefinement) => void): this {
     return this.#stateStyle("focus", apply);
   }
@@ -1895,7 +1900,9 @@ export class RFormRow extends RBox {
 }
 
 export class RButton extends RWidget {
-  constructor(recipe: "button" | "ghost-button" | "segmented-item" | "tab" = "button") {
+  constructor(
+    recipe: "button" | "tool-button" | "ghost-button" | "segmented-item" | "tab" = "button",
+  ) {
     super("button", recipe);
     this.control({ enabled: true }).semantics({ role: "button" });
   }
@@ -1927,6 +1934,34 @@ export class RButton extends RWidget {
 export class RGhostButton extends RButton {
   constructor() {
     super("ghost-button");
+  }
+}
+
+export class RToolbar extends RBox {
+  constructor() {
+    super("toolbar");
+    this.semantics({ role: "toolbar" });
+  }
+}
+
+export class RToolButton extends RButton {
+  constructor(label?: string) {
+    super("tool-button");
+    if (label !== undefined) this.text(label);
+  }
+
+  bindActive(value: ReadSignal<boolean>): this {
+    return this.pressed(value, (style) => style.bg(rAccent(0.22)).border(rAccent(0.7)));
+  }
+
+  override icon(name: string): this {
+    return this.w(24)
+      .h(22)
+      .p(0)
+      .border(rTransparent())
+      .bg(rTransparent())
+      .hover((style) => style.bg(rAccent(0.12)).border(rAccent(0.55)).color(rAccent()))
+      .child(new RIcon(name));
   }
 }
 
@@ -2058,6 +2093,15 @@ export class RInput extends RTextControl {
     super("text-field", opts.bare ? "bare-input" : "input");
     this.minW(0);
     if (!opts.bare) this.grow().h(26);
+  }
+
+  numeric(opts: { min: number; max: number; step?: number }): this {
+    return this.control({
+      inputType: "number",
+      min: opts.min,
+      max: opts.max,
+      step: opts.step ?? 1,
+    });
   }
 }
 
@@ -3110,6 +3154,8 @@ export {
   RTableHeaderCell as TableHeaderCell,
   RTableCell as TableCell,
   RFormRow as FormRow,
+  RToolbar as Toolbar,
+  RToolButton as ToolButton,
   RButton as Button,
   RGhostButton as GhostButton,
   RInput as Input,

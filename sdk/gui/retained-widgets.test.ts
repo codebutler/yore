@@ -48,6 +48,8 @@ import {
   Spacer,
   StatTile,
   TextArea,
+  Toolbar,
+  ToolButton,
   Tree,
   VirtualList,
   Window,
@@ -251,6 +253,16 @@ test("input surfaces use the closed theme token", () => {
 
   expect(card.snapshot()).toMatchObject({
     state: { paint: { background: { token: "input" } } },
+  });
+});
+
+test("numeric inputs retain their finite control contract", () => {
+  const input = new Input({ bare: true }).numeric({ min: 40, max: 240, step: 1 });
+  expect(input.state.control).toMatchObject({
+    inputType: "number",
+    min: 40,
+    max: 240,
+    step: 1,
   });
 });
 
@@ -941,6 +953,34 @@ test("tabs, tables, status dots, and notices stay semantic retained composition"
   });
   current.set("services");
   expect(tree.childNodes[0]?.childNodes[1]?.state.semantics.selected).toBe(true);
+});
+
+test("retained toolbars expose semantic active and disabled tool buttons", () => {
+  const active = signal(false);
+  const disabled = signal(false);
+  const toolbar = new Toolbar().child(
+    new ToolButton("Play").bindActive(active).bindDisabled(disabled),
+  );
+  const button = toolbar.childNodes[0];
+
+  expect(toolbar.snapshot()).toMatchObject({
+    state: { paint: { recipe: "toolbar" }, semantics: { role: "toolbar" } },
+    children: [
+      {
+        kind: "button",
+        state: {
+          paint: { recipe: "tool-button" },
+          control: { enabled: true },
+          semantics: { role: "button", pressed: false },
+        },
+      },
+    ],
+  });
+  active.set(true);
+  disabled.set(true);
+  expect(button.state.semantics.pressed).toBe(true);
+  expect(button.state.control.enabled).toBe(false);
+  toolbar.dispose();
 });
 
 test("retained data tables render headless sorting state into semantic table nodes", () => {

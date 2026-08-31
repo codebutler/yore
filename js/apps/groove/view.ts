@@ -10,19 +10,18 @@ import {
   Label,
   Icon,
   Input,
+  GhostButton,
   Toolbar,
   ToolButton,
   Widget,
   Span,
   FieldLabel,
-  signal,
-  computed,
-  effect,
   accent,
   bgWindow,
-  type Signal,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+  transparent,
+} from "../../../sdk/gui/retained-widgets.ts";
+import { signal, computed, effect, type Signal } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { onPageHide } from "../../../sdk/platform/dom.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
@@ -101,18 +100,20 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
   // look), not a hand-rolled hover/press recipe.
   const playBtn = new ToolButton()
     .tooltip("Play/Stop")
+    .ariaLabel("Play or stop")
     .child(
       new Icon("play")
         .size(11)
         .lineHeight(1)
         .bindName(computed(() => (playing.get() ? "stop" : "play"))),
     )
-    .selected(playing, (s) => s.bg(accent(0.22)).border(accent(0.7)))
-    .onClick(() => cx.dispatch("toggle-play"));
+    .bindActive(playing)
+    .onClick(() => {
+      cx.dispatch("toggle-play");
+    });
 
   const bpmInput = new Input({ bare: true })
-    .type("number")
-    .numericBounds({ min: 40, max: 240, step: 1 })
+    .numeric({ min: 40, max: 240, step: 1 })
     .value(String(bpm))
     .w(48)
     .h(22)
@@ -127,7 +128,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
       bpm = clampBpm(Number(v));
       saveState();
     })
-    .onCommit(() => bpmInput.value(String(bpm)));
+    .onBlurValue(() => bpmInput.value(String(bpm)));
 
   const toolbar = new Toolbar()
     .child(playBtn)
@@ -145,9 +146,9 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
         .child(bpmInput),
     )
     .child(
-      new ToolButton("CLEAR")
-        .tooltip("Clear all steps")
-        .onClick(() => cx.dispatch("clear-pattern")),
+      new ToolButton("CLEAR").tooltip("Clear all steps").onClick(() => {
+        cx.dispatch("clear-pattern");
+      }),
     )
     .child(new Box().grow())
     .child(
@@ -161,67 +162,57 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
     );
 
   // ── Grid ────────────────────────────────────────────────────────────
-  const grid = new Box()
-    .gridCols(`${LABEL_W}px repeat(16, ${CELL}px)`)
-    .gridAutoRows(CELL)
-    .gap(2)
-    .p(8)
-    .scroll()
-    .alignContent("start");
+  const grid = new Box().flexCol().gap(2).p(8).scroll();
 
   for (let v = 0; v < VOICES.length; v++) {
-    grid.child(
-      new Label()
-        .flexRow()
-        .justify("end")
-        .padR(8)
-        .size(14)
-        .color(accent(0.8))
-        .letterSpacing(0.04)
-        .text(VOICES[v].label),
-    );
+    const row = new Box()
+      .flexRow()
+      .items("center")
+      .gap(2)
+      .flexNone()
+      .child(
+        new Label()
+          .w(LABEL_W)
+          .h(CELL)
+          .flexRow()
+          .items("center")
+          .justify("end")
+          .padR(8)
+          .size(14)
+          .color(accent(0.8))
+          .letterSpacing(0.04)
+          .text(VOICES[v].label),
+      );
     for (let s = 0; s < STEP_COUNT; s++) {
-      grid.child(cellWidget(v, s));
+      row.child(cellWidget(v, s));
     }
+    grid.child(row);
   }
 
   function cellWidget(v: number, s: number): Widget {
     const on = pattern[v][s];
-    const hovered = signal(false);
     const isCurrent = computed(() => playing.get() && currentStep.get() === s);
-    const w = new Box()
+    const w = new GhostButton()
+      .w(CELL)
+      .h(CELL)
+      .minW(0)
+      .p(0)
+      .rounded(0)
+      .ariaLabel(`${VOICES[v].label} step ${s + 1}`)
+      .bindPressed(on)
       .cursor("pointer")
-      .transition("background-color", 80)
-      .onHoverChange((isHovered) => hovered.set(isHovered))
-      .onPointerPress((event) => {
-        if (event.button !== 0) return;
-        toggleStep(v, s);
-        event.preventDefault();
-      });
-    // One effect owns the whole face: the on/current/hover combinations
-    // interleave in ways the fixed hover/selected layer order can't express
-    // (classic: hover beats is-on, is-on+is-current beats both).
+      .motion(["background", "border"], 80)
+      .onClick(() => toggleStep(v, s));
+    // One effect owns the base face and its dynamic hover refinement. The
+    // playhead/on combinations interleave, but remain typed retained paint.
     w.own(
       effect(() => {
         const isOn = on.get();
         const cur = isCurrent.get();
-        const hov = hovered.get();
-        w.bg(
-          isOn
-            ? cur
-              ? accent(1)
-              : hov
-                ? accent(0.85)
-                : accent(0.7)
-            : hov
-              ? accent(0.12)
-              : s % 4 === 0
-                ? accent(0.06) // darker tint on downbeat columns
-                : bgWindow(),
-        );
+        w.bg(isOn ? (cur ? accent(1) : accent(0.7)) : s % 4 === 0 ? accent(0.06) : bgWindow());
         w.border(isOn ? accent(0.85) : chrome40);
-        w.outline(cur ? `1px solid ${accent()}` : "none");
-        if (cur) w.outlineOffset(-1);
+        w.outline(cur ? accent() : transparent(), cur ? 1 : 0, -1);
+        w.hover((style) => style.bg(isOn ? (cur ? accent(1) : accent(0.85)) : accent(0.12)));
       }),
     );
     return w;

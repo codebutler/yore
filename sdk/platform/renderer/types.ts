@@ -20,6 +20,21 @@ import type {
   CodeEditorSelection,
   CodeEditorState,
 } from "./code-editor-contract.ts";
+import type {
+  EngineSurfaceAction,
+  EngineSurfaceLocation,
+  EngineSurfaceLocationChange,
+  EngineSurfaceState,
+} from "./engine-surface-contract.ts";
+
+export type {
+  EngineSurfaceAction,
+  EngineSurfaceId,
+  EngineSurfaceLoad,
+  EngineSurfaceLocation,
+  EngineSurfaceLocationChange,
+  EngineSurfaceState,
+} from "./engine-surface-contract.ts";
 
 export type {
   RichTextAction,
@@ -68,6 +83,7 @@ export type WidgetKind =
   | "separator"
   | "badge"
   | "fieldset"
+  | "form"
   | "legend"
   | "button"
   | "text-field"
@@ -117,6 +133,7 @@ export interface Insets {
 }
 
 export interface LayoutState {
+  readonly boxSizing?: "border-box" | "content-box";
   readonly mode?: "block" | "row" | "column" | "grid" | "stack";
   readonly inline?: boolean;
   readonly position?: "relative" | "absolute";
@@ -441,6 +458,7 @@ export interface ContentState {
   readonly htmlProfile?: "markdown";
   readonly richTextProfile?: RichTextProfile;
   readonly codeEditor?: CodeEditorState;
+  readonly engineSurface?: EngineSurfaceState;
   readonly tooltip?: string;
   readonly canvasScene?: CanvasSceneState;
 }
@@ -525,6 +543,7 @@ export interface InteractionState {
   readonly contextPress?: boolean;
   readonly input?: boolean;
   readonly change?: boolean;
+  readonly submit?: boolean;
   readonly pointer?: boolean;
   readonly wheel?: boolean;
   readonly keyboard?: boolean;
@@ -546,6 +565,11 @@ export interface InteractionState {
   readonly codeEditorSelection?: boolean;
   readonly codeEditorFocus?: boolean;
   readonly webViewNavigation?: boolean;
+  readonly webViewLoad?: boolean;
+  readonly engineSurfaceStatus?: boolean;
+  readonly engineSurfaceLocation?: boolean;
+  readonly engineSurfaceTitle?: boolean;
+  readonly engineSurfaceNewWindow?: boolean;
 }
 
 export interface RetainedState {
@@ -618,7 +642,12 @@ export type RenderCommand =
   | { readonly type: "release-pointer"; readonly id: WidgetId; readonly pointerId: number }
   | { readonly type: "write-clipboard"; readonly id: WidgetId; readonly text: string }
   | { readonly type: "rich-text"; readonly id: WidgetId; readonly action: RichTextAction }
-  | { readonly type: "code-editor"; readonly id: WidgetId; readonly action: CodeEditorAction };
+  | { readonly type: "code-editor"; readonly id: WidgetId; readonly action: CodeEditorAction }
+  | {
+      readonly type: "engine-surface";
+      readonly id: WidgetId;
+      readonly action: EngineSurfaceAction;
+    };
 
 export type RenderResult =
   | { readonly type: "none" }
@@ -661,6 +690,7 @@ export type RetainedEvent =
       readonly value: string;
       readonly checked: boolean | null;
     }
+  | { readonly type: "submit"; readonly id: WidgetId }
   | {
       readonly type: "key";
       readonly id: WidgetId;
@@ -724,6 +754,16 @@ export type RetainedEvent =
             readonly action: string;
           };
     }
+  | { readonly type: "web-view-load"; readonly id: WidgetId }
+  | { readonly type: "engine-surface-status"; readonly id: WidgetId; readonly message: string }
+  | {
+      readonly type: "engine-surface-location";
+      readonly id: WidgetId;
+      readonly location: EngineSurfaceLocation;
+      readonly change: EngineSurfaceLocationChange;
+    }
+  | { readonly type: "engine-surface-title"; readonly id: WidgetId; readonly title: string }
+  | { readonly type: "engine-surface-new-window"; readonly id: WidgetId; readonly url: string }
   | {
       readonly type: "scroll";
       readonly id: WidgetId;

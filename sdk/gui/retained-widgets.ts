@@ -112,6 +112,8 @@ import { RVideoPlayer } from "./widgets/video-player.ts";
 
 export { RWebView } from "./widgets/web-view.ts";
 import { RWebView } from "./widgets/web-view.ts";
+export { REngineSurface } from "./widgets/engine-surface.ts";
+import { REngineSurface } from "./widgets/engine-surface.ts";
 export { RHtmlDocument } from "./widgets/html-document.ts";
 import { RHtmlDocument } from "./widgets/html-document.ts";
 
@@ -169,6 +171,9 @@ import { RTree } from "./widgets/tree.ts";
 export { RFieldset } from "./widgets/fieldset.ts";
 import { RFieldset } from "./widgets/fieldset.ts";
 
+export { RForm } from "./widgets/form.ts";
+import { RForm } from "./widgets/form.ts";
+
 export { RLegend } from "./widgets/legend.ts";
 import { RLegend } from "./widgets/legend.ts";
 
@@ -209,6 +214,9 @@ import { RStatusToggle } from "./widgets/status-toggle.ts";
 
 export { RToolbar } from "./widgets/toolbar.ts";
 import { RToolbar } from "./widgets/toolbar.ts";
+
+export { RThrobber } from "./widgets/throbber.ts";
+import { RThrobber } from "./widgets/throbber.ts";
 
 export { RToolbarSeparator } from "./widgets/toolbar-separator.ts";
 import { RToolbarSeparator } from "./widgets/toolbar-separator.ts";
@@ -368,6 +376,7 @@ export {
   RAudioPlayer as AudioPlayer,
   RVideoPlayer as VideoPlayer,
   RWebView as WebView,
+  REngineSurface as EngineSurface,
   RHtmlDocument as HtmlDocument,
   RRichTextEditor as RichTextEditor,
   RCodeEditor as CodeEditor,
@@ -385,6 +394,7 @@ export {
   RIconGrid as IconGrid,
   RTree as Tree,
   RFieldset as Fieldset,
+  RForm as Form,
   RLegend as Legend,
   RFieldLabel as FieldLabel,
   RTable as Table,
@@ -395,6 +405,7 @@ export {
   RTableCell as TableCell,
   RFormRow as FormRow,
   RToolbar as Toolbar,
+  RThrobber as Throbber,
   RToolbarSeparator as ToolbarSeparator,
   RToolButton as ToolButton,
   RNavGroup as NavGroup,

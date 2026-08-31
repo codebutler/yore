@@ -35,7 +35,6 @@ const ceilings = new Map([
   ["js/apps/scummvm/scummvm-window.ts", 1],
   ["js/apps/sheet/sheet-window.ts", 2],
   ["js/apps/slide/slide-window.ts", 4],
-  ["js/apps/surf/iframe-driver.ts", 1],
   ["js/apps/terminal/terminal-window.ts", 2],
   ["js/apps/tic80/tic80-window.ts", 1],
   ["js/apps/tuxracer/tuxracer-window.ts", 1],

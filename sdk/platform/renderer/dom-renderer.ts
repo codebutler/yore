@@ -9,6 +9,7 @@ import type {
   CodeEditorAction,
   ContentState,
   ControlState,
+  EngineSurfaceAction,
   Insets,
   InteractionState,
   LayoutState,
@@ -38,6 +39,7 @@ import { printRichText, richTextOptions } from "./rich-text-recipes.ts";
 import { pdfBytesFromTallElement } from "../pdf-raster.ts";
 import { CodeEditorSurface } from "../code-editor.ts";
 import { wireIframeNav } from "../web-view-navigation.ts";
+import { EngineSurface } from "../engine-surface.ts";
 
 interface Attachment {
   readonly id: WidgetId;
@@ -50,6 +52,7 @@ interface Attachment {
   richText: RichTextSurface | null;
   richTextProfile: RichTextProfile | null;
   codeEditor: CodeEditorSurface | null;
+  engineSurface: EngineSurface | null;
   readonly capabilityDisposers: Array<() => void>;
   parent: WidgetId | null;
   children: WidgetId[];
@@ -256,6 +259,8 @@ function elementFor(
       return document.createElement("progress");
     case "fieldset":
       return document.createElement("fieldset");
+    case "form":
+      return document.createElement("form");
     case "legend":
       return document.createElement("legend");
     case "field-label":
@@ -277,8 +282,9 @@ function elementFor(
     case "separator":
       return document.createElement("hr");
     case "canvas":
-    case "engine-surface":
       return document.createElement("canvas");
+    case "engine-surface":
+      return document.createElement("div");
     case "media-player":
       return document.createElement(content.mediaType === "audio" ? "audio" : "video");
     case "web-view":
@@ -528,6 +534,7 @@ function nativeControl(attachment: Attachment): HTMLElement {
 
 function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void {
   const style = element.style;
+  if ("boxSizing" in changes) setStyle(style, "box-sizing", changes.boxSizing);
   if ("mode" in changes) {
     const mode = changes.mode;
     setStyle(
@@ -1022,6 +1029,9 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   if ("codeEditor" in changes && changes.codeEditor && attachment.codeEditor) {
     attachment.codeEditor.update(changes.codeEditor);
   }
+  if ("engineSurface" in changes && changes.engineSurface && attachment.engineSurface) {
+    attachment.engineSurface.update(changes.engineSurface);
+  }
 }
 
 function applyControl(attachment: Attachment, changes: Partial<ControlState>): void {
@@ -1140,6 +1150,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     richText: null,
     richTextProfile: null,
     codeEditor: null,
+    engineSurface: null,
     capabilityDisposers: [],
     parent: null,
     children: [],
@@ -1170,7 +1181,39 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     attachment.codeEditor = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
+  if (snapshot.kind === "engine-surface") {
+    const state = snapshot.state.content.engineSurface;
+    if (!state) throw new Error("retained engine surface requires initial state");
+    const surface = new EngineSurface(attachment.element, state, {
+      onStatus: (message) => {
+        tree.events({ type: "engine-surface-status", id: attachment.id, message });
+      },
+      onLocation: (location, change) => {
+        tree.events({
+          type: "engine-surface-location",
+          id: attachment.id,
+          location,
+          change,
+        });
+      },
+      onTitle: (title) => {
+        tree.events({ type: "engine-surface-title", id: attachment.id, title });
+      },
+      onNewWindow: (url) => {
+        tree.events({ type: "engine-surface-new-window", id: attachment.id, url });
+      },
+    });
+    attachment.engineSurface = surface;
+    attachment.capabilityDisposers.push(() => surface.dispose());
+  }
   if (snapshot.kind === "web-view" && attachment.element instanceof HTMLIFrameElement) {
+    const onLoad = () => {
+      tree.events({ type: "web-view-load", id: attachment.id });
+    };
+    attachment.element.addEventListener("load", onLoad);
+    attachment.capabilityDisposers.push(() =>
+      attachment.element.removeEventListener("load", onLoad),
+    );
     attachment.capabilityDisposers.push(
       wireIframeNav(attachment.element, {
         onLink: (href) => {
@@ -1312,6 +1355,12 @@ function codeEditorCommand(attachment: Attachment, action: CodeEditorAction) {
   const surface = attachment.codeEditor;
   if (!surface) throw new Error("code-editor command requires a code-editor capability");
   return surface.command(action);
+}
+
+function engineSurfaceCommand(attachment: Attachment, action: EngineSurfaceAction): void {
+  const surface = attachment.engineSurface;
+  if (!surface) throw new Error("engine-surface command requires an engine-surface capability");
+  surface.command(action);
 }
 
 function richTextCommand(
@@ -1811,6 +1860,10 @@ function installEventRouting(tree: DomTree, root: HTMLElement): void {
     };
   listen(tree, root, "focusin", focus(true));
   listen(tree, root, "focusout", focus(false));
+  listen(tree, root, "submit", (event) => {
+    const target = interactionAttachment(tree, event, "submit");
+    if (target) respond(event, tree.events({ type: "submit", id: target.id }));
+  });
   listen(
     tree,
     root,
@@ -1966,6 +2019,9 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
         const result = codeEditorCommand(current, command.action);
         return result ? { type: "code-editor", result } : { type: "none" };
       }
+      case "engine-surface":
+        engineSurfaceCommand(current, command.action);
+        return { type: "none" };
     }
   }
 

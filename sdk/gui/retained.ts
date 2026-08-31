@@ -134,6 +134,11 @@ function interactionFor(type: RetainedEvent["type"]): keyof InteractionState {
   if (type === "code-editor-selection") return "codeEditorSelection";
   if (type === "code-editor-focus") return "codeEditorFocus";
   if (type === "web-view-navigation") return "webViewNavigation";
+  if (type === "web-view-load") return "webViewLoad";
+  if (type === "engine-surface-status") return "engineSurfaceStatus";
+  if (type === "engine-surface-location") return "engineSurfaceLocation";
+  if (type === "engine-surface-title") return "engineSurfaceTitle";
+  if (type === "engine-surface-new-window") return "engineSurfaceNewWindow";
   return type;
 }
 
@@ -229,6 +234,13 @@ export class RetainedNode {
     phase: RetainedEventPhase = "bubble",
   ): this {
     return this.#on("change", handler, phase);
+  }
+
+  onSubmitEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "submit" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("submit", handler, phase);
   }
 
   onKeyEvent(
@@ -327,6 +339,41 @@ export class RetainedNode {
     phase: RetainedEventPhase = "bubble",
   ): this {
     return this.#on("web-view-navigation", handler, phase);
+  }
+
+  onWebViewLoadEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "web-view-load" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("web-view-load", handler, phase);
+  }
+
+  onEngineSurfaceStatusEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "engine-surface-status" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("engine-surface-status", handler, phase);
+  }
+
+  onEngineSurfaceLocationEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "engine-surface-location" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("engine-surface-location", handler, phase);
+  }
+
+  onEngineSurfaceTitleEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "engine-surface-title" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("engine-surface-title", handler, phase);
+  }
+
+  onEngineSurfaceNewWindowEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "engine-surface-new-window" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("engine-surface-new-window", handler, phase);
   }
 
   onScrollEvent(

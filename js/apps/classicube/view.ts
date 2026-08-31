@@ -2,8 +2,8 @@
 // no-DOM gate). It builds only the black stage + a loading/error overlay and
 // hands the stage's raw element out via `Widget.hostEl` — the genuinely
 // DOM-owning wasm host (engine.js) mounts its <canvas> into it and binds
-// emscripten there. Same `.hostEl()` escape-hatch pattern as Surf's iframe
-// (iframe-driver.ts) and Machines' guest screen (screen-host.ts): the host
+// emscripten there. Same `.hostEl()` escape-hatch pattern as Machines' guest
+// screen (screen-host.ts): the host
 // element is an opaque `Host` here, passed straight to engine.js.
 
 import {

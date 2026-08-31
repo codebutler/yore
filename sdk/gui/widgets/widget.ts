@@ -262,6 +262,10 @@ export class RWidget extends RetainedNode {
     return this.layout({ position: "relative" });
   }
 
+  boxBorder(): this {
+    return this.layout({ boxSizing: "border-box" });
+  }
+
   absolute(): this {
     return this.layout({ position: "absolute" });
   }

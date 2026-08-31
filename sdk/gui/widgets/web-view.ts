@@ -47,6 +47,10 @@ export class RWebView extends RWidget {
       }
     });
   }
+
+  onLoad(handler: () => void): this {
+    return this.onWebViewLoadEvent(() => handler());
+  }
 }
 
 /** Trusted, in-process rendered document content. The closed profile selects a

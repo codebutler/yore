@@ -106,6 +106,12 @@ export class RTextControl extends RWidget {
     });
   }
 
+  onFocus(handler: () => void): this {
+    return this.onFocusEvent((event) => {
+      if (event.focused) handler();
+    });
+  }
+
   clearValue(): this {
     return this.control({ value: "" });
   }

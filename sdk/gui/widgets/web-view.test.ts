@@ -5,11 +5,13 @@ import { RWebView } from "./web-view.ts";
 test("WebView retains sandboxed document state and typed in-document navigation", () => {
   const renderer = new RecordingRenderer();
   const calls: unknown[] = [];
+  let loads = 0;
   const view = new RWebView()
     .sandbox("allow-same-origin allow-forms")
     .document("<p>Preview</p>")
     .onLink((href) => calls.push(["link", href]))
-    .onForm((method, fields, action) => calls.push([method, fields, action]));
+    .onForm((method, fields, action) => calls.push([method, fields, action]))
+    .onLoad(() => loads++);
   view.mount(renderer, "preview");
 
   expect(view.snapshot()).toMatchObject({
@@ -19,7 +21,7 @@ test("WebView retains sandboxed document state and typed in-document navigation"
         webSandbox: "allow-same-origin allow-forms",
         webDocument: "<p>Preview</p>",
       },
-      interactions: { webViewNavigation: true },
+      interactions: { webViewNavigation: true, webViewLoad: true },
     },
   });
 
@@ -28,6 +30,7 @@ test("WebView retains sandboxed document state and typed in-document navigation"
     id: view.id,
     navigation: { type: "link", href: "/about.md" },
   });
+  renderer.emit({ type: "web-view-load", id: view.id });
   renderer.emit({
     type: "web-view-navigation",
     id: view.id,
@@ -42,4 +45,5 @@ test("WebView retains sandboxed document state and typed in-document navigation"
     ["link", "/about.md"],
     ["POST", { message: "hello" }, "/guestbook.md"],
   ]);
+  expect(loads).toBe(1);
 });

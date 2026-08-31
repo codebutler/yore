@@ -2092,12 +2092,6 @@
           "exports": ["start", "stop"]
         },
         {
-          "path": "js/net-web/iframe-nav.ts",
-          "title": "iframe-nav",
-          "blurb": "Transitional compatibility export for Surf's legacy ContentFrame driver.",
-          "exports": []
-        },
-        {
           "path": "js/net-web/index.ts",
           "title": "index",
           "blurb": "Public façade for the net-web subsystem, consumed by the Surf app.",

@@ -29,6 +29,7 @@ import {
   TextArea,
   Window,
   accent,
+  bgInput,
   fg,
   percent,
 } from "./retained-widgets.ts";
@@ -173,6 +174,14 @@ test("named paint states and display typography remain closed retained state", (
 
   selected.set(true);
   expect(button.state.semantics.selected).toBe(true);
+});
+
+test("input surfaces use the closed theme token", () => {
+  const card = new Box().bg(bgInput());
+
+  expect(card.snapshot()).toMatchObject({
+    state: { paint: { background: { token: "input" } } },
+  });
 });
 
 test("retained controls synchronize typed native value events", () => {

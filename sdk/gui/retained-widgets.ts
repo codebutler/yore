@@ -37,6 +37,7 @@ export const rWarning = (opacity = 1): ThemeColor => ({ token: "warning", opacit
 export const rSuccess = (opacity = 1): ThemeColor => ({ token: "success", opacity });
 export const rDanger = (opacity = 1): ThemeColor => ({ token: "danger", opacity });
 export const rWindow = (): ThemeColor => ({ token: "window" });
+export const rInput = (): ThemeColor => ({ token: "input" });
 export const rTransparent = (): ThemeColor => ({ rgb: [0, 0, 0], opacity: 0 });
 export const px = (value: number): Length => ({ unit: "px", value });
 export const percent = (value: number): Length => ({ unit: "percent", value });
@@ -1193,5 +1194,6 @@ export {
   rSuccess as success,
   rDanger as danger,
   rWindow as bgWindow,
+  rInput as bgInput,
   rTransparent as transparent,
 };

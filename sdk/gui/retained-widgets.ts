@@ -261,6 +261,8 @@ import { RNavGroup } from "./widgets/nav-group.ts";
 export { RInput } from "./widgets/input.ts";
 import { RInput } from "./widgets/input.ts";
 
+export { RListbox, type RListboxOptions } from "./widgets/listbox.ts";
+
 export { RTextArea } from "./widgets/text-area.ts";
 import { RTextArea } from "./widgets/text-area.ts";
 export { RSearchField } from "./widgets/search-field.ts";

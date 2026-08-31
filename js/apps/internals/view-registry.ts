@@ -7,6 +7,7 @@
 import {
   Box,
   Label,
+  RLabel,
   TextArea,
   EmptyState,
   Tree,
@@ -16,6 +17,9 @@ import {
   effect,
   bindWidget,
   accent,
+  rAccent,
+  rButton,
+  autoLength,
   fg,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
@@ -70,8 +74,8 @@ export function buildRegistryTab(): Box {
   );
 
   // .mon-reg-count
-  const countLabel = new Label()
-    .mL("auto")
+  const countLabel = new RLabel()
+    .mL(autoLength())
     .size(12)
     .opacity(0.6)
     .padR(4)
@@ -84,18 +88,7 @@ export function buildRegistryTab(): Box {
   const delDisabled = computed(() => selection.get()?.kind !== "leaf");
   const delBtn = monBtn("Delete")
     .bindDisabled(delDisabled)
-    .bindStyle(
-      "opacity",
-      computed(() => (delDisabled.get() ? "0.4" : "1")),
-    )
-    .bindStyle(
-      "background",
-      computed(() => (delDisabled.get() ? "var(--bg-button)" : accent(0.08))),
-    )
-    .bindStyle(
-      "cursor",
-      computed(() => (delDisabled.get() ? "var(--cursor-not-allowed)" : "var(--cursor-pointer)")),
-    )
+    .bindBackground(computed(() => (delDisabled.get() ? rButton() : rAccent(0.08))))
     .onClick(() => void onDelete());
   const toolbar = monToolbar()
     .child(monBtn("New Key").onClick(() => void onNewKey()))

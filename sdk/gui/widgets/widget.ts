@@ -144,6 +144,11 @@ export class RStyleRefinement {
     this.value = { ...this.value, outline: { color, width, offset, pattern } };
     return this;
   }
+
+  underline(): this {
+    this.value = { ...this.value, underline: true };
+    return this;
+  }
 }
 
 export class RWidget extends RetainedNode {

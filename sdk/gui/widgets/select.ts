@@ -10,21 +10,32 @@ export class RSelect extends RWidget {
   constructor(entries: readonly RSelectEntry[] = []) {
     super("select", "select");
     this.control({ enabled: true });
+    this.options(entries);
+  }
+
+  options(entries: readonly RSelectEntry[]): this {
+    const children: RWidget[] = [];
     let group: { label: string; options: RSelectOption[] } | null = null;
     for (const entry of entries) {
       if (!isSelectOption(entry)) {
         group = { label: entry.header, options: [] };
-        this.child(new ROptionGroup(group.label, group.options));
+        children.push(new ROptionGroup(group.label, group.options));
       } else if (group) {
         group.options.push(entry);
-        const current = this.childNodes.at(-1);
+        const current = children.at(-1);
         if (current instanceof ROptionGroup) {
           current.child(new ROption(entry.value, entry.label, entry.trailingIcon));
         }
       } else {
-        this.child(new ROption(entry.value, entry.label, entry.trailingIcon));
+        children.push(new ROption(entry.value, entry.label, entry.trailingIcon));
       }
     }
+    this.replaceChildren(children);
+    return this;
+  }
+
+  bindOptions(entries: ReadSignal<readonly RSelectEntry[]>): this {
+    return this.own(effect(() => this.options(entries.get())));
   }
 
   value(value: string): this {

@@ -13,12 +13,12 @@ import {
   Label,
   RGlyph,
   RLabel,
+  RBox,
   Toolbar,
   ToolButton,
   Spacer,
   Slider,
   StatusBar,
-  accent,
   rAccent,
   signal,
   type WindowChrome,
@@ -64,17 +64,17 @@ export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHa
     .value(96)
     .w(80)
     .onInput((v) => opts.onDetail(v));
-  const detail = new Box()
+  const detail = new RBox()
     .flexRow()
     .gap(6)
-    .color(accent(0.85))
+    .color(rAccent(0.85))
     .size(13)
     .letterSpacing(0.04)
-    .child(new Label().text("DETAIL"));
+    .child(new RLabel().text("DETAIL"));
   detail.child(detailSlider);
 
   const toolbar = new Toolbar()
-    .borderBottom(accent(0.4))
+    .borderBottom(rAccent(0.4))
     .child(filterBtn)
     .child(snapBtn)
     .child(new Spacer())

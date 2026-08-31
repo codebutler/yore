@@ -15,12 +15,16 @@ import {
   Toolbar,
   ToolButton,
   RIcon,
-  SearchField,
+  RBox,
+  RSpan,
+  RSearchField,
   StatusBar,
-  each,
+  retainedEach,
   effect,
   computed,
-  accent,
+  rAccent,
+  rWindow,
+  percent,
   type WindowChrome,
   type ReadSignal,
 } from "../../../sdk/gui/toolkit.ts";
@@ -79,32 +83,32 @@ export function buildAtlasView(chrome: WindowChrome): AtlasViewHandle {
   ]);
 
   const suggestRow = (c: CitySuggestion) =>
-    new Box()
+    new RBox()
       .padX(8)
       .padY(3)
       .nowrap()
       .cursor("pointer")
-      .hover((s) => s.bg(accent(0.25)))
+      .hover((s) => s.bg(rAccent(0.25)))
       .onClick(() => {
         state.query.set(c.name);
         engine.goToCity(c);
       })
-      .child(new Span().text(c.state ? `${c.name}, ${c.state}` : c.name));
+      .child(new RSpan().text(c.state ? `${c.name}, ${c.state}` : c.name));
 
-  const suggestList = each(state.suggestions, suggestRow)
+  const suggestList = retainedEach(state.suggestions, suggestRow)
     .absolute()
-    .top("100%")
+    .top(percent(100))
     .right(0)
     .z(20)
     .minW(170)
     .maxH(240)
     .scrollY()
-    .bg("var(--bg-window)")
-    .border(accent(0.3))
-    .shadow(`2px 2px 0 ${accent(0.2)}`)
+    .bg(rWindow())
+    .border(rAccent(0.3))
+    .shadow(rAccent(0.2), 2, 2, 0)
     .bindVisible(computed(() => state.suggestions.get().length > 0));
 
-  const search = new SearchField(state.query, { placeholder: "Find a city…" })
+  const search = new RSearchField(state.query, { placeholder: "Find a city…" })
     .w(190)
     .relative()
     .onEnter((v) => engine.searchEnter(v))
@@ -118,10 +122,10 @@ export function buildAtlasView(chrome: WindowChrome): AtlasViewHandle {
     }),
   );
 
-  const searchWrap = new Box().relative();
+  const searchWrap = new RBox().relative();
   searchWrap.children([search, suggestList]);
 
-  toolbar.child(new Box().grow()); // pushes the search field to the toolbar's end
+  toolbar.child(new RBox().grow()); // pushes the search field to the toolbar's end
   toolbar.child(searchWrap);
 
   const coords = new Span().opacity(0.8);

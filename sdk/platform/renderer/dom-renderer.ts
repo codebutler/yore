@@ -93,6 +93,7 @@ const RETAINED_CSS = `
 [data-yore-recipe="button"] { box-sizing:border-box; min-width:72px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:3px 12px; background:var(--bg-button); color:rgb(var(--c-fg) / .9); font:inherit; line-height:18px; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="button"]:hover:not(:disabled) { background:rgb(var(--c-accent) / .1); }
 [data-yore-recipe="button"]:active:not(:disabled) { transform:translateY(1px); }
+[data-yore-recipe="button"]:disabled, [data-yore-recipe="tint-button"]:disabled { opacity:.4; cursor:var(--cursor-not-allowed, not-allowed); pointer-events:none; }
 [data-yore-recipe="tint-button"] { box-sizing:border-box; min-width:0; border:1px solid rgb(var(--c-accent) / .35); border-radius:0; padding:4px 12px; background:rgb(var(--c-accent) / .08); color:rgb(var(--c-fg) / .9); font:inherit; font-size:13px; line-height:13px; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="tint-button"]:hover:not(:disabled), [data-yore-recipe="tint-button"]:active:not(:disabled) { background:rgb(var(--c-accent) / .18); }
 [data-yore-recipe="ghost-button"] { box-sizing:border-box; min-width:0; border:1px solid transparent; border-radius:0; background:transparent; color:rgb(var(--c-fg) / .9); font:inherit; cursor:var(--cursor-pointer, pointer); }
@@ -102,6 +103,7 @@ textarea[data-yore-recipe="input"] { height:auto; padding:4px 6px; font-family:'
 [data-yore-recipe="bare-input"] { box-sizing:border-box; min-width:0; border:0; border-radius:0; padding:0; background:transparent; color:inherit; font-family:inherit; outline:none; }
 [data-yore-recipe="select"] { box-sizing:border-box; min-width:0; height:28px; appearance:none; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 22px 4px 6px; background-color:var(--bg-input); background-image:linear-gradient(45deg, transparent 50%, rgb(var(--c-accent) / .55) 50%),linear-gradient(135deg, rgb(var(--c-accent) / .55) 50%, transparent 50%); background-position:calc(100% - 8px) 12px,calc(100% - 5px) 12px; background-repeat:no-repeat; background-size:3px 3px; color:rgb(var(--c-fg) / .9); font-family:'VT323',monospace; font-size:14px; letter-spacing:.03em; line-height:18px; outline:none; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="select"]:focus { border-color:rgb(var(--c-accent) / .8); }
+[data-yore-recipe="listbox"] { box-sizing:border-box; display:flex; flex-direction:column; min-width:120px; max-height:360px; overflow-y:auto; border:1px solid rgb(var(--c-accent) / .55); background:var(--bg-window); color:rgb(var(--c-fg)); box-shadow:2px 2px 0 rgb(var(--c-accent) / .2); padding:2px 0; font-family:'VT323',monospace; font-size:14px; pointer-events:auto; }
 [data-yore-recipe="list-row"] { box-sizing:border-box; }
 [data-yore-recipe="scroll-region"] { position:relative; }
 [data-yore-recipe="data-table-header"], [data-yore-recipe="data-table-header-sortable"] { background:color-mix(in srgb,rgb(var(--c-accent)) 12%,var(--bg-window)); }
@@ -216,6 +218,8 @@ textarea[data-yore-recipe="input"] { height:auto; padding:4px 6px; font-family:'
 [data-yore-paint-focusWithin~="weight"]:focus-within { font-weight:var(--yore-focusWithin-weight) !important; }
 [data-yore-paint-focusWithin~="transform"]:focus-within { transform:var(--yore-focusWithin-transform) !important; }
 [data-yore-paint-focusWithin~="outline"]:focus-within { outline:var(--yore-focusWithin-outline) !important; outline-offset:var(--yore-focusWithin-outline-offset) !important; }
+[data-yore-paint-hover~="underline"]:hover { text-decoration:underline !important; }
+*:hover > [data-yore-paint-parentHover~="underline"] { text-decoration:underline !important; }
 `;
 
 let retainedGlyphProvider: ((element: HTMLElement, spec: unknown) => void) | null = null;
@@ -233,6 +237,7 @@ class DomTree {
   readonly drags = new Map<number, DragTrack>();
   readonly suppressedClicks = new Set<WidgetId>();
   readonly resizeObserver: ResizeObserver;
+  portalRoot: HTMLElement | null = null;
   stopped = false;
 
   constructor(
@@ -253,6 +258,23 @@ class DomTree {
       }
     });
   }
+}
+
+function ensurePortalRoot(tree: DomTree): HTMLElement {
+  if (tree.portalRoot) return tree.portalRoot;
+  const root = document.createElement("div");
+  root.dataset.yoreRetainedPortal = "";
+  root.style.position = "fixed";
+  root.style.inset = "0";
+  root.style.zIndex = "110000";
+  root.style.pointerEvents = "none";
+  const style = document.createElement("style");
+  style.textContent = tree.styleElement.textContent;
+  root.append(style);
+  document.body.append(root);
+  tree.portalRoot = root;
+  installEventRouting(tree, root, false);
+  return root;
 }
 
 function elementFor(
@@ -1024,6 +1046,11 @@ function applyPaintRefinement(
     `${prefix}weight`,
     refinement?.weight === "medium" ? "500" : refinement?.weight?.toString(),
   );
+  setStyle(
+    element.style,
+    `${prefix}underline`,
+    refinement?.underline === undefined ? undefined : refinement.underline ? "underline" : "none",
+  );
   setStyle(element.style, `${prefix}transform`, transform(refinement?.transform));
   setAttribute(
     element,
@@ -1364,6 +1391,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
   if (snapshot.kind === "preview-stamp") element.id = "preview-stamp";
   if (snapshot.kind === "desktop-icon-label") element.dataset.role = "name";
   if (snapshot.kind === "selection-marquee") element.dataset.yoreSystem = "selection-marquee";
+  if (snapshot.kind === "popover") element.classList.add("yore-popup");
   const documentRoot =
     snapshot.kind === "html-document" ? element.attachShadow({ mode: "open" }) : null;
   const attachment: Attachment = {
@@ -1594,13 +1622,26 @@ function reconcileChildren(
     }
   }
   const realized = snapshots.map((snapshot) => realize(tree, snapshot));
+  const inline = realized.filter((child) => child.kind !== "popover");
   let before: ChildNode | null = null;
-  for (let index = realized.length - 1; index >= 0; index--) {
-    const child = realized[index];
+  for (let index = inline.length - 1; index >= 0; index--) {
+    const child = inline[index];
     if (child.element.parentNode !== parent.element || child.element.nextSibling !== before) {
       placeBefore(parent.element, child.element, before);
     }
     before = child.element;
+  }
+  const portaled = realized.filter((child) => child.kind === "popover");
+  if (portaled.length > 0) {
+    const portalRoot = ensurePortalRoot(tree);
+    before = null;
+    for (let index = portaled.length - 1; index >= 0; index--) {
+      const child = portaled[index];
+      if (child.element.parentNode !== portalRoot || child.element.nextSibling !== before) {
+        placeBefore(portalRoot, child.element, before);
+      }
+      before = child.element;
+    }
   }
   for (const child of realized) {
     if (child.parent !== null && child.parent !== parent.id) {
@@ -1876,7 +1917,7 @@ function listen(
   tree.listeners.push(() => element.removeEventListener(type, listener, capture));
 }
 
-function installEventRouting(tree: DomTree, root: HTMLElement): void {
+function installEventRouting(tree: DomTree, root: HTMLElement, installGlobal = true): void {
   listen(tree, root, "click", (nativeEvent) => {
     const event = nativeEvent as MouseEvent;
     for (const value of event.composedPath()) {
@@ -2006,8 +2047,10 @@ function installEventRouting(tree: DomTree, root: HTMLElement): void {
       );
     }
   };
-  document.addEventListener("click", outsidePress);
-  tree.listeners.push(() => document.removeEventListener("click", outsidePress));
+  if (installGlobal) {
+    document.addEventListener("click", outsidePress);
+    tree.listeners.push(() => document.removeEventListener("click", outsidePress));
+  }
   listen(tree, root, "input", (event) => {
     const target = eventAttachment(tree, event);
     if (!target) return;
@@ -2414,6 +2457,8 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
     for (const dispose of tree.listeners.splice(0)) dispose();
     forget(tree, tree.rootId);
     tree.styleElement.remove();
+    tree.portalRoot?.remove();
+    tree.portalRoot = null;
     tree.attachments.clear();
   }
 }

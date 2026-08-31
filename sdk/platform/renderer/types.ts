@@ -351,6 +351,7 @@ export interface PaintRefinementState {
   readonly transform?: TransformState;
   readonly opacity?: number;
   readonly weight?: "normal" | "medium" | "bold" | number;
+  readonly underline?: boolean;
 }
 
 export interface NamedPaintStates {
@@ -402,6 +403,7 @@ export type PaintRecipe =
   | "input"
   | "bare-input"
   | "select"
+  | "listbox"
   | "list-row"
   | "scroll-region"
   | "data-table-header"

@@ -14,6 +14,7 @@
 import {
   Window,
   Box,
+  RBox,
   Label,
   Toolbar,
   ToolButton,
@@ -57,7 +58,7 @@ export interface SlideViewOpts {
 export interface SlideViewHandle {
   root: Window;
   stageHost: Box;
-  paintColorHost: Box;
+  paintColorHost: RBox;
   setActiveTool(tool: string): void;
   setActivePaintTool(tool: string): void;
   setPaintActive(active: boolean): void;
@@ -118,10 +119,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
   toolbar
     .child(actionButton("play", "Play", () => opts.onPlay()))
     .child(actionButton("expand", "Present (Fullscreen)", () => opts.onPresent()))
-    .bindStyle(
-      "display",
-      computed(() => (playActive.get() ? "none" : "flex")),
-    );
+    .bindVisible(computed(() => !playActive.get()));
 
   // ── Play bar (visible only during a windowed Play run) ────────────────────
   const playBar = new Box()
@@ -160,7 +158,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
       .onClick(() => opts.onPaintToolPick(t.id));
 
   // Color picker is a known toolkit gap (`<input type=color>`) — driver-owned.
-  const paintColorHost = new Box().w(28).h(22).tooltip("Color");
+  const paintColorHost = new RBox().w(28).h(22).tooltip("Color");
   const paintSize = new Slider({ min: 1, max: 12 })
     .value(1)
     .w(90)
@@ -171,10 +169,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
     .children(PAINT_TOOLS.map(paintToolButton))
     .child(paintColorHost);
   paintToolbar.child(paintSize);
-  paintToolbar.bindStyle(
-    "display",
-    computed(() => (paintActive.get() && !playActive.get() ? "flex" : "none")),
-  );
+  paintToolbar.bindVisible(computed(() => paintActive.get() && !playActive.get()));
 
   // ── Stage host (driver-owned card region) ─────────────────────────────────
   const stageHost = new Box().grow().minH(0).flexCol();

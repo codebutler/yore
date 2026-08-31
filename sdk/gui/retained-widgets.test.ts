@@ -50,6 +50,7 @@ import {
   RBox,
   RLabel,
   RLink,
+  RListbox,
   RMenuButton,
   RSelectList,
   RViewToggle,
@@ -2029,6 +2030,35 @@ test("outside-press dismissal and felt surfaces stay renderer-owned", () => {
   expect(dismissals).toBe(1);
 
   mounted.dispose();
+});
+
+test("retained listbox owns semantic popup dismissal without a native surface", () => {
+  const renderer = new RecordingRenderer();
+  const anchor = new RBox();
+  let dismissals = 0;
+  const listbox = new RListbox<string>({
+    anchor,
+    renderRow: (value) => new RLabel(value),
+    onActivate: () => {},
+    onDismiss: () => dismissals++,
+  });
+  const root = new RBox().child(anchor).child(listbox);
+  root.mount(renderer, "retained-listbox");
+
+  expect(listbox.snapshot()).toMatchObject({
+    kind: "popover",
+    state: {
+      layout: { position: "fixed", hidden: true },
+      paint: { recipe: "listbox" },
+      semantics: { role: "listbox" },
+      interactions: { outsidePress: true },
+    },
+  });
+  renderer.emit({ type: "outside-press", id: listbox.id });
+  expect(dismissals).toBe(1);
+  expect(listbox.lifecycle).toBe("disposed");
+  expect(root.childNodes).toEqual([anchor]);
+  root.dispose();
 });
 
 test("keyed List retains rows, updates item signals, and disposes removed scopes", async () => {

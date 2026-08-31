@@ -269,7 +269,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
       canGoForward: nav.canGoForward,
       canGoUp: nav.canGoUp,
     });
-    v.pathBarBox.replaceChildren(pathBar);
+    v.pathBarBox.replaceChildren([pathBar]);
 
     folderView?.destroy();
     const findOpen = v.findVisible.get() && !!v.findQuery.get().trim();

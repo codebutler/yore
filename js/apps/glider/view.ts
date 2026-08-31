@@ -10,12 +10,14 @@ import {
   Window,
   Box,
   Label,
-  Button,
+  RButton,
+  RLabel,
   Toolbar,
   StatusBar,
   Spacer,
   signal,
   fg,
+  rForeground,
   bgWindow,
   type ReadSignal,
   type WindowChrome,
@@ -59,9 +61,15 @@ function gliderView(cx: ViewCx, opts: GliderViewOpts): GliderViewBody {
   cx.chrome.onKey((e) => opts.onKeyDown(e));
 
   const toolbar = new Toolbar()
-    .child(new Button("New Game").onClick(() => cx.dispatch("new")))
+    .child(
+      new RButton().text("New Game").onClick(() => {
+        cx.dispatch("new");
+      }),
+    )
     .child(new Spacer())
-    .child(new Label().text("← → thrust · SPACE flip · ESC pause").size(12).color(fg(0.55)));
+    .child(
+      new RLabel().text("← → thrust · SPACE flip · ESC pause").size(12).color(rForeground(0.55)),
+    );
 
   // The fixed-size stage host — sized + populated by glider-window.ts.
   const stageHost = new Box().flexNone();

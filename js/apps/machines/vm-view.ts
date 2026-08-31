@@ -27,7 +27,8 @@ import {
   Box,
   Span,
   Icon,
-  Button,
+  RButton,
+  RIcon,
   Input,
   StatusBar,
   SplitView,
@@ -40,6 +41,7 @@ import {
   effect,
   keyframes,
   accent,
+  rAccent,
   fg,
   bgWindow,
   monoFont,
@@ -126,14 +128,14 @@ export interface VmViewOpts {
   onMonitorCommand: (cmd: string) => void;
 }
 
-function vmToolBtn(icon: string, tip: string, onClick: () => void): Button {
-  return new Button()
+function vmToolBtn(icon: string, tip: string, onClick: () => void): RButton {
+  return new RButton()
     .minW(0)
     .padX(10)
-    .hover((s) => s.bg(accent(0.12)))
-    .active((s) => s.bg(accent(0.2)))
+    .hover((s) => s.bg(rAccent(0.12)))
+    .active((s) => s.bg(rAccent(0.2)))
     .tooltip(tip)
-    .child(new Icon(icon))
+    .child(new RIcon(icon))
     .onClick(onClick);
 }
 
@@ -204,7 +206,7 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
   // (QEMU always does); it flips the console panel open/closed.
   const debugBtn = vmToolBtn("terminal", "Debug Console", () => monitorOpen.set(!monitorOpen.get()))
     .bindVisible(hasMonitor)
-    .selected(monitorOpen, (s) => s.bg(accent(0.2)));
+    .selected(monitorOpen, (s) => s.bg(rAccent(0.2)));
 
   const toolbar = new Toolbar();
   toolbar.children([

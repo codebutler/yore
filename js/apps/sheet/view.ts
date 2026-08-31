@@ -12,6 +12,7 @@ import {
   Window,
   Box,
   Label,
+  RLabel,
   Toolbar,
   ToolButton,
   ToolbarSeparator,
@@ -22,6 +23,7 @@ import {
   computed,
   accent,
   rAccent,
+  rWindow,
   fg,
   type ShareStatusInfo,
   type WindowChrome,
@@ -108,14 +110,14 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
   };
 
   // Cell-ref readout — the classic `.sheet-cellref` face.
-  const cellRef = new Label()
+  const cellRef = new RLabel()
     .text("A1")
     .minW(48)
     .padX(6)
     .h(22)
     .align("center")
-    .bg("var(--bg-window)")
-    .border(accent(0.4))
+    .bg(rWindow())
+    .border(rAccent(0.4))
     .size(14);
 
   const toolbar = new Toolbar().flexWrap("wrap").child(cellRef);

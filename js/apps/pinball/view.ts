@@ -10,12 +10,14 @@ import {
   Window,
   Box,
   Label,
-  Button,
+  RButton,
+  RLabel,
   Toolbar,
   StatusBar,
   Spacer,
   signal,
   fg,
+  rForeground,
   bgWindow,
   type ReadSignal,
   type WindowChrome,
@@ -57,9 +59,13 @@ function pinballView(cx: ViewCx, opts: PinballViewOpts): PinballViewBody {
   cx.chrome.onKey((e) => opts.onKeyDown(e));
 
   const toolbar = new Toolbar()
-    .child(new Button("New Game").onClick(() => cx.dispatch("new")))
+    .child(
+      new RButton().text("New Game").onClick(() => {
+        cx.dispatch("new");
+      }),
+    )
     .child(new Spacer())
-    .child(new Label().text("← → flip · SPACE plunger").size(12).color(fg(0.55)));
+    .child(new RLabel().text("← → flip · SPACE plunger").size(12).color(rForeground(0.55)));
 
   // The fixed-size stage host — sized + populated by pinball-window.ts.
   const stageHost = new Box().flexNone();

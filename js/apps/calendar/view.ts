@@ -8,6 +8,7 @@ import {
   Window,
   Box,
   Span,
+  RSpan,
   Toolbar,
   ToolButton,
   Segmented,
@@ -19,6 +20,7 @@ import {
   bindWidget,
   accent,
   fg,
+  rForeground,
   type WindowChrome,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
@@ -66,7 +68,7 @@ export function buildCalendarView(
     .w(300)
     .flexNone()
     .mL(2);
-  const title = new Span().weight(700).size(16).color(fg(0.9)).align("center");
+  const title = new RSpan().weight(700).size(16).color(rForeground(0.9)).align("center");
   const todayBtn = new ToolButton()
     .icon("calendar-2")
     .tooltip("Jump to today")

@@ -192,6 +192,7 @@ try {
       viewer,
       menu,
       apiIdentity: {
+        toolbar: toolkit.Toolbar === toolkit.RToolbar,
         toolButton: toolkit.ToolButton === toolkit.RToolButton,
         iconButton: toolkit.IconButton === toolkit.RIconButton,
         menuButton: toolkit.MenuButton === toolkit.RMenuButton,
@@ -213,6 +214,7 @@ try {
   await page.waitForTimeout(400);
 
   assert.deepEqual(await page.evaluate(() => window.__retainedComposition.apiIdentity), {
+    toolbar: true,
     toolButton: true,
     iconButton: true,
     menuButton: true,

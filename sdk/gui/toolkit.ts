@@ -221,7 +221,8 @@ export { RLabel } from "./widgets/label.ts";
 export { RSpan } from "./widgets/span.ts";
 export { RGhostButton } from "./widgets/ghost-button.ts";
 export { RInput } from "./widgets/input.ts";
-export { RToolbar } from "./widgets/toolbar.ts";
+export { RListbox, type RListboxOptions } from "./widgets/listbox.ts";
+export { RToolbar, RToolbar as Toolbar } from "./widgets/toolbar.ts";
 export { RMenuButton, RMenuButton as MenuButton } from "./widgets/menu-button.ts";
 export { RIconButton, RIconButton as IconButton } from "./widgets/icon-button.ts";
 export { RStatusBar } from "./widgets/status-bar.ts";
@@ -3526,24 +3527,6 @@ export class Checkbox extends Widget {
     this.input.disabled = on;
     if (on) this.cursor("default");
     return this;
-  }
-}
-
-// OS toolbar chrome — retained controls can already compose through the
-// compatibility child seam, but the stable Toolbar implementation cannot move
-// to RToolbar until every semantic child family is retained as well.
-export class Toolbar extends Widget {
-  constructor() {
-    super("div");
-    this.flexRow()
-      .minH(30)
-      .gap(4)
-      .p(4)
-      .borderBottom(accent(0.3))
-      .bg(accent(0.04))
-      .boxBorder()
-      .minW(0)
-      .clip();
   }
 }
 

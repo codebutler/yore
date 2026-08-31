@@ -6,15 +6,14 @@
 import {
   Box,
   untrack,
-  Button,
+  RButton,
   CodeBlock,
-  Icon,
-  SearchField,
+  RIcon,
+  RSearchField,
   Toolbar,
   accent,
-  danger,
-  fg,
   rAccent,
+  rDanger,
   rForeground,
   computed,
   effect,
@@ -25,28 +24,29 @@ import {
 
 /** .mon-btn — the classic app button: 14px, 2px/10px padding, accent-.5
  *  border on an accent-.08 face, .22/.34 hover/press wash. */
-export function monBtn(label: string): Button {
-  return new Button(label)
+export function monBtn(label: string): RButton {
+  return new RButton()
+    .text(label)
     .minW(0)
     .size(14)
     .padX(10)
     .padY(2)
-    .border(accent(0.5))
-    .bg(accent(0.08))
-    .color(fg(0.9))
-    .hover((s) => s.bg(accent(0.22)))
-    .active((s) => s.bg(accent(0.34)));
+    .border(rAccent(0.5))
+    .bg(rAccent(0.08))
+    .color(rForeground(0.9))
+    .hover((s) => s.bg(rAccent(0.22)))
+    .active((s) => s.bg(rAccent(0.34)));
 }
 
 /** .mon-btn-kill — the red destructive variant (margin-left 4px like the
  *  classic sibling spacing). */
-export function monKillBtn(label: string): Button {
+export function monKillBtn(label: string): RButton {
   return monBtn(label)
-    .border(danger(0.7))
-    .bg(danger(0.12))
-    .color(danger(0.95))
-    .hover((s) => s.bg(danger(0.25)))
-    .active((s) => s.bg(danger(0.4)));
+    .border(rDanger(0.7))
+    .bg(rDanger(0.12))
+    .color(rDanger(0.95))
+    .hover((s) => s.bg(rDanger(0.25)))
+    .active((s) => s.bg(rDanger(0.4)));
 }
 
 /** .mon-iconbtn — a 24×24 bordered icon button (Pause/Clear). `active`
@@ -56,8 +56,8 @@ export function monIconBtn(
   tip: string,
   onClick: () => void,
   active?: ReadSignal<boolean>,
-): Button {
-  const btn = new Button()
+): RButton {
+  const btn = new RButton()
     .minW(0)
     .w(24)
     .h(24)
@@ -67,16 +67,16 @@ export function monIconBtn(
     .justify("center")
     .flexNone()
     .size(14)
-    .border(accent(0.5))
-    .bg(accent(0.08))
-    .color(fg(0.9))
-    .hover((s) => s.bg(accent(0.22)))
-    .active((s) => s.bg(accent(0.34)))
+    .border(rAccent(0.5))
+    .bg(rAccent(0.08))
+    .color(rForeground(0.9))
+    .hover((s) => s.bg(rAccent(0.22)))
+    .active((s) => s.bg(rAccent(0.34)))
     .tooltip(tip)
-    .child(new Icon(iconName))
+    .child(new RIcon(iconName))
     .onClick(onClick);
   if (active) {
-    btn.selected(active, (s) => s.bg(accent(0.28)).border(accent(0.85)));
+    btn.selected(active, (s) => s.bg(rAccent(0.28)).border(rAccent(0.85)));
   }
   return btn;
 }
@@ -88,10 +88,10 @@ export function monToggleIconBtn(
   tip: ReadSignal<string>,
   onClick: () => void,
   active: ReadSignal<boolean>,
-): Button {
-  const glyph = new Icon(icon.get());
+): RButton {
+  const glyph = new RIcon(icon.get());
   glyph.own(effect(() => glyph.name(icon.get())));
-  const btn = new Button()
+  const btn = new RButton()
     .minW(0)
     .w(24)
     .h(24)
@@ -101,14 +101,14 @@ export function monToggleIconBtn(
     .justify("center")
     .flexNone()
     .size(14)
-    .border(accent(0.5))
-    .bg(accent(0.08))
-    .color(fg(0.9))
-    .hover((s) => s.bg(accent(0.22)))
-    .active((s) => s.bg(accent(0.34)))
+    .border(rAccent(0.5))
+    .bg(rAccent(0.08))
+    .color(rForeground(0.9))
+    .hover((s) => s.bg(rAccent(0.22)))
+    .active((s) => s.bg(rAccent(0.34)))
     .child(glyph)
     .onClick(onClick)
-    .selected(active, (s) => s.bg(accent(0.28)).border(accent(0.85)));
+    .selected(active, (s) => s.bg(rAccent(0.28)).border(rAccent(0.85)));
   btn.own(effect(() => void btn.tooltip(tip.get())));
   return btn;
 }
@@ -122,13 +122,13 @@ export function monToolbar(): Toolbar {
 /** .mon-bus-filter — the OS search field, grown to fill the toolbar. The
  *  bound `value` signal keeps the classic normalized contract (trimmed +
  *  lowercased — the store matchers compare against lowercased fields). */
-export function monFilterInput(placeholder: string, value: Signal<string>): SearchField {
+export function monFilterInput(placeholder: string, value: Signal<string>): RSearchField {
   // untrack the seed read: this helper is constructed inside a sub-tab's
   // bindWidget build, and a TRACKED read of `value` there subscribes the
   // whole sub-tab to the filter signal — rebuilding it (and dropping the
   // field's focus) on every keystroke.
   const raw = signal(untrack(() => value.get()));
-  const field = new SearchField(raw, { placeholder }).grow().minW(80).spellcheck(false);
+  const field = new RSearchField(raw, { placeholder }).grow().minW(80).spellcheck(false);
   field.own(effect(() => value.set(raw.get().trim().toLowerCase())));
   return field;
 }

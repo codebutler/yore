@@ -19,9 +19,11 @@ import {
   IconButton,
   Toolbar,
   ToolbarSeparator,
-  Input,
+  RInput,
+  RLabel,
+  RSelect,
+  RBox,
   SearchField,
-  Select,
   TabbedPane,
   Tree,
   StatusBar,
@@ -130,11 +132,12 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   // ── Toolbar ──────────────────────────────────────────────────────
   const sidebarToggle = new IconButton("list-box", "Show / hide panel").onClick(h.onToggleSidebar);
   const prevBtn = new IconButton("chevron-up", "Previous page (↑)").onClick(h.onPrev);
-  const pageInput = new Input()
+  const pageInput = new RInput()
     .flexNone() // Input defaults to grow(); a Toolbar flex row would stretch it past w(46)
     .w(46)
     .minW(0)
     .h(22)
+    .minH(22)
     .align("center")
     .inputMode("numeric")
     .ariaLabel("Page number")
@@ -144,11 +147,12 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .onBlur((v) => h.onPageCommit(v));
   pageInput.onFocus(() => pageInputFocused.set(true));
   pageInput.onBlur(() => pageInputFocused.set(false));
-  const pageTotal = new Label().opacity(0.7).nowrap().bindText(pageTotalText);
+  const pageTotal = new RLabel().opacity(0.7).nowrap().bindText(pageTotalText);
   const nextBtn = new IconButton("chevron-down", "Next page (↓)").onClick(h.onNext);
   const zoomOutBtn = new IconButton("minus", "Zoom out (−)").onClick(h.onZoomOut);
-  const zoomSelect = new Select([])
+  const zoomSelect = new RSelect([])
     .minW(104)
+    .h(24)
     .tooltip("Zoom")
     .ariaLabel("Zoom")
     .bindOptions(zoomOptions)
@@ -165,7 +169,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .child(zoomOutBtn)
     .child(zoomSelect)
     .child(zoomInBtn)
-    .child(new Box().grow())
+    .child(new RBox().grow())
     .child(findBtn);
 
   // ── Sidebar (Pages / Contents / Find) ───────────────────────────────

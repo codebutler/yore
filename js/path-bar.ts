@@ -1,74 +1,42 @@
-// Hybrid path bar — Back/Forward/Up nav buttons + a breadcrumb frame that
-// toggles to a free-text path input, with folder-completion autocomplete.
-// Shared by the file picker and Filer.
-//
-//   const bar = new PathBar({
-//     path: '/Home',
-//     onNavigate: (p) => goTo(p),     // crumb click, a completion accept, or
-//                                      // a committed typed path
-//     goBack, goForward, goUp,        // () => void  — host owns history
-//     canGoBack, canGoForward, canGoUp, // () => bool — drive the disabled state
-//   });
-//   topbar.child(bar);
-//   // …on navigation:
-//   bar.setPath(newPath);
-//   // Teardown is ordinary Widget disposal through the owning parent.
-//
-// The bar owns NO history and NO view-mode toggle — both are the host's
-// job. It only renders the current path (as crumbs or an editable field)
-// and reports navigation intent through `onNavigate` / the go* callbacks.
-//
-// Breadcrumb ⇄ text-entry: the frame shows clickable crumbs by default;
-// the pencil toggle at its right swaps in a text input. Enter/Escape are
-// claimed via a keyboard-broker handler pushed ON TOP of any host handler
-// (the file picker's dialog handler, Filer's window key handler) so they
-// commit / cancel the field rather than confirming / cancelling the host.
-// A typed path is validated with vfs.stat — only an existing folder
-// commits; anything else keeps the field open with its text reselected.
-//
-// Folder-completion autocomplete (shell-migration epic #420, picker-family
-// PR-A3): while editing, an `openListbox` popup (sdk/gui/listbox.ts — this is
-// its THIRD real consumer, after run-dialog's app/path suggestions and
-// buzz's @mention list) lists the typed path's parent directory's FOLDER
-// children, filtered by the trailing segment as a prefix. The highlight is
-// caller-owned (this module's own ArrowUp/ArrowDown handling inside the
-// pushHandler above — the listbox itself never registers a keyboard broker
-// handler), rows activate on pointerdown so a click never blurs the input
-// first, and Enter on a highlighted row ACCEPTS IT EXACTLY LIKE A CLICK —
-// fills the field with the completion's full path and commits (navigates +
-// exits edit mode) — rather than merely filling the field and leaving edit
-// mode open. This mirrors "click a suggestion" 1:1 and matches a path bar's
-// job (typing a KNOWN destination), unlike run-dialog's own listbox, which
-// auto-highlights its first result (an app-launcher omnibox, where "just
-// press Enter" on the top hit is the common case). A path bar autocompleting
-// a wrong first guess and launching you into the wrong folder on a bare
-// Enter would be a worse failure mode, so nothing is highlighted until the
-// user presses an arrow key — a bare Enter with nothing highlighted always
-// falls through to the existing vfs.stat-validated commit of the raw typed
-// text. Escape is staged like run-dialog's: the first press (while the
-// completion popup is open) only dismisses it; a second press exits edit
-// mode. "Debounce" is the same staleness-token pattern run-dialog's own
-// matchPath() uses (bump a counter per keystroke, discard a resolved vfsList
-// whose token is stale) rather than a setTimeout — vfsList's latency doesn't
-// warrant a real timer, and this is the established in-repo convention.
-//
+// Retained Back/Forward/Up + breadcrumb/type-a-path widget shared by Filer
+// and the file picker. The host owns history; this widget owns presentation,
+// path validation, and folder-completion interaction.
+
 import { stat as vfsStat, list as vfsList } from "./vfs/index.ts";
 import type { VfsEntry } from "./vfs/entries.ts";
 import { pushHandler } from "./keyboard.ts";
-import { Widget, Box, Span, Icon, GhostButton, Input, accent, fg } from "../sdk/gui/toolkit.ts";
-import { openListbox, type ListboxHandle } from "../sdk/gui/listbox.ts";
+import {
+  RBox,
+  RGhostButton,
+  RIcon,
+  RInput,
+  RListbox,
+  RSpan,
+  percent,
+  rAccent,
+  rForeground,
+  rInput,
+  rTransparent,
+  type RWidget,
+} from "../sdk/gui/toolkit.ts";
 
-// keyboard.ts's pushHandler signature is over-inferred from its many call
-// sites — retype it structurally at the import seam.
+interface BrokerKey {
+  readonly key: string;
+}
+
 const pushKeyHandler = pushHandler as unknown as (
   name: string,
-  handler: (e: KeyboardEvent) => boolean,
+  handler: (event: BrokerKey) => boolean,
 ) => () => void;
 
 const MAX_COMPLETIONS = 8;
 
-function splitPath(path: string) {
-  // '/' → []; '/Home' → ['Home']; '/Home/Documents' → ['Home','Documents'].
+interface Completion {
+  readonly path: string;
+  readonly label: string;
+}
+
+function splitPath(path: string): string[] {
   if (!path || path === "/") return [];
   return path.replace(/^\/+/, "").split("/").filter(Boolean);
 }
@@ -84,12 +52,12 @@ export interface PathBarOptions {
   canGoUp?: () => boolean;
 }
 
-export class PathBar extends Widget {
+export class PathBar extends RBox {
   #setPathImpl: (next: string) => void = () => {};
 
-  constructor(opts: PathBarOptions) {
-    super("div");
-    this.#setPathImpl = initializePathBar(this, opts);
+  constructor(options: PathBarOptions) {
+    super();
+    this.#setPathImpl = initializePathBar(this, options);
   }
 
   setPath(next: string): void {
@@ -111,44 +79,27 @@ function initializePathBar(
   }: PathBarOptions,
 ): (next: string) => void {
   let currentPath = path || "/";
-
-  // Path-bar text-entry mode: the crumb frame swaps to a text input.
   let editMode = false;
-  /** @type {(() => void) | null} */
   let offEdit: (() => void) | null = null;
-  /** @type {InstanceType<typeof Input> | null} */
-  let fieldWidget: InstanceType<typeof Input> | null = null;
-  // The current crumb scroller widget (recreated on every render). Kept so
-  // the resize observer can re-pin it to the end when the frame narrows.
-  let scrollWidget: InstanceType<typeof Box> | null = null;
-
-  // Autocomplete state — edit mode only. `completionToken` is the staleness
-  // guard for `updateCompletions`' vfsList await (see the header comment).
-  let listbox: ListboxHandle<{ path: string; label: string }> | null = null;
-  /** @type {Array<{path: string, label: string}>} */
-  let completions: Array<{ path: string; label: string }> = [];
+  let fieldWidget: RInput | null = null;
+  let scrollWidget: RBox | null = null;
+  let listbox: RListbox<Completion> | null = null;
+  let completions: Completion[] = [];
   let highlightIndex = -1;
   let completionToken = 0;
 
-  function scrollToEnd() {
-    if (scrollWidget) scrollWidget.setScrollLeft(scrollWidget.scrollWidth());
-  }
+  root.flexRow().items("stretch").gap(6).growAuto().minW(0).classicMono();
 
-  // ── Widget tree — built once; contents are rebuilt in place on every
-  // renderNavButtons()/renderCrumbs() (setPath, edit-toggle, completions). ──
-
-  root.flexRow().items("stretch").gap(6).growAuto().minW(0).font("'VT323', monospace");
-
-  const navBox = new Box()
+  const navBox = new RBox()
     .flexRow()
     .items("stretch")
     .flexNone()
     .boxBorder()
-    .border(accent(0.35))
-    .bg(accent(0.06));
+    .border(rAccent(0.35))
+    .bg(rAccent(0.06));
   root.child(navBox);
 
-  const crumbsBox = new Box()
+  const crumbsBox = new RBox()
     .relative()
     .growAuto()
     .minW(0)
@@ -159,312 +110,272 @@ function initializePathBar(
     .padR(24)
     .padY(4)
     .boxBorder()
-    .border(accent(0.35))
-    .bg(accent(0.06))
-    .group(); // the edit-toggle reveals on hover of this whole frame
+    .border(rAccent(0.35))
+    .bg(rAccent(0.06));
   root.child(crumbsBox);
 
-  // ── Nav buttons — rebuilt (disposed + recreated) on every setPath, since
-  // the enabled/disabled state depends on the host's canGo*() callbacks. ──
-
-  /** @type {InstanceType<typeof GhostButton>[]} */
-  let navBtnWidgets: InstanceType<typeof GhostButton>[] = [];
-  function disposeNavButtons() {
-    for (const w of navBtnWidgets) w.dispose();
-    navBtnWidgets = [];
-  }
-
-  function makeNavBtn(
-    iconName: string,
+  let navButtons: RGhostButton[] = [];
+  function makeNavButton(
+    icon: string,
     label: string,
-    onClick: (() => void) | undefined,
+    activate: (() => void) | undefined,
     disabled: boolean,
-    isFirst: boolean,
-  ) {
-    // color("inherit") reproduces the classic `.yore-path-bar-nav-btn { color:
-    // inherit; }` — GhostButton/Button's own default is fg(0.9), a slightly
-    // different alpha from the host's ambient text color (fg(0.95) in the
-    // file picker's body). Icons paint via currentColor, so this is visible.
-    // noBorder() matters beyond color: GhostButton's own border("transparent")
-    // is still `1px solid transparent` (a real, if invisible, 1px box on
-    // every side) — 2px wider than the classic `.yore-path-bar-nav-btn`'s
-    // literal `border: 0`. Reset to 0 first, THEN add just the divider.
-    const btn = new GhostButton()
+    first: boolean,
+  ): RGhostButton {
+    const button = new RGhostButton()
       .inlineFlex()
       .justify("center")
       .w(28)
       .padX(0)
       .padY(0)
-      .color("inherit")
+      .color(rForeground())
       .noBorder()
-      .hover((s) => s.bg(accent(0.12)))
-      .active((s) => s.bg(accent(0.12)));
-    if (!isFirst) btn.borderLeft(accent(0.35));
-    btn.ariaLabel(label);
-    btn.tooltip(label);
-    if (disabled) {
-      btn.disabled(true).opacity(0.4).cursor("default");
-    } else if (onClick) {
-      btn.onClick(onClick);
-    }
-    btn.child(new Icon(iconName).size(16));
-    return btn;
+      .hover((style) => style.bg(rAccent(0.12)))
+      .active((style) => style.bg(rAccent(0.12)))
+      .ariaLabel(label)
+      .tooltip(label)
+      .child(new RIcon(icon).w(16).h(16));
+    if (!first) button.borderLeft(rAccent(0.35));
+    if (disabled) button.disabled().opacity(0.4).cursor("default");
+    else if (activate) button.onClick(() => activate());
+    return button;
   }
 
-  function renderNavButtons() {
-    disposeNavButtons();
-    navBtnWidgets = [
-      makeNavBtn("arrow-left", "Back", goBack, !canGoBack?.(), true),
-      makeNavBtn("arrow-right", "Forward", goForward, !canGoForward?.(), false),
-      makeNavBtn("arrow-up", "Up", goUp, !canGoUp?.(), false),
+  function renderNavButtons(): void {
+    for (const button of navButtons) button.dispose();
+    navButtons = [
+      makeNavButton("arrow-left", "Back", goBack, !canGoBack?.(), true),
+      makeNavButton("arrow-right", "Forward", goForward, !canGoForward?.(), false),
+      makeNavButton("arrow-up", "Up", goUp, !canGoUp?.(), false),
     ];
-    for (const w of navBtnWidgets) navBox.child(w);
+    navBox.children(navButtons);
   }
 
-  // ── Completions popup ──────────────────────────────────────────────────
-
-  function closeCompletions() {
-    if (!listbox) return;
-    const lb = listbox;
+  function closeCompletions(): void {
+    const current = listbox;
+    if (!current) return;
     listbox = null;
     completions = [];
     highlightIndex = -1;
-    lb.close();
+    current.close();
   }
 
-  function dismissCompletions(handle: ListboxHandle<{ path: string; label: string }>) {
+  function dismissCompletions(handle: RListbox<Completion>): void {
     if (listbox !== handle) return;
     listbox = null;
     completions = [];
     highlightIndex = -1;
   }
 
-  function buildCompletionRow(item: { label: string }) {
-    return new Box()
+  function completionRow(item: Completion): RWidget {
+    return new RBox()
       .flexRow()
       .gap(6)
       .padX(8)
       .padY(4)
       .items("center")
-      .child(new Icon("folder").w(14).h(14).flexNone())
-      .child(new Span(item.label).flexNone().whiteSpace("nowrap"));
+      .child(new RIcon("folder").w(14).h(14).flexNone())
+      .child(new RSpan(item.label).flexNone().nowrap());
   }
 
-  function acceptCompletion(item: { path: string; label?: string }) {
+  function acceptCompletion(item: Completion): void {
     closeCompletions();
-    if (fieldWidget) fieldWidget.value(item.path);
+    fieldWidget?.value(item.path);
     void commitInput();
   }
 
-  function renderCompletions() {
-    if (completions.length === 0) {
+  function renderCompletions(): void {
+    if (completions.length === 0 || !fieldWidget) {
       closeCompletions();
       return;
     }
     if (!listbox) {
-      const handle = openListbox<{ path: string; label: string }>({
-        anchor: () => fieldWidget!.rect(),
-        placement: "bottom-start",
+      let handle: RListbox<Completion>;
+      handle = new RListbox<Completion>({
+        anchor: fieldWidget,
         matchWidth: true,
-        renderRow: buildCompletionRow,
+        renderRow: completionRow,
         onActivate: (item) => acceptCompletion(item),
-        onHover: (item, i) => {
-          if (highlightIndex !== i) {
-            highlightIndex = i;
-            listbox?.setHighlight(i);
-          }
+        onHover: (_item, index) => {
+          if (highlightIndex === index) return;
+          highlightIndex = index;
+          listbox?.highlight(index);
         },
         onDismiss: () => dismissCompletions(handle),
       });
       listbox = handle;
+      root.child(handle);
     }
-    listbox!.setItems(completions);
-    listbox!.setHighlight(highlightIndex);
+    listbox.setItems(completions).highlight(highlightIndex);
   }
 
-  async function updateCompletions() {
-    const my = ++completionToken;
-    const raw = fieldWidget ? fieldWidget.getValue() : "";
+  async function updateCompletions(): Promise<void> {
+    const token = ++completionToken;
+    const raw = fieldWidget?.getValue() ?? "";
     if (!raw.startsWith("/")) {
       closeCompletions();
       return;
     }
     const slash = raw.lastIndexOf("/");
-    const dir = slash === 0 ? "/" : raw.slice(0, slash);
+    const directory = slash === 0 ? "/" : raw.slice(0, slash);
     const prefix = raw.slice(slash + 1).toLowerCase();
     let entries: VfsEntry[];
     try {
-      entries = await vfsList(dir);
+      entries = await vfsList(directory);
     } catch {
       entries = [];
     }
-    if (my !== completionToken) return; // a later keystroke already superseded this
-    const out = [];
-    for (const e of entries) {
-      if (e.type !== "folder") continue;
-      const label = (e.label as string | undefined) || e.name || "";
+    if (token !== completionToken) return;
+    const next: Completion[] = [];
+    for (const entry of entries) {
+      if (entry.type !== "folder") continue;
+      const label = (entry.label as string | undefined) || entry.name || "";
       if (prefix && !label.toLowerCase().startsWith(prefix)) continue;
-      out.push({ path: e.path as string, label });
-      if (out.length >= MAX_COMPLETIONS) break;
+      next.push({ path: entry.path as string, label });
+      if (next.length >= MAX_COMPLETIONS) break;
     }
-    out.sort((a, b) => a.label.localeCompare(b.label));
-    completions = out;
-    highlightIndex = -1; // never auto-highlighted — see the header comment
+    next.sort((a, b) => a.label.localeCompare(b.label));
+    completions = next;
+    highlightIndex = -1;
     renderCompletions();
   }
 
-  // ── Edit mode ───────────────────────────────────────────────────────────
-
-  function enterEdit() {
+  function enterEdit(): void {
     if (editMode) return;
     editMode = true;
     renderCrumbs();
-    // Pushed after the host's handler → on top → first crack at keys.
-    offEdit = pushKeyHandler("path-bar-edit", (e) => {
-      if (e.key === "ArrowDown") {
+    offEdit = pushKeyHandler("path-bar-edit", (event) => {
+      if (event.key === "ArrowDown") {
         if (!listbox || completions.length === 0) return false;
         highlightIndex = (highlightIndex + 1) % completions.length;
-        listbox.setHighlight(highlightIndex);
+        listbox.highlight(highlightIndex);
         return true;
       }
-      if (e.key === "ArrowUp") {
+      if (event.key === "ArrowUp") {
         if (!listbox || completions.length === 0) return false;
         highlightIndex = (highlightIndex - 1 + completions.length) % completions.length;
-        listbox.setHighlight(highlightIndex);
+        listbox.highlight(highlightIndex);
         return true;
       }
-      if (e.key === "Enter") {
+      if (event.key === "Enter") {
         const picked = listbox && highlightIndex >= 0 ? completions[highlightIndex] : null;
         if (picked) acceptCompletion(picked);
-        else commitInput();
+        else void commitInput();
         return true;
       }
-      if (e.key === "Escape") {
-        // Staged like run-dialog's: dismiss the popup first, exit edit mode
-        // on a second press (with nothing left to dismiss).
-        if (listbox) {
-          closeCompletions();
-          return true;
-        }
-        exitEdit();
-        return true;
-      }
-      return false;
+      if (event.key !== "Escape") return false;
+      if (listbox) closeCompletions();
+      else exitEdit();
+      return true;
     });
   }
 
-  function exitEdit() {
+  function exitEdit(): void {
     if (!editMode) return;
     closeCompletions();
-    if (offEdit) {
-      offEdit();
-      offEdit = null;
-    }
+    offEdit?.();
+    offEdit = null;
     editMode = false;
     fieldWidget = null;
     renderCrumbs();
   }
 
-  async function commitInput() {
+  async function commitInput(): Promise<void> {
     if (!fieldWidget) return;
     const raw = fieldWidget.getValue().trim();
     const target = raw === "/" ? "/" : raw.replace(/\/+$/, "") || "/";
     if (target !== "/") {
-      const s = await vfsStat(target).catch(() => null);
-      if (!s || s.type !== "folder") {
+      const entry = await vfsStat(target).catch(() => null);
+      if (!entry || entry.type !== "folder") {
         fieldWidget.selectAll();
         return;
-      } // invalid — keep editing
+      }
     }
     closeCompletions();
-    if (offEdit) {
-      offEdit();
-      offEdit = null;
-    }
+    offEdit?.();
+    offEdit = null;
     editMode = false;
     fieldWidget = null;
     if (target === currentPath) renderCrumbs();
     else onNavigate(target);
   }
 
-  function makeEditToggle() {
+  function makeEditToggle(): RGhostButton {
     const label = editMode ? "Browse path" : "Type a path";
-    const b = new GhostButton()
+    const button = new RGhostButton()
       .inlineFlex()
       .justify("center")
       .absolute()
-      .top("50%")
+      .top(percent(50))
       .right(3)
+      .translate(0, -9)
       .w(18)
       .h(18)
       .padX(0)
       .padY(0)
       .noBorder()
-      .color(editMode ? accent(1) : accent(0.6))
+      .color(editMode ? rAccent() : rAccent(0.6))
       .opacity(editMode ? 1 : 0)
-      .hover((s) => s.bg(accent(0.15)))
-      .active((s) => s.bg(accent(0.15)));
-    if (!editMode) b.groupHover((s) => s.opacity(1));
-    b.translate(0, "-50%");
-    b.ariaLabel(label);
-    b.tooltip(label);
-    // Keep the input focused when clicking the toggle (so its blur — which
-    // would exit edit mode — doesn't race our click).
-    b.onPointerPress((event) => event.preventDefault());
-    b.onClick(() => (editMode ? exitEdit() : enterEdit()));
-    b.child(new Icon("text-box").size(15));
-    return b;
+      .hover((style) => style.bg(rAccent(0.15)))
+      .active((style) => style.bg(rAccent(0.15)))
+      .ariaLabel(label)
+      .tooltip(label)
+      .onPointer((event) => (event.phase === "down" ? { type: "prevent-default" } : undefined))
+      .onClick(() => (editMode ? exitEdit() : enterEdit()))
+      .child(new RIcon("text-box").w(15).h(15));
+    if (!editMode) button.parentHover((style) => style.opacity(1));
+    return button;
   }
 
-  // ── Crumb / edit-field render ───────────────────────────────────────────
-
-  /** @type {Array<{ dispose(): void }>} */
-  let crumbWidgets: Array<{ dispose(): void }> = [];
-  function disposeCrumbWidgets() {
-    for (const w of crumbWidgets) w.dispose();
+  let crumbWidgets: RWidget[] = [];
+  function disposeCrumbWidgets(): void {
+    for (const widget of crumbWidgets) widget.dispose();
     crumbWidgets = [];
   }
 
-  function renderCrumbs() {
+  function scrollToEnd(): void {
+    const scroll = scrollWidget;
+    if (!scroll) return;
+    queueMicrotask(() => {
+      if (scroll.lifecycle === "mounted") scroll.scrollToEnd();
+    });
+  }
+
+  function renderCrumbs(): void {
     disposeCrumbWidgets();
 
-    // Inner scroller holds the crumbs / text input; the crumb frame itself
-    // stays put so the absolutely-positioned edit toggle never scrolls away.
-    const scroll = new Box()
+    const scroll = new RBox()
       .growAuto()
       .minW(0)
       .flexRow()
       .items("center")
       .gap(2)
-      .scrollbarWidth("none");
-    scroll.overflowX("auto");
-    scroll.overflowY("hidden");
+      .layout({ overflowX: "auto", overflowY: "hidden" })
+      .thinScrollbar();
     crumbsBox.child(scroll);
     crumbWidgets.push(scroll);
     scrollWidget = scroll;
 
     if (editMode) {
-      // While typing a path the frame reads as a text field.
-      crumbsBox.bg("var(--bg-input)");
-      const field = new Input({ bare: true })
+      crumbsBox.bg(rInput());
+      const field = new RInput({ bare: true })
         .growAuto()
+        .wFull()
         .minW(0)
-        .font("inherit")
-        .size("inherit")
         .noBorder()
         .m(0)
         .padX(0)
         .padY(0)
-        .bg("transparent")
-        .color(fg(0.95))
-        .focusStyle((i) => i.outline("none"));
-      field.letterSpacing("inherit");
-      field.spellcheck(false);
-      field.autocapitalize("off");
-      field.autocomplete("off");
-      field.value(currentPath);
-      field.onBlur(() => exitEdit());
-      field.onInput(() => void updateCompletions());
+        .bg(rTransparent())
+        .color(rForeground(0.95))
+        .focusStyle((style) => style.outline(rTransparent(), 0))
+        .spellcheck(false)
+        .autocapitalize("none")
+        .autocomplete("off")
+        .ariaLabel("Path")
+        .value(currentPath)
+        .onBlur(() => exitEdit())
+        .onInput(() => void updateCompletions());
       fieldWidget = field;
       scroll.child(field);
       crumbWidgets.push(field);
@@ -473,108 +384,72 @@ function initializePathBar(
       crumbsBox.child(toggle);
       crumbWidgets.push(toggle);
 
-      requestAnimationFrame(() => {
+      queueMicrotask(() => {
+        if (field.lifecycle !== "mounted") return;
         field.focus();
         const end = field.getValue().length;
-        field.setSelectionRange(end, end); // cursor at end, no select-all
+        field.setTextSelection({ start: end, end });
       });
       return;
     }
-    crumbsBox.bg(accent(0.06));
 
+    crumbsBox.bg(rAccent(0.06));
     const segments = splitPath(currentPath);
-
-    // Root segment ("/") is always present. flexNone() is load-bearing (not
-    // cosmetic): without it these buttons default to flex-shrink:1 with
-    // GhostButton's own minW(0), so the scroll container's flex layout would
-    // shrink them below their text's natural width once content overflows —
-    // white-space:nowrap then paints the overflowing text ON TOP of the next
-    // crumb instead of scrolling. flex:0 0 auto forces the SCROLLER to
-    // overflow (and scroll), never the crumbs to compress — matches the
-    // classic `.yore-path-bar-crumb { flex: 0 0 auto; }`.
-    // .size("inherit").lineHeight("normal") reproduces the classic
-    // `font: inherit` shorthand (gui-apps.md's documented recipe — resets
-    // font-size AND line-height off base.css's plain `button { font-size:
-    // 14px; line-height: 18px }` back to whatever the host's ambient size
-    // is — 15px in the file picker's `.yore-file-picker` body, unset/14px in
-    // Filer's toolkit chrome — WITHOUT this override the crumb always
-    // rendered at base.css's flat 14px regardless of host).
-    const rootBtn = new GhostButton("/")
+    const rootButton = new RGhostButton()
+      .text("/")
       .flexNone()
-      .size("inherit")
-      .lineHeight("normal")
       .noBorder()
       .padX(4)
       .padY(1)
-      .color(accent(0.95))
-      .hover((s) => s.underline());
-    if (segments.length === 0) {
-      rootBtn.disabled(true).color(fg(0.95)).cursor("default");
-    } else {
-      rootBtn.cursor("pointer").onClick(() => onNavigate("/"));
-    }
-    scroll.child(rootBtn);
-    crumbWidgets.push(rootBtn);
+      .color(rAccent(0.95))
+      .hover((style) => style.underline());
+    if (segments.length === 0) rootButton.disabled().color(rForeground(0.95)).cursor("default");
+    else rootButton.onClick(() => onNavigate("/"));
+    scroll.child(rootButton);
+    crumbWidgets.push(rootButton);
 
-    let acc = "";
-    segments.forEach((seg: string, i: number) => {
-      // No separator before the first segment — the root "/" button
-      // already supplies that slash.
-      if (i > 0) {
-        const sep = new Span("/").flexNone().color(fg(0.45)).padX(1);
-        scroll.child(sep);
-        crumbWidgets.push(sep);
+    let accumulated = "";
+    segments.forEach((segment, index) => {
+      if (index > 0) {
+        const separator = new RSpan("/").flexNone().color(rForeground(0.45)).padX(1);
+        scroll.child(separator);
+        crumbWidgets.push(separator);
       }
-
-      acc = acc === "" ? "/" + seg : acc + "/" + seg;
-      const btn = new GhostButton(seg)
+      accumulated = accumulated === "" ? `/${segment}` : `${accumulated}/${segment}`;
+      const button = new RGhostButton()
+        .text(segment)
         .flexNone()
-        .size("inherit")
-        .lineHeight("normal")
         .noBorder()
         .padX(4)
         .padY(1)
-        .color(accent(0.95))
-        .hover((s) => s.underline());
-      if (i === segments.length - 1) {
-        btn.disabled(true).color(fg(0.95)).cursor("default");
+        .color(rAccent(0.95))
+        .hover((style) => style.underline());
+      if (index === segments.length - 1) {
+        button.disabled().color(rForeground(0.95)).cursor("default");
       } else {
-        const target = acc;
-        btn.cursor("pointer").onClick(() => onNavigate(target));
+        const target = accumulated;
+        button.onClick(() => onNavigate(target));
       }
-      scroll.child(btn);
-      crumbWidgets.push(btn);
+      scroll.child(button);
+      crumbWidgets.push(button);
     });
 
     const toggle = makeEditToggle();
     crumbsBox.child(toggle);
     crumbWidgets.push(toggle);
-
-    // Default to the end (deepest crumb), so long paths show where you are.
-    // rAF so it lands after layout even when the bar isn't attached yet.
     scrollToEnd();
-    requestAnimationFrame(scrollToEnd);
   }
 
-  // Initial paint.
   renderNavButtons();
   renderCrumbs();
-
-  // Keep the crumbs pinned to the end as the frame narrows (window resize):
-  // the current segment must stay visible rather than scrolling off the
-  // right edge. Only re-pins in crumb mode — leave a focused text field's
-  // caret position alone.
-  const offResize = crumbsBox.observeSize(() => {
+  crumbsBox.onResize(() => {
     if (!editMode) scrollToEnd();
   });
 
   root.own(() => {
-    offResize();
     closeCompletions();
-    if (offEdit) {
-      offEdit();
-      offEdit = null;
-    }
+    offEdit?.();
+    offEdit = null;
     editMode = false;
     fieldWidget = null;
     scrollWidget = null;

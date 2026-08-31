@@ -13,17 +13,20 @@
 import {
   Window,
   Box,
-  Label,
-  Button,
   Tree,
   SplitView,
-  SearchField,
   StatusToggle,
   Toolbar,
-  Icon,
   ViewToggle,
   accent,
-  fg,
+  RBox,
+  RButton,
+  RIcon,
+  RLabel,
+  RSearchField,
+  rButton,
+  rAccent,
+  rForeground,
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
 import {
@@ -38,7 +41,7 @@ export type FilerViewMode = "icons" | "list";
 
 export interface FilerViewHandle {
   root: Window;
-  pathBarBox: Box;
+  pathBarBox: RBox;
   bodyHost: Box;
   tree: Tree;
   viewMode: Signal<FilerViewMode>;
@@ -48,8 +51,8 @@ export interface FilerViewHandle {
   findCountText: Signal<string>;
   findScopeText: Signal<string>;
   statusText: Signal<string>;
-  findButton: Button;
-  findField: SearchField;
+  findButton: RButton;
+  findField: RSearchField;
 }
 
 function toTreeNode(n: TreeNodeData): TreeNode {
@@ -114,23 +117,23 @@ export function buildFilerView(
 
   // Find toggle — matches .yore-filer-find-btn (bordered command-button
   // density, not the chromeless view-toggle segments).
-  const findButton = new Button()
+  const findButton = new RButton()
     .inlineFlex()
     .justify("center")
     .flexNone()
     .minW(0)
     .padX(6)
     .padY(1)
-    .border(accent(0.3))
-    .bg("var(--bg-button)")
-    .color(fg())
-    .hover((b) => b.color(fg(0.85)))
+    .border(rAccent(0.3))
+    .bg(rButton())
+    .color(rForeground())
+    .hover((style) => style.color(rForeground(0.85)))
     .tooltip("Find (Ctrl/⌘+F)")
     .ariaLabel("Find")
-    .child(new Icon("search").w(15).h(15))
+    .child(new RIcon("search").w(15).h(15))
     .onClick(() => findVisible.set(!findVisible.get()));
 
-  const pathBarBox = new Box().grow().minW(0);
+  const pathBarBox = new RBox().grow().minW(0);
 
   // The standard yore-toolbar band (gap/padding/border/tint come from the
   // widget). items("stretch") is a deliberate override of the toolbar's
@@ -143,21 +146,21 @@ export function buildFilerView(
     .child(findButton);
 
   // .yore-filer-find-scope / .yore-filer-find-count.
-  const findScope = new Label()
+  const findScope = new RLabel()
     .size(14)
     .italic()
-    .color(fg(0.6))
+    .color(rForeground(0.6))
     .flexNone()
     .nowrap()
     .bindText(findScopeText);
-  const findCount = new Label()
+  const findCount = new RLabel()
     .size(14)
-    .color(fg(0.6))
+    .color(rForeground(0.6))
     .tabularNums()
     .flexNone()
     .nowrap()
     .bindText(findCountText);
-  const findField = new SearchField(findQuery, { placeholder: "Find" }).grow();
+  const findField = new RSearchField(findQuery, { placeholder: "Find" }).grow();
   // The find band is a standard yore-toolbar strip too (padding/border/tint
   // from the widget), toggled by findVisible.
   const findBar = new Toolbar()

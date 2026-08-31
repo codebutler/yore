@@ -58,19 +58,18 @@ export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHa
     .tooltip("Save snapshot to Desktop")
     .onClick(() => opts.onSnapshot());
 
+  const detailSlider = new Slider({ min: 40, max: 160, step: 4 })
+    .value(96)
+    .w(80)
+    .onInput((v) => opts.onDetail(v));
   const detail = new Box()
     .flexRow()
     .gap(6)
     .color(accent(0.85))
     .size(13)
     .letterSpacing(0.04)
-    .child(new Label().text("DETAIL"))
-    .child(
-      new Slider({ min: 40, max: 160, step: 4 })
-        .value(96)
-        .w(80)
-        .onInput((v) => opts.onDetail(v)),
-    );
+    .child(new Label().text("DETAIL"));
+  detail.mountRetainedRoot(detailSlider);
 
   const toolbar = new Toolbar()
     .borderBottom(accent(0.4))

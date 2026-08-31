@@ -151,13 +151,9 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
       .bindActive(store.panelOpen[id])
       .onClick(() => cb.onTogglePanel(id));
 
-  const volRow = new Box()
-    .flexRow()
-    .items("center")
-    .gap(4)
-    .minW(0)
-    .child(muteBtn)
-    .child(volSlider)
+  const volRow = new Box().flexRow().items("center").gap(4).minW(0).child(muteBtn);
+  volRow.mountRetainedRoot(volSlider);
+  volRow
     .child(new Spacer())
     .child(panelToggle("viz", "VZ", "Toggle Visualizer"))
     .child(panelToggle("playlist", "PL", "Toggle Playlist"))

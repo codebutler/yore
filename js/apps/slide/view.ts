@@ -166,12 +166,12 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
 
   const paintToolbar = new Toolbar()
     .children(PAINT_TOOLS.map(paintToolButton))
-    .child(paintColorHost)
-    .child(paintSize)
-    .bindStyle(
-      "display",
-      computed(() => (paintActive.get() && !playActive.get() ? "flex" : "none")),
-    );
+    .child(paintColorHost);
+  paintToolbar.mountRetainedRoot(paintSize);
+  paintToolbar.bindStyle(
+    "display",
+    computed(() => (paintActive.get() && !playActive.get() ? "flex" : "none")),
+  );
 
   // ── Stage host (driver-owned card region) ─────────────────────────────────
   const stageHost = new Box().grow().minH(0).flexCol();

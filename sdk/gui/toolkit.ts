@@ -112,6 +112,7 @@ export { RBadge, RBadge as Badge } from "./widgets/badge.ts";
 export { RDot, RDot as Dot } from "./widgets/dot.ts";
 export { RInlineCode, RInlineCode as InlineCode } from "./widgets/inline-code.ts";
 export { RProgress, RProgress as Progress } from "./widgets/progress.ts";
+export { RSlider, RSlider as Slider } from "./widgets/slider.ts";
 // Transitional names for dependency-closed retained subtrees that coexist
 // with legacy widgets during #950. Applications still import the public
 // toolkit facade; implementations remain one-per-file under ./widgets.
@@ -4217,36 +4218,6 @@ export class ToolbarSeparator extends Box {
   constructor() {
     super();
     this.flexNone().w(1).h(20).bg(fg(0.2));
-  }
-}
-
-// A slider (<input type=range> — track/thumb styled by the adopted base
-// sheet). Numeric contract: min/max/step at construction, value()/getValue()
-// or bindValue() for the position, onInput() fires live while dragging.
-export class Slider extends Widget {
-  constructor(opts: { min: number; max: number; step?: number } = { min: 0, max: 100 }) {
-    super("input");
-    this.node.setAttribute("type", "range");
-    this.node.setAttribute("min", String(opts.min));
-    this.node.setAttribute("max", String(opts.max));
-    if (opts.step != null) this.node.setAttribute("step", String(opts.step));
-  }
-  value(v: number): this {
-    inputElement(this.node).value = String(v);
-    return this;
-  }
-  getValue(): number {
-    return Number(inputElement(this.node).value);
-  }
-  bindValue(src: ReadSignal<number>): this {
-    return this.own(
-      effect(() => {
-        inputElement(this.node).value = String(src.get());
-      }),
-    );
-  }
-  onInput(fn: (value: number) => void): this {
-    return this.own(listen(this.node, "input", () => fn(Number(inputElement(this.node).value))));
   }
 }
 

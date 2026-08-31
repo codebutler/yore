@@ -128,6 +128,15 @@ describe("sunburst", () => {
     expect(ring1[0].a0).toBe(0);
     expect(ring1[0].a1).toBeCloseTo((800 / 1000) * TAU);
     expect(ring1[ring1.length - 1].a1).toBeCloseTo(TAU);
+    expect(ring1[0].color).toHaveLength(3);
+    expect(ring1[0].color.every((channel) => channel >= 0 && channel <= 255)).toBe(true);
+  });
+  test("dark-mode arc colors preserve hue while raising luminance", () => {
+    const light = layoutSunburst(tree, { minAngle: 0, dark: false });
+    const dark = layoutSunburst(tree, { minAngle: 0, dark: true });
+    expect(dark[0].color.reduce((sum, channel) => sum + channel, 0)).toBeGreaterThan(
+      light[0].color.reduce((sum, channel) => sum + channel, 0),
+    );
   });
   test("children nest inside the parent's span on the next ring", () => {
     const arcs = layoutSunburst(tree, { minAngle: 0 });

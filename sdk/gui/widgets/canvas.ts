@@ -8,6 +8,7 @@ export class RCanvas extends RWidget {
   #width = 300;
   #height = 150;
   #pixelated = false;
+  #resolution: "fixed" | "device" = "fixed";
   #primitives: readonly CanvasPrimitive[] = [];
 
   constructor() {
@@ -30,6 +31,11 @@ export class RCanvas extends RWidget {
     return this.#commitScene();
   }
 
+  resolution(value: "fixed" | "device"): this {
+    this.#resolution = value;
+    return this.#commitScene();
+  }
+
   scene(primitives: readonly CanvasPrimitive[]): this {
     this.#primitives = primitives;
     return this.#commitScene();
@@ -45,6 +51,7 @@ export class RCanvas extends RWidget {
         width: this.#width,
         height: this.#height,
         pixelated: this.#pixelated,
+        resolution: this.#resolution,
         primitives: this.#primitives,
       },
     });

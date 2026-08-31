@@ -344,6 +344,47 @@ function rgbColor(value: RgbColor): string {
   return `rgb(${red} ${green} ${blue} / ${value.opacity})`;
 }
 
+const CANVAS_DITHER = [
+  [0, 8, 2, 10],
+  [12, 4, 14, 6],
+  [3, 11, 1, 9],
+  [15, 7, 13, 5],
+] as const;
+const canvasDitherCache = new Map<string, CanvasPattern>();
+
+function canvasDither(
+  context: CanvasRenderingContext2D,
+  foreground: RgbColor,
+  density: number,
+  surface: RgbColor,
+): CanvasPattern | null {
+  const coverage = Math.max(0, Math.min(1, density));
+  const key = `${rgbColor(foreground)}|${coverage}|${rgbColor(surface)}`;
+  const cached = canvasDitherCache.get(key);
+  if (cached) return cached;
+  const tile = document.createElement("canvas");
+  tile.width = 4;
+  tile.height = 4;
+  const tileContext = tile.getContext("2d");
+  if (!tileContext) return null;
+  for (let y = 0; y < 4; y++) {
+    for (let x = 0; x < 4; x++) {
+      tileContext.fillStyle =
+        CANVAS_DITHER[y][x] / 16 < coverage ? rgbColor(foreground) : rgbColor(surface);
+      tileContext.fillRect(x, y, 1, 1);
+    }
+  }
+  const pattern = context.createPattern(tile, "repeat");
+  if (pattern) canvasDitherCache.set(key, pattern);
+  return pattern;
+}
+
+function canvasFont(family: "ui" | "mono" | "display" | undefined): string {
+  if (family === "mono") return "'Geist Mono', monospace";
+  if (family === "display") return "'VT323', monospace";
+  return "system-ui, sans-serif";
+}
+
 function drawCanvas(element: HTMLCanvasElement, scene: CanvasSceneState | undefined): void {
   if (!scene) {
     element.getContext("2d")?.clearRect(0, 0, element.width, element.height);
@@ -351,13 +392,16 @@ function drawCanvas(element: HTMLCanvasElement, scene: CanvasSceneState | undefi
   }
   const width = Math.max(1, Math.floor(scene.width));
   const height = Math.max(1, Math.floor(scene.height));
-  if (element.width !== width) element.width = width;
-  if (element.height !== height) element.height = height;
+  const scale = scene.resolution === "device" ? Math.max(1, globalThis.devicePixelRatio || 1) : 1;
+  const backingWidth = Math.max(1, Math.round(width * scale));
+  const backingHeight = Math.max(1, Math.round(height * scale));
+  if (element.width !== backingWidth) element.width = backingWidth;
+  if (element.height !== backingHeight) element.height = backingHeight;
   element.style.display = "block";
   element.style.imageRendering = scene.pixelated ? "pixelated" : "auto";
   const context = element.getContext("2d");
   if (!context) return;
-  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.setTransform(scale, 0, 0, scale, 0, 0);
   context.clearRect(0, 0, width, height);
   for (const primitive of scene.primitives) {
     context.beginPath();
@@ -375,16 +419,59 @@ function drawCanvas(element: HTMLCanvasElement, scene: CanvasSceneState | undefi
       context.fillRect(...primitive.origin, ...primitive.size);
       continue;
     }
-    context.arc(...primitive.center, primitive.radius, 0, Math.PI * 2);
-    if (primitive.fill) {
-      context.fillStyle = rgbColor(primitive.fill);
+    if (primitive.type === "circle") {
+      context.arc(...primitive.center, primitive.radius, 0, Math.PI * 2);
+      if (primitive.fill) {
+        context.fillStyle = rgbColor(primitive.fill);
+        context.fill();
+      }
+      if (primitive.stroke) {
+        context.lineWidth = primitive.strokeWidth ?? 1;
+        context.strokeStyle = rgbColor(primitive.stroke);
+        context.stroke();
+      }
+      continue;
+    }
+    if (primitive.type === "sector") {
+      const halfTurn = Math.PI / 2;
+      context.arc(
+        ...primitive.center,
+        primitive.outerRadius,
+        primitive.startAngle - halfTurn,
+        primitive.endAngle - halfTurn,
+      );
+      context.arc(
+        ...primitive.center,
+        primitive.innerRadius,
+        primitive.endAngle - halfTurn,
+        primitive.startAngle - halfTurn,
+        true,
+      );
+      context.closePath();
+      context.fillStyle =
+        (primitive.dither &&
+          canvasDither(
+            context,
+            primitive.fill,
+            primitive.dither.density,
+            primitive.dither.surface,
+          )) ||
+        rgbColor(primitive.fill);
+      context.globalAlpha = primitive.fillOpacity ?? 1;
       context.fill();
+      context.globalAlpha = 1;
+      if (primitive.stroke) {
+        context.lineWidth = primitive.strokeWidth ?? 1;
+        context.strokeStyle = rgbColor(primitive.stroke);
+        context.stroke();
+      }
+      continue;
     }
-    if (primitive.stroke) {
-      context.lineWidth = primitive.strokeWidth ?? 1;
-      context.strokeStyle = rgbColor(primitive.stroke);
-      context.stroke();
-    }
+    context.font = `${primitive.size}px ${canvasFont(primitive.family)}`;
+    context.textAlign = primitive.align ?? "left";
+    context.textBaseline = primitive.baseline ?? "alphabetic";
+    context.fillStyle = rgbColor(primitive.color);
+    context.fillText(primitive.text, ...primitive.at);
   }
 }
 

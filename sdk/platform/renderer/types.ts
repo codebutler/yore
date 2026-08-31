@@ -195,12 +195,48 @@ export interface CanvasCircle {
   readonly strokeWidth?: number;
 }
 
-export type CanvasPrimitive = CanvasLine | CanvasRectangle | CanvasCircle;
+export interface CanvasSector {
+  readonly type: "sector";
+  readonly center: readonly [number, number];
+  readonly innerRadius: number;
+  readonly outerRadius: number;
+  /** Radians clockwise from 12 o'clock. */
+  readonly startAngle: number;
+  /** Radians clockwise from 12 o'clock. */
+  readonly endAngle: number;
+  readonly fill: RgbColor;
+  readonly dither?: {
+    readonly density: number;
+    readonly surface: RgbColor;
+  };
+  readonly stroke?: RgbColor;
+  readonly strokeWidth?: number;
+  readonly fillOpacity?: number;
+}
+
+export interface CanvasText {
+  readonly type: "text";
+  readonly at: readonly [number, number];
+  readonly text: string;
+  readonly color: RgbColor;
+  readonly size: number;
+  readonly family?: "ui" | "mono" | "display";
+  readonly align?: "left" | "center" | "right";
+  readonly baseline?: "top" | "middle" | "alphabetic" | "bottom";
+}
+
+export type CanvasPrimitive =
+  | CanvasLine
+  | CanvasRectangle
+  | CanvasCircle
+  | CanvasSector
+  | CanvasText;
 
 export interface CanvasSceneState {
   readonly width: number;
   readonly height: number;
   readonly pixelated?: boolean;
+  readonly resolution?: "fixed" | "device";
   readonly primitives: readonly CanvasPrimitive[];
 }
 

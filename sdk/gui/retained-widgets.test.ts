@@ -180,6 +180,11 @@ test("named paint states and display typography remain closed retained state", (
     .selected(selected, (style) => style.bg(accent(0.28)).color(fg(1)));
   const display = new Label("13").displayFont().textAlign("right");
   const hoverChild = new Box()
+    .absolute()
+    .top(2)
+    .right(percent(10))
+    .bottom(4)
+    .left(6)
     .hidden()
     .bg(background())
     .parentHover((style) => style.opacity(1));
@@ -202,7 +207,14 @@ test("named paint states and display typography remain closed retained state", (
   });
   expect(hoverChild.snapshot()).toMatchObject({
     state: {
-      layout: { hidden: true },
+      layout: {
+        position: "absolute",
+        top: { unit: "px", value: 2 },
+        right: { unit: "percent", value: 10 },
+        bottom: { unit: "px", value: 4 },
+        left: { unit: "px", value: 6 },
+        hidden: true,
+      },
       paint: {
         background: background(),
         states: { parentHover: { opacity: 1 } },
@@ -238,7 +250,10 @@ test("fieldset and form rows retain semantic group composition", () => {
     state: {
       layout: {
         minWidth: { unit: "px", value: 0 },
-        padding: { top: 6, right: 12, bottom: 10, left: 12 },
+        paddingTop: 6,
+        paddingRight: 12,
+        paddingBottom: 10,
+        paddingLeft: 12,
         margin: { top: 4, right: 0, bottom: 0, left: 0 },
       },
       semantics: { role: "group" },
@@ -254,6 +269,15 @@ test("fieldset and form rows retain semantic group composition", () => {
         ],
       },
     ],
+  });
+});
+
+test("axis padding preserves renderer recipe padding on the other axis", () => {
+  expect(new Button().padX(14).snapshot()).toMatchObject({
+    state: { layout: { paddingLeft: 14, paddingRight: 14 } },
+  });
+  expect(new Button().padY(5).snapshot()).toMatchObject({
+    state: { layout: { paddingTop: 5, paddingBottom: 5 } },
   });
 });
 
@@ -538,6 +562,19 @@ test("single-line inputs keep their source-compatible flexible geometry", () => 
   });
 });
 
+test("flex-none clears an earlier zero basis", () => {
+  expect(new Input().flexNone().snapshot()).toMatchObject({
+    state: {
+      layout: {
+        grow: 0,
+        shrink: 0,
+        basis: { unit: "auto" },
+        height: { unit: "px", value: 26 },
+      },
+    },
+  });
+});
+
 test("list rows compose typed accessory slots around their body", () => {
   const selected = signal(true);
   const leading = new Checkbox();
@@ -552,7 +589,10 @@ test("list rows compose typed accessory slots around their body", () => {
         mode: "row",
         align: "center",
         gap: 8,
-        padding: { top: 6, right: 10, bottom: 6, left: 10 },
+        paddingTop: 6,
+        paddingRight: 10,
+        paddingBottom: 6,
+        paddingLeft: 10,
       },
       paint: {
         borderBottom: { color: accent(0.15), width: 1, pattern: "solid" },

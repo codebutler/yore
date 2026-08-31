@@ -175,7 +175,7 @@ export class RWidget extends RetainedNode {
   }
 
   flexNone(): this {
-    return this.layout({ grow: 0, shrink: 0 });
+    return this.layout({ grow: 0, shrink: 0, basis: autoLength() });
   }
 
   relative(): this {
@@ -184,6 +184,22 @@ export class RWidget extends RetainedNode {
 
   absolute(): this {
     return this.layout({ position: "absolute" });
+  }
+
+  top(value: LengthValue): this {
+    return this.layout({ top: length(value) });
+  }
+
+  right(value: LengthValue): this {
+    return this.layout({ right: length(value) });
+  }
+
+  bottom(value: LengthValue): this {
+    return this.layout({ bottom: length(value) });
+  }
+
+  left(value: LengthValue): this {
+    return this.layout({ left: length(value) });
   }
 
   w(value: LengthValue): this {
@@ -231,33 +247,27 @@ export class RWidget extends RetainedNode {
   }
 
   padX(value: number): this {
-    const current = this.state.layout.padding ?? insets(0);
-    return this.layout({ padding: { ...current, left: value, right: value } });
+    return this.layout({ paddingLeft: value, paddingRight: value });
   }
 
   padY(value: number): this {
-    const current = this.state.layout.padding ?? insets(0);
-    return this.layout({ padding: { ...current, top: value, bottom: value } });
+    return this.layout({ paddingTop: value, paddingBottom: value });
   }
 
   padT(value: number): this {
-    const current = this.state.layout.padding ?? insets(0);
-    return this.layout({ padding: { ...current, top: value } });
+    return this.layout({ paddingTop: value });
   }
 
   padB(value: number): this {
-    const current = this.state.layout.padding ?? insets(0);
-    return this.layout({ padding: { ...current, bottom: value } });
+    return this.layout({ paddingBottom: value });
   }
 
   padL(value: number): this {
-    const current = this.state.layout.padding ?? insets(0);
-    return this.layout({ padding: { ...current, left: value } });
+    return this.layout({ paddingLeft: value });
   }
 
   padR(value: number): this {
-    const current = this.state.layout.padding ?? insets(0);
-    return this.layout({ padding: { ...current, right: value } });
+    return this.layout({ paddingRight: value });
   }
 
   m(value: number): this {

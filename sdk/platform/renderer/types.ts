@@ -75,6 +75,10 @@ export interface LayoutState {
   readonly inline?: boolean;
   readonly position?: "relative" | "absolute";
   readonly inset?: Insets;
+  readonly top?: Length;
+  readonly right?: Length;
+  readonly bottom?: Length;
+  readonly left?: Length;
   readonly width?: Length;
   readonly height?: Length;
   readonly minWidth?: Length;
@@ -88,6 +92,10 @@ export interface LayoutState {
   readonly rowGap?: number;
   readonly columnGap?: number;
   readonly padding?: Insets;
+  readonly paddingTop?: number;
+  readonly paddingRight?: number;
+  readonly paddingBottom?: number;
+  readonly paddingLeft?: number;
   readonly margin?: Insets;
   readonly align?: "start" | "center" | "end" | "stretch";
   readonly justify?: "start" | "center" | "end" | "between" | "around";

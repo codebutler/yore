@@ -51,7 +51,7 @@ const RETAINED_CSS = `
 [data-yore-recipe][hidden] { display:none !important; }
 [data-yore-recipe="window"] { box-sizing:border-box; background:var(--bg-window); color:rgb(var(--c-fg)); }
 [data-yore-recipe="toolbar"] { box-sizing:border-box; display:flex; align-items:center; min-height:30px; gap:4px; padding:4px; border-bottom:1px solid rgb(var(--c-accent) / .3); background:rgb(var(--c-accent) / .04); overflow:hidden; }
-[data-yore-recipe="button"] { box-sizing:border-box; min-width:72px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:3px 12px; background:var(--bg-button); color:rgb(var(--c-fg) / .9); font:inherit; cursor:var(--cursor-pointer, pointer); }
+[data-yore-recipe="button"] { box-sizing:border-box; min-width:72px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:3px 12px; background:var(--bg-button); color:rgb(var(--c-fg) / .9); font:inherit; line-height:18px; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="button"]:hover:not(:disabled) { background:rgb(var(--c-accent) / .1); }
 [data-yore-recipe="button"]:active:not(:disabled) { transform:translateY(1px); }
 [data-yore-recipe="tint-button"] { box-sizing:border-box; min-width:0; border:1px solid rgb(var(--c-accent) / .35); border-radius:0; padding:4px 12px; background:rgb(var(--c-accent) / .08); color:rgb(var(--c-fg) / .9); font:inherit; font-size:13px; line-height:13px; cursor:var(--cursor-pointer, pointer); }
@@ -335,6 +335,10 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   if ("position" in changes) setStyle(style, "position", changes.position);
   if ("inset" in changes) setStyle(style, "inset", changes.inset && insets(changes.inset));
   const lengths: ReadonlyArray<[keyof LayoutState, string]> = [
+    ["top", "top"],
+    ["right", "right"],
+    ["bottom", "bottom"],
+    ["left", "left"],
     ["width", "width"],
     ["height", "height"],
     ["minWidth", "min-width"],
@@ -355,6 +359,15 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   if ("rowGap" in changes) setStyle(style, "row-gap", px(changes.rowGap));
   if ("columnGap" in changes) setStyle(style, "column-gap", px(changes.columnGap));
   if ("padding" in changes) setStyle(style, "padding", changes.padding && insets(changes.padding));
+  const paddingEdges = [
+    ["paddingTop", "padding-top"],
+    ["paddingRight", "padding-right"],
+    ["paddingBottom", "padding-bottom"],
+    ["paddingLeft", "padding-left"],
+  ] as const;
+  for (const [key, property] of paddingEdges) {
+    if (key in changes) setStyle(style, property, px(changes[key]));
+  }
   if ("margin" in changes) setStyle(style, "margin", changes.margin && insets(changes.margin));
   if ("align" in changes) {
     const align =

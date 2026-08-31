@@ -4,6 +4,7 @@
 // with staged status beats) lives in index.ts, which drives this view's
 // setStatus/setError/setBusy handle.
 
+import { signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import {
   Box,
   Button,
@@ -12,11 +13,9 @@ import {
   Span,
   Window,
   accent,
-  computed,
   fg,
-  signal,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+  percent,
+} from "../../../sdk/gui/retained-widgets.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
 export interface SignonOpts {
@@ -71,6 +70,7 @@ function signonView(cx: ViewCx, chrome: WindowChrome, opts: SignonOpts): Interna
 
   const nameInput = new Input()
     .wFull()
+    .flexNone()
     .value(name.get())
     .onInput((v) => name.set(v))
     .onEnter(() => opts.onSignOn(name.get().trim()));
@@ -92,7 +92,7 @@ function signonView(cx: ViewCx, chrome: WindowChrome, opts: SignonOpts): Interna
   const field = new Box()
     .flexCol()
     .gap(4)
-    .child(new Span().size(12).upper().letterSpacing(0.05).color(fg(0.55)).text("Screen Name"))
+    .child(new Span().size(12).uppercase().letterSpacing(0.05).color(fg(0.55)).text("Screen Name"))
     .child(nameInput);
 
   const statusLine = new Span()
@@ -109,7 +109,7 @@ function signonView(cx: ViewCx, chrome: WindowChrome, opts: SignonOpts): Interna
     .relative()
     .clip()
     .bindVisible(busy)
-    .child(new Box().absolute().top(0).bottom(0).left(0).w("100%").bg(accent(0.4)));
+    .child(new Box().absolute().top(0).bottom(0).left(0).w(percent(100)).bg(accent(0.4)));
 
   const errorBox = new Box()
     .size(13)

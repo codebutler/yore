@@ -143,7 +143,6 @@ const SHARED_DOM_DEBT_FILES = new Set([
   "js/window-shortcuts.ts",
   "js/window-snap-prefs.ts",
   "js/windows.ts",
-  "js/wren/app-dispatch.ts",
 ]);
 
 const root = process.cwd();

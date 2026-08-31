@@ -1,0 +1,76 @@
+name: Linux persistence E2E
+
+# This is the release acceptance lane for nix-wasm#177. It uses the live Linux
+# channel and performs two real first installs, so it is intentionally separate
+# from the fast/hermetic PR suite. The branch push trigger lets a new or changed
+# version prove itself before merge; after merge it remains manually runnable.
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Acceptance scope
+        type: choice
+        options:
+          - full
+          - reset
+        default: full
+  push:
+    branches:
+      - agent/close-nix-wasm-177
+    paths:
+      - ".github/workflows/linux-persistence-e2e.yml"
+      - "scripts/e2e/linux-persistence.mjs"
+      - "js/apps/linux/**"
+      - "js/linux/**"
+      - "js/packages/linux-channel.ts"
+      - "vendor/linux-wasm/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-persistence-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  persistence:
+    runs-on: namespace-profile-lg
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+      - run: bun install --frozen-lockfile
+      - name: Install Playwright Chromium
+        run: bunx playwright install --with-deps chromium
+      - name: Start YoreOS
+        run: |
+          python3 dev-server.py 8977 &
+          for i in $(seq 1 30); do
+            curl -sf -o /dev/null http://127.0.0.1:8977/ && break
+            sleep 1
+          done
+      - name: Headed install, cold-boot, rollback, mode-switch, and reset acceptance
+        env:
+          HEADED: "1"
+          LINUX_BOOT_TIMEOUT_MS: "3600000"
+          LINUX_COMMAND_TIMEOUT_MS: "900000"
+          LINUX_ACCEPTANCE_SCOPE: ${{ inputs.scope || 'full' }}
+        run: |
+          set -o pipefail
+          mkdir -p linux-persistence-artifacts
+          xvfb-run -a node scripts/e2e/linux-persistence.mjs \
+            http://127.0.0.1:8977 linux-persistence-artifacts \
+            2>&1 | tee linux-persistence-artifacts/run.log
+      - name: Upload screenshots, transcript, and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-persistence-${{ github.run_id }}
+          path: linux-persistence-artifacts/
+          if-no-files-found: error
+          retention-days: 14

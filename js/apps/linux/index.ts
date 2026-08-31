@@ -20,6 +20,7 @@ import { openEntry } from "../../file-opener.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
 import { notify, notifyProgress } from "../../notify.ts";
 import { createKernelService } from "../../linux/kernel-service.ts";
+import { presentLinuxBootProgress } from "../../linux/boot-progress.ts";
 import { collectApplications, groupApplications } from "../../linux/desktop-entries.ts";
 import { GUEST_FS_MOUNT } from "../../linux/guest-fs.ts";
 import { HVC_CONSOLES } from "../../../vendor/linux-wasm/runtime/index.js";
@@ -38,6 +39,30 @@ interface DesktopFileEntry {
 
 export function create() {
   let selectedMode = loadLinuxMode();
+  let bootToast: ReturnType<typeof notifyProgress> | null = null;
+
+  function onBootProgress(progress: Parameters<typeof presentLinuxBootProgress>[0]) {
+    const presentation = presentLinuxBootProgress(progress);
+    if (!bootToast && !presentation.finished) {
+      bootToast = notifyProgress(presentation.text, { title: presentation.title });
+    }
+    if (presentation.finished) {
+      const toast = bootToast;
+      bootToast = null;
+      if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { label: "Linux", attention: false });
+      if (toast) toast.done(presentation.text);
+      else if (presentation.failed) notify(presentation.text, { title: presentation.title });
+      return;
+    }
+    bootToast?.update({
+      text: presentation.text,
+      value: presentation.value,
+      max: presentation.max,
+    });
+    if (tray.has(TRAY_ID)) {
+      tray.update(TRAY_ID, { label: presentation.text, attention: true });
+    }
+  }
 
   // /Ctl desktop-control seams (ticket #74 §10): read generates, write acts.
   // The guest drives these over AF_VSOCK via the `pcctl` agent: `pcctl open calc`
@@ -61,7 +86,11 @@ export function create() {
     setClipboard: (s: string) => copyText(s),
     notify: (s: string) => notify(s, { title: "Linux" }),
   };
-  const kernel = createKernelService({ ctl, mode: () => selectedMode });
+  const kernel = createKernelService({
+    ctl,
+    mode: () => selectedMode,
+    onBootProgress,
+  });
 
   let unbindPageHide: (() => void) | null = bindPageHide(() => {
     kernel.flushCachedDiskOnPageHide();
@@ -253,7 +282,7 @@ export function create() {
 
   async function resetLinux() {
     const ok = await confirmDialog(
-      "Reset Linux to a fresh install from the current image? Installed packages, the Nix store, and boot generations will be erased. Your offline home copy under Library/Linux/home is kept.",
+      "Reset both MMU and NOMMU Linux installations? Installed packages, Nix stores, and boot generations will be erased. Your shared offline home under Library/Linux/home is kept.",
       { title: "Reset Linux", okLabel: "Reset", cancelLabel: "Cancel" },
     );
     if (!ok) return;

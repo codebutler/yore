@@ -94,7 +94,7 @@ const SCREEN_W = 640;
 const SCREEN_H = 480;
 // The Mac's disk (MAC_DIR in settings.ts) lives under Library — an
 // app-managed location like /Home/Library/Discs, shell-writable via the
-// USER_WRITABLE_EXCEPTIONS carve-out in js/vfs/index.js so Filer drops
+// user-writable /Home/Library policy in js/vfs/index.ts so Filer drops
 // keep working. Pre-#632 installs used /Home/Mac; migrateLegacyMacDir()
 // moves it on boot.
 const USER_DIR = MAC_DIR;

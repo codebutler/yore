@@ -19,6 +19,8 @@
     <category term="nommu"/>
     <category term="channels"/>
     <category term="compatibility"/>
+    <category term="indexeddb"/>
+    <category term="performance"/>
     <summary>The software-MMU guest looked like a replacement for the older NOMMU system. Treating both as supported modes instead turned one release pointer into a backward-compatible dual-image channel and made switching an explicit desktop operation.</summary>
     <link rel="related" href="codex://thread/01a00220-b034-74a0-aa1f-01865dc7dce2" title="Session"/>
     <content type="text/markdown" src="2026-08-15-two-linuxes-one-channel.md"/>

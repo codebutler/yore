@@ -9,8 +9,9 @@ a genuine Linux kernel and gives you a terminal to work in.
 - BusyBox provides the common Unix utilities (`ls`, `cat`, `cd`, and so on).
 - Use the Linux tray menu's **Memory Mode** submenu to choose **MMU** or
   **NOMMU**. MMU provides virtual memory and real `fork`; NOMMU uses the
-  smaller single-address-space process model. Each mode is downloaded and
-  retained independently, so both remain available offline after installation.
+  smaller single-address-space process model and is the default. Each mode's
+  image and installed system disk are retained independently, so switching
+  modes cannot boot one mode's userspace with the other mode's kernel.
 - Changing mode shuts down a running guest. Open a new Linux terminal to boot
   the selected mode.
 

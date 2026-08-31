@@ -1,24 +1,61 @@
 // linux-channel.js — resolve + install the versioned `linux` guest images
 // (pc#315). The channel publishes MMU and NOMMU variants side-by-side so a mode
-// switch never overwrites the other installed image. Each image is one .iso
-// (vmlinux + initramfs + squashfs + manifest); we install it via the existing
-// disc machinery, mount it, and read the three members out for the engine's
-// bytes-mode boot. The compiler toolchain (nix-cache) is fetched lazily from
-// `nixCacheBaseUrl`, not bundled. See
+// switch never overwrites the other installed image. Current clients prefer an
+// already-installed ext2 baseline and persist only later sector writes. The
+// pointer retains legacy SquashFS installer variants for older deployed clients.
+// Each immutable image is installed through the disc machinery and pinned to
+// the state journal it underlies. The compiler toolchain remains a lazy cache.
 // nix-wasm/docs/superpowers/specs/2026-06-24-linux-bundle-channel-design.md.
 
 import { ENGINE_ABI } from "../../vendor/linux-wasm/runtime/index.js";
 import { installCore, type InstallDeps, type DiscRecord } from "./install.ts";
 import type { PackageEntry } from "./registry.ts";
 import type { LinuxMode } from "../linux/mode.ts";
+import {
+  parseStateBaselineManifest,
+  type LinuxStateBaseSource,
+  type LinuxStateBaseline,
+} from "../linux/state-baseline.ts";
 
 const CHANNEL_URL = "https://pc-previews.eric-c6b.workers.dev/packages/linux/latest.json";
 const DISCS_DIR = "/Home/Library/Discs";
-const MODE_FILES: Record<LinuxMode, { isoName: string; sidecar: string }> = {
+type LinuxImageFiles = { isoName: string; sidecar: string; pkgId: string };
+const LEGACY_MODE_FILES: Record<LinuxMode, LinuxImageFiles> = {
   // Preserve the original filenames for MMU so existing installs keep working.
-  mmu: { isoName: "linux.iso", sidecar: `${DISCS_DIR}/linux.channel.json` },
-  nommu: { isoName: "linux-nommu.iso", sidecar: `${DISCS_DIR}/linux-nommu.channel.json` },
+  mmu: {
+    isoName: "linux.iso",
+    sidecar: `${DISCS_DIR}/linux.channel.json`,
+    pkgId: "linux",
+  },
+  nommu: {
+    isoName: "linux-nommu.iso",
+    sidecar: `${DISCS_DIR}/linux-nommu.channel.json`,
+    pkgId: "linux-nommu",
+  },
 };
+const PRESEEDED_MODE_FILES: Record<LinuxMode, LinuxImageFiles> = {
+  mmu: {
+    isoName: "linux-installed.iso",
+    sidecar: `${DISCS_DIR}/linux-installed.channel.json`,
+    pkgId: "linux-installed",
+  },
+  nommu: {
+    isoName: "linux-installed-nommu.iso",
+    sidecar: `${DISCS_DIR}/linux-installed-nommu.channel.json`,
+    pkgId: "linux-installed-nommu",
+  },
+};
+
+function filesForIsoName(mode: LinuxMode, isoName: string): LinuxImageFiles {
+  for (const candidate of [PRESEEDED_MODE_FILES[mode], LEGACY_MODE_FILES[mode]]) {
+    if (candidate.isoName === isoName) return candidate;
+  }
+  return {
+    isoName,
+    sidecar: `${DISCS_DIR}/${isoName}.channel.json`,
+    pkgId: mode === "mmu" ? "linux-installed" : "linux-installed-nommu",
+  };
+}
 
 // The offline fallback only needs the fields recorded on an installed disc's
 // VFS record — a stat() dependency only has to satisfy this shape.
@@ -43,7 +80,16 @@ interface LinuxLatestPointer extends LinuxVariantPointer {
   schemaVersion?: number;
   defaultVariant?: LinuxMode;
   variants?: Partial<Record<LinuxMode, LinuxVariantPointer>>;
+  installedVariants?: Partial<Record<LinuxMode, LinuxVariantPointer>>;
 }
+
+type ResolvedLinuxChannel = {
+  entry: PackageEntry;
+  minEngine: number;
+  nixCacheBaseUrl: string | null;
+  offline: boolean;
+  files?: LinuxImageFiles;
+};
 
 // The record shape `vfs.write()` is called with here — the disc .iso (via
 // installCore, matching InstallDeps.write's DiscWriteRecord) and the plain
@@ -137,7 +183,7 @@ export function checkImageAbi(imageAbi: number) {
  * @param {LinuxMode} [opts.mode]
  * @param {typeof fetch} [opts.fetchImpl]
  * @param {(p:string)=>Promise<OfflineDiscStat|null>} [opts.stat]
- * @returns {Promise<{entry: PackageEntry, minEngine: number, nixCacheBaseUrl: string|null, offline: boolean}>}
+ * @returns {Promise<ResolvedLinuxChannel>}
  */
 export async function resolveLinuxChannel({
   mode = "mmu",
@@ -147,26 +193,23 @@ export async function resolveLinuxChannel({
   mode?: LinuxMode;
   fetchImpl?: typeof fetch;
   stat?: (p: string) => Promise<OfflineDiscStat | null>;
-} = {}): Promise<{
-  entry: PackageEntry;
-  minEngine: number;
-  nixCacheBaseUrl: string | null;
-  offline: boolean;
-}> {
+} = {}): Promise<ResolvedLinuxChannel> {
   try {
     const resp = await fetchImpl(CHANNEL_URL, { cache: "no-store" });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const m = (await resp.json()) as LinuxLatestPointer;
-    // Legacy pointers have only the top-level MMU fields. New pointers retain
-    // those fields for old clients and add the explicit variants map.
-    const selected = mode === "mmu" ? (m.variants?.mmu ?? m) : m.variants?.nommu;
+    // Schema 3 publishes browser-ready installed baselines beside the legacy
+    // variants. Old clients ignore installedVariants and keep receiving their
+    // SquashFS media; new clients never download both formats.
+    const installed = m.installedVariants?.[mode];
+    const selected = installed ?? (mode === "mmu" ? (m.variants?.mmu ?? m) : m.variants?.nommu);
     if (!selected) {
       throw new Error("The NOMMU Linux image has not been published yet — try again later.");
     }
-    const files = MODE_FILES[mode];
+    const files = installed ? PRESEEDED_MODE_FILES[mode] : LEGACY_MODE_FILES[mode];
     return {
       entry: {
-        pkgId: mode === "mmu" ? "linux" : "linux-nommu",
+        pkgId: files.pkgId,
         title: mode === "mmu" ? "Linux System" : "Linux System (NOMMU)",
         isoName: files.isoName,
         url: selected.image.url,
@@ -178,16 +221,21 @@ export async function resolveLinuxChannel({
       minEngine: selected.minEngine,
       nixCacheBaseUrl: selected.nixCacheBaseUrl,
       offline: false,
+      files,
     };
   } catch (err) {
-    const files = MODE_FILES[mode];
-    const existing = stat ? await stat(`${DISCS_DIR}/${files.isoName}`) : null;
+    let files = PRESEEDED_MODE_FILES[mode];
+    let existing = stat ? await stat(`${DISCS_DIR}/${files.isoName}`) : null;
+    if (!existing) {
+      files = LEGACY_MODE_FILES[mode];
+      existing = stat ? await stat(`${DISCS_DIR}/${files.isoName}`) : null;
+    }
     if (!existing) throw err;
     // Offline: the installed image already passed the ABI guard when installed,
     // and the engine is the same cached app code — so it is still compatible.
     return {
       entry: {
-        pkgId: mode === "mmu" ? "linux" : "linux-nommu",
+        pkgId: files.pkgId,
         title: mode === "mmu" ? "Linux System" : "Linux System (NOMMU)",
         isoName: files.isoName,
         url: "",
@@ -199,6 +247,7 @@ export async function resolveLinuxChannel({
       minEngine: 0,
       nixCacheBaseUrl: null, // filled from the sidecar by ensureLinuxImage
       offline: true,
+      files,
     };
   }
 }
@@ -215,7 +264,7 @@ export async function resolveLinuxChannel({
  * @param {(id: string) => unknown} [deps.ejectBySourceId]
  * @param {InstallDeps['verify']} [deps.verify]
  * @param {typeof fetch} [deps.fetchImpl]
- * @returns {Promise<{vmlinux: Blob, initramfs: Blob, squashfs: ArrayBuffer, nixCacheBaseUrl: string|null}>}
+ * @param {LinuxStateBaseSource} [deps.pinnedSource]
  */
 export async function ensureLinuxImage(
   deps: {
@@ -227,11 +276,13 @@ export async function ensureLinuxImage(
     ejectBySourceId?: (id: string) => unknown;
     verify?: InstallDeps["verify"];
     fetchImpl?: typeof fetch;
+    pinnedSource?: LinuxStateBaseSource;
   } = {},
 ): Promise<{
   vmlinux: Blob;
   initramfs: Blob;
-  squashfs: ArrayBuffer;
+  squashfs?: ArrayBuffer;
+  stateBaseline?: LinuxStateBaseline;
   nixCacheBaseUrl: string | null;
 }> {
   // Load vfs first so its stat is available for the offline fallback in
@@ -243,18 +294,42 @@ export async function ensureLinuxImage(
   const resolve = deps._resolve || resolveLinuxChannel;
   const fetchImpl = deps.fetchImpl || fetch;
   const mode = deps.mode ?? "mmu";
-  const files = MODE_FILES[mode];
-
-  const ch = await resolve({ mode, fetchImpl, stat: vfs.stat });
+  const pinned = deps.pinnedSource;
+  const pinnedFiles = pinned ? filesForIsoName(mode, pinned.isoName) : undefined;
+  const ch: ResolvedLinuxChannel = pinned
+    ? {
+        entry: {
+          pkgId: pinned.pkgId,
+          title: mode === "mmu" ? "Linux System" : "Linux System (NOMMU)",
+          isoName: pinned.isoName,
+          url: pinned.url,
+          bytes: pinned.bytes,
+          sha256: pinned.sha256,
+          version: pinned.version,
+          volumeName: "Linux System",
+        },
+        minEngine: pinned.minEngine,
+        nixCacheBaseUrl: pinned.nixCacheBaseUrl,
+        offline: false,
+        files: pinnedFiles,
+      }
+    : await resolve({ mode, fetchImpl, stat: vfs.stat });
+  const files = ch.files ?? LEGACY_MODE_FILES[mode];
 
   // Exact-match ABI guard (see the EngineTooOldError/ImageTooOldError note above).
   // Online: the image's ABI is `ch.minEngine` (from latest.json). Offline: resolve
   // returns the sentinel 0, so read the ABI persisted in the sidecar at install;
   // a legacy sidecar predates it → unknown → skip the check (best-effort, boots).
   let imageAbi: number | null = ch.minEngine;
+  let sidecar: {
+    minEngine?: number;
+    nixCacheBaseUrl?: string | null;
+    source?: LinuxStateBaseSource;
+  } | null = null;
   if (ch.offline) {
     try {
-      imageAbi = JSON.parse(await (await vfs.readBlob(files.sidecar)).text()).minEngine ?? null;
+      sidecar = JSON.parse(await (await vfs.readBlob(files.sidecar)).text());
+      imageAbi = sidecar?.minEngine ?? null;
     } catch {
       imageAbi = null;
     }
@@ -304,10 +379,28 @@ export async function ensureLinuxImage(
   // Persist / read the channel sidecar for offline boots.
   let nixCacheBaseUrl = ch.nixCacheBaseUrl;
   if (!ch.offline) {
+    const source: LinuxStateBaseSource = {
+      id: String(ch.entry.version),
+      pkgId: ch.entry.pkgId,
+      isoName: files.isoName,
+      version: ch.entry.version,
+      url: ch.entry.url ?? "",
+      bytes: ch.entry.bytes ?? 0,
+      sha256: ch.entry.sha256 ?? "",
+      minEngine: ch.minEngine,
+      nixCacheBaseUrl,
+    };
     await vfs.write(files.sidecar, {
       type: "file",
       blob: new Blob(
-        [JSON.stringify({ version: ch.entry.version, minEngine: ch.minEngine, nixCacheBaseUrl })],
+        [
+          JSON.stringify({
+            version: ch.entry.version,
+            minEngine: ch.minEngine,
+            nixCacheBaseUrl,
+            source,
+          }),
+        ],
         { type: "application/json" },
       ),
       mime: "application/json",
@@ -315,8 +408,8 @@ export async function ensureLinuxImage(
     });
   } else {
     try {
-      const side = JSON.parse(await (await vfs.readBlob(files.sidecar)).text());
-      nixCacheBaseUrl = side.nixCacheBaseUrl ?? null;
+      sidecar ??= JSON.parse(await (await vfs.readBlob(files.sidecar)).text());
+      nixCacheBaseUrl = sidecar?.nixCacheBaseUrl ?? null;
     } catch {
       nixCacheBaseUrl = null;
     }
@@ -325,6 +418,39 @@ export async function ensureLinuxImage(
   const read = async (name: string) => vfs.readBlob(`${mountPath}/${name}`);
   const vmlinux = await read("vmlinux.wasm");
   const initramfs = await read("initramfs.cpio.gz");
-  const squashfs = await (await read("base.squashfs")).arrayBuffer();
-  return { vmlinux, initramfs, squashfs, nixCacheBaseUrl };
+  const manifest = JSON.parse(await (await read("manifest.json")).text()) as {
+    minEngine?: number;
+    [key: string]: unknown;
+  };
+  if (manifest.minEngine != null) checkImageAbi(manifest.minEngine);
+  const baselineManifest = parseStateBaselineManifest(manifest, mode);
+  if (!baselineManifest) {
+    const squashfs = await (await read("base.squashfs")).arrayBuffer();
+    return { vmlinux, initramfs, squashfs, nixCacheBaseUrl };
+  }
+  const source: LinuxStateBaseSource = pinned ??
+    sidecar?.source ?? {
+      id: String(ch.entry.version),
+      pkgId: ch.entry.pkgId,
+      isoName: files.isoName,
+      version: ch.entry.version,
+      url: ch.entry.url ?? "",
+      bytes: ch.entry.bytes ?? 0,
+      sha256: ch.entry.sha256 ?? "",
+      minEngine: manifest.minEngine ?? ch.minEngine,
+      nixCacheBaseUrl,
+    };
+  return {
+    vmlinux,
+    initramfs,
+    stateBaseline: {
+      source,
+      overlay: await read(baselineManifest.member),
+      diskBytes: baselineManifest.diskBytes,
+      systemPath: baselineManifest.systemPath,
+      generation: baselineManifest.generation,
+      mode: baselineManifest.mode,
+    },
+    nixCacheBaseUrl,
+  };
 }

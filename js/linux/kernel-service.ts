@@ -17,6 +17,7 @@ import { serveCtlVsock } from "../guest-ctl/vsock.ts";
 import type { CtlSeams } from "../guest-ctl/protocol.ts";
 import { createGuestAudioSink } from "./guest-audio.ts";
 import { serveGuestFs } from "./guest-fs.ts";
+import { syncGuestFilesystems } from "./guest-sync.ts";
 import { getWaylandCompositor, type WaylandCompositor } from "./wayland-compositor.ts";
 import * as vfs from "../vfs/index.ts";
 import * as vnet from "../vnet/index.ts";
@@ -28,10 +29,17 @@ import { acquireResourceLock, type ResourceLock } from "../resource-lock.ts";
 import {
   DEFAULT_STATE_DISK_BYTES,
   LINUX_LOCK_NAME,
+  acknowledgeGuestBootExport,
+  advertiseGuestBootDurability,
+  archiveGuestBootMirror,
   appendStateDiskOverlay,
+  deleteStateDiskOverlay,
+  guestBootExportManifest,
+  guestBootCommitMatches,
   loadBootMirror,
   loadLinuxState,
   materializeStateDiskImage,
+  recoverInterruptedLinuxInstall,
   rollbackBootGeneration,
   resetLinuxState,
   saveLinuxState,
@@ -40,6 +48,9 @@ import {
 
 const DISK_AUTOSAVE_MS = 30_000;
 const DISK_AUTOSAVE_DEBOUNCE_MS = 5_000;
+// The guest exports each boot generation over 9P, not the state block device,
+// so no blk-dirty callback announces that activation is ready to commit.
+const INSTALL_DURABILITY_POLL_MS = 500;
 
 // The vendored engine lives under vendor/linux-wasm/; the guest image
 // (vmlinux + initramfs + squashfs + nix-cache URL) comes from the versioned
@@ -69,7 +80,7 @@ interface NixSystemHandle {
   console(vtermno: number): NixConsole;
   pushIn(clientId: number, bytes: Uint8Array, fds?: Uint8Array[]): void;
   net?: NixNetDevice;
-  saveDisk?(): Blob | null;
+  saveDisk?(): Uint8Array | null;
   hasStateDisk?(): boolean;
   kill(): void;
 }
@@ -81,14 +92,30 @@ interface NixConsoleSession {
   hangup(text?: string): void;
 }
 
+export type LinuxBootProgress =
+  | { stage: "preparing"; mode: LinuxMode }
+  | {
+      stage: "restoring";
+      mode: LinuxMode;
+      installed: boolean;
+      written?: number;
+      total?: number;
+    }
+  | { stage: "starting"; mode: LinuxMode; installed: boolean }
+  | { stage: "installing"; mode: LinuxMode }
+  | { stage: "saving"; mode: LinuxMode; written?: number; total?: number }
+  | { stage: "ready"; mode: LinuxMode }
+  | { stage: "error"; mode: LinuxMode; message: string };
+
 /**
- * @param {{ vfs?: { mount: Function, unmount: Function }, ctl?: CtlSeams, mode?: () => LinuxMode }} [opts]
+ * @param {{ vfs?: { mount: Function, unmount: Function }, ctl?: CtlSeams, mode?: () => LinuxMode, onBootProgress?: (progress: LinuxBootProgress) => void }} [opts]
  */
 export function createKernelService(
   opts: {
     vfs?: { mount: Function; unmount: Function };
     ctl?: CtlSeams;
     mode?: () => LinuxMode;
+    onBootProgress?: (progress: LinuxBootProgress) => void;
   } = {},
 ) {
   let handle: NixSystemHandle | null = null;
@@ -136,15 +163,22 @@ export function createKernelService(
   let stateLock: ResourceLock | null = null;
   let activeMode: LinuxMode | null = null;
   let stateDiskBytes = DEFAULT_STATE_DISK_BYTES;
-  // An incomplete first install has no durable boot mirror and will reformat
-  // vdb on retry. Keep its seed-copy dirties in the shared image until the
-  // mirror appears, then persist one frame instead of an O(n²) append series.
+  // True after a compatible guest boot export is observed. Disk progress is
+  // persisted before this flips; installed metadata is committed only after
+  // the export's matching final disk frame.
   let stateDiskInstalled = false;
-  /** Latest incremental frame that may not have reached durable storage yet. */
-  let pendingDiskOverlay: Blob | null = null;
+  let installPollTimer: ReturnType<typeof setInterval> | null = null;
+  let installPollInFlight = false;
+  /** Incremental frames that may not have reached durable storage yet. */
+  let pendingDiskOverlays: Uint8Array[] = [];
   let autosaveTimer: ReturnType<typeof setInterval> | null = null;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let flushing: Promise<void> = Promise.resolve();
+  const reportBootProgress = (progress: LinuxBootProgress) => {
+    try {
+      opts.onBootProgress?.(progress);
+    } catch {}
+  };
 
   // pc (#141): tool-loading activity, so the Linux app can show a tray/toast
   // indicator while a big tool binary (nix.wasm ~16MB, clang.wasm ~57MB) is
@@ -224,39 +258,91 @@ export function createKernelService(
       .catch((e: unknown) => console.error("[linux] Greenfield pre-warm failed", e));
     const attempt = (async () => {
       const mode = opts.mode?.() ?? "mmu";
+      reportBootProgress({ stage: "preparing", mode });
       const lock = await acquireResourceLock(LINUX_LOCK_NAME);
       if (!lock) {
         throw new Error("Linux is already running in another tab — close it before starting here.");
       }
       stateLock = lock;
 
-      // The selected versioned `linux` image (vmlinux+initramfs+squashfs) is
-      // downloaded via the disc installer, verified, and persisted separately;
-      // mount it and read the three members out. The compiler toolchain is a
-      // separate lazy R2 cache (nixCacheBaseUrl). An incompatible (stale-cached)
-      // pc throws EngineTooOldError here instead of crashing mid-boot. (#315)
-      const img = await ensureLinuxImage({ mode });
+      let state = await loadLinuxState(undefined, mode);
+      // A preseeded installation pins the immutable image beneath its journal.
+      // Resolve metadata first so channel updates never silently apply an old
+      // writable delta to a different ext2 baseline.
+      const img = await ensureLinuxImage({ mode, pinnedSource: state?.base });
 
-      let state = await loadLinuxState();
       if (!state) {
-        const shortfall = await vfs.storageQuotaShortfall(DEFAULT_STATE_DISK_BYTES);
+        const diskBytes = img.stateBaseline?.diskBytes ?? DEFAULT_STATE_DISK_BYTES;
+        const shortfall = await vfs.storageQuotaShortfall(diskBytes);
         if (shortfall)
           throw new Error(`Not enough storage for the Linux system disk (${shortfall}).`);
-        state = { installed: false, diskBytes: DEFAULT_STATE_DISK_BYTES };
-        await saveLinuxState(state);
+        state = {
+          installed: false,
+          diskBytes,
+          base: img.stateBaseline?.source,
+        };
+        await saveLinuxState(state, undefined, mode);
+      } else {
+        const recovered = await recoverInterruptedLinuxInstall(state, undefined, mode);
+        if (recovered !== state) {
+          console.warn(
+            `[linux] recovering interrupted ${mode.toUpperCase()} install with no durable state disk`,
+          );
+          state = recovered;
+        }
+        // An interrupted legacy seed has no usable installed sectors. When a
+        // preseeded image is available, discard only that incomplete journal
+        // and restart from the verified baseline. Installed zero-based disks
+        // remain legacy forever and are never rebased.
+        if (!state.installed && !state.base && img.stateBaseline) {
+          await deleteStateDiskOverlay(undefined, mode);
+          state = {
+            installed: false,
+            diskBytes: img.stateBaseline.diskBytes,
+            base: img.stateBaseline.source,
+          };
+          await saveLinuxState(state, undefined, mode);
+        }
+      }
+      if (state.base) {
+        if (!img.stateBaseline || img.stateBaseline.source.id !== state.base.id) {
+          throw new Error(
+            "The Linux system baseline is missing or does not match this installation. " +
+              "Restore the pinned image or use Reset Linux.",
+          );
+        }
       }
       stateDiskBytes = state.diskBytes;
       stateDiskInstalled = state.installed;
       activeMode = mode;
-      const stateImage = await materializeStateDiskImage(state.diskBytes);
+      reportBootProgress({ stage: "restoring", mode, installed: state.installed });
+      const stateImage = await materializeStateDiskImage(
+        state.diskBytes,
+        undefined,
+        mode,
+        state.base ? img.stateBaseline : undefined,
+        state.base
+          ? (written, total) =>
+              reportBootProgress({
+                stage: "restoring",
+                mode,
+                installed: state.installed,
+                written,
+                total,
+              })
+          : undefined,
+      );
+      await advertiseGuestBootDurability();
 
-      // A guest exports boot/current only after activation. The host records
-      // which memory model produced that mirror; never cross-boot an MMU kernel
-      // as NOMMU (or vice versa). Legacy mirrors without a recorded mode fall
-      // back to the selected channel kernel/initramfs.
+      // A published guest exports the shared compatibility handoff only after
+      // activation. Import it once, then use the selected mode's namespaced
+      // current pointer; never cross-boot an MMU kernel as NOMMU (or vice versa).
       let vmlinux = img.vmlinux;
       let initramfs = img.initramfs;
-      const mirror = await loadBootMirror();
+      // Import a legacy guest export before another memory mode can reuse its
+      // generation number, then boot only from this mode's durable namespace.
+      await archiveGuestBootMirror(mode, undefined, true);
+      const mirror = await loadBootMirror(undefined, mode);
       const mirrorMode = mirror?.manifest?.mode ?? state.bootMode;
       if (
         mirror &&
@@ -268,10 +354,11 @@ export function createKernelService(
       ) {
         vmlinux = new Blob([mirror.vmlinux], { type: "application/wasm" });
         initramfs = new Blob([mirror.initramfs], { type: "application/gzip" });
-        await writeBootSelection(mirror.manifest);
+        await writeBootSelection(mirror.manifest, undefined, mode);
       } else {
-        await writeBootSelection(null);
+        await writeBootSelection(null, undefined, mode);
       }
+      reportBootProgress({ stage: "starting", mode, installed: state.installed });
       // Turn a kernel-worker death during boot into a real, surfaced error. The
       // vendored kernel-host's worker.onerror can only see a detail-less
       // ErrorEvent (blob-URL module worker) — it logs an opaque "[object Event]"
@@ -399,7 +486,9 @@ export function createKernelService(
           // Optional frame trace at the guest-NIC boundary (off unless
           // localStorage["yore.linux.netDebug"]="1"); see js/linux/net-debug.ts.
           // setLinkUp still targets the real device, so call it on h.net below.
-          netPort = vnet.addPort(wrapNetForDebug(h.net), { mac: "52:54:00:cb:00:02" });
+          netPort = vnet.addPort(wrapNetForDebug(h.net), {
+            mac: "52:54:00:cb:00:02",
+          });
           h.net.setLinkUp(vnet.isEnabled());
         } catch (e) {
           console.warn("[linux] vnet attach failed — guest will have no network:", e);
@@ -412,9 +501,17 @@ export function createKernelService(
         // every guest). Nothing Linux-specific to do here.
       }
       startDiskAutosave();
+      if (state.installed) reportBootProgress({ stage: "ready", mode });
+      else reportBootProgress({ stage: "installing", mode });
       return h;
     })();
     const guarded = attempt.catch(async (error) => {
+      const mode = activeMode ?? opts.mode?.() ?? "mmu";
+      reportBootProgress({
+        stage: "error",
+        mode,
+        message: error instanceof Error ? error.message : String(error),
+      });
       stopDiskAutosave();
       activeMode = null;
       stateDiskInstalled = false;
@@ -431,6 +528,11 @@ export function createKernelService(
 
   function scheduleDiskAutosave() {
     if (!handle?.saveDisk) return;
+    // During first install, the 30s interval bounds progress loss and the boot
+    // manifest poll performs the final commit. Quiet gaps in a large seed copy
+    // must not create extra overlapping journal snapshots: those redundant
+    // frames can exhaust browser quota when both MMU modes are installed.
+    if (!stateDiskInstalled) return;
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
@@ -441,7 +543,41 @@ export function createKernelService(
   function startDiskAutosave() {
     stopDiskAutosave();
     if (!handle?.saveDisk) return;
-    autosaveTimer = setInterval(() => void persistStateDisk(), DISK_AUTOSAVE_MS);
+    // An incomplete first install has no bootable metadata and safely reseeds
+    // after interruption. Keep its dirties in the shared image until the guest
+    // exports a boot manifest, then persist one final ordered frame. Periodic
+    // snapshots here used to queue hundreds of MiB behind that final commit.
+    autosaveTimer = setInterval(() => {
+      if (stateDiskInstalled) void persistStateDisk();
+    }, DISK_AUTOSAVE_MS);
+    installPollTimer = setInterval(() => void pollInstallDurability(), INSTALL_DURABILITY_POLL_MS);
+    void pollInstallDurability();
+  }
+
+  async function pollInstallDurability() {
+    if (installPollInFlight) return;
+    installPollInFlight = true;
+    try {
+      const mode = activeMode;
+      // Poll the 9P boot handoff without packing block deltas every 500ms.
+      // Once the mirror exists, the ordinary serialized flush captures the
+      // final disk delta and commits installed metadata last.
+      if (!mode) return;
+      const manifest = await guestBootExportManifest(mode);
+      if (!manifest) return;
+      const current = await loadLinuxState(undefined, mode);
+      const currentMatches =
+        current?.installed &&
+        current.bootMode === mode &&
+        current.generation === manifest.generation &&
+        current.kernelAbi === ENGINE_ABI &&
+        current.systemPath === manifest.system;
+      if (currentMatches && (await guestBootCommitMatches(manifest))) return;
+      reportBootProgress({ stage: "saving", mode });
+      await persistStateDisk();
+    } finally {
+      installPollInFlight = false;
+    }
   }
 
   function stopDiskAutosave() {
@@ -449,37 +585,44 @@ export function createKernelService(
     autosaveTimer = null;
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = null;
+    if (installPollTimer) clearInterval(installPollTimer);
+    installPollTimer = null;
   }
 
-  /** Once activation has exported boot/current, remember which memory model
-   * produced it. This makes the next cold boot safe across MMU mode switches. */
-  async function recordBootMirrorState() {
+  /** Once activation has exported the compatibility handoff, archive it under
+   * its memory mode. This makes the next cold boot safe across mode switches. */
+  async function prepareBootMirrorState() {
     const mode = activeMode;
-    if (!mode) return;
-    const mirror = await loadBootMirror();
-    if (!mirror || mirror.manifest?.kernelAbi !== ENGINE_ABI || mirror.manifest.mode !== mode) {
-      return;
-    }
-    const current = await loadLinuxState();
+    if (!mode) return null;
+    // The guest copies manifest.json last. Read that tiny commit marker here;
+    // archiving the 50+ MiB boot blobs is deliberately outside the critical
+    // disk+metadata transaction below.
+    const manifest = await guestBootExportManifest(mode);
+    if (!manifest || manifest.kernelAbi !== ENGINE_ABI || manifest.mode !== mode) return null;
+    const current = await loadLinuxState(undefined, mode);
     if (
       current?.installed &&
       current.bootMode === mode &&
-      current.generation === mirror.manifest?.generation &&
+      current.generation === manifest.generation &&
       current.kernelAbi === ENGINE_ABI &&
-      current.systemPath === mirror.manifest?.system
+      current.systemPath === manifest.system
     ) {
       stateDiskInstalled = true;
-      return;
+      if (await guestBootCommitMatches(manifest)) return null;
+      return { manifest, state: current };
     }
-    await saveLinuxState({
-      installed: true,
-      bootMode: mode,
-      diskBytes: current?.diskBytes ?? stateDiskBytes,
-      generation: mirror.manifest?.generation,
-      kernelAbi: ENGINE_ABI,
-      systemPath: mirror.manifest?.system,
-    });
     stateDiskInstalled = true;
+    return {
+      manifest,
+      state: {
+        installed: true,
+        bootMode: mode,
+        diskBytes: current?.diskBytes ?? stateDiskBytes,
+        generation: manifest.generation,
+        kernelAbi: ENGINE_ABI,
+        systemPath: manifest.system,
+      },
+    };
   }
 
   /** Serialize worker snapshots and append each incremental CBHD frame. */
@@ -488,40 +631,65 @@ export function createKernelService(
     return flushing;
   }
 
-  function captureStateDiskDelta(): Blob | null {
-    if (!stateDiskInstalled) return null;
+  function captureStateDiskDelta(): Uint8Array[] {
+    // Persist progress even before first activation. The 30s cadence bounds
+    // how much of a long seed copy is exposed to an abrupt reload; the final
+    // quiet-period flush commits the boot metadata only after its last frame.
     const disk = handle?.saveDisk?.() ?? null;
-    if (disk) {
-      pendingDiskOverlay = pendingDiskOverlay
-        ? new Blob([pendingDiskOverlay, disk], { type: "application/octet-stream" })
-        : disk;
-    }
-    return pendingDiskOverlay;
+    if (disk?.byteLength) pendingDiskOverlays.push(disk);
+    return pendingDiskOverlays.slice();
   }
 
   async function persistStateDiskBody(): Promise<void> {
     const h = handle;
-    if (!h?.saveDisk) return;
+    const mode = activeMode;
+    if (!h?.saveDisk || !mode) return;
     try {
-      // Activation may have completed since the previous autosave. Record the
-      // durable boot mirror first so the same flush captures the seed-copy
-      // dirties that produced it; otherwise shutdown can mark the install
-      // durable while leaving the state disk empty until a later autosave.
-      await recordBootMirrorState();
+      // Activation may have completed since the previous autosave. Prepare the
+      // installed metadata, but commit it only after every matching disk frame
+      // is durable. A page reload may terminate this async flush at any await;
+      // state.json must never claim an installed system whose disk is missing.
+      const preparedInstall = await prepareBootMirrorState();
       const pending = captureStateDiskDelta();
-      if (pending) {
-        await appendStateDiskOverlay(pending);
-        if (pendingDiskOverlay === pending) pendingDiskOverlay = null;
+      const total = pending.reduce((bytes, overlay) => bytes + overlay.byteLength, 0);
+      let written = 0;
+      if (preparedInstall) reportBootProgress({ stage: "saving", mode, written, total });
+      for (const overlay of pending) {
+        await appendStateDiskOverlay(overlay, undefined, mode, (frameWritten) => {
+          if (preparedInstall) {
+            reportBootProgress({
+              stage: "saving",
+              mode,
+              written: written + frameWritten,
+              total,
+            });
+          }
+        });
+        written += overlay.byteLength;
+        if (pendingDiskOverlays[0] === overlay) pendingDiskOverlays.shift();
+      }
+      if (preparedInstall) {
+        await saveLinuxState(preparedInstall.state, undefined, mode);
+        await acknowledgeGuestBootExport(preparedInstall.manifest);
+        reportBootProgress({ stage: "ready", mode });
+        // The legacy guest handoff remains bootable if unload interrupts this
+        // large archival copy. The next boot imports it before selection.
+        await archiveGuestBootMirror(mode);
       }
     } catch (error) {
       console.error("[linux] state disk flush failed", error);
+      reportBootProgress({
+        stage: "error",
+        mode,
+        message: error instanceof Error ? error.message : String(error),
+      });
     }
   }
 
-  /** pagehide cannot wait; replay the cached frame, then request one final pack. */
+  /** pagehide cannot wait: snapshot synchronously before the first await, then
+   * start the crash-safe IndexedDB commit while the unload turn is still live. */
   function flushCachedDiskOnPageHide() {
-    const pending = captureStateDiskDelta();
-    if (pending) void appendStateDiskOverlay(pending);
+    captureStateDiskDelta();
     void persistStateDisk();
   }
 
@@ -628,6 +796,22 @@ export function createKernelService(
    *  notice (hangup) — the windows are the Terminal app's, so they stay open. */
   async function shutdown({ releaseLock = true }: { releaseLock?: boolean } = {}) {
     stopDiskAutosave();
+    const h = handle;
+    if (h && stateDiskInstalled) {
+      try {
+        // saveDisk() sees virtio sectors, not Linux's still-dirty page cache.
+        // Flush the guest first so profile/package/home mutations become block
+        // writes before the host snapshots the incremental disk journal.
+        await syncGuestFilesystems(h.console(h.consoleCount - 1));
+      } catch (error) {
+        // A wedged guest must remain force-stoppable. Keep the old best-effort
+        // shutdown behavior, but make the durability loss visible.
+        console.warn("[linux] guest filesystem sync failed; forcing shutdown", error);
+      }
+      // The sync itself raises blk-dirty notifications; cancel the debounce it
+      // scheduled and capture those sectors in the explicit shutdown flush.
+      stopDiskAutosave();
+    }
     await persistStateDisk();
     // (hangup → kill → onKill deletes the entry; deleting the CURRENT entry
     // during Set iteration is safe per spec)
@@ -657,7 +841,7 @@ export function createKernelService(
     compositorReady = null;
     activeMode = null;
     stateDiskInstalled = false;
-    pendingDiskOverlay = null;
+    pendingDiskOverlays = [];
     if (activity) {
       activity = null;
       emitActivity();
@@ -673,8 +857,26 @@ export function createKernelService(
 
   /** Factory reset: wipe the installed disk and boot mirror after shutdown. */
   async function resetLinux(opts: { keepHome?: boolean } = {}) {
-    await shutdown();
-    await resetLinuxState(opts);
+    let lock = stateLock;
+    if (!lock) {
+      lock = await acquireResourceLock(LINUX_LOCK_NAME);
+      if (!lock) {
+        throw new Error("Linux is already running in another tab — close it before resetting.");
+      }
+      stateLock = lock;
+    }
+    try {
+      // Keep the cross-tab lock while the disposable disk databases and their
+      // VFS commit manifests are removed. A contender must not cold-boot in
+      // the gap between shutdown and reset.
+      await shutdown({ releaseLock: false });
+      await resetLinuxState(opts);
+    } finally {
+      try {
+        await lock.release();
+      } catch {}
+      if (stateLock === lock) stateLock = null;
+    }
   }
 
   /** Shut down, then select the previous compatible installed generation. */

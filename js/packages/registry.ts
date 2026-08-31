@@ -98,13 +98,17 @@ const PACKAGES: Record<string, PackageEntry> = {
       const { checkImageAbi } = await import("./linux-channel.ts");
       checkImageAbi(entry.minEngine);
     },
-    // Removing Linux drops both selectable mode images and their offline
-    // channel sidecars. MMU keeps the legacy linux.iso filename; NOMMU is
-    // installed independently so switching modes works offline.
+    // Removing Linux drops both delivery generations for both memory modes and
+    // their offline channel sidecars. Installed user state remains governed by
+    // Reset Linux; reopening can re-fetch its pinned immutable base.
     removeAlso: [
       "/Home/Library/Discs/linux.channel.json",
       "/Home/Library/Discs/linux-nommu.iso",
       "/Home/Library/Discs/linux-nommu.channel.json",
+      "/Home/Library/Discs/linux-installed.iso",
+      "/Home/Library/Discs/linux-installed.channel.json",
+      "/Home/Library/Discs/linux-installed-nommu.iso",
+      "/Home/Library/Discs/linux-installed-nommu.channel.json",
     ],
   },
   sample: {

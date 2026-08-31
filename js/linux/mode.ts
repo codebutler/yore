@@ -1,5 +1,5 @@
-// Linux process-model preference. MMU remains the default for existing users;
-// NOMMU is an explicit, equally supported alternate boot image.
+// Linux process-model preference. NOMMU is the conservative default while the
+// software-MMU path receives more field testing; an explicit saved choice wins.
 
 export type LinuxMode = "mmu" | "nommu";
 
@@ -15,14 +15,14 @@ function browserStorage(): ModeStorage | undefined {
 }
 
 export function normalizeLinuxMode(value: unknown): LinuxMode {
-  return value === "nommu" ? "nommu" : "mmu";
+  return value === "mmu" ? "mmu" : "nommu";
 }
 
 export function loadLinuxMode(storage: ModeStorage | undefined = browserStorage()): LinuxMode {
   try {
     return normalizeLinuxMode(storage?.getItem(MODE_KEY));
   } catch {
-    return "mmu";
+    return "nommu";
   }
 }
 
@@ -34,7 +34,7 @@ export function saveLinuxMode(
     storage?.setItem(MODE_KEY, mode);
   } catch {
     // Private mode/quota failures leave the in-memory selection usable for the
-    // current app instance; it simply falls back to MMU after reload.
+    // current app instance; it simply falls back to NOMMU after reload.
   }
 }
 

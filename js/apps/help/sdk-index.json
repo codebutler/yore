@@ -989,7 +989,6 @@
             "invalidate",
             "list",
             "stat",
-            "isUserReadOnly",
             "isWritablePath",
             "isSharedPath",
             "read",
@@ -1090,6 +1089,12 @@
           "title": "user-fs",
           "blurb": "userFS — IndexedDB-backed read/write filesystem.",
           "exports": ["ROOT_ID", "userFS"]
+        },
+        {
+          "path": "js/vfs/user-write-policy.ts",
+          "title": "user-write-policy",
+          "blurb": "User-facing write policy for the writable /Home mount.",
+          "exports": ["isUserReadOnly", "isUserWritableEntry"]
         },
         {
           "path": "js/vfs/versions-policy.ts",
@@ -2670,6 +2675,12 @@
       "label": "Linux runtime",
       "modules": [
         {
+          "path": "js/linux/boot-progress.ts",
+          "title": "boot-progress",
+          "blurb": "",
+          "exports": ["presentLinuxBootProgress"]
+        },
+        {
           "path": "js/linux/desktop-entries.ts",
           "title": "desktop-entries",
           "blurb": "freedesktop .desktop parsing for the guest app launcher.",
@@ -2679,6 +2690,17 @@
             "menuCategoryFor",
             "collectApplications",
             "groupApplications"
+          ]
+        },
+        {
+          "path": "js/linux/disk-journal-store.ts",
+          "title": "disk-journal-store",
+          "blurb": "Mode-isolated IndexedDB backing for Linux's large compressed disk chunks.",
+          "exports": [
+            "writeLinuxDiskChunk",
+            "writeLinuxDiskChunks",
+            "readLinuxDiskChunk",
+            "deleteLinuxDiskChunks"
           ]
         },
         {
@@ -2692,6 +2714,12 @@
           "title": "guest-fs",
           "blurb": "mount the RUNNING Linux guest's filesystem at /Linux (issue #472), the mirror image of the host→guest 9P mount at /mn…",
           "exports": ["GUEST_FS_PORT", "GUEST_FS_MOUNT", "serveGuestFs"]
+        },
+        {
+          "path": "js/linux/guest-sync.ts",
+          "title": "guest-sync",
+          "blurb": "",
+          "exports": ["syncGuestFilesystems"]
         },
         {
           "path": "js/linux/kernel-service.ts",
@@ -2710,7 +2738,9 @@
             "DEFAULT_STATE_DISK_BYTES",
             "linuxStatePath",
             "linuxDiskPath",
+            "linuxDiskJournalDir",
             "linuxBootDir",
+            "linuxBootModeDir",
             "linuxBootCurrentDir",
             "linuxBootSelectedPath",
             "linuxHomeDir",
@@ -2720,15 +2750,22 @@
             "saveStateDiskOverlay",
             "appendStateDiskOverlay",
             "loadStateDiskOverlay",
+            "stateDiskOverlayByteLength",
+            "recoverInterruptedLinuxInstall",
             "deleteStateDiskOverlay",
             "materializeStateDiskImage",
             "applyStateDiskOverlayBytes",
             "resetLinuxState",
+            "advertiseGuestBootDurability",
+            "acknowledgeGuestBootExport",
+            "guestBootCommitMatches",
+            "guestBootExportManifest",
             "loadBootMirror",
             "loadBootGeneration",
             "listBootGenerations",
             "writeBootMirror",
             "writeBootSelection",
+            "archiveGuestBootMirror",
             "selectBootGeneration",
             "rollbackBootGeneration"
           ]
@@ -2744,6 +2781,17 @@
           "title": "net-debug",
           "blurb": "frame-level tracing of the Linux guest's virtio-net NIC, at the exact boundary between the guest engine (h.net) and t…",
           "exports": ["wrapNetForDebug"]
+        },
+        {
+          "path": "js/linux/state-baseline.ts",
+          "title": "state-baseline",
+          "blurb": "",
+          "exports": [
+            "PRESEEDED_STATE_FORMAT",
+            "PRESEEDED_STATE_ENCODING",
+            "applyLinuxStateBaseline",
+            "parseStateBaselineManifest"
+          ]
         },
         {
           "path": "js/linux/wayland-compositor.ts",

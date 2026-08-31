@@ -3,13 +3,22 @@ import {
   DEFAULT_STATE_DISK_BYTES,
   LINUX_LOCK_NAME,
   LINUX_ROOT,
+  acknowledgeGuestBootExport,
+  advertiseGuestBootDurability,
+  archiveGuestBootMirror,
   appendStateDiskOverlay,
   applyStateDiskOverlayBytes,
   loadBootMirror,
+  guestBootExportManifest,
+  guestBootCommitMatches,
   loadBootGeneration,
   listBootGenerations,
+  linuxDiskPath,
+  linuxDiskJournalDir,
+  linuxBootDir,
   linuxBootCurrentDir,
   linuxBootSelectedPath,
+  linuxStatePath,
   resetLinuxState,
   rollbackBootGeneration,
   saveLinuxState,
@@ -17,8 +26,11 @@ import {
   saveStateDiskOverlay,
   loadStateDiskOverlay,
   materializeStateDiskImage,
+  recoverInterruptedLinuxInstall,
+  stateDiskOverlayByteLength,
   STATE_SECTOR,
   writeBootMirror,
+  writeBootSelection,
   type LinuxStoreVfs,
 } from "./linux-store.ts";
 import { packDiskOverlay } from "../apps/machines/disk-overlay.ts";
@@ -34,7 +46,10 @@ function memVfs(): LinuxStoreVfs {
     async stat(path) {
       const n = nodes.get(path);
       if (!n) return null;
-      return { type: n.type, size: n.size ?? (n.blob ? n.blob.size : n.body?.length) };
+      return {
+        type: n.type,
+        size: n.size ?? (n.blob ? n.blob.size : n.body?.length),
+      };
     },
     async mkdir(path) {
       nodes.set(path, { type: "folder" });
@@ -117,6 +132,44 @@ describe("linux-store", () => {
     expect(s?.diskBytes).toBe(1024 * 1024);
   });
 
+  it("keeps MMU's legacy disk and NOMMU's installed disk isolated", async () => {
+    const v = memVfs();
+    expect(linuxStatePath("mmu")).toBe(`${LINUX_ROOT}/state.json`);
+    expect(linuxDiskPath("mmu")).toBe(`${LINUX_ROOT}/disks/vdb`);
+    expect(linuxStatePath("nommu")).toBe(`${LINUX_ROOT}/state-nommu.json`);
+    expect(linuxDiskPath("nommu")).toBe(`${LINUX_ROOT}/disks/vdb-nommu`);
+
+    await saveLinuxState({ installed: true, diskBytes: 2048, systemPath: "/nix/store/mmu" }, v);
+    await saveLinuxState(
+      { installed: true, diskBytes: 2048, systemPath: "/nix/store/nommu" },
+      v,
+      "nommu",
+    );
+
+    const mmuSector = new Uint8Array(STATE_SECTOR);
+    mmuSector[0] = 0x4d;
+    const nommuSector = new Uint8Array(STATE_SECTOR);
+    nommuSector[0] = 0x4e;
+    await saveStateDiskOverlay(
+      new Blob([packDiskOverlay([{ index: 1, data: mmuSector }], STATE_SECTOR)]),
+      v,
+    );
+    await saveStateDiskOverlay(
+      new Blob([packDiskOverlay([{ index: 2, data: nommuSector }], STATE_SECTOR)]),
+      v,
+      "nommu",
+    );
+
+    expect((await loadLinuxState(v))?.systemPath).toBe("/nix/store/mmu");
+    expect((await loadLinuxState(v, "nommu"))?.systemPath).toBe("/nix/store/nommu");
+    const mmu = await materializeStateDiskImage(STATE_SECTOR * 4, v);
+    const nommu = await materializeStateDiskImage(STATE_SECTOR * 4, v, "nommu");
+    expect(mmu[STATE_SECTOR]).toBe(0x4d);
+    expect(mmu[STATE_SECTOR * 2]).toBe(0);
+    expect(nommu[STATE_SECTOR]).toBe(0);
+    expect(nommu[STATE_SECTOR * 2]).toBe(0x4e);
+  });
+
   it("repairs the old oversized disk on an incomplete install without shrinking installed data", async () => {
     const v = memVfs();
     const legacyBytes = 2 * 1024 * 1024 * 1024;
@@ -125,6 +178,71 @@ describe("linux-store", () => {
 
     await saveLinuxState({ installed: true, diskBytes: legacyBytes }, v);
     expect((await loadLinuxState(v))?.diskBytes).toBe(legacyBytes);
+  });
+
+  it("retries an interrupted install that committed metadata without a disk frame", async () => {
+    const v = memVfs();
+    await saveLinuxState(
+      {
+        installed: true,
+        bootMode: "nommu",
+        diskBytes: DEFAULT_STATE_DISK_BYTES,
+        generation: 1,
+        kernelAbi: 14,
+        systemPath: "/nix/store/interrupted-system",
+      },
+      v,
+      "nommu",
+    );
+    await writeBootMirror(
+      {
+        generation: 1,
+        vmlinux: new Uint8Array([1]),
+        initramfs: new Uint8Array([2]),
+        manifest: {
+          generation: 1,
+          kernelAbi: 14,
+          mode: "nommu",
+          system: "/nix/store/interrupted-system",
+        },
+      },
+      v,
+    );
+
+    const interrupted = await loadLinuxState(v, "nommu");
+    expect(interrupted?.installed).toBe(true);
+    const recovered = await recoverInterruptedLinuxInstall(interrupted!, v, "nommu");
+
+    expect(recovered).toEqual({
+      installed: false,
+      diskBytes: DEFAULT_STATE_DISK_BYTES,
+    });
+    expect(await loadLinuxState(v, "nommu")).toMatchObject({
+      installed: false,
+      diskBytes: DEFAULT_STATE_DISK_BYTES,
+    });
+    expect(await loadBootMirror(v, "nommu")).toBeNull();
+  });
+
+  it("keeps installed metadata when a durable disk frame exists", async () => {
+    const v = memVfs();
+    const state = {
+      installed: true,
+      bootMode: "nommu" as const,
+      diskBytes: DEFAULT_STATE_DISK_BYTES,
+      generation: 1,
+    };
+    await saveLinuxState(state, v, "nommu");
+    const sector = new Uint8Array(STATE_SECTOR);
+    sector[0] = 0x4e;
+    await appendStateDiskOverlay(
+      new Blob([packDiskOverlay([{ index: 1, data: sector }], STATE_SECTOR)]),
+      v,
+      "nommu",
+    );
+
+    expect(await recoverInterruptedLinuxInstall(state, v, "nommu")).toBe(state);
+    expect((await loadLinuxState(v, "nommu"))?.installed).toBe(true);
   });
 
   it("materializes a zero image and applies saved CBHD dirties", async () => {
@@ -144,6 +262,9 @@ describe("linux-store", () => {
 
   it("journals incremental saves without forgetting earlier dirty sectors", async () => {
     const v = memVfs();
+    v.openWrite = async () => {
+      throw new Error("large Linux journals must not rewrite one growing VFS record");
+    };
     const first = new Uint8Array(STATE_SECTOR);
     first[0] = 0x11;
     const second = new Uint8Array(STATE_SECTOR);
@@ -167,6 +288,14 @@ describe("linux-store", () => {
       ]),
       v,
     );
+    expect(await v.stat(linuxDiskPath())).toBeNull();
+    expect((await v.list(linuxDiskJournalDir())).map((entry) => entry.name)).toEqual([
+      "frame-00000001",
+      "frame-00000002",
+    ]);
+    expect(
+      (await v.list(`${linuxDiskJournalDir()}/frame-00000001`)).map((entry) => entry.name),
+    ).toEqual(["chunk-00000000", "manifest.json"]);
     const beforeEmpty = (await loadStateDiskOverlay(v))?.size;
     expect(await appendStateDiskOverlay(new Blob([packDiskOverlay([], STATE_SECTOR)]), v)).toBe(
       false,
@@ -178,6 +307,69 @@ describe("linux-store", () => {
     expect(image[STATE_SECTOR * 2]).toBe(0x22);
   });
 
+  it("persists large journal frames as bounded committed chunks", async () => {
+    const v = memVfs();
+    const sector = new Uint8Array(STATE_SECTOR);
+    sector[0] = 0x44;
+    const overlay = packDiskOverlay(
+      Array.from({ length: 8193 }, (_, index) => ({ index, data: sector })),
+      STATE_SECTOR,
+    );
+    expect(overlay.byteLength).toBeGreaterThan(4 * 1024 * 1024);
+
+    await appendStateDiskOverlay(overlay, v);
+    const frameDir = `${linuxDiskJournalDir()}/frame-00000001`;
+    expect((await v.list(frameDir)).map((entry) => entry.name)).toEqual([
+      "chunk-00000000",
+      "chunk-00000001",
+      "manifest.json",
+    ]);
+    const storedSize =
+      ((await v.stat(`${frameDir}/chunk-00000000`))?.size ?? 0) +
+      ((await v.stat(`${frameDir}/chunk-00000001`))?.size ?? 0);
+    expect(storedSize).toBeLessThan(overlay.byteLength / 10);
+    const journalBytes = await stateDiskOverlayByteLength(v);
+    expect(journalBytes).toBeGreaterThanOrEqual(overlay.byteLength);
+    expect((await loadStateDiskOverlay(v))?.size).toBe(journalBytes);
+    const image = await materializeStateDiskImage(STATE_SECTOR * 8193, v);
+    expect(image[0]).toBe(0x44);
+    expect(image[STATE_SECTOR * 8192]).toBe(0x44);
+  });
+
+  it("batches external chunks and reports durable byte progress", async () => {
+    const chunks = new Map<string, Blob>();
+    const batches: number[] = [];
+    const progress: Array<[number, number]> = [];
+    const v: LinuxStoreVfs = {
+      ...memVfs(),
+      async writeLinuxDiskChunks(mode, records) {
+        expect(mode).toBe("nommu");
+        batches.push(records.length);
+        for (const { path, blob } of records) chunks.set(`${mode}:${path}`, blob);
+      },
+      async readLinuxDiskChunk(mode, path) {
+        return chunks.get(`${mode}:${path}`);
+      },
+    };
+    const sector = new Uint8Array(STATE_SECTOR);
+    sector[0] = 0x45;
+    const overlay = packDiskOverlay(
+      Array.from({ length: 8193 }, (_, index) => ({ index, data: sector })),
+      STATE_SECTOR,
+    );
+
+    await appendStateDiskOverlay(overlay, v, "nommu", (written, total) => {
+      progress.push([written, total]);
+    });
+
+    expect(batches).toEqual([2]);
+    expect(progress).toEqual([
+      [0, overlay.byteLength],
+      [overlay.byteLength, overlay.byteLength],
+    ]);
+    expect((await materializeStateDiskImage(STATE_SECTOR * 8193, v, "nommu"))[0]).toBe(0x45);
+  });
+
   it("reset clears disk overlay and state", async () => {
     const v = memVfs();
     await saveLinuxState({ installed: true, diskBytes: 4096 }, v);
@@ -186,6 +378,12 @@ describe("linux-store", () => {
     await saveStateDiskOverlay(
       new Blob([packDiskOverlay([{ index: 0, data: sector }], STATE_SECTOR)]),
       v,
+    );
+    await saveLinuxState({ installed: true, diskBytes: 4096 }, v, "nommu");
+    await saveStateDiskOverlay(
+      new Blob([packDiskOverlay([{ index: 1, data: sector }], STATE_SECTOR)]),
+      v,
+      "nommu",
     );
     await writeBootMirror(
       {
@@ -199,7 +397,107 @@ describe("linux-store", () => {
     await resetLinuxState({}, v);
     expect(await loadLinuxState(v)).toBeNull();
     expect(await loadStateDiskOverlay(v)).toBeUndefined();
+    expect(await loadLinuxState(v, "nommu")).toBeNull();
+    expect(await loadStateDiskOverlay(v, "nommu")).toBeUndefined();
+    expect(await v.stat(linuxDiskJournalDir())).toBeNull();
+    expect(await v.stat(linuxDiskJournalDir("nommu"))).toBeNull();
     expect(await loadBootMirror(v)).toBeNull();
+  });
+
+  it("materializes a gzip CBHD baseline before replaying writable journal frames", async () => {
+    const v = memVfs();
+    const baselineSector = new Uint8Array(STATE_SECTOR);
+    baselineSector[0] = 0x41;
+    const baselineBytes = packDiskOverlay([{ index: 1, data: baselineSector }], STATE_SECTOR);
+    const compressed = await new Response(
+      new Blob([baselineBytes]).stream().pipeThrough(new CompressionStream("gzip")),
+    ).blob();
+
+    const journalSector = new Uint8Array(STATE_SECTOR);
+    journalSector[0] = 0x72;
+    await appendStateDiskOverlay(
+      packDiskOverlay([{ index: 2, data: journalSector }], STATE_SECTOR),
+      v,
+      "nommu",
+    );
+    const source = {
+      id: "base-1",
+      pkgId: "linux-installed-nommu",
+      isoName: "linux-installed-nommu.iso",
+      version: "base-1",
+      url: "https://example/base.iso",
+      bytes: 123,
+      sha256: "abc",
+      minEngine: 14,
+      nixCacheBaseUrl: "https://example/cache",
+    };
+    const image = await materializeStateDiskImage(STATE_SECTOR * 4, v, "nommu", {
+      source,
+      overlay: compressed,
+      diskBytes: STATE_SECTOR * 4,
+      systemPath: "/nix/store/system",
+      generation: 1,
+      mode: "nommu",
+    });
+    expect(image[STATE_SECTOR]).toBe(0x41);
+    expect(image[STATE_SECTOR * 2]).toBe(0x72);
+  });
+
+  it("keeps production disk chunks out of the shared VFS and drops them on reset", async () => {
+    const chunks = new Map<string, Blob>();
+    const deletedModes: Array<"mmu" | "nommu"> = [];
+    const v: LinuxStoreVfs = {
+      ...memVfs(),
+      async writeLinuxDiskChunk(mode, path, blob) {
+        chunks.set(`${mode}:${path}`, blob);
+      },
+      async readLinuxDiskChunk(mode, path) {
+        return chunks.get(`${mode}:${path}`);
+      },
+      async deleteLinuxDiskChunks(mode) {
+        deletedModes.push(mode);
+        for (const key of chunks.keys()) {
+          if (key.startsWith(`${mode}:`)) chunks.delete(key);
+        }
+      },
+    };
+    const sector = new Uint8Array(STATE_SECTOR);
+    sector[0] = 0x5a;
+    await appendStateDiskOverlay(
+      new Blob([packDiskOverlay([{ index: 2, data: sector }], STATE_SECTOR)]),
+      v,
+      "nommu",
+    );
+    const frameDir = `${linuxDiskJournalDir("nommu")}/frame-00000001`;
+    expect((await v.list(frameDir)).map((entry) => entry.name)).toEqual(["manifest.json"]);
+    expect(chunks.size).toBe(1);
+    expect((await materializeStateDiskImage(STATE_SECTOR * 4, v, "nommu"))[STATE_SECTOR * 2]).toBe(
+      0x5a,
+    );
+
+    await resetLinuxState({}, v);
+    expect(chunks.size).toBe(0);
+    expect(deletedModes).toEqual(["mmu", "nommu"]);
+  });
+
+  it("records a NOMMU boot mirror in NOMMU state metadata", async () => {
+    const v = memVfs();
+    await writeBootMirror(
+      {
+        generation: 1,
+        vmlinux: new Uint8Array([1]),
+        initramfs: new Uint8Array([2]),
+        manifest: {
+          generation: 1,
+          kernelAbi: 14,
+          mode: "nommu",
+          system: "/nix/store/nommu",
+        },
+      },
+      v,
+    );
+    expect(await loadLinuxState(v)).toBeNull();
+    expect((await loadLinuxState(v, "nommu"))?.bootMode).toBe("nommu");
   });
 
   it("writeBootMirror updates current + state.json", async () => {
@@ -234,6 +532,46 @@ describe("linux-store", () => {
     expect(state?.bootMode).toBe("mmu");
   });
 
+  it("does not treat a guest boot export as ready until its final manifest exists", async () => {
+    const v = memVfs();
+    const dir = `${linuxBootDir()}/current`;
+    const retained = `${linuxBootDir()}/generation-1`;
+    await v.mkdir(dir);
+    await v.mkdir(retained);
+    await v.write(`${retained}/vmlinux.wasm`, {
+      blob: new Blob([new Uint8Array([1])]),
+    });
+    await v.write(`${retained}/initramfs.cpio.gz`, {
+      blob: new Blob([new Uint8Array([2])]),
+    });
+    expect(await guestBootExportManifest("nommu", v)).toBeNull();
+    await v.write(`${dir}/manifest.json`, {
+      body: JSON.stringify({ generation: 1, kernelAbi: 14, mode: "nommu" }),
+    });
+    expect(await guestBootExportManifest("nommu", v)).toMatchObject({
+      generation: 1,
+      mode: "nommu",
+    });
+    expect(await guestBootExportManifest("mmu", v)).toBeNull();
+  });
+
+  it("advertises and acknowledges the durable guest boot handshake", async () => {
+    const v = memVfs();
+    await advertiseGuestBootDurability(v);
+    expect(
+      JSON.parse(await (await v.readBlob(`${linuxBootDir()}/host-capabilities.json`)).text()),
+    ).toEqual({ durableBootCommit: 1 });
+
+    const manifest = { generation: 2, kernelAbi: 14, mode: "nommu" as const };
+    expect(await guestBootCommitMatches(manifest, v)).toBe(false);
+    await acknowledgeGuestBootExport(manifest, v);
+    expect(
+      JSON.parse(await (await v.readBlob(`${linuxBootDir()}/current/committed.json`)).text()),
+    ).toEqual(manifest);
+    expect(await guestBootCommitMatches(manifest, v)).toBe(true);
+    expect(await guestBootCommitMatches({ ...manifest, generation: 3 }, v)).toBe(false);
+  });
+
   it("rejects a current pointer whose retained generation metadata does not match", async () => {
     const v = memVfs();
     await writeBootMirror(
@@ -241,7 +579,12 @@ describe("linux-store", () => {
         generation: 2,
         vmlinux: new Uint8Array([1]),
         initramfs: new Uint8Array([2]),
-        manifest: { generation: 2, kernelAbi: 14, mode: "mmu", system: "/nix/store/mmu" },
+        manifest: {
+          generation: 2,
+          kernelAbi: 14,
+          mode: "mmu",
+          system: "/nix/store/mmu",
+        },
       },
       v,
     );
@@ -283,7 +626,8 @@ describe("linux-store", () => {
     await writeGeneration(1);
     await writeGeneration(2, "nommu");
     await writeGeneration(3);
-    expect(await listBootGenerations(v)).toEqual([1, 2, 3]);
+    expect(await listBootGenerations(v)).toEqual([1, 3]);
+    expect(await listBootGenerations(v, "nommu")).toEqual([2]);
     expect(new Uint8Array((await loadBootGeneration(1, v))!.vmlinux)).toEqual(new Uint8Array([1]));
 
     const selected = await rollbackBootGeneration({ mode: "mmu", kernelAbi: 14 }, v);
@@ -293,6 +637,155 @@ describe("linux-store", () => {
     expect(JSON.parse(await (await v.readBlob(linuxBootSelectedPath())).text()).generation).toBe(1);
     // Selecting current never deletes newer recovery artifacts.
     expect((await loadBootGeneration(3, v))?.manifest?.generation).toBe(3);
+  });
+
+  it("keeps equal MMU and NOMMU boot generation numbers isolated", async () => {
+    const v = memVfs();
+    await writeBootMirror(
+      {
+        generation: 1,
+        vmlinux: new Uint8Array([0xaa]),
+        initramfs: new Uint8Array([0xab]),
+        manifest: {
+          generation: 1,
+          kernelAbi: 14,
+          mode: "mmu",
+          system: "/nix/store/mmu-system",
+        },
+      },
+      v,
+    );
+    await writeBootMirror(
+      {
+        generation: 1,
+        vmlinux: new Uint8Array([0xba]),
+        initramfs: new Uint8Array([0xbb]),
+        manifest: {
+          generation: 1,
+          kernelAbi: 14,
+          mode: "nommu",
+          system: "/nix/store/nommu-system",
+        },
+      },
+      v,
+    );
+
+    expect(new Uint8Array((await loadBootMirror(v, "mmu"))!.vmlinux)).toEqual(
+      new Uint8Array([0xaa]),
+    );
+    expect(new Uint8Array((await loadBootMirror(v, "nommu"))!.vmlinux)).toEqual(
+      new Uint8Array([0xba]),
+    );
+    expect(await listBootGenerations(v, "mmu")).toEqual([1]);
+    expect(await listBootGenerations(v, "nommu")).toEqual([1]);
+  });
+
+  it("keeps a newer shared export while an older archive finishes", async () => {
+    const v = memVfs();
+    const guestCurrent = `${linuxBootDir()}/current`;
+    const writeGuestExport = async (generation: number) => {
+      const manifest = {
+        generation,
+        kernelAbi: 14,
+        mode: "nommu" as const,
+        system: `/nix/store/nommu-system-${generation}`,
+      };
+      const generationDir = `${linuxBootDir()}/generation-${generation}`;
+      for (const dir of [linuxBootDir(), generationDir, guestCurrent]) await v.mkdir(dir);
+      for (const [name, byte] of [
+        ["vmlinux.wasm", 0xca],
+        ["initramfs.cpio.gz", 0xcb],
+      ] as const) {
+        const blob = new Blob([new Uint8Array([byte])]);
+        await v.write(`${generationDir}/${name}`, { type: "file", blob, size: blob.size });
+      }
+      const body = JSON.stringify(manifest);
+      for (const dir of [generationDir, guestCurrent]) {
+        await v.write(`${dir}/manifest.json`, { type: "file", body, size: body.length });
+      }
+      return manifest;
+    };
+
+    await writeGuestExport(1);
+    const originalWrite = v.write.bind(v);
+    let switched = false;
+    v.write = async (path, record) => {
+      const result = await originalWrite(path, record);
+      if (!switched && path.endsWith("/nommu/current/manifest.json")) {
+        switched = true;
+        await writeGuestExport(2);
+      }
+      return result;
+    };
+
+    expect(await archiveGuestBootMirror("nommu", v)).toBe(true);
+    expect(await v.stat(`${linuxBootDir()}/generation-2/vmlinux.wasm`)).not.toBeNull();
+    expect(
+      JSON.parse(await (await v.readBlob(`${guestCurrent}/manifest.json`)).text()).generation,
+    ).toBe(2);
+  });
+
+  it("keeps rollback selections per mode and uses shared selected.json only as a handoff", async () => {
+    const v = memVfs();
+    const mmu = { generation: 2, kernelAbi: 14, mode: "mmu" as const };
+    const nommu = { generation: 3, kernelAbi: 14, mode: "nommu" as const };
+    await writeBootSelection(mmu, v, "mmu");
+    await writeBootSelection(nommu, v, "nommu");
+
+    expect(JSON.parse(await (await v.readBlob(linuxBootSelectedPath("mmu"))).text())).toEqual(mmu);
+    expect(JSON.parse(await (await v.readBlob(linuxBootSelectedPath("nommu"))).text())).toEqual(
+      nommu,
+    );
+    expect(JSON.parse(await (await v.readBlob(`${linuxBootDir()}/selected.json`)).text())).toEqual(
+      nommu,
+    );
+
+    await writeBootSelection(null, v, "nommu");
+    expect(await v.stat(linuxBootSelectedPath("mmu"))).not.toBeNull();
+    expect(await v.stat(linuxBootSelectedPath("nommu"))).toBeNull();
+    expect(await v.stat(`${linuxBootDir()}/selected.json`)).toBeNull();
+  });
+
+  it("archives a legacy guest export before another mode reuses its generation", async () => {
+    const v = memVfs();
+    const manifest = {
+      generation: 1,
+      kernelAbi: 14,
+      mode: "nommu" as const,
+      system: "/nix/store/nommu-system",
+    };
+    const guestGeneration = `${linuxBootDir()}/generation-1`;
+    const guestCurrent = `${linuxBootDir()}/current`;
+    for (const dir of [linuxBootDir(), guestGeneration, guestCurrent]) await v.mkdir(dir);
+    for (const [path, blob] of [
+      [`${guestGeneration}/vmlinux.wasm`, new Blob([new Uint8Array([0xca])])],
+      [`${guestGeneration}/initramfs.cpio.gz`, new Blob([new Uint8Array([0xcb])])],
+    ] as const) {
+      await v.write(path, {
+        type: "file",
+        blob,
+        size: blob.size,
+        versioning: false,
+      });
+    }
+    const body = JSON.stringify(manifest);
+    for (const dir of [guestGeneration, guestCurrent]) {
+      await v.write(`${dir}/manifest.json`, {
+        type: "file",
+        body,
+        size: body.length,
+      });
+    }
+
+    expect(await archiveGuestBootMirror("nommu", v)).toBe(true);
+    expect(new Uint8Array((await loadBootMirror(v, "nommu"))!.vmlinux)).toEqual(
+      new Uint8Array([0xca]),
+    );
+    expect(await listBootGenerations(v, "nommu")).toEqual([1]);
+    expect(await v.stat(`${guestGeneration}/vmlinux.wasm`)).toBeNull();
+    expect(await v.stat(`${guestGeneration}/initramfs.cpio.gz`)).toBeNull();
+    expect(await v.stat(`${guestGeneration}/manifest.json`)).toBeNull();
+    expect(await v.stat(`${guestCurrent}/manifest.json`)).toBeNull();
   });
 
   it("refuses rollback when no earlier compatible generation exists", async () => {

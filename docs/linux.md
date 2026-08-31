@@ -8,6 +8,27 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
+> **Last updated:** 2026-08-23 (**visible and faster first-install commit**).
+> Starting Linux now owns a sticky progress toast from image preparation through
+> install, durable state-disk save, and readiness; the save phase reports actual
+> committed bytes. An incomplete first install no longer queues periodic disk
+> snapshots behind its final commit: it retains dirties in the shared image and
+> performs one ordered final snapshot after the guest exports its boot manifest.
+> The external journal compresses and commits bounded groups of up to eight 4 MiB
+> chunks per IndexedDB transaction, reducing transaction round-trips without
+> weakening the disk-before-metadata durability rule. Production acceptance
+> records per-boot timings and requires the progress toast to be visible.
+
+> **Last updated:** 2026-08-23 (**preseeded installed-system delivery**).
+> Current clients prefer channel schema 3 `installedVariants`: deterministic
+> ext2 state-disk baselines containing the initial `/nix` generation. pc
+> streams the compressed sparse baseline directly into the shared state disk,
+> using a module worker with determinate toast progress, then replays and
+> persists only later CBHD sector writes. This removes the
+> browser's per-install SquashFS expansion and full-disk recompression. Each
+> installation pins its exact immutable base; legacy installed journals remain
+> zero-based, and old pc clients keep using the schema-2 SquashFS variants.
+>
 > **Last updated:** 2026-08-16 (**bounded persistence-journal storage**).
 > Initial seed-copy dirties stay in the shared state image until the guest has
 > exported a valid installed boot mirror; they are then captured as one durable
@@ -48,11 +69,11 @@
 > it directly. Boot mirrors are reused only for the memory mode that produced
 > them, so switching MMU ↔ NOMMU cannot cross-boot the wrong kernel.
 >
-> **Last updated:** 2026-08-14 (**MMU and NOMMU are selectable in yore-pc**).
+> **Last updated:** 2026-08-17 (**NOMMU is the default; MMU remains selectable**).
 > The Linux tray menu persists a Memory Mode choice and boots the matching
-> channel image. MMU remains the default and provides software-MMU + COW with
-> real `fork`; NOMMU remains a supported single-address-space mode. Their ISOs
-> and offline metadata are installed separately, while legacy channel pointers
+> channel image. NOMMU is the conservative default while software-MMU + COW
+> and real `fork` receives more field testing. Their ISOs, offline metadata,
+> and installed state disks are separate, while legacy channel pointers
 > and existing `linux.iso` installs remain valid for MMU.
 >
 > **Last updated:** 2026-08-13 (**kernel worker parse error**). The #896
@@ -434,7 +455,7 @@ Phases A–E are from issue #74. ✅ done · 🟡 partial · ⬜ not started.
 
 | Phase | Goal | State | Notes |
 |---|---|---|---|
-| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. The published guest defaults to checked software-MMU + COW and real-fork userspace (engine ABI 14); the tray's Memory Mode submenu selects the separately installed, supported NOMMU image for the next boot. A sparse RW state disk persists the installed `/nix` store in both modes; the host journals incremental sector saves and only reuses a generation boot mirror when its recorded mode matches. Standard Nix `system-N-link` generations retain their own boot artifacts, and **Roll Back Linux…** selects an older mode/ABI-compatible kernel plus userspace profile for the next boot. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Each console boots a **getty → login (autologin root) chain that records the session in `/var/run/utmp`** (musl patched with a file-backed utmpx — `patches/musl/`), so `wall` broadcasts across terminals and `who`/`w`/`users`/`last` report real sessions (nix-wasm `runtime/`). Runs strictly single-CPU (`maxcpus=1` + kernel `patches/0004` pins user tasks to the boot CPU) with **16K kernel stacks + stack-end canary** (`patches/0005`), which **fully fixes the #108/#118 "Aiee" panic** — the residual was a 4K kernel shadow-stack overflow; 8 concurrently-hammering terminals now survive (nix-wasm `runtime/` stress test). |
+| **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. NOMMU is the conservative default; the tray's Memory Mode submenu selects the separately installed software-MMU + COW/real-fork image for the next boot. A mode-specific sparse RW state disk persists each installed `/nix` store without ever cross-booting MMU userspace under NOMMU (or vice versa); MMU retains the legacy `state.json`/`disks/vdb` paths and NOMMU uses `state-nommu.json`/`disks/vdb-nommu`. The host journals incremental sector saves and only reuses a generation boot mirror when its recorded mode matches. Standard Nix `system-N-link` generations retain their own boot artifacts, and **Roll Back Linux…** selects an older mode/ABI-compatible kernel plus userspace profile for the next boot. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Each console boots a **getty → login (autologin root) chain that records the session in `/var/run/utmp`** (musl patched with a file-backed utmpx — `patches/musl/`), so `wall` broadcasts across terminals and `who`/`w`/`users`/`last` report real sessions (nix-wasm `runtime/`). Runs strictly single-CPU (`maxcpus=1` + kernel `patches/0004` pins user tasks to the boot CPU) with **16K kernel stacks + stack-end canary** (`patches/0005`), which **fully fixes the #108/#118 "Aiee" panic** — the residual was a 4K kernel shadow-stack overflow; 8 concurrently-hammering terminals now survive (nix-wasm `runtime/` stress test). |
 | **B** | Mount VFS over 9P | ✅ | `ls /mnt/yore` shows YoreFS's real mount tree; reads + **writes** verified end-to-end — `echo … > /mnt/yore/Home/x` (create), `>` (O_TRUNC overwrite), and `>>` (append) all round-trip to the real IndexedDB VFS (nix-wasm `runtime/node/smoke.mjs`). Full codec→server→transport→ring→host-call + kernel `trans_cb`. |
 | **C** | Host-instantiated `exec` (`cb_exec`) | ✅ | Done. `fs/binfmt_wasm.c` + the host bridge instantiate *any* PIC-wasm (dylink.0); the 9P server reports VFS files executable. Verified **end-to-end with a non-BusyBox program** — `cbhello`, built from C via the `wasm32-linux-musl` recipe (`cbhello/build.sh` in nix-wasm) and exec'd from the 9P VFS (nix-wasm `runtime/`). The reusable build recipe seeds Phase E's stdenv. |
 | **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/yore/Ctl/open` launches a Yore app, `cat /mnt/yore/Ctl/clipboard` reads YoreOS clipboard, `echo … > /mnt/yore/Ctl/notify` posts a toast (`js/notify.js`). **pc#325** adds a second `/Ctl` transport over **AF_VSOCK** (`js/guest-ctl (protocol.js + vsock.js)`, nix-wasm#10 option 3) behind a flag (`createKernelService({ vsockCtl })` / `window.__linuxVsockCtl`) — same seams, length-prefixed framing on `CTL_PORT`; the 9P mount stays the default until the vsock path is proven, then it's retired. |
@@ -507,9 +528,9 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 
 | File | Role |
 |---|---|
-| `js/linux/kernel-service.ts` | Thin boot orchestrator for the Yore app. Resolves the selected MMU/NOMMU image, acquires the Linux state lock, materializes the sparse installed disk, chooses only a mode-compatible boot mirror, then calls `bootNixSystem({ stateDisk, vfs, vsock })` from the vendored engine. It journals incremental saves on dirty/autosave/pagehide/Shut Down once an installed boot mirror exists; first-install seed dirties remain in the shared image and become one frame after activation, avoiding cumulative IndexedDB amplification. It wires `serveCtlVsock` plus `serveGuestFs`, holds the singleton kernel service + tray, and publishes `openConsole()`. |
-| `js/linux/linux-store.ts` | Host-side installed-system store under `/Home/Library/Linux`: state metadata, append-only concatenated-CBHD state-disk journal, mode-tagged boot-mirror metadata, reset, and test-injectable VFS I/O. `boot/current/manifest.json` resolves to the matching retained `generation-N` blobs, so cold boot and rollback do not duplicate the kernel/initramfs. Journal replay is in-place on the browser-safe 1.75 GiB `SharedArrayBuffer`, avoiding a second full disk copy; incomplete first boots recorded with the former 2 GiB capacity are repaired without shrinking installed disks. |
-| `js/linux/mode.ts` | Persisted MMU/NOMMU preference (`yore.linux.mode`), defaulting safely to MMU. The tray selector shuts down a running guest before changing it; each new boot snapshots the selected mode. |
+| `js/linux/kernel-service.ts` | Thin boot orchestrator for the Yore app. Resolves the selected MMU/NOMMU image, acquires the Linux state lock, materializes that mode's sparse installed disk, chooses only a mode-compatible boot mirror, then calls `bootNixSystem({ stateDisk, vfs, vsock })` from the vendored engine. It reports preparation/install/durable-save/readiness progress to the Linux app. It journals incremental saves on dirty/autosave/pagehide/Shut Down once an installed boot mirror exists; first-install seed dirties remain in the live image and become one frame after activation, avoiding a queued 30-second snapshot series and cumulative IndexedDB amplification. It wires `serveCtlVsock` plus `serveGuestFs`, holds the singleton kernel service + tray, and publishes `openConsole()`. |
+| `js/linux/linux-store.ts` | Host-side installed-system store under `/Home/Library/Linux`: independent MMU/NOMMU state metadata and append-only concatenated-CBHD state-disk journals, mode-tagged boot-mirror metadata, reset, and test-injectable VFS I/O. MMU keeps the original `state.json` + `disks/vdb` paths and NOMMU uses `state-nommu.json` + `disks/vdb-nommu`. External journal records are gzip-compressed in 4 MiB pieces and durably committed in bounded batches of up to eight, with byte progress reported after each transaction. `boot/current/manifest.json` resolves to the matching retained `generation-N` blobs, so cold boot and rollback do not duplicate the kernel/initramfs. Journal replay is in-place on the browser-safe 1.75 GiB `SharedArrayBuffer`, avoiding a second full disk copy; incomplete first boots recorded with the former 2 GiB capacity are repaired without shrinking installed disks. |
+| `js/linux/mode.ts` | Persisted MMU/NOMMU preference (`yore.linux.mode`), conservatively defaulting to NOMMU while honoring an explicit saved choice. The tray selector shuts down a running guest before changing it; each new boot snapshots the selected mode. |
 | `js/packages/linux-channel.ts` | Reads the backward-compatible channel pointer. MMU accepts the legacy top-level entry and keeps `linux.iso`; NOMMU requires `variants.nommu` and uses `linux-nommu.iso`. Separate sidecars preserve both modes for offline boot. |
 | `js/linux/guest-fs.js` | The **/Linux mount lifecycle** (issue #472): listens on vsock port **1025** for the guest's `ninepd` (read-only 9P server, nix-wasm) dialing OUT; on connect runs the 9P client handshake and mounts `js/vfs/backends/guest-9p.js` at `/Linux` (removable). Drop/eject/shutdown unmounts; a reconnect replaces the mount. Bun-tested with a fake device looped to the vendored ninep server. |
 | `js/vfs/backends/guest-9p.js` | pc as 9P2000.L **client** — the vendored wire codec used client-direction over a generic stream conn (frame reassembly, tags/fids, chunked walk/read/readdir, symlink-splice resolution for the Nix tree) + the read-only VFS backend (`guest9p:` ids). Pure leaf; bun tests loop it against the vendored ninep server + MemVfs. |
@@ -751,20 +772,22 @@ once nix-wasm took over the build.)
 
 In rough dependency order.
 
-### Installed-system persistence (#177) — implementation complete, headed gate pending
+### Installed-system persistence (#177) — implementation and acceptance complete
 
 The guest-side install/installed split, second virtio-blk device, standard Nix
 system generations, atomic boot export, legacy-profile migration, and
 generation-owned boot artifacts are in nix-wasm. The Yore host half supplies
-the shared state disk, appends each incremental CBHD delta without discarding
-earlier sectors, flushes before kill, locks across tabs, enforces a quota guard,
+one state disk per memory mode, appends each incremental CBHD delta without discarding
+earlier sectors, waits for an in-guest filesystem `sync` before the final dirty-sector
+snapshot and kernel kill, locks across tabs, enforces a quota guard,
 exposes Reset Linux and Roll Back Linux, and preserves the MMU/NOMMU selector.
 Rollback filters retained generations by the selected mode and exact engine ABI,
 then the guest synchronizes its installed profile to the host-selected boot
-generation before activation. Pure store/journal/generation tests and repository
-CI gates cover the mechanics. The remaining release gate is one headed install
-→ switch generation → Shut Down → rollback → relaunch run in each memory mode,
-including a mode switch with the installed disk retained.
+generation before activation. Pure store/journal/generation tests cover the
+mechanics. The production-backed `linux-persistence-e2e.yml` release lane runs a
+headed install → cold boot → switch generation → Shut Down → rollback → relaunch
+chain in both memory modes, verifies that both installed disks survive repeated
+mode switches, and finishes with Reset → reseed while shared home data remains.
 
 ### `ninepd` — the guest's read-only 9P file server (nix-wasm; lights up /Linux)
 The pc half of issue #472 is fully landed and headless-verified (guest-9p

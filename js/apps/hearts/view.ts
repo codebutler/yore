@@ -68,13 +68,6 @@ function menuButton(label?: string): Button {
   return b;
 }
 
-// The classic `.hearts-board` felt gradient (identical to solitaire's, but
-// hearts paints it on the board itself — the Window behind stays bg-window).
-const FELT =
-  `radial-gradient(circle at 30% 20%, ${accent(0.08)}, transparent 60%),` +
-  `radial-gradient(circle at 70% 80%, ${accent(0.1)}, transparent 55%),` +
-  `${accent(0.05)}`;
-
 type HeartsViewBody = Omit<HeartsView, "dispose">;
 
 function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
@@ -118,13 +111,17 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
 
   // ── the board + its overlay chrome ──
 
-  const table = new CardTable().bg(FELT);
+  const table = new CardTable().felt();
+  const tableHost = new Box().relative().flexNone();
 
   // The classic `.hearts-pass-btn`: centered at the board's top edge.
   const passBtn = new Button("Pass")
     .absolute()
     .top(6)
-    .left("50%")
+    // The retained table's 14px content padding lives inside its temporary
+    // legacy host; offset the host midpoint back to the original content-box
+    // midpoint until this overlay joins the retained root.
+    .left("calc(50% - 14px)")
     .translate("-50%")
     .minW(0)
     .font("'VT323', monospace")
@@ -236,7 +233,11 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     )
     .child(matchCard);
 
-  table.child(passBtn).child(scorePanel).child(matchOverlay);
+  tableHost.child(passBtn).child(scorePanel).child(matchOverlay);
+  // Mount the card scene after the ordinary overlays: card z-bands then paint
+  // over pass/score chrome exactly as before, while matchOverlay's explicit
+  // z(1500) still wins for the end-of-match modal.
+  tableHost.mountRetainedRoot(table);
 
   const root = new Window(cx.chrome)
     .flexCol()
@@ -244,7 +245,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .bg(bgWindow())
     .color(fg())
     .child(menu)
-    .child(table);
+    .child(tableHost);
 
   return {
     root,

@@ -246,6 +246,7 @@ export type PaintRecipe =
   | "ruled-note"
   | "empty-state"
   | "card-table-scene"
+  | "card-table-felt"
   | "card-pile"
   | "card-pile-clear"
   | "playing-card"

@@ -5,22 +5,20 @@
 // used to do, absorbed here so the card apps (solitaire's four variants,
 // hearts) are DOM-free rule modules over typed value events.
 //
-// The exported Widget is temporarily the compatibility host required by the
-// two still-legacy window views and their overlay children. Piles, cards,
-// hit routing, capture, measurement, paint, and motion all live in one private
-// retained scene mounted inside that host. Once both surrounding views become
-// retained roots, this final host can collapse to the scene without changing
-// the games' CardTable value API.
+// CardTable itself is the retained scene. The two still-legacy window views
+// mount it through a temporary host beside their legacy overlay children;
+// hit routing, capture, measurement, paint, and motion never leave the closed
+// retained protocol.
 //
 // Contract (epic #627 decision 5 — no DOM event type crosses upward):
 //   - Rules go IN as pure predicates over ids: `canDrag(tap) → CardId[]|null`,
 //     `canDrop(cards, from, to) → boolean`.
 //   - Gestures come OUT as value events: `onMove({cards, from, to})` for a
 //     committed drop, `onTap`/`onDoubleTap` (release-based, solitaire),
-//     `onPress` (pointerdown-based, hearts/pyramid), `onPileTap` (a press on
+//     `onCardPress` (pointerdown-based, hearts/pyramid), `onPileTap` (a press on
 //     an empty pile's frame — stock clicks).
 //   - The widget holds the authoritative pile-contents model; games read it
-//     through `cardsIn`/`topCardOf`/`card`/`snapshot` (snapshot returns the
+//     through `cardsIn`/`topCardOf`/`card`/`pileSnapshot` (the latter returns the
 //     exact `Record<PileId, CardSpec[]>` shape the games have always
 //     persisted) and mutate it through commands (`place`, `moveCards`,
 //     `flip`, `removeCards`, `dealAnimate`, …). On a legal drop the widget
@@ -38,7 +36,7 @@
 // timing/easing constants are the old anim.ts verbatim; all motion respects
 // prefers-reduced-motion through the toolkit's central gate.
 
-import { prefersReducedMotion, Widget } from "./toolkit.ts";
+import { prefersReducedMotion } from "./toolkit.ts";
 import {
   Box as RetainedBox,
   Icon as RetainedIcon,
@@ -289,8 +287,7 @@ type TapOnlyState = {
   found: CardTap;
 };
 
-export class CardTable extends Widget {
-  private readonly scene = new RetainedBox("card-table-scene");
+export class CardTable extends RetainedBox {
   private tPiles = new Map<PileId, TPile>();
   private tCards = new Map<CardId, TCard>();
   private statusView: CardStatus | null = null;
@@ -310,17 +307,20 @@ export class CardTable extends Widget {
   private lastTapCardId: CardId | null = null;
 
   constructor() {
-    super("div");
+    super();
     // The classic `.solitaire-board`/`.hearts-board` box, inline: a fixed-size
     // content-box board (games size it via `.w()/.h()` to their MIN_W/MIN_H)
     // whose 14px padding does NOT offset the absolutely-positioned cards.
-    this.relative().boxContent().flexNone().clip().p(14);
-    this.scene.semantics({ role: "grid", label: "Card table" }).onPointer((sample) => {
+    this.paint({ recipe: "card-table-scene" }).relative().flexNone().clip().p(14);
+    this.semantics({ role: "grid", label: "Card table" }).onPointer((sample) => {
       if (sample.phase === "move") this.pointerMove(sample);
       else if (sample.phase === "up") this.pointerUp(sample);
       else if (sample.phase === "cancel") this.pointerCancel();
     });
-    this.mountRetainedRoot(this.scene);
+  }
+
+  felt(): this {
+    return this.paint({ recipe: "card-table-felt" });
   }
 
   // ── rules & events (fluent, replaceable per game mount) ──
@@ -355,7 +355,7 @@ export class CardTable extends Widget {
   }
   /** A pointerdown on a card, fired immediately (before any drag/tap
    *  resolution) — hearts and pyramid act on press, not release. */
-  onPress(fn: (t: CardTap) => void): this {
+  onCardPress(fn: (t: CardTap) => void): this {
     this.pressFn = fn;
     return this;
   }
@@ -395,7 +395,7 @@ export class CardTable extends Widget {
       const view = new PileView(spec, (pileId, sample) => {
         if (sample.button === 0) this.pileTapFn?.(pileId);
       });
-      this.scene.child(view);
+      this.child(view);
       this.tPiles.set(spec.id, {
         id: spec.id,
         type: spec.type,
@@ -436,7 +436,7 @@ export class CardTable extends Widget {
       if (!c) {
         c = this.makeCard(spec);
         this.tCards.set(spec.id, c);
-        this.scene.child(c.view);
+        this.child(c.view);
       } else if (c.faceUp !== spec.faceUp) {
         c.faceUp = spec.faceUp;
         this.renderFace(c);
@@ -486,7 +486,7 @@ export class CardTable extends Widget {
     return [...this.tCards.keys()];
   }
   /** The exact persisted-savegame shape: every pile's cards as plain specs. */
-  snapshot(): Record<PileId, CardSpec[]> {
+  pileSnapshot(): Record<PileId, CardSpec[]> {
     const snap: Record<PileId, CardSpec[]> = {};
     for (const [pid] of this.tPiles) snap[pid] = this.cardsIn(pid);
     return snap;
@@ -644,7 +644,7 @@ export class CardTable extends Widget {
   winWaterfall(cardIds: CardId[]): Promise<void> {
     const els = cardIds.map((id) => this.tCards.get(id)).filter((c): c is TCard => Boolean(c));
     if (els.length === 0 || prefersReducedMotion()) return Promise.resolve();
-    const board = this.scene.measure();
+    const board = this.measure();
     const cards = els.map((c, i) => {
       const r = c.view.measure();
       return {
@@ -704,7 +704,7 @@ export class CardTable extends Widget {
     if (!this.statusView) {
       if (!text) return;
       this.statusView = new CardStatus();
-      this.scene.child(this.statusView);
+      this.child(this.statusView);
     }
     this.statusView.text(text);
   }
@@ -813,7 +813,7 @@ export class CardTable extends Widget {
       from: found.pile,
       found: tap,
     };
-    this.scene.capturePointer(p.pointerId);
+    this.capturePointer(p.pointerId);
     return true;
   }
 
@@ -861,7 +861,7 @@ export class CardTable extends Widget {
       this.handleTap(d.found);
       return;
     }
-    const board = this.scene.measure();
+    const board = this.measure();
     const target = pickHitPile(this.tPiles.values(), p.clientX - board.left, p.clientY - board.top);
     const ok =
       target &&

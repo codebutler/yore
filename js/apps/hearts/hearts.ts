@@ -165,7 +165,7 @@ export function mount(table: CardTable, ctx: HeartsCtx, ui: HeartsUi): HeartsHan
       { id: "tW", type: "trick", x: 270, y: 220, zBase: 900 },
       { id: "tE", type: "trick", x: 390, y: 220, zBase: 900 },
     ]);
-    table.onPress((t) => onHumanClick(t.card));
+    table.onCardPress((t) => onHumanClick(t.card));
   }
 
   function syncHand(seat: Seat, opts: { animate?: boolean } = {}): Promise<void> {

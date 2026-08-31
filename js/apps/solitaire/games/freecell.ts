@@ -103,7 +103,7 @@ export function mount(table: CardTable, ctx: GameCtx): GameHandle {
   }
 
   function pushUndo(): void {
-    ctx.history.commit(table.snapshot());
+    ctx.history.commit(table.pileSnapshot());
   }
 
   function restore(snap: PileSnapshot): void {
@@ -371,7 +371,7 @@ export function mount(table: CardTable, ctx: GameCtx): GameHandle {
     newGame,
     undo,
     serialize(): { piles: PileSnapshot } {
-      return { piles: table.snapshot() };
+      return { piles: table.pileSnapshot() };
     },
     canUndo(): boolean {
       return ctx.history.canUndo();

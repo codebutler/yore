@@ -177,6 +177,8 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
   // The felt board — fixed-size (index sizes it per game), sits top-left
   // (classic layout); the felt Window bg fills the rest.
   const table = new CardTable();
+  const tableHost = new Box().relative().flexNone();
+  tableHost.mountRetainedRoot(table);
 
   // Lifetime-stats popover — the classic `.solitaire-stats-panel`, floating
   // over the board at the window's top-right, under the trophy button.
@@ -253,7 +255,7 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
     .bg(FELT)
     .color(fg())
     .child(menu)
-    .child(table)
+    .child(tableHost)
     .child(statsPanel);
 
   return {

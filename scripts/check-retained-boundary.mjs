@@ -76,7 +76,6 @@ const categories = [
       node.arguments.length > 0 &&
       ts.isStringLiteralLike(node.arguments[0]),
     ceilings: {
-      "sdk/gui/card-table.ts": 1,
       "sdk/gui/listbox.ts": 1,
       "sdk/gui/menu.ts": 1,
       "sdk/gui/surface.ts": 2,

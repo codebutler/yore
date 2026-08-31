@@ -113,6 +113,10 @@ export { RDot, RDot as Dot } from "./widgets/dot.ts";
 export { RInlineCode, RInlineCode as InlineCode } from "./widgets/inline-code.ts";
 export { RProgress, RProgress as Progress } from "./widgets/progress.ts";
 export { RSlider, RSlider as Slider } from "./widgets/slider.ts";
+export {
+  RToolbarSeparator,
+  RToolbarSeparator as ToolbarSeparator,
+} from "./widgets/toolbar-separator.ts";
 // Transitional names for dependency-closed retained subtrees that coexist
 // with legacy widgets during #950. Applications still import the public
 // toolkit facade; implementations remain one-per-file under ./widgets.
@@ -4208,16 +4212,6 @@ export class IconButton extends GhostButton {
   iconSize(px: number): this {
     this.iconWidget.w(px).h(px);
     return this;
-  }
-}
-
-// A 1px vertical rule for grouping IconButton/ToolButton clusters inside a
-// hand-rolled toolbar row (the `divider()` helper hand-rolled per app —
-// viewer/archiver's toolbars share this shape now).
-export class ToolbarSeparator extends Box {
-  constructor() {
-    super();
-    this.flexNone().w(1).h(20).bg(fg(0.2));
   }
 }
 

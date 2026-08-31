@@ -117,18 +117,19 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
     .border(accent(0.4))
     .size(14);
 
-  const toolbar = new Toolbar()
-    .flexWrap("wrap")
-    .child(cellRef)
-    .child(new ToolbarSeparator())
-    .children(STYLE_CMDS.map(([id, g, t]) => toggleButton(id, g, t, () => opts.onCmd(id))))
-    .child(new ToolbarSeparator())
-    .children(ALIGN_CMDS.map(([id, g, t]) => toggleButton(id, g, t, () => opts.onCmd(id))))
-    .child(new ToolbarSeparator())
-    .children(FMT_CMDS.map(([id, g, t]) => toggleButton("fmt:" + id, g, t, () => opts.onFmt(id))))
-    .child(new ToolbarSeparator())
-    .children(INERT_CMDS.map(([g, t]) => plainButton(g, t, () => {})))
-    .child(new ToolbarSeparator())
+  const toolbar = new Toolbar().flexWrap("wrap").child(cellRef);
+  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar.children(STYLE_CMDS.map(([id, g, t]) => toggleButton(id, g, t, () => opts.onCmd(id))));
+  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar.children(ALIGN_CMDS.map(([id, g, t]) => toggleButton(id, g, t, () => opts.onCmd(id))));
+  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar.children(
+    FMT_CMDS.map(([id, g, t]) => toggleButton("fmt:" + id, g, t, () => opts.onFmt(id))),
+  );
+  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar.children(INERT_CMDS.map(([g, t]) => plainButton(g, t, () => {})));
+  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar
     .child(plainButton("sparkles", "Insert FancyText", () => opts.onFancyText()))
     .child(plainButton("image", "Insert Clipart", () => opts.onClipart()));
 

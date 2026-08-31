@@ -104,15 +104,17 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
   const toolbar = new Toolbar()
     .children(TOOLS.filter((t) => t.id !== "paint").map(toolButton))
     .child(clipartBtn)
-    .child(toolButton(TOOLS.find((t) => t.id === "paint")!))
-    .child(new ToolbarSeparator())
-    .child(bgToggleBtn)
-    .child(new ToolbarSeparator())
+    .child(toolButton(TOOLS.find((t) => t.id === "paint")!));
+  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar.child(bgToggleBtn);
+  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar
     .child(actionButton("plus", "New Card", () => opts.onNewCard()))
     .child(actionButton("section-plus", "New Background", () => opts.onNewBg()))
     .child(actionButton("copy", "Duplicate Card", () => opts.onDupCard()))
-    .child(actionButton("trash", "Delete Card", () => opts.onDeleteCard()))
-    .child(new ToolbarSeparator())
+    .child(actionButton("trash", "Delete Card", () => opts.onDeleteCard()));
+  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar
     .child(actionButton("play", "Play", () => opts.onPlay()))
     .child(actionButton("expand", "Present (Fullscreen)", () => opts.onPresent()))
     .bindStyle(

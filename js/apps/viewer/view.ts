@@ -157,14 +157,11 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   const zoomInBtn = new IconButton("plus", "Zoom in (+)").onClick(h.onZoomIn);
   const findBtn = new IconButton("search", "Find (Ctrl/⌘+F)").onClick(h.onFind);
 
-  const toolbar = new Toolbar()
-    .child(sidebarToggle)
-    .child(new ToolbarSeparator())
-    .child(prevBtn)
-    .child(pageInput)
-    .child(pageTotal)
-    .child(nextBtn)
-    .child(new ToolbarSeparator())
+  const toolbar = new Toolbar().child(sidebarToggle);
+  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar.child(prevBtn).child(pageInput).child(pageTotal).child(nextBtn);
+  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar
     .child(zoomOutBtn)
     .child(zoomSelect)
     .child(zoomInBtn)

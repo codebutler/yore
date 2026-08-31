@@ -1,0 +1,40 @@
+sdk/gui/widgets/tabs.ts
+  s_c3b6ea9ab7a35c::t_90ff67ac542c19 13-14
+  s_c3b6ea9ab7a35c::t_05e3e99493fda8 10-11
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_05e3e99493fda8 14
+scripts/e2e/retained-tabs.mjs
+  s_c3b6ea9ab7a35c::t_e7b9e217907eb1 93-141
+  s_c3b6ea9ab7a35c::t_8a344276531939 1-92,142-149
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_727697feaeae91 122,124,127,129
+js/apps/beacon/view.ts
+  s_c3b6ea9ab7a35c::t_05e3e99493fda8 34
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_05e3e99493fda8 205
+sdk/gui/widgets/tabs-types.ts
+  s_c3b6ea9ab7a35c::t_05e3e99493fda8 13-14
+js/apps/settings-network/view.ts
+  s_c3b6ea9ab7a35c::t_05e3e99493fda8 28
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_c877d1a8f95a09 2322,2326-2330
+  s_c3b6ea9ab7a35c::t_90ff67ac542c19 2323-2325
+scripts/e2e/retained-composition.mjs
+  s_c3b6ea9ab7a35c::t_05e3e99493fda8 196,220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "0ec616862b387e8faeb2167324d44d840a424841",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

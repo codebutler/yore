@@ -9,15 +9,16 @@ import {
   Box,
   Icon,
   Span,
+  accent,
   bindWidget,
   computed,
   each,
+  fg,
   keyframes,
-  prefersReducedMotion,
   signal,
   type Signal,
 } from "../../sdk/gui/toolkit.ts";
-import { accent, fg } from "../../sdk/gui/toolkit.ts";
+import { prefersReducedMotion } from "../../sdk/gui/motion-preference.ts";
 
 export interface TrayIconSpec {
   id: string;

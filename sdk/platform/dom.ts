@@ -799,7 +799,7 @@ export function wordAtPoint(x: number, y: number): string {
  *  `matchMedia` query (a paper/skin re-apply reads this at the moment it
  *  needs the current scheme, e.g. stickies' `applyPaperProps`). */
 export function prefersDarkMode(): boolean {
-  return !!window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+  return !!globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches;
 }
 
 /** Fires `fn()` whenever the OS/browser dark/light preference FLIPS — does
@@ -809,10 +809,15 @@ export function prefersDarkMode(): boolean {
  *  nodom-checked module's own `MediaQueryList` listener. Returns a disposer;
  *  a no-op disposer if `matchMedia` isn't available. */
 export function onColorSchemeChange(fn: () => void): Dispose {
-  const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
-  if (!mq) return () => {};
+  const mq = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
+  if (!mq?.addEventListener) return () => {};
   mq.addEventListener("change", fn);
   return () => mq.removeEventListener("change", fn);
+}
+
+/** Whether the OS/browser asks applications to reduce non-essential motion. */
+export function prefersReducedMotion(): boolean {
+  return !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
 /** Schedule `cb` on the browser's idle queue (`requestIdleCallback`) when

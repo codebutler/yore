@@ -11,7 +11,7 @@
 // Pure logic (paper palette, path/placement math, VFS migration) lives in
 // store.ts. The body widgets (banner + textarea) live in view.ts.
 
-import { signal } from "../../../sdk/gui/toolkit.ts";
+import { signal } from "../../../sdk/gui/reactive.ts";
 import { onPageHide } from "../../../sdk/platform/dom.ts";
 import { windowAt, type WindowHandle } from "../../../sdk/platform/window.ts";
 import {

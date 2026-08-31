@@ -69,7 +69,8 @@ import {
   onElementPointerStream,
 } from "../../sdk/platform/dom.ts";
 import type { CanvasSurface, CanvasBox } from "../../sdk/platform/canvas.ts";
-import { Box, Canvas, StatusBar, Toolbar, prefersDark } from "../../sdk/gui/toolkit.ts";
+import { Box, Canvas, StatusBar, Toolbar } from "../../sdk/gui/toolkit.ts";
+import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import { pushHandler } from "../keyboard.ts";
 import {
   getObstacleRects,

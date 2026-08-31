@@ -17,8 +17,8 @@
 // Input rides onGlobalPointerStream with `family: "mouse"` + `phase:
 // "capture"`, which reproduces the classic document-capture mouse listeners
 // exactly; the viewport reads go through platform's viewport()/onWindowResize
-// seams. Dark-mode reads through sdk/gui/toolkit's prefersDark() instead of
-// matchMedia.
+// seams. Dark-mode reads through sdk/gui/color-scheme's reactive capability
+// instead of matchMedia.
 
 import { getObstacleRects as getDesktopObstacleRects } from "../../desktop-obstacles.ts";
 import { pushHandler, isTextInput } from "../../keyboard.ts";
@@ -30,7 +30,8 @@ import {
   type Dispose,
   type PointerSample,
 } from "../../../sdk/platform/dom.ts";
-import { Canvas, prefersDark } from "../../../sdk/gui/toolkit.ts";
+import { Canvas } from "../../../sdk/gui/toolkit.ts";
+import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
 
 const SIM_SCALE = 4; // px per sim cell; Mandelbrot is expensive, so 4 stays under ~80k cells
 const ALPHA_CAP = 200; // a bit higher than Turing — Mandelbrot has large solid interior regions that need contrast to read

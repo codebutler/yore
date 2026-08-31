@@ -26,7 +26,7 @@ import {
   type CanvasPrimitive,
 } from "../../../sdk/gui/retained-widgets.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
-import { prefersDark } from "../../../sdk/gui/toolkit.ts";
+import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {

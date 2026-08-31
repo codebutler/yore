@@ -165,7 +165,7 @@ const categories = [
       "sdk/gui/listbox.ts": 2,
       "sdk/gui/menu.ts": 2,
       "sdk/gui/surface.ts": 2,
-      "sdk/gui/toolkit.ts": 23,
+      "sdk/gui/toolkit.ts": 22,
       "sdk/gui/window-surface.ts": 4,
     },
   },

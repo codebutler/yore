@@ -35,7 +35,7 @@
 // timing/easing constants are the old anim.ts verbatim; all motion respects
 // prefers-reduced-motion through the toolkit's central gate.
 
-import { prefersReducedMotion } from "./toolkit.ts";
+import { prefersReducedMotion } from "./motion-preference.ts";
 import {
   Box as RetainedBox,
   Icon as RetainedIcon,

@@ -77,9 +77,12 @@ import { attachTextField, type TextField } from "../platform/text-input.ts";
 import { DomRetainedRenderer } from "../platform/renderer/dom-renderer.ts";
 import { type RetainedNode } from "./retained.ts";
 import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
+import { prefersReducedMotion } from "./motion-preference.ts";
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
+export { prefersDark } from "./color-scheme.ts";
+export { prefersReducedMotion } from "./motion-preference.ts";
 export { RRichTextEditor as RichTextEditor } from "./widgets/rich-text-editor.ts";
 export { RCodeEditor as CodeEditor } from "./widgets/code-editor.ts";
 export { RWebView as WebView } from "./widgets/web-view.ts";
@@ -139,12 +142,6 @@ function adoptIconTileMicroSheet(el: Element): boolean {
 // Throbber's hover/loading spin) is neutralized by the one `[class*="yore-"]`
 // override style-rule.ts's `styleSheet()` inserts once, unlayered — see its
 // comment for why a single rule covers every compiled class app-wide.
-let reducedMotionQuery: MediaQueryList | null = null;
-export function prefersReducedMotion(): boolean {
-  reducedMotionQuery ??= matchMedia("(prefers-reduced-motion: reduce)");
-  return reducedMotionQuery.matches;
-}
-
 // Host-provided tooltip wiring. The toolkit can't import the host's tooltip
 // module without coupling sdk/gui to the js/ tree, so the host registers one
 // at boot (gui-app.ts) and `Widget.tooltip(text)` routes through it.
@@ -178,22 +175,6 @@ export const bgWindow = (): string => "var(--bg-window)";
 // UI font. Callers use `.font(monoFont())` rather than hand-rolling the stack
 // per app (the same drift risk as a hex color).
 export const monoFont = (): string => '"Geist Mono", monospace';
-
-// Reactive dark-mode flag — for CANVAS paint closures, which need concrete
-// colors (a ctx fillStyle can't resolve `var(--c-fg)`). Style properties
-// should keep using the token helpers above; reach for this only when
-// painting pixels. Reading it inside `.paint(fn)` re-paints on theme flip.
-// The matchMedia wiring lives here because toolkit.ts IS the DOM boundary —
-// apps can't touch matchMedia under the no-DOM gate.
-let darkSignal: Signal<boolean> | null = null;
-export function prefersDark(): boolean {
-  if (!darkSignal) {
-    const mq = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
-    darkSignal = signal(mq?.matches ?? false);
-    mq?.addEventListener("change", (e) => darkSignal?.set(e.matches));
-  }
-  return darkSignal.get();
-}
 
 // What a click handler receives — GPUI's ClickEvent analog. Carries the pointer
 // position and the clicked element's viewport bounds, so an app can anchor a

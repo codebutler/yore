@@ -23,6 +23,7 @@ import {
   signal,
   computed,
   accent,
+  rAccent,
   fg,
   bgWindow,
   bgButton,
@@ -72,9 +73,9 @@ export function buildBurstView(chrome: WindowChrome, opts: BurstViewOpts): Burst
   const coordsText = signal("");
   const editName = signal("");
 
-  const activeStyle = (s: { border: (c: string) => unknown; bg: (c: string) => unknown }) => {
-    s.border(accent(0.6));
-    s.bg(accent(0.15));
+  const activeStyle: Parameters<IconButton["selected"]>[1] = (s) => {
+    s.border(rAccent(0.6));
+    s.bg(rAccent(0.15));
   };
 
   // ── Left tool toolbox (vertical) ──────────────────────────────────────────

@@ -25,6 +25,7 @@ import {
   signal,
   computed,
   accent,
+  rAccent,
   fg,
   bgWindow,
   type ClickInfo,
@@ -84,7 +85,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
       .tooltip(t.label)
       .selected(
         computed(() => activeTool.get() === t.id),
-        (s) => s.bg(accent(0.25)),
+        (s) => s.bg(rAccent(0.25)),
       )
       .onClick(() => opts.onToolPick(t.id));
 
@@ -95,7 +96,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
   const bgToggleBtn = new ToolButton()
     .icon("section-copy")
     .tooltip("Edit Background")
-    .selected(bgActive, (s) => s.bg(accent(0.25)))
+    .selected(bgActive, (s) => s.bg(rAccent(0.25)))
     .onClick(() => opts.onBgToggle());
 
   // Visibility is driven via `display` (not `bindHidden`): the `hidden`
@@ -154,7 +155,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
       .tooltip(t.label)
       .selected(
         computed(() => activePaintTool.get() === t.id),
-        (s) => s.bg(accent(0.25)),
+        (s) => s.bg(rAccent(0.25)),
       )
       .onClick(() => opts.onPaintToolPick(t.id));
 

@@ -14,7 +14,7 @@ import {
   Span,
   Toolbar,
   ToolButton,
-  Icon,
+  RIcon,
   SearchField,
   StatusBar,
   each,
@@ -42,7 +42,7 @@ function modeButton(
   engine: { setMode(m: AtlasMode): void },
 ): ToolButton {
   return new ToolButton()
-    .child(new Icon(icon))
+    .child(new RIcon(icon))
     .tooltip(tip)
     .bindActive(computed(() => current.get() === mode))
     .onClick(() => engine.setMode(mode));
@@ -60,22 +60,22 @@ export function buildAtlasView(chrome: WindowChrome): AtlasViewHandle {
     modeButton("pin", "flag", "Drop pushpin", state.mode, engine),
     modeButton("route", "target", "Plan route", state.mode, engine),
     new ToolButton()
-      .child(new Icon("plus"))
+      .child(new RIcon("plus"))
       .tooltip("Zoom in")
       .onClick(() => engine.zoomAt("in")),
     new ToolButton()
-      .child(new Icon("minus"))
+      .child(new RIcon("minus"))
       .tooltip("Zoom out")
       .onClick(() => engine.zoomAt("out")),
     new ToolButton()
-      .child(new Icon("trash"))
+      .child(new RIcon("trash"))
       .tooltip("Clear pins & route")
       .onClick(() => engine.clearAll()),
     new ToolButton()
-      .child(new Icon("database"))
+      .child(new RIcon("database"))
       .tooltip("Map layers")
       .bindActive(state.editionActive)
-      .onClick((e) => engine.openEditionMenu(e.left, e.bottom)),
+      .onClick((e) => engine.openEditionMenu(e.bounds.left, e.bounds.bottom)),
   ]);
 
   const suggestRow = (c: CitySuggestion) =>

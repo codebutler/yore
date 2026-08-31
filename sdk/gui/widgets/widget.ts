@@ -197,6 +197,10 @@ export class RWidget extends RetainedNode {
     return this.content({ tooltip: value });
   }
 
+  bindTooltip(value: ReadSignal<string>): this {
+    return this.own(effect(() => this.tooltip(value.get())));
+  }
+
   ariaLabel(value: string): this {
     return this.semantics({ label: value });
   }

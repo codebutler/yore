@@ -31,7 +31,6 @@ import {
   observeElementRect,
   observeElementOffset,
 } from "../../vendor/tanstack-virtual/tanstack-virtual.mjs";
-import type { MenuItem } from "./menu.ts";
 // The icon-tile grid substrate (marquee/deselect + the shared
 // .yore-tile-rename micro-sheet) — plain JS, statically importable
 // here because toolkit.ts itself is only ever reached via a dynamic import
@@ -206,7 +205,7 @@ export { RTableRow, RTableRow as TableRow } from "./widgets/table-row.ts";
 export { RTabs } from "./widgets/tabs.ts";
 export { RTextArea } from "./widgets/text-area.ts";
 export { RThrobber } from "./widgets/throbber.ts";
-export { RToolButton } from "./widgets/tool-button.ts";
+export { RToolButton, RToolButton as ToolButton } from "./widgets/tool-button.ts";
 export { RTree, treeBranchIds as retainedTreeBranchIds } from "./widgets/tree.ts";
 export { RVideoPlayer } from "./widgets/video-player.ts";
 export {
@@ -223,6 +222,8 @@ export { RSpan } from "./widgets/span.ts";
 export { RGhostButton } from "./widgets/ghost-button.ts";
 export { RInput } from "./widgets/input.ts";
 export { RToolbar } from "./widgets/toolbar.ts";
+export { RMenuButton, RMenuButton as MenuButton } from "./widgets/menu-button.ts";
+export { RIconButton, RIconButton as IconButton } from "./widgets/icon-button.ts";
 export { RStatusBar } from "./widgets/status-bar.ts";
 export { RListRow } from "./widgets/list-row.ts";
 export { RSplitView, type RSplitViewOptions } from "./widgets/split-view.ts";
@@ -3528,15 +3529,9 @@ export class Checkbox extends Widget {
   }
 }
 
-// OS toolbar chrome — the EXACT <yore-toolbar> recipe from js/app-styles.js's
-// embedded window-body sheet (flex row, 30px min-height, 4px 6px padding,
-// hairline accent-.3 bottom border, accent-.04 tint, overflow clipped),
-// reproduced as fluent inline styles so the strip no longer depends on the
-// <yore-toolbar> custom element or its adopted-sheet tag selector. Keep this
-// in sync with js/app-styles.js's `WINDOW_BODY_CSS` — the <yore-toolbar> tag
-// itself stays registered for legacy/driver consumers (toy-shell, chopper,
-// wasm4, page's print-hide rule) that still construct it directly; this
-// widget just stops being one of them.
+// OS toolbar chrome — retained controls can already compose through the
+// compatibility child seam, but the stable Toolbar implementation cannot move
+// to RToolbar until every semantic child family is retained as well.
 export class Toolbar extends Widget {
   constructor() {
     super("div");
@@ -3549,167 +3544,6 @@ export class Toolbar extends Widget {
       .boxBorder()
       .minW(0)
       .clip();
-  }
-}
-// A real <button> carrying the standard toolbar face directly. Using a real
-// button also gives Enter/Space activation and focusability for free.
-export class ToolButton extends Widget {
-  constructor(label?: string) {
-    super("button");
-    this.node.setAttribute("type", "button");
-    this.inlineFlex()
-      .items("center")
-      .justify("center")
-      .gap(6)
-      .padY(3)
-      .padX(10)
-      .font("'VT323', monospace")
-      .size(14)
-      .letterSpacing(0.04)
-      .lineHeight(1)
-      .border(accent(0.4))
-      .bg(bgButton())
-      .color(fg(0.9))
-      .cursor("pointer")
-      .flexNone()
-      .minW(0)
-      .hover((b) => b.bg(accent(0.12)))
-      .active((b) => b.bg(accent(0.2)));
-    this.node.classList.add(
-      styleRule({
-        "&[data-active='true']": {
-          background: accent(0.22),
-          borderColor: accent(0.7),
-        },
-        "&:disabled, &[disabled]": {
-          opacity: "0.4",
-          cursor: "var(--cursor-default)",
-          pointerEvents: "none",
-        },
-      }),
-    );
-    if (label != null) this.text(label);
-  }
-  /** Icon-mode tool button: compact transparent square face plus glyph. */
-  icon(name: string): this {
-    return this.w(24)
-      .h(22)
-      .p(0)
-      .border("transparent")
-      .bg("transparent")
-      .hover((b) => b.bg(accent(0.12)).border(accent(0.55)).color(accent()))
-      .child(new Icon(name).w(14).h(14));
-  }
-  disabled(on = true): this {
-    this.node.toggleAttribute("disabled", on);
-    return this;
-  }
-  bindDisabled(src: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.node.toggleAttribute("disabled", src.get())));
-  }
-  bindActive(src: ReadSignal<boolean>): this {
-    return this.own(
-      effect(() => this.node.setAttribute("data-active", src.get() ? "true" : "false")),
-    );
-  }
-}
-
-// A classic menubar item — a real <button> that owns its own popup: on
-// click it resolves `.menu(fn)` (a sync or async array of menu.js-shaped
-// item specs) and opens the toolkit's own `openMenu` (sdk/gui/menu.ts)
-// anchored to itself, so the caller never touches openMenu directly. Drop
-// these into a `Toolbar` for a Win32-style File/Edit/Help menubar (retro,
-// the sole consumer). Previously wrapped the OS <yore-menu-button> custom
-// element, which opened through js/menu.js; retro's item specs (label,
-// action, separator, disabled, `indicator: "check"`, current) are a strict
-// subset of menu.ts's `MenuItem` shape — `current` alone already renders
-// the checkmark look there, so the js/menu.js-only `indicator`/`radioGroup`/
-// `keepOpen` fields are simply unused, not silently dropped behavior. The
-// caret glyph (`::after` content on the old yore-menu-button tag) is now a
-// real child span, since the widget no longer renders that tag.
-export class MenuButton extends ToolButton {
-  private _menuFn: (() => unknown[] | Promise<unknown[]>) | null = null;
-  private _open = signal<boolean>(false);
-  private _handle: { close(): void } | null = null;
-
-  constructor(label?: string) {
-    super(label);
-    this.child(new Span("▾").inlineFlex().mL(4).size(11).lineHeight("1").opacity(0.7));
-    this.own(
-      effect(() => this.node.setAttribute("aria-expanded", this._open.get() ? "true" : "false")),
-    );
-    this.onClick(() => void this._toggle());
-    this.own(() => this._handle?.close());
-  }
-
-  /** Imperative item source — a function returning the menu.js-shaped item
-   *  specs (sync or async), re-evaluated on every open so the menu reflects
-   *  live state (recent files, running/paused flags). Named `menu()` (not
-   *  `items`) since `Widget.items` is the align-items helper. */
-  menu(fn: () => unknown[] | Promise<unknown[]>): this {
-    this._menuFn = fn;
-    return this;
-  }
-
-  private async _toggle(): Promise<void> {
-    if (this._open.get()) {
-      this._handle?.close();
-      return;
-    }
-    if (this.node.hasAttribute("disabled") || !this._menuFn) return;
-    const items = await this._menuFn();
-    if (!items || items.length === 0) return;
-    const r = measureElement(this.node);
-    const anchor = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-    this._open.set(true);
-    // Dynamic import breaks the toolkit↔menu static cycle — same pattern
-    // as Select's dropdown (menu.ts statically imports toolkit widgets via
-    // surface.ts; this open path is the only reverse edge, and it's
-    // lazy/user-triggered).
-    const { openMenu } = await import("./menu.ts");
-    if (!this._open.get()) return; // toggled shut again before this resolved
-    this._handle = openMenu({
-      anchor,
-      items: items as MenuItem[],
-      onClose: () => {
-        this._open.set(false);
-        this._handle = null;
-      },
-    });
-  }
-}
-
-// A standalone icon-only toolbar affordance that does NOT depend on <yore-toolbar>
-// chrome (unlike ToolButton, which wraps <yore-tool-button> and needs the adopted
-// toolbar sheet) — the borderless/ghost icon square with a hover wash, for app
-// toolbars that build their own row (viewer's page-nav/zoom/find strip,
-// archiver's extract/add strip). A GhostButton composition: inline-flex centered
-// square, 16px icon child, tooltip + aria-label wired from `label` when given.
-export class IconButton extends GhostButton {
-  private readonly iconWidget: Icon;
-  constructor(icon: string, label?: string) {
-    super();
-    this.iconWidget = new Icon(icon).w(16).h(16);
-    this.inlineFlex()
-      .justify("center")
-      .minW(28)
-      .padX(4)
-      .padY(3)
-      .border("transparent")
-      .rounded(3)
-      .color(fg(0.9))
-      .cursor("pointer")
-      .hover((b) => b.bg(fg(0.08)))
-      .active((b) => b.bg(accent(0.18)))
-      .child(this.iconWidget);
-    if (label != null) this.tooltip(label).ariaLabel(label);
-  }
-  /** Resize the inner glyph (default 16×16) — a compact affordance row
-   *  (Burst's property-panel tool buttons, 14px) wants a smaller icon than
-   *  the standard toolbar size without hand-rolling a second component. */
-  iconSize(px: number): this {
-    this.iconWidget.w(px).h(px);
-    return this;
   }
 }
 

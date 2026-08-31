@@ -22,6 +22,6 @@ export class RToolButton extends RButton {
       .border(rTransparent())
       .bg(rTransparent())
       .hover((style) => style.bg(rAccent(0.12)).border(rAccent(0.55)).color(rAccent()))
-      .child(new RIcon(name));
+      .child(new RIcon(name).w(14).h(14));
   }
 }

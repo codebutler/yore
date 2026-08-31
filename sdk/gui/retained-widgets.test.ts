@@ -2293,7 +2293,7 @@ test("retained toolbars expose semantic active and disabled tool buttons", () =>
   const active = signal(false);
   const disabled = signal(false);
   const toolbar = new Toolbar().child(
-    new ToolButton("Play").bindActive(active).bindDisabled(disabled),
+    new ToolButton().icon("play").bindActive(active).bindDisabled(disabled),
   );
   const button = toolbar.childNodes[0];
 
@@ -2307,6 +2307,17 @@ test("retained toolbars expose semantic active and disabled tool buttons", () =>
           control: { enabled: true },
           semantics: { role: "button", pressed: false },
         },
+        children: [
+          {
+            state: {
+              layout: {
+                width: { unit: "px", value: 14 },
+                height: { unit: "px", value: 14 },
+              },
+              content: { icon: "play" },
+            },
+          },
+        ],
       },
     ],
   });

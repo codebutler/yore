@@ -11,13 +11,15 @@ import {
   Window,
   Box,
   Label,
-  Glyph,
+  RGlyph,
+  RLabel,
   Toolbar,
   ToolButton,
   Spacer,
   Slider,
   StatusBar,
   accent,
+  rAccent,
   signal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -44,15 +46,15 @@ export interface CamViewHandle {
 export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHandle {
   // The filter picker reads as a menu-button: a label + a ▾ chevron pushed to
   // the right (space-between), so it's clear the button opens the filter menu.
-  const filterLabel = new Label().text("ASCII");
+  const filterLabel = new RLabel().text("ASCII");
   const filterBtn = new ToolButton()
     .minW(100)
     .justify("between")
     .gap(6)
     .tooltip("Filter")
     .child(filterLabel)
-    .child(new Glyph("px-chevron-down", { box: 14, icon: 14 }).color(accent(0.7)))
-    .onClick((e) => opts.onFilterClick({ left: e.left, bottom: e.bottom }));
+    .child(new RGlyph("px-chevron-down", { box: 14, icon: 14 }).color(rAccent(0.7)))
+    .onClick((e) => opts.onFilterClick({ left: e.bounds.left, bottom: e.bounds.bottom }));
 
   const snapBtn = new ToolButton("SNAP")
     .tooltip("Save snapshot to Desktop")

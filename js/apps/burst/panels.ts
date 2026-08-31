@@ -38,9 +38,9 @@ import {
   bindWidget,
   fg,
   accent,
+  rForeground,
   bgButton,
   bgInput,
-  type ClickInfo,
   type SelectOption,
 } from "../../../sdk/gui/toolkit.ts";
 import {
@@ -307,10 +307,10 @@ function selectField(
 }
 
 /** A compact 26×20 icon affordance (`.burst-icon-btn`) — the real painted
- *  size (see the file-header note), not the class's declared 20×20. `onClick`
- *  receives finite click info so layer vis/lock toggles can consume the
+ *  size (see the file-header note), not the class's declared 20×20. The
+ *  helper consumes every activation so layer controls never trigger the
  *  layer-head row's own click handler. */
-function iconButton(glyph: string, title: string, onClick: (e: ClickInfo) => void): IconButton {
+function iconButton(glyph: string, title: string, onClick: () => void): IconButton {
   return new IconButton(glyph, title)
     .w(26)
     .h(20)
@@ -319,8 +319,11 @@ function iconButton(glyph: string, title: string, onClick: (e: ClickInfo) => voi
     .padY(0)
     .rounded(0)
     .iconSize(14)
-    .hover((s) => s.bg(fg(0.1)))
-    .onClick(onClick);
+    .hover((s) => s.bg(rForeground(0.1)))
+    .onClick(() => {
+      onClick();
+      return { type: "consume" };
+    });
 }
 
 const ALIGN_GLYPHS: ReadonlyArray<[string, string, string]> = [
@@ -342,7 +345,7 @@ function alignBar(onPick: (where: string) => void): Box {
       iconButton(glyph, title, () => onPick(where))
         .w(26)
         .h(24)
-        .border(fg(0.2)),
+        .border(rForeground(0.2)),
     );
   }
   return bar;
@@ -392,7 +395,7 @@ function buildMultiArrange(container: Box, list: BurstObj[], cb: BurstPanelsCall
       )
         .w(26)
         .h(24)
-        .border(fg(0.2)),
+        .border(rForeground(0.2)),
     );
     dbar.child(
       iconButton("align-middle-vert", "Vertically", () =>
@@ -402,7 +405,7 @@ function buildMultiArrange(container: Box, list: BurstObj[], cb: BurstPanelsCall
       )
         .w(26)
         .h(24)
-        .border(fg(0.2)),
+        .border(rForeground(0.2)),
     );
     container.child(dbar);
   }
@@ -923,12 +926,10 @@ function buildLayers(
 ): void {
   // Front-most layer at the top of the list.
   for (const layer of [...doc.layers].reverse()) {
-    const vis = iconButton(layer.visible ? "eye" : "eye-off", "Show/hide layer", (e) => {
-      e.consume();
+    const vis = iconButton(layer.visible ? "eye" : "eye-off", "Show/hide layer", () => {
       cb.toggleLayerVisible(layer.id);
     });
-    const lock = iconButton(layer.locked ? "lock" : "unlock", "Lock/unlock layer", (e) => {
-      e.consume();
+    const lock = iconButton(layer.locked ? "lock" : "unlock", "Lock/unlock layer", () => {
       cb.toggleLayerLocked(layer.id);
     });
     const name = new Span(layer.name ?? "").mL(2).weight(700);

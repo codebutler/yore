@@ -21,6 +21,7 @@ import {
   signal,
   computed,
   accent,
+  rAccent,
   fg,
   type ShareStatusInfo,
   type WindowChrome,
@@ -94,7 +95,7 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
       // Match the classic `.sheet-btn[data-active]` highlight (base.css accent .12).
       .selected(
         computed(() => activeButtons.get().has(id)),
-        (s) => s.bg(accent(0.12)),
+        (s) => s.bg(rAccent(0.12)),
       )
       .onClick(fire);
     buttons.push(b);

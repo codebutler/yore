@@ -86,6 +86,7 @@ const RETAINED_CSS = `
 [data-yore-recipe="window"] { box-sizing:border-box; background:var(--bg-window); color:rgb(var(--c-fg)); }
 [data-yore-recipe="toolbar"] { box-sizing:border-box; display:flex; align-items:center; min-width:0; min-height:30px; gap:4px; padding:4px; border-bottom:1px solid rgb(var(--c-accent) / .3); background:rgb(var(--c-accent) / .04); overflow:hidden; }
 [data-yore-recipe="tool-button"] { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; min-width:0; gap:6px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:3px 10px; background:var(--bg-button); color:rgb(var(--c-fg) / .9); font-family:'VT323',monospace; font-size:14px; letter-spacing:.04em; line-height:14px; cursor:var(--cursor-pointer, pointer); }
+[data-yore-recipe="tool-button"] > .px-icon { box-sizing:border-box; width:14px; height:14px; flex:0 0 14px; }
 [data-yore-recipe="tool-button"]:hover:not(:disabled) { background:rgb(var(--c-accent) / .12); }
 [data-yore-recipe="tool-button"]:active:not(:disabled) { background:rgb(var(--c-accent) / .2); }
 [data-yore-recipe="tool-button"]:disabled { opacity:.4; cursor:var(--cursor-default, default); pointer-events:none; }

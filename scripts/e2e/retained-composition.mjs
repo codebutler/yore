@@ -31,13 +31,34 @@ async function toolbarMetrics(win, anchorIcon) {
       .map((child) => ({ child, style: getComputedStyle(child) }))
       .filter(({ style }) => style.width === "1px" && style.height === "20px")
       .map(({ child }) => child.getBoundingClientRect().toJSON());
+    const icons = [...toolbar.querySelectorAll(".px-icon")].map((icon) => {
+      const style = getComputedStyle(icon);
+      return {
+        rect: icon.getBoundingClientRect().toJSON(),
+        computedWidth: Number.parseFloat(style.width),
+        computedHeight: Number.parseFloat(style.height),
+      };
+    });
     return {
       toolbar: toolbarRect.toJSON(),
       computedHeight: Number.parseFloat(toolbarStyle.height),
       buttons: buttonRects,
       separators,
+      icons,
     };
   }, anchorIcon);
+}
+
+function assertToolbarIconGeometry(metrics, expectedSize) {
+  assert.ok(metrics.icons.length > 0, "toolbar should contain painted icons");
+  for (const icon of metrics.icons) {
+    assert.equal(icon.computedWidth, expectedSize);
+    assert.equal(icon.computedHeight, expectedSize);
+    assert.ok(icon.rect.width <= expectedSize + 0.1);
+    assert.ok(icon.rect.height <= expectedSize + 0.1);
+    assert.ok(icon.rect.width >= expectedSize * 0.95);
+    assert.ok(icon.rect.height >= expectedSize * 0.95);
+  }
 }
 
 function assertToolbarGeometry(metrics, separatorCount, expectedHeight) {
@@ -71,8 +92,10 @@ try {
     const { buildSheetView } = await import("/js/apps/sheet/view.ts");
     const { buildSlideView } = await import("/js/apps/slide/view.ts");
     const { buildViewerView } = await import("/js/apps/viewer/view.ts");
+    const toolkit = await import("/sdk/gui/toolkit.ts");
+    const { Window, Toolbar, MenuButton } = toolkit;
 
-    const events = { sheet: [], slide: [], viewer: [] };
+    const events = { sheet: [], slide: [], viewer: [], menu: [] };
     const sheet = await mountToolkitWindow(
       {
         app: "composition-sheet",
@@ -141,15 +164,40 @@ try {
           onMatchClick: (value) => events.viewer.push(`match:${value}`),
         }),
     );
+    const menu = await mountToolkitWindow(
+      {
+        app: "composition-menu",
+        title: "Menu Composition",
+        width: 300,
+        height: 180,
+      },
+      (chrome) => ({
+        root: new Window(chrome)
+          .fill()
+          .child(
+            new Toolbar().child(
+              new MenuButton("File").menu(() => [
+                { label: "Open test item", action: () => events.menu.push("open") },
+              ]),
+            ),
+          ),
+      }),
+    );
 
-    for (const mounted of [sheet, slide, viewer]) showWindowGroup(mounted.win);
+    for (const mounted of [sheet, slide, viewer, menu]) showWindowGroup(mounted.win);
     window.__retainedComposition = {
       events,
       sheet,
       slide,
       viewer,
+      menu,
+      apiIdentity: {
+        toolButton: toolkit.ToolButton === toolkit.RToolButton,
+        iconButton: toolkit.IconButton === toolkit.RIconButton,
+        menuButton: toolkit.MenuButton === toolkit.RMenuButton,
+      },
       close: async () => {
-        for (const mounted of [sheet, slide, viewer]) await closeWindow(mounted.win);
+        for (const mounted of [sheet, slide, viewer, menu]) await closeWindow(mounted.win);
       },
     };
   });
@@ -157,10 +205,18 @@ try {
   const sheet = page.locator('.yore-window[app="composition-sheet"]');
   const slide = page.locator('.yore-window[app="composition-slide"]');
   const viewer = page.locator('.yore-window[app="composition-viewer"]');
+  const menuWindow = page.locator('.yore-window[app="composition-menu"]');
   await sheet.locator("button .px-bold-solid").waitFor({ timeout: 20_000 });
   await slide.locator("button .px-cursor").waitFor();
   await viewer.locator("button .px-list-box").waitFor();
+  await menuWindow.getByRole("button", { name: "File" }).waitFor();
   await page.waitForTimeout(400);
+
+  assert.deepEqual(await page.evaluate(() => window.__retainedComposition.apiIdentity), {
+    toolButton: true,
+    iconButton: true,
+    menuButton: true,
+  });
 
   const sheetToolbar = await toolbarMetrics(sheet, "bold-solid");
   const slideToolbar = await toolbarMetrics(slide, "cursor");
@@ -169,6 +225,16 @@ try {
   assertToolbarGeometry(slideToolbar, 3, 31);
   // The native zoom select is 24px tall, so this toolbar is 24 + 8 + 1.
   assertToolbarGeometry(viewerToolbar, 2, 33);
+  assertToolbarIconGeometry(sheetToolbar, 14);
+  assertToolbarIconGeometry(slideToolbar, 14);
+  assertToolbarIconGeometry(viewerToolbar, 16);
+
+  await activateWindow("menu");
+  await menuWindow.getByRole("button", { name: "File" }).click();
+  const popup = page.locator('yore-surface[role="menu"]:visible');
+  await popup.waitFor();
+  await menuWindow.screenshot({ path: `${out}/pc-950-retained-menu-button.png` });
+  await popup.getByText("Open test item", { exact: true }).click();
 
   await activateWindow("sheet");
   await sheet.locator("button:has(.px-bold-solid)").click();
@@ -201,6 +267,7 @@ try {
     "sidebar",
     "find",
   ]);
+  assert.deepEqual(await page.evaluate(() => window.__retainedComposition.events.menu), ["open"]);
 
   await activateWindow("sheet");
   await sheet.screenshot({ path: `${out}/pc-950-child-composition-sheet.png` });
@@ -213,7 +280,9 @@ try {
 
   await page.evaluate(() => window.__retainedComposition.close());
   await Promise.all(
-    [sheet, slide, viewer].map((win) => win.waitFor({ state: "detached", timeout: 10_000 })),
+    [sheet, slide, viewer, menuWindow].map((win) =>
+      win.waitFor({ state: "detached", timeout: 10_000 }),
+    ),
   );
   assert.deepEqual(errors, []);
   console.log("PASS fluent child composition, toolbar geometry, interactions, and lifecycle");

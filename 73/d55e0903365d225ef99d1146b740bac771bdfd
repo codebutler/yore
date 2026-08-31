@@ -1,0 +1,52 @@
+js/apps/clock/view.ts
+  s_c3b6ea9ab7a35c::t_493b2abd85e5df 27
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_02bffb68a838b0 168
+js/taskbar/tray.ts
+  s_c3b6ea9ab7a35c::t_368a1975c4574b 21
+  s_c3b6ea9ab7a35c::t_945b0d7c0767a7 12,16
+sdk/gui/color-scheme.ts
+  s_c3b6ea9ab7a35c::t_493b2abd85e5df 1-16
+js/apps/usage/view.ts
+  s_c3b6ea9ab7a35c::t_493b2abd85e5df 29
+js/apps/mandelbrot/index.ts
+  s_c3b6ea9ab7a35c::t_493b2abd85e5df 33-34
+  s_c3b6ea9ab7a35c::t_5dbb176f892423 20-21
+sdk/gui/motion-preference.ts
+  s_c3b6ea9ab7a35c::t_368a1975c4574b 1-4
+js/apps/tama/store.ts
+  s_c3b6ea9ab7a35c::t_a8e4348eca4b6f 11
+sdk/platform/dom.ts
+  s_c3b6ea9ab7a35c::t_e0c8d282ee2d3e 802,812-813,820
+  s_c3b6ea9ab7a35c::t_368a1975c4574b 818-819,821-822
+js/apps/weave/store.ts
+  s_c3b6ea9ab7a35c::t_a8e4348eca4b6f 30
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_493b2abd85e5df 84
+  s_c3b6ea9ab7a35c::t_368a1975c4574b 80,85
+sdk/gui/card-table.ts
+  s_c3b6ea9ab7a35c::t_368a1975c4574b 38
+js/apps/stickies/index.ts
+  s_c3b6ea9ab7a35c::t_a8e4348eca4b6f 14
+js/lib/toy-shell.ts
+  s_c3b6ea9ab7a35c::t_493b2abd85e5df 72-73
+js/apps/glider/glider-window.ts
+  s_c3b6ea9ab7a35c::t_493b2abd85e5df 22
+  s_c3b6ea9ab7a35c::t_945b0d7c0767a7 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "73d55e0903365d225ef99d1146b740bac771bdfd",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

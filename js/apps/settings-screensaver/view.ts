@@ -5,23 +5,21 @@
 // Config reads/writes flow through the orchestrator (`getConfig`/`setConfig`/
 // `previewSaver`), which owns persistence — this window is a view onto it.
 
+import { signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import {
   Window,
   Box,
   Label,
-  Widget,
   Span,
   Button,
   Checkbox,
   Select,
-  Glyph,
+  Icon,
   ListRow,
-  signal,
-  computed,
   accent,
   fg,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+  transparent,
+} from "../../../sdk/gui/retained-widgets.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { APPS, eligibleSaverIds } from "../../app-registry.ts";
 import { glyphForApp } from "../../icon-glyph.ts";
@@ -92,13 +90,13 @@ function screensaverView(
   }
 
   // ── saver pool ──
-  function saverRow(id: string): Widget {
+  function saverRow(id: string): ListRow {
     const isSelected = computed(() => selected.get() === id);
     return (
       new ListRow({
         leading: new Checkbox()
           .bindChecked(computed(() => !!enabledMap.get()[id]))
-          .onClick((event) => event.consume())
+          .onClick(() => ({ type: "stop-propagation" }))
           .onChange((on) => {
             setConfig({ enabled: { [id]: on } });
             enabledMap.set({ ...enabledMap.get(), [id]: on });
@@ -109,7 +107,7 @@ function screensaverView(
         // App-specific extra: a 1px accent ring around the selected row (on top
         // of ListRow's baked bg wash). `.border("transparent")` at rest reserves
         // the same width so selecting/deselecting doesn't shift layout.
-        .border("transparent")
+        .border(transparent())
         .selected(isSelected, (s) => s.border(accent(0.45)))
         .onDoubleClick(() => preview(id))
         .child(
@@ -120,7 +118,7 @@ function screensaverView(
             .h(16)
             .size(16)
             .flexNone()
-            .child(new Glyph(glyphForApp(id) || "px-image", { box: 16, icon: 16 })),
+            .child(new Icon((glyphForApp(id) || "px-image").replace(/^px-/, "")).w(16).h(16)),
         )
         .child(new Label().grow().text(APP_LABELS[id].label))
     );
@@ -139,7 +137,7 @@ function screensaverView(
   const poolSection = new Box()
     .flexCol()
     .gap(6)
-    .child(new Label().upper().letterSpacing(0.06).size(14).opacity(0.6).text("Screen savers"))
+    .child(new Label().uppercase().letterSpacing(0.06).size(14).opacity(0.6).text("Screen savers"))
     .child(pool)
     .child(
       new Label()
@@ -153,13 +151,11 @@ function screensaverView(
   // ── preview + timeout rows ──
   // Standard tinted secondary face (Button.tint()).
   const previewBlocked = saverOptedOut();
-  const previewBtn = new Button("Preview")
+  const previewBtn = new Button()
+    .text("Preview")
     .tint()
     .bindDisabled(computed(() => selected.get() == null || previewBlocked))
-    .bindStyle(
-      "opacity",
-      computed(() => (selected.get() == null || previewBlocked ? "0.5" : "1")),
-    )
+    .bindOpacity(computed(() => (selected.get() == null || previewBlocked ? 0.5 : 1)))
     .onClick(() => preview(selected.get()));
 
   const timeoutRow = new Box()

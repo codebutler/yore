@@ -131,6 +131,31 @@ describe("retained widget kernel", () => {
     });
   });
 
+  test("stop-propagation halts retained bubbling without implying prevent-default", () => {
+    const renderer = new RecordingRenderer();
+    const calls: string[] = [];
+    const root = new RetainedNode("row").onPress(() => calls.push("root"));
+    const checkbox = new RetainedNode("checkbox").onPress(() => {
+      calls.push("checkbox");
+      return { type: "stop-propagation" };
+    });
+    root.append(checkbox).mount(renderer, "desktop");
+
+    const response = renderer.emit({
+      type: "press",
+      id: checkbox.id,
+      button: 0,
+      clientX: 4,
+      clientY: 4,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 8, bottom: 8, width: 8, height: 8 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+
+    expect(calls).toEqual(["checkbox"]);
+    expect(response).toEqual({ type: "stop-propagation" });
+  });
+
   test("reparenting and reordering preserve child identity", () => {
     const renderer = new RecordingRenderer();
     const root = new RetainedNode("row");

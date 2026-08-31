@@ -61,8 +61,7 @@ const RETAINED_CSS = `
 [data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .8); }
 [data-yore-recipe="select"] { box-sizing:border-box; min-width:0; height:28px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 22px 4px 6px; background-color:var(--bg-input); color:rgb(var(--c-fg) / .9); font-family:'VT323',monospace; font-size:14px; letter-spacing:.03em; line-height:18px; outline:none; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="select"]:focus { border-color:rgb(var(--c-accent) / .8); }
-[data-yore-recipe="list-row"] { box-sizing:border-box; display:flex; align-items:center; gap:8px; padding:6px 10px; border-bottom:1px solid rgb(var(--c-accent) / .15); }
-[data-yore-recipe="list-row"]:hover { background:rgb(var(--c-accent) / .1); }
+[data-yore-recipe="list-row"] { box-sizing:border-box; }
 [data-yore-recipe="scroll-region"] { position:relative; }
 [data-yore-recipe="segmented-bar"] { box-sizing:border-box; display:flex; align-items:center; justify-content:center; border-bottom:1px solid rgb(var(--c-accent) / .25); }
 [data-yore-recipe="segmented-item"] { box-sizing:border-box; min-width:0; height:31px; border:1px solid transparent; border-radius:0; background:transparent; color:rgb(var(--c-fg) / .9); padding:5px 14px; font:inherit; cursor:var(--cursor-pointer, pointer); }
@@ -110,7 +109,7 @@ class DomTree {
   ) {}
 }
 
-function elementFor(kind: WidgetKind): HTMLElement {
+function elementFor(kind: WidgetKind, compoundCheckControl = false): HTMLElement {
   switch (kind) {
     case "button":
       return document.createElement("button");
@@ -122,6 +121,11 @@ function elementFor(kind: WidgetKind): HTMLElement {
     case "text-area":
       return document.createElement("textarea");
     case "checkbox": {
+      if (!compoundCheckControl) {
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        return input;
+      }
       const label = document.createElement("label");
       const input = document.createElement("input");
       input.type = "checkbox";
@@ -129,6 +133,11 @@ function elementFor(kind: WidgetKind): HTMLElement {
       return label;
     }
     case "radio": {
+      if (!compoundCheckControl) {
+        const input = document.createElement("input");
+        input.type = "radio";
+        return input;
+      }
       const label = document.createElement("label");
       const input = document.createElement("input");
       input.type = "radio";
@@ -612,8 +621,10 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     complete(tree, existing, snapshot);
     return existing;
   }
-  const element = elementFor(snapshot.kind);
-  const compoundControl = snapshot.kind === "checkbox" || snapshot.kind === "radio";
+  const compoundControl =
+    (snapshot.kind === "checkbox" || snapshot.kind === "radio") &&
+    snapshot.state.content.text !== undefined;
+  const element = elementFor(snapshot.kind, compoundControl);
   const attachment: Attachment = {
     id: snapshot.id,
     kind: snapshot.kind,
@@ -753,8 +764,10 @@ function rect(element: HTMLElement): {
 
 function respond(event: Event, response: RetainedEventResponse): void {
   if (response.type === "ignored") return;
-  event.preventDefault();
-  if (response.type === "consume") event.stopPropagation();
+  if (response.type === "prevent-default" || response.type === "consume") event.preventDefault();
+  if (response.type === "stop-propagation" || response.type === "consume") {
+    event.stopPropagation();
+  }
 }
 
 function listen(

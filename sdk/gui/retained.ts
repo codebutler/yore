@@ -99,10 +99,20 @@ function strongerEventResponse(
   current: RetainedEventResponse,
   next: RetainedEventResponse | void,
 ): RetainedEventResponse {
-  if (!next || next.type === "ignored") return current;
+  // A contextually-void callback may still return an incidental expression
+  // value at runtime (for example `() => calls.push("pressed")`). Only the
+  // closed response objects participate in routing.
+  if (!next || typeof next !== "object" || !("type" in next) || next.type === "ignored") {
+    return current;
+  }
+  if (current.type === "ignored") return next;
+  if (current.type === next.type) return current;
   if (current.type === "consume" || next.type === "consume") return { type: "consume" };
-  return { type: "prevent-default" };
+  return { type: "consume" };
 }
+
+const stopsPropagation = (response: RetainedEventResponse): boolean =>
+  response.type === "stop-propagation" || response.type === "consume";
 
 function interactionFor(type: RetainedEvent["type"]): keyof InteractionState {
   if (type === "key") return "keyboard";
@@ -570,11 +580,11 @@ class MountedRoot<TTarget, TTree> {
     let response: RetainedEventResponse = { type: "ignored" };
     for (let index = path.length - 1; index >= 0; index--) {
       response = strongerEventResponse(response, path[index]._dispatch(event, "capture"));
-      if (response.type === "consume") return response;
+      if (stopsPropagation(response)) return response;
     }
     for (const node of path) {
       response = strongerEventResponse(response, node._dispatch(event, "bubble"));
-      if (response.type === "consume") return response;
+      if (stopsPropagation(response)) return response;
     }
     return response;
   }

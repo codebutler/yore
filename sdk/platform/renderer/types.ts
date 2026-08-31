@@ -445,6 +445,7 @@ export type RetainedEvent =
 export type RetainedEventResponse =
   | { readonly type: "ignored" }
   | { readonly type: "prevent-default" }
+  | { readonly type: "stop-propagation" }
   | { readonly type: "consume" };
 
 export type RetainedEventSink = (event: RetainedEvent) => RetainedEventResponse;

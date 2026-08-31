@@ -4,6 +4,7 @@ import { RecordingRenderer, type RetainedNode } from "./retained.ts";
 import {
   bindKeyed,
   bindRetained,
+  Badge,
   Box,
   Button,
   Checkbox,
@@ -14,6 +15,7 @@ import {
   Input,
   Label,
   List,
+  ListRow,
   Panel,
   Progress,
   RBox,
@@ -306,6 +308,42 @@ test("single-line inputs keep their source-compatible flexible geometry", () => 
         height: { unit: "px", value: 26 },
       },
     },
+  });
+});
+
+test("list rows compose typed accessory slots around their body", () => {
+  const selected = signal(true);
+  const leading = new Checkbox();
+  const trailing = new Badge("4");
+  const row = new ListRow({ leading, trailing, selected, borderBottom: true })
+    .selected(selected, (style) => style.border(fg(0.45)))
+    .child(new Label("Starfield"));
+
+  expect(row.snapshot()).toMatchObject({
+    state: {
+      layout: {
+        mode: "row",
+        align: "center",
+        gap: 8,
+        padding: { top: 6, right: 10, bottom: 6, left: 10 },
+      },
+      paint: {
+        borderBottom: { color: accent(0.15), width: 1, pattern: "solid" },
+        states: {
+          hover: { background: accent(0.1) },
+          selected: {
+            background: accent(0.2),
+            border: { color: fg(0.45), width: 1, pattern: "solid" },
+          },
+        },
+      },
+      semantics: { selected: true },
+    },
+    children: [
+      { id: leading.id },
+      { state: { content: { text: "Starfield" } } },
+      { id: trailing.id },
+    ],
   });
 });
 

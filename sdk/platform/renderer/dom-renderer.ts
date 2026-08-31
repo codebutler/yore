@@ -1262,6 +1262,42 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     attachment.assistantCharacter = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
+  if (snapshot.kind === "media-player" && attachment.element instanceof HTMLMediaElement) {
+    const media = attachment.element;
+    const finite = (value: number): number => (Number.isFinite(value) ? value : 0);
+    const reportTime = () => {
+      tree.events({
+        type: "media-time",
+        id: attachment.id,
+        currentTime: finite(media.currentTime),
+        duration: finite(media.duration),
+      });
+    };
+    const reportLoaded = () => {
+      tree.events({ type: "media-loaded", id: attachment.id });
+      reportTime();
+    };
+    const reportPlaying = () => {
+      tree.events({ type: "media-playing", id: attachment.id, playing: true });
+    };
+    const reportStopped = () => {
+      tree.events({ type: "media-playing", id: attachment.id, playing: false });
+    };
+    media.addEventListener("loadedmetadata", reportLoaded);
+    media.addEventListener("timeupdate", reportTime);
+    media.addEventListener("play", reportPlaying);
+    media.addEventListener("pause", reportStopped);
+    media.addEventListener("ended", reportStopped);
+    attachment.capabilityDisposers.push(() => {
+      media.removeEventListener("loadedmetadata", reportLoaded);
+      media.removeEventListener("timeupdate", reportTime);
+      media.removeEventListener("play", reportPlaying);
+      media.removeEventListener("pause", reportStopped);
+      media.removeEventListener("ended", reportStopped);
+      media.pause();
+      media.removeAttribute("src");
+    });
+  }
   if (snapshot.kind === "web-view" && attachment.element instanceof HTMLIFrameElement) {
     const onLoad = () => {
       tree.events({ type: "web-view-load", id: attachment.id });
@@ -2085,6 +2121,43 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
       case "engine-surface":
         engineSurfaceCommand(current, command.action);
         return { type: "none" };
+      case "media-player": {
+        if (!(element instanceof HTMLMediaElement)) {
+          throw new Error("media-player command requires a media element");
+        }
+        if (command.action.type === "play") {
+          const requestId = command.action.requestId;
+          void element.play().then(
+            () => {
+              tree.events({
+                type: "media-play-result",
+                id: command.id,
+                requestId,
+                error: null,
+              });
+            },
+            (error: unknown) => {
+              tree.events({
+                type: "media-play-result",
+                id: command.id,
+                requestId,
+                error: error instanceof Error ? error.message : String(error),
+              });
+            },
+          );
+        } else if (command.action.type === "pause") {
+          element.pause();
+        } else {
+          element.currentTime = Math.max(0, command.action.seconds);
+          tree.events({
+            type: "media-time",
+            id: command.id,
+            currentTime: Number.isFinite(element.currentTime) ? element.currentTime : 0,
+            duration: Number.isFinite(element.duration) ? element.duration : 0,
+          });
+        }
+        return { type: "none" };
+      }
     }
   }
 

@@ -4,11 +4,9 @@
 // Two backends today — `asciimation` (Simon Jansen's frame format) and
 // `video` (any HTML5 <video>-decodable file dragged in from the OS).
 //
-// Both backends are DOM-free (#627 Phase 3 §4 — video-backend.ts's <video>
-// element now lives behind sdk/platform/media-host.ts): they receive the
-// stage/screen elements through the toolkit's hostEl escape hatch as opaque
-// handles — the view itself never touches a DOM type, and neither backend
-// needs to either.
+// Both backends are DOM-free. The ASCIImation path writes semantic text into
+// the legacy screen widget; video playback composes the retained VideoPlayer
+// capability into a retained stage without exposing a native media element.
 
 import {
   Window,
@@ -17,13 +15,13 @@ import {
   Button,
   Icon,
   CodeBlock,
-  signal,
-  computed,
   accent,
   bgButton,
   bgWindow,
-  type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import { Box as RetainedBox } from "../../../sdk/gui/retained-widgets.ts";
+import { computed, signal } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { createSeekBar } from "../../components/seek-bar.ts";
 import { storage } from "../../app-state.ts";
@@ -98,13 +96,17 @@ function flickView(
     .align("left");
   screen.bindHidden(computed(() => !screenShown.get()));
 
+  const videoStage = new RetainedBox().fill();
+  const videoMount = new Box().fill();
+  videoMount.bindHidden(screenShown).mountRetainedRoot(videoStage);
+
   const stage = new Box()
     .bg("#000")
     .flexRow()
     .items("center")
     .justify("center")
     .clip()
-    .child(screen);
+    .children([screen, videoMount]);
 
   // Pick the largest font size that fits the canonical 67 × 13 frame box
   // into the stage, and lock the <pre>'s width to that box. Without the
@@ -273,14 +275,10 @@ function flickView(
       onPlayingChange: (p: boolean) => playing.set(p),
     };
 
-    // Both backends take the opaque hostEl handle straight through — no cast
-    // needed either side (§627 Phase 3 §4 dropped video-backend.ts's old
-    // `HTMLElement` param; the platform-backed `MediaHost.attach` already
-    // takes `unknown`, same posture as the asciimation backend's `screen`).
     backend =
       kind === "asciimation"
         ? createAsciimationBackend({ screen, callbacks })
-        : createVideoBackend({ stage, callbacks });
+        : createVideoBackend({ stage: videoStage, callbacks });
 
     try {
       if (kind === "asciimation") await backend.load({ file });

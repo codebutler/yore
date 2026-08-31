@@ -139,6 +139,10 @@ function interactionFor(type: RetainedEvent["type"]): keyof InteractionState {
   if (type === "engine-surface-location") return "engineSurfaceLocation";
   if (type === "engine-surface-title") return "engineSurfaceTitle";
   if (type === "engine-surface-new-window") return "engineSurfaceNewWindow";
+  if (type === "media-loaded") return "mediaLoaded";
+  if (type === "media-time") return "mediaTime";
+  if (type === "media-playing") return "mediaPlaying";
+  if (type === "media-play-result") return "mediaPlayResult";
   return type;
 }
 
@@ -374,6 +378,34 @@ export class RetainedNode {
     phase: RetainedEventPhase = "bubble",
   ): this {
     return this.#on("engine-surface-new-window", handler, phase);
+  }
+
+  onMediaLoadedEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "media-loaded" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("media-loaded", handler, phase);
+  }
+
+  onMediaTimeEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "media-time" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("media-time", handler, phase);
+  }
+
+  onMediaPlayingEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "media-playing" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("media-playing", handler, phase);
+  }
+
+  onMediaPlayResultEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "media-play-result" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("media-play-result", handler, phase);
   }
 
   onScrollEvent(

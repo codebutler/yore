@@ -26,6 +26,7 @@ import type {
   EngineSurfaceLocationChange,
   EngineSurfaceState,
 } from "./engine-surface-contract.ts";
+import type { MediaPlayerAction } from "./media-player-contract.ts";
 
 export type {
   EngineSurfaceAction,
@@ -35,6 +36,7 @@ export type {
   EngineSurfaceLocationChange,
   EngineSurfaceState,
 } from "./engine-surface-contract.ts";
+export type { MediaPlayerAction, MediaPlayerTime } from "./media-player-contract.ts";
 
 export type {
   RichTextAction,
@@ -585,6 +587,10 @@ export interface InteractionState {
   readonly engineSurfaceLocation?: boolean;
   readonly engineSurfaceTitle?: boolean;
   readonly engineSurfaceNewWindow?: boolean;
+  readonly mediaLoaded?: boolean;
+  readonly mediaTime?: boolean;
+  readonly mediaPlaying?: boolean;
+  readonly mediaPlayResult?: boolean;
 }
 
 export interface RetainedState {
@@ -663,7 +669,8 @@ export type RenderCommand =
       readonly type: "engine-surface";
       readonly id: WidgetId;
       readonly action: EngineSurfaceAction;
-    };
+    }
+  | { readonly type: "media-player"; readonly id: WidgetId; readonly action: MediaPlayerAction };
 
 export type RenderResult =
   | { readonly type: "none" }
@@ -780,6 +787,20 @@ export type RetainedEvent =
     }
   | { readonly type: "engine-surface-title"; readonly id: WidgetId; readonly title: string }
   | { readonly type: "engine-surface-new-window"; readonly id: WidgetId; readonly url: string }
+  | { readonly type: "media-loaded"; readonly id: WidgetId }
+  | {
+      readonly type: "media-time";
+      readonly id: WidgetId;
+      readonly currentTime: number;
+      readonly duration: number;
+    }
+  | { readonly type: "media-playing"; readonly id: WidgetId; readonly playing: boolean }
+  | {
+      readonly type: "media-play-result";
+      readonly id: WidgetId;
+      readonly requestId: number;
+      readonly error: string | null;
+    }
   | {
       readonly type: "scroll";
       readonly id: WidgetId;

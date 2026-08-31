@@ -3,6 +3,7 @@
 
 import type {
   CodeEditorAction,
+  CodeEditorCollaborationId,
   CodeEditorLanguage,
   CodeEditorResult,
   CodeEditorSelection,
@@ -11,7 +12,12 @@ import type {
 import { RWidget } from "./widget.ts";
 
 export class RCodeEditor extends RWidget {
-  #state: CodeEditorState = { document: "", language: null, readOnly: false };
+  #state: CodeEditorState = {
+    document: "",
+    language: null,
+    readOnly: false,
+    collaboration: null,
+  };
 
   constructor() {
     super("code-editor");
@@ -51,6 +57,10 @@ export class RCodeEditor extends RWidget {
 
   readOnly(readOnly: boolean): this {
     return this.#setState({ readOnly });
+  }
+
+  collaboration(collaboration: CodeEditorCollaborationId | null): this {
+    return this.#setState({ collaboration });
   }
 
   getValue(): string {

@@ -13,6 +13,7 @@ test("CodeEditor retains document-shaped configuration only", () => {
           document: "System.print(1)",
           language: "wren",
           readOnly: true,
+          collaboration: null,
         },
       },
     },

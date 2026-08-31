@@ -8,6 +8,7 @@ import type {
   CodeEditorSelection,
   CodeEditorState,
 } from "./renderer/code-editor-contract.ts";
+import { codeEditorCollaborationExtensions } from "./code-editor-collaboration.ts";
 
 type CodeEditorHandle = ReturnType<typeof createCodeEditor>;
 
@@ -57,6 +58,11 @@ export class CodeEditorSurface {
     }
     if (state.language !== previous.language) handle.setLanguage(state.language);
     if (state.readOnly !== previous.readOnly) handle.setReadOnly(state.readOnly);
+    if (state.collaboration !== previous.collaboration) {
+      handle.setCollab(
+        state.collaboration ? [...codeEditorCollaborationExtensions(state.collaboration)] : null,
+      );
+    }
   }
 
   command(action: CodeEditorAction): CodeEditorResult | null {
@@ -166,6 +172,9 @@ export class CodeEditorSurface {
         onFocus: () => this.callbacks.onFocus(),
       });
       this.#handle = handle;
+      if (state.collaboration) {
+        handle.setCollab([...codeEditorCollaborationExtensions(state.collaboration)]);
+      }
       // State may have changed while the dynamic import was in flight.
       const latest = this.#state;
       this.#state = state;

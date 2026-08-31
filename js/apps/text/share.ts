@@ -12,8 +12,11 @@
 
 import { Y, awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
 import type { WindowHandle } from "../../../sdk/platform/window.ts";
-import { keymap, Prec } from "../../../vendor/codemirror/codemirror.mjs";
-import { yCollab, yUndoManagerKeymap } from "../../../vendor/y-codemirror/y-codemirror.mjs";
+import {
+  createCodeEditorCollaboration,
+  type CodeEditorCollaboration,
+} from "../../../sdk/platform/code-editor-collaboration.ts";
+import type { CodeEditorCollaborationId } from "../../../sdk/platform/renderer/types.ts";
 import { joinSession } from "../../yorelink/y-session.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../yorelink/invite.ts";
 import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.ts";
@@ -27,7 +30,7 @@ const APP_ID = "yore-text";
 interface ShareEntry {
   editor: {
     getValue(): string;
-    setCollab(ext: unknown[] | null): void;
+    collaboration(id: CodeEditorCollaborationId | null): void;
   };
   win?: WindowHandle;
 }
@@ -45,6 +48,7 @@ let session: {
   yText: Y.Text;
   awareness: awarenessProtocol.Awareness;
   undoManager: Y.UndoManager;
+  collaboration: CodeEditorCollaboration;
   transport: { leave: () => Promise<void> } | null;
   memberCount: number;
   state: string;
@@ -198,21 +202,21 @@ async function beginSession(
   // the Y.Doc alive across share/stop/share cycles).
   const undoManager = new Y.UndoManager(yText);
 
-  // The collab extension array. Prec.high pins yUndoManagerKeymap above the
-  // editor's base historyKeymap so Mod-Z routes to Y.UndoManager (tracks only
-  // local-origin changes) instead of CM's history() (which would treat remote
-  // ySync transactions as undoable — undoing a peer's edit is wrong).
-  const collabExt = [
-    yCollab(yText, awareness, { undoManager }),
-    Prec.high(keymap.of(yUndoManagerKeymap)),
-  ];
-  entry.editor.setCollab(collabExt);
+  // The platform adapter owns y-codemirror and its extension objects. Text
+  // retains only a branded registration id and its Yjs session lifecycle.
+  const collaboration = await createCodeEditorCollaboration({
+    text: yText,
+    awareness,
+    undoManager,
+  });
+  entry.editor.collaboration(collaboration.id);
 
   session = {
     ydoc,
     yText,
     awareness,
     undoManager,
+    collaboration,
     role: conn.role,
     transport: null,
     memberCount: 1,
@@ -260,12 +264,14 @@ async function beginSession(
 async function leaveSession() {
   if (!session || session.leaving) return;
   session.leaving = true;
-  const { ydoc, awareness, undoManager } = session;
-  // Clear the collab extension BEFORE destroying the Y.Doc so yCollab's
-  // ViewPlugin destroy() runs against still-live objects (its destroy
-  // unobserves ytext and unsubscribes awareness).
+  const { ydoc, awareness, undoManager, collaboration } = session;
+  // Detach the registered binding BEFORE destroying the Y.Doc so the
+  // renderer-owned y-codemirror plugin unobserves still-live objects.
   try {
-    sharedEntry?.editor?.setCollab(null);
+    sharedEntry?.editor?.collaboration(null);
+  } catch {}
+  try {
+    collaboration.dispose();
   } catch {}
   try {
     await session.transport?.leave();

@@ -38,6 +38,7 @@ export type {
 } from "./rich-text-contract.ts";
 export type {
   CodeEditorAction,
+  CodeEditorCollaborationId,
   CodeEditorLanguage,
   CodeEditorResult,
   CodeEditorSelection,

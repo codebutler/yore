@@ -4,6 +4,7 @@
 // consumes these, index.ts drives them.
 
 import { mdToHtml, wrapMarkdownHtml } from "../../markdown.ts";
+import type { CodeEditorLanguage } from "../../../sdk/platform/renderer/types.ts";
 
 // Editor/preview split, stored as the editor's fraction of the row width so it
 // adapts to window resizes. Shared across all preview windows (the SplitView
@@ -39,7 +40,7 @@ export function previewKindForPath(path: string | null | undefined): PreviewKind
 // Editor language (CodeEditor's `language`) keyed off the file extension —
 // mirrors previewKindForPath so the editor highlights what the preview pane
 // renders. null = plain text.
-export function languageForPath(path: string | null | undefined): string | null {
+export function languageForPath(path: string | null | undefined): CodeEditorLanguage {
   const kind = previewKindForPath(path);
   return kind === "md" ? "markdown" : kind === "html" ? "html" : null;
 }

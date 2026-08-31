@@ -300,11 +300,9 @@ export function createCodeEditor({
       view.dispatch({ effects: roCompartment.reconfigure(EditorState.readOnly.of(ro)) }),
     setLanguage: (lang: string | null) =>
       view.dispatch({ effects: langCompartment.reconfigure(LANGS[lang as LangKey] || []) }),
-    // `ext` is the opaque collab extension array a document app's share.js
-    // builds (yCollab + undo keymap) — see the file-level setCollab doc
-    // comment above. Matches the `unknown[] | null` contract the toolkit's
-    // CodeEditor widget and Text's share.ts already declare for this seam;
-    // cast at the one point CodeMirror's own Extension type is required.
+    // The platform collaboration registry builds this opaque extension array
+    // (yCollab + undo keymap). It never crosses the retained/app boundary;
+    // cast at the one point CodeMirror's Extension type is required.
     setCollab: (ext: unknown[] | null) =>
       view.dispatch({ effects: collabCompartment.reconfigure((ext ?? []) as Extension) }),
     // CM history queries / commands surfaced for the document-window menu

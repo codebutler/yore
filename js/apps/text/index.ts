@@ -76,8 +76,8 @@ interface WinHandle extends DocWin {
 interface TextEntry {
   win: WinHandle;
   view: TextViewHandle;
-  // Alias for share.js, which reads .editor.getValue()/.setCollab() and
-  // .win.label() off the entry.
+  // Alias for share.ts, which reads the document and attaches the platform's
+  // branded collaboration registration to this retained editor.
   editor: TextViewHandle["editor"];
   id: string | null;
   path: string | null;
@@ -332,7 +332,7 @@ export function create() {
   function viewOpts(getEntry: () => TextEntry | undefined): TextViewOpts {
     return {
       initialDoc: "",
-      language: null as string | null,
+      language: null,
       readOnly: false,
       onChange: () => {
         const e = getEntry();

@@ -14,20 +14,22 @@ import {
   Box,
   Label,
   GhostButton,
-  Glyph,
+  Icon,
   StatusBar,
   Spacer,
   SplitView,
   CodeEditor,
-  ContentFrame,
+  WebView,
   ShareStatus,
-  signal,
-  computed,
   fg,
+  bgWindow,
+  type CodeEditorLanguage,
   type CodeEditorSelection,
   type ShareStatusInfo,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../../sdk/gui/retained-widgets.ts";
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 import {
   SPLIT_KEY,
   SPLIT_MIN,
@@ -41,7 +43,7 @@ import {
 
 export interface TextViewOpts {
   initialDoc: string;
-  language: string | null;
+  language: CodeEditorLanguage;
   readOnly: boolean;
   onChange: (value: string) => void;
   onUserEdit: () => void;
@@ -73,7 +75,7 @@ export interface TextViewHandle {
   dispose(): void;
 }
 
-export function buildTextView(chrome: WindowChrome, opts: TextViewOpts): TextViewHandle {
+function textView(chrome: WindowChrome, opts: TextViewOpts): Omit<TextViewHandle, "dispose"> {
   const bannerText = signal<string | null>(null);
   const previewVisible = signal(false);
   const previewToggleVisible = signal(false);
@@ -101,12 +103,7 @@ export function buildTextView(chrome: WindowChrome, opts: TextViewOpts): TextVie
 
   // Sandboxed preview: the empty sandbox neutralizes an .html file's <script>
   // so it can't run against the app; srcdoc is driven by setPreviewHtml.
-  const previewFrame = new ContentFrame()
-    .sandbox("")
-    .grow()
-    .minW(0)
-    .h("100%")
-    .bg("var(--bg-window)");
+  const previewFrame = new WebView().sandbox("").grow().minW(0).bg(bgWindow());
 
   const split = new SplitView(editor, previewFrame, {
     mode: "ratio",
@@ -126,15 +123,12 @@ export function buildTextView(chrome: WindowChrome, opts: TextViewOpts): TextVie
   const sep = () => new Label().text("·").color(fg(0.45)).padX(2);
 
   const previewToggle = new GhostButton()
-    .child(new Glyph("px-eye", { box: 14, icon: 14 }))
+    .child(new Icon("eye").w(14).h(14))
     .tooltip("Hide preview")
     .onClick(() => opts.onPreviewToggle())
     .bindHidden(computed(() => !previewToggleVisible.get()))
     .bindPressed(previewToggleActive)
-    .bindStyle(
-      "opacity",
-      computed(() => (previewToggleActive.get() ? "1" : "0.5")),
-    );
+    .bindOpacity(computed(() => (previewToggleActive.get() ? 1 : 0.5)));
 
   const shareStatus = new ShareStatus().mL(10).onClick(() => opts.onShareStatusClick());
 
@@ -151,9 +145,8 @@ export function buildTextView(chrome: WindowChrome, opts: TextViewOpts): TextVie
 
   const root = new Window(chrome)
     .flexCol()
-    .boxBorder()
     .fill()
-    .bg("var(--bg-window)")
+    .bg(bgWindow())
     .child(banner)
     .child(split)
     .child(statusbar);
@@ -167,7 +160,7 @@ export function buildTextView(chrome: WindowChrome, opts: TextViewOpts): TextVie
       chars.text(charsLabel(c));
     },
     setPreviewHtml: (html) => {
-      previewFrame.srcdoc(html);
+      previewFrame.document(html);
     },
     setPreviewVisible: (v) => previewVisible.set(v),
     setPreviewToggleVisible: (v) => previewToggleVisible.set(v),
@@ -178,6 +171,9 @@ export function buildTextView(chrome: WindowChrome, opts: TextViewOpts): TextVie
     setBanner: (text) => bannerText.set(text),
     setShareStatus: (info) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
-    dispose: () => root.dispose(),
   };
+}
+
+export function buildTextView(chrome: WindowChrome, opts: TextViewOpts): TextViewHandle {
+  return mountView(chrome, (cx) => textView(cx.chrome, opts));
 }

@@ -3,6 +3,9 @@
 // CodeMirror views, extensions, DOM nodes, CSS, and browser events do not.
 
 export type CodeEditorLanguage = "markdown" | "html" | "wren" | null;
+export type CodeEditorCollaborationId = string & {
+  readonly __codeEditorCollaborationId: unique symbol;
+};
 
 export interface CodeEditorSelection {
   readonly line: number;
@@ -13,6 +16,7 @@ export interface CodeEditorState {
   readonly document: string;
   readonly language: CodeEditorLanguage;
   readonly readOnly: boolean;
+  readonly collaboration: CodeEditorCollaborationId | null;
 }
 
 export type CodeEditorAction =

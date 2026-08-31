@@ -1273,6 +1273,51 @@ test("panel, empty state, and technical text remain typed composition", () => {
   });
 });
 
+test("empty-state variants preserve inline and legacy overlay geometry", () => {
+  expect(new EmptyState("Inline").snapshot()).toMatchObject({
+    state: {
+      layout: { paddingTop: 18, paddingBottom: 18, paddingLeft: 14, paddingRight: 14 },
+      paint: {
+        foreground: fg(0.55),
+        pointerEvents: "none",
+        typography: { italic: true, align: "center", size: 13 },
+      },
+    },
+  });
+  expect(new EmptyState("Overlay", { overlay: true }).snapshot()).toMatchObject({
+    state: {
+      layout: {
+        position: "absolute",
+        inset: { top: 0, right: 0, bottom: 0, left: 0 },
+        mode: "column",
+        align: "center",
+        justify: "center",
+      },
+      paint: {
+        foreground: fg(0.55),
+        typography: { italic: true, align: "center", size: 13 },
+      },
+    },
+  });
+  expect(new EmptyState("Padded", { variant: "padded-overlay" }).snapshot()).toMatchObject({
+    state: {
+      layout: {
+        position: "absolute",
+        inset: { top: 0, right: 0, bottom: 0, left: 0 },
+        mode: "column",
+        align: "center",
+        justify: "center",
+        padding: { top: 20, right: 20, bottom: 20, left: 20 },
+      },
+      paint: {
+        foreground: fg(0.5),
+        pointerEvents: "none",
+        typography: { italic: true, align: "center" },
+      },
+    },
+  });
+});
+
 test("tinted secondary buttons use an opaque retained recipe", () => {
   const button = new Button().text("Join").tint();
 

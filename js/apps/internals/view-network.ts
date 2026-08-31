@@ -160,11 +160,9 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
     connections,
     (c) => connCard(c, now),
     new Box().flexCol().border(accent(0.3)).bg(accent(0.02)),
-  ).child(
-    new EmptyState()
-      .osStyle()
-      .text("No rooms joined.")
-      .bindVisible(computed(() => connections.get().length === 0)),
+  );
+  connList.mountRetainedRoot(
+    new EmptyState("No rooms joined.").bindVisible(computed(() => connections.get().length === 0)),
   );
 
   const breakdownRows = computed(() => netBreakdownRows(log.get()));

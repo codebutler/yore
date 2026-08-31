@@ -278,12 +278,12 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .border(fg(0.3))
     .bg("var(--bg-input)")
     .flexCol()
-    .child(resultsTable)
-    .child(
-      new EmptyState("No results yet. Try a search.", { overlay: true }).bindVisible(
-        computed(() => store.resultCount() === 0),
-      ),
-    );
+    .child(resultsTable);
+  resultsArea.mountRetainedRoot(
+    new EmptyState("No results yet. Try a search.", { overlay: true }).bindVisible(
+      computed(() => store.resultCount() === 0),
+    ),
+  );
 
   const searchFoot = new Box()
     .flexRow()
@@ -462,6 +462,13 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
       ),
     );
 
+  const hotListBody = new Box().relative().grow().minH(0).flexCol().child(hotListRows);
+  hotListBody.mountRetainedRoot(
+    new EmptyState(
+      "No contacts yet. Right-click a peer in search results to add them.",
+    ).bindVisible(computed(() => store.contacts().length === 0)),
+  );
+
   const hotListPane = pane("hotlist")
     .child(
       new Box()
@@ -470,19 +477,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .color(fg(0.7))
         .child(new Span().bindText(computed(() => countLabel(store.contacts().length, "contact")))),
     )
-    .child(
-      new Box()
-        .relative()
-        .grow()
-        .minH(0)
-        .flexCol()
-        .child(hotListRows)
-        .child(
-          new EmptyState(
-            "No contacts yet. Right-click a peer in search results to add them.",
-          ).bindVisible(computed(() => store.contacts().length === 0)),
-        ),
-    );
+    .child(hotListBody);
 
   // =========================================================================
   //  Library pane
@@ -703,19 +698,15 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     empty: string,
     key: "downloads" | "uploads",
   ): Box {
+    const tableWrap = new Box().relative().flexCol().child(table);
+    tableWrap.mountRetainedRoot(
+      new EmptyState(empty).bindVisible(computed(() => store.transfers()[key].length === 0)),
+    );
     return new Box()
       .flexCol()
       .gap(4)
       .child(new Label().text(title).size(16).color(fg()))
-      .child(
-        new Box()
-          .relative()
-          .flexCol()
-          .child(table)
-          .child(
-            new EmptyState(empty).bindVisible(computed(() => store.transfers()[key].length === 0)),
-          ),
-      );
+      .child(tableWrap);
   }
 
   const transferPane = pane("transfer")

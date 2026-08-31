@@ -218,7 +218,7 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
       table.refresh();
     });
   const listPane = new Box().relative().flexCol().minW(0).minH(0).child(table);
-  listPane.child(
+  listPane.mountRetainedRoot(
     new EmptyState("No matching applications", { overlay: true }).bindVisible(
       computed(() => filtered.get().length === 0),
     ),

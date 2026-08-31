@@ -130,9 +130,9 @@ export function buildRegistryTab(): Box {
 
   const root = new Box().flexCol().fill().minH(0).child(toolbar).child(panes);
 
-  function renderDetail(): Widget {
+  function renderDetail() {
     const sel = selection.get();
-    if (!sel) return new EmptyState().osStyle().text("Select a key to view its value.");
+    if (!sel) return new EmptyState("Select a key to view its value.");
     if (sel.kind === "branch") return renderBranchDetail(sel.path);
     return renderLeafDetail(sel.key);
   }

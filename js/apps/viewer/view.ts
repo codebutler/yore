@@ -178,15 +178,12 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     outlineTree.nodes(outlineNodes.get()).expanded(outlineExpanded.get()).value(outlineValue.get());
   });
   outlineTree.onSelect((id) => h.onOutlineSelect(id));
-  const outlineEmpty = new EmptyState().text("No contents in this document");
+  const outlineEmpty = new EmptyState("No contents in this document", {
+    variant: "padded-overlay",
+  });
   outlineEmpty.bindVisible(computed(() => outlineNodes.get().length === 0));
-  const outlinePane = new Box()
-    .grow()
-    .minH(0)
-    .scrollY()
-    .thinScrollbar()
-    .child(outlineTree)
-    .child(outlineEmpty);
+  const outlinePane = new Box().grow().minH(0).scrollY().thinScrollbar().child(outlineTree);
+  outlinePane.mountRetainedRoot(outlineEmpty);
 
   const searchField = new SearchField(searchQuery, { placeholder: "Find in document…" });
   // The field's own two-way Signal already keeps searchQuery current on every
@@ -234,7 +231,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     },
     new Box().flexCol(),
   );
-  const searchEmpty = new EmptyState().text("No matches");
+  const searchEmpty = new EmptyState("No matches", { variant: "padded-overlay" });
   searchEmpty.bindVisible(searchEmptyVisible);
   const searchPane = new Box()
     .grow()
@@ -242,8 +239,8 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .flexCol()
     .child(searchBar)
     .child(searchSummaryLabel)
-    .child(new Box().grow().minH(0).scrollY().thinScrollbar().child(resultsBox))
-    .child(searchEmpty);
+    .child(new Box().grow().minH(0).scrollY().thinScrollbar().child(resultsBox));
+  searchPane.mountRetainedRoot(searchEmpty);
 
   const tabbedPane = new TabbedPane(
     [

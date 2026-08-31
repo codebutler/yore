@@ -200,11 +200,11 @@ function buildPropertiesSub(propsVersion: ReadSignal<number>): Box {
     topics,
     (topic) => buildPropRow(topic, snap, selectedTopic),
     new Box().scroll().size(14).minH(0),
-  ).child(
-    new EmptyState()
-      .osStyle()
-      .text("(no properties registered)")
-      .bindVisible(computed(() => topics.get().length === 0)),
+  );
+  list.mountRetainedRoot(
+    new EmptyState("(no properties registered)").bindVisible(
+      computed(() => topics.get().length === 0),
+    ),
   );
 
   const detail = detailPanel(

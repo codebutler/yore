@@ -117,6 +117,11 @@ export {
   RToolbarSeparator,
   RToolbarSeparator as ToolbarSeparator,
 } from "./widgets/toolbar-separator.ts";
+export {
+  REmptyState,
+  REmptyState as EmptyState,
+  type REmptyStateVariant as EmptyStateVariant,
+} from "./widgets/empty-state.ts";
 // Transitional names for dependency-closed retained subtrees that coexist
 // with legacy widgets during #950. Applications still import the public
 // toolkit facade; implementations remain one-per-file under ./widgets.
@@ -3856,68 +3861,6 @@ export class StatusBar extends Box {
   }
 }
 
-// Centered dim italic placeholder — the OS "empty state" look, rendered
-// directly (no wrapped custom element — the classic `<yore-empty>` this once
-// mirrored is retired; see `osStyle()` below for the exact-match variant).
-// Overlay style: absolutely fills a `position:relative` parent (a list wrap)
-// and ignores the pointer, so rows beneath stay clickable. Drive with
-// bindText/bindVisible.
-export class EmptyState extends Label {
-  /** `new EmptyState("No X yet")` is the easy path for the inline dim-italic
-   *  note apps kept hand-rolling instead of finding this widget
-   *  (`.color(fg(0.55)).italic()…` at server/weave/surf/scribe) — it's sugar
-   *  for `new EmptyState().osStyle(opts).text(text)`, defaulting to the INLINE
-   *  variant (`overlay` omitted — no absolute positioning, so a plain `hidden`
-   *  attribute keeps working). Pass `{ overlay: true }` for the absolute-fill
-   *  placeholder. Omit `text` to fall back to the raw overlay constructor for
-   *  callers that compose `.osStyle()`/`.text()`/`.bindText()` themselves. */
-  constructor(text?: string, opts?: { overlay?: boolean }) {
-    super();
-    this.absolute()
-      .inset(0)
-      .flexCol()
-      .items("center")
-      .justify("center")
-      .p(20)
-      .align("center")
-      .color(fg(0.5))
-      .italic()
-      .noPointer();
-    if (text !== undefined) this.osStyle(opts).text(text);
-  }
-  /** Match the classic `<yore-empty>` component's look exactly (the retired
-   *  css/yore-empty.css recipe) — for a widget replacing a raw `<yore-empty>`
-   *  where surrounding layout needs byte-identical pixels (beacon/omnia,
-   *  ported off the raw element). `overlay` mirrors its `[data-overlay]`
-   *  variant (absolute-fill,
-   *  centered, no padding); the default matches its inline/block variant
-   *  (18px/14px padding, no absolute positioning — so a plain `hidden`
-   *  toggle on the element keeps working, unlike the flex-based default
-   *  above, which sets an inline `display` a bare `hidden` attribute can't
-   *  beat). */
-  osStyle(opts: { overlay?: boolean } = {}): this {
-    this.italic().color(fg(0.55)).size(13).align("center").noPointer();
-    if (opts.overlay) {
-      this.absolute().inset(0).flexCol().items("center").justify("center").p(0);
-    } else {
-      // Undo the constructor's absolute+flex overlay defaults. Crucially,
-      // UNSET `display` (not even reset to "block") — a bare `hidden`
-      // attribute can't beat ANY inline `display` value, only the browser's
-      // own UA default (a <div> is block already), so this variant must
-      // carry no inline `display` at all.
-      this.unset("position")
-        .unset("inset")
-        .unset("display")
-        .unset("flex-direction")
-        .unset("align-items")
-        .unset("justify-content")
-        .padY(18)
-        .padX(14);
-    }
-    return this;
-  }
-}
-
 // A px-icon glyph (`<span class="px-icon px-NAME">`). icons.css is auto-adopted
 // into every yore-window shadow root, so the glyph resolves without the app
 // importing it.
@@ -5633,6 +5576,16 @@ class ReactiveContent extends Box {
     this.node.replaceChildren();
     for (const child of children) this.appendWidget(child);
   }
+
+  setRenderedChild(child: Widget | RetainedNode): Dispose {
+    this.node.replaceChildren();
+    if (child instanceof RetainedNode) {
+      const mounted = child.mount(new DomRetainedRenderer(), this.node);
+      return () => mounted.dispose();
+    }
+    this.appendWidget(child);
+    return () => child.dispose();
+  }
 }
 
 class VirtualScroll extends Box {
@@ -5732,17 +5685,16 @@ export function viewportHydrator(scrollRoot: Widget, marginPx = 200): ViewportHy
 // a signal it reads changes — the localized analog of GPUI re-rendering one
 // element. Use for a per-item conditional (editor↔label) so toggling it touches
 // only that slot, not the whole list.
-export function bindWidget(render: () => Widget): Box {
+export function bindWidget(render: () => Widget | RetainedNode): Box {
   const box = new ReactiveContent();
-  let current: Widget | null = null;
+  let disposeCurrent: Dispose | null = null;
   box.own(
     effect(() => {
-      current?.dispose();
-      current = render();
-      box.setRenderedChildren([current]);
+      disposeCurrent?.();
+      disposeCurrent = box.setRenderedChild(render());
     }),
   );
-  box.own(() => current?.dispose());
+  box.own(() => disposeCurrent?.());
   return box;
 }
 

@@ -77,18 +77,13 @@ export function buildProcessesTab(): Box {
     .bindData(rows)
     .bindVisible(computed(() => !empty.get()));
 
-  const emptyEl = new EmptyState().osStyle().text("Nothing running.").bindVisible(empty);
+  const emptyEl = new EmptyState("Nothing running.").bindVisible(empty);
 
   const footer = new StatusBar().bindText(computed(() => processSummary(rows.get())));
 
-  const root = new Box()
-    .flexCol()
-    .fill()
-    .minH(0)
-    .selectable()
-    .child(table)
-    .child(emptyEl)
-    .child(footer);
+  const root = new Box().flexCol().fill().minH(0).selectable().child(table);
+  root.mountRetainedRoot(emptyEl);
+  root.child(footer);
 
   const offProc = on(TOPIC_PROCESSES_CHANGED, refresh);
   const offSvc = on(TOPIC_SERVICES_CHANGED, refresh);

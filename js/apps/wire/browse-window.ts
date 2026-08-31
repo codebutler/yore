@@ -188,17 +188,12 @@ function browseView(cx: ViewCx, pubkey: string) {
     .bindData(rowsSig)
     .onRowClick((r) => onOpen(r));
 
-  const area = new Box()
-    .relative()
-    .grow()
-    .minH(0)
-    .flexCol()
-    .child(table)
-    .child(
-      new EmptyState(undefined, { overlay: true })
-        .bindText(statusSig)
-        .bindVisible(computed(() => rowsSig.get().length === 0)),
-    );
+  const area = new Box().relative().grow().minH(0).flexCol().child(table);
+  area.mountRetainedRoot(
+    new EmptyState(undefined, { overlay: true })
+      .bindText(statusSig)
+      .bindVisible(computed(() => rowsSig.get().length === 0)),
+  );
 
   const root = new Window(cx.chrome)
     .flexCol()

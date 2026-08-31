@@ -482,16 +482,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   }
 
   function feedWithEmpty(feedSig: ReadSignal<ChirpEvent[]>, emptyText: string): Box {
-    return new Box()
-      .grow()
-      .minH(0)
-      .relative()
-      .child(feedList(feedSig))
-      .child(
-        new EmptyState(emptyText, { overlay: true }).bindVisible(
-          computed(() => feedSig.get().length === 0),
-        ),
-      );
+    const feed = new Box().grow().minH(0).relative().child(feedList(feedSig));
+    feed.mountRetainedRoot(
+      new EmptyState(emptyText, { overlay: true }).bindVisible(
+        computed(() => feedSig.get().length === 0),
+      ),
+    );
+    return feed;
   }
 
   function viewShell(key: string): Box {
@@ -742,30 +739,29 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       ),
     );
 
-  const notificationsView = viewShell("notifications").child(
-    new Box()
-      .grow()
-      .minH(0)
-      .relative()
-      .child(
-        new Box()
-          .grow()
-          .minH(0)
-          .scrollY()
-          .child(
-            each(
-              computed(() => store.notifications()),
-              notifRow,
-              new Box().flexCol(),
-            ),
+  const notificationsBody = new Box()
+    .grow()
+    .minH(0)
+    .relative()
+    .child(
+      new Box()
+        .grow()
+        .minH(0)
+        .scrollY()
+        .child(
+          each(
+            computed(() => store.notifications()),
+            notifRow,
+            new Box().flexCol(),
           ),
-      )
-      .child(
-        new EmptyState("No notifications yet.", { overlay: true }).bindVisible(
-          computed(() => store.notifications().length === 0),
         ),
-      ),
+    );
+  notificationsBody.mountRetainedRoot(
+    new EmptyState("No notifications yet.", { overlay: true }).bindVisible(
+      computed(() => store.notifications().length === 0),
+    ),
   );
+  const notificationsView = viewShell("notifications").child(notificationsBody);
 
   function notifRow(n: Notification): Box {
     const unread = computed(() => n.event.ts > store.lastReadTs.get());
@@ -1119,6 +1115,29 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     }
   }
 
+  const listsBody = new Box()
+    .grow()
+    .minH(0)
+    .relative()
+    .child(
+      new Box()
+        .grow()
+        .minH(0)
+        .scrollY()
+        .child(
+          each(
+            computed(() => listsSig.get()),
+            listRow,
+            new Box().flexCol(),
+          ),
+        ),
+    );
+  listsBody.mountRetainedRoot(
+    new EmptyState("No lists yet. Create one to group authors into a timeline.", {
+      overlay: true,
+    }).bindVisible(computed(() => listsSig.get().length === 0)),
+  );
+
   const listsView = viewShell("lists")
     .child(
       new Box()
@@ -1133,30 +1152,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           }),
         ),
     )
-    .child(
-      new Box()
-        .grow()
-        .minH(0)
-        .relative()
-        .child(
-          new Box()
-            .grow()
-            .minH(0)
-            .scrollY()
-            .child(
-              each(
-                computed(() => listsSig.get()),
-                listRow,
-                new Box().flexCol(),
-              ),
-            ),
-        )
-        .child(
-          new EmptyState("No lists yet. Create one to group authors into a timeline.", {
-            overlay: true,
-          }).bindVisible(computed(() => listsSig.get().length === 0)),
-        ),
-    );
+    .child(listsBody);
 
   function listRow(list: AuthorList): Box {
     const n = list.members.length;

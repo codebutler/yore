@@ -293,13 +293,14 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
       else if (name === "xref") hooks.onXref(value);
     });
 
-  // Matches the real OS <yore-empty>'s plain/inline look pixel-for-pixel and
-  // leaves `display` alone (osStyle's non-overlay variant), so the
-  // `bindHidden` toggle below — a bare `hidden` attribute, same as before —
-  // keeps working.
-  const empty = new EmptyState().osStyle().text("Select an entry to read.").bindHidden(shown);
+  // Matches the real OS empty-state inline recipe pixel-for-pixel; retained
+  // visibility is renderer-owned, so the hidden state cannot lose to an
+  // inline display declaration.
+  const empty = new EmptyState("Select an entry to read.").bindHidden(shown);
 
-  const pane = new Box().relative().scrollY().padY(18).padX(24).child(empty).child(webview);
+  const pane = new Box().relative().scrollY().padY(18).padX(24);
+  pane.mountRetainedRoot(empty);
+  pane.child(webview);
 
   return {
     pane,

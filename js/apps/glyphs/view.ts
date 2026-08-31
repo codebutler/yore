@@ -199,8 +199,9 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     .alignContent("start")
     .justify("start")
     .containLayout();
-  scrollPane.child(grid).child(
-    new EmptyState()
+  scrollPane.child(grid);
+  scrollPane.mountRetainedRoot(
+    new EmptyState(undefined, { variant: "padded-overlay" })
       .bindText(
         computed(() => {
           const q = search.get();

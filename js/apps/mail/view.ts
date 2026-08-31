@@ -126,7 +126,8 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
   });
   table.onRowClick((r) => opts.onRowClick(r.id));
   const listEmpty = new EmptyState("No messages.", { overlay: true }).bindVisible(emptyShown);
-  const listWrap = new Box().flexCol().grow().minH(0).relative().children([table, listEmpty]);
+  const listWrap = new Box().flexCol().grow().minH(0).relative().child(table);
+  listWrap.mountRetainedRoot(listEmpty);
 
   function applyColumns(folder: string): void {
     const fromHeader = folder === "Inbox" ? "From" : "To";
@@ -200,13 +201,9 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
   const previewShown = signal(false);
   previewContent.bindVisible(previewShown);
   previewEmpty.bindVisible(computed(() => !previewShown.get()));
-  const preview = new Box()
-    .flexCol()
-    .grow()
-    .minH(0)
-    .relative()
-    .selectable()
-    .children([previewEmpty, previewContent]);
+  const preview = new Box().flexCol().grow().minH(0).relative().selectable();
+  preview.mountRetainedRoot(previewEmpty);
+  preview.child(previewContent);
 
   // ── layout: folders | (list / preview) ──────────────────────────────────────
   const listOverPreview = new SplitView(listWrap, preview, {

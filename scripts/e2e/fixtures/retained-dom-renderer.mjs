@@ -594,3 +594,75 @@ export function mountRetainedIconGridContract() {
     selected: [...grid.selectedIds()],
   };
 }
+
+export function mountRetainedVirtualListContract() {
+  const { DomRetainedRenderer, retainedWidgets, reactive } = window.__retainedDomModules;
+  const { Box, Label, VirtualList } = retainedWidgets;
+  const { computed, onCleanup, signal } = reactive;
+  const host = document.createElement("div");
+  host.id = "retained-virtual-list-contract-host";
+  host.style.cssText = [
+    "position:fixed",
+    "left:24px",
+    "bottom:24px",
+    "width:360px",
+    "height:220px",
+    "box-sizing:border-box",
+    "border:1px solid rgb(var(--c-accent) / .4)",
+    "background:var(--bg-window)",
+    "z-index:200001",
+  ].join(";");
+  document.body.append(host);
+
+  const items = signal(
+    Array.from({ length: 1000 }, (_, index) => ({
+      id: `row-${index}`,
+      label: `Library row ${index}`,
+    })),
+  );
+  const state = { renders: 0, disposals: 0, presses: [] };
+  const list = new VirtualList(
+    items,
+    { estimateSize: 24, overscan: 2, key: (item) => item.id },
+    (item, index) => {
+      state.renders++;
+      onCleanup(() => state.disposals++);
+      return new Box()
+        .flexRow()
+        .items("center")
+        .h(24)
+        .padX(8)
+        .borderBottom(retainedWidgets.accent(0.12))
+        .hover((style) => style.bg(retainedWidgets.accent(0.08)))
+        .onClick(() => state.presses.push(item.get().id))
+        .child(
+          new Label()
+            .tabularNums()
+            .bindText(computed(() => `${index.get() + 1}. ${item.get().label}`)),
+        );
+    },
+  ).fill();
+  const mounted = list.mount(new DomRetainedRenderer(), host);
+
+  window.__retainedVirtualList = list;
+  window.__retainedVirtualItems = items;
+  window.__retainedVirtualState = state;
+  window.__retainedVirtualCapture = (label) => {
+    window.__retainedVirtualCaptured = [...host.querySelectorAll('[role="listitem"]')].find((row) =>
+      row.textContent.includes(label),
+    );
+  };
+  window.__retainedVirtualIdentity = (label) =>
+    [...host.querySelectorAll('[role="listitem"]')].find((row) =>
+      row.textContent.includes(label),
+    ) === window.__retainedVirtualCaptured;
+  window.__retainedVirtualDispose = () => {
+    mounted.dispose();
+    host.remove();
+  };
+  return {
+    range: list.visibleRange(),
+    rendered: host.querySelectorAll('[role="listitem"]').length,
+    spacerHeight: host.querySelector('[role="list"] > div').getBoundingClientRect().height,
+  };
+}

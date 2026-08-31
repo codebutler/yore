@@ -49,6 +49,7 @@ import {
   StatTile,
   TextArea,
   Tree,
+  VirtualList,
   Window,
   accent,
   background,
@@ -775,6 +776,61 @@ test("keyed List retains rows, updates item signals, and disposes removed scopes
   expect(disposed).toEqual(["a"]);
   list.dispose();
   expect(disposed.sort()).toEqual(["a", "b", "c"]);
+});
+
+test("retained VirtualList observes its viewport and keeps overlapping keyed rows", () => {
+  const renderer = new RecordingRenderer();
+  const values = signal(
+    Array.from({ length: 100 }, (_, index) => ({ id: `row-${index}`, label: `Row ${index}` })),
+  );
+  const disposed: string[] = [];
+  const list = new VirtualList(
+    values,
+    { estimateSize: 20, overscan: 1, key: (value) => value.id },
+    (value, index) => {
+      const id = value.get().id;
+      onCleanup(() => disposed.push(id));
+      return new Label().bindText(computed(() => `${index.get()}:${value.get().label}`));
+    },
+  ).h(60);
+  const mounted = list.mount(renderer, "virtual-list");
+  const spacer = list.childNodes[0] as RetainedNode;
+
+  expect(list.state.interactions).toMatchObject({ scroll: true, resize: true });
+  expect(list.visibleRange()).toEqual({ start: 0, end: 13 });
+  expect(spacer.childNodes).toHaveLength(13);
+  const first = spacer.childNodes[0];
+  const second = spacer.childNodes[1];
+  renderer.emit({ type: "resize", id: list.id, width: 240, height: 60 });
+  expect(list.visibleRange()).toEqual({ start: 0, end: 4 });
+  expect(spacer.childNodes).toHaveLength(4);
+  expect(spacer.childNodes[0]).toBe(first);
+  expect(spacer.childNodes[1]).toBe(second);
+
+  renderer.emit({ type: "scroll", id: list.id, left: 0, top: 40, width: 240, height: 2000 });
+  expect(list.visibleRange()).toEqual({ start: 1, end: 6 });
+  expect(spacer.childNodes[0]).toBe(second);
+  expect(first.lifecycle).toBe("disposed");
+
+  list.scrollToIndex(50);
+  expect(list.visibleRange()).toEqual({ start: 49, end: 54 });
+  expect(renderer.commands.at(-1)).toEqual({ type: "scroll-to", id: list.id, left: 0, top: 1000 });
+  const row50 = spacer.childNodes[1];
+  expect(row50.childNodes[0].state.content.text).toBe("50:Row 50");
+  const reordered = values.get().slice();
+  [reordered[50], reordered[51]] = [reordered[51], reordered[50]];
+  values.set(reordered);
+  expect(spacer.childNodes[2]).toBe(row50);
+  expect(row50.childNodes[0].state.content.text).toBe("51:Row 50");
+
+  list.scrollToIndex(99);
+  expect(list.visibleRange()).toEqual({ start: 96, end: 100 });
+  expect(renderer.commands.at(-1)).toEqual({ type: "scroll-to", id: list.id, left: 0, top: 1940 });
+  expect(row50.lifecycle).toBe("disposed");
+
+  mounted.dispose();
+  expect(disposed).toContain("row-50");
+  expect(renderer.unmounts).toHaveLength(1);
 });
 
 test("multiple selection supports toggle and anchored ranges", () => {

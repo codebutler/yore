@@ -55,6 +55,7 @@ try {
       window.__retainedTreeContract = fixture.mountRetainedTreeContract;
       window.__retainedReorderContract = fixture.mountRetainedReorderContract;
       window.__retainedIconGridContract = fixture.mountRetainedIconGridContract;
+      window.__retainedVirtualListContract = fixture.mountRetainedVirtualListContract;
       return { ok: true };
     } catch (error) {
       return { ok: false, error: String(error?.stack || error?.message || error) };
@@ -317,6 +318,57 @@ try {
   await page.evaluate(() => window.__retainedIconGridDispose());
   assert.equal(await iconGridHost.count(), 0);
 
+  const virtualInitial = await page.evaluate(() => window.__retainedVirtualListContract());
+  assert.equal(virtualInitial.spacerHeight, 24_000);
+  const virtualHost = page.locator("#retained-virtual-list-contract-host");
+  const virtualList = virtualHost.getByRole("list");
+  await page.waitForFunction(() => {
+    const list = window.__retainedVirtualList;
+    const range = list?.visibleRange();
+    return range && range.start === 0 && range.end <= 12;
+  });
+  const initialVirtualCount = await virtualHost.getByRole("listitem").count();
+  assert.ok(initialVirtualCount >= 9 && initialVirtualCount <= 12);
+  await page.evaluate(() => window.__retainedVirtualCapture("Library row 2"));
+  await virtualList.hover();
+  await page.mouse.wheel(0, 72);
+  await page.waitForFunction(
+    () =>
+      document.querySelector('#retained-virtual-list-contract-host [role="list"]')?.scrollTop > 0,
+  );
+  assert.equal(await page.evaluate(() => window.__retainedVirtualIdentity("Library row 2")), true);
+  await virtualHost.getByRole("listitem").filter({ hasText: "Library row 4" }).click();
+  await page.evaluate(() => window.__retainedVirtualList.scrollToIndex(500));
+  await virtualHost.getByText("501. Library row 500", { exact: true }).waitFor();
+  const jumpedCount = await virtualHost.getByRole("listitem").count();
+  assert.ok(jumpedCount >= 9 && jumpedCount <= 14);
+  assert.ok((await virtualList.evaluate((element) => element.scrollTop)) >= 11_900);
+  await page.evaluate(() => window.__retainedVirtualCapture("Library row 500"));
+  await page.evaluate(() => {
+    const next = window.__retainedVirtualItems.get().slice();
+    next[500] = { ...next[500], label: "Updated library row 500" };
+    window.__retainedVirtualItems.set(next);
+  });
+  await virtualHost.getByText("501. Updated library row 500", { exact: true }).waitFor();
+  assert.equal(
+    await page.evaluate(() => window.__retainedVirtualIdentity("Updated library row 500")),
+    true,
+  );
+  const virtualState = await page.evaluate(() => ({
+    ...window.__retainedVirtualState,
+    range: window.__retainedVirtualList.visibleRange(),
+  }));
+  assert.deepEqual(virtualState.presses, ["row-4"]);
+  assert.ok(virtualState.renders < 40);
+  assert.ok(virtualState.disposals > 0);
+  assert.ok(virtualState.range.start <= 500 && virtualState.range.end > 500);
+  const virtualScreenshot =
+    process.env.YORE_VIRTUAL_LIST_SCREENSHOT || "/tmp/pc950-retained-virtual-list.png";
+  await virtualHost.screenshot({ path: virtualScreenshot });
+  console.log(`SCREENSHOT ${virtualScreenshot}`);
+  await page.evaluate(() => window.__retainedVirtualDispose());
+  assert.equal(await virtualHost.count(), 0);
+
   const screenshotPath = process.env.YORE_TREE_SCREENSHOT || "/tmp/pc950-retained-tree.png";
   await treeHost.screenshot({ path: screenshotPath });
   console.log(`SCREENSHOT ${screenshotPath}`);
@@ -324,7 +376,7 @@ try {
   assert.equal(await treeHost.count(), 0);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS retained DOM identity, Tree, IconGrid, and reorder input, geometry, drag routing, and disposal",
+    "PASS retained DOM identity, Tree, IconGrid, VirtualList, and reorder input, geometry, drag routing, and disposal",
   );
 } finally {
   await browser.close();

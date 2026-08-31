@@ -236,6 +236,13 @@ export class RetainedNode {
     return this.#on("scroll", handler, phase);
   }
 
+  onResizeEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "resize" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("resize", handler, phase);
+  }
+
   onPointerEvent(
     handler: RetainedEventHandler<Extract<RetainedEvent, { type: "pointer" }>>,
     phase: RetainedEventPhase = "bubble",

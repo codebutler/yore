@@ -371,6 +371,7 @@ export interface InteractionState {
   readonly keyboard?: boolean;
   readonly focus?: boolean;
   readonly scroll?: boolean;
+  readonly resize?: boolean;
   readonly drag?: boolean;
   readonly dragBlock?: boolean;
   readonly drop?: boolean;
@@ -501,6 +502,12 @@ export type RetainedEvent =
       readonly id: WidgetId;
       readonly left: number;
       readonly top: number;
+      readonly width: number;
+      readonly height: number;
+    }
+  | {
+      readonly type: "resize";
+      readonly id: WidgetId;
       readonly width: number;
       readonly height: number;
     }

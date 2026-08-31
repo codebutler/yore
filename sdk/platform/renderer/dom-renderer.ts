@@ -147,6 +147,7 @@ class DomTree {
   readonly listeners: Array<() => void> = [];
   readonly drags = new Map<number, DragTrack>();
   readonly suppressedClicks = new Set<WidgetId>();
+  readonly resizeObserver: ResizeObserver;
   stopped = false;
 
   constructor(
@@ -154,7 +155,19 @@ class DomTree {
     readonly target: Element,
     readonly events: RetainedEventSink,
     readonly styleElement: HTMLStyleElement,
-  ) {}
+  ) {
+    this.resizeObserver = new ResizeObserver((entries) => {
+      if (this.stopped) return;
+      for (const entry of entries) {
+        const id = this.elements.get(entry.target);
+        if (id === undefined) continue;
+        const attachment = this.attachments.get(id);
+        if (!attachment?.interactions.resize) continue;
+        const bounds = attachment.element.getBoundingClientRect();
+        this.events({ type: "resize", id, width: bounds.width, height: bounds.height });
+      }
+    });
+  }
 }
 
 function elementFor(kind: WidgetKind, compoundCheckControl = false): HTMLElement {
@@ -803,12 +816,20 @@ function applySemantics(element: HTMLElement, changes: Partial<SemanticsState>):
   if ("live" in changes) setAttribute(element, "aria-live", changes.live);
 }
 
-function applyInteractions(attachment: Attachment, changes: Partial<InteractionState>): void {
+function applyInteractions(
+  tree: DomTree,
+  attachment: Attachment,
+  changes: Partial<InteractionState>,
+): void {
   for (const [key, value] of Object.entries(changes) as Array<
     [keyof InteractionState, boolean | undefined]
   >) {
     if (value === undefined) delete attachment.interactions[key];
     else attachment.interactions[key] = value;
+  }
+  if ("resize" in changes) {
+    if (changes.resize) tree.resizeObserver.observe(attachment.element);
+    else tree.resizeObserver.unobserve(attachment.element);
   }
 }
 
@@ -817,7 +838,7 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RetainedSnaps
   applyPaint(attachment.element, snapshot.state.paint);
   applyContent(attachment, snapshot.state.content);
   applySemantics(nativeControl(attachment), snapshot.state.semantics);
-  applyInteractions(attachment, snapshot.state.interactions);
+  applyInteractions(tree, attachment, snapshot.state.interactions);
   reconcileChildren(tree, attachment, snapshot.children, new Map());
   // Select values resolve against their realized option children, so control
   // state is the final step of initial realization.
@@ -898,6 +919,7 @@ function forget(tree: DomTree, id: WidgetId): void {
   const attachment = tree.attachments.get(id);
   if (!attachment) return;
   for (const child of attachment.children) forget(tree, child);
+  tree.resizeObserver.unobserve(attachment.element);
   attachment.element.remove();
   tree.elements.delete(attachment.element);
   tree.attachments.delete(id);
@@ -1311,7 +1333,7 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
           applySemantics(nativeControl(current), patch.changes);
           break;
         case "interactions":
-          applyInteractions(current, patch.changes);
+          applyInteractions(tree, current, patch.changes);
           break;
         case "children":
           reconcileChildren(tree, current, patch.children, futureParents);
@@ -1400,6 +1422,7 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
   unmount(tree: DomTree): void {
     if (tree.stopped) return;
     tree.stopped = true;
+    tree.resizeObserver.disconnect();
     for (const dispose of tree.listeners.splice(0)) dispose();
     forget(tree, tree.rootId);
     tree.styleElement.remove();

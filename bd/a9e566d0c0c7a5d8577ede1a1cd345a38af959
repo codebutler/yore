@@ -1,0 +1,61 @@
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_ef47bee3262cb3 1276-1292,1295-1307,1310-1320
+  s_c3b6ea9ab7a35c::t_d02827517220f2 1293-1294,1308-1309
+js/apps/omnia/content.ts
+  s_c3b6ea9ab7a35c::t_e5107473a22360 296-299,301-303
+js/apps/glyphs/view.ts
+  s_c3b6ea9ab7a35c::t_38891c047cd826 204
+  s_c3b6ea9ab7a35c::t_b7c680b32a8ec3 202-203
+js/apps/internals/view-processes.ts
+  s_c3b6ea9ab7a35c::t_31a1427818b580 84
+  s_c3b6ea9ab7a35c::t_e5107473a22360 80,85-86
+js/apps/internals/view-registry.ts
+  s_c3b6ea9ab7a35c::t_e5107473a22360 133,135
+js/apps/internals/view-bus.ts
+  s_c3b6ea9ab7a35c::t_31a1427818b580 205-207
+  s_c3b6ea9ab7a35c::t_e5107473a22360 203-204
+js/apps/mail/view.ts
+  s_c3b6ea9ab7a35c::t_b7c680b32a8ec3 129-130,205
+  s_c3b6ea9ab7a35c::t_31a1427818b580 204
+  s_c3b6ea9ab7a35c::t_98e880ea59c777 206
+js/apps/wire/view.ts
+  s_c3b6ea9ab7a35c::t_a5534822145943 281-286,465-471,480,701-704,709
+js/apps/viewer/view.ts
+  s_c3b6ea9ab7a35c::t_31a1427818b580 185
+  s_c3b6ea9ab7a35c::t_38891c047cd826 181-183,234
+  s_c3b6ea9ab7a35c::t_b7c680b32a8ec3 186,242-243
+js/apps/executor/compat-view.ts
+  s_c3b6ea9ab7a35c::t_b7c680b32a8ec3 221
+js/apps/wire/browse-window.ts
+  s_c3b6ea9ab7a35c::t_a5534822145943 192-196
+  s_c3b6ea9ab7a35c::t_31a1427818b580 191
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_ef47bee3262cb3 13
+js/apps/chirp/view.ts
+  s_c3b6ea9ab7a35c::t_3d46c6e6d526df 485-491,742-755,758-762,764,1118-1140,1155
+sdk/gui/widgets/empty-state.ts
+  s_c3b6ea9ab7a35c::t_31a1427818b580 9
+  s_c3b6ea9ab7a35c::t_38891c047cd826 6-7,11-21,27
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_9799705ce99bf5 5579-5588,5688,5690,5693-5694,5697
+  s_c3b6ea9ab7a35c::t_38891c047cd826 120-124
+js/apps/internals/view-network.ts
+  s_c3b6ea9ab7a35c::t_31a1427818b580 165
+  s_c3b6ea9ab7a35c::t_e5107473a22360 163-164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "bda9e566d0c0c7a5d8577ede1a1cd345a38af959",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

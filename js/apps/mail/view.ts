@@ -113,7 +113,7 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
     onChange: (v) => opts.onSelectFolder(v),
   });
   const foldersSlot = new Box();
-  foldersSlot.mountRetainedRoot(folders);
+  foldersSlot.child(folders);
 
   // ── message list ────────────────────────────────────────────────────────────
   const emptyShown = signal(false);
@@ -127,7 +127,7 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
   table.onRowClick((r) => opts.onRowClick(r.id));
   const listEmpty = new EmptyState("No messages.", { overlay: true }).bindVisible(emptyShown);
   const listWrap = new Box().flexCol().grow().minH(0).relative().child(table);
-  listWrap.mountRetainedRoot(listEmpty);
+  listWrap.child(listEmpty);
 
   function applyColumns(folder: string): void {
     const fromHeader = folder === "Inbox" ? "From" : "To";
@@ -202,7 +202,7 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
   previewContent.bindVisible(previewShown);
   previewEmpty.bindVisible(computed(() => !previewShown.get()));
   const preview = new Box().flexCol().grow().minH(0).relative().selectable();
-  preview.mountRetainedRoot(previewEmpty);
+  preview.child(previewEmpty);
   preview.child(previewContent);
 
   // ── layout: folders | (list / preview) ──────────────────────────────────────

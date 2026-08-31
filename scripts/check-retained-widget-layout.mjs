@@ -48,6 +48,18 @@ if (appBarrelImports.status !== 0 && appBarrelImports.status !== 1) {
       findings.push(`${match}: applications must import retained names from sdk/gui/toolkit.ts`);
   }
 }
+const appRetainedMounts = spawnSync(
+  "rg",
+  ["-n", "\\.mountRetainedRoot\\(", "js", "-g", "*.ts", "-g", "!gui-app.ts"],
+  { cwd: root, encoding: "utf8" },
+);
+if (appRetainedMounts.status !== 0 && appRetainedMounts.status !== 1) {
+  findings.push(`could not inspect application composition: ${appRetainedMounts.stderr.trim()}`);
+} else if (appRetainedMounts.status === 0) {
+  for (const match of appRetainedMounts.stdout.trim().split("\n")) {
+    if (match) findings.push(`${match}: compose semantic widgets with child(), not a mount bridge`);
+  }
+}
 const toolkit = parse(toolkitPath);
 const legacyToolkitClasses = toolkit.statements.filter(
   (statement) => ts.isClassDeclaration(statement) && isExported(statement),
@@ -105,5 +117,5 @@ if (findings.length > 0) {
 }
 
 console.log(
-  `✓ retained widget source-layout gate: ${widgetCount} widgets are one per file, retained-widgets.ts is logic-free, and ${legacyToolkitClasses} legacy toolkit classes remain.`,
+  `✓ retained widget source-layout gate: ${widgetCount} widgets are one per file, retained-widgets.ts is logic-free, application trees use child(), and ${legacyToolkitClasses} legacy toolkit classes remain.`,
 );

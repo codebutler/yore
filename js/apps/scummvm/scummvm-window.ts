@@ -45,7 +45,7 @@ export function createScummvmDriver(container: Box): ScummvmDriver {
   const placeholderBackground =
     "radial-gradient(ellipse at center, rgb(28 48 80 / 0.5), rgb(0 0 0 / 0.85) 65%), #00050a";
   const readmeHint = new Box().mT(10).size(14).opacity(0.5).child(new Span("See "));
-  readmeHint.mountRetainedRoot(
+  readmeHint.child(
     new InlineCode("vendor/scummvm/README.md")
       .size(12)
       .padY(1)
@@ -99,7 +99,7 @@ export function createScummvmDriver(container: Box): ScummvmDriver {
         .textShadow("0 2px 0 rgb(0 0 0 / 0.7)"),
     )
     .child(progressLabel);
-  placeholderLoading.mountRetainedRoot(progressBar);
+  placeholderLoading.child(progressBar);
   placeholderLoading.child(
     new Span("Freeware games distributed with ScummVM").mT(10).size(14).opacity(0.5),
   );

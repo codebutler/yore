@@ -53,7 +53,7 @@ export function buildClassicubeView(chrome: WindowChrome): ClassicubeView {
     .inset(0)
     .z(2)
     .bindHidden(computed(() => state.get() === "ready"));
-  overlay.mountRetainedRoot(overlayInner);
+  overlay.child(overlayInner);
 
   const stage = new Box()
     .grow()

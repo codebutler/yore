@@ -336,7 +336,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
 
   function relayRow(url: string): Widget {
     const row = new Box().flexRow().gap(8).items("center").padY(4).padX(2).borderBottom(fg(0.08));
-    row.mountRetainedRoot(new Dot(6).bg(retainedAccent(0.6)));
+    row.child(new Dot(6).bg(retainedAccent(0.6)));
     return row
       .child(new Span().grow().minW(0).font(monoFont()).size(14).color(fg(0.9)).text(url))
       .child(
@@ -439,7 +439,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
   const serversPanel = new Panel("Blossom media servers").gap(6);
   for (const url of blossomServers()) {
     const row = new Box().flexRow().gap(8).items("center").padY(2);
-    row.mountRetainedRoot(new Dot(6).bg(retainedAccent(0.7)));
+    row.child(new Dot(6).bg(retainedAccent(0.7)));
     row.child(new Span().font(monoFont()).size(14).color(fg(0.85)).text(url));
     serversPanel.child(row);
   }
@@ -461,7 +461,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
       .child(new RetainedBold(shortHash(row.sha256)).mono().size(14));
     if (deleted) head.child(new RetainedBadge("deleted").bg(retainedFg(0.15)));
     const headSlot = new Box();
-    headSlot.mountRetainedRoot(head);
+    headSlot.child(head);
     return new Box()
       .flexRow()
       .gap(10)

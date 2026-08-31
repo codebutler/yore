@@ -251,7 +251,7 @@ function buildForm(): FormWidgets {
       radioChoice(after, "After", "after", count).child(new RetainedSpan("occurrences")),
     ]);
   const rendSlot = new Box().grow();
-  rendSlot.mountRetainedRoot(rend);
+  rendSlot.child(rend);
   const rowRend = formRow("Ends", rendSlot).setHidden(true);
 
   const notes = new TextArea()

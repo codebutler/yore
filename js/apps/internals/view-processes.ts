@@ -82,7 +82,7 @@ export function buildProcessesTab(): Box {
   const footer = new StatusBar().bindText(computed(() => processSummary(rows.get())));
 
   const root = new Box().flexCol().fill().minH(0).selectable().child(table);
-  root.mountRetainedRoot(emptyEl);
+  root.child(emptyEl);
   root.child(footer);
 
   const offProc = on(TOPIC_PROCESSES_CHANGED, refresh);

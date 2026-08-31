@@ -654,7 +654,7 @@ async function renderPage(entry: QlEntry, tk: Engine) {
     } catch {
       frame.src(entry.file);
     }
-    wrap.mountRetainedRoot(frame);
+    wrap.child(frame);
   }
   return wrap;
 }

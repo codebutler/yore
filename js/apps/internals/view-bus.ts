@@ -201,7 +201,7 @@ function buildPropertiesSub(propsVersion: ReadSignal<number>): Box {
     (topic) => buildPropRow(topic, snap, selectedTopic),
     new Box().scroll().size(14).minH(0),
   );
-  list.mountRetainedRoot(
+  list.child(
     new EmptyState("(no properties registered)").bindVisible(
       computed(() => topics.get().length === 0),
     ),

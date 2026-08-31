@@ -152,7 +152,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
       .onClick(() => cb.onTogglePanel(id));
 
   const volRow = new Box().flexRow().items("center").gap(4).minW(0).child(muteBtn);
-  volRow.mountRetainedRoot(volSlider);
+  volRow.child(volSlider);
   volRow
     .child(new Spacer())
     .child(panelToggle("viz", "VZ", "Toggle Visualizer"))

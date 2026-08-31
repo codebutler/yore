@@ -158,9 +158,9 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   const findBtn = new IconButton("search", "Find (Ctrl/⌘+F)").onClick(h.onFind);
 
   const toolbar = new Toolbar().child(sidebarToggle);
-  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar.child(new ToolbarSeparator());
   toolbar.child(prevBtn).child(pageInput).child(pageTotal).child(nextBtn);
-  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar.child(new ToolbarSeparator());
   toolbar
     .child(zoomOutBtn)
     .child(zoomSelect)
@@ -183,7 +183,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   });
   outlineEmpty.bindVisible(computed(() => outlineNodes.get().length === 0));
   const outlinePane = new Box().grow().minH(0).scrollY().thinScrollbar().child(outlineTree);
-  outlinePane.mountRetainedRoot(outlineEmpty);
+  outlinePane.child(outlineEmpty);
 
   const searchField = new SearchField(searchQuery, { placeholder: "Find in document…" });
   // The field's own two-way Signal already keeps searchQuery current on every
@@ -240,7 +240,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .child(searchBar)
     .child(searchSummaryLabel)
     .child(new Box().grow().minH(0).scrollY().thinScrollbar().child(resultsBox));
-  searchPane.mountRetainedRoot(searchEmpty);
+  searchPane.child(searchEmpty);
 
   const tabbedPane = new TabbedPane(
     [
@@ -306,7 +306,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .bg("var(--bg-window)")
     .z(5);
   loadingOverlay.bindVisible(loadingVisible);
-  loadingOverlay.mountRetainedRoot(new Progress().w(180));
+  loadingOverlay.child(new Progress().w(180));
   loadingOverlay.child(new Label().opacity(0.7).text("Opening…"));
 
   const scrollWrap = new Box()

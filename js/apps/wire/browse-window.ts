@@ -189,7 +189,7 @@ function browseView(cx: ViewCx, pubkey: string) {
     .onRowClick((r) => onOpen(r));
 
   const area = new Box().relative().grow().minH(0).flexCol().child(table);
-  area.mountRetainedRoot(
+  area.child(
     new EmptyState(undefined, { overlay: true })
       .bindText(statusSig)
       .bindVisible(computed(() => rowsSig.get().length === 0)),

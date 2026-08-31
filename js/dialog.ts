@@ -239,7 +239,7 @@ function openDialog({
         // this is a plain fluent call on a widget dialog.js already owns).
         if (growBody) bodyBox.flexCol().grow().minH(0);
         if (bodyContent instanceof Widget) bodyBox.child(bodyContent);
-        else if (bodyContent instanceof RetainedNode) bodyBox.mountRetainedRoot(bodyContent);
+        else if (bodyContent instanceof RetainedNode) bodyBox.child(bodyContent);
         // Boundary (#627): bodyContent is the caller's raw DOM Node — the
         // customDialog "hand-rolled body" escape hatch — so this has to append
         // through the live element, not a Widget API.

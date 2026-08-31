@@ -110,7 +110,7 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
   renderMini();
 
   const mount = new LegacyBox();
-  mount.mountRetainedRoot(root);
+  mount.child(root);
 
   return {
     root: mount,

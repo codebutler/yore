@@ -200,7 +200,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     .justify("start")
     .containLayout();
   scrollPane.child(grid);
-  scrollPane.mountRetainedRoot(
+  scrollPane.child(
     new EmptyState(undefined, { variant: "padded-overlay" })
       .bindText(
         computed(() => {

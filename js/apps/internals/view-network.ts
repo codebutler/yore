@@ -153,7 +153,7 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
     new RetainedBox().gridAutoColumns(120).gap(6),
   );
   const summary = new Box();
-  summary.mountRetainedRoot(retainedSummary);
+  summary.child(retainedSummary);
 
   // .mon-net-conns — one bordered panel; cards divided by dotted rules.
   const connList = each(
@@ -161,7 +161,7 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
     (c) => connCard(c, now),
     new Box().flexCol().border(accent(0.3)).bg(accent(0.02)),
   );
-  connList.mountRetainedRoot(
+  connList.child(
     new EmptyState("No rooms joined.").bindVisible(computed(() => connections.get().length === 0)),
   );
 

@@ -76,7 +76,7 @@ export function buildCalendarView(
     .tooltip("New event")
     .onClick(() => opts.onNewEvent());
   const toolbar = new Toolbar();
-  toolbar.mountRetainedRoot(tabs);
+  toolbar.child(tabs);
   toolbar.children([new Spacer(), title, new Spacer(), todayBtn, newBtn]);
 
   // ── left rail: mini-month host + category checklist ──────────────────────

@@ -279,7 +279,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .bg("var(--bg-input)")
     .flexCol()
     .child(resultsTable);
-  resultsArea.mountRetainedRoot(
+  resultsArea.child(
     new EmptyState("No results yet. Try a search.", { overlay: true }).bindVisible(
       computed(() => store.resultCount() === 0),
     ),
@@ -463,7 +463,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     );
 
   const hotListBody = new Box().relative().grow().minH(0).flexCol().child(hotListRows);
-  hotListBody.mountRetainedRoot(
+  hotListBody.child(
     new EmptyState(
       "No contacts yet. Right-click a peer in search results to add them.",
     ).bindVisible(computed(() => store.contacts().length === 0)),
@@ -552,7 +552,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
           computed(() => `${store.libraryStats().tagged}/${store.libraryStats().taggedTotal}`),
         ),
     );
-  taggedRow.mountRetainedRoot(libProgress);
+  taggedRow.child(libProgress);
 
   const libStatsBox = new Box().grow().flexCol();
   libStatsBox
@@ -699,7 +699,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     key: "downloads" | "uploads",
   ): Box {
     const tableWrap = new Box().relative().flexCol().child(table);
-    tableWrap.mountRetainedRoot(
+    tableWrap.child(
       new EmptyState(empty).bindVisible(computed(() => store.transfers()[key].length === 0)),
     );
     return new Box()

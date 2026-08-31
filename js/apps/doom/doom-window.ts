@@ -138,7 +138,7 @@ export function createDoomDriver(container: Box): DoomDriver {
     .size(14)
     .opacity(0.6)
     .child(new Span("See"));
-  readmeHint.mountRetainedRoot(
+  readmeHint.child(
     new InlineCode("vendor/doom/README.md")
       .size(12)
       .padY(1)

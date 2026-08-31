@@ -105,15 +105,15 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
     .children(TOOLS.filter((t) => t.id !== "paint").map(toolButton))
     .child(clipartBtn)
     .child(toolButton(TOOLS.find((t) => t.id === "paint")!));
-  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar.child(new ToolbarSeparator());
   toolbar.child(bgToggleBtn);
-  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar.child(new ToolbarSeparator());
   toolbar
     .child(actionButton("plus", "New Card", () => opts.onNewCard()))
     .child(actionButton("section-plus", "New Background", () => opts.onNewBg()))
     .child(actionButton("copy", "Duplicate Card", () => opts.onDupCard()))
     .child(actionButton("trash", "Delete Card", () => opts.onDeleteCard()));
-  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar.child(new ToolbarSeparator());
   toolbar
     .child(actionButton("play", "Play", () => opts.onPlay()))
     .child(actionButton("expand", "Present (Fullscreen)", () => opts.onPresent()))
@@ -169,7 +169,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
   const paintToolbar = new Toolbar()
     .children(PAINT_TOOLS.map(paintToolButton))
     .child(paintColorHost);
-  paintToolbar.mountRetainedRoot(paintSize);
+  paintToolbar.child(paintSize);
   paintToolbar.bindStyle(
     "display",
     computed(() => (paintActive.get() && !playActive.get() ? "flex" : "none")),
@@ -214,7 +214,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
     .child(label)
     .child(chip)
     .child(nextBtn);
-  statusbar.mountRetainedRoot(shareStatus);
+  statusbar.child(shareStatus);
   statusbar.bindStyle(
     "display",
     computed(() => (playActive.get() ? "none" : "flex")),

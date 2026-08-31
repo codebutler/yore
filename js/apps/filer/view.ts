@@ -180,7 +180,7 @@ export function buildFilerView(
   const statusLabel = new RetainedLabel().selectable().bindText(statusText);
   const retainedStatus = new RetainedStatusBar().gap(6).child(sidebarToggle).child(statusLabel);
   const status = new Box();
-  status.mountRetainedRoot(retainedStatus);
+  status.child(retainedStatus);
 
   // The toolbar + find bar span the FULL window width, above both the
   // sidebar and the folder view (the classic root.appendChild(toolbar)

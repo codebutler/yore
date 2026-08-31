@@ -62,7 +62,7 @@ function retainedRatingColor(rating: CompatRating) {
 
 function ratingCell(rating: CompatRating): Box {
   const cell = new Box().flexRow().gap(6);
-  cell.mountRetainedRoot(new Dot(8).bg(retainedRatingColor(rating)));
+  cell.child(new Dot(8).bg(retainedRatingColor(rating)));
   return cell.child(new Span(rating));
 }
 
@@ -104,12 +104,12 @@ function detailPane(entry: CompatEntry): Box {
         .color(retainedBgWindow()),
     );
   const titleSlot = new Box();
-  titleSlot.mountRetainedRoot(title);
+  titleSlot.child(title);
   pane.child(titleSlot);
 
   if (entry.note) {
     const noticeSlot = new Box();
-    noticeSlot.mountRetainedRoot(new RetainedNotice().p(8).size(13).text(entry.note));
+    noticeSlot.child(new RetainedNotice().p(8).size(13).text(entry.note));
     pane.child(noticeSlot);
   }
 
@@ -189,7 +189,7 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
     .padY(6)
     .borderBottom(fg(0.12))
     .children([search, catSelect]);
-  bar.mountRetainedRoot(ratingSeg);
+  bar.child(ratingSeg);
 
   // ── Results table ──
   const table = new DataTable<CompatEntry>()
@@ -219,7 +219,7 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
       table.refresh();
     });
   const listPane = new Box().relative().flexCol().minW(0).minH(0).child(table);
-  listPane.mountRetainedRoot(
+  listPane.child(
     new EmptyState("No matching applications", { overlay: true }).bindVisible(
       computed(() => filtered.get().length === 0),
     ),

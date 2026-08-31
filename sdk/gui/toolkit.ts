@@ -914,12 +914,16 @@ export class Widget {
     this.node.textContent = s;
     return this;
   }
-  child(w: Widget): this {
+  child(w: Widget | RetainedNode): this {
+    if (w instanceof RetainedNode) {
+      this.mountRetainedRoot(w);
+      return this;
+    }
     this.node.append(w.node);
     this.disposers.push(() => w.dispose());
     return this;
   }
-  children(ws: Widget[]): this {
+  children(ws: readonly (Widget | RetainedNode)[]): this {
     for (const w of ws) this.child(w);
     return this;
   }
@@ -3293,8 +3297,7 @@ export class DataTable<T = unknown> extends Widget {
           );
         if (spec.align) cell.align(spec.align);
         const content = spec.cell?.(cellValue.row) ?? spec.accessor(cellValue.row);
-        if (content instanceof RetainedNode) cell.mountRetainedRoot(content);
-        else if (content instanceof Widget) cell.child(content);
+        if (content instanceof RetainedNode || content instanceof Widget) cell.child(content);
         else cell.text(String(content ?? ""));
         row.child(cell);
       }

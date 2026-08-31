@@ -118,17 +118,17 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
     .size(14);
 
   const toolbar = new Toolbar().flexWrap("wrap").child(cellRef);
-  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar.child(new ToolbarSeparator());
   toolbar.children(STYLE_CMDS.map(([id, g, t]) => toggleButton(id, g, t, () => opts.onCmd(id))));
-  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar.child(new ToolbarSeparator());
   toolbar.children(ALIGN_CMDS.map(([id, g, t]) => toggleButton(id, g, t, () => opts.onCmd(id))));
-  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar.child(new ToolbarSeparator());
   toolbar.children(
     FMT_CMDS.map(([id, g, t]) => toggleButton("fmt:" + id, g, t, () => opts.onFmt(id))),
   );
-  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar.child(new ToolbarSeparator());
   toolbar.children(INERT_CMDS.map(([g, t]) => plainButton(g, t, () => {})));
-  toolbar.mountRetainedRoot(new ToolbarSeparator());
+  toolbar.child(new ToolbarSeparator());
   toolbar
     .child(plainButton("sparkles", "Insert FancyText", () => opts.onFancyText()))
     .child(plainButton("image", "Insert Clipart", () => opts.onClipart()));
@@ -170,7 +170,7 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
   const statusPath = new Label().text("").color(fg(0.55)).ellipsis();
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
   const statusbar = new StatusBar().gap(12).children([statusSummary, new Spacer(), statusPath]);
-  statusbar.mountRetainedRoot(shareStatus);
+  statusbar.child(shareStatus);
 
   const root = new Window(chrome)
     .flexCol()

@@ -69,7 +69,7 @@ export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHa
     .size(13)
     .letterSpacing(0.04)
     .child(new Label().text("DETAIL"));
-  detail.mountRetainedRoot(detailSlider);
+  detail.child(detailSlider);
 
   const toolbar = new Toolbar()
     .borderBottom(accent(0.4))

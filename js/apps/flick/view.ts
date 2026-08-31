@@ -99,7 +99,7 @@ function flickView(
 
   const videoStage = new RetainedBox().fill();
   const videoMount = new Box().fill();
-  videoMount.bindHidden(screenShown).mountRetainedRoot(videoStage);
+  videoMount.bindHidden(screenShown).child(videoStage);
 
   const stage = new Box()
     .bg("#000")

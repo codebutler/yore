@@ -286,12 +286,10 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       if (!rec || !rec.blob) return;
       const url = URL.createObjectURL(rec.blob);
       if (kind === "video") {
-        slot.mountRetainedRoot(
-          new VideoPlayer().source(url).maxW(percent(100)).maxH(320).rounded(4),
-        );
+        slot.child(new VideoPlayer().source(url).maxW(percent(100)).maxH(320).rounded(4));
         mediaUrls.add(url);
       } else if (kind === "audio") {
-        slot.mountRetainedRoot(new AudioPlayer().source(url).w(percent(100)).maxW(360));
+        slot.child(new AudioPlayer().source(url).w(percent(100)).maxW(360));
         mediaUrls.add(url);
       } else {
         const img = new Img()
@@ -487,7 +485,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   function feedWithEmpty(feedSig: ReadSignal<ChirpEvent[]>, emptyText: string): Box {
     const feed = new Box().grow().minH(0).relative().child(feedList(feedSig));
-    feed.mountRetainedRoot(
+    feed.child(
       new EmptyState(emptyText, { overlay: true }).bindVisible(
         computed(() => feedSig.get().length === 0),
       ),
@@ -573,7 +571,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   function retainedMediaSlot(media: MediaPlayer): Box {
     const slot = new Box();
-    slot.mountRetainedRoot(media);
+    slot.child(media);
     return slot;
   }
 
@@ -760,7 +758,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           ),
         ),
     );
-  notificationsBody.mountRetainedRoot(
+  notificationsBody.child(
     new EmptyState("No notifications yet.", { overlay: true }).bindVisible(
       computed(() => store.notifications().length === 0),
     ),
@@ -1136,7 +1134,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           ),
         ),
     );
-  listsBody.mountRetainedRoot(
+  listsBody.child(
     new EmptyState("No lists yet. Create one to group authors into a timeline.", {
       overlay: true,
     }).bindVisible(computed(() => listsSig.get().length === 0)),

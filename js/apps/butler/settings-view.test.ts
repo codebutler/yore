@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { signal } from "../../../sdk/gui/reactive.ts";
 import { RecordingRenderer, type RetainedNode } from "../../../sdk/gui/retained.ts";
 import type { RetainedEvent } from "../../../sdk/platform/renderer/types.ts";
-import type { WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { buildButlerSettingsView } from "./settings-view.ts";
 
 function retainedChrome(renderer: RecordingRenderer): WindowChrome {

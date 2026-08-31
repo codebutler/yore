@@ -6,7 +6,8 @@
 // this window is a view onto them, so Text's Voice submenu and this panel
 // stay in sync.
 
-import { signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   Window,
   Box,

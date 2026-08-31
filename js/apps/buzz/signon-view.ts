@@ -4,7 +4,8 @@
 // with staged status beats) lives in index.ts, which drives this view's
 // setStatus/setError/setBusy handle.
 
-import { signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   Box,
   Button,

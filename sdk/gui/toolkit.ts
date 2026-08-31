@@ -10,7 +10,8 @@
 // import only the toolkit. Model: Solid-style fine-grained + retained tree.
 //
 // The toolkit talks to the DOM directly — widgets own their element. The single
-// seam to the host window is `WindowChrome` (mount root + title + key routing),
+// seam to the host window is `WindowChrome` from window-chrome.ts (opaque mount
+// root + title + key routing),
 // which the app fills from its yore-window; the toolkit never imports app chrome.
 
 import {
@@ -79,9 +80,11 @@ import {
 import { attachTextField, type TextField } from "../platform/text-input.ts";
 import { DomRetainedRenderer } from "../platform/renderer/dom-renderer.ts";
 import { type RetainedNode } from "./retained.ts";
+import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
+export type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 export type { PointerSample, PointerStreamOpts } from "../platform/dom.ts";
 export { applyReorder } from "./drag-reorder.ts";
 export type { ReorderableOpts } from "./drag-reorder.ts";
@@ -171,18 +174,6 @@ export function prefersDark(): boolean {
   return darkSignal.get();
 }
 
-export interface KeyInfo {
-  readonly key: string;
-  readonly ctrl: boolean;
-  readonly meta: boolean;
-  readonly alt: boolean;
-  readonly shift: boolean;
-  /** True when a text-entry control has focus — so list/grid keyboard nav can
-   *  step aside while the user is typing (the host computes this; apps can't
-   *  read the DOM's activeElement). */
-  readonly inText: boolean;
-}
-
 // What a click handler receives — GPUI's ClickEvent analog. Carries the pointer
 // position and the clicked element's viewport bounds, so an app can anchor a
 // popup (menu/dialog) from the event instead of holding an element reference.
@@ -255,28 +246,6 @@ export interface DraggableOpts {
   /** Cursor applied to the drag surface for the duration of the drag (e.g.
    *  `var(--cursor-grabbing)`), restored to whatever it was on release. */
   cursor?: string;
-}
-
-// The seam between the toolkit and the host window. The app builds one from its
-// yore-window: `root` is where the widget tree mounts (a shadow-root element),
-// `setTitle` retitles the window, `onKey` registers a window-level key handler.
-export interface WindowChrome {
-  readonly root: Widget;
-  /** @internal Mount one semantic retained application root into this chrome.
-   *  The target and renderer attachment remain private to the toolkit. */
-  mountRetained(root: RetainedNode): Dispose;
-  setTitle(title: string): void;
-  onKey(handler: (e: KeyInfo) => boolean | void): void;
-  /** Bring the window to front (the host's activateWindow) — call from
-   *  interactions that should also claim focus, e.g. clicking app content. */
-  activate(): void;
-  /** Reactive window visibility — false while minimized/hidden/closed. Read
-   *  it in an effect to pause tickers/animations without touching the DOM
-   *  (the host watches the yore-window's classes; clock's 1s tick is the
-   *  reference user). */
-  readonly visible: ReadSignal<boolean>;
-  /** Opaque host window token for sheeting dialogs (yore-window). */
-  readonly host?: unknown;
 }
 
 // No stylesheet. Pseudo-states (hover / press / focus / selected) are style
@@ -2048,7 +2017,7 @@ export class Window extends Widget {
     super("div");
     // Every app root wants these; override per app if a window truly differs.
     this.flexCol().boxBorder();
-    chrome.root.child(this);
+    (chrome.root as Widget).child(this);
   }
   title(t: string): this {
     this.chrome.setTitle(t);

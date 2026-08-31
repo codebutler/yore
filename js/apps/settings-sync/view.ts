@@ -1,6 +1,7 @@
 // Sync settings — create/join/leave synced folders; copy invite links.
 
-import { signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   Window,
   Box,

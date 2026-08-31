@@ -238,6 +238,56 @@ if (contractFailures.length) {
   }
 }
 
+const toolkitPath = join(guiRoot, "toolkit.ts");
+for (const statement of source(toolkitPath).statements) {
+  if (
+    ts.isInterfaceDeclaration(statement) &&
+    (statement.name.text === "WindowChrome" || statement.name.text === "KeyInfo")
+  ) {
+    failures.push(
+      `renderer-neutral window contract: ${statement.name.text} must live in sdk/gui/window-chrome.ts`,
+    );
+  }
+}
+
+const retainedToolkitSeams = new Set([
+  "KeyInfo",
+  "ReadSignal",
+  "Signal",
+  "WindowChrome",
+  "computed",
+  "effect",
+  "signal",
+  "untrack",
+]);
+for (const file of programFiles) {
+  const imports = source(file).statements.filter(ts.isImportDeclaration);
+  const usesRetained = imports.some(
+    (statement) =>
+      ts.isStringLiteralLike(statement.moduleSpecifier) &&
+      statement.moduleSpecifier.text.endsWith("/retained-widgets.ts"),
+  );
+  if (!usesRetained) continue;
+  for (const statement of imports) {
+    if (
+      !ts.isStringLiteralLike(statement.moduleSpecifier) ||
+      !statement.moduleSpecifier.text.endsWith("/toolkit.ts")
+    ) {
+      continue;
+    }
+    const bindings = statement.importClause?.namedBindings;
+    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    for (const element of bindings.elements) {
+      const imported = element.propertyName?.text ?? element.name.text;
+      if (retainedToolkitSeams.has(imported)) {
+        failures.push(
+          `retained view legacy seam: ${relative(root, file)} imports ${imported} from toolkit.ts`,
+        );
+      }
+    }
+  }
+}
+
 if (failures.length) {
   console.error("✗ retained-boundary gate (#950):\n");
   for (const failure of failures) console.error(`  ${failure}`);

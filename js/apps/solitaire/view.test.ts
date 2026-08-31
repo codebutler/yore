@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type RetainedNode } from "../../../sdk/gui/retained.ts";
-import { signal, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { signal } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { buildSolitaireView } from "./view.ts";
 
 function retainedChrome(renderer: RecordingRenderer): WindowChrome {

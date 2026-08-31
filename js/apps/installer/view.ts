@@ -5,13 +5,8 @@
 // installerUI() controller in index.ts; the view renders state and resolves
 // footer clicks, nothing more.
 
-import {
-  signal,
-  computed,
-  effect,
-  type Signal,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+import { signal, computed, effect, type Signal } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   Window,
   Box,

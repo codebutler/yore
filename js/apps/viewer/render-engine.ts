@@ -24,7 +24,7 @@ import { alertDialog, promptDialog } from "../../dialog.ts";
 import { loadDocument } from "./pdf-engine.ts";
 import { clampScale, nextZoom, parsePageInput, findMatches, snippet, formatZoom } from "./store.ts";
 import { createPdfPageHost, THUMB_WIDTH } from "../../../sdk/platform/vendors/pdfjs.ts";
-import type { WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import type { ViewerViewHandle, SearchMatchItem } from "./view.ts";
 
 const MAX_DPR = 2; // cap canvas backing scale to bound memory

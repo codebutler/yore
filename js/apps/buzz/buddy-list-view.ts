@@ -20,7 +20,7 @@ import {
   fg,
 } from "../../../sdk/gui/retained-widgets.ts";
 import { computed, effect, signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { STATUS_LABEL } from "./buzz-model.ts";
 import type { BuzzStore, RoomListItem, RosterRec } from "./store.ts";

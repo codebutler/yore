@@ -80,7 +80,8 @@ HTMLElement — using it fails the gate). What you use instead:
   TableBody/TableRow/TableHeaderCell/TableCell — `each()` takes a `TableBody`
   as its reactive host). If the element you need has no named widget, ADD ONE
   to the toolkit — never work around the gate.
-- **Window title / keys / focus-raise** → `WindowChrome` (`cx.chrome`):
+- **Window title / keys / focus-raise** → `WindowChrome`
+  (`sdk/gui/window-chrome.ts`, exposed as `cx.chrome`):
   `setTitle`, `onKey` (KeyInfo carries `shift` + `inText` — the host computes
   "is a text input focused" so apps never read activeElement), `activate()`.
 - **Popups/menus/dialogs** → `sdk/gui/menu.ts` (`openMenu`/`openContextMenu`)

@@ -22,7 +22,7 @@ import { effect, root as ownerRoot, signal, type ReadSignal, type Signal } from 
 import { RetainedKeyedChildren, RetainedNode } from "./retained.ts";
 import { TableGridModel, type TableGridModelHeader } from "./table-grid-model.ts";
 import type { ReorderableOpts } from "./drag-reorder.ts";
-import type { WindowChrome } from "./toolkit.ts";
+import type { WindowChrome } from "./window-chrome.ts";
 import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 
 export type { CanvasPrimitive } from "../platform/renderer/types.ts";

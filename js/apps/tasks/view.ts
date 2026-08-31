@@ -2,7 +2,8 @@
 // style.css). The model stays in store.ts / dates.ts; this file bridges the
 // store's change callback to signals and renders fluent widgets against them.
 
-import { signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   Window,
   Box,

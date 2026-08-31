@@ -11,7 +11,8 @@
 // app's own URL scheme, see js/url-schemes.js) so a boot-time launch lands in
 // openUrl() — same as Stickies. system-defaults.js seeds it on first run.
 
-import { signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   Window,
   Box,

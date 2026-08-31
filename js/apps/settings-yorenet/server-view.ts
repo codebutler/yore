@@ -8,7 +8,7 @@
 // header LED/checkbox reflect the on/off state. Model ops live in
 // ./server-store.ts; this file is widgets + signals only.
 
-import { signal, computed, type ReadSignal } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import {
   Box,
   Span,

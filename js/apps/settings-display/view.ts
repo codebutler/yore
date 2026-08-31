@@ -4,7 +4,8 @@
 // the checkboxes stay disabled with a short explanation. Snap-to-grid
 // and accent are always available.
 
-import { signal, computed, type Signal, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   Window,
   Box,

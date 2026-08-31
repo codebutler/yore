@@ -4,7 +4,7 @@
 // widget tree and owns the thin service calls (identity / presence / warnings /
 // sounds) each dialog needs.
 
-import type { WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   Box,
   Button,

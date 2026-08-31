@@ -8,7 +8,8 @@
 // Window bg and the card styling is the widget's own sheet.
 
 import { CardTable } from "../../../sdk/gui/card-table.ts";
-import { signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   Window,
   Box,

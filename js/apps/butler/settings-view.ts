@@ -13,7 +13,7 @@ import {
   bgWindow,
   type RSelectEntry as SelectEntry,
 } from "../../../sdk/gui/retained-widgets.ts";
-import type { WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 
 export interface ButlerSettingsState {

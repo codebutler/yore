@@ -5,7 +5,8 @@
 // (Wisp uplink) tabs, enable checkbox, OK / Cancel / Apply row, and a live
 // status bar driven by the vnet bus topic.
 
-import { signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   Window,
   Box,

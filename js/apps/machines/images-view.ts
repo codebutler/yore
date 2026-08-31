@@ -17,7 +17,7 @@ import {
   each,
 } from "../../../sdk/gui/retained-widgets.ts";
 import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import { fmtMem } from "./store.ts";
 import type { InstalledImageRow } from "./image-store.ts";

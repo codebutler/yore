@@ -209,11 +209,11 @@ capability interface** instead of the DOM-building toolkit directly. That's the
 same boundary sandboxing draws at runtime — the tsconfig is its compile-time
 proof. We flip an app to the no-dom config as we migrate it.
 
-Implication for the toolkit: the app-facing seam (`WindowChrome`, the widget
-API) must be expressed in DOM-free types. Today `WindowChrome.root: HTMLElement`
-leaks the DOM across the boundary; under sandboxing that becomes an **opaque
-handle** (the original `Host` handle idea), and the DOM-building Window/Label/…
-run host-side.
+The app-facing seam (`WindowChrome` in `sdk/gui/window-chrome.ts`, plus the
+widget API) is expressed in DOM-free types. `WindowChrome.root` is opaque, and
+retained trees cross through the typed `mountRetained` operation; native mount
+ownership remains in the host renderer. The DOM-building compatibility toolkit
+still consumes the opaque root internally while that implementation is retired.
 
 ---
 

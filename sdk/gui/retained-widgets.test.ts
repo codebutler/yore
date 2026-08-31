@@ -75,7 +75,7 @@ import {
   treeBranchIds,
 } from "./retained-widgets.ts";
 import { mountView } from "./view.ts";
-import type { WindowChrome } from "./toolkit.ts";
+import type { WindowChrome } from "./window-chrome.ts";
 
 test("existing semantic fluent trees construct as retained state", () => {
   const renderer = new RecordingRenderer();

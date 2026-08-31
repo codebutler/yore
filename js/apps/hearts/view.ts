@@ -6,7 +6,8 @@
 // in board coordinates as the widget's children. Zero app CSS.
 
 import { CardTable } from "../../../sdk/gui/card-table.ts";
-import { signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   Window,
   Box,

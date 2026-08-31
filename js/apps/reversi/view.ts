@@ -4,7 +4,8 @@
 // and AI timer are composed by reversi-window.ts from the same semantic retained
 // widgets. Zero app CSS or native host handoff is involved.
 
-import { signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   Window,
   Box,

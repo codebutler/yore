@@ -21,7 +21,7 @@ import {
   type DragSample,
 } from "../../../sdk/gui/retained-widgets.ts";
 import { computed, effect } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { TamaStore, type TamaFrame } from "./store.ts";
 

@@ -14,7 +14,8 @@
 // crosses the shadow boundary — no app stylesheet at all (the window chrome
 // rides the system paper skin in sdk/gui/window-surface.ts's FRAME_CSS).
 
-import { computed, type ReadSignal, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { Window, Label, TextArea, fg } from "../../../sdk/gui/retained-widgets.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 

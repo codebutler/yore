@@ -3,7 +3,8 @@
 // those signals (Solid model — fine-grained, retained). No CSS anywhere; the
 // app talks to its window only through the WindowChrome seam.
 
-import { signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { Window, Label, Grid, Button, accent, fg } from "../../../sdk/gui/retained-widgets.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 

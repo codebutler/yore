@@ -12,7 +12,8 @@
 // together. This is the deliberate DOM adaptation: GPUI's authoring structure
 // without the immediate-mode redraw that would blow away live DOM state.
 
-import { type Widget, type WindowChrome, type KeyInfo } from "./toolkit.ts";
+import type { Widget } from "./toolkit.ts";
+import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 import { signal, root as ownerRoot, untrack, type Dispose } from "./reactive.ts";
 import { RetainedNode } from "./retained.ts";
 

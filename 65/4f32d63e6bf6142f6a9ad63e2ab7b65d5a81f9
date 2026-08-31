@@ -1,0 +1,55 @@
+js/dev-hmr.ts
+  s_b6926463cf0717::t_3cc17d202b60e8 1-25
+README.md
+  s_b6926463cf0717::t_ac6efbf52581cc 61
+  s_b6926463cf0717::t_8a35560822211c 11,16,19-25,62
+boot.js
+  s_b6926463cf0717::t_baffe0fb985ecd 56-57,94-116,118-120
+  s_b6926463cf0717::t_e797e399d35985 117,198
+package.json
+  s_b6926463cf0717::t_a3c8921a0a0ba4 5
+  s_b27a34417bd4f2::t_c4aafc80c17921 43
+vite.config.mts
+  s_b6926463cf0717::t_8668c8daf23b4b 11
+  s_b6926463cf0717::t_3fd926e1fd498a 1,13-30,75-76,78-82,88-90
+  s_b6926463cf0717::t_298aaf5c23518b 52,54,56,65
+  s_b6926463cf0717::t_212af17eb5e729 50
+  s_b6926463cf0717::t_f121ba975ccf0f 2-5,7-10,12,51,53,55,66-74,91-113
+  s_b6926463cf0717::t_bd435aaabcc41c 6,31-40,42-49
+  s_b6926463cf0717::t_0eb50e2dc1b263 57-64,83-87
+  s_b6926463cf0717::t_2562cecce7a27e 77
+  s_b6926463cf0717::t_482ca1f32ab301 41
+AGENTS.md
+  s_b6926463cf0717::t_a910ef5b9932ba 9
+js/dev-hmr-client.ts
+  s_b6926463cf0717::t_e619ebf1aad516 16-20
+  s_b6926463cf0717::t_ecc3fe7081c667 1-15,21-23
+CLAUDE.md
+  s_b6926463cf0717::t_9d464682107477 159-160
+bun.lock
+  s_b6926463cf0717::t_ff071d2d4fb627 32,117-118,195-226,283-284,287-288,297-320,325-326,333-336,343-346,349-350,353-354,359-360,374-375
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "654f32d63e6bf6142f6a9ad63e2ab7b65d5a81f9",
+  "prompts": {},
+  "sessions": {
+    "s_b27a34417bd4f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0546b-1ac9-72b0-94be-cf7a72f51f1c",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_b6926463cf0717": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "f9406423-66b0-4c9a-b352-7bfbc5ac4e1b",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

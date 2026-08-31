@@ -12,6 +12,7 @@ import type {
   LayoutState,
   Length,
   PaintState,
+  PaintRefinementState,
   RenderCommand,
   RenderPatch,
   RenderResult,
@@ -62,6 +63,30 @@ const RETAINED_CSS = `
 [data-yore-recipe="segmented-item"][aria-pressed="true"] { background:rgb(var(--c-accent) / .45); }
 [data-yore-recipe="status-bar"] { box-sizing:border-box; display:flex; align-items:center; min-height:26px; padding:4px 10px; border-top:1px solid rgb(var(--c-accent) / .3); background:rgb(var(--c-accent) / .06); color:rgb(var(--c-fg) / .5); font-size:14px; white-space:nowrap; }
 [data-yore-recipe="empty-state"] { position:absolute; inset:0; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; text-align:center; color:rgb(var(--c-fg) / .5); font-style:italic; pointer-events:none; }
+[data-yore-paint-hover~="background"]:hover:not(:disabled) { background-color:var(--yore-hover-background) !important; }
+[data-yore-paint-hover~="foreground"]:hover:not(:disabled) { color:var(--yore-hover-foreground) !important; }
+[data-yore-paint-hover~="border"]:hover:not(:disabled) { border:var(--yore-hover-border) !important; }
+[data-yore-paint-hover~="shadow"]:hover:not(:disabled) { box-shadow:var(--yore-hover-shadow) !important; }
+[data-yore-paint-hover~="opacity"]:hover:not(:disabled) { opacity:var(--yore-hover-opacity) !important; }
+[data-yore-paint-hover~="transform"]:hover:not(:disabled) { transform:var(--yore-hover-transform) !important; }
+[data-yore-paint-pressed~="background"]:active:not(:disabled) { background-color:var(--yore-pressed-background) !important; }
+[data-yore-paint-pressed~="foreground"]:active:not(:disabled) { color:var(--yore-pressed-foreground) !important; }
+[data-yore-paint-pressed~="border"]:active:not(:disabled) { border:var(--yore-pressed-border) !important; }
+[data-yore-paint-pressed~="shadow"]:active:not(:disabled) { box-shadow:var(--yore-pressed-shadow) !important; }
+[data-yore-paint-pressed~="opacity"]:active:not(:disabled) { opacity:var(--yore-pressed-opacity) !important; }
+[data-yore-paint-pressed~="transform"]:active:not(:disabled) { transform:var(--yore-pressed-transform) !important; }
+[data-yore-paint-selected~="background"]:is([aria-selected="true"],[aria-pressed="true"]) { background-color:var(--yore-selected-background) !important; }
+[data-yore-paint-selected~="foreground"]:is([aria-selected="true"],[aria-pressed="true"]) { color:var(--yore-selected-foreground) !important; }
+[data-yore-paint-selected~="border"]:is([aria-selected="true"],[aria-pressed="true"]) { border:var(--yore-selected-border) !important; }
+[data-yore-paint-selected~="shadow"]:is([aria-selected="true"],[aria-pressed="true"]) { box-shadow:var(--yore-selected-shadow) !important; }
+[data-yore-paint-selected~="opacity"]:is([aria-selected="true"],[aria-pressed="true"]) { opacity:var(--yore-selected-opacity) !important; }
+[data-yore-paint-selected~="transform"]:is([aria-selected="true"],[aria-pressed="true"]) { transform:var(--yore-selected-transform) !important; }
+[data-yore-paint-focus~="background"]:focus { background-color:var(--yore-focus-background) !important; }
+[data-yore-paint-focus~="foreground"]:focus { color:var(--yore-focus-foreground) !important; }
+[data-yore-paint-focus~="border"]:focus { border:var(--yore-focus-border) !important; }
+[data-yore-paint-focus~="shadow"]:focus { box-shadow:var(--yore-focus-shadow) !important; }
+[data-yore-paint-focus~="opacity"]:focus { opacity:var(--yore-focus-opacity) !important; }
+[data-yore-paint-focus~="transform"]:focus { transform:var(--yore-focus-transform) !important; }
 `;
 
 class DomTree {
@@ -276,6 +301,12 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
       "grid-template-columns",
       changes.columns === undefined ? undefined : `repeat(${changes.columns}, minmax(0, 1fr))`,
     );
+  if ("columnSpan" in changes)
+    setStyle(
+      style,
+      "grid-column",
+      changes.columnSpan === undefined ? undefined : `span ${changes.columnSpan}`,
+    );
   if ("overflowX" in changes) setStyle(style, "overflow-x", changes.overflowX);
   if ("overflowY" in changes) setStyle(style, "overflow-y", changes.overflowY);
   if ("hidden" in changes) element.hidden = changes.hidden ?? false;
@@ -337,9 +368,11 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       "font-family",
       typography?.family === "mono"
         ? "var(--font-mono, monospace)"
-        : typography?.family === "ui"
-          ? "var(--font-ui, sans-serif)"
-          : undefined,
+        : typography?.family === "display"
+          ? "'Bitcount Single Ink','VT323',monospace"
+          : typography?.family === "ui"
+            ? "var(--font-ui, sans-serif)"
+            : undefined,
     );
     setStyle(style, "font-size", px(typography?.size));
     setStyle(style, "font-weight", typography?.weight);
@@ -376,7 +409,52 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     );
     setStyle(style, "letter-spacing", px(typography?.letterSpacing));
   }
+  if ("states" in changes) applyNamedPaintStates(element, changes.states);
   if ("recipe" in changes) setAttribute(element, "data-yore-recipe", changes.recipe);
+}
+
+function applyPaintRefinement(
+  element: HTMLElement,
+  name: "hover" | "pressed" | "selected" | "focus",
+  refinement: PaintRefinementState | undefined,
+): void {
+  const prefix = `--yore-${name}-`;
+  setStyle(
+    element.style,
+    `${prefix}background`,
+    refinement?.background && color(refinement.background),
+  );
+  setStyle(
+    element.style,
+    `${prefix}foreground`,
+    refinement?.foreground && color(refinement.foreground),
+  );
+  setStyle(
+    element.style,
+    `${prefix}border`,
+    refinement?.border &&
+      `${refinement.border.width}px ${refinement.border.pattern} ${color(refinement.border.color)}`,
+  );
+  setStyle(
+    element.style,
+    `${prefix}shadow`,
+    refinement?.shadow &&
+      `${refinement.shadow.inset ? "inset " : ""}${refinement.shadow.offsetX}px ${refinement.shadow.offsetY}px ${refinement.shadow.blur}px ${refinement.shadow.spread}px ${color(refinement.shadow.color)}`,
+  );
+  setStyle(element.style, `${prefix}opacity`, refinement?.opacity?.toString());
+  setStyle(element.style, `${prefix}transform`, transform(refinement?.transform));
+  setAttribute(
+    element,
+    `data-yore-paint-${name}`,
+    refinement ? Object.keys(refinement).join(" ") || undefined : undefined,
+  );
+}
+
+function applyNamedPaintStates(element: HTMLElement, states: PaintState["states"]): void {
+  applyPaintRefinement(element, "hover", states?.hover);
+  applyPaintRefinement(element, "pressed", states?.pressed);
+  applyPaintRefinement(element, "selected", states?.selected);
+  applyPaintRefinement(element, "focus", states?.focus);
 }
 
 function applyContent(attachment: Attachment, changes: Partial<ContentState>): void {

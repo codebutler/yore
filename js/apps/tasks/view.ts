@@ -208,7 +208,12 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
         .onClick(cx.listener(() => cx.dispatch("clear-completed"))),
     );
 
-  const win = new Window(cx.chrome).child(toolbar).child(filterBar).child(listWrap).child(status);
+  const win = new Window(cx.chrome)
+    .fill()
+    .child(toolbar)
+    .child(filterBar)
+    .child(listWrap)
+    .child(status);
 
   // A row is one expression: toggle · (editor when editing, else label) · due ·
   // delete, built on the canonical `ListRow` shell (leading = toggle, trailing

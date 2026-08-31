@@ -80,6 +80,7 @@ export interface LayoutState {
   readonly justify?: "start" | "center" | "end" | "between" | "around";
   readonly wrap?: boolean;
   readonly columns?: number;
+  readonly columnSpan?: number;
   readonly overflowX?: "visible" | "hidden" | "auto" | "scroll";
   readonly overflowY?: "visible" | "hidden" | "auto" | "scroll";
   readonly hidden?: boolean;
@@ -131,8 +132,24 @@ export interface MotionState {
   readonly easing: "linear" | "ease" | "ease-in" | "ease-out" | "ease-in-out";
 }
 
+export interface PaintRefinementState {
+  readonly foreground?: ThemeColor;
+  readonly background?: ThemeColor;
+  readonly border?: BorderState;
+  readonly shadow?: ShadowState;
+  readonly transform?: TransformState;
+  readonly opacity?: number;
+}
+
+export interface NamedPaintStates {
+  readonly hover?: PaintRefinementState;
+  readonly pressed?: PaintRefinementState;
+  readonly selected?: PaintRefinementState;
+  readonly focus?: PaintRefinementState;
+}
+
 export interface TypographyState {
-  readonly family?: "ui" | "mono";
+  readonly family?: "ui" | "mono" | "display";
   readonly size?: number;
   readonly weight?: "normal" | "medium" | "bold";
   readonly lineHeight?: number;
@@ -166,6 +183,7 @@ export interface PaintState {
   readonly shadow?: ShadowState;
   readonly transform?: TransformState;
   readonly motion?: MotionState;
+  readonly states?: NamedPaintStates;
   readonly radius?: number;
   readonly opacity?: number;
   readonly typography?: TypographyState;

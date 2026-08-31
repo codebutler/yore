@@ -7,6 +7,7 @@
 import type {
   Length,
   MotionProperty,
+  PaintRefinementState,
   PaintRecipe,
   RetainedEvent,
   RetainedEventResponse,
@@ -46,6 +47,30 @@ export const contentLength = (): Length => ({ unit: "content" });
 
 const length = (value: LengthValue): Length => (typeof value === "number" ? px(value) : value);
 
+export class RStyleRefinement {
+  value: PaintRefinementState = {};
+
+  bg(value: ThemeColor): this {
+    this.value = { ...this.value, background: value };
+    return this;
+  }
+
+  color(value: ThemeColor): this {
+    this.value = { ...this.value, foreground: value };
+    return this;
+  }
+
+  opacity(value: number): this {
+    this.value = { ...this.value, opacity: value };
+    return this;
+  }
+
+  border(color: ThemeColor, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
+    this.value = { ...this.value, border: { color, width, pattern } };
+    return this;
+  }
+}
+
 export class RWidget extends RetainedNode {
   constructor(kind: WidgetKind, recipe: PaintRecipe = "plain") {
     super(kind);
@@ -63,6 +88,16 @@ export class RWidget extends RetainedNode {
 
   children(children: readonly RetainedNode[]): this {
     return this.addChildren(children);
+  }
+
+  when(condition: boolean, apply: (widget: this) => void): this {
+    if (condition) apply(this);
+    return this;
+  }
+
+  whenSome<T>(value: T | null | undefined, apply: (widget: this, value: T) => void): this {
+    if (value != null) apply(this, value);
+    return this;
   }
 
   text(value: string): this {
@@ -181,6 +216,14 @@ export class RWidget extends RetainedNode {
     return this.layout({ mode: "grid", columns: value });
   }
 
+  cols(value: number): this {
+    return this.gridCols(value);
+  }
+
+  colSpan(value: number): this {
+    return this.layout({ columnSpan: value });
+  }
+
   scrollX(): this {
     return this.layout({ overflowX: "auto" });
   }
@@ -259,12 +302,33 @@ export class RWidget extends RetainedNode {
     return this.paint({ typography: { ...this.state.paint.typography, family: "mono" } });
   }
 
+  displayFont(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, family: "display" } });
+  }
+
   textAlign(value: "left" | "center" | "right"): this {
     return this.paint({ typography: { ...this.state.paint.typography, align: value } });
   }
 
   uppercase(): this {
     return this.paint({ typography: { ...this.state.paint.typography, uppercase: true } });
+  }
+
+  hover(apply: (style: RStyleRefinement) => void): this {
+    return this.#stateStyle("hover", apply);
+  }
+
+  active(apply: (style: RStyleRefinement) => void): this {
+    return this.#stateStyle("pressed", apply);
+  }
+
+  selected(value: ReadSignal<boolean>, apply: (style: RStyleRefinement) => void): this {
+    this.#stateStyle("selected", apply);
+    return this.own(effect(() => this.semantics({ selected: value.get() })));
+  }
+
+  focusStyle(apply: (style: RStyleRefinement) => void): this {
+    return this.#stateStyle("focus", apply);
   }
 
   lineHeight(value: number): this {
@@ -313,6 +377,17 @@ export class RWidget extends RetainedNode {
 
   onDrag(handler: (sample: DragSample) => RetainedEventResponse | void): this {
     return this.onDragEvent(handler);
+  }
+
+  #stateStyle(
+    state: "hover" | "pressed" | "selected" | "focus",
+    apply: (style: RStyleRefinement) => void,
+  ): this {
+    const refinement = new RStyleRefinement();
+    apply(refinement);
+    return this.paint({
+      states: { ...this.state.paint.states, [state]: refinement.value },
+    });
   }
 }
 
@@ -365,7 +440,7 @@ export class RStack extends RWidget {
 export class RWindow extends RWidget {
   constructor(private readonly chrome: WindowChrome) {
     super("application-window", "window");
-    this.flexCol().fill();
+    this.flexCol();
   }
 
   title(value: string): this {

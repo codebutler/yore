@@ -22,6 +22,7 @@ import {
   SelectionModel,
   TextArea,
   Window,
+  accent,
   fg,
   percent,
 } from "./retained-widgets.ts";
@@ -135,6 +136,37 @@ test("typed layout and content primitives produce closed semantic state", () => 
       delayMs: 10,
     },
   });
+});
+
+test("named paint states and display typography remain closed retained state", () => {
+  const selected = signal(false);
+  const button = new Button()
+    .text("+")
+    .colSpan(2)
+    .hover((style) => style.bg(accent(0.16)))
+    .active((style) => style.bg(accent(0.2)))
+    .selected(selected, (style) => style.bg(accent(0.28)).color(fg(1)));
+  const display = new Label("13").displayFont().textAlign("right");
+
+  expect(button.snapshot()).toMatchObject({
+    state: {
+      layout: { columnSpan: 2 },
+      paint: {
+        states: {
+          hover: { background: accent(0.16) },
+          pressed: { background: accent(0.2) },
+          selected: { background: accent(0.28), foreground: fg(1) },
+        },
+      },
+      semantics: { selected: false },
+    },
+  });
+  expect(display.snapshot()).toMatchObject({
+    state: { paint: { typography: { family: "display", align: "right" } } },
+  });
+
+  selected.set(true);
+  expect(button.state.semantics.selected).toBe(true);
 });
 
 test("retained controls synchronize typed native value events", () => {

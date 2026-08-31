@@ -262,6 +262,10 @@ export class RWidget extends RetainedNode {
     return this.layout({ position: "relative" });
   }
 
+  fixed(): this {
+    return this.layout({ position: "fixed" });
+  }
+
   boxBorder(): this {
     return this.layout({ boxSizing: "border-box" });
   }
@@ -760,6 +764,10 @@ export class RWidget extends RetainedNode {
 
   noPointer(): this {
     return this.paint({ pointerEvents: "none" });
+  }
+
+  pointerEvents(value: "auto" | "none"): this {
+    return this.paint({ pointerEvents: value });
   }
 
   touchAction(value: "auto" | "none" | "manipulation"): this {

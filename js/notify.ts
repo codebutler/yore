@@ -11,8 +11,10 @@ import {
   fg,
   bgButton,
   bgWindow,
-} from "../sdk/gui/toolkit.ts";
-import { mountToDocumentBody, type Dispose } from "../sdk/platform/dom.ts";
+  rgb,
+} from "../sdk/gui/retained-widgets.ts";
+import type { Dispose } from "../sdk/gui/retained.ts";
+import { mountRetainedToDocumentBody } from "../sdk/platform/retained-portal.ts";
 
 export interface NotificationAction {
   label: string;
@@ -34,7 +36,7 @@ function ensureContainer(): Box {
     .gap(8)
     .items("end")
     .pointerEvents("none");
-  unmountContainer = mountToDocumentBody(container.__deprecated_el);
+  unmountContainer = mountRetainedToDocumentBody(container);
   return container;
 }
 
@@ -42,17 +44,17 @@ function actionRow(actions: NotificationAction[], dismiss: () => void): Box {
   const row = new Box().flexRow().gap(6).justify("end").mT(8);
   for (const action of actions) {
     row.child(
-      new Button(action.label)
-        .font("inherit")
+      new Button()
+        .text(action.label)
         .padY(2)
         .padX(10)
         .color(fg())
         .bg(bgButton())
         .border(fg(0.35))
-        .onClick((event) => {
-          event.consume();
+        .onClick(() => {
           action.onClick?.();
           dismiss();
+          return { type: "consume" };
         }),
     );
   }
@@ -73,17 +75,17 @@ function buildToast(opts: { title?: string } = {}): {
     .bg(bgWindow())
     .color(fg())
     .border(fg(0.35))
-    .shadow("2px 2px 0 rgb(0 0 0 / 0.25)")
-    .font("'VT323', monospace")
+    .shadow(rgb(0, 0, 0, 0.25), 2, 2, 0)
+    .mono()
     .size(14)
     .lineHeight(1.35)
     .pointerEvents("auto")
     .cursor("pointer")
     .opacity(0)
     .translate(0, 6)
-    .transition("opacity, transform", 150);
+    .motion(["opacity", "transform"], 150);
   if (opts.title) toast.child(new Bold(opts.title).mB(2).color(accent()));
-  const body = new Span().whiteSpace("pre-wrap");
+  const body = new Span().preWrap();
   toast.child(body);
   host.child(toast);
   toastCount++;

@@ -136,7 +136,7 @@ export interface LayoutState {
   readonly boxSizing?: "border-box" | "content-box";
   readonly mode?: "block" | "row" | "column" | "grid" | "stack";
   readonly inline?: boolean;
-  readonly position?: "relative" | "absolute";
+  readonly position?: "relative" | "absolute" | "fixed";
   readonly inset?: Insets;
   readonly top?: Length;
   readonly right?: Length;

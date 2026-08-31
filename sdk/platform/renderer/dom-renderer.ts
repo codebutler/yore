@@ -74,6 +74,8 @@ const RETAINED_CSS = `
 [data-yore-recipe="progress-chunky"]::-webkit-progress-value { background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / .85) 0 11px, transparent 11px 13px); transition:width 200ms linear; }
 [data-yore-recipe^="progress"]:indeterminate { background:linear-gradient(-45deg, rgb(var(--c-accent) / .3) 25%, transparent 25% 50%, rgb(var(--c-accent) / .3) 50% 75%, transparent 75%) 0 0 / 14px 14px; animation:yore-retained-progress-march 600ms linear infinite; }
 @keyframes yore-retained-progress-march { to { background-position:-14px 0; } }
+[data-yore-recipe="paper-window"] { box-sizing:border-box; background:var(--sticky-paper); color:var(--sticky-ink); }
+[data-yore-recipe="ruled-note"] { box-sizing:border-box; min-width:0; border:0; resize:none; padding:8px 12px; background:repeating-linear-gradient(to bottom, transparent 0, transparent calc(1.5em - 1px), var(--sticky-line-color) calc(1.5em - 1px), var(--sticky-line-color) 1.5em) 0 8px repeat local, var(--sticky-paper); color:inherit; font-family:'Comic Neue',cursive; font-size:16px; line-height:1.5; outline:none; }
 [data-yore-recipe="empty-state"] { position:absolute; inset:0; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; text-align:center; color:rgb(var(--c-fg) / .5); font-style:italic; pointer-events:none; }
 [data-yore-paint-hover~="background"]:hover:not(:disabled) { background-color:var(--yore-hover-background) !important; }
 [data-yore-paint-hover~="foreground"]:hover:not(:disabled) { color:var(--yore-hover-foreground) !important; }

@@ -10,19 +10,13 @@
 // --sticky-ink, --sticky-line-color) are set INLINE on the window HOST
 // by stickies-window.ts (palette data in colors.ts) and inherit through
 // the shadow boundary for free (custom properties cross shadow roots), so
-// these widgets read them with plain `var(...)` — no app stylesheet at all
-// (the window chrome rides the system paper skin in sdk/gui/window-surface.ts's
-// FRAME_CSS).
+// the renderer's opaque paper/ruled-note recipes consume them after inheritance
+// crosses the shadow boundary — no app stylesheet at all (the window chrome
+// rides the system paper skin in sdk/gui/window-surface.ts's FRAME_CSS).
 
-import {
-  Window,
-  Label,
-  TextArea,
-  computed,
-  fg,
-  type ReadSignal,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+import { computed, type ReadSignal, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { Window, Label, TextArea, fg } from "../../../sdk/gui/retained-widgets.ts";
+import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
 export interface StickyBodyHandle {
   root: Window;
@@ -38,7 +32,7 @@ export interface StickyBodyOpts {
   onBlur: () => void;
 }
 
-export function buildStickyBody(chrome: WindowChrome, opts: StickyBodyOpts): StickyBodyHandle {
+function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): Omit<StickyBodyHandle, "dispose"> {
   const banner = new Label()
     .text("Read only")
     .flexNone()
@@ -49,45 +43,18 @@ export function buildStickyBody(chrome: WindowChrome, opts: StickyBodyOpts): Sti
     // the theme to stay visible on the dark paper.
     .bg(fg(0.08))
     .borderBottom(fg(0.2))
-    .color("inherit")
     .size(13)
     .lineHeight(1.2)
     .bindHidden(computed(() => !opts.readOnly.get()));
 
   const area = new TextArea()
-    .grow()
-    .boxBorder()
-    .noBorder()
-    .resize("none")
-    .padX(12)
-    .padY(8)
-    .font("'Comic Neue', cursive")
-    .size(16)
-    .lineHeight("1.5em")
-    // Faint ruled lines (offset to align with the first text row) layered
-    // over the paper color — a two-layer `background` shorthand (image
-    // layer, then a plain-color final layer), the standard way to combine
-    // a gradient with a solid fill in one declaration.
-    .bg(
-      "repeating-linear-gradient(to bottom, transparent 0, transparent calc(1.5em - 1px), " +
-        "var(--sticky-line-color) calc(1.5em - 1px), var(--sticky-line-color) 1.5em) " +
-        "0 8px repeat local, var(--sticky-paper)",
-    )
-    .color("inherit")
-    .focusStyle((s) => s.outline("none"))
+    .ruledNote()
     .spellcheck(false)
     .bindReadOnly(opts.readOnly)
     .onInput(opts.onInput)
     .onBlur(() => opts.onBlur());
 
-  const root = new Window(chrome)
-    .flexCol()
-    .boxBorder()
-    .fill()
-    .bg("var(--sticky-paper)")
-    .color("var(--sticky-ink)")
-    .child(banner)
-    .child(area);
+  const root = new Window(cx.chrome).flexCol().fill().paperSkin().child(banner).child(area);
 
   return {
     root,
@@ -96,6 +63,9 @@ export function buildStickyBody(chrome: WindowChrome, opts: StickyBodyOpts): Sti
     focusEnd: () => {
       area.focus();
     },
-    dispose: () => root.dispose(),
   };
+}
+
+export function buildStickyBody(chrome: WindowChrome, opts: StickyBodyOpts): StickyBodyHandle {
+  return mountView(chrome, (cx) => stickyBodyView(cx, opts));
 }

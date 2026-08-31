@@ -202,6 +202,8 @@ export type PaintRecipe =
   | "status-bar"
   | "progress"
   | "progress-chunky"
+  | "paper-window"
+  | "ruled-note"
   | "empty-state";
 
 export interface PaintState {

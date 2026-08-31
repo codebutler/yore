@@ -577,6 +577,10 @@ export class RWindow extends RWidget {
     return this;
   }
 
+  paperSkin(): this {
+    return this.paint({ recipe: "paper-window" });
+  }
+
   onKey(handler: Parameters<WindowChrome["onKey"]>[0]): this {
     this.chrome.onKey(handler);
     return this;
@@ -764,6 +768,10 @@ class RTextControl extends RWidget {
     return this.control({ value });
   }
 
+  getValue(): string {
+    return this.state.control.value ?? "";
+  }
+
   placeholder(value: string): this {
     return this.control({ placeholder: value });
   }
@@ -790,6 +798,10 @@ class RTextControl extends RWidget {
 
   bindDisabled(value: ReadSignal<boolean>): this {
     return this.own(effect(() => this.control({ enabled: !value.get() })));
+  }
+
+  bindReadOnly(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.control({ readOnly: value.get() })));
   }
 
   onValue(handler: (value: string) => void): this {
@@ -852,6 +864,10 @@ export class RInput extends RTextControl {
 export class RTextArea extends RTextControl {
   constructor() {
     super("text-area");
+  }
+
+  ruledNote(): this {
+    return this.grow().paint({ recipe: "ruled-note" });
   }
 }
 

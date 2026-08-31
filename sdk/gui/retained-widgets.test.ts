@@ -382,6 +382,36 @@ test("gradient copy, hidden bindings, and progress modes stay semantic", () => {
   expect(copy.state.layout.hidden).toBe(true);
 });
 
+test("paper windows and ruled notes retain value and read-only state", () => {
+  const readOnly = signal(false);
+  const chrome = {
+    setTitle() {},
+    onKey() {},
+    activate() {},
+    visible: signal(true),
+  } as WindowChrome;
+  const note = new TextArea().ruledNote().value("Remember the milk").bindReadOnly(readOnly);
+  const paper = new Window(chrome).paperSkin().child(note);
+
+  expect(paper.snapshot()).toMatchObject({
+    kind: "application-window",
+    state: { paint: { recipe: "paper-window" } },
+    children: [
+      {
+        kind: "text-area",
+        state: {
+          layout: { grow: 1, shrink: 1, basis: { unit: "px", value: 0 } },
+          paint: { recipe: "ruled-note" },
+          control: { value: "Remember the milk", readOnly: false },
+        },
+      },
+    ],
+  });
+  expect(note.getValue()).toBe("Remember the milk");
+  readOnly.set(true);
+  expect(note.state.control.readOnly).toBe(true);
+});
+
 test("labeled check controls and edge borders stay semantic", () => {
   const checkbox = new Checkbox("Remember me").checked(true).disabled();
   const footer = new Box().borderTop(fg(0.15)).borderRight(accent(0.3), 2).child(checkbox);

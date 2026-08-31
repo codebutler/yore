@@ -82,6 +82,7 @@ export const rRgb = (red: number, green: number, blue: number, opacity = 1): Rgb
 });
 export const rTransparent = (): ThemeColor => ({ rgb: [0, 0, 0], opacity: 0 });
 export const px = (value: number): Length => ({ unit: "px", value });
+export const em = (value: number): Length => ({ unit: "em", value });
 export const percent = (value: number): Length => ({ unit: "percent", value });
 export const viewportWidth = (value: number): Length => ({ unit: "viewport-width", value });
 export const fr = (value: number): Length => ({ unit: "fraction", value });
@@ -197,6 +198,11 @@ export class RWidget extends RetainedNode {
 
   ariaHidden(value = true): this {
     return this.semantics({ hidden: value });
+  }
+
+  /** Secondary explainer text under a dialog's primary message. */
+  dialogNote(): this {
+    return this.mT(8).size(em(0.85)).color(rForeground(0.6)).maxW(340);
   }
 
   toolbarRegion(): this {
@@ -662,7 +668,7 @@ export class RWidget extends RetainedNode {
     return this.own(effect(() => this.paint({ foreground: value.get() })));
   }
 
-  size(value: number): this {
+  size(value: number | Length): this {
     return this.paint({ typography: { ...this.state.paint.typography, size: value } });
   }
 

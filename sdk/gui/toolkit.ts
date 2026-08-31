@@ -221,6 +221,7 @@ export { RSidebar, type RSidebarGroup, type RSidebarItemSpec } from "./widgets/s
 export { RNavGroup } from "./widgets/nav-group.ts";
 export {
   autoLength,
+  em,
   fr,
   percent,
   px,

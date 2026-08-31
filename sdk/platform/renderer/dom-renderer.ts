@@ -381,6 +381,8 @@ function length(value: Length): string {
   switch (value.unit) {
     case "px":
       return `${value.value}px`;
+    case "em":
+      return `${value.value}em`;
     case "percent":
       return `${value.value}%`;
     case "viewport-width":
@@ -878,7 +880,13 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
                     ? "var(--font-ui, sans-serif)"
                     : undefined,
     );
-    setStyle(style, "font-size", px(typography?.size));
+    setStyle(
+      style,
+      "font-size",
+      typeof typography?.size === "number"
+        ? px(typography.size)
+        : typography?.size && length(typography.size),
+    );
     setStyle(
       style,
       "font-weight",

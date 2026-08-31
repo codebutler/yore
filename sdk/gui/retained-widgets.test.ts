@@ -25,6 +25,7 @@ import {
   Image,
   AudioPlayer,
   VideoPlayer,
+  Bold,
   WebView,
   HtmlDocument,
   RHtmlView,
@@ -87,6 +88,7 @@ import {
   bgButton,
   bgInput,
   bgWindow,
+  em,
   fg,
   fr,
   percent,
@@ -120,6 +122,16 @@ test("existing semantic fluent trees construct as retained state", () => {
     ],
   });
   expect(saved).toBe(false);
+});
+
+test("semantic bold text remains an inline retained text run", () => {
+  expect(new Bold("Important").snapshot()).toMatchObject({
+    kind: "text-run",
+    state: {
+      content: { text: "Important" },
+      paint: { typography: { weight: "bold" } },
+    },
+  });
 });
 
 test("mountView mounts and disposes one retained application root", () => {
@@ -1229,6 +1241,7 @@ test("named paint states and typed typography remain closed retained state", () 
     .active((style) => style.bg(accent(0.2)))
     .selected(selected, (style) => style.bg(accent(0.28)).color(fg(1)));
   const display = new Label("13").displayFont().textAlign("right");
+  const dialogNote = new Label("Remembered later").dialogNote();
   const modal = new Box().serif().weight(600).backdropBlur(2);
   const focusRow = new Box().focusWithin((style) => style.borderBottom(accent(0.8), 1, "dashed"));
   const handwriting = new Label("Away").handwritingFont();
@@ -1260,6 +1273,12 @@ test("named paint states and typed typography remain closed retained state", () 
   });
   expect(display.snapshot()).toMatchObject({
     state: { paint: { typography: { family: "display", align: "right" } } },
+  });
+  expect(dialogNote.snapshot()).toMatchObject({
+    state: {
+      layout: { margin: { top: 8 }, maxWidth: px(340) },
+      paint: { foreground: fg(0.6), typography: { size: em(0.85) } },
+    },
   });
   expect(modal.snapshot()).toMatchObject({
     state: { paint: { backdropBlur: 2, typography: { family: "serif", weight: 600 } } },

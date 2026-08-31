@@ -128,6 +128,7 @@ export type WidgetKind =
 
 export type Length =
   | { readonly unit: "px"; readonly value: number }
+  | { readonly unit: "em"; readonly value: number }
   | { readonly unit: "percent"; readonly value: number }
   | { readonly unit: "viewport-width"; readonly value: number }
   | { readonly unit: "fraction"; readonly value: number }
@@ -363,7 +364,7 @@ export interface NamedPaintStates {
 
 export interface TypographyState {
   readonly family?: "ui" | "mono" | "code" | "serif" | "display" | "technical" | "handwriting";
-  readonly size?: number;
+  readonly size?: number | Length;
   readonly weight?: "normal" | "medium" | "bold" | number;
   readonly lineHeight?: number | Length;
   readonly align?: "left" | "center" | "right";

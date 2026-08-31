@@ -4,7 +4,7 @@ import { RLabel } from "./label.ts";
 
 export class RBold extends RLabel {
   constructor(text?: string) {
-    super(text);
+    super(text, "text-run");
     this.weight("bold");
   }
 }

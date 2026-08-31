@@ -1,0 +1,31 @@
+scripts/e2e/retained-wine-catalog.mjs
+  s_c3b6ea9ab7a35c::t_d456e5543e3511 91,93-94
+  s_c3b6ea9ab7a35c::t_bdc8b71409ea73 68-69
+  s_c3b6ea9ab7a35c::t_5d1396e0de07fb 92
+  s_c3b6ea9ab7a35c::t_0b2a06196d00e5 1-62,67,70-90,95-96,98-108,113-114,119-121,123-137
+  s_c3b6ea9ab7a35c::t_4786459c9266e4 63-66,97,115-118
+  s_c3b6ea9ab7a35c::t_ee5aa3f17b9640 109-112
+  s_c3b6ea9ab7a35c::t_4c34e2bae70345 122
+js/apps/wine/catalog-view.ts
+  s_c3b6ea9ab7a35c::t_4786459c9266e4 186
+  s_c3b6ea9ab7a35c::t_30325bdeef432c 22-26,59,64,205-207
+  s_c3b6ea9ab7a35c::t_90d76fce0a48b5 208
+js/apps/wine/index.ts
+  s_c3b6ea9ab7a35c::t_30325bdeef432c 183,529-533,563-564
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "8b2a4eaebe47001fb4d922152111dea9e470fdc2",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

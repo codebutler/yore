@@ -236,6 +236,10 @@ import { RToolbarSeparator } from "./widgets/toolbar-separator.ts";
 export { RToolButton } from "./widgets/tool-button.ts";
 import { RToolButton } from "./widgets/tool-button.ts";
 
+export { RIconButton } from "./widgets/icon-button.ts";
+
+export { RMenuButton, type RMenuButtonItems } from "./widgets/menu-button.ts";
+
 export { RNavGroup, type RNavGroupAction, type RNavGroupOptions } from "./widgets/nav-group.ts";
 import { RNavGroup } from "./widgets/nav-group.ts";
 

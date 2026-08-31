@@ -28,6 +28,7 @@ import {
   HtmlDocument,
   Icon,
   IconGrid,
+  RIconButton,
   InlineCode,
   Input,
   Label,
@@ -43,6 +44,7 @@ import {
   Radio,
   RBox,
   RLabel,
+  RMenuButton,
   RViewToggle,
   Separator,
   Select,
@@ -906,6 +908,59 @@ test("retained ViewToggle preserves joined geometry and ignores repeat picks", (
   renderer.emit(press(list.id));
   expect(changes).toEqual(["list"]);
   toggle.dispose();
+});
+
+test("retained toolbar leaves preserve compact icon and menu semantics", async () => {
+  const renderer = new RecordingRenderer();
+  const iconButton = new RIconButton("search", "Find").iconSize(14);
+  let menuReads = 0;
+  const menuButton = new RMenuButton("File").menu(() => {
+    menuReads += 1;
+    return [];
+  });
+  const toolbar = new Toolbar().child(iconButton).child(menuButton);
+
+  expect(iconButton.snapshot()).toMatchObject({
+    state: {
+      layout: { minWidth: { unit: "px", value: 28 } },
+      semantics: { label: "Find" },
+    },
+    children: [
+      {
+        state: {
+          layout: {
+            width: { unit: "px", value: 14 },
+            height: { unit: "px", value: 14 },
+          },
+          content: { icon: "search" },
+        },
+      },
+    ],
+  });
+  expect(menuButton.snapshot()).toMatchObject({
+    state: {
+      content: { text: "File" },
+      semantics: { role: "button", expanded: false },
+    },
+    children: [{ state: { content: { text: "▾" } } }],
+  });
+
+  toolbar.mount(renderer, "toolbar-leaves-test");
+  renderer.emit({
+    type: "press",
+    id: menuButton.id,
+    button: 0,
+    clientX: 10,
+    clientY: 10,
+    clickCount: 1,
+    pointerType: "mouse",
+    bounds: { left: 4, top: 4, right: 60, bottom: 28, width: 56, height: 24 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  await Promise.resolve();
+  expect(menuReads).toBe(1);
+  expect(menuButton.snapshot().state.semantics.expanded).toBe(false);
+  toolbar.dispose();
 });
 
 test("named paint states and typed typography remain closed retained state", () => {

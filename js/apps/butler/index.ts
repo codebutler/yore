@@ -122,8 +122,8 @@ export function create() {
         store,
         onSend: (t) => void onSendClicked(t),
         onEscape: () => onEscClicked(),
-        makeDriver: (charEl, replyEl) => {
-          driver = createButlerDriver(charEl, replyEl, {
+        makeDriver: (charEl, replyEl, driverChrome) => {
+          driver = createButlerDriver(charEl, replyEl, driverChrome, {
             store,
             onSettingsMenu: (x, y) => openSettingsMenu(x, y),
             onCharacterClick: () => onCharacterClick(),

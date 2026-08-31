@@ -15,6 +15,21 @@ export interface KeyInfo {
   readonly inText: boolean;
 }
 
+export interface WindowFrameRect {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Typed frame mechanics for views that intentionally move or resize their
+ * owning application window. Native frame nodes stay below WindowChrome. */
+export interface WindowFrameController {
+  rect(): WindowFrameRect;
+  moveTo(left: number, top: number, durationMs?: number): Promise<void>;
+  setHeight(height: number): void;
+}
+
 export interface WindowChrome {
   readonly root: unknown;
   /** Mount one semantic retained application root into this chrome. */
@@ -23,6 +38,8 @@ export interface WindowChrome {
   onKey(handler: (event: KeyInfo) => boolean | void): void;
   activate(): void;
   readonly visible: ReadSignal<boolean>;
+  /** Absent only in recording/headless view fixtures. */
+  readonly frame?: WindowFrameController;
   /** Opaque host window token for sheet policy. */
   readonly host?: unknown;
 }

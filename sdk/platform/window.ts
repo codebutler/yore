@@ -517,6 +517,29 @@ export class WindowHandle {
     }
   }
 
+  /** Move the authored desktop frame with an optional typed transition. */
+  moveTo(left: number, top: number, durationMs = 0): Promise<void> {
+    const duration = Math.max(0, Number.isFinite(durationMs) ? durationMs : 0);
+    if (duration === 0) {
+      this.setFrame({ left, top });
+      return Promise.resolve();
+    }
+
+    const box = this.frameEl();
+    const previous = box.style.getPropertyValue("transition");
+    box.style.setProperty(
+      "transition",
+      `left ${duration}ms ease-in-out, top ${duration}ms ease-in-out`,
+    );
+    requestAnimationFrame(() => this.setFrame({ left, top }));
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        box.style.setProperty("transition", previous);
+        resolve();
+      }, duration + 30);
+    });
+  }
+
   // ── chrome / per-window presentation ────────────────────────────────────
   /** The structural frame skin (`skin="paper"` — Stickies' note look), or null
    *  for the standard frame. */

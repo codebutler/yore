@@ -9,7 +9,7 @@
 // the pure reply/label helpers in butler-model.ts.
 
 import { createVoice } from "../../tts/index.ts";
-import { createAgent, STANDARD_ANIMATIONS } from "./agent.ts";
+import { createAgent, GESTURES, STANDARD_ANIMATIONS } from "./agent.ts";
 import { splitStageDirections } from "./butler-model.ts";
 import { effect } from "../../../sdk/gui/reactive.ts";
 import {
@@ -21,9 +21,10 @@ import {
   fg,
   Span,
   type Widget,
+  type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import type { ButlerStore } from "./store.ts";
-import { adoptMicroSheet, elementWindow, onElementDelegated } from "../../../sdk/platform/dom.ts";
+import { adoptMicroSheet, onElementDelegated } from "../../../sdk/platform/dom.ts";
 
 // The character surface CSS the toolkit can't express: the mask sprite, the
 // mouth cut-out geometry, the asleep/thought chrome, and the gesture keyframes
@@ -148,6 +149,7 @@ interface RenderSegment {
 export function createButlerDriver(
   charHost: Box,
   replyHost: Box,
+  chrome: WindowChrome,
   opts: ButlerDriverOpts,
 ): ButlerDriver {
   const { store } = opts;
@@ -179,14 +181,6 @@ export function createButlerDriver(
   let speaking = false;
   let replyWidgets: Widget[] = [];
   let loadingMessage: Box | null = null;
-
-  // The owning window — reached across the shadow boundary for MoveTo's window
-  // glide. `closestWindow()` walks getRootNode()/host/closest for us and hands
-  // back the interned `WindowHandle`; `node()` is that handle's `HTMLElement`, which is
-  // what agent.ts's moveTo/gestureAt need (they read measure()/style()).
-  function getWindow(): HTMLElement | null {
-    return elementWindow(face)?.node() ?? null;
-  }
 
   // ── robot mouth (waveform) ──────────────────────────────────────────────
   function mouthTrace(): string {
@@ -273,10 +267,7 @@ export function createButlerDriver(
   const NORMAL_H = 120;
   const TIP_H = 260;
   function setTipExpanded(expanded: boolean): void {
-    const win = getWindow();
-    if (!win) return;
-    // direct native element's style is (prop, value) — not CSSStyleDeclaration.
-    win.style.setProperty("height", `${expanded ? TIP_H : NORMAL_H}px`);
+    chrome.frame?.setHeight(expanded ? TIP_H : NORMAL_H);
   }
 
   function showTipBalloon(opts: TipBalloonOpts): void {
@@ -444,8 +435,16 @@ export function createButlerDriver(
 
   // ── Microsoft Agent character controller ─────────────────────────────────
   const agent = createAgent({
-    face,
-    getWindow,
+    setGesture: (gesture) => {
+      for (const category of Object.keys(GESTURES)) face.classList.remove(`is-${category}`);
+      if (gesture) {
+        void face.offsetWidth;
+        face.classList.add(`is-${gesture}`);
+      }
+    },
+    windowRect: () => chrome.frame?.rect() ?? null,
+    moveWindow: (left, top, durationMs) =>
+      chrome.frame?.moveTo(left, top, durationMs) ?? Promise.resolve(),
     speak: (t: string) => revealAndSpeak(t),
     think: (t: string) => renderThought(t),
     stopSpeak: stopSpeaking,

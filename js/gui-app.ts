@@ -123,6 +123,11 @@ export function windowChrome(win: CbWindow, mount: Widget): WindowChrome {
     onKey: (handler) => win.setKeyHandler(handler),
     activate: () => win.activate(),
     visible,
+    frame: {
+      rect: () => win.screenRect(),
+      moveTo: (left, top, durationMs = 0) => win.moveTo(left, top, durationMs),
+      setHeight: (height) => win.setFrame({ height }),
+    },
     host: win,
   };
 }

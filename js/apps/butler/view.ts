@@ -29,7 +29,7 @@ export interface ButlerViewOpts {
   onSend: (text: string) => void;
   onEscape: () => void;
   // Hand the two host elements (character face, reply area) to the DOM driver.
-  makeDriver: (charHost: Box, replyHost: Box) => void;
+  makeDriver: (charHost: Box, replyHost: Box, chrome: WindowChrome) => void;
 }
 
 export interface ButlerViewHandle {
@@ -124,7 +124,7 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
     .child(side)
     .child(main);
 
-  opts.makeDriver(faceHost, replyHost);
+  opts.makeDriver(faceHost, replyHost, cx.chrome);
 
   // Track the input-row prompt tint to focus / disabled state (classic
   // :focus-within / :has(:disabled) rules).

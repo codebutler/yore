@@ -27,6 +27,7 @@ import {
   VideoPlayer,
   WebView,
   HtmlDocument,
+  RHtmlView,
   Icon,
   IconGrid,
   RIconButton,
@@ -1111,6 +1112,41 @@ test("retained Img preserves defaults and repeat load/error lifecycle", () => {
   source.set(null);
   expect(image.snapshot().state.content.imageSource).toBeUndefined();
   image.dispose();
+});
+
+test("retained HtmlView keeps trusted CSS, mobile state, and intents closed", () => {
+  const renderer = new RecordingRenderer();
+  const intents: Array<{ name: string; value: string }> = [];
+  const links: string[] = [];
+  const view = new RHtmlView()
+    .css(".entry { color: red; }")
+    .mobileLayout()
+    .loadHtml('<a class="entry" data-xref="Rome" href="https://example.com">Rome</a>')
+    .onIntent((intent) => intents.push(intent))
+    .onLink((href) => links.push(href));
+
+  expect(view.snapshot()).toMatchObject({
+    kind: "html-document",
+    state: {
+      content: {
+        htmlStyles: ".entry { color: red; }",
+        htmlMobile: true,
+        htmlDocument: '<a class="entry" data-xref="Rome" href="https://example.com">Rome</a>',
+      },
+      interactions: { htmlIntent: true, link: true },
+    },
+  });
+
+  view.mount(renderer, "html-view-test");
+  renderer.emit({
+    type: "html-intent",
+    id: view.id,
+    intent: { name: "xref", value: "Rome" },
+  });
+  renderer.emit({ type: "link", id: view.id, href: "https://example.com" });
+  expect(intents).toEqual([{ name: "xref", value: "Rome" }]);
+  expect(links).toEqual(["https://example.com"]);
+  view.dispose();
 });
 
 test("named paint states and typed typography remain closed retained state", () => {

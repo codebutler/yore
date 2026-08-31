@@ -129,6 +129,8 @@ import { REngineSurface } from "./widgets/engine-surface.ts";
 export { RHtmlDocument } from "./widgets/html-document.ts";
 import { RHtmlDocument } from "./widgets/html-document.ts";
 
+export { RHtmlView, type RHtmlIntent } from "./widgets/html-view.ts";
+
 export { RRichTextEditor } from "./widgets/rich-text-editor.ts";
 import { RRichTextEditor } from "./widgets/rich-text-editor.ts";
 

@@ -137,6 +137,7 @@ function interactionFor(type: RetainedEvent["type"]): keyof InteractionState {
   if (type === "web-view-load") return "webViewLoad";
   if (type === "image-load") return "imageLoad";
   if (type === "image-error") return "imageError";
+  if (type === "html-intent") return "htmlIntent";
   if (type === "engine-surface-status") return "engineSurfaceStatus";
   if (type === "engine-surface-location") return "engineSurfaceLocation";
   if (type === "engine-surface-title") return "engineSurfaceTitle";
@@ -282,6 +283,13 @@ export class RetainedNode {
     phase: RetainedEventPhase = "bubble",
   ): this {
     return this.#on("image-error", handler, phase);
+  }
+
+  onHtmlIntentEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "html-intent" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("html-intent", handler, phase);
   }
 
   onRichTextInputEvent(

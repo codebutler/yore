@@ -49,7 +49,8 @@ interface Attachment {
   readonly controlElement: HTMLElement | null;
   readonly contentElement: HTMLElement | null;
   readonly documentRoot: ShadowRoot | null;
-  documentSheet: CSSStyleSheet | null;
+  documentProfile: "markdown" | null;
+  documentStyles: string | null;
   richText: RichTextSurface | null;
   richTextProfile: RichTextProfile | null;
   codeEditor: CodeEditorSurface | null;
@@ -1083,21 +1084,25 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
       setAttribute(element, "referrerpolicy", changes.webReferrerPolicy);
   }
   if (attachment.documentRoot) {
-    if ("htmlProfile" in changes) {
-      const css = changes.htmlProfile === "markdown" ? MARKDOWN_DOCUMENT_CSS : null;
-      if (css) {
+    if ("htmlProfile" in changes) attachment.documentProfile = changes.htmlProfile ?? null;
+    if ("htmlStyles" in changes) attachment.documentStyles = changes.htmlStyles ?? null;
+    if ("htmlProfile" in changes || "htmlStyles" in changes) {
+      const styles = [
+        attachment.documentProfile === "markdown" ? MARKDOWN_DOCUMENT_CSS : null,
+        attachment.documentStyles,
+      ].filter((css): css is string => css !== null);
+      attachment.documentRoot.adoptedStyleSheets = styles.map((css) => {
         const sheet = new CSSStyleSheet();
         sheet.replaceSync(css);
-        attachment.documentSheet = sheet;
-        attachment.documentRoot.adoptedStyleSheets = [sheet];
-      } else {
-        attachment.documentSheet = null;
-        attachment.documentRoot.adoptedStyleSheets = [];
-      }
+        return sheet;
+      });
     }
     if ("htmlDocument" in changes) {
       attachment.documentRoot.innerHTML = changes.htmlDocument ?? "";
     }
+  }
+  if ("htmlMobile" in changes && kind === "html-document") {
+    element.toggleAttribute("mobile", changes.htmlMobile ?? false);
   }
   if ("headingLevel" in changes) {
     if (changes.headingLevel === undefined) element.removeAttribute("aria-level");
@@ -1263,7 +1268,8 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     controlElement: compoundControl ? element.querySelector<HTMLInputElement>("input") : null,
     contentElement: compoundControl ? element.querySelector<HTMLElement>("span") : null,
     documentRoot,
-    documentSheet: null,
+    documentProfile: null,
+    documentStyles: null,
     richText: null,
     richTextProfile: null,
     codeEditor: null,
@@ -1772,6 +1778,25 @@ function installEventRouting(tree: DomTree, root: HTMLElement): void {
       event.preventDefault();
       event.stopPropagation();
       return;
+    }
+    const intentTarget = interactionAttachment(tree, event, "htmlIntent");
+    if (intentTarget) {
+      for (const value of event.composedPath()) {
+        if (!(value instanceof Element)) continue;
+        if (value === intentTarget.element) break;
+        for (const attribute of value.attributes) {
+          if (!attribute.name.startsWith("data-")) continue;
+          respond(
+            event,
+            tree.events({
+              type: "html-intent",
+              id: intentTarget.id,
+              intent: { name: attribute.name.slice(5), value: attribute.value },
+            }),
+          );
+          return;
+        }
+      }
     }
     const linkTarget = interactionAttachment(tree, event, "link");
     if (linkTarget) {

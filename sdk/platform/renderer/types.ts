@@ -482,6 +482,8 @@ export interface ContentState {
   readonly webReferrerPolicy?: "no-referrer";
   readonly htmlDocument?: string;
   readonly htmlProfile?: "markdown";
+  readonly htmlStyles?: string;
+  readonly htmlMobile?: boolean;
   readonly richTextProfile?: RichTextProfile;
   readonly codeEditor?: CodeEditorState;
   readonly engineSurface?: EngineSurfaceState;
@@ -608,6 +610,7 @@ export interface InteractionState {
   readonly link?: boolean;
   readonly imageLoad?: boolean;
   readonly imageError?: boolean;
+  readonly htmlIntent?: boolean;
   readonly richTextInput?: boolean;
   readonly richTextPaste?: boolean;
   readonly richTextSelection?: boolean;
@@ -765,6 +768,11 @@ export type RetainedEvent =
   | { readonly type: "link"; readonly id: WidgetId; readonly href: string }
   | { readonly type: "image-load"; readonly id: WidgetId }
   | { readonly type: "image-error"; readonly id: WidgetId }
+  | {
+      readonly type: "html-intent";
+      readonly id: WidgetId;
+      readonly intent: { readonly name: string; readonly value: string };
+    }
   | {
       readonly type: "rich-text-input";
       readonly id: WidgetId;

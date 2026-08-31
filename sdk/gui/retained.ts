@@ -133,6 +133,7 @@ function interactionFor(type: RetainedEvent["type"]): keyof InteractionState {
   if (type === "code-editor-change") return "codeEditorChange";
   if (type === "code-editor-selection") return "codeEditorSelection";
   if (type === "code-editor-focus") return "codeEditorFocus";
+  if (type === "web-view-navigation") return "webViewNavigation";
   return type;
 }
 
@@ -319,6 +320,13 @@ export class RetainedNode {
     phase: RetainedEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-focus", handler, phase);
+  }
+
+  onWebViewNavigationEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "web-view-navigation" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("web-view-navigation", handler, phase);
   }
 
   onScrollEvent(

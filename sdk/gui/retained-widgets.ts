@@ -89,6 +89,9 @@ import { RPanel } from "./widgets/panel.ts";
 export { RText } from "./widgets/text.ts";
 import { RText } from "./widgets/text.ts";
 
+export { RParagraph } from "./widgets/paragraph.ts";
+import { RParagraph } from "./widgets/paragraph.ts";
+
 export { RHeading } from "./widgets/heading.ts";
 import { RHeading } from "./widgets/heading.ts";
 
@@ -357,6 +360,7 @@ export {
   REmptyState as EmptyState,
   RPanel as Panel,
   RText as Text,
+  RParagraph as Para,
   RHeading as Heading,
   RIcon as Icon,
   RImage as Image,

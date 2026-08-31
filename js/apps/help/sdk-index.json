@@ -81,6 +81,7 @@
             "quitApp",
             "maybeQuit",
             "killApp",
+            "replaceAppModuleForDevelopment",
             "listRunningProcesses",
             "registerService",
             "listActiveServices",
@@ -235,12 +236,6 @@
           ]
         },
         {
-          "path": "js/code-editor.ts",
-          "title": "code-editor",
-          "blurb": "Shared CodeMirror 6 editor for the in-world-web page editors (Weave, and Text).",
-          "exports": ["createCodeEditor"]
-        },
-        {
           "path": "js/css-import.ts",
           "title": "css-import",
           "blurb": "Cross-browser shim for `import sheet from './x.css' with { type: 'css' }`.",
@@ -269,6 +264,12 @@
           "title": "desktop-obstacles",
           "blurb": "Shared \"what are the windows / dock / chrome doing right now\" service.",
           "exports": ["getObstacleRects", "getObstacleCellSet", "fillObstacleMask", "punchObstacle"]
+        },
+        {
+          "path": "js/dev-hmr.ts",
+          "title": "dev-hmr",
+          "blurb": "Development-only Vite HMR bridge.",
+          "exports": ["hotReplaceApp"]
         },
         {
           "path": "js/dialog.ts",
@@ -305,6 +306,7 @@
             "createDraft",
             "currentPath",
             "openDocumentMenu",
+            "installDocumentWindow",
             "isDraftPath",
             "restoreDrafts",
             "installDocumentClose",
@@ -522,7 +524,6 @@
             "iconTileSheet",
             "adoptIconTileStyles",
             "wireTileBehaviors",
-            "wireGridDeselect",
             "wireMarquee",
             "arrowKeyTileNav",
             "startInlineRename"
@@ -642,7 +643,7 @@
         {
           "path": "js/notify.ts",
           "title": "notify",
-          "blurb": "minimal transient desktop notifications (toasts).",
+          "blurb": "Shared transient desktop notifications.",
           "exports": ["notify", "notifyProgress"]
         },
         {
@@ -814,7 +815,13 @@
           "path": "js/undo-history.ts",
           "title": "undo-history",
           "blurb": "Reusable snapshot-based undo/redo history for the document apps (Page, Sheet, Slide, Text, Paint).",
-          "exports": ["createHistory", "historyKeydown", "historyKeydown", "historyKeydown"]
+          "exports": [
+            "createHistory",
+            "historyKeydown",
+            "historyKeydown",
+            "historyKeydown",
+            "historyKeydown"
+          ]
         },
         {
           "path": "js/url-schemes.ts",
@@ -850,7 +857,8 @@
             "switchToDesktop",
             "nextDesktop",
             "prevDesktop",
-            "initVirtualDesktops"
+            "initVirtualDesktops",
+            "createDesktopBuzz"
           ]
         },
         {
@@ -924,19 +932,13 @@
           "path": "js/components/seek-bar.ts",
           "title": "seek-bar",
           "blurb": "Shared seek-bar component.",
-          "exports": ["createSeekBar"]
+          "exports": ["SeekBar", "createSeekBar"]
         },
         {
           "path": "js/components/virtual-list.ts",
           "title": "virtual-list",
           "blurb": "Thin vanilla wrapper around @tanstack/virtual-core: renders only the visible window of a (potentially huge) flat list…",
           "exports": ["createVirtualList"]
-        },
-        {
-          "path": "js/components/yore-select.ts",
-          "title": "yore-select",
-          "blurb": "createSelect — factory for a <yore-select>-shaped select-dropdown control.",
-          "exports": ["createSelect"]
         }
       ]
     },
@@ -1112,7 +1114,7 @@
           "path": "js/taskbar/clock.ts",
           "title": "clock",
           "blurb": "Taskbar clock.",
-          "exports": ["initClock"]
+          "exports": ["createClock"]
         },
         {
           "path": "js/taskbar/context-menu.ts",
@@ -1121,17 +1123,12 @@
           "exports": ["initTaskbarContextMenu"]
         },
         {
-          "path": "js/taskbar/drag-reorder.ts",
-          "title": "drag-reorder",
-          "blurb": "Shared HTML5 drag-to-reorder for taskbar strips (task buttons + Quick Launch).",
-          "exports": ["clearDropIndicators", "wireDragReorder"]
-        },
-        {
           "path": "js/taskbar/edge.ts",
           "title": "edge",
           "blurb": "Taskbar docking edge — which side of the screen the bar lives on.",
           "exports": [
             "TOPIC_EDGE",
+            "taskbarEdge",
             "isVertical",
             "getEdge",
             "edgeForPoint",
@@ -1140,59 +1137,51 @@
           ]
         },
         {
-          "path": "js/taskbar/elements.ts",
-          "title": "elements",
-          "blurb": "Plain-element factories for the taskbar's \"elements\" — these used to be custom elements (<yore-task-button>, <yore-tr…",
-          "exports": [
-            "createTray",
-            "createStartButton",
-            "createShowDesktop",
-            "createQuickLaunchIcon",
-            "createTaskButton",
-            "createTrayIcon",
-            "createClock"
-          ]
-        },
-        {
           "path": "js/taskbar/index.ts",
           "title": "index",
-          "blurb": "Mount the bottom taskbar.",
+          "blurb": "Body-owned taskbar composition.",
           "exports": ["initTaskbar"]
         },
         {
           "path": "js/taskbar/quick-launch.ts",
           "title": "quick-launch",
-          "blurb": "Quick Launch strip — Win98-style pinned-app launchers between the start button and the task buttons.",
+          "blurb": "Quick Launch strip — retained toolkit views over pinned alias entries.",
           "exports": [
             "isPinned",
             "pinToQuickLaunch",
             "unpinFromQuickLaunch",
             "findPinByTarget",
-            "initQuickLaunch"
+            "createQuickLaunch"
           ]
         },
         {
           "path": "js/taskbar/show-desktop.ts",
           "title": "show-desktop",
-          "blurb": "Show Desktop button — macOS-style \"float to edges\" toggle.",
-          "exports": ["initShowDesktop"]
+          "blurb": "Show Desktop button — float visible windows toward their nearest edge and restore them to the exact authored frame on…",
+          "exports": ["toggleShowDesktop", "createShowDesktop"]
         },
         {
           "path": "js/taskbar/start-menu.ts",
           "title": "start-menu",
-          "blurb": "Start menu — reads /Apps from the VFS and renders an anchored modal above the start button.",
-          "exports": ["initStartMenu"]
+          "blurb": "Start menu — VFS-backed rows rendered as toolkit widgets.",
+          "exports": [
+            "startMenuOpen",
+            "positionQuickLaunchRoot",
+            "closeStartMenu",
+            "toggleStartMenu",
+            "initStartMenu"
+          ]
         },
         {
           "path": "js/taskbar/task-buttons.ts",
           "title": "task-buttons",
           "blurb": "Task buttons.",
-          "exports": ["initTaskButtons"]
+          "exports": ["createTaskButtons"]
         },
         {
           "path": "js/taskbar/task-preview.ts",
           "title": "task-preview",
-          "blurb": "Taskbar hover previews — a live thumbnail of the window above its task button, the way Windows 7+ does it.",
+          "blurb": "Taskbar hover previews — a live thumbnail of the window above its task button.",
           "exports": ["attachPreview"]
         },
         {
@@ -1200,6 +1189,7 @@
           "title": "tray",
           "blurb": "System tray API.",
           "exports": [
+            "createTray",
             "add",
             "has",
             "flashActivity",
@@ -1215,6 +1205,12 @@
           "title": "volume",
           "blurb": "Volume control tray icon.",
           "exports": ["initVolume"]
+        },
+        {
+          "path": "js/taskbar/window-identity.ts",
+          "title": "window-identity",
+          "blurb": "",
+          "exports": ["taskButtonIdentity", "taskButtonControlId"]
         }
       ]
     },
@@ -1312,6 +1308,7 @@
             "registerWindow",
             "unregisterWindow",
             "listWindows",
+            "listWindowHandles",
             "setWindowRevealHook",
             "setWindowOwner",
             "clearWindowOwner",
@@ -1319,6 +1316,7 @@
             "focusPrevious",
             "removeFromActiveStack",
             "activeWindow",
+            "activeWindowHandle",
             "activeWindowGroup",
             "frontmostWindow",
             "notifyWindowDeactivated",
@@ -2096,8 +2094,8 @@
         {
           "path": "js/net-web/iframe-nav.ts",
           "title": "iframe-nav",
-          "blurb": "Form-submit + link-click interception for a page-rendering iframe.",
-          "exports": ["wireIframeNav"]
+          "blurb": "Transitional compatibility export for Surf's legacy ContentFrame driver.",
+          "exports": []
         },
         {
           "path": "js/net-web/index.ts",

@@ -2,7 +2,7 @@
 // Lifecycle-only: the UI lives in view.ts (DOM-free — the editor is the
 // `CodeEditor` toolkit widget, the New Page dialog is `textFieldDialog`, and
 // the preview iframe's form/link interception is the focused typed driver
-// `frame-nav.ts`, driven through `ContentFrame.hostEl`).
+// the retained WebView navigation capability).
 
 import { toolkitApp } from "../../gui-app.ts";
 import { buildWeaveView, type WeaveView } from "./view.ts";

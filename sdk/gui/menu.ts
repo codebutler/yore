@@ -56,6 +56,8 @@ export interface MenuItem {
   label?: string;
   /** Widget rendered in the leading icon slot. */
   icon?: Icon;
+  /** Semantic icon name for retained callers that do not own legacy widgets. */
+  iconName?: string;
   /** A resolved CSS color rendered as a flat chip in the icon slot instead
    *  of `icon` (Stickies' paper picker). */
   swatch?: string;
@@ -912,6 +914,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
   if (it.disabled) row.noPointer();
 
   if (it.icon) row.child(it.icon);
+  else if (it.iconName) row.child(new Icon(it.iconName));
   else if (it.swatch) {
     const chip = new Box().flexNone().w(14).h(14).mR(6);
     chip.bg(it.swatch).border("rgb(0 0 0 / 0.25)");

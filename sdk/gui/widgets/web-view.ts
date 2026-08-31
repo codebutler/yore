@@ -27,6 +27,26 @@ export class RWebView extends RWidget {
   referrerPolicy(value: "no-referrer"): this {
     return this.content({ webReferrerPolicy: value });
   }
+
+  onLink(handler: (href: string) => void): this {
+    return this.onWebViewNavigationEvent((event) => {
+      if (event.navigation.type === "link") handler(event.navigation.href);
+    });
+  }
+
+  onForm(
+    handler: (
+      method: "GET" | "POST",
+      fields: Readonly<Record<string, string>>,
+      action: string,
+    ) => void,
+  ): this {
+    return this.onWebViewNavigationEvent((event) => {
+      if (event.navigation.type === "form") {
+        handler(event.navigation.verb, event.navigation.fields, event.navigation.action);
+      }
+    });
+  }
 }
 
 /** Trusted, in-process rendered document content. The closed profile selects a

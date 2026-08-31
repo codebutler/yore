@@ -1,4 +1,4 @@
-// Re-export surface for js/code-editor.js — a CodeMirror 6 setup for the
+// Re-export surface for sdk/platform/code-editor-vendor.ts — a CodeMirror 6 setup for the
 // in-world-web page editors (Weave, Text). We assemble the extensions
 // ourselves (no basicSetup) to keep the feature set deliberate: editing,
 // history, multi-selection, and syntax highlighting.

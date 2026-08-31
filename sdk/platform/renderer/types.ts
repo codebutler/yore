@@ -60,6 +60,7 @@ export type WidgetKind =
   | "text-run"
   | "field-label"
   | "text"
+  | "paragraph"
   | "code-block"
   | "heading"
   | "icon"
@@ -544,6 +545,7 @@ export interface InteractionState {
   readonly codeEditorChange?: boolean;
   readonly codeEditorSelection?: boolean;
   readonly codeEditorFocus?: boolean;
+  readonly webViewNavigation?: boolean;
 }
 
 export interface RetainedState {
@@ -710,6 +712,18 @@ export type RetainedEvent =
       readonly selection: CodeEditorSelection;
     }
   | { readonly type: "code-editor-focus"; readonly id: WidgetId }
+  | {
+      readonly type: "web-view-navigation";
+      readonly id: WidgetId;
+      readonly navigation:
+        | { readonly type: "link"; readonly href: string }
+        | {
+            readonly type: "form";
+            readonly verb: "GET" | "POST";
+            readonly fields: Readonly<Record<string, string>>;
+            readonly action: string;
+          };
+    }
   | {
       readonly type: "scroll";
       readonly id: WidgetId;

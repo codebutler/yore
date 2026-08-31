@@ -41,8 +41,8 @@
 //
 // sdk/gui stays decoupled from js/: the two js/ services this needs
 // (layeredBaseSheets, the keyboard broker) are reached via runtime dynamic
-// import() — the same seam CodeEditor uses for js/code-editor.js — so the
-// static module graph has no sdk→js edge and pure bun tests import cleanly.
+// import(), so the static module graph has no sdk→js edge and pure bun tests
+// import cleanly.
 
 import { Widget, type ClickInfo } from "./toolkit.ts";
 import { viewport } from "../platform/dom.ts";

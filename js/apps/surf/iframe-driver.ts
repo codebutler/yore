@@ -1,7 +1,7 @@
 // surf/iframe-driver.ts — the one DOM-owning module for Surf's iframe
 // navigation. The view hands the ContentFrame widget's opaque host element
 // over via `.hostEl()` (sdk/gui/toolkit.ts's ESCAPE HATCH); this module casts
-// it to a real HTMLIFrameElement and wires js/net-web/iframe-nav.js's
+// it to a real HTMLIFrameElement and wires the platform iframe-navigation helper's
 // link/form interception — the genuine third-party DOM integration surf's
 // zero-CSS toolkit view can't (and shouldn't) express itself.
 //

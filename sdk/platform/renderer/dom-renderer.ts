@@ -37,6 +37,7 @@ import { attachRichText, type EmbedInfo, type RichTextSurface } from "../rich-te
 import { printRichText, richTextOptions } from "./rich-text-recipes.ts";
 import { pdfBytesFromTallElement } from "../pdf-raster.ts";
 import { CodeEditorSurface } from "../code-editor.ts";
+import { wireIframeNav } from "../web-view-navigation.ts";
 
 interface Attachment {
   readonly id: WidgetId;
@@ -296,6 +297,8 @@ function elementFor(
       return document.createElement("span");
     case "code-block":
       return document.createElement("pre");
+    case "paragraph":
+      return document.createElement("p");
     case "list":
       return document.createElement("ul");
     case "application-window":
@@ -1166,6 +1169,33 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     });
     attachment.codeEditor = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
+  }
+  if (snapshot.kind === "web-view" && attachment.element instanceof HTMLIFrameElement) {
+    attachment.capabilityDisposers.push(
+      wireIframeNav(attachment.element, {
+        onLink: (href) => {
+          tree.events({
+            type: "web-view-navigation",
+            id: attachment.id,
+            navigation: { type: "link", href },
+          });
+        },
+        onPost: (fields, action) => {
+          tree.events({
+            type: "web-view-navigation",
+            id: attachment.id,
+            navigation: { type: "form", verb: "POST", fields, action },
+          });
+        },
+        onGet: (fields, action) => {
+          tree.events({
+            type: "web-view-navigation",
+            id: attachment.id,
+            navigation: { type: "form", verb: "GET", fields, action },
+          });
+        },
+      }),
+    );
   }
   if (snapshot.kind === "rich-text-editor") {
     const profile = snapshot.state.content.richTextProfile;

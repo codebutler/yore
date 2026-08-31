@@ -100,7 +100,6 @@ const SHARED_DOM_DEBT_FILES = new Set([
   "js/midi-fluidsynth.ts",
   "js/midi-playback.ts",
   "js/mobile.ts",
-  "js/net-web/iframe-nav.ts",
   "js/open-with-dialog.ts",
   "js/packages/verify.ts",
   "js/preview-stamp.ts",

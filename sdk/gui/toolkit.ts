@@ -46,10 +46,6 @@ import {
   wireTileBehaviors,
   iconTileSheet,
 } from "../../js/icon-tile.ts";
-// Type-only — erased at runtime, so CodeMirror is NOT pulled into the shared
-// toolkit bundle. CodeEditor loads js/code-editor.js via dynamic import() at
-// mount time (see #mount), so apps that never use an editor pay nothing.
-import type { createCodeEditor } from "../../js/code-editor.ts";
 import {
   styleRule,
   styleKeyframes,
@@ -85,7 +81,11 @@ import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
 export { RRichTextEditor as RichTextEditor } from "./widgets/rich-text-editor.ts";
+export { RCodeEditor as CodeEditor } from "./widgets/code-editor.ts";
 export type {
+  CodeEditorCollaborationId,
+  CodeEditorLanguage,
+  CodeEditorSelection,
   RichTextEmbedInfo,
   RichTextFormatCommand,
   RichTextFormatState,
@@ -5560,219 +5560,6 @@ export class TextArea extends Widget {
       el.style.overflowY = scrollH > maxPx ? "auto" : "hidden";
     };
     this.own(this.#text.onInput(grow));
-    return this;
-  }
-}
-
-// A CodeMirror 6 source editor — wraps js/code-editor.js's createCodeEditor
-// (markdown/html/wren grammars, our token-driven theme, undo history) as a
-// toolkit widget. js/code-editor.js stays a plain DOM-touching .js module
-// (outside the no-DOM gate, like the custom-element registrations gui-app.ts
-// owns); this widget is now its ONE caller, loaded lazily via dynamic import()
-// so CodeMirror never enters the shared toolkit bundle. CodeMirror's EditorView
-// measures itself at construction, so it must mount only once this element is
-// connected AND sized in the window's shadow root — weave/scribe hand-rolled
-// that ordering per app; this widget owns the deferral via the same "wait for
-// first live layout" ResizeObserver trick Canvas uses.
-export interface CodeEditorSelection {
-  line: number;
-  col: number;
-}
-
-export class CodeEditor extends Widget {
-  #handle: ReturnType<typeof createCodeEditor> | null = null;
-  #doc = "";
-  #language: string | null = null;
-  #ro = false;
-  #onChange: ((value: string) => void) | null = null;
-  #onUserEdit: (() => void) | null = null;
-  #onSelectionChange: ((sel: CodeEditorSelection) => void) | null = null;
-  #mounted = false;
-
-  constructor() {
-    super("div");
-    this.set("height", "100%").set("min-height", "0").set("min-width", "0");
-    const ro = new ResizeObserver(() => {
-      if (this.#mounted || !this.node.isConnected) return;
-      if (!this.node.clientWidth || !this.node.clientHeight) return;
-      ro.disconnect();
-      void this.#mount();
-    });
-    ro.observe(this.node);
-    this.disposers.push(() => ro.disconnect());
-    this.disposers.push(() => this.#handle?.destroy());
-  }
-
-  async #mount(): Promise<void> {
-    if (this.#mounted) return;
-    this.#mounted = true;
-    const { createCodeEditor } = await import("../../js/code-editor.ts");
-    this.#handle = createCodeEditor({
-      parent: this.node,
-      doc: this.#doc,
-      language: this.#language,
-      readOnly: this.#ro,
-      onChange: (v: string) => this.#onChange?.(v),
-      onUserEdit: () => this.#onUserEdit?.(),
-      onSelectionChange: () => this.#emitSelection(),
-    });
-  }
-
-  #emitSelection(): void {
-    if (!this.#onSelectionChange || !this.#handle) return;
-    const state = this.#handle.view.state;
-    const sel = state.selection.main;
-    const line = state.doc.lineAt(sel.head);
-    this.#onSelectionChange({ line: line.number, col: sel.head - line.from + 1 });
-  }
-
-  /** Set the INITIAL document text. Only takes effect before the editor has
-   *  mounted; once mounted, call `.setValue()` instead. */
-  doc(text: string): this {
-    this.#doc = text;
-    return this;
-  }
-
-  /** 'markdown' | 'html' | 'wren' | null (plain) — live-updatable after mount. */
-  language(lang: string | null): this {
-    this.#language = lang;
-    this.#handle?.setLanguage(lang);
-    return this;
-  }
-
-  readOnly(ro: boolean): this {
-    this.#ro = ro;
-    this.#handle?.setReadOnly(ro);
-    return this;
-  }
-
-  /** Fires on EVERY doc change that wasn't a `.setValue()` call (incl. remote
-   *  collab edits). */
-  onChange(fn: (value: string) => void): this {
-    this.#onChange = fn;
-    return this;
-  }
-
-  /** Fires only on a LOCAL user input/delete transaction — the subset of
-   *  onChange safe to drive a "dirty" flag from. */
-  onUserEdit(fn: () => void): this {
-    this.#onUserEdit = fn;
-    return this;
-  }
-
-  /** Fires with the current caret's 1-based line/col on every selection
-   *  change — a status-bar caret readout (Scribe). */
-  onSelectionChange(fn: (sel: CodeEditorSelection) => void): this {
-    this.#onSelectionChange = fn;
-    return this;
-  }
-
-  /** Current document text — the pending initial doc before mount, the live
-   *  CodeMirror doc after. */
-  getValue(): string {
-    return this.#handle ? this.#handle.getValue() : this.#doc;
-  }
-
-  /** The caret's current 1-based line/col (a status-bar readout that needs the
-   *  position on a doc change, not just on selection change). `{line:1,col:1}`
-   *  before the editor has mounted. */
-  getSelection(): CodeEditorSelection {
-    const view = this.#handle?.view;
-    if (!view) return { line: 1, col: 1 };
-    const sel = view.state.selection.main;
-    const line = view.state.doc.lineAt(sel.head);
-    return { line: line.number, col: sel.head - line.from + 1 };
-  }
-
-  /** Replace the document (doesn't count as a user edit). */
-  setValue(text: string): this {
-    this.#doc = text;
-    this.#handle?.setValue(text);
-    return this;
-  }
-
-  focus(): this {
-    this.#handle?.focus();
-    return this;
-  }
-
-  canUndo(): boolean {
-    return this.#handle?.canUndo() ?? false;
-  }
-  canRedo(): boolean {
-    return this.#handle?.canRedo() ?? false;
-  }
-  undo(): this {
-    this.#handle?.undo();
-    return this;
-  }
-  redo(): this {
-    this.#handle?.redo();
-    return this;
-  }
-
-  /** Append `text` on its own line at the end of the document (inserting a
-   *  leading newline first unless the doc already ends with one), place the
-   *  caret at `cursorOffset` inside the inserted text (or its end when
-   *  omitted), and focus — the "insert a Dictionary snippet at the cursor"
-   *  recipe (Scribe). No-op before the editor has mounted. */
-  insertAtEnd(text: string, cursorOffset: number | null = null): this {
-    const view = this.#handle?.view;
-    if (!view) return this;
-    const docEnd = view.state.doc.length;
-    const lastChar = docEnd === 0 ? "\n" : view.state.doc.sliceString(docEnd - 1, docEnd);
-    const prefix = lastChar === "\n" ? "" : "\n";
-    const insert = prefix + text + "\n";
-    const cursorAt =
-      cursorOffset != null
-        ? docEnd + prefix.length + cursorOffset
-        : docEnd + prefix.length + text.length;
-    view.dispatch({
-      changes: { from: docEnd, insert },
-      selection: { anchor: cursorAt, head: cursorAt },
-    });
-    view.focus();
-    return this;
-  }
-
-  /** Install (array) or clear (null) a collab extension — the editor↔Yjs
-   *  binding a document app's share.js builds (yCollab + undo keymap). The
-   *  extension is opaque here; code-editor.js reconfigures its collab
-   *  compartment with it. No-op before the editor has mounted. */
-  setCollab(ext: unknown[] | null): this {
-    this.#handle?.setCollab(ext);
-    return this;
-  }
-
-  /** Insert `text` at the caret (replacing any selection) — the scriptable
-   *  "insert at cursor" edit. Counts as a doc change (fires onChange). No-op
-   *  before mount. */
-  insertAtCursor(text: string): this {
-    const view = this.#handle?.view;
-    if (!view) return this;
-    view.dispatch(view.state.replaceSelection(text));
-    return this;
-  }
-
-  /** Append `text` as a new line at the END of the document (a leading
-   *  newline unless the doc is empty; no trailing newline) and place the
-   *  caret after it — the scriptable "add a line" edit. No-op before mount. */
-  appendLine(text: string): this {
-    const view = this.#handle?.view;
-    if (!view) return this;
-    const end = view.state.doc.length;
-    const insert = (end > 0 ? "\n" : "") + text;
-    view.dispatch({ changes: { from: end, insert }, selection: { anchor: end + insert.length } });
-    return this;
-  }
-
-  /** Replace the ENTIRE document with `text` as an editing transaction (fires
-   *  onChange — unlike setValue, which is a silent file-load reset). The
-   *  scriptable "set the document to …" edit. No-op before mount. */
-  replaceAll(text: string): this {
-    const view = this.#handle?.view;
-    if (!view) return this;
-    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
     return this;
   }
 }

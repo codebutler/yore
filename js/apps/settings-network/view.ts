@@ -511,9 +511,10 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     if (!text) return;
     btn.writeClipboard(text);
     btn.text("Copied!").disabled(true);
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       btn.text(restore).disabled(false);
     }, 1200);
+    btn.own(() => clearTimeout(timer));
   }
 
   const LEASES_EMPTY: VnetLease = { ip: "\0empty", mac: "" };

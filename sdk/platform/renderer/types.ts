@@ -275,7 +275,7 @@ export interface PaintState {
   readonly backdropBlur?: number;
   readonly texture?: "felt";
   readonly typography?: TypographyState;
-  readonly cursor?: "default" | "pointer" | "text" | "grab" | "grabbing" | "move";
+  readonly cursor?: "default" | "pointer" | "text" | "grab" | "grabbing" | "move" | "col-resize";
   readonly pointerEvents?: "auto" | "none";
   readonly touchAction?: "auto" | "none" | "manipulation";
   readonly userSelect?: "auto" | "none" | "text";

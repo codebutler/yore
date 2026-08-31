@@ -592,7 +592,9 @@ export class RWidget extends RetainedNode {
     return this.paint({ typography: { ...this.state.paint.typography, italic: true } });
   }
 
-  cursor(value: "default" | "pointer" | "text" | "grab" | "grabbing" | "move"): this {
+  cursor(
+    value: "default" | "pointer" | "text" | "grab" | "grabbing" | "move" | "col-resize",
+  ): this {
     return this.paint({ cursor: value });
   }
 
@@ -2075,12 +2077,23 @@ export interface RDataTableRowClickInfo {
   readonly ctrlOrMeta: boolean;
 }
 
+interface RDataTableColumnDrop {
+  readonly id: string;
+  readonly after: boolean;
+}
+
 export class RDataTable<T = unknown> extends RBox {
   readonly #model: TableGridModel<T>;
   #columns: readonly RDataTableColumn<T>[] = [];
   #rowClass: ((row: T, index: number) => string | null) | null = null;
   #onRowClick: ((row: T, index: number, info: RDataTableRowClickInfo) => void) | null = null;
   #onRowDoubleClick: ((row: T, index: number) => void) | null = null;
+  #renderedTable: RTable | null = null;
+  #columnCells = new Map<string, RWidget[]>();
+  #headerCells = new Map<string, RTableHeaderCell>();
+  #dragColumnId: string | null = null;
+  #resizeColumnId: string | null = null;
+  #resizeStartWidth = 0;
 
   constructor() {
     super("scroll-region");
@@ -2136,6 +2149,7 @@ export class RDataTable<T = unknown> extends RBox {
   #headerCell(header: TableGridModelHeader): RTableHeaderCell {
     const spec = this.#columns.find((column) => column.id === header.id);
     const cell = new RTableHeaderCell(header.label)
+      .relative()
       .w(header.width)
       .weight("bold")
       .align(spec?.align ?? "left")
@@ -2144,7 +2158,8 @@ export class RDataTable<T = unknown> extends RBox {
       .bg(rAccent(0.12))
       .color(rForeground(0.95))
       .borderBottom(rAccent(0.4))
-      .ellipsis();
+      .ellipsis()
+      .onDrag((event) => this.#dragHeader(header.id, event));
     if (header.sortable) {
       cell
         .cursor("pointer")
@@ -2162,10 +2177,34 @@ export class RDataTable<T = unknown> extends RBox {
         );
       }
     }
+    if (header.resizable) {
+      cell.child(
+        new RBox()
+          .absolute()
+          .top(0)
+          .right(0)
+          .w(6)
+          .h(percent(100))
+          .cursor("col-resize")
+          .noSelect()
+          .touchAction("none")
+          .semantics({ role: "separator", label: `Resize ${header.label || header.id}` })
+          .bg(rTransparent())
+          .hover((style) => style.bg(rAccent(0.5)))
+          .onClick(() => ({ type: "consume" }))
+          .onDrag((event) => this.#resizeHeader(header.id, event)),
+      );
+    }
+    this.#headerCells.set(header.id, cell);
+    this.#columnCells.set(header.id, [cell]);
     return cell;
   }
 
   #render(): void {
+    this.#renderedTable?.dispose();
+    this.#renderedTable = null;
+    this.#columnCells.clear();
+    this.#headerCells.clear();
     const headers = this.#model.headers();
     if (!headers.length) {
       this.replaceChildren([]);
@@ -2203,6 +2242,7 @@ export class RDataTable<T = unknown> extends RBox {
           .padX(10)
           .align(spec.align ?? "left")
           .ellipsis();
+        this.#columnCells.get(valueCell.columnId)?.push(cell);
         const content = spec.cell?.(valueCell.row) ?? spec.accessor(valueCell.row);
         if (content instanceof RetainedNode) cell.child(content);
         else cell.text(String(content ?? ""));
@@ -2210,9 +2250,83 @@ export class RDataTable<T = unknown> extends RBox {
       }
       body.child(row);
     }
-    this.replaceChildren([
-      new RTable().wFull().fixedLayout().borderCollapse().size(15).children([head, body]),
-    ]);
+    this.#renderedTable = new RTable()
+      .wFull()
+      .fixedLayout()
+      .borderCollapse()
+      .size(15)
+      .children([head, body]);
+    this.replaceChildren([this.#renderedTable]);
+  }
+
+  #resizeHeader(id: string, event: DragSample): RetainedEventResponse {
+    if (event.phase === "start") {
+      this.#resizeColumnId = id;
+      this.#resizeStartWidth = this.#model.headers().find((header) => header.id === id)?.width ?? 0;
+      return { type: "consume" };
+    }
+    if (this.#resizeColumnId !== id) return { type: "consume" };
+    if (event.phase === "cancel") {
+      const width = this.#model.resizeColumn(id, this.#resizeStartWidth, false);
+      this.#setColumnWidth(id, width);
+      this.#resizeColumnId = null;
+      return { type: "consume" };
+    }
+    const width = this.#model.resizeColumn(id, this.#resizeStartWidth + event.deltaX, false);
+    this.#setColumnWidth(id, width);
+    if (event.phase === "end") {
+      this.#resizeColumnId = null;
+      this.#model.resizeColumn(id, width, true);
+    }
+    return { type: "consume" };
+  }
+
+  #setColumnWidth(id: string, width: number): void {
+    for (const cell of this.#columnCells.get(id) ?? []) cell.w(width);
+  }
+
+  #dragHeader(id: string, event: DragSample): RetainedEventResponse {
+    if (event.phase === "start") {
+      this.#dragColumnId = id;
+      this.#showColumnDrop(undefined);
+      return { type: "prevent-default" };
+    }
+    if (this.#dragColumnId !== id) return { type: "consume" };
+    if (event.phase === "cancel") {
+      this.#dragColumnId = null;
+      this.#showColumnDrop(undefined);
+      return { type: "prevent-default" };
+    }
+    if (Math.hypot(event.deltaX, event.deltaY) < 4) return { type: "prevent-default" };
+    const target = this.#columnDropAt(event.clientX, event.clientY);
+    if (event.phase === "move") {
+      this.#showColumnDrop(target);
+      return { type: "prevent-default" };
+    }
+    const source = this.#dragColumnId;
+    this.#dragColumnId = null;
+    this.#showColumnDrop(undefined);
+    if (target) this.#model.reorderColumn(source, target.id, target.after);
+    return { type: "consume" };
+  }
+
+  #columnDropAt(x: number, y: number): RDataTableColumnDrop | undefined {
+    const root = this.measure();
+    if (x < root.left || x > root.right || y < root.top || y > root.bottom) return;
+    for (const [id, cell] of this.#headerCells) {
+      if (id === this.#dragColumnId) continue;
+      const bounds = cell.measure();
+      if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) continue;
+      return { id, after: x >= bounds.left + bounds.width / 2 };
+    }
+  }
+
+  #showColumnDrop(target: RDataTableColumnDrop | undefined): void {
+    for (const [id, cell] of this.#headerCells) {
+      cell.paint({
+        outline: target?.id === id ? { width: 1, color: rAccent(0.85), offset: -1 } : undefined,
+      });
+    }
   }
 }
 

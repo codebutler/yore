@@ -38,6 +38,48 @@ try {
   await win.getByRole("tab", { name: "Services", exact: true }).click();
   await win.getByText("Service", { exact: true }).waitFor();
   await win.screenshot({ path: `${out}/pc-950-network-services.png` });
+  const serviceHeader = win.getByRole("columnheader", { name: "Service" });
+  const serviceWidthBefore = (await serviceHeader.boundingBox())?.width;
+  const resizeService = win.getByRole("separator", { name: "Resize Service" });
+  const resizeBounds = await resizeService.boundingBox();
+  assert.ok(resizeBounds && serviceWidthBefore);
+  await page.mouse.move(
+    resizeBounds.x + resizeBounds.width / 2,
+    resizeBounds.y + resizeBounds.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    resizeBounds.x + resizeBounds.width / 2 + 30,
+    resizeBounds.y + resizeBounds.height / 2,
+    { steps: 6 },
+  );
+  await page.mouse.up();
+  const serviceWidthAfter = (await serviceHeader.boundingBox())?.width;
+  assert.ok(serviceWidthAfter && serviceWidthAfter >= serviceWidthBefore + 28);
+
+  const ipv4Header = win.getByRole("columnheader", { name: "IPv4" });
+  const ipv4Bounds = await ipv4Header.boundingBox();
+  const serviceBounds = await serviceHeader.boundingBox();
+  assert.ok(ipv4Bounds && serviceBounds);
+  await page.mouse.move(ipv4Bounds.x + 10, ipv4Bounds.y + ipv4Bounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(serviceBounds.x + 5, serviceBounds.y + serviceBounds.height / 2, {
+    steps: 6,
+  });
+  await page.mouse.up();
+  const serviceTable = win.locator('table:has(th:text-is("Service"))');
+  assert.deepEqual(
+    await serviceTable
+      .locator("th")
+      .evaluateAll((headers) => headers.map((header) => header.textContent)),
+    ["", "IPv4", "Service", "IPv6", ""],
+  );
+  const persistedColumns = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("yore-table.yore.settings-network.services-tcpip")),
+  );
+  assert.deepEqual(persistedColumns.columnOrder, ["status", "ipv4", "label", "ipv6", "copy"]);
+  assert.ok(persistedColumns.columnSizing.label >= 178);
+  await win.screenshot({ path: `${out}/pc-950-network-services-columns.png` });
   const copyButton = win.getByRole("button", { name: "Copy", exact: true }).first();
   await copyButton.click();
   await win.getByRole("button", { name: "Copied!", exact: true }).waitFor();
@@ -62,7 +104,7 @@ try {
   console.log(
     "PASS TCP/IP tabs, provider controls, clipboard command, data views, and cancel lifecycle",
   );
-  for (const name of ["general", "lan", "services", "internet"]) {
+  for (const name of ["general", "lan", "services", "services-columns", "internet"]) {
     console.log(`SHOT ${out}/pc-950-network-${name}.png`);
   }
 } finally {

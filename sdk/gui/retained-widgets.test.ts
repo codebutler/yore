@@ -911,6 +911,71 @@ test("retained data tables render headless sorting state into semantic table nod
   table.dispose();
 });
 
+test("retained DataTable resizes and reorders columns through typed drag geometry", () => {
+  const renderer = new RecordingRenderer();
+  const table = new DataTable<{ name: string; size: number }>()
+    .columns([
+      { id: "name", header: "Name", accessor: (row) => row.name, width: 100, minWidth: 60 },
+      { id: "size", header: "Size", accessor: (row) => row.size, width: 80 },
+    ])
+    .data([{ name: "Alpha", size: 12 }]);
+  table.mount(renderer, "retained-data-table");
+  const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+  const bounds = { left: 0, top: 0, right: 100, bottom: 20, width: 100, height: 20 };
+  const drag = (
+    id: RetainedNode["id"],
+    phase: "start" | "move" | "end",
+    clientX: number,
+    deltaX: number,
+  ) => ({
+    type: "drag" as const,
+    id,
+    phase,
+    pointerId: 3,
+    pointerType: "mouse" as const,
+    startX: 100,
+    startY: 10,
+    clientX,
+    clientY: 10,
+    deltaX,
+    deltaY: 0,
+    stepX: deltaX,
+    stepY: 0,
+    bounds,
+    modifiers,
+  });
+  const rendered = () => table.childNodes[0];
+  const headRow = () => rendered().childNodes[0].childNodes[0];
+  const bodyRow = () => rendered().childNodes[1].childNodes[0];
+
+  const firstTable = rendered();
+  const nameHeader = headRow().childNodes[0];
+  const resizeHandle = nameHeader.childNodes.at(-1) as RetainedNode;
+  renderer.emit(drag(resizeHandle.id, "start", 100, 0));
+  renderer.emit(drag(resizeHandle.id, "move", 140, 40));
+  expect(nameHeader.state.layout.width).toEqual({ unit: "px", value: 140 });
+  expect(bodyRow().childNodes[0].state.layout.width).toEqual({ unit: "px", value: 140 });
+  renderer.emit(drag(resizeHandle.id, "end", 140, 40));
+  expect(firstTable.lifecycle).toBe("disposed");
+  expect(headRow().childNodes[0].state.layout.width).toEqual({ unit: "px", value: 140 });
+
+  const nextNameHeader = headRow().childNodes[0];
+  const sizeHeader = headRow().childNodes[1];
+  const rect = (left: number, right: number) => ({
+    type: "rect" as const,
+    rect: { left, top: 0, right, bottom: 20, width: right - left, height: 20 },
+  });
+  renderer.emit(drag(nextNameHeader.id, "start", 20, 0));
+  renderer.commandResults.push(rect(0, 240), rect(140, 220));
+  renderer.emit(drag(nextNameHeader.id, "move", 210, 190));
+  expect(sizeHeader.state.paint.outline).toMatchObject({ width: 1, offset: -1 });
+  renderer.commandResults.push(rect(0, 240), rect(140, 220));
+  renderer.emit(drag(nextNameHeader.id, "end", 210, 190));
+  expect(headRow().childNodes.map((cell) => cell.state.content.text)).toEqual(["Size", "Name"]);
+  expect(bodyRow().childNodes.map((cell) => cell.state.content.text)).toEqual(["12", "Alpha"]);
+  table.dispose();
+});
+
 test("tab panes, stat tiles, trees, and icon actions compose without platform handles", () => {
   const current = signal<"status" | "files">("status");
   const status = new Box().child(new StatTile("Peers", signal("3")));

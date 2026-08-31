@@ -80,7 +80,7 @@ const categories = [
       "sdk/gui/listbox.ts": 1,
       "sdk/gui/menu.ts": 1,
       "sdk/gui/surface.ts": 2,
-      "sdk/gui/toolkit.ts": 42,
+      "sdk/gui/toolkit.ts": 40,
       "sdk/gui/window-surface.ts": 6,
     },
   },
@@ -125,7 +125,7 @@ const categories = [
     ceilings: {
       "sdk/gui/menu.ts": 1,
       "sdk/gui/surface.ts": 1,
-      "sdk/gui/toolkit.ts": 80,
+      "sdk/gui/toolkit.ts": 74,
       "sdk/gui/window-surface.ts": 27,
     },
   },

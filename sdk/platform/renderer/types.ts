@@ -83,6 +83,7 @@ export type WidgetKind =
   | "field-label"
   | "text"
   | "paragraph"
+  | "article"
   | "code-block"
   | "heading"
   | "icon"

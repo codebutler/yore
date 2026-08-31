@@ -4,12 +4,14 @@ import { RecordingRenderer, type RetainedNode } from "./retained.ts";
 import {
   bindKeyed,
   bindRetained,
+  Article,
   Badge,
   Box,
   Button,
   Canvas,
   Checkbox,
   CodeBlock,
+  ContentFrame,
   DataTable,
   Dot,
   EmptyState,
@@ -227,6 +229,31 @@ test("preformatted code blocks retain semantic content and typography", () => {
       content: { text: "first\nsecond" },
     },
   });
+});
+
+test("article and compatibility frame retain semantic native intent", () => {
+  const article = new Article().child(new Label("Reader content"));
+  const frame = new ContentFrame()
+    .sandbox("allow-same-origin allow-forms")
+    .referrerPolicy("no-referrer")
+    .src("yore://home/")
+    .srcdoc("<p>Preview</p>");
+
+  expect(article.snapshot()).toMatchObject({
+    kind: "article",
+    children: [{ kind: "label", state: { content: { text: "Reader content" } } }],
+  });
+  expect(frame.snapshot()).toMatchObject({
+    kind: "web-view",
+    state: {
+      content: {
+        webDocument: "<p>Preview</p>",
+        webSandbox: "allow-same-origin allow-forms",
+        webReferrerPolicy: "no-referrer",
+      },
+    },
+  });
+  expect(frame.state.content.webSource).toBeUndefined();
 });
 
 test("media players and web views retain capability state without native handles", () => {

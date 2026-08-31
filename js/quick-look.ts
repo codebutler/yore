@@ -604,7 +604,7 @@ function injectQuickLookChrome(html: string) {
 }
 
 async function renderPage(entry: QlEntry, tk: Engine) {
-  const { Box, ContentFrame, accent, fg } = tk;
+  const { Box, ContentFrame, fg } = tk;
   const wrap = new Box().flexRow();
   wrap.w("100%");
   wrap.h("60vh");
@@ -643,10 +643,10 @@ async function renderPage(entry: QlEntry, tk: Engine) {
     // scrollbar stylesheets — the glimpsed page then gets the desktop's custom
     // scrollbar instead of the native browser one. Falls back to a direct
     // src= load if the fetch fails.
-    frame.w("100%");
-    frame.h("100%");
-    frame.border(accent(0.3));
-    frame.bg("white");
+    frame.w({ unit: "percent", value: 100 });
+    frame.h({ unit: "percent", value: 100 });
+    frame.border({ token: "accent", opacity: 0.3 });
+    frame.bg({ rgb: [255, 255, 255], opacity: 1 });
     try {
       const res = await fetch(entry.file);
       if (!res.ok) throw new Error("HTTP " + res.status);
@@ -654,7 +654,7 @@ async function renderPage(entry: QlEntry, tk: Engine) {
     } catch {
       frame.src(entry.file);
     }
-    wrap.child(frame);
+    wrap.mountRetainedRoot(frame);
   }
   return wrap;
 }

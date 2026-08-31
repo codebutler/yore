@@ -326,6 +326,8 @@ function elementFor(
       return document.createElement("pre");
     case "paragraph":
       return document.createElement("p");
+    case "article":
+      return document.createElement("article");
     case "list":
       return document.createElement("ul");
     case "application-window":

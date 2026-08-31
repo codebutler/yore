@@ -97,6 +97,8 @@ export { RLabeledToolButton as LabeledToolButton } from "./widgets/labeled-tool-
 export { RThrobber as Throbber } from "./widgets/throbber.ts";
 export { RAudioPlayer as AudioPlayer } from "./widgets/audio-player.ts";
 export { RVideoPlayer as VideoPlayer } from "./widgets/video-player.ts";
+export { RArticle as Article } from "./widgets/article.ts";
+export { RContentFrame as ContentFrame } from "./widgets/content-frame.ts";
 export type {
   CodeEditorCollaborationId,
   CodeEditorLanguage,
@@ -2113,12 +2115,6 @@ export class CodeBlock extends Widget {
     // distinct face (flick's phosphor Courier) still overrides with `.font()`.
     this.font("inherit");
     if (text !== undefined) this.text(text);
-  }
-}
-/** A self-contained content region — the `<article>` (omnia's reader). */
-export class Article extends Widget {
-  constructor() {
-    super("article");
   }
 }
 /** A form-control caption — the `<label>`. (Label, the div, predates this;
@@ -4619,47 +4615,6 @@ export class TabbedPane extends TabStripBase {
   onChange(fn: (value: string) => void): this {
     this.changeCallbacks.push(fn);
     return this;
-  }
-}
-
-// A sandboxed iframe — owns the src/srcdoc/sandbox juggling every app that
-// embeds untrusted or generated HTML (weave's live preview, help's article
-// pane, surf's page frame) hand-rolled as a pair of tiny dom-host.js setters.
-// `.src`/`.srcdoc` each clear the OTHER attribute first (an iframe can't hold
-// both — setting one while the other is stale is a classic footgun). Document
-// wiring that needs real DOM access (link/form interception reading
-// `contentDocument`, as in surf/weave's `wireFrame` and help's
-// `wireFrameLinks`) stays app-specific and OUT of this widget — hand the
-// element to that DOM-owning helper through the counted temporary native-node
-// getter. This widget only owns the three iframe-level knobs
-// that are pure attribute/property sets, no contentDocument reach-in.
-export class ContentFrame extends Widget {
-  constructor() {
-    super("iframe");
-  }
-  /** Set the `sandbox` attribute (e.g. "allow-same-origin allow-forms"). */
-  sandbox(value: string): this {
-    this.node.setAttribute("sandbox", value);
-    return this;
-  }
-  referrerPolicy(policy: "no-referrer"): this {
-    this.node.setAttribute("referrerpolicy", policy);
-    return this;
-  }
-  /** Navigate to a real URL — clears any `srcdoc`. */
-  src(url: string): this {
-    this.node.removeAttribute("srcdoc");
-    this.node.setAttribute("src", url);
-    return this;
-  }
-  /** Load inline HTML (no real URL) — clears any `src`. */
-  srcdoc(html: string): this {
-    this.node.removeAttribute("src");
-    this.node.setAttribute("srcdoc", html);
-    return this;
-  }
-  onLoad(fn: () => void): this {
-    return this.own(listen(this.node, "load", fn));
   }
 }
 

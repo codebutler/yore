@@ -93,6 +93,9 @@ import { RText } from "./widgets/text.ts";
 export { RParagraph } from "./widgets/paragraph.ts";
 import { RParagraph } from "./widgets/paragraph.ts";
 
+export { RArticle } from "./widgets/article.ts";
+import { RArticle } from "./widgets/article.ts";
+
 export { RHeading } from "./widgets/heading.ts";
 import { RHeading } from "./widgets/heading.ts";
 
@@ -113,6 +116,8 @@ import { RVideoPlayer } from "./widgets/video-player.ts";
 
 export { RWebView } from "./widgets/web-view.ts";
 import { RWebView } from "./widgets/web-view.ts";
+export { RContentFrame } from "./widgets/content-frame.ts";
+import { RContentFrame } from "./widgets/content-frame.ts";
 export { REngineSurface } from "./widgets/engine-surface.ts";
 import { REngineSurface } from "./widgets/engine-surface.ts";
 export { RHtmlDocument } from "./widgets/html-document.ts";
@@ -329,6 +334,7 @@ export {
   RPanel as Panel,
   RText as Text,
   RParagraph as Para,
+  RArticle as Article,
   RHeading as Heading,
   RIcon as Icon,
   RImage as Image,
@@ -336,6 +342,7 @@ export {
   RAudioPlayer as AudioPlayer,
   RVideoPlayer as VideoPlayer,
   RWebView as WebView,
+  RContentFrame as ContentFrame,
   REngineSurface as EngineSurface,
   RHtmlDocument as HtmlDocument,
   RRichTextEditor as RichTextEditor,

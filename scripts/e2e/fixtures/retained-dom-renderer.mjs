@@ -56,6 +56,7 @@ export async function runRetainedDomContract() {
     .append(tall);
   const grid = new Grid(3)
     .gap(5)
+    .alignContent("start")
     .ariaLabel("Base grid")
     .children([new Label("one"), new Label("two"), new Label("three")]);
   const stack = new Stack()
@@ -221,6 +222,7 @@ export async function runRetainedDomContract() {
   const basePrimitives = {
     gridDisplay: getComputedStyle(gridElement).display,
     gridColumnCount: getComputedStyle(gridElement).gridTemplateColumns.split(" ").length,
+    gridAlignContent: getComputedStyle(gridElement).alignContent,
     stackPosition: getComputedStyle(stackElement).position,
     overlayPosition: getComputedStyle(overlayElement).position,
     overlayInset: getComputedStyle(overlayElement).inset,

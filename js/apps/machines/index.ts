@@ -13,7 +13,12 @@
 // entirely through sdk/platform/dom.ts's opaque-handle helpers. The reactive
 // chrome lives in view.ts/gallery-view.ts/vm-view.ts.
 
-import { toolkitApp, mountToolkitWindow, mountToolkitInstanceWindow } from "../../gui-app.ts";
+import {
+  toolkitApp,
+  mountToolkitWindow,
+  mountToolkitInstanceWindow,
+  onWindowClose,
+} from "../../gui-app.ts";
 import { showWindowGroup, closeWindow, TOPIC_BEFORE_CLOSE } from "../../window-actions.ts";
 import { on as busOn } from "../../bus.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
@@ -464,6 +469,7 @@ export function createMachines() {
           onOk: () => confirm(galleryView?.selected.get()),
         }),
     );
+    if (galleryView) onWindowClose(win, () => galleryView.dispose());
   }
 
   // "Settings" opens a sheet on the manager window (same shape as the New

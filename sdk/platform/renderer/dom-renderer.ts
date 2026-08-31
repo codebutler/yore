@@ -486,6 +486,21 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
     } as const;
     setStyle(style, "justify-content", changes.justify && values[changes.justify]);
   }
+  if ("contentAlign" in changes) {
+    const values = {
+      start: "start",
+      center: "center",
+      end: "end",
+      stretch: "stretch",
+      between: "space-between",
+      around: "space-around",
+    } as const;
+    setStyle(
+      style,
+      "align-content",
+      changes.contentAlign === undefined ? undefined : values[changes.contentAlign],
+    );
+  }
   if ("wrap" in changes)
     setStyle(
       style,

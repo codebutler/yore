@@ -85,6 +85,7 @@ try {
   assert.deepEqual(result.basePrimitives, {
     gridDisplay: "grid",
     gridColumnCount: 3,
+    gridAlignContent: "start",
     stackPosition: "relative",
     overlayPosition: "absolute",
     overlayInset: "0px",

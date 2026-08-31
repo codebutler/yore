@@ -181,8 +181,12 @@ test("typed layout and content primitives produce closed semantic state", () => 
   });
   expect(new Label("Block label").kind).toBe("label");
   expect(new Span("Inline text").kind).toBe("text-run");
-  const adaptive = new Grid().gridAutoColumns(88);
-  expect(adaptive.state.layout).toMatchObject({ mode: "grid", autoColumnsMin: 88 });
+  const adaptive = new Grid().gridAutoColumns(88).alignContent("start");
+  expect(adaptive.state.layout).toMatchObject({
+    mode: "grid",
+    autoColumnsMin: 88,
+    contentAlign: "start",
+  });
   expect(adaptive.state.layout.columns).toBeUndefined();
   adaptive.cols(3);
   expect(adaptive.state.layout).toMatchObject({ mode: "grid", columns: 3 });

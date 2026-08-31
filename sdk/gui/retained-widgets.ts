@@ -228,6 +228,10 @@ export class RWidget extends RetainedNode {
     return this.layout({ justify: value });
   }
 
+  alignContent(value: "start" | "center" | "end" | "stretch" | "between" | "around"): this {
+    return this.layout({ contentAlign: value });
+  }
+
   fill(): this {
     return this.layout({ width: fillLength(), height: fillLength() });
   }

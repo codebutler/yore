@@ -102,6 +102,7 @@ export interface LayoutState {
   readonly margin?: Insets;
   readonly align?: "start" | "center" | "end" | "stretch";
   readonly justify?: "start" | "center" | "end" | "between" | "around";
+  readonly contentAlign?: "start" | "center" | "end" | "stretch" | "between" | "around";
   readonly wrap?: boolean;
   readonly columns?: number;
   readonly autoColumnsMin?: number;

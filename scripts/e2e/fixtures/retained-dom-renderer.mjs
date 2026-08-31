@@ -9,15 +9,15 @@ export function runRetainedDomContract() {
   const field = new RetainedNode("text-field")
     .control({ value: "abcdef" })
     .semantics({ label: "Retained field" })
-    .onInput((event) => {
+    .onInputEvent((event) => {
       routedEvents.push(`input:${event.value}`);
       return { type: "prevent-default" };
     })
-    .onKey((event) => {
+    .onKeyEvent((event) => {
       routedEvents.push(`key:${event.kind}:${event.key}`);
       return event.key === "Enter" ? { type: "consume" } : undefined;
     })
-    .onFocus((event) => routedEvents.push(`focus:${event.focused}`));
+    .onFocusEvent((event) => routedEvents.push(`focus:${event.focused}`));
   const left = new RetainedNode("column").append(field);
   const right = new RetainedNode("column");
 

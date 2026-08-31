@@ -64,12 +64,12 @@ describe("retained widget kernel", () => {
     const renderer = new RecordingRenderer();
     const calls: string[] = [];
     const root = new RetainedNode("column")
-      .onInput(() => calls.push("root capture"), "capture")
-      .onInput(() => {
+      .onInputEvent(() => calls.push("root capture"), "capture")
+      .onInputEvent(() => {
         calls.push("root bubble");
         return { type: "consume" };
       });
-    const field = new RetainedNode("text-field").onInput((event) => {
+    const field = new RetainedNode("text-field").onInputEvent((event) => {
       calls.push(`field ${event.value}`);
       expect(field.state.control.value).toBe(event.value);
       return { type: "prevent-default" };
@@ -102,8 +102,8 @@ describe("retained widget kernel", () => {
 
     expect(child.id).toBe(4);
     expect(child.parent).toBe(right);
-    expect(left.children).toEqual([]);
-    expect(right.children).toEqual([child]);
+    expect(left.childNodes).toEqual([]);
+    expect(right.childNodes).toEqual([child]);
     expect(renderer.batches[0]).toEqual([
       { type: "children", id: left.id, children: [] },
       {
@@ -128,7 +128,7 @@ describe("retained widget kernel", () => {
 
     expect(row.id).toBe(2);
     expect(row.lifecycle).toBe("mounted");
-    expect(root.children).toEqual([row]);
+    expect(root.childNodes).toEqual([row]);
   });
 
   test("keyed reconciliation moves identities and disposes removed scopes once", () => {

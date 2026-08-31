@@ -72,12 +72,12 @@ function emptyState(): RetainedState {
 
 function setRoot(node: RetainedNode, root: MountedRoot<unknown, unknown> | null): void {
   node._root = root;
-  for (const child of node.children) setRoot(child, root);
+  for (const child of node.childNodes) setRoot(child, root);
 }
 
 function setLifecycle(node: RetainedNode, lifecycle: RetainedLifecycle): void {
   node._lifecycle = lifecycle;
-  for (const child of node.children) setLifecycle(child, lifecycle);
+  for (const child of node.childNodes) setLifecycle(child, lifecycle);
 }
 
 function assertAlive(node: RetainedNode): void {
@@ -107,7 +107,7 @@ function interactionFor(type: RetainedEvent["type"]): keyof InteractionState {
 
 export class RetainedNode {
   readonly id = widgetId();
-  readonly children: RetainedNode[] = [];
+  readonly childNodes: RetainedNode[] = [];
   readonly state = emptyState();
   parent: RetainedNode | null = null;
   _root: MountedRoot<unknown, unknown> | null = null;
@@ -136,7 +136,7 @@ export class RetainedNode {
         semantics: { ...this.state.semantics },
         interactions: { ...this.state.interactions },
       },
-      children: this.children.map((child) => child.snapshot()),
+      children: this.childNodes.map((child) => child.snapshot()),
     };
   }
 
@@ -171,35 +171,35 @@ export class RetainedNode {
     return this.#on("press", handler, phase);
   }
 
-  onInput(
+  onInputEvent(
     handler: RetainedEventHandler<Extract<RetainedEvent, { type: "input" }>>,
     phase: RetainedEventPhase = "bubble",
   ): this {
     return this.#on("input", handler, phase);
   }
 
-  onChange(
+  onChangeEvent(
     handler: RetainedEventHandler<Extract<RetainedEvent, { type: "change" }>>,
     phase: RetainedEventPhase = "bubble",
   ): this {
     return this.#on("change", handler, phase);
   }
 
-  onKey(
+  onKeyEvent(
     handler: RetainedEventHandler<Extract<RetainedEvent, { type: "key" }>>,
     phase: RetainedEventPhase = "bubble",
   ): this {
     return this.#on("key", handler, phase);
   }
 
-  onFocus(
+  onFocusEvent(
     handler: RetainedEventHandler<Extract<RetainedEvent, { type: "focus" }>>,
     phase: RetainedEventPhase = "bubble",
   ): this {
     return this.#on("focus", handler, phase);
   }
 
-  onScroll(
+  onScrollEvent(
     handler: RetainedEventHandler<Extract<RetainedEvent, { type: "scroll" }>>,
     phase: RetainedEventPhase = "bubble",
   ): this {
@@ -212,7 +212,7 @@ export class RetainedNode {
   }
 
   append(child: RetainedNode): this {
-    return this.insert(child, this.children.length);
+    return this.insert(child, this.childNodes.length);
   }
 
   insert(child: RetainedNode, index: number): this {
@@ -223,15 +223,15 @@ export class RetainedNode {
     const oldParent = child.parent;
     const oldRoot = child._root;
     if (oldParent) {
-      const oldIndex = oldParent.children.indexOf(child);
-      if (oldIndex >= 0) oldParent.children.splice(oldIndex, 1);
+      const oldIndex = oldParent.childNodes.indexOf(child);
+      if (oldIndex >= 0) oldParent.childNodes.splice(oldIndex, 1);
       oldParent.#queueChildren();
     }
 
-    const existing = this.children.indexOf(child);
-    if (existing >= 0) this.children.splice(existing, 1);
-    const at = Math.max(0, Math.min(index, this.children.length));
-    this.children.splice(at, 0, child);
+    const existing = this.childNodes.indexOf(child);
+    if (existing >= 0) this.childNodes.splice(existing, 1);
+    const at = Math.max(0, Math.min(index, this.childNodes.length));
+    this.childNodes.splice(at, 0, child);
     child.parent = this;
 
     const newRoot = this._root;
@@ -254,16 +254,16 @@ export class RetainedNode {
     assertAlive(this);
     const keep = new Set(children);
     if (keep.size !== children.length) throw new Error("duplicate retained child");
-    for (const child of this.children.slice()) if (!keep.has(child)) this.remove(child);
+    for (const child of this.childNodes.slice()) if (!keep.has(child)) this.remove(child);
     children.forEach((child, index) => this.insert(child, index));
     return this;
   }
 
   remove(child: RetainedNode): boolean {
     assertAlive(this);
-    const index = this.children.indexOf(child);
+    const index = this.childNodes.indexOf(child);
     if (index < 0) return false;
-    this.children.splice(index, 1);
+    this.childNodes.splice(index, 1);
     child.parent = null;
     setRoot(child, null);
     setLifecycle(child, "detached");
@@ -271,14 +271,14 @@ export class RetainedNode {
     return true;
   }
 
-  clear(): this {
+  clearChildren(): this {
     assertAlive(this);
-    for (const child of this.children) {
+    for (const child of this.childNodes) {
       child.parent = null;
       setRoot(child, null);
       setLifecycle(child, "detached");
     }
-    this.children.length = 0;
+    this.childNodes.length = 0;
     this.#queueChildren();
     return this;
   }
@@ -341,11 +341,11 @@ export class RetainedNode {
     if (this.parent) {
       const parent = this.parent;
       this.parent = null;
-      const index = parent.children.indexOf(this);
-      if (index >= 0) parent.children.splice(index, 1);
+      const index = parent.childNodes.indexOf(this);
+      if (index >= 0) parent.childNodes.splice(index, 1);
       parent.#queueChildren();
     }
-    while (this.children.length) this.children[0].dispose();
+    while (this.childNodes.length) this.childNodes[0].dispose();
     this.#handlers.clear();
     for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();
     this._lifecycle = "disposed";
@@ -391,7 +391,7 @@ export class RetainedNode {
     this._root?.queue({
       type: "children",
       id: this.id,
-      children: this.children.map((child) => child.snapshot()),
+      children: this.childNodes.map((child) => child.snapshot()),
     });
   }
 }
@@ -472,7 +472,7 @@ class MountedRoot<TTarget, TTree> {
   #dispatch(event: RetainedEvent): RetainedEventResponse {
     const find = (node: RetainedNode): RetainedNode | null => {
       if (node.id === event.id) return node;
-      for (const child of node.children) {
+      for (const child of node.childNodes) {
         const found = find(child);
         if (found) return found;
       }

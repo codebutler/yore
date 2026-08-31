@@ -1,7 +1,68 @@
 import { expect, test } from "bun:test";
 import { signal } from "./reactive.ts";
-import { RecordingRenderer } from "./retained.ts";
-import { bindKeyed, bindRetained, RBox, RLabel } from "./retained-widgets.ts";
+import { RecordingRenderer, type RetainedNode } from "./retained.ts";
+import {
+  bindKeyed,
+  bindRetained,
+  Box,
+  Button,
+  Label,
+  RBox,
+  RLabel,
+  Window,
+} from "./retained-widgets.ts";
+import { mountView } from "./view.ts";
+import type { WindowChrome } from "./toolkit.ts";
+
+test("existing semantic fluent trees construct as retained state", () => {
+  const renderer = new RecordingRenderer();
+  let saved = false;
+  const tree = new Box()
+    .flexCol()
+    .gap(8)
+    .children([
+      new Label().text("Hello"),
+      new Button().text("Save").onPress(() => void (saved = true)),
+    ]);
+
+  expect(renderer.mounts).toHaveLength(0);
+  tree.mount(renderer, "compatibility-test");
+  expect(renderer.mounts[0].root).toMatchObject({
+    kind: "box",
+    state: { layout: { mode: "column", gap: 8 } },
+    children: [
+      { kind: "label", state: { content: { text: "Hello" } } },
+      { kind: "button", state: { content: { text: "Save" } } },
+    ],
+  });
+  expect(saved).toBe(false);
+});
+
+test("mountView mounts and disposes one retained application root", () => {
+  const renderer = new RecordingRenderer();
+  const visible = signal(true);
+  const chrome: WindowChrome = {
+    root: null as never,
+    mountRetained(root: RetainedNode) {
+      const mounted = root.mount(renderer, "window-chrome");
+      return () => mounted.dispose();
+    },
+    setTitle() {},
+    onKey() {},
+    activate() {},
+    visible,
+  };
+  const view = mountView(chrome, (cx) => ({
+    root: new Window(cx.chrome).children([new Label("Mounted")]),
+  }));
+
+  expect(renderer.mounts).toHaveLength(1);
+  expect(view.root.lifecycle).toBe("mounted");
+  view.dispose();
+  view.dispose();
+  expect(view.root.lifecycle).toBe("disposed");
+  expect(renderer.unmounts).toHaveLength(1);
+});
 
 test("double-click handlers receive the typed click count", () => {
   const renderer = new RecordingRenderer();

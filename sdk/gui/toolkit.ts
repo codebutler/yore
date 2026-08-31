@@ -77,6 +77,8 @@ import {
 // selection, keys, composition) ride the platform's TextField primitive —
 // typed value samples instead of `as KeyboardEvent` casts in widget code.
 import { attachTextField, type TextField } from "../platform/text-input.ts";
+import { DomRetainedRenderer } from "../platform/renderer/dom-renderer.ts";
+import { type RetainedNode } from "./retained.ts";
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
@@ -260,6 +262,9 @@ export interface DraggableOpts {
 // `setTitle` retitles the window, `onKey` registers a window-level key handler.
 export interface WindowChrome {
   readonly root: Widget;
+  /** @internal Mount one semantic retained application root into this chrome.
+   *  The target and renderer attachment remain private to the toolkit. */
+  mountRetained(root: RetainedNode): Dispose;
   setTitle(title: string): void;
   onKey(handler: (e: KeyInfo) => boolean | void): void;
   /** Bring the window to front (the host's activateWindow) — call from
@@ -1587,6 +1592,21 @@ export class Widget {
   own(d: Dispose): this {
     this.disposers.push(d);
     return this;
+  }
+
+  /** @internal Compatibility attachment for a complete retained tree. New
+   *  application code reaches this only through `mountView`; it never receives
+   *  the target element or renderer attachment. */
+  mountRetainedRoot(root: RetainedNode): Dispose {
+    const mounted = root.mount(new DomRetainedRenderer(), this.node);
+    let disposed = false;
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      mounted.dispose();
+    };
+    this.own(dispose);
+    return dispose;
   }
 
   /** Fire the widget's own click programmatically (a keyboard Enter/Space on a

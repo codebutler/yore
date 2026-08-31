@@ -13,6 +13,7 @@ import type {
 } from "../platform/renderer/types.ts";
 import { effect, root as ownerRoot, type ReadSignal, type Signal } from "./reactive.ts";
 import { RetainedKeyedChildren, RetainedNode } from "./retained.ts";
+import type { WindowChrome } from "./toolkit.ts";
 
 export type PressSample = Extract<RetainedEvent, { type: "press" }>;
 
@@ -42,6 +43,10 @@ export class RWidget extends RetainedNode {
   addChildren(children: readonly RetainedNode[]): this {
     for (const child of children) this.append(child);
     return this;
+  }
+
+  children(children: readonly RetainedNode[]): this {
+    return this.addChildren(children);
   }
 
   text(value: string): this {
@@ -110,6 +115,10 @@ export class RWidget extends RetainedNode {
 
   p(value: number): this {
     return this.layout({ padding: insets(value) });
+  }
+
+  padding(value: number): this {
+    return this.p(value);
   }
 
   padX(value: number): this {
@@ -189,6 +198,44 @@ export class RBox extends RWidget {
   }
 }
 
+export class RRow extends RWidget {
+  constructor() {
+    super("row");
+    this.flexRow();
+  }
+}
+
+export class RColumn extends RWidget {
+  constructor() {
+    super("column");
+    this.flexCol();
+  }
+}
+
+export class RScrollView extends RWidget {
+  constructor() {
+    super("scroll-view", "scroll-region");
+    this.flexCol().scrollY();
+  }
+}
+
+export class RWindow extends RWidget {
+  constructor(private readonly chrome: WindowChrome) {
+    super("application-window", "window");
+    this.flexCol().fill();
+  }
+
+  title(value: string): this {
+    this.chrome.setTitle(value);
+    return this;
+  }
+
+  onKey(handler: Parameters<WindowChrome["onKey"]>[0]): this {
+    this.chrome.onKey(handler);
+    return this;
+  }
+}
+
 export class RLabel extends RWidget {
   constructor(text?: string) {
     super("label");
@@ -249,11 +296,15 @@ export class RInput extends RWidget {
   }
 
   onValue(handler: (value: string) => void): this {
-    return this.onInput((event) => handler(event.value));
+    return this.onInput(handler);
+  }
+
+  onInput(handler: (value: string) => void): this {
+    return this.onInputEvent((event) => handler(event.value));
   }
 
   onEnter(handler: (value: string) => void): this {
-    return this.onKey((event) => {
+    return this.onKeyEvent((event) => {
       if (event.kind !== "down" || event.key !== "Enter") return;
       handler(this.state.control.value ?? "");
       return { type: "consume" };
@@ -261,7 +312,7 @@ export class RInput extends RWidget {
   }
 
   onEscape(handler: () => void): this {
-    return this.onKey((event) => {
+    return this.onKeyEvent((event) => {
       if (event.kind !== "down" || event.key !== "Escape") return;
       handler();
       return { type: "consume" };
@@ -269,13 +320,21 @@ export class RInput extends RWidget {
   }
 
   onBlurValue(handler: (value: string) => void): this {
-    return this.onFocus((event) => {
+    return this.onBlur(handler);
+  }
+
+  onBlur(handler: (value: string) => void): this {
+    return this.onFocusEvent((event) => {
       if (!event.focused) handler(this.state.control.value ?? "");
     });
   }
 
   clearValue(): this {
     return this.control({ value: "" });
+  }
+
+  clear(): this {
+    return this.clearValue();
   }
 
   autofocus(): this {
@@ -351,3 +410,36 @@ export function bindKeyed<T, K>(
   );
   return parent;
 }
+
+export function each<T>(
+  source: ReadSignal<readonly T[]>,
+  create: (value: T) => RetainedNode,
+): RBox {
+  return bindKeyed(new RBox(), source, (value) => value, create) as RBox;
+}
+
+// Stage-1 compatibility surface: these are the existing semantic authoring
+// names, backed by retained state. The R-prefixed names remain temporarily for
+// already-landed kernel fixtures and disappear once the family migration is
+// complete.
+export {
+  RWidget as Widget,
+  RWindow as Window,
+  RBox as Box,
+  RRow as Row,
+  RColumn as Column,
+  RScrollView as ScrollView,
+  RLabel as Label,
+  RIcon as Icon,
+  RButton as Button,
+  RInput as Input,
+  RListRow as ListRow,
+  RStatusBar as StatusBar,
+  RSegmented as Segmented,
+  bindRetained as bindWidget,
+  rAccent as accent,
+  rForeground as fg,
+  rWarning as warn,
+  rWindow as bgWindow,
+  rTransparent as transparent,
+};

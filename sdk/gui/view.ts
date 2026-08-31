@@ -14,6 +14,7 @@
 
 import { type Widget, type WindowChrome, type KeyInfo } from "./toolkit.ts";
 import { signal, root as ownerRoot, untrack, type Dispose } from "./reactive.ts";
+import { RetainedNode } from "./retained.ts";
 
 // Re-exported for apps building under a View's ownership scope: register a
 // cleanup (a store subscription, a timer) that runs when the View disposes.
@@ -89,7 +90,8 @@ export interface ViewCx {
 // A view setup: runs once, wires the retained tree, and returns its root widget
 // plus any app-facing handle (an engine, a focusInput, …). Mirrors a Solid
 // component — a function, not a class with render().
-export type ViewSetup<H extends { root: Widget }> = (cx: ViewCx) => H;
+export type ViewRoot = Widget | RetainedNode;
+export type ViewSetup<H extends { root: ViewRoot }> = (cx: ViewCx) => H;
 
 // One parsed keymap chord. `mod` means ctrl-or-meta (the cross-platform
 // accelerator); a chord with any of ctrl/meta/mod set is a "modifier chord".
@@ -133,7 +135,7 @@ function chordMatches(c: Chord, e: KeyInfo): boolean {
 // Build `setup` against `chrome` under a Solid ownership root, so all of its
 // bindings/effects/entities auto-dispose together when `dispose` is called.
 // Returns the setup's handle plus that disposer.
-export function mountView<H extends { root: Widget }>(
+export function mountView<H extends { root: ViewRoot }>(
   chrome: WindowChrome,
   setup: ViewSetup<H>,
 ): H & { dispose: Dispose } {
@@ -173,10 +175,19 @@ export function mountView<H extends { root: Widget }>(
   };
 
   let handle!: H;
-  let dispose!: Dispose;
+  let disposeOwner!: Dispose;
   ownerRoot((d) => {
-    dispose = d;
+    disposeOwner = d;
     handle = setup(cx);
   });
+  const disposeRoot =
+    handle.root instanceof RetainedNode ? chrome.mountRetained(handle.root) : () => {};
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    disposeOwner();
+    disposeRoot();
+  };
   return { ...handle, dispose };
 }

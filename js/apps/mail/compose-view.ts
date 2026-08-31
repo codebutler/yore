@@ -11,16 +11,19 @@ import {
   Input,
   TextArea,
   Button,
+  GhostButton,
   Spacer,
   Icon,
   accent,
   fg,
-  type ClickInfo,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+  bgInput,
+  bgWindow,
+} from "../../../sdk/gui/retained-widgets.ts";
+import type { WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 
 export interface ComposeViewOpts {
-  onPickRecipient: (bounds: ClickInfo) => void;
+  onPickRecipient: (bounds: { left: number; bottom: number }) => void;
   onSubjectInput: () => void;
   onBodyInput: () => void;
   onDiscard: () => void;
@@ -38,33 +41,39 @@ export interface ComposeViewHandle {
   /** Disable Send while a send is in flight. */
   setSending(on: boolean): void;
   focusBody(): void;
+  dispose(): void;
 }
 
 function fieldLabel(text: string): Label {
   return new Label().text(text).w(64).size(13).color(fg(0.7));
 }
 
-export function buildComposeView(chrome: WindowChrome, opts: ComposeViewOpts): ComposeViewHandle {
+function composeView(
+  chrome: WindowChrome,
+  opts: ComposeViewOpts,
+): Omit<ComposeViewHandle, "dispose"> {
   const toLabel = new Label().text("Select recipient…").grow().ellipsis();
   // The recipient picker: a bordered button that opens a context menu anchored
   // at its own click bounds (no held element).
-  const toButton = new Box()
+  const toButton = new GhostButton()
     .flexRow()
     .gap(6)
     .grow()
     .minW(0)
     .padX(8)
     .h(24)
-    .bg("var(--bg-input)")
+    .bg(bgInput())
     .border(accent(0.4))
     .cursor("pointer")
     .hover((s) => s.bg(accent(0.06)))
+    .ariaLabel("Choose recipient")
     .children([toLabel, new Icon("chevron-down").w(14).h(14).opacity(0.7)])
-    .onClick((e) => opts.onPickRecipient(e));
+    .onClick((event) => opts.onPickRecipient(event.bounds));
 
   const subject = new Input()
     .grow()
     .minW(0)
+    .ariaLabel("Subject")
     .onInput(() => opts.onSubjectInput());
 
   const headers = new Box()
@@ -88,13 +97,14 @@ export function buildComposeView(chrome: WindowChrome, opts: ComposeViewOpts): C
   const body = new TextArea()
     .grow()
     .minH(0)
-    .resizable("none")
+    .resize("none")
     .p(8)
+    .ariaLabel("Message body")
     .onInput(() => opts.onBodyInput());
 
   const status = new Label().text("").grow().ellipsis().size(12).color(fg(0.6));
-  const discardBtn = new Button("Discard").onClick(() => opts.onDiscard());
-  const sendBtn = new Button("Send").onClick(() => opts.onSend());
+  const discardBtn = new Button().text("Discard").onClick(() => opts.onDiscard());
+  const sendBtn = new Button().text("Send").onClick(() => opts.onSend());
   const actions = new Box()
     .flexRow()
     .items("center")
@@ -106,7 +116,7 @@ export function buildComposeView(chrome: WindowChrome, opts: ComposeViewOpts): C
   const root = new Window(chrome)
     .flexCol()
     .fill()
-    .bg("var(--bg-window)")
+    .bg(bgWindow())
     .color(fg())
     .children([headers, body, actions]);
 
@@ -121,4 +131,8 @@ export function buildComposeView(chrome: WindowChrome, opts: ComposeViewOpts): C
     setSending: (on) => sendBtn.disabled(on),
     focusBody: () => body.focus(),
   };
+}
+
+export function buildComposeView(chrome: WindowChrome, opts: ComposeViewOpts): ComposeViewHandle {
+  return mountView(chrome, () => composeView(chrome, opts));
 }

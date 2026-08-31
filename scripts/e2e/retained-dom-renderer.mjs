@@ -80,6 +80,11 @@ try {
     keyPrevented: true,
     pressPrevented: true,
   });
+  assert.deepEqual(result.compoundPress, {
+    fired: true,
+    matchesButton: true,
+    childInset: 13,
+  });
   assert.deepEqual(result.selection, { start: 2, end: 4, direction: "forward" });
   assert.equal(result.measured, true);
   assert.deepEqual(result.basePrimitives, {

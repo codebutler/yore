@@ -1117,7 +1117,11 @@ function installEventRouting(tree: DomTree, root: HTMLElement): void {
       event.stopPropagation();
       return;
     }
-    const target = eventAttachment(tree, event);
+    // Route from the nearest node that actually owns a press interaction. A
+    // compound button is commonly clicked through its text/icon child; using
+    // that leaf attachment made the parent handler receive the child's bounds
+    // and mis-anchored menus even though retained bubbling found the handler.
+    const target = interactionAttachment(tree, event, "press") ?? eventAttachment(tree, event);
     if (!target) return;
     // Activating a compound label emits one click from the label/span and a
     // second synthetic click from its native input. Route only the input click

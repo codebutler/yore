@@ -484,7 +484,7 @@ export function create() {
     };
   }
 
-  async function flushDraft(entry: ComposeEntry): Promise<void> {
+  async function flushDraft(entry: ComposeEntry, quiet = false): Promise<void> {
     if (entry.saveTimer) {
       clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
@@ -498,7 +498,7 @@ export function create() {
       entry.draftId = id;
     }
     entry.dirty = false;
-    entry.cview.setStatus("draft saved " + new Date().toLocaleTimeString());
+    if (!quiet) entry.cview.setStatus("draft saved " + new Date().toLocaleTimeString());
   }
 
   async function loadDraftInto(entry: ComposeEntry, draftId: string): Promise<void> {
@@ -582,6 +582,7 @@ export function create() {
       entry.saveTimer = null;
     }
     if (entry.win) hideWindowGroup(entry.win);
+    entry.cview.dispose();
     composeWindows.delete(entry.sessionId);
   }
 
@@ -593,7 +594,10 @@ export function create() {
       busOn(TOPIC_BEFORE_CLOSE, (win: unknown) => {
         for (const entry of composeWindows.values()) {
           if (entry.win === win) {
-            flushDraft(entry).catch((e) => console.error("[mail] flush on close:", e));
+            flushDraft(entry, true).catch((e) => console.error("[mail] flush on close:", e));
+            entry.rosterUnsub?.();
+            entry.rosterUnsub = null;
+            entry.cview.dispose();
             composeWindows.delete(entry.sessionId);
             return;
           }
@@ -621,6 +625,10 @@ export function create() {
     void show();
   }
   function onQuit(): void {
+    for (const entry of composeWindows.values()) {
+      void flushDraft(entry, true).catch((e) => console.error("[mail] flush on quit:", e));
+      cleanupCompose(entry);
+    }
     for (const un of busUnsubs) {
       try {
         un();

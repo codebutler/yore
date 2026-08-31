@@ -3,6 +3,7 @@ export async function runRetainedDomContract() {
     window.__retainedDomModules;
   const {
     Box,
+    Button,
     Checkbox,
     Grid,
     Heading,
@@ -19,6 +20,7 @@ export async function runRetainedDomContract() {
   const routedEvents = [];
   const controlEvents = [];
   const labeledPresses = [];
+  let compoundPressBounds = null;
   const gestureEvents = [];
   const host = document.createElement("div");
   host.id = "retained-dom-contract-host";
@@ -48,6 +50,15 @@ export async function runRetainedDomContract() {
     routedEvents.push("press:save");
     return { type: "consume" };
   });
+  const compoundButton = new Button()
+    .w(140)
+    .justify("start")
+    .padX(12)
+    .ariaLabel("Contract compound button")
+    .child(new Label("Open compound"))
+    .onClick((event) => {
+      compoundPressBounds = event.bounds;
+    });
 
   const tall = new RetainedNode("box").layout({ height: { unit: "px", value: 240 } });
   const scroller = new RetainedNode("scroll-view")
@@ -110,6 +121,7 @@ export async function runRetainedDomContract() {
     .append(right)
     .append(list)
     .append(save)
+    .append(compoundButton)
     .append(scroller)
     .append(grid)
     .append(stack)
@@ -147,6 +159,24 @@ export async function runRetainedDomContract() {
   if (!saveElement) throw new Error("retained button was not realized");
   const pressEvent = new MouseEvent("click", { bubbles: true, cancelable: true });
   saveElement.dispatchEvent(pressEvent);
+  const compoundElement = host.querySelector('[aria-label="Contract compound button"]');
+  const compoundChild = compoundElement?.firstElementChild;
+  if (!(compoundElement instanceof HTMLElement) || !(compoundChild instanceof HTMLElement)) {
+    throw new Error("retained compound button was not realized");
+  }
+  compoundChild.click();
+  const compoundRect = compoundElement.getBoundingClientRect();
+  const childRect = compoundChild.getBoundingClientRect();
+  const compoundPress = {
+    fired: compoundPressBounds !== null,
+    matchesButton:
+      compoundPressBounds !== null &&
+      Math.abs(compoundPressBounds.left - compoundRect.left) < 0.01 &&
+      Math.abs(compoundPressBounds.top - compoundRect.top) < 0.01 &&
+      Math.abs(compoundPressBounds.right - compoundRect.right) < 0.01 &&
+      Math.abs(compoundPressBounds.bottom - compoundRect.bottom) < 0.01,
+    childInset: Math.round(childRect.left - compoundRect.left),
+  };
   const eventState = {
     events: routedEvents.slice(),
     value: field.state.control.value,
@@ -350,6 +380,7 @@ export async function runRetainedDomContract() {
     afterPatch,
     afterReinsert,
     eventState,
+    compoundPress,
     selection,
     measured: measurement.width > 0,
     basePrimitives,

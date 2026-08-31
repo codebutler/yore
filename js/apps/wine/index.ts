@@ -180,6 +180,7 @@ export function create() {
   // Live drivers for onQuit teardown (the registry drops windows before
   // toolkit hooks could reach them — same reasoning as DOSBox/ClassiCube).
   const drivers = new Set<WineDriver>();
+  const catalogViews = new Set<DemosViewHandle>();
 
   async function openExeEntry(entry: WineEntry, opts: WineLaunchOptions): Promise<void> {
     let name = entryName(entry);
@@ -525,6 +526,11 @@ export function create() {
         return view;
       },
     );
+    catalogViews.add(value);
+    onWindowClose(win, () => {
+      catalogViews.delete(value);
+      value.dispose();
+    });
     showWindowGroup(win);
     void refreshCatalog(value);
   }
@@ -554,6 +560,8 @@ export function create() {
     onQuit(): void {
       for (const d of drivers) d.teardown();
       drivers.clear();
+      for (const view of catalogViews) view.dispose();
+      catalogViews.clear();
     },
   };
 }

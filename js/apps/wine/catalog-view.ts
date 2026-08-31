@@ -19,11 +19,11 @@ import {
   DataTable,
   Progress,
   Select,
-  signal,
-  computed,
-  effect,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+  bgWindow,
+} from "../../../sdk/gui/retained-widgets.ts";
+import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 import type { WineDemo } from "./catalog.ts";
 import { boxedPackageForDemo } from "./engines/boxed/packages.ts";
 import { WINE_ENGINE_OPTIONS, type WineEngine, wineEngine } from "./settings.ts";
@@ -56,11 +56,12 @@ export interface DemosViewHandle {
   /** Download progress: 0..100, null hides the bar. */
   setProgress(pct: number | null): void;
   selectedDemo(): WineDemo | null;
+  dispose(): void;
 }
 
 const ALL = "__all__";
 
-export function buildDemosView(chrome: WindowChrome, opts: DemosViewOpts): DemosViewHandle {
+function demosView(chrome: WindowChrome, opts: DemosViewOpts): Omit<DemosViewHandle, "dispose"> {
   const rows = signal<DemoRow[]>([]);
   const group = signal<string>(ALL);
   const query = signal<string>("");
@@ -182,13 +183,7 @@ export function buildDemosView(chrome: WindowChrome, opts: DemosViewOpts): Demos
     min: 120,
   }).grow();
 
-  const root = new Window(chrome)
-    .flexCol()
-    .boxBorder()
-    .fill()
-    .bg("var(--bg-window)")
-    .child(split)
-    .child(statusbar);
+  const root = new Window(chrome).fill().bg(bgWindow()).child(split).child(statusbar);
 
   // The one data feed (replaces bindData): repaint on filter/rows change AND
   // on selection change, since rowClass is only read at render time.
@@ -206,4 +201,8 @@ export function buildDemosView(chrome: WindowChrome, opts: DemosViewOpts): Demos
     setProgress: (pct) => progressPct.set(pct),
     selectedDemo: () => selectedRow.get()?.demo ?? null,
   };
+}
+
+export function buildDemosView(chrome: WindowChrome, opts: DemosViewOpts): DemosViewHandle {
+  return mountView(chrome, () => demosView(chrome, opts));
 }

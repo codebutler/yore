@@ -1,0 +1,55 @@
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_1f62b0a34057b7 469
+  s_c3b6ea9ab7a35c::t_6ab83f26a138a7 1219-1222
+  s_c3b6ea9ab7a35c::t_294ec3d4e552b5 187-200
+  s_c3b6ea9ab7a35c::t_9d74f75dda61a0 1218,1223-1226
+  s_c3b6ea9ab7a35c::t_99ebfaf2fbd449 62,70-74,111-117
+  s_c3b6ea9ab7a35c::t_3ba5f9d68d50b6 63
+  s_c3b6ea9ab7a35c::t_096618c591efb9 385-398,554,604,668-669
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_c7cc588374ab33 19,41-45,96-99,180,208,214-215,274-275,398
+  s_c3b6ea9ab7a35c::t_1f62b0a34057b7 241
+  s_c3b6ea9ab7a35c::t_ffd50708b997d2 397
+scripts/e2e/retained-network.mjs
+  s_c3b6ea9ab7a35c::t_25136d733b501f 46-48
+  s_c3b6ea9ab7a35c::t_fbfc9008447852 41-43
+  s_c3b6ea9ab7a35c::t_3fdfc2e43102b9 49-55
+  s_c3b6ea9ab7a35c::t_f543f0d4703b23 1-40,44-45,56-61,65-70
+  s_c3b6ea9ab7a35c::t_4f8393f07068b4 62-64
+js/apps/settings-network/view.ts
+  s_c3b6ea9ab7a35c::t_25136d733b501f 424
+  s_c3b6ea9ab7a35c::t_463ffc6dc44d9f 8,41-43,132,135,140,142,148-149,151,208,215,220,227,272,500-501,510,512,575
+sdk/gui/retained.ts
+  s_c3b6ea9ab7a35c::t_1f62b0a34057b7 410-416
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_1a3f348ecab350 1697,1700-1702,1731-1737,1753-1756
+  s_c3b6ea9ab7a35c::t_66627d144b3d1a 843-846,863-864,872-875,900-907,944,946-949,977-980,992-995,1010-1011
+  s_c3b6ea9ab7a35c::t_25136d733b501f 19,945,1444-1447,1506,1541,1573-1578
+  s_c3b6ea9ab7a35c::t_3ba5f9d68d50b6 1460-1475,1480
+  s_c3b6ea9ab7a35c::t_0ced620fa0188d 1012,1433-1443,1448-1459,1476-1479,1481-1505,1507-1540,1542-1572,1579-1642
+  s_c3b6ea9ab7a35c::t_a1d26b19664a34 749-805
+  s_c3b6ea9ab7a35c::t_b7f5fed6f95f82 234-243,267-271,296-303,397-400,425-428,458-461,498-501,548
+  s_c3b6ea9ab7a35c::t_45084125d0d94b 834
+  s_c3b6ea9ab7a35c::t_708bf0cb278bc2 1013
+sdk/gui/retained.test.ts
+  s_c3b6ea9ab7a35c::t_881ef3f56f5215 91-92,105
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_b0543d5d150b39 11-12,14,26,36-42,730-737,739,741-789,791-813
+  s_c3b6ea9ab7a35c::t_25136d733b501f 738,740,790
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "e6a25a95a3179c11cac0fd9d7ceb34edb1427135",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

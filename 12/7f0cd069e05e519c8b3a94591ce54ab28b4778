@@ -1,0 +1,36 @@
+js/apps/classicube/view.ts
+  s_c3b6ea9ab7a35c::t_a6a9287ce3f2b4 9
+  s_c3b6ea9ab7a35c::t_27e3fd75b53a53 16-17
+  s_c3b6ea9ab7a35c::t_aaa97f7da5048b 11-12,14-15,37-38,42,48-50,55-56
+sdk/gui/widgets/throbber.ts
+  s_c3b6ea9ab7a35c::t_aaa97f7da5048b 9,11,17
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_aaa97f7da5048b 13
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_aaa97f7da5048b 65,1110-1130
+  s_c3b6ea9ab7a35c::t_570d62e526da62 1131-1132
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_aaa97f7da5048b 105
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_aaa97f7da5048b 112-118,1150
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_aaa97f7da5048b 398,555
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_aaa97f7da5048b 97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "127f0cd069e05e519c8b3a94591ce54ab28b4778",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

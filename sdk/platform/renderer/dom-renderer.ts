@@ -64,6 +64,7 @@ const RETAINED_CSS = `
 [data-yore-recipe="tint-button"]:hover:not(:disabled), [data-yore-recipe="tint-button"]:active:not(:disabled) { background:rgb(var(--c-accent) / .18); }
 [data-yore-recipe="ghost-button"] { box-sizing:border-box; min-width:0; border:1px solid transparent; border-radius:0; background:transparent; color:rgb(var(--c-fg) / .9); font:inherit; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="input"] { box-sizing:border-box; min-width:0; height:26px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:0 8px; background:var(--bg-input); color:rgb(var(--c-fg)); font-family:inherit; font-size:16px; outline:none; }
+textarea[data-yore-recipe="input"] { height:auto; padding:4px 6px; font-family:'VT323',monospace; font-size:14px; letter-spacing:.03em; }
 [data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .8); }
 [data-yore-recipe="bare-input"] { box-sizing:border-box; min-width:0; border:0; border-radius:0; padding:0; background:transparent; color:inherit; font-family:inherit; outline:none; }
 [data-yore-recipe="select"] { box-sizing:border-box; min-width:0; height:28px; appearance:none; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 22px 4px 6px; background-color:var(--bg-input); background-image:linear-gradient(45deg, transparent 50%, rgb(var(--c-accent) / .55) 50%),linear-gradient(135deg, rgb(var(--c-accent) / .55) 50%, transparent 50%); background-position:calc(100% - 8px) 12px,calc(100% - 5px) 12px; background-repeat:no-repeat; background-size:3px 3px; color:rgb(var(--c-fg) / .9); font-family:'VT323',monospace; font-size:14px; letter-spacing:.03em; line-height:18px; outline:none; cursor:var(--cursor-pointer, pointer); }
@@ -674,9 +675,11 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
               ? "'Bitcount Single Ink','VT323',monospace"
               : typography?.family === "technical"
                 ? "'Share Tech Mono','VT323',monospace"
-                : typography?.family === "ui"
-                  ? "var(--font-ui, sans-serif)"
-                  : undefined,
+                : typography?.family === "handwriting"
+                  ? "'Comic Neue','Comic Sans MS',cursive"
+                  : typography?.family === "ui"
+                    ? "var(--font-ui, sans-serif)"
+                    : undefined,
     );
     setStyle(style, "font-size", px(typography?.size));
     setStyle(

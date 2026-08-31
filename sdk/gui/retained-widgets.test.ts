@@ -706,6 +706,7 @@ test("named paint states and typed typography remain closed retained state", () 
     .selected(selected, (style) => style.bg(accent(0.28)).color(fg(1)));
   const display = new Label("13").displayFont().textAlign("right");
   const modal = new Box().serif().weight(600).backdropBlur(2);
+  const handwriting = new Label("Away").handwritingFont();
   const glyph = signal("volume-2");
   const icon = new Icon("volume-2").bindName(glyph);
   const hoverChild = new Box()
@@ -736,6 +737,9 @@ test("named paint states and typed typography remain closed retained state", () 
   });
   expect(modal.snapshot()).toMatchObject({
     state: { paint: { backdropBlur: 2, typography: { family: "serif", weight: 600 } } },
+  });
+  expect(handwriting.snapshot()).toMatchObject({
+    state: { paint: { typography: { family: "handwriting" } } },
   });
   glyph.set("volume-x");
   expect(icon.state.content.icon).toBe("volume-x");
@@ -777,6 +781,11 @@ test("numeric inputs retain their finite control contract", () => {
     max: 240,
     step: 1,
   });
+});
+
+test("password inputs retain their semantic control type", () => {
+  const input = new Input().password();
+  expect(input.state.control.inputType).toBe("password");
 });
 
 test("fieldset and form rows retain semantic group composition", () => {
@@ -1101,6 +1110,7 @@ test("single-line inputs keep their source-compatible flexible geometry", () => 
         basis: { unit: "px", value: 0 },
         minWidth: { unit: "px", value: 0 },
         height: { unit: "px", value: 26 },
+        minHeight: { unit: "px", value: 26 },
       },
     },
   });
@@ -1114,6 +1124,7 @@ test("flex-none clears an earlier zero basis", () => {
         shrink: 0,
         basis: { unit: "auto" },
         height: { unit: "px", value: 26 },
+        minHeight: { unit: "px", value: 26 },
       },
     },
   });

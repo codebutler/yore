@@ -252,7 +252,7 @@ export interface NamedPaintStates {
 }
 
 export interface TypographyState {
-  readonly family?: "ui" | "mono" | "code" | "serif" | "display" | "technical";
+  readonly family?: "ui" | "mono" | "code" | "serif" | "display" | "technical" | "handwriting";
   readonly size?: number;
   readonly weight?: "normal" | "medium" | "bold" | number;
   readonly lineHeight?: number;
@@ -358,7 +358,7 @@ export interface TextSelection {
 
 export interface ControlState {
   readonly value?: string;
-  readonly inputType?: "text" | "number";
+  readonly inputType?: "text" | "number" | "password";
   readonly checked?: boolean;
   readonly group?: string;
   readonly selected?: boolean;

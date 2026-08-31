@@ -20,6 +20,7 @@ import {
   TOPIC_PROXY_ROOM_PRESENCE,
   listGuestIdentitiesInRoom,
 } from "../../buzz/proxy/chat-bridge.ts";
+import { slugifyRoomName } from "./room-name.ts";
 
 type RoomMeta = {
   founderPubkey: string | null;
@@ -135,14 +136,6 @@ type RoomMetaInner = { founderPubkey: string; ops: string[]; createdTs: number }
 type RoomMetaPayload = Signed<RoomMetaInner>;
 
 const rooms = new Map<string, RoomState>(); // slug -> RoomState
-
-function slugify(name: string) {
-  return name
-    .toLowerCase()
-    .replace(/^#+/, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
 
 function scopeFor(slug: string) {
   return "room:" + slug;
@@ -260,7 +253,7 @@ export function isInRoom(slug: string) {
 }
 
 export async function joinRoom(slug: string, password: string | null = null) {
-  slug = slug.startsWith("#") ? slug : slugify(slug);
+  slug = slug.startsWith("#") ? slug : slugifyRoomName(slug);
   ensureProxyBusWired();
   if (rooms.has(slug)) {
     for (const g of listGuestIdentitiesInRoom(slug)) {
@@ -858,5 +851,3 @@ export function listRooms() {
 // so chat arrives even before a particular room window is opened (messages
 // for rooms that aren't open yet are dropped — open the room first).
 ensureProxyBusWired();
-
-export { slugify };

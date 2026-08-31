@@ -9,7 +9,12 @@
 // launch (the factory-closure rule).
 
 import { mountToolkitInstanceWindow, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
-import { showWindowGroup, hideWindowGroup, requestAttention } from "../../window-actions.ts";
+import {
+  closeWindow,
+  showWindowGroup,
+  hideWindowGroup,
+  requestAttention,
+} from "../../window-actions.ts";
 import { onBrowserOffline, onVisibilityChange } from "../../../sdk/platform/dom.ts";
 import { toggleAppVisibility, quitApp } from "../../app-registry.ts";
 import { on as busOn, emit as busEmit } from "../../bus.ts";
@@ -17,7 +22,14 @@ import { alertDialog, confirmDialog, promptDialog } from "../../dialog.ts";
 import { add as addTray, remove as removeTray, update as updateTray } from "../../taskbar/tray.ts";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import { activityProp } from "../../activity.ts";
-import { loadOrCreate as loadIdentity, current as currentIdentity } from "../../identity.ts";
+import {
+  loadOrCreate as loadIdentity,
+  current as currentIdentity,
+  setProfile,
+  setPref,
+  setScreenName,
+} from "../../identity.ts";
+import { identiconSvg } from "../../identicon.ts";
 import { ensureOnline, networkState, SELF } from "../../network/index.ts";
 import { autogenScreenName } from "../../screen-names.ts";
 import { screensaverActive } from "../../screensaver-orchestrator.ts";
@@ -58,9 +70,9 @@ import type {
   InvitePayload,
   InviteInner,
 } from "../../buzz/protocol.ts";
-import { doorOpen, doorSlam } from "../../buzz/sounds.ts";
+import { doorOpen, doorSlam, knock } from "../../buzz/sounds.ts";
 import { log, warn, dbg, shortPub } from "../../buzz/debug.ts";
-import { issueWarn, handleIncomingWarn } from "./warnings.ts";
+import { issueWarn, handleIncomingWarn, warnLevel } from "./warnings.ts";
 import { isInRoom } from "./rooms.ts";
 import * as buzzScripts from "./scripts/index.ts";
 import type { ScriptsStorage } from "./scripts/index.ts";
@@ -79,6 +91,7 @@ import {
   buildInviteView,
   buildJoinChatView,
   buildPrefsView,
+  type PrefsSnapshot,
 } from "./dialogs.ts";
 
 type WinHandle = WindowHandle;
@@ -127,7 +140,9 @@ export function create() {
   let buddyHandle: BuddyListHandle | null = null;
   let buddyPromise: Promise<void> | null = null;
   const imWins = new Map<string, WinHandle>();
+  const imViews = new Map<string, ReturnType<typeof buildImView>>();
   const roomWins = new Map<string, WinHandle>();
+  const roomViews = new Map<string, ReturnType<typeof buildRoomView>>();
 
   // Dialog singletons.
   let prefsWin: WinHandle | null = null;
@@ -198,7 +213,6 @@ export function create() {
       h.setError("Please enter a screen name.");
       return;
     }
-    const { setScreenName } = await import("../../identity.ts");
     await setScreenName(name);
     h.setError("");
     h.setBusy(true);
@@ -360,8 +374,11 @@ export function create() {
     );
     const winEl = win;
     imWins.set(pubkey, winEl);
+    imViews.set(pubkey, value);
     onWindowClose(win, () => {
       imWins.delete(pubkey);
+      imViews.delete(pubkey);
+      value.dispose();
       store.dropImConvo(pubkey);
     });
     showWindowGroup(winEl, { bringToFront: front });
@@ -397,8 +414,11 @@ export function create() {
     );
     const winEl = win;
     roomWins.set(slug, winEl);
+    roomViews.set(slug, value);
     onWindowClose(win, () => {
       roomWins.delete(slug);
+      roomViews.delete(slug);
+      value.dispose();
       void store.closeRoom(slug);
     });
     await store.openRoom(slug, password);
@@ -452,6 +472,17 @@ export function create() {
   }
 
   // ── dialogs ──────────────────────────────────────────────────────────────
+  function readPrefsSnapshot(): PrefsSnapshot {
+    const id = currentIdentity();
+    return {
+      screenName: id?.screenName || "",
+      profile: id?.profile || "",
+      soundsEnabled: id?.prefs?.soundsEnabled !== false,
+      sendReadReceipts: id?.prefs?.sendReadReceipts !== false,
+      shareActivity: id?.prefs?.shareActivity !== false,
+    };
+  }
+
   async function openPrefsDialog(): Promise<void> {
     if (!prefsHandle) {
       const { win, value } = await mountToolkitWindow(
@@ -467,7 +498,20 @@ export function create() {
           noResize: true,
           onClose: () => hideWindowGroup(prefsWin),
         },
-        (chrome) => buildPrefsView(chrome, { onClose: () => hideWindowGroup(prefsWin) }),
+        (chrome) =>
+          buildPrefsView(chrome, {
+            read: readPrefsSnapshot,
+            onSave: async (next) => {
+              if (next.screenName) await setScreenName(next.screenName);
+              await setProfile(next.profile);
+              await setPref("soundsEnabled", next.soundsEnabled);
+              await setPref("sendReadReceipts", next.sendReadReceipts);
+              await setPref("shareActivity", next.shareActivity);
+              hideWindowGroup(prefsWin);
+              await broadcastPresence();
+            },
+            onClose: () => hideWindowGroup(prefsWin),
+          }),
       );
       prefsWin = win;
       prefsHandle = value ?? null;
@@ -488,7 +532,16 @@ export function create() {
           noResize: true,
           onClose: () => hideWindowGroup(awayWin),
         },
-        (chrome) => buildAwayView(chrome, { onClose: () => hideWindowGroup(awayWin) }),
+        (chrome) =>
+          buildAwayView(chrome, {
+            read: () => String(currentIdentity()?.prefs?.awayMessage || ""),
+            onConfirm: async (message) => {
+              await setPref("awayMessage", message);
+              await setMyStatus("away", message);
+              hideWindowGroup(awayWin);
+            },
+            onClose: () => hideWindowGroup(awayWin),
+          }),
       );
       awayWin = win;
       awayHandle = value ?? null;
@@ -524,7 +577,8 @@ export function create() {
   }
 
   async function openGetinfo(pubkey: string): Promise<void> {
-    const { win } = await mountToolkitWindow(
+    const rec = getByPubkey(pubkey);
+    const { win, value } = await mountToolkitWindow(
       {
         app: "buzz",
         title: "Get Info",
@@ -533,8 +587,17 @@ export function create() {
         noMaximize: true,
         noResize: true,
       },
-      (chrome) => buildGetinfoView(chrome, { pubkey }),
+      (chrome) =>
+        buildGetinfoView(chrome, {
+          pubkey,
+          screenName: rec?.screenName,
+          status: rec?.status,
+          profile: rec?.profile,
+          iconSvg: identiconSvg(pubkey, 48),
+          warningLevel: warnLevel(pubkey),
+        }),
     );
+    if (value) onWindowClose(win, () => value.dispose());
     showWindowGroup(win);
   }
 
@@ -543,7 +606,8 @@ export function create() {
     roomSlug: string;
     password: string | null;
   }): Promise<void> {
-    const { win } = await mountToolkitWindow(
+    void knock();
+    const { win, value } = await mountToolkitWindow(
       {
         app: "buzz",
         title: "Chat Invitation",
@@ -558,9 +622,10 @@ export function create() {
           roomSlug: info.roomSlug,
           password: info.password,
           onAccept: ({ roomSlug, password }) => void openRoomWindow(roomSlug, password),
-          onClose: () => hideWindowGroup(win),
+          onClose: () => void closeWindow(win),
         }),
     );
+    if (value) onWindowClose(win, () => value.dispose());
     showWindowGroup(win);
   }
 
@@ -835,20 +900,24 @@ export function create() {
   }
 
   function closeAllConversationWindows(): void {
-    for (const win of imWins.values()) {
+    for (const [pubkey, win] of imWins) {
       try {
+        imViews.get(pubkey)?.dispose();
         hideWindowGroup(win);
         win.destroy();
       } catch {}
     }
     imWins.clear();
-    for (const win of roomWins.values()) {
+    imViews.clear();
+    for (const [slug, win] of roomWins) {
       try {
+        roomViews.get(slug)?.dispose();
         hideWindowGroup(win);
         win.destroy();
       } catch {}
     }
     roomWins.clear();
+    roomViews.clear();
   }
 
   // ── disconnection detection + reconnect ────────────────────────────────────
@@ -1027,6 +1096,16 @@ export function create() {
     }
     cleanups.length = 0;
     closeAllConversationWindows();
+    signonHandle?.dispose();
+    signonHandle = null;
+    buddyHandle?.dispose();
+    buddyHandle = null;
+    prefsHandle?.dispose();
+    prefsHandle = null;
+    awayHandle?.dispose();
+    awayHandle = null;
+    joinHandle?.dispose();
+    joinHandle = null;
     if (buddyWin) {
       try {
         hideWindowGroup(buddyWin);

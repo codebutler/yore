@@ -621,6 +621,10 @@ export class RWidget extends RetainedNode {
     return this.paint({ typography: { ...this.state.paint.typography, family: "technical" } });
   }
 
+  handwritingFont(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, family: "handwriting" } });
+  }
+
   textAlign(value: "left" | "center" | "right"): this {
     return this.paint({ typography: { ...this.state.paint.typography, align: value } });
   }
@@ -2692,7 +2696,7 @@ export class RInput extends RTextControl {
   constructor(opts: { bare?: boolean } = {}) {
     super("text-field", opts.bare ? "bare-input" : "input");
     this.minW(0);
-    if (!opts.bare) this.grow().h(26);
+    if (!opts.bare) this.grow().h(26).minH(26);
   }
 
   numeric(opts: { min: number; max: number; step?: number }): this {
@@ -2702,6 +2706,10 @@ export class RInput extends RTextControl {
       max: opts.max,
       step: opts.step ?? 1,
     });
+  }
+
+  password(): this {
+    return this.control({ inputType: "password" });
   }
 }
 

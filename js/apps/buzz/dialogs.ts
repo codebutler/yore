@@ -4,41 +4,62 @@
 // widget tree and owns the thin service calls (identity / presence / warnings /
 // sounds) each dialog needs.
 
+import type { WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import {
   Box,
   Button,
   Checkbox,
-  Icon,
-  Img,
+  Image,
   Input,
   Span,
   TextArea,
   Window,
   accent,
-  bgInput,
-  computed,
   fg,
-  signal,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../../sdk/gui/retained-widgets.ts";
+import { signal } from "../../../sdk/gui/reactive.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { current as currentIdentity, setScreenName, setProfile, setPref } from "../../identity.ts";
-import { identiconSvg } from "../../identicon.ts";
-import { broadcastPresence, getByPubkey, setStatus } from "../../buzz/presence.ts";
-import { warnLevel } from "./warnings.ts";
-import { knock } from "../../buzz/sounds.ts";
-import { slugify } from "./rooms.ts";
+import { slugifyRoomName } from "./room-name.ts";
 
 const dialogTitle = (t: string) =>
   new Span().size(16).letterSpacing(0.05).color(fg(0.95)).padB(6).borderBottom(accent(0.3)).text(t);
 
 const fieldLabel = (t: string) =>
-  new Span().size(12).upper().letterSpacing(0.05).color(fg(0.55)).text(t);
+  new Span().size(12).uppercase().letterSpacing(0.05).color(fg(0.55)).text(t);
+
+export interface PrefsSnapshot {
+  screenName: string;
+  profile: string;
+  soundsEnabled: boolean;
+  sendReadReceipts: boolean;
+  shareActivity: boolean;
+}
+
+export interface PrefsViewOpts {
+  read: () => PrefsSnapshot;
+  onSave: (next: PrefsSnapshot) => void | Promise<void>;
+  onClose: () => void;
+}
+
+export interface AwayViewOpts {
+  read: () => string;
+  onConfirm: (message: string) => void | Promise<void>;
+  onClose: () => void;
+}
+
+export interface GetinfoViewOpts {
+  pubkey: string;
+  screenName?: string;
+  status?: string;
+  profile?: string;
+  iconSvg: Promise<string>;
+  warningLevel: Promise<number>;
+}
 
 // ── Preferences ────────────────────────────────────────────────────────────
 export function buildPrefsView(
   chrome: WindowChrome,
-  opts: { onClose: () => void },
+  opts: PrefsViewOpts,
 ): { root: Window; dispose(): void; refresh(): void } {
   const h = mountView(chrome, (cx: ViewCx) => {
     void cx;
@@ -49,24 +70,22 @@ export function buildPrefsView(
     const activity = new Checkbox("Share what I'm listening to and playing");
 
     function refresh(): void {
-      const id = currentIdentity();
-      if (!id) return;
-      nameInput.value(id.screenName || "");
-      profileInput.value(id.profile || "");
-      sounds.checked(id.prefs.soundsEnabled !== false);
-      receipts.checked(id.prefs.sendReadReceipts !== false);
-      activity.checked(id.prefs.shareActivity !== false);
+      const state = opts.read();
+      nameInput.value(state.screenName);
+      profileInput.value(state.profile);
+      sounds.checked(state.soundsEnabled);
+      receipts.checked(state.sendReadReceipts);
+      activity.checked(state.shareActivity);
     }
 
     async function save(): Promise<void> {
-      const name = nameInput.getValue().trim();
-      if (name) await setScreenName(name);
-      await setProfile(profileInput.getValue());
-      await setPref("soundsEnabled", sounds.isChecked());
-      await setPref("sendReadReceipts", receipts.isChecked());
-      await setPref("shareActivity", activity.isChecked());
-      opts.onClose();
-      await broadcastPresence();
+      await opts.onSave({
+        screenName: nameInput.getValue().trim(),
+        profile: profileInput.getValue(),
+        soundsEnabled: sounds.isChecked(),
+        sendReadReceipts: receipts.isChecked(),
+        shareActivity: activity.isChecked(),
+      });
     }
 
     const root = new Window(chrome)
@@ -95,11 +114,10 @@ export function buildPrefsView(
   });
   return { root: h.root, dispose: h.dispose, refresh: h.refresh };
 }
-
 // ── Edit Away Message ────────────────────────────────────────────────────────
 export function buildAwayView(
   chrome: WindowChrome,
-  opts: { onClose: () => void },
+  opts: AwayViewOpts,
 ): { root: Window; dispose(): void; refresh(): void; focus(): void } {
   const h = mountView(chrome, (cx: ViewCx) => {
     void cx;
@@ -108,7 +126,7 @@ export function buildAwayView(
       .rows(4)
       .resize("vertical")
       .minH(90)
-      .font("'Comic Neue', 'Comic Sans MS', cursive")
+      .handwritingFont()
       .weight(700)
       .size(18)
       .lineHeight(1.35)
@@ -120,13 +138,11 @@ export function buildAwayView(
       .placeholder("I am away from my computer right now.");
 
     function refresh(): void {
-      area.value(String(currentIdentity()?.prefs?.awayMessage || ""));
+      area.value(opts.read());
     }
     async function confirm(): Promise<void> {
       const msg = area.getValue().trim() || "I am away from my computer right now.";
-      await setPref("awayMessage", msg);
-      await setStatus("away", msg);
-      opts.onClose();
+      await opts.onConfirm(msg);
     }
 
     const root = new Window(chrome)
@@ -162,23 +178,22 @@ export function buildAwayView(
 // ── Get Info ─────────────────────────────────────────────────────────────────
 export function buildGetinfoView(
   chrome: WindowChrome,
-  opts: { pubkey: string },
+  opts: GetinfoViewOpts,
 ): { root: Window; dispose(): void } {
   const h = mountView(chrome, (cx: ViewCx) => {
     void cx;
     const pubkey = opts.pubkey;
-    const rec = getByPubkey(pubkey);
-    const icon = new Img().w(48).h(48);
-    identiconSvg(pubkey, 48).then((svg: string) => {
-      icon.src("data:image/svg+xml;utf8," + encodeURIComponent(svg));
+    const icon = new Image().w(48).h(48);
+    opts.iconSvg.then((svg: string) => {
+      icon.source("data:image/svg+xml;utf8," + encodeURIComponent(svg));
     });
     const warn = signal("…");
-    warnLevel(pubkey).then((l: number) => warn.set(l + "%"));
+    opts.warningLevel.then((level) => warn.set(level + "%"));
 
     const section = (label: string, body: Box | Span) =>
       new Box()
         .flexCol()
-        .child(new Span().size(11).upper().letterSpacing(0.06).color(fg(0.5)).text(label))
+        .child(new Span().size(11).uppercase().letterSpacing(0.06).color(fg(0.5)).text(label))
         .child(body);
 
     const root = new Window(chrome)
@@ -201,13 +216,13 @@ export function buildGetinfoView(
                 new Span()
                   .size(16)
                   .color(fg(0.95))
-                  .text(rec?.screenName || "(unknown)"),
+                  .text(opts.screenName || "(unknown)"),
               )
               .child(
                 new Span()
                   .size(12)
                   .color(fg(0.55))
-                  .text(rec ? rec.status : "offline"),
+                  .text(opts.status ?? "offline"),
               ),
           ),
       )
@@ -223,7 +238,7 @@ export function buildGetinfoView(
             .bg(accent(0.04))
             .border(accent(0.2))
             .selectable()
-            .child(new Span().text(rec?.profile || "(no profile)")),
+            .child(new Span().text(opts.profile || "(no profile)")),
         ),
       )
       .child(section("Warning Level", new Span().size(18).color(fg(0.85)).bindText(warn)))
@@ -236,7 +251,7 @@ export function buildGetinfoView(
             .padY(5)
             .bg(accent(0.04))
             .border(accent(0.2))
-            .font("'Geist Mono', monospace")
+            .codeFont()
             .color(fg(0.75))
             .wrapAnywhere()
             .selectable()
@@ -294,7 +309,6 @@ export function buildInviteView(
             }),
           ),
       );
-    void knock();
     return { root };
   });
   return { root: h.root, dispose: h.dispose };
@@ -308,16 +322,16 @@ export function buildJoinChatView(
   const h = mountView(chrome, (cx: ViewCx) => {
     void cx;
     const nameInput = new Input().wFull().placeholder("#cool-lounge");
-    const pwInput = new Input().wFull().type("password");
+    const pwInput = new Input().wFull().password();
     function go(): void {
       const raw = nameInput.getValue().trim();
       if (!raw) return;
-      const slug = slugify(raw);
+      const slug = slugifyRoomName(raw);
       const password = pwInput.getValue() || null;
-      opts.onClose();
       nameInput.value("");
       pwInput.value("");
       opts.onJoin(slug, password);
+      opts.onClose();
     }
     nameInput.onEnter(() => go());
     pwInput.onEnter(() => go());
@@ -349,7 +363,3 @@ export function buildJoinChatView(
   });
   return { root: h.root, dispose: h.dispose, focus: h.focus };
 }
-
-void Icon;
-void bgInput;
-void computed;

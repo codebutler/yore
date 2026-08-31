@@ -83,6 +83,12 @@ const RETAINED_CSS = `
 [data-yore-recipe="paper-window"] { box-sizing:border-box; background:var(--sticky-paper); color:var(--sticky-ink); }
 [data-yore-recipe="ruled-note"] { box-sizing:border-box; min-width:0; border:0; resize:none; padding:8px 12px; background:repeating-linear-gradient(to bottom, transparent 0, transparent calc(1.5em - 1px), var(--sticky-line-color) calc(1.5em - 1px), var(--sticky-line-color) 1.5em) 0 8px repeat local, var(--sticky-paper); color:inherit; font-family:'Comic Neue',cursive; font-size:16px; line-height:1.5; outline:none; }
 [data-yore-recipe="empty-state"] { position:absolute; inset:0; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; text-align:center; color:rgb(var(--c-fg) / .5); font-style:italic; pointer-events:none; }
+[data-yore-recipe="card-table-scene"] { position:absolute; inset:0; box-sizing:content-box; overflow:hidden; touch-action:none; }
+[data-yore-recipe="card-pile"], [data-yore-recipe="card-pile-clear"] { position:absolute; box-sizing:border-box; width:60px; height:84px; border:1px solid rgb(var(--c-accent) / .35); border-radius:4px; background:rgb(var(--c-accent) / .03); touch-action:none; }
+[data-yore-recipe="card-pile-clear"] { border:0; background:transparent; }
+[data-yore-recipe="playing-card"] { position:absolute; box-sizing:border-box; width:60px; height:84px; border:1px solid light-dark(rgb(20 30 60 / .55), rgb(220 230 245 / .4)); border-radius:4px; background:light-dark(#fdfdfb, #efeee8); box-shadow:0 1px 2px rgb(0 0 0 / .18); cursor:pointer; touch-action:none; }
+[data-yore-recipe="playing-card-back"] { position:absolute; inset:2px; border-radius:3px; background:repeating-linear-gradient(45deg, rgb(var(--c-accent) / .55) 0 4px, rgb(var(--c-accent) / .85) 4px 8px),repeating-linear-gradient(-45deg, transparent 0 6px, rgb(var(--c-accent) / .18) 6px 12px),rgb(var(--c-accent) / .6); }
+[data-yore-recipe="card-status"] { font-family:'VT323',monospace; }
 [data-yore-paint-hover~="background"]:hover:not(:disabled) { background-color:var(--yore-hover-background) !important; }
 [data-yore-paint-hover~="foreground"]:hover:not(:disabled) { color:var(--yore-hover-foreground) !important; }
 [data-yore-paint-hover~="border"]:hover:not(:disabled) { border:var(--yore-hover-border) !important; }
@@ -290,6 +296,7 @@ function transform(value: PaintState["transform"]): string | undefined {
   if (value.scaleX !== undefined || value.scaleY !== undefined)
     parts.push(`scale(${value.scaleX ?? 1}, ${value.scaleY ?? value.scaleX ?? 1})`);
   if (value.rotateDegrees !== undefined) parts.push(`rotate(${value.rotateDegrees}deg)`);
+  if (value.rotateYDegrees !== undefined) parts.push(`rotateY(${value.rotateYDegrees}deg)`);
   return parts.join(" ") || undefined;
 }
 
@@ -421,6 +428,7 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   if ("tableColumnSpan" in changes && element instanceof HTMLTableCellElement)
     element.colSpan = changes.tableColumnSpan ?? 1;
   if ("aspectRatio" in changes) setStyle(style, "aspect-ratio", changes.aspectRatio?.toString());
+  if ("zIndex" in changes) setStyle(style, "z-index", changes.zIndex?.toString());
   if ("stickyTop" in changes) {
     setStyle(style, "position", changes.stickyTop === undefined ? undefined : "sticky");
     setStyle(style, "top", px(changes.stickyTop));
@@ -482,6 +490,11 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
         .join(", "),
     );
   }
+  if ("outline" in changes) {
+    const outline = changes.outline;
+    setStyle(style, "outline", outline && `${outline.width}px solid ${color(outline.color)}`);
+    setStyle(style, "outline-offset", outline && `${outline.offset}px`);
+  }
   if ("transform" in changes) setStyle(style, "transform", transform(changes.transform));
   if ("motion" in changes) {
     const motion = changes.motion;
@@ -509,6 +522,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   if ("opacity" in changes) setStyle(style, "opacity", changes.opacity?.toString());
   if ("cursor" in changes) setStyle(style, "cursor", changes.cursor);
   if ("pointerEvents" in changes) setStyle(style, "pointer-events", changes.pointerEvents);
+  if ("touchAction" in changes) setStyle(style, "touch-action", changes.touchAction);
   if ("userSelect" in changes) setStyle(style, "user-select", changes.userSelect);
   if ("typography" in changes) {
     const typography = changes.typography;

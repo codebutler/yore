@@ -338,6 +338,10 @@ export class RWidget extends RetainedNode {
     return this.layout({ aspectRatio: value });
   }
 
+  z(value: number): this {
+    return this.layout({ zIndex: value });
+  }
+
   sticky(top = 0): this {
     return this.layout({ stickyTop: top });
   }
@@ -378,6 +382,10 @@ export class RWidget extends RetainedNode {
     return this.paint({ borderLeft: { color, width, pattern } });
   }
 
+  outline(color: ThemeColor, width = 2, offset = 0): this {
+    return this.paint({ outline: { color, width, offset } });
+  }
+
   shadow(
     color: ThemeColor,
     offsetX = 0,
@@ -412,6 +420,12 @@ export class RWidget extends RetainedNode {
   rotate(degrees: number): this {
     return this.paint({
       transform: { ...this.state.paint.transform, rotateDegrees: degrees },
+    });
+  }
+
+  rotateY(degrees: number): this {
+    return this.paint({
+      transform: { ...this.state.paint.transform, rotateYDegrees: degrees },
     });
   }
 
@@ -558,6 +572,10 @@ export class RWidget extends RetainedNode {
 
   noPointer(): this {
     return this.paint({ pointerEvents: "none" });
+  }
+
+  touchAction(value: "auto" | "none" | "manipulation"): this {
+    return this.paint({ touchAction: value });
   }
 
   noSelect(): this {

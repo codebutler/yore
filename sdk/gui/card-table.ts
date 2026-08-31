@@ -5,6 +5,13 @@
 // used to do, absorbed here so the card apps (solitaire's four variants,
 // hearts) are DOM-free rule modules over typed value events.
 //
+// The exported Widget is temporarily the compatibility host required by the
+// two still-legacy window views and their overlay children. Piles, cards,
+// hit routing, capture, measurement, paint, and motion all live in one private
+// retained scene mounted inside that host. Once both surrounding views become
+// retained roots, this final host can collapse to the scene without changing
+// the games' CardTable value API.
+//
 // Contract (epic #627 decision 5 — no DOM event type crosses upward):
 //   - Rules go IN as pure predicates over ids: `canDrag(tap) → CardId[]|null`,
 //     `canDrop(cards, from, to) → boolean`.
@@ -31,8 +38,16 @@
 // timing/easing constants are the old anim.ts verbatim; all motion respects
 // prefers-reduced-motion through the toolkit's central gate.
 
-import { pointerSampleFrom, type PointerSample, type PointerStreamCtl } from "../platform/dom.ts";
-import { accent, animate, Box, fg, Icon, prefersReducedMotion, Widget } from "./toolkit.ts";
+import { prefersReducedMotion, Widget } from "./toolkit.ts";
+import {
+  Box as RetainedBox,
+  Icon as RetainedIcon,
+  rAccent,
+  rForeground,
+  rRgb,
+  rTransparent,
+  type PointerSample,
+} from "./retained-widgets.ts";
 import {
   CARD_H,
   CARD_W,
@@ -68,52 +83,7 @@ export type { PyramidLayout } from "./card-table-geom.ts";
 export const DEAL_STAGGER_MS = 35;
 export const FLIP_MS = 180;
 export const MOVE_MS = 200;
-const MOVE_EASING = "cubic-bezier(0.22, 0.61, 0.36, 1)";
-
-function listenToCardPointerStream(
-  element: HTMLElement,
-  opts: {
-    onDown(p: PointerSample, ctl: PointerStreamCtl): void;
-    onMove(p: PointerSample): void;
-    onUp(p: PointerSample): void;
-    onCancel(): void;
-  },
-): () => void {
-  const down = (event: PointerEvent) =>
-    opts.onDown(pointerSampleFrom(event), {
-      capture: () => element.setPointerCapture(event.pointerId),
-    });
-  const move = (event: PointerEvent) => opts.onMove(pointerSampleFrom(event));
-  const up = (event: PointerEvent) => {
-    if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId);
-    opts.onUp(pointerSampleFrom(event));
-  };
-  const cancel = () => opts.onCancel();
-  element.addEventListener("pointerdown", down);
-  element.addEventListener("pointermove", move);
-  element.addEventListener("pointerup", up);
-  element.addEventListener("pointercancel", cancel);
-  return () => {
-    element.removeEventListener("pointerdown", down);
-    element.removeEventListener("pointermove", move);
-    element.removeEventListener("pointerup", up);
-    element.removeEventListener("pointercancel", cancel);
-  };
-}
-
-function elementUnderPoint(
-  container: HTMLElement,
-  x: number,
-  y: number,
-  selector: string,
-): HTMLElement | null {
-  const root = container.getRootNode();
-  if (!(root instanceof Document) && !(root instanceof ShadowRoot)) return null;
-  const hit = root.elementFromPoint(x, y);
-  if (!(hit instanceof Element)) return null;
-  const match = hit.closest(selector);
-  return match instanceof HTMLElement && container.contains(match) ? match : null;
-}
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Per-card presentation states the games toggle by id. Class names match the
  *  pre-widget sheets: `selected` (pyramid's pending pair), `covered`
@@ -153,87 +123,75 @@ interface TPile {
 
 const DRAG_THRESHOLD = 4; // px before we treat a press as a drag
 const DOUBLE_TAP_MS = 280;
-const cardIdByElement = new WeakMap<object, CardId>();
-const pileIdByElement = new WeakMap<object, PileId>();
-
-class PileView extends Widget {
-  constructor(spec: PileSpec) {
-    super("yore-card-pile");
-    pileIdByElement.set(this.node, spec.id);
+class PileView extends RetainedBox {
+  constructor(spec: PileSpec, onDown: (pileId: PileId, sample: PointerSample) => void) {
+    super(spec.type === "trick" || spec.type === "hand" ? "card-pile-clear" : "card-pile");
     this.absolute()
-      .boxBorder()
       .left(spec.x)
       .top(spec.y)
       .w(CARD_W)
       .h(CARD_H)
-      .border(accent(0.35))
-      .rounded(4)
-      .bg(accent(0.03))
-      .touchAction("none");
-    if (spec.type === "trick" || spec.type === "hand") this.noBorder().bg("transparent");
+      .touchAction("none")
+      .onPointer((sample) => {
+        if (sample.phase === "down") onDown(spec.id, sample);
+      });
     if (spec.label || spec.labelIcon) {
-      const label = new Box()
+      const label = new RetainedBox()
         .absolute()
-        .inset(0)
+        .top(0)
+        .right(0)
+        .bottom(0)
+        .left(0)
         .flexRow()
         .justify("center")
-        .font("'VT323', monospace")
+        .mono()
         .size(26)
-        .color(fg(0.35))
+        .color(rForeground(0.35))
         .noPointer();
-      if (spec.labelIcon) label.child(new Icon(spec.labelIcon.replace(/^px-/, "")));
+      if (spec.labelIcon) label.child(new RetainedIcon(spec.labelIcon.replace(/^px-/, "")));
       else label.text(spec.label ?? "");
       this.child(label);
     }
   }
 }
 
-class CardView extends Widget {
-  private faceChildren: Widget[] = [];
+class CardView extends RetainedBox {
+  private faceChildren: RetainedBox[] = [];
   private states = new Set<CardState>();
 
-  constructor(spec: CardSpec) {
-    super("yore-playing-card");
-    cardIdByElement.set(this.node, spec.id);
-    this.absolute()
-      .boxBorder()
+  constructor(spec: CardSpec, onDown: (cardId: CardId, sample: PointerSample) => boolean) {
+    super();
+    this.paint({ recipe: "playing-card" })
+      .absolute()
       .w(CARD_W)
       .h(CARD_H)
-      .border("light-dark(rgb(20 30 60 / 0.55), rgb(220 230 245 / 0.4))")
-      .rounded(4)
-      .bg("light-dark(#fdfdfb, #efeee8)")
       .cursor("pointer")
-      .font("'Geist Mono', 'VT323', monospace")
-      .weight(500)
-      .color(isRedSuit(spec.suit) ? "light-dark(#b8202a, #c63a44)" : "#0d0f1a")
-      .shadow("0 1px 2px rgb(0 0 0 / 0.18)")
-      .transition("box-shadow, transform", 120)
-      .touchAction("none");
+      .mono()
+      .weight("medium")
+      .color(isRedSuit(spec.suit) ? rRgb(184, 32, 42) : rRgb(13, 15, 26))
+      .shadow(rRgb(0, 0, 0, 0.18), 0, 1, 2)
+      .motion(["shadow", "transform"], 120)
+      .touchAction("none")
+      .semantics({ role: "gridcell", label: `${rankLabel(spec.rank)}${spec.suit}` })
+      .onPointer((sample) => {
+        if (sample.phase === "down" && onDown(spec.id, sample)) {
+          return { type: "prevent-default" };
+        }
+      });
     this.renderFace(spec.faceUp, spec.rank, spec.suit);
   }
 
   renderFace(faceUp: boolean, rank: number, suit: Suit): void {
     for (const child of this.faceChildren) child.dispose();
     this.faceChildren = [];
-    this.clearChildren();
-    this.bg(faceUp ? "light-dark(#fdfdfb, #efeee8)" : "transparent");
+    this.bg(faceUp ? rRgb(253, 253, 251) : rTransparent());
     if (!faceUp) {
-      this.addFaceChild(
-        new Box()
-          .absolute()
-          .inset(2)
-          .bg(
-            `repeating-linear-gradient(45deg, ${accent(0.55)} 0 4px, ${accent(0.85)} 4px 8px), ` +
-              `repeating-linear-gradient(-45deg, transparent 0 6px, ${accent(0.18)} 6px 12px), ` +
-              accent(0.6),
-          )
-          .rounded(3),
-      );
+      this.addFaceChild(new RetainedBox("playing-card-back"));
       return;
     }
     const text = `${rankLabel(rank)}\n${suit}`;
     this.addFaceChild(
-      new Box()
+      new RetainedBox()
         .absolute()
         .top(0)
         .left(0)
@@ -241,16 +199,26 @@ class CardView extends Widget {
         .lineHeight(1.05)
         .align("center")
         .preLine()
-        .weight(700)
+        .weight("bold")
         .padT(2)
         .padX(3)
         .text(text),
     );
     this.addFaceChild(
-      new Box().absolute().inset(0).flexRow().justify("center").size(28).noPointer().text(suit),
+      new RetainedBox()
+        .absolute()
+        .top(0)
+        .right(0)
+        .bottom(0)
+        .left(0)
+        .flexRow()
+        .justify("center")
+        .size(28)
+        .noPointer()
+        .text(suit),
     );
     this.addFaceChild(
-      new Box()
+      new RetainedBox()
         .absolute()
         .bottom(0)
         .right(0)
@@ -258,7 +226,7 @@ class CardView extends Widget {
         .lineHeight(1.05)
         .align("center")
         .preLine()
-        .weight(700)
+        .weight("bold")
         .padT(2)
         .padX(3)
         .rotate(180)
@@ -272,30 +240,33 @@ class CardView extends Widget {
     const dragging = this.states.has("dragging");
     const raised = this.states.has("raised");
     const selected = this.states.has("selected");
-    this.shadow(dragging ? "0 6px 14px rgb(0 0 0 / 0.35)" : "0 1px 2px rgb(0 0 0 / 0.18)")
+    this.shadow(rRgb(0, 0, 0, dragging ? 0.35 : 0.18), 0, dragging ? 6 : 1, dragging ? 14 : 2)
       .cursor(dragging ? "grabbing" : this.states.has("covered") ? "default" : "pointer")
-      .outline(selected || raised ? `2px solid ${accent(selected ? 1 : 0.9)}` : "none")
-      .outlineOffset(selected || raised ? 1 : 0)
+      .outline(
+        selected || raised ? rAccent(selected ? 1 : 0.9) : rTransparent(),
+        selected || raised ? 2 : 0,
+        selected || raised ? 1 : 0,
+      )
       .translate(0, raised ? -8 : 0);
   }
 
-  private addFaceChild(child: Widget): void {
-    this.appendWidget(child);
+  private addFaceChild(child: RetainedBox): void {
+    this.child(child);
     this.faceChildren.push(child);
   }
 }
 
-class CardStatus extends Box {
+class CardStatus extends RetainedBox {
   constructor() {
     super();
-    this.absolute()
+    this.paint({ recipe: "card-status" })
+      .absolute()
       .left(0)
       .right(0)
       .bottom(6)
       .align("center")
-      .font("'VT323', monospace")
       .size(18)
-      .color(fg(0.9))
+      .color(rForeground(0.9))
       .noPointer();
   }
 }
@@ -319,6 +290,7 @@ type TapOnlyState = {
 };
 
 export class CardTable extends Widget {
+  private readonly scene = new RetainedBox("card-table-scene");
   private tPiles = new Map<PileId, TPile>();
   private tCards = new Map<CardId, TCard>();
   private statusView: CardStatus | null = null;
@@ -343,14 +315,12 @@ export class CardTable extends Widget {
     // content-box board (games size it via `.w()/.h()` to their MIN_W/MIN_H)
     // whose 14px padding does NOT offset the absolutely-positioned cards.
     this.relative().boxContent().flexNone().clip().p(14);
-    this.disposers.push(
-      listenToCardPointerStream(this.node, {
-        onDown: (p, ctl) => this.pointerDown(p, ctl),
-        onMove: (p) => this.pointerMove(p),
-        onUp: (p) => this.pointerUp(p),
-        onCancel: () => this.pointerCancel(),
-      }),
-    );
+    this.scene.semantics({ role: "grid", label: "Card table" }).onPointer((sample) => {
+      if (sample.phase === "move") this.pointerMove(sample);
+      else if (sample.phase === "up") this.pointerUp(sample);
+      else if (sample.phase === "cancel") this.pointerCancel();
+    });
+    this.mountRetainedRoot(this.scene);
   }
 
   // ── rules & events (fluent, replaceable per game mount) ──
@@ -422,8 +392,10 @@ export class CardTable extends Widget {
     for (const p of this.tPiles.values()) p.view.dispose();
     this.tPiles.clear();
     for (const spec of specs) {
-      const view = new PileView(spec);
-      this.appendWidget(view);
+      const view = new PileView(spec, (pileId, sample) => {
+        if (sample.button === 0) this.pileTapFn?.(pileId);
+      });
+      this.scene.child(view);
       this.tPiles.set(spec.id, {
         id: spec.id,
         type: spec.type,
@@ -464,7 +436,7 @@ export class CardTable extends Widget {
       if (!c) {
         c = this.makeCard(spec);
         this.tCards.set(spec.id, c);
-        this.appendWidget(c.view);
+        this.scene.child(c.view);
       } else if (c.faceUp !== spec.faceUp) {
         c.faceUp = spec.faceUp;
         this.renderFace(c);
@@ -568,17 +540,13 @@ export class CardTable extends Widget {
       return Promise.resolve();
     }
     const half = FLIP_MS / 2;
-    return animate(c.view, [{ transform: "rotateY(0deg)" }, { transform: "rotateY(90deg)" }], {
-      duration: half,
-      easing: "ease-in",
-      fill: "forwards",
-    }).then(() => {
+    return (async () => {
+      c.view.motion(["transform"], half, "ease-in").rotateY(90);
+      await wait(half);
       swap();
-      return animate(c.view, [{ transform: "rotateY(90deg)" }, { transform: "rotateY(0deg)" }], {
-        duration: half,
-        easing: "ease-out",
-      });
-    });
+      c.view.motion(["transform"], half, "ease-out").rotateY(0);
+      await wait(half);
+    })();
   }
 
   /** Stagger-animate already-placed cards from `originPile`'s spot to their
@@ -645,14 +613,8 @@ export class CardTable extends Widget {
       }
       this.tCards.delete(id);
       if (opts.fade && !prefersReducedMotion()) {
-        void animate(
-          c.view,
-          [
-            { transform: "scale(1)", opacity: 1 },
-            { transform: "scale(0.6)", opacity: 0 },
-          ],
-          { duration: 220, easing: "cubic-bezier(0.55, 0, 0.65, 1)", fill: "forwards" },
-        ).then(() => c.view.dispose());
+        c.view.motion(["transform", "opacity"], 220, "ease-in").scale(0.6).opacity(0);
+        void wait(220).then(() => c.view.dispose());
       } else {
         c.view.dispose();
       }
@@ -667,17 +629,13 @@ export class CardTable extends Widget {
   shake(cardId: CardId): void {
     const c = this.tCards.get(cardId);
     if (!c || prefersReducedMotion()) return;
-    void animate(
-      c.view,
-      [
-        { transform: "translateX(0)" },
-        { transform: "translateX(-4px)" },
-        { transform: "translateX(4px)" },
-        { transform: "translateX(-2px)" },
-        { transform: "translateX(0)" },
-      ],
-      { duration: 180, easing: "ease-out" },
-    );
+    void (async () => {
+      c.view.motion(["transform"], 45, "ease-out");
+      for (const x of [-4, 4, -2, 0]) {
+        c.view.translate(x, 0);
+        await wait(45);
+      }
+    })();
   }
 
   /** The classic Windows-Solitaire winning waterfall: cards launch with random
@@ -686,9 +644,9 @@ export class CardTable extends Widget {
   winWaterfall(cardIds: CardId[]): Promise<void> {
     const els = cardIds.map((id) => this.tCards.get(id)).filter((c): c is TCard => Boolean(c));
     if (els.length === 0 || prefersReducedMotion()) return Promise.resolve();
-    const board = this.node.getBoundingClientRect();
+    const board = this.scene.measure();
     const cards = els.map((c, i) => {
-      const r = c.view.rect();
+      const r = c.view.measure();
       return {
         c,
         x: c.x,
@@ -733,10 +691,10 @@ export class CardTable extends Widget {
           if (f.x < left || f.x > right) f.alive = false;
           else anyAlive = true;
         }
-        if (anyAlive || nextIdx < cards.length) requestAnimationFrame(tick);
+        if (anyAlive || nextIdx < cards.length) setTimeout(tick, 16);
         else resolve();
       };
-      requestAnimationFrame(tick);
+      setTimeout(tick, 16);
     });
   }
 
@@ -746,7 +704,7 @@ export class CardTable extends Widget {
     if (!this.statusView) {
       if (!text) return;
       this.statusView = new CardStatus();
-      this.appendWidget(this.statusView);
+      this.scene.child(this.statusView);
     }
     this.statusView.text(text);
   }
@@ -754,7 +712,7 @@ export class CardTable extends Widget {
   // ── internals ──
 
   private makeCard(spec: CardSpec): TCard {
-    const view = new CardView(spec);
+    const view = new CardView(spec, (cardId, sample) => this.pointerDown(cardId, sample));
     const c: TCard = {
       id: spec.id,
       suit: spec.suit,
@@ -806,11 +764,13 @@ export class CardTable extends Widget {
     const dx = fromX - toX;
     const dy = fromY - toY;
     if (dx === 0 && dy === 0) return Promise.resolve();
-    return animate(
-      c.view,
-      [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
-      { duration: ms, easing: MOVE_EASING },
-    );
+    return (async () => {
+      c.view.translate(dx, dy);
+      c.view.flush();
+      await wait(0);
+      c.view.motion(["transform"], ms, "ease-out").translate(0, 0);
+      await wait(ms);
+    })();
   }
 
   // ── the drag/tap gesture (the old dnd.ts, on the platform stream) ──
@@ -825,20 +785,10 @@ export class CardTable extends Widget {
     return { card, pile, idx };
   }
 
-  private pointerDown(p: PointerSample, ctl: PointerStreamCtl): void {
-    if (p.button !== 0) return;
-    const cardEl = elementUnderPoint(this.node, p.clientX, p.clientY, "yore-playing-card");
-    if (!cardEl) {
-      // Press on an empty pile region (stock click / empty-space click).
-      const pileEl = elementUnderPoint(this.node, p.clientX, p.clientY, "yore-card-pile");
-      const pid = pileEl ? pileIdByElement.get(pileEl) : undefined;
-      if (pid && this.tPiles.has(pid)) this.pileTapFn?.(pid);
-      return;
-    }
-    const id = cardIdByElement.get(cardEl);
-    if (!id) return;
+  private pointerDown(id: CardId, p: PointerSample): boolean {
+    if (p.button !== 0) return false;
     const found = this.lookup(id);
-    if (!found) return;
+    if (!found) return false;
     const tap: CardTap = { card: id, pile: found.pile.id, index: found.idx };
     this.pressFn?.(tap);
     const picks = this.canDragFn?.(tap) ?? null;
@@ -847,10 +797,10 @@ export class CardTable extends Widget {
       this.tapOnly = {
         startX: p.clientX,
         startY: p.clientY,
-        startedAt: performance.now(),
+        startedAt: Date.now(),
         found: tap,
       };
-      return;
+      return false;
     }
     const cards = picks.map((cid) => this.tCards.get(cid)).filter((c): c is TCard => Boolean(c));
     this.drag = {
@@ -863,8 +813,8 @@ export class CardTable extends Widget {
       from: found.pile,
       found: tap,
     };
-    ctl.capture();
-    p.preventDefault();
+    this.scene.capturePointer(p.pointerId);
+    return true;
   }
 
   private pointerMove(p: PointerSample): void {
@@ -900,7 +850,7 @@ export class CardTable extends Widget {
       const t = this.tapOnly;
       this.tapOnly = null;
       const moved = Math.hypot(p.clientX - t.startX, p.clientY - t.startY) > DRAG_THRESHOLD;
-      if (!moved && performance.now() - t.startedAt <= 600) this.handleTap(t.found);
+      if (!moved && Date.now() - t.startedAt <= 600) this.handleTap(t.found);
       return;
     }
     const d = this.drag;
@@ -911,7 +861,7 @@ export class CardTable extends Widget {
       this.handleTap(d.found);
       return;
     }
-    const board = this.node.getBoundingClientRect();
+    const board = this.scene.measure();
     const target = pickHitPile(this.tPiles.values(), p.clientX - board.left, p.clientY - board.top);
     const ok =
       target &&
@@ -954,7 +904,7 @@ export class CardTable extends Widget {
   }
 
   private handleTap(found: CardTap): void {
-    const now = performance.now();
+    const now = Date.now();
     const isDouble = now - this.lastTapTime < DOUBLE_TAP_MS && this.lastTapCardId === found.card;
     this.lastTapTime = now;
     this.lastTapCardId = found.card;

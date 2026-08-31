@@ -977,3 +977,31 @@ test("typed layout refinements and reactive multi-shadows cover service status c
   expect(dot.state.paint.shadows).toEqual([]);
   layout.dispose();
 });
+
+test("retained card-scene paint and interaction geometry stay typed", () => {
+  const card = new Box("playing-card")
+    .absolute()
+    .left(14)
+    .top(28)
+    .z(900)
+    .touchAction("none")
+    .outline(accent(), 2, 1)
+    .rotateY(90);
+
+  expect(card.snapshot()).toMatchObject({
+    state: {
+      layout: {
+        position: "absolute",
+        left: { unit: "px", value: 14 },
+        top: { unit: "px", value: 28 },
+        zIndex: 900,
+      },
+      paint: {
+        recipe: "playing-card",
+        touchAction: "none",
+        outline: { color: accent(), width: 2, offset: 1 },
+        transform: { rotateYDegrees: 90 },
+      },
+    },
+  });
+});

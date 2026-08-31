@@ -109,6 +109,7 @@ export interface LayoutState {
   readonly borderCollapse?: boolean;
   readonly tableColumnSpan?: number;
   readonly aspectRatio?: number;
+  readonly zIndex?: number;
   readonly stickyTop?: number;
   readonly verticalAlign?: "top" | "middle" | "bottom";
   readonly hidden?: boolean;
@@ -166,6 +167,7 @@ export interface TransformState {
   readonly scaleX?: number;
   readonly scaleY?: number;
   readonly rotateDegrees?: number;
+  readonly rotateYDegrees?: number;
 }
 
 export type MotionProperty =
@@ -242,7 +244,13 @@ export type PaintRecipe =
   | "progress-chunky"
   | "paper-window"
   | "ruled-note"
-  | "empty-state";
+  | "empty-state"
+  | "card-table-scene"
+  | "card-pile"
+  | "card-pile-clear"
+  | "playing-card"
+  | "playing-card-back"
+  | "card-status";
 
 export interface PaintState {
   readonly foreground?: ThemeColor;
@@ -255,6 +263,7 @@ export interface PaintState {
   readonly borderLeft?: BorderState;
   readonly shadow?: ShadowState;
   readonly shadows?: readonly ShadowState[];
+  readonly outline?: OutlineState;
   readonly transform?: TransformState;
   readonly motion?: MotionState;
   readonly states?: NamedPaintStates;
@@ -263,6 +272,7 @@ export interface PaintState {
   readonly typography?: TypographyState;
   readonly cursor?: "default" | "pointer" | "text" | "grab" | "grabbing" | "move";
   readonly pointerEvents?: "auto" | "none";
+  readonly touchAction?: "auto" | "none" | "manipulation";
   readonly userSelect?: "auto" | "none" | "text";
   readonly recipe?: PaintRecipe;
 }

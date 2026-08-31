@@ -76,7 +76,7 @@ const categories = [
       node.arguments.length > 0 &&
       ts.isStringLiteralLike(node.arguments[0]),
     ceilings: {
-      "sdk/gui/card-table.ts": 3,
+      "sdk/gui/card-table.ts": 1,
       "sdk/gui/listbox.ts": 1,
       "sdk/gui/menu.ts": 1,
       "sdk/gui/surface.ts": 2,
@@ -111,7 +111,6 @@ const categories = [
     hit: (node) =>
       isCallNamed(node, new Set(["querySelector", "querySelectorAll", "closest", "matches"])),
     ceilings: {
-      "sdk/gui/card-table.ts": 1,
       "sdk/gui/toolkit.ts": 7,
       "sdk/gui/window-surface.ts": 5,
     },
@@ -147,7 +146,6 @@ const categories = [
     files: guiFiles,
     hit: (node) => ts.isIdentifier(node) && NATIVE_TYPES.has(node.text),
     ceilings: {
-      "sdk/gui/card-table.ts": 10,
       "sdk/gui/desktop.ts": 1,
       "sdk/gui/inline-completion.ts": 3,
       "sdk/gui/listbox.ts": 5,
@@ -164,7 +162,6 @@ const categories = [
     files: guiFiles,
     hit: (node) => isCallNamed(node, new Set(["addEventListener", "removeEventListener"])),
     ceilings: {
-      "sdk/gui/card-table.ts": 8,
       "sdk/gui/inline-completion.ts": 6,
       "sdk/gui/listbox.ts": 2,
       "sdk/gui/menu.ts": 2,

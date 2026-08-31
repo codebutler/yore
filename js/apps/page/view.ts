@@ -25,10 +25,11 @@ import {
   accent,
   fg,
   bgWindow,
+  RichTextEditor,
+  type RichTextFormatCommand,
   type ShareStatusInfo,
   type Widget,
 } from "../../../sdk/gui/retained-widgets.ts";
-import { RichTextEditor, type RichTextFormatCommand } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

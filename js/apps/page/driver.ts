@@ -21,8 +21,14 @@ import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "../../url-schemes.ts";
 import { customDialog } from "../../dialog.ts";
 import { notify } from "../../notify.ts";
-import { Box, Button, FieldLabel, Input } from "../../../sdk/gui/retained-widgets.ts";
-import type { RichTextEditor, RichTextFormatCommand } from "../../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Button,
+  FieldLabel,
+  Input,
+  type RichTextEditor,
+  type RichTextFormatCommand,
+} from "../../../sdk/gui/retained-widgets.ts";
 import type { PageViewHandle } from "./view.ts";
 import {
   SAVE_DEBOUNCE_MS,

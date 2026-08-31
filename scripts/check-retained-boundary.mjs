@@ -146,7 +146,6 @@ const categories = [
     hit: (node) => ts.isIdentifier(node) && NATIVE_TYPES.has(node.text),
     ceilings: {
       "sdk/gui/desktop.ts": 1,
-      "sdk/gui/inline-completion.ts": 3,
       "sdk/gui/listbox.ts": 5,
       "sdk/gui/menu.ts": 8,
       "sdk/gui/style-rule.ts": 3,
@@ -161,7 +160,6 @@ const categories = [
     files: guiFiles,
     hit: (node) => isCallNamed(node, new Set(["addEventListener", "removeEventListener"])),
     ceilings: {
-      "sdk/gui/inline-completion.ts": 6,
       "sdk/gui/listbox.ts": 2,
       "sdk/gui/menu.ts": 2,
       "sdk/gui/surface.ts": 2,

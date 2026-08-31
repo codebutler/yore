@@ -17,12 +17,12 @@
 // lives in sdk/gui (an app-neutral widget layer, same posture as
 // `openListbox`/`openMenu`), not sdk/platform (the DOM-capability boundary).
 //
-// Native text-control mechanics stay private here; callers provide an exact
-// Input or TextArea and never hold a DOM type.
+// Text-control mechanics stay behind Input/TextArea's typed value, selection,
+// key, focus, and geometry APIs; callers never hold a DOM value.
 
 import { Box, type Input, type TextArea, type Widget } from "./toolkit.ts";
 import { openListbox, type ListboxHandle } from "./listbox.ts";
-import type { Dispose } from "../platform/dom.ts";
+import type { Dispose } from "./reactive.ts";
 
 export interface InlineCompletionOpts<T> {
   /** The single character that starts a completion fragment (e.g. "@"). */
@@ -51,11 +51,6 @@ export function attachInlineCompletion<T>(
   widget: Input | TextArea,
   opts: InlineCompletionOpts<T>,
 ): Dispose {
-  const el = widget.__deprecated_el;
-  if (!(el instanceof HTMLInputElement) && !(el instanceof HTMLTextAreaElement)) {
-    throw new Error("Inline completion requires an input or textarea");
-  }
-  const field: HTMLInputElement | HTMLTextAreaElement = el;
   const triggerRe = new RegExp(escapeRegExp(opts.trigger) + "([A-Za-z0-9_]*)$");
   const label = opts.label ?? ((item: T) => String(item));
   const insertText = opts.insertText ?? label;
@@ -70,6 +65,7 @@ export function attachInlineCompletion<T>(
   let listbox: ListboxHandle<T> | null = null;
   let items: T[] = [];
   let highlightIndex = -1;
+  let attached = true;
 
   function reset(): void {
     listbox = null;
@@ -83,16 +79,15 @@ export function attachInlineCompletion<T>(
   }
 
   function accept(item: T): void {
-    const selection = field.selectionStart ?? 0;
-    const before = field.value.slice(0, selection);
-    const after = field.value.slice(selection);
+    const selection = widget.getSelection()?.from ?? 0;
+    const value = widget.getValue();
+    const before = value.slice(0, selection);
+    const after = value.slice(selection);
     const replaced = before.replace(triggerRe, opts.trigger + insertText(item) + " ");
-    field.value = replaced + after;
     const pos = replaced.length;
-    field.setSelectionRange(pos, pos);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
+    widget.editValue(replaced + after, pos);
     destroy();
-    field.focus();
+    widget.focus();
   }
 
   function render(candidates: T[]): void {
@@ -104,7 +99,7 @@ export function attachInlineCompletion<T>(
     highlightIndex = -1;
     if (!listbox) {
       const handle = openListbox<T>({
-        anchor: () => field.getBoundingClientRect(),
+        anchor: () => widget.rect(),
         placement: "bottom-start",
         renderRow,
         onActivate: (item) => accept(item),
@@ -119,49 +114,46 @@ export function attachInlineCompletion<T>(
   }
 
   function onInput(): void {
-    const before = field.value.slice(0, field.selectionStart ?? 0);
+    const selection = widget.getSelection()?.from ?? 0;
+    const before = widget.getValue().slice(0, selection);
     const m = triggerRe.exec(before);
     if (m) render(opts.getCandidates(m[1]));
     else destroy();
   }
 
-  field.addEventListener("input", onInput);
-  const offInput = () => field.removeEventListener("input", onInput);
+  widget.onInput(() => {
+    if (attached) onInput();
+  });
 
-  const onKeyDown = (event: Event) => {
-    if (!(event instanceof KeyboardEvent)) return;
-    const k = event;
+  widget.onKeyDown((key) => {
+    if (!attached) return;
     if (!listbox) return;
-    if (k.key === "ArrowDown") {
-      k.preventDefault();
+    if (key.key === "ArrowDown") {
+      key.preventDefault();
       highlightIndex = Math.min(highlightIndex + 1, items.length - 1);
       listbox.setHighlight(highlightIndex);
-    } else if (k.key === "ArrowUp") {
-      k.preventDefault();
+    } else if (key.key === "ArrowUp") {
+      key.preventDefault();
       highlightIndex = Math.max(highlightIndex - 1, 0);
       listbox.setHighlight(highlightIndex);
-    } else if (k.key === "Enter" && highlightIndex >= 0) {
-      k.preventDefault();
+    } else if (key.key === "Enter" && highlightIndex >= 0) {
+      key.preventDefault();
       accept(items[highlightIndex]);
-    } else if (k.key === "Escape") {
+    } else if (key.key === "Escape") {
       destroy();
     }
-  };
-  field.addEventListener("keydown", onKeyDown);
-  const offKeys = () => field.removeEventListener("keydown", onKeyDown);
+  });
 
-  const onBlur = () => {
+  widget.onBlur(() => {
     // Delay so a pointerdown on a popover row (openListbox's own
     // pointerdown+preventDefault accept handler) lands first.
-    setTimeout(() => destroy(), 150);
-  };
-  field.addEventListener("blur", onBlur);
-  const offBlur = () => field.removeEventListener("blur", onBlur);
+    setTimeout(() => {
+      if (attached) destroy();
+    }, 150);
+  });
 
   return () => {
-    offInput();
-    offKeys();
-    offBlur();
+    attached = false;
     destroy();
   };
 }

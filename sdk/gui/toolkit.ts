@@ -4590,6 +4590,13 @@ export class TextArea extends Widget {
     const selection = this.#text.selection();
     return selection ? { from: selection.from, to: selection.to } : null;
   }
+  /** Apply one toolkit-owned text edit and notify the field's value observers. */
+  editValue(value: string, start: number, end = start): this {
+    this.#text.setValue(value);
+    this.#text.select({ from: start, to: end });
+    this.#text.notifyInput();
+    return this;
+  }
   setSelectionRange(start: number, end: number): this {
     this.#text.select({ from: start, to: end });
     return this;
@@ -4958,6 +4965,18 @@ export class Input extends Widget {
   getValue(): string {
     return this.#text.value();
   }
+  /** Current selection/caret offsets in the input value. */
+  getSelection(): { from: number; to: number } | null {
+    const selection = this.#text.selection();
+    return selection ? { from: selection.from, to: selection.to } : null;
+  }
+  /** Apply one toolkit-owned text edit and notify the field's value observers. */
+  editValue(value: string, start: number, end = start): this {
+    this.#text.setValue(value);
+    this.#text.select({ from: start, to: end });
+    this.#text.notifyInput();
+    return this;
+  }
   /** Read-only keeps the text-box chrome (and selection/copy) — not the
    *  greyed `disabled` look. TCP/IP's identity-derived IPv6 fields use this. */
   readOnly(on = true): this {
@@ -5031,6 +5050,14 @@ export class Input extends Widget {
           k.preventDefault();
           fn();
         }
+      }),
+    );
+  }
+  onKeyDown(fn: (info: { key: string; shift: boolean; preventDefault: () => void }) => void): this {
+    return this.own(
+      this.#text.onKeys((key) => {
+        if (key.kind !== "down") return;
+        fn({ key: key.key, shift: key.shift, preventDefault: () => key.preventDefault() });
       }),
     );
   }

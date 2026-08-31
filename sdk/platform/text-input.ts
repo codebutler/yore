@@ -74,6 +74,8 @@ export interface TextField {
   // ── value (strings only — Decision 4's posture: content crosses as values) ──
   value(): string;
   setValue(s: string): void;
+  /** Notify typed input observers after a toolkit-owned programmatic edit. */
+  notifyInput(): void;
 
   // ── selection (offsets in value()'s space — Decision 2) ──
   /** The current selection/caret, or null when the control doesn't expose one.
@@ -149,6 +151,9 @@ export function attachTextField(el: HTMLElement): TextField {
     },
     setValue(s: string): void {
       node.value = s;
+    },
+    notifyInput(): void {
+      node.dispatchEvent(new Event("input", { bubbles: true }));
     },
 
     selection(): TextSelection | null {
@@ -406,6 +411,9 @@ export function attachEditableText(node: HTMLElement): TextField {
     },
     setValue(s: string): void {
       node.textContent = s;
+    },
+    notifyInput(): void {
+      node.dispatchEvent(new Event("input", { bubbles: true }));
     },
 
     /** NEVER null for this flavor — a `contenteditable` always has a caret, so

@@ -89,6 +89,12 @@ const RETAINED_CSS = `
 [data-yore-paint-hover~="shadow"]:hover:not(:disabled) { box-shadow:var(--yore-hover-shadow) !important; }
 [data-yore-paint-hover~="opacity"]:hover:not(:disabled) { opacity:var(--yore-hover-opacity) !important; }
 [data-yore-paint-hover~="transform"]:hover:not(:disabled) { transform:var(--yore-hover-transform) !important; }
+*:hover > [data-yore-paint-parentHover~="background"] { background-color:var(--yore-parentHover-background) !important; }
+*:hover > [data-yore-paint-parentHover~="foreground"] { color:var(--yore-parentHover-foreground) !important; }
+*:hover > [data-yore-paint-parentHover~="border"] { border:var(--yore-parentHover-border) !important; }
+*:hover > [data-yore-paint-parentHover~="shadow"] { box-shadow:var(--yore-parentHover-shadow) !important; }
+*:hover > [data-yore-paint-parentHover~="opacity"] { opacity:var(--yore-parentHover-opacity) !important; }
+*:hover > [data-yore-paint-parentHover~="transform"] { transform:var(--yore-parentHover-transform) !important; }
 [data-yore-paint-pressed~="background"]:active:not(:disabled) { background-color:var(--yore-pressed-background) !important; }
 [data-yore-paint-pressed~="foreground"]:active:not(:disabled) { color:var(--yore-pressed-foreground) !important; }
 [data-yore-paint-pressed~="border"]:active:not(:disabled) { border:var(--yore-pressed-border) !important; }
@@ -252,7 +258,8 @@ function color(value: ThemeColor): string {
     return `rgb(${red} ${green} ${blue} / ${value.opacity})`;
   }
   if ("opacity" in value) {
-    const name = value.token === "foreground" ? "fg" : value.token;
+    const name =
+      value.token === "foreground" ? "fg" : value.token === "background" ? "bg" : value.token;
     return `rgb(var(--c-${name}) / ${value.opacity})`;
   }
   return `var(--bg-${value.token})`;
@@ -577,7 +584,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
 
 function applyPaintRefinement(
   element: HTMLElement,
-  name: "hover" | "pressed" | "selected" | "focus" | "focusWithin",
+  name: "hover" | "parentHover" | "pressed" | "selected" | "focus" | "focusWithin",
   refinement: PaintRefinementState | undefined,
 ): void {
   const prefix = `--yore-${name}-`;
@@ -624,6 +631,7 @@ function applyPaintRefinement(
 
 function applyNamedPaintStates(element: HTMLElement, states: PaintState["states"]): void {
   applyPaintRefinement(element, "hover", states?.hover);
+  applyPaintRefinement(element, "parentHover", states?.parentHover);
   applyPaintRefinement(element, "pressed", states?.pressed);
   applyPaintRefinement(element, "selected", states?.selected);
   applyPaintRefinement(element, "focus", states?.focus);

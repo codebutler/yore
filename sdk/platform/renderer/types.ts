@@ -108,7 +108,14 @@ export interface LayoutState {
 
 export type ThemeColor =
   | {
-      readonly token: "accent" | "foreground" | "warning" | "success" | "danger" | "share";
+      readonly token:
+        | "accent"
+        | "background"
+        | "foreground"
+        | "warning"
+        | "success"
+        | "danger"
+        | "share";
       readonly opacity: number;
     }
   | { readonly token: "window" | "button" | "input" }
@@ -180,6 +187,7 @@ export interface PaintRefinementState {
 
 export interface NamedPaintStates {
   readonly hover?: PaintRefinementState;
+  readonly parentHover?: PaintRefinementState;
   readonly pressed?: PaintRefinementState;
   readonly selected?: PaintRefinementState;
   readonly focus?: PaintRefinementState;
@@ -295,6 +303,8 @@ export interface SemanticsState {
     | "dialog"
     | "heading"
     | "group"
+    | "grid"
+    | "gridcell"
     | "list"
     | "listitem"
     | "menu"

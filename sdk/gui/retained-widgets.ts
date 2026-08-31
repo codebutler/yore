@@ -34,11 +34,13 @@ const insets = (top: number, right = top, bottom = top, left = right) => ({
 });
 
 export const rAccent = (opacity = 1): ThemeColor => ({ token: "accent", opacity });
+export const rBackground = (opacity = 1): ThemeColor => ({ token: "background", opacity });
 export const rForeground = (opacity = 1): ThemeColor => ({ token: "foreground", opacity });
 export const rWarning = (opacity = 1): ThemeColor => ({ token: "warning", opacity });
 export const rSuccess = (opacity = 1): ThemeColor => ({ token: "success", opacity });
 export const rDanger = (opacity = 1): ThemeColor => ({ token: "danger", opacity });
 export const rWindow = (): ThemeColor => ({ token: "window" });
+export const rButton = (): ThemeColor => ({ token: "button" });
 export const rInput = (): ThemeColor => ({ token: "input" });
 export const rRgb = (red: number, green: number, blue: number, opacity = 1): ThemeColor => ({
   rgb: [red, green, blue],
@@ -174,6 +176,14 @@ export class RWidget extends RetainedNode {
 
   flexNone(): this {
     return this.layout({ grow: 0, shrink: 0 });
+  }
+
+  relative(): this {
+    return this.layout({ position: "relative" });
+  }
+
+  absolute(): this {
+    return this.layout({ position: "absolute" });
   }
 
   w(value: LengthValue): this {
@@ -475,6 +485,10 @@ export class RWidget extends RetainedNode {
     return this.#stateStyle("hover", apply);
   }
 
+  parentHover(apply: (style: RStyleRefinement) => void): this {
+    return this.#stateStyle("parentHover", apply);
+  }
+
   active(apply: (style: RStyleRefinement) => void): this {
     return this.#stateStyle("pressed", apply);
   }
@@ -556,6 +570,10 @@ export class RWidget extends RetainedNode {
     return this.own(effect(() => this.layout({ hidden: value.get() })));
   }
 
+  hidden(value = true): this {
+    return this.layout({ hidden: value });
+  }
+
   onClick(handler: (sample: PressSample) => RetainedEventResponse | void | Promise<void>): this {
     return this.onPress((sample) => {
       const response = handler(sample);
@@ -594,7 +612,7 @@ export class RWidget extends RetainedNode {
   }
 
   #stateStyle(
-    state: "hover" | "pressed" | "selected" | "focus" | "focusWithin",
+    state: "hover" | "parentHover" | "pressed" | "selected" | "focus" | "focusWithin",
     apply: (style: RStyleRefinement) => void,
   ): this {
     const refinement = new RStyleRefinement();
@@ -1991,11 +2009,13 @@ export {
   RSegmented as Segmented,
   bindRetained as bindWidget,
   rAccent as accent,
+  rBackground as background,
   rForeground as fg,
   rWarning as warn,
   rSuccess as success,
   rDanger as danger,
   rWindow as bgWindow,
+  rButton as bgButton,
   rInput as bgInput,
   rRgb as rgb,
   rTransparent as transparent,

@@ -49,6 +49,8 @@ import {
   Tree,
   Window,
   accent,
+  background,
+  bgButton,
   bgInput,
   fg,
   percent,
@@ -177,6 +179,10 @@ test("named paint states and display typography remain closed retained state", (
     .active((style) => style.bg(accent(0.2)))
     .selected(selected, (style) => style.bg(accent(0.28)).color(fg(1)));
   const display = new Label("13").displayFont().textAlign("right");
+  const hoverChild = new Box()
+    .hidden()
+    .bg(background())
+    .parentHover((style) => style.opacity(1));
 
   expect(button.snapshot()).toMatchObject({
     state: {
@@ -194,6 +200,16 @@ test("named paint states and display typography remain closed retained state", (
   expect(display.snapshot()).toMatchObject({
     state: { paint: { typography: { family: "display", align: "right" } } },
   });
+  expect(hoverChild.snapshot()).toMatchObject({
+    state: {
+      layout: { hidden: true },
+      paint: {
+        background: background(),
+        states: { parentHover: { opacity: 1 } },
+      },
+    },
+  });
+  expect(new Button().bg(bgButton()).state.paint.background).toEqual({ token: "button" });
 
   selected.set(true);
   expect(button.state.semantics.selected).toBe(true);

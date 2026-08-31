@@ -26,9 +26,10 @@ function sourceFiles(dir) {
 }
 
 const guiFiles = sourceFiles(guiRoot);
-const legacyGuiFiles = guiFiles.filter(
-  (file) => !relative(root, file).startsWith("sdk/gui/retained-"),
-);
+const legacyGuiFiles = guiFiles.filter((file) => {
+  const path = relative(root, file);
+  return !path.startsWith("sdk/gui/retained-") && !path.startsWith("sdk/gui/widgets/");
+});
 const programFiles = sourceFiles(jsRoot);
 const parsed = new Map();
 function source(file) {
@@ -88,7 +89,6 @@ const categories = [
     files: [...guiFiles, ...programFiles],
     hit: (node) => isCallNamed(node, new Set(["attachPlatform"])),
     ceilings: {
-      "js/apps/page/driver.ts": 1,
       "js/taskbar/quick-launch.ts": 1,
       "js/taskbar/start-menu.ts": 5,
       "js/taskbar/task-buttons.ts": 5,
@@ -246,6 +246,33 @@ for (const statement of source(toolkitPath).statements) {
   ) {
     failures.push(
       `renderer-neutral window contract: ${statement.name.text} must live in sdk/gui/window-chrome.ts`,
+    );
+  }
+}
+
+const retainedBarrelPath = join(guiRoot, "retained-widgets.ts");
+for (const statement of source(retainedBarrelPath).statements) {
+  if (ts.isClassDeclaration(statement)) {
+    failures.push(
+      `retained widget modules: ${statement.name?.text ?? "anonymous class"} must not live in retained-widgets.ts`,
+    );
+  }
+}
+
+for (const file of guiFiles) {
+  const path = relative(root, file);
+  if (!path.startsWith("sdk/gui/widgets/") || path.endsWith(".test.ts")) continue;
+  const widgetClasses = source(file).statements.filter(
+    (statement) =>
+      ts.isClassDeclaration(statement) &&
+      statement.name?.text !== "RStyleRefinement" &&
+      statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword),
+  );
+  if (widgetClasses.length > 1) {
+    failures.push(
+      `retained widget modules: ${path} exports multiple widget classes (${widgetClasses
+        .map((statement) => statement.name?.text)
+        .join(", ")})`,
     );
   }
 }

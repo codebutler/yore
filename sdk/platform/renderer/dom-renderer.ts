@@ -14,6 +14,10 @@ import type {
   Length,
   PaintState,
   PaintRefinementState,
+  RichTextAction,
+  RichTextEmbedInfo,
+  RichTextProfile,
+  RichTextResult,
   RenderCommand,
   RenderPatch,
   RenderResult,
@@ -28,6 +32,9 @@ import type {
   WidgetKind,
 } from "./types.ts";
 import { MARKDOWN_DOCUMENT_CSS } from "./document-recipes.ts";
+import { attachRichText, type EmbedInfo, type RichTextSurface } from "../rich-text.ts";
+import { printRichText, richTextOptions } from "./rich-text-recipes.ts";
+import { pdfBytesFromTallElement } from "../pdf-raster.ts";
 
 interface Attachment {
   readonly id: WidgetId;
@@ -37,6 +44,9 @@ interface Attachment {
   readonly contentElement: HTMLElement | null;
   readonly documentRoot: ShadowRoot | null;
   documentSheet: CSSStyleSheet | null;
+  richText: RichTextSurface | null;
+  richTextProfile: RichTextProfile | null;
+  readonly capabilityDisposers: Array<() => void>;
   parent: WidgetId | null;
   children: WidgetId[];
   iconClass: string | null;
@@ -270,6 +280,8 @@ function elementFor(
     case "web-view":
       return document.createElement("iframe");
     case "html-document":
+      return document.createElement("div");
+    case "rich-text-editor":
       return document.createElement("div");
     case "label":
       return document.createElement("div");
@@ -975,6 +987,7 @@ function applySemantics(element: HTMLElement, changes: Partial<SemanticsState>):
   if ("checked" in changes) setAttribute(element, "aria-checked", changes.checked?.toString());
   if ("selected" in changes) setAttribute(element, "aria-selected", changes.selected?.toString());
   if ("current" in changes) setAttribute(element, "aria-current", changes.current?.toString());
+  if ("hidden" in changes) setAttribute(element, "aria-hidden", changes.hidden?.toString());
   if ("live" in changes) setAttribute(element, "aria-live", changes.live);
 }
 
@@ -1027,6 +1040,9 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     contentElement: compoundControl ? element.querySelector<HTMLElement>("span") : null,
     documentRoot,
     documentSheet: null,
+    richText: null,
+    richTextProfile: null,
+    capabilityDisposers: [],
     parent: null,
     children: [],
     iconClass: null,
@@ -1034,6 +1050,44 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
   };
   tree.attachments.set(snapshot.id, attachment);
   tree.elements.set(attachment.element, snapshot.id);
+  if (snapshot.kind === "rich-text-editor") {
+    const profile = snapshot.state.content.richTextProfile;
+    if (!profile) throw new Error("retained rich-text editor requires a profile");
+    attachment.richTextProfile = profile;
+    const allowCustomLink = (href: string): boolean => {
+      const response = tree.events({ type: "rich-text-url-policy", id: attachment.id, href });
+      return response.type === "rich-text-url-policy" && response.allowed;
+    };
+    const surface = attachRichText(attachment.element, richTextOptions(profile, allowCustomLink));
+    attachment.richText = surface;
+    attachment.capabilityDisposers.push(
+      surface.onInput((sample) => {
+        tree.events({ type: "rich-text-input", id: attachment.id, sample });
+      }),
+      surface.onPaste((sample) => {
+        const response = tree.events({ type: "rich-text-paste", id: attachment.id, sample });
+        return response.type === "rich-text-paste" ? response.verdict : "default";
+      }),
+      surface.onSelectionChange((selection) => {
+        tree.events({ type: "rich-text-selection", id: attachment.id, selection });
+      }),
+      surface.onLinkClick((href) => {
+        const response = tree.events({ type: "rich-text-link", id: attachment.id, href });
+        return response.type !== "ignored";
+      }),
+      surface.onEmbedClick((embed) => {
+        tree.events({
+          type: "rich-text-embed",
+          id: attachment.id,
+          embed: embed ? retainedEmbed(embed) : null,
+        });
+      }),
+      surface.onEmbedGeometry((geometry) => {
+        tree.events({ type: "rich-text-embed-geometry", id: attachment.id, geometry });
+      }),
+      () => surface.dispose(),
+    );
+  }
   complete(tree, attachment, snapshot);
   return attachment;
 }
@@ -1085,10 +1139,165 @@ function forget(tree: DomTree, id: WidgetId): void {
   const attachment = tree.attachments.get(id);
   if (!attachment) return;
   for (const child of attachment.children) forget(tree, child);
+  for (const dispose of attachment.capabilityDisposers.splice(0)) dispose();
   tree.resizeObserver.unobserve(attachment.element);
   attachment.element.remove();
   tree.elements.delete(attachment.element);
   tree.attachments.delete(id);
+}
+
+function retainedEmbed(embed: EmbedInfo & { readonly double?: boolean }): RichTextEmbedInfo & {
+  readonly double: boolean;
+} {
+  if (embed.kind !== "fancytext" && embed.kind !== "clipart") {
+    throw new Error(`unsupported retained rich-text embed kind: ${embed.kind}`);
+  }
+  return {
+    id: embed.id,
+    kind: embed.kind,
+    from: embed.from,
+    rect: embed.rect,
+    double: embed.double === true,
+  };
+}
+
+function richTextCommand(
+  attachment: Attachment,
+  action: RichTextAction,
+): { readonly type: "rich-text"; readonly result: RichTextResult } | { readonly type: "none" } {
+  const surface = attachment.richText;
+  const profile = attachment.richTextProfile;
+  if (!surface || !profile) throw new Error("rich-text command requires a rich-text attachment");
+  switch (action.type) {
+    case "read-html":
+      return { type: "rich-text", result: { type: "string", value: surface.getHtml() } };
+    case "set-html":
+      surface.setHtml(action.html);
+      return { type: "none" };
+    case "read-offset-text":
+      return { type: "rich-text", result: { type: "string", value: surface.getText() } };
+    case "read-plain-text":
+      return { type: "rich-text", result: { type: "string", value: surface.plainText() } };
+    case "read-length":
+      return { type: "rich-text", result: { type: "number", value: surface.length() } };
+    case "read-nodes":
+      return { type: "rich-text", result: { type: "nodes", value: surface.getNodes() } };
+    case "read-selection":
+      return { type: "rich-text", result: { type: "selection", value: surface.selection() } };
+    case "set-selection":
+      surface.select(action.selection);
+      return { type: "none" };
+    case "read-selected-text":
+      return { type: "rich-text", result: { type: "string", value: surface.selectedText() } };
+    case "format":
+      surface.format(action.command, action.value);
+      return { type: "none" };
+    case "read-format-state": {
+      const state = surface.formatState(action.commands);
+      return {
+        type: "rich-text",
+        result: {
+          type: "format-state",
+          value: {
+            active: new Set(action.commands.filter((command) => state.active.has(command))),
+            block: state.block,
+          },
+        },
+      };
+    }
+    case "insert-inline":
+      surface.insertInline(action.html, action.at);
+      return { type: "none" };
+    case "read-link":
+      return { type: "rich-text", result: { type: "link", value: surface.linkAt(action.at) } };
+    case "set-link":
+      surface.setLink(action.range, { href: action.href, text: action.text });
+      return { type: "none" };
+    case "set-highlights":
+      surface.setHighlights(action.ranges, action.activeIndex);
+      return { type: "none" };
+    case "clear-highlights":
+      surface.clearHighlights();
+      return { type: "none" };
+    case "reveal-highlight":
+      surface.revealHighlight(action.index);
+      return { type: "none" };
+    case "replace-range":
+      surface.replaceRange(action.range, action.text);
+      return { type: "none" };
+    case "read-selected-embed": {
+      const embed = surface.selectedEmbed();
+      return {
+        type: "rich-text",
+        result: { type: "embed", value: embed ? retainedEmbed(embed) : null },
+      };
+    }
+    case "read-embed-rect":
+      return {
+        type: "rich-text",
+        result: { type: "rect", value: surface.embedRect(action.embedId) },
+      };
+    case "read-embed-layout": {
+      const value = surface.embedStyle(action.embedId, "float");
+      return {
+        type: "rich-text",
+        result: {
+          type: "string",
+          value: value === "left" || value === "right" ? value : "inline",
+        },
+      };
+    }
+    case "read-embed-attribute":
+      return {
+        type: "rich-text",
+        result: {
+          type: "nullable-string",
+          value: surface.embedAttr(action.embedId, action.name),
+        },
+      };
+    case "replace-embed": {
+      const value = surface.replaceEmbed(action.embedId, action.html);
+      return { type: "rich-text", result: { type: "nullable-string", value } };
+    }
+    case "remove-embed":
+      surface.removeEmbed(action.embedId);
+      return { type: "none" };
+    case "select-embed":
+      surface.setEmbedSelected(action.embedId);
+      return { type: "none" };
+    case "set-embed-layout":
+      surface.setEmbedStyle(
+        action.embedId,
+        "float",
+        action.layout === "inline" ? "" : action.layout,
+      );
+      surface.setEmbedStyle(
+        action.embedId,
+        "margin",
+        action.layout === "left" ? "0 12px 8px 0" : action.layout === "right" ? "0 0 8px 12px" : "",
+      );
+      surface.setEmbedSelected(action.embedId);
+      return { type: "none" };
+    case "set-editable":
+      surface.setEditable(action.editable);
+      return { type: "none" };
+    case "focus":
+      surface.focus();
+      return { type: "none" };
+    case "read-host-rect":
+      return { type: "rich-text", result: { type: "rect", value: surface.hostRect() } };
+    case "print":
+      printRichText(profile, surface.contentHost());
+      return { type: "none" };
+    case "export-pdf":
+      return {
+        type: "rich-text",
+        result: {
+          type: "bytes-task",
+          value: pdfBytesFromTallElement(surface.contentHost(), { background: "#ffffff" }),
+        },
+      };
+  }
 }
 
 function attachment(tree: DomTree, id: WidgetId): Attachment {
@@ -1598,6 +1807,8 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
           console.warn("[retained-renderer] clipboard write failed:", error);
         });
         return { type: "none" };
+      case "rich-text":
+        return richTextCommand(current, command.action);
     }
   }
 

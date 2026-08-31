@@ -84,6 +84,19 @@ import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
+export { RRichTextEditor as RichTextEditor } from "./widgets/rich-text-editor.ts";
+export type {
+  RichTextEmbedInfo,
+  RichTextFormatCommand,
+  RichTextFormatState,
+  RichTextHtmlNode,
+  RichTextLinkInfo,
+  RichTextPasteSample,
+  RichTextPasteVerdict,
+  RichTextProfile,
+  RichTextRange,
+  RichTextSelection,
+} from "../platform/renderer/types.ts";
 export type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 export type { PointerSample, PointerStreamOpts } from "../platform/dom.ts";
 export { applyReorder } from "./drag-reorder.ts";

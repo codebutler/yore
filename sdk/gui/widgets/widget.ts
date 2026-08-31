@@ -1,0 +1,1040 @@
+// Retained widget kernel and fluent semantic state API (#950).
+//
+// This module owns no native representation. Concrete widgets extend RWidget
+// from their own modules; the DOM renderer lowers its typed state privately.
+
+import type {
+  Length,
+  MotionProperty,
+  PaintRefinementState,
+  PaintRecipe,
+  PaintState,
+  RetainedEvent,
+  RetainedEventResponse,
+  RgbColor,
+  ShadowState,
+  ThemeColor,
+  WidgetKind,
+} from "../../platform/renderer/types.ts";
+import { effect, type ReadSignal } from "../reactive.ts";
+import { RetainedNode } from "../retained.ts";
+import type { ReorderableOpts } from "../drag-reorder.ts";
+
+export type PressSample = Extract<RetainedEvent, { type: "press" }>;
+export type ContextPressSample = Extract<RetainedEvent, { type: "context-press" }>;
+export type PointerSample = Extract<RetainedEvent, { type: "pointer" }>;
+export type WheelSample = Extract<RetainedEvent, { type: "wheel" }>;
+export type ResizeSample = Extract<RetainedEvent, { type: "resize" }>;
+export type DragSample = Extract<RetainedEvent, { type: "drag" }>;
+export type LengthValue = number | Length;
+
+type RReorderPaint = Pick<PaintState, "opacity" | "cursor">;
+type RReorderBorders = Pick<
+  PaintState,
+  "borderTop" | "borderRight" | "borderBottom" | "borderLeft"
+>;
+
+interface RReorderDrop {
+  readonly host: RWidget;
+  readonly item: RWidget | null;
+  readonly id: string | null;
+  readonly after: boolean;
+}
+
+interface RReorderDropVisual {
+  readonly item: RWidget;
+  readonly axis: "x" | "y";
+  readonly after: boolean;
+  readonly restore: RReorderBorders;
+}
+
+interface RReorderActive {
+  readonly pointerId: number;
+  readonly sourceHost: RWidget;
+  readonly sourceItem: RWidget;
+  readonly sourceId: string;
+  readonly mime: string;
+  readonly restore: RReorderPaint;
+  drop?: RReorderDrop;
+  visual?: RReorderDropVisual;
+}
+
+export const insets = (top: number, right = top, bottom = top, left = right) => ({
+  top,
+  right,
+  bottom,
+  left,
+});
+
+export const rAccent = (opacity = 1): ThemeColor => ({ token: "accent", opacity });
+export const rBackground = (opacity = 1): ThemeColor => ({ token: "background", opacity });
+export const rForeground = (opacity = 1): ThemeColor => ({ token: "foreground", opacity });
+export const rWarning = (opacity = 1): ThemeColor => ({ token: "warning", opacity });
+export const rSuccess = (opacity = 1): ThemeColor => ({ token: "success", opacity });
+export const rDanger = (opacity = 1): ThemeColor => ({ token: "danger", opacity });
+export const rShare = (opacity = 1): ThemeColor => ({ token: "share", opacity });
+export const rWindow = (): ThemeColor => ({ token: "window" });
+export const rButton = (): ThemeColor => ({ token: "button" });
+export const rInput = (): ThemeColor => ({ token: "input" });
+export const rRgb = (red: number, green: number, blue: number, opacity = 1): RgbColor => ({
+  rgb: [red, green, blue],
+  opacity,
+});
+export const rTransparent = (): ThemeColor => ({ rgb: [0, 0, 0], opacity: 0 });
+export const px = (value: number): Length => ({ unit: "px", value });
+export const percent = (value: number): Length => ({ unit: "percent", value });
+export const viewportWidth = (value: number): Length => ({ unit: "viewport-width", value });
+export const fr = (value: number): Length => ({ unit: "fraction", value });
+export const autoLength = (): Length => ({ unit: "auto" });
+export const fillLength = (): Length => ({ unit: "fill" });
+export const contentLength = (): Length => ({ unit: "content" });
+
+export const length = (value: LengthValue): Length =>
+  typeof value === "number" ? px(value) : value;
+
+export class RStyleRefinement {
+  value: PaintRefinementState = {};
+
+  bg(value: ThemeColor): this {
+    this.value = { ...this.value, background: value };
+    return this;
+  }
+
+  color(value: ThemeColor): this {
+    this.value = { ...this.value, foreground: value };
+    return this;
+  }
+
+  opacity(value: number): this {
+    this.value = { ...this.value, opacity: value };
+    return this;
+  }
+
+  weight(value: "normal" | "medium" | "bold" | number): this {
+    this.value = { ...this.value, weight: value };
+    return this;
+  }
+
+  border(color: ThemeColor, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
+    this.value = { ...this.value, border: { color, width, pattern } };
+    return this;
+  }
+
+  outline(
+    color: ThemeColor,
+    width = 2,
+    offset = 0,
+    pattern: "solid" | "dashed" | "dotted" = "solid",
+  ): this {
+    this.value = { ...this.value, outline: { color, width, offset, pattern } };
+    return this;
+  }
+}
+
+export class RWidget extends RetainedNode {
+  static readonly #reorderHosts = new Set<RWidget>();
+  static #reorderMimeSequence = 0;
+  static #reorderActive: RReorderActive | null = null;
+
+  #reorderOpts: ReorderableOpts | null = null;
+  #reorderMime: string | null = null;
+  #reorderItemId: string | null = null;
+  #reorderRegistered = false;
+  #reorderDragWired = false;
+
+  constructor(kind: WidgetKind, recipe: PaintRecipe = "plain") {
+    super(kind);
+    this.paint({ recipe });
+  }
+
+  child(child: RetainedNode): this {
+    return this.append(child);
+  }
+
+  addChildren(children: readonly RetainedNode[]): this {
+    for (const child of children) this.append(child);
+    return this;
+  }
+
+  children(children: readonly RetainedNode[]): this {
+    return this.addChildren(children);
+  }
+
+  when(condition: boolean, apply: (widget: this) => void): this {
+    if (condition) apply(this);
+    return this;
+  }
+
+  whenSome<T>(value: T | null | undefined, apply: (widget: this, value: T) => void): this {
+    if (value != null) apply(this, value);
+    return this;
+  }
+
+  text(value: string): this {
+    return this.content({ text: value });
+  }
+
+  bindText(value: ReadSignal<string>): this {
+    return this.own(effect(() => this.content({ text: value.get() })));
+  }
+
+  tooltip(value: string): this {
+    return this.content({ tooltip: value });
+  }
+
+  ariaLabel(value: string): this {
+    return this.semantics({ label: value });
+  }
+
+  ariaHidden(value = true): this {
+    return this.semantics({ hidden: value });
+  }
+
+  toolbarRegion(): this {
+    return this.semantics({ role: "toolbar" });
+  }
+
+  searchRegion(): this {
+    return this.semantics({ role: "search" });
+  }
+
+  statusRegion(): this {
+    return this.semantics({ role: "status" });
+  }
+
+  dialogRegion(): this {
+    return this.semantics({ role: "dialog" });
+  }
+
+  radioGroup(): this {
+    return this.semantics({ role: "radiogroup" });
+  }
+
+  radioControl(): this {
+    return this.semantics({ role: "radio" });
+  }
+
+  bindCheckedState(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.semantics({ checked: value.get() })));
+  }
+
+  flexRow(): this {
+    return this.layout({ mode: "row", align: "center" });
+  }
+
+  inlineFlex(): this {
+    return this.layout({ mode: "row", align: "center", inline: true });
+  }
+
+  flexCol(): this {
+    return this.layout({ mode: "column" });
+  }
+
+  items(value: "start" | "center" | "end" | "stretch"): this {
+    return this.layout({ align: value });
+  }
+
+  justify(value: "start" | "center" | "end" | "between" | "around"): this {
+    return this.layout({ justify: value });
+  }
+
+  alignContent(value: "start" | "center" | "end" | "stretch" | "between" | "around"): this {
+    return this.layout({ contentAlign: value });
+  }
+
+  fill(): this {
+    return this.layout({ width: fillLength(), height: fillLength() });
+  }
+
+  grow(value = 1): this {
+    return this.layout({ grow: value, shrink: 1, basis: px(0) });
+  }
+
+  shrink(value = 1): this {
+    return this.layout({ shrink: value });
+  }
+
+  flexNone(): this {
+    return this.layout({ grow: 0, shrink: 0, basis: autoLength() });
+  }
+
+  relative(): this {
+    return this.layout({ position: "relative" });
+  }
+
+  absolute(): this {
+    return this.layout({ position: "absolute" });
+  }
+
+  inset(value = 0): this {
+    return this.layout({ inset: insets(value) });
+  }
+
+  top(value: LengthValue): this {
+    return this.layout({ top: length(value) });
+  }
+
+  right(value: LengthValue): this {
+    return this.layout({ right: length(value) });
+  }
+
+  bottom(value: LengthValue): this {
+    return this.layout({ bottom: length(value) });
+  }
+
+  left(value: LengthValue): this {
+    return this.layout({ left: length(value) });
+  }
+
+  w(value: LengthValue): this {
+    return this.layout({ width: length(value) });
+  }
+
+  wFull(): this {
+    return this.layout({ width: fillLength() });
+  }
+
+  h(value: LengthValue): this {
+    return this.layout({ height: length(value) });
+  }
+
+  minW(value: LengthValue): this {
+    return this.layout({ minWidth: length(value) });
+  }
+
+  minH(value: LengthValue): this {
+    return this.layout({ minHeight: length(value) });
+  }
+
+  maxW(value: LengthValue): this {
+    return this.layout({ maxWidth: length(value) });
+  }
+
+  maxH(value: LengthValue): this {
+    return this.layout({ maxHeight: length(value) });
+  }
+
+  gap(value: number): this {
+    return this.layout({ gap: value });
+  }
+
+  gaps(row: number, column: number): this {
+    return this.layout({ rowGap: row, columnGap: column });
+  }
+
+  p(value: number): this {
+    return this.layout({ padding: insets(value) });
+  }
+
+  padding(value: number): this {
+    return this.p(value);
+  }
+
+  padX(value: number): this {
+    return this.layout({ paddingLeft: value, paddingRight: value });
+  }
+
+  padY(value: number): this {
+    return this.layout({ paddingTop: value, paddingBottom: value });
+  }
+
+  padT(value: number): this {
+    return this.layout({ paddingTop: value });
+  }
+
+  padB(value: number): this {
+    return this.layout({ paddingBottom: value });
+  }
+
+  padBSafeArea(value: number): this {
+    return this.layout({ paddingBottomSafeArea: value });
+  }
+
+  padL(value: number): this {
+    return this.layout({ paddingLeft: value });
+  }
+
+  padR(value: number): this {
+    return this.layout({ paddingRight: value });
+  }
+
+  m(value: number): this {
+    return this.layout({ margin: insets(value) });
+  }
+
+  margin(value: number): this {
+    return this.m(value);
+  }
+
+  marginX(value: number): this {
+    const current = this.state.layout.margin ?? insets(0);
+    return this.layout({ margin: { ...current, left: value, right: value } });
+  }
+
+  marginY(value: number): this {
+    const current = this.state.layout.margin ?? insets(0);
+    return this.layout({ margin: { ...current, top: value, bottom: value } });
+  }
+
+  mT(value: number): this {
+    const current = this.state.layout.margin ?? insets(0);
+    return this.layout({ margin: { ...current, top: value } });
+  }
+
+  mR(value: number): this {
+    const current = this.state.layout.margin ?? insets(0);
+    return this.layout({ margin: { ...current, right: value } });
+  }
+
+  mL(value: number): this {
+    const current = this.state.layout.margin ?? insets(0);
+    return this.layout({ margin: { ...current, left: value } });
+  }
+
+  mB(value: number): this {
+    const current = this.state.layout.margin ?? insets(0);
+    return this.layout({ margin: { ...current, bottom: value } });
+  }
+
+  wrap(): this {
+    return this.layout({ wrap: true });
+  }
+
+  gridCols(value: number): this {
+    return this.layout({
+      mode: "grid",
+      columns: value,
+      columnTracks: undefined,
+      autoColumnsMin: undefined,
+    });
+  }
+
+  cols(value: number): this {
+    return this.gridCols(value);
+  }
+
+  gridAutoColumns(minWidth: number): this {
+    return this.layout({
+      mode: "grid",
+      columns: undefined,
+      columnTracks: undefined,
+      autoColumnsMin: minWidth,
+    });
+  }
+
+  gridTracks(tracks: readonly Length[]): this {
+    return this.layout({
+      mode: "grid",
+      columns: undefined,
+      columnTracks: [...tracks],
+      autoColumnsMin: undefined,
+    });
+  }
+
+  colSpan(value: number): this {
+    return this.layout({ columnSpan: value });
+  }
+
+  scrollX(): this {
+    return this.layout({ overflowX: "auto" });
+  }
+
+  scrollY(): this {
+    return this.layout({ overflowY: "auto" });
+  }
+
+  scroll(): this {
+    return this.layout({ overflowX: "auto", overflowY: "auto" });
+  }
+
+  clip(): this {
+    return this.layout({ overflowX: "hidden", overflowY: "hidden" });
+  }
+
+  resize(value: "none" | "horizontal" | "vertical" | "both"): this {
+    return this.layout({ resize: value });
+  }
+
+  aspectRatio(value: number): this {
+    return this.layout({ aspectRatio: value });
+  }
+
+  z(value: number): this {
+    return this.layout({ zIndex: value });
+  }
+
+  sticky(top = 0): this {
+    return this.layout({ stickyTop: top });
+  }
+
+  vAlign(value: "top" | "middle" | "bottom"): this {
+    return this.layout({ verticalAlign: value });
+  }
+
+  rounded(value: number): this {
+    return this.paint({ radius: value });
+  }
+
+  border(color: ThemeColor, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
+    return this.paint({ border: { color, width, pattern } });
+  }
+
+  noBorder(): this {
+    return this.border(rTransparent(), 0);
+  }
+
+  borderNone(): this {
+    return this.noBorder();
+  }
+
+  flexWrap(value: "wrap" | "nowrap"): this {
+    return this.layout({ wrap: value === "wrap" });
+  }
+
+  borderTop(color: ThemeColor, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
+    return this.paint({ borderTop: { color, width, pattern } });
+  }
+
+  borderRight(
+    color: ThemeColor,
+    width = 1,
+    pattern: "solid" | "dashed" | "dotted" = "solid",
+  ): this {
+    return this.paint({ borderRight: { color, width, pattern } });
+  }
+
+  borderBottom(
+    color: ThemeColor,
+    width = 1,
+    pattern: "solid" | "dashed" | "dotted" = "solid",
+  ): this {
+    return this.paint({ borderBottom: { color, width, pattern } });
+  }
+
+  borderLeft(color: ThemeColor, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
+    return this.paint({ borderLeft: { color, width, pattern } });
+  }
+
+  outline(
+    color: ThemeColor,
+    width = 2,
+    offset = 0,
+    pattern: "solid" | "dashed" | "dotted" = "solid",
+  ): this {
+    return this.paint({ outline: { color, width, offset, pattern } });
+  }
+
+  shadow(
+    color: ThemeColor,
+    offsetX = 0,
+    offsetY = 2,
+    blur = 8,
+    spread = 0,
+    insetShadow = false,
+  ): this {
+    return this.paint({
+      shadow: { color, offsetX, offsetY, blur, spread, inset: insetShadow },
+    });
+  }
+
+  shadows(value: readonly ShadowState[]): this {
+    return this.paint({ shadows: value });
+  }
+
+  bindShadows(value: ReadSignal<readonly ShadowState[]>): this {
+    return this.own(effect(() => this.paint({ shadows: value.get() })));
+  }
+
+  translate(x: number, y: number): this {
+    return this.paint({
+      transform: { ...this.state.paint.transform, translateX: x, translateY: y },
+    });
+  }
+
+  scale(x: number, y = x): this {
+    return this.paint({ transform: { ...this.state.paint.transform, scaleX: x, scaleY: y } });
+  }
+
+  rotate(degrees: number): this {
+    return this.paint({
+      transform: { ...this.state.paint.transform, rotateDegrees: degrees },
+    });
+  }
+
+  rotateY(degrees: number): this {
+    return this.paint({
+      transform: { ...this.state.paint.transform, rotateYDegrees: degrees },
+    });
+  }
+
+  motion(
+    properties: readonly MotionProperty[],
+    durationMs: number,
+    easing: "linear" | "ease" | "ease-in" | "ease-out" | "ease-in-out" = "ease",
+    delayMs = 0,
+  ): this {
+    return this.paint({ motion: { properties, durationMs, easing, delayMs } });
+  }
+
+  color(value: ThemeColor): this {
+    return this.paint({ foreground: value });
+  }
+
+  bg(value: ThemeColor): this {
+    return this.paint({ background: value });
+  }
+
+  feltSurface(): this {
+    return this.paint({ texture: "felt" });
+  }
+
+  linearGradient(
+    angleDegrees: number,
+    stops: readonly { color: ThemeColor; position?: number }[],
+  ): this {
+    return this.paint({ linearGradient: { angleDegrees, stops } });
+  }
+
+  opacity(value: number): this {
+    return this.paint({ opacity: value });
+  }
+
+  bindOpacity(value: ReadSignal<number>): this {
+    return this.own(effect(() => this.paint({ opacity: value.get() })));
+  }
+
+  backdropBlur(value: number): this {
+    return this.paint({ backdropBlur: value });
+  }
+
+  bindBackground(value: ReadSignal<ThemeColor>): this {
+    return this.own(effect(() => this.paint({ background: value.get() })));
+  }
+
+  bindForeground(value: ReadSignal<ThemeColor>): this {
+    return this.own(effect(() => this.paint({ foreground: value.get() })));
+  }
+
+  size(value: number): this {
+    return this.paint({ typography: { ...this.state.paint.typography, size: value } });
+  }
+
+  weight(value: "normal" | "medium" | "bold" | number): this {
+    return this.paint({ typography: { ...this.state.paint.typography, weight: value } });
+  }
+
+  mono(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, family: "mono" } });
+  }
+
+  codeFont(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, family: "code" } });
+  }
+
+  serif(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, family: "serif" } });
+  }
+
+  displayFont(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, family: "display" } });
+  }
+
+  technicalFont(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, family: "technical" } });
+  }
+
+  handwritingFont(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, family: "handwriting" } });
+  }
+
+  textAlign(value: "left" | "center" | "right"): this {
+    return this.paint({ typography: { ...this.state.paint.typography, align: value } });
+  }
+
+  align(value: "left" | "center" | "right"): this {
+    return this.textAlign(value);
+  }
+
+  uppercase(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, uppercase: true } });
+  }
+
+  letterSpacing(value: number): this {
+    return this.paint({ typography: { ...this.state.paint.typography, letterSpacing: value } });
+  }
+
+  ellipsis(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, ellipsis: true } });
+  }
+
+  hover(apply: (style: RStyleRefinement) => void): this {
+    return this.#stateStyle("hover", apply);
+  }
+
+  parentHover(apply: (style: RStyleRefinement) => void): this {
+    return this.#stateStyle("parentHover", apply);
+  }
+
+  active(apply: (style: RStyleRefinement) => void): this {
+    return this.#stateStyle("pressed", apply);
+  }
+
+  selected(value: ReadSignal<boolean>, apply: (style: RStyleRefinement) => void): this {
+    this.#stateStyle("selected", apply);
+    return this.own(effect(() => this.semantics({ selected: value.get() })));
+  }
+
+  selectedSolid(value: ReadSignal<boolean>, apply?: (style: RStyleRefinement) => void): this {
+    return this.selected(value, (style) => {
+      style.bg(rAccent(0.85)).color(rWindow());
+      apply?.(style);
+    });
+  }
+
+  pressed(value: ReadSignal<boolean>, apply: (style: RStyleRefinement) => void): this {
+    this.#stateStyle("selected", apply);
+    return this.own(effect(() => this.semantics({ pressed: value.get() })));
+  }
+
+  focusStyle(apply: (style: RStyleRefinement) => void): this {
+    return this.#stateStyle("focus", apply);
+  }
+
+  focusWithin(apply: (style: RStyleRefinement) => void): this {
+    return this.#stateStyle("focusWithin", apply);
+  }
+
+  lineHeight(value: number): this {
+    return this.paint({ typography: { ...this.state.paint.typography, lineHeight: value } });
+  }
+
+  nowrap(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, nowrap: true } });
+  }
+
+  preLine(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, preLine: true } });
+  }
+
+  preWrap(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, preWrap: true } });
+  }
+
+  wordBreak(value: "normal" | "break-all" | "break-word"): this {
+    return this.paint({ typography: { ...this.state.paint.typography, wordBreak: value } });
+  }
+
+  tabularNums(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, tabularNumbers: true } });
+  }
+
+  strike(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, strike: true } });
+  }
+
+  wrapAnywhere(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, wrapAnywhere: true } });
+  }
+
+  italic(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, italic: true } });
+  }
+
+  cursor(
+    value:
+      | "default"
+      | "pointer"
+      | "text"
+      | "grab"
+      | "grabbing"
+      | "move"
+      | "col-resize"
+      | "row-resize",
+  ): this {
+    return this.paint({ cursor: value });
+  }
+
+  noPointer(): this {
+    return this.paint({ pointerEvents: "none" });
+  }
+
+  touchAction(value: "auto" | "none" | "manipulation"): this {
+    return this.paint({ touchAction: value });
+  }
+
+  noSelect(): this {
+    return this.paint({ userSelect: "none" });
+  }
+
+  /** Make this widget a typed drag-to-reorder strip host. Item identity and
+   * geometry stay in the retained tree; no native drag payload crosses the
+   * renderer boundary. A shared mime permits cross-strip adoption. */
+  reorderable(opts: ReorderableOpts): this {
+    this.#reorderOpts = opts;
+    this.#reorderMime =
+      opts.mime ??
+      this.#reorderMime ??
+      `application/x-yore-retained-reorder-${++RWidget.#reorderMimeSequence}`;
+    if (!this.#reorderRegistered) {
+      this.#reorderRegistered = true;
+      RWidget.#reorderHosts.add(this);
+      this.own(() => {
+        RWidget.#reorderHosts.delete(this);
+        const active = RWidget.#reorderActive;
+        if (active && (active.sourceHost === this || active.drop?.host === this)) {
+          RWidget.#finishReorder(active);
+        }
+      });
+    }
+    return this;
+  }
+
+  /** Mark this widget as one stable item inside its nearest reorderable host. */
+  reorderItem(id: string): this {
+    this.#reorderItemId = id;
+    if (!this.#reorderDragWired) {
+      this.#reorderDragWired = true;
+      this.onDrag((event) => this.#handleReorderDrag(event));
+      this.own(() => {
+        const active = RWidget.#reorderActive;
+        if (active && (active.sourceItem === this || active.drop?.item === this)) {
+          RWidget.#finishReorder(active);
+        }
+      });
+    }
+    return this.touchAction("none").noSelect();
+  }
+
+  /** Prevent a nested affordance (for example a tab close button) from
+   * starting its ancestor reorder item's drag stream. */
+  noDrag(): this {
+    return this.interactions({ dragBlock: true });
+  }
+
+  selectable(): this {
+    return this.paint({ userSelect: "text" });
+  }
+
+  thinScrollbar(): this {
+    return this.paint({ scrollbar: "thin" });
+  }
+
+  bindPointerEnabled(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.paint({ pointerEvents: value.get() ? "auto" : "none" })));
+  }
+
+  bindOutsidePress(value: ReadSignal<boolean>, handler: () => void): this {
+    this.onOutsidePress(() => handler());
+    return this.own(effect(() => this.interactions({ outsidePress: value.get() })));
+  }
+
+  bindVisible(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.layout({ hidden: !value.get() })));
+  }
+
+  bindHidden(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.layout({ hidden: value.get() })));
+  }
+
+  hidden(value = true): this {
+    return this.layout({ hidden: value });
+  }
+
+  onClick(handler: (sample: PressSample) => RetainedEventResponse | void | Promise<void>): this {
+    return this.onPress((sample) => {
+      const response = handler(sample);
+      if (response instanceof Promise) {
+        void response;
+        return;
+      }
+      return response;
+    });
+  }
+
+  onDoubleClick(
+    handler: (sample: PressSample) => RetainedEventResponse | void | Promise<void>,
+  ): this {
+    return this.onPress((sample) => {
+      if (sample.clickCount <= 1) return;
+      const response = handler(sample);
+      if (response instanceof Promise) {
+        void response;
+        return;
+      }
+      return response;
+    });
+  }
+
+  onPointer(handler: (sample: PointerSample) => RetainedEventResponse | void): this {
+    return this.onPointerEvent(handler);
+  }
+
+  onWheel(handler: (sample: WheelSample) => RetainedEventResponse | void): this {
+    return this.onWheelEvent(handler);
+  }
+
+  onResize(handler: (sample: ResizeSample) => RetainedEventResponse | void): this {
+    return this.onResizeEvent(handler);
+  }
+
+  onDrag(handler: (sample: DragSample) => RetainedEventResponse | void): this {
+    return this.onDragEvent(handler);
+  }
+
+  #handleReorderDrag(event: DragSample): RetainedEventResponse {
+    if (event.phase === "start") {
+      const host = this.#nearestReorderHost();
+      if (!host || !host.#reorderOpts || !host.#reorderMime || !this.#reorderItemId) {
+        return { type: "ignored" };
+      }
+      if (RWidget.#reorderActive) RWidget.#finishReorder(RWidget.#reorderActive);
+      const restore = { opacity: this.state.paint.opacity, cursor: this.state.paint.cursor };
+      RWidget.#reorderActive = {
+        pointerId: event.pointerId,
+        sourceHost: host,
+        sourceItem: this,
+        sourceId: this.#reorderItemId,
+        mime: host.#reorderMime,
+        restore,
+      };
+      this.paint({ opacity: 0.4, cursor: "grabbing" });
+      return { type: "prevent-default" };
+    }
+
+    const active = RWidget.#reorderActive;
+    if (!active || active.pointerId !== event.pointerId || active.sourceItem !== this) {
+      return { type: "ignored" };
+    }
+    if (event.phase === "cancel") {
+      RWidget.#finishReorder(active);
+      return { type: "consume" };
+    }
+    if (Math.hypot(event.deltaX, event.deltaY) < 4) {
+      if (event.phase === "end") RWidget.#finishReorder(active);
+      return { type: "prevent-default" };
+    }
+    const drop = RWidget.#dropAt(active, event.clientX, event.clientY);
+    RWidget.#showReorderDrop(active, drop);
+    if (event.phase === "move") return { type: "prevent-default" };
+
+    RWidget.#finishReorder(active);
+    if (!drop) return { type: "consume" };
+    const opts = drop.host.#reorderOpts;
+    if (!opts) return { type: "consume" };
+    if (drop.host === active.sourceHost) {
+      if (drop.id && drop.id !== active.sourceId) {
+        opts.onReorder(active.sourceId, drop.id, drop.after);
+      }
+    } else {
+      opts.onAdopt?.(active.sourceId, drop.id, drop.after);
+    }
+    return { type: "consume" };
+  }
+
+  #nearestReorderHost(): RWidget | null {
+    for (let current = this.parent; current; current = current.parent) {
+      if (current instanceof RWidget && current.#reorderOpts) return current;
+    }
+    return null;
+  }
+
+  static #dropAt(active: RReorderActive, x: number, y: number): RReorderDrop | undefined {
+    const hosts: RWidget[] = [];
+    for (const host of RWidget.#reorderHosts) {
+      if (host.lifecycle !== "mounted" || host.#reorderMime !== active.mime) continue;
+      if (host !== active.sourceHost && !host.#reorderOpts?.onAdopt) continue;
+      const bounds = host.measure();
+      if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) continue;
+      hosts.push(host);
+    }
+    hosts.sort((host) => (host === active.sourceHost ? 1 : -1));
+    for (const host of hosts) {
+      for (const item of host.#reorderItems()) {
+        const bounds = item.measure();
+        if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) continue;
+        const axis = host.#reorderOpts?.axis ?? "x";
+        const after =
+          axis === "y" ? y >= bounds.top + bounds.height / 2 : x >= bounds.left + bounds.width / 2;
+        return { host, item, id: item.#reorderItemId, after };
+      }
+      if (host !== active.sourceHost) return { host, item: null, id: null, after: true };
+    }
+  }
+
+  #reorderItems(): RWidget[] {
+    const items: RWidget[] = [];
+    const visit = (node: RetainedNode): void => {
+      for (const child of node.childNodes) {
+        if (!(child instanceof RWidget)) continue;
+        if (child !== this && child.#reorderOpts) continue;
+        if (child.#reorderItemId !== null) items.push(child);
+        else visit(child);
+      }
+    };
+    visit(this);
+    return items;
+  }
+
+  static #showReorderDrop(active: RReorderActive, drop: RReorderDrop | undefined): void {
+    if (
+      active.visual &&
+      drop?.item === active.visual.item &&
+      drop.after === active.visual.after &&
+      (drop.host.#reorderOpts?.axis ?? "x") === active.visual.axis
+    ) {
+      active.drop = drop;
+      return;
+    }
+    RWidget.#clearReorderDrop(active);
+    active.drop = drop;
+    if (!drop?.item) return;
+    const item = drop.item;
+    const axis = drop.host.#reorderOpts?.axis ?? "x";
+    const restore: RReorderBorders = {
+      borderTop: item.state.paint.borderTop,
+      borderRight: item.state.paint.borderRight,
+      borderBottom: item.state.paint.borderBottom,
+      borderLeft: item.state.paint.borderLeft,
+    };
+    const edge = { width: 2, color: rAccent(0.95), pattern: "solid" as const };
+    item.paint(
+      axis === "y"
+        ? drop.after
+          ? { borderBottom: edge }
+          : { borderTop: edge }
+        : drop.after
+          ? { borderRight: edge }
+          : { borderLeft: edge },
+    );
+    active.visual = { item, axis, after: drop.after, restore };
+  }
+
+  static #clearReorderDrop(active: RReorderActive): void {
+    const visual = active.visual;
+    if (!visual) return;
+    if (visual.item.lifecycle !== "disposed") visual.item.paint(visual.restore);
+    active.visual = undefined;
+  }
+
+  static #finishReorder(active: RReorderActive): void {
+    RWidget.#clearReorderDrop(active);
+    if (active.sourceItem.lifecycle !== "disposed") active.sourceItem.paint(active.restore);
+    active.drop = undefined;
+    if (RWidget.#reorderActive === active) RWidget.#reorderActive = null;
+  }
+
+  #stateStyle(
+    state: "hover" | "parentHover" | "pressed" | "selected" | "focus" | "focusWithin",
+    apply: (style: RStyleRefinement) => void,
+  ): this {
+    const refinement = new RStyleRefinement();
+    apply(refinement);
+    const previous = this.state.paint.states?.[state];
+    return this.paint({
+      states: {
+        ...this.state.paint.states,
+        [state]: { ...previous, ...refinement.value },
+      },
+    });
+  }
+}

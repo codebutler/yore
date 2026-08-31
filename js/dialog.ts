@@ -200,155 +200,159 @@ function openDialog({
     // Dynamic imports break the static cycle dialog → app-mount → window-actions
     // → dialog (mountWindow) and the boot-graph hazard above (toolkit.ts).
     // Both are only needed at call time.
-    Promise.all([import("./app-mount.ts"), loadToolkit()]).then(([{ mountWindow }, tk]) => {
-      const { Box, Button, Widget } = tk;
+    Promise.all([import("./app-mount.ts"), loadToolkit(), import("../sdk/gui/retained.ts")]).then(
+      ([{ mountWindow }, tk, retained]) => {
+        const { Box, Button, Widget } = tk;
+        const { RetainedNode } = retained;
 
-      class DialogBody extends Box {
-        appendNative(node: unknown): void {
-          this.node.appendChild(node as Node);
+        class DialogBody extends Box {
+          appendNative(node: unknown): void {
+            this.node.appendChild(node as Node);
+          }
+
+          focusFirstField(): boolean {
+            const field = this.node.querySelector("input, textarea, select") as
+              | (HTMLElement & { select?: () => void })
+              | null;
+            if (!field) return false;
+            field.focus();
+            field.select?.();
+            return true;
+          }
         }
 
-        focusFirstField(): boolean {
-          const field = this.node.querySelector("input, textarea, select") as
-            | (HTMLElement & { select?: () => void })
-            | null;
-          if (!field) return false;
-          field.focus();
-          field.select?.();
-          return true;
+        // Content — body + optional action row. yore-window wraps these in its
+        // <yore-body>; the chrome (titlebar + close) is the window's own.
+        const bodyBox = new DialogBody()
+          .selectable()
+          .padX(16)
+          .padT(16)
+          .padB(18)
+          .size(17)
+          .lineHeight(1.3)
+          .preWrap();
+        if (mobile) bodyBox.flex("1 1 auto").padX(20).padY(20).scrollY();
+        // growBody: the caller's content wants to fill a resizable dialog
+        // window (the file picker) rather than shrink-to-fit its own padding —
+        // flex the body box itself instead of a `.yore-dialog-body:has(...)`
+        // stylesheet rule (which can't reach across shadow boundaries anyway;
+        // this is a plain fluent call on a widget dialog.js already owns).
+        if (growBody) bodyBox.flexCol().grow().minH(0);
+        if (bodyContent instanceof Widget) bodyBox.child(bodyContent);
+        else if (bodyContent instanceof RetainedNode) bodyBox.mountRetainedRoot(bodyContent);
+        // Boundary (#627): bodyContent is the caller's raw DOM Node — the
+        // customDialog "hand-rolled body" escape hatch — so this has to append
+        // through the live element, not a Widget API.
+        else if (bodyContent) bodyBox.appendNative(bodyContent);
+        else bodyBox.text(message || "");
+
+        // Action row. Every dialog has at least the primary button; Cancel
+        // renders for confirm/custom unless the caller opts out (`cancel:
+        // false`) — e.g. an auto-apply dialog with a single "Done" button (the
+        // changes already committed live, so there's nothing to cancel).
+        const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
+        if (mobile) {
+          btnsBox.padT(12).padX(16).padB("calc(12px + env(safe-area-inset-bottom))").gap(10);
         }
-      }
-
-      // Content — body + optional action row. yore-window wraps these in its
-      // <yore-body>; the chrome (titlebar + close) is the window's own.
-      const bodyBox = new DialogBody()
-        .selectable()
-        .padX(16)
-        .padT(16)
-        .padB(18)
-        .size(17)
-        .lineHeight(1.3)
-        .preWrap();
-      if (mobile) bodyBox.flex("1 1 auto").padX(20).padY(20).scrollY();
-      // growBody: the caller's content wants to fill a resizable dialog
-      // window (the file picker) rather than shrink-to-fit its own padding —
-      // flex the body box itself instead of a `.yore-dialog-body:has(...)`
-      // stylesheet rule (which can't reach across shadow boundaries anyway;
-      // this is a plain fluent call on a widget dialog.js already owns).
-      if (growBody) bodyBox.flexCol().grow().minH(0);
-      if (bodyContent instanceof Widget) bodyBox.child(bodyContent);
-      // Boundary (#627): bodyContent is the caller's raw DOM Node — the
-      // customDialog "hand-rolled body" escape hatch — so this has to append
-      // through the live element, not a Widget API.
-      else if (bodyContent) bodyBox.appendNative(bodyContent);
-      else bodyBox.text(message || "");
-
-      // Action row. Every dialog has at least the primary button; Cancel
-      // renders for confirm/custom unless the caller opts out (`cancel:
-      // false`) — e.g. an auto-apply dialog with a single "Done" button (the
-      // changes already committed live, so there's nothing to cancel).
-      const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
-      if (mobile) {
-        btnsBox.padT(12).padX(16).padB("calc(12px + env(safe-area-inset-bottom))").gap(10);
-      }
-      if ((mode === "confirm" || mode === "custom") && showCancel) {
-        const cancelBtn = new Button(cancelLabel || "Cancel").dialog({ mobile });
-        cancelBtn.onClick(() => resolveWith(false));
-        btnsBox.child(cancelBtn);
-      }
-      for (const extra of extraButtons || []) {
-        const btn = new Button(extra.label).dialog({ mobile });
-        btn.onClick(() => resolveWith(extra.value));
-        btnsBox.child(btn);
-      }
-      const okBtn = new Button(okLabel || "OK").dialog({
-        primary: true,
-        mobile,
-      });
-      okBtn.onClick(() => resolveWith(okValue));
-      btnsBox.child(okBtn);
-      okBtnRef = okBtn;
-      applyPrimaryEnabled();
-
-      return mountWindow({
-        app: "dialog",
-        title: title || defaultTitle,
-        // windowClass tags the yore-window itself (light DOM) so app/picker CSS
-        // can size/resize it — :has() on shadow body content can't reach the
-        // window across the shadow boundary.
-        classNames: windowClass ? `yore-dialog ${windowClass}` : "yore-dialog",
-        noMinimize: true,
-        noMaximize: true,
-        noResize: true,
-        noTaskButton: true,
-        noActivate: true,
-        // This body is built entirely from sdk/gui toolkit widgets (Button
-        // etc.), so it needs the SAME base-sheet layering a toolkit window
-        // gets from js/gui-app.ts's toolkitApp — without it, base-sheet.js's
-        // plain (unlayered) `button`/`button:hover`/`button:active` rules
-        // always outrank a toolkit widget's compiled pseudo-state class
-        // (ANY unlayered rule beats ANY `@layer`-wrapped one, regardless of
-        // specificity — js/app-styles.js's `layeredBaseSheets()` doc comment).
-        // The default (non-primary) `.dialog()` face is invisible to this —
-        // its values are deliberately identical to base.css's own — but the
-        // PRIMARY face (accent .18/.28) genuinely differs, and previously
-        // rendered correctly only because the deleted css/yore-dialog.css's
-        // `.yore-dialog-btn.primary` rule (also unlayered, but more specific
-        // than base.css's bare `button{}`) coincidentally won that fight.
-        // Deleting that file exposed the gap (epic #420 dialogs PR4) — this
-        // module doesn't go through toolkitApp (it predates the toolkit
-        // window lifecycle and mounts directly via mountWindow), but
-        // `layeredBase` is a plain mountWindow passthrough field, not a
-        // toolkitApp-exclusive one, so opting in directly here is correct.
-        layeredBase: true,
-        styles: styles || [],
-        ...(parentWin ? { sheet: parentWin } : { modal: true }),
-        body: [bodyBox, btnsBox],
-      }).then((w) => {
-        win = w;
-        if (settled) {
-          // Open was cancelled before mount finished — tear down chrome, then
-          // drop widgets (same dispose-after-teardown order as resolveWith).
-          const sheetTd = win.takeSheetTeardown();
-          const modalTd = win.takeModalTeardown();
-          void Promise.resolve(sheetTd?.() ?? modalTd?.());
-          return;
+        if ((mode === "confirm" || mode === "custom") && showCancel) {
+          const cancelBtn = new Button(cancelLabel || "Cancel").dialog({ mobile });
+          cancelBtn.onClick(() => resolveWith(false));
+          btnsBox.child(cancelBtn);
         }
-        // Esc / backdrop-click (modal) and parent-gone (sheet) → cancel.
-        win.setDialogDismissAction(() => resolveWith(cancelValue));
-        // Titlebar × → closeWindow → this action.
-        win.setCloseAction(() => resolveWith(cancelValue));
-        // Enter accepts; Escape cancels. A sheet only responds while its parent
-        // is the active window (so a background sheet doesn't eat the keystroke)
-        // — EXCEPT when the parent is a transient no-activate overlay (e.g. Run),
-        // which is never `.active` but IS the focus while its sheet is open. The
-        // sheet must consume Esc here, or it would fall through to the parent's
-        // own Escape handler and close the parent out from under the sheet.
-        offKeys = pushHandler("yore-dialog", (e: { key: string }) => {
-          if (
-            parentWin &&
-            !parentWin.classList.contains("active") &&
-            !parentWin.hasAttribute("no-activate")
-          )
+        for (const extra of extraButtons || []) {
+          const btn = new Button(extra.label).dialog({ mobile });
+          btn.onClick(() => resolveWith(extra.value));
+          btnsBox.child(btn);
+        }
+        const okBtn = new Button(okLabel || "OK").dialog({
+          primary: true,
+          mobile,
+        });
+        okBtn.onClick(() => resolveWith(okValue));
+        btnsBox.child(okBtn);
+        okBtnRef = okBtn;
+        applyPrimaryEnabled();
+
+        return mountWindow({
+          app: "dialog",
+          title: title || defaultTitle,
+          // windowClass tags the yore-window itself (light DOM) so app/picker CSS
+          // can size/resize it — :has() on shadow body content can't reach the
+          // window across the shadow boundary.
+          classNames: windowClass ? `yore-dialog ${windowClass}` : "yore-dialog",
+          noMinimize: true,
+          noMaximize: true,
+          noResize: true,
+          noTaskButton: true,
+          noActivate: true,
+          // This body is built entirely from sdk/gui toolkit widgets (Button
+          // etc.), so it needs the SAME base-sheet layering a toolkit window
+          // gets from js/gui-app.ts's toolkitApp — without it, base-sheet.js's
+          // plain (unlayered) `button`/`button:hover`/`button:active` rules
+          // always outrank a toolkit widget's compiled pseudo-state class
+          // (ANY unlayered rule beats ANY `@layer`-wrapped one, regardless of
+          // specificity — js/app-styles.js's `layeredBaseSheets()` doc comment).
+          // The default (non-primary) `.dialog()` face is invisible to this —
+          // its values are deliberately identical to base.css's own — but the
+          // PRIMARY face (accent .18/.28) genuinely differs, and previously
+          // rendered correctly only because the deleted css/yore-dialog.css's
+          // `.yore-dialog-btn.primary` rule (also unlayered, but more specific
+          // than base.css's bare `button{}`) coincidentally won that fight.
+          // Deleting that file exposed the gap (epic #420 dialogs PR4) — this
+          // module doesn't go through toolkitApp (it predates the toolkit
+          // window lifecycle and mounts directly via mountWindow), but
+          // `layeredBase` is a plain mountWindow passthrough field, not a
+          // toolkitApp-exclusive one, so opting in directly here is correct.
+          layeredBase: true,
+          styles: styles || [],
+          ...(parentWin ? { sheet: parentWin } : { modal: true }),
+          body: [bodyBox, btnsBox],
+        }).then((w) => {
+          win = w;
+          if (settled) {
+            // Open was cancelled before mount finished — tear down chrome, then
+            // drop widgets (same dispose-after-teardown order as resolveWith).
+            const sheetTd = win.takeSheetTeardown();
+            const modalTd = win.takeModalTeardown();
+            void Promise.resolve(sheetTd?.() ?? modalTd?.());
+            return;
+          }
+          // Esc / backdrop-click (modal) and parent-gone (sheet) → cancel.
+          win.setDialogDismissAction(() => resolveWith(cancelValue));
+          // Titlebar × → closeWindow → this action.
+          win.setCloseAction(() => resolveWith(cancelValue));
+          // Enter accepts; Escape cancels. A sheet only responds while its parent
+          // is the active window (so a background sheet doesn't eat the keystroke)
+          // — EXCEPT when the parent is a transient no-activate overlay (e.g. Run),
+          // which is never `.active` but IS the focus while its sheet is open. The
+          // sheet must consume Esc here, or it would fall through to the parent's
+          // own Escape handler and close the parent out from under the sheet.
+          offKeys = pushHandler("yore-dialog", (e: { key: string }) => {
+            if (
+              parentWin &&
+              !parentWin.classList.contains("active") &&
+              !parentWin.hasAttribute("no-activate")
+            )
+              return false;
+            if (e.key === "Escape") {
+              resolveWith(cancelValue);
+              return true;
+            }
+            if (e.key === "Enter") {
+              resolveWith(okValue);
+              return true;
+            }
             return false;
-          if (e.key === "Escape") {
-            resolveWith(cancelValue);
-            return true;
-          }
-          if (e.key === "Enter") {
-            resolveWith(okValue);
-            return true;
-          }
-          return false;
+          });
+          requestAnimationFrame(() => {
+            // Boundary (#627): the body may be a caller-supplied raw Node (see
+            // above), so the first-field lookup has to be a plain DOM query
+            // over possibly-mixed content — there's no Widget to ask.
+            if (!bodyBox.focusFirstField()) okBtn.focus();
+          });
         });
-        requestAnimationFrame(() => {
-          // Boundary (#627): the body may be a caller-supplied raw Node (see
-          // above), so the first-field lookup has to be a plain DOM query
-          // over possibly-mixed content — there's no Widget to ask.
-          if (!bodyBox.focusFirstField()) okBtn.focus();
-        });
-      });
-    });
+      },
+    );
   });
   // Attach the (already-live — see the comment above) primary-button handle
   // to the promise itself, so `customDialog(...)` stays a drop-in

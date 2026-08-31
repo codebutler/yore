@@ -105,6 +105,8 @@ function strongerEventResponse(
   if (!next || typeof next !== "object" || !("type" in next) || next.type === "ignored") {
     return current;
   }
+  if (next.type === "rich-text-paste" || next.type === "rich-text-url-policy") return next;
+  if (current.type === "rich-text-paste" || current.type === "rich-text-url-policy") return current;
   if (current.type === "ignored") return next;
   if (current.type === next.type) return current;
   if (current.type === "consume" || next.type === "consume") return { type: "consume" };
@@ -112,12 +114,22 @@ function strongerEventResponse(
 }
 
 const stopsPropagation = (response: RetainedEventResponse): boolean =>
-  response.type === "stop-propagation" || response.type === "consume";
+  response.type === "stop-propagation" ||
+  response.type === "consume" ||
+  response.type === "rich-text-paste" ||
+  response.type === "rich-text-url-policy";
 
 function interactionFor(type: RetainedEvent["type"]): keyof InteractionState {
   if (type === "outside-press") return "outsidePress";
   if (type === "context-press") return "contextPress";
   if (type === "key") return "keyboard";
+  if (type === "rich-text-input") return "richTextInput";
+  if (type === "rich-text-paste") return "richTextPaste";
+  if (type === "rich-text-selection") return "richTextSelection";
+  if (type === "rich-text-link") return "richTextLink";
+  if (type === "rich-text-embed") return "richTextEmbed";
+  if (type === "rich-text-embed-geometry") return "richTextEmbedGeometry";
+  if (type === "rich-text-url-policy") return "richTextUrlPolicy";
   return type;
 }
 
@@ -234,6 +246,55 @@ export class RetainedNode {
     phase: RetainedEventPhase = "bubble",
   ): this {
     return this.#on("link", handler, phase);
+  }
+
+  onRichTextInputEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "rich-text-input" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("rich-text-input", handler, phase);
+  }
+
+  onRichTextPasteEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "rich-text-paste" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("rich-text-paste", handler, phase);
+  }
+
+  onRichTextSelectionEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "rich-text-selection" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("rich-text-selection", handler, phase);
+  }
+
+  onRichTextLinkEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "rich-text-link" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("rich-text-link", handler, phase);
+  }
+
+  onRichTextEmbedEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "rich-text-embed" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("rich-text-embed", handler, phase);
+  }
+
+  onRichTextEmbedGeometryEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "rich-text-embed-geometry" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("rich-text-embed-geometry", handler, phase);
+  }
+
+  onRichTextUrlPolicyEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "rich-text-url-policy" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("rich-text-url-policy", handler, phase);
   }
 
   onScrollEvent(
@@ -442,6 +503,12 @@ export class RetainedNode {
     if (!this._root) throw new Error("retained widget is not mounted");
     this._root.command({ type: "write-clipboard", id: this.id, text });
     return this;
+  }
+
+  protected invokeRenderer(command: RenderCommand): RenderResult {
+    assertAlive(this);
+    if (!this._root) throw new Error("retained widget is not mounted");
+    return this._root.command(command);
   }
 
   mount<TTarget, TTree>(

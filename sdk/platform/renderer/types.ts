@@ -4,6 +4,33 @@
 // generic tag, attribute, selector, class, style-property, or native-call
 // operations. Concrete renderers choose native representation privately.
 
+import type {
+  RichTextAction,
+  RichTextEmbedInfo,
+  RichTextInputSample,
+  RichTextPasteSample,
+  RichTextPasteVerdict,
+  RichTextProfile,
+  RichTextResult,
+  RichTextSelection,
+} from "./rich-text-contract.ts";
+
+export type {
+  RichTextAction,
+  RichTextEmbedInfo,
+  RichTextFormatCommand,
+  RichTextFormatState,
+  RichTextHtmlNode,
+  RichTextInputSample,
+  RichTextLinkInfo,
+  RichTextPasteSample,
+  RichTextPasteVerdict,
+  RichTextProfile,
+  RichTextRange,
+  RichTextResult,
+  RichTextSelection,
+} from "./rich-text-contract.ts";
+
 export type WidgetId = number & { readonly __widgetId: unique symbol };
 
 export type WidgetKind =
@@ -361,6 +388,7 @@ export interface ContentState {
   readonly webReferrerPolicy?: "no-referrer";
   readonly htmlDocument?: string;
   readonly htmlProfile?: "markdown";
+  readonly richTextProfile?: RichTextProfile;
   readonly tooltip?: string;
   readonly canvasScene?: CanvasSceneState;
 }
@@ -373,7 +401,7 @@ export interface TextSelection {
 
 export interface ControlState {
   readonly value?: string;
-  readonly inputType?: "text" | "number" | "password";
+  readonly inputType?: "text" | "search" | "url" | "color" | "number" | "password";
   readonly checked?: boolean;
   readonly group?: string;
   readonly selected?: boolean;
@@ -411,6 +439,7 @@ export interface SemanticsState {
     | "progressbar"
     | "radio"
     | "radiogroup"
+    | "search"
     | "separator"
     | "slider"
     | "status"
@@ -434,6 +463,7 @@ export interface SemanticsState {
   readonly checked?: boolean;
   readonly selected?: boolean;
   readonly current?: boolean;
+  readonly hidden?: boolean;
   readonly live?: "off" | "polite" | "assertive";
 }
 
@@ -453,6 +483,13 @@ export interface InteractionState {
   readonly dragBlock?: boolean;
   readonly drop?: boolean;
   readonly link?: boolean;
+  readonly richTextInput?: boolean;
+  readonly richTextPaste?: boolean;
+  readonly richTextSelection?: boolean;
+  readonly richTextLink?: boolean;
+  readonly richTextEmbed?: boolean;
+  readonly richTextEmbedGeometry?: boolean;
+  readonly richTextUrlPolicy?: boolean;
 }
 
 export interface RetainedState {
@@ -523,12 +560,14 @@ export type RenderCommand =
     }
   | { readonly type: "capture-pointer"; readonly id: WidgetId; readonly pointerId: number }
   | { readonly type: "release-pointer"; readonly id: WidgetId; readonly pointerId: number }
-  | { readonly type: "write-clipboard"; readonly id: WidgetId; readonly text: string };
+  | { readonly type: "write-clipboard"; readonly id: WidgetId; readonly text: string }
+  | { readonly type: "rich-text"; readonly id: WidgetId; readonly action: RichTextAction };
 
 export type RenderResult =
   | { readonly type: "none" }
   | { readonly type: "rect"; readonly rect: Rect }
-  | { readonly type: "text-selection"; readonly selection: TextSelection | null };
+  | { readonly type: "text-selection"; readonly selection: TextSelection | null }
+  | { readonly type: "rich-text"; readonly result: RichTextResult };
 
 export interface EventModifiers {
   readonly shift: boolean;
@@ -576,6 +615,33 @@ export type RetainedEvent =
     }
   | { readonly type: "focus"; readonly id: WidgetId; readonly focused: boolean }
   | { readonly type: "link"; readonly id: WidgetId; readonly href: string }
+  | {
+      readonly type: "rich-text-input";
+      readonly id: WidgetId;
+      readonly sample: RichTextInputSample;
+    }
+  | {
+      readonly type: "rich-text-paste";
+      readonly id: WidgetId;
+      readonly sample: RichTextPasteSample;
+    }
+  | {
+      readonly type: "rich-text-selection";
+      readonly id: WidgetId;
+      readonly selection: RichTextSelection | null;
+    }
+  | { readonly type: "rich-text-link"; readonly id: WidgetId; readonly href: string }
+  | {
+      readonly type: "rich-text-embed";
+      readonly id: WidgetId;
+      readonly embed: (RichTextEmbedInfo & { readonly double: boolean }) | null;
+    }
+  | {
+      readonly type: "rich-text-embed-geometry";
+      readonly id: WidgetId;
+      readonly geometry: { readonly id: string; readonly rect: Rect } | null;
+    }
+  | { readonly type: "rich-text-url-policy"; readonly id: WidgetId; readonly href: string }
   | {
       readonly type: "scroll";
       readonly id: WidgetId;
@@ -638,7 +704,9 @@ export type RetainedEventResponse =
   | { readonly type: "ignored" }
   | { readonly type: "prevent-default" }
   | { readonly type: "stop-propagation" }
-  | { readonly type: "consume" };
+  | { readonly type: "consume" }
+  | { readonly type: "rich-text-paste"; readonly verdict: RichTextPasteVerdict }
+  | { readonly type: "rich-text-url-policy"; readonly allowed: boolean };
 
 export type RetainedEventSink = (event: RetainedEvent) => RetainedEventResponse;
 

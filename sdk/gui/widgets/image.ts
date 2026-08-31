@@ -1,0 +1,24 @@
+// Retained Image widget (#950).
+
+import { effect, type ReadSignal } from "../reactive.ts";
+import { RWidget } from "./widget.ts";
+
+export class RImage extends RWidget {
+  constructor(source?: string, alt = "") {
+    super("image");
+    this.content({ imageAlt: alt });
+    if (source !== undefined) this.source(source);
+  }
+
+  source(value: string | null): this {
+    return this.content({ imageSource: value ?? undefined });
+  }
+
+  alt(value: string): this {
+    return this.content({ imageAlt: value });
+  }
+
+  bindSource(value: ReadSignal<string | null>): this {
+    return this.own(effect(() => this.source(value.get())));
+  }
+}

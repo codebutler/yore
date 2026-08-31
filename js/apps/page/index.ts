@@ -118,12 +118,8 @@ export function create() {
         const surface = entry?.surface;
         if (!surface) return null;
         if (format === "pdf") {
-          // pdfFromHost is export-pdf.ts's host-handle door: the surface hands
-          // over its content host as a platform `HTMLElement`, and the one `.raw` read
-          // lives inside that fenced module (design doc Decision 7, "Page's
-          // PDF export").
-          const { pdfFromHost } = await import("../../export-pdf.ts");
-          return pdfFromHost(surface.contentHost(), { background: "#ffffff" });
+          const bytes = await surface.exportPdf();
+          return new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
         }
         const { toHtmlDocument, toMarkdown } = await import("./export.ts");
         if (format === "html") return toHtmlDocument(entry.path, surface.getHtml());

@@ -1,7 +1,9 @@
 export function runRetainedDomContract() {
   const { RetainedNode, DomRetainedRenderer, retainedWidgets } = window.__retainedDomModules;
-  const { Box, Grid, Heading, Label, Separator, Stack } = retainedWidgets;
+  const { Box, Checkbox, Grid, Heading, Label, Progress, Select, Separator, Slider, Stack } =
+    retainedWidgets;
   const routedEvents = [];
+  const controlEvents = [];
   const host = document.createElement("div");
   host.id = "retained-dom-contract-host";
   host.style.cssText = "position:fixed;left:20px;top:20px;width:500px;height:400px;z-index:200000";
@@ -46,6 +48,20 @@ export function runRetainedDomContract() {
     .child(new Box().ariaLabel("Stack overlay"));
   const heading = new Heading(2, "Base heading");
   const separator = new Separator();
+  const checkbox = new Checkbox()
+    .ariaLabel("Contract checkbox")
+    .onChange((value) => controlEvents.push(`checked:${value}`));
+  const slider = new Slider(25, 0, 100, 5)
+    .ariaLabel("Contract slider")
+    .onInput((value) => controlEvents.push(`slider:${value}`));
+  const select = new Select([
+    { value: "all", label: "All" },
+    { value: "done", label: "Completed" },
+  ])
+    .ariaLabel("Contract select")
+    .value("done")
+    .onChange((value) => controlEvents.push(`select:${value}`));
+  const progress = new Progress(0.4, 1).ariaLabel("Contract progress");
   const root = new RetainedNode("column")
     .layout({ gap: 4 })
     .append(left)
@@ -56,7 +72,11 @@ export function runRetainedDomContract() {
     .append(grid)
     .append(stack)
     .append(heading)
-    .append(separator);
+    .append(separator)
+    .append(checkbox)
+    .append(slider)
+    .append(select)
+    .append(progress);
 
   const mounted = root.mount(new DomRetainedRenderer(), host);
   const input = host.querySelector('input[aria-label="Retained field"]');
@@ -169,6 +189,33 @@ export function runRetainedDomContract() {
     headingLevel: headingElement.getAttribute("aria-level"),
     separatorRole: separatorElement.getAttribute("role"),
   };
+  const checkboxElement = host.querySelector('[aria-label="Contract checkbox"]');
+  const sliderElement = host.querySelector('[aria-label="Contract slider"]');
+  const selectElement = host.querySelector('[aria-label="Contract select"]');
+  const progressElement = host.querySelector('[aria-label="Contract progress"]');
+  if (
+    !(checkboxElement instanceof HTMLInputElement) ||
+    !(sliderElement instanceof HTMLInputElement) ||
+    !(selectElement instanceof HTMLSelectElement) ||
+    !(progressElement instanceof HTMLProgressElement)
+  ) {
+    throw new Error("retained controls were not realized");
+  }
+  checkboxElement.checked = true;
+  checkboxElement.dispatchEvent(new Event("change", { bubbles: true }));
+  sliderElement.value = "40";
+  sliderElement.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  selectElement.value = "all";
+  selectElement.dispatchEvent(new Event("change", { bubbles: true }));
+  const controls = {
+    events: controlEvents,
+    checked: checkbox.state.control.checked,
+    sliderValue: slider.state.control.value,
+    selectValue: select.state.control.value,
+    selectedOption: selectElement.value,
+    progressValue: progressElement.value,
+    progressMax: progressElement.max,
+  };
   mounted.dispose();
 
   return {
@@ -180,6 +227,7 @@ export function runRetainedDomContract() {
     selection,
     measured: measurement.type === "rect" && measurement.rect.width > 0,
     basePrimitives,
+    controls,
     unmounted: host.childElementCount === 0,
   };
 }

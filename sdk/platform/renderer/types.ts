@@ -29,6 +29,7 @@ export type WidgetKind =
   | "radio"
   | "slider"
   | "select"
+  | "option"
   | "progress"
   | "list"
   | "tree"
@@ -165,6 +166,7 @@ export interface TextSelection {
 export interface ControlState {
   readonly value?: string;
   readonly checked?: boolean;
+  readonly group?: string;
   readonly selected?: boolean;
   readonly enabled?: boolean;
   readonly readOnly?: boolean;

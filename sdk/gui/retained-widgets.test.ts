@@ -6,14 +6,19 @@ import {
   bindRetained,
   Box,
   Button,
+  Checkbox,
   Grid,
   Heading,
   Image,
   Label,
+  Progress,
   RBox,
   RLabel,
   Separator,
+  Select,
+  Slider,
   Stack,
+  TextArea,
   Window,
   fg,
   percent,
@@ -116,6 +121,50 @@ test("typed layout and content primitives produce closed semantic state", () => 
     border: { width: 1, pattern: "solid" },
     shadow: { offsetX: 1, offsetY: 2, blur: 4, spread: 0 },
   });
+});
+
+test("retained controls synchronize typed native value events", () => {
+  const renderer = new RecordingRenderer();
+  const changes: Array<boolean | number | string> = [];
+  const checkbox = new Checkbox().ariaLabel("Complete").onChange((value) => changes.push(value));
+  const slider = new Slider(25, 0, 100, 5).onInput((value) => changes.push(value));
+  const select = new Select([
+    { value: "all", label: "All" },
+    { value: "done", label: "Completed" },
+  ])
+    .value("done")
+    .onChange((value) => changes.push(value));
+  const root = new Box().children([
+    new TextArea().value("Notes"),
+    checkbox,
+    slider,
+    select,
+    new Progress(0.4, 1),
+  ]);
+  root.mount(renderer, "controls");
+
+  renderer.emit({ type: "change", id: checkbox.id, value: "on", checked: true });
+  renderer.emit({ type: "input", id: slider.id, value: "40" });
+  renderer.emit({ type: "change", id: select.id, value: "all", checked: null });
+
+  expect(changes).toEqual([true, 40, "all"]);
+  expect(checkbox.state.control.checked).toBe(true);
+  expect(checkbox.state.semantics.checked).toBe(true);
+  expect(slider.state.control.value).toBe("40");
+  expect(select.state.control.value).toBe("all");
+  expect(root.snapshot().children).toMatchObject([
+    { kind: "text-area", state: { control: { value: "Notes" } } },
+    { kind: "checkbox" },
+    { kind: "slider", state: { control: { min: 0, max: 100, step: 5 } } },
+    {
+      kind: "select",
+      children: [
+        { kind: "option", state: { content: { text: "All" }, control: { value: "all" } } },
+        { kind: "option", state: { content: { text: "Completed" }, control: { value: "done" } } },
+      ],
+    },
+    { kind: "progress", state: { control: { progress: 0.4, max: 1 } } },
+  ]);
 });
 
 test("double-click handlers receive the typed click count", () => {

@@ -417,9 +417,9 @@ export class RButton extends RWidget {
   }
 }
 
-export class RInput extends RWidget {
-  constructor() {
-    super("text-field", "input");
+class RTextControl extends RWidget {
+  constructor(kind: "text-field" | "text-area") {
+    super(kind, "input");
     this.control({ enabled: true });
   }
 
@@ -445,6 +445,14 @@ export class RInput extends RWidget {
 
   spellcheck(value: boolean): this {
     return this.control({ spellcheck: value });
+  }
+
+  bindValue(value: ReadSignal<string>): this {
+    return this.own(effect(() => this.control({ value: value.get() })));
+  }
+
+  bindDisabled(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.control({ enabled: !value.get() })));
   }
 
   onValue(handler: (value: string) => void): this {
@@ -494,6 +502,120 @@ export class RInput extends RWidget {
       if (this.lifecycle === "mounted") this.focus();
     });
     return this;
+  }
+}
+
+export class RInput extends RTextControl {
+  constructor() {
+    super("text-field");
+  }
+}
+
+export class RTextArea extends RTextControl {
+  constructor() {
+    super("text-area");
+  }
+}
+
+class RCheckControl extends RWidget {
+  constructor(kind: "checkbox" | "radio", checked = false) {
+    super(kind);
+    this.control({ checked, enabled: true }).semantics({ role: kind, checked });
+  }
+
+  checked(value: boolean): this {
+    return this.control({ checked: value }).semantics({ checked: value });
+  }
+
+  bindChecked(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.checked(value.get())));
+  }
+
+  bindDisabled(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.control({ enabled: !value.get() })));
+  }
+
+  onChange(handler: (checked: boolean) => void): this {
+    return this.onChangeEvent((event) => {
+      const checked = event.checked ?? false;
+      this.semantics({ checked });
+      handler(checked);
+    });
+  }
+}
+
+export class RCheckbox extends RCheckControl {
+  constructor(checked = false) {
+    super("checkbox", checked);
+  }
+}
+
+export class RRadio extends RCheckControl {
+  constructor(checked = false) {
+    super("radio", checked);
+  }
+
+  group(value: string): this {
+    return this.control({ group: value });
+  }
+}
+
+export class RSlider extends RWidget {
+  constructor(value = 0, min = 0, max = 100, step = 1) {
+    super("slider");
+    this.control({ value: String(value), min, max, step, enabled: true }).semantics({
+      role: "slider",
+    });
+  }
+
+  value(value: number): this {
+    return this.control({ value: String(value) });
+  }
+
+  onInput(handler: (value: number) => void): this {
+    return this.onInputEvent((event) => handler(Number(event.value)));
+  }
+}
+
+export class ROption extends RWidget {
+  constructor(value: string, label: string) {
+    super("option");
+    this.content({ text: label }).control({ value }).semantics({ role: "option" });
+  }
+}
+
+export class RSelect extends RWidget {
+  constructor(options: readonly { value: string; label: string }[] = []) {
+    super("select", "input");
+    this.control({ enabled: true });
+    this.children(options.map((option) => new ROption(option.value, option.label)));
+  }
+
+  value(value: string): this {
+    return this.control({ value });
+  }
+
+  bindValue(value: ReadSignal<string>): this {
+    return this.own(effect(() => this.control({ value: value.get() })));
+  }
+
+  onChange(handler: (value: string) => void): this {
+    return this.onChangeEvent((event) => handler(event.value));
+  }
+}
+
+export class RProgress extends RWidget {
+  constructor(value = 0, max = 1) {
+    super("progress");
+    this.control({ progress: value, max }).semantics({ role: "progressbar" });
+  }
+
+  value(value: number): this {
+    return this.control({ progress: value });
+  }
+
+  bindValue(value: ReadSignal<number>): this {
+    return this.own(effect(() => this.control({ progress: value.get() })));
   }
 }
 
@@ -592,6 +714,13 @@ export {
   RBadge as Badge,
   RButton as Button,
   RInput as Input,
+  RTextArea as TextArea,
+  RCheckbox as Checkbox,
+  RRadio as Radio,
+  RSlider as Slider,
+  ROption as Option,
+  RSelect as Select,
+  RProgress as Progress,
   RListRow as ListRow,
   RStatusBar as StatusBar,
   RSegmented as Segmented,

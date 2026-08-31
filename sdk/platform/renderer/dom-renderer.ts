@@ -96,6 +96,8 @@ function elementFor(kind: WidgetKind): HTMLElement {
     }
     case "select":
       return document.createElement("select");
+    case "option":
+      return document.createElement("option");
     case "progress":
       return document.createElement("progress");
     case "image":
@@ -365,9 +367,12 @@ function applyControl(element: HTMLElement, changes: Partial<ControlState>): voi
     const value = changes.value ?? "";
     if (input && input.value !== value) input.value = value;
     else if (element instanceof HTMLSelectElement && element.value !== value) element.value = value;
+    else if (element instanceof HTMLOptionElement && element.value !== value) element.value = value;
   }
   if ("checked" in changes && element instanceof HTMLInputElement)
     element.checked = changes.checked ?? false;
+  if ("group" in changes && element instanceof HTMLInputElement)
+    setAttribute(element, "name", changes.group);
   if ("selected" in changes && element instanceof HTMLOptionElement)
     element.selected = changes.selected ?? false;
   if ("enabled" in changes && "disabled" in element)
@@ -388,6 +393,8 @@ function applyControl(element: HTMLElement, changes: Partial<ControlState>): voi
   if ("progress" in changes && element instanceof HTMLProgressElement) {
     setAttribute(element, "value", changes.progress?.toString());
   }
+  if ("max" in changes && element instanceof HTMLProgressElement)
+    setAttribute(element, "max", changes.max?.toString());
 }
 
 function applySemantics(element: HTMLElement, changes: Partial<SemanticsState>): void {
@@ -413,10 +420,12 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RetainedSnaps
   applyLayout(attachment.element, snapshot.state.layout);
   applyPaint(attachment.element, snapshot.state.paint);
   applyContent(attachment, snapshot.state.content);
-  applyControl(attachment.element, snapshot.state.control);
   applySemantics(attachment.element, snapshot.state.semantics);
   applyInteractions(attachment.element, snapshot.state.interactions);
   reconcileChildren(tree, attachment, snapshot.children, new Map());
+  // Select values resolve against their realized option children, so control
+  // state is the final step of initial realization.
+  applyControl(attachment.element, snapshot.state.control);
 }
 
 function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {

@@ -79,6 +79,15 @@ try {
     headingLevel: "2",
     separatorRole: "separator",
   });
+  assert.deepEqual(result.controls, {
+    events: ["checked:true", "slider:40", "select:all"],
+    checked: true,
+    sliderValue: "40",
+    selectValue: "all",
+    selectedOption: "all",
+    progressValue: 0.4,
+    progressMax: 1,
+  });
   assert.equal(result.unmounted, true);
   assert.deepEqual(errors, []);
   console.log("PASS retained DOM identity, focus, caret, scroll, commands, and disposal");

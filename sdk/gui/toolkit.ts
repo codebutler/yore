@@ -209,6 +209,13 @@ export { RThrobber } from "./widgets/throbber.ts";
 export { RToolButton } from "./widgets/tool-button.ts";
 export { RTree, treeBranchIds as retainedTreeBranchIds } from "./widgets/tree.ts";
 export { RVideoPlayer } from "./widgets/video-player.ts";
+export {
+  RViewToggle,
+  RViewToggle as ViewToggle,
+  type RViewToggleOption,
+  type RViewToggleOption as ViewToggleOption,
+  type RViewToggleOptions,
+} from "./widgets/view-toggle.ts";
 export { RWebView } from "./widgets/web-view.ts";
 export { RWindow } from "./widgets/window.ts";
 export { RLabel } from "./widgets/label.ts";
@@ -2438,67 +2445,6 @@ export class GhostButton extends Button {
       .minW(0) // tightly-fitted glyph buttons — no dialog minimum
       .hover((b) => b.bg("transparent"))
       .active((b) => b.bg("transparent"));
-  }
-}
-
-export interface ViewToggleOption<T> {
-  readonly value: T;
-  readonly icon: string;
-  readonly label: string;
-}
-/** The classic `.yore-view-toggle` segmented pair — a bordered/tinted outer
- *  frame of 28px-wide icon-only flat buttons with a divider between them,
- *  accent(.22) wash on the active segment. Used for list/icons view
- *  switches (Filer's toolbar, the file picker's topbar). Promoted off
- *  Filer's hand-rolled modeBtn/modeToggle recipe when the file picker
- *  became a second consumer (shell-migration epic #420, picker-family
- *  PR-A4) — the former `css/yore-view-toggle.css` is retired in the same
- *  change; this widget reproduces its rules exactly (border/bg on the
- *  frame, `border: 0` per button, `border-left` divider between segments,
- *  `:hover`/selected washes).
- *
- *  `items("stretch")` is load-bearing: Filer's Toolbar (and the picker's
- *  topbar) stretch their row to the path-bar height, and the active-segment
- *  wash + inter-segment divider must fill that frame — `flexRow()`'s default
- *  `align-items: center` left 18px-tall buttons floating in a 32px frame. */
-export class ViewToggle<T> extends Box {
-  constructor(
-    options: ReadonlyArray<ViewToggleOption<T>>,
-    current: Signal<T>,
-    opts: { onChange?: (v: T) => void } = {},
-  ) {
-    super();
-    this.flexRow().items("stretch").flexNone().border(accent(0.35)).bg(accent(0.06));
-    options.forEach((opt, i) => {
-      const btn = new GhostButton()
-        .inlineFlex()
-        .justify("center")
-        .minW(0)
-        .w(28)
-        .p(0)
-        .rounded(0)
-        // Classic `.yore-view-toggle-btn` used `border: 0` (not a transparent
-        // 1px) so the selected wash meets the outer frame edge-to-edge and
-        // the divider is a single shared rule, not an inset box.
-        .noBorder()
-        .lineHeight(1)
-        .color(fg())
-        .hover((b) => b.bg(accent(0.12)))
-        .tooltip(opt.label)
-        .ariaLabel(opt.label)
-        .selected(
-          computed(() => current.get() === opt.value),
-          (b) => b.bg(accent(0.22)).color(accent()),
-        )
-        .child(new Icon(opt.icon).w(16).h(16))
-        .onClick(() => {
-          if (current.get() === opt.value) return;
-          current.set(opt.value);
-          opts.onChange?.(opt.value);
-        });
-      if (i > 0) btn.borderLeft(accent(0.35));
-      this.child(btn);
-    });
   }
 }
 

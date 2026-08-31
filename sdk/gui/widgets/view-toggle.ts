@@ -16,11 +16,7 @@ export interface RViewToggleOptions<T> {
   readonly onChange?: (value: T) => void;
 }
 
-/**
- * The retained list/icon view switch. This is intentionally not exported as
- * the public `ViewToggle` yet: both current consumers belong to legacy
- * Toolbar trees and migrate with those complete ownership subtrees.
- */
+/** The retained list/icon view switch behind the stable toolkit API. */
 export class RViewToggle<T> extends RBox {
   constructor(
     options: readonly RViewToggleOption<T>[],
@@ -34,6 +30,7 @@ export class RViewToggle<T> extends RBox {
       const selected: ReadSignal<boolean> = { get: () => current.get() === option.value };
       const button = new RButton("ghost-button")
         .inlineFlex()
+        .flexNone()
         .justify("center")
         .minW(0)
         .w(28)

@@ -18,6 +18,14 @@ try {
     waitUntil: "domcontentloaded",
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
+  assert.equal(
+    await page.evaluate(async () => {
+      const toolkit = await import("/sdk/gui/toolkit.ts");
+      const retained = await import("/sdk/gui/retained-widgets.ts");
+      return toolkit.ViewToggle === retained.RViewToggle;
+    }),
+    true,
+  );
   await page.evaluate(async () => {
     const vfs = await import("/js/vfs/index.ts");
     if (!(await vfs.stat("/Home"))) await vfs.mkdir("/Home");
@@ -31,7 +39,54 @@ try {
 
   const filer = page.locator('.yore-window[app="filer"]');
   await filer.waitFor({ state: "visible" });
-  await filer.getByRole("button", { name: "List view", exact: true }).click();
+  await page.waitForTimeout(400);
+  const listView = filer.getByRole("button", { name: "List view", exact: true });
+  const iconView = filer.getByRole("button", { name: "Icon view", exact: true });
+  const toggleMetrics = await listView.evaluate((button) => {
+    const toggle = button.parentElement;
+    const buttons = toggle && [...toggle.children].filter((child) => child.tagName === "BUTTON");
+    if (!toggle || !buttons || buttons.length !== 2) return null;
+    const toggleRect = toggle.getBoundingClientRect();
+    return {
+      alignItems: getComputedStyle(toggle).alignItems,
+      buttons: buttons.map((item) => {
+        const rect = item.getBoundingClientRect();
+        const itemStyle = getComputedStyle(item);
+        const iconElement = item.querySelector(".px-icon");
+        const icon = iconElement?.getBoundingClientRect();
+        const iconStyle = iconElement && getComputedStyle(iconElement);
+        return {
+          cssWidth: itemStyle.width,
+          center: rect.top + rect.height / 2,
+          iconCssWidth: iconStyle?.width,
+          iconCssHeight: iconStyle?.height,
+          iconCenter: icon && icon.top + icon.height / 2,
+        };
+      }),
+      center: toggleRect.top + toggleRect.height / 2,
+    };
+  });
+  assert.ok(toggleMetrics, "Filer should render the two-segment public ViewToggle");
+  assert.equal(toggleMetrics.alignItems, "stretch");
+  assert.deepEqual(
+    toggleMetrics.buttons.map(({ cssWidth, iconCssWidth, iconCssHeight }) => ({
+      cssWidth,
+      iconCssWidth,
+      iconCssHeight,
+    })),
+    [
+      { cssWidth: "28px", iconCssWidth: "16px", iconCssHeight: "16px" },
+      { cssWidth: "28px", iconCssWidth: "16px", iconCssHeight: "16px" },
+    ],
+  );
+  for (const button of toggleMetrics.buttons) {
+    assert.ok(Math.abs(button.center - toggleMetrics.center) <= 1);
+    assert.ok(Math.abs(button.iconCenter - toggleMetrics.center) <= 1);
+  }
+  assert.equal(await iconView.getAttribute("aria-pressed"), "true");
+  await listView.click();
+  assert.equal(await listView.getAttribute("aria-pressed"), "true");
+  assert.equal(await iconView.getAttribute("aria-pressed"), "false");
   await filer.getByText("retained-table-proof.txt", { exact: true }).waitFor();
   const filerTable = filer.locator("table");
   const proofRow = filerTable.locator("tbody tr", {

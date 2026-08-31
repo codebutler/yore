@@ -154,7 +154,7 @@ function sectionHeading(tk: Toolkit, text: string) {
   // Reproduces the classic `.yore-props-section`: 12px dim uppercase caption
   // with a top hairline + 4px top padding (SectionHeader's own default is a
   // 0.06em tracking + no border — override to the classic 0.05em + top rule).
-  return new tk.SectionHeader(text).letterSpacing(0.05).padT(4).borderTop(tk.accent(0.2));
+  return new tk.SectionHeader(text).letterSpacing(0.05).padT(4).borderTop(tk.rAccent(0.2));
 }
 
 async function buildBody(

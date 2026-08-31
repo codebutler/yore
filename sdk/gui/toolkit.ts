@@ -179,7 +179,7 @@ export { RParagraph, RParagraph as Para } from "./widgets/paragraph.ts";
 export { RRadio } from "./widgets/radio.ts";
 export { RRichTextEditor } from "./widgets/rich-text-editor.ts";
 export { RSearchField } from "./widgets/search-field.ts";
-export { RSectionHeader } from "./widgets/section-header.ts";
+export { RSectionHeader, RSectionHeader as SectionHeader } from "./widgets/section-header.ts";
 export {
   RSelectList,
   RSelectList as SelectList,
@@ -4067,28 +4067,6 @@ export class Panel extends Box {
     this.prependChild(band);
     this.disposers.push(() => band.dispose());
     return this;
-  }
-}
-
-// A section caption band — the small uppercase dim letter-spaced header that
-// labels a group/list/panel section (scribe's dictionary panel head + sidebar
-// group labels; the shape mail folders / calendar categories / settings rails
-// will want). Defaults to the common 12px / 0.06em / fg(0.55) values; callers
-// override size/color/padding for a tighter sidebar-group variant, and add
-// `.divider()` for the bottom hairline a panel header carries. This is the
-// caption ONLY — a Box/Label sits above `.upper()` styling that other
-// semantically-different uses (row tags, status pills, table column headers,
-// the non-theme monitor caption) deliberately do NOT share.
-export class SectionHeader extends Label {
-  constructor(text?: string) {
-    super();
-    this.size(12).upper().letterSpacing(0.06).color(fg(0.55));
-    if (text !== undefined) this.text(text);
-  }
-  /** The bottom hairline that separates a panel/section header from its
-   *  body (vs a bare inline group label, which has none). */
-  divider(c = fg(0.12)): this {
-    return this.borderBottom(c);
   }
 }
 

@@ -210,16 +210,16 @@ function row(label: string, control: Widget): FormRow {
 /** A sub-section caption (`.burst-prop-sub`) — uppercase dim label with a
  *  top hairline, elementwide-dimmed (not color-alpha) so an appended trailing
  *  control (Effects' "+ Add") dims along with the text. */
-function sectionTitle(text: string): SectionHeader {
-  return new SectionHeader(text)
+function sectionTitle(text: string): Box {
+  return new Box()
     .flexRow()
     .items("center")
     .justify("between")
-    .letterSpacing(0.04)
     .mT(6)
     .padT(4)
     .borderTop(fg(0.12))
-    .opacity(0.6);
+    .opacity(0.6)
+    .child(new SectionHeader(text).letterSpacing(0.04));
 }
 
 /** The Properties/Layers band header (`.burst-section-head`). */

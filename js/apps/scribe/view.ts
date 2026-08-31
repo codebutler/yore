@@ -6,7 +6,7 @@
 // file's point of view) — no app-local DOM driver needed.
 
 import {
-  RSectionHeader as SectionHeader,
+  SectionHeader,
   RWindow as Window,
   RBox as Box,
   RSpan as Span,

@@ -55,6 +55,7 @@ interface Attachment {
   codeEditor: CodeEditorSurface | null;
   engineSurface: EngineSurface | null;
   assistantCharacter: AssistantCharacterSurface | null;
+  autoGrowRows: number | null;
   readonly capabilityDisposers: Array<() => void>;
   parent: WidgetId | null;
   children: WidgetId[];
@@ -1051,6 +1052,23 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   }
 }
 
+function autoGrowTextArea(element: HTMLTextAreaElement, maxRows: number): void {
+  element.style.height = "auto";
+  const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight) || 18;
+  const maxHeight = lineHeight * maxRows + 8;
+  const contentHeight = element.scrollHeight;
+  if (contentHeight === 0) {
+    if (!element.isConnected) {
+      queueMicrotask(() => {
+        if (element.isConnected) autoGrowTextArea(element, maxRows);
+      });
+    }
+    return;
+  }
+  element.style.height = `${Math.min(contentHeight, maxHeight)}px`;
+  element.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
+}
+
 function applyControl(attachment: Attachment, changes: Partial<ControlState>): void {
   const element = nativeControl(attachment);
   const input = textControl(element);
@@ -1080,6 +1098,14 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
   if ("spellcheck" in changes && input) input.spellcheck = changes.spellcheck ?? true;
   if ("inputMode" in changes && input) input.inputMode = changes.inputMode ?? "";
   if ("rows" in changes && element instanceof HTMLTextAreaElement) element.rows = changes.rows ?? 2;
+  if ("autoGrowRows" in changes) attachment.autoGrowRows = changes.autoGrowRows ?? null;
+  if (
+    attachment.autoGrowRows &&
+    element instanceof HTMLTextAreaElement &&
+    ("value" in changes || "rows" in changes || "autoGrowRows" in changes)
+  ) {
+    autoGrowTextArea(element, attachment.autoGrowRows);
+  }
   if (element instanceof HTMLInputElement) {
     if ("min" in changes) setAttribute(element, "min", changes.min?.toString());
     if ("max" in changes) setAttribute(element, "max", changes.max?.toString());
@@ -1173,6 +1199,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     codeEditor: null,
     engineSurface: null,
     assistantCharacter: null,
+    autoGrowRows: null,
     capabilityDisposers: [],
     parent: null,
     children: [],
@@ -1703,8 +1730,12 @@ function installEventRouting(tree: DomTree, root: HTMLElement): void {
     const target = eventAttachment(tree, event);
     if (!target) return;
     const control = textControl(nativeControl(target));
-    if (control)
+    if (control) {
+      if (control instanceof HTMLTextAreaElement && target.autoGrowRows) {
+        autoGrowTextArea(control, target.autoGrowRows);
+      }
       respond(event, tree.events({ type: "input", id: target.id, value: control.value }));
+    }
   });
   listen(tree, root, "change", (event) => {
     const target = eventAttachment(tree, event);

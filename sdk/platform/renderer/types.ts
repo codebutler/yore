@@ -499,6 +499,7 @@ export interface ControlState {
   readonly spellcheck?: boolean;
   readonly inputMode?: "numeric";
   readonly rows?: number;
+  readonly autoGrowRows?: number;
   readonly min?: number;
   readonly max?: number;
   readonly step?: number;

@@ -18,7 +18,7 @@ import {
   RToolbar as Toolbar,
   RToolButton as ToolButton,
   RToolbarSeparator as ToolbarSeparator,
-  RSpacer as Spacer,
+  Spacer,
   RSelect as Select,
   RStatusBar as StatusBar,
   RShareStatus as ShareStatus,

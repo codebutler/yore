@@ -11,7 +11,7 @@ import {
   REmptyState as EmptyState,
   RGhostButton as GhostButton,
   RLabel as Label,
-  RSpacer as Spacer,
+  Spacer,
   RStatusBar as StatusBar,
   RStatusToggle as StatusToggle,
   RWindow as Window,

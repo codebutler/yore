@@ -9,7 +9,7 @@ import {
   RSelect as Select,
   RCheckbox as Checkbox,
   RButton as Button,
-  RSpacer as Spacer,
+  Spacer,
   rWindow as bgWindow,
   type RSelectEntry as SelectEntry,
 } from "../../../sdk/gui/toolkit.ts";

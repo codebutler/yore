@@ -16,7 +16,7 @@ import {
   RIcon as Icon,
   RInput as Input,
   RPanel as Panel,
-  RSpacer as Spacer,
+  Spacer,
   rAccent as accent,
   rForeground as fg,
   rSuccess as success,

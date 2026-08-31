@@ -26,7 +26,7 @@ import {
   RTextArea as TextArea,
   RSelect as Select,
   RStatusBar as StatusBar,
-  RSpacer as Spacer,
+  Spacer,
   RStatusToggle as StatusToggle,
   RSplitView as SplitView,
   RToolbar as Toolbar,

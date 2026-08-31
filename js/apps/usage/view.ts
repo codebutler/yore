@@ -11,7 +11,7 @@ import {
   RLabel as Label,
   RIcon as Icon,
   RSelect as Select,
-  RSpacer as Spacer,
+  Spacer,
   RToolbar as Toolbar,
   RToolButton as ToolButton,
   RSplitView as SplitView,

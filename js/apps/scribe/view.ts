@@ -16,7 +16,7 @@ import {
   RButton as Button,
   RInput as Input,
   RStatusBar as StatusBar,
-  RSpacer as Spacer,
+  Spacer,
   RSplitView as SplitView,
   REmptyState as EmptyState,
   RCodeEditor as CodeEditor,

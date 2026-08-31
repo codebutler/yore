@@ -16,7 +16,7 @@ import {
   RButton as Button,
   RIcon as Icon,
   RLabel as Label,
-  RSpacer as Spacer,
+  Spacer,
   retainedEach as each,
   rAccent as accent,
   rForeground as fg,

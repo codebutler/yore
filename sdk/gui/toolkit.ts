@@ -189,7 +189,7 @@ export {
 } from "./widgets/select-list.ts";
 export { RSelect } from "./widgets/select.ts";
 export type { RSelectEntry } from "./widgets/select-types.ts";
-export { RSpacer } from "./widgets/spacer.ts";
+export { RSpacer, RSpacer as Spacer } from "./widgets/spacer.ts";
 export { RStatTile } from "./widgets/stat-tile.ts";
 export { RStatusToggle } from "./widgets/status-toggle.ts";
 export { RTabbedPane } from "./widgets/tabbed-pane.ts";
@@ -3456,15 +3456,6 @@ export class ListDetail extends SplitView {
     detailPane.child(detail.grow().minH(0));
 
     super(listPane, detailPane, { mode: "ratio", defaultRatio: 0.35, ...splitOpts });
-  }
-}
-
-// A flexible gap that pushes toolbar neighbors apart (the classic
-// .weave-spacer / margin-left:auto idiom).
-export class Spacer extends Widget {
-  constructor() {
-    super("span");
-    this.flex("1 1 auto");
   }
 }
 

@@ -16,7 +16,7 @@ import {
   RGhostButton as GhostButton,
   RIcon as Icon,
   RStatusBar as StatusBar,
-  RSpacer as Spacer,
+  Spacer,
   RSplitView as SplitView,
   RCodeEditor as CodeEditor,
   RWebView as WebView,

@@ -12,7 +12,7 @@ import {
   RTextArea as TextArea,
   RButton as Button,
   RGhostButton as GhostButton,
-  RSpacer as Spacer,
+  Spacer,
   RIcon as Icon,
   rAccent as accent,
   rForeground as fg,

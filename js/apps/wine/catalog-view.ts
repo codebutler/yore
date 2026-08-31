@@ -11,7 +11,7 @@ import {
   RLabel as Label,
   RToolbar as Toolbar,
   RToolButton as ToolButton,
-  RSpacer as Spacer,
+  Spacer,
   RStatusBar as StatusBar,
   RSidebar as Sidebar,
   RSplitView as SplitView,

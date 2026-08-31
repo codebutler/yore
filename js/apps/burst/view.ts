@@ -161,7 +161,8 @@ export function buildBurstView(chrome: WindowChrome, opts: BurstViewOpts): Burst
   const status = new Label().bindText(statusText);
   const coords = new Label().bindText(coordsText).mL("auto").tabularNums().selectable();
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
-  const statusbar = new StatusBar().items("center").child(status).child(coords).child(shareStatus);
+  const statusbar = new StatusBar().items("center").child(status).child(coords);
+  statusbar.mountRetainedRoot(shareStatus);
 
   const root = new Window(chrome)
     .flexCol()

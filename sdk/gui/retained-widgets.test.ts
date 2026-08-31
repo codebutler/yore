@@ -47,6 +47,7 @@ import {
   Select,
   SearchField,
   SectionHeader,
+  ShareStatus,
   Sidebar,
   Slider,
   Stack,
@@ -1315,6 +1316,35 @@ test("empty-state variants preserve inline and legacy overlay geometry", () => {
         typography: { italic: true, align: "center" },
       },
     },
+  });
+});
+
+test("share status keeps its right-push geometry and semantic state palette", () => {
+  const status = new ShareStatus();
+  expect(status.snapshot()).toMatchObject({
+    state: {
+      layout: { hidden: true, marginLeft: autoLength() },
+    },
+  });
+
+  status.show({ role: "peer", state: "connecting", hostName: "Ada", memberCount: 2 });
+  expect(status.snapshot()).toMatchObject({
+    state: {
+      layout: { hidden: false, marginLeft: autoLength() },
+      paint: {
+        foreground: { token: "share", opacity: 0.7 },
+        background: { token: "share", opacity: 0.08 },
+        border: { color: { token: "share", opacity: 0.25 }, width: 1, pattern: "solid" },
+        typography: { italic: true },
+      },
+    },
+    children: [{ kind: "icon" }, { state: { content: { text: "Connecting…" } } }],
+  });
+
+  status.clear();
+  expect(status.state.layout.hidden).toBe(true);
+  expect(new ShareStatus().mL(10).state.layout).toMatchObject({
+    margin: { top: 0, right: 0, bottom: 0, left: 10 },
   });
 });
 

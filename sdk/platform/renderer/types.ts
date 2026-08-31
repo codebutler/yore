@@ -169,6 +169,7 @@ export interface LayoutState {
   readonly paddingBottomSafeArea?: number;
   readonly paddingLeft?: number;
   readonly margin?: Insets;
+  readonly marginLeft?: Length;
   readonly align?: "start" | "center" | "end" | "stretch";
   readonly justify?: "start" | "center" | "end" | "between" | "around";
   readonly contentAlign?: "start" | "center" | "end" | "stretch" | "between" | "around";

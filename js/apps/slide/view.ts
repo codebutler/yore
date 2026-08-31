@@ -213,12 +213,12 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
     .child(prevBtn)
     .child(label)
     .child(chip)
-    .child(nextBtn)
-    .child(shareStatus)
-    .bindStyle(
-      "display",
-      computed(() => (playActive.get() ? "none" : "flex")),
-    );
+    .child(nextBtn);
+  statusbar.mountRetainedRoot(shareStatus);
+  statusbar.bindStyle(
+    "display",
+    computed(() => (playActive.get() ? "none" : "flex")),
+  );
 
   const root = new Window(chrome)
     .flexCol()

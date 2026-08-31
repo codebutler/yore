@@ -169,9 +169,8 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
   const statusSummary = new Label().text("").color(fg(0.85));
   const statusPath = new Label().text("").color(fg(0.55)).ellipsis();
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
-  const statusbar = new StatusBar()
-    .gap(12)
-    .children([statusSummary, new Spacer(), statusPath, shareStatus]);
+  const statusbar = new StatusBar().gap(12).children([statusSummary, new Spacer(), statusPath]);
+  statusbar.mountRetainedRoot(shareStatus);
 
   const root = new Window(chrome)
     .flexCol()

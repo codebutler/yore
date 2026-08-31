@@ -394,9 +394,10 @@ export class RWidget extends RetainedNode {
     return this.layout({ margin: { ...current, right: value } });
   }
 
-  mL(value: number): this {
+  mL(value: LengthValue): this {
+    if (typeof value !== "number") return this.layout({ marginLeft: value });
     const current = this.state.layout.margin ?? insets(0);
-    return this.layout({ margin: { ...current, left: value } });
+    return this.layout({ margin: { ...current, left: value }, marginLeft: undefined });
   }
 
   mB(value: number): this {

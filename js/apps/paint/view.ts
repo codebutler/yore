@@ -211,9 +211,8 @@ export function buildPaintView(chrome: WindowChrome, opts: PaintViewOpts): Paint
   const statusLabel = new Label().minW(60).color(fg(0.85)).bindText(statusText);
   const coordsLabel = new Label().minW(70).color(fg(0.55)).tabularNums().bindText(coordsText);
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
-  const statusbar = new StatusBar()
-    .gap(10)
-    .children([statusLabel, coordsLabel, new Spacer(), shareStatus]);
+  const statusbar = new StatusBar().gap(10).children([statusLabel, coordsLabel, new Spacer()]);
+  statusbar.mountRetainedRoot(shareStatus);
 
   const root = new Window(chrome).flexCol().fill().bg(bgWindow()).children([workspace, statusbar]);
 

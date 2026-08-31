@@ -122,6 +122,11 @@ export {
   REmptyState as EmptyState,
   type REmptyStateVariant as EmptyStateVariant,
 } from "./widgets/empty-state.ts";
+export {
+  RShareStatus,
+  RShareStatus as ShareStatus,
+  type RShareStatusInfo as ShareStatusInfo,
+} from "./widgets/share-status.ts";
 // Transitional names for dependency-closed retained subtrees that coexist
 // with legacy widgets during #950. Applications still import the public
 // toolkit facade; implementations remain one-per-file under ./widgets.
@@ -4714,90 +4719,6 @@ export class TextArea extends Widget {
       el.style.overflowY = scrollH > maxPx ? "auto" : "hidden";
     };
     this.own(this.#text.onInput(grow));
-    return this;
-  }
-}
-
-// The collaborative-session status chip — wraps the self-contained
-// The collab-session status chip (a people/handshake glyph + a short state
-// label, right-aligned in a StatusBar) — a standout tinted badge, not dim
-// status text. Driven by show()/clear(); the owning app attaches the click
-// (via the inherited .onClick) to toggle its share-info dialog. Shared by
-// every document editor's collab UI (Text now; Page/Sheet/Paint next).
-//
-// This renders its OWN DOM (glyph + label) with inline styles — it no longer
-// wraps the retired `<yore-share-status>` custom element (Phase 2a of the shell
-// epic). The per-state emphasis (live teal by default, dim italic while
-// connecting, amber alarm when the host drops) is driven by four CSS custom
-// properties that show() sets per state; the hover wash reads `--chip-hover`
-// so a single compiled `.hover()` rule stays state-aware (the disconnected
-// state hovers amber, the rest teal) without a second rule per state.
-export interface ShareStatusInfo {
-  role?: "host" | "peer";
-  state?: string;
-  memberCount?: number;
-  hostName?: string;
-}
-export class ShareStatus extends Widget {
-  private label: Span;
-  constructor() {
-    super("div");
-    this.set("display", "none") // hidden until show()
-      .set("align-items", "center")
-      .gap(5)
-      .set("margin-left", "auto") // flush-right in the statusbar flex row
-      .cursor("pointer")
-      .set("color", "var(--chip-fg)")
-      .set("background", "var(--chip-bg)")
-      .set("border", "1px solid var(--chip-border)")
-      .set("font-style", "var(--chip-style, normal)")
-      .set("padding", "1px 6px")
-      .hover((s) => s.bg("var(--chip-hover)"));
-    this.child(new Icon("handshake").w(14).h(14).ariaHidden());
-    this.label = new Span().size(12);
-    this.child(this.label);
-  }
-  /** Show the chip for the given session status. */
-  show(info: ShareStatusInfo): this {
-    const { role = "host", state = "connected", memberCount = 1, hostName = "" } = info;
-    // Only surface a count once someone else has actually joined.
-    const here = memberCount > 1 ? ` · ${memberCount} here` : "";
-    let text: string;
-    if (role === "host") text = `YoreLink${here}`;
-    else if (state === "connecting") text = "Connecting…";
-    else if (state === "connected")
-      text = (hostName ? `hosted by ${hostName} ✓` : "Connected") + here;
-    else text = "Disconnected";
-    this.label.text(text);
-    // Per-state token palette (mirrors the retired css/yore-share-status.css).
-    const el = this.node;
-    const disconnected = role === "peer" && state === "disconnected";
-    const connecting = role === "peer" && state === "connecting";
-    if (disconnected) {
-      el.style.setProperty("--chip-fg", warn());
-      el.style.setProperty("--chip-bg", warn(0.15));
-      el.style.setProperty("--chip-border", warn(0.45));
-      el.style.setProperty("--chip-hover", warn(0.25));
-      el.style.setProperty("--chip-style", "normal");
-    } else if (connecting) {
-      el.style.setProperty("--chip-fg", share(0.7));
-      el.style.setProperty("--chip-bg", share(0.08));
-      el.style.setProperty("--chip-border", share(0.25));
-      el.style.setProperty("--chip-hover", share(0.25));
-      el.style.setProperty("--chip-style", "italic");
-    } else {
-      el.style.setProperty("--chip-fg", share());
-      el.style.setProperty("--chip-bg", share(0.15));
-      el.style.setProperty("--chip-border", share(0.45));
-      el.style.setProperty("--chip-hover", share(0.25));
-      el.style.setProperty("--chip-style", "normal");
-    }
-    this.set("display", "inline-flex");
-    return this;
-  }
-  /** Hide the chip (no active session). */
-  clear(): this {
-    this.set("display", "none");
     return this;
   }
 }

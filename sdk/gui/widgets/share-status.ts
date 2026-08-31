@@ -3,7 +3,7 @@
 import { RBox } from "./box.ts";
 import { RIcon } from "./icon.ts";
 import { RSpan } from "./span.ts";
-import { rShare, rWarning } from "./widget.ts";
+import { autoLength, rShare, rWarning } from "./widget.ts";
 
 export interface RShareStatusInfo {
   readonly role?: "host" | "peer";
@@ -23,6 +23,7 @@ export class RShareStatus extends RBox {
       .gap(5)
       .padY(1)
       .padX(6)
+      .mL(autoLength())
       .cursor("pointer")
       .hidden()
       .child(new RIcon("handshake").w(14).h(14).ariaHidden())

@@ -627,6 +627,9 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
     );
   }
   if ("margin" in changes) setStyle(style, "margin", changes.margin && insets(changes.margin));
+  if ("marginLeft" in changes) {
+    setStyle(style, "margin-left", changes.marginLeft && length(changes.marginLeft));
+  }
   if ("align" in changes) {
     const align =
       changes.align === "start" || changes.align === "end"

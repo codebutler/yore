@@ -202,7 +202,7 @@ export {
   RTableHeaderCell as TableHeaderCell,
 } from "./widgets/table-header-cell.ts";
 export { RTableRow, RTableRow as TableRow } from "./widgets/table-row.ts";
-export { RTabs } from "./widgets/tabs.ts";
+export { RTabs, RTabs as Tabs } from "./widgets/tabs.ts";
 export { RTextArea } from "./widgets/text-area.ts";
 export { RThrobber } from "./widgets/throbber.ts";
 export { RToolButton, RToolButton as ToolButton } from "./widgets/tool-button.ts";
@@ -3488,20 +3488,6 @@ class TabItem extends Widget {
     if (trailing) this.child(trailing);
   }
 }
-export class Tabs extends TabStripBase {
-  constructor(
-    options: ReadonlyArray<SelectOption>,
-    current: Signal<string>,
-    opts: { subtle?: boolean } = {},
-  ) {
-    const subtle = opts.subtle ?? false;
-    super(subtle);
-    for (const { value, label } of options) {
-      this.child(new TabItem(value, label, current, subtle));
-    }
-  }
-}
-
 // A tab strip that also owns pane visibility — the tabs+bound-panes pattern
 // weave (devtabs) and help (Contents/Index) hand-rolled, each tab optionally
 // carrying a `trailing` widget (weave's Console error-count badge).

@@ -7,8 +7,10 @@ import type { RTabOption, RTabsOptions } from "./tabs-types.ts";
 
 export class RTabs<T extends string = string> extends RBox {
   constructor(options: readonly RTabOption<T>[], current: Signal<T>, opts: RTabsOptions = {}) {
-    super(opts.variant === "subtle" ? "tabs-subtle" : "tabs");
+    const subtle = opts.variant === "subtle" || opts.subtle === true;
+    super(subtle ? "tabs-subtle" : "tabs");
     this.semantics({ role: "tablist" });
-    for (const option of options) this.child(new RTab(option, current, opts.variant));
+    for (const option of options)
+      this.child(new RTab(option, current, subtle ? "subtle" : undefined));
   }
 }

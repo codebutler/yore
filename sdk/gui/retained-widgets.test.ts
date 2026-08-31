@@ -2319,6 +2319,15 @@ test("subtle tabs retain compact renderer recipes", () => {
   tabs.dispose();
 });
 
+test("Tabs preserves the original subtle option spelling", () => {
+  const tabs = new Tabs([{ value: "write", label: "Write" }], signal<"write">("write"), {
+    subtle: true,
+  });
+  expect(tabs.state.paint.recipe).toBe("tabs-subtle");
+  expect(tabs.childNodes[0]?.state.paint.recipe).toBe("tab-subtle");
+  tabs.dispose();
+});
+
 test("retained toolbars expose semantic active and disabled tool buttons", () => {
   const active = signal(false);
   const disabled = signal(false);

@@ -193,6 +193,7 @@ try {
       menu,
       apiIdentity: {
         sidebar: toolkit.Sidebar === toolkit.RSidebar,
+        tabs: toolkit.Tabs === toolkit.RTabs,
         toolbar: toolkit.Toolbar === toolkit.RToolbar,
         toolButton: toolkit.ToolButton === toolkit.RToolButton,
         iconButton: toolkit.IconButton === toolkit.RIconButton,
@@ -216,6 +217,7 @@ try {
 
   assert.deepEqual(await page.evaluate(() => window.__retainedComposition.apiIdentity), {
     sidebar: true,
+    tabs: true,
     toolbar: true,
     toolButton: true,
     iconButton: true,

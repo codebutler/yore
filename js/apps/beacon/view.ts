@@ -31,7 +31,7 @@ import {
   RIcon as Icon,
   RInput as Input,
   RTextArea as TextArea,
-  RTabs as Tabs,
+  Tabs,
   RStatusBar as StatusBar,
   RToolbar as Toolbar,
   RBadge as Badge,

@@ -11,7 +11,7 @@ const root = process.cwd();
 const barrelPath = join(root, "sdk/gui/retained-widgets.ts");
 const widgetsPath = join(root, "sdk/gui/widgets");
 const toolkitPath = join(root, "sdk/gui/toolkit.ts");
-const legacyToolkitClassCeiling = 27;
+const legacyToolkitClassCeiling = 26;
 
 function parse(path) {
   return ts.createSourceFile(

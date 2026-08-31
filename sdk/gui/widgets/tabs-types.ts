@@ -10,4 +10,6 @@ export interface RTabOption<T extends string> {
 
 export interface RTabsOptions {
   readonly variant?: "subtle";
+  /** Source-compatible spelling from the original public Tabs API. */
+  readonly subtle?: boolean;
 }

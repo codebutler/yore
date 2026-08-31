@@ -25,7 +25,7 @@ import {
   RFormRow as FormRow,
   RButton as Button,
   RCheckbox as Checkbox,
-  RTabs as Tabs,
+  Tabs,
   RInput as Input,
   RTextArea as TextArea,
   RIcon as Icon,

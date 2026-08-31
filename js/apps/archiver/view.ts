@@ -17,7 +17,7 @@ import {
   RAudioPlayer as AudioPlayer,
   RVideoPlayer as VideoPlayer,
   RWebView as WebView,
-  RCodeBlock as CodeBlock,
+  CodeBlock,
   retainedEach as each,
   rForeground as fg,
   rButton as bgButton,

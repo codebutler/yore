@@ -18,6 +18,7 @@ import {
   accent,
   bgButton,
   bgWindow,
+  rRgb,
 } from "../../../sdk/gui/toolkit.ts";
 import { RBox as RetainedBox } from "../../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
@@ -86,14 +87,13 @@ function flickView(
   // ── Stage ───────────────────────────────────────────────────────────
   const screen = new CodeBlock()
     .m(0)
-    .color("#b6ffb6")
+    .color(rRgb(182, 255, 182))
     // Courier is what Simon Jansen built ASCIImation in — Courier New (the
     // Windows-only fallback) renders a touch too stretched vertically per
     // his own FAQ, but it's closer than the system `monospace` default.
-    .font("'Courier', 'Courier New', monospace")
+    .classicMono()
     .lineHeight(1.0)
     .letterSpacing(0)
-    .whiteSpace("pre")
     .align("left");
   screen.bindHidden(computed(() => !screenShown.get()));
 

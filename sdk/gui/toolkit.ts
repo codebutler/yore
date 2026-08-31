@@ -76,6 +76,7 @@ import {
 import { attachTextField, type TextField } from "../platform/text-input.ts";
 import { DomRetainedRenderer } from "../platform/renderer/dom-renderer.ts";
 import { RetainedNode } from "./retained.ts";
+import type { RWidget as RetainedWidget } from "./widgets/widget.ts";
 import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 import { prefersReducedMotion } from "./motion-preference.ts";
 
@@ -146,7 +147,7 @@ export { RBox } from "./widgets/box.ts";
 export { RButton } from "./widgets/button.ts";
 export { RCanvas } from "./widgets/canvas.ts";
 export { RCheckbox } from "./widgets/checkbox.ts";
-export { RCodeBlock } from "./widgets/code-block.ts";
+export { RCodeBlock, RCodeBlock as CodeBlock } from "./widgets/code-block.ts";
 export { RCodeEditor } from "./widgets/code-editor.ts";
 export { RDataTable } from "./widgets/data-table.ts";
 export { REngineSurface } from "./widgets/engine-surface.ts";
@@ -2225,20 +2226,6 @@ export class Span extends Widget {
     if (text !== undefined) this.text(text);
   }
 }
-/** A preformatted block — the `<pre>`. */
-export class CodeBlock extends Widget {
-  constructor(text?: string) {
-    super("pre");
-    // The UA styles <pre> as `font-family: monospace`, which OVERRIDES the
-    // inherited UI typeface (VT323) — so an un-styled CodeBlock rendered in
-    // Courier while the rest of the app is VT323, and every caller re-learned
-    // this and set the font by hand (archiver's comment). Reset to inherit so
-    // a code block looks like the app by default; a caller that wants a
-    // distinct face (flick's phosphor Courier) still overrides with `.font()`.
-    this.font("inherit");
-    if (text !== undefined) this.text(text);
-  }
-}
 /** A form-control caption — the `<label>`. (Label, the div, predates this;
  *  use FieldLabel when the element should BE a label for a control.) */
 export class FieldLabel extends Widget {
@@ -3729,9 +3716,9 @@ export class SplitView extends Box {
 
 export interface ListDetailOpts extends SplitViewOpts {
   /** Optional widget above the list pane (e.g. a SearchField/Toolbar). */
-  listHeader?: Widget;
+  listHeader?: Widget | RetainedWidget;
   /** Optional widget above the detail pane (e.g. a title/actions row). */
-  detailHeader?: Widget;
+  detailHeader?: Widget | RetainedWidget;
   /** Tint the detail pane's background (default `accent(0.04)`) — pass `"none"`
    *  for a bare pane when the detail widget paints its own bg (e.g. a
    *  DataTable). */
@@ -3749,7 +3736,11 @@ export interface ListDetailOpts extends SplitViewOpts {
  *  (internals' `detailSplit` CSS-grid Box, machines' fixed `flex("0 0 200px")`
  *  sidebar) — any app pairing a list with a detail view should use this. */
 export class ListDetail extends SplitView {
-  constructor(list: Widget, detail: Widget, opts: ListDetailOpts = {}) {
+  constructor(
+    list: Widget | RetainedWidget,
+    detail: Widget | RetainedWidget,
+    opts: ListDetailOpts = {},
+  ) {
     const { listHeader, detailHeader, detailBg, ...splitOpts } = opts;
 
     const listPane = new Box().flexCol().minW(0).minH(0).grow();

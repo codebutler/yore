@@ -300,6 +300,10 @@ test("preformatted code blocks retain semantic content and typography", () => {
       content: { text: "first\nsecond" },
     },
   });
+  expect(new CodeBlock("ui by default").snapshot().state.paint.typography?.family).toBe("ui");
+  expect(
+    new CodeBlock("classic grid").classicMono().snapshot().state.paint.typography?.family,
+  ).toBe("classic-mono");
   const inline = new InlineCode("/Home").chip();
   expect(inline.snapshot()).toMatchObject({
     kind: "text-run",

@@ -2,7 +2,7 @@
 // and window policy; this module owns only semantic output/status composition.
 
 import {
-  RCodeBlock as CodeBlock,
+  CodeBlock,
   RSpan as Span,
   RStatusBar as StatusBar,
   RWindow as Window,

@@ -3,9 +3,9 @@
 // interface used by view.ts. Constructed once per loaded movie and disposed
 // when the movie changes.
 //
-// DOM-free (checked with the no-DOM lib by tsconfig.nodom.json): reached from
-// the DOM-free view.ts through the toolkit's `.hostEl()` escape hatch (an
-// opaque `Host` handle — see view.ts's comment), unwrapped via `Host.node()`.
+// DOM-free (checked with the no-DOM lib by tsconfig.nodom.json): frames update
+// the retained CodeBlock's semantic text directly; the renderer owns its
+// native preformatted element.
 
 import type { CodeBlock } from "../../../sdk/gui/toolkit.ts";
 import {

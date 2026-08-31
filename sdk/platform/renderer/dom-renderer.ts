@@ -868,17 +868,19 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
         ? "'VT323',monospace"
         : typography?.family === "code"
           ? "'Geist Mono','VT323',monospace"
-          : typography?.family === "serif"
-            ? "'Instrument Serif',serif"
-            : typography?.family === "display"
-              ? "'Bitcount Single Ink','VT323',monospace"
-              : typography?.family === "technical"
-                ? "'Share Tech Mono','VT323',monospace"
-                : typography?.family === "handwriting"
-                  ? "'Comic Neue','Comic Sans MS',cursive"
-                  : typography?.family === "ui"
-                    ? "var(--font-ui, sans-serif)"
-                    : undefined,
+          : typography?.family === "classic-mono"
+            ? "'Courier','Courier New',monospace"
+            : typography?.family === "serif"
+              ? "'Instrument Serif',serif"
+              : typography?.family === "display"
+                ? "'Bitcount Single Ink','VT323',monospace"
+                : typography?.family === "technical"
+                  ? "'Share Tech Mono','VT323',monospace"
+                  : typography?.family === "handwriting"
+                    ? "'Comic Neue','Comic Sans MS',cursive"
+                    : typography?.family === "ui"
+                      ? "var(--font-ui, sans-serif)"
+                      : undefined,
     );
     setStyle(
       style,

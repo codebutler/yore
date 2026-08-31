@@ -676,12 +676,20 @@ export class RWidget extends RetainedNode {
     return this.paint({ typography: { ...this.state.paint.typography, weight: value } });
   }
 
+  uiFont(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, family: "ui" } });
+  }
+
   mono(): this {
     return this.paint({ typography: { ...this.state.paint.typography, family: "mono" } });
   }
 
   codeFont(): this {
     return this.paint({ typography: { ...this.state.paint.typography, family: "code" } });
+  }
+
+  classicMono(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, family: "classic-mono" } });
   }
 
   serif(): this {
@@ -795,6 +803,16 @@ export class RWidget extends RetainedNode {
 
   italic(): this {
     return this.paint({ typography: { ...this.state.paint.typography, italic: true } });
+  }
+
+  bindItalic(value: ReadSignal<boolean>): this {
+    return this.own(
+      effect(() =>
+        this.paint({
+          typography: { ...this.state.paint.typography, italic: value.get() },
+        }),
+      ),
+    );
   }
 
   cursor(

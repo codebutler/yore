@@ -363,7 +363,15 @@ export interface NamedPaintStates {
 }
 
 export interface TypographyState {
-  readonly family?: "ui" | "mono" | "code" | "serif" | "display" | "technical" | "handwriting";
+  readonly family?:
+    | "ui"
+    | "mono"
+    | "code"
+    | "classic-mono"
+    | "serif"
+    | "display"
+    | "technical"
+    | "handwriting";
   readonly size?: number | Length;
   readonly weight?: "normal" | "medium" | "bold" | number;
   readonly lineHeight?: number | Length;

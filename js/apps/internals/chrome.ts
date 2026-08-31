@@ -14,6 +14,8 @@ import {
   accent,
   danger,
   fg,
+  rAccent,
+  rForeground,
   computed,
   effect,
   signal,
@@ -155,8 +157,8 @@ export function detailPanel(text: ReadSignal<string>, isEmpty: ReadSignal<boolea
     .scroll()
     .padY(8)
     .padX(10)
-    .bg(accent(0.06))
-    .border(accent(0.25))
+    .bg(rAccent(0.06))
+    .border(rAccent(0.25))
     .size(12)
     .lineHeight(1.35)
     .preWrap()
@@ -165,12 +167,6 @@ export function detailPanel(text: ReadSignal<string>, isEmpty: ReadSignal<boolea
     .minH(0)
     .selectable()
     .bindText(text)
-    .bindStyle(
-      "color",
-      computed(() => (isEmpty.get() ? fg(0.45) : fg(0.85))),
-    )
-    .bindStyle(
-      "font-style",
-      computed(() => (isEmpty.get() ? "italic" : "normal")),
-    );
+    .bindForeground(computed(() => (isEmpty.get() ? rForeground(0.45) : rForeground(0.85))))
+    .bindItalic(isEmpty);
 }

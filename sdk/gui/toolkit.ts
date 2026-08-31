@@ -148,6 +148,7 @@ export { RSplitView, type RSplitViewOptions } from "./widgets/split-view.ts";
 export { RVirtualList, type RVirtualListOptions } from "./widgets/virtual-list.ts";
 export {
   RHtmlView,
+  RHtmlView as HtmlView,
   type HtmlDocumentPopover,
   type HtmlDocumentResource,
   type RHtmlIntent,
@@ -4259,119 +4260,6 @@ export class TabbedPane extends TabStripBase {
   }
   onChange(fn: (value: string) => void): this {
     this.changeCallbacks.push(fn);
-    return this;
-  }
-}
-
-// A widget that renders externally-produced (non-UI) HTML DOCUMENT content —
-// rendered article bodies, corpus entries, generated previews — inside a
-// SECOND, NESTED shadow root of its own. Unlike ContentFrame's real
-// `<iframe>` (a genuine document boundary: separate browsing context, its own
-// script/navigation, for content that might run scripts or needs real
-// navigation/history), HtmlView renders in-process: no separate browsing
-// context, no navigation — just a second shadow boundary around plain markup
-// you already trust enough to parse in-process (your own app's rendered
-// corpus/preview HTML). Reach for ContentFrame instead when the content is
-// untrusted, needs real navigation, or must run its own scripts.
-//
-// The nested shadow root seals the surrounding app's own shadow-scoped CSS
-// (and base.css/icons.css/window-body — all three base sheets, see
-// js/app-styles.js) OUT, and the content's own selector
-// rules IN — a content stylesheet full of bare `h1`/`p`/`.my-class` selectors
-// can't leak onto the rest of the app, and the app's own rules can't leak
-// onto rendered content. Theme tokens and the inherited UI font still cross
-// a NESTED boundary same as a single one (custom properties on `:root`
-// inherit through any number of shadow roots), so content styled with the
-// `accent()`/`fg()` token helpers still flips with light/dark mode. `:host(…)`
-// rules in the content stylesheet address THIS widget's own host element
-// (e.g. `.mobileLayout()` + `:host([mobile]) …` mirrors the app-shadow
-// `mobile` convention one level in).
-//
-// `.css(sheetText)` adopts a content stylesheet into the nested root (call
-// once, at construction; the nested root exists immediately, so there is no
-// "wait for the widget to land somewhere" step). `.loadHtml(html)` replaces
-// the nested root's entire content.
-// `.onIntent(fn)` is a delegated click listener scoped to the nested root: it
-// walks up from the click target to the nearest ancestor (within this
-// content) carrying a `data-*` attribute and reports `{ name, value }` — e.g.
-// a rendered `<a data-xref="Rome">` click reports `{ name: "xref", value:
-// "Rome" }`. Handlers get VALUES, never elements — content an app didn't
-// build itself (or DID build, as raw HTML) never hands back a live reference.
-//
-// For DOM work the click/HTML model can't express — image hydration off a
-// disc, a floating popover, dblclick word lookup — the counted temporary
-// native-node getter hands a DOM-side owner this widget's host element;
-// `el.shadowRoot` IS the nested content root to query/mutate/append into
-// (omnia's reader-host.js is the reference: it renders figures/popovers
-// straight into the HtmlView's own content root, so both the DOM and the CSS
-// that styles it live inside the same isolated boundary).
-export class HtmlView extends Widget {
-  private content: ShadowRoot;
-  constructor() {
-    super("div");
-    this.content = this.node.attachShadow({ mode: "open" });
-  }
-  mobileLayout(): this {
-    this.node.setAttribute("mobile", "");
-    return this;
-  }
-  /** Adopt a content stylesheet into the nested shadow root. */
-  css(sheetText: string): this {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(sheetText);
-    this.content.adoptedStyleSheets = [...this.content.adoptedStyleSheets, sheet];
-    return this;
-  }
-  /** Replace the nested root's content with rendered HTML. */
-  loadHtml(html: string): this {
-    this.content.innerHTML = html;
-    return this;
-  }
-  /** Delegated click → `{ name, value }` for the nearest ancestor (within
-   *  this content root) carrying a `data-*` attribute — e.g. `data-xref="Rome"`
-   *  reports `{ name: "xref", value: "Rome" }`. Consumes the click
-   *  (preventDefault) once a match is found, same as a real link handler. */
-  onIntent(fn: (intent: { name: string; value: string }) => void): this {
-    const handler = (ev: Event): void => {
-      let el = ev.target as Element | null;
-      while (el && el !== this.content.host) {
-        for (const attr of el.attributes) {
-          if (attr.name.startsWith("data-")) {
-            ev.preventDefault();
-            fn({ name: attr.name.slice(5), value: attr.value });
-            return;
-          }
-        }
-        el = el.parentElement;
-      }
-    };
-    this.content.addEventListener("click", handler);
-    this.disposers.push(() => this.content.removeEventListener("click", handler));
-    return this;
-  }
-  /** Delegated anchor-click → the raw `href` string of the nearest `<a>`
-   *  ancestor within this content root. ALWAYS consumes the click
-   *  (preventDefault) — this content renders in-process, so a stray `<a>`
-   *  navigating for real would tear down the whole desktop page. The handler
-   *  gets the href VALUE and routes it itself (internal scheme → app
-   *  navigation, http(s) → the browser app); same values-not-elements
-   *  contract as `onIntent`. For markup whose links are plain rendered
-   *  `<a href>`s (markdown output) rather than `data-*`-tagged elements. */
-  onLink(fn: (href: string) => void): this {
-    const handler = (ev: Event): void => {
-      let el = ev.target as Element | null;
-      while (el && el !== this.content.host) {
-        if (el.tagName === "A") {
-          ev.preventDefault();
-          const href = el.getAttribute("href");
-          if (href) fn(href);
-          return;
-        }
-        el = el.parentElement;
-      }
-    };
-    this.content.addEventListener("click", handler);
-    this.disposers.push(() => this.content.removeEventListener("click", handler));
     return this;
   }
 }

@@ -8,19 +8,20 @@ import {
   StatusBar,
   EmptyState,
   DataTable,
-  StatTile,
   TabbedPane,
   ListDetail,
-  signal,
-  computed,
   bindWidget,
   each,
   accent,
   fg,
-  type ReadSignal,
-  type Signal,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
+import {
+  Box as RetainedBox,
+  StatTile,
+  each as retainedEach,
+} from "../../../sdk/gui/retained-widgets.ts";
+import { signal, computed, type ReadSignal, type Signal } from "../../../sdk/gui/reactive.ts";
 import {
   peerStatsProp,
   getConnections,
@@ -146,11 +147,13 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
       ["RX bytes", formatBytes(s.rxBytes)],
     ];
   });
-  const summary = each(
+  const retainedSummary = retainedEach(
     summaryCells,
     ([label, value]) => new StatTile(label, value),
-    new Box().gridCols("repeat(auto-fit, minmax(120px, 1fr))").gap(6),
+    new RetainedBox().gridAutoColumns(120).gap(6),
   );
+  const summary = new Box();
+  summary.mountRetainedRoot(retainedSummary);
 
   // .mon-net-conns — one bordered panel; cards divided by dotted rules.
   const connList = each(

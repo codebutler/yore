@@ -100,6 +100,7 @@ export { RVideoPlayer as VideoPlayer } from "./widgets/video-player.ts";
 export { RArticle as Article } from "./widgets/article.ts";
 export { RContentFrame as ContentFrame } from "./widgets/content-frame.ts";
 export { RStatusToggle as StatusToggle } from "./widgets/status-toggle.ts";
+export { RStatTile as StatTile } from "./widgets/stat-tile.ts";
 export type {
   CodeEditorCollaborationId,
   CodeEditorLanguage,
@@ -4934,29 +4935,6 @@ export class SectionHeader extends Label {
    *  body (vs a bare inline group label, which has none). */
   divider(c = fg(0.12)): this {
     return this.borderBottom(c);
-  }
-}
-
-// A label-above-value stat cell: a small dim upper-case label with a larger
-// value beneath, on a faint tinted face. Extracted from internals' perf panel
-// stat rows and server's status-panel info rows (`infoRow`), which both
-// hand-rolled the identical two-line shape. `value` accepts a plain string/
-// number or a signal for a live-updating stat.
-export class StatTile extends Box {
-  /** The value line — exposed so a caller can bump size/color for a headline
-   *  stat (per-caller override, same contract as Badge/Notice). */
-  readonly valueWidget: Label;
-  constructor(label: string, value: string | number | ReadSignal<string>) {
-    super();
-    this.flexCol().gap(2).padY(6).padX(8).bg(fg(0.04));
-    const labelWidget = new Label().color(fg(0.6)).size(11).upper().letterSpacing(0.06).text(label);
-    this.valueWidget = new Label().tabularNums().size(16);
-    if (typeof value === "string" || typeof value === "number") {
-      this.valueWidget.text(String(value));
-    } else {
-      this.valueWidget.bindText(value);
-    }
-    this.child(labelWidget).child(this.valueWidget);
   }
 }
 

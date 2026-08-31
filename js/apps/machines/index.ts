@@ -698,9 +698,8 @@ export function createMachines() {
       await reload();
     }
     void reload();
-    const unsub = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
-      if (closingWin !== win) return;
-      unsub();
+    onWindowClose(win, () => {
+      imagesView?.dispose();
       imagesOpen = false;
     });
   }

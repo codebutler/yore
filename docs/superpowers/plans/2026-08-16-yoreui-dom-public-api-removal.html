@@ -96,9 +96,9 @@
     <h1>GUI SDK and El DOM API removal checklist</h1>
 
     <p>
-      <strong>Status:</strong> implementation and repository gates complete;
-      final browser behavior evidence is pending. Rows awaiting that evidence
-      remain unchecked.
+      <strong>Status:</strong> complete. Implementation, repository gates,
+      browser behavior, and post-migration visual-regression checks are
+      verified.
     </p>
 
     <p>
@@ -1491,8 +1491,9 @@
       was unavailable, so the final pass used the repository's documented
       standalone Playwright path against a loopback-only
       <code>dev-server.py</code>. The repeatable harness at
-      <code>scripts/e2e/yoreui-dom-public-api-removal.mjs</code> passes all nine
-      acceptance groups with no page errors.
+      <code>scripts/e2e/yoreui-dom-public-api-removal.mjs</code> passes all 12
+      acceptance groups with no page errors, including the post-migration Start
+      menu, taskbar, desktop-switcher, and explicit glyph-geometry checks.
     </p>
 
     <table>
@@ -1583,14 +1584,14 @@
     </table>
 
     <p>
-      Final repository result recorded after <code>e31ad27e</code>:
+      Final repository result recorded after <code>9fb2a960</code>:
       <code>bun run lint</code>, <code>bun run format:check</code>,
       <code>bun run typecheck</code>, and <code>bun test</code> all pass. The
       source gates report zero El-family APIs and 65 counted
       <code>__deprecated_el</code> handoffs, all confined to their checked-in
       native-owner ceilings; the shared-DOM ledger remains at 94 files. The
       full test suite reports 2,449 passing tests, and the browser harness
-      reports 9 passing acceptance groups with zero page errors.
+      reports 12 passing acceptance groups with zero page errors.
     </p>
 
     <h2>Explicitly outside this plan</h2>

@@ -96,8 +96,9 @@
     <h1>GUI SDK and El DOM API removal checklist</h1>
 
     <p>
-      <strong>Status:</strong> draft for review. No implementation item is
-      released merely because it appears here.
+      <strong>Status:</strong> implementation and repository gates complete;
+      final browser behavior evidence is pending. Rows awaiting that evidence
+      remain unchecked.
     </p>
 
     <p>
@@ -350,7 +351,11 @@
 
         <tr>
           <td><input type="checkbox" disabled /></td>
-          <td><code>GUI-03B</code><br /><span class="gate">NOT RELEASED</span></td>
+          <td>
+            <code>GUI-03B</code><br /><span class="gate"
+              >IMPLEMENTED · BROWSER PENDING</span
+            >
+          </td>
           <td>
             Internal DOM implementation reads in <code>sdk/gui/toolkit.ts</code>,
             <code>sdk/gui/surface.ts</code>, <code>sdk/gui/menu.ts</code>, and
@@ -390,7 +395,11 @@
 
         <tr>
           <td><input type="checkbox" disabled /></td>
-          <td><code>GUI-03C</code><br /><span class="gate">NOT RELEASED</span></td>
+          <td>
+            <code>GUI-03C</code><br /><span class="gate"
+              >IMPLEMENTED · BROWSER PENDING</span
+            >
+          </td>
           <td>
             Widget-to-native mounting boundaries in
             <code>js/boot-session.ts</code>, <code>js/run-dialog.ts</code>,
@@ -425,7 +434,11 @@
 
         <tr>
           <td><input type="checkbox" disabled /></td>
-          <td><code>GUI-03D</code><br /><span class="gate">NOT RELEASED</span></td>
+          <td>
+            <code>GUI-03D</code><br /><span class="gate"
+              >IMPLEMENTED · BROWSER PENDING</span
+            >
+          </td>
           <td>
             Native window identity/frame handoffs in
             <code>js/app-mount.ts</code>, <code>js/window-actions.ts</code>,
@@ -887,7 +900,9 @@
         <tr>
           <td><input type="checkbox" disabled /></td>
           <td>
-            <code>GUI-15</code><br /><span class="gate">IN PROGRESS</span>
+            <code>GUI-15</code><br /><span class="gate"
+              >IMPLEMENTED · BROWSER PENDING</span
+            >
           </td>
           <td>
             <code>KbRow.el</code>, exported <code>wireMenuKeyboard</code>, and
@@ -927,7 +942,9 @@
         <tr>
           <td><input type="checkbox" disabled /></td>
           <td>
-            <code>GUI-16</code><br /><span class="gate">IN PROGRESS</span>
+            <code>GUI-16</code><br /><span class="gate"
+              >IMPLEMENTED · BROWSER PENDING</span
+            >
           </td>
           <td>
             Exported generic <code>Surface</code>,
@@ -1465,6 +1482,107 @@
         </tr>
       </tbody>
     </table>
+
+    <h2>Execution evidence</h2>
+
+    <p>
+      The implementation checkpoints below are complete on
+      <code>yoreui/remove-dom-public-api</code>. The five rows remain unchecked
+      only because the completion condition also requires browser behavior
+      evidence, and no in-app browser connection was available for the final
+      pass.
+    </p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Row</th>
+          <th>Commit</th>
+          <th>Static evidence</th>
+          <th>Browser evidence still required</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>GUI-15</code></td>
+          <td><code>7101d699</code></td>
+          <td>
+            Menu keyboard ownership is internal; the retired exported keyboard
+            row/helper and CSS-shaped fields are absent. Typecheck, lint,
+            formatting, and tests pass.
+          </td>
+          <td>
+            Arrow/Home/End navigation, lazy submenus, disabled and radio items,
+            keep-open commands, and Start Menu keyboard parity.
+          </td>
+        </tr>
+        <tr>
+          <td><code>GUI-16</code></td>
+          <td><code>dd5b39e4</code></td>
+          <td>
+            Generic Surface ownership is implementation-private and the public
+            popover contract is value-only. Typecheck, lint, formatting, and
+            tests pass.
+          </td>
+          <td>
+            Popover placement/dismissal plus Quick Look, Window Shortcuts, and
+            Gecko popup behavior.
+          </td>
+        </tr>
+        <tr>
+          <td><code>GUI-03B</code></td>
+          <td><code>084b8aca</code></td>
+          <td>
+            <code>toolkit.ts</code>, <code>surface.ts</code>,
+            <code>menu.ts</code>, and <code>listbox.ts</code> contain no
+            <code>__deprecated_el</code> caller. Concrete owners retain their
+            private mechanics. All repository gates pass.
+          </td>
+          <td>
+            Menu/listbox outside dismissal, widget composition/disposal, and
+            floating-surface lifecycle parity.
+          </td>
+        </tr>
+        <tr>
+          <td><code>GUI-03C</code></td>
+          <td><code>02a41e46</code></td>
+          <td>
+            The named system windows mount Widgets through their owning window
+            APIs; their scoped deprecated getter reads are absent. All
+            repository gates pass.
+          </td>
+          <td>
+            Boot/session panels, Run, network status, Properties, path/Quick
+            Look, dialogs, and one-time widget disposal.
+          </td>
+        </tr>
+        <tr>
+          <td><code>GUI-03D</code></td>
+          <td><code>ed722c86</code></td>
+          <td>
+            Mount/cache/toolkit APIs return interned
+            <code>WindowHandle</code> values; the five scoped window files have
+            no deprecated frame getter read. The global counted inventory fell
+            from 69 to 65, and the shared-DOM ledger fell to 94 files. All four
+            repository gates pass, including 2,449 tests.
+          </td>
+          <td>
+            Open/close/minimize/maximize, drag/resize/cluster carry, dialogs and
+            sheets, document title/dirty/history flows, Wayland SSD/CSD windows,
+            and Wine native guest windows.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p>
+      Final repository result recorded after <code>ed722c86</code>:
+      <code>bun run lint</code>, <code>bun run format:check</code>,
+      <code>bun run typecheck</code>, and <code>bun test</code> all pass. The
+      source gates report zero El-family APIs and 65 counted
+      <code>__deprecated_el</code> handoffs, all confined to their checked-in
+      native-owner ceilings.
+    </p>
 
     <h2>Explicitly outside this plan</h2>
     <ul>

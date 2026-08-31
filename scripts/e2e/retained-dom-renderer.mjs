@@ -30,12 +30,14 @@ try {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await page.evaluate(async () => {
-    const [{ RetainedNode }, { DomRetainedRenderer }, retainedWidgets] = await Promise.all([
-      import("/sdk/gui/retained.ts"),
-      import("/sdk/platform/renderer/dom-renderer.ts"),
-      import("/sdk/gui/retained-widgets.ts"),
-    ]);
-    window.__retainedDomModules = { RetainedNode, DomRetainedRenderer, retainedWidgets };
+    const [{ RetainedNode }, { DomRetainedRenderer }, retainedWidgets, reactive] =
+      await Promise.all([
+        import("/sdk/gui/retained.ts"),
+        import("/sdk/platform/renderer/dom-renderer.ts"),
+        import("/sdk/gui/retained-widgets.ts"),
+        import("/sdk/gui/reactive.ts"),
+      ]);
+    window.__retainedDomModules = { RetainedNode, DomRetainedRenderer, retainedWidgets, reactive };
   });
 
   const fixtureLoad = await page.evaluate(async () => {
@@ -96,6 +98,16 @@ try {
   ]);
   assert.equal(result.gestures.transform, "matrix(1, 0, 0, 1, 2, 3)");
   assert.equal(result.gestures.transition, "transform 0.12s ease-out, opacity 0.12s ease-out");
+  assert.deepEqual(result.collection, {
+    count: 200,
+    identities: true,
+    updatedLabel: "Item 0 updated",
+    scrollPreserved: true,
+    clickSelection: ["item-199", "item-198", "item-197"],
+    ariaSelected: 3,
+    keyboardSelection: ["item-199"],
+    focused: true,
+  });
   assert.equal(result.unmounted, true);
   assert.deepEqual(errors, []);
   console.log("PASS retained DOM identity, focus, caret, scroll, commands, and disposal");

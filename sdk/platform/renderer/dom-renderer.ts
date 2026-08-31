@@ -452,6 +452,7 @@ function applySemantics(element: HTMLElement, changes: Partial<SemanticsState>):
   if ("expanded" in changes) setAttribute(element, "aria-expanded", changes.expanded?.toString());
   if ("pressed" in changes) setAttribute(element, "aria-pressed", changes.pressed?.toString());
   if ("checked" in changes) setAttribute(element, "aria-checked", changes.checked?.toString());
+  if ("selected" in changes) setAttribute(element, "aria-selected", changes.selected?.toString());
   if ("current" in changes) setAttribute(element, "aria-current", changes.current?.toString());
   if ("live" in changes) setAttribute(element, "aria-live", changes.live);
 }

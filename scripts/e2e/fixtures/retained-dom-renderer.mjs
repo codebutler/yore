@@ -1,7 +1,21 @@
-export function runRetainedDomContract() {
-  const { RetainedNode, DomRetainedRenderer, retainedWidgets } = window.__retainedDomModules;
-  const { Box, Checkbox, Grid, Heading, Label, Progress, Select, Separator, Slider, Stack } =
-    retainedWidgets;
+export async function runRetainedDomContract() {
+  const { RetainedNode, DomRetainedRenderer, retainedWidgets, reactive } =
+    window.__retainedDomModules;
+  const {
+    Box,
+    Checkbox,
+    Grid,
+    Heading,
+    Label,
+    List,
+    Progress,
+    Select,
+    SelectionModel,
+    Separator,
+    Slider,
+    Stack,
+  } = retainedWidgets;
+  const { computed, signal } = reactive;
   const routedEvents = [];
   const controlEvents = [];
   const gestureEvents = [];
@@ -71,6 +85,20 @@ export function runRetainedDomContract() {
     .onPointer((event) => gestureEvents.push(`pointer:${event.phase}`))
     .onWheel((event) => gestureEvents.push(`wheel:${event.deltaY}:${event.unit}`))
     .onDrag((event) => gestureEvents.push(`drag:${event.phase}:${event.deltaX}:${event.deltaY}`));
+  const collectionItems = signal(
+    Array.from({ length: 200 }, (_, index) => ({
+      id: `item-${index}`,
+      label: `Item ${index}`,
+    })),
+  );
+  const collectionSelection = new SelectionModel("multiple");
+  const collection = new List(collectionItems)
+    .key((item) => item.id)
+    .selection(collectionSelection)
+    .row((item) => new Label().bindText(computed(() => item.get().label)))
+    .h(80)
+    .scrollY()
+    .ariaLabel("Contract collection");
   const root = new RetainedNode("column")
     .layout({ gap: 4 })
     .append(left)
@@ -86,7 +114,8 @@ export function runRetainedDomContract() {
     .append(slider)
     .append(select)
     .append(progress)
-    .append(gesture);
+    .append(gesture)
+    .append(collection);
 
   const mounted = root.mount(new DomRetainedRenderer(), host);
   const input = host.querySelector('input[aria-label="Retained field"]');
@@ -249,6 +278,55 @@ export function runRetainedDomContract() {
     transform: gestureStyle.transform,
     transition: gestureStyle.transition,
   };
+  const collectionElement = host.querySelector('[aria-label="Contract collection"]');
+  if (!(collectionElement instanceof HTMLElement))
+    throw new Error("retained collection was not realized");
+  const initialRows = [...collectionElement.children];
+  collectionElement.scrollTop = 48;
+  const nextItems = [...collectionItems.get()]
+    .reverse()
+    .map((item) => (item.id === "item-0" ? { ...item, label: "Item 0 updated" } : { ...item }));
+  collectionItems.set(nextItems);
+  collection.flush();
+  const reorderedRows = [...collectionElement.children];
+  const scrollPreserved = collectionElement.scrollTop === 48;
+  const identities = reorderedRows.every(
+    (row, index) => row === initialRows[initialRows.length - 1 - index],
+  );
+  const updatedLabel = reorderedRows.at(-1)?.textContent;
+  reorderedRows[0].dispatchEvent(
+    new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true }),
+  );
+  reorderedRows[2].dispatchEvent(
+    new MouseEvent("click", { bubbles: true, cancelable: true, shiftKey: true }),
+  );
+  collection.flush();
+  const clickSelection = [...collectionSelection.values()];
+  const ariaSelected = reorderedRows.filter(
+    (row) => row.getAttribute("aria-selected") === "true",
+  ).length;
+  collectionSelection.clear();
+  collectionElement.focus();
+  collectionElement.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      code: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await Promise.resolve();
+  collection.flush();
+  const collectionState = {
+    count: reorderedRows.length,
+    identities,
+    updatedLabel,
+    scrollPreserved,
+    clickSelection,
+    ariaSelected,
+    keyboardSelection: [...collectionSelection.values()],
+    focused: document.activeElement === collectionElement,
+  };
   mounted.dispose();
 
   return {
@@ -262,6 +340,7 @@ export function runRetainedDomContract() {
     basePrimitives,
     controls,
     gestures,
+    collection: collectionState,
     unmounted: host.childElementCount === 0,
   };
 }

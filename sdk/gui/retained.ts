@@ -611,9 +611,10 @@ export class MountedTree<TTarget, TTree> {
 }
 
 export interface KeyedChild<T> {
-  readonly value: T;
+  value: T;
   readonly node: RetainedNode;
   readonly dispose?: Dispose;
+  readonly update?: (value: T) => void;
 }
 
 export class RetainedKeyedChildren<T, K> {
@@ -629,7 +630,13 @@ export class RetainedKeyedChildren<T, K> {
       const id = key(value);
       if (next.has(id)) throw new Error(`duplicate retained key: ${String(id)}`);
       const existing = this.#records.get(id);
-      next.set(id, existing ?? { value, ...create(value) });
+      if (existing) {
+        existing.value = value;
+        existing.update?.(value);
+        next.set(id, existing);
+      } else {
+        next.set(id, { value, ...create(value) });
+      }
     }
     for (const [id, record] of this.#records) {
       if (!next.has(id)) {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { signal } from "./reactive.ts";
+import { computed, onCleanup, signal } from "./reactive.ts";
 import { RecordingRenderer, type RetainedNode } from "./retained.ts";
 import {
   bindKeyed,
@@ -11,6 +11,7 @@ import {
   Heading,
   Image,
   Label,
+  List,
   Progress,
   RBox,
   RLabel,
@@ -18,6 +19,7 @@ import {
   Select,
   Slider,
   Stack,
+  SelectionModel,
   TextArea,
   Window,
   fg,
@@ -236,6 +238,77 @@ test("pointer, wheel, and drag samples route without native event objects", () =
 
   expect(samples).toEqual(["pointer:down:4", "wheel:12:pixel", "drag:move:8:10"]);
   expect(target.state.interactions).toMatchObject({ pointer: true, wheel: true, drag: true });
+});
+
+test("keyed List retains rows, updates item signals, and disposes removed scopes", async () => {
+  const renderer = new RecordingRenderer();
+  const items = signal([
+    { id: "a", label: "Alpha" },
+    { id: "b", label: "Beta" },
+    { id: "c", label: "Gamma" },
+  ]);
+  const selection = new SelectionModel<string>("multiple");
+  const disposed: string[] = [];
+  const list = new List(items)
+    .key((item) => item.id)
+    .selection(selection)
+    .row((item) => {
+      const id = item.get().id;
+      onCleanup(() => disposed.push(id));
+      return new Label().bindText(computed(() => item.get().label));
+    });
+  list.mount(renderer, "list");
+  const [rowA, rowB, rowC] = list.childNodes;
+  const labelA = rowA.childNodes[0];
+
+  items.set([
+    { id: "c", label: "Gamma updated" },
+    { id: "a", label: "Alpha updated" },
+    { id: "b", label: "Beta updated" },
+  ]);
+  list.flush();
+
+  expect(list.childNodes).toEqual([rowC, rowA, rowB]);
+  expect(rowA.childNodes[0]).toBe(labelA);
+  expect(labelA.state.content.text).toBe("Alpha updated");
+  selection.select("a");
+  renderer.emit({
+    type: "key",
+    id: list.id,
+    kind: "down",
+    key: "ArrowDown",
+    code: "ArrowDown",
+    repeat: false,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  await Promise.resolve();
+  expect([...selection.values()]).toEqual(["b"]);
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "scroll-into-view",
+    id: rowB.id,
+    block: "nearest",
+  });
+
+  items.set([
+    { id: "c", label: "Gamma updated" },
+    { id: "b", label: "Beta updated" },
+  ]);
+  expect(rowA.lifecycle).toBe("disposed");
+  expect(disposed).toEqual(["a"]);
+  list.dispose();
+  expect(disposed.sort()).toEqual(["a", "b", "c"]);
+});
+
+test("multiple selection supports toggle and anchored ranges", () => {
+  const selection = new SelectionModel<string>("multiple");
+  selection.select("b");
+  selection.selectRange(["a", "b", "c", "d"], "d");
+  expect([...selection.values()]).toEqual(["b", "c", "d"]);
+  selection.select("c", { toggle: true, additive: true });
+  expect([...selection.values()]).toEqual(["b", "d"]);
+  selection.clear();
+  expect([...selection.values()]).toEqual([]);
 });
 
 test("double-click handlers receive the typed click count", () => {

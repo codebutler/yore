@@ -236,6 +236,7 @@ export interface SemanticsState {
   readonly expanded?: boolean;
   readonly pressed?: boolean;
   readonly checked?: boolean;
+  readonly selected?: boolean;
   readonly current?: boolean;
   readonly live?: "off" | "polite" | "assertive";
 }

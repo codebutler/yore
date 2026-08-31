@@ -197,6 +197,29 @@ describe("retained widget kernel", () => {
     );
   });
 
+  test("keyed reconciliation updates retained records when values change under a stable key", () => {
+    const keyed = new RetainedKeyedChildren<{ id: string; label: string }, string>();
+    const updates: string[] = [];
+    const first = keyed.reconcile(
+      [{ id: "a", label: "Alpha" }],
+      (value) => value.id,
+      (value) => ({
+        node: new RetainedNode("row"),
+        update: (next) => updates.push(`${value.label}->${next.label}`),
+      }),
+    );
+    const second = keyed.reconcile(
+      [{ id: "a", label: "Updated" }],
+      (value) => value.id,
+      () => {
+        throw new Error("stable key recreated");
+      },
+    );
+
+    expect(second[0]).toBe(first[0]);
+    expect(updates).toEqual(["Alpha->Updated"]);
+  });
+
   test("disposal is depth-first, idempotent, terminal, and cancels stale patches", () => {
     const calls: string[] = [];
     const renderer = new RecordingRenderer();

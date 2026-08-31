@@ -14,15 +14,15 @@ import {
   type OpenableEntry as FileOpenerEntry,
 } from "./file-opener.ts";
 import {
-  Box,
-  Span,
-  Bold,
-  Icon,
+  RBox as Box,
+  RSpan as Span,
+  RBold as Bold,
+  RIcon as Icon,
   signal,
   computed,
-  accent,
-  fg,
-  bgInput,
+  rAccent as accent,
+  rForeground as fg,
+  rInput as bgInput,
 } from "../sdk/gui/toolkit.ts";
 
 // APPS' registry-entry shape varies per app (opens/openMimes/openExts/

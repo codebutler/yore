@@ -1234,6 +1234,7 @@ test("named paint states and typed typography remain closed retained state", () 
   const handwriting = new Label("Away").handwritingFont();
   const glyph = signal("volume-2");
   const icon = new Icon("volume-2").bindName(glyph);
+  const prefixedIcon = new Icon("px-volume-2");
   const hoverChild = new Box()
     .absolute()
     .top(2)
@@ -1277,7 +1278,8 @@ test("named paint states and typed typography remain closed retained state", () 
   expect(handwriting.snapshot()).toMatchObject({
     state: { paint: { typography: { family: "handwriting" } } },
   });
-  glyph.set("volume-x");
+  expect(prefixedIcon.state.content.icon).toBe("volume-2");
+  glyph.set("px-volume-x");
   expect(icon.state.content.icon).toBe("volume-x");
   expect(hoverChild.snapshot()).toMatchObject({
     state: {

@@ -1,0 +1,31 @@
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_dd8d563c5bcdbd 115
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_dd8d563c5bcdbd 13
+js/apps/cam/view.ts
+  s_c3b6ea9ab7a35c::t_dd8d563c5bcdbd 61-64,71-72
+js/apps/slide/view.ts
+  s_c3b6ea9ab7a35c::t_dd8d563c5bcdbd 169-171
+  s_c3b6ea9ab7a35c::t_bdbee8a5df4537 172-174
+js/apps/amp/view.ts
+  s_c3b6ea9ab7a35c::t_bdbee8a5df4537 154
+  s_c3b6ea9ab7a35c::t_dd8d563c5bcdbd 155-156
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_24761708ef9b6c 83,128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "5784a0d95354588ab25da7ff6b25579c410dcaae",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

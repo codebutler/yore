@@ -1,0 +1,50 @@
+scripts/e2e/retained-solitaire.mjs
+  s_c3b6ea9ab7a35c::t_f3cc71990fbe20 1-14,24-44,46-51,53-82,110-116,120-123
+  s_c3b6ea9ab7a35c::t_2aedcd6ca309e6 15-23,98-109,117-119
+  s_c3b6ea9ab7a35c::t_7db54ad39b769f 45,52,83-97
+sdk/gui/card-table-geom.ts
+  s_c3b6ea9ab7a35c::t_2aedcd6ca309e6 5
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_fa146e8d2a5e60 341-344,426-431,577-578
+  s_c3b6ea9ab7a35c::t_56ed37ba457a2b 385-388,579
+  s_c3b6ea9ab7a35c::t_aff362e590fbef 580
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_e464f218588b0c 79
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_fa146e8d2a5e60 112,170,247-251,275
+  s_c3b6ea9ab7a35c::t_35a5811c8b07fb 252-253
+  s_c3b6ea9ab7a35c::t_56536f50042494 266
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_02e58196404072 495
+  s_c3b6ea9ab7a35c::t_fa146e8d2a5e60 86-90,299,431,525
+  s_c3b6ea9ab7a35c::t_35a5811c8b07fb 91
+  s_c3b6ea9ab7a35c::t_56536f50042494 493-494,496-497
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_5386c869c7552f 980-1007
+scripts/e2e/retained-hearts.mjs
+  s_c3b6ea9ab7a35c::t_fc30358167e991 52,57,65
+  s_c3b6ea9ab7a35c::t_9c06c6d8e0200f 1-51,53-56,58-64,66-69
+sdk/gui/card-table.ts
+  s_c3b6ea9ab7a35c::t_2aedcd6ca309e6 8-14
+  s_c3b6ea9ab7a35c::t_1fd3cde89c9190 243,245-249
+  s_c3b6ea9ab7a35c::t_acbdc2f2a07eaf 162,177-179,293,318-323,395-398,439,707,715
+  s_c3b6ea9ab7a35c::t_56ed37ba457a2b 41-50,126-128,134-137,139,141-144,147,149,151,158-159,169-176,180,187,189,194,202,208-218,221,229,253-254,259,269
+  s_c3b6ea9ab7a35c::t_8570975179cf69 163-165,262-263
+  s_c3b6ea9ab7a35c::t_fcee6abd44f641 86,543-545,547-549,616-617,632-638,647,649,694,697,767-773,788-789,791,800,803,816-817,853,864,907
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "3a4d42547967a99149e77500ecd5f0c9b5b67ee5",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+sdk/gui/widgets/menu-button.ts
+  s_c3b6ea9ab7a35c::t_2089eb7289b9cc 1-67
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_2089eb7289b9cc 239-242
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_2089eb7289b9cc 31,47,913-963
+  s_c3b6ea9ab7a35c::t_8baa6464c60c72 964-965
+sdk/gui/widgets/icon-button.ts
+  s_c3b6ea9ab7a35c::t_2089eb7289b9cc 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "840c8e23c2556db16836d388c0a3b6ea6d1bc36f",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

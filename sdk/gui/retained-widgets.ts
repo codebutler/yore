@@ -10,6 +10,8 @@ import { RetainedKeyedChildren, RetainedNode } from "./retained.ts";
 
 export type {
   CanvasPrimitive,
+  CodeEditorLanguage,
+  CodeEditorSelection,
   RichTextEmbedInfo,
   RichTextFormatCommand,
   RichTextFormatState,
@@ -112,6 +114,9 @@ import { RHtmlDocument } from "./widgets/html-document.ts";
 
 export { RRichTextEditor } from "./widgets/rich-text-editor.ts";
 import { RRichTextEditor } from "./widgets/rich-text-editor.ts";
+
+export { RCodeEditor } from "./widgets/code-editor.ts";
+import { RCodeEditor } from "./widgets/code-editor.ts";
 
 export { RCanvas } from "./widgets/canvas.ts";
 import { RCanvas } from "./widgets/canvas.ts";
@@ -361,6 +366,7 @@ export {
   RWebView as WebView,
   RHtmlDocument as HtmlDocument,
   RRichTextEditor as RichTextEditor,
+  RCodeEditor as CodeEditor,
   RCanvas as Canvas,
   RSeparator as Separator,
   RBadge as Badge,

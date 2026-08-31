@@ -6,6 +6,7 @@
 
 import type {
   CanvasSceneState,
+  CodeEditorAction,
   ContentState,
   ControlState,
   Insets,
@@ -35,6 +36,7 @@ import { MARKDOWN_DOCUMENT_CSS } from "./document-recipes.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "../rich-text.ts";
 import { printRichText, richTextOptions } from "./rich-text-recipes.ts";
 import { pdfBytesFromTallElement } from "../pdf-raster.ts";
+import { CodeEditorSurface } from "../code-editor.ts";
 
 interface Attachment {
   readonly id: WidgetId;
@@ -46,6 +48,7 @@ interface Attachment {
   documentSheet: CSSStyleSheet | null;
   richText: RichTextSurface | null;
   richTextProfile: RichTextProfile | null;
+  codeEditor: CodeEditorSurface | null;
   readonly capabilityDisposers: Array<() => void>;
   parent: WidgetId | null;
   children: WidgetId[];
@@ -282,6 +285,7 @@ function elementFor(
     case "html-document":
       return document.createElement("div");
     case "rich-text-editor":
+    case "code-editor":
       return document.createElement("div");
     case "label":
       return document.createElement("div");
@@ -1012,6 +1016,9 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   if ("tooltip" in changes) setAttribute(element, "title", changes.tooltip);
   if ("canvasScene" in changes && element instanceof HTMLCanvasElement)
     drawCanvas(element, changes.canvasScene);
+  if ("codeEditor" in changes && changes.codeEditor && attachment.codeEditor) {
+    attachment.codeEditor.update(changes.codeEditor);
+  }
 }
 
 function applyControl(attachment: Attachment, changes: Partial<ControlState>): void {
@@ -1129,6 +1136,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     documentSheet: null,
     richText: null,
     richTextProfile: null,
+    codeEditor: null,
     capabilityDisposers: [],
     parent: null,
     children: [],
@@ -1137,6 +1145,28 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
   };
   tree.attachments.set(snapshot.id, attachment);
   tree.elements.set(attachment.element, snapshot.id);
+  if (snapshot.kind === "code-editor") {
+    const state = snapshot.state.content.codeEditor;
+    if (!state) throw new Error("retained code editor requires initial state");
+    const surface = new CodeEditorSurface(attachment.element, state, {
+      onChange: (document, userEdit) => {
+        tree.events({
+          type: "code-editor-change",
+          id: attachment.id,
+          document,
+          userEdit,
+        });
+      },
+      onSelectionChange: (selection) => {
+        tree.events({ type: "code-editor-selection", id: attachment.id, selection });
+      },
+      onFocus: () => {
+        tree.events({ type: "code-editor-focus", id: attachment.id });
+      },
+    });
+    attachment.codeEditor = surface;
+    attachment.capabilityDisposers.push(() => surface.dispose());
+  }
   if (snapshot.kind === "rich-text-editor") {
     const profile = snapshot.state.content.richTextProfile;
     if (!profile) throw new Error("retained rich-text editor requires a profile");
@@ -1246,6 +1276,12 @@ function retainedEmbed(embed: EmbedInfo & { readonly double?: boolean }): RichTe
     rect: embed.rect,
     double: embed.double === true,
   };
+}
+
+function codeEditorCommand(attachment: Attachment, action: CodeEditorAction) {
+  const surface = attachment.codeEditor;
+  if (!surface) throw new Error("code-editor command requires a code-editor capability");
+  return surface.command(action);
 }
 
 function richTextCommand(
@@ -1896,6 +1932,10 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
         return { type: "none" };
       case "rich-text":
         return richTextCommand(current, command.action);
+      case "code-editor": {
+        const result = codeEditorCommand(current, command.action);
+        return result ? { type: "code-editor", result } : { type: "none" };
+      }
     }
   }
 

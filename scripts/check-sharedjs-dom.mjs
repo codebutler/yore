@@ -59,7 +59,6 @@ const SHARED_DOM_DEBT_FILES = new Set([
   "js/buzz/sounds.ts",
   "js/canvas-grid.ts",
   "js/clipboard.ts",
-  "js/code-editor.ts",
   "js/components/virtual-list.ts",
   "js/cursor-paths.ts",
   "js/cursor.ts",

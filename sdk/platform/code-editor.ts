@@ -1,0 +1,182 @@
+// Renderer-private lifetime and command adapter for CodeMirror. The retained
+// renderer owns this object; app/widget code sees only code-editor-contract.ts.
+
+import type { createCodeEditor } from "./code-editor-vendor.ts";
+import type {
+  CodeEditorAction,
+  CodeEditorResult,
+  CodeEditorSelection,
+  CodeEditorState,
+} from "./renderer/code-editor-contract.ts";
+
+type CodeEditorHandle = ReturnType<typeof createCodeEditor>;
+
+export interface CodeEditorCallbacks {
+  readonly onChange: (document: string, userEdit: boolean) => void;
+  readonly onSelectionChange: (selection: CodeEditorSelection) => void;
+  readonly onFocus: () => void;
+}
+
+function selection(handle: CodeEditorHandle | null): CodeEditorSelection {
+  if (!handle) return { line: 1, col: 1 };
+  const state = handle.view.state;
+  const head = state.selection.main.head;
+  const line = state.doc.lineAt(head);
+  return { line: line.number, col: head - line.from + 1 };
+}
+
+export class CodeEditorSurface {
+  #state: CodeEditorState;
+  #handle: CodeEditorHandle | null = null;
+  #observer: ResizeObserver;
+  #mounting = false;
+  #disposed = false;
+  #focusWhenReady = false;
+
+  constructor(
+    private readonly host: HTMLElement,
+    state: CodeEditorState,
+    private readonly callbacks: CodeEditorCallbacks,
+  ) {
+    this.#state = state;
+    this.#observer = new ResizeObserver(() => void this.#mountWhenReady());
+    this.#observer.observe(host);
+    queueMicrotask(() => void this.#mountWhenReady());
+  }
+
+  update(state: CodeEditorState): void {
+    const previous = this.#state;
+    this.#state = state;
+    const handle = this.#handle;
+    if (!handle) {
+      void this.#mountWhenReady();
+      return;
+    }
+    if (state.document !== previous.document && state.document !== handle.getValue()) {
+      handle.setValue(state.document);
+    }
+    if (state.language !== previous.language) handle.setLanguage(state.language);
+    if (state.readOnly !== previous.readOnly) handle.setReadOnly(state.readOnly);
+  }
+
+  command(action: CodeEditorAction): CodeEditorResult | null {
+    const handle = this.#handle;
+    switch (action.type) {
+      case "read-document":
+        return { type: "string", value: handle?.getValue() ?? this.#state.document };
+      case "read-selection":
+        return { type: "selection", value: selection(handle) };
+      case "set-document":
+        this.#state = { ...this.#state, document: action.document };
+        handle?.setValue(action.document);
+        return null;
+      case "can-undo":
+        return { type: "boolean", value: handle?.canUndo() ?? false };
+      case "can-redo":
+        return { type: "boolean", value: handle?.canRedo() ?? false };
+      case "undo":
+        handle?.undo();
+        return null;
+      case "redo":
+        handle?.redo();
+        return null;
+      case "focus":
+        if (handle) handle.focus();
+        else this.#focusWhenReady = true;
+        return null;
+      case "insert-at-cursor":
+        if (handle) handle.view.dispatch(handle.view.state.replaceSelection(action.text));
+        return null;
+      case "insert-at-end": {
+        if (!handle) return null;
+        const end = handle.view.state.doc.length;
+        const last = end === 0 ? "\n" : handle.view.state.doc.sliceString(end - 1, end);
+        const prefix = last === "\n" ? "" : "\n";
+        const insert = prefix + action.text + "\n";
+        const cursor =
+          action.cursorOffset == null
+            ? end + prefix.length + action.text.length
+            : end + prefix.length + action.cursorOffset;
+        handle.view.dispatch({
+          changes: { from: end, insert },
+          selection: { anchor: cursor, head: cursor },
+        });
+        handle.focus();
+        return null;
+      }
+      case "append-line": {
+        if (!handle) return null;
+        const end = handle.view.state.doc.length;
+        const insert = (end > 0 ? "\n" : "") + action.text;
+        handle.view.dispatch({
+          changes: { from: end, insert },
+          selection: { anchor: end + insert.length },
+        });
+        return null;
+      }
+      case "replace-all":
+        if (handle) {
+          handle.view.dispatch({
+            changes: { from: 0, to: handle.view.state.doc.length, insert: action.text },
+          });
+        }
+        return null;
+    }
+  }
+
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    this.#observer.disconnect();
+    this.#handle?.destroy();
+    this.#handle = null;
+  }
+
+  async #mountWhenReady(): Promise<void> {
+    if (
+      this.#disposed ||
+      this.#mounting ||
+      this.#handle ||
+      !this.host.isConnected ||
+      !this.host.clientWidth ||
+      !this.host.clientHeight
+    ) {
+      return;
+    }
+    this.#mounting = true;
+    try {
+      const { createCodeEditor } = await import("./code-editor-vendor.ts");
+      if (this.#disposed) return;
+      const state = this.#state;
+      let userEdit = false;
+      const handle = createCodeEditor({
+        parent: this.host,
+        doc: state.document,
+        language: state.language,
+        readOnly: state.readOnly,
+        onChange: (document) => {
+          this.#state = { ...this.#state, document };
+          this.callbacks.onChange(document, userEdit);
+          userEdit = false;
+        },
+        onUserEdit: () => {
+          userEdit = true;
+        },
+        onSelectionChange: () => this.callbacks.onSelectionChange(selection(this.#handle)),
+        onFocus: () => this.callbacks.onFocus(),
+      });
+      this.#handle = handle;
+      // State may have changed while the dynamic import was in flight.
+      const latest = this.#state;
+      this.#state = state;
+      this.update(latest);
+      this.#observer.disconnect();
+      if (this.#focusWhenReady) {
+        this.#focusWhenReady = false;
+        handle.focus();
+      }
+    } finally {
+      this.#mounting = false;
+    }
+  }
+}

@@ -14,6 +14,12 @@ import type {
   RichTextResult,
   RichTextSelection,
 } from "./rich-text-contract.ts";
+import type {
+  CodeEditorAction,
+  CodeEditorResult,
+  CodeEditorSelection,
+  CodeEditorState,
+} from "./code-editor-contract.ts";
 
 export type {
   RichTextAction,
@@ -30,6 +36,13 @@ export type {
   RichTextResult,
   RichTextSelection,
 } from "./rich-text-contract.ts";
+export type {
+  CodeEditorAction,
+  CodeEditorLanguage,
+  CodeEditorResult,
+  CodeEditorSelection,
+  CodeEditorState,
+} from "./code-editor-contract.ts";
 
 export type WidgetId = number & { readonly __widgetId: unique symbol };
 
@@ -425,6 +438,7 @@ export interface ContentState {
   readonly htmlDocument?: string;
   readonly htmlProfile?: "markdown";
   readonly richTextProfile?: RichTextProfile;
+  readonly codeEditor?: CodeEditorState;
   readonly tooltip?: string;
   readonly canvasScene?: CanvasSceneState;
 }
@@ -526,6 +540,9 @@ export interface InteractionState {
   readonly richTextEmbed?: boolean;
   readonly richTextEmbedGeometry?: boolean;
   readonly richTextUrlPolicy?: boolean;
+  readonly codeEditorChange?: boolean;
+  readonly codeEditorSelection?: boolean;
+  readonly codeEditorFocus?: boolean;
 }
 
 export interface RetainedState {
@@ -597,13 +614,15 @@ export type RenderCommand =
   | { readonly type: "capture-pointer"; readonly id: WidgetId; readonly pointerId: number }
   | { readonly type: "release-pointer"; readonly id: WidgetId; readonly pointerId: number }
   | { readonly type: "write-clipboard"; readonly id: WidgetId; readonly text: string }
-  | { readonly type: "rich-text"; readonly id: WidgetId; readonly action: RichTextAction };
+  | { readonly type: "rich-text"; readonly id: WidgetId; readonly action: RichTextAction }
+  | { readonly type: "code-editor"; readonly id: WidgetId; readonly action: CodeEditorAction };
 
 export type RenderResult =
   | { readonly type: "none" }
   | { readonly type: "rect"; readonly rect: Rect }
   | { readonly type: "text-selection"; readonly selection: TextSelection | null }
-  | { readonly type: "rich-text"; readonly result: RichTextResult };
+  | { readonly type: "rich-text"; readonly result: RichTextResult }
+  | { readonly type: "code-editor"; readonly result: CodeEditorResult };
 
 export interface EventModifiers {
   readonly shift: boolean;
@@ -678,6 +697,18 @@ export type RetainedEvent =
       readonly geometry: { readonly id: string; readonly rect: Rect } | null;
     }
   | { readonly type: "rich-text-url-policy"; readonly id: WidgetId; readonly href: string }
+  | {
+      readonly type: "code-editor-change";
+      readonly id: WidgetId;
+      readonly document: string;
+      readonly userEdit: boolean;
+    }
+  | {
+      readonly type: "code-editor-selection";
+      readonly id: WidgetId;
+      readonly selection: CodeEditorSelection;
+    }
+  | { readonly type: "code-editor-focus"; readonly id: WidgetId }
   | {
       readonly type: "scroll";
       readonly id: WidgetId;

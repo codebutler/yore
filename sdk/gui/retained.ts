@@ -130,6 +130,9 @@ function interactionFor(type: RetainedEvent["type"]): keyof InteractionState {
   if (type === "rich-text-embed") return "richTextEmbed";
   if (type === "rich-text-embed-geometry") return "richTextEmbedGeometry";
   if (type === "rich-text-url-policy") return "richTextUrlPolicy";
+  if (type === "code-editor-change") return "codeEditorChange";
+  if (type === "code-editor-selection") return "codeEditorSelection";
+  if (type === "code-editor-focus") return "codeEditorFocus";
   return type;
 }
 
@@ -295,6 +298,27 @@ export class RetainedNode {
     phase: RetainedEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-url-policy", handler, phase);
+  }
+
+  onCodeEditorChangeEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "code-editor-change" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("code-editor-change", handler, phase);
+  }
+
+  onCodeEditorSelectionEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "code-editor-selection" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("code-editor-selection", handler, phase);
+  }
+
+  onCodeEditorFocusEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "code-editor-focus" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("code-editor-focus", handler, phase);
   }
 
   onScrollEvent(

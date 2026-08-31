@@ -16,23 +16,29 @@ import {
   Button,
   Input,
   StatusBar,
+  Spacer,
   SplitView,
   EmptyState,
   CodeEditor,
-  signal,
-  computed,
-  effect,
   each,
   accent,
   fg,
   warn,
   bgWindow,
-  monoFont,
+  bgInput,
+  transparent,
+  percent,
+  type Widget,
+} from "../../../sdk/gui/retained-widgets.ts";
+import {
+  signal,
+  computed,
+  effect,
   type Signal,
   type ReadSignal,
-  type Widget,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { ThemeColor } from "../../../sdk/platform/renderer/types.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
   buildDictionaryTree,
@@ -74,9 +80,9 @@ function dictRowView(
   const btn = new Button()
     .flexCol()
     .items("stretch")
-    .w("100%")
+    .wFull()
     .align("left")
-    .bg("transparent")
+    .bg(transparent())
     .color(fg(1))
     .noBorder()
     .rounded(0)
@@ -88,9 +94,9 @@ function dictRowView(
     .cursor("pointer")
     .hover((s) => s.bg(accent(0.12)))
     .active((s) => s.bg(accent(0.12)))
-    .focusStyle((s) => s.bg(accent(0.12)).outline("none"), { visible: true })
+    .focusStyle((s) => s.bg(accent(0.12)).outline(accent(0.7), 1, -1, "dotted"))
     .onClick(() => onInsert(item.snippet))
-    .child(new Span(item.sig).font(monoFont()).size(12).color(accent(1)).ellipsis());
+    .child(new Span(item.sig).mono().size(12).color(accent(1)).ellipsis());
   if (item.desc) {
     btn.child(new Span(item.desc).size(11).color(fg(0.6)).ellipsis()).tooltip(item.desc);
   }
@@ -137,7 +143,7 @@ function dictGroupView(group: DictGroup, onInsert: (s: Snippet) => void): Box {
     .child(new Icon(group.icon))
     .child(new Span(group.label).weight(700));
   if (group.idLabel) {
-    head.child(new Span(group.idLabel).mL("auto").color(fg(0.45)).size(12).font(monoFont()));
+    head.child(new Spacer()).child(new Span(group.idLabel).color(fg(0.45)).size(12).mono());
   }
   const body = new Box().padB(6).bindVisible(open);
   for (const item of group.items) body.child(dictItemView(item, onInsert));
@@ -146,7 +152,7 @@ function dictGroupView(group: DictGroup, onInsert: (s: Snippet) => void): Box {
 
 function dictionaryPaneView(onInsert: (s: Snippet) => void): Box {
   const tree = buildDictionaryTree(APPS as AppsRegistry);
-  const list = new Box().flex("1 1 0").minH(0).scrollY().thinScrollbar();
+  const list = new Box().grow().minH(0).scrollY().thinScrollbar();
   for (const group of tree) list.child(dictGroupView(group, onInsert));
   if (tree.length <= 1) {
     list.child(new EmptyState("No app has declared a scriptable surface yet."));
@@ -157,7 +163,7 @@ function dictionaryPaneView(onInsert: (s: Snippet) => void): Box {
     .flexNone()
     .w(DICT_DEFAULT_PX)
     .minW(DICT_MIN_PX)
-    .maxW("60%")
+    .maxW(percent(60))
     .bg(bgWindow())
     .borderLeft(fg(0.15))
     .clip()
@@ -206,7 +212,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   const outputLines = signal<OutputLine[]>([]);
 
   const editor = new CodeEditor()
-    .flex("1 1 0")
+    .grow()
     .minH(0)
     .language("wren")
     .onChange((v) => opts.onEditorChange(v))
@@ -242,39 +248,36 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   // hatch — see `.claude/rules/gui-apps.md`'s note on weave's dead copy of
   // the same rule); the CodeEditor widget's flex/min-height above is enough,
   // no extra wrapper needed.
-  const editorPane = new Box().flexCol().flex("1 1 60%").minH(60).clip().child(editor);
+  const editorPane = new Box().flexCol().grow().minH(60).clip().child(editor);
 
   const output = each(
     outputLines as ReadSignal<OutputLine[]>,
     outputLineView,
     new Box()
-      .flex("1 1 0")
+      .grow()
       .minH(0)
       .scrollY()
       .padX(10)
       .padY(8)
-      .font(monoFont())
+      .mono()
       .size(13)
       .lineHeight(1.5)
-      .whiteSpace("pre-wrap")
+      .preWrap()
       .wordBreak("break-word")
       .color(fg(1)),
   );
   output.own(
     effect(() => {
       const n = outputLines.get().length;
-      if (n > 0) output.scrollChildIntoView(n - 1);
+      if (n > 0) output.childNodes.at(-1)?.scrollIntoView();
     }),
   );
 
   const promptSpan = new Span()
-    .font(monoFont())
+    .mono()
     .size(13)
     .bindText(computed(() => (promptCont.get() ? "…" : ">")))
-    .bindStyle(
-      "color",
-      computed(() => (promptCont.get() ? fg(0.45) : accent(1))),
-    );
+    .bindForeground(computed(() => (promptCont.get() ? fg(0.45) : accent(1))));
 
   // `.scribe-input`'s OWN authored rules (transparent bg, no border, Geist
   // Mono) never actually painted in the classic — `input[type="text"]`'s
@@ -292,24 +295,25 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .color(fg(0.9))
     .size(14)
     .letterSpacing(0.03)
-    .focusStyle((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1))
+    .focusStyle((s) => s.outline(accent(0.6), 1, -1))
     .placeholder("Type a Wren expression…")
     .onEnter((line) => {
       replInput.clear();
       opts.onReplSubmit(line);
     })
-    .onKey((key, preventDefault) => {
-      if (key === "ArrowUp") {
+    .onKey((event) => {
+      if (event.kind !== "down") return;
+      if (event.key === "ArrowUp") {
         const prev = opts.onHistoryUp();
         if (prev != null) {
-          preventDefault();
           replInput.value(prev);
+          return { type: "consume" };
         }
-      } else if (key === "ArrowDown") {
+      } else if (event.key === "ArrowDown") {
         const next = opts.onHistoryDown();
         if (next != null) {
-          preventDefault();
           replInput.value(next);
+          return { type: "consume" };
         }
       }
     });
@@ -321,14 +325,14 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .padT(4)
     .padX(10)
     .padB(6)
-    .borderTop(fg(0.12), "dashed")
+    .borderTop(fg(0.12), 1, "dashed")
     .bg(fg(0.03))
     .child(promptSpan)
     .child(replInput);
 
   const replPane = new Box()
     .flexCol()
-    .flex("1 1 40%")
+    .grow()
     .minH(60)
     .clip()
     .borderTop(fg(0.15))
@@ -346,10 +350,10 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     dividerColor: fg(0.15),
     dividerHoverColor: accent(0.4),
   })
-    .flex("1 1 0")
+    .grow()
     .minW(0)
     .minH(0)
-    .bg("var(--bg-input, var(--bg-window))");
+    .bg(bgInput());
 
   const dictPane = dictionaryPaneView((snippet) => {
     editor.insertAtEnd(snippet.text, snippet.cursorOffset);
@@ -365,17 +369,12 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     dividerColor: fg(0.15),
     dividerHoverColor: accent(0.4),
   })
-    .flex("1 1 0")
+    .grow()
     .minH(0)
     .bindShowB(dictOpen);
 
   const statusBar = new StatusBar()
-    .child(
-      new Span().bindText(vmLabel).bindStyle(
-        "color",
-        computed(() => statusColor(vmState.get())),
-      ),
-    )
+    .child(new Span().bindText(vmLabel).bindForeground(computed(() => statusColor(vmState.get()))))
     .child(new Span("·").mL(8).mR(8).opacity(0.4))
     .child(new Span().bindText(statusLineText));
 
@@ -415,7 +414,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   };
 }
 
-function statusColor(state: "running" | "error" | null): string {
+function statusColor(state: "running" | "error" | null): ThemeColor {
   if (state === "running") return accent(1);
   if (state === "error") return warn(1);
   return fg(0.5);

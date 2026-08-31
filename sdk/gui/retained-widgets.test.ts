@@ -1542,6 +1542,39 @@ test("tabs, tables, status dots, and notices stay semantic retained composition"
   expect(tree.childNodes[0]?.childNodes[1]?.state.semantics.selected).toBe(true);
 });
 
+test("subtle tabs retain compact renderer recipes", () => {
+  const current = signal<"write" | "preview">("write");
+  const tabs = new Tabs(
+    [
+      { value: "write", label: "Write" },
+      { value: "preview", label: "Preview" },
+    ],
+    current,
+    { variant: "subtle" },
+  );
+
+  expect(tabs.snapshot()).toMatchObject({
+    state: { paint: { recipe: "tabs-subtle" }, semantics: { role: "tablist" } },
+    children: [
+      {
+        state: {
+          paint: { recipe: "tab-subtle" },
+          semantics: { role: "tab", selected: true },
+        },
+      },
+      {
+        state: {
+          paint: { recipe: "tab-subtle" },
+          semantics: { role: "tab", selected: false },
+        },
+      },
+    ],
+  });
+  current.set("preview");
+  expect(tabs.childNodes[1]?.state.semantics.selected).toBe(true);
+  tabs.dispose();
+});
+
 test("retained toolbars expose semantic active and disabled tool buttons", () => {
   const active = signal(false);
   const disabled = signal(false);

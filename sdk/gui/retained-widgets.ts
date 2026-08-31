@@ -3486,9 +3486,18 @@ export interface RTabOption<T extends string> {
   readonly trailing?: RetainedNode;
 }
 
+export interface RTabsOptions {
+  readonly variant?: "subtle";
+}
+
 class RTab<T extends string> extends RBox {
-  constructor(option: RTabOption<T>, current: Signal<T>, onActivate?: (value: T) => void) {
-    super("tab");
+  constructor(
+    option: RTabOption<T>,
+    current: Signal<T>,
+    variant: RTabsOptions["variant"],
+    onActivate?: (value: T) => void,
+  ) {
+    super(variant === "subtle" ? "tab-subtle" : "tab");
     const selected: ReadSignal<boolean> = { get: () => current.get() === option.value };
     this.text(option.label)
       .semantics({ role: "tab", focusable: true })
@@ -3511,13 +3520,13 @@ export class RTabbedPane<T extends string = string> extends RBox {
   readonly #current: Signal<T>;
   readonly #changeCallbacks: Array<(value: T) => void> = [];
 
-  constructor(options: readonly RTabOption<T>[], current: Signal<T>) {
-    super("tabs");
+  constructor(options: readonly RTabOption<T>[], current: Signal<T>, opts: RTabsOptions = {}) {
+    super(opts.variant === "subtle" ? "tabs-subtle" : "tabs");
     this.#current = current;
     this.semantics({ role: "tablist" });
     for (const option of options) {
       this.child(
-        new RTab(option, current, (value) => {
+        new RTab(option, current, opts.variant, (value) => {
           for (const callback of this.#changeCallbacks) callback(value);
         }),
       );
@@ -3536,10 +3545,10 @@ export class RTabbedPane<T extends string = string> extends RBox {
 }
 
 export class RTabs<T extends string = string> extends RBox {
-  constructor(options: readonly RTabOption<T>[], current: Signal<T>) {
-    super("tabs");
+  constructor(options: readonly RTabOption<T>[], current: Signal<T>, opts: RTabsOptions = {}) {
+    super(opts.variant === "subtle" ? "tabs-subtle" : "tabs");
     this.semantics({ role: "tablist" });
-    for (const option of options) this.child(new RTab(option, current));
+    for (const option of options) this.child(new RTab(option, current, opts.variant));
   }
 }
 

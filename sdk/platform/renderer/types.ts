@@ -288,6 +288,8 @@ export type PaintRecipe =
   | "segmented-item"
   | "tabs"
   | "tab"
+  | "tabs-subtle"
+  | "tab-subtle"
   | "status-bar"
   | "progress"
   | "progress-chunky"

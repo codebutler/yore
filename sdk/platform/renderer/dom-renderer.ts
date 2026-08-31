@@ -79,6 +79,11 @@ textarea[data-yore-recipe="input"] { height:auto; padding:4px 6px; font-family:'
 [data-yore-recipe="tab"]:hover { color:rgb(var(--c-fg) / .9); }
 [data-yore-recipe="tab"][aria-selected="true"] { border-color:rgb(var(--c-accent) / .65); border-bottom-color:rgb(var(--c-accent) / .16); background:rgb(var(--c-accent) / .16); color:rgb(var(--c-fg) / .95); font-weight:600; }
 [data-yore-recipe="tab"]:focus-visible { outline:1px dotted rgb(var(--c-accent) / .85); outline-offset:-3px; }
+[data-yore-recipe="tabs-subtle"] { box-sizing:border-box; display:flex; flex-wrap:nowrap; gap:2px; padding:3px 6px 0; border-bottom:1px solid rgb(var(--c-accent) / .3); background:transparent; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; }
+[data-yore-recipe="tab-subtle"] { box-sizing:border-box; display:inline-flex; align-items:center; flex:0 0 auto; gap:6px; margin-bottom:-1px; border:1px solid rgb(var(--c-accent) / .25); border-bottom:0; border-radius:0; padding:2px 10px 3px; background:rgb(var(--c-accent) / .03); color:rgb(var(--c-fg) / .6); font-family:'VT323',monospace; font-size:13px; line-height:14px; white-space:nowrap; outline:none; cursor:var(--cursor-pointer, pointer); }
+[data-yore-recipe="tab-subtle"]:hover { color:rgb(var(--c-fg) / .9); }
+[data-yore-recipe="tab-subtle"][aria-selected="true"] { border-color:rgb(var(--c-accent) / .5); border-bottom-color:rgb(var(--c-accent) / .12); background:rgb(var(--c-accent) / .12); color:rgb(var(--c-fg) / .95); font-weight:600; }
+[data-yore-recipe="tab-subtle"]:focus-visible { outline:1px dotted rgb(var(--c-accent) / .85); outline-offset:-3px; }
 [data-yore-recipe="status-bar"] { box-sizing:border-box; display:flex; align-items:center; min-height:26px; padding:4px 10px; border-top:1px solid rgb(var(--c-accent) / .3); background:rgb(var(--c-accent) / .06); color:rgb(var(--c-fg) / .5); font-size:14px; white-space:nowrap; }
 [data-yore-recipe="progress"], [data-yore-recipe="progress-chunky"] { box-sizing:border-box; display:block; width:100%; height:8px; appearance:none; border:1px solid rgb(var(--c-accent) / .35); border-radius:0; overflow:hidden; background:var(--bg-input); }
 [data-yore-recipe="progress-chunky"] { height:18px; border-color:rgb(var(--c-fg) / .4); }

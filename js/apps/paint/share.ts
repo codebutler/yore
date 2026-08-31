@@ -18,6 +18,7 @@
 // the binding closure — can reach them.
 
 import { type Y, type awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
+import type { WindowHandle } from "../../../sdk/platform/window.ts";
 import { createYoreLink } from "../../yorelink/yorelink-doc.ts";
 import { applyStroke, newStrokeId, type StrokeEnvelope } from "./strokes.ts";
 import { current as currentIdentity } from "../../identity.ts";
@@ -46,7 +47,7 @@ interface PaintShareState {
 interface PaintShareEntry {
   share?: unknown;
   baseCtx?: OffscreenCanvasRenderingContext2D | null;
-  win?: { getAttribute: (name: string) => string | null } | null;
+  win?: WindowHandle | null;
 }
 
 function shareState(entry: PaintShareEntry): PaintShareState | null {

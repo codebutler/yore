@@ -131,7 +131,7 @@ async function ensureWin(): Promise<Win> {
         hideWindowGroup(ww);
       },
     });
-    w.setAttribute("icon", "px-sync");
+    w.setIcon("px-sync");
     paint();
     if (!unsub) unsub = statusProp.on(() => paint());
     win = w;

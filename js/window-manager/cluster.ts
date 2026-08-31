@@ -30,7 +30,7 @@ import { CELL } from "../state.ts";
 import { storage } from "../app-state.ts";
 import { WINDOW_SEL, type WindowEl } from "./window-el.ts";
 import { registerReflowCluster } from "./index.ts";
-import { windowHandle } from "../../sdk/platform/window.ts";
+import { WindowHandle, windowHandle } from "../../sdk/platform/window.ts";
 // Type-only: the frame widget's drag value-event surface. The runtime
 // object arrives as `bindClusterDrag`'s parameter — no runtime sdk/gui edge.
 import type { WindowSurface } from "../../sdk/gui/window-surface.ts";
@@ -299,43 +299,52 @@ const SETTLE_MS = 200;
  * reports (post-clamp, and at drag end post-release-snap), so "clamping the
  * lead clamps the whole cluster" and the release snap carries too.
  */
-export function bindClusterDrag(surface: WindowSurface): void {
-  const el = surface.__deprecated_el as WindowEl;
+function collectDockHandles(frame: WindowHandle): WindowHandle[] {
+  return collectDockSubtree(frame.node() as WindowEl).map((member) => windowHandle(member));
+}
+
+function findDockHandle(
+  frame: WindowHandle,
+): { target: WindowHandle; side: string; dist: number } | null {
+  const hit = findDockTarget(frame.node());
+  return hit ? { ...hit, target: windowHandle(hit.target) } : null;
+}
+
+export function bindClusterDrag(surface: WindowSurface, frame: WindowHandle): void {
   let headStart: { left: number; top: number } | null = null;
-  let starts: Array<{ el: WindowEl; left: number; top: number }> | null = null;
+  let starts: Array<{ frame: WindowHandle; left: number; top: number }> | null = null;
 
   surface.onDragStart((g) => {
     headStart = null;
     starts = null;
-    const group = el.getAttribute("group");
+    const group = frame.group();
     if (!group) return;
     ensureDefaultDocks(group);
-    const subtree = collectDockSubtree(el);
+    const subtree = collectDockHandles(frame);
     // A subordinate drag detaches its whole subtree from the cluster
     // immediately — the lead never detaches (it has no dock-to to detach
     // from; it's the tree root).
-    if (!el.hasAttribute("group-lead")) {
+    if (!frame.clusterLead()) {
       for (const m of subtree) {
-        if (!m.hasAttribute("group-lead")) m.dataset.detached = "1";
+        if (!m.clusterLead()) m.setFlags({ detached: true });
       }
     }
     headStart = { left: g.frame.left, top: g.frame.top };
     starts = subtree.map((m) => {
-      const p = windowHandle(m).frame();
-      return { el: m, left: p.left, top: p.top };
+      const p = m.frame();
+      return { frame: m, left: p.left, top: p.top };
     });
     for (const s of starts) {
-      if (s.el === el) continue;
-      s.el.style.transition = "none";
-      s.el.classList.add("dragging");
+      if (s.frame === frame) continue;
+      s.frame.setDragVisual("dragging");
     }
   });
 
   surface.onDragMove((g) => {
     if (!starts) return;
     for (const s of starts) {
-      if (s.el === el) continue;
-      windowHandle(s.el).setFrame({ left: s.left + g.delta.x, top: s.top + g.delta.y });
+      if (s.frame === frame) continue;
+      s.frame.setFrame({ left: s.left + g.delta.x, top: s.top + g.delta.y });
     }
   });
 
@@ -347,35 +356,32 @@ export function bindClusterDrag(surface: WindowSurface): void {
     starts = null;
     headStart = null;
     for (const s of captured) {
-      if (s.el === el) continue;
+      if (s.frame === frame) continue;
       // Final absolute placement = start + the head's full applied delta
       // (includes the release snap, so the docked topology stays flush).
-      windowHandle(s.el).setFrame({ left: s.left + dLeft, top: s.top + dTop });
-      s.el.style.transition = "";
-      s.el.classList.remove("dragging");
-      s.el.classList.add("settling");
-      setTimeout(() => s.el.classList.remove("settling"), SETTLE_MS);
+      s.frame.setFrame({ left: s.left + dLeft, top: s.top + dTop });
+      s.frame.setDragVisual("settling");
+      setTimeout(() => s.frame.clearSettlingVisual(), SETTLE_MS);
     }
     // Re-attach: ask the dock-finder which existing cluster member edge the
     // dropped head landed flush against. On a hit, dock the head only — its
     // descendants keep pointing at it, so the whole subtree slots back in
     // on the next reflowCluster.
-    const group = el.getAttribute("group");
-    if (el.dataset.detached && group) {
-      const hit = findDockTarget(el);
+    const group = frame.group();
+    if (frame.flag("detached") && group) {
+      const hit = findDockHandle(frame);
       if (hit) {
-        el.dataset.dockTo = hit.target.getAttribute("name") ?? "";
-        el.dataset.dockSide = hit.side;
-        for (const s of captured) delete s.el.dataset.detached;
+        frame.setDock(hit.target.name(), hit.side);
+        for (const s of captured) s.frame.setFlags({ detached: false });
         reflowCluster(group);
         saveClusterDocks(group);
       }
     }
     for (const s of captured) {
-      if (s.el === el) continue;
-      s.el.classList.remove("snapped");
-      windowHandle(s.el).setSnapRegion(null);
-      windowHandle(s.el).emitGeomSettled();
+      if (s.frame === frame) continue;
+      s.frame.setFlags({ snapped: false });
+      s.frame.setSnapRegion(null);
+      s.frame.emitGeomSettled();
     }
   });
 }

@@ -84,6 +84,7 @@ import {
   desktopRoot,
   type FrameRect,
   type TitleEditOpts,
+  type WindowHandle,
 } from "../platform/window.ts";
 
 // Desktop grid unit. Mirrors js/state.js's `CELL` (10) — a pure, effectively
@@ -767,6 +768,16 @@ export interface WindowSurfaceOptions {
   appSheets?: CSSStyleSheet[];
 }
 
+export interface WindowMountIdentity {
+  app: string;
+  classNames?: string;
+  instanceKey?: string | number | null;
+  trayId?: string;
+  startClosed?: boolean;
+  userClosed?: boolean;
+  onClose?: (win?: unknown) => unknown;
+}
+
 /** A titlebar/window-control square button — the `yore-close`/`yore-minimize`/
  *  `yore-maximize`/`yore-collapse` glyph squares, reproduced as one shared shape
  *  (border + bg-button face, a `::after` glyph that fades in on hover). The
@@ -1307,6 +1318,29 @@ export class WindowSurface extends Box {
     windowHandle(this.node)._setTitleEditProvider((o) => this.beginTitleEdit(o));
   }
 
+  frameHandle(): WindowHandle {
+    return windowHandle(this.node);
+  }
+
+  configureMount(identity: WindowMountIdentity): void {
+    this.node.setAttribute("app", identity.app);
+    if (identity.classNames) {
+      for (const className of identity.classNames.split(/\s+/)) {
+        if (className) this.node.classList.add(className);
+      }
+    }
+    if (identity.instanceKey != null) this.node.dataset.instanceKey = String(identity.instanceKey);
+    if (identity.trayId) this.node.dataset.trayId = identity.trayId;
+    if (identity.startClosed) this.node.dataset.closed = "1";
+    if (identity.userClosed) this.node.dataset.userClosed = "1";
+    if (identity.onClose) this.frameHandle().setCloseAction(identity.onClose);
+  }
+
+  revealMounted(sheetOwnsAppear: boolean): void {
+    if (!sheetOwnsAppear || this.node.classList.contains("fade-in")) void this.node.offsetWidth;
+    this.node.classList.add("visible");
+  }
+
   // ── Intent + gesture events / injected policy (the W2 seam) ───────────
   // The frame REPORTS; the bound policy DECIDES. js/app-mount.ts binds these
   // at mount (see the file header for who binds what).
@@ -1442,7 +1476,7 @@ export class WindowSurface extends Box {
    *  the element itself). Emits `onKeyHandlerChanged` so the bound WM can
    *  refresh its broker stack if this window is already active — same net
    *  effect as CbWindow's `syncWindowKeyHandler(this)` call. */
-  setKeyHandler(fn: (e: KeyboardEvent) => boolean | void): void {
+  setKeyHandler(fn: ((e: KeyboardEvent) => boolean | void) | null): void {
     (this.node as WindowElement)._keyHandler = fn;
     this.keyHandlerChangedE.emit();
   }

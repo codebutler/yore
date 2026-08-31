@@ -25,7 +25,7 @@ export interface WindowSnapshot {
  *  to be a window. Every member is optional, so a plain HTMLElement
  *  (querySelector result, registry entry) remains assignable unchanged. */
 export interface WindowEl extends HTMLElement {
-  setKeyHandler?: (fn: (e: KeyboardEvent) => boolean | void) => void;
+  setKeyHandler?: (fn: ((e: KeyboardEvent) => boolean | void) | null) => void;
   applyHeight?: (h: number) => void;
   $root?: DocumentFragment | HTMLElement | ShadowRoot;
   setTitle?: (label: string) => void;

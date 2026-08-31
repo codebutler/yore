@@ -26,7 +26,7 @@ import { frontmostWindow } from "../../window-manager/index.ts";
 import { on as busOn } from "../../bus.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
-import { markDocumentEdited } from "../../document-window.ts";
+import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { clearDocumentContext, setDocumentContext } from "../../awareness-state.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.ts";
 import * as share from "./share.ts";
@@ -57,11 +57,7 @@ import {
 // gui-app.ts's CbWindow plus the document-window fields app-mount.js
 // stamps on it (`_instance`, `_history`, `_revert` — see
 // .claude/rules/document-windows.md).
-interface WinHandle {
-  classList: { contains(cls: string): boolean };
-  dataset: { closed?: string };
-  getAttribute(name: string): string | null;
-  setTitle(title: string): void;
+interface WinHandle extends DocWin {
   _documentEdited?: boolean;
   _instance?: TextEntry;
   _history?: {
@@ -115,7 +111,7 @@ function liveTexts(): WinHandle[] {
   return getAllInstanceWindows("text") as WinHandle[];
 }
 function isWinVisible(win: WinHandle): boolean {
-  return !win.classList.contains("minimized") && !win.dataset.closed;
+  return !win.flag("minimized") && !win.flag("closed");
 }
 
 // js/tts/voices/index.ts's groupedEngines() is a loosely-typed .ts leaf (its
@@ -220,7 +216,7 @@ export function create() {
     if (beforeCloseUnsub) return;
     beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: WinHandle) => {
       const entry = entryOf(win);
-      if (!entry || win.getAttribute("app") !== "text") return;
+      if (!entry || win.app() !== "text") return;
       if (entry === speakingEntry) stopSpeaking();
       flushSave(entry);
       entry.unfollow?.();
@@ -674,7 +670,7 @@ export function create() {
           /* ignore */
         }
         try {
-          entry.win.dataset.closed = "1";
+          entry.win.setFlags({ closed: true });
         } catch {
           /* ignore */
         }
@@ -744,11 +740,11 @@ export function create() {
   // minimized-only Text is still running — APP_NOT_RUNNING only when there is
   // truly no live window.
   function frontEntry(): TextEntry {
-    const wins = liveTexts().filter((w) => !w.dataset.closed);
+    const wins = liveTexts().filter((w) => !w.flag("closed"));
     const front = frontmostWindow("text") as WinHandle | null;
     const win =
       (front && wins.includes(front) ? front : null) ||
-      wins.find((w) => w.classList.contains("active")) ||
+      wins.find((w) => w.flag("active")) ||
       wins[wins.length - 1];
     if (!win) {
       throw new YoreError("No Text window is open", "APP_NOT_RUNNING");

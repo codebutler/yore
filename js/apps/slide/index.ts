@@ -88,7 +88,7 @@ function liveSlides(): SlideWin[] {
   return getAllInstanceWindows("slide") as SlideWin[];
 }
 function isWinVisible(win: SlideWin): boolean {
-  return !win.classList.contains("minimized") && !win.dataset.closed;
+  return !win.flag("minimized") && !win.flag("closed");
 }
 
 interface SlideDraftBody {
@@ -286,7 +286,7 @@ export function create() {
             }
             entry.shareInfo = null;
             try {
-              entry.win.dataset.closed = "1";
+              entry.win.setFlags({ closed: true });
             } catch {
               /* ignore */
             }
@@ -322,7 +322,7 @@ export function create() {
     if (beforeCloseUnsub) return;
     beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: SlideWin) => {
       const entry = win._instance;
-      if (!entry || win.getAttribute("app") !== "slide") return;
+      if (!entry || win.app() !== "slide") return;
       entry.driver?.flushSave();
       entry.unfollow?.();
       if (entry.saveTimer) {
@@ -466,7 +466,7 @@ export function create() {
   // the time a scripting verb can reach it.
   function frontStack(): SlideWin & { _instance: SlideEntry } {
     const wins = liveSlides().filter(isWinVisible);
-    const win = wins.find((w) => w.classList.contains("active")) || wins[wins.length - 1];
+    const win = wins.find((w) => w.flag("active")) || wins[wins.length - 1];
     if (!win) {
       throw new YoreError("No Slide stack window is open", "APP_NOT_RUNNING");
     }

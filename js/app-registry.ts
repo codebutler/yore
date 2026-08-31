@@ -494,6 +494,7 @@ const VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 // on kill, even if the module's onQuit() is missing, broken, or no-ops.
 
 import { emit as busEmit, on as busOn } from "./bus.ts";
+import { WindowHandle } from "../sdk/platform/window.ts";
 
 // bus.emit's payload is optional at runtime; js/bus.ts is mid-conversion
 // and its inferred signature demands one — retype locally for the two
@@ -712,8 +713,9 @@ export function getProc(id: string) {
 
 // Registry-internal hooks for window + tray auto-registration. Imported
 // by app-mount.js and taskbar/tray.js, not by app code.
-export function registerWindow(id: string, winEl: HTMLElement) {
-  if (!id || !winEl) return;
+export function registerWindow(id: string, win: HTMLElement | WindowHandle) {
+  if (!id || !win) return;
+  const winEl = win instanceof WindowHandle ? win.node() : win;
   ensureRecord(id).windows.add(winEl);
   notifyProcessesChanged();
 }

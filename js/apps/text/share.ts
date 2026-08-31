@@ -11,6 +11,7 @@
 // per-character caret coords math). All gone — y-codemirror owns those.
 
 import { Y, awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
+import type { WindowHandle } from "../../../sdk/platform/window.ts";
 import { keymap, Prec } from "../../../vendor/codemirror/codemirror.mjs";
 import { yCollab, yUndoManagerKeymap } from "../../../vendor/y-codemirror/y-codemirror.mjs";
 import { joinSession } from "../../yorelink/y-session.ts";
@@ -28,7 +29,7 @@ interface ShareEntry {
     getValue(): string;
     setCollab(ext: unknown[] | null): void;
   };
-  win?: { getAttribute(name: string): string | null };
+  win?: WindowHandle;
 }
 
 interface ShareHooks {
@@ -226,7 +227,7 @@ async function beginSession(
     password: conn.password,
     role: conn.role,
     expectHostPubkey: conn.expectHostPubkey,
-    docName: conn.role === "host" ? entry.win?.getAttribute("label") || "" : "",
+    docName: conn.role === "host" ? entry.win?.label() || "" : "",
     ydoc,
     awareness,
     hooks: {

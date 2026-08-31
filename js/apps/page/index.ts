@@ -33,15 +33,7 @@ import { pathLabel } from "./page-model.ts";
 import { clearDocumentContext } from "../../awareness-state.ts";
 import type * as ShareModule from "./share.ts";
 
-// Minimal, DOM-lib-independent view of the members this DOM-free lifecycle
-// file touches on a yore-window element. `mountToolkitInstanceWindow` hands
-// out an opaque handle, so every value this file receives is treated as
-// `unknown` and narrowed to this app-owned shape at the point of use.
-interface WinHandle {
-  classList: { contains(name: string): boolean };
-  dataset: Record<string, string | undefined>;
-  getAttribute(name: string): string | null;
-  setTitle(label: string): void;
+interface WinHandle extends PageWin {
   _instance?: PageEntry;
 }
 
@@ -83,7 +75,7 @@ function livePages(): unknown[] {
 }
 function isWinVisible(win: unknown): boolean {
   const w = win as WinHandle;
-  return !w.classList.contains("minimized") && !w.dataset.closed;
+  return !w.flag("minimized") && !w.flag("closed");
 }
 
 function newEntry(path: string | null, win: unknown, view: PageViewHandle): PageEntry {
@@ -280,7 +272,7 @@ export function create() {
           }
           entry.shareInfo = null;
           try {
-            entry.win.dataset.closed = "1";
+            entry.win.setFlags({ closed: true });
           } catch {
             /* ignore */
           }
@@ -315,7 +307,7 @@ export function create() {
     beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: unknown) => {
       const w = win as WinHandle;
       const entry = w._instance;
-      if (!entry || w.getAttribute("app") !== "page") return;
+      if (!entry || w.app() !== "page") return;
       entry.driver?.flushSave();
       entry.unfollow?.();
       if (entry.saveTimer) {

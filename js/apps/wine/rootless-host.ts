@@ -583,7 +583,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         closeWindow(el);
         return;
       }
-      const winEl = el as HTMLElement;
+      const winEl = el.node();
       view.winEl = winEl;
       if (chromeless) winEl.classList.add("wl-csd");
       // Guest ownership (dialogs, menus, popups) becomes a real WM relation:

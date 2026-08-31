@@ -57,7 +57,7 @@ function livePaints(): PaintWin[] {
   return getAllInstanceWindows("paint") as PaintWin[];
 }
 function isWinVisible(win: PaintWin): boolean {
-  return !win.classList.contains("minimized") && !win.dataset.closed;
+  return !win.flag("minimized") && !win.flag("closed");
 }
 
 function newEntry(path: string | null, win: unknown, view: PaintViewHandle): PaintEntry {
@@ -272,7 +272,7 @@ export function create() {
     beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: unknown) => {
       const w = win as PaintWin;
       const entry = w._instance;
-      if (!entry || w.getAttribute("app") !== "paint") return;
+      if (!entry || w.app() !== "paint") return;
       if (entry.share && entry.shareMod) entry.shareMod.stopSharing(entry);
       entry.driver?.flushSave();
       entry.unfollow?.();

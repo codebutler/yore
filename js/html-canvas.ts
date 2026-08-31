@@ -701,7 +701,8 @@ function bindWindowGeometry(host: HostCanvas, win: HTMLElement) {
  * testing (clicks fall through) — the API hit-tests drawable subtrees of
  * the canvas that called drawElementImage.
  */
-export function wrapWindow(win: HTMLElement): HostCanvas | null {
+export function wrapWindow(winLike: unknown): HostCanvas | null {
+  const win = windowHandle(winLike).node();
   if (!hostsEnabled() || !win || !win.isConnected) return null;
   if (windowHostOf(win)) return windowHostOf(win);
 

@@ -417,7 +417,7 @@ export function createWineWorkerDriver(
         closeWindow(el);
         return;
       }
-      const winEl = el as HTMLElement;
+      const winEl = el.node();
       view.winEl = winEl;
       // Native: strip Yore's own frame so only the guest's Win98 decoration
       // shows — the compositor's CSD class.

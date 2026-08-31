@@ -10,6 +10,7 @@ import { Y, awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
 import { joinSession } from "../../yorelink/y-session.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../yorelink/invite.ts";
 import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.ts";
+import type { WindowHandle } from "../../../sdk/platform/window.ts";
 
 const APP_ID = "yore-burst";
 
@@ -36,7 +37,7 @@ interface BurstShareHooks {
 
 export interface BurstShareEntry {
   share?: { hooks: BurstShareHooks } | null;
-  win?: { getAttribute: (name: string) => string | null } | null;
+  win?: WindowHandle | null;
   serializeDoc?: () => string;
 }
 
@@ -117,7 +118,7 @@ async function beginSession(
     password: conn.password,
     role: conn.role,
     expectHostPubkey: conn.expectHostPubkey,
-    docName: conn.role === "host" ? entry.win?.getAttribute("label") || "" : "",
+    docName: conn.role === "host" ? entry.win?.label() || "" : "",
     ydoc,
     awareness,
     hooks: {

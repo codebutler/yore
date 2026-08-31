@@ -32,6 +32,7 @@ import { confirmDialog } from "./dialog.ts";
 import { lockScreen } from "./screensaver-orchestrator.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 import type { Widget } from "../sdk/gui/toolkit.ts";
+import type { WindowHandle } from "../sdk/platform/window.ts";
 
 // Boot panels render their body (login form / warning) as sdk/gui toolkit
 // widgets (see loadToolkit() below) — every visual property is a fluent
@@ -143,8 +144,8 @@ function mountPanel({
     styles: bootSheets,
     body: [body, buttons],
   }).then((win) => {
-    /** @type {any} */ (win)._onDialogDismiss = onDismiss || (() => {});
-    /** @type {any} */ (win)._closeAction = onDismiss || (() => {});
+    win.setDialogDismissAction(onDismiss || (() => {}));
+    win.setCloseAction(onDismiss || (() => {}));
     return win;
   });
 }
@@ -289,7 +290,7 @@ export function showLogin({
 
       let off: (() => void) | null = null;
       let finished = false;
-      let win: { _modalTeardown?: () => void } | null = null;
+      let win: WindowHandle | null = null;
       const disposeContent = () => {
         bodyBox.dispose();
         btnsBox.dispose();
@@ -308,7 +309,7 @@ export function showLogin({
         }
         if (off) off();
         disposeContent();
-        win?._modalTeardown?.(); // close the login modal
+        win?.takeModalTeardown()?.(); // close the login modal
         if (ownCurtain) removeCurtain(c); // Log Off: lift its own curtain
         // boot: leave the curtain for runBootSession to lift
         resolve();
@@ -450,12 +451,12 @@ export function showLogOffDialog() {
 
       let off: (() => void) | null = null;
       let finished = false;
-      let win: { _modalTeardown?: () => void } | null = null;
+      let win: WindowHandle | null = null;
       const close = () => {
         if (off) off();
         bodyBox.dispose();
         btnsBox.dispose();
-        win?._modalTeardown?.();
+        win?.takeModalTeardown()?.();
         removeCurtain(c);
       };
       const finish = async (commit: boolean) => {
@@ -532,7 +533,7 @@ function showMobileWarning() {
 
       let off: (() => void) | null = null;
       let finished = false;
-      let win: { _modalTeardown?: () => void } | null = null;
+      let win: WindowHandle | null = null;
       const finish = () => {
         if (finished) return;
         finished = true;
@@ -544,7 +545,7 @@ function showMobileWarning() {
         if (off) off();
         bodyBox.dispose();
         btnsBox.dispose();
-        win?._modalTeardown?.();
+        win?.takeModalTeardown()?.();
         resolve();
       };
       ok.onClick(finish);

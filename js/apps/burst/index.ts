@@ -49,19 +49,7 @@ function asShareModule(mod: typeof Share): BurstShareModule {
   return mod as unknown as BurstShareModule;
 }
 
-// Structural view of a yore-window handle for the bookkeeping this DOM-free
-// lifecycle does directly (open/visible checks, close-event filtering,
-// reading/stashing the per-window instance) — the DOM-free counterpart of
-// burst-window.ts's own `BurstWin` (which the driver casts into once an
-// entry exists). Real (DOM-typed) window handles satisfy this structurally
-// at runtime; `newEntry` casts through `unknown` into `BurstWin` at the
-// point a raw handle becomes a BurstEntry.win.
-interface BurstWinHandle {
-  classList: { contains(name: string): boolean };
-  dataset: Record<string, string | undefined>;
-  getAttribute(name: string): string | null;
-  _instance?: BurstEntry;
-}
+type BurstWinHandle = BurstWin;
 
 async function ensureParentFolders(path: string): Promise<void> {
   const parts = path.split("/").slice(1, -1);
@@ -82,7 +70,7 @@ function liveBursts(): BurstWinHandle[] {
   return getAllInstanceWindows("burst") as unknown as BurstWinHandle[];
 }
 function isWinVisible(win: BurstWinHandle): boolean {
-  return !win.classList.contains("minimized") && !win.dataset.closed;
+  return !win.flag("minimized") && !win.flag("closed");
 }
 
 function pathLabel(path: string): string {
@@ -229,7 +217,7 @@ export function create() {
     entry.shareInfo = null;
     if (entry.isPeer) {
       try {
-        entry.win.dataset.closed = "1";
+        entry.win.setFlags({ closed: true });
       } catch {
         /* ignore */
       }
@@ -313,7 +301,7 @@ export function create() {
     if (beforeCloseUnsub) return;
     beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: BurstWinHandle) => {
       const entry = win._instance;
-      if (!entry || win.getAttribute("app") !== "burst") return;
+      if (!entry || win.app() !== "burst") return;
       if (entry.share && entry.shareMod) entry.shareMod.stopSharing(entry);
       entry.driver?.flushSave();
       entry.unfollow?.();

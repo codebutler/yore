@@ -57,14 +57,7 @@ export function bindPageHide(fn: () => void): () => void {
 
 // The yore-window handle as Slide uses it (setTitle/_history/_revert are stamped
 // by app-mount / index.ts and scoped to this window-shaped interface).
-export interface SlideWin extends HTMLElement {
-  setTitle(label: string): void;
-  // Declared explicitly (not just inherited) so the DOM-free index.ts — which
-  // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
-  // fails to resolve — still sees the members it drives on the opaque handle.
-  dataset: Record<string, string | undefined>;
-  classList: DOMTokenList;
-  getAttribute(name: string): string | null;
+export interface SlideWin extends DocWin {
   // The app's own per-window record, stashed on the yore-window element so it
   // survives window-cache hits, narrowed to Slide's concrete shape here in
   // the same posture as `_history`/`_revert` below.
@@ -1055,14 +1048,15 @@ export function createSlideDriver(host: Box, entry: SlideEntry): SlideDriver {
     const stack = entry.stack!;
     if (tool === "paint") deactivatePaint();
 
+    const winNode = entry.win.node();
     const prevSize = {
-      width: entry.win.style.width || entry.win.offsetWidth + "px",
-      height: entry.win.style.height || entry.win.offsetHeight + "px",
+      width: winNode.style.width || winNode.offsetWidth + "px",
+      height: winNode.style.height || winNode.offsetHeight + "px",
     };
     const padPx = 8;
     const titleBarPx = 28;
-    entry.win.style.width = stack.width + padPx * 2 + "px";
-    entry.win.style.height = stack.height + padPx * 2 + titleBarPx + "px";
+    winNode.style.width = stack.width + padPx * 2 + "px";
+    winNode.style.height = stack.height + padPx * 2 + titleBarPx + "px";
 
     stage.classList.add("slide-play-active");
     view.setPlayActive(true);
@@ -1104,7 +1098,7 @@ export function createSlideDriver(host: Box, entry: SlideEntry): SlideDriver {
     const onKey = (e: KeyboardEvent) => {
       const inThisWindow =
         rootNode.activeElement != null ||
-        entry.win.contains(document.activeElement) ||
+        winNode.contains(document.activeElement) ||
         document.activeElement === document.body;
       if (!inThisWindow) return;
       if (e.key === "ArrowRight" || e.key === " ") gotoIndex(stack.current + 1);
@@ -1138,8 +1132,8 @@ export function createSlideDriver(host: Box, entry: SlideEntry): SlideDriver {
       scriptsPromise.then((s: { dispose(): void } | null) => s?.dispose()).catch(() => {});
       stage.classList.remove("slide-play-active");
       view.setPlayActive(false);
-      entry.win.style.width = prevSize.width;
-      entry.win.style.height = prevSize.height;
+      winNode.style.width = prevSize.width;
+      winNode.style.height = prevSize.height;
       renderCurrent("author");
       entry.playState = null;
     }
@@ -1182,7 +1176,7 @@ export function createSlideDriver(host: Box, entry: SlideEntry): SlideDriver {
   }
 
   // ── keyboard: undo/redo + delete selected object ──────────────────────────
-  entry.win.addEventListener("keydown", (e: KeyboardEvent) => {
+  entry.win.node().addEventListener("keydown", (e: KeyboardEvent) => {
     if (entry.playState) return; // play mode owns its keys
     // Inline text editing owns its keys.
     if (

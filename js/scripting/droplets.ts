@@ -39,6 +39,7 @@ import {
   getProc,
 } from "../app-registry.ts";
 import { mountWindow, type WindowManifest } from "../app-mount.ts";
+import type { WindowHandle } from "../../sdk/platform/window.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
 import { Box, Label, StatusBar } from "../../sdk/gui/toolkit.ts";
 import { createVM } from "../wren/index.ts";
@@ -90,11 +91,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     } | null = null;
     let runPromise: Promise<number> | null = null;
     let handlers: ReturnType<typeof detectHandlers> | null = null;
-    let conWin: {
-      isConnected?: boolean;
-      dataset: { closed?: string };
-      classList: { contains: (cls: string) => boolean };
-    } | null = null;
+    let conWin: WindowHandle | null = null;
     let conOut: Box | null = null;
 
     function append(text: string, kind: string) {
@@ -192,9 +189,9 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     function isVisible() {
       return !!(
         conWin &&
-        conWin.isConnected &&
-        !conWin.dataset.closed &&
-        !conWin.classList.contains("minimized")
+        conWin.isConnected() &&
+        !conWin.flag("closed") &&
+        !conWin.flag("minimized")
       );
     }
 

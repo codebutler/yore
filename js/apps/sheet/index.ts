@@ -81,7 +81,7 @@ function liveSheets(): unknown[] {
 }
 function isWinVisible(win: unknown): boolean {
   const w = win as WinHandle;
-  return !w.classList.contains("minimized") && !w.dataset.closed;
+  return !w.flag("minimized") && !w.flag("closed");
 }
 
 function newEntry(path: string | null, win: unknown, view: SheetViewHandle): SheetEntry {
@@ -268,7 +268,7 @@ export function create() {
           }
           entry.shareInfo = null;
           try {
-            entry.win.dataset.closed = "1";
+            entry.win.setFlags({ closed: true });
           } catch {
             /* ignore */
           }
@@ -303,7 +303,7 @@ export function create() {
     beforeCloseUnsub = busOn(TOPIC_BEFORE_CLOSE, (win: unknown) => {
       const w = win as WinHandle;
       const entry = w._instance;
-      if (!entry || w.getAttribute("app") !== "sheet") return;
+      if (!entry || w.app() !== "sheet") return;
       entry.driver?.flushSave();
       entry.unfollow?.();
       if (entry.saveTimer) {

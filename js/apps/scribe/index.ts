@@ -39,6 +39,7 @@ import {
   restoreDrafts,
   createDraft,
   type DocumentCfg,
+  type DocWin,
 } from "../../document-window.ts";
 import { isWindowMinimized, isWindowClosed } from "../../window-manager/window-el.ts";
 import { createVM } from "../../wren/index.ts";
@@ -55,13 +56,8 @@ type History = ReturnType<typeof createHistory>;
 // The window handle as Scribe uses it — a DOM-free structural interface
 // (never HTMLElement) naming only the members this file actually reads/
 // writes off the opaque handle `mountToolkitWindow` hands back.
-interface ScribeWin {
-  setTitle(label: string): void;
+interface ScribeWin extends DocWin {
   _instance?: ScribeEntry;
-  // Structural match for DocWin's required `dataset` field (js/document-
-  // window.ts) — `markDocumentEdited(entry.win)` passes a ScribeWin straight
-  // through, same posture as text/index.ts's `WinHandle`.
-  dataset: Record<string, string | undefined>;
 }
 
 interface ScribeEntry {

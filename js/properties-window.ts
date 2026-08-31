@@ -17,11 +17,11 @@ import { restoreFromTrash, isSharedPath, readBlob } from "./vfs/index.ts";
 import { closeWindow } from "./window-actions.ts";
 import { followById } from "./follow-by-id.ts";
 import { createGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-glyph.ts";
-import type { WindowEl } from "./window-manager/window-el.ts";
+import type { WindowHandle } from "../sdk/platform/window.ts";
 
 // mountWindow stamps setTitle on the window element; type it locally
 // (WindowEl doesn't declare it).
-type PropsWin = WindowEl & { setTitle: (t: string) => void };
+type PropsWin = WindowHandle;
 
 // The slice of a VFS entry this window reads (structural — callers pass
 // desktop/Filer entries of varying shapes).
@@ -327,7 +327,7 @@ export async function showProperties(entry: PropsEntry) {
       console.error("[properties] restore failed:", err);
     }
   };
-  const win = (await mountWindow({
+  const win = await mountWindow({
     app: "properties",
     title: "Info",
     // Utility window: no minimize, no maximize, no task button (it
@@ -350,7 +350,7 @@ export async function showProperties(entry: PropsEntry) {
       bodyWidget = await buildBody(currentEntry, { onRestore });
       return bodyWidget;
     },
-  })) as PropsWin;
+  });
 
   // mountWindow awaits the body builder before returning.
   if (!bodyWidget) return;
@@ -377,12 +377,6 @@ export async function showProperties(entry: PropsEntry) {
     onGone: () => closeWindow(win),
   });
 
-  // Drop the subscription when the window leaves the DOM.
-  const obs = new MutationObserver(() => {
-    if (!document.body.contains(win)) {
-      unfollow();
-      obs.disconnect();
-    }
-  });
-  obs.observe(document.body, { childList: true, subtree: true });
+  // Drop the subscription when the window leaves the desktop.
+  win.onDisconnect(unfollow);
 }

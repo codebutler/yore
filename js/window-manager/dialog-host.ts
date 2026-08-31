@@ -528,10 +528,11 @@ export function createModalHost() {
  * @param {{ onDismiss?: () => void }} [opts]
  */
 export function hostModal(
-  win: HTMLElement,
+  winLike: unknown,
   host: HTMLElement,
   { onDismiss }: { onDismiss?: () => void } = {},
 ) {
+  const win = windowHandle(winLike).node();
   // A system dialog must always be visible — a fullscreen game/video/emulator
   // would otherwise paint over it with no way to reach the dialog underneath.
   if (document.fullscreenElement) {
@@ -641,10 +642,12 @@ export function hostModal(
  * @param {{ onDismiss?: () => void }} [opts]
  */
 export function attachSheet(
-  win: HTMLElement,
-  parentWin: HTMLElement,
+  winLike: unknown,
+  parentWinLike: unknown,
   { onDismiss }: { onDismiss?: () => void } = {},
 ) {
+  const win = windowHandle(winLike).node();
+  const parentWin = windowHandle(parentWinLike).node();
   ensureDialogHostStyles();
   const dim = document.createElement("div");
   dim.className = "yore-dialog-sheet-dim";

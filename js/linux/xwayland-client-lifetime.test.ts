@@ -11,7 +11,7 @@ const dir = dirname(fileURLToPath(import.meta.url));
 const compositor = readFileSync(join(dir, "wayland-compositor.ts"), "utf8");
 
 test("window × safety net must not closeClient (shared Xwayland client)", () => {
-  const m = compositor.match(/win\._closeAction = \(\) => \{([\s\S]*?)\n    \};/);
+  const m = compositor.match(/win\.setCloseAction\(\(\) => \{([\s\S]*?)\n    \}\);/);
   expect(m).toBeTruthy();
   const body = m![1];
   expect(body).toMatch(/requestSurfaceClose/);

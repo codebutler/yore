@@ -48,9 +48,6 @@ export { onPageHide as bindPageHide } from "../../../sdk/platform/dom.ts";
 // doesn't model (`_instance` has no shared home yet — it moves onto #874 W6's
 // window-state accessors when those land).
 export interface PaintWin extends DocWin {
-  setTitle(label: string): void;
-  getAttribute(name: string): string | null;
-  classList: { contains(name: string): boolean };
   _instance?: PaintEntry;
 }
 
@@ -638,7 +635,7 @@ export function createPaintDriver(wrap: Box, entry: PaintEntry): PaintDriver {
     view.clearShareStatus();
     if (entry.isPeer) {
       try {
-        entry.win.dataset.closed = "1";
+        entry.win.setFlags({ closed: true });
       } catch {}
       import("../../window-actions.ts").then(({ hideWindowGroup }) => hideWindowGroup(entry.win));
     } else {

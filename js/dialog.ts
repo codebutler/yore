@@ -15,7 +15,7 @@
 
 import { pushHandler } from "./keyboard.ts";
 import { type WindowEl } from "./window-manager/window-el.ts";
-import { windowAt } from "../sdk/platform/window.ts";
+import { windowAt, type WindowHandle } from "../sdk/platform/window.ts";
 import { isMobile } from "./mobile.ts";
 
 // Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
@@ -155,7 +155,7 @@ function openDialog({
     // WindowSurface owns and disposes the mounted widget tree.
     let settled = false;
     let offKeys: (() => void) | null = null;
-    let win: WindowEl | null = null;
+    let win: WindowHandle | null = null;
     const slot = { reject: () => resolveWith(cancelValue) };
     function resolveWith(value: unknown) {
       if (settled) return;
@@ -166,12 +166,8 @@ function openDialog({
       } else if (screenDialog === slot) screenDialog = null;
       // The sheet/modal teardown owns the window widget tree. It must run
       // before resolution so a sheet's genie animation can capture live content.
-      const sheetTd = win?._sheetTeardown;
-      const modalTd = win?._modalTeardown;
-      if (win) {
-        win._sheetTeardown = undefined;
-        win._modalTeardown = undefined;
-      }
+      const sheetTd = win?.takeSheetTeardown();
+      const modalTd = win?.takeModalTeardown();
       const finish = () => resolve(value);
       try {
         const tdResult = sheetTd?.() ?? modalTd?.();
@@ -309,21 +305,19 @@ function openDialog({
         ...(parentWin ? { sheet: parentWin } : { modal: true }),
         body: [bodyBox, btnsBox],
       }).then((w) => {
-        win = w as WindowEl;
+        win = w;
         if (settled) {
           // Open was cancelled before mount finished — tear down chrome, then
           // drop widgets (same dispose-after-teardown order as resolveWith).
-          const sheetTd = win._sheetTeardown;
-          const modalTd = win._modalTeardown;
-          win._sheetTeardown = undefined;
-          win._modalTeardown = undefined;
+          const sheetTd = win.takeSheetTeardown();
+          const modalTd = win.takeModalTeardown();
           void Promise.resolve(sheetTd?.() ?? modalTd?.());
           return;
         }
         // Esc / backdrop-click (modal) and parent-gone (sheet) → cancel.
-        win._onDialogDismiss = () => resolveWith(cancelValue);
+        win.setDialogDismissAction(() => resolveWith(cancelValue));
         // Titlebar × → closeWindow → this action.
-        win._closeAction = () => resolveWith(cancelValue);
+        win.setCloseAction(() => resolveWith(cancelValue));
         // Enter accepts; Escape cancels. A sheet only responds while its parent
         // is the active window (so a background sheet doesn't eat the keystroke)
         // — EXCEPT when the parent is a transient no-activate overlay (e.g. Run),
@@ -516,7 +510,7 @@ export function progressDialog({
   close: () => void;
 } {
   let settled = false;
-  let win: WindowEl | null = null;
+  let win: WindowHandle | null = null;
   let labelRef: { text: (s: string) => void } | null = null;
   let barRef: { value: (v: number | null) => unknown } | null = null;
   // Buffer a setProgress() call that lands before the async mount resolves,
@@ -587,7 +581,7 @@ export function progressDialog({
         layeredBase: true,
         body: [bodyBox, btnsBox],
       }).then((w) => {
-        win = w as WindowEl;
+        win = w;
         if (settled) {
           // Cancelled/closed before the mount resolved — tear the window down.
           destroyFn?.(win);
@@ -597,7 +591,7 @@ export function progressDialog({
         // closeWindow → _closeAction recursion). No global Esc handler: this
         // is a non-modal floating window, so it must not swallow Escape from
         // the rest of the (still-usable) desktop — Cancel / × are the outs.
-        win._closeAction = () => doCancel();
+        win.setCloseAction(() => doCancel());
       });
     },
   );

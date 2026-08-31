@@ -272,11 +272,11 @@ async function ensureModal() {
     // 'network' isn't in the app registry (it's a system service), so
     // glyphForApp returns null. Pin the modem glyph directly on the window
     // so the switcher's icon slot resolves it via win.getAttribute('icon').
-    win.setAttribute("icon", "px-modem");
+    win.setIcon("px-modem");
     // Route the titlebar × through hideStatusWindow() so it clears
     // userOpenedModal like every other close path (fail toasts reappear once
     // Status is gone).
-    win._closeAction = () => hideStatusWindow();
+    win.setCloseAction(() => hideStatusWindow());
     els.connect.onClick(() => ensureOnline().catch(() => {}));
     els.retry.onClick(() => ensureOnline().catch(() => {}));
     els.cancel.onClick(() => cancelConnect());
@@ -320,7 +320,7 @@ export function isStatusRequested() {
  * "open", not "hide something that isn't up yet").
  */
 export function isStatusVisible() {
-  return !!modalWin && !modalWin.classList.contains("minimized");
+  return !!modalWin && !modalWin.flag("minimized");
 }
 
 // Subscribe once, on first mount — before that there is nothing to render

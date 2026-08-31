@@ -16,11 +16,15 @@ import { pushHandler } from "../keyboard.ts";
 import { emit as busEmit } from "../bus.ts";
 import { snapEnabled } from "../window-snap-prefs.ts";
 import { WINDOW_SEL, type WindowEl } from "./window-el.ts";
-import { windowHandle } from "../../sdk/platform/window.ts";
+import { WindowHandle, windowHandle } from "../../sdk/platform/window.ts";
 // Type-only: the frame widget's intent/gesture surface. The runtime object
 // arrives as `bindWindowFrame`'s parameter — no runtime edge into sdk/gui.
 import type { WindowSurface } from "../../sdk/gui/window-surface.ts";
 import type * as WobblyModule from "../window-effects/wobbly.ts";
+
+function frameElement(win: WindowEl | WindowHandle): WindowEl {
+  return (win instanceof WindowHandle ? win.node() : win) as WindowEl;
+}
 
 // Bus topic for window register/unregister/class-change events.
 // Subscribers re-derive state from listWindows() / classList.
@@ -189,14 +193,16 @@ function onChrome() {
 
 const windows = new Set<WindowEl>();
 
-export function registerWindow(win: WindowEl) {
+export function registerWindow(winOrHandle: WindowEl | WindowHandle) {
+  const win = frameElement(winOrHandle);
   if (windows.has(win)) return;
   windows.add(win);
   observeWindowState(win);
   emitChange();
 }
 
-export function unregisterWindow(win: WindowEl) {
+export function unregisterWindow(winOrHandle: WindowEl | WindowHandle) {
+  const win = frameElement(winOrHandle);
   if (!windows.has(win)) return;
   windows.delete(win);
   stopObservingWindowState(win);
@@ -384,7 +390,7 @@ function ownedDescendants(win: WindowEl): WindowEl[] {
 export function bringToFront(winEl: unknown) {
   // Callers hand in anything window-shaped (querySelector Elements, apps'
   // structural window views) — the runtime contract is "a .yore-window div".
-  const win = winEl as WindowEl;
+  const win = frameElement(winEl as WindowEl | WindowHandle);
   // If this window is parked on another virtual desktop, switch there first.
   // We still fall through to mark it active so it's focused on arrival.
   if (revealHook && win.classList.contains("yore-ws-hidden")) revealHook(win);
@@ -610,7 +616,8 @@ export function notifyWindowDeactivated(win: WindowEl) {
 
 // Called by yore-window.setKeyHandler after the handler is stored on the
 // element. Refreshes the broker stack if this window is currently active.
-export function syncWindowKeyHandler(win: WindowEl) {
+export function syncWindowKeyHandler(winOrHandle: WindowEl | WindowHandle) {
+  const win = frameElement(winOrHandle);
   if (win.classList.contains("active")) syncActiveAppHandler(win);
 }
 
@@ -623,8 +630,8 @@ export function syncWindowKeyHandler(win: WindowEl) {
 const MIN_TITLEBAR_VIS_X = 50;
 const MIN_TITLEBAR_VIS_Y = 14;
 
-export function clampToViewport(win: HTMLElement, left: number, top: number) {
-  const winW = win.offsetWidth || 200;
+export function clampToViewport(win: HTMLElement | WindowHandle, left: number, top: number) {
+  const winW = win instanceof WindowHandle ? win.offsetSize().width || 200 : win.offsetWidth || 200;
   const wa = workingArea();
   const minL = wa.left - (winW - MIN_TITLEBAR_VIS_X);
   const maxL = wa.right - MIN_TITLEBAR_VIS_X;
@@ -706,11 +713,12 @@ window.addEventListener("resize", () => {
 // window's real geometry is never touched by the effect.
 let wobblyMod: typeof WobblyModule | null = null;
 let wobblyLoad: Promise<void> | null = null;
-function wobbleGesture(win: HTMLElement, grab: { x: number; y: number } | null) {
+function wobbleGesture(win: WindowHandle, grab: { x: number; y: number } | null) {
+  const node = win.node();
   let handle: { release(): void } | null = null;
   let ended = false;
   if (wobblyMod) {
-    handle = wobblyMod.beginWobble(win, grab);
+    handle = wobblyMod.beginWobble(node, grab);
   } else {
     wobblyLoad ??= import("../window-effects/wobbly.ts").then(
       (m) => {
@@ -721,7 +729,7 @@ function wobbleGesture(win: HTMLElement, grab: { x: number; y: number } | null) 
       },
     );
     void wobblyLoad.then(() => {
-      if (!ended && wobblyMod) handle = wobblyMod.beginWobble(win, grab);
+      if (!ended && wobblyMod) handle = wobblyMod.beginWobble(node, grab);
     });
   }
   return {
@@ -741,35 +749,28 @@ function wobbleGesture(win: HTMLElement, grab: { x: number; y: number } | null) 
  * binders so the wobble's gesture-end handler runs after the cluster
  * policy's (release the springs only once the drop has fully settled).
  */
-export function bindWindowFrame(surface: WindowSurface): void {
-  const el = surface.__deprecated_el as WindowEl;
-  const h = windowHandle(el);
-
+export function bindWindowFrame(surface: WindowSurface, frame: WindowHandle): void {
   // The frame constructor seeds only the band BASE z; assign the real next
   // slot so this window lands in the same monotonic sequence as every other.
   surface.z(
-    el.hasAttribute("sticky")
-      ? nextStickyZ()
-      : el.hasAttribute("always-on-top")
-        ? nextAlwaysOnTopZ()
-        : nextWindowZ(),
+    frame.pinned() ? nextStickyZ() : frame.alwaysOnTop() ? nextAlwaysOnTopZ() : nextWindowZ(),
   );
 
-  registerWindow(el);
-  h.onDisconnect(() => unregisterWindow(el));
+  registerWindow(frame);
+  frame.onDisconnect(() => unregisterWindow(frame));
 
-  surface.onActivateIntent(() => bringToFront(el));
+  surface.onActivateIntent(() => bringToFront(frame));
   // What the collapse button / titlebar double-click MEANS is policy; the
   // window-shade mechanics stay the frame's.
   surface.onCollapseIntent(() => surface.toggleCollapse());
-  surface.onKeyHandlerChanged(() => syncWindowKeyHandler(el));
+  surface.onKeyHandlerChanged(() => syncWindowKeyHandler(frame));
 
-  surface.setDragClamp((left, top) => clampToViewport(el, left, top));
+  surface.setDragClamp((left, top) => clampToViewport(frame, left, top));
   surface.setSnapToGrid(snapEnabled);
 
   let wobble: { end(): void } | null = null;
   surface.onDragStart((g) => {
-    wobble = wobbleGesture(el, { x: g.pointer.x, y: g.pointer.y });
+    wobble = wobbleGesture(frame, { x: g.pointer.x, y: g.pointer.y });
   });
   surface.onDragEnd(() => {
     wobble?.end();
@@ -778,7 +779,7 @@ export function bindWindowFrame(surface: WindowSurface): void {
   // A resize wobbles too (Compiz does), pinned at the ORIGIN corner — the
   // one the user isn't moving; the dragged corner stretches.
   surface.onResizeStart(() => {
-    wobble = wobbleGesture(el, null);
+    wobble = wobbleGesture(frame, null);
   });
   surface.onResizeEnd(() => {
     wobble?.end();

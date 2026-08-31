@@ -80,6 +80,7 @@ import {
 import type { Box } from "../../../sdk/gui/toolkit.ts";
 import { createHistory, historyKeydown } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
+import type { WindowKeySample } from "../../../sdk/platform/window.ts";
 import { isTextInput } from "../../keyboard.ts";
 import { activateWindow } from "../../windows.ts";
 import { readById, readBlob, writeById, isWritablePath } from "../../vfs/index.ts";
@@ -200,15 +201,8 @@ export interface BurstShareInfo {
 }
 // The yore-window handle as Burst uses it (methods/state are stamped by
 // app-mount / index.ts and are deliberately local to window-shaped values).
-export interface BurstWin extends HTMLElement {
-  setTitle(label: string): void;
-  setKeyHandler(fn: (e: KeyboardEvent) => boolean | void): void;
-  // Declared explicitly (not just inherited) so the DOM-free index.ts — which
-  // the no-DOM gate compiles WITHOUT the dom lib, where the HTMLElement base
-  // fails to resolve — still sees the members it drives on the opaque handle.
-  dataset: Record<string, string | undefined>;
-  _history?: DocWin["_history"];
-  _revert?: DocWin["_revert"];
+export interface BurstWin extends DocWin {
+  _instance?: BurstEntry;
 }
 
 // The shared mutable per-window record. share.js reads .share/.serializeDoc/.win.
@@ -350,7 +344,7 @@ export function createBurstDriver(
     }
   });
 
-  entry.win.setKeyHandler!((e: KeyboardEvent) => onKey(entry, e));
+  entry.win.setKeyHandler((e) => onKey(entry, e));
 
   const ready = (async () => {
     await loadDoc(entry);
@@ -1358,22 +1352,22 @@ function ungroupSelection(entry: BurstEntry): void {
   scheduleSave(entry);
 }
 
-function onKey(entry: BurstEntry, e: KeyboardEvent): boolean {
+function onKey(entry: BurstEntry, e: WindowKeySample): boolean {
   if (isTextInput(e)) return false;
   if (entry.symbolEdit && e.key === "Escape") {
     exitSymbolEdit(entry);
     return true;
   }
   if (entry.readOnly) return false;
-  if (e.metaKey || e.ctrlKey) {
+  if (e.meta || e.ctrl) {
     if (historyKeydown(entry.history!, e)) return true;
     const k = e.key.toLowerCase();
     if (k === "]") {
-      reorderSelection(entry, e.shiftKey ? "front" : "up");
+      reorderSelection(entry, e.shift ? "front" : "up");
       return true;
     }
     if (k === "[") {
-      reorderSelection(entry, e.shiftKey ? "back" : "down");
+      reorderSelection(entry, e.shift ? "back" : "down");
       return true;
     }
     if (k === "a") {
@@ -1386,15 +1380,15 @@ function onKey(entry: BurstEntry, e: KeyboardEvent): boolean {
       return true;
     }
     if (k === "g") {
-      if (e.shiftKey) ungroupSelection(entry);
+      if (e.shift) ungroupSelection(entry);
       else groupSelection(entry);
       return true;
     }
     return false;
   }
-  if (e.altKey) return false;
+  if (e.alt) return false;
   if (e.key.startsWith("Arrow") && entry.selectedIds.size) {
-    const step = e.shiftKey ? 10 : 1;
+    const step = e.shift ? 10 : 1;
     const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
     const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
     nudgeSelection(entry, dx, dy);

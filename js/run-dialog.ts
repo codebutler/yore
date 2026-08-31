@@ -23,6 +23,7 @@ import { openEntry } from "./file-opener.ts";
 import { glyphForEntry } from "./icon-glyph.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "./url-schemes.ts";
 import { importCss } from "./css-import.ts";
+import type { WindowHandle } from "../sdk/platform/window.ts";
 
 const MAX_SUGGESTIONS = 8;
 
@@ -92,7 +93,7 @@ const runSheets = [importCss(import.meta.url, "../css/yore-run-dialog.css")];
 
 // The mounted Run window — a .yore-window div plus the window-manager's
 // expando methods this module touches.
-type RunWin = HTMLElement & { activate?: () => void };
+type RunWin = WindowHandle;
 
 let activeWin: RunWin | null = null;
 let activeListbox: ListboxHandle<Suggestion> | null = null; // once open
@@ -109,7 +110,7 @@ function close() {
     const w = activeWin;
     activeWin = null;
     activeInput = null;
-    w.classList.remove("visible"); // yore-window fade-out
+    w.setFlags({ visible: false }); // yore-window fade-out
     setTimeout(() => w.remove(), 140);
   }
 }
@@ -415,8 +416,14 @@ export async function openRunDialog(initialValue = "") {
           if (document.querySelector(".yore-dialog, .yore-modal-host, .yore-dialog-sheet-dim")) {
             return false;
           }
-          const rect = activeWin?.getBoundingClientRect();
-          return !rect || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom;
+          const rect = activeWin?.screenRect();
+          return (
+            !rect ||
+            x < rect.left ||
+            x > rect.left + rect.width ||
+            y < rect.top ||
+            y > rect.top + rect.height
+          );
         },
         onDismiss: () => {
           if (activeListbox === handle) activeListbox = null;
@@ -523,7 +530,7 @@ export async function openRunDialog(initialValue = "") {
   {
     const { windowHandle } = await import("../sdk/platform/window.ts");
     const frame = windowHandle(win);
-    const h = frame.frameNode().offsetHeight || win.offsetHeight || 121;
+    const h = frame.offsetSize().height || 121;
     frame.setFrame({
       left: 16,
       top: Math.max(8, window.innerHeight - h - 56),
@@ -533,7 +540,7 @@ export async function openRunDialog(initialValue = "") {
   // active on open (and it activates on click like any window). Browse opens
   // the picker with an explicit `parent`, so Run no longer needs to stay out of
   // the activation stack.
-  win.activate?.();
+  win.activate();
 
   // Escape is staged: an open autocomplete popup swallows the first press
   // (just dismiss the suggestions), and only a second press — with no popup —

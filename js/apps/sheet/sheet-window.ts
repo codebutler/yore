@@ -91,9 +91,6 @@ export { onPageHide as bindSheetHide } from "../../../sdk/platform/dom.ts";
 // (`_instance` has no shared home yet — it moves onto #874 W6's window-state
 // accessors when those land).
 export interface SheetWin extends DocWin {
-  setTitle(label: string): void;
-  getAttribute(name: string): string | null;
-  classList: { contains(name: string): boolean };
   _instance?: SheetEntry;
 }
 

@@ -148,6 +148,13 @@ export interface CanvasLine {
   readonly cap?: "butt" | "round" | "square";
 }
 
+export interface CanvasRectangle {
+  readonly type: "rectangle";
+  readonly origin: readonly [number, number];
+  readonly size: readonly [number, number];
+  readonly fill: RgbColor;
+}
+
 export interface CanvasCircle {
   readonly type: "circle";
   readonly center: readonly [number, number];
@@ -157,7 +164,7 @@ export interface CanvasCircle {
   readonly strokeWidth?: number;
 }
 
-export type CanvasPrimitive = CanvasLine | CanvasCircle;
+export type CanvasPrimitive = CanvasLine | CanvasRectangle | CanvasCircle;
 
 export interface CanvasSceneState {
   readonly width: number;

@@ -48,6 +48,7 @@ import {
   SelectionModel,
   Spacer,
   StatTile,
+  StatusToggle,
   TextArea,
   Toolbar,
   ToolButton,
@@ -193,6 +194,12 @@ test("retained Canvas records a value-only fixed-backing scene", () => {
       color: rgb(20, 40, 90, 0.95),
       width: 2,
     },
+    {
+      type: "rectangle" as const,
+      origin: [2, 4] as const,
+      size: [6, 8] as const,
+      fill: rgb(170, 184, 148),
+    },
   ]);
   const canvas = new Canvas().backing(140, 140).pixelated().bindScene(scene);
   expect(canvas.snapshot()).toMatchObject({
@@ -203,7 +210,10 @@ test("retained Canvas records a value-only fixed-backing scene", () => {
           width: 140,
           height: 140,
           pixelated: true,
-          primitives: [{ type: "line", width: 2 }],
+          primitives: [
+            { type: "line", width: 2 },
+            { type: "rectangle", origin: [2, 4], size: [6, 8] },
+          ],
         },
       },
     },
@@ -211,6 +221,39 @@ test("retained Canvas records a value-only fixed-backing scene", () => {
   scene.set([]);
   expect(canvas.state.content.canvasScene?.primitives).toHaveLength(0);
   canvas.dispose();
+});
+
+test("retained StatusToggle binds pressed state, icon, tooltip, and activation", () => {
+  const renderer = new RecordingRenderer();
+  const muted = signal(false);
+  const toggle = new StatusToggle(muted, {
+    icon: (on) => (on ? "volume-x" : "volume-2"),
+    tipOn: "Unmute",
+    tipOff: "Mute",
+  });
+  toggle.mount(renderer, "status-toggle");
+  expect(toggle.state).toMatchObject({
+    semantics: { pressed: false, label: "Mute" },
+    content: { tooltip: "Mute" },
+  });
+  expect(toggle.childNodes[0].state.content.icon).toBe("volume-2");
+  renderer.emit({
+    type: "press",
+    id: toggle.id,
+    button: 0,
+    clientX: 0,
+    clientY: 0,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(muted.get()).toBe(true);
+  expect(toggle.state).toMatchObject({
+    semantics: { pressed: true, label: "Unmute" },
+    content: { tooltip: "Unmute" },
+  });
+  expect(toggle.childNodes[0].state.content.icon).toBe("volume-x");
+  toggle.dispose();
 });
 
 test("named paint states and typed typography remain closed retained state", () => {

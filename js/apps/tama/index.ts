@@ -16,7 +16,10 @@ export function create() {
       noMaximize: true,
     },
     (chrome) => buildTamaView(chrome),
-    { onQuit: (view) => view.dispose() },
+    {
+      onClose: (view) => view.dispose(),
+      onQuit: (view) => view.dispose(),
+    },
   );
 
   return {

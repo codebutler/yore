@@ -338,6 +338,11 @@ function drawCanvas(element: HTMLCanvasElement, scene: CanvasSceneState | undefi
       context.stroke();
       continue;
     }
+    if (primitive.type === "rectangle") {
+      context.fillStyle = rgbColor(primitive.fill);
+      context.fillRect(...primitive.origin, ...primitive.size);
+      continue;
+    }
     context.arc(...primitive.center, primitive.radius, 0, Math.PI * 2);
     if (primitive.fill) {
       context.fillStyle = rgbColor(primitive.fill);

@@ -251,6 +251,10 @@ export class RWidget extends RetainedNode {
     return this.layout({ position: "absolute" });
   }
 
+  inset(value = 0): this {
+    return this.layout({ inset: insets(value) });
+  }
+
   top(value: LengthValue): this {
     return this.layout({ top: length(value) });
   }
@@ -2007,6 +2011,33 @@ export class RGhostButton extends RButton {
   }
 }
 
+export class RStatusToggle extends RGhostButton {
+  constructor(
+    pressed: Signal<boolean>,
+    opts: { icon: string | ((on: boolean) => string); tipOn: string; tipOff: string },
+  ) {
+    super();
+    const icon = new RIcon(typeof opts.icon === "string" ? opts.icon : opts.icon(pressed.get()))
+      .w(15)
+      .h(15);
+    this.padY(1)
+      .padX(3)
+      .color(rForeground(0.5))
+      .hover((style) => style.color(rForeground(0.85)))
+      .pressed(pressed, (style) => style.color(rAccent()))
+      .onClick(() => pressed.set(!pressed.get()))
+      .child(icon);
+    this.own(
+      effect(() => {
+        const on = pressed.get();
+        if (typeof opts.icon === "function") icon.name(opts.icon(on));
+        const tip = on ? opts.tipOn : opts.tipOff;
+        this.tooltip(tip).ariaLabel(tip);
+      }),
+    );
+  }
+}
+
 export class RToolbar extends RBox {
   constructor() {
     super("toolbar");
@@ -3229,6 +3260,7 @@ export {
   RToolButton as ToolButton,
   RButton as Button,
   RGhostButton as GhostButton,
+  RStatusToggle as StatusToggle,
   RInput as Input,
   RTextArea as TextArea,
   RCheckbox as Checkbox,

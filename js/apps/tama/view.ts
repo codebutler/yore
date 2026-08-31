@@ -16,12 +16,14 @@ import {
   StatusToggle,
   Window,
   accent,
-  computed,
-  effect,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+  rgb,
+  type CanvasPrimitive,
+  type DragSample,
+} from "../../../sdk/gui/retained-widgets.ts";
+import { computed, effect } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { TamaStore } from "./store.ts";
+import { TamaStore, type TamaFrame } from "./store.ts";
 
 // ── LCD geometry (backing pixels; CSS shows it at 2×) ─────────────
 const CELL = 5; // LCD pixel pitch (4px pixel + 1px gap)
@@ -36,10 +38,10 @@ const BH = BAND_H * 2 + LCD_H + MARGIN * 4; // 147
 
 // The P1's screen colors are the device's, not the OS theme's — a deliberate
 // single look, like DOOM's canvas (CLAUDE.md's theme rule is for UI chrome).
-const LCD_BG = "#aab894";
-const LCD_GHOST = "rgba(30, 42, 24, 0.08)";
-const LCD_ON = "#1e2a18";
-const ICON_DIM = "rgba(30, 42, 24, 0.16)";
+const LCD_BG = rgb(170, 184, 148);
+const LCD_GHOST = rgb(30, 42, 24, 0.08);
+const LCD_ON = rgb(30, 42, 24);
+const ICON_DIM = rgb(30, 42, 24, 0.16);
 
 // 8×8 pixel-art bezel icons, hw.c order — top: feed, light, play, medicine;
 // bottom: bathroom, meter, discipline, attention. One byte per row, bit 7 =
@@ -55,18 +57,58 @@ const ICONS: number[][] = [
   [0b00011000, 0b00011000, 0b00011000, 0b00011000, 0b00011000, 0b00000000, 0b00011000, 0b00000000], // attention (!)
 ];
 
-function drawIcon(
-  ctx: OffscreenCanvasRenderingContext2D,
+function addIcon(
+  primitives: CanvasPrimitive[],
   bitmap: number[],
   x0: number,
   y0: number,
   scale: number,
+  fill: ReturnType<typeof rgb>,
 ): void {
   for (let y = 0; y < 8; y++) {
     for (let x = 0; x < 8; x++) {
-      if (bitmap[y] & (0x80 >> x)) ctx.fillRect(x0 + x * scale, y0 + y * scale, scale, scale);
+      if (bitmap[y] & (0x80 >> x)) {
+        primitives.push({
+          type: "rectangle",
+          origin: [x0 + x * scale, y0 + y * scale],
+          size: [scale, scale],
+          fill,
+        });
+      }
     }
   }
+}
+
+function lcdScene(frame: TamaFrame | null): readonly CanvasPrimitive[] {
+  const primitives: CanvasPrimitive[] = [
+    { type: "rectangle", origin: [0, 0], size: [BW, BH], fill: LCD_BG },
+  ];
+
+  // Bezel icons — 2× bitmaps, 4 per band, centered in each cell.
+  const iconScale = 2;
+  const cellW = LCD_W / 4;
+  for (let i = 0; i < 8; i++) {
+    const fill = frame?.icons[i] === 1 ? LCD_ON : ICON_DIM;
+    const x = MARGIN + (i % 4) * cellW + (cellW - 8 * iconScale) / 2;
+    const y = i < 4 ? MARGIN : BH - MARGIN - BAND_H + 4;
+    addIcon(primitives, ICONS[i], Math.round(x), Math.round(y + 3), iconScale, fill);
+  }
+
+  // The 32×16 matrix: ghost cells always visible (real LCDs show the
+  // unlit segments faintly), lit cells solid.
+  const top = MARGIN * 2 + BAND_H;
+  for (let y = 0; y < 16; y++) {
+    const row = frame?.rows[y] ?? 0;
+    for (let x = 0; x < 32; x++) {
+      primitives.push({
+        type: "rectangle",
+        origin: [MARGIN + x * CELL, top + y * CELL],
+        size: [PX, PX],
+        fill: row & (1 << (31 - x)) ? LCD_ON : LCD_GHOST,
+      });
+    }
+  }
+  return primitives;
 }
 
 function lcdView(store: TamaStore): Canvas {
@@ -76,50 +118,36 @@ function lcdView(store: TamaStore): Canvas {
     .w(BW * 2)
     .h(BH * 2)
     .rounded(6)
-    .paint((ctx) => {
-      const frame = store.frame.get(); // reactive: repaints per worker frame
-      ctx.fillStyle = LCD_BG;
-      ctx.fillRect(0, 0, BW, BH);
-
-      // Bezel icons — 2× bitmaps, 4 per band, centered in each cell.
-      const iconScale = 2;
-      const cellW = LCD_W / 4;
-      for (let i = 0; i < 8; i++) {
-        const on = frame?.icons[i] === 1;
-        ctx.fillStyle = on ? LCD_ON : ICON_DIM;
-        const x = MARGIN + (i % 4) * cellW + (cellW - 8 * iconScale) / 2;
-        const y = i < 4 ? MARGIN : BH - MARGIN - BAND_H + 4;
-        drawIcon(ctx, ICONS[i], Math.round(x), Math.round(y + 3), iconScale);
-      }
-
-      // The 32×16 matrix: ghost cells always visible (real LCDs show the
-      // unlit segments faintly), lit cells solid.
-      const top = MARGIN * 2 + BAND_H;
-      for (let y = 0; y < 16; y++) {
-        const row = frame?.rows[y] ?? 0;
-        for (let x = 0; x < 32; x++) {
-          ctx.fillStyle = row & (1 << (31 - x)) ? LCD_ON : LCD_GHOST;
-          ctx.fillRect(MARGIN + x * CELL, top + y * CELL, PX, PX);
-        }
-      }
-    });
+    .ariaLabel("Tama LCD")
+    .bindScene(computed(() => lcdScene(store.frame.get())));
 }
 
 function deviceButton(store: TamaStore, label: string, btn: 0 | 1 | 2): Button {
-  return new Button(label)
+  let held = false;
+  const button = new Button()
+    .text(label)
     .minW(0)
     .w(40)
     .h(40)
     .rounded(999)
     .size(15)
     .weight(600)
-    .draggable({
-      // Not a drag — draggable is the toolkit's pointer down/up seam, and a
-      // real Tamagotchi cares about press duration (hold to set the clock).
-      onMove: () => {},
-      onStart: () => store.button(btn, true),
-      onEnd: () => store.button(btn, false),
+    .onDrag((event: DragSample) => {
+      // This is a captured hold stream, not reordering: a real Tamagotchi
+      // distinguishes a long press from a keyboard-style tap.
+      if (event.phase === "start") {
+        held = true;
+        store.button(btn, true);
+      } else if (event.phase === "end" || event.phase === "cancel") {
+        held = false;
+        store.button(btn, false);
+      }
+      return { type: "prevent-default" };
     });
+  button.own(() => {
+    if (held) store.button(btn, false);
+  });
+  return button;
 }
 
 export interface TamaView {
@@ -201,7 +229,8 @@ function tamaView(cx: ViewCx): TamaView {
         .child(new Label().bindText(statusText))
         .child(new Spacer())
         .child(
-          new GhostButton("Reset")
+          new GhostButton()
+            .text("Reset")
             .size(12)
             .bindVisible(running)
             .tooltip("Start a new egg")
@@ -224,6 +253,16 @@ function tamaView(cx: ViewCx): TamaView {
 }
 
 export function buildTamaView(chrome: WindowChrome): TamaView {
-  const view = mountView(chrome, tamaView);
-  return view;
+  const { root, store, dispose } = mountView(chrome, tamaView);
+  let disposed = false;
+  return {
+    root,
+    store,
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      store.dispose();
+      dispose();
+    },
+  };
 }

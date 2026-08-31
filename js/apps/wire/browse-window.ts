@@ -11,8 +11,9 @@ import {
   DataTable,
   each,
   EmptyState,
-  Icon,
   Span,
+  RIcon as TableCellIcon,
+  RSpan as TableCellSpan,
   Window,
   accent,
   computed,
@@ -163,9 +164,11 @@ function browseView(cx: ViewCx, pubkey: string) {
         sortable: true,
         width: 260,
         cell: (r) => {
-          const wrap = new Span().inlineFlex().items("center").gap(6);
-          if (r.kind === "folder") wrap.child(new Icon("folder").w(14).h(14).opacity(0.7));
-          return wrap.child(new Span(r.name));
+          const wrap = new TableCellSpan().inlineFlex().items("center").gap(6);
+          if (r.kind === "folder") {
+            wrap.child(new TableCellIcon("folder").w(14).h(14).opacity(0.7));
+          }
+          return wrap.child(new TableCellSpan(r.name));
         },
       },
       {

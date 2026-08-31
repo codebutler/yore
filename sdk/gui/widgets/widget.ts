@@ -27,6 +27,11 @@ export type WheelSample = Extract<RetainedEvent, { type: "wheel" }>;
 export type ResizeSample = Extract<RetainedEvent, { type: "resize" }>;
 export type DragSample = Extract<RetainedEvent, { type: "drag" }>;
 export type LengthValue = number | Length;
+export interface RightClickSample {
+  readonly x: number;
+  readonly y: number;
+  readonly modifiers: ContextPressSample["modifiers"];
+}
 
 type RReorderPaint = Pick<PaintState, "opacity" | "cursor">;
 type RReorderBorders = Pick<
@@ -949,6 +954,23 @@ export class RWidget extends RetainedNode {
         return;
       }
       return response;
+    });
+  }
+
+  onRightClick(
+    handler: (sample: RightClickSample) => RetainedEventResponse | void | Promise<void>,
+  ): this {
+    return this.onContextPress((sample) => {
+      const response = handler({
+        x: sample.clientX,
+        y: sample.clientY,
+        modifiers: sample.modifiers,
+      });
+      if (response instanceof Promise) {
+        void response;
+        return { type: "prevent-default" };
+      }
+      return response ?? { type: "prevent-default" };
     });
   }
 

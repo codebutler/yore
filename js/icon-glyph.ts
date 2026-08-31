@@ -178,38 +178,46 @@ export function upgradeGlyphWhenDetected(
   container: HTMLElement,
   entry: GlyphEntry | null | undefined,
 ) {
+  upgradeGlyphSpecWhenDetected(entry, (spec) => {
+    while (container.firstChild) container.removeChild(container.firstChild);
+    paintGlyph(container, spec);
+  });
+}
+
+/** Resolve the same progressive file-type upgrade without exposing or
+ *  retaining a browser element. Retained glyph widgets use this value-only
+ *  form and update their opaque glyph spec in place. */
+export function upgradeGlyphSpecWhenDetected(
+  entry: GlyphEntry | null | undefined,
+  apply: (spec: GlyphSpec) => void,
+) {
   if (!entry) return;
   if (entry.type === "alias") {
     if (!entry.path) return;
     resolveAlias(entry.path)
       .then((target) => {
-        if (target && target.type === "file") runDetectionUpgrade(container, target);
+        if (target && target.type === "file") runDetectionUpgrade(target, apply);
       })
       .catch(() => {});
     return;
   }
   if (entry.type !== "file") return;
-  runDetectionUpgrade(container, entry);
+  runDetectionUpgrade(entry, apply);
 }
 
 // Run the detection chain against a concrete `file` entry and repaint the
 // container in place when it lands. `isGeneric` is read from the entry's own
 // sync glyph so a mime-family class glyph only replaces the plain px-file
 // default — a raster extracted icon always wins.
-function runDetectionUpgrade(container: HTMLElement, entry: GlyphEntry) {
+function runDetectionUpgrade(entry: GlyphEntry, apply: (spec: GlyphSpec) => void) {
   const isGeneric = glyphForEntry(entry) === GENERIC_GLYPH;
   import("./type-detect.ts")
     .then(({ detectEntry }) => detectEntry(entry))
     .then((det) => {
-      // No isConnected gate: callers (e.g. the Info window) build the glyph
-      // detached and connect it a microtask later, so a fast cache/plugin
-      // hit can land before connection — painting the not-yet-mounted node
-      // is correct, and a truly-removed node is simply discarded.
       if (!det?.icon) return;
       const isRaster = typeof det.icon === "object" && det.icon.fileImg;
       if (!isRaster && !isGeneric) return; // class glyphs don't stomp curated icons
-      while (container.firstChild) container.removeChild(container.firstChild);
-      paintGlyph(container, det.icon);
+      apply(det.icon as GlyphSpec);
     })
     .catch(() => {});
 }

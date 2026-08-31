@@ -22,10 +22,16 @@ import {
   TextArea,
   Tabs,
   Window,
+  RBox as TableCellBox,
+  RButton as TableCellButton,
+  RSpan as TableCellSpan,
   accent,
   computed,
   effect,
   fg,
+  rAccent,
+  rForeground,
+  rTransparent,
   signal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -152,8 +158,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .bindData(computed(() => store.searchRows()))
     .onRowClick((r, _i, info) => store.toggleSelect(r.key, info.shift || info.ctrlOrMeta));
 
-  function userCell(r: SearchRow): Span {
-    const span = new Span(r.user).tooltip("Right-click for actions");
+  function userCell(r: SearchRow): TableCellSpan {
+    const span = new TableCellSpan(r.user).tooltip("Right-click for actions");
     span.onRightClick(({ x, y }) => {
       openPeerMenu(x, y, r.userPubkey, r.user, r.path);
     });
@@ -660,8 +666,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     ];
   }
 
-  function transferActions(r: TransferRow, direction: "download" | "upload"): Box {
-    const wrap = new Box().flexRow().justify("end").gap(4);
+  function transferActions(r: TransferRow, direction: "download" | "upload"): TableCellBox {
+    const wrap = new TableCellBox().flexRow().justify("end").gap(4);
     if (r.status === "paused" && direction === "download") {
       wrap.child(smallBtn("Resume", () => store.resumeDownload(r.reqId)));
     }
@@ -860,16 +866,17 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   return { root };
 }
 
-function smallBtn(label: string, onClick: () => void): Button {
-  return new Button(label)
-    .bg("transparent")
-    .border(fg(0.3))
-    .color(fg())
+function smallBtn(label: string, onClick: () => void): TableCellButton {
+  return new TableCellButton()
+    .text(label)
+    .bg(rTransparent())
+    .border(rForeground(0.3))
+    .color(rForeground())
     .size(14)
-    .lineHeight("normal")
+    .lineHeight(1.2)
     .minW(0)
     .padX(6)
     .padY(0)
-    .hover((s) => s.bg(accent(0.2)))
+    .hover((style) => style.bg(rAccent(0.2)))
     .onClick(() => onClick());
 }

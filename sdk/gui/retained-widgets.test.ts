@@ -1132,12 +1132,19 @@ test("retained links and host glyphs keep navigation and metrics semantic", () =
           },
           isAlias: false,
           isShared: true,
+          isSyncing: false,
         },
       },
     },
   });
   glyph.glyphMetrics({ box: 14, icon: 14 });
   expect(glyph.snapshot().state.content.glyph?.metrics).toEqual({ box: 14, icon: 14 });
+  glyph.spec({ fileImg: "/detected.png" }).syncing(true);
+  expect(glyph.snapshot().state.content.glyph).toMatchObject({
+    spec: { fileImg: "/detected.png" },
+    isShared: true,
+    isSyncing: true,
+  });
 });
 
 test("retained Img preserves defaults and repeat load/error lifecycle", () => {
@@ -2325,7 +2332,20 @@ test("retained data tables render headless sorting state into semantic table nod
       {
         kind: "data-table",
         children: [
-          { kind: "table-head" },
+          {
+            kind: "table-head",
+            children: [
+              {
+                kind: "table-row",
+                children: [
+                  {
+                    kind: "table-header-cell",
+                    state: { paint: { recipe: "data-table-header-sortable" } },
+                  },
+                ],
+              },
+            ],
+          },
           {
             kind: "table-body",
             children: [

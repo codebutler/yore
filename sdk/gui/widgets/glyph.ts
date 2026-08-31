@@ -15,6 +15,7 @@ export interface RGlyphMetrics {
 export interface RGlyphOptions extends RGlyphMetrics {
   readonly isAlias?: boolean;
   readonly isShared?: boolean;
+  readonly isSyncing?: boolean;
 }
 
 /** An opaque host glyph with explicit metrics; there is no inherited size. */
@@ -28,12 +29,23 @@ export class RGlyph extends RWidget {
       metrics: options,
       isAlias: options.isAlias ?? false,
       isShared: options.isShared ?? false,
+      isSyncing: options.isSyncing ?? false,
     };
     this.content({ glyph: this.#glyph });
   }
 
   glyphMetrics(metrics: RGlyphMetrics): this {
     this.#glyph = { ...this.#glyph, metrics };
+    return this.content({ glyph: this.#glyph });
+  }
+
+  spec(value: unknown): this {
+    this.#glyph = { ...this.#glyph, spec: value };
+    return this.content({ glyph: this.#glyph });
+  }
+
+  syncing(value: boolean): this {
+    this.#glyph = { ...this.#glyph, isSyncing: value };
     return this.content({ glyph: this.#glyph });
   }
 }

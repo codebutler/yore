@@ -18,6 +18,29 @@ try {
     waitUntil: "domcontentloaded",
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
+  assert.deepEqual(
+    await page.evaluate(async () => {
+      const toolkit = await import("/sdk/gui/toolkit.ts");
+      return {
+        dataTable: toolkit.DataTable === toolkit.RDataTable,
+        table: toolkit.Table === toolkit.RTable,
+        head: toolkit.TableHead === toolkit.RTableHead,
+        body: toolkit.TableBody === toolkit.RTableBody,
+        row: toolkit.TableRow === toolkit.RTableRow,
+        headerCell: toolkit.TableHeaderCell === toolkit.RTableHeaderCell,
+        cell: toolkit.TableCell === toolkit.RTableCell,
+      };
+    }),
+    {
+      dataTable: true,
+      table: true,
+      head: true,
+      body: true,
+      row: true,
+      headerCell: true,
+      cell: true,
+    },
+  );
   await page.evaluate(async () => {
     const registry = await import("/js/app-registry.ts");
     await registry.openApp("settings-network");
@@ -68,6 +91,40 @@ try {
   });
   await page.mouse.up();
   const serviceTable = win.locator('table:has(th:text-is("Service"))');
+  assert.deepEqual(
+    await serviceTable.evaluate((table) => {
+      const header = table.querySelector("th");
+      const cell = table.querySelector("td");
+      const tableStyle = getComputedStyle(table);
+      const headerStyle = header && getComputedStyle(header);
+      const cellStyle = cell && getComputedStyle(cell);
+      return {
+        tags: [
+          table.tagName,
+          table.querySelector("thead")?.tagName,
+          table.querySelector("tbody")?.tagName,
+          table.querySelector("tr")?.tagName,
+          header?.tagName,
+          cell?.tagName,
+        ],
+        fontSize: tableStyle.fontSize,
+        displayFont: tableStyle.fontFamily.includes("VT323"),
+        headerPosition: headerStyle?.position,
+        headerBox: headerStyle?.boxSizing,
+        cellBox: cellStyle?.boxSizing,
+        cellAlign: cellStyle?.verticalAlign,
+      };
+    }),
+    {
+      tags: ["TABLE", "THEAD", "TBODY", "TR", "TH", "TD"],
+      fontSize: "15px",
+      displayFont: true,
+      headerPosition: "sticky",
+      headerBox: "border-box",
+      cellBox: "border-box",
+      cellAlign: "middle",
+    },
+  );
   assert.deepEqual(
     await serviceTable
       .locator("th")

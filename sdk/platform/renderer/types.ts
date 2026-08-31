@@ -404,6 +404,8 @@ export type PaintRecipe =
   | "select"
   | "list-row"
   | "scroll-region"
+  | "data-table-header"
+  | "data-table-header-sortable"
   | "segmented-bar"
   | "segmented-item"
   | "segmented-pill-bar"
@@ -535,6 +537,7 @@ export interface GlyphState {
   };
   readonly isAlias: boolean;
   readonly isShared: boolean;
+  readonly isSyncing: boolean;
 }
 
 export interface AssistantCharacterState {

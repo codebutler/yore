@@ -16,7 +16,7 @@ import {
   RSidebar as Sidebar,
   RSplitView as SplitView,
   RSearchField as SearchField,
-  RDataTable as DataTable,
+  DataTable,
   RProgress as Progress,
   RSelect as Select,
   rWindow as bgWindow,

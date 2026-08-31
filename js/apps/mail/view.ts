@@ -24,6 +24,8 @@ import {
   fg,
   rAccent as retainedAccent,
   rForeground as retainedFg,
+  RBox as TableCellBox,
+  RSpan as TableCellSpan,
   type RSidebarGroup as RetainedSidebarGroup,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
@@ -146,19 +148,18 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
         width: 280,
         accessor: (r) => r.envelope.subject || "",
         cell: (r) => {
-          const label = new Span().text(r.envelope.subject || "(no subject)");
+          const label = new TableCellSpan(r.envelope.subject || "(no subject)");
           if (folder !== "Outbox") return label;
           const attempts = Number(r.envelope.attempts) || 0;
-          return new Box()
+          return new TableCellBox()
             .flexRow()
             .gap(6)
             .items("center")
             .children([
               label,
-              new Span()
-                .text(attempts > 0 ? "attempts: " + attempts : "queued")
+              new TableCellSpan(attempts > 0 ? "attempts: " + attempts : "queued")
                 .size(11)
-                .color(fg(0.5)),
+                .color(retainedFg(0.5)),
             ]);
         },
       },

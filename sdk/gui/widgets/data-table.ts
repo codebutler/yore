@@ -104,30 +104,31 @@ export class RDataTable<T = unknown> extends RBox {
   #headerCell(header: TableGridModelHeader): RTableHeaderCell {
     const spec = this.#columns.find((column) => column.id === header.id);
     const cell = new RTableHeaderCell(header.label)
-      .relative()
+      .dataHeader(header.sortable)
+      .sticky()
+      .z(1)
       .w(header.width)
-      .weight("bold")
+      .weight(600)
       .align(spec?.align ?? "left")
       .padY(2)
       .padX(10)
-      .bg(rAccent(0.12))
       .color(rForeground(0.95))
       .borderBottom(rAccent(0.4))
+      .noSelect()
       .ellipsis()
+      .boxBorder()
       .onDrag((event) => this.#dragHeader(header.id, event));
     if (header.sortable) {
-      cell
-        .cursor("pointer")
-        .hover((style) => style.bg(rAccent(0.22)))
-        .onClick(() => {
-          this.#model.toggleSorting(header.id);
-        });
+      cell.cursor("pointer").onClick(() => {
+        this.#model.toggleSorting(header.id);
+      });
       if (header.sorted) {
         cell.child(
           new RIcon(header.sorted === "asc" ? "chevron-up-2" : "chevron-down-2")
             .w(12)
             .h(12)
-            .mR(0)
+            .mL(4)
+            .vAlign("middle")
             .opacity(0.85),
         );
       }
@@ -196,7 +197,9 @@ export class RDataTable<T = unknown> extends RBox {
           .padY(4)
           .padX(10)
           .align(spec.align ?? "left")
-          .ellipsis();
+          .vAlign("middle")
+          .ellipsis()
+          .boxBorder();
         this.#columnCells.get(valueCell.columnId)?.push(cell);
         const content = spec.cell?.(valueCell.row) ?? spec.accessor(valueCell.row);
         if (content instanceof RetainedNode) cell.child(content);
@@ -209,7 +212,9 @@ export class RDataTable<T = unknown> extends RBox {
       .wFull()
       .fixedLayout()
       .borderCollapse()
+      .displayFont()
       .size(15)
+      .color(rForeground(0.9))
       .children([head, body]);
     this.replaceChildren([this.#renderedTable]);
   }

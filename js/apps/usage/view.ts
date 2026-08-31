@@ -15,7 +15,7 @@ import {
   RToolbar as Toolbar,
   RToolButton as ToolButton,
   RSplitView as SplitView,
-  RDataTable as DataTable,
+  DataTable,
   RStatusBar as StatusBar,
   REmptyState as EmptyState,
   RCanvas as Canvas,

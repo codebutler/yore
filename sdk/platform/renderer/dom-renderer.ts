@@ -103,6 +103,8 @@ textarea[data-yore-recipe="input"] { height:auto; padding:4px 6px; font-family:'
 [data-yore-recipe="select"]:focus { border-color:rgb(var(--c-accent) / .8); }
 [data-yore-recipe="list-row"] { box-sizing:border-box; }
 [data-yore-recipe="scroll-region"] { position:relative; }
+[data-yore-recipe="data-table-header"], [data-yore-recipe="data-table-header-sortable"] { background:color-mix(in srgb,rgb(var(--c-accent)) 12%,var(--bg-window)); }
+[data-yore-recipe="data-table-header-sortable"]:hover { background:color-mix(in srgb,rgb(var(--c-accent)) 22%,var(--bg-window)); }
 [data-yore-recipe="segmented-bar"] { box-sizing:border-box; display:flex; align-items:center; justify-content:center; border-bottom:1px solid rgb(var(--c-accent) / .25); }
 [data-yore-recipe="segmented-item"] { box-sizing:border-box; min-width:0; height:31px; border:1px solid transparent; border-radius:0; background:transparent; color:rgb(var(--c-fg) / .9); padding:5px 14px; font:inherit; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="segmented-item"][aria-pressed="true"] { background:rgb(var(--c-accent) / .45); }
@@ -1064,7 +1066,11 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
     const glyph = changes.glyph;
     element.classList.toggle("yore-glyph", glyph !== undefined);
     element.classList.toggle("yore-alias-glyph", glyph?.isAlias ?? false);
-    element.classList.toggle("yore-shared-glyph", !glyph?.isAlias && (glyph?.isShared ?? false));
+    element.classList.toggle("yore-syncing-glyph", !glyph?.isAlias && (glyph?.isSyncing ?? false));
+    element.classList.toggle(
+      "yore-shared-glyph",
+      !glyph?.isAlias && !glyph?.isSyncing && (glyph?.isShared ?? false),
+    );
     const metric = (name: string, value: string | number | undefined) => {
       if (value === undefined) element.style.removeProperty(name);
       else element.style.setProperty(name, String(value));

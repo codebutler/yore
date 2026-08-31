@@ -10,7 +10,7 @@ import {
   RSpan as Span,
   RGhostButton as GhostButton,
   RToolbar as Toolbar,
-  RDataTable as DataTable,
+  DataTable,
   RStatusBar as StatusBar,
   RIcon as Icon,
   RImage as Image,

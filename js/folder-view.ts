@@ -44,6 +44,7 @@ import {
   createGlyph,
   glyphForEntry,
   upgradeGlyphWhenDetected,
+  upgradeGlyphSpecWhenDetected,
   setGlyphSyncStatus,
 } from "./icon-glyph.ts";
 // IconGrid owns tile selection, marquee, context projection, and spatial
@@ -505,7 +506,7 @@ export function createFolderView(opts: {
   }
 
   async function buildListBody(entries: readonly FolderEntry[], listErr: Error | null) {
-    const { DataTable, Span } = await import("../sdk/gui/toolkit.ts");
+    const { Box: ToolkitBox, DataTable, RGlyph, RSpan } = await import("../sdk/gui/toolkit.ts");
     const wrap = document.createElement("div");
     wrap.className = "yore-folder-view-list-wrap";
 
@@ -593,8 +594,9 @@ export function createFolderView(opts: {
       .onRowDblClick((row) => onOpen(row))
       .persist("folder-view.list")
       .rowClass((row) => (sel.has(row.path) ? "is-selected" : null));
-    listGrid = grid;
-    const tableHost = grid.__deprecated_el;
+    const tableSlot = new ToolkitBox().flexCol().grow().minH(0).child(grid);
+    listGrid = tableSlot;
+    const tableHost = tableSlot.__deprecated_el;
 
     grid
       .columns([
@@ -606,20 +608,31 @@ export function createFolderView(opts: {
           accessor: (r) => (r.label || r.name || "").toLowerCase(),
           cell: (r) => {
             const syncStatus = getSyncStatus(r.path);
-            const glyphEl = createGlyph(glyphForEntry(r), {
-              className: "yore-folder-view-list-glyph",
+            const glyph = new RGlyph(glyphForEntry(r), {
+              box: 18,
+              icon: 18,
+              overlay: 8,
+              overlayOffset: 0,
+              badge: 8,
               isAlias: r.type === "alias" || r.type === "shortcut",
               isShared: r.type === "folder" && isSharedPath(r.path),
-              syncStatus,
+              isSyncing: syncStatus !== "idle",
             });
-            glyphEl.dataset.syncPath = r.path;
             if (syncStatus !== "idle") {
-              tooltip(glyphEl, syncStatus === "syncing-up" ? "Uploading…" : "Downloading…");
+              glyph.tooltip(syncStatus === "syncing-up" ? "Uploading…" : "Downloading…");
             }
-            upgradeGlyphWhenDetected(glyphEl, r);
-            const cell = new Span().inlineFlex().items("center").gap(6);
-            cell.__deprecated_el.append(glyphEl);
-            return cell.child(new Span(r.label || r.name || ""));
+            glyph.own(
+              subscribeSyncStatus((path, state) => {
+                if (path === r.path) glyph.syncing(state !== "idle");
+              }),
+            );
+            upgradeGlyphSpecWhenDetected(r, (spec) => glyph.spec(spec));
+            return new RSpan()
+              .inlineFlex()
+              .items("center")
+              .gap(6)
+              .child(glyph)
+              .child(new RSpan(r.label || r.name || ""));
           },
         },
         { id: "type", header: "Kind", sortable: true, width: 110, accessor: (r) => kindLabel(r) },
@@ -666,7 +679,7 @@ export function createFolderView(opts: {
       });
     };
     tableHost.addEventListener("contextmenu", onTableContext);
-    grid.own(() => tableHost.removeEventListener("contextmenu", onTableContext));
+    tableSlot.own(() => tableHost.removeEventListener("contextmenu", onTableContext));
 
     // Folder View remains one of the explicitly DOM-owned applications for
     // now. DataTable owns table construction and sorting; this local observer
@@ -725,7 +738,7 @@ export function createFolderView(opts: {
     };
     const rowObserver = new MutationObserver(wireTableRows);
     rowObserver.observe(tableHost, { childList: true, subtree: true });
-    grid.own(() => rowObserver.disconnect());
+    tableSlot.own(() => rowObserver.disconnect());
     wireTableRows();
 
     wrap.appendChild(tableHost);

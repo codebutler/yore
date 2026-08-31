@@ -1,0 +1,93 @@
+sdk/gui/widgets/throbber.ts
+  s_c3b6ea9ab7a35c::t_c42d06031bb2ca 1-24
+sdk/gui/widgets/web-view.test.ts
+  s_c3b6ea9ab7a35c::t_47ce0a88e18147 8,13-14,24,33,48
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_e91b42c1a1ea6f 83
+  s_c3b6ea9ab7a35c::t_e94cc6e15b8bb1 139,155
+sdk/gui/widgets/form.test.ts
+  s_c3b6ea9ab7a35c::t_47ce0a88e18147 1-19
+sdk/gui/retained.ts
+  s_c3b6ea9ab7a35c::t_ca784f7a74d4cc 138-141,349-377
+  s_c3b6ea9ab7a35c::t_c42d06031bb2ca 239-245
+  s_c3b6ea9ab7a35c::t_cef56e8c9a0f9c 137,344-348
+  s_86cc5120ef4a57::t_4a2db7fcf3a4fd 378
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_c1e3609b3c93de 87,92-95
+  s_c3b6ea9ab7a35c::t_939e76e98ac32d 85-86
+js/apps/surf/view.ts
+  s_c3b6ea9ab7a35c::t_d91ef22c390e4f 18-19,38,49,51-52,55,189,193,264,585,592,617-622
+  s_c3b6ea9ab7a35c::t_2864b269addb1b 597-605
+  s_c3b6ea9ab7a35c::t_ad1b5df2479f16 628
+  s_c3b6ea9ab7a35c::t_c3ca1dc4800036 636
+  s_c3b6ea9ab7a35c::t_604396f52b4882 50,53,258,276,279,318,648
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_c42d06031bb2ca 86,546,693
+  s_c3b6ea9ab7a35c::t_b820a0bdae4dca 136
+  s_c3b6ea9ab7a35c::t_48c0e8954c89ce 23-37,461,569-572,646-650,758-766
+  s_c3b6ea9ab7a35c::t_7fe1c36f39cfac 645
+  s_c3b6ea9ab7a35c::t_cef56e8c9a0f9c 568,757
+sdk/gui/widgets/web-view.ts
+  s_c3b6ea9ab7a35c::t_cef56e8c9a0f9c 50-53
+sdk/platform/renderer/engine-surface-contract.ts
+  s_c3b6ea9ab7a35c::t_48c0e8954c89ce 1-34
+js/apps/surf/store.ts
+  s_c3b6ea9ab7a35c::t_ad1b5df2479f16 505
+sdk/gui/widgets/engine-surface.test.ts
+  s_c3b6ea9ab7a35c::t_47ce0a88e18147 1-61
+sdk/platform/engine-surface.ts
+  s_c3b6ea9ab7a35c::t_ad1b5df2479f16 102-105
+  s_c3b6ea9ab7a35c::t_c3e03867f02645 23,118
+  s_c3b6ea9ab7a35c::t_1357f9c94a31eb 3
+  s_c3b6ea9ab7a35c::t_aa38fe9421f874 1-2,4-22,24-101,106-117,119-177
+sdk/gui/widgets/widget.ts
+  s_c3b6ea9ab7a35c::t_b820a0bdae4dca 265-268
+sdk/gui/widgets/engine-surface.ts
+  s_c3b6ea9ab7a35c::t_7fe1c36f39cfac 1-4,6-20,22-28,30-33,35-40,42-44,46-48,50-52,54-70,72-81
+  s_c3b6ea9ab7a35c::t_397cf8f0928e01 21
+  s_c3b6ea9ab7a35c::t_1357f9c94a31eb 71
+  s_c3b6ea9ab7a35c::t_ca784f7a74d4cc 5,29,34,41,45,49,53
+sdk/platform/engine-surface-registry.ts
+  s_c3b6ea9ab7a35c::t_48c0e8954c89ce 1-69
+sdk/gui/widgets/text-control.ts
+  s_c3b6ea9ab7a35c::t_b820a0bdae4dca 109-114
+sdk/gui/widgets/form.ts
+  s_c3b6ea9ab7a35c::t_c42d06031bb2ca 1-16
+js/apps/classicube/view.ts
+  s_c3b6ea9ab7a35c::t_ad1b5df2479f16 5-6
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_b820a0bdae4dca 537
+  s_c3b6ea9ab7a35c::t_c42d06031bb2ca 262-263,1863-1866
+  s_c3b6ea9ab7a35c::t_b0848e42393d97 12,42,55,286-287,1032-1034,1153,1184-1206,1360-1365,2022-2024
+  s_c3b6ea9ab7a35c::t_cef56e8c9a0f9c 1210-1216
+  s_c3b6ea9ab7a35c::t_656505c2d057ef 1207-1208
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_c42d06031bb2ca 174-176,218-219,397,408
+  s_c3b6ea9ab7a35c::t_ca784f7a74d4cc 379
+  s_c3b6ea9ab7a35c::t_7fe1c36f39cfac 115-116
+  s_86cc5120ef4a57::t_2750e38e9c68d4 220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "ab8042120b1cf80f516b30c27ce20a53a1440cc4",
+  "prompts": {},
+  "sessions": {
+    "s_86cc5120ef4a57": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05620-c6da-7860-9c5e-d8527804b86d",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

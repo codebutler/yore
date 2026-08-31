@@ -1107,6 +1107,7 @@ function installEventRouting(tree: DomTree, root: HTMLElement): void {
       }
 
       if (phase === "down") {
+        if (interactionAttachment(tree, event, "dragBlock")) return;
         const dragTarget = interactionAttachment(tree, event, "drag");
         if (dragTarget) {
           const track: DragTrack = {

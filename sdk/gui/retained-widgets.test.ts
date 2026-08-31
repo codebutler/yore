@@ -976,6 +976,96 @@ test("retained DataTable resizes and reorders columns through typed drag geometr
   table.dispose();
 });
 
+test("retained reorder strips route local and cross-strip drops through typed geometry", () => {
+  const renderer = new RecordingRenderer();
+  const local: string[] = [];
+  const adopted: string[] = [];
+  const close = new Button().noDrag();
+  const first = new Box().w(60).reorderItem("first").child(close);
+  const second = new Box().w(60).reorderItem("second");
+  const localHost = new Box()
+    .flexRow()
+    .reorderable({
+      onReorder: (source, target, after) => local.push(`${source}:${target}:${after}`),
+    })
+    .children([first, second]);
+  localHost.mount(renderer, "local-reorder");
+
+  const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+  const drag = (
+    id: RetainedNode["id"],
+    pointerId: number,
+    phase: "start" | "move" | "end",
+    clientX: number,
+    deltaX: number,
+  ) => ({
+    type: "drag" as const,
+    id,
+    phase,
+    pointerId,
+    pointerType: "mouse" as const,
+    startX: 20,
+    startY: 10,
+    clientX,
+    clientY: 10,
+    deltaX,
+    deltaY: 0,
+    stepX: deltaX,
+    stepY: 0,
+    bounds: { left: 0, top: 0, right: 60, bottom: 20, width: 60, height: 20 },
+    modifiers,
+  });
+  const rect = (left: number, right: number) => ({
+    type: "rect" as const,
+    rect: { left, top: 0, right, bottom: 20, width: right - left, height: 20 },
+  });
+
+  expect(close.state.interactions.dragBlock).toBe(true);
+  renderer.emit(drag(first.id, 6, "start", 20, 0));
+  renderer.emit(drag(first.id, 6, "end", 21, 1));
+  expect(local).toEqual([]);
+  expect(first.state.paint.opacity).toBeUndefined();
+  expect(first.state.paint.cursor).toBeUndefined();
+
+  renderer.emit(drag(first.id, 7, "start", 20, 0));
+  expect(first.state.paint).toMatchObject({ opacity: 0.4, cursor: "grabbing" });
+  renderer.commandResults.push(rect(0, 120), rect(0, 60), rect(60, 120));
+  renderer.emit(drag(first.id, 7, "move", 110, 90));
+  expect(second.state.paint.borderRight).toMatchObject({ width: 2 });
+  renderer.commandResults.push(rect(0, 120), rect(0, 60), rect(60, 120));
+  renderer.emit(drag(first.id, 7, "end", 110, 90));
+  expect(local).toEqual(["first:second:true"]);
+  expect(first.state.paint.opacity).toBeUndefined();
+  expect(first.state.paint.cursor).toBeUndefined();
+  expect(second.state.paint.borderRight).toBeUndefined();
+  localHost.dispose();
+
+  const mime = "application/x-retained-cross-strip";
+  const sourceItem = new Box().reorderItem("source");
+  const sourceHost = new Box().reorderable({ mime, onReorder: () => undefined }).child(sourceItem);
+  const destinationItem = new Box().reorderItem("destination");
+  const destinationHost = new Box()
+    .reorderable({
+      mime,
+      onReorder: () => undefined,
+      onAdopt: (source, target, after) => adopted.push(`${source}:${target}:${after}`),
+    })
+    .child(destinationItem);
+  sourceHost.mount(renderer, "source-reorder");
+  destinationHost.mount(renderer, "destination-reorder");
+  const sourceTree = renderer.mounts.at(-2);
+  renderer.emit(drag(sourceItem.id, 8, "start", 20, 0), sourceTree);
+  renderer.commandResults.push(rect(0, 100), rect(200, 300), rect(200, 300));
+  renderer.emit(drag(sourceItem.id, 8, "move", 220, 200), sourceTree);
+  expect(destinationItem.state.paint.borderLeft).toMatchObject({ width: 2 });
+  renderer.commandResults.push(rect(0, 100), rect(200, 300), rect(200, 300));
+  renderer.emit(drag(sourceItem.id, 8, "end", 220, 200), sourceTree);
+  expect(adopted).toEqual(["source:destination:false"]);
+  expect(destinationItem.state.paint.borderLeft).toBeUndefined();
+  sourceHost.dispose();
+  destinationHost.dispose();
+});
+
 test("tab panes, stat tiles, trees, and icon actions compose without platform handles", () => {
   const current = signal<"status" | "files">("status");
   const status = new Box().child(new StatTile("Peers", signal("3")));

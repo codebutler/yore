@@ -424,3 +424,88 @@ export function mountRetainedTreeContract() {
     scrollbar: getComputedStyle(host.querySelector('[role="tree"]')).scrollbarWidth,
   };
 }
+
+export function mountRetainedReorderContract() {
+  const { DomRetainedRenderer, retainedWidgets } = window.__retainedDomModules;
+  const { Box, Button, Label } = retainedWidgets;
+  const host = document.createElement("div");
+  host.id = "retained-reorder-contract-host";
+  host.style.cssText = [
+    "position:fixed",
+    "left:24px",
+    "bottom:24px",
+    "width:410px",
+    "box-sizing:border-box",
+    "padding:10px",
+    "border:1px solid rgb(var(--c-accent) / .4)",
+    "background:var(--bg-window)",
+    "z-index:200001",
+  ].join(";");
+  document.body.append(host);
+
+  const state = { reorders: [], protectedPresses: 0, drags: [] };
+  const items = new Map();
+  const makeItem = (id, label) => {
+    const item = new Box()
+      .flexRow()
+      .w(120)
+      .h(32)
+      .padX(6)
+      .gap(4)
+      .border(retainedWidgets.accent(0.3))
+      .bg(retainedWidgets.accent(0.08))
+      .ariaLabel(`Reorder ${label}`)
+      .reorderItem(id)
+      .onDrag((event) => state.drags.push(`${id}:${event.phase}:${event.deltaX}`))
+      .child(new Label(label).grow());
+    if (id === "alpha") {
+      item.child(
+        new Button()
+          .text("×")
+          .w(22)
+          .h(22)
+          .ariaLabel("Protected Alpha action")
+          .noDrag()
+          .onClick(() => void state.protectedPresses++),
+      );
+    }
+    items.set(id, item);
+    return item;
+  };
+  const order = ["alpha", "beta", "gamma"];
+  const strip = new Box()
+    .flexRow()
+    .gap(6)
+    .ariaLabel("Retained reorder strip")
+    .reorderable({
+      onReorder(source, target, after) {
+        state.reorders.push(`${source}:${target}:${after}`);
+        const from = order.indexOf(source);
+        if (from < 0) return;
+        order.splice(from, 1);
+        let to = order.indexOf(target);
+        if (to < 0) return;
+        if (after) to += 1;
+        order.splice(to, 0, source);
+        strip.replaceChildren(order.map((id) => items.get(id)));
+      },
+    })
+    .children([makeItem("alpha", "Alpha"), makeItem("beta", "Beta"), makeItem("gamma", "Gamma")]);
+  const mounted = strip.mount(new DomRetainedRenderer(), host);
+  const alpha = host.querySelector('[aria-label="Reorder Alpha"]');
+  if (!(alpha instanceof HTMLElement)) throw new Error("retained reorder items were not realized");
+
+  window.__retainedReorderState = state;
+  window.__retainedReorderAlpha = alpha;
+  window.__retainedReorderIdentity = () =>
+    host.querySelector('[aria-label="Reorder Alpha"]') === alpha;
+  window.__retainedReorderDispose = () => {
+    mounted.dispose();
+    host.remove();
+  };
+  return {
+    labels: [...host.querySelectorAll('[aria-label^="Reorder "]')].map((item) =>
+      item.getAttribute("aria-label"),
+    ),
+  };
+}

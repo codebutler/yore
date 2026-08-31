@@ -46,6 +46,7 @@ try {
         await import("/scripts/e2e/fixtures/retained-dom-renderer.mjs?retained-contract=1");
       window.__retainedDomContract = fixture.runRetainedDomContract;
       window.__retainedTreeContract = fixture.mountRetainedTreeContract;
+      window.__retainedReorderContract = fixture.mountRetainedReorderContract;
       return { ok: true };
     } catch (error) {
       return { ok: false, error: String(error?.stack || error?.message || error) };
@@ -173,13 +174,69 @@ try {
     keys: ["Delete"],
     moves: ["alpha->shared", "alpha->root"],
   });
+
+  const reorderInitial = await page.evaluate(() => window.__retainedReorderContract());
+  assert.deepEqual(reorderInitial.labels, ["Reorder Alpha", "Reorder Beta", "Reorder Gamma"]);
+  const reorderHost = page.locator("#retained-reorder-contract-host");
+  const alphaItem = reorderHost.locator('[aria-label="Reorder Alpha"]');
+  const betaItem = reorderHost.locator('[aria-label="Reorder Beta"]');
+  const protectedAction = reorderHost.getByRole("button", { name: "Protected Alpha action" });
+  await protectedAction.click();
+  assert.equal(await page.evaluate(() => window.__retainedReorderState.protectedPresses), 1);
+  assert.deepEqual(await page.evaluate(() => window.__retainedReorderState.reorders), []);
+  const alphaBounds = await alphaItem.boundingBox();
+  const betaBounds = await betaItem.boundingBox();
+  const protectedBounds = await protectedAction.boundingBox();
+  assert.ok(alphaBounds && betaBounds && protectedBounds);
+  await page.mouse.move(
+    protectedBounds.x + protectedBounds.width / 2,
+    protectedBounds.y + protectedBounds.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(betaBounds.x + betaBounds.width / 2, betaBounds.y + betaBounds.height / 2, {
+    steps: 4,
+  });
+  await page.mouse.up();
+  assert.deepEqual(await page.evaluate(() => window.__retainedReorderState.reorders), []);
+  assert.deepEqual(await page.evaluate(() => window.__retainedReorderState.drags), []);
+
+  await page.mouse.move(alphaBounds.x + 10, alphaBounds.y + alphaBounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    betaBounds.x + betaBounds.width * 0.75,
+    betaBounds.y + betaBounds.height / 2,
+    { steps: 6 },
+  );
+  await page.mouse.up();
+  assert.deepEqual(await page.evaluate(() => window.__retainedReorderState.reorders), [
+    "alpha:beta:true",
+  ]);
+  const reorderDrags = await page.evaluate(() => window.__retainedReorderState.drags);
+  assert.equal(reorderDrags[0], "alpha:start:0");
+  assert.ok(reorderDrags.some((event) => event.startsWith("alpha:move:")));
+  assert.deepEqual(
+    await reorderHost
+      .locator('[aria-label^="Reorder "]')
+      .evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))),
+    ["Reorder Beta", "Reorder Alpha", "Reorder Gamma"],
+  );
+  assert.equal(await page.evaluate(() => window.__retainedReorderIdentity()), true);
+  const reorderScreenshot =
+    process.env.YORE_REORDER_SCREENSHOT || "/tmp/pc950-retained-reorder.png";
+  await reorderHost.screenshot({ path: reorderScreenshot });
+  console.log(`SCREENSHOT ${reorderScreenshot}`);
+  await page.evaluate(() => window.__retainedReorderDispose());
+  assert.equal(await reorderHost.count(), 0);
+
   const screenshotPath = process.env.YORE_TREE_SCREENSHOT || "/tmp/pc950-retained-tree.png";
   await treeHost.screenshot({ path: screenshotPath });
   console.log(`SCREENSHOT ${screenshotPath}`);
   await page.evaluate(() => window.__retainedTreeDispose());
   assert.equal(await treeHost.count(), 0);
   assert.deepEqual(errors, []);
-  console.log("PASS retained DOM identity, Tree input, geometry, drag routing, and disposal");
+  console.log(
+    "PASS retained DOM identity, Tree and reorder input, geometry, drag routing, and disposal",
+  );
 } finally {
   await browser.close();
 }

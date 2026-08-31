@@ -9,6 +9,7 @@ import type {
   MotionProperty,
   PaintRefinementState,
   PaintRecipe,
+  PaintState,
   RetainedEvent,
   RetainedEventResponse,
   ShadowState,
@@ -18,7 +19,10 @@ import type {
 import { effect, root as ownerRoot, signal, type ReadSignal, type Signal } from "./reactive.ts";
 import { RetainedKeyedChildren, RetainedNode } from "./retained.ts";
 import { TableGridModel, type TableGridModelHeader } from "./table-grid-model.ts";
+import type { ReorderableOpts } from "./drag-reorder.ts";
 import type { WindowChrome } from "./toolkit.ts";
+
+export type { ReorderableOpts } from "./drag-reorder.ts";
 
 export type PressSample = Extract<RetainedEvent, { type: "press" }>;
 export type ContextPressSample = Extract<RetainedEvent, { type: "context-press" }>;
@@ -26,6 +30,37 @@ export type PointerSample = Extract<RetainedEvent, { type: "pointer" }>;
 export type WheelSample = Extract<RetainedEvent, { type: "wheel" }>;
 export type DragSample = Extract<RetainedEvent, { type: "drag" }>;
 export type LengthValue = number | Length;
+
+type RReorderPaint = Pick<PaintState, "opacity" | "cursor">;
+type RReorderBorders = Pick<
+  PaintState,
+  "borderTop" | "borderRight" | "borderBottom" | "borderLeft"
+>;
+
+interface RReorderDrop {
+  readonly host: RWidget;
+  readonly item: RWidget | null;
+  readonly id: string | null;
+  readonly after: boolean;
+}
+
+interface RReorderDropVisual {
+  readonly item: RWidget;
+  readonly axis: "x" | "y";
+  readonly after: boolean;
+  readonly restore: RReorderBorders;
+}
+
+interface RReorderActive {
+  readonly pointerId: number;
+  readonly sourceHost: RWidget;
+  readonly sourceItem: RWidget;
+  readonly sourceId: string;
+  readonly mime: string;
+  readonly restore: RReorderPaint;
+  drop?: RReorderDrop;
+  visual?: RReorderDropVisual;
+}
 
 const insets = (top: number, right = top, bottom = top, left = right) => ({
   top,
@@ -92,6 +127,16 @@ export class RStyleRefinement {
 }
 
 export class RWidget extends RetainedNode {
+  static readonly #reorderHosts = new Set<RWidget>();
+  static #reorderMimeSequence = 0;
+  static #reorderActive: RReorderActive | null = null;
+
+  #reorderOpts: ReorderableOpts | null = null;
+  #reorderMime: string | null = null;
+  #reorderItemId: string | null = null;
+  #reorderRegistered = false;
+  #reorderDragWired = false;
+
   constructor(kind: WidgetKind, recipe: PaintRecipe = "plain") {
     super(kind);
     this.paint({ recipe });
@@ -610,6 +655,51 @@ export class RWidget extends RetainedNode {
     return this.paint({ userSelect: "none" });
   }
 
+  /** Make this widget a typed drag-to-reorder strip host. Item identity and
+   * geometry stay in the retained tree; no native drag payload crosses the
+   * renderer boundary. A shared mime permits cross-strip adoption. */
+  reorderable(opts: ReorderableOpts): this {
+    this.#reorderOpts = opts;
+    this.#reorderMime =
+      opts.mime ??
+      this.#reorderMime ??
+      `application/x-yore-retained-reorder-${++RWidget.#reorderMimeSequence}`;
+    if (!this.#reorderRegistered) {
+      this.#reorderRegistered = true;
+      RWidget.#reorderHosts.add(this);
+      this.own(() => {
+        RWidget.#reorderHosts.delete(this);
+        const active = RWidget.#reorderActive;
+        if (active && (active.sourceHost === this || active.drop?.host === this)) {
+          RWidget.#finishReorder(active);
+        }
+      });
+    }
+    return this;
+  }
+
+  /** Mark this widget as one stable item inside its nearest reorderable host. */
+  reorderItem(id: string): this {
+    this.#reorderItemId = id;
+    if (!this.#reorderDragWired) {
+      this.#reorderDragWired = true;
+      this.onDrag((event) => this.#handleReorderDrag(event));
+      this.own(() => {
+        const active = RWidget.#reorderActive;
+        if (active && (active.sourceItem === this || active.drop?.item === this)) {
+          RWidget.#finishReorder(active);
+        }
+      });
+    }
+    return this.touchAction("none").noSelect();
+  }
+
+  /** Prevent a nested affordance (for example a tab close button) from
+   * starting its ancestor reorder item's drag stream. */
+  noDrag(): this {
+    return this.interactions({ dragBlock: true });
+  }
+
   selectable(): this {
     return this.paint({ userSelect: "text" });
   }
@@ -674,6 +764,148 @@ export class RWidget extends RetainedNode {
 
   onDrag(handler: (sample: DragSample) => RetainedEventResponse | void): this {
     return this.onDragEvent(handler);
+  }
+
+  #handleReorderDrag(event: DragSample): RetainedEventResponse {
+    if (event.phase === "start") {
+      const host = this.#nearestReorderHost();
+      if (!host || !host.#reorderOpts || !host.#reorderMime || !this.#reorderItemId) {
+        return { type: "ignored" };
+      }
+      if (RWidget.#reorderActive) RWidget.#finishReorder(RWidget.#reorderActive);
+      const restore = { opacity: this.state.paint.opacity, cursor: this.state.paint.cursor };
+      RWidget.#reorderActive = {
+        pointerId: event.pointerId,
+        sourceHost: host,
+        sourceItem: this,
+        sourceId: this.#reorderItemId,
+        mime: host.#reorderMime,
+        restore,
+      };
+      this.paint({ opacity: 0.4, cursor: "grabbing" });
+      return { type: "prevent-default" };
+    }
+
+    const active = RWidget.#reorderActive;
+    if (!active || active.pointerId !== event.pointerId || active.sourceItem !== this) {
+      return { type: "ignored" };
+    }
+    if (event.phase === "cancel") {
+      RWidget.#finishReorder(active);
+      return { type: "consume" };
+    }
+    if (Math.hypot(event.deltaX, event.deltaY) < 4) {
+      if (event.phase === "end") RWidget.#finishReorder(active);
+      return { type: "prevent-default" };
+    }
+    const drop = RWidget.#dropAt(active, event.clientX, event.clientY);
+    RWidget.#showReorderDrop(active, drop);
+    if (event.phase === "move") return { type: "prevent-default" };
+
+    RWidget.#finishReorder(active);
+    if (!drop) return { type: "consume" };
+    const opts = drop.host.#reorderOpts;
+    if (!opts) return { type: "consume" };
+    if (drop.host === active.sourceHost) {
+      if (drop.id && drop.id !== active.sourceId) {
+        opts.onReorder(active.sourceId, drop.id, drop.after);
+      }
+    } else {
+      opts.onAdopt?.(active.sourceId, drop.id, drop.after);
+    }
+    return { type: "consume" };
+  }
+
+  #nearestReorderHost(): RWidget | null {
+    for (let current = this.parent; current; current = current.parent) {
+      if (current instanceof RWidget && current.#reorderOpts) return current;
+    }
+    return null;
+  }
+
+  static #dropAt(active: RReorderActive, x: number, y: number): RReorderDrop | undefined {
+    const hosts: RWidget[] = [];
+    for (const host of RWidget.#reorderHosts) {
+      if (host.lifecycle !== "mounted" || host.#reorderMime !== active.mime) continue;
+      if (host !== active.sourceHost && !host.#reorderOpts?.onAdopt) continue;
+      const bounds = host.measure();
+      if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) continue;
+      hosts.push(host);
+    }
+    hosts.sort((host) => (host === active.sourceHost ? 1 : -1));
+    for (const host of hosts) {
+      for (const item of host.#reorderItems()) {
+        const bounds = item.measure();
+        if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) continue;
+        const axis = host.#reorderOpts?.axis ?? "x";
+        const after =
+          axis === "y" ? y >= bounds.top + bounds.height / 2 : x >= bounds.left + bounds.width / 2;
+        return { host, item, id: item.#reorderItemId, after };
+      }
+      if (host !== active.sourceHost) return { host, item: null, id: null, after: true };
+    }
+  }
+
+  #reorderItems(): RWidget[] {
+    const items: RWidget[] = [];
+    const visit = (node: RetainedNode): void => {
+      for (const child of node.childNodes) {
+        if (!(child instanceof RWidget)) continue;
+        if (child !== this && child.#reorderOpts) continue;
+        if (child.#reorderItemId !== null) items.push(child);
+        else visit(child);
+      }
+    };
+    visit(this);
+    return items;
+  }
+
+  static #showReorderDrop(active: RReorderActive, drop: RReorderDrop | undefined): void {
+    if (
+      active.visual &&
+      drop?.item === active.visual.item &&
+      drop.after === active.visual.after &&
+      (drop.host.#reorderOpts?.axis ?? "x") === active.visual.axis
+    ) {
+      active.drop = drop;
+      return;
+    }
+    RWidget.#clearReorderDrop(active);
+    active.drop = drop;
+    if (!drop?.item) return;
+    const item = drop.item;
+    const axis = drop.host.#reorderOpts?.axis ?? "x";
+    const restore: RReorderBorders = {
+      borderTop: item.state.paint.borderTop,
+      borderRight: item.state.paint.borderRight,
+      borderBottom: item.state.paint.borderBottom,
+      borderLeft: item.state.paint.borderLeft,
+    };
+    const edge = { width: 2, color: rAccent(0.95), pattern: "solid" as const };
+    item.paint(
+      axis === "y"
+        ? drop.after
+          ? { borderBottom: edge }
+          : { borderTop: edge }
+        : drop.after
+          ? { borderRight: edge }
+          : { borderLeft: edge },
+    );
+    active.visual = { item, axis, after: drop.after, restore };
+  }
+
+  static #clearReorderDrop(active: RReorderActive): void {
+    const visual = active.visual;
+    if (!visual) return;
+    if (visual.item.lifecycle !== "disposed") visual.item.paint(visual.restore);
+    active.visual = undefined;
+  }
+
+  static #finishReorder(active: RReorderActive): void {
+    RWidget.#clearReorderDrop(active);
+    if (active.sourceItem.lifecycle !== "disposed") active.sourceItem.paint(active.restore);
+    active.drop = undefined;
+    if (RWidget.#reorderActive === active) RWidget.#reorderActive = null;
   }
 
   #stateStyle(

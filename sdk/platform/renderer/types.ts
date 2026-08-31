@@ -369,6 +369,7 @@ export interface InteractionState {
   readonly focus?: boolean;
   readonly scroll?: boolean;
   readonly drag?: boolean;
+  readonly dragBlock?: boolean;
   readonly drop?: boolean;
 }
 

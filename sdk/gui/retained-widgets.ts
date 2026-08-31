@@ -11,6 +11,7 @@ import type {
   PaintRecipe,
   RetainedEvent,
   RetainedEventResponse,
+  ShadowState,
   ThemeColor,
   WidgetKind,
 } from "../platform/renderer/types.ts";
@@ -143,6 +144,10 @@ export class RWidget extends RetainedNode {
     return this.layout({ mode: "row", align: "center" });
   }
 
+  inlineFlex(): this {
+    return this.layout({ mode: "row", align: "center", inline: true });
+  }
+
   flexCol(): this {
     return this.layout({ mode: "column" });
   }
@@ -201,6 +206,10 @@ export class RWidget extends RetainedNode {
 
   gap(value: number): this {
     return this.layout({ gap: value });
+  }
+
+  gaps(row: number, column: number): this {
+    return this.layout({ rowGap: row, columnGap: column });
   }
 
   p(value: number): this {
@@ -293,12 +302,28 @@ export class RWidget extends RetainedNode {
     return this.layout({ overflowY: "auto" });
   }
 
+  scroll(): this {
+    return this.layout({ overflowX: "auto", overflowY: "auto" });
+  }
+
   clip(): this {
     return this.layout({ overflowX: "hidden", overflowY: "hidden" });
   }
 
   resize(value: "none" | "horizontal" | "vertical" | "both"): this {
     return this.layout({ resize: value });
+  }
+
+  aspectRatio(value: number): this {
+    return this.layout({ aspectRatio: value });
+  }
+
+  sticky(top = 0): this {
+    return this.layout({ stickyTop: top });
+  }
+
+  vAlign(value: "top" | "middle" | "bottom"): this {
+    return this.layout({ verticalAlign: value });
   }
 
   rounded(value: number): this {
@@ -344,6 +369,14 @@ export class RWidget extends RetainedNode {
     return this.paint({
       shadow: { color, offsetX, offsetY, blur, spread, inset: insetShadow },
     });
+  }
+
+  shadows(value: readonly ShadowState[]): this {
+    return this.paint({ shadows: value });
+  }
+
+  bindShadows(value: ReadSignal<readonly ShadowState[]>): this {
+    return this.own(effect(() => this.paint({ shadows: value.get() })));
   }
 
   translate(x: number, y: number): this {
@@ -471,6 +504,14 @@ export class RWidget extends RetainedNode {
     return this.paint({ typography: { ...this.state.paint.typography, preLine: true } });
   }
 
+  preWrap(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, preWrap: true } });
+  }
+
+  wordBreak(value: "normal" | "break-all" | "break-word"): this {
+    return this.paint({ typography: { ...this.state.paint.typography, wordBreak: value } });
+  }
+
   tabularNums(): this {
     return this.paint({ typography: { ...this.state.paint.typography, tabularNumbers: true } });
   }
@@ -497,6 +538,14 @@ export class RWidget extends RetainedNode {
 
   noSelect(): this {
     return this.paint({ userSelect: "none" });
+  }
+
+  selectable(): this {
+    return this.paint({ userSelect: "text" });
+  }
+
+  bindPointerEnabled(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.paint({ pointerEvents: value.get() ? "auto" : "none" })));
   }
 
   bindVisible(value: ReadSignal<boolean>): this {
@@ -732,6 +781,129 @@ export class RBadge extends RWidget {
   }
 }
 
+export class RInlineCode extends RLabel {
+  constructor(text?: string) {
+    super(text);
+    this.mono();
+  }
+
+  chip(): this {
+    return this.inlineFlex().padX(4).rounded(2).bg(rForeground(0.08)).border(rForeground(0.12));
+  }
+}
+
+export class RSpacer extends RBox {
+  constructor() {
+    super();
+    this.grow();
+  }
+}
+
+export class RStatTile extends RBox {
+  readonly valueWidget: RLabel;
+
+  constructor(label: string, value: string | number | ReadSignal<string>) {
+    super();
+    this.flexCol().gap(2).padY(6).padX(8).bg(rForeground(0.04));
+    this.valueWidget = new RLabel().tabularNums().size(16);
+    if (typeof value === "string" || typeof value === "number") {
+      this.valueWidget.text(String(value));
+    } else {
+      this.valueWidget.bindText(value);
+    }
+    this.child(new RLabel(label).color(rForeground(0.6)).size(11).uppercase().letterSpacing(0.06));
+    this.child(this.valueWidget);
+  }
+}
+
+export interface RTreeNode {
+  readonly id: string;
+  readonly label: string;
+  readonly icon?: string;
+  readonly count?: number;
+  readonly children?: RTreeNode[];
+}
+
+export type TreeNode = RTreeNode;
+
+export function treeBranchIds(nodes: readonly RTreeNode[]): string[] {
+  const result: string[] = [];
+  for (const node of nodes) {
+    if (!node.children) continue;
+    result.push(node.id, ...treeBranchIds(node.children));
+  }
+  return result;
+}
+
+export class RTree extends RBox {
+  #nodes: readonly RTreeNode[] = [];
+  #expanded = new Set<string>();
+  #selected: string | null = null;
+
+  constructor() {
+    super("scroll-region");
+    this.scroll().mono().size(14).noSelect().semantics({ role: "tree", focusable: true });
+  }
+
+  nodes(value: readonly RTreeNode[]): this {
+    this.#nodes = value;
+    this.#render();
+    return this;
+  }
+
+  expanded(value: Iterable<string>): this {
+    this.#expanded = new Set(value);
+    this.#render();
+    return this;
+  }
+
+  value(value: string | null): this {
+    this.#selected = value;
+    this.#render();
+    return this;
+  }
+
+  #render(): void {
+    const rows: RetainedNode[] = [];
+    this.#renderNodes(this.#nodes, 0, rows);
+    this.replaceChildren(rows);
+  }
+
+  #renderNodes(nodes: readonly RTreeNode[], depth: number, rows: RetainedNode[]): void {
+    for (const node of nodes) {
+      const branch = node.children !== undefined;
+      const open = branch && this.#expanded.has(node.id);
+      const row = new RBox()
+        .flexRow()
+        .gap(6)
+        .padL(10 + depth * 16)
+        .padR(10)
+        .padY(3)
+        .cursor("pointer")
+        .color(rForeground(0.85))
+        .ellipsis()
+        .semantics({ role: "treeitem", expanded: branch ? open : undefined })
+        .hover((style) => style.bg(rAccent(0.1)))
+        .onClick(() => {
+          this.#selected = node.id;
+          if (branch) {
+            if (open) this.#expanded.delete(node.id);
+            else this.#expanded.add(node.id);
+          }
+          this.#render();
+        });
+      if (node.id === this.#selected) row.bg(rAccent(0.28)).semantics({ selected: true });
+      if (branch) row.child(new RIcon(open ? "chevron-down-2" : "chevron-right-2").w(12).h(12));
+      else row.child(new RBox().w(12).h(12).flexNone());
+      if (node.icon) row.child(new RIcon(node.icon).w(14).h(14));
+      row.child(new RSpan(node.label).ellipsis());
+      if (node.count !== undefined) row.child(new RSpan(`(${node.count})`).opacity(0.55).size(12));
+      rows.push(row);
+      if (open && node.children) this.#renderNodes(node.children, depth + 1, rows);
+    }
+  }
+}
+
 export class RFieldset extends RWidget {
   constructor() {
     super("fieldset");
@@ -851,6 +1023,13 @@ export class RButton extends RWidget {
   tint(): this {
     return this.paint({ recipe: "tint-button" });
   }
+
+  icon(name: string, label?: string): this {
+    this.tint().flexRow().gap(6);
+    this.child(new RIcon(name));
+    if (label !== undefined) this.child(new RSpan(label));
+    return this;
+  }
 }
 
 export class RGhostButton extends RButton {
@@ -968,6 +1147,15 @@ class RTextControl extends RWidget {
   autofocus(): this {
     queueMicrotask(() => {
       if (this.lifecycle === "mounted") this.focus();
+    });
+    return this;
+  }
+
+  selectAll(): this {
+    queueMicrotask(() => {
+      if (this.lifecycle !== "mounted") return;
+      const value = this.state.control.value ?? "";
+      this.focus().setTextSelection({ start: 0, end: value.length });
     });
     return this;
   }
@@ -1455,21 +1643,55 @@ export class RDot extends RBox {
 export interface RTabOption<T extends string> {
   readonly value: T;
   readonly label: string;
+  readonly trailing?: RetainedNode;
 }
 
 class RTab<T extends string> extends RBox {
-  constructor(option: RTabOption<T>, current: Signal<T>) {
+  constructor(option: RTabOption<T>, current: Signal<T>, onActivate?: (value: T) => void) {
     super("tab");
     const selected: ReadSignal<boolean> = { get: () => current.get() === option.value };
     this.text(option.label)
       .semantics({ role: "tab", focusable: true })
       .selected(selected, () => {})
-      .onClick(() => current.set(option.value))
+      .onClick(() => {
+        current.set(option.value);
+        onActivate?.(option.value);
+      })
       .onKeyEvent((event) => {
         if (event.kind !== "down" || (event.key !== "Enter" && event.key !== " ")) return;
         current.set(option.value);
+        onActivate?.(option.value);
         return { type: "consume" };
       });
+    if (option.trailing) this.child(option.trailing);
+  }
+}
+
+export class RTabbedPane<T extends string = string> extends RBox {
+  readonly #current: Signal<T>;
+  readonly #changeCallbacks: Array<(value: T) => void> = [];
+
+  constructor(options: readonly RTabOption<T>[], current: Signal<T>) {
+    super("tabs");
+    this.#current = current;
+    this.semantics({ role: "tablist" });
+    for (const option of options) {
+      this.child(
+        new RTab(option, current, (value) => {
+          for (const callback of this.#changeCallbacks) callback(value);
+        }),
+      );
+    }
+  }
+
+  pane(value: T, widget: RWidget): this {
+    widget.bindVisible({ get: () => this.#current.get() === value });
+    return this;
+  }
+
+  onChange(callback: (value: T) => void): this {
+    this.#changeCallbacks.push(callback);
+    return this;
   }
 }
 
@@ -1641,7 +1863,11 @@ export class RDataTable<T = unknown> extends RBox {
 }
 
 export class RSegmented<T extends string> extends RBox {
-  constructor(options: readonly { value: T; label: string }[], current: Signal<T>) {
+  constructor(
+    options: readonly { value: T; label: string }[],
+    current: Signal<T>,
+    opts: { onChange?: (value: T) => void } = {},
+  ) {
     super("segmented-bar");
     for (const option of options) {
       const selected: ReadSignal<boolean> = { get: () => current.get() === option.value };
@@ -1649,7 +1875,10 @@ export class RSegmented<T extends string> extends RBox {
         new RButton("segmented-item")
           .text(option.label)
           .bindPressed(selected)
-          .onClick(() => current.set(option.value)),
+          .onClick(() => {
+            current.set(option.value);
+            opts.onChange?.(option.value);
+          }),
       );
     }
   }
@@ -1726,6 +1955,10 @@ export {
   RImage as Image,
   RSeparator as Separator,
   RBadge as Badge,
+  RInlineCode as InlineCode,
+  RSpacer as Spacer,
+  RStatTile as StatTile,
+  RTree as Tree,
   RFieldset as Fieldset,
   RLegend as Legend,
   RFieldLabel as FieldLabel,
@@ -1753,6 +1986,7 @@ export {
   RNotice as Notice,
   RDot as Dot,
   RTabs as Tabs,
+  RTabbedPane as TabbedPane,
   RDataTable as DataTable,
   RSegmented as Segmented,
   bindRetained as bindWidget,

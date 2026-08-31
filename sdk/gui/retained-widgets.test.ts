@@ -18,6 +18,7 @@ import {
   Grid,
   Heading,
   Image,
+  InlineCode,
   Input,
   Label,
   List,
@@ -40,8 +41,12 @@ import {
   TableHeaderCell,
   TableRow,
   Tabs,
+  TabbedPane,
   SelectionModel,
+  Spacer,
+  StatTile,
   TextArea,
+  Tree,
   Window,
   accent,
   bgInput,
@@ -49,6 +54,7 @@ import {
   percent,
   rgb,
   transparent,
+  treeBranchIds,
 } from "./retained-widgets.ts";
 import { mountView } from "./view.ts";
 import type { WindowChrome } from "./toolkit.ts";
@@ -810,4 +816,108 @@ test("retained data tables render headless sorting state into semantic table nod
   });
   expect(table.visibleRows().map((row) => row.id)).toEqual(["b", "a"]);
   table.dispose();
+});
+
+test("tab panes, stat tiles, trees, and icon actions compose without platform handles", () => {
+  const current = signal<"status" | "files">("status");
+  const status = new Box().child(new StatTile("Peers", signal("3")));
+  const files = new Box().child(
+    new Tree()
+      .nodes([
+        {
+          id: "/Home",
+          label: "Home",
+          children: [{ id: "/Home/readme", label: "readme" }],
+        },
+      ])
+      .expanded(["/Home"]),
+  );
+  const tabs = new TabbedPane(
+    [
+      { value: "status", label: "Status" },
+      { value: "files", label: "Files", trailing: new Badge().text("1") },
+    ],
+    current,
+  )
+    .pane("status", status)
+    .pane("files", files);
+  const action = new Button().icon("reload", "Refresh");
+  const tree = new Box().children([
+    tabs,
+    status,
+    files,
+    new InlineCode("/Home").chip(),
+    new Spacer(),
+    action,
+  ]);
+
+  expect(treeBranchIds([{ id: "root", label: "Root", children: [] }])).toEqual(["root"]);
+  expect(tree.snapshot()).toMatchObject({
+    children: [
+      {
+        state: { paint: { recipe: "tabs" } },
+        children: [{ state: { semantics: { selected: true } } }, { children: [{ kind: "badge" }] }],
+      },
+      { state: { layout: { hidden: false } } },
+      {
+        state: { layout: { hidden: true } },
+        children: [
+          {
+            children: [
+              { state: { semantics: { role: "treeitem", expanded: true } } },
+              { state: { semantics: { role: "treeitem" } } },
+            ],
+          },
+        ],
+      },
+      { kind: "label" },
+      { kind: "box", state: { layout: { grow: 1 } } },
+      { kind: "button", state: { paint: { recipe: "tint-button" } } },
+    ],
+  });
+  current.set("files");
+  expect(files.state.layout.hidden).toBe(false);
+  expect(status.state.layout.hidden).toBe(true);
+  tree.dispose();
+});
+
+test("typed layout refinements and reactive multi-shadows cover service status chrome", () => {
+  const enabled = signal(true);
+  const dot = new Dot(8).bindShadows(
+    computed(() =>
+      enabled.get()
+        ? [
+            { offsetX: 0, offsetY: 0, blur: 6, spread: 0, color: accent(0.6) },
+            { offsetX: 0, offsetY: 0, blur: 0, spread: 1, color: accent(0.5) },
+          ]
+        : [],
+    ),
+  );
+  const cell = new TableCell("value").sticky(2).vAlign("top").preWrap().wordBreak("break-word");
+  const layout = new Box()
+    .inlineFlex()
+    .gaps(4, 16)
+    .aspectRatio(1)
+    .bindPointerEnabled(enabled)
+    .children([dot, cell]);
+
+  expect(layout.snapshot()).toMatchObject({
+    state: {
+      layout: { inline: true, rowGap: 4, columnGap: 16, aspectRatio: 1 },
+      paint: { pointerEvents: "auto" },
+    },
+    children: [
+      { state: { paint: { shadows: [{ blur: 6 }, { spread: 1 }] } } },
+      {
+        state: {
+          layout: { stickyTop: 2, verticalAlign: "top" },
+          paint: { typography: { preWrap: true, wordBreak: "break-word" } },
+        },
+      },
+    ],
+  });
+  enabled.set(false);
+  expect(layout.state.paint.pointerEvents).toBe("none");
+  expect(dot.state.paint.shadows).toEqual([]);
+  layout.dispose();
 });

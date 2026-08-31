@@ -311,7 +311,9 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
       mode === undefined
         ? undefined
         : mode === "row" || mode === "column"
-          ? "flex"
+          ? changes.inline
+            ? "inline-flex"
+            : "flex"
           : mode === "grid"
             ? "grid"
             : "block",
@@ -343,6 +345,8 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   if ("shrink" in changes) setStyle(style, "flex-shrink", changes.shrink?.toString());
   if ("basis" in changes) setStyle(style, "flex-basis", changes.basis && length(changes.basis));
   if ("gap" in changes) setStyle(style, "gap", px(changes.gap));
+  if ("rowGap" in changes) setStyle(style, "row-gap", px(changes.rowGap));
+  if ("columnGap" in changes) setStyle(style, "column-gap", px(changes.columnGap));
   if ("padding" in changes) setStyle(style, "padding", changes.padding && insets(changes.padding));
   if ("margin" in changes) setStyle(style, "margin", changes.margin && insets(changes.margin));
   if ("align" in changes) {
@@ -396,6 +400,12 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
     );
   if ("tableColumnSpan" in changes && element instanceof HTMLTableCellElement)
     element.colSpan = changes.tableColumnSpan ?? 1;
+  if ("aspectRatio" in changes) setStyle(style, "aspect-ratio", changes.aspectRatio?.toString());
+  if ("stickyTop" in changes) {
+    setStyle(style, "position", changes.stickyTop === undefined ? undefined : "sticky");
+    setStyle(style, "top", px(changes.stickyTop));
+  }
+  if ("verticalAlign" in changes) setStyle(style, "vertical-align", changes.verticalAlign);
   if ("hidden" in changes) element.hidden = changes.hidden ?? false;
 }
 
@@ -437,6 +447,19 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       "box-shadow",
       shadow &&
         `${shadow.inset ? "inset " : ""}${shadow.offsetX}px ${shadow.offsetY}px ${shadow.blur}px ${shadow.spread}px ${color(shadow.color)}`,
+    );
+  }
+  if ("shadows" in changes) {
+    const shadows = changes.shadows;
+    setStyle(
+      style,
+      "box-shadow",
+      shadows
+        ?.map(
+          (shadow) =>
+            `${shadow.inset ? "inset " : ""}${shadow.offsetX}px ${shadow.offsetY}px ${shadow.blur}px ${shadow.spread}px ${color(shadow.color)}`,
+        )
+        .join(", "),
     );
   }
   if ("transform" in changes) setStyle(style, "transform", transform(changes.transform));
@@ -496,12 +519,15 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       "white-space",
       typography?.preLine
         ? "pre-line"
-        : typography?.nowrap === undefined
-          ? undefined
-          : typography.nowrap
-            ? "nowrap"
-            : "normal",
+        : typography?.preWrap
+          ? "pre-wrap"
+          : typography?.nowrap === undefined
+            ? undefined
+            : typography.nowrap
+              ? "nowrap"
+              : "normal",
     );
+    setStyle(style, "word-break", typography?.wordBreak);
     setStyle(
       style,
       "text-decoration",

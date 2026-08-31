@@ -72,6 +72,7 @@ export interface Insets {
 
 export interface LayoutState {
   readonly mode?: "block" | "row" | "column" | "grid" | "stack";
+  readonly inline?: boolean;
   readonly position?: "relative" | "absolute";
   readonly inset?: Insets;
   readonly width?: Length;
@@ -84,6 +85,8 @@ export interface LayoutState {
   readonly shrink?: number;
   readonly basis?: Length;
   readonly gap?: number;
+  readonly rowGap?: number;
+  readonly columnGap?: number;
   readonly padding?: Insets;
   readonly margin?: Insets;
   readonly align?: "start" | "center" | "end" | "stretch";
@@ -97,6 +100,9 @@ export interface LayoutState {
   readonly tableLayout?: "auto" | "fixed";
   readonly borderCollapse?: boolean;
   readonly tableColumnSpan?: number;
+  readonly aspectRatio?: number;
+  readonly stickyTop?: number;
+  readonly verticalAlign?: "top" | "middle" | "bottom";
   readonly hidden?: boolean;
 }
 
@@ -194,6 +200,8 @@ export interface TypographyState {
   readonly letterSpacing?: number;
   readonly ellipsis?: boolean;
   readonly preLine?: boolean;
+  readonly preWrap?: boolean;
+  readonly wordBreak?: "normal" | "break-all" | "break-word";
   readonly tabularNumbers?: boolean;
 }
 
@@ -230,6 +238,7 @@ export interface PaintState {
   readonly borderBottom?: BorderState;
   readonly borderLeft?: BorderState;
   readonly shadow?: ShadowState;
+  readonly shadows?: readonly ShadowState[];
   readonly transform?: TransformState;
   readonly motion?: MotionState;
   readonly states?: NamedPaintStates;

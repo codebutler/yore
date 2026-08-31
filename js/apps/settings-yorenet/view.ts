@@ -8,6 +8,7 @@
 // in from the retired Sharing app), and ./server-view.ts (folded in from the
 // retired Server app — the Web Site tab).
 
+import { signal, computed, type ReadSignal, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import {
   Window,
   Box,
@@ -15,13 +16,10 @@ import {
   TabbedPane,
   StatusBar,
   Span,
-  signal,
-  computed,
   success,
   fg,
-  type ReadSignal,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+  transparent,
+} from "../../../sdk/gui/retained-widgets.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { buildStatusView } from "./status-view.ts";
 import { buildSharingTabs } from "./sharing-view.ts";
@@ -41,14 +39,18 @@ interface Hooks {
 // ring when off — the per-tab on/off indicator shared by every service tab
 // label (mirrors settings-sharing's `led()` recipe).
 function tabLed(on: ReadSignal<boolean>): Dot {
-  return new Dot(8).bindColor(computed(() => (on.get() ? success(0.9) : "transparent"))).bindStyle(
-    "box-shadow",
-    computed(() =>
-      on.get()
-        ? `0 0 6px ${success(0.6)}, 0 0 0 1px ${success(0.5)}`
-        : `inset 0 0 0 1px ${fg(0.3)}`,
-    ),
-  );
+  return new Dot(8)
+    .bindColor(computed(() => (on.get() ? success(0.9) : transparent())))
+    .bindShadows(
+      computed(() =>
+        on.get()
+          ? [
+              { offsetX: 0, offsetY: 0, blur: 6, spread: 0, color: success(0.6) },
+              { offsetX: 0, offsetY: 0, blur: 0, spread: 1, color: success(0.5) },
+            ]
+          : [{ offsetX: 0, offsetY: 0, blur: 0, spread: 1, color: fg(0.3), inset: true }],
+      ),
+    );
 }
 
 function yoreNetSettingsView(

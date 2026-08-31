@@ -7,6 +7,7 @@
 // broadcasts hello + invalidates /Neighbors exactly like the retired app.
 // Model ops live in ./sharing-store.ts; this file is widgets + signals only.
 
+import { signal, computed, type ReadSignal } from "../../../sdk/gui/toolkit.ts";
 import {
   Box,
   Span,
@@ -17,14 +18,12 @@ import {
   Icon,
   Dot,
   EmptyState,
-  signal,
-  computed,
   each,
   accent,
   fg,
   success,
-  type ReadSignal,
-} from "../../../sdk/gui/toolkit.ts";
+  transparent,
+} from "../../../sdk/gui/retained-widgets.ts";
 import { onCleanup } from "../../../sdk/gui/view.ts";
 import {
   getSharingEnabled,
@@ -70,14 +69,18 @@ function iconTile(name: string, size: number, iconSize: number): Box {
 // An LED that lights green (with a soft glow) when its signal is on and
 // rests as a hollow dim ring when off.
 function led(on: ReadSignal<boolean>): Dot {
-  return new Dot(8).bindColor(computed(() => (on.get() ? success(0.9) : "transparent"))).bindStyle(
-    "box-shadow",
-    computed(() =>
-      on.get()
-        ? `0 0 6px ${success(0.6)}, 0 0 0 1px ${success(0.5)}`
-        : `inset 0 0 0 1px ${fg(0.3)}`,
-    ),
-  );
+  return new Dot(8)
+    .bindColor(computed(() => (on.get() ? success(0.9) : transparent())))
+    .bindShadows(
+      computed(() =>
+        on.get()
+          ? [
+              { offsetX: 0, offsetY: 0, blur: 6, spread: 0, color: success(0.6) },
+              { offsetX: 0, offsetY: 0, blur: 0, spread: 1, color: success(0.5) },
+            ]
+          : [{ offsetX: 0, offsetY: 0, blur: 0, spread: 1, color: fg(0.3), inset: true }],
+      ),
+    );
 }
 
 const hint = (text: string): Span =>
@@ -251,15 +254,9 @@ export function buildSharingTabs(): SharingTabsHandle {
     .minH(0)
     .gap(2)
     .padY(10)
-    .transition("opacity 120ms ease")
-    .bindStyle(
-      "opacity",
-      computed(() => (enabled.get() ? "1" : "0.45")),
-    )
-    .bindStyle(
-      "pointer-events",
-      computed(() => (enabled.get() ? "auto" : "none")),
-    )
+    .motion(["opacity"], 120)
+    .bindOpacity(computed(() => (enabled.get() ? 1 : 0.45)))
+    .bindPointerEnabled(enabled)
     .child(folderRows)
     .child(
       new Box()
@@ -302,15 +299,9 @@ export function buildSharingTabs(): SharingTabsHandle {
     .gap(8)
     .padX(14)
     .padY(12)
-    .transition("opacity 120ms ease")
-    .bindStyle(
-      "opacity",
-      computed(() => (shellOn.get() ? "1" : "0.45")),
-    )
-    .bindStyle(
-      "pointer-events",
-      computed(() => (shellOn.get() ? "auto" : "none")),
-    )
+    .motion(["opacity"], 120)
+    .bindOpacity(computed(() => (shellOn.get() ? 1 : 0.45)))
+    .bindPointerEnabled(shellOn)
     .child(
       hint(
         "Telnet (:23) is plaintext; ssh (:22) is encrypted and host-keyed — prefer " +

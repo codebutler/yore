@@ -296,6 +296,7 @@ function elementFor(
     case "code-editor":
       return document.createElement("div");
     case "label":
+    case "desktop-icon-label":
       return document.createElement("div");
     case "text-run":
     case "text":
@@ -1142,6 +1143,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
   const element = elementFor(snapshot.kind, compoundControl, snapshot.state.content);
   if (snapshot.kind === "screensaver-backdrop") element.id = "saver-backdrop";
   if (snapshot.kind === "preview-stamp") element.id = "preview-stamp";
+  if (snapshot.kind === "desktop-icon-label") element.dataset.role = "name";
   const documentRoot =
     snapshot.kind === "html-document" ? element.attachShadow({ mode: "open" }) : null;
   const attachment: Attachment = {

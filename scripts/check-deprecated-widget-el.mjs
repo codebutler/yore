@@ -43,7 +43,6 @@ const ceilings = new Map([
   ["js/apps/wine/engines/boxed/boxed-driver.ts", 1],
   ["js/apps/wine/rootless-host.ts", 1],
   ["js/apps/wine/wine-worker-shell.ts", 2],
-  ["js/desktop/index.ts", 1],
   ["js/dialog.ts", 6],
   ["js/folder-view.ts", 8],
   ["js/gecko/popup-host.ts", 1],

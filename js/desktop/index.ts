@@ -64,7 +64,8 @@ import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../quick-look.ts
 import { notify } from "../notify.ts";
 import { MenuItem } from "../../sdk/gui/menu.ts";
 import type { GlyphSpec } from "../icon-glyph.ts";
-import { Box } from "../../sdk/gui/toolkit.ts";
+import { RDesktopIconLabel } from "../../sdk/gui/widgets/desktop-icon-label.ts";
+import { mountRetainedDesktopIconLabel } from "../../sdk/platform/retained-desktop-icon.ts";
 
 // The slice of a VFS entry the desktop reads (structural — vfsList's
 // inferred union is looser than any single record type).
@@ -301,7 +302,7 @@ async function trashSpec(): Promise<IconSpec> {
 
 // ── Shared renderer ──────────────────────────────────────────────────
 
-function renderDesktopIcon(spec: IconSpec) {
+function renderDesktopIcon(spec: IconSpec): { node: HTMLElement; dispose: () => void } {
   const icon = document.createElement("yore-desktop-icon");
   icon.dataset.id = spec.id;
   if (spec.isBuiltin) {
@@ -326,14 +327,7 @@ function renderDesktopIcon(spec: IconSpec) {
   // (VFS-backed specs only — built-ins carry no entry).
   if (spec.entry) upgradeGlyphWhenDetected(glyphEl, spec.entry);
 
-  const label = new Box()
-    .maxW(88)
-    .align("center")
-    .lineHeight(1.1)
-    .wordBreak("break-word")
-    .text(spec.name).__deprecated_el;
-  label.dataset.role = "name";
-  icon.append(label);
+  const disposeLabel = mountRetainedDesktopIconLabel(new RDesktopIconLabel(spec.name), icon);
 
   // Shared click/dblclick/contextmenu wiring — right-click now
   // selects the icon before opening the menu (matches Filer).
@@ -383,7 +377,7 @@ function renderDesktopIcon(spec: IconSpec) {
       { dropEffect: "move" },
     );
   }
-  return icon;
+  return { node: icon, dispose: disposeLabel };
 }
 
 async function openEntry(entry: DesktopEntry) {
@@ -455,6 +449,7 @@ function showBrokenAliasToast(entry: DesktopEntry) {
 // notify). A generation counter guarantees only the most-recent run
 // touches the DOM.
 let rerenderGen = 0;
+let disposeDesktopIconLabels: Array<() => void> = [];
 async function rerender() {
   if (!desktopEl) return;
   const myGen = ++rerenderGen;
@@ -511,9 +506,11 @@ async function rerender() {
 
   /** @type {IconSpec[]} */
   const specs: IconSpec[] = [...mainSpecs, trash];
-  const nodes = specs.map(renderDesktopIcon);
+  const rendered = specs.map(renderDesktopIcon);
+  for (const dispose of disposeDesktopIconLabels) dispose();
+  disposeDesktopIconLabels = rendered.map(({ dispose }) => dispose);
   while (desktopEl.firstChild) desktopEl.removeChild(desktopEl.firstChild);
-  for (const node of nodes) {
+  for (const { node } of rendered) {
     if (selectedIds.has(node.dataset.id)) node.classList.add("is-selected");
     desktopEl.appendChild(node);
   }

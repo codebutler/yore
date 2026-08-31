@@ -1,0 +1,20 @@
+docs/superpowers/plans/2026-08-16-yoreui-dom-public-api-removal.html
+  s_c3b6ea9ab7a35c::t_4117bc38a6f43d 99-101,354-358,398-402,437-441,903-905,945-947
+  s_c3b6ea9ab7a35c::t_3822c47f96469a 1486-1586
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "389a62cce2c16e7f62efde5635f13bf6c269b057",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

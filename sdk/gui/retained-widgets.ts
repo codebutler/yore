@@ -5,9 +5,6 @@
 // that still collide with legacy implementations move underneath that façade.
 // Do not add widget implementations or new long-lived app API here.
 
-import { effect, root as ownerRoot, type ReadSignal } from "./reactive.ts";
-import { RetainedKeyedChildren, RetainedNode } from "./retained.ts";
-
 export type {
   CanvasPrimitive,
   CodeEditorLanguage,
@@ -24,6 +21,10 @@ export type {
   RichTextSelection,
 } from "../platform/renderer/types.ts";
 export type { ReorderableOpts } from "./drag-reorder.ts";
+export { bindKeyed } from "./bind-keyed.ts";
+export { each } from "./each.ts";
+export { bindRetained } from "./bind-retained.ts";
+import { bindRetained } from "./bind-retained.ts";
 
 export * from "./widgets/widget.ts";
 import {
@@ -301,53 +302,6 @@ import { RDataTable } from "./widgets/data-table.ts";
 
 export { RSegmented } from "./widgets/segmented.ts";
 import { RSegmented } from "./widgets/segmented.ts";
-
-export function bindRetained(render: () => RetainedNode): RBox {
-  const slot = new RBox();
-  let current: RetainedNode | null = null;
-  slot.own(
-    effect(() => {
-      current?.dispose();
-      current = render();
-      slot.replaceChildren([current]);
-    }),
-  );
-  return slot;
-}
-
-export function bindKeyed<T, K>(
-  parent: RetainedNode,
-  source: ReadSignal<readonly T[]>,
-  key: (value: T) => K,
-  create: (value: T) => RetainedNode,
-): RetainedNode {
-  const keyed = new RetainedKeyedChildren<T, K>();
-  parent.own(keyed.dispose.bind(keyed));
-  parent.own(
-    effect(() => {
-      parent.replaceChildren(
-        keyed.reconcile(source.get(), key, (value) => {
-          let node!: RetainedNode;
-          let dispose!: () => void;
-          ownerRoot((scopeDispose) => {
-            dispose = scopeDispose;
-            node = create(value);
-          });
-          return { node, dispose };
-        }),
-      );
-    }),
-  );
-  return parent;
-}
-
-export function each<T, THost extends RWidget = RBox>(
-  source: ReadSignal<readonly T[]>,
-  create: (value: T) => RetainedNode,
-  host?: THost,
-): THost {
-  return bindKeyed(host ?? new RBox(), source, (value) => value, create) as THost;
-}
 
 // Stage-1 compatibility surface: these are the existing semantic authoring
 // names, backed by retained state. The R-prefixed names remain temporarily for

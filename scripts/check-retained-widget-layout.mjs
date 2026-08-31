@@ -1,0 +1,84 @@
+#!/usr/bin/env bun
+// #950 source-layout gate: retained widget implementations are one per file,
+// while retained-widgets.ts remains a compatibility barrel with no logic.
+
+import ts from "typescript-api";
+import { readFileSync, readdirSync } from "node:fs";
+import { basename, join } from "node:path";
+
+const root = process.cwd();
+const barrelPath = join(root, "sdk/gui/retained-widgets.ts");
+const widgetsPath = join(root, "sdk/gui/widgets");
+
+function parse(path) {
+  return ts.createSourceFile(
+    path,
+    readFileSync(path, "utf8"),
+    ts.ScriptTarget.ES2022,
+    true,
+    ts.ScriptKind.TS,
+  );
+}
+
+function isExported(node) {
+  return node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ?? false;
+}
+
+function kebabCase(name) {
+  return name
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
+    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .toLowerCase();
+}
+
+const findings = [];
+const barrel = parse(barrelPath);
+for (const statement of barrel.statements) {
+  if (ts.isClassDeclaration(statement) || ts.isFunctionDeclaration(statement)) {
+    const { line, character } = barrel.getLineAndCharacterOfPosition(statement.getStart(barrel));
+    findings.push(
+      `sdk/gui/retained-widgets.ts:${line + 1}:${character + 1}: compatibility barrel contains an implementation`,
+    );
+  }
+}
+
+let widgetCount = 0;
+for (const name of readdirSync(widgetsPath).filter(
+  (entry) => entry.endsWith(".ts") && !entry.endsWith(".test.ts"),
+)) {
+  const path = join(widgetsPath, name);
+  const source = parse(path);
+  const widgets = source.statements.filter((statement) => {
+    if (!ts.isClassDeclaration(statement) || !statement.name || !isExported(statement))
+      return false;
+    if (statement.name.text === "RWidget") return true;
+    return statement.heritageClauses?.some((clause) =>
+      clause.types.some((type) => {
+        const parent = type.expression;
+        return ts.isIdentifier(parent) && parent.text.startsWith("R");
+      }),
+    );
+  });
+  widgetCount += widgets.length;
+  if (widgets.length > 1) {
+    findings.push(`sdk/gui/widgets/${name}: contains ${widgets.length} retained widget classes`);
+  }
+  for (const widget of widgets) {
+    const expected = `${kebabCase(widget.name.text.slice(1))}.ts`;
+    if (basename(path) !== expected) {
+      findings.push(
+        `sdk/gui/widgets/${name}: ${widget.name.text} belongs in sdk/gui/widgets/${expected}`,
+      );
+    }
+  }
+}
+
+if (findings.length > 0) {
+  console.error("✗ retained widget source-layout gate failed:\n");
+  for (const finding of findings) console.error(`  ${finding}`);
+  process.exit(1);
+}
+
+console.log(
+  `✓ retained widget source-layout gate: ${widgetCount} widgets are one per file and retained-widgets.ts is logic-free.`,
+);

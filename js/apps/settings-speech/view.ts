@@ -6,11 +6,11 @@
 // this window is a view onto them, so Text's Voice submenu and this panel
 // stay in sync.
 
+import { signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import {
   Window,
   Box,
   Label,
-  Widget,
   Span,
   Button,
   Checkbox,
@@ -18,11 +18,8 @@ import {
   Slider,
   Icon,
   FormRow,
-  signal,
-  computed,
   fg,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../../sdk/gui/retained-widgets.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
   createVoice,
@@ -86,11 +83,12 @@ function speechView(
     void voice.speak(text);
   }
 
-  function speakerButton(onClick: () => void): Widget {
+  function speakerButton(onClick: () => void): Button {
     // Square glyph button: zero out the Button face's padding/minW and
     // flex-center the icon (flexRow also centers vertically). size pins the
     // 1em px-icon at 16px.
-    return new Button("")
+    return new Button()
+      .text("")
       .minW(0)
       .w(26)
       .h(26)
@@ -115,7 +113,7 @@ function speechView(
         ...engines.map((e) => ({
           value: e.id,
           label: e.short,
-          trailingIcon: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
+          trailingIcon: e.id === DEFAULT_ENGINE ? "star-solid" : undefined,
         })),
       ]),
     )
@@ -231,7 +229,7 @@ function speechView(
         .gap(2)
         .child(delaySlider)
         .child(delayTicks)
-        .child(new Label().size(16).opacity(0.65).align("center").text("Seconds")),
+        .child(new Label().size(16).opacity(0.65).textAlign("center").text("Seconds")),
     )
     .child(
       speakerButton(() => {

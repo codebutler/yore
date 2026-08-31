@@ -154,6 +154,8 @@ function elementFor(kind: WidgetKind, compoundCheckControl = false): HTMLElement
       return document.createElement("select");
     case "option":
       return document.createElement("option");
+    case "option-group":
+      return document.createElement("optgroup");
     case "progress":
       return document.createElement("progress");
     case "fieldset":
@@ -297,6 +299,7 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   }
   if ("grow" in changes) setStyle(style, "flex-grow", changes.grow?.toString());
   if ("shrink" in changes) setStyle(style, "flex-shrink", changes.shrink?.toString());
+  if ("basis" in changes) setStyle(style, "flex-basis", changes.basis && length(changes.basis));
   if ("gap" in changes) setStyle(style, "gap", px(changes.gap));
   if ("padding" in changes) setStyle(style, "padding", changes.padding && insets(changes.padding));
   if ("margin" in changes) setStyle(style, "margin", changes.margin && insets(changes.margin));
@@ -528,7 +531,9 @@ function applyNamedPaintStates(element: HTMLElement, states: PaintState["states"
 
 function applyContent(attachment: Attachment, changes: Partial<ContentState>): void {
   const { element, kind } = attachment;
-  if ("text" in changes && attachment.contentElement) {
+  if ("text" in changes && kind === "option-group" && element instanceof HTMLOptGroupElement) {
+    element.label = changes.text ?? "";
+  } else if ("text" in changes && attachment.contentElement) {
     const value = changes.text ?? "";
     if (attachment.contentElement.textContent !== value)
       attachment.contentElement.textContent = value;
@@ -542,6 +547,9 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
     attachment.iconClass = name ? `px-${name}` : null;
     element.classList.toggle("px-icon", !!name);
     if (attachment.iconClass) element.classList.add(attachment.iconClass);
+  }
+  if ("trailingIcon" in changes && kind === "option") {
+    setAttribute(element, "data-yore-trailing-icon", changes.trailingIcon);
   }
   if (element instanceof HTMLImageElement) {
     if ("imageSource" in changes) {

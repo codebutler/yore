@@ -294,6 +294,46 @@ test("retained controls synchronize typed native value events", () => {
   ]);
 });
 
+test("grouped selects and bound slider ranges stay semantic", () => {
+  const sliderValue = signal(0);
+  const slider = new Slider({ min: -100, max: 100, step: 5 }).bindValue(sliderValue);
+  const select = new Select([
+    { header: "SAM" },
+    { value: "sam", label: "1982 robot" },
+    { header: "eSpeak" },
+    { value: "espeak", label: "classic synth", trailingIcon: "star-solid" },
+  ]).value("espeak");
+
+  expect(select.snapshot()).toMatchObject({
+    kind: "select",
+    children: [
+      {
+        kind: "option-group",
+        state: { content: { text: "SAM" }, semantics: { role: "group", label: "SAM" } },
+        children: [{ kind: "option", state: { control: { value: "sam" } } }],
+      },
+      {
+        kind: "option-group",
+        state: { content: { text: "eSpeak" } },
+        children: [
+          {
+            kind: "option",
+            state: {
+              content: { text: "classic synth", trailingIcon: "star-solid" },
+              control: { value: "espeak" },
+            },
+          },
+        ],
+      },
+    ],
+  });
+  expect(slider.snapshot()).toMatchObject({
+    state: { control: { value: "0", min: -100, max: 100, step: 5 } },
+  });
+  sliderValue.set(35);
+  expect(slider.state.control.value).toBe("35");
+});
+
 test("labeled check controls and edge borders stay semantic", () => {
   const checkbox = new Checkbox("Remember me").checked(true).disabled();
   const footer = new Box().borderTop(fg(0.15)).borderRight(accent(0.3), 2).child(checkbox);
@@ -379,6 +419,7 @@ test("single-line inputs keep their source-compatible flexible geometry", () => 
       layout: {
         grow: 1,
         shrink: 1,
+        basis: { unit: "px", value: 0 },
         minWidth: { unit: "px", value: 0 },
         height: { unit: "px", value: 26 },
       },

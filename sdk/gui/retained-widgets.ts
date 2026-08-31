@@ -159,7 +159,7 @@ export class RWidget extends RetainedNode {
   }
 
   grow(value = 1): this {
-    return this.layout({ grow: value, shrink: 1 });
+    return this.layout({ grow: value, shrink: 1, basis: px(0) });
   }
 
   shrink(value = 1): this {
@@ -882,9 +882,31 @@ export class RRadio extends RCheckControl {
 }
 
 export class RSlider extends RWidget {
-  constructor(value = 0, min = 0, max = 100, step = 1) {
+  constructor(opts?: { min: number; max: number; step?: number });
+  constructor(value?: number, min?: number, max?: number, step?: number);
+  constructor(
+    valueOrOpts: number | { min: number; max: number; step?: number } = 0,
+    min = 0,
+    max = 100,
+    step = 1,
+  ) {
     super("slider");
-    this.control({ value: String(value), min, max, step, enabled: true }).semantics({
+    const opts =
+      typeof valueOrOpts === "number"
+        ? { value: valueOrOpts, min, max, step }
+        : {
+            value: (valueOrOpts.min + valueOrOpts.max) / 2,
+            min: valueOrOpts.min,
+            max: valueOrOpts.max,
+            step: valueOrOpts.step ?? 1,
+          };
+    this.control({
+      value: String(opts.value),
+      min: opts.min,
+      max: opts.max,
+      step: opts.step,
+      enabled: true,
+    }).semantics({
       role: "slider",
     });
   }
@@ -893,23 +915,68 @@ export class RSlider extends RWidget {
     return this.control({ value: String(value) });
   }
 
+  bindValue(value: ReadSignal<number>): this {
+    return this.own(effect(() => this.value(value.get())));
+  }
+
   onInput(handler: (value: number) => void): this {
     return this.onInputEvent((event) => handler(Number(event.value)));
   }
 }
 
+export interface RSelectOption {
+  readonly value: string;
+  readonly label: string;
+  readonly trailingIcon?: string;
+}
+
+export interface RSelectHeader {
+  readonly header: string;
+}
+
+export type RSelectEntry = RSelectOption | RSelectHeader;
+
+function isSelectOption(entry: RSelectEntry): entry is RSelectOption {
+  return "value" in entry;
+}
+
 export class ROption extends RWidget {
-  constructor(value: string, label: string) {
+  constructor(value: string, label: string, trailingIcon?: string) {
     super("option");
-    this.content({ text: label }).control({ value }).semantics({ role: "option" });
+    this.content({ text: label, trailingIcon }).control({ value }).semantics({ role: "option" });
+  }
+}
+
+export class ROptionGroup extends RWidget {
+  constructor(label: string, options: readonly RSelectOption[]) {
+    super("option-group");
+    this.content({ text: label })
+      .semantics({ role: "group", label })
+      .children(
+        options.map((option) => new ROption(option.value, option.label, option.trailingIcon)),
+      );
   }
 }
 
 export class RSelect extends RWidget {
-  constructor(options: readonly { value: string; label: string }[] = []) {
+  constructor(entries: readonly RSelectEntry[] = []) {
     super("select", "select");
     this.control({ enabled: true });
-    this.children(options.map((option) => new ROption(option.value, option.label)));
+    let group: { label: string; options: RSelectOption[] } | null = null;
+    for (const entry of entries) {
+      if (!isSelectOption(entry)) {
+        group = { label: entry.header, options: [] };
+        this.child(new ROptionGroup(group.label, group.options));
+      } else if (group) {
+        group.options.push(entry);
+        const current = this.childNodes.at(-1);
+        if (current instanceof ROptionGroup) {
+          current.child(new ROption(entry.value, entry.label, entry.trailingIcon));
+        }
+      } else {
+        this.child(new ROption(entry.value, entry.label, entry.trailingIcon));
+      }
+    }
   }
 
   value(value: string): this {
@@ -1268,6 +1335,7 @@ export {
   RRadio as Radio,
   RSlider as Slider,
   ROption as Option,
+  ROptionGroup as OptionGroup,
   RSelect as Select,
   RProgress as Progress,
   RList as List,

@@ -32,6 +32,7 @@ export type WidgetKind =
   | "slider"
   | "select"
   | "option"
+  | "option-group"
   | "progress"
   | "list"
   | "tree"
@@ -75,6 +76,7 @@ export interface LayoutState {
   readonly maxHeight?: Length;
   readonly grow?: number;
   readonly shrink?: number;
+  readonly basis?: Length;
   readonly gap?: number;
   readonly padding?: Insets;
   readonly margin?: Insets;
@@ -212,6 +214,7 @@ export interface ContentState {
   readonly text?: string;
   readonly headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
   readonly icon?: string;
+  readonly trailingIcon?: string;
   readonly imageSource?: string;
   readonly imageAlt?: string;
   readonly tooltip?: string;

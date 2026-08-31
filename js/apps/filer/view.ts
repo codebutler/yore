@@ -136,11 +136,9 @@ export function buildFilerView(
   // widget). items("stretch") is a deliberate override of the toolbar's
   // centered default — the path bar and mode toggle fill the row height
   // (the classic .yore-filer-toolbar was a stretch row).
-  const toolbar = new Toolbar()
-    .items("stretch")
-    .child(pathBarBox)
-    .child(modeToggle)
-    .child(findButton);
+  const toolbar = new Toolbar().items("stretch").child(pathBarBox);
+  toolbar.mountRetainedRoot(modeToggle);
+  toolbar.child(findButton);
 
   // .yore-filer-find-scope / .yore-filer-find-count.
   const findScope = new Label()

@@ -302,7 +302,7 @@ export async function pickPath({
       },
     },
   );
-  topbar.child(viewToggle);
+  topbar.mountRetainedRoot(viewToggle);
 
   const view = createFolderView({
     path: currentPath,

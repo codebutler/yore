@@ -105,6 +105,7 @@ export interface LayoutState {
   readonly contentAlign?: "start" | "center" | "end" | "stretch" | "between" | "around";
   readonly wrap?: boolean;
   readonly columns?: number;
+  readonly columnTracks?: readonly Length[];
   readonly autoColumnsMin?: number;
   readonly columnSpan?: number;
   readonly overflowX?: "visible" | "hidden" | "auto" | "scroll";

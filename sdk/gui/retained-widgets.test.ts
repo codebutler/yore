@@ -24,7 +24,9 @@ import {
   InlineCode,
   Input,
   Label,
+  LabeledToolButton,
   List,
+  ListDetail,
   ListRow,
   Legend,
   Notice,
@@ -60,10 +62,12 @@ import {
   VirtualList,
   Window,
   accent,
+  autoLength,
   background,
   bgButton,
   bgInput,
   fg,
+  fr,
   percent,
   rgb,
   transparent,
@@ -191,6 +195,13 @@ test("typed layout and content primitives produce closed semantic state", () => 
   adaptive.cols(3);
   expect(adaptive.state.layout).toMatchObject({ mode: "grid", columns: 3 });
   expect(adaptive.state.layout.autoColumnsMin).toBeUndefined();
+  const tracked = new Grid().gridTracks([autoLength(), fr(1)]);
+  expect(tracked.state.layout).toMatchObject({
+    mode: "grid",
+    columnTracks: [{ unit: "auto" }, { unit: "fraction", value: 1 }],
+  });
+  tracked.cols(2);
+  expect(tracked.state.layout.columnTracks).toBeUndefined();
 });
 
 test("retained SplitView composes a clamped pixel divider with stable pane identity", () => {
@@ -390,6 +401,56 @@ test("retained SplitView supports fixed far panes, ratio axes, and reactive coll
   ).toEqual({ type: "prevent-default" });
   expect(ratioA.state.layout.basis).toEqual({ unit: "percent", value: 37 });
   ratio.dispose();
+});
+
+test("retained toolbar and master-detail recipes compose only retained base widgets", () => {
+  const action = new LabeledToolButton("toolcase", "Settings");
+  expect(action.snapshot()).toMatchObject({
+    kind: "button",
+    state: {
+      layout: { mode: "column", gap: 3, minWidth: { unit: "px", value: 56 } },
+      paint: {
+        recipe: "ghost-button",
+        typography: { lineHeight: 1 },
+        states: { hover: { border: { width: 1 } }, pressed: { border: { width: 1 } } },
+      },
+      content: { tooltip: "Settings" },
+      semantics: { role: "button", label: "Settings" },
+    },
+    children: [
+      { kind: "icon", state: { content: { icon: "toolcase" } } },
+      { kind: "label", state: { content: { text: "Settings" } } },
+    ],
+  });
+
+  const listHeader = new Toolbar().text("Machines");
+  const detailHeader = new Label("Details");
+  const list = new Box().text("List");
+  const detail = new Box().text("Detail");
+  const frame = new ListDetail(list, detail, {
+    listHeader,
+    detailHeader,
+    mode: "px",
+    defaultPx: 200,
+    min: 150,
+    max: 400,
+  });
+  expect(frame.paneA.childNodes).toEqual([listHeader, list]);
+  expect(frame.paneB.childNodes).toEqual([detailHeader, detail]);
+  expect(frame.paneA.state.layout).toMatchObject({
+    width: { unit: "px", value: 200 },
+    minWidth: { unit: "px", value: 0 },
+    minHeight: { unit: "px", value: 0 },
+  });
+  expect(frame.paneB.state.paint.background).toEqual({ token: "accent", opacity: 0.04 });
+  expect(list.parent).toBe(frame.paneA);
+  expect(detail.parent).toBe(frame.paneB);
+
+  const bare = new ListDetail(new Box(), new Box(), { detailBg: "none" });
+  expect(bare.paneB.state.paint.background).toBeUndefined();
+  frame.dispose();
+  bare.dispose();
+  action.dispose();
 });
 
 test("retained SearchField keeps two-way value, actions, and clear identity", () => {

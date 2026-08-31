@@ -122,13 +122,16 @@ const RETAINED_CSS = `
 [data-yore-paint-pressed~="opacity"]:active:not(:disabled) { opacity:var(--yore-pressed-opacity) !important; }
 [data-yore-paint-pressed~="weight"]:active:not(:disabled) { font-weight:var(--yore-pressed-weight) !important; }
 [data-yore-paint-pressed~="transform"]:active:not(:disabled) { transform:var(--yore-pressed-transform) !important; }
-[data-yore-paint-selected~="background"]:is([aria-selected="true"],[aria-pressed="true"]) { background-color:var(--yore-selected-background) !important; }
-[data-yore-paint-selected~="foreground"]:is([aria-selected="true"],[aria-pressed="true"]) { color:var(--yore-selected-foreground) !important; }
-[data-yore-paint-selected~="border"]:is([aria-selected="true"],[aria-pressed="true"]) { border:var(--yore-selected-border) !important; }
-[data-yore-paint-selected~="shadow"]:is([aria-selected="true"],[aria-pressed="true"]) { box-shadow:var(--yore-selected-shadow) !important; }
-[data-yore-paint-selected~="opacity"]:is([aria-selected="true"],[aria-pressed="true"]) { opacity:var(--yore-selected-opacity) !important; }
-[data-yore-paint-selected~="weight"]:is([aria-selected="true"],[aria-pressed="true"]) { font-weight:var(--yore-selected-weight) !important; }
-[data-yore-paint-selected~="transform"]:is([aria-selected="true"],[aria-pressed="true"]) { transform:var(--yore-selected-transform) !important; }
+/* The repeated :is raises selected to the same specificity as hover's
+ * :hover:not(:disabled); source order then preserves the retained contract
+ * that signal-selected paint wins while the pointer rests on the row. */
+[data-yore-paint-selected~="background"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { background-color:var(--yore-selected-background) !important; }
+[data-yore-paint-selected~="foreground"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { color:var(--yore-selected-foreground) !important; }
+[data-yore-paint-selected~="border"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { border:var(--yore-selected-border) !important; }
+[data-yore-paint-selected~="shadow"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { box-shadow:var(--yore-selected-shadow) !important; }
+[data-yore-paint-selected~="opacity"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { opacity:var(--yore-selected-opacity) !important; }
+[data-yore-paint-selected~="weight"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { font-weight:var(--yore-selected-weight) !important; }
+[data-yore-paint-selected~="transform"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { transform:var(--yore-selected-transform) !important; }
 [data-yore-paint-focus~="background"]:focus { background-color:var(--yore-focus-background) !important; }
 [data-yore-paint-focus~="foreground"]:focus { color:var(--yore-focus-foreground) !important; }
 [data-yore-paint-focus~="border"]:focus { border:var(--yore-focus-border) !important; }
@@ -507,13 +510,15 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
       "flex-wrap",
       changes.wrap === undefined ? undefined : changes.wrap ? "wrap" : "nowrap",
     );
-  if ("columns" in changes || "autoColumnsMin" in changes) {
+  if ("columns" in changes || "columnTracks" in changes || "autoColumnsMin" in changes) {
     const template =
-      changes.autoColumnsMin !== undefined
-        ? `repeat(auto-fill, minmax(${changes.autoColumnsMin}px, 1fr))`
-        : changes.columns !== undefined
-          ? `repeat(${changes.columns}, minmax(0, 1fr))`
-          : undefined;
+      changes.columnTracks !== undefined
+        ? changes.columnTracks.map(length).join(" ")
+        : changes.autoColumnsMin !== undefined
+          ? `repeat(auto-fill, minmax(${changes.autoColumnsMin}px, 1fr))`
+          : changes.columns !== undefined
+            ? `repeat(${changes.columns}, minmax(0, 1fr))`
+            : undefined;
     setStyle(style, "grid-template-columns", template);
   }
   if ("columnSpan" in changes)

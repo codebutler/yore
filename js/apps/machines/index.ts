@@ -1092,7 +1092,8 @@ export function createMachines() {
     },
     {
       onShow: () => refresh(),
-      onQuit: () => {
+      onQuit: (quittingView) => {
+        quittingView.dispose();
         // Force-quit / kill path. The registry does NOT await onQuit, so this
         // is best-effort — kick off the same disk→snapshot→destroy chain used
         // by Power Off / pagehide (serialize with any in-flight autosave) and

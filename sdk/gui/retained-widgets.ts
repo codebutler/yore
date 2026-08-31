@@ -391,7 +391,12 @@ export class RWidget extends RetainedNode {
   }
 
   gridCols(value: number): this {
-    return this.layout({ mode: "grid", columns: value, autoColumnsMin: undefined });
+    return this.layout({
+      mode: "grid",
+      columns: value,
+      columnTracks: undefined,
+      autoColumnsMin: undefined,
+    });
   }
 
   cols(value: number): this {
@@ -399,7 +404,21 @@ export class RWidget extends RetainedNode {
   }
 
   gridAutoColumns(minWidth: number): this {
-    return this.layout({ mode: "grid", columns: undefined, autoColumnsMin: minWidth });
+    return this.layout({
+      mode: "grid",
+      columns: undefined,
+      columnTracks: undefined,
+      autoColumnsMin: minWidth,
+    });
+  }
+
+  gridTracks(tracks: readonly Length[]): this {
+    return this.layout({
+      mode: "grid",
+      columns: undefined,
+      columnTracks: [...tracks],
+      autoColumnsMin: undefined,
+    });
   }
 
   colSpan(value: number): this {
@@ -570,6 +589,10 @@ export class RWidget extends RetainedNode {
     return this.own(effect(() => this.paint({ background: value.get() })));
   }
 
+  bindForeground(value: ReadSignal<ThemeColor>): this {
+    return this.own(effect(() => this.paint({ foreground: value.get() })));
+  }
+
   size(value: number): this {
     return this.paint({ typography: { ...this.state.paint.typography, size: value } });
   }
@@ -633,6 +656,13 @@ export class RWidget extends RetainedNode {
   selected(value: ReadSignal<boolean>, apply: (style: RStyleRefinement) => void): this {
     this.#stateStyle("selected", apply);
     return this.own(effect(() => this.semantics({ selected: value.get() })));
+  }
+
+  selectedSolid(value: ReadSignal<boolean>, apply?: (style: RStyleRefinement) => void): this {
+    return this.selected(value, (style) => {
+      style.bg(rAccent(0.85)).color(rWindow());
+      apply?.(style);
+    });
   }
 
   pressed(value: ReadSignal<boolean>, apply: (style: RStyleRefinement) => void): this {
@@ -1923,6 +1953,33 @@ export class RSplitView extends RBox {
   }
 }
 
+export interface RListDetailOptions extends RSplitViewOptions {
+  readonly listHeader?: RWidget;
+  readonly detailHeader?: RWidget;
+  readonly detailBg?: ThemeColor | "none";
+}
+
+export type ListDetailOpts = RListDetailOptions;
+
+/** Resizable master/detail composition with optional pane headers and the
+ *  standard detail tint. Both caller widgets retain identity inside stable
+ *  pane wrappers. */
+export class RListDetail extends RSplitView {
+  constructor(list: RWidget, detail: RWidget, opts: RListDetailOptions = {}) {
+    const { listHeader, detailHeader, detailBg, ...splitOptions } = opts;
+    const listPane = new RBox().flexCol().minW(0).minH(0).grow();
+    if (listHeader) listPane.child(listHeader);
+    listPane.child(list.grow().minH(0));
+
+    const detailPane = new RBox().flexCol().minW(0).minH(0).grow();
+    if (detailBg !== "none") detailPane.bg(detailBg ?? rAccent(0.04));
+    if (detailHeader) detailPane.child(detailHeader);
+    detailPane.child(detail.grow().minH(0));
+
+    super(listPane, detailPane, { mode: "ratio", defaultRatio: 0.35, ...splitOptions });
+  }
+}
+
 export class RStatTile extends RBox {
   readonly valueWidget: RLabel;
 
@@ -2425,6 +2482,30 @@ export class RGhostButton extends RButton {
   }
 }
 
+/** Vertical icon-over-label action used by application toolbars. */
+export class RLabeledToolButton extends RGhostButton {
+  constructor(icon: string, label: string) {
+    super();
+    this.flexCol()
+      .items("center")
+      .justify("center")
+      .gap(3)
+      .minW(56)
+      .padX(8)
+      .padY(5)
+      .rounded(4)
+      .color(rForeground(0.9))
+      .cursor("pointer")
+      .lineHeight(1)
+      .hover((style) => style.border(rForeground(0.2)).bg(rForeground(0.06)))
+      .active((style) => style.bg(rAccent(0.18)).border(rAccent(0.4)))
+      .tooltip(label)
+      .ariaLabel(label)
+      .child(new RIcon(icon).w(22).h(22))
+      .child(new RLabel(label).size(12));
+  }
+}
+
 export class RStatusToggle extends RGhostButton {
   constructor(
     pressed: Signal<boolean>,
@@ -2532,6 +2613,10 @@ class RTextControl extends RWidget {
 
   bindDisabled(value: ReadSignal<boolean>): this {
     return this.own(effect(() => this.control({ enabled: !value.get() })));
+  }
+
+  disabled(value = true): this {
+    return this.control({ enabled: !value });
   }
 
   bindReadOnly(value: ReadSignal<boolean>): this {
@@ -3742,6 +3827,7 @@ export {
   RSectionHeader as SectionHeader,
   RSidebar as Sidebar,
   RSplitView as SplitView,
+  RListDetail as ListDetail,
   RStatTile as StatTile,
   RIconGrid as IconGrid,
   RTree as Tree,
@@ -3759,6 +3845,7 @@ export {
   RToolButton as ToolButton,
   RButton as Button,
   RGhostButton as GhostButton,
+  RLabeledToolButton as LabeledToolButton,
   RStatusToggle as StatusToggle,
   RInput as Input,
   RTextArea as TextArea,

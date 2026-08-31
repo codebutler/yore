@@ -544,6 +544,21 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     store.addShareRoot(path);
   }
 
+  const taggedRow = new Box()
+    .flexRow()
+    .items("center")
+    .gap(6)
+    .color(fg())
+    .child(new Span("Tagged: "))
+    .child(
+      new Span()
+        .weight(700)
+        .bindText(
+          computed(() => `${store.libraryStats().tagged}/${store.libraryStats().taggedTotal}`),
+        ),
+    );
+  taggedRow.mountRetainedRoot(libProgress);
+
   const libStatsBox = new Box().grow().flexCol();
   libStatsBox
     .child(
@@ -555,22 +570,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
           new Span().bindText(computed(() => ` files (${fmtBytes(store.libraryStats().bytes)})`)),
         ),
     )
-    .child(
-      new Box()
-        .flexRow()
-        .items("center")
-        .gap(6)
-        .color(fg())
-        .child(new Span("Tagged: "))
-        .child(
-          new Span()
-            .weight(700)
-            .bindText(
-              computed(() => `${store.libraryStats().tagged}/${store.libraryStats().taggedTotal}`),
-            ),
-        )
-        .child(libProgress),
-    )
+    .child(taggedRow)
     .child(
       new Span()
         .color(fg(0.7))

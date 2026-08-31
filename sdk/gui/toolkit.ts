@@ -111,6 +111,7 @@ export { RNotice as Notice } from "./widgets/notice.ts";
 export { RBadge, RBadge as Badge } from "./widgets/badge.ts";
 export { RDot, RDot as Dot } from "./widgets/dot.ts";
 export { RInlineCode, RInlineCode as InlineCode } from "./widgets/inline-code.ts";
+export { RProgress, RProgress as Progress } from "./widgets/progress.ts";
 // Transitional names for dependency-closed retained subtrees that coexist
 // with legacy widgets during #950. Applications still import the public
 // toolkit facade; implementations remain one-per-file under ./widgets.
@@ -118,6 +119,7 @@ export { RBox } from "./widgets/box.ts";
 export { RBold } from "./widgets/bold.ts";
 export { RSidebar, type RSidebarGroup } from "./widgets/sidebar.ts";
 export {
+  percent,
   rAccent,
   rDanger,
   rForeground,
@@ -3109,7 +3111,7 @@ export interface DataTableColumn<T> {
   readonly accessor: (row: T) => string | number;
   /** Custom cell content. The engine's default when omitted is the accessor
    *  value, stringified. */
-  readonly cell?: (row: T) => string | number | Widget;
+  readonly cell?: (row: T) => string | number | Widget | RetainedNode;
   readonly sortable?: boolean;
   readonly resizable?: boolean;
   readonly width?: number;
@@ -3334,7 +3336,8 @@ export class DataTable<T = unknown> extends Widget {
           );
         if (spec.align) cell.align(spec.align);
         const content = spec.cell?.(cellValue.row) ?? spec.accessor(cellValue.row);
-        if (content instanceof Widget) cell.child(content);
+        if (content instanceof RetainedNode) cell.mountRetainedRoot(content);
+        else if (content instanceof Widget) cell.child(content);
         else cell.text(String(content ?? ""));
         row.child(cell);
       }
@@ -4019,111 +4022,6 @@ export class Checkbox extends Widget {
     this.input.disabled = on;
     if (on) this.cursor("default");
     return this;
-  }
-}
-
-// A composed progress bar. The track and fill are ordinary widgets so both
-// determinate and indeterminate presentation stay in the fluent style system;
-// no native progress pseudo-elements or owner stylesheet are needed.
-const CHUNK_PX = 13; // solid block period: 11px block + 2px gap
-let progressMarch: Keyframes | null = null;
-function progressMarchKeyframes(): Keyframes {
-  return (progressMarch ??= keyframes("yore-progress-march", {
-    to: { backgroundPosition: "-14px 0" },
-  }));
-}
-
-class ProgressFill extends Box {
-  constructor() {
-    super();
-    this.h("100%").flexNone().transition("width", 200, "linear");
-  }
-
-  determinate(value: number, chunky: boolean): void {
-    this.set("animation", "none")
-      .w(`${value}%`)
-      .bg(
-        chunky
-          ? `repeating-linear-gradient(90deg, ${accent(0.85)} 0 11px, transparent 11px 13px)`
-          : accent(0.55),
-      );
-  }
-
-  indeterminate(): void {
-    this.wFull()
-      .bg(
-        `linear-gradient(-45deg, ${accent(0.3)} 25%, transparent 25% 50%, ` +
-          `${accent(0.3)} 50% 75%, transparent 75%) 0 0 / 14px 14px`,
-      )
-      .play(progressMarchKeyframes(), { ms: 600, loop: true });
-  }
-}
-
-export class Progress extends Widget {
-  private readonly bar = new ProgressFill();
-  private progressValue: number | null = null;
-  private isChunky = false;
-
-  constructor() {
-    super("div");
-    this.flexRow()
-      .wFull()
-      .h(8)
-      .bg(accent(0.08))
-      .border(accent(0.35))
-      .rounded(0)
-      .clip()
-      .vAlign("middle")
-      .child(this.bar);
-    this.node.setAttribute("role", "progressbar");
-    this.node.setAttribute("aria-valuemin", "0");
-    this.node.setAttribute("aria-valuemax", "100");
-    this.renderProgress();
-  }
-  /** Set the value (0..max); null → indeterminate (the marching hatch). */
-  value(v: number | null): this {
-    this.progressValue = v == null ? null : Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;
-    this.renderProgress();
-    return this;
-  }
-  /** True while no determinate value is set. */
-  isIndeterminate(): boolean {
-    return this.progressValue == null;
-  }
-  currentValue(): number {
-    return this.progressValue ?? 0;
-  }
-  /** NSIS segmented block fill (18px tall, fg-.4 border, accent blocks). */
-  chunky(): this {
-    this.isChunky = true;
-    this.h(18).border(fg(0.4));
-    this.renderProgress();
-    return this;
-  }
-  /** Set the fill as a fraction 0..1, snapped DOWN to whole chunky blocks so
-   *  the bar grows one block at a time (no half-drawn trailing block). */
-  fraction(frac: number): this {
-    const inner = this.node.clientWidth;
-    let value = Math.min(1, frac) * 100;
-    if (frac < 1 && inner > 0) {
-      const blocks = Math.floor((Math.min(1, frac) * inner) / CHUNK_PX);
-      value = Math.min(100, ((blocks * CHUNK_PX) / inner) * 100);
-    }
-    return this.value(value);
-  }
-
-  private renderProgress(): void {
-    if (this.progressValue == null) {
-      this.bg(accent(0.08));
-      this.node.setAttribute("aria-valuetext", "Loading");
-      this.node.removeAttribute("aria-valuenow");
-      this.bar.indeterminate();
-      return;
-    }
-    this.bg(this.isChunky ? bgInput() : accent(0.08));
-    this.node.setAttribute("aria-valuenow", String(this.progressValue));
-    this.node.removeAttribute("aria-valuetext");
-    this.bar.determinate(this.progressValue, this.isChunky);
   }
 }
 

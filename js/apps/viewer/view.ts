@@ -312,7 +312,8 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .bg("var(--bg-window)")
     .z(5);
   loadingOverlay.bindVisible(loadingVisible);
-  loadingOverlay.child(new Progress().w(180)).child(new Label().opacity(0.7).text("Opening…"));
+  loadingOverlay.mountRetainedRoot(new Progress().w(180));
+  loadingOverlay.child(new Label().opacity(0.7).text("Opening…"));
 
   const scrollWrap = new Box()
     .grow()

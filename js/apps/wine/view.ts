@@ -31,6 +31,7 @@ import {
   Window,
   signal,
   fg,
+  percent,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 
@@ -52,6 +53,7 @@ export function buildWineView(
   const status = signal(initialStatus);
   const booting = signal(true);
   const host = new Box().grow().relative().clip().minH(0);
+  const progress = new Progress().value(null).w(percent(80)).maxW(240);
   // Overlays the canvas host rather than sitting beside it, so the driver's
   // sizing (fitView/positionNative size the window to the guest HWND) never
   // has to account for the panel.
@@ -65,9 +67,9 @@ export function buildWineView(
     .padX(16)
     .bg("var(--bg-window)")
     .bindVisible(booting)
-    .child(new Label().text(label || "Windows program").size(15))
-    .child(new Progress().value(null).w("min(240px, 80%)"))
-    .child(new Label().bindText(status).size(13).color(fg(0.65)).align("center").wrapAnywhere());
+    .child(new Label().text(label || "Windows program").size(15));
+  panel.mountRetainedRoot(progress);
+  panel.child(new Label().bindText(status).size(13).color(fg(0.65)).align("center").wrapAnywhere());
   // Panel is a SIBLING of the canvas host, not a child: rootless-host's
   // adoptPrimary does host.replaceChildren() when it installs the guest canvas.
   const root = new Window(chrome).flexCol().fill().relative().child(host).child(panel);

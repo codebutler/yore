@@ -90,17 +90,19 @@ export function createScummvmDriver(container: Box): ScummvmDriver {
     .bg(placeholderBackground)
     .color("#eee")
     .font("'VT323', monospace")
-    .children([
+    .child(
       new Span("ScummVM")
         .font("'Workbench', monospace")
         .size(40)
         .letterSpacing(0.14)
         .color("#e8a33d")
         .textShadow("0 2px 0 rgb(0 0 0 / 0.7)"),
-      progressLabel,
-      progressBar,
-      new Span("Freeware games distributed with ScummVM").mT(10).size(14).opacity(0.5),
-    ]);
+    )
+    .child(progressLabel);
+  placeholderLoading.mountRetainedRoot(progressBar);
+  placeholderLoading.child(
+    new Span("Freeware games distributed with ScummVM").mT(10).size(14).opacity(0.5),
+  );
   const placeholderError = new Box()
     .absolute()
     .inset(0)

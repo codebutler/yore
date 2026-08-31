@@ -1,0 +1,121 @@
+// Retained SelectList widget (#950).
+
+import { computed, effect, root as ownerRoot, signal, type ReadSignal } from "../reactive.ts";
+import { RetainedKeyedChildren, RetainedNode } from "../retained.ts";
+import { RBox } from "./box.ts";
+import { RSpan } from "./span.ts";
+import { RWidget, rAccent, rForeground } from "./widget.ts";
+
+export interface RSelectListItem<T = string> {
+  readonly id: T;
+  readonly label: string;
+  readonly leading?: RetainedNode;
+}
+
+export interface RSelectListOptions<T> {
+  readonly onChange?: (id: T) => void;
+  readonly empty?: string;
+}
+
+class RSelectListRow<T> extends RBox {
+  readonly #item: ReturnType<typeof signal<RSelectListItem<T>>>;
+  readonly #label = new RSpan().ellipsis();
+  #leading: RetainedNode | null = null;
+
+  constructor(item: RSelectListItem<T>, current: ReadSignal<T | null>, onChange?: (id: T) => void) {
+    super();
+    this.#item = signal(item);
+    const selected = computed(() => current.get() === this.#item.get().id);
+    this.flexRow()
+      .gap(6)
+      .padX(10)
+      .padY(3)
+      .cursor("pointer")
+      .color(rForeground(0.85))
+      .ellipsis()
+      .hover((style) => style.bg(rAccent(0.1)))
+      .selected(selected, (style) => style.bg(rAccent(0.28)).color(rForeground()))
+      .semantics({ role: "option", selected: selected.get() })
+      .child(this.#label)
+      .onClick(() => onChange?.(this.#item.get().id));
+    this.own(effect(() => this.semantics({ selected: selected.get() })));
+    this.own(
+      effect(() => {
+        const next = this.#item.get();
+        this.#label.text(next.label);
+        this.#replaceLeading(next.leading ?? null);
+      }),
+    );
+  }
+
+  update(item: RSelectListItem<T>): void {
+    this.#item.set(item);
+  }
+
+  #replaceLeading(next: RetainedNode | null): void {
+    if (next === this.#leading) return;
+    if (this.#leading) this.#leading.dispose();
+    this.#leading = next;
+    if (next) this.insert(next, 0);
+  }
+}
+
+const EMPTY_ROW = Symbol("select-list-empty");
+
+/** A reactive single-column listbox with keyed, identity-preserving rows. */
+export class RSelectList<T = string> extends RWidget {
+  constructor(
+    items: ReadSignal<readonly RSelectListItem<T>[]>,
+    current: ReadSignal<T | null>,
+    options: RSelectListOptions<T> = {},
+  ) {
+    super("list");
+    this.p(0).size(16).semantics({ role: "listbox" });
+
+    type Row = RSelectListItem<T> | { readonly empty: true; readonly label: string };
+    const rows = computed<readonly Row[]>(() => {
+      const values = items.get();
+      return values.length
+        ? values
+        : [{ empty: true as const, label: options.empty ?? "(no items)" }];
+    });
+    const keyed = new RetainedKeyedChildren<Row, T | typeof EMPTY_ROW>();
+    this.own(() => keyed.dispose());
+    this.own(
+      effect(() => {
+        this.replaceChildren(
+          keyed.reconcile(
+            rows.get(),
+            (item) => ("empty" in item ? EMPTY_ROW : item.id),
+            (item) => {
+              if ("empty" in item) {
+                return {
+                  node: new RBox()
+                    .italic()
+                    .color(rForeground(0.5))
+                    .padX(10)
+                    .padY(3)
+                    .align("center")
+                    .text(item.label),
+                };
+              }
+              let row!: RSelectListRow<T>;
+              let disposeScope!: () => void;
+              ownerRoot((dispose) => {
+                disposeScope = dispose;
+                row = new RSelectListRow(item, current, options.onChange);
+              });
+              return {
+                node: row,
+                update: (next: Row) => {
+                  if (!("empty" in next)) row.update(next);
+                },
+                dispose: disposeScope,
+              };
+            },
+          ),
+        );
+      }),
+    );
+  }
+}

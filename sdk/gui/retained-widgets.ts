@@ -280,6 +280,12 @@ export { SelectionModel } from "./widgets/selection-model.ts";
 export { RList } from "./widgets/list.ts";
 import { RList } from "./widgets/list.ts";
 
+export {
+  RSelectList,
+  type RSelectListItem,
+  type RSelectListOptions,
+} from "./widgets/select-list.ts";
+
 export { RVirtualList, virtualList, type RVirtualListOptions } from "./widgets/virtual-list.ts";
 import { RVirtualList } from "./widgets/virtual-list.ts";
 

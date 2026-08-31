@@ -529,6 +529,7 @@ export interface SemanticsState {
     | "grid"
     | "gridcell"
     | "list"
+    | "listbox"
     | "listitem"
     | "menu"
     | "menuitem"

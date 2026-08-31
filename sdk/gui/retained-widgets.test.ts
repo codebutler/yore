@@ -45,6 +45,7 @@ import {
   RBox,
   RLabel,
   RMenuButton,
+  RSelectList,
   RViewToggle,
   Separator,
   Select,
@@ -961,6 +962,73 @@ test("retained toolbar leaves preserve compact icon and menu semantics", async (
   expect(menuReads).toBe(1);
   expect(menuButton.snapshot().state.semantics.expanded).toBe(false);
   toolbar.dispose();
+});
+
+test("retained SelectList preserves keyed rows through updates and empty state", () => {
+  const renderer = new RecordingRenderer();
+  const firstLeading = new Dot(7).bg(accent());
+  const items = signal<Array<{ id: string; label: string; leading?: InstanceType<typeof Dot> }>>([
+    { id: "alpha", label: "Alpha", leading: firstLeading },
+    { id: "beta", label: "Beta" },
+  ]);
+  const current = signal<string | null>("beta");
+  const changes: string[] = [];
+  const list = new RSelectList(items, current, {
+    empty: "Nothing here",
+    onChange: (id) => changes.push(id),
+  });
+  const [alpha, beta] = list.childNodes;
+
+  expect(list.snapshot()).toMatchObject({
+    state: { semantics: { role: "listbox" } },
+    children: [
+      {
+        state: { semantics: { role: "option", selected: false } },
+        children: [
+          { state: { layout: { width: { unit: "px", value: 7 } } } },
+          { state: { content: { text: "Alpha" } } },
+        ],
+      },
+      {
+        state: { semantics: { role: "option", selected: true } },
+        children: [{ state: { content: { text: "Beta" } } }],
+      },
+    ],
+  });
+
+  list.mount(renderer, "select-list-test");
+  items.set([
+    { id: "beta", label: "Beta renamed" },
+    { id: "alpha", label: "Alpha", leading: firstLeading },
+  ]);
+  expect(list.childNodes[0]).toBe(beta);
+  expect(list.childNodes[1]).toBe(alpha);
+  expect(list.childNodes[0].childNodes[0].snapshot().state.content.text).toBe("Beta renamed");
+
+  renderer.emit({
+    type: "press",
+    id: alpha.id,
+    button: 0,
+    clientX: 10,
+    clientY: 10,
+    clickCount: 1,
+    pointerType: "mouse",
+    bounds: { left: 0, top: 0, right: 100, bottom: 22, width: 100, height: 22 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(changes).toEqual(["alpha"]);
+  current.set("alpha");
+  expect(alpha.snapshot().state.semantics.selected).toBe(true);
+
+  items.set([]);
+  expect(list.childNodes).toHaveLength(1);
+  expect(list.childNodes[0].snapshot()).toMatchObject({
+    state: {
+      content: { text: "Nothing here" },
+      paint: { typography: { align: "center", italic: true } },
+    },
+  });
+  list.dispose();
 });
 
 test("named paint states and typed typography remain closed retained state", () => {

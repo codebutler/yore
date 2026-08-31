@@ -1,0 +1,29 @@
+sdk/gui/widgets/desktop-icon-label.test.ts
+  s_c3b6ea9ab7a35c::t_7b2bfda853b149 1-19
+js/desktop/index.ts
+  s_c3b6ea9ab7a35c::t_7b2bfda853b149 67-68,305,330,380,452,509-511,513
+sdk/platform/retained-desktop-icon.ts
+  s_c3b6ea9ab7a35c::t_7b2bfda853b149 1-10
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_7b2bfda853b149 69
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_7b2bfda853b149 299,1146
+sdk/gui/widgets/desktop-icon-label.ts
+  s_c3b6ea9ab7a35c::t_7b2bfda853b149 1-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "1305a3e0eae13a36c3ea7858c05803ca9e4167f0",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

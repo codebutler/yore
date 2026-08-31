@@ -104,7 +104,25 @@ export interface TypographyState {
   readonly align?: "left" | "center" | "right";
   readonly uppercase?: boolean;
   readonly nowrap?: boolean;
+  readonly strike?: boolean;
+  readonly wrapAnywhere?: boolean;
+  readonly italic?: boolean;
+  readonly letterSpacing?: number;
 }
+
+export type PaintRecipe =
+  | "plain"
+  | "window"
+  | "toolbar"
+  | "button"
+  | "ghost-button"
+  | "input"
+  | "list-row"
+  | "scroll-region"
+  | "segmented-bar"
+  | "segmented-item"
+  | "status-bar"
+  | "empty-state";
 
 export interface PaintState {
   readonly foreground?: ThemeColor;
@@ -114,7 +132,7 @@ export interface PaintState {
   readonly opacity?: number;
   readonly typography?: TypographyState;
   readonly cursor?: "default" | "pointer" | "text" | "grab" | "grabbing" | "move";
-  readonly recipe?: string;
+  readonly recipe?: PaintRecipe;
 }
 
 export interface ContentState {
@@ -123,6 +141,7 @@ export interface ContentState {
   readonly icon?: string;
   readonly imageSource?: string;
   readonly imageAlt?: string;
+  readonly tooltip?: string;
 }
 
 export interface TextSelection {
@@ -139,6 +158,10 @@ export interface ControlState {
   readonly readOnly?: boolean;
   readonly required?: boolean;
   readonly placeholder?: string;
+  readonly maxLength?: number;
+  readonly autocomplete?: "on" | "off";
+  readonly autocapitalize?: "none" | "sentences" | "words" | "characters";
+  readonly spellcheck?: boolean;
   readonly min?: number;
   readonly max?: number;
   readonly step?: number;
@@ -172,6 +195,7 @@ export interface SemanticsState {
   readonly tabIndex?: number;
   readonly expanded?: boolean;
   readonly pressed?: boolean;
+  readonly checked?: boolean;
   readonly current?: boolean;
   readonly live?: "off" | "polite" | "assertive";
 }
@@ -276,6 +300,7 @@ export type RetainedEvent =
       readonly button: number;
       readonly clientX: number;
       readonly clientY: number;
+      readonly clickCount: number;
       readonly bounds: Rect;
       readonly modifiers: EventModifiers;
     }

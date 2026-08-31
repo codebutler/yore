@@ -26,6 +26,9 @@ function sourceFiles(dir) {
 }
 
 const guiFiles = sourceFiles(guiRoot);
+const legacyGuiFiles = guiFiles.filter(
+  (file) => !relative(root, file).startsWith("sdk/gui/retained-"),
+);
 const programFiles = sourceFiles(jsRoot);
 const parsed = new Map();
 function source(file) {
@@ -66,7 +69,7 @@ const NATIVE_TYPES = new Set([
 const categories = [
   {
     name: "tag-bearing superclass construction",
-    files: guiFiles,
+    files: legacyGuiFiles,
     hit: (node) =>
       ts.isCallExpression(node) &&
       node.expression.kind === ts.SyntaxKind.SuperKeyword &&

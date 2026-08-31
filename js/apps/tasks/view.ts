@@ -2,29 +2,26 @@
 // style.css). The model stays in store.ts / dates.ts; this file bridges the
 // store's change callback to signals and renders fluent widgets against them.
 
+import { Window, signal, computed, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
-  Box,
-  Label,
-  Button,
-  GhostButton,
-  ListRow,
-  Segmented,
-  StatusBar,
-  EmptyState,
-  Input,
-  Icon,
-  each,
-  bindWidget,
-  signal,
-  computed,
-  accent,
-  fg,
-  warn,
-  bgWindow,
-  type ClickInfo,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+  RBox,
+  RButton,
+  RIcon,
+  RInput,
+  RLabel,
+  RListRow,
+  RSegmented,
+  RStatusBar,
+  bindKeyed,
+  bindRetained,
+  rAccent,
+  rForeground,
+  rTransparent,
+  rWarning,
+  type PressSample,
+} from "../../../sdk/gui/retained-widgets.ts";
+import { RetainedHost } from "../../../sdk/gui/retained-host.ts";
+import type { ThemeColor } from "../../../sdk/platform/renderer/types.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 
 import {
@@ -100,7 +97,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   function addFromInput(): void {
     const text = draft.get().trim();
     if (!text) return;
-    addInput.clear();
+    addInput.clearValue();
     draft.set("");
     if (filter.get() === "done") filter.set("all");
     createTask({ text }).catch(log("create"));
@@ -124,7 +121,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   function setDue(id: string, due: string | null): void {
     updateTask(id, { due }).catch(log("set due"));
   }
-  function openDueMenu(id: string, at: ClickInfo): void {
+  function openDueMenu(id: string, at: PressSample): void {
     const t = getTask(id) as Task | undefined;
     if (!t) return;
     const today = now();
@@ -138,7 +135,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
         : []),
     ];
     // Anchor under the due chip: its bottom-left, from the click's bounds.
-    openMenu({ x: at.left, y: at.bottom, items: menu });
+    openMenu({ x: at.bounds.left, y: at.bounds.bottom, items: menu });
   }
   async function pickDate(id: string): Promise<void> {
     const t = getTask(id) as Task | undefined;
@@ -151,53 +148,58 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   }
 
   // ── widgets ──
-  const addInput = new Input()
+  const addInput = new RInput()
     .placeholder("Add a task…")
     .maxLen(500)
     .ariaLabel("New task")
     .autocomplete("off")
     .autocapitalize("sentences")
     .spellcheck(false)
-    .onInput((v) => draft.set(v))
+    .onValue((v) => draft.set(v))
     .onEnter(cx.listener(() => cx.dispatch("add-task")));
-  const addBtn = new Button()
+  const addBtn = new RButton()
     .h(26)
     .minW(30)
     .padX(6)
     .padY(0)
     .ariaLabel("Add task")
     .tooltip("Add task")
-    .child(new Icon("plus"))
+    .child(new RIcon("plus").w(14).h(14))
     .bindDisabled(computed(() => draft.get().trim() === ""))
     .onClick(cx.listener(() => cx.dispatch("add-task")));
-  const toolbar = new Box().flexRow().gap(6).p(6).child(addInput).child(addBtn);
+  const toolbar = new RBox().flexRow().gap(6).p(6).child(addInput.grow()).child(addBtn);
 
-  const filterBar = new Segmented(
+  const filterBar = new RSegmented(
     FILTERS.map(({ id, label }) => ({ value: id, label })),
     filter,
   );
 
-  const listWrap = new Box()
-    .relative()
+  const rows = bindKeyed(
+    new RBox(),
+    visible,
+    (task) => task,
+    (task) => renderRow(task),
+  );
+  const listWrap = new RBox("scroll-region")
+    .flexCol()
     .grow()
+    .minW(0)
+    .minH(0)
     .scrollY()
-    .child(each(visible, (t) => renderRow(t)))
+    .child(rows)
     .child(
-      new EmptyState()
+      new RBox("empty-state")
+        .italic()
         .bindText(computed(() => emptyText(filter.get(), items.get().length)))
         .bindVisible(computed(() => visible.get().length === 0)),
     );
 
-  const status = new StatusBar()
+  const status = new RStatusBar()
     .gap(6)
+    .child(new RLabel().bindText(computed(() => countText(remaining.get(), items.get().length))))
+    .child(new RBox().grow())
     .child(
-      new Label()
-        .selectable()
-        .bindText(computed(() => countText(remaining.get(), items.get().length))),
-    )
-    .child(new Box().grow())
-    .child(
-      new Button()
+      new RButton()
         .text("Clear Completed")
         .h(20)
         .padX(8)
@@ -206,14 +208,14 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
         .onClick(cx.listener(() => cx.dispatch("clear-completed"))),
     );
 
-  const win = new Window(cx.chrome)
+  const retainedRoot = new RBox("window")
     .fill()
-    .bg(bgWindow())
-    .color(fg())
+    .flexCol()
     .child(toolbar)
     .child(filterBar)
     .child(listWrap)
     .child(status);
+  const win = new Window(cx.chrome).fill().child(new RetainedHost(retainedRoot).fill());
 
   // A row is one expression: toggle · (editor when editing, else label) · due ·
   // delete, built on the canonical `ListRow` shell (leading = toggle, trailing
@@ -222,34 +224,34 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   // keyed on this row's own `isEditing` — toggling edit mode swaps only that
   // cell, and only for the affected row (the computed's value changes for no
   // one else).
-  function renderRow(t: Task): Box {
+  function renderRow(t: Task): RBox {
     const isEditing = computed(() => editing.get() === t.id);
-    return new ListRow({
-      leading: toggleView(t),
-      trailing: deleteView(t),
-      borderBottom: true,
-    })
-      .group()
-      .child(bindWidget(() => (isEditing.get() ? editorView(t) : labelView(t))))
-      .child(dueView(t));
+    return new RListRow()
+      .child(toggleView(t))
+      .child(
+        bindRetained(() => (isEditing.get() ? editorView(t) : labelView(t)))
+          .grow()
+          .minW(0),
+      )
+      .child(dueView(t))
+      .child(deleteView(t));
   }
 
-  function toggleView(t: Task): Button {
-    return new GhostButton()
+  function toggleView(t: Task): RButton {
+    return new RButton("ghost-button")
       .p(0)
       .size(18)
       .w(22)
       .h(22)
-      .color(t.done ? accent() : fg(0.7))
-      .checkboxControl()
-      .checkedState(!!t.done)
+      .color(t.done ? rAccent() : rForeground(0.7))
+      .semantics({ role: "checkbox", checked: !!t.done })
       .tooltip(t.done ? "Mark as not done" : "Mark as done")
-      .child(new Icon(t.done ? "checkbox-on" : "checkbox"))
-      .onClick(() => setDone(t.id, !t.done).catch(log("toggle")));
+      .child(new RIcon(t.done ? "checkbox-on" : "checkbox").w(16).h(16))
+      .onClick(() => void setDone(t.id, !t.done).catch(log("toggle")));
   }
 
-  function labelView(t: Task): Label {
-    return new Label()
+  function labelView(t: Task): RLabel {
+    const label = new RLabel()
       .grow()
       .minW(0)
       .size(16)
@@ -258,53 +260,57 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
       .cursor("text")
       .text(t.text)
       .tooltip("Double-click to edit")
-      .when(!!t.done, (l) => l.strike().color(fg(0.45)))
       .onDoubleClick(() => editing.set(t.id));
+    if (t.done) label.strike().color(rForeground(0.45));
+    return label;
   }
 
-  function editorView(t: Task): Input {
+  function editorView(t: Task): RInput {
     // The commit handlers get the input's value from the event (GPUI-style),
     // so the view stays a single expression with no element self-reference.
-    return new Input()
+    return new RInput()
       .h(24)
       .value(t.text)
       .maxLen(500)
       .ariaLabel("Edit task")
       .onEnter((v) => commitEdit(t.id, v))
       .onEscape(() => editing.set(null))
-      .onBlur((v) => commitEdit(t.id, v))
+      .onBlurValue((v) => commitEdit(t.id, v))
       .autofocus();
   }
 
-  function deleteView(t: Task): Button {
-    return new GhostButton()
-      .reveal()
+  function deleteView(t: Task): RButton {
+    return new RButton("ghost-button")
+      .opacity(0.55)
       .padX(4)
       .size(16)
-      .color(fg(0.5))
+      .color(rForeground(0.5))
       .ariaLabel("Delete task")
       .tooltip("Delete task")
-      .child(new Icon("trash"))
-      .onClick(() => deleteTask(t.id).catch(log("delete")));
+      .child(new RIcon("trash").w(14).h(14))
+      .onClick(() => void deleteTask(t.id).catch(log("delete")));
   }
 
-  function dueView(t: Task): Button {
+  function dueView(t: Task): RButton {
     const today = toDateStr(now());
-    const [bgC, fgC] = t.due ? dueColors(dueClass(t.due, today)) : ["transparent", fg(0.7)];
+    const [bgC, fgC] = t.due
+      ? dueColors(dueClass(t.due, today))
+      : [rTransparent(), rForeground(0.7)];
     // The click carries its own bounds (GPUI-style), so the menu anchors from
     // the event — no held element reference.
-    return new GhostButton()
+    const button = new RButton("ghost-button")
       .rounded(3)
       .padX(6)
       .padY(2)
       .size(14)
       .bg(bgC)
-      .color(fgC)
-      .whenSome(t.due, (b, due) =>
-        b.nowrap().text(formatDue(due, today)).tooltip(`Due ${due} — click to change`),
-      )
-      .when(!t.due, (b) => b.reveal().size(16).tooltip("Set due date").child(new Icon("clock")))
-      .onClick((e) => openDueMenu(t.id, e));
+      .color(fgC);
+    if (t.due) {
+      button.nowrap().text(formatDue(t.due, today)).tooltip(`Due ${t.due} — click to change`);
+    } else {
+      button.opacity(0.55).size(16).tooltip("Set due date").child(new RIcon("clock").w(14).h(14));
+    }
+    return button.onClick((e) => openDueMenu(t.id, e));
   }
 
   // ── wire the store (auto-disposed with the View's ownership scope) ──
@@ -339,8 +345,8 @@ function countText(remaining: number, total: number): string {
   return `${remaining} ${remaining === 1 ? "item" : "items"} left`;
 }
 // Due-chip [background, foreground] by relative-date class.
-function dueColors(cls: string): [string, string] {
-  if (cls === "is-overdue") return [warn(0.16), warn()];
-  if (cls === "is-today") return [accent(0.18), accent()];
-  return [accent(0.12), fg(0.9)];
+function dueColors(cls: string): [ThemeColor, ThemeColor] {
+  if (cls === "is-overdue") return [rWarning(0.16), rWarning()];
+  if (cls === "is-today") return [rAccent(0.18), rAccent()];
+  return [rAccent(0.12), rForeground(0.9)];
 }

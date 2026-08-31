@@ -31,7 +31,28 @@ interface Attachment {
   readonly element: HTMLElement;
   parent: WidgetId | null;
   children: WidgetId[];
+  iconClass: string | null;
 }
+
+const RETAINED_CSS = `
+[data-yore-recipe][hidden] { display:none !important; }
+[data-yore-recipe="window"] { box-sizing:border-box; background:var(--bg-window); color:rgb(var(--c-fg)); }
+[data-yore-recipe="toolbar"] { box-sizing:border-box; display:flex; align-items:center; min-height:30px; gap:4px; padding:4px; border-bottom:1px solid rgb(var(--c-accent) / .3); background:rgb(var(--c-accent) / .04); overflow:hidden; }
+[data-yore-recipe="button"] { box-sizing:border-box; min-width:72px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:3px 12px; background:var(--bg-button); color:rgb(var(--c-fg) / .9); font:inherit; cursor:var(--cursor-pointer, pointer); }
+[data-yore-recipe="button"]:hover:not(:disabled) { background:rgb(var(--c-accent) / .1); }
+[data-yore-recipe="button"]:active:not(:disabled) { transform:translateY(1px); }
+[data-yore-recipe="ghost-button"] { box-sizing:border-box; min-width:0; border:1px solid transparent; border-radius:0; background:transparent; color:rgb(var(--c-fg) / .9); font:inherit; cursor:var(--cursor-pointer, pointer); }
+[data-yore-recipe="input"] { box-sizing:border-box; min-width:0; height:26px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:0 8px; background:var(--bg-input); color:rgb(var(--c-fg)); font-family:inherit; font-size:16px; outline:none; }
+[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .8); }
+[data-yore-recipe="list-row"] { box-sizing:border-box; display:flex; align-items:center; gap:8px; padding:6px 10px; border-bottom:1px solid rgb(var(--c-accent) / .15); }
+[data-yore-recipe="list-row"]:hover { background:rgb(var(--c-accent) / .1); }
+[data-yore-recipe="scroll-region"] { position:relative; }
+[data-yore-recipe="segmented-bar"] { box-sizing:border-box; display:flex; align-items:center; justify-content:center; border-bottom:1px solid rgb(var(--c-accent) / .25); }
+[data-yore-recipe="segmented-item"] { box-sizing:border-box; min-width:0; height:31px; border:1px solid transparent; border-radius:0; background:transparent; color:rgb(var(--c-fg) / .9); padding:5px 14px; font:inherit; cursor:var(--cursor-pointer, pointer); }
+[data-yore-recipe="segmented-item"][aria-pressed="true"] { background:rgb(var(--c-accent) / .45); }
+[data-yore-recipe="status-bar"] { box-sizing:border-box; display:flex; align-items:center; min-height:26px; padding:4px 10px; border-top:1px solid rgb(var(--c-accent) / .3); background:rgb(var(--c-accent) / .06); color:rgb(var(--c-fg) / .5); font-size:14px; white-space:nowrap; }
+[data-yore-recipe="empty-state"] { position:absolute; inset:0; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; text-align:center; color:rgb(var(--c-fg) / .5); font-style:italic; pointer-events:none; }
+`;
 
 class DomTree {
   readonly attachments = new Map<WidgetId, Attachment>();
@@ -43,6 +64,7 @@ class DomTree {
     readonly rootId: WidgetId,
     readonly target: Element,
     readonly events: RetainedEventSink,
+    readonly styleElement: HTMLStyleElement,
   ) {}
 }
 
@@ -269,7 +291,28 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       "white-space",
       typography?.nowrap === undefined ? undefined : typography.nowrap ? "nowrap" : "normal",
     );
+    setStyle(
+      style,
+      "text-decoration",
+      typography?.strike === undefined ? undefined : typography.strike ? "line-through" : "none",
+    );
+    setStyle(
+      style,
+      "overflow-wrap",
+      typography?.wrapAnywhere === undefined
+        ? undefined
+        : typography.wrapAnywhere
+          ? "anywhere"
+          : "normal",
+    );
+    setStyle(
+      style,
+      "font-style",
+      typography?.italic === undefined ? undefined : typography.italic ? "italic" : "normal",
+    );
+    setStyle(style, "letter-spacing", px(typography?.letterSpacing));
   }
+  if ("recipe" in changes) setAttribute(element, "data-yore-recipe", changes.recipe);
 }
 
 function applyContent(attachment: Attachment, changes: Partial<ContentState>): void {
@@ -279,8 +322,11 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
     if (element.textContent !== value) element.textContent = value;
   }
   if ("icon" in changes && kind === "icon") {
-    const value = changes.icon ?? "";
-    if (element.textContent !== value) element.textContent = value;
+    if (attachment.iconClass) element.classList.remove(attachment.iconClass);
+    const name = changes.icon;
+    attachment.iconClass = name ? `px-${name}` : null;
+    element.classList.toggle("px-icon", !!name);
+    if (attachment.iconClass) element.classList.add(attachment.iconClass);
   }
   if (element instanceof HTMLImageElement) {
     if ("imageSource" in changes) {
@@ -293,6 +339,7 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
     if (changes.headingLevel === undefined) element.removeAttribute("aria-level");
     else element.setAttribute("aria-level", String(changes.headingLevel));
   }
+  if ("tooltip" in changes) setAttribute(element, "title", changes.tooltip);
 }
 
 function applyControl(element: HTMLElement, changes: Partial<ControlState>): void {
@@ -311,6 +358,11 @@ function applyControl(element: HTMLElement, changes: Partial<ControlState>): voi
   if ("readOnly" in changes && input) input.readOnly = changes.readOnly ?? false;
   if ("required" in changes && input) input.required = changes.required ?? false;
   if ("placeholder" in changes && input) input.placeholder = changes.placeholder ?? "";
+  if ("maxLength" in changes && input) input.maxLength = changes.maxLength ?? -1;
+  if ("autocomplete" in changes && input) input.autocomplete = changes.autocomplete ?? "";
+  if ("autocapitalize" in changes && input)
+    setAttribute(input, "autocapitalize", changes.autocapitalize);
+  if ("spellcheck" in changes && input) input.spellcheck = changes.spellcheck ?? true;
   if (element instanceof HTMLInputElement) {
     if ("min" in changes) setAttribute(element, "min", changes.min?.toString());
     if ("max" in changes) setAttribute(element, "max", changes.max?.toString());
@@ -330,6 +382,7 @@ function applySemantics(element: HTMLElement, changes: Partial<SemanticsState>):
   if ("tabIndex" in changes) setAttribute(element, "tabindex", changes.tabIndex?.toString());
   if ("expanded" in changes) setAttribute(element, "aria-expanded", changes.expanded?.toString());
   if ("pressed" in changes) setAttribute(element, "aria-pressed", changes.pressed?.toString());
+  if ("checked" in changes) setAttribute(element, "aria-checked", changes.checked?.toString());
   if ("current" in changes) setAttribute(element, "aria-current", changes.current?.toString());
   if ("live" in changes) setAttribute(element, "aria-live", changes.live);
 }
@@ -361,6 +414,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     element: elementFor(snapshot.kind),
     parent: null,
     children: [],
+    iconClass: null,
   };
   tree.attachments.set(snapshot.id, attachment);
   tree.elements.set(attachment.element, snapshot.id);
@@ -499,6 +553,7 @@ function installEventRouting(tree: DomTree, root: HTMLElement): void {
         button: event.button,
         clientX: event.clientX,
         clientY: event.clientY,
+        clickCount: event.detail,
         bounds: rect(target.element),
         modifiers: modifiers(event),
       }),
@@ -575,7 +630,10 @@ function installEventRouting(tree: DomTree, root: HTMLElement): void {
 
 export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
   mount(root: RetainedSnapshot, target: Element, events: RetainedEventSink): DomTree {
-    const tree = new DomTree(root.id, target, events);
+    const styleElement = document.createElement("style");
+    styleElement.textContent = RETAINED_CSS;
+    target.append(styleElement);
+    const tree = new DomTree(root.id, target, events, styleElement);
     const rootAttachment = realize(tree, root);
     target.append(rootAttachment.element);
     installEventRouting(tree, rootAttachment.element);
@@ -692,6 +750,7 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
     tree.stopped = true;
     for (const dispose of tree.listeners.splice(0)) dispose();
     forget(tree, tree.rootId);
+    tree.styleElement.remove();
     tree.attachments.clear();
   }
 }

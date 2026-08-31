@@ -44,7 +44,7 @@ export function runRetainedDomContract() {
 
   const mounted = root.mount(new DomRetainedRenderer(), host);
   const input = host.querySelector('input[aria-label="Retained field"]');
-  const scrollElement = host.firstElementChild?.lastElementChild;
+  const scrollElement = host.lastElementChild?.lastElementChild;
   if (!(input instanceof HTMLInputElement) || !(scrollElement instanceof HTMLElement)) {
     throw new Error("initial semantic DOM was not realized");
   }
@@ -123,7 +123,7 @@ export function runRetainedDomContract() {
   mounted.flush();
   root.append(scroller);
   mounted.flush();
-  const reinsertedScroller = host.firstElementChild?.lastElementChild;
+  const reinsertedScroller = host.lastElementChild?.lastElementChild;
   const afterReinsert = {
     sameNode: reinsertedScroller === scrollElement,
   };

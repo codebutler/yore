@@ -300,6 +300,27 @@ export class RetainedNode {
     this._root?.flush();
   }
 
+  focus(preventScroll = false): this {
+    assertAlive(this);
+    if (!this._root) throw new Error("retained widget is not mounted");
+    this._root.command({ type: "focus", id: this.id, preventScroll });
+    return this;
+  }
+
+  blur(): this {
+    assertAlive(this);
+    if (!this._root) throw new Error("retained widget is not mounted");
+    this._root.command({ type: "blur", id: this.id });
+    return this;
+  }
+
+  activate(): this {
+    assertAlive(this);
+    if (!this._root) throw new Error("retained widget is not mounted");
+    this._root.command({ type: "activate", id: this.id });
+    return this;
+  }
+
   mount<TTarget, TTree>(
     renderer: RetainedRenderer<TTarget, TTree>,
     target: TTarget,

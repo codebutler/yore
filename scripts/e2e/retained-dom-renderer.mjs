@@ -30,14 +30,21 @@ try {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await page.evaluate(async () => {
-    const [{ RetainedNode }, { DomRetainedRenderer }, retainedWidgets, reactive] =
+    const [{ RetainedNode }, { DomRetainedRenderer }, retainedWidgets, reactive, keyboard] =
       await Promise.all([
         import("/sdk/gui/retained.ts"),
         import("/sdk/platform/renderer/dom-renderer.ts"),
         import("/sdk/gui/retained-widgets.ts"),
         import("/sdk/gui/reactive.ts"),
+        import("/js/keyboard.ts"),
       ]);
-    window.__retainedDomModules = { RetainedNode, DomRetainedRenderer, retainedWidgets, reactive };
+    window.__retainedDomModules = {
+      RetainedNode,
+      DomRetainedRenderer,
+      retainedWidgets,
+      reactive,
+      keyboard,
+    };
   });
 
   const fixtureLoad = await page.evaluate(async () => {
@@ -47,6 +54,7 @@ try {
       window.__retainedDomContract = fixture.runRetainedDomContract;
       window.__retainedTreeContract = fixture.mountRetainedTreeContract;
       window.__retainedReorderContract = fixture.mountRetainedReorderContract;
+      window.__retainedIconGridContract = fixture.mountRetainedIconGridContract;
       return { ok: true };
     } catch (error) {
       return { ok: false, error: String(error?.stack || error?.message || error) };
@@ -228,6 +236,87 @@ try {
   await page.evaluate(() => window.__retainedReorderDispose());
   assert.equal(await reorderHost.count(), 0);
 
+  const iconGridInitial = await page.evaluate(() => window.__retainedIconGridContract());
+  assert.deepEqual(iconGridInitial.labels, ["▣Documents", "♫Music", "▧Pictures", "◇Read only"]);
+  assert.equal(iconGridInitial.columnTemplate.split(" ").length, 4);
+  assert.deepEqual(iconGridInitial.selected, ["documents"]);
+  const iconGridHost = page.locator("#retained-icon-grid-contract-host");
+  const iconGrid = iconGridHost.getByRole("grid");
+  await page.evaluate(() => {
+    window.__retainedIconGrid.cols(2).flush();
+  });
+  assert.equal(
+    (await iconGrid.evaluate((element) => getComputedStyle(element).gridTemplateColumns)).split(" ")
+      .length,
+    2,
+  );
+  await page.evaluate(() => {
+    window.__retainedIconGrid.gridAutoColumns(80).flush();
+  });
+  assert.equal(
+    (await iconGrid.evaluate((element) => getComputedStyle(element).gridTemplateColumns)).split(" ")
+      .length,
+    4,
+  );
+  const musicTile = iconGridHost.getByRole("gridcell").filter({ hasText: "Music" });
+  const picturesTile = iconGridHost.getByRole("gridcell").filter({ hasText: "Pictures" });
+  const iconCenters = await iconGridHost.getByRole("gridcell").evaluateAll((tiles) =>
+    tiles.map((tile) => {
+      const bounds = tile.getBoundingClientRect();
+      return { label: tile.textContent.trim(), x: bounds.x + bounds.width / 2 };
+    }),
+  );
+  assert.ok(
+    iconCenters[0].x < iconCenters[1].x && iconCenters[1].x < iconCenters[2].x,
+    JSON.stringify(iconCenters),
+  );
+  await musicTile.click();
+  await musicTile.dblclick();
+  assert.equal(await page.evaluate(() => window.__retainedIconGridIdentity()), true);
+  await picturesTile.click({ button: "right" });
+  await iconGrid.focus();
+  await page.keyboard.press("ArrowLeft");
+  const iconKeyboardState = await page.evaluate(() => ({
+    selected: [...window.__retainedIconGrid.selectedIds()],
+    keys: window.__retainedIconGridState.keys,
+  }));
+  assert.deepEqual(iconKeyboardState, { selected: ["music"], keys: ["ArrowLeft:true"] });
+  const iconGridBounds = await iconGrid.boundingBox();
+  assert.ok(iconGridBounds);
+  await page.mouse.click(iconGridBounds.x + 20, iconGridBounds.y + iconGridBounds.height - 18, {
+    button: "right",
+  });
+  await page.mouse.click(iconGridBounds.x + 20, iconGridBounds.y + iconGridBounds.height - 18);
+  await page.mouse.move(
+    iconGridBounds.x + iconGridBounds.width - 18,
+    iconGridBounds.y + iconGridBounds.height - 18,
+  );
+  await page.mouse.down();
+  await page.mouse.move(iconGridBounds.x + 4, iconGridBounds.y + 4, { steps: 8 });
+  await page.mouse.up();
+  const iconGridState = await page.evaluate(() => ({
+    ...window.__retainedIconGridState,
+    selected: [...window.__retainedIconGrid.selectedIds()].sort(),
+  }));
+  assert.deepEqual(iconGridState.selections, [
+    "music",
+    "pictures",
+    "music",
+    "",
+    "documents,music,pictures",
+  ]);
+  assert.deepEqual(iconGridState.opens, ["music"]);
+  assert.equal(iconGridState.contexts.length, 1);
+  assert.ok(iconGridState.contexts[0].startsWith("pictures:"));
+  assert.equal(iconGridState.emptyContexts.length, 1);
+  assert.deepEqual(iconGridState.selected, ["documents", "music", "pictures"]);
+  const iconGridScreenshot =
+    process.env.YORE_ICON_GRID_SCREENSHOT || "/tmp/pc950-retained-icon-grid.png";
+  await iconGridHost.screenshot({ path: iconGridScreenshot });
+  console.log(`SCREENSHOT ${iconGridScreenshot}`);
+  await page.evaluate(() => window.__retainedIconGridDispose());
+  assert.equal(await iconGridHost.count(), 0);
+
   const screenshotPath = process.env.YORE_TREE_SCREENSHOT || "/tmp/pc950-retained-tree.png";
   await treeHost.screenshot({ path: screenshotPath });
   console.log(`SCREENSHOT ${screenshotPath}`);
@@ -235,7 +324,7 @@ try {
   assert.equal(await treeHost.count(), 0);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS retained DOM identity, Tree and reorder input, geometry, drag routing, and disposal",
+    "PASS retained DOM identity, Tree, IconGrid, and reorder input, geometry, drag routing, and disposal",
   );
 } finally {
   await browser.close();

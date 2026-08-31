@@ -19,6 +19,7 @@ import {
   Heading,
   Image,
   Icon,
+  IconGrid,
   InlineCode,
   Input,
   Label,
@@ -171,6 +172,12 @@ test("typed layout and content primitives produce closed semantic state", () => 
   });
   expect(new Label("Block label").kind).toBe("label");
   expect(new Span("Inline text").kind).toBe("text-run");
+  const adaptive = new Grid().gridAutoColumns(88);
+  expect(adaptive.state.layout).toMatchObject({ mode: "grid", autoColumnsMin: 88 });
+  expect(adaptive.state.layout.columns).toBeUndefined();
+  adaptive.cols(3);
+  expect(adaptive.state.layout).toMatchObject({ mode: "grid", columns: 3 });
+  expect(adaptive.state.layout.autoColumnsMin).toBeUndefined();
 });
 
 test("named paint states and typed typography remain closed retained state", () => {
@@ -1233,6 +1240,147 @@ test("retained Tree preserves row identity through selection, collapse, reorder,
   expect(sharedRow.lifecycle).toBe("mounted");
   tree.dispose();
   expect(sharedRow.lifecycle).toBe("disposed");
+});
+
+test("retained IconGrid owns tile selection, activation, spatial navigation, and marquee", () => {
+  const renderer = new RecordingRenderer();
+  const selections: string[][] = [];
+  const opens: string[] = [];
+  const contexts: string[] = [];
+  const emptyContexts: string[] = [];
+  const alphaContent = new Label("Alpha");
+  const betaContent = new Label("Beta");
+  const disabledContent = new Label("Disabled");
+  const grid = new IconGrid()
+    .tile(alphaContent, {
+      id: "alpha",
+      selected: true,
+      onOpen: () => opens.push("alpha"),
+      onContext: ({ x, y }) => contexts.push(`alpha:${x}:${y}`),
+    })
+    .tile(betaContent, {
+      id: "beta",
+      onOpen: () => opens.push("beta"),
+    })
+    .tile(disabledContent, { id: "disabled", selectable: false })
+    .onSelectionChange((ids) => selections.push([...ids]))
+    .onEmptyContextMenu(({ x, y }) => emptyContexts.push(`${x}:${y}`));
+  grid.mount(renderer, "icon-grid");
+
+  const alpha = grid.childNodes[0] as RetainedNode;
+  const beta = grid.childNodes[1] as RetainedNode;
+  const disabled = grid.childNodes[2] as RetainedNode;
+  const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+  const bounds = { left: 0, top: 0, right: 60, bottom: 60, width: 60, height: 60 };
+  const press = (id: RetainedNode["id"], clickCount: number, pointerType = "mouse" as const) => ({
+    type: "press" as const,
+    id,
+    button: 0,
+    clientX: 20,
+    clientY: 20,
+    clickCount,
+    pointerType,
+    bounds,
+    modifiers,
+  });
+
+  expect(grid.state.layout).toMatchObject({
+    mode: "grid",
+    autoColumnsMin: 80,
+    gap: 8,
+    overflowX: "auto",
+    overflowY: "auto",
+  });
+  expect(alpha.state.paint.recipe).toBe("icon-grid-tile");
+  expect(alpha.state.interactions.dragBlock).toBe(true);
+  expect(alpha.state.semantics.selected).toBe(true);
+  expect(disabled.state.paint).toMatchObject({ opacity: 0.45, cursor: "default" });
+
+  renderer.emit(press(beta.id, 1));
+  expect([...grid.selectedIds()]).toEqual(["beta"]);
+  expect(selections).toEqual([["beta"]]);
+  expect(beta.state.semantics.selected).toBe(true);
+  expect(alpha.state.semantics.selected).toBe(false);
+  renderer.emit(press(beta.id, 2));
+  renderer.emit(press(alpha.id, 1, "touch"));
+  expect(opens).toEqual(["beta", "alpha"]);
+
+  renderer.emit({
+    type: "context-press",
+    id: alpha.id,
+    clientX: 44,
+    clientY: 55,
+    modifiers,
+  });
+  expect(contexts).toEqual(["alpha:44:55"]);
+  renderer.emit(press(grid.id, 1));
+  expect([...grid.selectedIds()]).toEqual([]);
+  renderer.emit({
+    type: "context-press",
+    id: grid.id,
+    clientX: 12,
+    clientY: 18,
+    modifiers,
+  });
+  expect(emptyContexts).toEqual(["12:18"]);
+
+  expect(grid.handleKey({ key: "ArrowRight" })).toBe(true);
+  expect([...grid.selectedIds()]).toEqual(["alpha"]);
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "scroll-into-view",
+    id: alpha.id,
+    block: "nearest",
+  });
+  const rect = (left: number, top: number) => ({
+    type: "rect" as const,
+    rect: { left, top, right: left + 60, bottom: top + 60, width: 60, height: 60 },
+  });
+  renderer.commandResults.push(rect(10, 10), rect(80, 10));
+  expect(grid.handleKey({ key: "ArrowRight" })).toBe(true);
+  expect([...grid.selectedIds()]).toEqual(["beta"]);
+  expect(grid.handleKey({ key: "ArrowRight", shiftKey: true })).toBe(false);
+
+  const drag = (phase: "start" | "move" | "end", clientX: number, deltaX: number) => ({
+    type: "drag" as const,
+    id: grid.id,
+    phase,
+    pointerId: 9,
+    pointerType: "mouse" as const,
+    startX: 72,
+    startY: 4,
+    clientX,
+    clientY: 72,
+    deltaX,
+    deltaY: 68,
+    stepX: deltaX,
+    stepY: 68,
+    bounds: { left: 0, top: 0, right: 220, bottom: 100, width: 220, height: 100 },
+    modifiers,
+  });
+  renderer.emit(drag("start", 72, 0));
+  expect(grid.childNodes).toHaveLength(4);
+  const marqueeMeasurements = [
+    {
+      type: "rect" as const,
+      rect: { left: 0, top: 0, right: 220, bottom: 100, width: 220, height: 100 },
+    },
+    rect(10, 10),
+    rect(80, 10),
+  ];
+  renderer.commandResults.push(...marqueeMeasurements, ...marqueeMeasurements);
+  renderer.emit(drag("move", 145, 73));
+  renderer.emit(drag("end", 145, 73));
+  expect([...grid.selectedIds()]).toEqual(["beta"]);
+  expect(grid.childNodes).toHaveLength(3);
+
+  expect(() => grid.tile(new Label("Duplicate"), { id: "alpha" })).toThrow(
+    "duplicate icon grid id: alpha",
+  );
+  grid.clear();
+  expect(alpha.lifecycle).toBe("disposed");
+  expect(beta.lifecycle).toBe("disposed");
+  expect(grid.childNodes).toEqual([]);
+  grid.dispose();
 });
 
 test("retained Tree drag/drop reports branch and root targets through typed geometry", () => {

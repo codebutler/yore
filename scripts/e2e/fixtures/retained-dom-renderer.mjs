@@ -509,3 +509,88 @@ export function mountRetainedReorderContract() {
     ),
   };
 }
+
+export function mountRetainedIconGridContract() {
+  const { DomRetainedRenderer, retainedWidgets, keyboard } = window.__retainedDomModules;
+  const { Box, IconGrid, Label } = retainedWidgets;
+  const host = document.createElement("div");
+  host.id = "retained-icon-grid-contract-host";
+  host.style.cssText = [
+    "position:fixed",
+    "left:24px",
+    "bottom:24px",
+    "width:390px",
+    "height:240px",
+    "box-sizing:border-box",
+    "border:1px solid rgb(var(--c-accent) / .4)",
+    "background:var(--bg-window)",
+    "z-index:200001",
+  ].join(";");
+  document.body.append(host);
+
+  const state = { selections: [], opens: [], contexts: [], emptyContexts: [], keys: [] };
+  const tileContent = (glyph, label) =>
+    new Box()
+      .flexCol()
+      .items("center")
+      .gap(5)
+      .child(new Label(glyph).size(28).lineHeight(1))
+      .child(new Label(label).size(14));
+  const grid = new IconGrid()
+    .fill()
+    .tile(tileContent("▣", "Documents"), {
+      id: "documents",
+      selected: true,
+      onOpen: () => state.opens.push("documents"),
+      onContext: ({ x, y }) => state.contexts.push(`documents:${Math.round(x)}:${Math.round(y)}`),
+    })
+    .tile(tileContent("♫", "Music"), {
+      id: "music",
+      onOpen: () => state.opens.push("music"),
+      onContext: ({ x, y }) => state.contexts.push(`music:${Math.round(x)}:${Math.round(y)}`),
+    })
+    .tile(tileContent("▧", "Pictures"), {
+      id: "pictures",
+      onOpen: () => state.opens.push("pictures"),
+      onContext: ({ x, y }) => state.contexts.push(`pictures:${Math.round(x)}:${Math.round(y)}`),
+    })
+    .tile(tileContent("◇", "Read only"), { id: "readonly", selectable: false })
+    .onSelectionChange((ids) => state.selections.push([...ids].sort().join(",")))
+    .onEmptyContextMenu(({ x, y }) =>
+      state.emptyContexts.push(`${Math.round(x)}:${Math.round(y)}`),
+    );
+  const offKeys = keyboard.pushHandler("retained-icon-grid-contract", (event) => {
+    const handled = grid.handleKey({
+      key: event.key,
+      shiftKey: event.shiftKey,
+      altKey: event.altKey,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+    });
+    state.keys.push(`${event.key}:${handled}`);
+    return handled;
+  });
+  grid.own(offKeys);
+  const mounted = grid.mount(new DomRetainedRenderer(), host);
+  const musicTile = [...host.querySelectorAll('[role="gridcell"]')].find((tile) =>
+    tile.textContent.includes("Music"),
+  );
+  if (!(musicTile instanceof HTMLElement)) throw new Error("retained icon tiles were not realized");
+
+  window.__retainedIconGridState = state;
+  window.__retainedIconGrid = grid;
+  window.__retainedIconGridMusic = musicTile;
+  window.__retainedIconGridIdentity = () =>
+    [...host.querySelectorAll('[role="gridcell"]')].find((tile) =>
+      tile.textContent.includes("Music"),
+    ) === musicTile;
+  window.__retainedIconGridDispose = () => {
+    mounted.dispose();
+    host.remove();
+  };
+  return {
+    labels: [...host.querySelectorAll('[role="gridcell"]')].map((tile) => tile.textContent.trim()),
+    columnTemplate: getComputedStyle(host.querySelector('[role="grid"]')).gridTemplateColumns,
+    selected: [...grid.selectedIds()],
+  };
+}

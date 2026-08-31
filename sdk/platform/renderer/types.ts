@@ -102,6 +102,7 @@ export interface LayoutState {
   readonly justify?: "start" | "center" | "end" | "between" | "around";
   readonly wrap?: boolean;
   readonly columns?: number;
+  readonly autoColumnsMin?: number;
   readonly columnSpan?: number;
   readonly overflowX?: "visible" | "hidden" | "auto" | "scroll";
   readonly overflowY?: "visible" | "hidden" | "auto" | "scroll";
@@ -251,6 +252,8 @@ export type PaintRecipe =
   | "card-table-felt"
   | "card-pile"
   | "card-pile-clear"
+  | "icon-grid"
+  | "icon-grid-tile"
   | "playing-card"
   | "playing-card-back"
   | "card-status";
@@ -463,6 +466,7 @@ export type RetainedEvent =
       readonly clientX: number;
       readonly clientY: number;
       readonly clickCount: number;
+      readonly pointerType?: "mouse" | "touch" | "pen" | "unknown";
       readonly bounds: Rect;
       readonly modifiers: EventModifiers;
     }

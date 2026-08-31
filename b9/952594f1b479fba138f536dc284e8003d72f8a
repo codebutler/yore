@@ -1,0 +1,37 @@
+js/apps/flick/view.ts
+  s_c3b6ea9ab7a35c::t_3709b4a58116c5 7-9,22,24,99-102,109,281
+  s_c3b6ea9ab7a35c::t_45e0ca04857e94 23
+sdk/gui/retained.ts
+  s_c3b6ea9ab7a35c::t_a70cd72f82ace3 142-145,383-409
+  s_c3b6ea9ab7a35c::t_f7769e218d7610 410
+sdk/gui/widgets/media-player.test.ts
+  s_c3b6ea9ab7a35c::t_9a4df06f63e314 1-70
+sdk/gui/widgets/media-player.ts
+  s_c3b6ea9ab7a35c::t_f687cdf334e72a 7-15,19-38,52-58,62-64,72-73,77-125
+  s_c3b6ea9ab7a35c::t_75fc9d537e4b22 59-61,65-71,74-76
+sdk/platform/renderer/media-player-contract.ts
+  s_c3b6ea9ab7a35c::t_a70cd72f82ace3 1-11
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_a70cd72f82ace3 29,39,672-673,790-803
+  s_c3b6ea9ab7a35c::t_26435ce255ec5f 590-593
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_760a185faed713 1265-1300,2124-2160
+js/apps/flick/video-backend.ts
+  s_c3b6ea9ab7a35c::t_3709b4a58116c5 6-8,10,19-24,65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "b9952594f1b479fba138f536dc284e8003d72f8a",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

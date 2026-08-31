@@ -72,7 +72,6 @@ import {
   ToolButton,
   Tree,
   VirtualList,
-  ViewToggle,
   Window,
   accent,
   autoLength,
@@ -848,63 +847,6 @@ test("retained StatusToggle binds pressed state, icon, tooltip, and activation",
     content: { tooltip: "Unmute" },
   });
   expect(toggle.childNodes[0].state.content.icon).toBe("volume-x");
-  toggle.dispose();
-});
-
-test("retained ViewToggle preserves joined geometry and ignores repeat picks", () => {
-  const renderer = new RecordingRenderer();
-  const current = signal<"list" | "icons">("icons");
-  const changes: string[] = [];
-  const toggle = new ViewToggle(
-    [
-      { value: "list", icon: "bulletlist", label: "List view" },
-      { value: "icons", icon: "grid-2x2", label: "Icon view" },
-    ],
-    current,
-    { onChange: (value) => changes.push(value) },
-  );
-  const [list, icons] = toggle.childNodes;
-
-  expect(toggle.snapshot()).toMatchObject({
-    state: {
-      layout: { mode: "row", align: "stretch", grow: 0, shrink: 0 },
-      paint: { background: { token: "accent", opacity: 0.06 } },
-    },
-    children: [
-      {
-        state: {
-          layout: { width: { unit: "px", value: 28 } },
-          semantics: { label: "List view", pressed: false },
-        },
-      },
-      {
-        state: {
-          layout: { width: { unit: "px", value: 28 } },
-          semantics: { label: "Icon view", pressed: true },
-        },
-      },
-    ],
-  });
-
-  toggle.mount(renderer, "view-toggle-test");
-  const press = (id: RetainedNode["id"]) => ({
-    type: "press" as const,
-    id,
-    button: 0,
-    clientX: 10,
-    clientY: 10,
-    clickCount: 1,
-    pointerType: "mouse" as const,
-    bounds: { left: 0, top: 0, right: 28, bottom: 28, width: 28, height: 28 },
-    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
-  });
-  renderer.emit(press(list.id));
-  expect(current.get()).toBe("list");
-  expect(list.state.semantics.pressed).toBe(true);
-  expect(icons.state.semantics.pressed).toBe(false);
-  expect(changes).toEqual(["list"]);
-  renderer.emit(press(list.id));
-  expect(changes).toEqual(["list"]);
   toggle.dispose();
 });
 

@@ -314,13 +314,6 @@ import { RDataTable } from "./widgets/data-table.ts";
 export { RSegmented } from "./widgets/segmented.ts";
 import { RSegmented } from "./widgets/segmented.ts";
 
-export {
-  RViewToggle,
-  type RViewToggleOption,
-  type RViewToggleOptions,
-} from "./widgets/view-toggle.ts";
-import { RViewToggle } from "./widgets/view-toggle.ts";
-
 // Stage-1 compatibility surface: these are the existing semantic authoring
 // names, backed by retained state. The R-prefixed names remain temporarily for
 // already-landed kernel fixtures and disappear once the family migration is
@@ -410,7 +403,6 @@ export {
   RTabbedPane as TabbedPane,
   RDataTable as DataTable,
   RSegmented as Segmented,
-  RViewToggle as ViewToggle,
   bindRetained as bindWidget,
   rAccent as accent,
   rBackground as background,

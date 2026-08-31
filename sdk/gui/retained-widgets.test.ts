@@ -9,6 +9,7 @@ import {
   Button,
   Canvas,
   Checkbox,
+  CodeBlock,
   DataTable,
   Dot,
   EmptyState,
@@ -202,6 +203,24 @@ test("typed layout and content primitives produce closed semantic state", () => 
   });
   tracked.cols(2);
   expect(tracked.state.layout.columnTracks).toBeUndefined();
+});
+
+test("preformatted code blocks retain semantic content and typography", () => {
+  const block = new CodeBlock("first\nsecond").m(0).p(8).mono().preWrap().selectable();
+  expect(block.snapshot()).toMatchObject({
+    kind: "code-block",
+    state: {
+      layout: {
+        margin: { top: 0, right: 0, bottom: 0, left: 0 },
+        padding: { top: 8, right: 8, bottom: 8, left: 8 },
+      },
+      paint: {
+        typography: { family: "mono", preWrap: true },
+        userSelect: "text",
+      },
+      content: { text: "first\nsecond" },
+    },
+  });
 });
 
 test("retained SplitView composes a clamped pixel divider with stable pane identity", () => {

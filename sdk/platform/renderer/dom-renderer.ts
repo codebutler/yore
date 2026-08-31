@@ -264,6 +264,8 @@ function elementFor(kind: WidgetKind, compoundCheckControl = false): HTMLElement
     case "icon":
     case "badge":
       return document.createElement("span");
+    case "code-block":
+      return document.createElement("pre");
     case "list":
       return document.createElement("ul");
     case "application-window":

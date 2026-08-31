@@ -19,6 +19,7 @@ export type WidgetKind =
   | "text-run"
   | "field-label"
   | "text"
+  | "code-block"
   | "heading"
   | "icon"
   | "image"

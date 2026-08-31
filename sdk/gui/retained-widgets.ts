@@ -1575,6 +1575,14 @@ export class RInlineCode extends RLabel {
   }
 }
 
+/** Preformatted block content. Native element choice stays renderer-private. */
+export class RCodeBlock extends RWidget {
+  constructor(text?: string) {
+    super("code-block");
+    if (text !== undefined) this.text(text);
+  }
+}
+
 export class RSpacer extends RBox {
   constructor() {
     super();
@@ -3831,6 +3839,7 @@ export {
   RSeparator as Separator,
   RBadge as Badge,
   RInlineCode as InlineCode,
+  RCodeBlock as CodeBlock,
   RSpacer as Spacer,
   RSectionHeader as SectionHeader,
   RSidebar as Sidebar,

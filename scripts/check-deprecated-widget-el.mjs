@@ -50,8 +50,6 @@ const ceilings = new Map([
   ["js/gui-app.ts", 3],
   ["js/icon-tile.ts", 1],
   ["js/lib/toy-shell.ts", 2],
-  ["js/preview-stamp.ts", 1],
-  ["js/screensaver-runner.ts", 1],
   ["sdk/gui/listbox.ts", 5],
   ["sdk/gui/inline-completion.ts", 1],
   ["sdk/gui/menu.ts", 9],

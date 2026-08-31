@@ -102,7 +102,6 @@ const SHARED_DOM_DEBT_FILES = new Set([
   "js/mobile.ts",
   "js/open-with-dialog.ts",
   "js/packages/verify.ts",
-  "js/preview-stamp.ts",
   "js/run-dialog.ts",
   "js/screensaver-orchestrator.ts",
   "js/screensaver-runner.ts",

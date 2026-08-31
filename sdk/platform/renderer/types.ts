@@ -64,6 +64,8 @@ export type WidgetId = number & { readonly __widgetId: unique symbol };
 
 export type WidgetKind =
   | "application-window"
+  | "screensaver-backdrop"
+  | "preview-stamp"
   | "box"
   | "row"
   | "column"

@@ -43,7 +43,6 @@
     "js/apps/wasm4/wasm4-window.ts",
     "js/apps/chopper/chopper-window.ts",
     "js/apps/chopper/input.ts",
-    "js/apps/linux/linux-window.ts",
     "js/apps/slide/render.ts",
     "js/apps/slide/present.ts",
     "js/apps/slide/rich.ts",

@@ -25,7 +25,6 @@ import {
   viewport,
   prefersDarkMode,
   onColorSchemeChange,
-  onPageHide,
   type Dispose,
 } from "../../../sdk/platform/dom.ts";
 import { windowHandle, type WindowHandle } from "../../../sdk/platform/window.ts";
@@ -223,10 +222,6 @@ export function wireStickyWindowEvents(winEl: unknown, handlers: StickyWindowHan
     unlistenGeom();
     offWindowsChanged();
   };
-}
-
-export function bindPageHide(fn: () => void): Dispose {
-  return onPageHide(fn);
 }
 
 export function bringWindowToFront(winEl: unknown): void {

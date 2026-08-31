@@ -25,15 +25,11 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../wind
 import { on as busOn } from "../../bus.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
+import { onPageHide } from "../../../sdk/platform/dom.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { buildSheetView, type SheetViewHandle, type SheetViewOpts } from "./view.ts";
-import {
-  createSheetDriver,
-  bindSheetHide,
-  type SheetEntry,
-  type SheetWin,
-} from "./sheet-window.ts";
+import { createSheetDriver, type SheetEntry, type SheetWin } from "./sheet-window.ts";
 import { pathLabel, emptyBody, emptyBodyJson, toCsv } from "./sheet-model.ts";
 import type * as ShareModule from "./share.ts";
 
@@ -312,7 +308,7 @@ export function create() {
       }
       if (entry.shareMod?.isSharing(entry)) entry.shareMod.stopSharing(entry);
     });
-    unbindSheetHide = bindSheetHide(() => {
+    unbindSheetHide = onPageHide(() => {
       for (const win of liveSheets()) (win as WinHandle)._instance?.driver?.flushSave();
     });
   }

@@ -23,6 +23,7 @@ import { Box as RetainedBox } from "../../../sdk/gui/retained-widgets.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { onPageHide } from "../../../sdk/platform/dom.ts";
 import { createSeekBar } from "../../components/seek-bar.ts";
 import { storage } from "../../app-state.ts";
 import { readURL as vfsReadURL } from "../../vfs/index.ts";
@@ -337,8 +338,7 @@ function flickView(
   }
 
   // Pause when the page goes away (bfcache restore must not keep playing).
-  const onPagehide = () => backend?.pause();
-  globalThis.addEventListener("pagehide", onPagehide);
+  const stopPageHide = onPageHide(() => backend?.pause());
 
   setMessage("NO MOVIE LOADED");
 
@@ -359,7 +359,7 @@ function flickView(
     loadDefaultIfIdle,
     pause: () => backend?.pause(),
     cleanup: () => {
-      globalThis.removeEventListener("pagehide", onPagehide);
+      stopPageHide();
       backend?.dispose();
       backend = null;
     },

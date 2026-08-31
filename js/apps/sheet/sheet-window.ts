@@ -79,11 +79,6 @@ import {
   type SheetImage,
 } from "./sheet-model.ts";
 
-// Flush pending debounced saves when the page unloads (reload/tab close) — the
-// platform's pagehide seam re-exported under Sheet's historical name (same
-// shape as text-window.ts / paint-window.ts).
-export { onPageHide as bindSheetHide } from "../../../sdk/platform/dom.ts";
-
 // The yore-window handle as Sheet uses it — the shared document-window shape
 // (js/document-window.ts's DocWin carries dataset/_history/_revert; NO local
 // redeclaration of those two, which is the epic's silent-failure trap) plus

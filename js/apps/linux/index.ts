@@ -14,6 +14,7 @@
 import { loadAppModule, registerService, quitApp, openApp, APPS } from "../../app-registry.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { Icon } from "../../../sdk/gui/toolkit.ts";
+import { onPageHide } from "../../../sdk/platform/dom.ts";
 import * as tray from "../../taskbar/tray.ts";
 import * as vfs from "../../vfs/index.ts";
 import { openEntry } from "../../file-opener.ts";
@@ -26,7 +27,6 @@ import { GUEST_FS_MOUNT } from "../../linux/guest-fs.ts";
 import { HVC_CONSOLES } from "../../../vendor/linux-wasm/runtime/index.js";
 import { confirmDialog } from "../../dialog.ts";
 import { linuxModeLabel, loadLinuxMode, saveLinuxMode, type LinuxMode } from "../../linux/mode.ts";
-import { bindPageHide } from "./linux-window.ts";
 
 const TRAY_ID = "linux";
 
@@ -92,7 +92,7 @@ export function create() {
     onBootProgress,
   });
 
-  let unbindPageHide: (() => void) | null = bindPageHide(() => {
+  let unbindPageHide: (() => void) | null = onPageHide(() => {
     kernel.flushCachedDiskOnPageHide();
   });
 

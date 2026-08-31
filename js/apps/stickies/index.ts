@@ -12,6 +12,7 @@
 // store.ts. The body widgets (banner + textarea) live in view.ts.
 
 import { signal } from "../../../sdk/gui/toolkit.ts";
+import { onPageHide } from "../../../sdk/platform/dom.ts";
 import { windowAt, type WindowHandle } from "../../../sdk/platform/window.ts";
 import {
   stat as vfsStat,
@@ -65,7 +66,6 @@ import {
   readGeom,
   removeWindow,
   wireStickyWindowEvents,
-  bindPageHide,
   wireDarkModeSync,
   paperSwatch,
   bringWindowToFront,
@@ -168,7 +168,7 @@ export function create() {
   function bindLifecycleListeners(): void {
     if (pageHideBound) return;
     pageHideBound = true;
-    unbindPageHide = bindPageHide(() => {
+    unbindPageHide = onPageHide(() => {
       for (const win of liveStickyWindows()) flushSave(entryOf(win));
     });
     unwireDarkMode = wireDarkModeSync();

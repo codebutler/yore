@@ -37,11 +37,6 @@ import {
   TOOL_KEYS,
 } from "./paint-model.ts";
 
-// Flush pending debounced saves when the page unloads (reload/tab close) —
-// the platform's pagehide seam re-exported under Paint's historical name
-// (same shape as text-window.ts).
-export { onPageHide as bindPageHide } from "../../../sdk/platform/dom.ts";
-
 // The yore-window handle as Paint uses it — the shared document-window shape
 // (js/document-window.ts's DocWin carries dataset/_history/_revert; no local
 // redeclaration) plus the members Paint drives that DocWin leaves optional or

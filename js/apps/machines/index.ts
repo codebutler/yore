@@ -71,9 +71,9 @@ import {
 } from "../../vnet/reach-policy.ts";
 import { listProxyDnsZones } from "../../vnet/proxy/index.ts";
 import { getIdentity } from "../../net-fs/identity.ts";
+import { onPageHide } from "../../../sdk/platform/dom.ts";
 import { vmGuestUrl, pickGuestIp6, type VmNetInfo } from "./net-info.ts";
 import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
-import { bindPageHide } from "./machines-window.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
 import { createMonitorParser } from "./monitor-text.ts";
 import type { VmHandle } from "./backends/backend-types.ts";
@@ -252,7 +252,7 @@ export function createMachines() {
   // running VM (disk first, then snapshot) before the page dies. Write any
   // cached overlay FIRST so the IDB transaction starts in this turn; the
   // worker round-trip for a fresher pack is best-effort (tab teardown races it).
-  unbindPageHide = bindPageHide(() => {
+  unbindPageHide = onPageHide(() => {
     for (const [id, rec] of running) {
       stopAutosave(id);
       const cached = lastDiskOverlay.get(id);

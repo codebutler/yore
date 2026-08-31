@@ -42,16 +42,11 @@ import {
 } from "../../mail/net.ts";
 import { requireCurrent as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.ts";
 import { signEnvelope, newMsgId } from "../../mail/protocol.ts";
+import { onPageHide } from "../../../sdk/platform/dom.ts";
 import { ensureTray, updateUnread } from "./tray.ts";
 import { buildMailView, type MailViewHandle, type MailViewOpts } from "./view.ts";
 import { buildComposeView, type ComposeViewHandle } from "./compose-view.ts";
-import {
-  createMailPreview,
-  pubkeyDialog,
-  newCardDialog,
-  bindMailPageHide,
-  type MailPreview,
-} from "./mail-window.ts";
+import { createMailPreview, pubkeyDialog, newCardDialog, type MailPreview } from "./mail-window.ts";
 import {
   shortPub,
   replySubject,
@@ -120,7 +115,7 @@ export function create() {
     ensureTray({ onClick: () => toggleAppVisibility("mail") });
     wireBusOnce();
     if (!pageHideUnbind) {
-      pageHideUnbind = bindMailPageHide(() => {
+      pageHideUnbind = onPageHide(() => {
         for (const entry of composeWindows.values()) void flushDraft(entry);
       });
     }

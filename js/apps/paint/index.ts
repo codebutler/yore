@@ -22,11 +22,12 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../wind
 import { on as busOn } from "../../bus.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
+import { onPageHide } from "../../../sdk/platform/dom.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { followById } from "../../follow-by-id.ts";
 import { buildPaintView, type PaintViewHandle, type PaintViewOpts } from "./view.ts";
-import { createPaintDriver, bindPageHide, type PaintEntry, type PaintWin } from "./paint-window.ts";
+import { createPaintDriver, type PaintEntry, type PaintWin } from "./paint-window.ts";
 import { pathLabel } from "./paint-model.ts";
 import type * as ShareModule from "./share.ts";
 
@@ -281,7 +282,7 @@ export function create() {
         entry.saveTimer = null;
       }
     });
-    unbindPageHide = bindPageHide(() => {
+    unbindPageHide = onPageHide(() => {
       for (const win of livePaints()) win._instance?.driver?.flushSave();
     });
   }

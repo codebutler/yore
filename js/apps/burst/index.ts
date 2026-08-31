@@ -24,12 +24,12 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../../wind
 import { on as busOn } from "../../bus.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import { mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
+import { onPageHide } from "../../../sdk/platform/dom.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { buildBurstView, type BurstViewHandle, type BurstViewOpts } from "./view.ts";
 import {
   createBurstDriver,
-  bindPageHide,
   type BurstEntry,
   type BurstWin,
   type BurstShareModule,
@@ -310,7 +310,7 @@ export function create() {
         entry.saveTimer = null;
       }
     });
-    unbindPageHide = bindPageHide(() => {
+    unbindPageHide = onPageHide(() => {
       for (const win of liveBursts()) win._instance?.driver?.flushSave();
     });
   }

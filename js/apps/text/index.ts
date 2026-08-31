@@ -40,8 +40,8 @@ import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.ts";
 import { splitSpeechChunks } from "../../tts/chunk.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
+import { onPageHide } from "../../../sdk/platform/dom.ts";
 import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
-import { bindPageHide } from "./text-window.ts";
 import {
   SAVE_DEBOUNCE_MS,
   PREVIEW_DEBOUNCE_MS,
@@ -234,7 +234,7 @@ export function create() {
       clearDocumentContext("text");
     });
     windowsUnsub = busOn(TOPIC_WINDOWS_CHANGED, () => syncAwarenessFocus());
-    unbindPageHide = bindPageHide(() => {
+    unbindPageHide = onPageHide(() => {
       for (const win of liveTexts()) flushSave(entryOf(win));
     });
   }

@@ -47,14 +47,6 @@ function closestElement(target: EventTarget | null, selector: string): HTMLEleme
   return match instanceof HTMLElement ? match : null;
 }
 
-// Flush pending debounced saves when the page unloads (reload/tab close). The
-// one genuine `window` global Slide needs, parked here behind a callback (same
-// as text-window.ts / paint-window.ts) so index.ts stays free of it.
-export function bindPageHide(fn: () => void): () => void {
-  window.addEventListener("pagehide", fn);
-  return () => window.removeEventListener("pagehide", fn);
-}
-
 // The yore-window handle as Slide uses it (setTitle/_history/_revert are stamped
 // by app-mount / index.ts and scoped to this window-shaped interface).
 export interface SlideWin extends DocWin {

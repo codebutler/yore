@@ -121,8 +121,3 @@ export async function newCardDialog(prompt: string, defaultName: string): Promis
   if (!ok) return null;
   return nameInputWidget.getValue().trim();
 }
-
-// pagehide flush residue (the one genuine `window` global), routed through
-// sdk/platform/dom.ts's `onPageHide` seam so this file never names
-// `window` itself.
-export { onPageHide as bindMailPageHide } from "../../../sdk/platform/dom.ts";

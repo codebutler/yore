@@ -96,14 +96,6 @@ const SAVE_DEBOUNCE_MS = 600;
 const UNDO_LIMIT = 40;
 const MIN_SIZE = 2;
 
-// Flush pending debounced saves when the page unloads (reload/tab close). The
-// one genuine `window` global Burst needs, parked here behind a callback (same
-// as text-window.ts / slide-window.ts) so index.ts stays free of it.
-export function bindPageHide(fn: () => void): () => void {
-  window.addEventListener("pagehide", fn);
-  return () => window.removeEventListener("pagehide", fn);
-}
-
 // Create an SVG surface capability for render.ts functions. Encapsulates DOM
 // element creation so render.ts stays DOM-free.
 function createSvgSurface() {

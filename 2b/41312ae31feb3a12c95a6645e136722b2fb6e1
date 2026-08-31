@@ -1,0 +1,39 @@
+js/apps/executor/compat-view.ts
+  s_c3b6ea9ab7a35c::t_0262ac516523ef 191-192
+sdk/gui/widgets/button.ts
+  s_c3b6ea9ab7a35c::t_c4a3b1d0d53ef8 10-16
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_0262ac516523ef 13
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_c4a3b1d0d53ef8 395-396
+sdk/gui/widgets/segmented.ts
+  s_c3b6ea9ab7a35c::t_c4a3b1d0d53ef8 7-11,16,18-19,23,27
+js/apps/calendar/view.ts
+  s_c3b6ea9ab7a35c::t_0262ac516523ef 78-80
+js/apps/omnia/view.ts
+  s_c3b6ea9ab7a35c::t_0262ac516523ef 269-271
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_cbae98b1b4e32e 130-134
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_d86148e013cab7 1128-1138,1159,1164
+  s_c3b6ea9ab7a35c::t_747b9ec70c8a7b 50,1115-1127,1139-1158,1160-1163,1165-1166
+  s_c3b6ea9ab7a35c::t_d54c875390877e 1167-1168
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_c4a3b1d0d53ef8 101-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "2b41312ae31feb3a12c95a6645e136722b2fb6e1",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -20,23 +20,24 @@ import {
   Box,
   Label,
   Span,
-  Input,
   StatusBar,
-  Toolbar,
-  NavGroup,
   GhostButton,
   ListRow,
   Segmented,
   Sidebar,
   SplitView,
   type SidebarGroup,
-  signal,
-  computed,
   bindWidget,
   virtualList,
   fg,
-  type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import { computed, signal } from "../../../sdk/gui/reactive.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import {
+  Input as RetainedInput,
+  NavGroup,
+  Toolbar as RetainedToolbar,
+} from "../../../sdk/gui/retained-widgets.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { isMobile } from "../../mobile.ts";
 import {
@@ -97,7 +98,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   const omniaHistory = createOmniaHistory();
 
   // ── Search box ──────────────────────────────────────────────────────
-  const searchInput = new Input({ bare: true })
+  const searchInput = new RetainedInput({ bare: true })
     .grow()
     .autocomplete("off")
     .spellcheck(false)
@@ -138,7 +139,9 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     home: { tooltip: "Home (Alt+Home)", onClick: () => goHome() },
   });
 
-  const toolbar = new Toolbar().child(navGroup).child(searchInput);
+  const toolbar = new RetainedToolbar().child(navGroup).child(searchInput);
+  const toolbarSlot = new Box();
+  toolbarSlot.mountRetainedRoot(toolbar);
 
   // ── Sidebar ─────────────────────────────────────────────────────────
   // Mobile keeps the 3-pane grid (`.omnia-main`) stacked vertically, so its
@@ -336,7 +339,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   const root = new Window(cx.chrome)
     .fill()
     .bg("var(--bg-window)")
-    .child(toolbar)
+    .child(toolbarSlot)
     .child(main)
     .child(statusbar);
 

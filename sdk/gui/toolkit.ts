@@ -102,6 +102,11 @@ export { RContentFrame as ContentFrame } from "./widgets/content-frame.ts";
 export { RStatusToggle as StatusToggle } from "./widgets/status-toggle.ts";
 export { RStatTile as StatTile } from "./widgets/stat-tile.ts";
 export { RRadio as Radio } from "./widgets/radio.ts";
+export {
+  RNavGroup as NavGroup,
+  type RNavGroupAction as NavGroupAction,
+  type RNavGroupOptions as NavGroupOptions,
+} from "./widgets/nav-group.ts";
 export type {
   CodeEditorCollaborationId,
   CodeEditorLanguage,
@@ -4196,82 +4201,6 @@ export class ToolButton extends Widget {
     return this.own(
       effect(() => this.node.setAttribute("data-active", src.get() ? "true" : "false")),
     );
-  }
-}
-
-// The back/forward(/home) toolbar cluster — the browser-style history nav
-// hand-rolled identically in surf, omnia, and help before this widget
-// existed (issue #438): a `navBtn` closure making a ToolButton + Icon child,
-// each bound to a `canBack`/`canForward` signal via `bindDisabled`, dropped
-// straight into the app's Toolbar. NavGroup is that
-// recipe as one widget — construct it and `.child()` it into a Toolbar like
-// any other ToolButton. `enabled` accepts either a signal or a plain getter
-// closure (surf/help wrap `canBack.get()` in an inline arrow; a raw signal
-// is the more direct form for a new caller) so neither existing shape needs
-// rewriting to adopt it. Sets `aria-label` from the tooltip text (none of
-// the three originals did this consistently — surf alone had it) since it's
-// a pure accessibility add with zero visual effect.
-export interface NavGroupAction {
-  onClick: () => void;
-  tooltip: string;
-  /** Button is enabled when this reads true (a `canBack`/`canForward`
-   *  signal, or a plain closure reading one — both forms seen in the field). */
-  enabled?: ReadSignal<boolean> | (() => boolean);
-  /** Defaults: back → "arrow-left", forward → "arrow-right", home → "home". */
-  icon?: string;
-}
-export interface NavGroupOptions {
-  back: NavGroupAction;
-  forward: NavGroupAction;
-  /** Omit for a two-button (no Home) cluster — surf's shape. */
-  home?: NavGroupAction;
-  /** "bordered" (default) = a bordered ToolButton with an Icon child —
-   *  omnia's and help's face. "icon" = the borderless `.icon()` face
-   *  (`.yore-toolbar-btn--icon`) — surf's all-icon-mode toolbar (its
-   *  reload/go buttons use the same face, so the cluster matches). */
-  variant?: "bordered" | "icon";
-  /** Gap between the cluster's own buttons. Default 4 matches Toolbar's own
-   *  default gap (surf/omnia's original spacing when the buttons were direct
-   *  Toolbar children); help's Toolbar overrides `.gap(2)` for its whole row
-   *  (nav buttons + locator label), so it passes `gap: 2` here too. */
-  gap?: number;
-}
-export class NavGroup extends Box {
-  readonly backBtn: ToolButton;
-  readonly forwardBtn: ToolButton;
-  readonly homeBtn: ToolButton | null = null;
-  constructor(opts: NavGroupOptions) {
-    super();
-    this.flexRow()
-      .items("center")
-      .gap(opts.gap ?? 4);
-    const variant = opts.variant ?? "bordered";
-    this.backBtn = this._navBtn(opts.back, "arrow-left", variant);
-    this.forwardBtn = this._navBtn(opts.forward, "arrow-right", variant);
-    this.child(this.backBtn).child(this.forwardBtn);
-    if (opts.home) {
-      this.homeBtn = this._navBtn(opts.home, "home", variant);
-      this.child(this.homeBtn);
-    }
-  }
-  private _navBtn(
-    action: NavGroupAction,
-    defaultIcon: string,
-    variant: "bordered" | "icon",
-  ): ToolButton {
-    const icon = action.icon ?? defaultIcon;
-    const btn = new ToolButton()
-      .tooltip(action.tooltip)
-      .ariaLabel(action.tooltip)
-      .onClick(action.onClick);
-    if (variant === "icon") btn.icon(icon);
-    else btn.child(new Icon(icon));
-    const enabled = action.enabled;
-    if (enabled) {
-      const get = typeof enabled === "function" ? enabled : () => enabled.get();
-      btn.bindDisabled(computed(() => !get()));
-    }
-    return btn;
   }
 }
 

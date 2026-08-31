@@ -67,6 +67,13 @@ const RETAINED_CSS = `
 [data-yore-recipe="segmented-item"] { box-sizing:border-box; min-width:0; height:31px; border:1px solid transparent; border-radius:0; background:transparent; color:rgb(var(--c-fg) / .9); padding:5px 14px; font:inherit; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="segmented-item"][aria-pressed="true"] { background:rgb(var(--c-accent) / .45); }
 [data-yore-recipe="status-bar"] { box-sizing:border-box; display:flex; align-items:center; min-height:26px; padding:4px 10px; border-top:1px solid rgb(var(--c-accent) / .3); background:rgb(var(--c-accent) / .06); color:rgb(var(--c-fg) / .5); font-size:14px; white-space:nowrap; }
+[data-yore-recipe="progress"], [data-yore-recipe="progress-chunky"] { box-sizing:border-box; display:block; width:100%; height:8px; appearance:none; border:1px solid rgb(var(--c-accent) / .35); border-radius:0; overflow:hidden; background:var(--bg-input); }
+[data-yore-recipe="progress-chunky"] { height:18px; border-color:rgb(var(--c-fg) / .4); }
+[data-yore-recipe="progress"]::-webkit-progress-bar, [data-yore-recipe="progress-chunky"]::-webkit-progress-bar { background:var(--bg-input); }
+[data-yore-recipe="progress"]::-webkit-progress-value { background:rgb(var(--c-accent) / .55); transition:width 200ms linear; }
+[data-yore-recipe="progress-chunky"]::-webkit-progress-value { background:repeating-linear-gradient(90deg, rgb(var(--c-accent) / .85) 0 11px, transparent 11px 13px); transition:width 200ms linear; }
+[data-yore-recipe^="progress"]:indeterminate { background:linear-gradient(-45deg, rgb(var(--c-accent) / .3) 25%, transparent 25% 50%, rgb(var(--c-accent) / .3) 50% 75%, transparent 75%) 0 0 / 14px 14px; animation:yore-retained-progress-march 600ms linear infinite; }
+@keyframes yore-retained-progress-march { to { background-position:-14px 0; } }
 [data-yore-recipe="empty-state"] { position:absolute; inset:0; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; text-align:center; color:rgb(var(--c-fg) / .5); font-style:italic; pointer-events:none; }
 [data-yore-paint-hover~="background"]:hover:not(:disabled) { background-color:var(--yore-hover-background) !important; }
 [data-yore-paint-hover~="foreground"]:hover:not(:disabled) { color:var(--yore-hover-foreground) !important; }
@@ -224,6 +231,14 @@ function color(value: ThemeColor): string {
   return `var(--bg-${value.token})`;
 }
 
+function linearGradient(value: PaintState["linearGradient"]): string | undefined {
+  if (!value || value.stops.length < 2) return undefined;
+  const stops = value.stops
+    .map((stop) => `${color(stop.color)}${stop.position === undefined ? "" : ` ${stop.position}%`}`)
+    .join(", ");
+  return `linear-gradient(${value.angleDegrees}deg, ${stops})`;
+}
+
 function setStyle(style: CSSStyleDeclaration, name: string, value: string | undefined): void {
   if (value === undefined) style.removeProperty(name);
   else style.setProperty(name, value);
@@ -349,6 +364,8 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     setStyle(style, "color", changes.foreground && color(changes.foreground));
   if ("background" in changes)
     setStyle(style, "background-color", changes.background && color(changes.background));
+  if ("linearGradient" in changes)
+    setStyle(style, "background-image", linearGradient(changes.linearGradient));
   if ("border" in changes) {
     const border = changes.border;
     setStyle(
@@ -435,7 +452,13 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     setStyle(
       style,
       "white-space",
-      typography?.nowrap === undefined ? undefined : typography.nowrap ? "nowrap" : "normal",
+      typography?.preLine
+        ? "pre-line"
+        : typography?.nowrap === undefined
+          ? undefined
+          : typography.nowrap
+            ? "nowrap"
+            : "normal",
     );
     setStyle(
       style,
@@ -465,6 +488,15 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       style,
       "text-overflow",
       typography?.ellipsis === undefined ? undefined : typography.ellipsis ? "ellipsis" : "clip",
+    );
+    setStyle(
+      style,
+      "font-variant-numeric",
+      typography?.tabularNumbers === undefined
+        ? undefined
+        : typography.tabularNumbers
+          ? "tabular-nums"
+          : "normal",
     );
     if (typography?.ellipsis !== undefined) {
       setStyle(style, "white-space", typography.ellipsis ? "nowrap" : "normal");
@@ -597,6 +629,8 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
   }
   if ("progress" in changes && element instanceof HTMLProgressElement) {
     setAttribute(element, "value", changes.progress?.toString());
+    setAttribute(element, "aria-valuenow", changes.progress?.toString());
+    setAttribute(element, "aria-valuetext", changes.progress == null ? "Loading" : undefined);
   }
   if ("max" in changes && element instanceof HTMLProgressElement)
     setAttribute(element, "max", changes.max?.toString());

@@ -128,7 +128,9 @@ await page.evaluate(() => {
 try {
   await page.click('[aria-label="Installer next"]', { timeout: 30000 }); // Welcome/Components → Install
   console.log("[disc-boot-cc] wizard: clicked Install (squashfs from route)…");
-  await page.locator("yore-installer-finish h1").waitFor({ state: "visible", timeout: 180000 });
+  await page
+    .locator('[aria-label="Installer finish"] h1')
+    .waitFor({ state: "visible", timeout: 180000 });
   await page.click('[aria-label="Installer next"]', { timeout: 10000 }); // Finish → boot
   console.log("[disc-boot-cc] wizard: clicked Finish, booting…");
 } catch (e) {

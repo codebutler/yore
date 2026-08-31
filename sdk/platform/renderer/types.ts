@@ -119,6 +119,16 @@ export interface OutlineState {
   readonly offset: number;
 }
 
+export interface GradientStop {
+  readonly color: ThemeColor;
+  readonly position?: number;
+}
+
+export interface LinearGradientState {
+  readonly angleDegrees: number;
+  readonly stops: readonly GradientStop[];
+}
+
 export interface TransformState {
   readonly translateX?: number;
   readonly translateY?: number;
@@ -172,6 +182,8 @@ export interface TypographyState {
   readonly italic?: boolean;
   readonly letterSpacing?: number;
   readonly ellipsis?: boolean;
+  readonly preLine?: boolean;
+  readonly tabularNumbers?: boolean;
 }
 
 export type PaintRecipe =
@@ -188,11 +200,14 @@ export type PaintRecipe =
   | "segmented-bar"
   | "segmented-item"
   | "status-bar"
+  | "progress"
+  | "progress-chunky"
   | "empty-state";
 
 export interface PaintState {
   readonly foreground?: ThemeColor;
   readonly background?: ThemeColor;
+  readonly linearGradient?: LinearGradientState;
   readonly border?: BorderState;
   readonly borderTop?: BorderState;
   readonly borderRight?: BorderState;
@@ -242,7 +257,7 @@ export interface ControlState {
   readonly min?: number;
   readonly max?: number;
   readonly step?: number;
-  readonly progress?: number;
+  readonly progress?: number | null;
 }
 
 export interface SemanticsState {

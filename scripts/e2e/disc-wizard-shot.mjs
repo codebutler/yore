@@ -35,12 +35,16 @@ await page.evaluate(async () => {
 });
 
 // 1. Welcome page.
-await page.waitForSelector(`${WIN} yore-installer-welcome:not([hidden])`, { timeout: 10_000 });
+await page.waitForSelector(`${WIN} [aria-label="Installer welcome"]:not([hidden])`, {
+  timeout: 10_000,
+});
 await snap("setup-welcome");
 
 // 2. Install page — click Next, then drive the progress bar to 62%.
 await page.locator(`${WIN} [aria-label="Installer next"]`).click({ timeout: 10_000 });
-await page.waitForSelector(`${WIN} yore-installer-progress:not([hidden])`, { timeout: 10_000 });
+await page.waitForSelector(`${WIN} [aria-label="Installer progress"]:not([hidden])`, {
+  timeout: 10_000,
+});
 await page.evaluate(() => window.__ui.progress(620_000));
 await snap("setup-wizard");
 
@@ -48,7 +52,9 @@ await snap("setup-wizard");
 await page.evaluate(() => {
   window.__finish = window.__ui.finish();
 });
-await page.waitForSelector(`${WIN} yore-installer-finish:not([hidden])`, { timeout: 10_000 });
+await page.waitForSelector(`${WIN} [aria-label="Installer finish"]:not([hidden])`, {
+  timeout: 10_000,
+});
 await snap("setup-finish");
 
 await browser.close();

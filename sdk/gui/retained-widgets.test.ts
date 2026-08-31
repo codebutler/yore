@@ -334,6 +334,54 @@ test("grouped selects and bound slider ranges stay semantic", () => {
   expect(slider.state.control.value).toBe("35");
 });
 
+test("gradient copy, hidden bindings, and progress modes stay semantic", () => {
+  const hidden = signal(false);
+  const copy = new Label("First\nSecond").preLine().tabularNums().bindHidden(hidden);
+  const progress = new Progress().chunky();
+  const root = new Box()
+    .wFull()
+    .linearGradient(160, [{ color: accent(0.85) }, { color: accent(0.45) }])
+    .children([copy, progress]);
+
+  expect(root.snapshot()).toMatchObject({
+    state: {
+      layout: { width: { unit: "fill" } },
+      paint: {
+        linearGradient: {
+          angleDegrees: 160,
+          stops: [{ color: accent(0.85) }, { color: accent(0.45) }],
+        },
+      },
+    },
+    children: [
+      {
+        state: {
+          layout: { hidden: false },
+          paint: { typography: { preLine: true, tabularNumbers: true } },
+        },
+      },
+      {
+        kind: "progress",
+        state: {
+          layout: { height: { unit: "px", value: 18 } },
+          paint: { recipe: "progress-chunky" },
+          control: { progress: null, max: 100 },
+        },
+      },
+    ],
+  });
+  expect(progress.isIndeterminate()).toBe(true);
+  progress.fraction(0.62);
+  expect(progress.currentValue()).toBe(62);
+  expect(progress.state.control.progress).toBe(62);
+  progress.value(null);
+  expect(progress.isIndeterminate()).toBe(true);
+  progress.value(Number.NaN);
+  expect(progress.currentValue()).toBe(0);
+  hidden.set(true);
+  expect(copy.state.layout.hidden).toBe(true);
+});
+
 test("labeled check controls and edge borders stay semantic", () => {
   const checkbox = new Checkbox("Remember me").checked(true).disabled();
   const footer = new Box().borderTop(fg(0.15)).borderRight(accent(0.3), 2).child(checkbox);

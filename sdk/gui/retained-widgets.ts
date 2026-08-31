@@ -174,6 +174,10 @@ export class RWidget extends RetainedNode {
     return this.layout({ width: length(value) });
   }
 
+  wFull(): this {
+    return this.layout({ width: fillLength() });
+  }
+
   h(value: LengthValue): this {
     return this.layout({ height: length(value) });
   }
@@ -351,6 +355,13 @@ export class RWidget extends RetainedNode {
     return this.paint({ background: value });
   }
 
+  linearGradient(
+    angleDegrees: number,
+    stops: readonly { color: ThemeColor; position?: number }[],
+  ): this {
+    return this.paint({ linearGradient: { angleDegrees, stops } });
+  }
+
   opacity(value: number): this {
     return this.paint({ opacity: value });
   }
@@ -420,6 +431,14 @@ export class RWidget extends RetainedNode {
     return this.paint({ typography: { ...this.state.paint.typography, nowrap: true } });
   }
 
+  preLine(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, preLine: true } });
+  }
+
+  tabularNums(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, tabularNumbers: true } });
+  }
+
   strike(): this {
     return this.paint({ typography: { ...this.state.paint.typography, strike: true } });
   }
@@ -442,6 +461,10 @@ export class RWidget extends RetainedNode {
 
   bindVisible(value: ReadSignal<boolean>): this {
     return this.own(effect(() => this.layout({ hidden: !value.get() })));
+  }
+
+  bindHidden(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.layout({ hidden: value.get() })));
   }
 
   onClick(handler: (sample: PressSample) => RetainedEventResponse | void | Promise<void>): this {
@@ -993,17 +1016,41 @@ export class RSelect extends RWidget {
 }
 
 export class RProgress extends RWidget {
-  constructor(value = 0, max = 1) {
-    super("progress");
-    this.control({ progress: value, max }).semantics({ role: "progressbar" });
+  #value: number | null;
+  #max: number;
+
+  constructor(value: number | null = null, max = 100) {
+    super("progress", "progress");
+    this.#max = Number.isFinite(max) && max > 0 ? max : 1;
+    this.#value = null;
+    this.control({ progress: null, max: this.#max }).semantics({ role: "progressbar" });
+    this.value(value);
   }
 
-  value(value: number): this {
-    return this.control({ progress: value });
+  value(value: number | null): this {
+    this.#value =
+      value == null ? null : Number.isFinite(value) ? Math.max(0, Math.min(this.#max, value)) : 0;
+    return this.control({ progress: this.#value });
   }
 
   bindValue(value: ReadSignal<number>): this {
-    return this.own(effect(() => this.control({ progress: value.get() })));
+    return this.own(effect(() => this.value(value.get())));
+  }
+
+  chunky(): this {
+    return this.paint({ recipe: "progress-chunky" }).h(18).border(rForeground(0.4));
+  }
+
+  fraction(value: number): this {
+    return this.value(Math.min(1, Math.max(0, value)) * this.#max);
+  }
+
+  isIndeterminate(): boolean {
+    return this.#value == null;
+  }
+
+  currentValue(): number {
+    return this.#value ?? 0;
   }
 }
 

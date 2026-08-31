@@ -6,6 +6,13 @@
 // footer clicks, nothing more.
 
 import {
+  signal,
+  computed,
+  effect,
+  type Signal,
+  type WindowChrome,
+} from "../../../sdk/gui/toolkit.ts";
+import {
   Window,
   Box,
   Label,
@@ -14,25 +21,20 @@ import {
   Checkbox,
   Icon,
   Progress,
-  Widget,
   ListRow,
-  signal,
-  computed,
-  effect,
   bindWidget,
   accent,
   fg,
   bgInput,
   bgWindow,
-  type Signal,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../../sdk/gui/retained-widgets.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { isMobile } from "../../mobile.ts";
 
-class InstallerPage extends Widget {
+class InstallerPage extends Box {
   constructor(kind: "welcome" | "finish" | "progress" | "components") {
-    super(`yore-installer-${kind}`);
+    super();
+    this.ariaLabel(`Installer ${kind}`);
   }
 }
 
@@ -141,7 +143,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
 
   // Banner page (Welcome / Finish): accent vertical strip with a large glyph,
   // then a big title + intro copy.
-  function bannerPage(role: "welcome" | "finish", title: string, text: string): Widget {
+  function bannerPage(role: "welcome" | "finish", title: string, text: string): Box {
     return new InstallerPage(role)
       .flexRow()
       .items("stretch")
@@ -154,7 +156,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
           .flexRow()
           .items("center")
           .justify("center")
-          .bg(`linear-gradient(160deg, ${accent(0.85)}, ${accent(0.45)})`)
+          .linearGradient(160, [{ color: accent(0.85) }, { color: accent(0.45) }])
           // The glyph uses the window background colour so it reads light on
           // the accent band in light mode (and flips with the theme).
           // (Was `rgb(var(--c-bg))` — a nonexistent token, and --bg-* tokens
@@ -168,14 +170,14 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
           .justify("center")
           .gap(12)
           .p(22)
-          .child(new Heading(1, title).size("1.4em").weight(700))
+          .child(new Heading(1, title).size(22).weight("bold"))
           .child(new Label().color(fg(0.75)).preLine().text(text)),
       );
   }
 
   // Interior-page header band: bold heading + subtitle, installer glyph at
   // right, divider underneath.
-  function headerBand(head: Widget, sub: Widget): Widget {
+  function headerBand(head: Box | Label, sub: Box | Label): Box {
     return new Box()
       .flexRow()
       .items("center")
@@ -189,7 +191,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       .child(headerIcon());
   }
 
-  function progressPage(): Widget {
+  function progressPage(): InstallerPage {
     const stats = new Box()
       .flexRow()
       .justify("between")
@@ -206,7 +208,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       .flexCol()
       .grow()
       .minH(0)
-      .child(headerBand(new Label().size("1.1em").weight(700).bindText(heading), msg))
+      .child(headerBand(new Label().size(18).weight("bold").bindText(heading), msg))
       .child(
         new Box()
           .grow()
@@ -218,7 +220,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       );
   }
 
-  function componentsPage(title: string, text: string, rows: ComponentRow[]): Widget {
+  function componentsPage(title: string, text: string, rows: ComponentRow[]): InstallerPage {
     const list = new Box().flexCol().gap(2).wFull().scrollY().border(fg(0.3)).bg(bgInput()).p(6);
     for (const c of rows) {
       const note =
@@ -236,7 +238,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       // for free is replicated explicitly here since ListRow is a plain div;
       // the checkbox's own click is stopped from also bubbling into the
       // row's onClick (which would otherwise double-toggle it back off).
-      check.onClick((event) => event.consume());
+      check.onClick(() => ({ type: "consume" }));
       const row = new ListRow({
         onClick: c.locked ? undefined : () => c.checked.set(!c.checked.get()),
       })
@@ -276,13 +278,16 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
   function footerBtn(key: "back" | "next" | "cancel", defLabel: string): Button {
     const cfg = btnCfg(key);
     return (
-      new Button(defLabel)
+      new Button()
+        .text(defLabel)
         .ariaLabel(`Installer ${key}`)
         // Absent AND false both hide (classic setFooter semantics).
         .bindHidden(computed(() => !cfg.get()))
         .bindDisabled(computed(() => (cfg.get() || {}).enabled === false))
         .bindText(computed(() => ((cfg.get() || {}) as FooterBtn).label ?? defLabel))
-        .onClick(() => cx.dispatch(key))
+        .onClick(() => {
+          cx.dispatch(key);
+        })
     );
   }
   const footerBar = new Box()

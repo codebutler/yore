@@ -1,0 +1,26 @@
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_21b016146db560 5056
+  s_c3b6ea9ab7a35c::t_c359d28ec1e304 4593-4599
+  s_c3b6ea9ab7a35c::t_573b2709d1b933 4968-4979,5057-5060,5063
+  s_c3b6ea9ab7a35c::t_3396a542e84d90 5061-5062
+sdk/platform/text-input.ts
+  s_c3b6ea9ab7a35c::t_2af6c881671942 77-78,155-157,415-417
+sdk/gui/inline-completion.ts
+  s_c3b6ea9ab7a35c::t_7922ce7af6aeb9 20-21,25,68,82-85,88,90,102,117-118,124-126,128-129,131-132,135-136,139-140,142,145,147,150-153,156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "72fec127050c6a10a59668ef825e9fd34e24b780",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

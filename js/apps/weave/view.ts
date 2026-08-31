@@ -38,7 +38,7 @@ import {
   RNotice as Notice,
   RFieldLabel as FieldLabel,
   RInlineCode as InlineCode,
-  RParagraph as Para,
+  Para,
   RSpan as Span,
   RTable as Table,
   RTableRow as TableRow,

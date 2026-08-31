@@ -44,6 +44,7 @@ import {
   Legend,
   Notice,
   Panel,
+  Para,
   Progress,
   Radio,
   RBox,
@@ -130,6 +131,16 @@ test("semantic bold text remains an inline retained text run", () => {
     state: {
       content: { text: "Important" },
       paint: { typography: { weight: "bold" } },
+    },
+  });
+});
+
+test("semantic paragraphs retain flowing paragraph identity", () => {
+  expect(new Para("Flowing text").m(0).snapshot()).toMatchObject({
+    kind: "paragraph",
+    state: {
+      content: { text: "Flowing text" },
+      layout: { margin: { top: 0, right: 0, bottom: 0, left: 0 } },
     },
   });
 });

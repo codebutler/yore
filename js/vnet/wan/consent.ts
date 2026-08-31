@@ -16,7 +16,7 @@
 import { customDialog } from "../../dialog.ts";
 import {
   RBox as Box,
-  RParagraph as Para,
+  Para,
   RSelect as Select,
   RSpan as Span,
   signal,

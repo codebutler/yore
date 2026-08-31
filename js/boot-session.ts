@@ -415,7 +415,7 @@ export function showLogOffDialog() {
 
   return new Promise<void>((resolve) => {
     loadToolkit().then((tk) => {
-      const { Box, Para, Select, Button, fg, signal } = tk;
+      const { Box, Para, Select, Button, rForeground, em } = tk;
 
       const bodyBox = dialogBodyBox(Box);
 
@@ -430,7 +430,7 @@ export function showLogOffDialog() {
       select.value("logoff");
       bodyBox.child(select);
 
-      const desc = new Para().m(0).bindStyle("min-height", signal("2.4em")).size(15).color(fg(0.7));
+      const desc = new Para().m(0).minH(em(2.4)).size(15).color(rForeground(0.7));
       bodyBox.child(desc);
 
       const syncDesc = () => {

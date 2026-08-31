@@ -166,7 +166,7 @@ export { RListDetail } from "./widgets/list-detail.ts";
 export { RMediaPlayer } from "./widgets/media-player.ts";
 export { RNotice } from "./widgets/notice.ts";
 export { RPanel } from "./widgets/panel.ts";
-export { RParagraph } from "./widgets/paragraph.ts";
+export { RParagraph, RParagraph as Para } from "./widgets/paragraph.ts";
 export { RRadio } from "./widgets/radio.ts";
 export { RRichTextEditor } from "./widgets/rich-text-editor.ts";
 export { RSearchField } from "./widgets/search-field.ts";
@@ -2222,13 +2222,6 @@ export class Label extends Widget {
 export class Span extends Widget {
   constructor(text?: string) {
     super("span");
-    if (text !== undefined) this.text(text);
-  }
-}
-/** A paragraph of flowing text. */
-export class Para extends Widget {
-  constructor(text?: string) {
-    super("p");
     if (text !== undefined) this.text(text);
   }
 }

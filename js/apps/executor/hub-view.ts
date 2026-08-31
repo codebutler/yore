@@ -31,6 +31,7 @@ import {
   each,
   signal,
   fg,
+  rForeground,
   bgWindow,
   type Widget,
   type ReadSignal,
@@ -173,7 +174,10 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     .padY(8)
     .child(new FormRow("Window mode", modeSelect, { labelWidth: LABEL_W }))
     .child(
-      new Para("Switching window mode restarts any running Mac.").m(0).size(12).color(fg(0.55)),
+      new Para("Switching window mode restarts any running Mac.")
+        .m(0)
+        .size(12)
+        .color(rForeground(0.55)),
     );
 
   const engineBody = new Box()
@@ -205,7 +209,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
       )
         .m(0)
         .size(12)
-        .color(fg(0.55)),
+        .color(rForeground(0.55)),
     );
 }
 
@@ -242,7 +246,7 @@ export function buildExecutorHubView(
     .padX(10)
     .padY(6)
     .size(12)
-    .color(fg(0.55));
+    .color(rForeground(0.55));
   const appsPane = new Box().flexCol().grow().minW(0).child(list).child(hint);
 
   // ── Compatibility Database: the existing compat view (a placeable Box) ──

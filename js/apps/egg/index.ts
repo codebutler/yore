@@ -1,9 +1,7 @@
 // Egg — a virtual pet you raise from an egg, on the sdk/gui toolkit. DOM-free
 // lifecycle (the no-DOM gate): windowing goes through toolkitApp; the whole
-// skeuomorphic LCD device (canvas + A/B/C buttons) lives behind a `.hostEl()`
-// host owned by egg-window.ts (a DOM-free driver behind the sdk/platform seams,
-// zero `any`); the sim, alerts, and
-// tray icon are the running app's background services (started on first show,
+// skeuomorphic shell is a retained LcdDevice whose screen accepts closed scene
+// primitives. The sim, alerts, and tray icon are the running app's background services (started on first show,
 // stopped on quit) so the pet keeps decaying / beeping whether or not the
 // window is open. Tray-resident singleton (noTaskButton + trayId + hideOnClose),
 // the exact shape of Butler's toolkit port.
@@ -16,15 +14,10 @@ import { hasState, newEggState, setState } from "./state.ts";
 import { ensureSimRunning, runTickNow, stopSim } from "./sim.ts";
 import { startAlerts, stopAlerts } from "./alerts.ts";
 import { buildEggView, type EggView } from "./view.ts";
-import { createEggDriver, type EggDriver } from "./egg-window.ts";
 
 const TRAY_ID = "egg";
 
 export function create() {
-  // One singleton window → one driver, held for the app's lifetime and cleared
-  // in onQuit (the registry releases the create() instance then).
-  let driver: EggDriver | null = null;
-
   const app = toolkitApp<EggView>(
     {
       app: "egg",
@@ -37,18 +30,10 @@ export function create() {
       trayId: TRAY_ID,
       hideOnClose: true, // × hides so the pet keeps living in the tray (issue #90)
     },
-    (chrome) => {
-      const view = buildEggView(chrome, {
-        onKeyDown: (e) => driver?.onKey(e) ?? false,
-      });
-      driver = createEggDriver(view.deviceHost, {
-        activate: () => chrome.activate(),
-      });
-      return view;
-    },
+    (chrome) => buildEggView(chrome),
     {
-      onShow: () => onShow(),
-      onHide: () => driver?.stopRender(),
+      onShow: (view) => onShow(view),
+      onHide: (view) => view.stopRender(),
       onQuit: (view) => onQuit(view),
     },
   );
@@ -64,7 +49,7 @@ export function create() {
     });
   }
 
-  function onShow(): void {
+  function onShow(view: EggView): void {
     ensureTrayIcon();
     // Seed an egg the first time the page is ever loaded. From this point on
     // the pet exists whether or not the user has opened the window.
@@ -74,16 +59,15 @@ export function create() {
     ensureSimRunning();
     startAlerts();
     runTickNow();
-    driver?.paint();
-    driver?.startRender();
+    view.paint();
+    view.startRender();
   }
 
   function onQuit(view: EggView): void {
-    driver?.stopRender();
+    view.stopRender();
     stopSim();
     stopAlerts();
     tray.remove(TRAY_ID);
-    driver = null;
     view.dispose();
   }
 

@@ -1,238 +1,187 @@
-// LCD canvas renderer. The canvas is a fixed 48×32 logical pixels —
-// drawn at 1:1 here and scaled up by CSS (image-rendering: pixelated).
-// One full draw fits inside a frame so we just call drawLCD(...) for
-// every redraw instead of incremental dirty-rect work.
-//
-// Layout (Y is pixels from top):
-//   y 0..6   icon strip (8 icons across, ~6×6 each, 6px tall)
-//   y 7      thin separator line
-//   y 8..23  pet sprite area (16px tall) — sprite is 16×16 centered horizontally
-//   y 24..31 status row: poops left-aligned, attention "!" right-aligned
-//
-// The currently-selected top-strip icon is drawn inverted so it pops.
+// Egg's 48×32 LCD scene builder. Application state becomes a closed list of
+// retained Canvas primitives; no drawing context or native canvas crosses the
+// capability boundary.
 
-import type { CanvasSurface } from "../../../sdk/platform/canvas.ts";
+import { rgb, type CanvasPrimitive, type LcdDevice } from "../../../sdk/gui/retained-widgets.ts";
 import { ICONS, spriteFor, SPR_POOP } from "./sprites.ts";
-import { displayHunger, displayHappy, getState, type EggState } from "./state.ts";
+import { displayHunger, displayHappy, type EggState } from "./state.ts";
 import { getMenu } from "./menu.ts";
 import { getMinigame } from "./minigame.ts";
-import { drawGraveyardScreen } from "./graveyard.ts";
+import { drawGraveyardScreen, type PixelWriter } from "./graveyard.ts";
 
-// Parse an ASCII-art block into 0/1 rows ("#" = ink, anything else = off).
-// Same shape as sprites.js — duplicated rather than imported to keep this
-// module standalone for the tiny digit/letter/arrow glyphs below.
-function px(rows: string[]) {
-  return rows.map((row: string) => row.split("").map((c: string) => (c === "#" ? 1 : 0)));
+function px(rows: string[]): number[][] {
+  return rows.map((row) => row.split("").map((cell) => (cell === "#" ? 1 : 0)));
 }
 
-// LCD logical resolution.
 const LCD_W = 48;
-const LCD_H = 32;
-
-// Colors: ink dark + LCD-glow transparent (the CSS .tama-screen-glow shows
-// through where we don't paint).
-const INK = "#222";
-
-// Frame alternation cadence for the two-frame idle animation.
+const INK = rgb(34, 34, 34);
 const FRAME_PERIOD_MS = 600;
 
-let rafId: number | null = null;
+interface SceneWriter extends PixelWriter {
+  readonly primitives: CanvasPrimitive[];
+}
 
-// Draw a 2D-array sprite at (x, y). `invert` swaps on/off so the selected
-// icon appears as a dark block with light glyph.
+function sceneWriter(): SceneWriter {
+  const primitives: CanvasPrimitive[] = [];
+  return {
+    primitives,
+    rect(x, y, width, height) {
+      primitives.push({
+        type: "rectangle",
+        origin: [x, y],
+        size: [width, height],
+        fill: INK,
+      });
+    },
+  };
+}
+
 function blit(
-  ctx: OffscreenCanvasRenderingContext2D,
+  writer: PixelWriter,
   sprite: number[][] | null,
   x: number,
   y: number,
   invert = false,
-) {
+): void {
   if (!sprite) return;
   for (let row = 0; row < sprite.length; row++) {
-    const r = sprite[row];
-    for (let col = 0; col < r.length; col++) {
-      const on = r[col] === 1;
-      if (invert ? !on : on) ctx.fillRect(x + col, y + row, 1, 1);
+    const cells = sprite[row];
+    for (let col = 0; col < cells.length; col++) {
+      const on = cells[col] === 1;
+      if (invert ? !on : on) writer.rect(x + col, y + row, 1, 1);
     }
   }
 }
 
-// Single full LCD render. Pure function of (state, frameToggle).
-export function drawLCD(surface: CanvasSurface | null, state: EggState | null, now = Date.now()) {
-  if (!surface || !state) return;
-  const ctx = surface.ctx();
-  // Clear: leave the green LCD glow showing through transparent pixels.
-  ctx.clearRect(0, 0, LCD_W, LCD_H);
-  ctx.fillStyle = INK;
+export function lcdScene(state: EggState | null, now = Date.now()): CanvasPrimitive[] {
+  if (!state) return [];
+  const writer = sceneWriter();
 
-  // ── Top icon strip ───────────────────────────────────────────────────
-  drawIconStrip(ctx, state);
+  drawIconStrip(writer, state, now);
 
-  // Optional: thin separator between strip and play area.
-  // ctx.fillRect(0, 7, LCD_W, 1);
-
-  // ── Mini-game overlay takes the whole play area ──────────────────────
-  const mg = getMinigame();
-  if (mg.active) {
-    drawMinigame(ctx, mg);
-    return;
+  const minigame = getMinigame();
+  if (minigame.active) {
+    drawMinigame(writer, minigame);
+    return writer.primitives;
   }
 
-  // ── Stats screen overlay (when STATS icon was selected with B) ───────
   if (getMenu().screen === "stats") {
-    drawStats(ctx, state);
-    return;
+    drawStats(writer, state, now);
+    return writer.primitives;
   }
 
-  // ── Graveyard overlay ────────────────────────────────────────────────
   if (getMenu().screen === "graveyard") {
-    drawGraveyard(ctx, state);
-    return;
+    drawGraveyard(writer, state);
+    return writer.primitives;
   }
 
-  // ── Pet sprite (idle animation) ──────────────────────────────────────
   const frames = spriteFor(state, now);
-  const useB = Math.floor(now / FRAME_PERIOD_MS) % 2 === 1;
-  const sprite = useB ? frames.b : frames.a;
-  // Sprite is 16×16, center horizontally in the 48px LCD.
-  blit(ctx, sprite, 16, 9);
+  const sprite = Math.floor(now / FRAME_PERIOD_MS) % 2 === 1 ? frames.b : frames.a;
+  blit(writer, sprite, 16, 9);
 
-  // ── Bottom status row ────────────────────────────────────────────────
-  // Poops: up to 3 small piles along the bottom-left.
   const poopCount = Math.min(3, state.poops || 0);
-  for (let i = 0; i < poopCount; i++) {
-    blit(ctx, SPR_POOP, i * 9, 24);
-  }
-  // Attention "!" in the bottom-right when the pet wants something. Two
-  // pixels wide, blinks at ~2Hz.
+  for (let index = 0; index < poopCount; index++) blit(writer, SPR_POOP, index * 9, 24);
+
   if (state.attention && Math.floor(now / 500) % 2 === 0) {
-    ctx.fillRect(LCD_W - 3, 24, 2, 5);
-    ctx.fillRect(LCD_W - 3, 30, 2, 2);
+    writer.rect(LCD_W - 3, 24, 2, 5);
+    writer.rect(LCD_W - 3, 30, 2, 2);
   }
 
-  // ── Lights-off overlay ───────────────────────────────────────────────
-  // When the pet is asleep AND user turned the lights off, dim the play
-  // area with a 50% checkerboard. Sleep Zzz still visible through it.
   if (state.asleep && !state.lightsOn) {
     for (let y = 8; y < 24; y++) {
       for (let x = 0; x < LCD_W; x++) {
-        if ((x + y) % 2 === 0) ctx.fillRect(x, y, 1, 1);
+        if ((x + y) % 2 === 0) writer.rect(x, y, 1, 1);
       }
     }
   }
+
+  return writer.primitives;
 }
 
-function drawIconStrip(ctx: OffscreenCanvasRenderingContext2D, state: EggState) {
+export function drawLCD(device: LcdDevice, state: EggState | null, now = Date.now()): void {
+  device.scene(lcdScene(state, now));
+}
+
+function drawIconStrip(writer: PixelWriter, state: EggState, now: number): void {
   const menu = getMenu();
-  for (let i = 0; i < ICONS.length; i++) {
-    const x = i * 6;
-    const selected = i === menu.cursor && menu.screen === "icons";
-    if (selected) {
-      // Highlight box behind selected icon.
-      ctx.fillRect(x, 0, 6, 6);
-      // Punch the glyph out by inverting.
-      blit(ctx, ICONS[i].icon, x, 0, true);
+  for (let index = 0; index < ICONS.length; index++) {
+    const x = index * 6;
+    const selected = index === menu.cursor && menu.screen === "icons";
+    const flashingAttention =
+      ICONS[index].id === "attention" && state.attention && Math.floor(now / 400) % 2 === 0;
+    if (selected || flashingAttention) {
+      writer.rect(x, 0, 6, 6);
+      blit(writer, ICONS[index].icon, x, 0, true);
     } else {
-      // Attention icon flashes when the pet needs something.
-      const isAttn = ICONS[i].id === "attention";
-      if (isAttn && state.attention && Math.floor(Date.now() / 400) % 2 === 0) {
-        ctx.fillRect(x, 0, 6, 6);
-        blit(ctx, ICONS[i].icon, x, 0, true);
-      } else {
-        blit(ctx, ICONS[i].icon, x, 0);
-      }
+      blit(writer, ICONS[index].icon, x, 0);
     }
   }
 }
 
-// ── Stats overlay ──────────────────────────────────────────────────────
-// Tiny readout: hearts for hunger / happy, weight number, age in pet-days.
-function drawStats(ctx: OffscreenCanvasRenderingContext2D, state: EggState) {
-  // Hunger row: 4 cells, filled = full.
-  drawHearts(ctx, 1, 9, displayHunger(state));
-  drawHearts(ctx, 1, 16, displayHappy(state));
-  // Weight: tiny number on the right side.
-  drawNumber(ctx, state.weight, 30, 9);
-  // Age in days: floor((now - bornAt) / day).
-  const days = Math.floor((Date.now() - state.bornAt) / 86400000);
-  drawNumber(ctx, days, 30, 16);
-  // Small letters labeling rows.
-  blit(ctx, LETTER_H, 25, 9);
-  blit(ctx, LETTER_HEART, 25, 16);
+function drawStats(writer: PixelWriter, state: EggState, now: number): void {
+  drawHearts(writer, 1, 9, displayHunger(state));
+  drawHearts(writer, 1, 16, displayHappy(state));
+  drawNumber(writer, state.weight, 30, 9);
+  drawNumber(writer, Math.floor((now - state.bornAt) / 86400000), 30, 16);
+  blit(writer, LETTER_H, 25, 9);
+  blit(writer, LETTER_HEART, 25, 16);
 }
 
-// Filled / empty hearts row: drawn as 4×4 cells separated by 1px gaps.
-function drawHearts(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, filled: number) {
-  for (let i = 0; i < 4; i++) {
-    const cx = x + i * 5;
-    if (i < filled) {
-      // Filled heart-ish square.
-      ctx.fillRect(cx, y, 4, 1);
-      ctx.fillRect(cx, y + 1, 4, 1);
-      ctx.fillRect(cx + 1, y + 2, 2, 1);
+function drawHearts(writer: PixelWriter, x: number, y: number, filled: number): void {
+  for (let index = 0; index < 4; index++) {
+    const cellX = x + index * 5;
+    if (index < filled) {
+      writer.rect(cellX, y, 4, 1);
+      writer.rect(cellX, y + 1, 4, 1);
+      writer.rect(cellX + 1, y + 2, 2, 1);
     } else {
-      // Empty outline.
-      ctx.fillRect(cx, y, 4, 1);
-      ctx.fillRect(cx, y + 1, 1, 1);
-      ctx.fillRect(cx + 3, y + 1, 1, 1);
-      ctx.fillRect(cx + 1, y + 2, 1, 1);
-      ctx.fillRect(cx + 2, y + 2, 1, 1);
+      writer.rect(cellX, y, 4, 1);
+      writer.rect(cellX, y + 1, 1, 1);
+      writer.rect(cellX + 3, y + 1, 1, 1);
+      writer.rect(cellX + 1, y + 2, 1, 1);
+      writer.rect(cellX + 2, y + 2, 1, 1);
     }
   }
 }
 
-// 3×5 digit glyphs for tiny numbers in the stats screen.
 const DIGIT = [
-  px(["###", "#.#", "#.#", "#.#", "###"]), // 0
-  px([".#.", "##.", ".#.", ".#.", "###"]), // 1
-  px(["###", "..#", "###", "#..", "###"]), // 2
-  px(["###", "..#", "###", "..#", "###"]), // 3
-  px(["#.#", "#.#", "###", "..#", "..#"]), // 4
-  px(["###", "#..", "###", "..#", "###"]), // 5
-  px(["###", "#..", "###", "#.#", "###"]), // 6
-  px(["###", "..#", "..#", "..#", "..#"]), // 7
-  px(["###", "#.#", "###", "#.#", "###"]), // 8
-  px(["###", "#.#", "###", "..#", "###"]), // 9
+  px(["###", "#.#", "#.#", "#.#", "###"]),
+  px([".#.", "##.", ".#.", ".#.", "###"]),
+  px(["###", "..#", "###", "#..", "###"]),
+  px(["###", "..#", "###", "..#", "###"]),
+  px(["#.#", "#.#", "###", "..#", "..#"]),
+  px(["###", "#..", "###", "..#", "###"]),
+  px(["###", "#..", "###", "#.#", "###"]),
+  px(["###", "..#", "..#", "..#", "..#"]),
+  px(["###", "#.#", "###", "#.#", "###"]),
+  px(["###", "#.#", "###", "..#", "###"]),
 ];
 
 const LETTER_H = px(["#.#", "#.#", "###", "#.#", "#.#"]);
-
 const LETTER_HEART = px(["#.#", "###", "###", ".#.", "..."]);
 
-function drawNumber(ctx: OffscreenCanvasRenderingContext2D, n: number, x: number, y: number) {
-  const s = String(Math.max(0, Math.min(99, n | 0)));
-  for (let i = 0; i < s.length; i++) {
-    blit(ctx, DIGIT[s.charCodeAt(i) - 48], x + i * 4, y);
+function drawNumber(writer: PixelWriter, value: number, x: number, y: number): void {
+  const text = String(Math.max(0, Math.min(99, value | 0)));
+  for (let index = 0; index < text.length; index++) {
+    blit(writer, DIGIT[text.charCodeAt(index) - 48], x + index * 4, y);
   }
 }
 
-// ── Mini-game overlay ──────────────────────────────────────────────────
-// State comes from minigame.js. We render: pet sprite + a directional
-// arrow on the chosen side once the player has guessed, then a result
-// glyph briefly.
-function drawMinigame(ctx: OffscreenCanvasRenderingContext2D, mg: ReturnType<typeof getMinigame>) {
-  // Pet centered.
-  const sprite = mg.spriteA;
-  if (sprite) blit(ctx, sprite, 16, 9);
-  // Direction the pet is actually facing this round — draw as an arrow
-  // either above its head (resolved phase) or unknown (guessing phase).
-  if (mg.phase === "guess") {
-    // Two question marks flanking the pet.
-    blit(ctx, Q_MARK, 6, 12);
-    blit(ctx, Q_MARK, 38, 12);
-  } else if (mg.phase === "resolve" || mg.phase === "result") {
-    // Arrow pointing the way the pet actually faced.
-    const arrow = mg.facing === "L" ? ARROW_L : ARROW_R;
-    const ax = mg.facing === "L" ? 6 : 38;
-    blit(ctx, arrow, ax, 12);
+function drawMinigame(writer: PixelWriter, game: ReturnType<typeof getMinigame>): void {
+  if (game.spriteA) blit(writer, game.spriteA, 16, 9);
+  if (game.phase === "guess") {
+    blit(writer, Q_MARK, 6, 12);
+    blit(writer, Q_MARK, 38, 12);
+  } else if (game.phase === "resolve" || game.phase === "result") {
+    const arrow = game.facing === "L" ? ARROW_L : ARROW_R;
+    blit(writer, arrow, game.facing === "L" ? 6 : 38, 12);
   }
-  // Score: small dots at the bottom, filled per win.
-  for (let i = 0; i < mg.rounds; i++) {
-    const dx = 14 + i * 5;
-    if (i < mg.wins) ctx.fillRect(dx, 28, 3, 3);
+  for (let index = 0; index < game.rounds; index++) {
+    const x = 14 + index * 5;
+    if (index < game.wins) writer.rect(x, 28, 3, 3);
     else {
-      ctx.fillRect(dx, 28, 3, 1);
-      ctx.fillRect(dx, 30, 3, 1);
+      writer.rect(x, 28, 3, 1);
+      writer.rect(x, 30, 3, 1);
     }
   }
 }
@@ -241,27 +190,6 @@ const Q_MARK = px(["###.", "..#.", ".##.", "....", ".#.."]);
 const ARROW_L = px(["..#.", ".##.", "####", ".##.", "..#."]);
 const ARROW_R = px([".#..", ".##.", "####", ".##.", ".#.."]);
 
-function drawGraveyard(ctx: OffscreenCanvasRenderingContext2D, state: EggState) {
-  drawGraveyardScreen(ctx, state, { blit, drawNumber });
-}
-
-// ── rAF loop ───────────────────────────────────────────────────────────
-// Drives idle animation while the window is visible. The sim itself
-// doesn't depend on this — stats decay even when no rAF is running.
-
-let cachedSurface: CanvasSurface | null = null;
-
-export function startRenderLoop(surface: CanvasSurface) {
-  cachedSurface = surface;
-  if (rafId) return;
-  const loop = () => {
-    rafId = requestAnimationFrame(loop);
-    drawLCD(cachedSurface, getState());
-  };
-  rafId = requestAnimationFrame(loop);
-}
-
-export function stopRenderLoop() {
-  if (rafId) cancelAnimationFrame(rafId);
-  rafId = null;
+function drawGraveyard(writer: PixelWriter, state: EggState): void {
+  drawGraveyardScreen(writer, state, { blit, drawNumber });
 }

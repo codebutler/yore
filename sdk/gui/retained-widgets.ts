@@ -127,6 +127,9 @@ import { RCodeEditor } from "./widgets/code-editor.ts";
 export { RCanvas } from "./widgets/canvas.ts";
 import { RCanvas } from "./widgets/canvas.ts";
 
+export { RLcdDevice, type LcdDeviceAction } from "./widgets/lcd-device.ts";
+import { RLcdDevice } from "./widgets/lcd-device.ts";
+
 export { RAssistantCharacter } from "./widgets/assistant-character.ts";
 import { RAssistantCharacter } from "./widgets/assistant-character.ts";
 
@@ -338,6 +341,7 @@ export {
   RRichTextEditor as RichTextEditor,
   RCodeEditor as CodeEditor,
   RCanvas as Canvas,
+  RLcdDevice as LcdDevice,
   RAssistantCharacter as AssistantCharacter,
   RSeparator as Separator,
   RBadge as Badge,

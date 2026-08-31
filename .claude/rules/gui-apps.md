@@ -260,7 +260,9 @@ unwound into stores — the audit that closed it is the reference for what
   primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
-  `each`/`bindWidget`/`virtualList`/`viewportHydrator`, `Canvas`,
+  `each`/`bindWidget`/`virtualList`/`viewportHydrator`, `Canvas`, `LcdDevice`
+  (a retained handheld shell whose screen accepts closed canvas-scene values
+  and whose buttons emit A/B/C domain actions),
   `AssistantCharacter` (renderer-owned assistant sprite, gestures, sleep state,
   and speaking waveform), `Badge`
   (a small rounded count/status pill — weave's console-error tally and

@@ -408,7 +408,12 @@ export type PaintRecipe =
   | "icon-grid-tile"
   | "playing-card"
   | "playing-card-back"
-  | "card-status";
+  | "card-status"
+  | "lcd-device-shell"
+  | "lcd-bezel"
+  | "lcd-glow"
+  | "lcd-button"
+  | "lcd-brand";
 
 export interface PaintState {
   readonly foreground?: ThemeColor;

@@ -1,0 +1,34 @@
+js/apps/executor/compat-view.ts
+  s_c3b6ea9ab7a35c::t_4979a006309116 16-19,33-37
+  s_c3b6ea9ab7a35c::t_4e80d6baa12335 115-120,126-128
+  s_c3b6ea9ab7a35c::t_e7e33f1e1c4cd4 68-80,121-125
+js/apps/chirp/chirp-window.ts
+  s_c3b6ea9ab7a35c::t_e7e33f1e1c4cd4 470-471
+  s_c3b6ea9ab7a35c::t_4979a006309116 24-26,34
+  s_c3b6ea9ab7a35c::t_4e80d6baa12335 466,472-473,488
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_4e80d6baa12335 13
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_4f9fb3d1df6786 118
+  s_c3b6ea9ab7a35c::t_4979a006309116 111-117
+js/apps/mail/view.ts
+  s_c3b6ea9ab7a35c::t_e7e33f1e1c4cd4 100-101
+  s_c3b6ea9ab7a35c::t_4979a006309116 17-18,25-27
+  s_c3b6ea9ab7a35c::t_4e80d6baa12335 29-30,97,102,112,115-116,223
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "9827e84cc97d1932ad0ce268b018408ac7ec50d3",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

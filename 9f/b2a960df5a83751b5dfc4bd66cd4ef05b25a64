@@ -1,0 +1,71 @@
+js/taskbar/task-buttons.ts
+  s_c3b6ea9ab7a35c::t_cc9ee0e8dab318 187,364-365,367-371
+js/apps/butler/view.ts
+  s_c3b6ea9ab7a35c::t_e684eb2b92d5a0 111
+js/apps/text/view.ts
+  s_c3b6ea9ab7a35c::t_dc0e1cf18760b7 129
+js/apps/paint/view.ts
+  s_c3b6ea9ab7a35c::t_dc0e1cf18760b7 86
+js/apps/settings-packages/view.ts
+  s_c3b6ea9ab7a35c::t_dc0e1cf18760b7 165
+js/apps/cam/view.ts
+  s_c3b6ea9ab7a35c::t_dc0e1cf18760b7 54
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_f1f862a5018cc1 4139,4161
+  s_c3b6ea9ab7a35c::t_1317bcf86f0ef0 1525-1534
+  s_c3b6ea9ab7a35c::t_5816058bc40215 4167
+  s_c3b6ea9ab7a35c::t_dc0e1cf18760b7 4135-4138,4140-4149,4151-4152,4155-4157,4160
+js/apps/settings-screensaver/view.ts
+  s_c3b6ea9ab7a35c::t_dc0e1cf18760b7 123
+js/run-dialog.ts
+  s_c3b6ea9ab7a35c::t_dc0e1cf18760b7 372
+.claude/rules/gui-apps.md
+  s_c3b6ea9ab7a35c::t_dc0e1cf18760b7 254-256
+js/taskbar/start-menu.ts
+  s_c3b6ea9ab7a35c::t_06327bd595d2e0 175,214-216,383-384,552,718
+  s_c3b6ea9ab7a35c::t_5816058bc40215 7,271,275-283
+  s_c3b6ea9ab7a35c::t_10723c90004281 19,273-274,284-287
+js/taskbar/quick-launch.ts
+  s_c3b6ea9ab7a35c::t_cc9ee0e8dab318 235,240-245
+scripts/e2e/yoreui-dom-public-api-removal.mjs
+  s_c3b6ea9ab7a35c::t_f1f862a5018cc1 386-390,408-409
+  s_c3b6ea9ab7a35c::t_9eb30f656fa5ef 444-455,467-476,485,532-561
+  s_c3b6ea9ab7a35c::t_1317bcf86f0ef0 496-512,530-531,562
+  s_c3b6ea9ab7a35c::t_9b429b65cce34a 258-274,277-281,283-287,289-296,300-306,308-309
+  s_c3b6ea9ab7a35c::t_9797ceb80adf31 517-519,524-529
+  s_c3b6ea9ab7a35c::t_77bcfd626e7124 406
+  s_c3b6ea9ab7a35c::t_ef30115c560034 238-241
+  s_c3b6ea9ab7a35c::t_5816058bc40215 456-461,477-478,480-484
+  s_c3b6ea9ab7a35c::t_ade585248fba67 405,407
+  s_c3b6ea9ab7a35c::t_e577d4e2968b81 520-523
+  s_c3b6ea9ab7a35c::t_efd005e37e940f 394-401
+  s_c3b6ea9ab7a35c::t_86b858557a975a 513-516
+  s_c3b6ea9ab7a35c::t_58b73d91ef9651 228-237,242-257,275-276,282,297-299,307,310-319,321-333,335-349,351-383
+  s_c3b6ea9ab7a35c::t_b70f12e30a0ccb 385,391,403-404
+  s_c3b6ea9ab7a35c::t_10723c90004281 462-466,479
+  s_c3b6ea9ab7a35c::t_e684eb2b92d5a0 392-393
+  s_c3b6ea9ab7a35c::t_6e200b9a3d8050 563
+js/apps/archiver/view.ts
+  s_c3b6ea9ab7a35c::t_dc0e1cf18760b7 141
+js/quick-look.ts
+  s_c3b6ea9ab7a35c::t_dc0e1cf18760b7 214,270,525
+js/virtual-desktops.ts
+  s_c3b6ea9ab7a35c::t_86b858557a975a 221
+  s_c3b6ea9ab7a35c::t_1317bcf86f0ef0 23,208,210-220,222-230
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "9fb2a960df5a83751b5dfc4bd66cd4ef05b25a64",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

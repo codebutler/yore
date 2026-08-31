@@ -1,0 +1,27 @@
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_e6ac402cc30c9e 139
+sdk/platform/retained-portal.ts
+  s_c3b6ea9ab7a35c::t_e6ac402cc30c9e 1-10
+js/notify.ts
+  s_c3b6ea9ab7a35c::t_485eafa086c9eb 47-48
+  s_c3b6ea9ab7a35c::t_e6ac402cc30c9e 14-17,39,54,57,78-79,86,88
+sdk/gui/widgets/widget.ts
+  s_c3b6ea9ab7a35c::t_e6ac402cc30c9e 265-268,769-771
+  s_c3b6ea9ab7a35c::t_944954f8f8b4b8 772
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "b965549961446c6fdfe8dc1e0bf65c5d3ac01fe1",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

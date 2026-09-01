@@ -71,6 +71,46 @@ test("Canvas routes semantic resize samples without exposing a rendering context
   renderer.emit({ type: "resize", id: canvas.id, width: 480, height: 270 });
 
   expect(size).toEqual({ width: 480, height: 270 });
-  expect(canvas.state.content.canvasScene).toMatchObject({ width: 480, height: 270 });
+  expect(canvas.state.content.canvasSurface).toMatchObject({
+    width: 480,
+    height: 270,
+    fixed: true,
+  });
+  canvas.dispose();
+});
+
+test("Canvas claims imperative drawing through renderer commands", () => {
+  const renderer = new RecordingRenderer();
+  const context = {} as OffscreenCanvasRenderingContext2D;
+  const canvas = new RCanvas({ willReadFrequently: true }).backing(160, 90);
+  renderer.commandResults.push(
+    { type: "canvas-context", context },
+    { type: "none" },
+    { type: "canvas-client-box", box: { width: 320, height: 180, dpr: 2 } },
+    { type: "canvas-style", value: "10 20 30" },
+  );
+  canvas.mount(renderer, "imperative-canvas");
+
+  expect(canvas.ctx()).toBe(context);
+  expect(canvas.clientBox()).toEqual({ width: 320, height: 180, dpr: 2 });
+  expect(canvas.computedStyle("--c-accent")).toBe("10 20 30");
+  expect(renderer.commands).toEqual([
+    {
+      type: "canvas-surface",
+      id: canvas.id,
+      action: { type: "context", willReadFrequently: true },
+    },
+    {
+      type: "canvas-surface",
+      id: canvas.id,
+      action: { type: "set-backing", width: 160, height: 90 },
+    },
+    { type: "canvas-surface", id: canvas.id, action: { type: "client-box" } },
+    {
+      type: "canvas-surface",
+      id: canvas.id,
+      action: { type: "computed-style", property: "--c-accent" },
+    },
+  ]);
   canvas.dispose();
 });

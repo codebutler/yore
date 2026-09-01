@@ -745,6 +745,10 @@ export class RWidget extends RetainedNode {
     return this.paint({ outline: { color, width, offset, pattern } });
   }
 
+  noOutline(): this {
+    return this.paint({ outline: "none" });
+  }
+
   shadow(
     color: ThemeColor,
     offsetX = 0,
@@ -828,6 +832,14 @@ export class RWidget extends RetainedNode {
     stops: readonly { color: ThemeColor; position?: number }[],
   ): this {
     return this.paint({ linearGradient: { angleDegrees, stops } });
+  }
+
+  radialGradient(
+    shape: "circle" | "ellipse",
+    center: readonly [number, number],
+    stops: readonly { readonly color: ThemeColor; readonly position?: number }[],
+  ): this {
+    return this.paint({ radialGradient: { shape, center, stops } });
   }
 
   opacity(value: number): this {
@@ -1064,6 +1076,11 @@ export class RWidget extends RetainedNode {
       | "grab"
       | "grabbing"
       | "move"
+      | "cell"
+      | "copy"
+      | "crosshair"
+      | "not-allowed"
+      | "none"
       | "zoom-in"
       | "col-resize"
       | "row-resize",
@@ -1142,6 +1159,14 @@ export class RWidget extends RetainedNode {
 
   imageRendering(value: "auto" | "pixelated" | "crisp-edges"): this {
     return this.paint({ imageRendering: value });
+  }
+
+  objectFit(value: "contain" | "cover" | "fill" | "none" | "scale-down"): this {
+    return this.paint({ objectFit: value });
+  }
+
+  willChange(value: "transform"): this {
+    return this.paint({ willChange: value });
   }
 
   mask(url: string | null): this {

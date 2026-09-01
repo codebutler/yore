@@ -18,7 +18,7 @@ export class RImg extends RImage {
     return this.bindSource(value);
   }
 
-  objectFit(value: "contain" | "cover" | "fill"): this {
+  override objectFit(value: "contain" | "cover" | "fill"): this {
     return this.fit(value);
   }
 }

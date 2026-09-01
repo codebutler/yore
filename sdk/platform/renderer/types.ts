@@ -306,6 +306,33 @@ export interface CanvasSceneState {
   readonly primitives: readonly CanvasPrimitive[];
 }
 
+/** Native-canvas configuration that stays value-only in retained state. The
+ * renderer owns the actual element and drawing surface; imperative callers
+ * request that surface through CanvasSurfaceAction. */
+export interface CanvasSurfaceState {
+  readonly width?: number;
+  readonly height?: number;
+  readonly fixed: boolean;
+  readonly pixelated: boolean;
+}
+
+export interface CanvasClientBox {
+  readonly width: number;
+  readonly height: number;
+  readonly dpr: number;
+}
+
+export type CanvasSurfaceAction =
+  | {
+      readonly type: "context";
+      readonly willReadFrequently?: boolean;
+    }
+  | { readonly type: "set-backing"; readonly width: number; readonly height: number }
+  | { readonly type: "fit-backing" }
+  | { readonly type: "client-box" }
+  | { readonly type: "computed-style"; readonly property: string }
+  | { readonly type: "transfer-to-worker"; readonly width: number; readonly height: number };
+
 export interface BorderState {
   readonly width: number;
   readonly color: ThemeColor;
@@ -335,6 +362,12 @@ export interface GradientStop {
 
 export interface LinearGradientState {
   readonly angleDegrees: number;
+  readonly stops: readonly GradientStop[];
+}
+
+export interface RadialGradientState {
+  readonly shape: "circle" | "ellipse";
+  readonly center: readonly [number, number];
   readonly stops: readonly GradientStop[];
 }
 
@@ -476,6 +509,7 @@ export interface PaintState {
   readonly foreground?: ThemeColor;
   readonly background?: ThemeColor;
   readonly linearGradient?: LinearGradientState;
+  readonly radialGradient?: RadialGradientState;
   readonly border?: BorderState;
   readonly borderTop?: BorderState;
   readonly borderRight?: BorderState;
@@ -483,7 +517,7 @@ export interface PaintState {
   readonly borderLeft?: BorderState;
   readonly shadow?: ShadowState;
   readonly shadows?: readonly ShadowState[];
-  readonly outline?: OutlineState;
+  readonly outline?: OutlineState | "none";
   readonly transform?: TransformState;
   readonly motion?: MotionState;
   readonly animation?: AnimationState;
@@ -501,6 +535,11 @@ export interface PaintState {
     | "grab"
     | "grabbing"
     | "move"
+    | "cell"
+    | "copy"
+    | "crosshair"
+    | "not-allowed"
+    | "none"
     | "zoom-in"
     | "col-resize"
     | "row-resize";
@@ -508,6 +547,8 @@ export interface PaintState {
   readonly touchAction?: "auto" | "none" | "manipulation";
   readonly userSelect?: "auto" | "none" | "text";
   readonly imageRendering?: "auto" | "pixelated" | "crisp-edges";
+  readonly objectFit?: "contain" | "cover" | "fill" | "none" | "scale-down";
+  readonly willChange?: "transform";
   readonly maskImage?: string;
   readonly scrollbar?: "auto" | "thin";
   readonly recipe?: PaintRecipe;
@@ -562,6 +603,7 @@ export interface ContentState {
   readonly engineSurface?: EngineSurfaceState;
   readonly tooltip?: string;
   readonly canvasScene?: CanvasSceneState;
+  readonly canvasSurface?: CanvasSurfaceState;
   readonly assistantCharacter?: AssistantCharacterState;
 }
 
@@ -797,14 +839,26 @@ export type RenderCommand =
       readonly id: WidgetId;
       readonly action: EngineSurfaceAction;
     }
-  | { readonly type: "media-player"; readonly id: WidgetId; readonly action: MediaPlayerAction };
+  | { readonly type: "media-player"; readonly id: WidgetId; readonly action: MediaPlayerAction }
+  | {
+      readonly type: "canvas-surface";
+      readonly id: WidgetId;
+      readonly action: CanvasSurfaceAction;
+    };
 
 export type RenderResult =
   | { readonly type: "none" }
   | { readonly type: "rect"; readonly rect: Rect }
   | { readonly type: "text-selection"; readonly selection: TextSelection | null }
   | { readonly type: "rich-text"; readonly result: RichTextResult }
-  | { readonly type: "code-editor"; readonly result: CodeEditorResult };
+  | { readonly type: "code-editor"; readonly result: CodeEditorResult }
+  | {
+      readonly type: "canvas-context";
+      readonly context: OffscreenCanvasRenderingContext2D;
+    }
+  | { readonly type: "canvas-client-box"; readonly box: CanvasClientBox }
+  | { readonly type: "canvas-style"; readonly value: string }
+  | { readonly type: "canvas-transfer"; readonly canvas: OffscreenCanvas };
 
 export interface EventModifiers {
   readonly shift: boolean;

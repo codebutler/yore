@@ -43,6 +43,7 @@ import { CodeEditorSurface } from "../code-editor.ts";
 import { wireIframeNav } from "../web-view-navigation.ts";
 import { EngineSurface } from "../engine-surface.ts";
 import { AssistantCharacterSurface } from "./assistant-character.ts";
+import { DomCanvasSurface } from "./canvas-surface.ts";
 import { eventInText, wordAtPoint } from "../dom.ts";
 
 interface Attachment {
@@ -62,6 +63,7 @@ interface Attachment {
   codeEditor: CodeEditorSurface | null;
   engineSurface: EngineSurface | null;
   assistantCharacter: AssistantCharacterSurface | null;
+  canvasSurface: DomCanvasSurface | null;
   autoGrowRows: number | null;
   readonly capabilityDisposers: Array<() => void>;
   parent: WidgetId | null;
@@ -657,6 +659,14 @@ function linearGradient(value: PaintState["linearGradient"]): string | undefined
   return `linear-gradient(${value.angleDegrees}deg, ${stops})`;
 }
 
+function radialGradient(value: PaintState["radialGradient"]): string | undefined {
+  if (!value || value.stops.length < 2) return undefined;
+  const stops = value.stops
+    .map((stop) => `${color(stop.color)}${stop.position === undefined ? "" : ` ${stop.position}%`}`)
+    .join(", ");
+  return `radial-gradient(${value.shape} at ${value.center[0]}% ${value.center[1]}%, ${stops})`;
+}
+
 function setStyle(style: CSSStyleDeclaration, name: string, value: string | undefined): void {
   if (value === undefined) style.removeProperty(name);
   else style.setProperty(name, value);
@@ -883,6 +893,8 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     setStyle(style, "background-color", changes.background && color(changes.background));
   if ("linearGradient" in changes)
     setStyle(style, "background-image", linearGradient(changes.linearGradient));
+  if ("radialGradient" in changes)
+    setStyle(style, "background-image", radialGradient(changes.radialGradient));
   if ("border" in changes) {
     const border = changes.border;
     setStyle(
@@ -933,9 +945,15 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     setStyle(
       style,
       "outline",
-      outline && `${outline.width}px ${outline.pattern ?? "solid"} ${color(outline.color)}`,
+      outline === "none"
+        ? "none"
+        : outline && `${outline.width}px ${outline.pattern ?? "solid"} ${color(outline.color)}`,
     );
-    setStyle(style, "outline-offset", outline && `${outline.offset}px`);
+    setStyle(
+      style,
+      "outline-offset",
+      outline && outline !== "none" ? `${outline.offset}px` : undefined,
+    );
   }
   if ("transform" in changes) {
     setStyle(style, "transform", transform(changes.transform));
@@ -1010,6 +1028,8 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   if ("touchAction" in changes) setStyle(style, "touch-action", changes.touchAction);
   if ("userSelect" in changes) setStyle(style, "user-select", changes.userSelect);
   if ("imageRendering" in changes) setStyle(style, "image-rendering", changes.imageRendering);
+  if ("objectFit" in changes) setStyle(style, "object-fit", changes.objectFit);
+  if ("willChange" in changes) setStyle(style, "will-change", changes.willChange);
   if ("maskImage" in changes) {
     const mask = changes.maskImage
       ? `url(${encodeURI(changes.maskImage)}) center/contain no-repeat`
@@ -1357,6 +1377,10 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   }
   if ("canvasScene" in changes && element instanceof HTMLCanvasElement)
     drawCanvas(element, changes.canvasScene);
+  if ("canvasSurface" in changes && changes.canvasSurface && element instanceof HTMLCanvasElement) {
+    attachment.canvasSurface ??= new DomCanvasSurface(element, changes.canvasSurface);
+    attachment.canvasSurface.update(changes.canvasSurface);
+  }
   if ("codeEditor" in changes && changes.codeEditor && attachment.codeEditor) {
     attachment.codeEditor.update(changes.codeEditor);
   }
@@ -1580,6 +1604,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     codeEditor: null,
     engineSurface: null,
     assistantCharacter: null,
+    canvasSurface: null,
     autoGrowRows: null,
     capabilityDisposers: [],
     parent: null,
@@ -2588,6 +2613,16 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
       case "engine-surface":
         engineSurfaceCommand(current, command.action);
         return { type: "none" };
+      case "canvas-surface": {
+        if (!(element instanceof HTMLCanvasElement)) {
+          throw new Error("canvas-surface command requires a canvas element");
+        }
+        current.canvasSurface ??= new DomCanvasSurface(element, {
+          fixed: false,
+          pixelated: false,
+        });
+        return current.canvasSurface.command(command.action);
+      }
       case "media-player": {
         if (!(element instanceof HTMLMediaElement)) {
           throw new Error("media-player command requires a media element");

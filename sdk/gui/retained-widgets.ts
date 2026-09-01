@@ -67,6 +67,9 @@ export {
 } from "./widgets/icon-grid.ts";
 import { RIconGrid } from "./widgets/icon-grid.ts";
 
+export { RIconGridLabel } from "./widgets/icon-grid-label.ts";
+import { RIconGridLabel } from "./widgets/icon-grid-label.ts";
+
 export { RStack } from "./widgets/stack.ts";
 import { RStack } from "./widgets/stack.ts";
 
@@ -394,6 +397,7 @@ export {
   RListDetail as ListDetail,
   RStatTile as StatTile,
   RIconGrid as IconGrid,
+  RIconGridLabel as IconGridLabel,
   RTree as Tree,
   RFieldset as Fieldset,
   RForm as Form,

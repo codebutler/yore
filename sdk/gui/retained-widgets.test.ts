@@ -2864,7 +2864,7 @@ test("retained IconGrid owns tile selection, activation, spatial navigation, and
 
   expect(grid.state.layout).toMatchObject({
     mode: "grid",
-    autoColumnsMin: 80,
+    autoFillColumnWidth: 80,
     gap: 8,
     overflowX: "auto",
     overflowY: "auto",

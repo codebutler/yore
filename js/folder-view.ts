@@ -40,18 +40,11 @@
 //     module load, and `CSSStyleSheet` doesn't exist outside a browser.
 
 import { list as vfsList, isWritablePath, isSharedPath, isUserReadOnly } from "./vfs/index.ts";
-import {
-  createGlyph,
-  glyphForEntry,
-  upgradeGlyphWhenDetected,
-  upgradeGlyphSpecWhenDetected,
-  setGlyphSyncStatus,
-} from "./icon-glyph.ts";
+import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "./icon-glyph.ts";
 // IconGrid owns tile selection, marquee, context projection, and spatial
 // keyboard navigation. Folder View routes finite key values into the current
 // grid and receives selected path ids back.
 import { getSyncStatus, subscribeSyncStatus } from "./folder-sync/status.ts";
-import { tooltip } from "./tooltip.ts";
 import { makeDraggable, makeFolderDropTarget } from "./drop-targets.ts";
 import { dropOnFolder } from "./drop-action.ts";
 import { extractDropFiles, importDropFilesInto } from "./external-drop.ts";
@@ -126,7 +119,7 @@ const FOLDER_VIEW_CSS = `
   font-size: 13px;
   color: rgb(var(--c-fg) / 0.85);
 }
-.yore-folder-view-tile.is-selected {
+.yore-folder-view-tile[aria-selected="true"] {
   background: rgb(var(--c-accent) / 0.18);
   outline: 1px dashed rgb(var(--c-accent) / 0.55);
 }
@@ -145,7 +138,7 @@ const FOLDER_VIEW_CSS = `
    yore-window (Filer). Picker dialogs aren't .active-tracked, so this
    rule is a no-op there. Tag-agnostic union (Phase 3c's mountWindow
    cutover) so this still matches a WindowSurface .yore-window div. */
-.yore-window:not(.active) .yore-folder-view-tile.is-selected {
+.yore-window:not(.active) .yore-folder-view-tile[aria-selected="true"] {
   background: rgb(var(--c-fg) / 0.08);
   outline-color: rgb(var(--c-fg) / 0.35);
 }
@@ -334,7 +327,8 @@ export function createFolderView(opts: {
   }
 
   async function buildIconBody(entries: FolderEntry[], listErr: Error | null) {
-    const { IconGrid, Box } = await import("../sdk/gui/toolkit.ts");
+    const { Box, Glyph, IconGrid, IconGridLabel, Span, rDanger, rForeground } =
+      await import("../sdk/gui/toolkit.ts");
     const grid = new IconGrid();
     iconGrid = grid;
 
@@ -345,7 +339,7 @@ export function createFolderView(opts: {
       !entriesOverride && isWritablePath(currentPath) && !isUserReadOnly(currentPath) && !readOnly;
     if (folderWritable) {
       makeFolderDropTarget(
-        grid.__deprecated_el,
+        root,
         async (srcPaths) => {
           for (const sp of srcPaths) await dropOnFolder(sp, currentPath);
         },
@@ -360,29 +354,63 @@ export function createFolderView(opts: {
 
     if (listErr) {
       grid.child(
-        new Box()
+        new Span()
           .p(12)
-          .color("rgb(var(--c-error, 200 60 60) / 1)")
-          .font("'VT323', monospace")
+          .color(rDanger())
+          .mono()
           .selectable()
           .text("Cannot list " + currentPath + ": " + listErr.message),
       );
     }
 
     for (const entry of entries) {
-      const tileWidget = buildTile(entry, grid.__deprecated_el, new Box());
-      const tile = tileWidget.__deprecated_el;
-      grid.tile(tileWidget, {
+      const syncStatus = getSyncStatus(entry.path);
+      const glyph = new Glyph(glyphForEntry(entry), {
+        box: 28,
+        icon: 24,
+        overlay: 12,
+        overlayOffset: -2,
+        badge: 9,
+        isAlias: entry.type === "alias" || entry.type === "shortcut",
+        isShared: entry.type === "folder" && isSharedPath(entry.path),
+        isSyncing: syncStatus !== "idle",
+      });
+      if (syncStatus !== "idle") {
+        glyph.tooltip(syncStatus === "syncing-up" ? "Uploading…" : "Downloading…");
+      }
+      glyph.own(
+        subscribeSyncStatus((path, state) => {
+          if (path === entry.path) glyph.syncing(state !== "idle");
+        }),
+      );
+      upgradeGlyphSpecWhenDetected(entry, (spec) => glyph.spec(spec));
+
+      const content = new Span()
+        .flexCol()
+        .items("center")
+        .gap(2)
+        .mono()
+        .size(13)
+        .color(rForeground(0.85))
+        .child(glyph)
+        .child(
+          new IconGridLabel((entry.label || entry.name) as string)
+            .maxW(76)
+            .lineHeight(1.1)
+            .textAlign("center")
+            .wordBreak("break-word"),
+        );
+      grid.tile(content, {
         id: entry.path,
         selected: selectionSet.has(entry.path),
-        selectable: tile.dataset.selectable !== "false" && tile.dataset.navigateOnly !== "true",
+        selectable: isGridEntrySelectable(entry),
         onOpen: () => onOpen(entry),
         onContext: ({ x, y }) =>
           openIconMenu(x, y, entry, {
             onOpen: (en) => onOpen(en as FolderEntry),
             // Scope inline-rename's tile lookup to this view's root (a
             // shadow root when the host app is isolated, e.g. Filer).
-            root: tile.getRootNode(),
+            root: root.getRootNode(),
           }),
       });
     }
@@ -395,7 +423,16 @@ export function createFolderView(opts: {
       });
     });
 
-    return grid.__deprecated_el;
+    const host = new Box().flexCol().grow().minH(0).child(grid);
+    const hostElement = host.__deprecated_el;
+    const gridElement = hostElement.querySelector<HTMLElement>('[role="grid"]');
+    if (!gridElement) throw new Error("IconGrid did not mount its grid surface");
+    const tiles = [...gridElement.querySelectorAll<HTMLElement>('[role="gridcell"]')];
+    for (const [index, tile] of tiles.entries()) {
+      const entry = entries[index];
+      if (entry) wireGridTile(entry, tile, gridElement, grid);
+    }
+    return hostElement;
   }
 
   function syncSelectionFromGrid(ids: ReadonlySet<string>) {
@@ -405,8 +442,17 @@ export function createFolderView(opts: {
     if (!same) notifySelection();
   }
 
-  function buildTile(entry: FolderEntry, grid: HTMLElement, tileWidget: Box): Box {
-    const tile = tileWidget.__deprecated_el;
+  function isGridEntrySelectable(entry: FolderEntry): boolean {
+    if (entry.type === "folder") return acceptFolders;
+    return !selectableTypes || selectableTypes.includes(entry.type);
+  }
+
+  function wireGridTile(
+    entry: FolderEntry,
+    tile: HTMLElement,
+    gridElement: HTMLElement,
+    grid: IconGrid,
+  ): void {
     tile.className = "yore-folder-view-tile";
     tile.dataset.path = entry.path;
     if (
@@ -427,49 +473,25 @@ export function createFolderView(opts: {
       tile.dataset.selectable = "false";
     }
 
-    const syncStatus = getSyncStatus(entry.path);
-    const glyphEl = createGlyph(glyphForEntry(entry), {
-      className: "yore-folder-view-glyph",
-      isAlias: entry.type === "alias" || entry.type === "shortcut",
-      isShared: entry.type === "folder" && isSharedPath(entry.path),
-      syncStatus,
-    });
-    glyphEl.dataset.syncPath = entry.path;
-    if (syncStatus !== "idle") {
-      tooltip(glyphEl, syncStatus === "syncing-up" ? "Uploading…" : "Downloading…");
-    }
-    tile.appendChild(glyphEl);
-    // Generic files upgrade to their libmagic-detected family icon in place.
-    upgradeGlyphWhenDetected(glyphEl, entry);
-
-    const name = document.createElement("div");
-    name.className = "yore-folder-view-name";
-    name.dataset.role = "name";
-    name.textContent = (entry.label || entry.name) as string;
-    tile.appendChild(name);
-
-    // Click/dblclick/contextmenu wiring and selection projection are owned by
-    // IconGrid when this Widget is added in buildIconBody.
-
     // Drag wiring (formerly in js/apps/filer/tile-drag.js). Selectable
     // source even for read-only entries — drop targets handle rejection.
     makeDraggable(tile, entry.path, {
       getDragPaths: () => {
-        if (!tile.classList.contains("is-selected")) return [entry.path];
-        const paths = [...grid.querySelectorAll(".yore-folder-view-tile.is-selected")]
-          .map((t) => (t as HTMLElement).dataset.path)
-          .filter((p): p is string => Boolean(p));
+        if (!grid.selectedIds().has(entry.path)) return [entry.path];
+        const paths = [...grid.selectedIds()];
         return paths.length > 1 ? paths : [entry.path];
       },
       onDragStart: ({ paths }) => {
         if (paths.length <= 1) return;
         for (const p of paths) {
-          const t = grid.querySelector(`.yore-folder-view-tile[data-path="${cssEscape(p)}"]`);
+          const t = gridElement.querySelector(
+            `.yore-folder-view-tile[data-path="${cssEscape(p)}"]`,
+          );
           if (t) t.classList.add("dragging");
         }
       },
       onDragEnd: () => {
-        for (const t of grid.querySelectorAll(".yore-folder-view-tile.dragging")) {
+        for (const t of gridElement.querySelectorAll(".yore-folder-view-tile.dragging")) {
           t.classList.remove("dragging");
         }
       },
@@ -502,11 +524,10 @@ export function createFolderView(opts: {
         { accept: (sps) => sps.every((sp) => sp !== entry.path) },
       );
     }
-    return tileWidget;
   }
 
   async function buildListBody(entries: readonly FolderEntry[], listErr: Error | null) {
-    const { Box: ToolkitBox, DataTable, RGlyph, Span } = await import("../sdk/gui/toolkit.ts");
+    const { Box: ToolkitBox, DataTable, Glyph, Span } = await import("../sdk/gui/toolkit.ts");
     const wrap = document.createElement("div");
     wrap.className = "yore-folder-view-list-wrap";
 
@@ -608,7 +629,7 @@ export function createFolderView(opts: {
           accessor: (r) => (r.label || r.name || "").toLowerCase(),
           cell: (r) => {
             const syncStatus = getSyncStatus(r.path);
-            const glyph = new RGlyph(glyphForEntry(r), {
+            const glyph = new Glyph(glyphForEntry(r), {
               box: 18,
               icon: 18,
               overlay: 8,
@@ -794,8 +815,6 @@ export function createFolderView(opts: {
   }
 
   function destroy() {
-    unsubSync?.();
-    unsubSync = null;
     if (iconGrid) {
       iconGrid.dispose();
       iconGrid = null;
@@ -806,14 +825,6 @@ export function createFolderView(opts: {
     }
     root.replaceChildren();
   }
-
-  // Live sync overlays: patch glyph classes without a full folder refresh.
-  let unsubSync: (() => void) | null = subscribeSyncStatus((path, state) => {
-    for (const el of root.querySelectorAll<HTMLElement>(`[data-sync-path]`)) {
-      if (el.dataset.syncPath !== path) continue;
-      setGlyphSyncStatus(el, state);
-    }
-  });
 
   render();
   return {

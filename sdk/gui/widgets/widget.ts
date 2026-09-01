@@ -473,6 +473,7 @@ export class RWidget extends RetainedNode {
       columns: value,
       columnTracks: undefined,
       autoColumnsMin: undefined,
+      autoFillColumnWidth: undefined,
     });
   }
 
@@ -486,6 +487,17 @@ export class RWidget extends RetainedNode {
       columns: undefined,
       columnTracks: undefined,
       autoColumnsMin: minWidth,
+      autoFillColumnWidth: undefined,
+    });
+  }
+
+  gridAutoFill(columnWidth: number): this {
+    return this.layout({
+      mode: "grid",
+      columns: undefined,
+      columnTracks: undefined,
+      autoColumnsMin: undefined,
+      autoFillColumnWidth: columnWidth,
     });
   }
 
@@ -495,6 +507,7 @@ export class RWidget extends RetainedNode {
       columns: undefined,
       columnTracks: [...tracks],
       autoColumnsMin: undefined,
+      autoFillColumnWidth: undefined,
     });
   }
 

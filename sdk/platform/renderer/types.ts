@@ -88,6 +88,7 @@ export type WidgetKind =
   | "heading"
   | "icon"
   | "glyph"
+  | "icon-grid-label"
   | "link"
   | "image"
   | "separator"
@@ -183,6 +184,7 @@ export interface LayoutState {
   readonly columnTracks?: readonly Length[];
   readonly rowTracks?: readonly Length[];
   readonly autoColumnsMin?: number;
+  readonly autoFillColumnWidth?: number;
   readonly columnSpan?: number;
   readonly overflowX?: "visible" | "hidden" | "auto" | "scroll";
   readonly overflowY?: "visible" | "hidden" | "auto" | "scroll";

@@ -158,9 +158,8 @@ textarea[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .4
 [data-yore-recipe="card-pile"], [data-yore-recipe="card-pile-clear"] { position:absolute; box-sizing:border-box; width:60px; height:84px; border:1px solid rgb(var(--c-accent) / .35); border-radius:4px; background:rgb(var(--c-accent) / .03); touch-action:none; }
 [data-yore-recipe="card-pile-clear"] { border:0; background:transparent; }
 [data-yore-recipe="icon-grid"] { position:relative; box-sizing:border-box; align-content:start; justify-content:start; overflow:auto; background-image:linear-gradient(to right, rgb(var(--c-accent) / .02) 1px, transparent 1px),linear-gradient(to bottom, rgb(var(--c-accent) / .02) 1px, transparent 1px); background-size:10px 10px; }
-[data-yore-recipe="icon-grid-tile"] { box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; min-width:0; min-height:68px; padding:6px 4px; border:1px solid transparent; color:rgb(var(--c-fg) / .86); text-align:center; cursor:var(--cursor-pointer, pointer); user-select:none; touch-action:manipulation; }
-[data-yore-recipe="icon-grid-tile"]:hover { border-color:rgb(var(--c-accent) / .35); background:rgb(var(--c-accent) / .08); }
-[data-yore-recipe="icon-grid-tile"][aria-selected="true"] { border-color:rgb(var(--c-accent) / .65); background:rgb(var(--c-accent) / .2); color:rgb(var(--c-fg) / .98); }
+[data-yore-recipe="icon-grid-tile"] { box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; min-width:0; padding:6px 4px; color:rgb(var(--c-fg) / .85); text-align:center; cursor:var(--cursor-pointer, pointer); user-select:none; touch-action:manipulation; }
+[data-yore-recipe="icon-grid-tile"][aria-selected="true"] { background:rgb(var(--c-accent) / .18); outline:1px dashed rgb(var(--c-accent) / .55); }
 [data-yore-recipe="icon-grid-tile"][aria-disabled="true"] { opacity:.45; cursor:default; }
 [data-yore-recipe="playing-card"] { position:absolute; box-sizing:border-box; width:60px; height:84px; border:1px solid light-dark(rgb(20 30 60 / .55), rgb(220 230 245 / .4)); border-radius:4px; background:light-dark(#fdfdfb, #efeee8); box-shadow:0 1px 2px rgb(0 0 0 / .18); cursor:pointer; touch-action:none; }
 [data-yore-recipe="playing-card-back"] { position:absolute; inset:2px; border-radius:3px; background:repeating-linear-gradient(45deg, rgb(var(--c-accent) / .55) 0 4px, rgb(var(--c-accent) / .85) 4px 8px),repeating-linear-gradient(-45deg, transparent 0 6px, rgb(var(--c-accent) / .18) 6px 12px),rgb(var(--c-accent) / .6); }
@@ -406,6 +405,7 @@ function elementFor(
     case "code-editor":
       return document.createElement("div");
     case "label":
+    case "icon-grid-label":
     case "desktop-icon-label":
     case "selection-marquee":
     case "assistant-character":
@@ -801,15 +801,22 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
       "flex-wrap",
       changes.wrap === undefined ? undefined : changes.wrap ? "wrap" : "nowrap",
     );
-  if ("columns" in changes || "columnTracks" in changes || "autoColumnsMin" in changes) {
+  if (
+    "columns" in changes ||
+    "columnTracks" in changes ||
+    "autoColumnsMin" in changes ||
+    "autoFillColumnWidth" in changes
+  ) {
     const template =
       changes.columnTracks !== undefined
         ? changes.columnTracks.map(length).join(" ")
-        : changes.autoColumnsMin !== undefined
-          ? `repeat(auto-fill, minmax(${changes.autoColumnsMin}px, 1fr))`
-          : changes.columns !== undefined
-            ? `repeat(${changes.columns}, minmax(0, 1fr))`
-            : undefined;
+        : changes.autoFillColumnWidth !== undefined
+          ? `repeat(auto-fill, ${changes.autoFillColumnWidth}px)`
+          : changes.autoColumnsMin !== undefined
+            ? `repeat(auto-fill, minmax(${changes.autoColumnsMin}px, 1fr))`
+            : changes.columns !== undefined
+              ? `repeat(${changes.columns}, minmax(0, 1fr))`
+              : undefined;
     setStyle(style, "grid-template-columns", template);
   }
   if ("rowTracks" in changes) {
@@ -1533,6 +1540,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
   if (snapshot.kind === "screensaver-backdrop") element.id = "saver-backdrop";
   if (snapshot.kind === "preview-stamp") element.id = "preview-stamp";
   if (snapshot.kind === "desktop-icon-label") element.dataset.role = "name";
+  if (snapshot.kind === "icon-grid-label") element.dataset.role = "name";
   if (snapshot.kind === "selection-marquee") element.dataset.yoreSystem = "selection-marquee";
   if (snapshot.kind === "popover") element.classList.add("yore-popup");
   const documentRoot =

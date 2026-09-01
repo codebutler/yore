@@ -1,7 +1,6 @@
 // Retained IconGrid widget (#950).
 
 import type { RetainedEventResponse } from "../../platform/renderer/types.ts";
-import { signal } from "../reactive.ts";
 import { RBox } from "./box.ts";
 import {
   type ContextPressSample,
@@ -9,7 +8,6 @@ import {
   type PressSample,
   RWidget,
   rAccent,
-  rForeground,
 } from "./widget.ts";
 
 export interface RIconGridTileOptions {
@@ -38,8 +36,6 @@ interface RIconGridActions {
 }
 
 class RIconGridTile extends RWidget {
-  readonly selectionSignal = signal(false);
-
   constructor(
     readonly itemId: string,
     readonly isSelectable: boolean,
@@ -47,10 +43,7 @@ class RIconGridTile extends RWidget {
     actions: RIconGridActions,
   ) {
     super("box", "icon-grid-tile");
-    this.semantics({ role: "gridcell", selected: false })
-      .selected(this.selectionSignal, (style) =>
-        style.bg(rAccent(0.2)).border(rAccent(0.65)).color(rForeground(0.98)),
-      )
+    this.semantics({ role: "gridcell", selected: false, disabled: !isSelectable })
       .noDrag()
       .onClick((event) => actions.press(this.itemId, event))
       .onContextPress((event) => actions.context(this.itemId, event))
@@ -59,7 +52,7 @@ class RIconGridTile extends RWidget {
   }
 
   setSelected(value: boolean): void {
-    this.selectionSignal.set(value);
+    this.semantics({ selected: value });
   }
 }
 
@@ -98,7 +91,7 @@ export class RIconGrid extends RWidget {
 
   constructor() {
     super("grid", "icon-grid");
-    this.gridAutoColumns(80)
+    this.gridAutoFill(80)
       .gap(8)
       .p(10)
       .grow()

@@ -11,10 +11,10 @@ import {
   Select,
   Span,
   TextArea,
-  bgButton,
   bgWindow,
   fg,
   rAccent,
+  rButton,
   rForeground,
   rHex,
   rWindow,
@@ -182,9 +182,11 @@ function buildForm(): FormWidgets {
       .letterSpacing("inherit")
       .lineHeight("20px")
       .rounded(2)
-      .bg(bgButton())
-      .color(fg())
-      .onClick(() => attendeeList.setHidden(!attendeeList.isHidden())),
+      .bg(rButton())
+      .color(rForeground())
+      .onClick(() => {
+        attendeeList.setHidden(!attendeeList.isHidden());
+      }),
   );
   attendeePicker.child(attendeeList);
   const attendees = new Box()

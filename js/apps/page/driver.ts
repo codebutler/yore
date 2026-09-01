@@ -23,7 +23,7 @@ import { customDialog } from "../../dialog.ts";
 import { notify } from "../../notify.ts";
 import {
   RBox as Box,
-  RButton as Button,
+  Button,
   FieldLabel,
   Input,
   type RichTextEditor,

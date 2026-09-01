@@ -14,7 +14,7 @@ import {
   RWindow as Window,
   RBox as Box,
   Label,
-  RButton as Button,
+  Button,
   Icon,
   Span,
   StatusBar,

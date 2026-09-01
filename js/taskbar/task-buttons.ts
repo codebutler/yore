@@ -9,7 +9,6 @@ import {
   Span,
   accent,
   bgWindow,
-  fg,
   computed,
   each,
   bindWidget,
@@ -17,6 +16,8 @@ import {
   keyframes,
   rAccent,
   rForeground,
+  percent,
+  RBox,
   signal,
   Widget,
 } from "../../sdk/gui/toolkit.ts";
@@ -439,27 +440,29 @@ export function createTaskButtons(): Box {
     .inlineFlex()
     .items("center")
     .justify("center")
-    .color(fg(0.85))
+    .color(rForeground(0.85))
     .noDrag()
     .ariaLabel("Close window")
     .bindVisible(switcherHasWindow)
     .children([
-      new Box()
+      new RBox()
         .absolute()
         .top("50%")
         .left("50%")
         .w(12)
         .h(1.5)
-        .bg("currentColor")
-        .transform("translate(-50%, -50%) rotate(45deg)"),
-      new Box()
+        .bg(rForeground(0.85))
+        .translate(percent(-50), percent(-50))
+        .rotate(45),
+      new RBox()
         .absolute()
         .top("50%")
         .left("50%")
         .w(12)
         .h(1.5)
-        .bg("currentColor")
-        .transform("translate(-50%, -50%) rotate(-45deg)"),
+        .bg(rForeground(0.85))
+        .translate(percent(-50), percent(-50))
+        .rotate(-45),
     ])
     .onClick((event) => {
       event.consume();

@@ -11,7 +11,7 @@ import {
   RBox as Box,
   Span,
   Icon,
-  RButton as Button,
+  Button,
   Label,
   Progress,
   rForeground as fg,

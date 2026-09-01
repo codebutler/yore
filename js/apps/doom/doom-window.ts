@@ -22,7 +22,15 @@
 
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { Box, Button, InlineCode, Span, rHex, rRgb } from "../../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Button,
+  InlineCode,
+  Span,
+  rHex,
+  rRgb,
+  rTransparent,
+} from "../../../sdk/gui/toolkit.ts";
 import { setDevHook } from "../../../sdk/platform/dom.ts";
 import { createEngineHost } from "../../../sdk/platform/engine-host.ts";
 import * as net from "./net.ts";
@@ -111,11 +119,11 @@ export function createDoomDriver(container: Box): DoomDriver {
       .padX(14)
       .bg(
         variant === "secondary"
-          ? "transparent"
-          : `rgb(216 59 44 / ${variant === "primary" ? 0.35 : 0.18})`,
+          ? rTransparent()
+          : rRgb(216, 59, 44, variant === "primary" ? 0.35 : 0.18),
       )
-      .border(variant === "secondary" ? "rgb(255 255 255 / 0.25)" : "rgb(216 59 44 / 0.55)")
-      .color("#eee")
+      .border(variant === "secondary" ? rRgb(255, 255, 255, 0.25) : rRgb(216, 59, 44, 0.55))
+      .color(rHex("#eee"))
       .cursor("pointer")
       .letterSpacing(0.05)
       .align("center")
@@ -123,10 +131,10 @@ export function createDoomDriver(container: Box): DoomDriver {
       .when(variant === "secondary", (b) => b.opacity(0.75));
     return button.hover((b) =>
       variant === "primary"
-        ? b.bg("rgb(216 59 44 / 0.55)")
+        ? b.bg(rRgb(216, 59, 44, 0.55))
         : variant === "secondary"
-          ? b.bg("rgb(255 255 255 / 0.08)").opacity(1)
-          : b.bg("rgb(216 59 44 / 0.32)"),
+          ? b.bg(rRgb(255, 255, 255, 0.08)).opacity(1)
+          : b.bg(rRgb(216, 59, 44, 0.32)),
     );
   };
 

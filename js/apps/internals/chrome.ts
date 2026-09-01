@@ -6,7 +6,7 @@
 import {
   Box,
   untrack,
-  RButton,
+  Button,
   CodeBlock,
   Icon,
   SearchField,
@@ -24,8 +24,8 @@ import {
 
 /** .mon-btn — the classic app button: 14px, 2px/10px padding, accent-.5
  *  border on an accent-.08 face, .22/.34 hover/press wash. */
-export function monBtn(label: string): RButton {
-  return new RButton()
+export function monBtn(label: string): Button {
+  return new Button()
     .text(label)
     .minW(0)
     .size(14)
@@ -40,7 +40,7 @@ export function monBtn(label: string): RButton {
 
 /** .mon-btn-kill — the red destructive variant (margin-left 4px like the
  *  classic sibling spacing). */
-export function monKillBtn(label: string): RButton {
+export function monKillBtn(label: string): Button {
   return monBtn(label)
     .border(rDanger(0.7))
     .bg(rDanger(0.12))
@@ -56,8 +56,8 @@ export function monIconBtn(
   tip: string,
   onClick: () => void,
   active?: ReadSignal<boolean>,
-): RButton {
-  const btn = new RButton()
+): Button {
+  const btn = new Button()
     .minW(0)
     .w(24)
     .h(24)
@@ -88,10 +88,10 @@ export function monToggleIconBtn(
   tip: ReadSignal<string>,
   onClick: () => void,
   active: ReadSignal<boolean>,
-): RButton {
+): Button {
   const glyph = new Icon(icon.get());
   glyph.own(effect(() => glyph.name(icon.get())));
-  const btn = new RButton()
+  const btn = new Button()
     .minW(0)
     .w(24)
     .h(24)

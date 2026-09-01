@@ -8,7 +8,7 @@ import {
   Label,
   Select,
   Checkbox,
-  RButton as Button,
+  Button,
   Spacer,
   rWindow as bgWindow,
   type RSelectEntry as SelectEntry,

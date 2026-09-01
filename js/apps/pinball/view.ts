@@ -10,7 +10,7 @@ import {
   Window,
   Box,
   Label,
-  RButton,
+  Button,
   Toolbar,
   StatusBar,
   Spacer,
@@ -59,7 +59,7 @@ function pinballView(cx: ViewCx, opts: PinballViewOpts): PinballViewBody {
 
   const toolbar = new Toolbar()
     .child(
-      new RButton().text("New Game").onClick(() => {
+      new Button().text("New Game").onClick(() => {
         cx.dispatch("new");
       }),
     )

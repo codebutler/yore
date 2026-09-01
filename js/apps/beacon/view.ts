@@ -24,7 +24,7 @@ import {
   Label,
   Span,
   Heading,
-  RButton as Button,
+  Button,
   ToolButton,
   WebView,
   EmptyState,

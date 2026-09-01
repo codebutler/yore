@@ -13,7 +13,7 @@ import {
   RBox as Box,
   Label,
   Span,
-  RButton as Button,
+  Button,
   Checkbox,
   Select,
   Slider,

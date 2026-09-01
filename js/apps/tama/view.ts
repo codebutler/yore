@@ -6,7 +6,7 @@
 
 import {
   RBox as Box,
-  RButton as Button,
+  Button,
   RCanvas as Canvas,
   EmptyState,
   GhostButton,

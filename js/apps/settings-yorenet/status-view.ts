@@ -10,7 +10,7 @@ import {
   RBox as Box,
   Span,
   Bold,
-  RButton as Button,
+  Button,
   Badge,
   Dot,
   Icon,

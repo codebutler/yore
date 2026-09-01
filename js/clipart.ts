@@ -11,7 +11,7 @@
 import { customDialog } from "./dialog.ts";
 import {
   RBox as Box,
-  RButton as Button,
+  Button,
   FieldLabel,
   Grid,
   Image,

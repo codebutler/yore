@@ -12,7 +12,7 @@ import {
   RWindow as Window,
   RBox as Box,
   Label,
-  RButton as Button,
+  Button,
   Icon,
   Spacer,
   retainedEach as each,

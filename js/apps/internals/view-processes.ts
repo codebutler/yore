@@ -11,7 +11,7 @@ import {
   DataTable,
   signal,
   computed,
-  RButton as CellButton,
+  Button as CellButton,
   Icon as CellIcon,
   Span as CellSpan,
   rAccent,

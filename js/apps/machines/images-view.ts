@@ -10,7 +10,7 @@ import {
   RBox as Box,
   Span,
   Icon,
-  RButton as Button,
+  Button,
   EmptyState,
   rForeground as fg,
   rSuccess as success,

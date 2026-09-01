@@ -22,7 +22,17 @@ import { RetainedNode } from "../retained.ts";
 import type { ReorderableOpts } from "../drag-reorder.ts";
 
 type PressEvent = Extract<RetainedEvent, { type: "press" }>;
-export type PressSample = PressEvent & Rect;
+export type PressSample = PressEvent &
+  Rect & {
+    readonly x: number;
+    readonly y: number;
+    readonly ctrl: boolean;
+    readonly meta: boolean;
+    readonly alt: boolean;
+    readonly shift: boolean;
+    preventDefault(): void;
+    consume(): void;
+  };
 export type ContextPressSample = Extract<RetainedEvent, { type: "context-press" }>;
 export type PointerSample = Extract<RetainedEvent, { type: "pointer" }>;
 export type PointerPressSample = PointerSample &
@@ -131,6 +141,7 @@ export const length = (value: LengthValue): Length => {
   const token = value.trim();
   if (token === "auto") return autoLength();
   if (token === "100%") return fillLength();
+  if (token === "fit-content") return contentLength();
   const match = /^(-?(?:\d+\.?\d*|\.\d+))(px|em|%|vw|vh)$/.exec(token);
   if (!match) throw new Error(`unsupported retained length: ${value}`);
   const amount = Number(match[1]);
@@ -422,12 +433,13 @@ export class RWidget extends RetainedNode {
     return this.layout({ height: length(value) });
   }
 
-  display(value: "" | "none" | "block" | "flex" | "inline-flex"): this {
+  display(value: "" | "none" | "block" | "flex" | "inline-flex" | "grid"): this {
     if (value === "none") return this.hidden();
     this.hidden(false);
     if (value === "block") return this.block();
     if (value === "flex") return this.flexRow();
     if (value === "inline-flex") return this.inlineFlex();
+    if (value === "grid") return this.layout({ mode: "grid" });
     return this;
   }
 
@@ -514,9 +526,10 @@ export class RWidget extends RetainedNode {
     return this.layout({ margin: { ...current, top: value } });
   }
 
-  mR(value: number): this {
+  mR(value: LengthValue): this {
+    if (typeof value !== "number") return this.layout({ marginRight: length(value) });
     const current = this.state.layout.margin ?? insets(0);
-    return this.layout({ margin: { ...current, right: value } });
+    return this.layout({ margin: { ...current, right: value }, marginRight: undefined });
   }
 
   mL(value: LengthValue): this {
@@ -934,8 +947,13 @@ export class RWidget extends RetainedNode {
     return this.#stateStyle("focusWithin", apply);
   }
 
-  lineHeight(value: number | Length | "normal"): this {
-    return this.paint({ typography: { ...this.state.paint.typography, lineHeight: value } });
+  lineHeight(value: number | Length | string): this {
+    return this.paint({
+      typography: {
+        ...this.state.paint.typography,
+        lineHeight: value === "normal" || typeof value === "number" ? value : length(value),
+      },
+    });
   }
 
   nowrap(): this {
@@ -1129,13 +1147,29 @@ export class RWidget extends RetainedNode {
 
   onClick(handler: (sample: PressSample) => RetainedEventResponse | void | Promise<void>): this {
     return this.onPress((event) => {
-      const sample = { ...event, ...event.bounds };
-      const response = handler(sample);
-      if (response instanceof Promise) {
-        void response;
-        return;
+      let requested: RetainedEventResponse | undefined;
+      const sample: PressSample = {
+        ...event,
+        ...event.bounds,
+        x: event.clientX,
+        y: event.clientY,
+        ctrl: event.modifiers.ctrl,
+        meta: event.modifiers.meta,
+        alt: event.modifiers.alt,
+        shift: event.modifiers.shift,
+        preventDefault: () => {
+          requested ??= { type: "prevent-default" };
+        },
+        consume: () => {
+          requested = { type: "consume" };
+        },
+      };
+      const returned = handler(sample);
+      if (returned instanceof Promise) {
+        void returned;
+        return requested;
       }
-      return response;
+      return requested ?? returned;
     });
   }
 
@@ -1144,13 +1178,29 @@ export class RWidget extends RetainedNode {
   ): this {
     return this.onPress((event) => {
       if (event.clickCount <= 1) return;
-      const sample = { ...event, ...event.bounds };
-      const response = handler(sample);
-      if (response instanceof Promise) {
-        void response;
-        return;
+      let requested: RetainedEventResponse | undefined;
+      const sample: PressSample = {
+        ...event,
+        ...event.bounds,
+        x: event.clientX,
+        y: event.clientY,
+        ctrl: event.modifiers.ctrl,
+        meta: event.modifiers.meta,
+        alt: event.modifiers.alt,
+        shift: event.modifiers.shift,
+        preventDefault: () => {
+          requested ??= { type: "prevent-default" };
+        },
+        consume: () => {
+          requested = { type: "consume" };
+        },
+      };
+      const returned = handler(sample);
+      if (returned instanceof Promise) {
+        void returned;
+        return requested;
       }
-      return response;
+      return requested ?? returned;
     });
   }
 
@@ -1178,7 +1228,9 @@ export class RWidget extends RetainedNode {
     return this.onPointerEvent(handler);
   }
 
-  onPointerPress(handler: (sample: PointerPressSample) => RetainedEventResponse | void): this {
+  onPointerPress(
+    handler: (sample: PointerPressSample) => RetainedEventResponse | void | Promise<void>,
+  ): this {
     return this.onPointer((event) => {
       if (event.phase !== "down") return;
       let response: RetainedEventResponse | undefined;
@@ -1197,6 +1249,10 @@ export class RWidget extends RetainedNode {
         },
       };
       const returned = handler(sample);
+      if (returned instanceof Promise) {
+        void returned;
+        return response;
+      }
       return response ?? returned;
     });
   }

@@ -20,7 +20,7 @@ import {
   ViewToggle,
   accent,
   RBox,
-  RButton,
+  Button,
   Icon,
   Label,
   SearchField,
@@ -48,7 +48,7 @@ export interface FilerViewHandle {
   findCountText: Signal<string>;
   findScopeText: Signal<string>;
   statusText: Signal<string>;
-  findButton: RButton;
+  findButton: Button;
   findField: SearchField;
 }
 
@@ -115,7 +115,7 @@ export function buildFilerView(
 
   // Find toggle — matches .yore-filer-find-btn (bordered command-button
   // density, not the chromeless view-toggle segments).
-  const findButton = new RButton()
+  const findButton = new Button()
     .inlineFlex()
     .justify("center")
     .flexNone()

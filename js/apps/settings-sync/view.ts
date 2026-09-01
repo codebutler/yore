@@ -7,7 +7,7 @@ import {
   RBox as Box,
   Label,
   Span,
-  RButton as Button,
+  Button,
   Input,
   EmptyState,
   retainedEach as each,

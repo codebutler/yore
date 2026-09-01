@@ -10,7 +10,7 @@ import {
   TabbedPane,
   signal,
   bindWidget,
-  RButton as RetainedButton,
+  Button as RetainedButton,
   Icon as RetainedIcon,
   Span,
   rAccent as retainedAccent,

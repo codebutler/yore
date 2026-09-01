@@ -63,9 +63,7 @@ import {
 import { DomRetainedRenderer } from "../platform/renderer/dom-renderer.ts";
 import { RetainedNode } from "./retained.ts";
 import { rForeground, type RWidget as RetainedWidget } from "./widgets/widget.ts";
-import { RIcon as RetainedIcon } from "./widgets/icon.ts";
 import { RLabel as RetainedLabel } from "./widgets/label.ts";
-import { RSpan as RetainedSpan } from "./widgets/span.ts";
 import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 import { prefersReducedMotion } from "./motion-preference.ts";
 
@@ -133,7 +131,7 @@ export { RAssistantCharacter } from "./widgets/assistant-character.ts";
 export { RAudioPlayer } from "./widgets/audio-player.ts";
 export { RWidget } from "./widgets/widget.ts";
 export { RBox } from "./widgets/box.ts";
-export { RButton } from "./widgets/button.ts";
+export { RButton, RButton as Button } from "./widgets/button.ts";
 export { RCanvas } from "./widgets/canvas.ts";
 export { RCheckbox, RCheckbox as Checkbox } from "./widgets/checkbox.ts";
 export { RCodeBlock, RCodeBlock as CodeBlock } from "./widgets/code-block.ts";
@@ -2238,130 +2236,6 @@ export class Box extends Widget {
 // name for the tag plus an optional constructor text, nothing else — styling
 // stays fluent, and anything with real behavior (Button, Input, ContentFrame,
 // Table below…) is its own component. Box is the "div" of this family.
-
-export class Button extends Widget {
-  constructor(label?: string) {
-    super("button");
-    // Built-in look + pseudo-state refinements (no CSS — composed in JS): the
-    // OS-STANDARD base.css button face (square, 3px/12px padding — what every
-    // classic app's bare <button> painted) plus the dialog-chrome minimum
-    // width (yore-dialog-btn's 72px — short labels like "OK"/"Close" shouldn't
-    // shrink to stamps, and paired footer buttons shouldn't be ragged),
-    // keyboard focus ring, and the standard hover/press wash (accent .1/.18 —
-    // identical to base.css's :hover/:active). A button with its own geometry
-    // or state colors overrides per property (calc's grid keys minW(0));
-    // a chromeless glyph affordance uses GhostButton (minW reset there).
-    this.font("inherit")
-      .bg(bgButton())
-      .color(fg(0.9))
-      .border(accent(0.4))
-      .rounded(0)
-      .minW(72)
-      .padX(12)
-      .padY(3)
-      .cursor("pointer")
-      .hover((b) => b.bg(accent(0.1)))
-      .active((b) => b.bg(accent(0.18)))
-      .focusStyle((b) => b.outline(`2px solid ${accent()}`).outlineOffset(-2), { visible: true });
-    if (label != null) this.text(label);
-  }
-  type(type: "button" | "submit" | "reset"): this {
-    this.node.setAttribute("type", type);
-    return this;
-  }
-  disabled(on = true): this {
-    if (on) this.node.setAttribute("disabled", "");
-    else this.node.removeAttribute("disabled");
-    return this;
-  }
-  isDisabled(): boolean {
-    return this.node.hasAttribute("disabled");
-  }
-  bindDisabled(src: ReadSignal<boolean>): this {
-    return this.own(
-      effect(() => {
-        if (src.get()) this.node.setAttribute("disabled", "");
-        else this.node.removeAttribute("disabled");
-      }),
-    );
-  }
-  /** The tinted secondary face (the settings panels' in-form buttons):
-   *  accent-tinted fill + border, 13px body sizing, content-sized (no
-   *  command-button minimum), stronger hover/press wash. */
-  tint(): this {
-    return this.size(13)
-      .lineHeight("normal")
-      .bg(accent(0.08))
-      .border(accent(0.35))
-      .minW(0)
-      .padY(4)
-      .hover((b) => b.bg(accent(0.18)))
-      .active((b) => b.bg(accent(0.18)));
-  }
-  /** The tinted icon+label action button (server/weave's icon-row recipe):
-   *  the tint() secondary face plus a leading Icon and, if `label` is given,
-   *  a trailing Span. Icon-only when `label` is omitted (weave's bare-icon
-   *  tint buttons). Layout is baked in (flexRow + gap) so callers stop
-   *  hand-rolling `.tint().flexRow().gap(6).child(new Icon(...))…`. */
-  icon(name: string, label?: string): this {
-    this.tint().flexRow().gap(6).child(new RetainedIcon(name));
-    if (label != null) this.child(new RetainedSpan(label));
-    return this;
-  }
-  /** The system-dialog action-row button face (js/dialog.js's alert / confirm
-   *  / prompt / custom action buttons) — reproduces css/yore-dialog.css's
-   *  `.yore-dialog-btn` EXACTLY: VT323/15 with 0.05em tracking, --bg-button on a
-   *  1px fg(.55) hairline, fg(.9) text, 3px/16px pad, 72px min-width, square
-   *  corners, the accent hover/press wash (bg .12, border .7, text accent(1)),
-   *  and — deliberately on `:focus`, NOT `:focus-visible` — the 1px dashed
-   *  accent(.55) ring at 2px offset (a dialog programmatically focuses its
-   *  default button on open, and the classic ring showed for that). `line-height`
-   *  is intentionally left to base.css's `button { line-height: 18px }` (matching
-   *  the classic, which never set it on `.yore-dialog-btn`). Pass `{ primary: true }`
-   *  for the accent-filled default-action variant (`.yore-dialog-btn.primary`):
-   *  accent(.18) fill, accent(.7) border, accent(.95) text, accent(.28) hover/
-   *  press fill. Pass `{ mobile: true }` for the touch-first action-row face
-   *  (the `html.mobile .yore-dialog-btn` rule this reproduces predates the
-   *  shadow-DOM window-body migration and can no longer reach a dialog's
-   *  shadow-rendered button row via a plain descendant selector — js/dialog.js
-   *  is the first caller to actually apply it, by passing the flag it already
-   *  computes via `isMobile()`): grows to fill the stretched button row
-   *  (`flex: 1 1 auto`, `min-width: 0`), 16px type, 12px/18px padding, and a
-   *  48px minimum tap-target height. */
-  dialog(opts: { primary?: boolean; mobile?: boolean } = {}): this {
-    this.font("inherit")
-      .size(15)
-      .letterSpacing(0.05)
-      .bg(bgButton())
-      .color(fg(0.9))
-      .border(fg(0.55))
-      .rounded(0)
-      .minW(72)
-      .padY(3)
-      .padX(16)
-      .cursor("pointer")
-      .hover((b) => b.bg(accent(0.12)).border(accent(0.7)).color(accent(1)))
-      .active((b) => b.bg(accent(0.12)).border(accent(0.7)).color(accent(1)))
-      .focusStyle((b) => b.outline(`1px dashed ${accent(0.55)}`).outlineOffset(2));
-    if (opts.primary) {
-      this.bg(accent(0.18))
-        .border(accent(0.7))
-        .color(accent(0.95))
-        .hover((b) => b.bg(accent(0.28)).border(accent(0.7)).color(accent(0.95)))
-        .active((b) => b.bg(accent(0.28)).border(accent(0.7)).color(accent(0.95)));
-    }
-    if (opts.mobile) {
-      this.flex("1 1 auto").minW(0).size(16).padY(12).padX(18).minH(48);
-    }
-    return this;
-  }
-  /** Programmatic focus (js/dialog.ts falls back to the default action button
-   *  when a dialog's body has no field of its own to focus). */
-  focus(): this {
-    this.node.focus();
-    return this;
-  }
-}
 
 // A chromeless button — transparent face and border, no hover wash. The shape
 // for inline icon affordances (a row's toggle/delete/due chip): pair with

@@ -10,7 +10,7 @@ import {
   Label,
   Input,
   TextArea,
-  RButton as Button,
+  Button,
   GhostButton,
   Spacer,
   Icon,

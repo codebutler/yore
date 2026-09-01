@@ -22,6 +22,7 @@ import {
   Input,
   Select,
   RBox,
+  retainedEach,
   SearchField,
   TabbedPane,
   Tree,
@@ -29,13 +30,13 @@ import {
   EmptyState,
   Progress,
   SplitView,
-  each,
   effect,
   computed,
   signal,
-  accent,
   fg,
   rAccent,
+  rForeground,
+  rTransparent,
   type WindowChrome,
   type Signal,
   type TreeNode,
@@ -199,7 +200,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   const searchBar = new Box().flexNone().p(8).child(searchField);
   const searchSummaryLabel = new Label().opacity(0.7).size(13).padX(10).bindText(searchSummary);
   searchSummaryLabel.bindVisible(searchSummaryVisible);
-  const resultsBox = each(
+  const resultsBox = retainedEach(
     searchMatches,
     (item: SearchMatchItem) => {
       const pageTag = new Span(`p.${item.page + 1}`).flexNone().opacity(0.6).size(13);
@@ -214,25 +215,25 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
         .items("center")
         .gap(8)
         .minW(0)
-        .borderBottom(fg(0.12))
-        .bg("transparent")
-        .border("transparent")
+        .borderBottom(rForeground(0.12))
+        .bg(rTransparent())
+        .border(rTransparent())
         .rounded(0)
         .padX(10)
         .padY(6)
-        .color(fg())
+        .color(rForeground())
         .cursor("pointer")
-        .hover((b) => b.bg(fg(0.06)))
+        .hover((b) => b.bg(rForeground(0.06)))
         .selected(
           computed(() => searchCurrent.get() === item.k),
-          (b) => b.bg(accent(0.18)),
+          (b) => b.bg(rAccent(0.18)),
         )
         .child(pageTag)
-        .child(new Box().grow().flexRow().child(textEl).child(markEl).child(afterEl))
+        .child(new RBox().grow().flexRow().child(textEl).child(markEl).child(afterEl))
         .onClick(() => h.onMatchClick(item.k));
       return row;
     },
-    new Box().flexCol(),
+    new RBox().flexCol(),
   );
   const searchEmpty = new EmptyState("No matches", { variant: "padded-overlay" });
   searchEmpty.bindVisible(searchEmptyVisible);

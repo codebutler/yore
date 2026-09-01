@@ -176,6 +176,7 @@ export interface LayoutState {
   readonly paddingLeft?: number;
   readonly margin?: Insets;
   readonly marginLeft?: Length;
+  readonly marginRight?: Length;
   readonly align?: "start" | "center" | "end" | "stretch";
   readonly justify?: "start" | "center" | "end" | "between" | "around";
   readonly contentAlign?: "start" | "center" | "end" | "stretch" | "between" | "around";
@@ -580,6 +581,7 @@ export interface TextSelection {
 
 export interface ControlState {
   readonly value?: string;
+  readonly buttonType?: "button" | "submit" | "reset";
   readonly inputType?:
     | "text"
     | "search"

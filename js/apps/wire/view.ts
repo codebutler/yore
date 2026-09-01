@@ -23,7 +23,7 @@ import {
   Tabs,
   Window,
   RBox as TableCellBox,
-  RButton as TableCellButton,
+  Button as TableCellButton,
   Span as TableCellSpan,
   accent,
   computed,

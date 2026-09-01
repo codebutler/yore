@@ -43,7 +43,7 @@ import {
   Table,
   TableRow,
   TableCell,
-  RButton as Button,
+  Button,
   EmptyState,
   CodeEditor,
   bindRetained as bindWidget,

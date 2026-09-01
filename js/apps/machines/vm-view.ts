@@ -28,7 +28,7 @@ import {
   RBox,
   Span,
   Icon,
-  RButton,
+  Button,
   Input,
   StatusBar,
   SplitView,
@@ -119,8 +119,8 @@ export interface VmViewOpts {
   onMonitorCommand: (cmd: string) => void;
 }
 
-function vmToolBtn(icon: string, tip: string, onClick: () => void): RButton {
-  return new RButton()
+function vmToolBtn(icon: string, tip: string, onClick: () => void): Button {
+  return new Button()
     .minW(0)
     .padX(10)
     .hover((s) => s.bg(rAccent(0.12)))

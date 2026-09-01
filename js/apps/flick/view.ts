@@ -208,8 +208,10 @@ function flickView(
         .lineHeight(1)
         .bindName(computed(() => (playing.get() ? "pause" : "play"))),
     )
-    .selected(playing, (s) => s.bg(accent(0.22)).border(accent(0.7)))
-    .onClick(() => cx.dispatch("toggle-play"));
+    .selected(playing, (s) => s.bg(rAccent(0.22)).border(rAccent(0.7)))
+    .onClick(() => {
+      cx.dispatch("toggle-play");
+    });
 
   const seekWrap = new Box().grow().flexRow().items("center").child(seek.grow());
 

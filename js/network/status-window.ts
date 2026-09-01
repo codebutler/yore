@@ -16,7 +16,7 @@ import { mountWindow } from "../app-mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
 import { isMobile } from "../mobile.ts";
 import { on as busOn } from "../bus.ts";
-import type { Widget } from "../../sdk/gui/toolkit.ts";
+import type { RWidget as RetainedWidget, Widget } from "../../sdk/gui/toolkit.ts";
 import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";
 import {
   ensureOnline,
@@ -36,11 +36,12 @@ type ModalWin = Awaited<ReturnType<typeof mountWindow>>;
 // The modal body's controls, as toolkit WIDGETS (not raw elements) — the
 // controller below drives them entirely through Widget methods
 // (.text/.style/.on/.attr/.setHidden), never `.el`.
+type ModalWidget = Widget | RetainedWidget;
 interface ModalEls {
-  connect: Widget;
-  retry: Widget;
-  cancel: Widget;
-  disconnect: Widget;
+  connect: ModalWidget;
+  retry: ModalWidget;
+  cancel: ModalWidget;
+  disconnect: ModalWidget;
   status: Widget;
   progress: Widget;
   error: Widget;
@@ -87,12 +88,12 @@ function loadKit(): Promise<DialupKit> {
 // `.display()` modifier. Most widgets return to their base-sheet display;
 // the statistics widget returns to the grid established by `.gridCols()`.
 type HideableDisplay = "" | "grid";
-const naturalDisplay = new WeakMap<Widget, HideableDisplay>();
-function hideable<T extends Widget>(w: T, display: HideableDisplay = ""): T {
+const naturalDisplay = new WeakMap<ModalWidget, HideableDisplay>();
+function hideable<T extends ModalWidget>(w: T, display: HideableDisplay = ""): T {
   naturalDisplay.set(w, display);
   return w;
 }
-function setShown(w: Widget, on: boolean) {
+function setShown(w: ModalWidget, on: boolean) {
   w.display(on ? (naturalDisplay.get(w) ?? "") : "none");
 }
 

@@ -10,7 +10,7 @@ import {
   Window,
   Box,
   Label,
-  RButton,
+  Button,
   Toolbar,
   StatusBar,
   Spacer,
@@ -61,7 +61,7 @@ function gliderView(cx: ViewCx, opts: GliderViewOpts): GliderViewBody {
 
   const toolbar = new Toolbar()
     .child(
-      new RButton().text("New Game").onClick(() => {
+      new Button().text("New Game").onClick(() => {
         cx.dispatch("new");
       }),
     )

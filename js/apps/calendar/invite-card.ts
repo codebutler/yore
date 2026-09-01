@@ -175,8 +175,8 @@ export function renderInviteCard(envUnknown: unknown): Widget {
   // the classic CSS locked them with `!important` (beating base.css's
   // `button:hover`/`:active` accent wash), so hover/active here re-assert
   // the same literal color instead of the Button default's accent wash.
-  const acceptColor = { bg: "rgb(44 168 95 / 0.18)", border: "rgb(44 168 95 / 0.5)" };
-  const declineColor = { bg: "rgb(201 58 58 / 0.12)", border: "rgb(201 58 58 / 0.4)" };
+  const acceptColor = { bg: rRgb(44, 168, 95, 0.18), border: rRgb(44, 168, 95, 0.5) };
+  const declineColor = { bg: rRgb(201, 58, 58, 0.12), border: rRgb(201, 58, 58, 0.4) };
   const acceptBtn = new Button("Accept")
     .minW(0)
     .h(22)

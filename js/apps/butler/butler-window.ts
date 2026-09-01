@@ -11,7 +11,7 @@ import {
   rAccent as accent,
   AssistantCharacter,
   RBox as Box,
-  RButton as Button,
+  Button,
   Checkbox,
   rForeground as fg,
   Span,

@@ -8,7 +8,7 @@ import {
   Spacer,
   accent,
   fg,
-  danger,
+  rDanger,
   type WindowChrome,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
@@ -33,7 +33,7 @@ export function buildCalendarEditorView(
   const formHost = new Box().flexCol().grow().minH(0).minW(0).scroll().child(opts.form);
 
   const deleteBtn = new Button("Delete")
-    .color(danger())
+    .color(rDanger())
     .disabled(opts.isNew)
     .onClick(() => opts.onDelete());
   const cancelBtn = new Button("Cancel").onClick(() => opts.onCancel());

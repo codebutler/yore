@@ -9,7 +9,7 @@ import {
   RWindow as Window,
   Label,
   Grid,
-  RButton as Button,
+  Button,
   rAccent as accent,
   rForeground as fg,
 } from "../../../sdk/gui/toolkit.ts";

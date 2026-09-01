@@ -768,6 +768,9 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   if ("marginLeft" in changes) {
     setStyle(style, "margin-left", changes.marginLeft && length(changes.marginLeft));
   }
+  if ("marginRight" in changes) {
+    setStyle(style, "margin-right", changes.marginRight && length(changes.marginRight));
+  }
   if ("align" in changes) {
     const align =
       changes.align === "start" || changes.align === "end"
@@ -1435,6 +1438,8 @@ function autoGrowTextArea(element: HTMLTextAreaElement, maxRows: number): void {
 function applyControl(attachment: Attachment, changes: Partial<ControlState>): void {
   const element = nativeControl(attachment);
   const input = textControl(element);
+  if ("buttonType" in changes && element instanceof HTMLButtonElement)
+    element.type = changes.buttonType ?? "button";
   if ("inputType" in changes && element instanceof HTMLInputElement)
     element.type = changes.inputType ?? "text";
   if ("value" in changes) {

@@ -278,9 +278,9 @@ async function buildBody(
         .lineHeight("normal")
         .padX(10)
         .padY(4)
-        .bg(tk.accent(0.08))
-        .border(tk.accent(0.35))
-        .hover((s) => s.bg(tk.accent(0.18)))
+        .bg(tk.rAccent(0.08))
+        .border(tk.rAccent(0.35))
+        .hover((s) => s.bg(tk.rAccent(0.18)))
         .onClick(() => onRestore?.()),
     );
     root.child(actions);

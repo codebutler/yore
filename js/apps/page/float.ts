@@ -15,7 +15,7 @@
 
 import {
   RBox as Box,
-  RButton as Button,
+  Button,
   Icon,
   rAccent as accent,
   rWindow as bgWindow,

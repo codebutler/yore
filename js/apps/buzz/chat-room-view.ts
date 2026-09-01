@@ -18,6 +18,7 @@ import {
   effect,
   fg,
   rAccent,
+  rButton,
   rForeground,
   rHex,
   signal,
@@ -230,14 +231,11 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
       .padX(8)
       .padY(2)
       .minW(22)
-      .border(accent(0.3))
-      .bg(bgButton())
-      .color(fg(0.8))
+      .border(rAccent(0.3))
+      .bg(rButton())
+      .color(rForeground(0.8))
       .child(new Icon(glyph))
-      .bindStyle(
-        "background",
-        computed(() => (sig.get() ? accent(0.22) : "var(--bg-button)")),
-      )
+      .bindBackground(computed(() => (sig.get() ? rAccent(0.22) : rButton())))
       .onClick(() => {
         sig.set(!sig.get());
       });
@@ -248,8 +246,8 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .padX(4)
     .padY(2)
     .minW(22)
-    .border(accent(0.3))
-    .bg(bgButton())
+    .border(rAccent(0.3))
+    .bg(rButton())
     .tooltip("Insert emoji")
     .child(new Img().src("img/icons/dotto/smiling_face_with_smiling_eyes.svg").w(16).h(16))
     .onClick((e) => composer.openSmileyPicker({ left: e.left, top: e.top, bottom: e.bottom }));
@@ -392,9 +390,9 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .size(13)
     .padX(8)
     .padY(2)
-    .border(accent(0.3))
-    .bg(bgButton())
-    .color(fg(0.8))
+    .border(rAccent(0.3))
+    .bg(rButton())
+    .color(rForeground(0.8))
     .text("Topic")
     .onClick(async () => {
       const id = currentIdentity();

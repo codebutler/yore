@@ -21,7 +21,16 @@ import { mountWindow } from "../app-mount.ts";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../window-actions.ts";
 import { on as busOn } from "../bus.ts";
 import { copyText } from "../clipboard.ts";
-import { Box, Button, Label, Span, rAccent, rForeground, rWarning } from "../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Button,
+  Label,
+  Span,
+  rAccent,
+  rButton,
+  rForeground,
+  rWarning,
+} from "../../sdk/gui/toolkit.ts";
 import type { WindowHandle } from "../../sdk/platform/window.ts";
 
 // A collab session participant, as reported by y-session's onStatusChange
@@ -114,18 +123,18 @@ export function makeShareInfo({
       .size(13)
       .padY(2)
       .padX(12)
-      .bg("var(--bg-button)")
-      .border("rgb(var(--c-fg) / 0.3)")
-      .color("rgb(var(--c-fg) / 0.9)")
-      .hover((button) => button.bg("rgb(var(--c-accent) / 0.1)"));
+      .bg(rButton())
+      .border(rForeground(0.3))
+      .color(rForeground(0.9))
+      .hover((button) => button.bg(rAccent(0.1)));
     const stopBtn = new Button(role === "host" ? "Stop collab" : "Leave")
       .size(13)
       .padY(2)
       .padX(12)
-      .bg("var(--bg-button)")
-      .border("rgb(var(--c-fg) / 0.3)")
-      .color("rgb(var(--c-fg) / 0.9)")
-      .hover((button) => button.bg("rgb(var(--c-accent) / 0.1)"));
+      .bg(rButton())
+      .border(rForeground(0.3))
+      .color(rForeground(0.9))
+      .hover((button) => button.bg(rAccent(0.1)));
     const actions = new Box().flexRow().justify("between").gap(8).children([copyBtn, stopBtn]);
     const root = new Box()
       .flexCol()

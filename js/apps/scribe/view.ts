@@ -13,7 +13,7 @@ import {
   Toolbar,
   ToolButton,
   Icon,
-  RButton as Button,
+  Button,
   Input,
   StatusBar,
   Spacer,

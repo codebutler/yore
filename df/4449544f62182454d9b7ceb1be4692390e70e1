@@ -1,0 +1,28 @@
+scripts/visual/shoot-windows.mjs
+  s_c3b6ea9ab7a35c::t_e2e255f502c6fe 520-540
+  s_c3b6ea9ab7a35c::t_61730dae0c4dbf 958
+  s_c3b6ea9ab7a35c::t_179ad32c6b607f 621,633,639
+  s_c3b6ea9ab7a35c::t_843b6fd5edbdf7 610-620,622-632,634-638,640
+scripts/e2e/fixtures/retained-dom-renderer.mjs
+  s_c3b6ea9ab7a35c::t_3526b3d6b02aac 265
+  s_c3b6ea9ab7a35c::t_ee4d8e9d89c2e7 293
+  s_c3b6ea9ab7a35c::t_0ec710dd069bf9 58,376-385,401
+scripts/e2e/retained-dom-renderer.mjs
+  s_c3b6ea9ab7a35c::t_0ec710dd069bf9 132-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "df4449544f62182454d9b7ceb1be4692390e70e1",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -4,8 +4,7 @@
 // classic persist key).
 
 import {
-  Box,
-  RBox as RetainedBox,
+  RBox as Box,
   Label,
   StatusBar,
   DataTable,
@@ -27,12 +26,12 @@ export function buildVfsTab(): Box {
   const unavailable = signal(false);
 
   // .mon-vfs-bar / .mon-vfs-bar-fill
-  const fill = new RetainedBox()
+  const fill = new Box()
     .h(14)
     .bg(rAccent(0.55))
     .motion(["width"], 400, "ease-out")
     .bindWidth(computed(() => percent(pct(usage.get(), quota.get()) * 100)));
-  const bar = new RetainedBox()
+  const bar = new Box()
     .h(14)
     .boxBorder()
     .border(rAccent(0.4))

@@ -6,8 +6,7 @@
 // receives plain sample objects and draws them via the Canvas widget.
 
 import {
-  Box,
-  RBox as RetainedBox,
+  RBox as Box,
   Label,
   StatusBar,
   Canvas,
@@ -168,7 +167,7 @@ function buildPanel(
     .border(rAccent(0.2))
     .paint(paintSpark);
   // .mon-perf-row — 72px meter track + 1fr spark.
-  const row = new RetainedBox()
+  const row = new Box()
     .gridTracks([px(72), fr(1)])
     .gap(8)
     .items("stretch")

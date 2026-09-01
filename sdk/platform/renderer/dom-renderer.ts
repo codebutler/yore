@@ -116,8 +116,8 @@ textarea[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .4
 [data-yore-recipe="listbox"] { box-sizing:border-box; display:flex; flex-direction:column; min-width:120px; max-height:360px; overflow-y:auto; border:1px solid rgb(var(--c-accent) / .55); background:var(--bg-window); color:rgb(var(--c-fg)); box-shadow:2px 2px 0 rgb(var(--c-accent) / .2); padding:2px 0; font-family:'VT323',monospace; font-size:14px; pointer-events:auto; }
 [data-yore-recipe="list-row"] { box-sizing:border-box; }
 [data-yore-recipe="scroll-region"] { position:relative; }
-[data-yore-recipe="data-table-header"], [data-yore-recipe="data-table-header-sortable"] { background:color-mix(in srgb,rgb(var(--c-accent)) 12%,var(--bg-window)); }
-[data-yore-recipe="data-table-header-sortable"]:hover { background:color-mix(in srgb,rgb(var(--c-accent)) 22%,var(--bg-window)); }
+[data-yore-recipe="data-table-header"], [data-yore-recipe="data-table-header-sortable"] { background-color:var(--bg-window); background-image:linear-gradient(rgb(var(--c-accent) / .12),rgb(var(--c-accent) / .12)); }
+[data-yore-recipe="data-table-header-sortable"]:hover { background-image:linear-gradient(rgb(var(--c-accent) / .22),rgb(var(--c-accent) / .22)); }
 [data-yore-recipe="segmented-bar"] { box-sizing:border-box; display:flex; align-items:center; justify-content:center; border-bottom:1px solid rgb(var(--c-accent) / .25); }
 [data-yore-recipe="segmented-item"] { box-sizing:border-box; min-width:0; border:1px solid transparent; border-radius:0; background:transparent; color:rgb(var(--c-fg) / .9); padding:5px 14px; font-family:inherit; font-size:14px; letter-spacing:.05em; line-height:18px; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="segmented-item"][aria-pressed="true"] { background:rgb(var(--c-accent) / .45); }
@@ -228,7 +228,13 @@ textarea[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .4
 [data-yore-paint-focusWithin~="transform"]:focus-within { transform:var(--yore-focusWithin-transform) !important; }
 [data-yore-paint-focusWithin~="outline"]:focus-within { outline:var(--yore-focusWithin-outline) !important; outline-offset:var(--yore-focusWithin-outline-offset) !important; }
 [data-yore-paint-hover~="underline"]:hover { text-decoration:underline !important; }
+[data-yore-paint-hover~="underlineColor"]:hover { text-decoration-color:var(--yore-hover-underlineColor) !important; }
 *:hover > [data-yore-paint-parentHover~="underline"] { text-decoration:underline !important; }
+*:hover > [data-yore-paint-parentHover~="underlineColor"] { text-decoration-color:var(--yore-parentHover-underlineColor) !important; }
+[data-yore-paint-pressed~="underlineColor"]:active:not(:disabled) { text-decoration-color:var(--yore-pressed-underlineColor) !important; }
+[data-yore-paint-selected~="underlineColor"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { text-decoration-color:var(--yore-selected-underlineColor) !important; }
+[data-yore-paint-focus~="underlineColor"]:focus { text-decoration-color:var(--yore-focus-underlineColor) !important; }
+[data-yore-paint-focusWithin~="underlineColor"]:focus-within { text-decoration-color:var(--yore-focusWithin-underlineColor) !important; }
 `;
 
 let retainedGlyphProvider: ((element: HTMLElement, spec: unknown) => void) | null = null;
@@ -1160,6 +1166,11 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     }
     setStyle(
       style,
+      "text-decoration-color",
+      typography?.underlineColor && color(typography.underlineColor),
+    );
+    setStyle(
+      style,
       "overflow-wrap",
       typography?.wrapAnywhere === undefined
         ? undefined
@@ -1266,6 +1277,11 @@ function applyPaintRefinement(
     element.style,
     `${prefix}underline`,
     refinement?.underline === undefined ? undefined : refinement.underline ? "underline" : "none",
+  );
+  setStyle(
+    element.style,
+    `${prefix}underlineColor`,
+    refinement?.underlineColor && color(refinement.underlineColor),
   );
   setStyle(element.style, `${prefix}transform`, transform(refinement?.transform));
   setAttribute(

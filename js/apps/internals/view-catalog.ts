@@ -4,19 +4,18 @@
 // runtime).
 
 import {
-  Box,
+  RBox as Box,
   StatusBar,
   DataTable,
   TabbedPane,
   signal,
-  bindWidget,
-  Button as RetainedButton,
-  Icon as RetainedIcon,
-  Span,
-  rAccent as retainedAccent,
-  rForeground as retainedFg,
+  bindRetained as bindWidget,
+  Button,
+  Icon,
+  rAccent as accent,
+  rForeground as fg,
   rTransparent,
-  type RWidget as RetainedWidget,
+  type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { openApp } from "../../app-registry.ts";
 import {
@@ -69,11 +68,7 @@ function buildAppsSub(): DataTable<CatalogAppRow> {
         cell: (r) =>
           // Manifest icons are "px-<name>" classes; Icon() takes the bare name.
           r.icon
-            ? new RetainedIcon(r.icon.replace(/^px-/, ""))
-                .size(18)
-                .mR(8)
-                .vAlign("middle")
-                .color(retainedFg(0.85))
+            ? new Icon(r.icon.replace(/^px-/, "")).size(18).mR(8).vAlign("middle").color(fg(0.85))
             : "",
       },
       {
@@ -107,17 +102,16 @@ function buildAppsSub(): DataTable<CatalogAppRow> {
 
 // .mon-apps-launch — the classic link-styled launch button (chromeless,
 // accent underline that brightens on hover).
-function launchCell(r: CatalogAppRow): RetainedWidget {
-  return new RetainedButton()
-    .child(new Span(r.id).color(retainedAccent(0.95)))
+function launchCell(r: CatalogAppRow): Widget {
+  return new Button(r.id)
     .minW(0)
     .p(0)
     .borderNone()
     .bg(rTransparent())
     .size(15)
-    .color(retainedAccent(0.4))
-    .underline()
-    .hover((style) => style.bg(rTransparent()).color(retainedAccent()))
+    .color(accent(0.95))
+    .underline(accent(0.4))
+    .hover((style) => style.bg(rTransparent()).underline(accent(0.95)))
     .active((style) => style.bg(rTransparent()))
     .tooltip(`Launch ${r.id}`)
     .onClick(() => void openApp(r.id));

@@ -1398,6 +1398,9 @@ test("named paint states and typed typography remain closed retained state", () 
     .selected(selected, (style) => style.bg(accent(0.28)).color(fg(1)));
   const display = new Label("13").displayFont().textAlign("right");
   const dialogNote = new Label("Remembered later").dialogNote();
+  const linked = new Button("Open")
+    .underline(accent(0.4))
+    .hover((style) => style.underline(accent(0.95)));
   const modal = new Box().serif().weight(600).backdropBlur(2);
   const focusRow = new Box().focusWithin((style) => style.borderBottom(accent(0.8), 1, "dashed"));
   const handwriting = new Label("Away").handwritingFont();
@@ -1445,6 +1448,14 @@ test("named paint states and typed typography remain closed retained state", () 
     state: {
       layout: { margin: { top: 8 }, maxWidth: px(340) },
       paint: { foreground: fg(0.6), typography: { size: em(0.85) } },
+    },
+  });
+  expect(linked.snapshot()).toMatchObject({
+    state: {
+      paint: {
+        typography: { underline: true, underlineColor: accent(0.4) },
+        states: { hover: { underline: true, underlineColor: accent(0.95) } },
+      },
     },
   });
   expect(modal.snapshot()).toMatchObject({

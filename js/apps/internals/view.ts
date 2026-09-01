@@ -5,11 +5,11 @@
 // explicit mount/unmount tab controllers.
 
 import {
-  Window,
+  RWindow as Window,
   Tabs,
   signal,
-  bindWidget,
-  fg,
+  bindRetained as bindWidget,
+  rForeground as fg,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";

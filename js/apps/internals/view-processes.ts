@@ -5,7 +5,7 @@
 // (window counts can change without either topic firing).
 
 import {
-  Box,
+  RBox as Box,
   StatusBar,
   EmptyState,
   DataTable,

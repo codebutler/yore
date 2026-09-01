@@ -252,8 +252,8 @@ export class RStyleRefinement {
     return this;
   }
 
-  underline(): this {
-    this.value = { ...this.value, underline: true };
+  underline(color?: ThemeColor): this {
+    this.value = { ...this.value, underline: true, underlineColor: color };
     return this;
   }
 }
@@ -1093,8 +1093,14 @@ export class RWidget extends RetainedNode {
     return this.paint({ typography: { ...this.state.paint.typography, strike: true } });
   }
 
-  underline(): this {
-    return this.paint({ typography: { ...this.state.paint.typography, underline: true } });
+  underline(color?: ThemeColor): this {
+    return this.paint({
+      typography: {
+        ...this.state.paint.typography,
+        underline: true,
+        underlineColor: color,
+      },
+    });
   }
 
   bindUnderline(value: ReadSignal<boolean>): this {

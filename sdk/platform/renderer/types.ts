@@ -432,6 +432,7 @@ export interface PaintRefinementState {
   readonly opacity?: number;
   readonly weight?: "normal" | "medium" | "bold" | number;
   readonly underline?: boolean;
+  readonly underlineColor?: ThemeColor;
 }
 
 export interface NamedPaintStates {
@@ -463,6 +464,7 @@ export interface TypographyState {
   readonly nowrap?: boolean;
   readonly strike?: boolean;
   readonly underline?: boolean;
+  readonly underlineColor?: ThemeColor;
   readonly wrapAnywhere?: boolean;
   readonly italic?: boolean;
   readonly letterSpacing?: number | "inherit";

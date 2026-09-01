@@ -8,7 +8,7 @@ import {
   RBox as Box,
   Label,
   Span,
-  RGhostButton as GhostButton,
+  GhostButton,
   Toolbar,
   ToolbarSeparator,
   DataTable,

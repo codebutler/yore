@@ -240,7 +240,7 @@ export { RWebView } from "./widgets/web-view.ts";
 export { RWindow } from "./widgets/window.ts";
 export { RLabel, RLabel as Label } from "./widgets/label.ts";
 export { RSpan, RSpan as Span } from "./widgets/span.ts";
-export { RGhostButton } from "./widgets/ghost-button.ts";
+export { RGhostButton, RGhostButton as GhostButton } from "./widgets/ghost-button.ts";
 export { RInput, RInput as Input } from "./widgets/input.ts";
 export { RListbox, type RListboxOptions } from "./widgets/listbox.ts";
 export { RToolbar, RToolbar as Toolbar } from "./widgets/toolbar.ts";
@@ -287,6 +287,7 @@ export {
   rDanger,
   rForeground,
   rHex,
+  rInherit,
   rInput,
   rRgb,
   ch,
@@ -296,6 +297,7 @@ export {
   rWindow,
   type ContextPressSample,
   type DragSample,
+  type PointerPressSample,
   type PressSample,
 } from "./widgets/widget.ts";
 export type {
@@ -2365,17 +2367,6 @@ export class Button extends Widget {
 // for inline icon affordances (a row's toggle/delete/due chip): pair with
 // `.reveal()` or a color change for feedback. Padding is the caller's business;
 // these are usually tightly-fitted glyph buttons.
-export class GhostButton extends Button {
-  constructor(label?: string) {
-    super(label);
-    this.bg("transparent")
-      .border("transparent")
-      .minW(0) // tightly-fitted glyph buttons — no dialog minimum
-      .hover((b) => b.bg("transparent"))
-      .active((b) => b.bg("transparent"));
-  }
-}
-
 // A two-pane split with a draggable hairline divider — the OS splitter recipe
 // (1px fg-.18 line, accent wash on hover/drag, a ±4px invisible grab strip)
 // that surf and weave previously hand-rolled per app. Two sizing modes:

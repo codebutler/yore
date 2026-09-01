@@ -4,7 +4,7 @@
 import { Box as LegacyBox } from "../../../sdk/gui/toolkit.ts";
 import {
   RBox as Box,
-  RGhostButton as GhostButton,
+  GhostButton,
   Grid,
   Icon,
   Span,

@@ -32,16 +32,19 @@ import {
   Select,
   Input,
   FormRow,
+  RBox as RetainedBox,
   SectionHeader,
   Widget,
   signal,
   bindWidget,
   fg,
   accent,
+  rAccent,
   rForeground,
+  rHex,
+  rInput,
   rTransparent,
   bgButton,
-  bgInput,
   type SelectOption,
   type RWidget,
 } from "../../../sdk/gui/toolkit.ts";
@@ -850,16 +853,22 @@ function buildStylesSection(
   if (styles.length) {
     const list = new Box().flexRow().flexWrap("wrap").gap(4).mT(4);
     for (const st of styles) {
-      const swatch = new Box().flexNone().w(12).h(12).border(fg(0.3)).bg(styleSwatchColor(st.fill));
+      const swatchColor = styleSwatchColor(st.fill);
+      const swatch = new RetainedBox()
+        .flexNone()
+        .w(12)
+        .h(12)
+        .border(rForeground(0.3))
+        .bg(swatchColor === "transparent" ? rTransparent() : rHex(swatchColor));
       const chip = new GhostButton()
         .inlineFlex()
         .gap(4)
         .padX(6)
         .padY(2)
-        .border(fg(0.25))
-        .bg(bgInput())
+        .border(rForeground(0.25))
+        .bg(rInput())
         .cursor("pointer")
-        .when(obj.styleRef === st.name, (b) => b.border(accent(0.8)).bg(accent(0.15)))
+        .when(obj.styleRef === st.name, (b) => b.border(rAccent(0.8)).bg(rAccent(0.15)))
         .child(swatch)
         .child(new Span(st.name))
         .onClick(() => cb.applyStyle(st));

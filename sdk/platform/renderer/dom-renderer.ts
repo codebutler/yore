@@ -465,6 +465,7 @@ function insets(value: Insets): string {
 }
 
 function color(value: ThemeColor): string {
+  if ("token" in value && value.token === "inherit") return "inherit";
   if ("rgb" in value) {
     const [red, green, blue] = value.rgb;
     return `rgb(${red} ${green} ${blue} / ${value.opacity})`;

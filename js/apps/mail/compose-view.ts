@@ -11,7 +11,7 @@ import {
   Input,
   TextArea,
   RButton as Button,
-  RGhostButton as GhostButton,
+  GhostButton,
   Spacer,
   Icon,
   rAccent as accent,

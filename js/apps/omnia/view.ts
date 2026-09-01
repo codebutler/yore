@@ -21,7 +21,7 @@ import {
   Label,
   Span,
   RStatusBar as StatusBar,
-  RGhostButton as GhostButton,
+  GhostButton,
   RListRow as ListRow,
   Input,
   NavGroup,

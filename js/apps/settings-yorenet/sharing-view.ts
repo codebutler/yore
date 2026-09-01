@@ -13,7 +13,7 @@ import {
   Span,
   Bold,
   RButton as Button,
-  RGhostButton as GhostButton,
+  GhostButton,
   Checkbox,
   Icon,
   Dot,

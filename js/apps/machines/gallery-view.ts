@@ -11,7 +11,7 @@ import {
   Span,
   Icon,
   RButton as Button,
-  RGhostButton as GhostButton,
+  GhostButton,
   Label,
   Select,
   SearchField,

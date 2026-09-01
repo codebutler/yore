@@ -21,9 +21,19 @@ import { effect, type ReadSignal } from "../reactive.ts";
 import { RetainedNode } from "../retained.ts";
 import type { ReorderableOpts } from "../drag-reorder.ts";
 
-export type PressSample = Extract<RetainedEvent, { type: "press" }>;
+type PressEvent = Extract<RetainedEvent, { type: "press" }>;
+export type PressSample = PressEvent & Rect;
 export type ContextPressSample = Extract<RetainedEvent, { type: "context-press" }>;
 export type PointerSample = Extract<RetainedEvent, { type: "pointer" }>;
+export type PointerPressSample = PointerSample &
+  Rect & {
+    readonly ctrl: boolean;
+    readonly meta: boolean;
+    readonly alt: boolean;
+    readonly shift: boolean;
+    preventDefault(): void;
+    consume(): void;
+  };
 export type WheelSample = Extract<RetainedEvent, { type: "wheel" }>;
 export type ResizeSample = Extract<RetainedEvent, { type: "resize" }>;
 export type DragSample = Extract<RetainedEvent, { type: "drag" }>;
@@ -31,6 +41,11 @@ export type LengthValue = number | Length | string;
 export interface RightClickSample {
   readonly x: number;
   readonly y: number;
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly bounds: Rect;
   readonly modifiers: ContextPressSample["modifiers"];
 }
 
@@ -82,6 +97,7 @@ export const rShare = (opacity = 1): ThemeColor => ({ token: "share", opacity })
 export const rWindow = (): ThemeColor => ({ token: "window" });
 export const rButton = (): ThemeColor => ({ token: "button" });
 export const rInput = (): ThemeColor => ({ token: "input" });
+export const rInherit = (): ThemeColor => ({ token: "inherit" });
 export const rRgb = (red: number, green: number, blue: number, opacity = 1): RgbColor => ({
   rgb: [red, green, blue],
   opacity,
@@ -1099,8 +1115,21 @@ export class RWidget extends RetainedNode {
     return this.layout({ hidden: value });
   }
 
+  setHidden(value = true): this {
+    return this.hidden(value);
+  }
+
+  isHidden(): boolean {
+    return this.state.layout.hidden === true;
+  }
+
+  tabIndex(value: number): this {
+    return this.semantics({ tabIndex: value, focusable: value >= 0 });
+  }
+
   onClick(handler: (sample: PressSample) => RetainedEventResponse | void | Promise<void>): this {
-    return this.onPress((sample) => {
+    return this.onPress((event) => {
+      const sample = { ...event, ...event.bounds };
       const response = handler(sample);
       if (response instanceof Promise) {
         void response;
@@ -1113,8 +1142,9 @@ export class RWidget extends RetainedNode {
   onDoubleClick(
     handler: (sample: PressSample) => RetainedEventResponse | void | Promise<void>,
   ): this {
-    return this.onPress((sample) => {
-      if (sample.clickCount <= 1) return;
+    return this.onPress((event) => {
+      if (event.clickCount <= 1) return;
+      const sample = { ...event, ...event.bounds };
       const response = handler(sample);
       if (response instanceof Promise) {
         void response;
@@ -1128,9 +1158,12 @@ export class RWidget extends RetainedNode {
     handler: (sample: RightClickSample) => RetainedEventResponse | void | Promise<void>,
   ): this {
     return this.onContextPress((sample) => {
+      const bounds = this.measure();
       const response = handler({
         x: sample.clientX,
         y: sample.clientY,
+        ...bounds,
+        bounds,
         modifiers: sample.modifiers,
       });
       if (response instanceof Promise) {
@@ -1143,6 +1176,29 @@ export class RWidget extends RetainedNode {
 
   onPointer(handler: (sample: PointerSample) => RetainedEventResponse | void): this {
     return this.onPointerEvent(handler);
+  }
+
+  onPointerPress(handler: (sample: PointerPressSample) => RetainedEventResponse | void): this {
+    return this.onPointer((event) => {
+      if (event.phase !== "down") return;
+      let response: RetainedEventResponse | undefined;
+      const sample: PointerPressSample = {
+        ...event,
+        ...event.bounds,
+        ctrl: event.modifiers.ctrl,
+        meta: event.modifiers.meta,
+        alt: event.modifiers.alt,
+        shift: event.modifiers.shift,
+        preventDefault: () => {
+          response ??= { type: "prevent-default" };
+        },
+        consume: () => {
+          response = { type: "consume" };
+        },
+      };
+      const returned = handler(sample);
+      return response ?? returned;
+    });
   }
 
   onWheel(handler: (sample: WheelSample) => RetainedEventResponse | void): this {

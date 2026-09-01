@@ -7,7 +7,7 @@ import type { VfsEntry } from "./vfs/entries.ts";
 import { pushHandler } from "./keyboard.ts";
 import {
   RBox,
-  RGhostButton,
+  GhostButton,
   Icon,
   Input,
   RListbox,
@@ -114,15 +114,15 @@ function initializePathBar(
     .bg(rAccent(0.06));
   root.child(crumbsBox);
 
-  let navButtons: RGhostButton[] = [];
+  let navButtons: GhostButton[] = [];
   function makeNavButton(
     icon: string,
     label: string,
     activate: (() => void) | undefined,
     disabled: boolean,
     first: boolean,
-  ): RGhostButton {
-    const button = new RGhostButton()
+  ): GhostButton {
+    const button = new GhostButton()
       .inlineFlex()
       .justify("center")
       .w(28)
@@ -300,9 +300,9 @@ function initializePathBar(
     else onNavigate(target);
   }
 
-  function makeEditToggle(): RGhostButton {
+  function makeEditToggle(): GhostButton {
     const label = editMode ? "Browse path" : "Type a path";
-    const button = new RGhostButton()
+    const button = new GhostButton()
       .inlineFlex()
       .justify("center")
       .absolute()
@@ -397,7 +397,7 @@ function initializePathBar(
 
     crumbsBox.bg(rAccent(0.06));
     const segments = splitPath(currentPath);
-    const rootButton = new RGhostButton()
+    const rootButton = new GhostButton()
       .text("/")
       .flexNone()
       .size("inherit")
@@ -420,7 +420,7 @@ function initializePathBar(
         crumbWidgets.push(separator);
       }
       accumulated = accumulated === "" ? `/${segment}` : `${accumulated}/${segment}`;
-      const button = new RGhostButton()
+      const button = new GhostButton()
         .text(segment)
         .flexNone()
         .size("inherit")

@@ -10,7 +10,7 @@ import {
   Label,
   Icon,
   Input,
-  RGhostButton as GhostButton,
+  GhostButton,
   Toolbar,
   ToolButton,
   RWidget as Widget,

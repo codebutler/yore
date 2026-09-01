@@ -11,12 +11,13 @@ import {
   Select,
   Span,
   TextArea,
-  accent,
   bgButton,
   bgWindow,
   fg,
   rAccent,
   rForeground,
+  rHex,
+  rWindow,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import {
@@ -94,8 +95,8 @@ interface FormWidgets {
   setRend(value: RecurrenceEnd): void;
   until: Input;
   count: Input;
-  attendeeChips: Box;
-  attendeeList: Box;
+  attendeeChips: RetainedBox;
+  attendeeList: RetainedBox;
   attendeePicker: Box;
 }
 
@@ -161,12 +162,12 @@ function buildForm(): FormWidgets {
     .children([category, categorySwatch.absolute().left(7).top("50%").mT(-5).noPointer()]);
   const location = editorInput(new Input().maxLen(200)).grow().minW(0);
 
-  const attendeeChips = new Box().flexRow().flexWrap("wrap").gap(4);
-  const attendeeList = new Box()
+  const attendeeChips = new RetainedBox().flexRow().flexWrap("wrap").gap(4);
+  const attendeeList = new RetainedBox()
     .flexCol()
     .mT(4)
-    .border(accent(0.3))
-    .bg(bgWindow())
+    .border(rAccent(0.3))
+    .bg(rWindow())
     .maxH(140)
     .scrollY()
     .setHidden(true);
@@ -357,14 +358,14 @@ export function createEditorDriver(seedVal: unknown): EditorDriver {
   applyRecurUI(form);
 
   const renderChips = () => {
-    const chips: Widget[] = [];
+    const chips: RetainedWidget[] = [];
     for (const [pubkey, name] of selectedAttendees) {
       const remove = new GhostButton()
         .tooltip("Remove")
         .padX(2)
         .padY(0)
         .child(new Icon("cancel"))
-        .hover((button) => button.color("#c93a3a"))
+        .hover((button) => button.color(rHex("#c93a3a")))
         .onClick(() => {
           selectedAttendees.delete(pubkey);
           newlyInvited.delete(pubkey);
@@ -372,7 +373,7 @@ export function createEditorDriver(seedVal: unknown): EditorDriver {
           void populateAttendeePicker(form, selectedAttendees, newlyInvited, renderChips);
         });
       chips.push(
-        new Box()
+        new RetainedBox()
           .inlineFlex()
           .items("center")
           .gap(4)
@@ -381,12 +382,12 @@ export function createEditorDriver(seedVal: unknown): EditorDriver {
           .padR(4)
           .padY(1)
           .size(12)
-          .bg(accent(0.18))
-          .border(accent(0.3))
+          .bg(rAccent(0.18))
+          .border(rAccent(0.3))
           .children([new Span(name || `${pubkey.slice(0, 12)}…`), remove]),
       );
     }
-    form.attendeeChips.replaceChildren(...chips);
+    form.attendeeChips.replaceChildren(chips);
   };
 
   renderChips();
@@ -485,7 +486,7 @@ async function populateAttendeePicker(
 
   if (peers.length === 0) {
     form.attendeeList
-      .replaceChildren()
+      .replaceChildren([])
       .child(
         new Span("No known peers yet. Open Buzz or send Mail first.")
           .padX(8)
@@ -506,8 +507,8 @@ async function populateAttendeePicker(
         .padX(8)
         .padY(4)
         .size(13)
-        .borderBottom(accent(0.15))
-        .hover((button) => button.bg(accent(0.1)))
+        .borderBottom(rAccent(0.15))
+        .hover((button) => button.bg(rAccent(0.1)))
         .onClick(() => {
           selected.set(peer.pubkey, peer.screenName || "");
           newlyInvited.add(peer.pubkey);
@@ -516,7 +517,7 @@ async function populateAttendeePicker(
           void populateAttendeePicker(form, selected, newlyInvited, onChange);
         });
     });
-  form.attendeeList.replaceChildren(...rows);
+  form.attendeeList.replaceChildren(rows);
 }
 
 function collect(

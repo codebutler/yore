@@ -360,7 +360,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
           }
           row.child(
             new GhostButton("×")
-              .color(fg(0.6))
+              .color(rForeground(0.6))
               .tooltip("Remove")
               .onClick(() => store.removeWishlist(w.id)),
           );
@@ -453,7 +453,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
           );
           row.child(
             new GhostButton("×")
-              .color(fg(0.6))
+              .color(rForeground(0.6))
               .tooltip("Remove from Hot List")
               .onClick(() => store.removeFromHotList(c.pubkey)),
           );

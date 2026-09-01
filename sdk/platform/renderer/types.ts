@@ -217,7 +217,7 @@ export type ThemeColor =
         | "share";
       readonly opacity: number;
     }
-  | { readonly token: "window" | "button" | "input" }
+  | { readonly token: "window" | "button" | "input" | "inherit" }
   | RgbColor;
 
 export interface CanvasLine {

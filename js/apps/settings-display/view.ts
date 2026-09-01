@@ -14,7 +14,7 @@ import {
   Fieldset,
   Legend,
   RFormRow as FormRow,
-  RGhostButton as GhostButton,
+  GhostButton,
   rForeground as fg,
   rRgb as rgb,
   rTransparent as transparent,

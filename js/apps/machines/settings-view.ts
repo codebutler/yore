@@ -16,7 +16,7 @@ import {
   Input,
   Select,
   Checkbox,
-  RFormRow as FormRow,
+  FormRow,
   RPanel as Panel,
   rForeground as fg,
   rWindow as bgWindow,

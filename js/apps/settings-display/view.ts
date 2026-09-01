@@ -13,7 +13,7 @@ import {
   Checkbox,
   Fieldset,
   Legend,
-  RFormRow as FormRow,
+  FormRow,
   GhostButton,
   rForeground as fg,
   rRgb as rgb,

@@ -451,6 +451,12 @@ function length(value: Length): string {
       return `${value.value}vh`;
     case "fraction":
       return `${value.value}fr`;
+    case "calculation":
+      return `calc(${length(value.left)} ${value.operator === "add" ? "+" : "-"} ${length(value.right)})`;
+    case "environment":
+      return `env(${value.name})`;
+    case "none":
+      return "none";
     case "fill":
       return "100%";
     case "content":

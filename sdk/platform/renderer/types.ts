@@ -135,6 +135,21 @@ export type Length =
   | { readonly unit: "viewport-width"; readonly value: number }
   | { readonly unit: "viewport-height"; readonly value: number }
   | { readonly unit: "fraction"; readonly value: number }
+  | {
+      readonly unit: "calculation";
+      readonly left: Length;
+      readonly operator: "add" | "subtract";
+      readonly right: Length;
+    }
+  | {
+      readonly unit: "environment";
+      readonly name:
+        | "safe-area-inset-top"
+        | "safe-area-inset-right"
+        | "safe-area-inset-bottom"
+        | "safe-area-inset-left";
+    }
+  | { readonly unit: "none" }
   | { readonly unit: "auto" }
   | { readonly unit: "fill" }
   | { readonly unit: "content" };

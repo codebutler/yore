@@ -135,6 +135,32 @@ export const autoLength = (): Length => ({ unit: "auto" });
 export const fillLength = (): Length => ({ unit: "fill" });
 export const contentLength = (): Length => ({ unit: "content" });
 
+const calculatedLength = (left: Length, operator: "add" | "subtract", right: Length): Length => ({
+  unit: "calculation",
+  left,
+  operator,
+  right,
+});
+
+const environmentLength = (name: Extract<Length, { unit: "environment" }>["name"]): Length => ({
+  unit: "environment",
+  name,
+});
+
+function calculationParts(value: string): [string, "add" | "subtract", string] | undefined {
+  let depth = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value[index];
+    if (character === "(") depth += 1;
+    if (character === ")") depth -= 1;
+    if (depth !== 0 || (character !== "+" && character !== "-")) continue;
+    const left = value.slice(0, index).trim();
+    const right = value.slice(index + 1).trim();
+    if (left && right) return [left, character === "+" ? "add" : "subtract", right];
+  }
+  return undefined;
+}
+
 export const length = (value: LengthValue): Length => {
   if (typeof value === "number") return px(value);
   if (typeof value !== "string") return value;
@@ -142,6 +168,15 @@ export const length = (value: LengthValue): Length => {
   if (token === "auto") return autoLength();
   if (token === "100%") return fillLength();
   if (token === "fit-content") return contentLength();
+  if (token === "none") return { unit: "none" };
+  const environment = /^env\((safe-area-inset-(?:top|right|bottom|left))\)$/.exec(token);
+  if (environment) {
+    return environmentLength(environment[1] as Extract<Length, { unit: "environment" }>["name"]);
+  }
+  if (token.startsWith("calc(") && token.endsWith(")")) {
+    const parts = calculationParts(token.slice(5, -1));
+    if (parts) return calculatedLength(length(parts[0]), parts[1], length(parts[2]));
+  }
   const match = /^(-?(?:\d+\.?\d*|\.\d+))(px|em|%|vw|vh)$/.exec(token);
   if (!match) throw new Error(`unsupported retained length: ${value}`);
   const amount = Number(match[1]);
@@ -374,11 +409,16 @@ export class RWidget extends RetainedNode {
   /** CSS-compatible shorthand kept at the semantic API boundary for existing
    * fluent app code. The renderer still receives closed layout values. */
   flex(value: string): this {
-    const [grow, shrink, basis, extra] = value.trim().split(/\s+/);
-    if (extra || grow === undefined || shrink === undefined || basis === undefined) {
+    const match = /^(\S+)\s+(\S+)\s+(.+)$/.exec(value.trim());
+    if (!match) {
       throw new Error(`unsupported retained flex shorthand: ${value}`);
     }
-    return this.layout({ grow: Number(grow), shrink: Number(shrink), basis: length(basis) });
+    const grow = Number(match[1]);
+    const shrink = Number(match[2]);
+    if (!Number.isFinite(grow) || !Number.isFinite(shrink)) {
+      throw new Error(`unsupported retained flex shorthand: ${value}`);
+    }
+    return this.layout({ grow, shrink, basis: length(match[3]) });
   }
 
   relative(): this {

@@ -22,7 +22,7 @@ import {
   TableRow,
   TableHeaderCell,
   TableCell,
-  RFormRow as FormRow,
+  FormRow,
   Button,
   Checkbox,
   Tabs,

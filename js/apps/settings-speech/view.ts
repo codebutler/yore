@@ -18,7 +18,7 @@ import {
   Select,
   Slider,
   Icon,
-  RFormRow as FormRow,
+  FormRow,
   rForeground as fg,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";

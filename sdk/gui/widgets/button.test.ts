@@ -75,3 +75,18 @@ test("Button accepts content-sized width and auto right margin without raw CSS",
   expect(button.state.layout.width).toEqual({ unit: "content" });
   expect(button.state.layout.marginRight).toEqual({ unit: "auto" });
 });
+
+test("Button preserves calculated flex bases as typed layout state", () => {
+  const button = new RButton("Toggle").flex("1 1 calc(50% - 3px)");
+
+  expect(button.state.layout).toMatchObject({
+    grow: 1,
+    shrink: 1,
+    basis: {
+      unit: "calculation",
+      left: { unit: "percent", value: 50 },
+      operator: "subtract",
+      right: { unit: "px", value: 3 },
+    },
+  });
+});

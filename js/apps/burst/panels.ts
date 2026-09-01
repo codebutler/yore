@@ -31,7 +31,7 @@ import {
   IconButton,
   Select,
   Input,
-  FormRow,
+  Label,
   RBox as RetainedBox,
   SectionHeader,
   Widget,
@@ -200,16 +200,14 @@ function asModelArgs<T>(objs: BurstObj[]): T {
 
 /** A label + control property row (`.burst-prop-row`/`.burst-prop-label`):
  *  natural-width dim label pinned left, control pushed to the row's far edge. */
-function row(label: string, control: Widget | RWidget): FormRow {
-  const r = new FormRow(label, control, {
-    labelWidth: "auto",
-    labelAlign: "left",
-    justify: "between",
-    align: "center",
-    gap: 8,
-  });
-  r.labelWidget.opacity(0.8);
-  return r;
+function row(label: string, control: Widget | RWidget): Box {
+  return new Box()
+    .flexRow()
+    .items("center")
+    .justify("between")
+    .gap(8)
+    .child(new Label(label).flexNone().textAlign("left").opacity(0.8))
+    .child(control);
 }
 
 /** A sub-section caption (`.burst-prop-sub`) — uppercase dim label with a
@@ -223,6 +221,7 @@ function sectionTitle(text: string): Box {
     .mT(6)
     .padT(4)
     .borderTop(fg(0.12))
+    .upper()
     .opacity(0.6)
     .child(new SectionHeader(text).letterSpacing(0.04));
 }

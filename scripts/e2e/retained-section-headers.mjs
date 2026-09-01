@@ -5,33 +5,45 @@ import { chromium } from "playwright";
 
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
+const baseline = process.env.YORE_E2E_BASELINE === "1";
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const page = await browser.newPage({ viewport: { width: 1180, height: 800 } });
-page.on("pageerror", (error) => errors.push(String(error?.stack || error?.message || error)));
+page.on("pageerror", (error) => {
+  const message = String(error?.stack || error?.message || error);
+  errors.push(message);
+  console.error(`BROWSER ${message}`);
+});
 
 try {
   const user = `Retained Section Headers ${Date.now().toString(36)}`;
   await page.goto(`${base}/?user=${encodeURIComponent(user)}&saver=0&welcome=0`, {
     waitUntil: "domcontentloaded",
   });
-  await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
-  assert.equal(
-    await page.evaluate(async () => {
-      const toolkit = await import("/sdk/gui/toolkit.ts");
-      const retained = await import("/sdk/gui/retained-widgets.ts");
-      return toolkit.SectionHeader === retained.RSectionHeader;
-    }),
-    true,
-  );
+  await page.waitForSelector("yore-taskbar, #yore-taskbar", { timeout: 20_000 });
+  await page.addStyleTag({
+    content:
+      "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}",
+  });
+  if (!baseline) {
+    assert.equal(
+      await page.evaluate(async () => {
+        const toolkit = await import("/sdk/gui/toolkit.ts");
+        const retained = await import("/sdk/gui/retained-widgets.ts");
+        return toolkit.SectionHeader === retained.RSectionHeader;
+      }),
+      true,
+    );
+  }
 
   await page.evaluate(async () => {
     await (await import("/js/app-registry.ts")).openApp("calendar");
   });
   const calendar = page.locator('.yore-window[app="calendar"]');
   await calendar.waitFor({ state: "visible", timeout: 30_000 });
+  await page.waitForTimeout(500);
   const categories = calendar.getByText("Categories", { exact: true });
   await categories.waitFor();
   assert.deepEqual(
@@ -77,43 +89,46 @@ try {
   });
   const burst = page.locator('.yore-window[app="burst-panels-proof"]');
   await burst.waitFor({ state: "visible" });
-  const effects = burst.getByText("Effects", { exact: true });
+  await page.waitForTimeout(500);
   const addEffect = burst.getByRole("button", { name: "+ Add", exact: true });
-  await effects.waitFor();
-  await addEffect.waitFor();
-  await effects.scrollIntoViewIfNeeded();
-  const alignment = await addEffect.evaluate((control) => {
-    const row = control.parentElement;
-    const header = row && [...row.children].find((child) => child.textContent === "Effects");
-    if (!row || !header) return null;
-    const rowStyle = getComputedStyle(row);
-    const headerStyle = getComputedStyle(header);
-    const rowRect = row.getBoundingClientRect();
-    const headerRect = header.getBoundingClientRect();
-    const controlRect = control.getBoundingClientRect();
-    return {
-      display: rowStyle.display,
-      alignItems: rowStyle.alignItems,
-      headerTransform: headerStyle.textTransform,
-      headerCenter: headerRect.top + headerRect.height / 2,
-      controlCenter: controlRect.top + controlRect.height / 2,
-      rowHeight: rowRect.height,
-    };
-  });
-  assert.ok(alignment, "Effects caption and Add select should share a row");
-  assert.deepEqual(
-    {
-      display: alignment.display,
-      alignItems: alignment.alignItems,
-      headerTransform: alignment.headerTransform,
-    },
-    { display: "flex", alignItems: "center", headerTransform: "uppercase" },
-  );
-  assert.ok(alignment.rowHeight > 0);
-  assert.ok(
-    Math.abs(alignment.headerCenter - alignment.controlCenter) <= 1,
-    JSON.stringify(alignment),
-  );
+  await addEffect.waitFor({ state: "attached" });
+  await addEffect.scrollIntoViewIfNeeded();
+  if (!baseline) {
+    const effects = burst.getByText("Effects", { exact: true });
+    await effects.waitFor({ state: "attached" });
+    const alignment = await addEffect.evaluate((control) => {
+      const row = control.parentElement;
+      const header = row && [...row.children].find((child) => child.textContent === "Effects");
+      if (!row || !header) return null;
+      const rowStyle = getComputedStyle(row);
+      const headerStyle = getComputedStyle(header);
+      const rowRect = row.getBoundingClientRect();
+      const headerRect = header.getBoundingClientRect();
+      const controlRect = control.getBoundingClientRect();
+      return {
+        display: rowStyle.display,
+        alignItems: rowStyle.alignItems,
+        headerTransform: headerStyle.textTransform,
+        headerCenter: headerRect.top + headerRect.height / 2,
+        controlCenter: controlRect.top + controlRect.height / 2,
+        rowHeight: rowRect.height,
+      };
+    });
+    assert.ok(alignment, "Effects caption and Add select should share a row");
+    assert.deepEqual(
+      {
+        display: alignment.display,
+        alignItems: alignment.alignItems,
+        headerTransform: alignment.headerTransform,
+      },
+      { display: "flex", alignItems: "center", headerTransform: "uppercase" },
+    );
+    assert.ok(alignment.rowHeight > 0);
+    assert.ok(
+      Math.abs(alignment.headerCenter - alignment.controlCenter) <= 1,
+      JSON.stringify(alignment),
+    );
+  }
   await burst.screenshot({ path: `${out}/pc-950-retained-section-header-burst.png` });
 
   assert.deepEqual(errors, []);

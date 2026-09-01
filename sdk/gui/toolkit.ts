@@ -139,7 +139,7 @@ export { REngineSurface } from "./widgets/engine-surface.ts";
 export { RFieldLabel, RFieldLabel as FieldLabel } from "./widgets/field-label.ts";
 export { RFieldset } from "./widgets/fieldset.ts";
 export { RForm } from "./widgets/form.ts";
-export { RFormRow } from "./widgets/form-row.ts";
+export { RFormRow, RFormRow as FormRow } from "./widgets/form-row.ts";
 export { RGrid } from "./widgets/grid.ts";
 export {
   RGlyph,
@@ -2547,42 +2547,6 @@ export class ListDetail extends SplitView {
 // reproduces it — `flexRow()`'s centering + a flex-none fixed-width label
 // matches the Grid's `"Wpx 1fr"` + `items("center")` visually) and settings-
 // speech's `labelCol` rows (already flex-based, 2-3 children per row).
-export class FormRow extends Box {
-  /** The label cell — exposed for per-caller overrides (color/size/nowrap)
-   *  that differ between real callers, same "override what differs"
-   *  contract as Badge/Notice above. */
-  readonly labelWidget: RetainedLabel;
-  constructor(
-    labelText: string,
-    control: Widget | RetainedNode | Array<Widget | RetainedNode>,
-    opts: {
-      labelWidth?: number | "auto";
-      gap?: number;
-      align?: "center" | "start";
-      /** `"between"` pushes the control to the row's far edge instead of
-       *  sitting `gap` px after a fixed-width label (Burst's property rows —
-       *  a natural-width label + a right-pushed control, no shared column). */
-      justify?: "between";
-      /** Burst's property rows left-align a dim natural-width label instead
-       *  of the settings-panel right-aligned fixed column. */
-      labelAlign?: "left" | "right";
-    } = {},
-  ) {
-    super();
-    this.flexRow();
-    if (opts.align) this.items(opts.align);
-    if (opts.justify) this.justify(opts.justify);
-    this.gap(opts.gap ?? 8);
-    this.labelWidget = new RetainedLabel()
-      .flexNone()
-      .align(opts.labelAlign ?? "right")
-      .text(labelText);
-    if (opts.labelWidth !== "auto") this.labelWidget.w(opts.labelWidth ?? 64);
-    this.child(this.labelWidget);
-    for (const w of Array.isArray(control) ? control : [control]) this.child(w);
-  }
-}
-
 // A single selectable row inside a list/tree/table-alike (beacon's feed rows,
 // tasks' task rows, the settings-screensaver/settings-packages/installer
 // component rows, help's Contents/Index rows, viewer's file rows, omnia's

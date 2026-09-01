@@ -4,10 +4,10 @@ import {
   Box,
   Button,
   Checkbox,
-  FormRow,
   GhostButton,
   Icon,
   Input,
+  Label,
   Select,
   Span,
   TextArea,
@@ -88,9 +88,9 @@ interface FormWidgets {
   intervalWrap: Box;
   interval: Input;
   intervalUnit: Span;
-  rowByday: FormRow;
+  rowByday: Box;
   bydayBoxes: Checkbox[];
-  rowRend: FormRow;
+  rowRend: Box;
   rendValue(): RecurrenceEnd;
   setRend(value: RecurrenceEnd): void;
   until: Input;
@@ -113,8 +113,9 @@ function formRow(
   control: Widget | RetainedWidget | Array<Widget | RetainedWidget>,
   align: "center" | "start" = "center",
 ) {
-  const row = new FormRow(label, control, { labelWidth: 70, gap: 8, align }).size(14);
-  row.labelWidget.color(rForeground(0.7)).size(13);
+  const row = new Box().flexRow().items(align).gap(8).size(14);
+  row.child(new Label(label).flexNone().textAlign("right").w(70).color(rForeground(0.7)).size(13));
+  for (const widget of Array.isArray(control) ? control : [control]) row.child(widget);
   return row;
 }
 

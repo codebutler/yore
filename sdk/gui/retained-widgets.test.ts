@@ -48,7 +48,6 @@ import {
   Progress,
   Radio,
   RBox,
-  RLabel,
   RLink,
   RListbox,
   RMenuButton,
@@ -86,6 +85,7 @@ import {
   Window,
   accent,
   autoLength,
+  ch,
   background,
   bgButton,
   bgInput,
@@ -313,6 +313,13 @@ test("preformatted code blocks retain semantic content and typography", () => {
       content: { text: "/Home" },
       layout: { mode: "row", inline: true },
       paint: { typography: { family: "mono" } },
+    },
+  });
+
+  expect(new Label("fixed width").maxW(ch(16)).pre().snapshot()).toMatchObject({
+    state: {
+      layout: { maxWidth: { unit: "character", value: 16 } },
+      paint: { typography: { pre: true } },
     },
   });
 });
@@ -2083,7 +2090,7 @@ test("retained listbox owns semantic popup dismissal without a native surface", 
   let dismissals = 0;
   const listbox = new RListbox<string>({
     anchor,
-    renderRow: (value) => new RLabel(value),
+    renderRow: (value) => new Label(value),
     onActivate: () => {},
     onDismiss: () => dismissals++,
   });
@@ -2235,7 +2242,7 @@ test("multiple selection supports toggle and anchored ranges", () => {
 test("double-click handlers receive the typed click count", () => {
   const renderer = new RecordingRenderer();
   let calls = 0;
-  const label = new RLabel("Edit me").onDoubleClick(() => calls++);
+  const label = new Label("Edit me").onDoubleClick(() => calls++);
   label.mount(renderer, "test");
   const event = {
     type: "press" as const,
@@ -2266,7 +2273,7 @@ test("keyed children retain an independent reactive ownership scope", () => {
     (value) =>
       bindRetained(() => {
         renders++;
-        return new RLabel(`${value.id}:${alternate.get()}`);
+        return new Label(`${value.id}:${alternate.get()}`);
       }),
   );
 

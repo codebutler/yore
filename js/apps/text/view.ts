@@ -12,7 +12,7 @@
 import {
   RWindow as Window,
   RBox as Box,
-  RLabel as Label,
+  Label,
   RGhostButton as GhostButton,
   Icon,
   RStatusBar as StatusBar,

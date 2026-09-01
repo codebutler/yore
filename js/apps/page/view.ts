@@ -14,7 +14,7 @@ import {
   RWindow as Window,
   RBox as Box,
   RInput as Input,
-  RLabel as Label,
+  Label,
   Toolbar,
   ToolButton,
   ToolbarSeparator,

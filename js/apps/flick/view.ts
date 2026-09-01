@@ -18,6 +18,7 @@ import {
   accent,
   bgButton,
   bgWindow,
+  rAccent,
   rRgb,
 } from "../../../sdk/gui/toolkit.ts";
 import { RBox as RetainedBox } from "../../../sdk/gui/toolkit.ts";
@@ -225,7 +226,7 @@ function flickView(
     .child(
       new Label()
         .size(14)
-        .color(accent(0.85))
+        .color(rAccent(0.85))
         .letterSpacing(0.04)
         .minW(96)
         .align("right")

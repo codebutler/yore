@@ -88,6 +88,7 @@ export const rRgb = (red: number, green: number, blue: number, opacity = 1): Rgb
 export const rTransparent = (): ThemeColor => ({ rgb: [0, 0, 0], opacity: 0 });
 export const px = (value: number): Length => ({ unit: "px", value });
 export const em = (value: number): Length => ({ unit: "em", value });
+export const ch = (value: number): Length => ({ unit: "character", value });
 export const percent = (value: number): Length => ({ unit: "percent", value });
 export const viewportWidth = (value: number): Length => ({ unit: "viewport-width", value });
 export const viewportHeight = (value: number): Length => ({ unit: "viewport-height", value });
@@ -802,6 +803,10 @@ export class RWidget extends RetainedNode {
 
   nowrap(): this {
     return this.paint({ typography: { ...this.state.paint.typography, nowrap: true } });
+  }
+
+  pre(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, pre: true } });
   }
 
   preLine(): this {

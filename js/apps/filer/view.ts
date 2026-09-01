@@ -22,17 +22,14 @@ import {
   RBox,
   RButton,
   Icon,
-  RLabel,
+  Label,
   SearchField,
   rButton,
   rAccent,
   rForeground,
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
-import {
-  RLabel as RetainedLabel,
-  RStatusBar as RetainedStatusBar,
-} from "../../../sdk/gui/toolkit.ts";
+import { RStatusBar as RetainedStatusBar } from "../../../sdk/gui/toolkit.ts";
 import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import type { TreeNodeData } from "./store.ts";
@@ -147,14 +144,14 @@ export function buildFilerView(
     .child(findButton);
 
   // .yore-filer-find-scope / .yore-filer-find-count.
-  const findScope = new RLabel()
+  const findScope = new Label()
     .size(14)
     .italic()
     .color(rForeground(0.6))
     .flexNone()
     .nowrap()
     .bindText(findScopeText);
-  const findCount = new RLabel()
+  const findCount = new Label()
     .size(14)
     .color(rForeground(0.6))
     .tabularNums()
@@ -181,7 +178,7 @@ export function buildFilerView(
     tipOn: "Hide sidebar",
     tipOff: "Show sidebar",
   });
-  const statusLabel = new RetainedLabel().selectable().bindText(statusText);
+  const statusLabel = new Label().selectable().bindText(statusText);
   const retainedStatus = new RetainedStatusBar().gap(6).child(sidebarToggle).child(statusLabel);
   const status = new Box();
   status.child(retainedStatus);

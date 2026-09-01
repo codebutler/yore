@@ -16,7 +16,7 @@ import {
   Grid,
   Image,
   RInput as Input,
-  RLabel as Label,
+  Label,
   rAccent as accent,
   rInput as bgInput,
   rForeground as fg,

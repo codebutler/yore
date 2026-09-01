@@ -235,7 +235,7 @@ export function buildExecutorHubView(
         leading: appGlyph(app.icon),
         borderBottom: true,
         onClick: () => opts.onLaunch(app),
-      }).child(new Label().grow().minW(0).text(app.name)),
+      }).children([new Label().grow().minW(0).text(app.name)]),
     list,
   );
   const hint = new Para(
@@ -257,7 +257,7 @@ export function buildExecutorHubView(
   tabs.pane("apps", appsPane).pane("compat", compatPane).pane("settings", settingsPane);
 
   const footer = new StatusBar().child(
-    new Label().text("Settings apply on next Mac launch").size(12).color(fg(0.55)),
+    new Label().text("Settings apply on next Mac launch").size(12).color(rForeground(0.55)),
   );
 
   const root = new Window(chrome)

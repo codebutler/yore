@@ -129,6 +129,7 @@ export type WidgetKind =
 export type Length =
   | { readonly unit: "px"; readonly value: number }
   | { readonly unit: "em"; readonly value: number }
+  | { readonly unit: "character"; readonly value: number }
   | { readonly unit: "percent"; readonly value: number }
   | { readonly unit: "viewport-width"; readonly value: number }
   | { readonly unit: "viewport-height"; readonly value: number }
@@ -388,6 +389,7 @@ export interface TypographyState {
   readonly italic?: boolean;
   readonly letterSpacing?: number | "inherit";
   readonly ellipsis?: boolean;
+  readonly pre?: boolean;
   readonly preLine?: boolean;
   readonly preWrap?: boolean;
   readonly wordBreak?: "normal" | "break-all" | "break-word";

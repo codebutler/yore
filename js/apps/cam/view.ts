@@ -12,7 +12,6 @@ import {
   Box,
   Label,
   RGlyph,
-  RLabel,
   RBox,
   Toolbar,
   ToolButton,
@@ -46,7 +45,7 @@ export interface CamViewHandle {
 export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHandle {
   // The filter picker reads as a menu-button: a label + a ▾ chevron pushed to
   // the right (space-between), so it's clear the button opens the filter menu.
-  const filterLabel = new RLabel().text("ASCII");
+  const filterLabel = new Label().text("ASCII");
   const filterBtn = new ToolButton()
     .minW(100)
     .justify("between")
@@ -79,7 +78,7 @@ export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHa
     .color(rAccent(0.85))
     .size(13)
     .letterSpacing(0.04)
-    .child(new RLabel().text("DETAIL"));
+    .child(new Label().text("DETAIL"));
   detail.child(detailSlider);
 
   const toolbar = new Toolbar()

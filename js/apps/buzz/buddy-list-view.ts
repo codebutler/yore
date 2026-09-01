@@ -10,7 +10,7 @@ import {
   Dot,
   Icon,
   Image,
-  RLabel as Label,
+  Label,
   RSelect as Select,
   RSpan as Span,
   RWindow as Window,

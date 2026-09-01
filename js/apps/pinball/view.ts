@@ -11,7 +11,6 @@ import {
   Box,
   Label,
   RButton,
-  RLabel,
   Toolbar,
   StatusBar,
   Spacer,
@@ -65,20 +64,15 @@ function pinballView(cx: ViewCx, opts: PinballViewOpts): PinballViewBody {
       }),
     )
     .child(new Spacer())
-    .child(new RLabel().text("← → flip · SPACE plunger").size(12).color(rForeground(0.55)));
+    .child(new Label().text("← → flip · SPACE plunger").size(12).color(rForeground(0.55)));
 
   // The fixed-size stage host — sized + populated by pinball-window.ts.
   const stageHost = new Box().flexNone();
 
   const label = (text: string): Label =>
-    new Label().text(text).size(11).letterSpacing(0.15).upper().color(fg(0.55));
+    new Label().text(text).size(11).letterSpacing(0.15).uppercase().color(rForeground(0.55));
   const value = (src: ReadSignal<string>): Label =>
-    new Label()
-      .font("'Bitcount Single Ink', 'VT323', monospace")
-      .size(15)
-      .lineHeight(1.05)
-      .color(fg(0.95))
-      .bindText(src);
+    new Label().displayFont().size(15).lineHeight(1.05).color(rForeground(0.95)).bindText(src);
 
   const statusbar = new StatusBar()
     .gap(6)

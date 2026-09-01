@@ -69,7 +69,7 @@ function ratingCell(rating: CompatRating): RetainedBox {
 // A label/value line in the detail pane; `value` may be any widget (a Link).
 function detailRow(label: string, value: string | { widget: true; w: Box | Span | Link }): Box {
   const row = new Box().flexRow().items("start").gap(8);
-  row.child(new Label().flexNone().w(90).color(fg(0.55)).text(label));
+  row.child(new Label().flexNone().w(90).color(retainedFg(0.55)).text(label));
   if (typeof value === "string") row.child(new Label().minW(0).text(value));
   else row.child(value.w);
   return row;
@@ -144,7 +144,7 @@ function detailPane(entry: CompatEntry): Box {
   if (entry.comments.length) {
     for (const c of entry.comments) pane.child(commentCard(c));
   } else {
-    pane.child(new Label().color(fg(0.5)).italic().text("No compatibility comments."));
+    pane.child(new Label().color(retainedFg(0.5)).italic().text("No compatibility comments."));
   }
 
   if (entry.source_url) {
@@ -235,7 +235,7 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
           .grow()
           .justify("center")
           .items("center")
-          .color(fg(0.5))
+          .color(retainedFg(0.5))
           .italic()
           .text("Select an application");
   })

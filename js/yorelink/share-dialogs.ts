@@ -21,7 +21,7 @@ import { mountWindow } from "../app-mount.ts";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../window-actions.ts";
 import { on as busOn } from "../bus.ts";
 import { copyText } from "../clipboard.ts";
-import { Box, Button, Label, Span } from "../../sdk/gui/toolkit.ts";
+import { Box, Button, Label, Span, rForeground, rWarning } from "../../sdk/gui/toolkit.ts";
 import type { WindowHandle } from "../../sdk/platform/window.ts";
 
 // A collab session participant, as reported by y-session's onStatusChange
@@ -73,13 +73,13 @@ export function makeShareInfo({
     else text = hostName ? `Hosted by ${hostName} ✓` : "Connected.";
     const heading = new Label().text(text).size(13).lineHeight(1.3);
     if (role !== "host" && state === "connecting") {
-      heading.color("rgb(var(--c-fg) / 0.5)").italic();
+      heading.color(rForeground(0.5)).italic();
     } else if (role !== "host" && state === "disconnected") {
-      heading.color("rgb(var(--c-warn))");
+      heading.color(rWarning());
     } else {
-      heading.color("rgb(var(--c-fg) / 0.7)");
+      heading.color(rForeground(0.7));
     }
-    headingEl.replaceChildren(heading);
+    headingEl.replaceChildren().child(heading);
   }
 
   function renderList() {

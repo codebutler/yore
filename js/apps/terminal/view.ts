@@ -16,6 +16,7 @@ import {
   Label,
   Icon,
   GhostButton,
+  ch,
   fg,
   bgButton,
   bgInput,
@@ -63,7 +64,7 @@ export function buildTerminalView(
 ): TerminalViewHandle {
   function renderTab(tab: TerminalTab): Widget {
     const active = computed(() => store.activeId.get() === tab.id);
-    const label = new Label().bindText(tab.title).size(15).maxW("16ch").ellipsis();
+    const label = new Label().bindText(tab.title).size(15).maxW(ch(16)).ellipsis();
     const closeBtn = new GhostButton()
       .w(16)
       .h(16)

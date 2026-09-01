@@ -31,7 +31,7 @@
 // DOM-free end to end (#627 Phase 3): checked with the no-DOM lib by
 // tsconfig.nodom.json.
 
-import { Box, Span, Label, Button, type Widget } from "../../../sdk/gui/toolkit.ts";
+import { Box, Span, Label, Button, rRgb, type Widget } from "../../../sdk/gui/toolkit.ts";
 import {
   requireCurrent as currentMailIdentity,
   loadOrCreate as loadMailIdentity,
@@ -82,15 +82,17 @@ export function renderInviteCard(envUnknown: unknown): Widget {
   if (!payload || !payload.eventId) {
     const err = new Label()
       .text("(Could not parse invite payload.)")
-      .color("rgb(201 58 58)")
+      .color(rRgb(201, 58, 58))
       .italic();
-    return err;
+    return new Box().child(err);
   }
   const invite = payload;
 
-  const color = categoryColor(invite.category || "");
+  const colorHex = categoryColor(invite.category || "");
+  const colorValue = Number.parseInt(colorHex.slice(1), 16);
+  const color = rRgb((colorValue >> 16) & 0xff, (colorValue >> 8) & 0xff, colorValue & 0xff);
   const card = new Box()
-    .borderLeft(color, 3)
+    .borderLeft(colorHex, 3)
     .bg("rgb(58 125 255 / 0.04)")
     .padX(12)
     .padY(8)
@@ -102,7 +104,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
     new Label()
       .text("You have been invited")
       .size(11)
-      .upper()
+      .uppercase()
       .color(color)
       .letterSpacing(0.05)
       .weight(700),
@@ -138,7 +140,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
   appendRow(card, "From", new Span(orgName + (orgPub ? " · " + orgPub.slice(0, 12) + "…" : "")));
 
   const catValue = new Box().flexRow().items("center");
-  catValue.child(new Box().w(10).h(10).rounded(2).bg(color).mR(2));
+  catValue.child(new Box().w(10).h(10).rounded(2).bg(colorHex).mR(2));
   catValue.child(new Span(" " + (categoryFor(invite.category || "")?.label || "")));
   appendRow(card, "Category", catValue);
 
@@ -155,7 +157,10 @@ export function renderInviteCard(envUnknown: unknown): Widget {
     );
   }
 
-  const status = new Label().size(12).color("rgba(0, 0, 0, 0.55)").minH(16);
+  const status = new Label()
+    .size(12)
+    .color(rRgb(0, 0, 0, 0.55))
+    .minH(16);
   card.child(status);
 
   // The Accept/Decline rest-state colors are pinned regardless of hover —

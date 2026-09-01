@@ -5,7 +5,7 @@
 import {
   RWindow as Window,
   RBox as Box,
-  RLabel as Label,
+  Label,
   RSelect as Select,
   RCheckbox as Checkbox,
   RButton as Button,

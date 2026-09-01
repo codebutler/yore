@@ -26,7 +26,7 @@
 import {
   RWindow as Window,
   RBox as Box,
-  RLabel as Label,
+  Label,
   Icon,
   RTabbedPane as TabbedPane,
   HtmlDocument,

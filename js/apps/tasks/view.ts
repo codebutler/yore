@@ -10,7 +10,7 @@ import {
   RButton as Button,
   Icon,
   RInput as Input,
-  RLabel as Label,
+  Label,
   RListRow as ListRow,
   Segmented,
   RStatusBar as StatusBar,

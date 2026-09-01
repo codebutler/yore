@@ -22,7 +22,7 @@
 
 import { onGlobalKeys, type Dispose, type KeySample } from "../../../sdk/platform/dom.ts";
 import { Canvas } from "../../../sdk/gui/toolkit.ts";
-import { Box, Label, keyframes } from "../../../sdk/gui/toolkit.ts";
+import { Box, Label, keyframes, rForeground } from "../../../sdk/gui/toolkit.ts";
 
 // ── Geometry / tuning ──────────────────────────────────────────────
 const PF_W = 360;
@@ -353,7 +353,7 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
     }
     overlay
       .child(new Label().text("GAME OVER").size(42).letterSpacing(0.04))
-      .child(new Label().text("Click to play again").size(18).color("rgb(var(--c-fg) / 0.7)"))
+      .child(new Label().text("Click to play again").size(18).color(rForeground(0.7)))
       .display("flex")
       .play(overlayPulse, { ms: 1600, loop: true, ease: "ease-in-out" });
   }

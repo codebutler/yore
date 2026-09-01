@@ -146,8 +146,8 @@ function formatValue(v: unknown) {
 // itself places children two-per-row in document order, the toolkit
 // equivalent of the classic `.yore-props-row { display: contents }`).
 function addRow(tk: Toolkit, list: InstanceType<Toolkit["Box"]>, label: string, value: string) {
-  list.child(new tk.Label().align("right").color(tk.fg(0.55)).text(label));
-  list.child(new tk.Label().wordBreak("break-all").color(tk.fg(0.9)).text(value));
+  list.child(new tk.Label().align("right").color(tk.rForeground(0.55)).text(label));
+  list.child(new tk.Label().wordBreak("break-all").color(tk.rForeground(0.9)).text(value));
 }
 
 function sectionHeading(tk: Toolkit, text: string) {
@@ -202,7 +202,7 @@ async function buildBody(
     new Label()
       .size(16)
       .weight(500)
-      .color(tk.fg(1))
+      .color(tk.rForeground(1))
       .wordBreak("break-word")
       .text(entry.label || entry.name || ""),
   );

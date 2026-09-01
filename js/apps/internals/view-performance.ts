@@ -14,7 +14,7 @@ import {
   signal,
   computed,
   accent,
-  fg,
+  rForeground,
   type CanvasSize,
 } from "../../../sdk/gui/toolkit.ts";
 import { ditherPattern } from "../../../sdk/gui/dither.ts";
@@ -167,7 +167,7 @@ function buildPanel(
   // .mon-perf-row — 72px meter track + 1fr spark.
   const row = new Box().gridCols("72px 1fr").gap(8).items("stretch").child(vmeter).child(spark);
   // .mon-perf-stats
-  const stats = new Label().size(14).tabularNums().color(fg(0.9));
+  const stats = new Label().size(14).tabularNums().color(rForeground(0.9));
   const panel = new Panel(title).child(row).child(stats);
   return { panel, stats };
 }

@@ -54,7 +54,7 @@ function isImageBody(snapshot: { type?: string; body?: string } | null | undefin
 
 // A dim 13px note line — reproduces `.yore-vh-note` (fg(.6), 2px 0 4px pad).
 function note(tk: Toolkit, text: string) {
-  return new tk.Label().size(13).color(tk.fg(0.6)).padT(2).padB(4).text(text);
+  return new tk.Label().size(13).color(tk.rForeground(0.6)).padT(2).padB(4).text(text);
 }
 
 // Render a collapsed line diff (version → current) into `panel` (a Box
@@ -143,7 +143,7 @@ export async function openVersionHistory(entry: { id: string; label?: string; na
   const { Box, Label, Button } = tk;
 
   const list = new Box().maxH(320).scrollY().border(tk.fg(0.25)).bg(tk.bgInput());
-  const status = new Label().minH(18).mT(6).size(13).color(tk.fg(0.65));
+  const status = new Label().minH(18).mT(6).size(13).color(tk.rForeground(0.65));
   const body = new Box().w(440).maxW("70vw");
   body.child(list).child(status);
 
@@ -160,7 +160,7 @@ export async function openVersionHistory(entry: { id: string; label?: string; na
           .padX(10)
           .padY(14)
           .italic()
-          .color(tk.fg(0.55))
+          .color(tk.rForeground(0.55))
           .text("No older versions. Edits create them automatically."),
       );
       return;
@@ -171,8 +171,8 @@ export async function openVersionHistory(entry: { id: string; label?: string; na
       const when = new Label().ellipsis().text(whenText);
       const size = new Label()
         .size(13)
-        .color(tk.fg(0.55))
-        .whiteSpace("nowrap")
+        .color(tk.rForeground(0.55))
+        .nowrap()
         .text(formatSize(v.size));
       const meta = new Box().flexRow().items("baseline").gap(8).minW(0);
       meta.child(when).child(size);

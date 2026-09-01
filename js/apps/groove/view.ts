@@ -7,7 +7,7 @@
 import {
   RWindow as Window,
   RBox as Box,
-  RLabel as Label,
+  Label,
   Icon,
   RInput as Input,
   RGhostButton as GhostButton,

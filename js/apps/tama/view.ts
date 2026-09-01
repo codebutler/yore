@@ -10,7 +10,7 @@ import {
   RCanvas as Canvas,
   EmptyState,
   RGhostButton as GhostButton,
-  RLabel as Label,
+  Label,
   Spacer,
   RStatusBar as StatusBar,
   StatusToggle,

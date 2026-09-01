@@ -21,7 +21,7 @@ import { on as busOn } from "../../bus.ts";
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
 import {
   RBox as Box,
-  RLabel as Label,
+  Label,
   RInput as Input,
   Notice,
   RSpan as Span,

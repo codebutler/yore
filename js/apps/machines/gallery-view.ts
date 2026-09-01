@@ -12,7 +12,7 @@ import {
   Icon,
   RButton as Button,
   RGhostButton as GhostButton,
-  RLabel as Label,
+  Label,
   RSelect as Select,
   SearchField,
   Toolbar,

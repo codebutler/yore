@@ -118,7 +118,7 @@ export function createScriptPermissionGate() {
         RBox: Box,
         Bold,
         RSpan: Span,
-        RLabel: TextLabel,
+        Label: TextLabel,
       } = await import("../../sdk/gui/toolkit.ts");
       const body = new Box()
         .child(

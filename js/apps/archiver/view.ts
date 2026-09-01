@@ -6,7 +6,7 @@ import {
   LabeledToolButton,
   RWindow as Window,
   RBox as Box,
-  RLabel as Label,
+  Label,
   RSpan as Span,
   RGhostButton as GhostButton,
   Toolbar,

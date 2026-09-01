@@ -20,7 +20,6 @@ import {
   Toolbar,
   ToolbarSeparator,
   RInput,
-  RLabel,
   RSelect,
   RBox,
   SearchField,
@@ -147,7 +146,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     .onBlur((v) => h.onPageCommit(v));
   pageInput.onFocus(() => pageInputFocused.set(true));
   pageInput.onBlur(() => pageInputFocused.set(false));
-  const pageTotal = new RLabel().opacity(0.7).nowrap().bindText(pageTotalText);
+  const pageTotal = new Label().opacity(0.7).nowrap().bindText(pageTotalText);
   const nextBtn = new IconButton("chevron-down", "Next page (↓)").onClick(h.onNext);
   const zoomOutBtn = new IconButton("minus", "Zoom out (−)").onClick(h.onZoomOut);
   const zoomSelect = new RSelect([])

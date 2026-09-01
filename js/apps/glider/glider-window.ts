@@ -18,7 +18,7 @@
 // ./sounds.ts (play); this file only wires them to the canvas + input + HUD.
 
 import { onGlobalKeys, type Dispose, type KeySample } from "../../../sdk/platform/dom.ts";
-import { Box, Canvas, Label, keyframes } from "../../../sdk/gui/toolkit.ts";
+import { Box, Canvas, Label, keyframes, rRgb } from "../../../sdk/gui/toolkit.ts";
 import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
 import { createGame, stepGame, renderGame } from "./game.ts";
 import { play as playFx } from "./sounds.ts";
@@ -109,7 +109,7 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
         new Label()
           .text(sub ?? "")
           .size(18)
-          .color("rgb(255 255 255 / 0.8)"),
+          .color(rRgb(255, 255, 255, 0.8)),
       )
       .display("flex")
       .play(overlayPulse, { ms: 1600, loop: true, ease: "ease-in-out" });

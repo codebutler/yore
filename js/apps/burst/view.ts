@@ -24,6 +24,7 @@ import {
   computed,
   accent,
   rAccent,
+  autoLength,
   fg,
   bgWindow,
   bgButton,
@@ -160,7 +161,7 @@ export function buildBurstView(chrome: WindowChrome, opts: BurstViewOpts): Burst
 
   // ── Statusbar ─────────────────────────────────────────────────────────────
   const status = new Label().bindText(statusText);
-  const coords = new Label().bindText(coordsText).mL("auto").tabularNums().selectable();
+  const coords = new Label().bindText(coordsText).mL(autoLength()).tabularNums().selectable();
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
   const statusbar = new StatusBar().items("center").child(status).child(coords);
   statusbar.child(shareStatus);

@@ -226,12 +226,7 @@ export function showLogin({
       bodyBox.child(banner);
 
       // Win2000 puts "User name:" to the LEFT of the field on one row.
-      const label = new Label()
-        .text("User name:")
-        .size(16)
-        .flexNone()
-        .whiteSpace("nowrap")
-        .w(LABEL_W);
+      const label = new Label().text("User name:").size(16).flexNone().nowrap().w(LABEL_W);
       // The same flat-until-focused input recipe used by prompt dialogs.
       const input = new Input({ bare: true }).flat().ariaLabel("User name").grow().minW(0);
       // Pre-populate: an existing screen name (a re-login after Log Off) is

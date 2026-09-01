@@ -6,13 +6,8 @@
 // screen (screen-host.ts): the host
 // element is an opaque `Host` here, passed straight to engine.js.
 
-import { Window, Box, Throbber } from "../../../sdk/gui/toolkit.ts";
-import {
-  RBox as RetainedBox,
-  RLabel as RetainedLabel,
-  rAccent as accent,
-  rRgb as rgb,
-} from "../../../sdk/gui/toolkit.ts";
+import { Window, Box, Label, Throbber } from "../../../sdk/gui/toolkit.ts";
+import { RBox as RetainedBox, rAccent as accent, rRgb as rgb } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 
@@ -47,7 +42,7 @@ export function buildClassicubeView(chrome: WindowChrome): ClassicubeView {
     .gap(12)
     .bg(rgb(10, 12, 28, 0.94))
     .color(rgb(213, 217, 236))
-    .children([throbber, new RetainedLabel().bindText(statusText).size(18)]);
+    .children([throbber, new Label().bindText(statusText).size(18)]);
   const overlay = new Box()
     .absolute()
     .inset(0)

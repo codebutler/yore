@@ -15,8 +15,8 @@ import {
   computed,
   bindWidget,
   each,
-  accent,
-  fg,
+  rAccent,
+  rForeground,
   type ReadSignal,
   type Signal,
   type Widget,
@@ -173,18 +173,18 @@ function buildLogRow(evt: BusLogEvent, selectedId: Signal<number | null>): Widge
     .padY(2)
     .items("baseline")
     .whiteSpace("nowrap")
-    .child(new Label().color(fg(0.45)).tabularNums().align("right").text(formatTs(evt.ts)))
+    .child(new Label().color(rForeground(0.45)).tabularNums().align("right").text(formatTs(evt.ts)))
     .child(
       new Label()
         .size(12)
-        .upper()
+        .uppercase()
         .letterSpacing(0.06)
         .opacity(0.8)
-        .color(evt.kind === "property" ? accent(0.85) : fg(0.55))
+        .color(evt.kind === "property" ? rAccent(0.85) : rForeground(0.55))
         .text(evt.kind === "property" ? "prop" : "sig"),
     )
-    .child(new Label().color(fg(0.95)).weight(600).text(evt.topic))
-    .child(new Label().color(fg(0.7)).clip().ellipsis().text(previewPayload(evt.payload)));
+    .child(new Label().color(rForeground(0.95)).weight(600).text(evt.topic))
+    .child(new Label().color(rForeground(0.7)).clip().ellipsis().text(previewPayload(evt.payload)));
 }
 
 function buildPropertiesSub(propsVersion: ReadSignal<number>): Box {
@@ -248,10 +248,10 @@ function buildPropRow(
     () => selectedTopic.set(topic),
   )
     .padY(4)
-    .child(new Label().color(fg(0.95)).weight(600).lineHeight(1.2).text(topic))
+    .child(new Label().color(rForeground(0.95)).weight(600).lineHeight(1.2).text(topic))
     .child(
       new Label()
-        .color(fg(0.7))
+        .color(rForeground(0.7))
         .size(13)
         .clip()
         .ellipsis()

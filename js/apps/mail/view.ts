@@ -182,7 +182,7 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
     .onClick(() => opts.onFromClick());
   const toValue = new Span();
   const subjValue = new Span();
-  const timeValue = new Label().size(12).color(fg(0.55));
+  const timeValue = new Label().size(12).color(retainedFg(0.55));
   const previewBodyHost = new Box().grow().minH(0).scroll().preWrap().wordBreak("break-word");
   const previewContent = new Box()
     .flexCol()

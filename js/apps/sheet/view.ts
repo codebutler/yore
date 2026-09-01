@@ -12,7 +12,6 @@ import {
   Window,
   Box,
   Label,
-  RLabel,
   Toolbar,
   ToolButton,
   ToolbarSeparator,
@@ -23,6 +22,7 @@ import {
   computed,
   accent,
   rAccent,
+  rForeground,
   rWindow,
   fg,
   type ShareStatusInfo,
@@ -110,7 +110,7 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
   };
 
   // Cell-ref readout — the classic `.sheet-cellref` face.
-  const cellRef = new RLabel()
+  const cellRef = new Label()
     .text("A1")
     .minW(48)
     .padX(6)
@@ -144,9 +144,9 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
     .align("center")
     .size(12)
     .italic()
-    .color(fg(0.7))
-    .borderRight(accent(0.25))
-    .bg(accent(0.04));
+    .color(rForeground(0.7))
+    .borderRight(rAccent(0.25))
+    .bg(rAccent(0.04));
   const formulaHost = new Box().grow().minW(0).flexRow();
   const formulaBar = new Box()
     .flexRow()
@@ -161,16 +161,16 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
     .padX(10)
     .padY(4)
     .size(12)
-    .bg(accent(0.08))
-    .borderBottom(accent(0.3))
+    .bg(rAccent(0.08))
+    .borderBottom(rAccent(0.3))
     .bindHidden(bannerHidden);
 
   // The grid host: the driver builds the scroll region, `<table>`, and overlay
   // inside; its adopted content sheet sizes them.
   const gridHost = new Box().grow().relative().clip().minW(0).minH(0);
 
-  const statusSummary = new Label().text("").color(fg(0.85));
-  const statusPath = new Label().text("").color(fg(0.55)).ellipsis();
+  const statusSummary = new Label().text("").color(rForeground(0.85));
+  const statusPath = new Label().text("").color(rForeground(0.55)).ellipsis();
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
   const statusbar = new StatusBar().gap(12).children([statusSummary, new Spacer(), statusPath]);
   statusbar.child(shareStatus);

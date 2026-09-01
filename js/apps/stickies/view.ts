@@ -18,7 +18,7 @@ import { computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   RWindow as Window,
-  RLabel as Label,
+  Label,
   RTextArea as TextArea,
   rForeground as fg,
 } from "../../../sdk/gui/toolkit.ts";

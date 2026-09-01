@@ -5,7 +5,7 @@ import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   RWindow as Window,
   RBox as Box,
-  RLabel as Label,
+  Label,
   RSpan as Span,
   RButton as Button,
   RInput as Input,

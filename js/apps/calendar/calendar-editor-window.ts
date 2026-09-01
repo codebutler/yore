@@ -15,6 +15,7 @@ import {
   bgButton,
   bgWindow,
   fg,
+  rForeground,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import {
@@ -109,7 +110,7 @@ export interface EditorDriver {
 
 function formRow(label: string, control: Widget | Widget[], align: "center" | "start" = "center") {
   const row = new FormRow(label, control, { labelWidth: 70, gap: 8, align }).size(14);
-  row.labelWidget.color(fg(0.7)).size(13);
+  row.labelWidget.color(rForeground(0.7)).size(13);
   return row;
 }
 

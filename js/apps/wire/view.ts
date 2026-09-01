@@ -711,7 +711,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     return new Box()
       .flexCol()
       .gap(4)
-      .child(new Label().text(title).size(16).color(fg()))
+      .child(new Label().text(title).size(16).color(rForeground()))
       .child(tableWrap);
   }
 

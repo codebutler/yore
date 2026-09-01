@@ -19,8 +19,6 @@ import {
   Slider,
   Spacer,
   accent,
-  fg,
-  RLabel,
   rAccent,
   rForeground,
   rWindow,
@@ -66,11 +64,11 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   // ── display grid ──────────────────────────────────────────────────────────
   const timeCur = new Label()
     .bindText(store.timeCur)
-    .font('"Bitcount Single Ink", "VT323", monospace')
+    .displayFont()
     .size(20)
     .lineHeight(1)
     .letterSpacing(0.04)
-    .color(accent(1))
+    .color(rAccent(1))
     .cursor("pointer")
     .tooltip("Toggle remaining / elapsed")
     .onClick(() => cb.onToggleTime());
@@ -89,9 +87,9 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(stateIcon("stopped", "stop"));
   const timeTot = new Label()
     .bindText(store.timeTot)
-    .font('"VT323", monospace')
+    .mono()
     .size(12)
-    .color(fg(0.55))
+    .color(rForeground(0.55))
     .letterSpacing(0.05);
   const metaRow = new Box().flexRow().items("center").gap(4).child(stateBox).child(timeTot);
 
@@ -195,7 +193,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .bindTooltip(computed(() => "Shuffle: " + (store.shuffle.get() ? "on" : "off")))
     .onClick(() => cb.onToggleShuffle());
 
-  const repeatOne = new RLabel()
+  const repeatOne = new Label()
     .text("1")
     .size(9)
     .color(rForeground(0.95))

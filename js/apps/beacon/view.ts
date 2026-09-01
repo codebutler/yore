@@ -21,7 +21,7 @@
 import {
   RWindow as Window,
   RBox as Box,
-  RLabel as Label,
+  Label,
   RSpan as Span,
   Heading,
   RButton as Button,

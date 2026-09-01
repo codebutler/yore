@@ -13,7 +13,7 @@ import {
   RWindow as Window,
   AssistantCharacter,
   RBox as Box,
-  RLabel as Label,
+  Label,
   Icon,
   RSpan as Span,
   RTextArea as TextArea,

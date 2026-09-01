@@ -12,7 +12,7 @@ import {
   signal,
   computed,
   accent,
-  fg,
+  rForeground,
 } from "../../../sdk/gui/toolkit.ts";
 import { vfsMountRows, vfsFooter, type VfsMountRow } from "./catalog.ts";
 import { formatBytes } from "./store.ts";
@@ -47,7 +47,7 @@ export function buildVfsTab(): Box {
     .selectable()
     .size(14)
     .tabularNums()
-    .color(fg(0.9))
+    .color(rForeground(0.9))
     .bindText(
       computed(() => {
         if (unavailable.get()) return "storage estimate unavailable in this browser";

@@ -7,7 +7,6 @@
 import {
   Box,
   Label,
-  RLabel,
   TextArea,
   EmptyState,
   Tree,
@@ -19,6 +18,7 @@ import {
   accent,
   rAccent,
   rButton,
+  rForeground,
   autoLength,
   fg,
   type Widget,
@@ -74,7 +74,7 @@ export function buildRegistryTab(): Box {
   );
 
   // .mon-reg-count
-  const countLabel = new RLabel()
+  const countLabel = new Label()
     .mL(autoLength())
     .size(12)
     .opacity(0.6)
@@ -136,8 +136,8 @@ export function buildRegistryTab(): Box {
       .size(13)
       .padY(4)
       .padX(6)
-      .border(accent(0.3))
-      .bg(accent(0.05))
+      .border(rAccent(0.3))
+      .bg(rAccent(0.05))
       .wordBreak("break-all")
       .flexNone()
       .text(text);
@@ -162,7 +162,7 @@ export function buildRegistryTab(): Box {
           .cursor("pointer")
           .clip()
           .ellipsis()
-          .hover((s) => s.bg(accent(0.1)))
+          .hover((s) => s.bg(rAccent(0.1)))
           .tooltip(k)
           .text(k)
           .onClick(() => {
@@ -229,13 +229,13 @@ export function buildRegistryTab(): Box {
         .size(13)
         .padY(6)
         .padX(8)
-        .border(accent(0.25))
-        .bg(accent(0.03))
+        .border(rAccent(0.25))
+        .bg(rAccent(0.03))
         .scroll()
-        .whiteSpace("pre")
+        .pre()
         .grow()
         .minH(60)
-        .color(fg(0.9))
+        .color(rForeground(0.9))
         .selectable()
         .text(registryValuePreview(raw)),
     );

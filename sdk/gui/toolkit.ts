@@ -74,8 +74,9 @@ import {
 import { attachTextField, type TextField } from "../platform/text-input.ts";
 import { DomRetainedRenderer } from "../platform/renderer/dom-renderer.ts";
 import { RetainedNode } from "./retained.ts";
-import type { RWidget as RetainedWidget } from "./widgets/widget.ts";
+import { rForeground, type RWidget as RetainedWidget } from "./widgets/widget.ts";
 import { RIcon as RetainedIcon } from "./widgets/icon.ts";
+import { RLabel as RetainedLabel } from "./widgets/label.ts";
 import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 import { prefersReducedMotion } from "./motion-preference.ts";
 
@@ -226,7 +227,7 @@ export {
 } from "./widgets/view-toggle.ts";
 export { RWebView } from "./widgets/web-view.ts";
 export { RWindow } from "./widgets/window.ts";
-export { RLabel } from "./widgets/label.ts";
+export { RLabel, RLabel as Label } from "./widgets/label.ts";
 export { RSpan } from "./widgets/span.ts";
 export { RGhostButton } from "./widgets/ghost-button.ts";
 export { RInput } from "./widgets/input.ts";
@@ -276,6 +277,7 @@ export {
   rForeground,
   rInput,
   rRgb,
+  ch,
   rSuccess,
   rTransparent,
   rWarning,
@@ -2271,21 +2273,6 @@ export class Box extends Widget {
   }
 }
 
-export class Label extends Widget {
-  constructor() {
-    super("div");
-  }
-  /** The secondary explainer line under a dialog's main message — reproduces
-   *  css/yore-dialog.css's `.yore-dialog-note` exactly: 8px top margin, 0.85em
-   *  type (relative to the dialog body's 17px), fg(.6), 340px max width.
-   *  js/scripting/permissions.js's script-permission prompt ("remembered in
-   *  Sharing settings") is the reference caller; other hand-rolled
-   *  `.yore-dialog-note` emitters migrate here as their dialogs convert. */
-  dialogNote(): this {
-    return this.mT(8).size("0.85em").color(fg(0.6)).maxW(340);
-  }
-}
-
 // ── Semantic primitives ────────────────────────────────────────────────
 // Every HTML tag an app renders comes from the toolkit — callers use named
 // widgets rather than passing tag names to Widget. These are deliberately thin: a typed
@@ -3462,7 +3449,7 @@ export class FormRow extends Box {
   /** The label cell — exposed for per-caller overrides (color/size/nowrap)
    *  that differ between real callers, same "override what differs"
    *  contract as Badge/Notice above. */
-  readonly labelWidget: Label;
+  readonly labelWidget: RetainedLabel;
   constructor(
     labelText: string,
     control: Widget | Widget[],
@@ -3484,12 +3471,11 @@ export class FormRow extends Box {
     if (opts.align) this.items(opts.align);
     if (opts.justify) this.justify(opts.justify);
     this.gap(opts.gap ?? 8);
-    this.labelWidget = new Label()
+    this.labelWidget = new RetainedLabel()
       .flexNone()
       .align(opts.labelAlign ?? "right")
       .text(labelText);
-    if (opts.labelWidth === "auto") this.labelWidget.w("auto");
-    else this.labelWidget.w(opts.labelWidth ?? 64);
+    if (opts.labelWidth !== "auto") this.labelWidget.w(opts.labelWidth ?? 64);
     this.child(this.labelWidget);
     for (const w of Array.isArray(control) ? control : [control]) this.child(w);
   }
@@ -3555,18 +3541,19 @@ export class ListRow extends Box {
 // FormRow); pass no title to omit the band entirely.
 export class Panel extends Box {
   /** The title label — undefined when constructed without a `title`. */
-  readonly titleWidget?: Label;
+  readonly titleWidget?: RetainedLabel;
   constructor(title?: string) {
     super();
     this.flexCol().gap(6).border(accent(0.3)).bg(accent(0.04)).padX(10).padY(8);
     if (title !== undefined) {
-      this.titleWidget = new Label()
+      const titleWidget = new RetainedLabel()
         .size(12)
-        .upper()
+        .uppercase()
         .letterSpacing(0.06)
-        .color(fg(0.6))
+        .color(rForeground(0.6))
         .text(title);
-      this.child(this.titleWidget);
+      this.titleWidget = titleWidget;
+      this.child(titleWidget);
     }
   }
   /** `.yore-panel[data-flush]` — drop the border + bg + padding, keeping just

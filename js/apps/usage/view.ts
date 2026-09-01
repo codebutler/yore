@@ -8,7 +8,7 @@ import {
   RWindow as Window,
   RBox as Box,
   RSpan as Span,
-  RLabel as Label,
+  Label,
   Icon,
   RSelect as Select,
   Spacer,

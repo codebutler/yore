@@ -438,6 +438,8 @@ function length(value: Length): string {
       return `${value.value}px`;
     case "em":
       return `${value.value}em`;
+    case "character":
+      return `${value.value}ch`;
     case "percent":
       return `${value.value}%`;
     case "viewport-width":
@@ -1024,15 +1026,17 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     setStyle(
       style,
       "white-space",
-      typography?.preLine
-        ? "pre-line"
-        : typography?.preWrap
-          ? "pre-wrap"
-          : typography?.nowrap === undefined
-            ? undefined
-            : typography.nowrap
-              ? "nowrap"
-              : "normal",
+      typography?.pre
+        ? "pre"
+        : typography?.preLine
+          ? "pre-line"
+          : typography?.preWrap
+            ? "pre-wrap"
+            : typography?.nowrap === undefined
+              ? undefined
+              : typography.nowrap
+                ? "nowrap"
+                : "normal",
     );
     setStyle(style, "word-break", typography?.wordBreak);
     if (typography && ("strike" in typography || "underline" in typography)) {

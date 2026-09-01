@@ -24,6 +24,7 @@ import {
   fg,
   bgButton,
   bgWindow,
+  rForeground,
   type ShareStatusInfo,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -214,8 +215,12 @@ export function buildPaintView(chrome: WindowChrome, opts: PaintViewOpts): Paint
     .children([toolbox, rightCol]);
 
   // ── Statusbar ───────────────────────────────────────────────────────────
-  const statusLabel = new Label().minW(60).color(fg(0.85)).bindText(statusText);
-  const coordsLabel = new Label().minW(70).color(fg(0.55)).tabularNums().bindText(coordsText);
+  const statusLabel = new Label().minW(60).color(rForeground(0.85)).bindText(statusText);
+  const coordsLabel = new Label()
+    .minW(70)
+    .color(rForeground(0.55))
+    .tabularNums()
+    .bindText(coordsText);
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
   const statusbar = new StatusBar().gap(10).children([statusLabel, coordsLabel, new Spacer()]);
   statusbar.child(shareStatus);

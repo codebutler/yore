@@ -12,7 +12,7 @@ import {
   RSpan as Span,
   Icon,
   RButton as Button,
-  RLabel as Label,
+  Label,
   Progress,
   rForeground as fg,
   rWarning as warn,

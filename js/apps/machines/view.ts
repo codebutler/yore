@@ -16,7 +16,7 @@ import {
   RCheckbox as Checkbox,
   RInput as Input,
   RStatusBar as StatusBar,
-  RLabel as Label,
+  Label,
   EmptyState,
   Toolbar,
   RListDetail as ListDetail,

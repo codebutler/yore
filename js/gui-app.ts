@@ -15,7 +15,6 @@ import { tooltip } from "./tooltip.ts";
 import { paintGlyph } from "./icon-glyph.ts";
 import {
   setTooltipProvider,
-  setGlyphProvider,
   Box,
   signal,
   type Widget,
@@ -32,10 +31,8 @@ import { windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
 // elsewhere (app-mount.js/main.js) for the legacy/driver consumers that still
 // construct them directly (Phase 2b) — so this bridge imports none of them.
 
-// Route the toolkit's `Widget.tooltip(text)` through pc's tooltip manager once,
-// and its `Glyph` widget through the icon painter.
+// Route toolkit tooltips and retained glyphs through their host providers.
 setTooltipProvider((el, text) => void tooltip(el, text));
-setGlyphProvider((el, spec) => paintGlyph(el, spec as Parameters<typeof paintGlyph>[1]));
 setRetainedGlyphProvider((el, spec) => paintGlyph(el, spec as Parameters<typeof paintGlyph>[1]));
 
 // Adopt the toolkit's shared styleRule sheet into the DOCUMENT too (not just

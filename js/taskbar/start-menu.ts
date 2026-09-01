@@ -16,7 +16,7 @@ import {
 import type { Dispose, ReadSignal } from "../../sdk/gui/reactive.ts";
 import { list as vfsList, stat as vfsStat, isSharedPath } from "../vfs/index.ts";
 import { APPS } from "../app-registry.ts";
-import { glyphForEntry, paintGlyph } from "../icon-glyph.ts";
+import { glyphForEntry } from "../icon-glyph.ts";
 import type { GlyphSpec } from "../icon-glyph.ts";
 import { openEntry, type OpenableEntry } from "../file-opener.ts";
 import { lockScreen } from "../screensaver-orchestrator.ts";
@@ -280,9 +280,6 @@ function glyphWidget(spec: GlyphSpec | null | undefined, entry?: VfsEntry): Glyp
     overlayOffset: -3,
     badge: 6,
     accent: 1,
-  });
-  glyph.attachPlatform((el) => {
-    if (!el.firstChild) paintGlyph(el, resolved);
   });
   return glyph;
 }

@@ -80,7 +80,7 @@ const categories = [
       "sdk/gui/listbox.ts": 1,
       "sdk/gui/menu.ts": 1,
       "sdk/gui/surface.ts": 2,
-      "sdk/gui/toolkit.ts": 17,
+      "sdk/gui/toolkit.ts": 16,
       "sdk/gui/window-surface.ts": 6,
     },
   },
@@ -90,7 +90,7 @@ const categories = [
     hit: (node) => isCallNamed(node, new Set(["attachPlatform"])),
     ceilings: {
       "js/taskbar/quick-launch.ts": 1,
-      "js/taskbar/start-menu.ts": 5,
+      "js/taskbar/start-menu.ts": 4,
       "js/taskbar/task-buttons.ts": 5,
       "js/taskbar/tray.ts": 7,
       "js/taskbar/volume.ts": 1,
@@ -102,7 +102,7 @@ const categories = [
     hit: (node) =>
       ts.isPropertyAccessExpression(node) &&
       (node.name.text === "classList" || node.name.text === "cls"),
-    ceilings: { "sdk/gui/toolkit.ts": 28, "sdk/gui/window-surface.ts": 21 },
+    ceilings: { "sdk/gui/toolkit.ts": 25, "sdk/gui/window-surface.ts": 21 },
   },
   {
     name: "selector-shaped GUI operation",
@@ -151,7 +151,7 @@ const categories = [
       "sdk/gui/style-rule.ts": 3,
       "sdk/gui/surface.ts": 7,
       "sdk/gui/taskbar.ts": 2,
-      "sdk/gui/toolkit.ts": 69,
+      "sdk/gui/toolkit.ts": 67,
       "sdk/gui/window-surface.ts": 32,
     },
   },

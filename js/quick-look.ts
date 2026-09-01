@@ -38,7 +38,7 @@
 // shadow content) rather than a small anchored bubble.
 
 import { readById, readBlob, readURL, list as vfsList, resolveAlias } from "./vfs/index.ts";
-import { paintGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-glyph.ts";
+import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "./icon-glyph.ts";
 // Type-only (erased at compile time — no runtime toolkit import, so the
 // lazy-load boot-graph note above still holds): the render widgets are Widget
 // instances, so setBodyContent can append them through the handle.
@@ -75,7 +75,7 @@ type Engine = Awaited<ReturnType<typeof loadEngine>>;
 type Shell = {
   surface: QlWidget;
   panel: InstanceType<Engine["Box"]>;
-  glyphBox: InstanceType<Engine["Glyph"]> & { paint(entry: QlEntry): void };
+  glyphBox: InstanceType<Engine["Glyph"]>;
   title: InstanceType<Engine["Box"]>;
   sub: InstanceType<Engine["Box"]>;
   body: InstanceType<Engine["Box"]>;
@@ -209,19 +209,6 @@ async function buildShell(tk: Engine): Promise<Shell> {
       root.appendChild(this.node);
     }
   }
-  class QuickLookGlyph extends Glyph {
-    constructor() {
-      super("px-file", { box: 28, icon: 28, overlay: 14, overlayOffset: -3, accent: 1 });
-    }
-
-    paint(entry: QlEntry): void {
-      this.node.replaceChildren();
-      if (!paintGlyph(this.node, glyphForEntry(entry))) {
-        paintGlyph(this.node, "px-file");
-      }
-      upgradeGlyphWhenDetected(this.node, entry);
-    }
-  }
   class QuickLookSurface extends Widget {
     readonly contentRoot: ShadowRoot;
 
@@ -274,7 +261,13 @@ async function buildShell(tk: Engine): Promise<Shell> {
   // Structural rules come from .yore-glyph in base.css — only size vars are
   // tuned here (full-bleed 28px icon, larger overlay at -3px), matching the
   // retired css/yore-quick-look.css's `.yore-ql-glyph` block.
-  const glyphBox = new QuickLookGlyph();
+  const glyphBox = new Glyph("px-file", {
+    box: 28,
+    icon: 28,
+    overlay: 14,
+    overlayOffset: -3,
+    accent: 1,
+  });
 
   const title = new Box().size(18).color(fg()).ellipsis().lineHeight(1.1);
   const sub = new Box().size(13).color(fg(0.6)).ellipsis().lineHeight(1.1);
@@ -308,7 +301,10 @@ async function buildShell(tk: Engine): Promise<Shell> {
 }
 
 function paintHeader(s: Shell, entry: QlEntry) {
-  s.glyphBox.paint(entry);
+  s.glyphBox.spec(glyphForEntry(entry) || "px-file");
+  upgradeGlyphSpecWhenDetected(entry, (spec) => {
+    if (currentEntry === entry) s.glyphBox.spec(spec);
+  });
   s.title.text((entry.label as string | undefined) || entry.name || "");
   s.sub.text(subtitleFor(entry));
 }

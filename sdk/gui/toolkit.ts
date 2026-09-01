@@ -161,7 +161,14 @@ export { RFieldset } from "./widgets/fieldset.ts";
 export { RForm } from "./widgets/form.ts";
 export { RFormRow } from "./widgets/form-row.ts";
 export { RGrid } from "./widgets/grid.ts";
-export { RGlyph, type RGlyphMetrics, type RGlyphOptions } from "./widgets/glyph.ts";
+export {
+  RGlyph,
+  RGlyph as Glyph,
+  type RGlyphMetrics,
+  type RGlyphMetrics as GlyphMetrics,
+  type RGlyphOptions,
+  type RGlyphOptions as GlyphOptions,
+} from "./widgets/glyph.ts";
 export { RHeading } from "./widgets/heading.ts";
 export { RHtmlDocument, RHtmlDocument as HtmlDocument } from "./widgets/html-document.ts";
 export { RIcon } from "./widgets/icon.ts";
@@ -335,15 +342,6 @@ function adoptIconTileMicroSheet(el: Element): boolean {
 let tooltipProvider: ((el: HTMLElement, text: string) => void) | null = null;
 export function setTooltipProvider(fn: (el: HTMLElement, text: string) => void): void {
   tooltipProvider = fn;
-}
-
-// Host-provided glyph painter (js/icon-glyph.js paintGlyph) — same seam shape
-// as tooltips. `spec` is whatever the host's glyph vocabulary accepts (a px-
-// class string, an app glyph spec from glyphForApp, …); the app treats it as
-// opaque data.
-let glyphProvider: ((el: HTMLElement, spec: unknown) => void) | null = null;
-export function setGlyphProvider(fn: (el: HTMLElement, spec: unknown) => void): void {
-  glyphProvider = fn;
 }
 
 // Typed token colors → CSS values. Theme-driven, so dark mode flips for free.
@@ -3307,46 +3305,6 @@ export class Icon extends Widget {
   }
   bindName(src: ReadSignal<string>): this {
     return this.own(effect(() => this.name(src.get())));
-  }
-}
-
-// A host-painted icon glyph (paintGlyph specs — richer than the px-class-only
-// Icon): the app passes the spec opaquely; the registered provider draws it.
-// Metrics are mandatory for typed callers: the base sheet's 28/24 file-icon
-// defaults are not appropriate for compact controls, and silently inheriting
-// them caused oversized glyphs across several toolkit ports.
-export interface GlyphMetrics {
-  box: number;
-  icon: number;
-  overlay?: number;
-  overlayOffset?: number;
-  badge?: number;
-  accent?: number;
-}
-export interface GlyphOptions extends GlyphMetrics {
-  isAlias?: boolean;
-  isShared?: boolean;
-}
-export class Glyph extends Widget {
-  constructor(spec: unknown, opts: GlyphOptions);
-  constructor(spec: unknown, opts?: GlyphOptions) {
-    super("span");
-    this.node.classList.add("yore-glyph");
-    if (opts?.isAlias) this.node.classList.add("yore-alias-glyph");
-    else if (opts?.isShared) this.node.classList.add("yore-shared-glyph");
-    if (opts) this.glyphMetrics(opts);
-    glyphProvider?.(this.node, spec);
-  }
-  glyphMetrics(opts: GlyphMetrics): this {
-    this.set("--yore-glyph-size", `${opts.box}px`);
-    this.set("--yore-glyph-icon", `${opts.icon}px`);
-    if (opts.overlay != null) this.set("--yore-glyph-overlay", `${opts.overlay}px`);
-    if (opts.overlayOffset != null) {
-      this.set("--yore-glyph-overlay-offset", `${opts.overlayOffset}px`);
-    }
-    if (opts.badge != null) this.set("--yore-glyph-badge", `${opts.badge}px`);
-    if (opts.accent != null) this.set("--yore-glyph-accent", `${opts.accent}`);
-    return this;
   }
 }
 

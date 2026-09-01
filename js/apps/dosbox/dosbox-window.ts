@@ -24,7 +24,7 @@
 // be reused, so a rebooted host always gets a brand-new canvas element).
 
 import { readBlob } from "../../vfs/index.ts";
-import { Box, Icon, Span } from "../../../sdk/gui/toolkit.ts";
+import { Box, Icon, Span, rHex } from "../../../sdk/gui/toolkit.ts";
 import { createEngineHost, type EngineHost } from "../../../sdk/platform/engine-host.ts";
 import type { DosProgram as BootProgram } from "./engine.ts";
 
@@ -67,7 +67,7 @@ export function createDosboxDriver(host: Box, chrome: { setTitle(t: string): voi
     .m(0)
     .size(18)
     .letterSpacing(0.04)
-    .color("#e8a");
+    .color(rHex("#e8a"));
   const errorOverlay = new Box()
     .absolute()
     .inset(0)

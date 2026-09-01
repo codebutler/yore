@@ -13,11 +13,11 @@ import {
   EmptyState,
   Span,
   Icon as TableCellIcon,
-  RSpan as TableCellSpan,
+  Span as TableCellSpan,
   Window,
-  accent,
   computed,
   fg,
+  rAccent,
   signal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -145,8 +145,8 @@ function browseView(cx: ViewCx, pubkey: string) {
             .items("center")
             .child(
               new Span(c.label)
-                .color(accent())
-                .cursor("var(--cursor-pointer)")
+                .color(rAccent())
+                .cursor("pointer")
                 .hover((s) => s.underline())
                 .onClick(() => void navigate(c.target)),
             ),

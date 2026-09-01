@@ -4,6 +4,7 @@
 import {
   Box,
   Button,
+  Glyph,
   Icon,
   Span,
   accent,
@@ -14,6 +15,8 @@ import {
   bindWidget,
   effect,
   keyframes,
+  rAccent,
+  rForeground,
   signal,
   Widget,
 } from "../../sdk/gui/toolkit.ts";
@@ -22,7 +25,7 @@ import { on as busOn } from "../bus.ts";
 import { listWindows, bringToFront, TOPIC_WINDOWS_CHANGED } from "../window-manager/index.ts";
 import { closeWindow, minimizeWindow, restoreWindow, toggleMaximize } from "../window-actions.ts";
 import { APPS, appPath } from "../app-registry.ts";
-import { glyphForApp, paintGlyph } from "../icon-glyph.ts";
+import { glyphForApp } from "../icon-glyph.ts";
 import type { GlyphSpec } from "../icon-glyph.ts";
 import { isMobile } from "../mobile.ts";
 import {
@@ -181,24 +184,20 @@ function updateModel(model: TaskModel) {
 }
 
 function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box {
-  const title = new Span().bindText(model.title).ellipsis().grow().upper();
-  const glyph = new Span()
-    .flexNone()
-    .size(14)
-    .w(14)
-    .h(14)
-    .inlineFlex()
-    .items("center")
-    .justify("center")
-    .color(accent(0.95));
-  glyph.attachPlatform((el) => {
-    glyph.own(
-      effect(() => {
-        el.replaceChildren();
-        paintGlyph(el, model.glyph.get());
-      }),
-    );
-  });
+  const title = new Span().bindText(model.title).ellipsis().grow().uppercase();
+  const glyph = new Glyph(model.glyph.get(), {
+    box: 14,
+    icon: 14,
+    overlay: 8,
+    overlayOffset: -2,
+    badge: 5,
+    accent: 1,
+  }).color(rAccent(0.95));
+  glyph.own(
+    effect(() => {
+      glyph.spec(model.glyph.get());
+    }),
+  );
   const button = new Box()
     .relative()
     .flexRow()
@@ -416,25 +415,18 @@ export function createTaskButtons(): Box {
     .selected(drawerOpen, (s) => s.bg(accent(0.18)))
     .bindPressed(drawerOpen)
     .bindVisible(computed(() => mobileState.get() && switcherHasAnyWindow.get()));
-  const switcherIcon = new Span()
-    .flexNone()
-    .w(14)
-    .h(14)
+  const switcherIcon = new Glyph(switcherGlyph.get(), {
+    box: 14,
+    icon: 14,
+    overlay: 8,
+    overlayOffset: -2,
+    badge: 5,
+    accent: 1,
+  })
     .mR(6)
-    .inlineFlex()
-    .items("center")
-    .justify("center")
+    .inheritForeground()
     .bindVisible(switcherHasWindow);
-  switcherIcon.attachPlatform((el) =>
-    switcher.own(
-      effect(() => {
-        el.replaceChildren();
-        paintGlyph(el, switcherGlyph.get());
-        const glyph = el.firstElementChild;
-        glyph?.setAttribute("style", "width:14px;height:14px");
-      }),
-    ),
-  );
+  switcherIcon.own(effect(() => switcherIcon.spec(switcherGlyph.get())));
   const switcherClose = new Button()
     .type("button")
     .relative()
@@ -476,12 +468,11 @@ export function createTaskButtons(): Box {
   switcherClose.own(effect(() => switcherClose.ariaLabel(switcherCloseLabel.get())));
   const switcherTitle = new Span()
     .growAuto()
-    .upper()
+    .uppercase()
     .bindText(switcherLabel)
     .ellipsis()
-    .bindStyle(
-      "color",
-      computed(() => (switcherHasWindow.get() ? fg(0.85) : fg(0.6))),
+    .bindForeground(
+      computed(() => (switcherHasWindow.get() ? rForeground(0.85) : rForeground(0.6))),
     );
   switcher.child(switcherIcon).child(switcherTitle).child(switcherClose);
   root.child(switcher);
@@ -569,34 +560,22 @@ export function createTaskButtons(): Box {
             else bringToFront(win);
             closeDrawer();
           });
-        const icon = new Span()
-          .flexNone()
-          .w(18)
-          .h(18)
-          .inlineFlex()
-          .items("center")
-          .justify("center")
-          .color(accent(0.95))
-          .bindStyle(
-            "opacity",
-            computed(() => (model.minimized.get() ? "0.55" : "1")),
-          );
-        icon.attachPlatform((el) =>
-          icon.own(
-            effect(() => {
-              el.replaceChildren();
-              paintGlyph(el, model.glyph.get());
-            }),
-          ),
-        );
+        const icon = new Glyph(model.glyph.get(), {
+          box: 18,
+          icon: 16,
+          overlay: 9,
+          overlayOffset: -3,
+          badge: 6,
+          accent: 1,
+        })
+          .color(rAccent(0.95))
+          .bindOpacity(computed(() => (model.minimized.get() ? 0.55 : 1)));
+        icon.own(effect(() => icon.spec(model.glyph.get())));
         const label = new Span()
           .bindText(model.title)
           .ellipsis()
           .grow()
-          .bindStyle(
-            "opacity",
-            computed(() => (model.minimized.get() ? "0.55" : "1")),
-          );
+          .bindOpacity(computed(() => (model.minimized.get() ? 0.55 : 1)));
         const close = new Button()
           .type("button")
           .flexNone()

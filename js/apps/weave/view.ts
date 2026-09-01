@@ -39,7 +39,7 @@ import {
   FieldLabel,
   InlineCode,
   Para,
-  RSpan as Span,
+  Span,
   Table,
   TableRow,
   TableCell,

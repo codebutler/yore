@@ -69,7 +69,7 @@
 // field is public, so the same `el.classList.add("visible")` line that
 // drives a yore-window today drives a WindowSurface unchanged.
 
-import { Box, Icon, Widget, Span, type ClickInfo } from "./toolkit.ts";
+import { Box, Icon, RSpan as RetainedSpan, Widget, type ClickInfo } from "./toolkit.ts";
 import { Z_BANDS, type ZBand } from "./surface.ts";
 import { snapToCell } from "./drag-math.ts";
 import {
@@ -831,13 +831,13 @@ class WindowTitleBar extends Widget {
 }
 
 class WindowTitleLabel extends Widget {
-  private readonly suffix: Span | null;
+  private readonly suffix: RetainedSpan | null;
 
   constructor(label: string, suffixText?: string) {
     super("yore-title-label");
     this.text(label);
     if (suffixText) {
-      this.suffix = new Span(suffixText);
+      this.suffix = new RetainedSpan(suffixText);
       this.child(this.suffix);
     } else {
       this.suffix = null;
@@ -860,7 +860,7 @@ class WindowTitleLabel extends Widget {
     let offBlur: Dispose = () => {};
     const teardown = () => {
       this.node.removeAttribute("contenteditable");
-      if (this.suffix) this.appendWidget(this.suffix);
+      if (this.suffix) this.child(this.suffix);
       offKey();
       offBlur();
     };
@@ -913,7 +913,7 @@ class WindowTitleIcon extends Icon {
   }
 }
 
-class WindowTitleChevron extends Span {
+class WindowTitleChevron extends RetainedSpan {
   constructor() {
     super("▾");
   }

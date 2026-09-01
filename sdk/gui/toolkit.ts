@@ -74,9 +74,10 @@ import {
 import { attachTextField, type TextField } from "../platform/text-input.ts";
 import { DomRetainedRenderer } from "../platform/renderer/dom-renderer.ts";
 import { RetainedNode } from "./retained.ts";
-import { rForeground, type RWidget as RetainedWidget } from "./widgets/widget.ts";
+import { percent, rForeground, type RWidget as RetainedWidget } from "./widgets/widget.ts";
 import { RIcon as RetainedIcon } from "./widgets/icon.ts";
 import { RLabel as RetainedLabel } from "./widgets/label.ts";
+import { RSpan as RetainedSpan } from "./widgets/span.ts";
 import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 import { prefersReducedMotion } from "./motion-preference.ts";
 
@@ -228,7 +229,7 @@ export {
 export { RWebView } from "./widgets/web-view.ts";
 export { RWindow } from "./widgets/window.ts";
 export { RLabel, RLabel as Label } from "./widgets/label.ts";
-export { RSpan } from "./widgets/span.ts";
+export { RSpan, RSpan as Span } from "./widgets/span.ts";
 export { RGhostButton } from "./widgets/ghost-button.ts";
 export { RInput } from "./widgets/input.ts";
 export { RListbox, type RListboxOptions } from "./widgets/listbox.ts";
@@ -275,6 +276,7 @@ export {
   rButton,
   rDanger,
   rForeground,
+  rHex,
   rInput,
   rRgb,
   ch,
@@ -2280,13 +2282,6 @@ export class Box extends Widget {
 // stays fluent, and anything with real behavior (Button, Input, ContentFrame,
 // Table below…) is its own component. Box is the "div" of this family.
 
-/** Inline text/container — the `<span>`. */
-export class Span extends Widget {
-  constructor(text?: string) {
-    super("span");
-    if (text !== undefined) this.text(text);
-  }
-}
 export class Button extends Widget {
   constructor(label?: string) {
     super("button");
@@ -2353,7 +2348,7 @@ export class Button extends Widget {
    *  hand-rolling `.tint().flexRow().gap(6).child(new Icon(...))…`. */
   icon(name: string, label?: string): this {
     this.tint().flexRow().gap(6).child(new RetainedIcon(name));
-    if (label != null) this.child(new Span(label));
+    if (label != null) this.child(new RetainedSpan(label));
     return this;
   }
   /** The system-dialog action-row button face (js/dialog.js's alert / confirm
@@ -2726,7 +2721,7 @@ export class Tree extends Widget {
         });
       row.child(twist);
     } else {
-      row.child(new Span().w(14).h(14).flex("0 0 14px"));
+      row.child(new RetainedSpan().w(14).h(14).flexNone());
     }
 
     if (node.icon) {
@@ -2734,9 +2729,9 @@ export class Tree extends Widget {
     }
 
     row.child(
-      new Span()
+      new RetainedSpan()
         .text(node.label || "")
-        .flex("1 1 auto")
+        .grow()
         .minW(0)
         .ellipsis()
         .weight(isBranch ? 600 : 400),
@@ -2744,13 +2739,13 @@ export class Tree extends Widget {
 
     if (node.count != null) {
       row.child(
-        new Span()
+        new RetainedSpan()
           .text(`(${node.count})`)
           .opacity(0.55)
           .size(12)
           .mL(2)
           .tabularNums()
-          .flex("0 0 auto"),
+          .flexNone(),
       );
     }
 
@@ -3266,7 +3261,7 @@ export class Checkbox extends Widget {
       this.flexRow().gap(6);
       this.input = document.createElement("input");
       this.node.append(this.input);
-      this.child(new Span(label));
+      this.child(new RetainedSpan(label));
     }
     this.input.type = "checkbox";
     this.cursor("pointer");
@@ -3756,8 +3751,8 @@ export class Select extends Widget {
   private _value = signal<string>("");
   private _open = signal<boolean>(false);
   private _changeCbs: Array<(v: string) => void> = [];
-  private _label: Span;
-  private _caret: Span;
+  private _label: RetainedSpan;
+  private _caret: RetainedSpan;
   private _handle: { close(): void } | null = null;
 
   constructor(options: ReadonlyArray<SelectEntry>) {
@@ -3791,15 +3786,15 @@ export class Select extends Widget {
       }),
     );
 
-    this._label = new Span("");
+    this._label = new RetainedSpan("");
     this.child(this._label);
     // The chevron — base.css paints it as a `::after` mask; here it's a real
     // absolutely-positioned masked child (identical box: right 3, 14×14,
     // vertically centered, currentColor at 0.55 opacity).
-    this._caret = new Span()
+    this._caret = new RetainedSpan()
       .absolute()
       .right(3)
-      .top("50%")
+      .top(percent(50))
       .mT(-7)
       .w(14)
       .h(14)
@@ -3841,7 +3836,7 @@ export class Select extends Widget {
       .mT(-5.5)
       .w(11)
       .h(11)
-      .color(fg(0.55))
+      .color(rForeground(0.55))
       .opacity(1)
       .mask(SELECT_SUBTLE_CHEVRON_URL);
     return this;

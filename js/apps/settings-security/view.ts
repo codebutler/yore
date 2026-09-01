@@ -12,7 +12,7 @@ import {
   RWindow as Window,
   RBox as Box,
   Label,
-  RSpan as Span,
+  Span,
   Bold,
   RSelect as Select,
   Icon,

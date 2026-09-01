@@ -7,7 +7,7 @@ import {
   RWindow as Window,
   RBox as Box,
   Label,
-  RSpan as Span,
+  Span,
   RGhostButton as GhostButton,
   Toolbar,
   ToolbarSeparator,

@@ -84,6 +84,9 @@ interface DragTrack {
 
 const RETAINED_CSS = `
 [data-yore-recipe][hidden] { display:none !important; }
+[data-yore-animation="marquee"] { will-change:transform; }
+@keyframes yore-retained-marquee { from { transform:translateX(0); } to { transform:translateX(-50%); } }
+@media (prefers-reduced-motion:reduce) { [data-yore-animation="marquee"] { animation:none !important; } }
 [data-yore-recipe="link"] { color:inherit; }
 #preview-stamp { z-index:var(--z-desktop); text-shadow:0 1px 0 rgb(var(--c-bg) / .5); }
 [data-yore-recipe="window"] { box-sizing:border-box; background:var(--bg-window); color:rgb(var(--c-fg)); }
@@ -660,7 +663,9 @@ function transform(value: PaintState["transform"]): string | undefined {
   if (!value) return undefined;
   const parts: string[] = [];
   if (value.translateX !== undefined || value.translateY !== undefined)
-    parts.push(`translate(${value.translateX ?? 0}px, ${value.translateY ?? 0}px)`);
+    parts.push(
+      `translate(${typeof value.translateX === "number" ? `${value.translateX}px` : value.translateX ? length(value.translateX) : "0px"}, ${typeof value.translateY === "number" ? `${value.translateY}px` : value.translateY ? length(value.translateY) : "0px"})`,
+    );
   if (value.scaleX !== undefined || value.scaleY !== undefined)
     parts.push(`scale(${value.scaleX ?? 1}, ${value.scaleY ?? value.scaleX ?? 1})`);
   if (value.rotateDegrees !== undefined) parts.push(`rotate(${value.rotateDegrees}deg)`);
@@ -699,7 +704,9 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
             : "flex"
           : mode === "grid"
             ? "grid"
-            : "block",
+            : changes.inline
+              ? "inline-block"
+              : "block",
     );
     setStyle(
       style,
@@ -909,7 +916,27 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     );
     setStyle(style, "outline-offset", outline && `${outline.offset}px`);
   }
-  if ("transform" in changes) setStyle(style, "transform", transform(changes.transform));
+  if ("transform" in changes) {
+    setStyle(style, "transform", transform(changes.transform));
+    setStyle(
+      style,
+      "transform-origin",
+      changes.transform?.originX || changes.transform?.originY
+        ? `${changes.transform.originX ?? "center"} ${changes.transform.originY ?? "center"}`
+        : undefined,
+    );
+  }
+  if ("animation" in changes) {
+    const animation = changes.animation;
+    setAttribute(element, "data-yore-animation", animation?.kind);
+    setStyle(
+      style,
+      "animation",
+      animation?.kind === "marquee"
+        ? `yore-retained-marquee ${animation.durationMs}ms steps(${animation.steps}) infinite`
+        : undefined,
+    );
+  }
   if ("motion" in changes) {
     const motion = changes.motion;
     const properties = {
@@ -986,13 +1013,15 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
               ? "'Instrument Serif',serif"
               : typography?.family === "display"
                 ? "'Bitcount Single Ink','VT323',monospace"
-                : typography?.family === "technical"
-                  ? "'Share Tech Mono','VT323',monospace"
-                  : typography?.family === "handwriting"
-                    ? "'Comic Neue','Comic Sans MS',cursive"
-                    : typography?.family === "ui"
-                      ? "var(--font-ui, sans-serif)"
-                      : undefined,
+                : typography?.family === "workbench"
+                  ? "'Workbench',monospace"
+                  : typography?.family === "technical"
+                    ? "'Share Tech Mono','VT323',monospace"
+                    : typography?.family === "handwriting"
+                      ? "'Comic Neue','Comic Sans MS',cursive"
+                      : typography?.family === "ui"
+                        ? "var(--font-ui, sans-serif)"
+                        : undefined,
     );
     setStyle(
       style,
@@ -1068,6 +1097,13 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
         : typography.letterSpacing === "inherit"
           ? "inherit"
           : `${typography.letterSpacing}em`,
+    );
+    const textShadow = typography?.textShadow;
+    setStyle(
+      style,
+      "text-shadow",
+      textShadow &&
+        `${textShadow.offsetX}px ${textShadow.offsetY}px ${textShadow.blur}px ${color(textShadow.color)}`,
     );
     setStyle(
       style,
@@ -1210,6 +1246,7 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
     );
     metric("--yore-glyph-badge", glyph?.metrics.badge && `${glyph.metrics.badge}px`);
     metric("--yore-glyph-accent", glyph?.metrics.accent);
+    setStyle(element.style, "color", glyph?.inheritForeground ? "inherit" : undefined);
     element.replaceChildren();
     if (glyph) retainedGlyphProvider?.(element, glyph.spec);
   }

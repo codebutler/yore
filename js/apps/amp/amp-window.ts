@@ -10,17 +10,7 @@
 import { fontsReady } from "../../../sdk/platform/dom.ts";
 import { adoptDocumentCss } from "../../../sdk/platform/engine-host.ts";
 import { ditherPattern } from "../../../sdk/gui/dither.ts";
-import {
-  accent,
-  Box,
-  Canvas,
-  fg,
-  Icon,
-  keyframes,
-  rForeground,
-  Span,
-  type Keyframes,
-} from "../../../sdk/gui/toolkit.ts";
+import { accent, Box, Canvas, fg, Icon, rForeground, Span } from "../../../sdk/gui/toolkit.ts";
 import { applyReorder } from "../../../sdk/gui/drag-reorder.ts";
 import { hasAnalysers, readFrequencyData, readWaveData } from "../../../sdk/platform/audio.ts";
 import { isMobile } from "../../mobile.ts";
@@ -70,13 +60,6 @@ export function adoptClusterChrome(): void {
 
 const NOW_PLAYING_SEPARATOR = "   •   ";
 const STEP_MS = 350;
-let nowPlayingTicker: Keyframes | null = null;
-function tickerFrames(): Keyframes {
-  return (nowPlayingTicker ??= keyframes("amp-now-playing-ticker", {
-    from: { transform: "translateX(0)" },
-    to: { transform: "translateX(-50%)" },
-  }));
-}
 
 const VIZ_ZOOM = 1.04;
 const VIZ_FADE = 0.95;
@@ -174,18 +157,14 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     // keyframe animation restarts from the top on every track change — the
     // pre-port clearChildren()+fresh-span behavior.
     nowPlayingText?.dispose();
-    const span = new Span(text).display("inline-block").willChange("transform");
-    host.replaceChildren(span);
+    const span = new Span(text).inlineBlock();
+    host.replaceChildren().child(span);
     nowPlayingText = span;
     const measure = (): void => {
-      if (span.scrollWidth() <= host.rect().width + 2) return;
+      if (span.measure().width <= host.rect().width + 2) return;
       span.text(text + NOW_PLAYING_SEPARATOR + text + NOW_PLAYING_SEPARATOR);
       const charCount = (text + NOW_PLAYING_SEPARATOR).length;
-      span.play(tickerFrames(), {
-        ms: charCount * STEP_MS,
-        loop: true,
-        ease: `steps(${charCount})`,
-      });
+      span.marquee(charCount * STEP_MS, charCount);
     };
     fontsReady().then(() => requestAnimationFrame(measure));
   }
@@ -233,10 +212,10 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     list.clearChildren();
     store.library.forEach((item, i) => {
       const number = new Span(String(i + 1).padStart(2, "0"))
-        .color(fg(0.45))
+        .color(rForeground(0.45))
         .minW(22)
         .align("right");
-      const title = new Span(item.title).flex("1 1 auto").ellipsis();
+      const title = new Span(item.title).grow().minW(0).ellipsis();
       const status = new Icon("more-horizontal")
         .flexNone()
         .w(12)

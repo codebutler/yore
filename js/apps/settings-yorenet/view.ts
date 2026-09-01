@@ -16,7 +16,7 @@ import {
   Dot,
   RTabbedPane as TabbedPane,
   RStatusBar as StatusBar,
-  RSpan as Span,
+  Span,
   rSuccess as success,
   rForeground as fg,
   rTransparent as transparent,

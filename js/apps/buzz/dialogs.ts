@@ -11,7 +11,7 @@ import {
   RCheckbox as Checkbox,
   Image,
   RInput as Input,
-  RSpan as Span,
+  Span,
   RTextArea as TextArea,
   RWindow as Window,
   rAccent as accent,

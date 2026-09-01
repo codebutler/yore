@@ -16,7 +16,6 @@ import {
   ToolButton,
   Icon,
   RBox,
-  RSpan,
   SearchField,
   StatusBar,
   retainedEach,
@@ -93,7 +92,7 @@ export function buildAtlasView(chrome: WindowChrome): AtlasViewHandle {
         state.query.set(c.name);
         engine.goToCity(c);
       })
-      .child(new RSpan().text(c.state ? `${c.name}, ${c.state}` : c.name));
+      .child(new Span().text(c.state ? `${c.name}, ${c.state}` : c.name));
 
   const suggestList = retainedEach(state.suggestions, suggestRow)
     .absolute()

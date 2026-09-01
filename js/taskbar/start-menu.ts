@@ -10,7 +10,11 @@ import {
   accent,
   bgWindow,
   computed,
+  em,
   fg,
+  percent,
+  rForeground,
+  rWindow,
   signal,
 } from "../../sdk/gui/toolkit.ts";
 import type { Dispose, ReadSignal } from "../../sdk/gui/reactive.ts";
@@ -515,7 +519,7 @@ async function showSubmenu(
           .rotate(45)
           .mR(4),
       )
-      .child(new Span(spec.label || "Back").display("contents"))
+      .child(new Span(spec.label || "Back"))
       .onClick(() => removeSubmenusFromDepth(depth));
     content.child(back);
   }
@@ -609,7 +613,7 @@ function buildRow(
       new Span("▸")
         .flexNone()
         .size(mobile ? 18 : 11)
-        .color(fg(0.55)),
+        .color(rForeground(0.55)),
     );
   row.own(
     row.attachPlatform((el) => {
@@ -735,14 +739,15 @@ export async function toggleStartMenu() {
       .child(
         new Span(sideText)
           .absolute()
-          .left("50%")
+          .left(percent(50))
           .bottom(12)
-          .transform("translateX(0.5em) rotate(-90deg)")
-          .transformOrigin("bottom left")
+          .translate(em(0.5), 0)
+          .rotate(-90)
+          .transformOrigin("left", "bottom")
           .nowrap()
           .size(18)
           .letterSpacing(0.18)
-          .color(bgWindow()),
+          .color(rWindow()),
       ),
   );
   const list = new Box()

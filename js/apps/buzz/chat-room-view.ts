@@ -18,6 +18,8 @@ import {
   effect,
   fg,
   rAccent,
+  rForeground,
+  rHex,
   signal,
   type Signal,
   type WindowChrome,
@@ -133,9 +135,9 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
       } else if (tok.kind === "mention") {
         const m = new Span()
           .weight(600)
-          .color(accent(0.95))
+          .color(rAccent(0.95))
           .text("@" + tok.name);
-        if (tok.self) m.bg(accent(0.18)).color(fg(1)).padX(3).rounded(2);
+        if (tok.self) m.bg(rAccent(0.18)).color(rForeground(1)).padX(3).rounded(2);
         span.child(m);
       } else {
         span.child(new Span().text(tok.text));
@@ -153,9 +155,9 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
         .size(12)
         .italic()
         .color(fg(0.5))
-        .child(new Span().color(accent(0.4)).text(" — "))
+        .child(new Span().color(rAccent(0.4)).text(" — "))
         .child(new Span().text(m.system))
-        .child(new Span().color(accent(0.4)).text(" — "));
+        .child(new Span().color(rAccent(0.4)).text(" — "));
     }
     const mySelf = currentIdentity()?.screenName ?? "";
     const mentionsMe = !m.fromSelf && containsMentionOf(m.body.text || "", mySelf);
@@ -173,7 +175,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
       row.child(
         new Span()
           .italic()
-          .color(fg(0.8))
+          .color(rForeground(0.8))
           .mR(6)
           .child(bodyRun(`* ${m.screenName || "someone"} ${m.body.text || ""}`, mySelf)),
       );
@@ -181,11 +183,13 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
       const who = new Span()
         .letterSpacing(0.03)
         .mR(6)
-        .color(m.fromSelf ? accent(1) : fg(0.85))
+        .color(m.fromSelf ? rAccent(1) : rForeground(0.85))
         .text((m.screenName || "(unknown)") + ":");
       if (m.fromPubkey) {
         const pk = m.fromPubkey;
-        who.onRightClick((e) => openContextMenu(e.x, e.y, memberMenuItems(pk, m.screenName)));
+        who.onRightClick((e) => {
+          openContextMenu(e.x, e.y, memberMenuItems(pk, m.screenName));
+        });
       }
       row.child(who);
       const tx = bodyRun(m.body.text || "", mySelf);
@@ -194,11 +198,11 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
         if (st.bold) tx.weight(700);
         if (st.italic) tx.italic();
         if (st.underline) tx.underline();
-        if (st.color) tx.color(st.color);
+        if (st.color) tx.color(rHex(st.color));
       }
       row.child(tx);
     }
-    row.child(new Span().size(11).color(fg(0.4)).mL(6).text(clockLabel(m.ts)));
+    row.child(new Span().size(11).color(rForeground(0.4)).mL(6).text(clockLabel(m.ts)));
     return row;
   }
 
@@ -433,7 +437,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
         .ellipsis()
         .size(13)
         .italic()
-        .color(fg(0.55))
+        .color(rForeground(0.55))
         .bindText(computed(() => (convo.topic.get() ? '"' + convo.topic.get() + '"' : ""))),
     )
     .child(topicBtn);

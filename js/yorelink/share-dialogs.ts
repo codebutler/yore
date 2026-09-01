@@ -21,7 +21,7 @@ import { mountWindow } from "../app-mount.ts";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../window-actions.ts";
 import { on as busOn } from "../bus.ts";
 import { copyText } from "../clipboard.ts";
-import { Box, Button, Label, Span, rForeground, rWarning } from "../../sdk/gui/toolkit.ts";
+import { Box, Button, Label, Span, rAccent, rForeground, rWarning } from "../../sdk/gui/toolkit.ts";
 import type { WindowHandle } from "../../sdk/platform/window.ts";
 
 // A collab session participant, as reported by y-session's onStatusChange
@@ -85,12 +85,7 @@ export function makeShareInfo({
   function renderList() {
     if (!listEl) return;
     const badge = (text: string) =>
-      new Span(text)
-        .flexNone()
-        .size(11)
-        .color("rgb(var(--c-accent))")
-        .border("rgb(var(--c-accent) / 0.5)")
-        .padX(4);
+      new Span(text).flexNone().size(11).color(rAccent()).border(rAccent(0.5)).padX(4);
     listEl.replaceChildren(
       ...participants.map((p) => {
         const row = new Box()

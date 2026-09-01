@@ -11,7 +11,7 @@ import {
   RButton as Button,
   Icon,
   RInput as Input,
-  RSpan as Span,
+  Span,
   RWindow as Window,
   rAccent as accent,
   rForeground as fg,

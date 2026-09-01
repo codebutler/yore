@@ -223,13 +223,13 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   // ── statusbar ──
   // One inline line rebuilt on selection/filter/set change; the set label is
   // a hyperlink to its upstream source when one is configured.
-  function sep(): Widget {
+  function sep(): Span {
     return new Span().text("  ·  ");
   }
-  function setLabelWidget(set: IconSet): Widget | Link {
+  function setLabelWidget(set: IconSet): Span | Link {
     return set.source ? new Link(set.source, set.label) : new Span().text(set.label);
   }
-  function nounCredit(d: GlyphData, file: string): Widget {
+  function nounCredit(d: GlyphData, file: string): Span {
     const a = d.nounAttribution[file];
     const span = new Span();
     if (!a) return span.text("(attribution missing — add to noun-project/attribution.json)");
@@ -243,7 +243,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     const d = data.get();
     if (!d) return line;
     const sel = activeSelection.get();
-    const parts: Array<Widget | Link> = [];
+    const parts: Array<Span | Link> = [];
     if (sel) {
       const set = SET_BY_ID[sel.setId];
       const stem = sel.file.replace(/\.svg$/, "");

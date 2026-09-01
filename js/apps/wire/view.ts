@@ -24,7 +24,7 @@ import {
   Window,
   RBox as TableCellBox,
   RButton as TableCellButton,
-  RSpan as TableCellSpan,
+  Span as TableCellSpan,
   accent,
   computed,
   effect,
@@ -32,6 +32,7 @@ import {
   rAccent,
   rForeground,
   rTransparent,
+  rWindow,
   signal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -299,7 +300,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .flexNone()
     .child(
       new Span()
-        .color(fg(0.7))
+        .color(rForeground(0.7))
         .size(14)
         .bindText(computed(() => countLabel(store.resultCount(), "result"))),
     )
@@ -340,7 +341,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
           row.child(
             new Span(w.label)
               .grow()
-              .cursor("var(--cursor-pointer)")
+              .cursor("pointer")
               .tooltip("Click to run this search")
               .onClick(() => {
                 queryText.set(w.query);
@@ -353,12 +354,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
           );
           if (w.hits > 0) {
             row.child(
-              new Span(String(w.hits))
-                .bg(accent())
-                .color("var(--bg-window)")
-                .padX(6)
-                .rounded(8)
-                .size(12),
+              new Span(String(w.hits)).bg(rAccent()).color(rWindow()).padX(6).rounded(8).size(12),
             );
           }
           row.child(
@@ -450,8 +446,10 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
               .bg(c.online ? "rgb(51 187 51)" : fg(0.3))
               .tooltip(c.online ? "Online" : "Offline"),
           );
-          row.child(new Span(c.name).grow().color(fg()));
-          row.child(new Span(c.online ? `${c.libCount} files` : "offline").color(fg(0.6)).size(13));
+          row.child(new Span(c.name).grow().color(rForeground()));
+          row.child(
+            new Span(c.online ? `${c.libCount} files` : "offline").color(rForeground(0.6)).size(13),
+          );
           row.child(
             new GhostButton("×")
               .color(fg(0.6))
@@ -574,12 +572,12 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .child(taggedRow)
     .child(
       new Span()
-        .color(fg(0.7))
+        .color(rForeground(0.7))
         .size(14)
         .bindText(computed(() => store.libraryStats().kinds)),
     )
     .child(
-      new Span().color(fg()).bindText(
+      new Span().color(rForeground()).bindText(
         computed(() => {
           const s = store.libraryStats();
           const when = s.lastScan ? new Date(s.lastScan).toLocaleTimeString() : "never";
@@ -766,8 +764,10 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         computed(() => store.lobbyLines()),
         (line: LobbyLine) => {
           const row = new Box().padY(1);
-          row.child(new Span(line.screenName + ": ").color(accent()).weight(700));
-          row.child(new Span(line.body).color(line.kind === "self" ? fg(0.7) : fg()));
+          row.child(new Span(line.screenName + ": ").color(rAccent()).weight(700));
+          row.child(
+            new Span(line.body).color(line.kind === "self" ? rForeground(0.7) : rForeground()),
+          );
           return row;
         },
         new Box().flexCol(),
@@ -785,7 +785,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .child(
       each(
         computed(() => store.lobbyMembers()),
-        (name) => new Span(name).padX(8).color(fg()),
+        (name) => new Box().display("contents").child(new Span(name).padX(8).color(rForeground())),
         new Box().flexCol(),
       ),
     );

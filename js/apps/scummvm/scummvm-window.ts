@@ -21,7 +21,7 @@
 import { isMobile } from "../../mobile.ts";
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { Box, InlineCode, Progress, Span, rRgb } from "../../../sdk/gui/toolkit.ts";
+import { Box, InlineCode, Progress, Span, rHex, rRgb } from "../../../sdk/gui/toolkit.ts";
 import { createEngineHost } from "../../../sdk/platform/engine-host.ts";
 
 export interface ScummvmDriver {
@@ -68,11 +68,11 @@ export function createScummvmDriver(container: Box): ScummvmDriver {
     .display("none")
     .children([
       new Span("ScummVM")
-        .font("'Workbench', monospace")
+        .workbenchFont()
         .size(40)
         .letterSpacing(0.14)
-        .color("#e8a33d")
-        .textShadow("0 2px 0 rgb(0 0 0 / 0.7)"),
+        .color(rHex("#e8a33d"))
+        .textShadow(rRgb(0, 0, 0, 0.7), 0, 2, 0),
       new Span("Engine artifacts not vendored.").size(16).opacity(0.85),
       readmeHint,
     ]);
@@ -92,11 +92,11 @@ export function createScummvmDriver(container: Box): ScummvmDriver {
     .font("'VT323', monospace")
     .child(
       new Span("ScummVM")
-        .font("'Workbench', monospace")
+        .workbenchFont()
         .size(40)
         .letterSpacing(0.14)
-        .color("#e8a33d")
-        .textShadow("0 2px 0 rgb(0 0 0 / 0.7)"),
+        .color(rHex("#e8a33d"))
+        .textShadow(rRgb(0, 0, 0, 0.7), 0, 2, 0),
     )
     .child(progressLabel);
   placeholderLoading.child(progressBar);
@@ -118,11 +118,11 @@ export function createScummvmDriver(container: Box): ScummvmDriver {
     .display("none")
     .children([
       new Span("ScummVM")
-        .font("'Workbench', monospace")
+        .workbenchFont()
         .size(40)
         .letterSpacing(0.14)
-        .color("#e8a33d")
-        .textShadow("0 2px 0 rgb(0 0 0 / 0.7)"),
+        .color(rHex("#e8a33d"))
+        .textShadow(rRgb(0, 0, 0, 0.7), 0, 2, 0),
       new Span("Failed to start — see console.").size(16).opacity(0.85),
     ]);
   stage.children([placeholderEmpty, placeholderLoading, placeholderError]);

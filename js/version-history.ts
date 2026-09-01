@@ -92,7 +92,7 @@ function renderDiff(tk: Toolkit, panel: BoxWidget, versionBody: string, currentB
     else if (line.kind === "add") row.color(tk.share(1)).bg(tk.share(0.08));
     const marker = new Span(line.kind === "del" ? "−" : line.kind === "add" ? "+" : " ")
       .flexNone()
-      .w("1ch")
+      .w(tk.ch(1))
       .noSelect();
     const text = new Span(line.text || " ");
     row.child(marker).child(text);

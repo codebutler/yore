@@ -17,7 +17,17 @@
 // scroll out of view). Notes are one Canvas widget wider than the scroll pane;
 // tick() only advances the horizontal scroll position.
 
-import { Box, Canvas, Icon, Span, accent, fg, monoFont } from "../../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Canvas,
+  Icon,
+  Span,
+  accent,
+  fg,
+  monoFont,
+  rHex,
+  rTransparent,
+} from "../../../sdk/gui/toolkit.ts";
 
 const PX_PER_SEC = 60;
 const PLAYHEAD_FRAC = 0.5;
@@ -133,24 +143,26 @@ export function mountSequencer(host: Box): SequencerHandle {
         .flexNone()
         .w(10)
         .h(10)
-        .rounded("50%")
+        .rounded(999)
         .cursor("pointer")
-        .onClick((event) => {
-          event.consume();
+        .onClick(() => {
           const nowMuted = !state.muted.has(i);
           if (nowMuted) state.muted.add(i);
           else state.muted.delete(i);
           row.color(fg(nowMuted ? 0.45 : 0.85));
-          dot.bg(nowMuted ? "transparent" : color).border(nowMuted ? color : "transparent");
+          dot
+            .bg(nowMuted ? rTransparent() : rHex(color))
+            .border(nowMuted ? rHex(color) : rTransparent());
           renderCanvas(state);
           if (state.onMuteToggle) {
             const channel = typeof t.channel === "number" ? t.channel : -1;
             state.onMuteToggle(i, channel, nowMuted);
           }
+          return { type: "consume" };
         });
       const muted = state.muted.has(i);
       row.color(fg(muted ? 0.45 : 0.85));
-      dot.bg(muted ? "transparent" : color).border(muted ? color : "transparent");
+      dot.bg(muted ? rTransparent() : rHex(color)).border(muted ? rHex(color) : rTransparent());
 
       const name = new Span(trackName(t, i)).growAuto().minW(0).ellipsis();
 

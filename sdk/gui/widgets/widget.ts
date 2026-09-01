@@ -85,6 +85,17 @@ export const rRgb = (red: number, green: number, blue: number, opacity = 1): Rgb
   rgb: [red, green, blue],
   opacity,
 });
+export const rHex = (value: string, opacity = 1): RgbColor => {
+  const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value);
+  if (!match) throw new Error(`invalid retained hex color: ${value}`);
+  const hex =
+    match[1].length === 3 ? [...match[1]].map((digit) => digit + digit).join("") : match[1];
+  const packed = Number.parseInt(hex, 16);
+  return {
+    rgb: [(packed >> 16) & 0xff, (packed >> 8) & 0xff, packed & 0xff],
+    opacity,
+  };
+};
 export const rTransparent = (): ThemeColor => ({ rgb: [0, 0, 0], opacity: 0 });
 export const px = (value: number): Length => ({ unit: "px", value });
 export const em = (value: number): Length => ({ unit: "em", value });
@@ -263,6 +274,10 @@ export class RWidget extends RetainedNode {
 
   block(): this {
     return this.layout({ mode: "block" });
+  }
+
+  inlineBlock(): this {
+    return this.layout({ mode: "block", inline: true });
   }
 
   items(value: "start" | "center" | "end" | "stretch"): this {
@@ -618,9 +633,15 @@ export class RWidget extends RetainedNode {
     return this.own(effect(() => this.paint({ shadows: value.get() })));
   }
 
-  translate(x: number, y: number): this {
+  translate(x: number | Length, y: number | Length): this {
     return this.paint({
       transform: { ...this.state.paint.transform, translateX: x, translateY: y },
+    });
+  }
+
+  transformOrigin(x: "left" | "center" | "right", y: "top" | "center" | "bottom"): this {
+    return this.paint({
+      transform: { ...this.state.paint.transform, originX: x, originY: y },
     });
   }
 
@@ -647,6 +668,10 @@ export class RWidget extends RetainedNode {
     delayMs = 0,
   ): this {
     return this.paint({ motion: { properties, durationMs, easing, delayMs } });
+  }
+
+  marquee(durationMs: number, steps: number): this {
+    return this.paint({ animation: { kind: "marquee", durationMs, steps } });
   }
 
   color(value: ThemeColor): this {
@@ -732,8 +757,21 @@ export class RWidget extends RetainedNode {
     return this.paint({ typography: { ...this.state.paint.typography, family: "display" } });
   }
 
+  workbenchFont(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, family: "workbench" } });
+  }
+
   technicalFont(): this {
     return this.paint({ typography: { ...this.state.paint.typography, family: "technical" } });
+  }
+
+  textShadow(color: ThemeColor, offsetX = 0, offsetY = 2, blur = 0): this {
+    return this.paint({
+      typography: {
+        ...this.state.paint.typography,
+        textShadow: { color, offsetX, offsetY, blur },
+      },
+    });
   }
 
   handwritingFont(): this {

@@ -3,7 +3,7 @@
 // crosses the existing html-canvas boundary.
 
 import { hostsEnabled, captureWindow } from "../html-canvas.ts";
-import { bgWindow, Canvas, fg, Span, Widget } from "../../sdk/gui/toolkit.ts";
+import { bgWindow, Canvas, fg, Span, Widget, rForeground } from "../../sdk/gui/toolkit.ts";
 import { taskbarEdge } from "./edge.ts";
 
 const HOVER_DELAY = 320;
@@ -93,13 +93,14 @@ export function attachPreview(btn: Widget, getWindow: () => HTMLElement | null):
 
   const ensurePopover = () => {
     if (popover) return;
-    title = new Span()
+    const titleWidget = new Span()
       .size(13)
       .lineHeight(1.1)
-      .color(fg(0.85))
+      .color(rForeground(0.85))
       .maxW(MAX_W)
-      .overflow("hidden")
+      .clip()
       .ellipsis();
+    title = titleWidget;
     thumbnail = new Canvas().border(fg(0.15)).bg(bgWindow());
     popover = new PreviewSurface()
       .flexCol()
@@ -113,7 +114,7 @@ export function attachPreview(btn: Widget, getWindow: () => HTMLElement | null):
       .translate(0, 4)
       .transition("opacity, transform", 120)
       .ariaHidden()
-      .children([title, thumbnail])
+      .children([titleWidget, thumbnail])
       .mount();
   };
 

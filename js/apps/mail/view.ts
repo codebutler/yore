@@ -25,7 +25,7 @@ import {
   rAccent as retainedAccent,
   rForeground as retainedFg,
   RBox as TableCellBox,
-  RSpan as TableCellSpan,
+  Span as TableCellSpan,
   type SidebarGroup,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
@@ -175,10 +175,10 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
   }
 
   // ── preview pane ────────────────────────────────────────────────────────────
-  const headLabel = (t: string) => new Span().text(t).weight(700).color(fg(0.7));
+  const headLabel = (t: string) => new Span().text(t).weight(700).color(retainedFg(0.7));
   const fromValue = new Span()
     .cursor("pointer")
-    .color(accent())
+    .color(retainedAccent())
     .onClick(() => opts.onFromClick());
   const toValue = new Span();
   const subjValue = new Span();
@@ -232,7 +232,7 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
   // ── statusbar (identity) ─────────────────────────────────────────────────────
   const idValue = new Span()
     .cursor("pointer")
-    .color(fg(0.85))
+    .color(retainedFg(0.85))
     .ellipsis()
     .onClick(() => opts.onCopyAddress());
   const copyBtn = new ToolButton()
@@ -250,7 +250,12 @@ export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailVie
     .bg(accent(0.06))
     .size(14)
     .color(fg(0.5))
-    .children([new Span().text("Your address:").color(fg(0.6)), idValue, new Spacer(), copyBtn]);
+    .children([
+      new Span().text("Your address:").color(retainedFg(0.6)),
+      idValue,
+      new Spacer(),
+      copyBtn,
+    ]);
 
   const root = new Window(chrome)
     .flexCol()

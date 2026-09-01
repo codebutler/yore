@@ -19,7 +19,7 @@ import {
   RWindow as Window,
   RBox as Box,
   Label,
-  RSpan as Span,
+  Span,
   RStatusBar as StatusBar,
   RGhostButton as GhostButton,
   RListRow as ListRow,

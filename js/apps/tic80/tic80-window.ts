@@ -28,7 +28,7 @@ import { readVfsTree, ensureVfsDir } from "../../wasm-fs/index.ts";
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
 import { type Dispose, observeElementSize } from "../../../sdk/platform/dom.ts";
-import { Box, Icon, Span } from "../../../sdk/gui/toolkit.ts";
+import { Box, Icon, Span, rHex } from "../../../sdk/gui/toolkit.ts";
 import { createEngineHost, type EngineHost } from "../../../sdk/platform/engine-host.ts";
 import { bootEngine, shutdownEngine, getInstance, typeCommand } from "./engine.ts";
 
@@ -83,7 +83,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
     .m(0)
     .size(18)
     .letterSpacing(0.04)
-    .color("#b13e53");
+    .color(rHex("#b13e53"));
   const errorOverlay = new Box()
     .absolute()
     .inset(0)

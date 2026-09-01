@@ -7,7 +7,7 @@ import {
   RGhostButton as GhostButton,
   Grid,
   Icon,
-  RSpan as Span,
+  Span,
   rAccent as accent,
   rForeground as fg,
   rTransparent as transparent,

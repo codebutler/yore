@@ -11,7 +11,7 @@ import {
   Icon,
   RInput,
   RListbox,
-  RSpan,
+  Span,
   percent,
   rAccent,
   rForeground,
@@ -175,7 +175,7 @@ function initializePathBar(
       .padY(4)
       .items("center")
       .child(new Icon("folder").w(14).h(14).flexNone())
-      .child(new RSpan(item.label).flexNone().nowrap());
+      .child(new Span(item.label).flexNone().nowrap());
   }
 
   function acceptCompletion(item: Completion): void {
@@ -415,7 +415,7 @@ function initializePathBar(
     let accumulated = "";
     segments.forEach((segment, index) => {
       if (index > 0) {
-        const separator = new RSpan("/").flexNone().color(rForeground(0.45)).padX(1);
+        const separator = new Span("/").flexNone().color(rForeground(0.45)).padX(1);
         scroll.child(separator);
         crumbWidgets.push(separator);
       }

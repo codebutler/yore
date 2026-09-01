@@ -8,7 +8,6 @@ import {
   Window,
   Box,
   Span,
-  RSpan,
   Toolbar,
   ToolButton,
   Segmented,
@@ -68,7 +67,7 @@ export function buildCalendarView(
     .w(300)
     .flexNone()
     .mL(2);
-  const title = new RSpan().weight(700).size(16).color(rForeground(0.9)).align("center");
+  const title = new Span().weight(700).size(16).color(rForeground(0.9)).align("center");
   const todayBtn = new ToolButton()
     .icon("calendar-2")
     .tooltip("Jump to today")

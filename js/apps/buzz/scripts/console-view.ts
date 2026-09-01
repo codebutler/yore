@@ -3,7 +3,7 @@
 
 import {
   CodeBlock,
-  RSpan as Span,
+  Span,
   RStatusBar as StatusBar,
   RWindow as Window,
   rWindow as bgWindow,

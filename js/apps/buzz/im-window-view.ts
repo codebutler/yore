@@ -19,6 +19,7 @@ import {
   fg,
   rAccent,
   rForeground,
+  rHex,
   signal,
   type Signal,
   type WindowChrome,
@@ -71,7 +72,7 @@ function bodySpan(body: Body): Span {
     if (st.bold) span.weight(700);
     if (st.italic) span.italic();
     if (st.underline) span.underline();
-    if (st.color) span.color(st.color);
+    if (st.color) span.color(rHex(st.color));
   }
   return span;
 }
@@ -132,9 +133,9 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
         .italic()
         .color(fg(0.5))
         .letterSpacing(0.03)
-        .child(new Span().color(accent(0.4)).text(" — "))
+        .child(new Span().color(rAccent(0.4)).text(" — "))
         .child(new Span().text(m.system))
-        .child(new Span().color(accent(0.4)).text(" — "));
+        .child(new Span().color(rAccent(0.4)).text(" — "));
     }
     const fromSelf = m.direction === "out";
     const row = new Box().mY(2).wrapAnywhere();
@@ -143,7 +144,7 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
         .weight(400)
         .letterSpacing(0.03)
         .mR(6)
-        .color(fromSelf ? accent(1) : fg(0.85))
+        .color(fromSelf ? rAccent(1) : rForeground(0.85))
         .text(m.screenName + ":"),
     );
     row.child(bodySpan(m.body));

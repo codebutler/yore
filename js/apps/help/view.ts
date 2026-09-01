@@ -33,7 +33,7 @@ import {
   Toolbar,
   NavGroup,
   RTree as Tree,
-  RSpan as Span,
+  Span,
   RSplitView as SplitView,
   RListRow as ListRow,
   bindRetained as bindWidget,

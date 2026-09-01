@@ -24,7 +24,7 @@
 // sdk/gui stays decoupled from js/: layeredBaseSheets + the keyboard broker
 // are reached via runtime dynamic import(), same seam surface.ts uses.
 
-import { Box, Icon, Span, Widget, signal, type ClickInfo } from "./toolkit.ts";
+import { Box, Icon, Span, Widget, em, signal, type ClickInfo } from "./toolkit.ts";
 import {
   EDGE_MARGIN,
   Z_BANDS,
@@ -927,7 +927,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
   if (it.trailingIcon) {
     row.child(it.trailingIcon.opacity(0.55));
   }
-  if (hasSub) row.child(new Span("▸").opacity(0.7).size("0.9em"));
+  if (hasSub) row.child(new Span("▸").opacity(0.7).size(em(0.9)));
   if (it.indicator) {
     const indicator = new MenuIndicator(it.indicator, !!it.current);
     row.setIndicator(indicator).child(indicator);

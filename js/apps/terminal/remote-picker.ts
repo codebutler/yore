@@ -24,7 +24,7 @@ import {
   Label,
   RInput as Input,
   Notice,
-  RSpan as Span,
+  Span,
   SelectList,
   rForeground,
   rInput,

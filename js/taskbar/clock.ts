@@ -8,7 +8,7 @@
 import { now } from "../time.ts";
 import { toggleAppVisibility } from "../app-registry.ts";
 import { isMobile } from "../mobile.ts";
-import { Box, Span, accent, fg } from "../../sdk/gui/toolkit.ts";
+import { Box, Span, accent, computed, fg, rForeground, signal } from "../../sdk/gui/toolkit.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -28,15 +28,18 @@ function fmtDate(d: Date) {
 
 export function createClock(): Box {
   const mobile = isMobile();
+  const narrowQuery = matchMedia("(max-width: 640px)");
+  const narrowViewport = signal(narrowQuery.matches);
+  const updateNarrowViewport = (event: MediaQueryListEvent) => narrowViewport.set(event.matches);
+  narrowQuery.addEventListener("change", updateNarrowViewport);
   const time = new Span()
-    .controlId("yore-clock-time")
-    .whiteSpace("nowrap")
+    .nowrap()
     .weight(500)
     .when(mobile, (time) => time.size(16));
   const date = new Span()
-    .controlId("yore-clock-date")
-    .whiteSpace("nowrap")
-    .color(fg(0.55))
+    .nowrap()
+    .color(rForeground(0.55))
+    .bindVisible(computed(() => mobile || !narrowViewport.get()))
     .when(mobile, (date) => date.size(11));
   const clock = new Box()
     .inlineFlex()
@@ -54,6 +57,7 @@ export function createClock(): Box {
     .child(time)
     .child(date)
     .onClick(() => toggleAppVisibility("clock"));
+  clock.own(() => narrowQuery.removeEventListener("change", updateNarrowViewport));
 
   let timer: ReturnType<typeof setInterval> | null = null;
   const tick = () => {

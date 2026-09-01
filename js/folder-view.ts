@@ -506,7 +506,7 @@ export function createFolderView(opts: {
   }
 
   async function buildListBody(entries: readonly FolderEntry[], listErr: Error | null) {
-    const { Box: ToolkitBox, DataTable, RGlyph, RSpan } = await import("../sdk/gui/toolkit.ts");
+    const { Box: ToolkitBox, DataTable, RGlyph, Span } = await import("../sdk/gui/toolkit.ts");
     const wrap = document.createElement("div");
     wrap.className = "yore-folder-view-list-wrap";
 
@@ -627,12 +627,12 @@ export function createFolderView(opts: {
               }),
             );
             upgradeGlyphSpecWhenDetected(r, (spec) => glyph.spec(spec));
-            return new RSpan()
+            return new Span()
               .inlineFlex()
               .items("center")
               .gap(6)
               .child(glyph)
-              .child(new RSpan(r.label || r.name || ""));
+              .child(new Span(r.label || r.name || ""));
           },
         },
         { id: "type", header: "Kind", sortable: true, width: 110, accessor: (r) => kindLabel(r) },

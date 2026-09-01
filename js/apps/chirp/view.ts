@@ -33,6 +33,7 @@ import {
 import {
   rAccent as retainedAccent,
   rForeground as retainedFg,
+  autoLength,
   percent,
   type MediaPlayer,
 } from "../../../sdk/gui/toolkit.ts";
@@ -251,10 +252,10 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         if (start > last) box.child(new Span(str.slice(last, start)));
         if (sigil === "@") {
           const pk = resolveMention(word) || "";
-          const span = new Span("@" + word).color(accent(1));
+          const span = new Span("@" + word).color(retainedAccent(1));
           if (pk) {
             span
-              .cursor("var(--cursor-pointer)")
+              .cursor("pointer")
               .hover((s) => s.underline())
               .onClick(() => openProfile(pk, word));
           }
@@ -263,8 +264,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           const tag = word.toLowerCase();
           box.child(
             new Span("#" + word)
-              .color(accent(1))
-              .cursor("var(--cursor-pointer)")
+              .color(retainedAccent(1))
+              .cursor("pointer")
               .hover((s) => s.underline())
               .onClick(() => openHashtag(tag)),
           );
@@ -324,7 +325,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .child(avatar(target.author, 24))
           .child(new Bold(name))
           .child(new Span("@" + shortPubkey(target.author)).opacity(0.55))
-          .child(new Span(relTime(target.ts, now().getTime())).opacity(0.55).mL("auto")),
+          .child(new Span(relTime(target.ts, now().getTime())).opacity(0.55).mL(autoLength())),
       )
       .child(linkify(target.text || "").mT(2));
   }
@@ -377,7 +378,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
               .onClick(() => openProfile(ev.author, displayName)),
           )
           .child(new Span("@" + shortPubkey(ev.author)).opacity(0.55))
-          .child(new Span(relTime(ev.ts, now().getTime())).opacity(0.55).mL("auto")),
+          .child(new Span(relTime(ev.ts, now().getTime())).opacity(0.55).mL(autoLength())),
       );
       card.child(linkify(ev.text || "").mT(2));
       if (ev.media) card.child(mediaWidget(ev));
@@ -1168,7 +1169,10 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .hover((s) => s.bg(fg(0.06)))
       .child(new Bold(list.name))
       .child(
-        new Span(`${n} ${n === 1 ? "member" : "members"}`).opacity(0.55).mL("auto").tabularNums(),
+        new Span(`${n} ${n === 1 ? "member" : "members"}`)
+          .opacity(0.55)
+          .mL(autoLength())
+          .tabularNums(),
       )
       .onClick(() => openListFeed(list.id));
   }

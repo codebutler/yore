@@ -321,12 +321,14 @@ export interface LinearGradientState {
 }
 
 export interface TransformState {
-  readonly translateX?: number;
-  readonly translateY?: number;
+  readonly translateX?: number | Length;
+  readonly translateY?: number | Length;
   readonly scaleX?: number;
   readonly scaleY?: number;
   readonly rotateDegrees?: number;
   readonly rotateYDegrees?: number;
+  readonly originX?: "left" | "center" | "right";
+  readonly originY?: "top" | "center" | "bottom";
 }
 
 export type MotionProperty =
@@ -343,6 +345,12 @@ export interface MotionState {
   readonly durationMs: number;
   readonly delayMs?: number;
   readonly easing: "linear" | "ease" | "ease-in" | "ease-out" | "ease-in-out";
+}
+
+export interface AnimationState {
+  readonly kind: "marquee";
+  readonly durationMs: number;
+  readonly steps: number;
 }
 
 export interface PaintRefinementState {
@@ -375,6 +383,7 @@ export interface TypographyState {
     | "classic-mono"
     | "serif"
     | "display"
+    | "workbench"
     | "technical"
     | "handwriting";
   readonly size?: number | Length | "inherit";
@@ -394,6 +403,7 @@ export interface TypographyState {
   readonly preWrap?: boolean;
   readonly wordBreak?: "normal" | "break-all" | "break-word";
   readonly tabularNumbers?: boolean;
+  readonly textShadow?: Omit<ShadowState, "spread" | "inset">;
 }
 
 export type PaintRecipe =
@@ -457,6 +467,7 @@ export interface PaintState {
   readonly outline?: OutlineState;
   readonly transform?: TransformState;
   readonly motion?: MotionState;
+  readonly animation?: AnimationState;
   readonly states?: NamedPaintStates;
   readonly radius?: number;
   readonly opacity?: number;
@@ -545,6 +556,7 @@ export interface GlyphState {
     readonly badge?: number;
     readonly accent?: number;
   };
+  readonly inheritForeground?: boolean;
   readonly isAlias: boolean;
   readonly isShared: boolean;
   readonly isSyncing: boolean;

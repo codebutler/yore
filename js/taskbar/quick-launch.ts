@@ -11,14 +11,14 @@ import {
 } from "../vfs/index.ts";
 import { APPS, loadAppModule, openApp } from "../app-registry.ts";
 import { openEntry, type OpenableEntry } from "../file-opener.ts";
-import { paintGlyph, glyphForEntry, glyphForApp } from "../icon-glyph.ts";
+import { glyphForEntry, glyphForApp } from "../icon-glyph.ts";
 import type { GlyphSpec } from "../icon-glyph.ts";
 import { isMobile } from "../mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {
   Box,
-  Span,
+  Glyph,
   bindWidget,
   computed,
   each,
@@ -230,18 +230,14 @@ export function createQuickLaunch(onLaunch: () => void): Box {
     const glyph = bindWidget(() => {
       const spec = model.resolved.get()?.glyph;
       if (!spec) return new Box().w(12).h(12).border(fg(0.45), 1, "dashed");
-      const host = new Span()
-        .inlineFlex()
-        .items("center")
-        .justify("center")
-        .w(glyphSize)
-        .h(glyphSize);
-      host.attachPlatform((el) => {
-        paintGlyph(el, spec);
-        const glyph = el.firstElementChild;
-        glyph?.setAttribute("style", `width:${glyphSize}px;height:${glyphSize}px`);
-      });
-      return host;
+      return new Glyph(spec, {
+        box: glyphSize,
+        icon: glyphSize,
+        overlay: 9,
+        overlayOffset: -3,
+        badge: 6,
+        accent: 1,
+      }).inheritForeground();
     })
       .inlineFlex()
       .items("center")

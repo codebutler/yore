@@ -15,7 +15,7 @@ import {
   RBox as Box,
   Label,
   Icon,
-  RSpan as Span,
+  Span,
   RTextArea as TextArea,
   rForeground as fg,
   rAccent as accent,

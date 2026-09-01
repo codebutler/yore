@@ -13,7 +13,7 @@ import {
   computed,
   RButton as CellButton,
   Icon as CellIcon,
-  RSpan as CellSpan,
+  Span as CellSpan,
   rAccent,
   rDanger,
   rForeground,

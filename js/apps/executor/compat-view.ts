@@ -15,7 +15,6 @@ import {
   Dot,
   Badge as RetainedBadge,
   RBox as RetainedBox,
-  RSpan as RetainedSpan,
   Notice as RetainedNotice,
   Select,
   Segmented,
@@ -63,7 +62,7 @@ function retainedRatingColor(rating: CompatRating) {
 function ratingCell(rating: CompatRating): RetainedBox {
   const cell = new RetainedBox().flexRow().gap(6);
   cell.child(new Dot(8).bg(retainedRatingColor(rating)));
-  return cell.child(new RetainedSpan(rating));
+  return cell.child(new Span(rating));
 }
 
 // A label/value line in the detail pane; `value` may be any widget (a Link).

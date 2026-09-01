@@ -40,13 +40,13 @@ import {
   effect,
   accent,
   rAccent,
+  rForeground,
   rRgb,
   fg,
   bgWindow,
   monoFont,
-  type ClickInfo,
+  type PressSample,
   type Signal,
-  type Widget,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
@@ -310,24 +310,24 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
 
   // A single passive indicator glyph (hard disk, network, …). Flashes when
   // the backend pulses activity for this kind.
-  function indicator(dev: MachineDevice): Widget {
+  function indicator(dev: MachineDevice): Span {
     const icon = new Icon(DEVICE_GLYPH[dev.kind]).w(14).h(14);
     armActivityFlash(dev, icon);
     return new Span()
       .inlineFlex()
       .items("center")
-      .color(fg(0.45))
+      .color(rForeground(0.45))
       .tooltip(dev.label ?? DEVICE_TIP[dev.kind])
       .child(icon);
   }
 
   // The CD/DVD indicator when the backend can hot-swap media: a clickable glyph
   // that opens Insert CD Image and, once occupied, Eject.
-  function cdControl(dev: MachineDevice, inserted: boolean, busy: boolean): Widget {
-    const openCdMenu = (e: ClickInfo): void => {
+  function cdControl(dev: MachineDevice, inserted: boolean, busy: boolean): Span {
+    const openCdMenu = (e: PressSample): void => {
       openMenu({
-        x: e.left,
-        y: e.top,
+        x: e.bounds.left,
+        y: e.bounds.top,
         items: [
           {
             label: "Insert CD Image…",
@@ -363,9 +363,9 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
     return new Span()
       .inlineFlex()
       .items("center")
-      .color(inserted ? accent(0.9) : fg(0.55))
-      .cursor("var(--cursor-pointer)")
-      .hover((s) => s.color(accent(1)))
+      .color(inserted ? rAccent(0.9) : rForeground(0.55))
+      .cursor("pointer")
+      .hover((s) => s.color(rAccent(1)))
       .tooltip(`${dev.label ?? DEVICE_TIP[dev.kind]} — ${state}`)
       .child(icon)
       .onClick(openCdMenu);

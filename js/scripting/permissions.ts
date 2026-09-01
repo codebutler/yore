@@ -114,12 +114,7 @@ export function createScriptPermissionGate() {
     },
     ask: async (appId: string, label: string) => {
       const { customDialog } = await import("../dialog.ts");
-      const {
-        RBox: Box,
-        Bold,
-        RSpan: Span,
-        Label: TextLabel,
-      } = await import("../../sdk/gui/toolkit.ts");
+      const { RBox: Box, Bold, Span, Label: TextLabel } = await import("../../sdk/gui/toolkit.ts");
       const body = new Box()
         .child(
           new Box().children([

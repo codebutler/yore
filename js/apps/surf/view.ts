@@ -36,7 +36,7 @@ import {
   NavGroup,
   WebView,
   EngineSurface,
-  RSpan as Span,
+  Span,
   Form,
   Sidebar,
   Throbber,

@@ -14,7 +14,7 @@ import {
   RButton as Button,
   RCheckbox as Checkbox,
   rForeground as fg,
-  RSpan as Span,
+  Span,
   rTransparent as transparent,
   type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";

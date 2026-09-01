@@ -15,7 +15,7 @@ import {
 } from "./file-opener.ts";
 import {
   RBox as Box,
-  RSpan as Span,
+  Span,
   Bold,
   Icon,
   signal,

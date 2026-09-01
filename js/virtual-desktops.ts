@@ -234,6 +234,7 @@ export function createDesktopBuzz(): Box {
     .items("center")
     .justify("center")
     .h("100%")
+    .color(fg(0.9))
     .bindTooltip(label)
     .child(grid)
     .onRightClick((event) => {

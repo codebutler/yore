@@ -31,7 +31,15 @@
 // DOM-free end to end (#627 Phase 3): checked with the no-DOM lib by
 // tsconfig.nodom.json.
 
-import { Box, Span, Label, Button, rRgb, type Widget } from "../../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Span,
+  Label,
+  Button,
+  rRgb,
+  type RWidget as RetainedWidget,
+  type Widget,
+} from "../../../sdk/gui/toolkit.ts";
 import {
   requireCurrent as currentMailIdentity,
   loadOrCreate as loadMailIdentity,
@@ -62,9 +70,9 @@ interface EnvelopeSlice {
   fromName?: string;
 }
 
-function appendRow(card: Box, label: string, value: Widget): void {
+function appendRow(card: Box, label: string, value: Widget | RetainedWidget): void {
   const row = new Box().gridCols("70px 1fr").gap(6).size(13);
-  row.child(new Span(label).color("rgba(0, 0, 0, 0.5)").size(12));
+  row.child(new Span(label).color(rRgb(0, 0, 0, 0.5)).size(12));
   row.child(value);
   card.child(row);
 }

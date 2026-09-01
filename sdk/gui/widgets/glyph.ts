@@ -44,6 +44,11 @@ export class RGlyph extends RWidget {
     return this.content({ glyph: this.#glyph });
   }
 
+  inheritForeground(value = true): this {
+    this.#glyph = { ...this.#glyph, inheritForeground: value };
+    return this.content({ glyph: this.#glyph });
+  }
+
   syncing(value: boolean): this {
     this.#glyph = { ...this.#glyph, isSyncing: value };
     return this.content({ glyph: this.#glyph });

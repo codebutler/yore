@@ -10,7 +10,7 @@ import {
   LabeledToolButton,
   RWindow as Window,
   RBox as Box,
-  RSpan as Span,
+  Span,
   Icon,
   RButton as Button,
   RCheckbox as Checkbox,

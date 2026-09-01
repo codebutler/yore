@@ -12,7 +12,7 @@ import {
   RBox as Box,
   Label,
   RWidget as Widget,
-  RSpan as Span,
+  Span,
   FieldLabel,
   Fieldset,
   Legend,

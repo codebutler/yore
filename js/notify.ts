@@ -3,7 +3,7 @@
 
 import {
   RBox as Box,
-  RSpan as Span,
+  Span,
   Bold,
   RButton as Button,
   Progress,

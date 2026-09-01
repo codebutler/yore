@@ -12,7 +12,7 @@ import {
   Image,
   Label,
   RSelect as Select,
-  RSpan as Span,
+  Span,
   RWindow as Window,
   rAccent as accent,
   rButton as bgButton,

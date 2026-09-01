@@ -95,6 +95,7 @@ import {
   fr,
   percent,
   px,
+  rHex,
   viewportHeight,
   rgb,
   transparent,
@@ -1114,7 +1115,7 @@ test("retained links and host glyphs keep navigation and metrics semantic", () =
   const glyph = new RGlyph(
     { base: "px-file", overlay: "px-share" },
     { box: 22, icon: 18, overlay: 9, overlayOffset: 1, badge: 8, accent: 0.7, isShared: true },
-  );
+  ).inheritForeground();
 
   expect(link.snapshot()).toMatchObject({
     kind: "link",
@@ -1139,6 +1140,7 @@ test("retained links and host glyphs keep navigation and metrics semantic", () =
             badge: 8,
             accent: 0.7,
           },
+          inheritForeground: true,
           isAlias: false,
           isShared: true,
           isSyncing: false,
@@ -1284,6 +1286,13 @@ test("named paint states and typed typography remain closed retained state", () 
   const modal = new Box().serif().weight(600).backdropBlur(2);
   const focusRow = new Box().focusWithin((style) => style.borderBottom(accent(0.8), 1, "dashed"));
   const handwriting = new Label("Away").handwritingFont();
+  const chrome = new Span("Workbench")
+    .inlineBlock()
+    .translate(ch(2), percent(50))
+    .transformOrigin("left", "center")
+    .workbenchFont()
+    .textShadow(fg(0.4), 1, 2, 3)
+    .marquee(4800, 96);
   const glyph = signal("volume-2");
   const brightness = signal(1);
   const icon = new Icon("volume-2")
@@ -1340,6 +1349,24 @@ test("named paint states and typed typography remain closed retained state", () 
   expect(handwriting.snapshot()).toMatchObject({
     state: { paint: { typography: { family: "handwriting" } } },
   });
+  expect(chrome.snapshot()).toMatchObject({
+    state: {
+      layout: { mode: "block", inline: true },
+      paint: {
+        transform: {
+          translateX: ch(2),
+          translateY: percent(50),
+          originX: "left",
+          originY: "center",
+        },
+        animation: { kind: "marquee", durationMs: 4800, steps: 96 },
+        typography: {
+          family: "workbench",
+          textShadow: { color: fg(0.4), offsetX: 1, offsetY: 2, blur: 3 },
+        },
+      },
+    },
+  });
   expect(prefixedIcon.state.content.icon).toBe("volume-2");
   glyph.set("px-volume-x");
   expect(icon.state.content.icon).toBe("volume-x");
@@ -1377,6 +1404,9 @@ test("input surfaces use the closed theme token", () => {
   expect(card.snapshot()).toMatchObject({
     state: { paint: { background: { token: "input" } } },
   });
+  expect(rHex("#3a7dff", 0.5)).toEqual({ rgb: [58, 125, 255], opacity: 0.5 });
+  expect(rHex("#abc")).toEqual({ rgb: [170, 187, 204], opacity: 1 });
+  expect(() => rHex("currentColor")).toThrow("invalid retained hex color");
 });
 
 test("numeric inputs retain their finite control contract", () => {

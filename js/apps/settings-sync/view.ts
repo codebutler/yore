@@ -6,7 +6,7 @@ import {
   RWindow as Window,
   RBox as Box,
   Label,
-  RSpan as Span,
+  Span,
   RButton as Button,
   RInput as Input,
   EmptyState,

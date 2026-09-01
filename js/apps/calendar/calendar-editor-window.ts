@@ -22,7 +22,6 @@ import {
   RBox as RetainedBox,
   RInput as RetainedInput,
   Radio,
-  RSpan as RetainedSpan,
   type RWidget as RetainedWidget,
 } from "../../../sdk/gui/toolkit.ts";
 import {
@@ -137,7 +136,7 @@ function buildForm(): FormWidgets {
     .flexWrap("wrap")
     .gap(4)
     .grow()
-    .children([startDate, startTime, new Span("→").color(fg(0.5)), endDate, endTime]);
+    .children([startDate, startTime, new Span("→").color(rForeground(0.5)), endDate, endTime]);
 
   const allDay = new Checkbox("All-day").gap(4).size(13);
   const categorySwatch = new Box().w(10).h(10).rounded(2).flexNone();
@@ -250,7 +249,7 @@ function buildForm(): FormWidgets {
     radio.onChange((checked) => {
       if (checked) setRend(value);
     });
-    const labelWidget = new RetainedSpan(label).onClick(() => setRend(value));
+    const labelWidget = new Span(label).onClick(() => setRend(value));
     const choice = new RetainedBox()
       .flexRow()
       .items("center")
@@ -271,7 +270,7 @@ function buildForm(): FormWidgets {
     .children([
       radioChoice(never, "Never", "never"),
       radioChoice(on, "On", "on", until),
-      radioChoice(after, "After", "after", count).child(new RetainedSpan("occurrences")),
+      radioChoice(after, "After", "after", count).child(new Span("occurrences")),
     ]);
   const rendSlot = new Box().grow();
   rendSlot.child(rend);
@@ -479,13 +478,15 @@ async function populateAttendeePicker(
   }
 
   if (peers.length === 0) {
-    form.attendeeList.replaceChildren(
-      new Span("No known peers yet. Open Buzz or send Mail first.")
-        .padX(8)
-        .padY(6)
-        .size(12)
-        .color(fg(0.6)),
-    );
+    form.attendeeList
+      .replaceChildren()
+      .child(
+        new Span("No known peers yet. Open Buzz or send Mail first.")
+          .padX(8)
+          .padY(6)
+          .size(12)
+          .color(rForeground(0.6)),
+      );
     return;
   }
 

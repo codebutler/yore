@@ -27,7 +27,6 @@ import {
   Panel,
   IconButton,
   fg,
-  accent,
   monoFont,
   Img,
   rAccent as retainedAccent,
@@ -321,12 +320,13 @@ function formatWhen(ts: number): string {
  *  list, and the audit log of media uploaded from this desktop with
  *  best-effort per-server delete. */
 export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Promise<void> {
-  const hint = (text: string) => new Span().size(14).color(fg(0.55)).lineHeight(1.35).text(text);
+  const hint = (text: string) =>
+    new Span().size(14).color(retainedFg(0.55)).lineHeight(1.35).text(text);
 
   // ── relays panel ──
   let relays = userRelays();
   let savedRelays = [...relays];
-  const relayStatus = new Span().size(13).color(accent(0.9));
+  const relayStatus = new Span().size(13).color(retainedAccent(0.9));
   const relayListBox = new Box().flexCol();
   const saveBtn = new Button("Save & Publish").nowrap().disabled(true);
 
@@ -338,7 +338,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
     const row = new Box().flexRow().gap(8).items("center").padY(4).padX(2).borderBottom(fg(0.08));
     row.child(new Dot(6).bg(retainedAccent(0.6)));
     return row
-      .child(new Span().grow().minW(0).font(monoFont()).size(14).color(fg(0.9)).text(url))
+      .child(new Span().grow().minW(0).codeFont().size(14).color(retainedFg(0.9)).text(url))
       .child(
         new IconButton("close", "Remove relay").iconSize(12).onClick(() => {
           relays = relays.filter((u) => u !== url);
@@ -440,7 +440,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
   for (const url of blossomServers()) {
     const row = new Box().flexRow().gap(8).items("center").padY(2);
     row.child(new Dot(6).bg(retainedAccent(0.7)));
-    row.child(new Span().font(monoFont()).size(14).color(fg(0.85)).text(url));
+    row.child(new Span().codeFont().size(14).color(retainedFg(0.85)).text(url));
     serversPanel.child(row);
   }
   serversPanel.child(
@@ -449,7 +449,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
     ),
   );
 
-  const statusLine = new Span().size(13).color(accent(0.9));
+  const statusLine = new Span().size(13).color(retainedAccent(0.9));
   const listBox = new Box().flexCol().scrollY().maxH(260).minH(60);
 
   function uploadRow(row: UploadAuditRow): Widget {
@@ -480,12 +480,12 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
           .child(
             new Span()
               .size(13)
-              .color(fg(0.6))
+              .color(retainedFg(0.6))
               .text(
                 `${row.mime} · ${formatBytes(row.size)} · ${row.sourceApp} · ${formatWhen(row.uploadedAt)}`,
               ),
           )
-          .child(new Span().size(12).color(fg(0.45)).font(monoFont()).text(row.server)),
+          .child(new Span().size(12).color(retainedFg(0.45)).codeFont().text(row.server)),
       )
       .child(
         new Button(deleted ? "Deleted" : "Delete")
@@ -500,7 +500,9 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
     const rows = await listUploads({ includeDeleted: true });
     listBox.clearChildren();
     if (!rows.length) {
-      listBox.child(new Span().size(14).color(fg(0.5)).italic().padY(10).text("No uploads yet."));
+      listBox.child(
+        new Span().size(14).color(retainedFg(0.5)).italic().padY(10).text("No uploads yet."),
+      );
       return;
     }
     for (const row of rows) listBox.child(uploadRow(row));

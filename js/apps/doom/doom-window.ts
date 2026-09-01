@@ -22,7 +22,7 @@
 
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { Box, Button, InlineCode, Span, rRgb } from "../../../sdk/gui/toolkit.ts";
+import { Box, Button, InlineCode, Span, rHex, rRgb } from "../../../sdk/gui/toolkit.ts";
 import { setDevHook } from "../../../sdk/platform/dom.ts";
 import { createEngineHost } from "../../../sdk/platform/engine-host.ts";
 import * as net from "./net.ts";
@@ -97,11 +97,11 @@ export function createDoomDriver(container: Box): DoomDriver {
       .font("'VT323', monospace");
   const title = (): Span =>
     new Span("DOOM")
-      .font("'Workbench', monospace")
+      .workbenchFont()
       .size(42)
       .letterSpacing(0.18)
-      .color("#d83b2c")
-      .textShadow("0 2px 0 rgb(0 0 0 / 0.7)");
+      .color(rHex("#d83b2c"))
+      .textShadow(rRgb(0, 0, 0, 0.7), 0, 2, 0);
   const modeButtons = (): Box => new Box().flexCol().gap(10).mT(18).minW(220);
   const modeButton = (label: string, variant: "normal" | "primary" | "secondary" = "normal") => {
     const button = new Button(label)
@@ -180,7 +180,7 @@ export function createDoomDriver(container: Box): DoomDriver {
 
   // Join mode buttons
   const status = new Span("Connecting…")
-    .font("'Geist Mono', monospace")
+    .codeFont()
     .size(11)
     .letterSpacing(0.1)
     .opacity(0.7)
@@ -275,18 +275,18 @@ export function createDoomDriver(container: Box): DoomDriver {
   async function startJoinScan(): Promise<void> {
     stopJoinScan();
 
-    status.text("Connecting…").color("#eee").opacity(0.7);
+    status.text("Connecting…").color(rHex("#eee")).opacity(0.7);
 
     let lobbyState: { matches: Map<string, LobbyMatch> } | null;
     try {
       lobbyState = (await net.joinLobby()) as { matches: Map<string, LobbyMatch> } | null;
     } catch (err) {
       const e = err as { code?: string; message?: string } | null;
-      status.text("Offline (" + (e?.code || e?.message || "error") + ")").color("#d83b2c");
+      status.text("Offline (" + (e?.code || e?.message || "error") + ")").color(rHex("#d83b2c"));
       return;
     }
 
-    status.text("Online — scanning for matches").color("#79c46a").opacity(1);
+    status.text("Online — scanning for matches").color(rHex("#79c46a")).opacity(1);
 
     let lastKey = "";
     let alive = true;

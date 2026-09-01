@@ -35,6 +35,7 @@ import {
   signal,
   accent,
   fg,
+  rAccent,
   type WindowChrome,
   type Signal,
   type TreeNode,
@@ -203,7 +204,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
     (item: SearchMatchItem) => {
       const pageTag = new Span(`p.${item.page + 1}`).flexNone().opacity(0.6).size(13);
       const textEl = new Span(item.before).grow();
-      const markEl = new Span(item.match).bg(accent(0.35)).rounded(2);
+      const markEl = new Span(item.match).bg(rAccent(0.35)).rounded(2);
       const afterEl = new Span(item.after);
       // Deliberately a Button (a real <button>), NOT a ListRow: result rows
       // are keyboard-focusable (Tab + Enter jumps to the match), and ListRow

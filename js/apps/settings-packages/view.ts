@@ -16,7 +16,7 @@ import {
   Label,
   RButton as Button,
   Icon,
-  RSpan as Span,
+  Span,
   RStatusBar as StatusBar,
   RListRow as ListRow,
   retainedEach as each,

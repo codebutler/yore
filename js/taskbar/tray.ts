@@ -8,7 +8,6 @@ import { isVertical, taskbarEdge } from "./edge.ts";
 import {
   Box,
   Icon,
-  Span,
   accent,
   bindWidget,
   computed,
@@ -24,8 +23,8 @@ import { prefersReducedMotion } from "../../sdk/gui/motion-preference.ts";
 export interface TrayIconSpec {
   id: string;
   label?: string;
-  /** Pixelarticon class string OR a DOM node used as the glyph. */
-  icon?: string | Node | null;
+  /** Pixelarticon class string used as the glyph. */
+  icon?: string | null;
   attention?: unknown;
   playing?: unknown;
   onClick?: (e: MouseEvent) => void;
@@ -37,7 +36,7 @@ type TrayView = {
   readonly record: TrayRecord;
   readonly root: Box;
   readonly glyph: Box;
-  readonly dot: Span;
+  readonly dot: Box;
   readonly eq: Box;
   registered: boolean;
   clickOff: (() => void) | null;
@@ -79,11 +78,7 @@ function glyphWidget(source: { get(): TrayIconSpec }): Box {
   const content = bindWidget(() => {
     const icon = source.get().icon;
     if (typeof icon === "string") return new Icon(icon.replace(/^px-/, "")).w(size).h(size);
-    const host = new Span().inlineFlex().items("center").justify("center").w(size).h(size);
-    if (icon instanceof Node) {
-      host.attachPlatform((el) => el.appendChild(icon));
-    }
-    return host;
+    return new Box().w(size).h(size);
   })
     .inlineFlex()
     .items("center")
@@ -103,7 +98,7 @@ function makeView(record: TrayRecord): TrayView {
       "opacity",
       computed(() => (playing.get() ? "0" : "1")),
     );
-  const dot = new Span()
+  const dot = new Box()
     .absolute()
     .top(1)
     .right(1)
@@ -121,7 +116,7 @@ function makeView(record: TrayRecord): TrayView {
       ),
     );
   const bars = [1, 2, 3].map((i) =>
-    new Span()
+    new Box()
       .w(4)
       .h("100%")
       .bg(accent(0.95))

@@ -23,7 +23,7 @@ import { pickPath } from "../../file-picker.ts";
 import { readBlob, stat } from "../../vfs/index.ts";
 import { entryFilename } from "../../file-handlers.ts";
 import { SYSTEMS, systemForFilename } from "./manifest.ts";
-import { Box, Icon, Span, rRgb } from "../../../sdk/gui/toolkit.ts";
+import { Box, Icon, Span, rHex, rRgb } from "../../../sdk/gui/toolkit.ts";
 import { adoptElementWhenRooted, elementWindow } from "../../../sdk/platform/dom.ts";
 import { createPlayerFrameHost, type FramePost } from "../../../sdk/platform/iframe-host.ts";
 
@@ -129,7 +129,7 @@ export function createRetroDriver(container: Box, sink: RetroSink): RetroDriver 
         .mY(2)
         .children([
           new Span(`${sys.label} `),
-          new Span(sys.exts.map((e: string) => "." + e).join(" ")).color("#6e6e6e"),
+          new Span(sys.exts.map((e: string) => "." + e).join(" ")).color(rHex("#6e6e6e")),
         ]),
     );
   }
@@ -138,7 +138,7 @@ export function createRetroDriver(container: Box, sink: RetroSink): RetroDriver 
       .w(48)
       .h(48)
       .bg(rRgb(85, 85, 85)),
-    new Span("No cartridge loaded").size(20).color("#c8c8c8"),
+    new Span("No cartridge loaded").size(20).color(rHex("#c8c8c8")),
     new Span("File > Open ROM… to start a game").size(15),
     list,
   ]);

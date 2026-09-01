@@ -11,9 +11,6 @@ body.saver-active #yore-taskbar {
 }
 
 @media (max-width: 640px) {
-  html:not(.mobile) #yore-clock-date {
-    display: none;
-  }
   html:not(.mobile) #yore-quick-launch {
     max-width: 84px;
   }

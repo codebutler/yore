@@ -12,7 +12,7 @@ import {
   bindWidget,
   RButton as RetainedButton,
   Icon as RetainedIcon,
-  RSpan as RetainedSpan,
+  Span,
   rAccent as retainedAccent,
   rForeground as retainedFg,
   rTransparent,
@@ -109,7 +109,7 @@ function buildAppsSub(): DataTable<CatalogAppRow> {
 // accent underline that brightens on hover).
 function launchCell(r: CatalogAppRow): RetainedWidget {
   return new RetainedButton()
-    .child(new RetainedSpan(r.id).color(retainedAccent(0.95)))
+    .child(new Span(r.id).color(retainedAccent(0.95)))
     .minW(0)
     .p(0)
     .borderNone()

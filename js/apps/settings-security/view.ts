@@ -16,7 +16,7 @@ import {
   Bold,
   Select,
   Icon,
-  RPanel as Panel,
+  Panel,
   EmptyState,
   retainedEach as each,
   rAccent as accent,

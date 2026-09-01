@@ -981,6 +981,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   if ("motion" in changes) {
     const motion = changes.motion;
     const properties = {
+      width: "width",
       opacity: "opacity",
       brightness: "filter",
       transform: "transform",

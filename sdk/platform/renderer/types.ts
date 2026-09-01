@@ -383,6 +383,7 @@ export interface TransformState {
 }
 
 export type MotionProperty =
+  | "width"
   | "opacity"
   | "brightness"
   | "transform"

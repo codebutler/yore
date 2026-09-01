@@ -1853,6 +1853,28 @@ test("panel, empty state, and technical text remain typed composition", () => {
       },
     ],
   });
+
+  const width = signal(percent(25));
+  const borderless = new Panel("Storage")
+    .borderless()
+    .motion(["width"], 400, "ease-out")
+    .bindWidth(width);
+  expect(borderless.state).toMatchObject({
+    layout: {
+      width: percent(25),
+      paddingTop: 0,
+      paddingRight: 0,
+      paddingBottom: 0,
+      paddingLeft: 0,
+    },
+    paint: {
+      background: transparent(),
+      border: { color: transparent(), width: 0, pattern: "solid" },
+      motion: { properties: ["width"], durationMs: 400, easing: "ease-out" },
+    },
+  });
+  width.set(percent(60));
+  expect(borderless.state.layout.width).toEqual(percent(60));
 });
 
 test("empty-state variants preserve inline and legacy overlay geometry", () => {

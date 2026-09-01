@@ -4,7 +4,7 @@ import type { ThemeColor } from "../../platform/renderer/types.ts";
 import { RetainedNode } from "../retained.ts";
 import { RBox } from "./box.ts";
 import { RLabel } from "./label.ts";
-import { rAccent, rForeground } from "./widget.ts";
+import { rAccent, rForeground, rTransparent } from "./widget.ts";
 
 export class RPanel extends RBox {
   readonly titleWidget?: RLabel;
@@ -20,6 +20,10 @@ export class RPanel extends RBox {
         .color(rForeground(0.6));
       this.child(this.titleWidget);
     }
+  }
+
+  borderless(): this {
+    return this.borderNone().bg(rTransparent()).padX(0).padY(0);
   }
 
   /** Accent-tinted header band across the panel width. This is the retained

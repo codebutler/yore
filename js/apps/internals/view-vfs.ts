@@ -5,14 +5,16 @@
 
 import {
   Box,
+  RBox as RetainedBox,
   Label,
   StatusBar,
   DataTable,
   Panel,
   signal,
   computed,
-  accent,
+  rAccent,
   rForeground,
+  percent,
 } from "../../../sdk/gui/toolkit.ts";
 import { vfsMountRows, vfsFooter, type VfsMountRow } from "./catalog.ts";
 import { formatBytes } from "./store.ts";
@@ -25,19 +27,16 @@ export function buildVfsTab(): Box {
   const unavailable = signal(false);
 
   // .mon-vfs-bar / .mon-vfs-bar-fill
-  const fill = new Box()
+  const fill = new RetainedBox()
     .h(14)
-    .bg(accent(0.55))
-    .transition("width", 400, "ease-out")
-    .bindStyle(
-      "width",
-      computed(() => `${(pct(usage.get(), quota.get()) * 100).toFixed(2)}%`),
-    );
-  const bar = new Box()
+    .bg(rAccent(0.55))
+    .motion(["width"], 400, "ease-out")
+    .bindWidth(computed(() => percent(pct(usage.get(), quota.get()) * 100)));
+  const bar = new RetainedBox()
     .h(14)
     .boxBorder()
-    .border(accent(0.4))
-    .bg(accent(0.06))
+    .border(rAccent(0.4))
+    .bg(rAccent(0.06))
     .clip()
     .child(fill)
     .bindVisible(computed(() => !unavailable.get() && !usageError.get()));
@@ -64,7 +63,7 @@ export function buildVfsTab(): Box {
     .flexNone()
     .gap(4)
     .borderNone()
-    .borderBottom(accent(0.3))
+    .borderBottom(rAccent(0.3))
     .padY(8)
     .padX(12)
     .child(bar)

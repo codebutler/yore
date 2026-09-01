@@ -24,7 +24,7 @@ try {
   await page.goto(`${base}/?user=${encodeURIComponent(user)}&saver=0&welcome=0`, {
     waitUntil: "domcontentloaded",
   });
-  await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
+  await page.waitForSelector("yore-taskbar, #yore-taskbar", { timeout: 20_000 });
   await page.evaluate(
     async ({ name }) => {
       const store = await import("/js/apps/machines/store.ts");
@@ -51,6 +51,12 @@ try {
   await sheet.getByText("General", { exact: true }).waitFor();
   await sheet.getByText("System", { exact: true }).waitFor();
   await sheet.getByText("Storage", { exact: true }).waitFor();
+  if (referenceOnly) {
+    await page.addStyleTag({
+      content:
+        '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}.yore-window[app="machines"][name="Machines"]{visibility:hidden!important}.yore-window[app="machines"]:not([name="Machines"]){left:100px!important;top:100px!important}',
+    });
+  }
   await page.waitForTimeout(400);
   const shot = `${out}/pc-950-machines-settings-${referenceOnly ? "before" : "after"}.png`;
   await sheet.screenshot({ path: shot });

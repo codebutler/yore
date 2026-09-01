@@ -15,7 +15,7 @@ import {
   Dot,
   Icon,
   Input,
-  RPanel as Panel,
+  Panel,
   Spacer,
   rAccent as accent,
   rForeground as fg,

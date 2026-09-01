@@ -473,6 +473,10 @@ export class RWidget extends RetainedNode {
     return this.layout({ width: length(value) });
   }
 
+  bindWidth(value: ReadSignal<LengthValue>): this {
+    return this.own(effect(() => this.w(value.get())));
+  }
+
   wFull(): this {
     return this.layout({ width: fillLength() });
   }

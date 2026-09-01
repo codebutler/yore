@@ -17,7 +17,7 @@ import {
   Select,
   Checkbox,
   FormRow,
-  RPanel as Panel,
+  Panel,
   rForeground as fg,
   rWindow as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";

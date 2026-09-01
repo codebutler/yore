@@ -53,8 +53,7 @@ import {
 } from "../platform/dom.ts";
 import { DomRetainedRenderer } from "../platform/renderer/dom-renderer.ts";
 import { RetainedNode } from "./retained.ts";
-import { rForeground, type RWidget as RetainedWidget } from "./widgets/widget.ts";
-import { RLabel as RetainedLabel } from "./widgets/label.ts";
+import { type RWidget as RetainedWidget } from "./widgets/widget.ts";
 import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 import { prefersReducedMotion } from "./motion-preference.ts";
 
@@ -175,7 +174,7 @@ export { RLegend } from "./widgets/legend.ts";
 export { RListDetail } from "./widgets/list-detail.ts";
 export { RMediaPlayer, RMediaPlayer as MediaPlayer } from "./widgets/media-player.ts";
 export { RNotice } from "./widgets/notice.ts";
-export { RPanel } from "./widgets/panel.ts";
+export { RPanel, RPanel as Panel } from "./widgets/panel.ts";
 export { RParagraph, RParagraph as Para, RParagraph as Paragraph } from "./widgets/paragraph.ts";
 export { RRadio } from "./widgets/radio.ts";
 export { RRichTextEditor } from "./widgets/rich-text-editor.ts";
@@ -2564,60 +2563,6 @@ export class ListDetail extends SplitView {
 // content always lands BETWEEN leading and trailing regardless of call order.
 // Density/padding stay per-property overridable; works as an each()/virtualList
 // render row like any other Box.
-// Titled bordered panel — the toolkit's `.yore-panel` (css/base.css): uppercase
-// dim title band + content below, in an accent-tinted bordered box. Used for
-// stat cards, sidebar sections, monitor panels (internals' perf meters, VFS
-// storage usage; machines' summary panels). `titleWidget` is exposed for
-// per-caller overrides (same "override what differs" contract as Badge/Notice/
-// FormRow); pass no title to omit the band entirely.
-export class Panel extends Box {
-  /** The title label — undefined when constructed without a `title`. */
-  readonly titleWidget?: RetainedLabel;
-  constructor(title?: string) {
-    super();
-    this.flexCol().gap(6).border(accent(0.3)).bg(accent(0.04)).padX(10).padY(8);
-    if (title !== undefined) {
-      const titleWidget = new RetainedLabel()
-        .size(12)
-        .uppercase()
-        .letterSpacing(0.06)
-        .color(rForeground(0.6))
-        .text(title);
-      this.titleWidget = titleWidget;
-      this.child(titleWidget);
-    }
-  }
-  /** `.yore-panel[data-flush]` — drop the border + bg + padding, keeping just
-   *  the title-on-content look (no chrome). */
-  borderless(): this {
-    this.borderNone().bg("transparent").padX(0).padY(0);
-    return this;
-  }
-  /** Accent-tinted header band across the full width (machines' summary panel
-   *  head — icon + title on a solid accent wash, bottom-divided from the body).
-   *  Pass the row's own children (e.g. an Icon + Span); the constructor
-   *  `title` is ignored when this is used. */
-  headerBand(
-    children: Widget | RetainedWidget | readonly (Widget | RetainedWidget)[],
-    color = accent(0.16),
-  ): this {
-    const band = new Box()
-      .flexRow()
-      .gap(6)
-      .m(0)
-      .padX(8)
-      .padY(4)
-      .size("0.95em")
-      .weight(700)
-      .bg(color)
-      .borderBottom(fg(0.12));
-    for (const w of Array.isArray(children) ? children : [children]) band.child(w);
-    this.prependChild(band);
-    this.disposers.push(() => band.dispose());
-    return this;
-  }
-}
-
 // A reactive list backed by Solid's mapArray — GPUI's keyed list, retained.
 // Each item kept by REFERENCE across updates keeps its rendered Widget (and
 // thus its live DOM: hover, focus, caret, scroll); only new items render, only

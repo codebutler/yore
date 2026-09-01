@@ -31,9 +31,9 @@ import {
   Panel,
   retainedEach,
   signal,
-  fg,
+  rForeground as retainedFg,
+  rWindow,
   rForeground,
-  bgWindow,
   type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -85,20 +85,20 @@ function appGlyph(icon: string) {
     : new Icon(icon.replace(/^px-/, "")).size(22);
 }
 
-function section(icon: string, title: string, body: Box): Panel {
+function section(icon: string, title: string, body: RetainedBox): Panel {
   return new Panel()
     .gap(0)
     .padX(0)
     .padY(0)
-    .border(fg(0.15))
+    .border(retainedFg(0.15))
     .rounded(3)
     .clip()
-    .bg(bgWindow())
+    .bg(rWindow())
     .headerBand([new Icon(icon).w(16).h(16), new Label().text(title).weight(700)])
     .child(body);
 }
 
-function buildSettingsPane(opts: ExecutorHubOpts): Box {
+function buildSettingsPane(opts: ExecutorHubOpts): RetainedBox {
   const LABEL_W = 130;
   const prefs = { ...opts.prefs };
   const modeSig = signal<ExecutorDecorations>(opts.decorations);
@@ -167,7 +167,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     opts.onPrefs({ sound: on });
   });
 
-  const desktopBody = new Box()
+  const desktopBody = new RetainedBox()
     .flexCol()
     .gap(8)
     .padX(10)
@@ -180,7 +180,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
         .color(rForeground(0.55)),
     );
 
-  const engineBody = new Box()
+  const engineBody = new RetainedBox()
     .flexCol()
     .gap(8)
     .padX(10)
@@ -193,7 +193,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     .child(new FormRow("", stickyCheck, { labelWidth: LABEL_W }))
     .child(new FormRow("", soundCheck, { labelWidth: LABEL_W }));
 
-  return new Box()
+  return new RetainedBox()
     .flexCol()
     .grow()
     .minW(0)

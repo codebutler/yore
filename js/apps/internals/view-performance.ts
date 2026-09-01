@@ -7,6 +7,7 @@
 
 import {
   Box,
+  RBox as RetainedBox,
   Label,
   StatusBar,
   Canvas,
@@ -15,6 +16,8 @@ import {
   computed,
   rAccent,
   rForeground,
+  fr,
+  px,
   type CanvasSize,
 } from "../../../sdk/gui/toolkit.ts";
 import { ditherPattern } from "../../../sdk/gui/dither.ts";
@@ -141,7 +144,7 @@ export function buildPerformanceTab(): Box {
 }
 
 interface PerfPanel {
-  panel: Box;
+  panel: Panel;
   stats: Label;
 }
 function buildPanel(
@@ -165,7 +168,12 @@ function buildPanel(
     .border(rAccent(0.2))
     .paint(paintSpark);
   // .mon-perf-row — 72px meter track + 1fr spark.
-  const row = new Box().gridCols("72px 1fr").gap(8).items("stretch").child(vmeter).child(spark);
+  const row = new RetainedBox()
+    .gridTracks([px(72), fr(1)])
+    .gap(8)
+    .items("stretch")
+    .child(vmeter)
+    .child(spark);
   // .mon-perf-stats
   const stats = new Label().size(14).tabularNums().color(rForeground(0.9));
   const panel = new Panel(title).child(row).child(stats);

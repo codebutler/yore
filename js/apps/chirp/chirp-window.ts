@@ -27,7 +27,6 @@ import {
   Dot,
   Panel,
   IconButton,
-  fg,
   monoFont,
   Img,
   rAccent as retainedAccent,
@@ -341,15 +340,21 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
   let relays = userRelays();
   let savedRelays = [...relays];
   const relayStatus = new Span().size(13).color(retainedAccent(0.9));
-  const relayListBox = new Box().flexCol();
+  const relayListBox = new RetainedBox().flexCol();
   const saveBtn = new Button("Save & Publish").nowrap().disabled(true);
 
   const relaysDirty = () =>
     relays.length !== savedRelays.length || relays.some((u, i) => u !== savedRelays[i]);
   const syncSave = () => saveBtn.disabled(!relaysDirty());
 
-  function relayRow(url: string): Widget {
-    const row = new Box().flexRow().gap(8).items("center").padY(4).padX(2).borderBottom(fg(0.08));
+  function relayRow(url: string): RetainedWidget {
+    const row = new RetainedBox()
+      .flexRow()
+      .gap(8)
+      .items("center")
+      .padY(4)
+      .padX(2)
+      .borderBottom(retainedFg(0.08));
     row.child(new Dot(6).bg(retainedAccent(0.6)));
     return row
       .child(new Span().grow().minW(0).codeFont().size(14).color(retainedFg(0.9)).text(url))
@@ -412,7 +417,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
     .gap(6)
     .child(relayListBox)
     .child(
-      new Box()
+      new RetainedBox()
         .flexRow()
         .gap(8)
         .mT(4)
@@ -425,7 +430,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
         ),
     )
     .child(
-      new Box()
+      new RetainedBox()
         .flexRow()
         .gap(8)
         .items("center")
@@ -452,7 +457,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
   // ── blossom servers panel ──
   const serversPanel = new Panel("Blossom media servers").gap(6);
   for (const url of blossomServers()) {
-    const row = new Box().flexRow().gap(8).items("center").padY(2);
+    const row = new RetainedBox().flexRow().gap(8).items("center").padY(2);
     row.child(new Dot(6).bg(retainedAccent(0.7)));
     row.child(new Span().codeFont().size(14).color(retainedFg(0.85)).text(url));
     serversPanel.child(row);
@@ -464,9 +469,9 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
   );
 
   const statusLine = new Span().size(13).color(retainedAccent(0.9));
-  const listBox = new Box().flexCol().scrollY().maxH(260).minH(60);
+  const listBox = new RetainedBox().flexCol().scrollY().maxH(260).minH(60);
 
-  function uploadRow(row: UploadAuditRow): Widget {
+  function uploadRow(row: UploadAuditRow): RetainedWidget {
     const deleted = !!row.deletedAt;
     const head = new RetainedBox()
       .flexRow()
@@ -474,23 +479,21 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
       .items("center")
       .child(new Bold(shortHash(row.sha256)).codeFont().size(14));
     if (deleted) head.child(new RetainedBadge("deleted").bg(retainedFg(0.15)));
-    const headSlot = new Box();
-    headSlot.child(head);
-    return new Box()
+    return new RetainedBox()
       .flexRow()
       .gap(10)
       .items("center")
       .padY(7)
       .padX(2)
-      .borderBottom(fg(0.08))
+      .borderBottom(retainedFg(0.08))
       .opacity(deleted ? 0.55 : 1)
       .child(
-        new Box()
+        new RetainedBox()
           .flexCol()
           .gap(2)
           .grow()
           .minW(0)
-          .child(headSlot)
+          .child(head)
           .child(
             new Span()
               .size(13)
@@ -552,7 +555,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
       ),
     );
 
-  const body = new Box()
+  const body = new RetainedBox()
     .flexCol()
     .gap(10)
     .w(420)

@@ -20,7 +20,7 @@ import {
   EmptyState,
   Toolbar,
   RListDetail as ListDetail,
-  RPanel as Panel,
+  Panel,
   type RWidget as Widget,
   rForeground as fg,
   rSuccess as success,

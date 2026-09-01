@@ -1,23 +1,21 @@
 // Pinball body view — the toolkit chrome for the Pinball window: a New Game
 // toolbar (with a control hint) over the fixed 360×600 stage host, and a
 // SCORE / BALL statusbar. The playfield itself (the 2D canvas, the physics, the
-// rAF loop, the game-over overlay, keyboard input) is the empty host Box handed
-// to pinball-window.ts (the DOM driver) via `.hostEl()`. Zero app CSS: fluent
-// styles + token colors only; the canvas/overlay styling is the driver's adopted
-// sheet. Same shape as the Hearts / Tux Racer toolkit ports.
+// rAF loop, the game-over overlay, keyboard input) is composed by the DOM-free
+// driver into the retained stage Box. Zero app CSS: fluent styles and typed
+// renderer state only. Same shape as the Hearts / Tux Racer toolkit ports.
 
 import {
-  Window,
-  Box,
+  RWindow as Window,
+  RBox as Box,
   Label,
   Button,
   Toolbar,
   StatusBar,
   Spacer,
   signal,
-  fg,
   rForeground,
-  bgWindow,
+  rWindow,
   type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -85,8 +83,8 @@ function pinballView(cx: ViewCx, opts: PinballViewOpts): PinballViewBody {
   const root = new Window(cx.chrome)
     .flexCol()
     .w(360)
-    .bg(bgWindow())
-    .color(fg())
+    .bg(rWindow())
+    .color(rForeground())
     .child(toolbar)
     .child(stageHost)
     .child(statusbar);

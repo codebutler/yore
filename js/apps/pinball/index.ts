@@ -1,9 +1,9 @@
 // Pinball — single-game windowed app on the sdk/gui toolkit. DOM-free lifecycle
 // (the no-DOM gate): windowing goes through toolkitApp, the New Game toolbar +
 // SCORE/BALL statusbar are widgets (view.ts), and the playfield — the 2D canvas,
-// the hand-rolled arcade physics, the rAF loop, keyboard input — lives behind a
-// `.hostEl()` host owned by pinball-window.ts (an `any`-typed DOM driver). Mirrors
-// the Tux Racer toolkit port. The window is fixed-size (noResize/noMaximize).
+// the hand-rolled arcade physics, the rAF loop, keyboard input — is a retained
+// subtree owned by the DOM-free pinball-window.ts driver. Mirrors the Tux Racer
+// toolkit port. The window is fixed-size (noResize/noMaximize).
 
 import { toolkitApp } from "../../gui-app.ts";
 import { buildPinballView, type PinballView } from "./view.ts";

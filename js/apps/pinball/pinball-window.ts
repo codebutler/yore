@@ -1,10 +1,10 @@
 // pinball-window.ts — the DOM-FREE playfield driver for Pinball (#627 Phase 3
 // capability-host port). The toolkit view (view.ts) builds the chrome (New
-// Game toolbar + SCORE/BALL statusbar) and hands this file the empty stage
-// host element via `.hostEl()`; everything genuinely per-frame — the 2D
+// Game toolbar + SCORE/BALL statusbar) and hands this file a retained stage
+// Box; everything genuinely per-frame — the 2D
 // canvas, the game-over overlay, the hand-rolled arcade physics, and the rAF
-// loop — lives here, expressed entirely through `sdk/platform/dom.ts` +
-// the GUI Canvas Widget and typed platform operations (the module-level
+// loop — lives here, expressed entirely through retained Box/Canvas widgets
+// and typed platform operations (the module-level
 // `onGlobalKeys`). No DOM type is named anywhere in this file —
 // it's checked DOM-free by tsconfig.nodom.json, same gate as every other
 // toolkit app. (It used to be a DOM-typed `tsconfig.drivers.json` driver, back
@@ -21,8 +21,7 @@
 // each sub-step.
 
 import { onGlobalKeys, type Dispose, type KeySample } from "../../../sdk/platform/dom.ts";
-import { Canvas } from "../../../sdk/gui/toolkit.ts";
-import { Box, Label, keyframes, rAccent, rForeground } from "../../../sdk/gui/toolkit.ts";
+import { RBox as Box, Canvas, Label, rAccent, rForeground } from "../../../sdk/gui/toolkit.ts";
 
 // ── Geometry / tuning ──────────────────────────────────────────────
 const PF_W = 360;
@@ -130,11 +129,6 @@ function flipperTip(
   return { x: pivot.x + dx, y: pivot.y + dy };
 }
 
-const overlayPulse = keyframes("pinball-overlay-pulse", {
-  "0%, 100%": { opacity: "0.85" },
-  "50%": { opacity: "1" },
-});
-
 interface Palette {
   accent: string;
   accentDim: string;
@@ -167,7 +161,7 @@ export interface PinballDriver {
 }
 
 export function createPinballDriver(container: Box, sink: PinballSink): PinballDriver {
-  const stage = new Box().relative().w(PF_W).h(PF_H).bg("rgb(var(--c-fg) / 0.04)");
+  const stage = new Box().relative().w(PF_W).h(PF_H).bg(rForeground(0.04));
   container.child(stage);
   const canvasEl = new Canvas()
     .w(PF_W)
@@ -189,9 +183,9 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
     .justify("center")
     .gap(10)
     .font("'VT323', monospace")
-    .color("rgb(var(--c-fg) / 0.95)")
-    .textShadow("0 0 6px rgb(var(--c-accent) / 0.6)")
-    .bg("rgb(var(--c-accent) / 0.10)")
+    .color(rForeground(0.95))
+    .textShadow(rAccent(0.6), 0, 0, 6)
+    .bg(rAccent(0.1))
     .backdropBlur(1)
     .align("center")
     .cursor("pointer")
@@ -358,7 +352,7 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
       .child(new Label().text("GAME OVER").size(42).letterSpacing(0.04))
       .child(new Label().text("Click to play again").size(18).color(rForeground(0.7)))
       .display("flex")
-      .play(overlayPulse, { ms: 1600, loop: true, ease: "ease-in-out" });
+      .pulse(1600);
   }
 
   function updateScore(): void {

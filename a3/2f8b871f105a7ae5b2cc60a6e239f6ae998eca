@@ -1,0 +1,69 @@
+js/apps/burst/panels.ts
+  s_c3b6ea9ab7a35c::t_9a7fc5280b0342 35,44,856-862
+  s_c3b6ea9ab7a35c::t_b76d4c9fc475f6 42,45,868-869,871
+js/apps/terminal/view.ts
+  s_c3b6ea9ab7a35c::t_b76d4c9fc475f6 24-25,77,79,140-141,143
+js/apps/mail/compose-view.ts
+  s_c3b6ea9ab7a35c::t_11181bf5219f6e 14
+sdk/gui/widgets/ghost-button.test.ts
+  s_c3b6ea9ab7a35c::t_6654bb8f895efd 1-73
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_b073e8fbfc77c4 468
+js/apps/calendar/calendar-editor-window.ts
+  s_c3b6ea9ab7a35c::t_b76d4c9fc475f6 19-20,98-99,165-166,169-170,361,368,376,385-386,390,489,510-511,520
+sdk/gui/widgets/ghost-button.ts
+  s_c3b6ea9ab7a35c::t_b073e8fbfc77c4 6,8
+js/apps/calendar/calendar-window.ts
+  s_c3b6ea9ab7a35c::t_11181bf5219f6e 7
+js/apps/settings-yorenet/sharing-view.ts
+  s_c3b6ea9ab7a35c::t_11181bf5219f6e 16
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_b073e8fbfc77c4 220
+js/apps/archiver/view.ts
+  s_c3b6ea9ab7a35c::t_11181bf5219f6e 11
+js/apps/wire/view.ts
+  s_c3b6ea9ab7a35c::t_b76d4c9fc475f6 363,456
+js/apps/buzz/buzz-window.ts
+  s_c3b6ea9ab7a35c::t_b76d4c9fc475f6 31,78
+js/path-bar.ts
+  s_c3b6ea9ab7a35c::t_11181bf5219f6e 10,117,124-125,303,305,400,423
+sdk/gui/widgets/widget.ts
+  s_c3b6ea9ab7a35c::t_9a7fc5280b0342 28-36,1118-1129,1182-1202
+  s_c3b6ea9ab7a35c::t_01ef418d2bb54d 1181
+  s_c3b6ea9ab7a35c::t_b073e8fbfc77c4 24-25,44-48,100,1131-1132,1145-1147,1161,1165-1166
+  s_c3b6ea9ab7a35c::t_0842556b9aa6eb 1203
+js/apps/text/view.ts
+  s_c3b6ea9ab7a35c::t_11181bf5219f6e 16
+js/apps/tama/view.ts
+  s_c3b6ea9ab7a35c::t_11181bf5219f6e 12
+js/apps/settings-display/view.ts
+  s_c3b6ea9ab7a35c::t_11181bf5219f6e 17
+js/apps/omnia/view.ts
+  s_c3b6ea9ab7a35c::t_11181bf5219f6e 24
+js/apps/groove/view.ts
+  s_c3b6ea9ab7a35c::t_11181bf5219f6e 13
+js/apps/machines/gallery-view.ts
+  s_c3b6ea9ab7a35c::t_11181bf5219f6e 14
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_b76d4c9fc475f6 290
+  s_c3b6ea9ab7a35c::t_b073e8fbfc77c4 243
+  s_c3b6ea9ab7a35c::t_9a7fc5280b0342 300
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_b073e8fbfc77c4 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "a32f8b871f105a7ae5b2cc60a6e239f6ae998eca",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

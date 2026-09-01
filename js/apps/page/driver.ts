@@ -24,7 +24,7 @@ import { notify } from "../../notify.ts";
 import {
   RBox as Box,
   RButton as Button,
-  RFieldLabel as FieldLabel,
+  FieldLabel,
   RInput as Input,
   type RichTextEditor,
   type RichTextFormatCommand,

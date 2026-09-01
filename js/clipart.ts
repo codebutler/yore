@@ -12,7 +12,7 @@ import { customDialog } from "./dialog.ts";
 import {
   RBox as Box,
   RButton as Button,
-  RFieldLabel as FieldLabel,
+  FieldLabel,
   Grid,
   Image,
   RInput as Input,

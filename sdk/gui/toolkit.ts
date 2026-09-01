@@ -156,7 +156,7 @@ export {
   type RDataTableRowClickInfo as DataTableRowClickInfo,
 } from "./widgets/data-table.ts";
 export { REngineSurface } from "./widgets/engine-surface.ts";
-export { RFieldLabel } from "./widgets/field-label.ts";
+export { RFieldLabel, RFieldLabel as FieldLabel } from "./widgets/field-label.ts";
 export { RFieldset } from "./widgets/fieldset.ts";
 export { RForm } from "./widgets/form.ts";
 export { RFormRow } from "./widgets/form-row.ts";
@@ -2259,19 +2259,6 @@ export class Span extends Widget {
     if (text !== undefined) this.text(text);
   }
 }
-/** A form-control caption — the `<label>`. (Label, the div, predates this;
- *  use FieldLabel when the element should BE a label for a control.) */
-export class FieldLabel extends Widget {
-  constructor(text?: string) {
-    super("label");
-    if (text !== undefined) this.text(text);
-  }
-  forControl(id: string): this {
-    this.node.setAttribute("for", id);
-    return this;
-  }
-}
-
 // An image. `src(null)` detaches the resource (removeAttribute — the
 // conventional way to let the browser evict the decoded bitmap) for lazy
 // grids; contain + pixelated by default (chunky pixel art scales crisply).

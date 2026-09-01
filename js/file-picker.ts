@@ -131,7 +131,7 @@ export async function pickPath({
     import("./places-tree.ts"),
     import("../sdk/gui/toolkit.ts"),
   ]);
-  const { Box, FieldLabel, Input, SplitView, Tree, ViewToggle, signal, accent, fg } = tk;
+  const { Box, Input, SplitView, Tree, ViewToggle, signal, accent, fg } = tk;
 
   let currentPath = startPath || "/";
   const viewModeSig = signal(loadView());
@@ -216,7 +216,7 @@ export async function pickPath({
   // the field (for overwrite).
   let savebar: InstanceType<typeof Box> | null = null;
   if (mode === "save") {
-    const label = new FieldLabel("Save As:").color(fg(0.85)).flexNone();
+    const label = new Box().text("Save As:").color(fg(0.85)).flexNone();
     nameInput = new Input({ bare: true })
       .growAuto()
       .minW(0)

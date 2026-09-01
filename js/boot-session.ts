@@ -182,7 +182,7 @@ export function showLogin({
   if (ownCurtain) logoutChime();
   return new Promise<void>((resolve) => {
     loadToolkit().then((tk) => {
-      const { Box, FieldLabel, Input, Button, Icon, signal } = tk;
+      const { Box, Label, Input, Button, Icon, signal } = tk;
 
       // Win2000 logon proportions: edge-to-edge branded banner, then a padded
       // form with the label sitting LEFT of the field (not stacked above it).
@@ -220,16 +220,15 @@ export function showLogin({
         .child(brand);
       bodyBox.child(banner);
 
-      const fieldId = "boot-login-name-" + Math.random().toString(36).slice(2, 8);
       // Win2000 puts "User name:" to the LEFT of the field on one row.
-      const label = new FieldLabel("User name:")
-        .forControl(fieldId)
+      const label = new Label()
+        .text("User name:")
         .size(16)
         .flexNone()
         .whiteSpace("nowrap")
         .w(LABEL_W);
       // The same flat-until-focused input recipe used by prompt dialogs.
-      const input = new Input({ bare: true }).flat().controlId(fieldId).grow().minW(0);
+      const input = new Input({ bare: true }).flat().ariaLabel("User name").grow().minW(0);
       // Pre-populate: an existing screen name (a re-login after Log Off) is
       // kept; first-run boot seeds a random one. Either way the field is
       // non-empty (so Log On is enabled) and selected, so the user can accept

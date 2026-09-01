@@ -36,7 +36,7 @@ import {
   RTree as Tree,
   Badge,
   Notice,
-  RFieldLabel as FieldLabel,
+  FieldLabel,
   InlineCode,
   Para,
   RSpan as Span,

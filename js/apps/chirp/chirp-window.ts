@@ -18,7 +18,6 @@ import {
   Input,
   TextArea,
   Button,
-  FieldLabel,
   Widget,
   Span,
   Badge as RetainedBadge,
@@ -228,7 +227,8 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     .placeholder("name@example.com");
 
   const field = (labelText: string, control: Widget) => {
-    const wrap = new FieldLabel().flexCol().gap(4);
+    const wrap = new Box().flexCol().gap(4);
+    control.ariaLabel(labelText);
     wrap.child(new Box().opacity(0.7).text(labelText));
     wrap.child(control);
     return wrap;

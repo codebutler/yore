@@ -13,7 +13,7 @@ import {
   RLabel as Label,
   RWidget as Widget,
   RSpan as Span,
-  RFieldLabel as FieldLabel,
+  FieldLabel,
   Fieldset,
   Legend,
   Table,

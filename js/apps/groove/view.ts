@@ -15,7 +15,7 @@ import {
   ToolButton,
   RWidget as Widget,
   RSpan as Span,
-  RFieldLabel as FieldLabel,
+  FieldLabel,
   rAccent as accent,
   rWindow as bgWindow,
   rTransparent as transparent,

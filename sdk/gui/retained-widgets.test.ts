@@ -128,6 +128,34 @@ test("existing semantic fluent trees construct as retained state", () => {
   expect(saved).toBe(false);
 });
 
+test("widgets expose closed viewport visibility and layout containment", () => {
+  const renderer = new RecordingRenderer();
+  const events: string[] = [];
+  const viewport = new RBox().scroll();
+  const tile = new RBox()
+    .contentVisibility(32, 32)
+    .containLayout()
+    .observeVisibility(
+      viewport,
+      200,
+      () => events.push("show"),
+      () => events.push("hide"),
+    );
+  viewport.child(tile).mount(renderer, "visibility-test");
+
+  expect(tile.state.layout).toMatchObject({
+    contentVisibility: "auto",
+    intrinsicWidth: 32,
+    intrinsicHeight: 32,
+    containLayout: true,
+  });
+  expect(tile.state.interactions.visibility).toEqual({ root: viewport.id, marginPx: 200 });
+
+  renderer.emit({ type: "visibility", id: tile.id, visible: true });
+  renderer.emit({ type: "visibility", id: tile.id, visible: false });
+  expect(events).toEqual(["show", "hide"]);
+});
+
 test("semantic bold text remains an inline retained text run", () => {
   expect(new Bold("Important").snapshot()).toMatchObject({
     kind: "text-run",
@@ -172,6 +200,48 @@ test("mountView mounts and disposes one retained application root", () => {
   view.dispose();
   expect(view.root.lifecycle).toBe("disposed");
   expect(renderer.unmounts).toHaveLength(1);
+});
+
+test("view keymaps yield unmodified navigation keys to focused retained controls", () => {
+  const renderer = new RecordingRenderer();
+  const visible = signal(true);
+  let keyHandler: Parameters<WindowChrome["onKey"]>[0] = () => false;
+  let next = 0;
+  let find = 0;
+  const chrome: WindowChrome = {
+    root: null as never,
+    mountRetained(root: RetainedNode) {
+      const mounted = root.mount(renderer, "window-keymap");
+      return () => mounted.dispose();
+    },
+    setTitle() {},
+    onKey(handler) {
+      keyHandler = handler;
+    },
+    activate() {},
+    visible,
+  };
+  const view = mountView(chrome, (cx) => {
+    cx.action("next", () => next++);
+    cx.action("find", () => find++);
+    cx.bindKeys({ arrowright: "next", "mod+f": "find" });
+    return { root: new Window(cx.chrome) };
+  });
+  const key = {
+    key: "ArrowRight",
+    ctrl: false,
+    meta: false,
+    alt: false,
+    shift: false,
+    inText: false,
+  };
+
+  expect(keyHandler(key)).toBe(true);
+  expect(keyHandler({ ...key, inLocalControl: true })).toBe(false);
+  expect(next).toBe(1);
+  expect(keyHandler({ ...key, key: "f", meta: true, inLocalControl: true })).toBe(true);
+  expect(find).toBe(1);
+  view.dispose();
 });
 
 test("typed layout and content primitives produce closed semantic state", () => {

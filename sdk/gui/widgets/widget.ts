@@ -694,6 +694,18 @@ export class RWidget extends RetainedNode {
     return this.layout({ overflowX: "hidden", overflowY: "hidden" });
   }
 
+  contentVisibility(width: number, height: number): this {
+    return this.layout({
+      contentVisibility: "auto",
+      intrinsicWidth: width,
+      intrinsicHeight: height,
+    });
+  }
+
+  containLayout(): this {
+    return this.layout({ containLayout: true });
+  }
+
   resize(value: "none" | "horizontal" | "vertical" | "both"): this {
     return this.layout({ resize: value });
   }
@@ -1466,6 +1478,14 @@ export class RWidget extends RetainedNode {
 
   onResize(handler: (sample: ResizeSample) => RetainedEventResponse | void): this {
     return this.onResizeEvent(handler);
+  }
+
+  observeVisibility(root: RWidget, marginPx: number, onShow: () => void, onHide: () => void): this {
+    this.onVisibilityEvent((event) => {
+      if (event.visible) onShow();
+      else onHide();
+    });
+    return this.interactions({ visibility: { root: root.id, marginPx } });
   }
 
   onDrag(handler: (sample: DragSample) => RetainedEventResponse | void): this {

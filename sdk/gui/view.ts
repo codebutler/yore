@@ -123,6 +123,9 @@ function chordMatches(c: Chord, e: KeyInfo): boolean {
   const hasModifier = c.ctrl || c.meta || c.mod;
   // Typing wins: plain bindings step aside while a text input has focus.
   if (!hasModifier && e.inText) return false;
+  // Focused retained controls (splitters, listboxes, trees, etc.) get the
+  // same first refusal for their unmodified navigation keys.
+  if (!hasModifier && e.inLocalControl) return false;
   if (c.mod ? !(e.ctrl || e.meta) : c.ctrl !== e.ctrl || c.meta !== e.meta) return false;
   if (c.alt !== e.alt) return false;
   // Shift is part of the produced character for printable keys ("+" is

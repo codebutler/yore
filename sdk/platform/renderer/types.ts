@@ -206,6 +206,10 @@ export interface LayoutState {
   readonly columnSpan?: number;
   readonly overflowX?: "visible" | "hidden" | "auto" | "scroll";
   readonly overflowY?: "visible" | "hidden" | "auto" | "scroll";
+  readonly contentVisibility?: "visible" | "auto" | "hidden";
+  readonly intrinsicWidth?: number;
+  readonly intrinsicHeight?: number;
+  readonly containLayout?: boolean;
   readonly resize?: "none" | "horizontal" | "vertical" | "both";
   readonly tableLayout?: "auto" | "fixed";
   readonly borderCollapse?: boolean;
@@ -741,6 +745,7 @@ export interface InteractionState {
   readonly focus?: boolean;
   readonly scroll?: boolean;
   readonly resize?: boolean;
+  readonly visibility?: { readonly root: WidgetId; readonly marginPx: number };
   readonly drag?: boolean;
   readonly dragBlock?: boolean;
   readonly drop?: boolean;
@@ -1024,6 +1029,7 @@ export type RetainedEvent =
       readonly width: number;
       readonly height: number;
     }
+  | { readonly type: "visibility"; readonly id: WidgetId; readonly visible: boolean }
   | {
       readonly type: "pointer";
       readonly id: WidgetId;

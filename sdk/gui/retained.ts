@@ -462,6 +462,13 @@ export class RetainedNode {
     return this.#on("resize", handler, phase);
   }
 
+  onVisibilityEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "visibility" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("visibility", handler, phase);
+  }
+
   onPointerEvent(
     handler: RetainedEventHandler<Extract<RetainedEvent, { type: "pointer" }>>,
     phase: RetainedEventPhase = "bubble",

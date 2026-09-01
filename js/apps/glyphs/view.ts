@@ -6,7 +6,7 @@
 // Render strategy (faithful to the original): monochrome sets paint via
 // currentColor mask so they follow the theme; color sets render as <img>.
 // Tiles carry NO resource until they enter the viewport — one shared
-// viewportHydrator attaches the mask/src on entry and detaches on exit, so
+// retained visibility observation attaches the mask/src on entry and detaches on exit, so
 // the browser's image cache stays bounded to "visible + buffer" instead of
 // accumulating all 2000+ icons. While the window is hidden the grid parks
 // (visible list → empty), releasing every tile; reopening re-renders from
@@ -14,27 +14,27 @@
 
 import {
   Window,
-  Box,
-  Widget,
+  RBox as Box,
   Span,
   Link,
   Img,
   Sidebar,
-  SplitView,
+  RSplitView as SplitView,
   SearchField,
   StatusBar,
   Toolbar,
   EmptyState,
-  each,
-  bindWidget,
+  retainedEach as each,
+  bindRetained as bindWidget,
   bindRetained,
-  viewportHydrator,
   signal,
   computed,
   effect,
-  accent,
+  rAccent,
+  rTransparent,
   type SidebarGroup,
   type WindowChrome,
+  type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
@@ -55,6 +55,9 @@ interface Selection {
   setId: string;
   file: string;
 }
+
+const TILE_SIZE = 32;
+const TILE_GAP = 4;
 
 // Format every codepoint in an emoji grapheme as `U+xxxx` (ZWJ joiners and
 // variation selectors included, so the full sequence is visible).
@@ -154,7 +157,6 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   // grid. The grid template lives ON the each container — its children are the
   // tiles, so THEY become the grid items.
   const scrollPane = new Box().grow().scroll().p(8).relative();
-  const hydrator = viewportHydrator(scrollPane, 200);
 
   function buildTile(p: Pair): Widget {
     const d = data.get();
@@ -167,27 +169,28 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       .flexRow()
       .justify("center")
       .p(4)
-      .border("transparent")
+      .border(rTransparent())
       .rounded(3)
       .cursor("pointer")
-      .bg(accent(0.03))
+      .bg(rAccent(0.03))
       .aspectRatio(1)
       .contentVisibility(32, 32)
-      .hover((s) => s.bg(accent(0.14)).border(accent(0.5)))
+      .hover((s) => s.bg(rAccent(0.14)).border(rAccent(0.5)))
       .selected(
         computed(() => {
           const sel = activeSelection.get();
           return !!sel && sel.setId === p.set.id && sel.file === p.file;
         }),
-        (s) => s.bg(accent(0.28)).border(accent()),
+        (s) => s.bg(rAccent(0.28)).border(rAccent()),
       )
       .tooltip(p.set.id === "dotto" ? d?.dottoFileToEmoji[p.file] || stem : stem)
       .onClick(() => toggleSelect(p))
       .child(glyph);
     // Lazy resource hookup: nothing fetches until the tile scrolls into the
     // viewport (+buffer); scrolled-away tiles release their resource again.
-    hydrator.observe(
-      tile,
+    tile.observeVisibility(
+      scrollPane,
+      200,
       () => (img ? img.src(url) : glyph.mask(url)),
       () => (img ? img.src(null) : glyph.mask(null)),
     );
@@ -195,8 +198,8 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   }
 
   const grid = each(visible, buildTile)
-    .colsAutoFill(32)
-    .gap(4)
+    .gridAutoFill(TILE_SIZE)
+    .gap(TILE_GAP)
     .alignContent("start")
     .justify("start")
     .containLayout();
@@ -281,7 +284,10 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   function navGrid(step: "left" | "right" | "up" | "down" | "home" | "end"): void {
     const list = visible.get();
     if (!list.length) return;
-    const cols = grid.trackCount();
+    const cols = Math.max(
+      1,
+      Math.floor((grid.measure().width + TILE_GAP) / (TILE_SIZE + TILE_GAP)),
+    );
     const sel = activeSelection.get();
     let idx = sel ? list.findIndex((p) => p.set.id === sel.setId && p.file === sel.file) : -1;
     if (idx < 0) {
@@ -296,7 +302,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     }
     const p = list[idx];
     selection.set({ setId: p.set.id, file: p.file });
-    grid.scrollChildIntoView(idx);
+    grid.childNodes[idx]?.scrollIntoView();
   }
   cx.action("focus-search", () => searchBox.focus());
   for (const step of ["left", "right", "up", "down", "home", "end"] as const) {

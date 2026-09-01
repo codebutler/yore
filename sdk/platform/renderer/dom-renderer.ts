@@ -72,7 +72,8 @@ interface Attachment {
   glyphSpec: unknown;
   tooltipText: string | null;
   tooltipDispose: (() => void) | null;
-  interactions: Partial<Record<keyof InteractionState, boolean>>;
+  interactions: Partial<InteractionState>;
+  visibilityObserver: IntersectionObserver | null;
 }
 
 interface DragTrack {
@@ -859,6 +860,19 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
     );
   if ("overflowX" in changes) setStyle(style, "overflow-x", changes.overflowX);
   if ("overflowY" in changes) setStyle(style, "overflow-y", changes.overflowY);
+  if ("contentVisibility" in changes)
+    setStyle(style, "content-visibility", changes.contentVisibility);
+  if ("intrinsicWidth" in changes || "intrinsicHeight" in changes) {
+    setStyle(
+      style,
+      "contain-intrinsic-size",
+      changes.intrinsicWidth === undefined || changes.intrinsicHeight === undefined
+        ? undefined
+        : `${changes.intrinsicWidth}px ${changes.intrinsicHeight}px`,
+    );
+  }
+  if ("containLayout" in changes)
+    setStyle(style, "contain", changes.containLayout ? "layout" : undefined);
   if ("resize" in changes) setStyle(style, "resize", changes.resize);
   if ("tableLayout" in changes) setStyle(style, "table-layout", changes.tableLayout);
   if ("borderCollapse" in changes)
@@ -1555,15 +1569,36 @@ function applyInteractions(
   attachment: Attachment,
   changes: Partial<InteractionState>,
 ): void {
-  for (const [key, value] of Object.entries(changes) as Array<
-    [keyof InteractionState, boolean | undefined]
-  >) {
+  for (const key of Object.keys(changes) as Array<keyof InteractionState>) {
+    const value = changes[key];
     if (value === undefined) delete attachment.interactions[key];
-    else attachment.interactions[key] = value;
+    else Object.assign(attachment.interactions, { [key]: value });
   }
   if ("resize" in changes) {
     if (changes.resize) tree.resizeObserver.observe(attachment.element);
     else tree.resizeObserver.unobserve(attachment.element);
+  }
+  if ("keyboard" in changes)
+    attachment.element.toggleAttribute("data-yore-local-keys", changes.keyboard ?? false);
+  if ("visibility" in changes) {
+    attachment.visibilityObserver?.disconnect();
+    attachment.visibilityObserver = null;
+    const observation = changes.visibility;
+    if (observation) {
+      const root = tree.attachments.get(observation.root);
+      if (!root) throw new Error("visibility observer root is not mounted");
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (tree.stopped) return;
+          const entry = entries.at(-1);
+          if (entry)
+            tree.events({ type: "visibility", id: attachment.id, visible: entry.isIntersecting });
+        },
+        { root: root.element, rootMargin: `${observation.marginPx}px` },
+      );
+      observer.observe(attachment.element);
+      attachment.visibilityObserver = observer;
+    }
   }
 }
 
@@ -1624,6 +1659,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     tooltipText: null,
     tooltipDispose: null,
     interactions: {},
+    visibilityObserver: null,
   };
   tree.attachments.set(snapshot.id, attachment);
   tree.elements.set(attachment.element, snapshot.id);
@@ -1867,6 +1903,8 @@ function forget(tree: DomTree, id: WidgetId): void {
   attachment.tooltipDispose?.();
   attachment.tooltipDispose = null;
   for (const dispose of attachment.capabilityDisposers.splice(0)) dispose();
+  attachment.visibilityObserver?.disconnect();
+  attachment.visibilityObserver = null;
   tree.resizeObserver.unobserve(attachment.element);
   attachment.element.remove();
   tree.elements.delete(attachment.element);

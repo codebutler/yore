@@ -258,6 +258,7 @@ export interface WindowKeySample {
   alt: boolean;
   shift: boolean;
   inText: boolean;
+  inLocalControl?: boolean;
   preventDefault(): void;
 }
 
@@ -654,6 +655,12 @@ export class WindowHandle {
           const inText =
             target instanceof HTMLElement &&
             (target.matches("input, textarea, select") || target.isContentEditable);
+          const inLocalControl = event
+            .composedPath()
+            .some(
+              (candidate) =>
+                candidate instanceof Element && candidate.hasAttribute("data-yore-local-keys"),
+            );
           return handler({
             key: event.key,
             ctrl: event.ctrlKey,
@@ -661,6 +668,7 @@ export class WindowHandle {
             alt: event.altKey,
             shift: event.shiftKey,
             inText,
+            inLocalControl,
             preventDefault: () => event.preventDefault(),
           });
         }

@@ -13,6 +13,8 @@ export interface KeyInfo {
   readonly shift: boolean;
   /** True when a text-entry control has focus. */
   readonly inText: boolean;
+  /** True when the focused retained control owns unmodified key presses. */
+  readonly inLocalControl?: boolean;
 }
 
 export interface WindowFrameRect {

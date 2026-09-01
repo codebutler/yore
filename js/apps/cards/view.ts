@@ -13,7 +13,7 @@ import {
   RTextArea as TextArea,
   Toolbar,
   ToolButton,
-  RIcon as Icon,
+  Icon,
   SelectList,
   RSplitView as SplitView,
   Dot,

@@ -17,6 +17,7 @@ import {
   each,
   effect,
   fg,
+  rAccent,
   signal,
   type Signal,
   type WindowChrome,
@@ -344,7 +345,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
           .text(m.screenName || "(unknown)"),
       );
     if (isOwnerOrOpOf(slug, m.pubkey)) {
-      row.child(new Icon("shield").size(12).color(accent(1)).tooltip("Owner/Op"));
+      row.child(new Icon("shield").size(12).color(rAccent(1)).tooltip("Owner/Op"));
     }
     row.onRightClick((e) => openContextMenu(e.x, e.y, memberMenuItems(m.pubkey, m.screenName)));
     row.onDoubleClick(() => {

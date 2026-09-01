@@ -14,7 +14,7 @@ import {
   RBox as Box,
   RLabel as Label,
   RGhostButton as GhostButton,
-  RIcon as Icon,
+  Icon,
   RStatusBar as StatusBar,
   Spacer,
   RSplitView as SplitView,

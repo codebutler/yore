@@ -9,7 +9,7 @@ import {
   RWindow as Window,
   RBox as Box,
   RSpan as Span,
-  RIcon as Icon,
+  Icon,
   RButton as Button,
   EmptyState,
   rForeground as fg,

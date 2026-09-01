@@ -13,7 +13,7 @@ import {
   ToolbarSeparator,
   DataTable,
   RStatusBar as StatusBar,
-  RIcon as Icon,
+  Icon,
   Image,
   AudioPlayer,
   VideoPlayer,

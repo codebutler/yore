@@ -13,7 +13,7 @@ import {
   RBox as Box,
   RLabel as Label,
   RButton as Button,
-  RIcon as Icon,
+  Icon,
   Spacer,
   retainedEach as each,
   rAccent as accent,

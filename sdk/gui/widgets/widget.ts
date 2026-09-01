@@ -679,6 +679,14 @@ export class RWidget extends RetainedNode {
     return this.own(effect(() => this.paint({ opacity: value.get() })));
   }
 
+  brightness(value: number): this {
+    return this.paint({ brightness: value });
+  }
+
+  bindBrightness(value: ReadSignal<number>): this {
+    return this.own(effect(() => this.paint({ brightness: value.get() })));
+  }
+
   backdropBlur(value: number): this {
     return this.paint({ backdropBlur: value });
   }

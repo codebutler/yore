@@ -12,7 +12,7 @@ import {
   signal,
   computed,
   RButton as CellButton,
-  RIcon as CellIcon,
+  Icon as CellIcon,
   RSpan as CellSpan,
   rAccent,
   rDanger,

@@ -80,7 +80,7 @@ const categories = [
       "sdk/gui/listbox.ts": 1,
       "sdk/gui/menu.ts": 1,
       "sdk/gui/surface.ts": 2,
-      "sdk/gui/toolkit.ts": 14,
+      "sdk/gui/toolkit.ts": 13,
       "sdk/gui/window-surface.ts": 6,
     },
   },
@@ -102,7 +102,7 @@ const categories = [
     hit: (node) =>
       ts.isPropertyAccessExpression(node) &&
       (node.name.text === "classList" || node.name.text === "cls"),
-    ceilings: { "sdk/gui/toolkit.ts": 25, "sdk/gui/window-surface.ts": 21 },
+    ceilings: { "sdk/gui/toolkit.ts": 21, "sdk/gui/window-surface.ts": 21 },
   },
   {
     name: "selector-shaped GUI operation",
@@ -136,7 +136,7 @@ const categories = [
     ceilings: {
       "sdk/gui/menu.ts": 2,
       "sdk/gui/surface.ts": 5,
-      "sdk/gui/toolkit.ts": 21,
+      "sdk/gui/toolkit.ts": 20,
       "sdk/gui/window-surface.ts": 34,
     },
   },

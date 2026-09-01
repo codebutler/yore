@@ -17,6 +17,7 @@ import {
   fg,
   Icon,
   keyframes,
+  rForeground,
   Span,
   type Keyframes,
 } from "../../../sdk/gui/toolkit.ts";
@@ -241,8 +242,8 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
         .w(12)
         .h(12)
         .minW(12)
-        .color(fg(0.55))
-        .display("none");
+        .color(rForeground(0.55))
+        .hidden();
       const state = {
         row: new Box(),
         number,
@@ -287,7 +288,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
 
   function setPlaylistLoading(file: string | null, on: boolean): void {
     for (const [rowFile, state] of playlistRows) {
-      state.status.display(on && rowFile === file ? "block" : "none");
+      state.status.hidden(!(on && rowFile === file));
     }
   }
 

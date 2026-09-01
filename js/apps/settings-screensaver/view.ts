@@ -15,7 +15,7 @@ import {
   RButton as Button,
   RCheckbox as Checkbox,
   RSelect as Select,
-  RIcon as Icon,
+  Icon,
   RListRow as ListRow,
   rAccent as accent,
   rForeground as fg,

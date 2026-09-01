@@ -160,7 +160,7 @@ export function mountSequencer(host: Box): SequencerHandle {
       const cat = new Icon("cat").tooltip("Cat mode: this track is replaced with cat sounds");
 
       const isCat = typeof t.channel === "number" && state.catChannels.has(t.channel);
-      cat.setHidden(!isCat);
+      cat.hidden(!isCat);
 
       row.children([dot, name, cat]);
       labelsInner.child(row);
@@ -265,7 +265,7 @@ export function mountSequencer(host: Box): SequencerHandle {
       const row = st!.rows[i];
       if (!row) return;
       const isCat = typeof t.channel === "number" && st!.catChannels.has(t.channel);
-      row.cat.setHidden(!isCat);
+      row.cat.hidden(!isCat);
     });
   }
 

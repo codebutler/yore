@@ -28,7 +28,6 @@ import {
   Span,
   Icon,
   RButton,
-  RIcon,
   Input,
   StatusBar,
   SplitView,
@@ -39,9 +38,9 @@ import {
   signal,
   computed,
   effect,
-  keyframes,
   accent,
   rAccent,
+  rRgb,
   fg,
   bgWindow,
   monoFont,
@@ -52,14 +51,6 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { TOOLS_DISCS } from "./tools-discs.ts";
-
-// XP/VirtualBox-style activity LED — brief brightness pop. One-shot via
-// Widget.play() so it still fires under prefers-reduced-motion (same rule as
-// toolkit one-shots: meaningful state cue, not ambient motion).
-const DEVICE_ACTIVITY_KF = keyframes("machines-device-activity", {
-  "0%": { filter: "brightness(1.8)" },
-  "100%": { filter: "brightness(1)" },
-});
 
 /** One piece of the guest's virtual hardware (mirrors backend-types.ts's
  *  MachineDevice) — rendered as a small VirtualBox-style status-bar glyph. */
@@ -135,7 +126,7 @@ function vmToolBtn(icon: string, tip: string, onClick: () => void): RButton {
     .hover((s) => s.bg(rAccent(0.12)))
     .active((s) => s.bg(rAccent(0.2)))
     .tooltip(tip)
-    .child(new RIcon(icon))
+    .child(new Icon(icon))
     .onClick(onClick);
 }
 
@@ -187,6 +178,12 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
     const bare = activityGenKey(dev.kind);
     let lastSpecific: number | null = null;
     let lastBare: number | null = null;
+    const brightness = signal(1);
+    let settleTimer: ReturnType<typeof setTimeout> | null = null;
+    icon.motion(["brightness"], 220, "ease-out").bindBrightness(brightness);
+    icon.own(() => {
+      if (settleTimer !== null) clearTimeout(settleTimer);
+    });
     icon.own(
       effect(() => {
         const gen = activityGen.get();
@@ -197,7 +194,9 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
         lastSpecific = nSpec;
         lastBare = nBare;
         if (!specBump && !bareBump) return;
-        icon.play(DEVICE_ACTIVITY_KF, { ms: 220, ease: "ease-out" });
+        brightness.set(1.8);
+        if (settleTimer !== null) clearTimeout(settleTimer);
+        settleTimer = setTimeout(() => brightness.set(1), 0);
       }),
     );
   }
@@ -274,7 +273,13 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
     .p(6)
     .borderTop(fg(0.15))
     .bg(bgWindow())
-    .children([new Icon("chevron-right").w(14).h(14).color(CONSOLE_PROMPT), monitorInput]);
+    .children([
+      new Icon("chevron-right")
+        .w(14)
+        .h(14)
+        .color(rRgb(143, 212, 143)),
+      monitorInput,
+    ]);
 
   const consolePanel = new Box()
     .flexCol()

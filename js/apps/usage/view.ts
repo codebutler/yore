@@ -9,7 +9,7 @@ import {
   RBox as Box,
   RSpan as Span,
   RLabel as Label,
-  RIcon as Icon,
+  Icon,
   RSelect as Select,
   Spacer,
   Toolbar,

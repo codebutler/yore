@@ -87,6 +87,38 @@ page.on("pageerror", (e) =>
 // screen name via the identity module + reloading.
 await page.addInitScript(
   ({ accent, edge }) => {
+    // Keep fresh-context data stable across revisions. userFS records use
+    // random UUID primary keys, and IndexedDB breaks ties in its parent index
+    // by that key; without a monotonic UUID source, otherwise-identical Amp
+    // playlists arrive in a different order. No-argument Date construction is
+    // fixed so live clock readouts compare exactly even when one gallery takes
+    // longer to render; Date.now() still advances so timeout code keeps working.
+    const NativeDate = Date;
+    const visualEpoch = new NativeDate(2003, 8, 1, 9, 0, 0, 0).getTime();
+    const visualStarted = performance.now();
+    class VisualDate extends NativeDate {
+      constructor(...args) {
+        super(...(args.length ? args : [visualEpoch]));
+      }
+      static now() {
+        return visualEpoch + performance.now() - visualStarted;
+      }
+    }
+    Object.defineProperty(globalThis, "Date", { configurable: true, value: VisualDate });
+    try {
+      Object.defineProperty(crypto, "randomUUID", {
+        configurable: true,
+        value: () => {
+          // addInitScript runs again after the deliberate identity reload.
+          // Keep the sequence in sessionStorage so the second document cannot
+          // reuse IndexedDB primary keys and overwrite freshly seeded records.
+          const key = "yore.shoot.uuidSequence";
+          const sequence = Number(sessionStorage.getItem(key) ?? "0") + 1;
+          sessionStorage.setItem(key, String(sequence));
+          return `00000000-0000-4000-8000-${sequence.toString(16).padStart(12, "0")}`;
+        },
+      });
+    } catch {}
     try {
       localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
       localStorage.setItem("yore.accent", accent);
@@ -103,7 +135,14 @@ const ready = () =>
         const taskbar = document.querySelector("#yore-taskbar, yore-taskbar");
         const clock = document.querySelector("#yore-clock, yore-clock");
         const showDesktop = document.querySelector("#yore-show-desktop, yore-show-desktop");
-        return r.appsByKind("app").length > 0 && !!taskbar && !!clock && !!showDesktop;
+        const quickLaunch = document.querySelector("#yore-quick-launch, .yore-quick-launch");
+        return (
+          r.appsByKind("app").length > 0 &&
+          !!taskbar &&
+          !!clock &&
+          !!showDesktop &&
+          (quickLaunch?.querySelectorAll(".px-icon").length ?? 0) >= 4
+        );
       } catch {
         return false;
       }
@@ -259,7 +298,7 @@ async function hoverWithoutScroll(selector) {
 // it can run again right before the screenshot. Solo only hides yore-windows;
 // toast / dim-sheet floaters are body-mounted and must be named explicitly.
 // Hidden via `visibility` to preserve layout; restored in unhideClutter().
-const HIDE_CLUTTER = `(doSolo) => {
+const HIDE_CLUTTER = `(doSolo, hideStartMenu) => {
   window.__shootHidden = window.__shootHidden || [];
   const hide = (el) => { if (el.__shootHid) return; el.__shootHid = 1; window.__shootHidden.push([el, el.style.visibility]); el.style.visibility = 'hidden'; };
   // Light-DOM floaters solo can't reach: a stale hover tooltip, dialog
@@ -268,10 +307,19 @@ const HIDE_CLUTTER = `(doSolo) => {
   // mid-boot, an offline fetch) raises over EVERYTHING, turning every
   // later capture into a solid blue rectangle. The error itself is
   // recorded via pageErrors.
-  document.querySelectorAll('.yore-tooltip, .yore-dialog-sheet-dim, .yore-notify-stack, #bsod').forEach(hide);
+  document.querySelectorAll('.yore-tooltip, .yore-dialog-sheet-dim, .yore-notify-stack, body > div[style*="right: 12px"][style*="bottom: 44px"], #bsod').forEach(hide);
   // Network Status window — unless it's the shoot target (sys-network-dialup).
   document.querySelectorAll('.yore-window[app="network"]:not([data-shoot-target])').forEach(hide);
+  if (hideStartMenu) document.querySelectorAll('#yore-start-menu, yore-start-menu').forEach(hide);
   if (doSolo) document.querySelectorAll('.yore-window:not([data-shoot-target]):not([data-shoot-owner])').forEach(hide);
+}`;
+
+const UNHIDE_CLUTTER = `() => {
+  (window.__shootHidden || []).forEach(([el, value]) => {
+    el.style.visibility = value;
+    delete el.__shootHid;
+  });
+  window.__shootHidden = null;
 }`;
 
 // A shot that is (nearly) one flat color is almost certainly NOT the window it
@@ -327,7 +375,7 @@ async function shootEl(handle, name, { solo = false, preserveFocus = false } = {
     })
     .catch(() => {});
   try {
-    await page.evaluate(`(${HIDE_CLUTTER})(${solo})`).catch(() => {});
+    await page.evaluate(`(${HIDE_CLUTTER})(${solo}, false)`).catch(() => {});
     // Blur any focused field + collapse its selection (recursing into shadow
     // roots — document.activeElement only sees the host) so a native field
     // selection highlight, which FREEZE's caret rule can't hide, doesn't show.
@@ -365,7 +413,7 @@ async function shootEl(handle, name, { solo = false, preserveFocus = false } = {
         })
         .catch(() => {});
     // Re-hide: the dial-up modal may have opened during the waits above.
-    await page.evaluate(`(${HIDE_CLUTTER})(${solo})`).catch(() => {});
+    await page.evaluate(`(${HIDE_CLUTTER})(${solo}, false)`).catch(() => {});
     // Never scroll desktop chrome into view. Playwright implements this by
     // scrolling an ancestor even for fixed-position floaters; the resulting
     // scroll event re-anchors a narrow Start menu at the taskbar and collapses
@@ -527,11 +575,6 @@ async function shootEl(handle, name, { solo = false, preserveFocus = false } = {
   } finally {
     await page
       .evaluate(() => {
-        (window.__shootHidden || []).forEach(([el, v]) => {
-          el.style.visibility = v;
-          delete el.__shootHid;
-        });
-        window.__shootHidden = null;
         document
           .querySelectorAll("[data-shoot-target]")
           .forEach((el) => el.removeAttribute("data-shoot-target"));
@@ -540,14 +583,58 @@ async function shootEl(handle, name, { solo = false, preserveFocus = false } = {
           .forEach((el) => el.removeAttribute("data-shoot-owner"));
       })
       .catch(() => {});
+    await page.evaluate(`(${UNHIDE_CLUTTER})()`).catch(() => {});
   }
 }
 
 async function shootDesktop(name) {
   if (!SHOOT_DESKTOP) return;
-  await page.screenshot({ path: `${OUT}/${name}__desktop.png` });
-  shot.push(`${name}__desktop`);
-  await blankCheck(`${name}__desktop`);
+  if (name === "filer") {
+    // The root FolderView can briefly clear itself while processing a VFS
+    // notification after the element shot. Do not capture that intermediate
+    // empty pane in the immediately-following whole-desktop frame.
+    await page
+      .waitForFunction(
+        () => {
+          const win = document.querySelector('.yore-window[app="filer"]');
+          const root = win?.querySelector("yore-body")?.shadowRoot;
+          return (root?.querySelectorAll(".yore-folder-view-tile").length ?? 0) >= 4;
+        },
+        null,
+        { timeout: 5000 },
+      )
+      .catch(() => {});
+  }
+  // Main's legacy tray and the retained tray register system/app entries from
+  // concurrent boot paths. Normalize the same permanent boundaries used by
+  // the product (volume first, network last) so a timing-only child order
+  // cannot masquerade as an icon geometry regression.
+  await page
+    .evaluate(() => {
+      const tray = document.querySelector("#yore-tray, yore-tray");
+      if (!tray) return;
+      const rank = (element) =>
+        element.getAttribute("data-id") === "volume"
+          ? -1
+          : element.getAttribute("data-id") === "network"
+            ? 1
+            : 0;
+      [...tray.children]
+        .sort((left, right) => rank(left) - rank(right))
+        .forEach((element) => tray.appendChild(element));
+    })
+    .catch(() => {});
+  try {
+    // Whole-desktop frames still need the same transient-floater isolation as
+    // element shots. Keep the Start menu only for its two explicit scenes.
+    const hideStartMenu = !name.startsWith("sys-start-menu");
+    await page.evaluate(`(${HIDE_CLUTTER})(false, ${hideStartMenu})`).catch(() => {});
+    await page.screenshot({ path: `${OUT}/${name}__desktop.png` });
+    shot.push(`${name}__desktop`);
+    await blankCheck(`${name}__desktop`);
+  } finally {
+    await page.evaluate(`(${UNHIDE_CLUTTER})()`).catch(() => {});
+  }
 }
 
 // ── Phase 1: every windowed app ──────────────────────────────────────
@@ -574,7 +661,7 @@ async function waitForStableAppContent(id) {
     await page.waitForTimeout(1500);
     return;
   }
-  if (!["filer", "flash", "internals", "mail"].includes(id)) return;
+  if (!["filer", "flash", "glyphs", "internals", "mail"].includes(id)) return;
   // These apps open their shell before async VFS/service/mail data has
   // populated. Screenshots of those intermediate empty tables/panes are not
   // baselines and create false main/current diffs.
@@ -588,6 +675,11 @@ async function waitForStableAppContent(id) {
         if (appId === "flash") {
           const images = [...root.querySelectorAll(".fl-tile-thumb img")];
           return images.length >= 12 && images.every((image) => image.complete);
+        }
+        if (appId === "glyphs") {
+          // The grid mounts all tiles before its viewport hydrator attaches
+          // resources. A fully built but mostly blank grid is not stable.
+          return root.querySelectorAll('[style*="mask: url("]').length >= 50;
         }
         const rowCount = root.querySelectorAll("tbody tr").length;
         return appId === "internals" ? rowCount >= 3 : rowCount >= 1;
@@ -618,6 +710,20 @@ for (const { id } of apps) {
     await freezeShadows();
     await page.waitForTimeout(120);
     const handles = await page.$$(`.yore-window[app="${id}"]:not(.minimized)`);
+    // Amp creates its cluster concurrently, so DOM insertion order depends on
+    // which mount wins the race. Keep its semantic window order fixed before
+    // assigning amp / amp__2 / amp__3 screenshot names.
+    if (id === "amp") {
+      const names = await Promise.all(
+        handles.map((handle) => handle.evaluate((element) => element.getAttribute("name") || "")),
+      );
+      const byName = new Map(names.map((name, index) => [name, handles[index]]));
+      handles.splice(
+        0,
+        handles.length,
+        ...["Amp", "Playlist", "Viz", "Sequencer"].map((name) => byName.get(name)).filter(Boolean),
+      );
+    }
     if (!handles.length) errors[id] = "no window";
     for (let i = 0; i < handles.length; i++) {
       const name = i === 0 ? id : `${id}__${i + 1}`;
@@ -953,6 +1059,11 @@ const SCENES = [
   {
     name: "sys-network-dialup",
     win: true,
+    // The fresh-user baseline has a pre-existing asynchronous Quick Launch
+    // rebuild that can leave unrelated taskbar pins mid-transition after the
+    // preceding 100+ scenes. Reload like the dedicated cold-taskbar scene so
+    // this capture measures Network Status, not accumulated gallery state.
+    reloadBeforeOpen: true,
     open: async () => {
       // openNetworkStatus moved to network/tray.ts when the YoreNet chrome was
       // split out of the fabric (#843). run.sh serves an OLD worktree while

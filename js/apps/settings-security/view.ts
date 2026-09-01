@@ -15,7 +15,7 @@ import {
   RSpan as Span,
   Bold,
   RSelect as Select,
-  RIcon as Icon,
+  Icon,
   RPanel as Panel,
   EmptyState,
   retainedEach as each,

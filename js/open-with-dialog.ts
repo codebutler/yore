@@ -17,7 +17,7 @@ import {
   RBox as Box,
   RSpan as Span,
   Bold,
-  RIcon as Icon,
+  Icon,
   signal,
   computed,
   rAccent as accent,

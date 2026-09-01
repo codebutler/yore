@@ -28,7 +28,7 @@ import {
   ToolButton,
   WebView,
   EmptyState,
-  RIcon as Icon,
+  Icon,
   RInput as Input,
   RTextArea as TextArea,
   Tabs,

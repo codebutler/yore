@@ -330,6 +330,7 @@ export interface TransformState {
 
 export type MotionProperty =
   | "opacity"
+  | "brightness"
   | "transform"
   | "background"
   | "foreground"
@@ -457,6 +458,7 @@ export interface PaintState {
   readonly states?: NamedPaintStates;
   readonly radius?: number;
   readonly opacity?: number;
+  readonly brightness?: number;
   readonly backdropBlur?: number;
   readonly texture?: "felt" | "checkerboard";
   readonly typography?: TypographyState;

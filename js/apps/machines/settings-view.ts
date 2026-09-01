@@ -11,7 +11,7 @@ import {
   RWindow as Window,
   RBox as Box,
   RSpan as Span,
-  RIcon as Icon,
+  Icon,
   RButton as Button,
   RInput as Input,
   RSelect as Select,

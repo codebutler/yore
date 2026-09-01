@@ -912,6 +912,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     const motion = changes.motion;
     const properties = {
       opacity: "opacity",
+      brightness: "filter",
       transform: "transform",
       background: "background-color",
       foreground: "color",
@@ -932,6 +933,12 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   }
   if ("radius" in changes) setStyle(style, "border-radius", px(changes.radius));
   if ("opacity" in changes) setStyle(style, "opacity", changes.opacity?.toString());
+  if ("brightness" in changes)
+    setStyle(
+      style,
+      "filter",
+      changes.brightness === undefined ? undefined : `brightness(${changes.brightness})`,
+    );
   if ("backdropBlur" in changes)
     setStyle(
       style,

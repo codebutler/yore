@@ -9,7 +9,7 @@ import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   RBox as Box,
   RButton as Button,
-  RIcon as Icon,
+  Icon,
   RInput as Input,
   RSpan as Span,
   RWindow as Window,

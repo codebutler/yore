@@ -30,7 +30,12 @@ import {
   em,
   fg,
 } from "../../../sdk/gui/toolkit.ts";
-import { rForeground as retainedFg, percent, type MediaPlayer } from "../../../sdk/gui/toolkit.ts";
+import {
+  rAccent as retainedAccent,
+  rForeground as retainedFg,
+  percent,
+  type MediaPlayer,
+} from "../../../sdk/gui/toolkit.ts";
 import { computed, effect, signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -774,7 +779,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         openThread((n.targetId ? store.knownEvents.get(n.targetId) : null) || n.event),
       );
     row.child(
-      new Box().child(new Icon(glyphName(NOTIF_GLYPH[n.kind])).w(16).h(16).color(accent(1))),
+      new Box().child(
+        new Icon(glyphName(NOTIF_GLYPH[n.kind])).w(16).h(16).color(retainedAccent(1)),
+      ),
     );
     const body = new Box().grow().minW(0);
     const line = new Box()

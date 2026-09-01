@@ -1278,7 +1278,11 @@ test("named paint states and typed typography remain closed retained state", () 
   const focusRow = new Box().focusWithin((style) => style.borderBottom(accent(0.8), 1, "dashed"));
   const handwriting = new Label("Away").handwritingFont();
   const glyph = signal("volume-2");
-  const icon = new Icon("volume-2").bindName(glyph);
+  const brightness = signal(1);
+  const icon = new Icon("volume-2")
+    .bindName(glyph)
+    .motion(["brightness"], 220, "ease-out")
+    .bindBrightness(brightness);
   const prefixedIcon = new Icon("px-volume-2");
   const hoverChild = new Box()
     .absolute()
@@ -1332,6 +1336,12 @@ test("named paint states and typed typography remain closed retained state", () 
   expect(prefixedIcon.state.content.icon).toBe("volume-2");
   glyph.set("px-volume-x");
   expect(icon.state.content.icon).toBe("volume-x");
+  expect(icon.state.paint).toMatchObject({
+    brightness: 1,
+    motion: { properties: ["brightness"], durationMs: 220, easing: "ease-out" },
+  });
+  brightness.set(1.8);
+  expect(icon.state.paint.brightness).toBe(1.8);
   expect(hoverChild.snapshot()).toMatchObject({
     state: {
       layout: {

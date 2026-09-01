@@ -17,7 +17,7 @@ import {
   RCheckbox as Checkbox,
   RSelect as Select,
   Slider,
-  RIcon as Icon,
+  Icon,
   RFormRow as FormRow,
   rForeground as fg,
 } from "../../../sdk/gui/toolkit.ts";

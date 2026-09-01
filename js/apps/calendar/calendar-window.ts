@@ -6,7 +6,7 @@ import {
   RBox as Box,
   RGhostButton as GhostButton,
   Grid,
-  RIcon as Icon,
+  Icon,
   RSpan as Span,
   rAccent as accent,
   rForeground as fg,

@@ -14,7 +14,7 @@ import {
   RWindow as Window,
   RBox as Box,
   RButton as Button,
-  RIcon as Icon,
+  Icon,
   RLabel as Label,
   Spacer,
   retainedEach as each,

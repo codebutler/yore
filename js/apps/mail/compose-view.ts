@@ -13,7 +13,7 @@ import {
   RButton as Button,
   RGhostButton as GhostButton,
   Spacer,
-  RIcon as Icon,
+  Icon,
   rAccent as accent,
   rForeground as fg,
   rInput as bgInput,

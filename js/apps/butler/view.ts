@@ -14,7 +14,7 @@ import {
   AssistantCharacter,
   RBox as Box,
   RLabel as Label,
-  RIcon as Icon,
+  Icon,
   RSpan as Span,
   RTextArea as TextArea,
   rForeground as fg,

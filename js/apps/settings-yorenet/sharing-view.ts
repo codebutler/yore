@@ -15,7 +15,7 @@ import {
   RButton as Button,
   RGhostButton as GhostButton,
   RCheckbox as Checkbox,
-  RIcon as Icon,
+  Icon,
   Dot,
   EmptyState,
   retainedEach as each,

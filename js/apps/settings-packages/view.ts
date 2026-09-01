@@ -15,7 +15,7 @@ import {
   RBox as Box,
   RLabel as Label,
   RButton as Button,
-  RIcon as Icon,
+  Icon,
   RSpan as Span,
   RStatusBar as StatusBar,
   RListRow as ListRow,

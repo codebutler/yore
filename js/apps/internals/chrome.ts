@@ -8,7 +8,7 @@ import {
   untrack,
   RButton,
   CodeBlock,
-  RIcon,
+  Icon,
   SearchField,
   Toolbar,
   accent,
@@ -73,7 +73,7 @@ export function monIconBtn(
     .hover((s) => s.bg(rAccent(0.22)))
     .active((s) => s.bg(rAccent(0.34)))
     .tooltip(tip)
-    .child(new RIcon(iconName))
+    .child(new Icon(iconName))
     .onClick(onClick);
   if (active) {
     btn.selected(active, (s) => s.bg(rAccent(0.28)).border(rAccent(0.85)));
@@ -89,7 +89,7 @@ export function monToggleIconBtn(
   onClick: () => void,
   active: ReadSignal<boolean>,
 ): RButton {
-  const glyph = new RIcon(icon.get());
+  const glyph = new Icon(icon.get());
   glyph.own(effect(() => glyph.name(icon.get())));
   const btn = new RButton()
     .minW(0)

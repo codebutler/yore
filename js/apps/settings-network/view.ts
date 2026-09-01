@@ -28,7 +28,7 @@ import {
   Tabs,
   RInput as Input,
   RTextArea as TextArea,
-  RIcon as Icon,
+  Icon,
   RStatusBar as StatusBar,
   Notice,
   RSelect as Select,

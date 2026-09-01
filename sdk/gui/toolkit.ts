@@ -75,6 +75,7 @@ import { attachTextField, type TextField } from "../platform/text-input.ts";
 import { DomRetainedRenderer } from "../platform/renderer/dom-renderer.ts";
 import { RetainedNode } from "./retained.ts";
 import type { RWidget as RetainedWidget } from "./widgets/widget.ts";
+import { RIcon as RetainedIcon } from "./widgets/icon.ts";
 import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 import { prefersReducedMotion } from "./motion-preference.ts";
 
@@ -171,7 +172,7 @@ export {
 } from "./widgets/glyph.ts";
 export { RHeading } from "./widgets/heading.ts";
 export { RHtmlDocument, RHtmlDocument as HtmlDocument } from "./widgets/html-document.ts";
-export { RIcon } from "./widgets/icon.ts";
+export { RIcon, RIcon as Icon } from "./widgets/icon.ts";
 export { RImage, RImage as Image } from "./widgets/image.ts";
 export { RImg, RImg as Img } from "./widgets/img.ts";
 export { RLink, RLink as Link } from "./widgets/link.ts";
@@ -836,6 +837,11 @@ export class Widget {
   private _transitionClass: string | null = null;
   private _reorderDragClass: string | null = null;
   private _reorderDropClass: string | null = null;
+  private _enterGeneration = 0;
+  private _enterResting = new Map<
+    string,
+    { readonly value: string; readonly priority: string; generation: number }
+  >();
 
   protected constructor(tag: string) {
     this.node = document.createElement(tag);
@@ -983,6 +989,10 @@ export class Widget {
 
   // ── GPUI-style styling → inline (or, for a property a state layer also
   // paints, a `--yore-v-<prop>` custom property the compiled class reads) ──
+  private inlineStyle() {
+    return this.node.style;
+  }
+
   protected set(prop: string, value: string): this {
     if (this._target) {
       // Writing into a state-layer overlay (inside a .hover()/.active()/…
@@ -1423,19 +1433,39 @@ export class Widget {
   }
   /** Mount at `from` (applied INLINE — always wins over the transition
    *  class), force a layout flush so the browser commits that state, then
-   *  next frame remove it so the just-installed `.transition()` runs the
-   *  element to its base/resting style — the `.fade-in`/`.visible` open
-   *  shape, generalized. `from`'s keys are plain CSS property names (kebab-
-   *  case), matching every other Widget style setter's convention. Under
+   *  next frame restore each property's prior inline value so the
+   *  just-installed `.transition()` runs the element to its base/resting
+   *  style — the `.fade-in`/`.visible` open shape, generalized. `from`'s keys
+   *  are plain CSS property names (kebab-case), matching every other Widget
+   *  style setter's convention. Under
    *  prefers-reduced-motion this is a no-op: the element is simply never
    *  moved off its resting style, so there's nothing to jump FROM. */
   enter(from: Record<string, StyleValue>, ms = 200): this {
     if (prefersReducedMotion()) return this;
+    const style = this.inlineStyle();
+    const generation = ++this._enterGeneration;
+    const resting = new Map(
+      Object.keys(from).map((prop) => {
+        const prior = this._enterResting.get(prop) ?? {
+          value: style.getPropertyValue(prop),
+          priority: style.getPropertyPriority(prop),
+          generation,
+        };
+        prior.generation = generation;
+        this._enterResting.set(prop, prior);
+        return [prop, prior] as const;
+      }),
+    );
     this.transition(Object.keys(from).join(", "), ms);
-    for (const [prop, val] of Object.entries(from)) this.node.style.setProperty(prop, String(val));
+    for (const [prop, val] of Object.entries(from)) style.setProperty(prop, String(val));
     void this.node.offsetHeight; // commit `from` before clearing it next frame
     requestAnimationFrame(() => {
-      for (const prop of Object.keys(from)) this.node.style.removeProperty(prop);
+      for (const [prop, prior] of resting) {
+        if (this._enterResting.get(prop)?.generation !== generation) continue;
+        if (prior.value) style.setProperty(prop, prior.value, prior.priority);
+        else style.removeProperty(prop);
+        this._enterResting.delete(prop);
+      }
     });
     return this;
   }
@@ -2335,7 +2365,7 @@ export class Button extends Widget {
    *  tint buttons). Layout is baked in (flexRow + gap) so callers stop
    *  hand-rolling `.tint().flexRow().gap(6).child(new Icon(...))…`. */
   icon(name: string, label?: string): this {
-    this.tint().flexRow().gap(6).child(new Icon(name));
+    this.tint().flexRow().gap(6).child(new RetainedIcon(name));
     if (label != null) this.child(new Span(label));
     return this;
   }
@@ -2697,15 +2727,15 @@ export class Tree extends Widget {
       );
     if (isBranch) {
       const isOpen = this._expanded.has(node.id);
-      const twist = new Icon(isOpen ? "chevron-down" : "chevron-right")
+      const twist = new RetainedIcon(isOpen ? "chevron-down" : "chevron-right")
         .w(14)
         .h(14)
-        .flex("0 0 14px")
+        .flexNone()
         .opacity(0.7)
         .hover((s) => s.opacity(1))
-        .onClick((event) => {
-          event.consume();
+        .onClick(() => {
           this._toggle(node);
+          return { type: "consume" };
         });
       row.child(twist);
     } else {
@@ -2713,7 +2743,7 @@ export class Tree extends Widget {
     }
 
     if (node.icon) {
-      row.child(new Icon(node.icon.replace(/^px-/, "")).w(16).h(16).flex("0 0 16px"));
+      row.child(new RetainedIcon(node.icon.replace(/^px-/, "")).w(16).h(16).flexNone());
     }
 
     row.child(
@@ -3230,30 +3260,6 @@ export class StatusBar extends Box {
   }
 }
 
-// A px-icon glyph (`<span class="px-icon px-NAME">`). icons.css is auto-adopted
-// into every yore-window shadow root, so the glyph resolves without the app
-// importing it.
-export class Icon extends Widget {
-  // The current `px-<name>` glyph class, tracked so `name()` can swap it
-  // without reading the live class list back out of the DOM.
-  #glyphClass: string;
-  constructor(name: string) {
-    super("span");
-    this.#glyphClass = `px-${name}`;
-    this.node.classList.add("px-icon");
-    this.node.classList.add(this.#glyphClass);
-  }
-  name(n: string): this {
-    this.node.classList.remove(this.#glyphClass);
-    this.#glyphClass = `px-${n}`;
-    this.node.classList.add(this.#glyphClass);
-    return this;
-  }
-  bindName(src: ReadSignal<string>): this {
-    return this.own(effect(() => this.name(src.get())));
-  }
-}
-
 // A checkbox (<input type=checkbox> — styled by the adopted base sheet).
 // With a label, it renders the OS-standard clickable
 // <label><input><span>…</span></label> row (clicking the text toggles the
@@ -3573,7 +3579,10 @@ export class Panel extends Box {
    *  head — icon + title on a solid accent wash, bottom-divided from the body).
    *  Pass the row's own children (e.g. an Icon + Span); the constructor
    *  `title` is ignored when this is used. */
-  headerBand(children: Widget | Widget[], color = accent(0.16)): this {
+  headerBand(
+    children: Widget | RetainedWidget | readonly (Widget | RetainedWidget)[],
+    color = accent(0.16),
+  ): this {
     const band = new Box()
       .flexRow()
       .gap(6)
@@ -3895,7 +3904,9 @@ export class Select extends Widget {
           isSelectOption(e)
             ? {
                 label: e.label,
-                trailingIcon: e.trailingIcon ? new Icon(e.trailingIcon.slice(3)) : undefined,
+                trailingIcon: e.trailingIcon
+                  ? new RetainedIcon(e.trailingIcon.slice(3))
+                  : undefined,
                 current: e.value === this._value.get(),
                 action: () => this.pick(e.value),
               }

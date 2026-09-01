@@ -19,7 +19,7 @@ import {
   RLabel as Label,
   RButton as Button,
   RCheckbox as Checkbox,
-  RIcon as Icon,
+  Icon,
   rAccent as accent,
   rForeground as fg,
 } from "../../../sdk/gui/toolkit.ts";

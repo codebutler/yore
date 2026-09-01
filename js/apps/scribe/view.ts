@@ -12,7 +12,7 @@ import {
   RSpan as Span,
   Toolbar,
   ToolButton,
-  RIcon as Icon,
+  Icon,
   RButton as Button,
   RInput as Input,
   RStatusBar as StatusBar,

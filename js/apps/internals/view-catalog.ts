@@ -11,7 +11,7 @@ import {
   signal,
   bindWidget,
   RButton as RetainedButton,
-  RIcon as RetainedIcon,
+  Icon as RetainedIcon,
   RSpan as RetainedSpan,
   rAccent as retainedAccent,
   rForeground as retainedFg,

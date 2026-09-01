@@ -8,7 +8,7 @@ import {
   RWindow as Window,
   RBox as Box,
   RButton as Button,
-  RIcon as Icon,
+  Icon,
   RInput as Input,
   RLabel as Label,
   RListRow as ListRow,

@@ -13,7 +13,7 @@ import {
   RLabel as Label,
   RButton as Button,
   RCheckbox as Checkbox,
-  RIcon as Icon,
+  Icon,
   Progress,
   RListRow as ListRow,
   bindRetained as bindWidget,

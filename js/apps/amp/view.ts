@@ -20,11 +20,10 @@ import {
   Spacer,
   accent,
   fg,
-  RIcon,
   RLabel,
+  rAccent,
   rForeground,
   rWindow,
-  type RWidget,
   type Widget,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -76,11 +75,11 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .tooltip("Toggle remaining / elapsed")
     .onClick(() => cb.onToggleTime());
 
-  const stateIcon = (state: string, name: string): Widget =>
+  const stateIcon = (state: string, name: string) =>
     new Icon(name)
       .w(12)
       .h(12)
-      .color(accent(0.9))
+      .color(rAccent(0.9))
       .bindVisible(computed(() => store.displayState.get() === state));
   const stateBox = new Box()
     .flexRow()
@@ -121,8 +120,8 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .bg(accent(0.06))
     .child(nowPlayingHost);
 
-  const muteIcon = (name: string, muted: boolean): RWidget =>
-    new RIcon(name)
+  const muteIcon = (name: string, muted: boolean) =>
+    new Icon(name)
       .w(12)
       .h(12)
       .bindVisible(computed(() => store.muted.get() === muted));
@@ -145,7 +144,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .bindValue(computed(() => Math.round(store.volume.get() * 100)))
     .onInput((v) => cb.onVolume(v / 100));
 
-  const panelToggle = (id: PanelId, label: string, tip: string): RWidget =>
+  const panelToggle = (id: PanelId, label: string, tip: string) =>
     miniBtn(new ToolButton(label))
       .tooltip(tip)
       // classic .yore-mini-btn--toggle: dim when the panel is closed
@@ -182,7 +181,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   // borderless .yore-toolbar-btn--icon face — the classic .amp-btn transport was
   // bordered, same as the mute/VZ/PL/SQ buttons above.
   const iconBtn = (icon: string, tip: string, onClick: () => void): ToolButton =>
-    new ToolButton().child(new RIcon(icon)).tooltip(tip).minW(32).onClick(onClick);
+    new ToolButton().child(new Icon(icon)).tooltip(tip).minW(32).onClick(onClick);
 
   const playBtn = iconBtn("play-solid", "Play", () => cb.onPlay()).bindVisible(
     computed(() => !store.playing.get()),
@@ -190,7 +189,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   const pauseBtn = iconBtn("pause", "Pause", () => cb.onPause()).bindVisible(store.playing);
 
   const shuffleBtn = new ToolButton()
-    .child(new RIcon("shuffle"))
+    .child(new Icon("shuffle"))
     .minW(32)
     .bindActive(store.shuffle)
     .bindTooltip(computed(() => "Shuffle: " + (store.shuffle.get() ? "on" : "off")))
@@ -202,7 +201,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .color(rForeground(0.95))
     .bindVisible(computed(() => store.repeatMode.get() === "one"));
   const repeatBtn = new ToolButton()
-    .child(new RIcon("repeat"))
+    .child(new Icon("repeat"))
     .minW(32)
     .child(repeatOne)
     .bindActive(computed(() => store.repeatMode.get() !== "off"))
@@ -210,7 +209,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .onClick(() => cb.onCycleRepeat());
 
   const catBtn = new ToolButton()
-    .child(new RIcon("cat-pixel"))
+    .child(new Icon("cat-pixel"))
     .minW(32)
     .tooltip("Cat Mode")
     .bindActive(store.isCatMode)

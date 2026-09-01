@@ -23,7 +23,7 @@ import { pickPath } from "../../file-picker.ts";
 import { readBlob, stat } from "../../vfs/index.ts";
 import { entryFilename } from "../../file-handlers.ts";
 import { SYSTEMS, systemForFilename } from "./manifest.ts";
-import { Box, Icon, Span } from "../../../sdk/gui/toolkit.ts";
+import { Box, Icon, Span, rRgb } from "../../../sdk/gui/toolkit.ts";
 import { adoptElementWhenRooted, elementWindow } from "../../../sdk/platform/dom.ts";
 import { createPlayerFrameHost, type FramePost } from "../../../sdk/platform/iframe-host.ts";
 
@@ -134,7 +134,10 @@ export function createRetroDriver(container: Box, sink: RetroSink): RetroDriver 
     );
   }
   launch.children([
-    new Icon("gamepad").w(48).h(48).bg("#555"),
+    new Icon("gamepad")
+      .w(48)
+      .h(48)
+      .bg(rRgb(85, 85, 85)),
     new Span("No cartridge loaded").size(20).color("#c8c8c8"),
     new Span("File > Open ROM… to start a game").size(15),
     list,

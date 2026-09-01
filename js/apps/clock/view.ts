@@ -14,7 +14,7 @@ import {
   RLabel as Label,
   RButton as Button,
   RCanvas as Canvas,
-  RIcon as Icon,
+  Icon,
   Grid,
   bindRetained as bindWidget,
   rAccent as accent,

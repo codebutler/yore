@@ -13,7 +13,7 @@ import {
   RBox as Box,
   RSpan as Span,
   RButton as Button,
-  RIcon as Icon,
+  Icon,
   Segmented,
   RTree as Tree,
   Notice,

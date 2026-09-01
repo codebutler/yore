@@ -182,7 +182,7 @@ export function showLogin({
   if (ownCurtain) logoutChime();
   return new Promise<void>((resolve) => {
     loadToolkit().then((tk) => {
-      const { Box, Label, Input, Button, Icon, signal } = tk;
+      const { Box, Label, Input, Button, Icon, signal, rRgb } = tk;
 
       // Win2000 logon proportions: edge-to-edge branded banner, then a padded
       // form with the label sitting LEFT of the field (not stacked above it).
@@ -198,7 +198,12 @@ export function showLogin({
 
       // Branded banner — accent gradient strip with the computer glyph,
       // wordmark, and tagline.
-      const logo = new Icon("computer").ariaHidden().w(48).h(48).flexNone().color("#fff");
+      const logo = new Icon("computer")
+        .ariaHidden()
+        .w(48)
+        .h(48)
+        .flexNone()
+        .color(rRgb(255, 255, 255));
       const brandName = new Box().size(22).lineHeight(1.15).weight(700).text("YoreOS");
       const brandSub = new Box().size(13).mT(2).opacity(0.85).text("Built on Web Technology");
       const brand = new Box()

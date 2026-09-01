@@ -17,6 +17,8 @@ import {
   each,
   effect,
   fg,
+  rAccent,
+  rForeground,
   signal,
   type Signal,
   type WindowChrome,
@@ -50,10 +52,8 @@ export function buildImView(chrome: WindowChrome, opts: ImViewOpts): ImViewHandl
   return { root: h.root, dispose: h.dispose, focusInput: h.focusInput, markRead: h.markRead };
 }
 
-const RECEIPT_COLOR: Record<string, string> = {
-  read: accent(1),
-  delivered: accent(0.7),
-};
+const receiptColor = (state: string | undefined) =>
+  state === "read" ? rAccent(1) : state === "delivered" ? rAccent(0.7) : rForeground(0.4);
 
 function bodySpan(body: Body): Span {
   const span = new Span();
@@ -148,12 +148,7 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     );
     row.child(bodySpan(m.body));
     if (fromSelf) {
-      row.child(
-        new Icon(receiptGlyph(m.state))
-          .size(12)
-          .mL(6)
-          .color(m.state ? RECEIPT_COLOR[m.state] || fg(0.4) : fg(0.4)),
-      );
+      row.child(new Icon(receiptGlyph(m.state)).size(12).mL(6).color(receiptColor(m.state)));
     }
     return row;
   }
@@ -329,14 +324,7 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .child(
       new Icon("user-plus")
         .size(18)
-        .bindClass(
-          "px-user-x",
-          computed(() => store.isBuddy(pubkey)),
-        )
-        .bindClass(
-          "px-user-plus",
-          computed(() => !store.isBuddy(pubkey)),
-        ),
+        .bindName(computed(() => (store.isBuddy(pubkey) ? "user-x" : "user-plus"))),
     )
     .child(
       new Span().bindText(

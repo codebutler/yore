@@ -21,7 +21,7 @@ import {
   accent,
   RBox,
   RButton,
-  RIcon,
+  Icon,
   RLabel,
   SearchField,
   rButton,
@@ -131,7 +131,7 @@ export function buildFilerView(
     .hover((style) => style.color(rForeground(0.85)))
     .tooltip("Find (Ctrl/⌘+F)")
     .ariaLabel("Find")
-    .child(new RIcon("search").w(15).h(15))
+    .child(new Icon("search").w(15).h(15))
     .onClick(() => findVisible.set(!findVisible.get()));
 
   const pathBarBox = new RBox().grow().minW(0);

@@ -12,7 +12,7 @@ import {
   each,
   EmptyState,
   Span,
-  RIcon as TableCellIcon,
+  Icon as TableCellIcon,
   RSpan as TableCellSpan,
   Window,
   accent,

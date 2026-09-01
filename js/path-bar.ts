@@ -8,7 +8,7 @@ import { pushHandler } from "./keyboard.ts";
 import {
   RBox,
   RGhostButton,
-  RIcon,
+  Icon,
   RInput,
   RListbox,
   RSpan,
@@ -134,7 +134,7 @@ function initializePathBar(
       .active((style) => style.bg(rAccent(0.12)))
       .ariaLabel(label)
       .tooltip(label)
-      .child(new RIcon(icon).w(16).h(16));
+      .child(new Icon(icon).w(16).h(16));
     if (!first) button.borderLeft(rAccent(0.35));
     if (disabled) button.disabled().opacity(0.4).cursor("default");
     else if (activate) button.onClick(() => activate());
@@ -174,7 +174,7 @@ function initializePathBar(
       .padX(8)
       .padY(4)
       .items("center")
-      .child(new RIcon("folder").w(14).h(14).flexNone())
+      .child(new Icon("folder").w(14).h(14).flexNone())
       .child(new RSpan(item.label).flexNone().nowrap());
   }
 
@@ -322,7 +322,7 @@ function initializePathBar(
       .tooltip(label)
       .onPointer((event) => (event.phase === "down" ? { type: "prevent-default" } : undefined))
       .onClick(() => (editMode ? exitEdit() : enterEdit()))
-      .child(new RIcon("text-box").w(15).h(15));
+      .child(new Icon("text-box").w(15).h(15));
     if (!editMode) button.parentHover((style) => style.opacity(1));
     return button;
   }

@@ -13,7 +13,7 @@ import {
   RButton as Button,
   Badge,
   Dot,
-  RIcon as Icon,
+  Icon,
   RInput as Input,
   RPanel as Panel,
   Spacer,

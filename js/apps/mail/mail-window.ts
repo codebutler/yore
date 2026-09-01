@@ -1,17 +1,11 @@
-// mail-window.ts — Mail's small DOM-touching seam, now DOM-free per
-// #627/#807: the toolkit views (view.ts / compose-view.ts) own all the
-// chrome; this file owns the two irreducibly-imperative bits — the preview
-// BODY host (plain text, or a custom-kind renderer such as a calendar
-// invite that owns its own DOM) and the two rich dialogs (paste-pubkey with
-// an optional Address-Book save, and the "save sender as a card" prompt)
-// that need more than a single text field. Every DOM touch now goes through
-// the `Host` handle's own methods (`.style`/`.clear`/`.text`/`.mount`) or
-// toolkit widgets — this file never names a DOM type, reads `.el`/`.raw`, or
-// unwraps the host itself. Checked with the no-DOM lib by tsconfig.nodom.json.
+// mail-window.ts — Mail's retained preview-subtree owner and rich dialogs.
+// The preview body swaps plain text or a registered custom-kind widget tree;
+// the dialogs cover paste-pubkey and save-sender flows that need structured
+// content. No native host or DOM handout remains.
 
 import { getPreviewRenderer } from "../../mail/preview-renderers.ts";
 import { customDialog } from "../../dialog.ts";
-import { Box, Input, Checkbox, Span } from "../../../sdk/gui/toolkit.ts";
+import { RBox as Box, Input, Checkbox, Span } from "../../../sdk/gui/toolkit.ts";
 
 // The slice of a mail envelope this driver reads (the full protocol shape
 // lives in js/mail/protocol.js; payload typing is a separate burn-down).
@@ -25,15 +19,11 @@ export interface MailPreview {
   clear(): void;
 }
 
-// Fill the preview-body host with the message body — a registered custom-kind
-// renderer if the envelope declares one (it owns the container's DOM), else the
-// plain text body. Mirrors the classic mail preview body path. `getPreviewRenderer`
-// already hands the renderer an opaque `unknown` host (js/mail/preview-renderers.ts
-// is itself DOM-free by design), so this file passes `hostEl` straight through
-// without ever unwrapping it (a `Host` is assignable to `unknown`).
+// Fill the preview-body slot with a registered custom-kind widget tree when
+// available, otherwise a retained plain-text box.
 export function createMailPreview(host: Box): MailPreview {
   const plainBody = (text: string): void => {
-    host.replaceChildren(new Box().text(text));
+    host.replaceChildren([new Box().text(text)]);
   };
   return {
     setBody(env: unknown) {
@@ -41,7 +31,7 @@ export function createMailPreview(host: Box): MailPreview {
       const renderer = e?.kind ? getPreviewRenderer(e.kind) : null;
       if (renderer) {
         try {
-          host.replaceChildren(renderer(env));
+          host.replaceChildren([renderer(env)]);
         } catch (err) {
           console.error("[mail] preview renderer threw:", err);
           plainBody(e?.body || "");
@@ -51,7 +41,7 @@ export function createMailPreview(host: Box): MailPreview {
       }
     },
     clear() {
-      host.replaceChildren();
+      host.clearChildren();
     },
   };
 }

@@ -104,7 +104,9 @@ export function create() {
       view = v;
       return v;
     },
-    {},
+    {
+      onQuit: (mailView) => mailView.dispose(),
+    },
   );
 
   async function show(): Promise<void> {

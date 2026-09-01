@@ -11,34 +11,19 @@
 // (identity) plus calendar's own invites/categories/date modules, never the
 // Mail app module, so the Mail app carries no Calendar dependency.
 //
-// The card renders inside MAIL's window (js/apps/mail/mail-window.ts's
-// `createMailPreview` hands us its `.hostEl()` element directly), which is a
-// toolkit app — its shadow root already has the layered base sheets AND the
-// toolkit's compiled styleRule sheet adopted, so the toolkit widgets built
-// here (Button, Box, …) style correctly with zero extra plumbing. Mail is
-// singleton/toolkit end-to-end now (no classic document-rooted preview path
-// survives), so the "adopt into whatever root — Mail's shadow, or `document`
-// otherwise" case the old CSS-adoption machinery hedged against no longer
-// exists; this file needs no per-root stylesheet adoption at all.
-//
-// The container arrives as an opaque `unknown` handout (Mail's own driver
-// hands it over via its preview-renderer registry — `PreviewRenderer`'s
-// signature stays `unknown` on both sides by design, since the registry is
-// envelope/host-shape-agnostic; see js/mail/preview-renderers.ts) — narrowed
-// once to `Host` (it genuinely IS one: Mail's `createMailPreview` receives it
-// from `.hostEl()` and forwards it straight through), and the built widget
-// tree is handed back through it via `Widget.mountInto`, so this file is
-// DOM-free end to end (#627 Phase 3): checked with the no-DOM lib by
-// tsconfig.nodom.json.
+// The card is one retained widget subtree returned through Mail's kind-based
+// preview registry. Mail owns its placement and lifecycle; this renderer owns
+// only calendar-specific composition and actions.
 
 import {
-  Box,
+  RBox as Box,
   Span,
   Label,
   Button,
   rRgb,
-  type RWidget as RetainedWidget,
-  type Widget,
+  fr,
+  px,
+  type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import {
   requireCurrent as currentMailIdentity,
@@ -70,8 +55,11 @@ interface EnvelopeSlice {
   fromName?: string;
 }
 
-function appendRow(card: Box, label: string, value: Widget | RetainedWidget): void {
-  const row = new Box().gridCols("70px 1fr").gap(6).size(13);
+function appendRow(card: Box, label: string, value: Widget): void {
+  const row = new Box()
+    .gridTracks([px(70), fr(1)])
+    .gap(6)
+    .size(13);
   row.child(new Span(label).color(rRgb(0, 0, 0, 0.5)).size(12));
   row.child(value);
   card.child(row);
@@ -100,8 +88,8 @@ export function renderInviteCard(envUnknown: unknown): Widget {
   const colorValue = Number.parseInt(colorHex.slice(1), 16);
   const color = rRgb((colorValue >> 16) & 0xff, (colorValue >> 8) & 0xff, colorValue & 0xff);
   const card = new Box()
-    .borderLeft(colorHex, 3)
-    .bg("rgb(58 125 255 / 0.04)")
+    .borderLeft(color, 3)
+    .bg(rRgb(58, 125, 255, 0.04))
     .padX(12)
     .padY(8)
     .size(14)
@@ -148,7 +136,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
   appendRow(card, "From", new Span(orgName + (orgPub ? " · " + orgPub.slice(0, 12) + "…" : "")));
 
   const catValue = new Box().flexRow().items("center");
-  catValue.child(new Box().w(10).h(10).rounded(2).bg(colorHex).mR(2));
+  catValue.child(new Box().w(10).h(10).rounded(2).bg(color).mR(2));
   catValue.child(new Span(" " + (categoryFor(invite.category || "")?.label || "")));
   appendRow(card, "Category", catValue);
 
@@ -158,9 +146,9 @@ export function renderInviteCard(envUnknown: unknown): Widget {
         .mT(4)
         .padX(8)
         .padY(4)
-        .bg("rgba(0, 0, 0, 0.04)")
+        .bg(rRgb(0, 0, 0, 0.04))
         .size(13)
-        .whiteSpace("pre-wrap")
+        .preWrap()
         .text(invite.notes),
     );
   }

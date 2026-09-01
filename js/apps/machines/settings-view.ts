@@ -14,7 +14,7 @@ import {
   Icon,
   RButton as Button,
   RInput as Input,
-  RSelect as Select,
+  Select,
   Checkbox,
   RFormRow as FormRow,
   RPanel as Panel,

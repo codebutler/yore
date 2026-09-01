@@ -31,7 +31,7 @@ import {
   Icon,
   RStatusBar as StatusBar,
   Notice,
-  RSelect as Select,
+  Select,
   Dot,
   DataTable,
   retainedEach as each,

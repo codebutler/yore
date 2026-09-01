@@ -1532,32 +1532,24 @@ test("retained controls synchronize typed native value events", () => {
 
   renderer.emit({ type: "change", id: checkbox.id, value: "on", checked: true });
   renderer.emit({ type: "input", id: slider.id, value: "40" });
-  const nativeSelect = select.childNodes[0];
-  renderer.emit({ type: "change", id: nativeSelect.id, value: "all", checked: null });
 
-  expect(changes).toEqual([true, 40, "all"]);
+  expect(changes).toEqual([true, 40]);
   expect(checkbox.state.control.checked).toBe(true);
   expect(checkbox.state.semantics.checked).toBe(true);
   expect(slider.state.control.value).toBe("40");
-  expect(nativeSelect.state.control.value).toBe("all");
+  expect(select.getValue()).toBe("done");
   expect(root.snapshot().children).toMatchObject([
     { kind: "text-area", state: { control: { value: "Notes" } } },
     { kind: "checkbox" },
     { kind: "slider", state: { control: { min: 0, max: 100, step: 5 } } },
     {
       kind: "box",
+      state: {
+        paint: { recipe: "select" },
+        semantics: { role: "button", expanded: false },
+      },
       children: [
-        {
-          kind: "select",
-          children: [
-            { kind: "option", state: { content: { text: "All" }, control: { value: "all" } } },
-            {
-              kind: "option",
-              state: { content: { text: "Completed" }, control: { value: "done" } },
-            },
-          ],
-        },
-        { kind: "text-run", state: { content: { text: "All" } } },
+        { kind: "text-run", state: { content: { text: "Completed" } } },
         {
           kind: "text-run",
           state: { paint: { maskImage: expect.stringContaining("chevron-down-2.svg") } },
@@ -1626,32 +1618,11 @@ test("grouped selects and bound slider ranges stay semantic", () => {
 
   expect(select.snapshot()).toMatchObject({
     kind: "box",
-    state: { paint: { recipe: "select" } },
+    state: {
+      paint: { recipe: "select" },
+      semantics: { role: "button", focusable: true, tabIndex: 0, expanded: false },
+    },
     children: [
-      {
-        kind: "select",
-        state: { control: { value: "espeak" } },
-        children: [
-          {
-            kind: "option-group",
-            state: { content: { text: "SAM" }, semantics: { role: "group", label: "SAM" } },
-            children: [{ kind: "option", state: { control: { value: "sam" } } }],
-          },
-          {
-            kind: "option-group",
-            state: { content: { text: "eSpeak" } },
-            children: [
-              {
-                kind: "option",
-                state: {
-                  content: { text: "classic synth", trailingIcon: "star-solid" },
-                  control: { value: "espeak" },
-                },
-              },
-            ],
-          },
-        ],
-      },
       { kind: "text-run", state: { content: { text: "classic synth" } } },
       {
         kind: "text-run",

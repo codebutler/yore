@@ -262,12 +262,12 @@ export async function runRetainedDomContract() {
   };
   const checkboxElement = host.querySelector('[aria-label="Contract checkbox"]');
   const sliderElement = host.querySelector('[aria-label="Contract slider"]');
-  const selectElement = host.querySelector('select[aria-label="Contract select"]');
+  const selectElement = host.querySelector('[role="button"][aria-label="Contract select"]');
   const progressElement = host.querySelector('[aria-label="Contract progress"]');
   if (
     !(checkboxElement instanceof HTMLInputElement) ||
     !(sliderElement instanceof HTMLInputElement) ||
-    !(selectElement instanceof HTMLSelectElement) ||
+    !(selectElement instanceof HTMLElement) ||
     !(progressElement instanceof HTMLProgressElement)
   ) {
     throw new Error("retained controls were not realized");
@@ -284,14 +284,64 @@ export async function runRetainedDomContract() {
   labeledText.click();
   sliderElement.value = "40";
   sliderElement.dispatchEvent(new InputEvent("input", { bubbles: true }));
-  selectElement.value = "all";
-  selectElement.dispatchEvent(new Event("change", { bubbles: true }));
+  const nativeSelect = selectElement.querySelector("select");
+  selectElement.click();
+  let selectMenu = null;
+  for (let attempt = 0; attempt < 100 && !selectMenu; attempt++) {
+    const candidate = [...document.querySelectorAll(".yore-context-menu")].find((element) =>
+      element.shadowRoot?.textContent?.includes("Completed"),
+    );
+    if (candidate && getComputedStyle(candidate).visibility === "visible") {
+      selectMenu = candidate;
+    }
+    if (!selectMenu) await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  const popupOpened =
+    selectElement.getAttribute("aria-expanded") === "true" && selectMenu instanceof HTMLElement;
+  const allLabel = [...(selectMenu?.shadowRoot?.querySelectorAll("span") ?? [])].find(
+    (element) => element.textContent === "All",
+  );
+  const allRow = allLabel?.parentElement;
+  if (!(allRow instanceof HTMLElement)) throw new Error("retained select popup was not realized");
+  const rowBounds = allRow.getBoundingClientRect();
+  allRow.dispatchEvent(
+    new PointerEvent("pointerdown", {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 12,
+      pointerType: "mouse",
+      isPrimary: true,
+      button: 0,
+      buttons: 1,
+      clientX: rowBounds.left + 4,
+      clientY: rowBounds.top + 4,
+    }),
+  );
+  allRow.dispatchEvent(
+    new PointerEvent("pointerup", {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 12,
+      pointerType: "mouse",
+      isPrimary: true,
+      button: 0,
+      buttons: 0,
+      clientX: rowBounds.left + 4,
+      clientY: rowBounds.top + 4,
+    }),
+  );
+  for (let attempt = 0; attempt < 100 && document.contains(selectMenu); attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
   const controls = {
     events: controlEvents,
     checked: checkbox.state.control.checked,
     sliderValue: slider.state.control.value,
     selectValue: select.getValue(),
-    selectedOption: selectElement.value,
+    selectedLabel: selectElement.textContent,
+    nativeSelect: nativeSelect !== null,
+    popupOpened,
+    popupClosed: !document.contains(selectMenu),
     progressValue: progressElement.value,
     progressMax: progressElement.max,
     labeledText: labeledText.textContent,
@@ -353,10 +403,13 @@ export async function runRetainedDomContract() {
   ).length;
   collectionSelection.clear();
   collectionElement.focus();
+  // The fixture is body-mounted, so Ctrl makes the desktop icon broker yield
+  // while preserving the List's one-step ArrowDown behavior.
   collectionElement.dispatchEvent(
     new KeyboardEvent("keydown", {
       key: "ArrowDown",
       code: "ArrowDown",
+      ctrlKey: true,
       bubbles: true,
       cancelable: true,
     }),

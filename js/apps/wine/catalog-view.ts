@@ -18,7 +18,7 @@ import {
   SearchField,
   DataTable,
   Progress,
-  RSelect as Select,
+  Select,
   rWindow as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";

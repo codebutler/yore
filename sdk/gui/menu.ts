@@ -78,6 +78,8 @@ export interface MenuItem {
   radioGroup?: string;
   /** Widget rendered right-aligned before the indicator. */
   trailingIcon?: Icon;
+  /** Semantic icon name for retained callers that do not own legacy widgets. */
+  trailingIconName?: string;
   /** Action runs but the menu stays open (settings rows). */
   keepOpen?: boolean;
 }
@@ -926,6 +928,8 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
   row.child(label);
   if (it.trailingIcon) {
     row.child(it.trailingIcon.opacity(0.55));
+  } else if (it.trailingIconName) {
+    row.child(new Icon(it.trailingIconName).opacity(0.55));
   }
   if (hasSub) row.child(new Span("▸").opacity(0.7).size(em(0.9)));
   if (it.indicator) {

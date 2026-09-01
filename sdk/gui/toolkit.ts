@@ -21,7 +21,6 @@ import {
   root,
   onCleanup,
   mapArray,
-  untrack,
   type ReadSignal,
   type Signal,
 } from "./reactive.ts";
@@ -67,7 +66,7 @@ import {
 import { attachTextField, type TextField } from "../platform/text-input.ts";
 import { DomRetainedRenderer } from "../platform/renderer/dom-renderer.ts";
 import { RetainedNode } from "./retained.ts";
-import { percent, rForeground, type RWidget as RetainedWidget } from "./widgets/widget.ts";
+import { rForeground, type RWidget as RetainedWidget } from "./widgets/widget.ts";
 import { RIcon as RetainedIcon } from "./widgets/icon.ts";
 import { RLabel as RetainedLabel } from "./widgets/label.ts";
 import { RSpan as RetainedSpan } from "./widgets/span.ts";
@@ -200,8 +199,15 @@ export {
   type RSelectListOptions,
   type RSelectListOptions as SelectListOpts,
 } from "./widgets/select-list.ts";
-export { RSelect } from "./widgets/select.ts";
-export type { RSelectEntry } from "./widgets/select-types.ts";
+export { RSelect, RSelect as Select } from "./widgets/select.ts";
+export type {
+  RSelectEntry,
+  RSelectEntry as SelectEntry,
+  RSelectHeader,
+  RSelectHeader as SelectHeader,
+  RSelectOption,
+  RSelectOption as SelectOption,
+} from "./widgets/select-types.ts";
 export { RSpacer, RSpacer as Spacer } from "./widgets/spacer.ts";
 export { RStatTile } from "./widgets/stat-tile.ts";
 export { RStatusToggle } from "./widgets/status-toggle.ts";
@@ -2992,242 +2998,6 @@ export class Panel extends Box {
     for (const w of Array.isArray(children) ? children : [children]) band.child(w);
     this.prependChild(band);
     this.disposers.push(() => band.dispose());
-    return this;
-  }
-}
-
-// A dropdown that renders its own styled trigger (the retired yore-select
-// face) and opens its options through the
-// toolkit's `openPopover`/`openMenu` with `matchWidth` — the first consumer of
-// the Surface/Popover primitive (sdk/gui/surface.ts) via the full menu engine
-// in sdk/gui/menu.ts. Value is a string; `onChange` fires with the picked
-// value. A `{ header: "Section" }` entry renders as a display-only group
-// header row between options.
-export interface SelectOption {
-  value: string;
-  label: string;
-  /** px- class rendered right-aligned in the option's menu row (e.g. a
-   *  star marking the factory default). */
-  trailingIcon?: string;
-}
-export interface SelectHeader {
-  header: string;
-}
-export type SelectEntry = SelectOption | SelectHeader;
-
-// The dropdown chevron, resolved against this module (not the document base)
-// so it works under the /pc/ subpath — same reason css-import absolutizes
-// url()s.
-const SELECT_CHEVRON_URL = new URL(
-  "../../img/icons/pixelarticons/chevron-down-2.svg",
-  import.meta.url,
-).href;
-const SELECT_SUBTLE_CHEVRON_URL = new URL(
-  "../../img/icons/pixelarticons/chevron-down.svg",
-  import.meta.url,
-).href;
-
-function isSelectOption(e: SelectEntry): e is SelectOption {
-  return !("header" in e);
-}
-
-export class Select extends Widget {
-  private _entries = signal<ReadonlyArray<SelectEntry>>([]);
-  private _value = signal<string>("");
-  private _open = signal<boolean>(false);
-  private _changeCbs: Array<(v: string) => void> = [];
-  private _label: RetainedSpan;
-  private _caret: RetainedSpan;
-  private _handle: { close(): void } | null = null;
-
-  constructor(options: ReadonlyArray<SelectEntry>) {
-    super("div");
-    // Preserve the retired yore-select closed face:
-    // inline-block, VT323/14, 0.03em tracking, fg(.9) on --bg-input, accent
-    // border, 4px 22px 4px 6px padding (the 22px reserves the chevron slot),
-    // 18px line-height, hover wash, and the open/focus outline.
-    this.set("display", "inline-block")
-      .relative()
-      .boxBorder()
-      .noSelect()
-      .cursor("pointer")
-      .font("'VT323', monospace")
-      .size(14)
-      .letterSpacing(0.03)
-      .color(fg(0.9))
-      .bg(bgInput())
-      .border(accent(0.4))
-      .set("padding", "4px 22px 4px 6px")
-      .lineHeight("18px")
-      .hover((s) => s.bg(accent(0.05)))
-      .selected(this._open, (s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1))
-      .focusStyle((s) => s.outline(`1px solid ${accent(0.6)}`).outlineOffset(-1));
-    this.node.setAttribute("role", "button");
-    this.node.setAttribute("tabindex", "0");
-    this.own(
-      effect(() => {
-        if (this._open.get()) this.node.setAttribute("aria-expanded", "true");
-        else this.node.removeAttribute("aria-expanded");
-      }),
-    );
-
-    this._label = new RetainedSpan("");
-    this.child(this._label);
-    // The chevron — base.css paints it as a `::after` mask; here it's a real
-    // absolutely-positioned masked child (identical box: right 3, 14×14,
-    // vertically centered, currentColor at 0.55 opacity).
-    this._caret = new RetainedSpan()
-      .absolute()
-      .right(3)
-      .top(percent(50))
-      .mT(-7)
-      .w(14)
-      .h(14)
-      .noPointer()
-      .opacity(0.55)
-      .mask(SELECT_CHEVRON_URL);
-    this.child(this._caret);
-
-    // Reactive label: reflect the current option's text (per-option font
-    // preview isn't part of the toolkit SelectEntry, so no style mirroring).
-    this.own(
-      effect(() => {
-        const cur = this._entries
-          .get()
-          .filter(isSelectOption)
-          .find((o) => o.value === this._value.get());
-        this._label.text(cur?.label ?? "");
-      }),
-    );
-
-    this.setEntries(options);
-    this.onClick(() => this.toggle());
-    this.own(
-      listen(this.node, "keydown", (e) => {
-        const ke = e as KeyboardEvent;
-        if (ke.key === "Enter" || ke.key === " ") {
-          ke.preventDefault();
-          this.toggle();
-        }
-      }),
-    );
-    this.own(() => this._handle?.close());
-  }
-
-  /** Open 11px disclosure chevron used by low-emphasis form selectors. */
-  subtleCaret(): this {
-    this._caret
-      .right(6)
-      .mT(-5.5)
-      .w(11)
-      .h(11)
-      .color(rForeground(0.55))
-      .opacity(1)
-      .mask(SELECT_SUBTLE_CHEVRON_URL);
-    return this;
-  }
-
-  private setEntries(entries: ReadonlyArray<SelectEntry>): void {
-    this._entries.set(entries);
-    const selectable = entries.filter(isSelectOption);
-    // untrack: this is a pure internal check ("is the current value still one
-    // of the options"), not a dependency the CALLER's computation should pick
-    // up. A bare `.get()` here would otherwise subscribe whatever computation
-    // happens to be running when a Select is constructed (e.g. a `bindWidget`/
-    // `each()` render pass) to this Select's own private `_value` signal —
-    // and since that computation is exactly what CREATES the Select (and, via
-    // `.value()`, may set `_value` again in the same tick), the two ends up
-    // retriggering each other forever (issue #554 PR-B1: a `Select` built
-    // inside Burst's panels.ts `bindWidget` blew the stack on first render).
-    if (
-      selectable.length &&
-      !selectable.some((o) => o.value === untrack(() => this._value.get()))
-    ) {
-      this._value.set(selectable[0].value);
-    }
-  }
-
-  private toggle(): void {
-    if (this._open.get()) {
-      this._handle?.close();
-      return;
-    }
-    if (this.node.hasAttribute("disabled")) return;
-    const entries = this._entries.get();
-    if (!entries.some(isSelectOption)) return;
-    const r = measureElement(this.node);
-    const anchor = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-    this._open.set(true);
-    // Dynamic import breaks the toolkit↔menu static cycle (menu.ts
-    // statically imports toolkit widgets via surface.ts; the dropdown open
-    // path is the only reverse edge, and it's lazy/user-triggered). Resolves
-    // from cache.
-    void import("./menu.ts").then(({ openMenu }) => {
-      if (!this._open.get()) return; // toggled shut again before it resolved
-      this._handle = openMenu({
-        anchor,
-        matchWidth: true,
-        items: entries.map((e) =>
-          isSelectOption(e)
-            ? {
-                label: e.label,
-                trailingIcon: e.trailingIcon
-                  ? new RetainedIcon(e.trailingIcon.slice(3))
-                  : undefined,
-                current: e.value === this._value.get(),
-                action: () => this.pick(e.value),
-              }
-            : { header: e.header },
-        ),
-        onClose: () => {
-          this._open.set(false);
-          this._handle = null;
-        },
-      });
-    });
-  }
-
-  private pick(v: string): void {
-    if (v === this._value.get()) return;
-    this._value.set(v);
-    for (const cb of this._changeCbs) cb(v);
-  }
-
-  /** Replace the option list imperatively (e.g. after an async load). */
-  options(entries: ReadonlyArray<SelectEntry>): this {
-    this.setEntries(entries);
-    return this;
-  }
-  /** Track a reactive option list — re-sets the options whenever the signal
-   *  changes (Viewer's zoom dropdown: the preset list gains an ad hoc
-   *  "custom %" entry whenever the scale isn't one of the presets). */
-  bindOptions(src: ReadSignal<ReadonlyArray<SelectEntry>>): this {
-    return this.own(
-      effect(() => {
-        this.setEntries(src.get());
-      }),
-    );
-  }
-  value(v: string): this {
-    this._value.set(v);
-    return this;
-  }
-  bindValue(src: ReadSignal<string>): this {
-    return this.own(
-      effect(() => {
-        this._value.set(src.get());
-      }),
-    );
-  }
-  /** Synchronous read of the current value (js/dialog.js's textFieldDialog
-   *  reads the picked option at OK time, rather than tracking `onChange`
-   *  itself — a plain signal read outside a reactive scope is a fine, cheap
-   *  snapshot). */
-  getValue(): string {
-    return this._value.get();
-  }
-  onChange(fn: (value: string) => void): this {
-    this._changeCbs.push(fn);
     return this;
   }
 }

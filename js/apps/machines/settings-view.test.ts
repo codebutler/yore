@@ -72,7 +72,7 @@ test("Machines Settings retains backend-defined controls and submits their real 
   expect(renderer.mounts).toHaveLength(1);
   const nodes = descendants(view.root);
   const name = nodes.find((node) => node.kind === "text-field");
-  const selects = nodes.filter((node) => node.kind === "select");
+  const selects = nodes.filter((node) => node.state.paint.recipe === "select");
   const checkbox = nodes.find((node) => node.kind === "checkbox");
   const ok = nodes.find((node) => node.kind === "button" && node.state.content.text === "OK");
   const cancel = nodes.find(

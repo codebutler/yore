@@ -15,7 +15,7 @@ import {
   Span,
   RButton as Button,
   Checkbox,
-  RSelect as Select,
+  Select,
   Slider,
   Icon,
   RFormRow as FormRow,

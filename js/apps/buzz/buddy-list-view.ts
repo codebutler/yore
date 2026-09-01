@@ -11,7 +11,7 @@ import {
   Icon,
   Image,
   Label,
-  RSelect as Select,
+  Select,
   Span,
   RWindow as Window,
   rAccent as accent,

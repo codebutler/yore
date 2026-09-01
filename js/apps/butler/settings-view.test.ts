@@ -66,7 +66,7 @@ test("B.U.T.L.E.R. Settings retains refreshed controls, callbacks, and disposal"
 
   expect(renderer.mounts).toHaveLength(1);
   const nodes = descendants(view.root);
-  const selects = nodes.filter((node) => node.kind === "select");
+  const selects = nodes.filter((node) => node.state.paint.recipe === "select");
   const checks = nodes.filter((node) => node.kind === "checkbox");
   const reset = nodes.find(
     (node) => node.kind === "button" && node.state.content.text === "Reset dismissed tips",

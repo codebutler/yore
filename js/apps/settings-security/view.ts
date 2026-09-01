@@ -14,7 +14,7 @@ import {
   Label,
   Span,
   Bold,
-  RSelect as Select,
+  Select,
   Icon,
   RPanel as Panel,
   EmptyState,

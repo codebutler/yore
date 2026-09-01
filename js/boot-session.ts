@@ -423,7 +423,7 @@ export function showLogOffDialog() {
       const select = new Select(
         Object.entries(ACTIONS).map(([value, a]) => ({ value, label: a.label })),
       )
-        .w("100%")
+        .wFull()
         .boxBorder()
         .mB(10);
       select.value("logoff");

@@ -42,6 +42,7 @@ import {
   bgButton,
   bgInput,
   type SelectOption,
+  type RWidget,
 } from "../../../sdk/gui/toolkit.ts";
 import {
   convertFill,
@@ -195,7 +196,7 @@ function asModelArgs<T>(objs: BurstObj[]): T {
 
 /** A label + control property row (`.burst-prop-row`/`.burst-prop-label`):
  *  natural-width dim label pinned left, control pushed to the row's far edge. */
-function row(label: string, control: Widget): FormRow {
+function row(label: string, control: Widget | RWidget): FormRow {
   const r = new FormRow(label, control, {
     labelWidth: "auto",
     labelAlign: "left",

@@ -10,7 +10,7 @@ import {
   Span,
   Label,
   Icon,
-  RSelect as Select,
+  Select,
   Spacer,
   Toolbar,
   ToolButton,

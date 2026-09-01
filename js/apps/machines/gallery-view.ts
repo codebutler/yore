@@ -13,7 +13,7 @@ import {
   RButton as Button,
   RGhostButton as GhostButton,
   Label,
-  RSelect as Select,
+  Select,
   SearchField,
   Toolbar,
   rAccent as accent,

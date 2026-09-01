@@ -19,7 +19,7 @@ import {
   ToolButton,
   ToolbarSeparator,
   Spacer,
-  RSelect as Select,
+  Select,
   RStatusBar as StatusBar,
   ShareStatus,
   rAccent as accent,

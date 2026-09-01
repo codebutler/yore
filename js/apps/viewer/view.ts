@@ -20,7 +20,7 @@ import {
   Toolbar,
   ToolbarSeparator,
   RInput,
-  RSelect,
+  Select,
   RBox,
   SearchField,
   TabbedPane,
@@ -150,7 +150,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   const pageTotal = new Label().opacity(0.7).nowrap().bindText(pageTotalText);
   const nextBtn = new IconButton("chevron-down", "Next page (↓)").onClick(h.onNext);
   const zoomOutBtn = new IconButton("minus", "Zoom out (−)").onClick(h.onZoomOut);
-  const zoomSelect = new RSelect([])
+  const zoomSelect = new Select([])
     .minW(104)
     .tooltip("Zoom")
     .ariaLabel("Zoom")

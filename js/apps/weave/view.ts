@@ -24,7 +24,7 @@ import {
   Icon,
   RInput as Input,
   TextArea,
-  RSelect as Select,
+  Select,
   RStatusBar as StatusBar,
   Spacer,
   StatusToggle,

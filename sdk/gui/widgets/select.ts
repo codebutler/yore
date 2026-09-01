@@ -1,60 +1,62 @@
 // Retained Select widget (#950).
 
+import type { MenuHandle, MenuItem } from "../menu.ts";
 import { effect, signal, untrack, type ReadSignal } from "../reactive.ts";
 import { RBox } from "./box.ts";
-import { ROption } from "./option.ts";
-import { ROptionGroup } from "./option-group.ts";
 import { RSpan } from "./span.ts";
-import { isSelectOption, type RSelectEntry, type RSelectOption } from "./select-types.ts";
-import { percent, RWidget } from "./widget.ts";
+import { isSelectOption, type RSelectEntry } from "./select-types.ts";
+import { percent, rAccent, rForeground } from "./widget.ts";
 
 const SELECT_CHEVRON_URL = new URL(
   "../../../img/icons/pixelarticons/chevron-down-2.svg",
   import.meta.url,
 ).href;
-
-class RNativeSelect extends RWidget {
-  constructor() {
-    super("select");
-    this.control({ enabled: true })
-      .absolute()
-      .inset(0)
-      .wFull()
-      .hFull()
-      .opacity(0)
-      .cursor("pointer");
-  }
-}
+const SELECT_SUBTLE_CHEVRON_URL = new URL(
+  "../../../img/icons/pixelarticons/chevron-down.svg",
+  import.meta.url,
+).href;
 
 export class RSelect extends RBox {
   readonly #entries = signal<readonly RSelectEntry[]>([]);
   readonly #value = signal("");
+  readonly #open = signal(false);
   readonly #changeHandlers: Array<(value: string) => void> = [];
-  readonly #select: RNativeSelect;
   readonly #label: RSpan;
+  readonly #caret: RSpan;
+  #handle: MenuHandle | null = null;
+  #disabled = false;
+  #popupStyle: "select" | "context" = "select";
+  #request = 0;
 
   constructor(entries: readonly RSelectEntry[] = []) {
     super("select");
-    this.#select = new RNativeSelect().onChangeEvent((event) => {
-      if (event.value === this.#value.get()) return;
-      this.#value.set(event.value);
-      for (const handler of this.#changeHandlers) handler(event.value);
-    });
     this.#label = new RSpan().noPointer();
-    this.children([
-      this.#select,
-      this.#label,
-      new RSpan()
-        .absolute()
-        .right(3)
-        .top(percent(50))
-        .mT(-7)
-        .w(14)
-        .h(14)
-        .noPointer()
-        .opacity(0.55)
-        .mask(SELECT_CHEVRON_URL),
-    ]);
+    this.#caret = new RSpan()
+      .absolute()
+      .right(3)
+      .top(percent(50))
+      .mT(-7)
+      .w(14)
+      .h(14)
+      .noPointer()
+      .opacity(0.55)
+      .mask(SELECT_CHEVRON_URL);
+    this.semantics({ role: "button", focusable: true, tabIndex: 0, expanded: false })
+      .selected(this.#open, (style) => style.outline(rAccent(0.6), 1, -1))
+      .onClick((event) => this.#toggle(event.bounds))
+      .onKeyEvent((event) => {
+        if (
+          event.kind !== "down" ||
+          (event.key !== "Enter" && event.key !== " ") ||
+          event.composing
+        ) {
+          return;
+        }
+        this.#toggle(this.measure());
+        return { type: "consume" };
+      })
+      .onChangeEvent((event) => this.#pick(event.value));
+    this.children([this.#label, this.#caret]);
     this.own(
       effect(() => {
         const value = this.#value.get();
@@ -66,34 +68,37 @@ export class RSelect extends RBox {
       }),
     );
     this.options(entries);
+    this.own(() => this.#close());
+  }
+
+  /** Open 11px disclosure chevron used by low-emphasis form selectors. */
+  subtleCaret(): this {
+    this.#caret
+      .right(6)
+      .mT(-5.5)
+      .w(11)
+      .h(11)
+      .color(rForeground(0.55))
+      .opacity(1)
+      .mask(SELECT_SUBTLE_CHEVRON_URL);
+    return this;
+  }
+
+  /** Preserve controls whose historical dropdown used the context-menu presentation. */
+  popupStyle(value: "select" | "context"): this {
+    this.#popupStyle = value;
+    return this;
   }
 
   options(entries: readonly RSelectEntry[]): this {
-    const children: RWidget[] = [];
-    let group: { label: string; options: RSelectOption[] } | null = null;
-    for (const entry of entries) {
-      if (!isSelectOption(entry)) {
-        group = { label: entry.header, options: [] };
-        children.push(new ROptionGroup(group.label, group.options));
-      } else if (group) {
-        group.options.push(entry);
-        const current = children.at(-1);
-        if (current instanceof ROptionGroup) {
-          current.child(new ROption(entry.value, entry.label, entry.trailingIcon));
-        }
-      } else {
-        children.push(new ROption(entry.value, entry.label, entry.trailingIcon));
-      }
-    }
     this.#entries.set(entries);
-    this.#select.replaceChildren(children);
     const selectable = entries.filter(isSelectOption);
     const current = untrack(() => this.#value.get());
     const value = selectable.some((entry) => entry.value === current)
       ? current
       : (selectable[0]?.value ?? "");
     this.#value.set(value);
-    this.#select.control({ value });
+    this.control({ value });
     return this;
   }
 
@@ -103,7 +108,7 @@ export class RSelect extends RBox {
 
   value(value: string): this {
     this.#value.set(value);
-    this.#select.control({ value });
+    this.control({ value });
     return this;
   }
 
@@ -121,32 +126,70 @@ export class RSelect extends RBox {
   }
 
   disabled(value = true): this {
-    this.#select.control({ enabled: !value });
-    return this.opacity(value ? 0.55 : 1).cursor(value ? "default" : "pointer");
+    this.#disabled = value;
+    if (value) this.#close();
+    return this.semantics({ disabled: value, focusable: !value, tabIndex: value ? -1 : 0 })
+      .opacity(value ? 0.55 : 1)
+      .cursor(value ? "default" : "pointer")
+      .pointerEvents(value ? "none" : "auto");
   }
 
   bindDisabled(value: ReadSignal<boolean>): this {
     return this.own(effect(() => this.disabled(value.get())));
   }
 
-  override ariaLabel(value: string): this {
-    super.ariaLabel(value);
-    this.#select.ariaLabel(value);
-    return this;
+  #close(): void {
+    this.#request += 1;
+    const handle = this.#handle;
+    this.#handle = null;
+    this.#open.set(false);
+    this.semantics({ expanded: false });
+    handle?.close();
   }
 
-  override focus(preventScroll = false): this {
-    this.#select.focus(preventScroll);
-    return this;
+  #toggle(bounds: { left: number; top: number; right: number; bottom: number }): void {
+    if (this.#open.get()) {
+      this.#close();
+      return;
+    }
+    if (this.#disabled) return;
+    const entries = this.#entries.get();
+    if (!entries.some(isSelectOption)) return;
+
+    const request = ++this.#request;
+    this.#open.set(true);
+    this.semantics({ expanded: true });
+    void import("../menu.ts").then(({ openMenu }) => {
+      if (request !== this.#request || !this.#open.get()) return;
+      const items: MenuItem[] = entries.map((entry) =>
+        isSelectOption(entry)
+          ? {
+              label: entry.label,
+              trailingIconName: entry.trailingIcon?.replace(/^px-/, ""),
+              current:
+                this.#popupStyle === "select" ? entry.value === this.#value.get() : undefined,
+              action: () => this.#pick(entry.value),
+            }
+          : { header: entry.header },
+      );
+      this.#handle = openMenu({
+        anchor: this.#popupStyle === "context" ? { ...bounds, bottom: bounds.bottom + 2 } : bounds,
+        matchWidth: this.#popupStyle === "select",
+        items,
+        onClose: () => {
+          if (request !== this.#request) return;
+          this.#handle = null;
+          this.#open.set(false);
+          this.semantics({ expanded: false });
+        },
+      });
+    });
   }
 
-  override blur(): this {
-    this.#select.blur();
-    return this;
-  }
-
-  override activate(): this {
-    this.#select.activate();
-    return this;
+  #pick(value: string): void {
+    if (value === this.#value.get()) return;
+    this.#value.set(value);
+    this.control({ value });
+    for (const handler of this.#changeHandlers) handler(value);
   }
 }

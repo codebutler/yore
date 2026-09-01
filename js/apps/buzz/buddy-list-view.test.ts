@@ -112,7 +112,7 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
     node.childNodes.some((child) => child.state.content.text === "Alyx"),
   );
   renderer.emit(press(alyx!.id, 2));
-  const status = nodes.find((node) => node.kind === "select");
+  const status = nodes.find((node) => node.state.paint.recipe === "select");
   renderer.emit({ type: "change", id: status!.id, value: "away", checked: null });
   const join = nodes.find((node) => node.state.content.tooltip === "Join a Chat");
   const prefs = nodes.find((node) => node.state.content.tooltip === "Preferences");

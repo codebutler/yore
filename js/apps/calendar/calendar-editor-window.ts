@@ -147,6 +147,7 @@ function buildForm(): FormWidgets {
   const categorySwatch = new Box().w(10).h(10).rounded(2).flexNone();
   const category = new Select(CATEGORIES.map((item) => ({ value: item.key, label: item.label })))
     .subtleCaret()
+    .popupStyle("context")
     .w(140)
     .padL(22)
     .flexRow()
@@ -200,6 +201,7 @@ function buildForm(): FormWidgets {
     { value: "YEARLY", label: "Yearly" },
   ])
     .subtleCaret()
+    .popupStyle("context")
     .grow()
     .flexRow()
     .items("center")

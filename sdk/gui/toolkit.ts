@@ -60,10 +60,6 @@ import {
   type PointerStreamOpts,
   type Rect,
 } from "../platform/dom.ts";
-// #627 Phase 5 stage 1: Input/TextArea's text-editing internals (value,
-// selection, keys, composition) ride the platform's TextField primitive —
-// typed value samples instead of `as KeyboardEvent` casts in widget code.
-import { attachTextField, type TextField } from "../platform/text-input.ts";
 import { DomRetainedRenderer } from "../platform/renderer/dom-renderer.ts";
 import { RetainedNode } from "./retained.ts";
 import { rForeground, type RWidget as RetainedWidget } from "./widgets/widget.ts";
@@ -245,7 +241,7 @@ export { RWindow } from "./widgets/window.ts";
 export { RLabel, RLabel as Label } from "./widgets/label.ts";
 export { RSpan, RSpan as Span } from "./widgets/span.ts";
 export { RGhostButton } from "./widgets/ghost-button.ts";
-export { RInput } from "./widgets/input.ts";
+export { RInput, RInput as Input } from "./widgets/input.ts";
 export { RListbox, type RListboxOptions } from "./widgets/listbox.ts";
 export { RToolbar, RToolbar as Toolbar } from "./widgets/toolbar.ts";
 export { RMenuButton, RMenuButton as MenuButton } from "./widgets/menu-button.ts";
@@ -529,13 +525,6 @@ function observeElementSize(
   const observer = new ResizeObserver(() => fn(element.clientWidth, element.clientHeight));
   observer.observe(element);
   return () => observer.disconnect();
-}
-
-function inputElement(element: HTMLElement): HTMLInputElement {
-  if (!(element instanceof HTMLInputElement)) {
-    throw new Error("Widget root is not an input");
-  }
-  return element;
 }
 
 function listen(element: HTMLElement, event: string, handler: (event: Event) => void): Dispose {
@@ -2998,234 +2987,6 @@ export class Panel extends Box {
     for (const w of Array.isArray(children) ? children : [children]) band.child(w);
     this.prependChild(band);
     this.disposers.push(() => band.dispose());
-    return this;
-  }
-}
-
-export class Input extends Widget {
-  // The platform text-input capability over this <input> (#627 Phase 5
-  // stage 1) — value/selection/keys go through it; attributes stay on `HTMLElement`.
-  #text: TextField;
-  /** `bare: true` skips the default single-field chrome — for composite
-   *  fields (an IP octet group) where the CONTAINER is the visual text box
-   *  and each inner input is a chromeless cell. */
-  constructor(opts: { bare?: boolean } = {}) {
-    super("input");
-    this.field.type = "text";
-    this.#text = attachTextField(this.node);
-    this.disposers.push(() => this.#text.dispose());
-    if (opts.bare) return;
-    this.grow()
-      .minW(0)
-      .h(26)
-      .boxBorder()
-      .padX(8)
-      .bg("var(--bg-input)")
-      .color(fg())
-      .border(accent(0.4))
-      .size(16)
-      .focusStyle((i) => i.outline("none").border(accent(0.8)));
-  }
-  /** Preserve the historical flat-input class's computed appearance. Its
-   * transparent resting declarations lost to the more-specific global input
-   * selector, so main painted the standard bordered input face at rest. */
-  flat(): this {
-    return this.font("'VT323', monospace")
-      .size(14)
-      .letterSpacing(0.03)
-      .color(fg(0.9))
-      .bg(bgInput())
-      .border(accent(0.4))
-      .padY(4)
-      .padX(6)
-      .boxBorder()
-      .minW(0)
-      .hover((i) => i.bg(accent(0.06)).border(accent(0.25)))
-      .focusStyle((i) =>
-        i
-          .bg(bgWindow())
-          .border(accent(0.55))
-          .color(fg())
-          .outline(`1px solid ${accent(0.6)}`)
-          .outlineOffset(-1),
-      );
-  }
-  private get field(): HTMLInputElement {
-    return inputElement(this.node);
-  }
-  /** The `<input type>` — "text" by default. The native pickers are a
-   *  documented toolkit gap (CLAUDE.md § "Known gaps"), so a caller that
-   *  genuinely wants one ("color" for Page's foreColor swatch, "search" for
-   *  a find field) selects it here rather than reaching for the element.
-   *  Value/selection/keys keep going through the `TextField` capability. */
-  type(t: string): this {
-    this.field.type = t;
-    return this;
-  }
-  placeholder(s: string): this {
-    this.field.placeholder = s;
-    return this;
-  }
-  value(s: string): this {
-    this.#text.setValue(s);
-    return this;
-  }
-  /** Track a reactive value — re-sets the field whenever the signal changes
-   *  (Viewer's page-number field: dom-host.js drives it off the current
-   *  page). Skips the write when already equal so typing doesn't fight
-   *  itself if the caller also echoes input back through the same signal. */
-  bindValue(src: ReadSignal<string>): this {
-    return this.own(
-      effect(() => {
-        const v = src.get();
-        if (this.#text.value() !== v) this.#text.setValue(v);
-      }),
-    );
-  }
-  getValue(): string {
-    return this.#text.value();
-  }
-  /** Current selection/caret offsets in the input value. */
-  getSelection(): { from: number; to: number } | null {
-    const selection = this.#text.selection();
-    return selection ? { from: selection.from, to: selection.to } : null;
-  }
-  /** Apply one toolkit-owned text edit and notify the field's value observers. */
-  editValue(value: string, start: number, end = start): this {
-    this.#text.setValue(value);
-    this.#text.select({ from: start, to: end });
-    this.#text.notifyInput();
-    return this;
-  }
-  /** Read-only keeps the text-box chrome (and selection/copy) — not the
-   *  greyed `disabled` look. TCP/IP's identity-derived IPv6 fields use this. */
-  readOnly(on = true): this {
-    this.#text.setReadOnly(on);
-    return this;
-  }
-  clear(): this {
-    this.#text.setValue("");
-    return this;
-  }
-  maxLen(n: number): this {
-    this.field.maxLength = n;
-    return this;
-  }
-  spellcheck(on: boolean): this {
-    this.field.spellcheck = on;
-    return this;
-  }
-  autocomplete(mode: "on" | "off"): this {
-    this.field.autocomplete = mode;
-    return this;
-  }
-  autocapitalize(mode: "off" | "sentences"): this {
-    this.field.autocapitalize = mode;
-    return this;
-  }
-  inputMode(mode: "numeric"): this {
-    this.field.inputMode = mode;
-    return this;
-  }
-  numericBounds(opts: { min?: number; max?: number; step?: number }): this {
-    if (opts.min == null) this.field.removeAttribute("min");
-    else this.field.min = String(opts.min);
-    if (opts.max == null) this.field.removeAttribute("max");
-    else this.field.max = String(opts.max);
-    if (opts.step == null) this.field.removeAttribute("step");
-    else this.field.step = String(opts.step);
-    return this;
-  }
-  disabled(on = true): this {
-    this.#text.setDisabled(on);
-    return this;
-  }
-  bindDisabled(src: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.#text.setDisabled(src.get())));
-  }
-  onInput(fn: (value: string) => void): this {
-    return this.own(this.#text.onInput(() => fn(this.#text.value())));
-  }
-  /** Commit a native editing gesture (`change`), distinct from live input. */
-  onCommit(fn: (value: string) => void): this {
-    return this.own(listen(this.node, "change", () => fn(this.#text.value())));
-  }
-  onFocus(fn: () => void): this {
-    return this.own(listen(this.node, "focus", fn));
-  }
-  onEnter(fn: (value: string) => void): this {
-    return this.own(
-      this.#text.onKeys((k) => {
-        if (k.kind === "down" && k.key === "Enter") {
-          k.preventDefault();
-          fn(this.#text.value());
-        }
-      }),
-    );
-  }
-  onEscape(fn: () => void): this {
-    return this.own(
-      this.#text.onKeys((k) => {
-        if (k.kind === "down" && k.key === "Escape") {
-          k.preventDefault();
-          fn();
-        }
-      }),
-    );
-  }
-  onKeyDown(fn: (info: { key: string; shift: boolean; preventDefault: () => void }) => void): this {
-    return this.own(
-      this.#text.onKeys((key) => {
-        if (key.kind !== "down") return;
-        fn({ key: key.key, shift: key.shift, preventDefault: () => key.preventDefault() });
-      }),
-    );
-  }
-  onBlur(fn: (value: string) => void): this {
-    return this.own(this.#text.onBlur(() => fn(this.#text.value())));
-  }
-  /** The platform key stream (`KeySample`: kind, key/code, modifiers,
-   *  `preventDefault`/`consume`) — for a field whose behavior needs a MODIFIER
-   *  chord the semantic hooks can't express (Page's find bar: Enter steps to
-   *  the next match, Shift+Enter to the previous). Prefer `onEnter`/`onEscape`/
-   *  `onKey` when the key alone is enough. */
-  onKeys(fn: (k: KeySample) => void): this {
-    return this.own(this.#text.onKeys(fn));
-  }
-  /** Raw key hook for editing behaviors the semantic hooks don't cover
-   *  (auto-advance on "."). Receives the key string and a preventDefault. */
-  onKey(fn: (key: string, preventDefault: () => void) => void): this {
-    return this.own(
-      this.#text.onKeys((k) => {
-        if (k.kind !== "down") return;
-        fn(k.key, () => k.preventDefault());
-      }),
-    );
-  }
-  focus(): this {
-    this.#text.focus();
-    return this;
-  }
-  /** Focus and select the whole value (the "rename this" affordance). */
-  selectAll(): this {
-    this.#text.focus();
-    this.#text.selectAll();
-    return this;
-  }
-  /** Set the selection/caret range (caret-to-end is `setSelectionRange(n, n)`) —
-   *  the granular counterpart to `selectAll`, for a caller that focuses on its
-   *  own schedule (path-bar's rAF, after the bar attaches). */
-  setSelectionRange(start: number, end: number): this {
-    this.#text.select({ from: start, to: end });
-    return this;
-  }
-  /** Focus + caret-to-end on the next microtask (after the element mounts). */
-  autofocus(): this {
-    queueMicrotask(() => {
-      this.#text.focus();
-      const n = this.#text.value().length;
-      this.#text.select({ from: n, to: n });
-    });
     return this;
   }
 }

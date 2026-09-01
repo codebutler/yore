@@ -580,7 +580,16 @@ export interface TextSelection {
 
 export interface ControlState {
   readonly value?: string;
-  readonly inputType?: "text" | "search" | "url" | "color" | "date" | "number" | "password";
+  readonly inputType?:
+    | "text"
+    | "search"
+    | "url"
+    | "color"
+    | "date"
+    | "time"
+    | "number"
+    | "range"
+    | "password";
   readonly checked?: boolean;
   readonly group?: string;
   readonly selected?: boolean;

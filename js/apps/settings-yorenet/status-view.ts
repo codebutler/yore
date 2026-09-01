@@ -14,7 +14,7 @@ import {
   Badge,
   Dot,
   Icon,
-  RInput as Input,
+  Input,
   RPanel as Panel,
   Spacer,
   rAccent as accent,

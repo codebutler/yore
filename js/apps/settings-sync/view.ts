@@ -8,7 +8,7 @@ import {
   Label,
   Span,
   RButton as Button,
-  RInput as Input,
+  Input,
   EmptyState,
   retainedEach as each,
   rAccent as accent,

@@ -14,7 +14,7 @@ import {
   Icon,
   RButton as Button,
   Checkbox,
-  RInput as Input,
+  Input,
   RStatusBar as StatusBar,
   Label,
   EmptyState,

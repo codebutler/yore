@@ -22,7 +22,7 @@ import {
   RBox as Box,
   Label,
   Icon,
-  RInput as Input,
+  Input,
   TextArea,
   Select,
   RStatusBar as StatusBar,

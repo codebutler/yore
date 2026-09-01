@@ -13,7 +13,7 @@ import {
   Span,
   Icon,
   RButton as Button,
-  RInput as Input,
+  Input,
   Select,
   Checkbox,
   RFormRow as FormRow,

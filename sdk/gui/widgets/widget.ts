@@ -27,7 +27,7 @@ export type PointerSample = Extract<RetainedEvent, { type: "pointer" }>;
 export type WheelSample = Extract<RetainedEvent, { type: "wheel" }>;
 export type ResizeSample = Extract<RetainedEvent, { type: "resize" }>;
 export type DragSample = Extract<RetainedEvent, { type: "drag" }>;
-export type LengthValue = number | Length;
+export type LengthValue = number | Length | string;
 export interface RightClickSample {
   readonly x: number;
   readonly y: number;
@@ -109,8 +109,30 @@ export const autoLength = (): Length => ({ unit: "auto" });
 export const fillLength = (): Length => ({ unit: "fill" });
 export const contentLength = (): Length => ({ unit: "content" });
 
-export const length = (value: LengthValue): Length =>
-  typeof value === "number" ? px(value) : value;
+export const length = (value: LengthValue): Length => {
+  if (typeof value === "number") return px(value);
+  if (typeof value !== "string") return value;
+  const token = value.trim();
+  if (token === "auto") return autoLength();
+  if (token === "100%") return fillLength();
+  const match = /^(-?(?:\d+\.?\d*|\.\d+))(px|em|%|vw|vh)$/.exec(token);
+  if (!match) throw new Error(`unsupported retained length: ${value}`);
+  const amount = Number(match[1]);
+  switch (match[2]) {
+    case "px":
+      return px(amount);
+    case "em":
+      return em(amount);
+    case "%":
+      return percent(amount);
+    case "vw":
+      return viewportWidth(amount);
+    case "vh":
+      return viewportHeight(amount);
+    default:
+      throw new Error(`unsupported retained length: ${value}`);
+  }
+};
 
 export class RStyleRefinement {
   value: PaintRefinementState = {};
@@ -156,6 +178,11 @@ export class RStyleRefinement {
     pattern: "solid" | "dashed" | "dotted" = "solid",
   ): this {
     this.value = { ...this.value, outline: { color, width, offset, pattern } };
+    return this;
+  }
+
+  shadow(color: ThemeColor, offsetX = 0, offsetY = 2, blur = 8, spread = 0): this {
+    this.value = { ...this.value, shadow: { color, offsetX, offsetY, blur, spread } };
     return this;
   }
 
@@ -317,6 +344,16 @@ export class RWidget extends RetainedNode {
     return this.layout({ grow: 0, shrink: 0, basis: autoLength() });
   }
 
+  /** CSS-compatible shorthand kept at the semantic API boundary for existing
+   * fluent app code. The renderer still receives closed layout values. */
+  flex(value: string): this {
+    const [grow, shrink, basis, extra] = value.trim().split(/\s+/);
+    if (extra || grow === undefined || shrink === undefined || basis === undefined) {
+      throw new Error(`unsupported retained flex shorthand: ${value}`);
+    }
+    return this.layout({ grow: Number(grow), shrink: Number(shrink), basis: length(basis) });
+  }
+
   relative(): this {
     return this.layout({ position: "relative" });
   }
@@ -367,6 +404,15 @@ export class RWidget extends RetainedNode {
 
   h(value: LengthValue): this {
     return this.layout({ height: length(value) });
+  }
+
+  display(value: "" | "none" | "block" | "flex" | "inline-flex"): this {
+    if (value === "none") return this.hidden();
+    this.hidden(false);
+    if (value === "block") return this.block();
+    if (value === "flex") return this.flexRow();
+    if (value === "inline-flex") return this.inlineFlex();
+    return this;
   }
 
   minW(value: LengthValue): this {
@@ -458,7 +504,7 @@ export class RWidget extends RetainedNode {
   }
 
   mL(value: LengthValue): this {
-    if (typeof value !== "number") return this.layout({ marginLeft: value });
+    if (typeof value !== "number") return this.layout({ marginLeft: length(value) });
     const current = this.state.layout.margin ?? insets(0);
     return this.layout({ margin: { ...current, left: value }, marginLeft: undefined });
   }
@@ -765,6 +811,17 @@ export class RWidget extends RetainedNode {
 
   codeFont(): this {
     return this.paint({ typography: { ...this.state.paint.typography, family: "code" } });
+  }
+
+  /** Compatibility spelling for fluent callers that previously supplied a
+   * CSS font stack. Map known stacks to semantic renderer families. */
+  font(value: string): this {
+    const name = value.toLowerCase();
+    if (name === "inherit") return this;
+    if (name.includes("vt323")) return this.classicMono();
+    if (name.includes("mono")) return this.mono();
+    if (name.includes("serif")) return this.serif();
+    return this.uiFont();
   }
 
   classicMono(): this {

@@ -10,7 +10,7 @@ import {
   RBox as Box,
   RButton as Button,
   Icon,
-  RInput as Input,
+  Input,
   Span,
   RWindow as Window,
   rAccent as accent,

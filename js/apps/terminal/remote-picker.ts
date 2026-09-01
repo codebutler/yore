@@ -22,7 +22,7 @@ import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
 import {
   RBox as Box,
   Label,
-  RInput as Input,
+  Input,
   Notice,
   Span,
   SelectList,

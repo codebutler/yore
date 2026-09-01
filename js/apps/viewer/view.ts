@@ -19,7 +19,7 @@ import {
   IconButton,
   Toolbar,
   ToolbarSeparator,
-  RInput,
+  Input,
   Select,
   RBox,
   SearchField,
@@ -132,7 +132,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   // ── Toolbar ──────────────────────────────────────────────────────
   const sidebarToggle = new IconButton("list-box", "Show / hide panel").onClick(h.onToggleSidebar);
   const prevBtn = new IconButton("chevron-up", "Previous page (↑)").onClick(h.onPrev);
-  const pageInput = new RInput()
+  const pageInput = new Input()
     .flexNone() // Input defaults to grow(); a Toolbar flex row would stretch it past w(46)
     .w(46)
     .minW(0)

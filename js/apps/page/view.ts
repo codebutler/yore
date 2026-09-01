@@ -13,7 +13,7 @@
 import {
   RWindow as Window,
   RBox as Box,
-  RInput as Input,
+  Input,
   Label,
   Toolbar,
   ToolButton,

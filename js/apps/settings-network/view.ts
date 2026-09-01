@@ -26,7 +26,7 @@ import {
   RButton as Button,
   Checkbox,
   Tabs,
-  RInput as Input,
+  Input,
   TextArea,
   Icon,
   RStatusBar as StatusBar,

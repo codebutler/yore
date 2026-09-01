@@ -56,7 +56,7 @@ type PopupEngine = {
   Input: ToolkitMod["Input"];
   Button: ToolkitMod["Button"];
   Glyph: ToolkitMod["Glyph"];
-  accent: ToolkitMod["accent"];
+  accent: ToolkitMod["rAccent"];
   fg: ToolkitMod["fg"];
 };
 let enginePromise: Promise<PopupEngine> | null = null;
@@ -71,7 +71,7 @@ function loadPopupEngine() {
     Input: toolkitMod.Input,
     Button: toolkitMod.Button,
     Glyph: toolkitMod.Glyph,
-    accent: toolkitMod.accent,
+    accent: toolkitMod.rAccent,
     fg: toolkitMod.fg,
   })));
 }
@@ -284,12 +284,7 @@ export async function openRunDialog(initialValue = "") {
   // border-color + box-shadow (a :focus-qualified class selector beats the
   // base's plain `input:focus`) ever won. "Port what painted", not "fix".
   const input = new Input({ bare: true }).w("100%").focusStyle((s) => {
-    // `shadow` isn't in the toolkit's StyleRefinement key list (yet), but
-    // the refinement object IS the widget, so the call captures fine at
-    // runtime — restate that structurally rather than widening the toolkit.
-    (s.border(accent(0.95)) as unknown as { shadow: (v: string) => void }).shadow(
-      `0 0 0 1px ${accent(0.35)}`,
-    );
+    s.border(accent(0.95)).shadow(accent(0.35), 0, 0, 0, 1);
   });
   input.spellcheck(false);
   input.autocomplete("off");
@@ -465,34 +460,31 @@ export async function openRunDialog(initialValue = "") {
   }
 
   input.onInput(() => updateSuggestions());
-  input.onKey((key, preventDefault) => {
-    if (key === "Enter") {
-      preventDefault();
+  input.onKey((event) => {
+    if (event.kind !== "down") return;
+    if (event.key === "Enter") {
       activate(state);
-      return;
+      return { type: "consume" };
     }
-    if (key === "ArrowDown") {
-      preventDefault();
+    if (event.key === "ArrowDown") {
       if (state.suggestions.length === 0) return;
       state.selectedIndex = (state.selectedIndex + 1) % state.suggestions.length;
       updateHighlight();
-      return;
+      return { type: "consume" };
     }
-    if (key === "ArrowUp") {
-      preventDefault();
+    if (event.key === "ArrowUp") {
       if (state.suggestions.length === 0) return;
       state.selectedIndex =
         (state.selectedIndex - 1 + state.suggestions.length) % state.suggestions.length;
       updateHighlight();
-      return;
+      return { type: "consume" };
     }
-    if (key === "Tab") {
+    if (event.key === "Tab") {
       const sel = state.suggestions[state.selectedIndex];
       if (!sel) return;
-      preventDefault();
       input.value((sel.kind === "path" ? sel.entry.path : sel.label) ?? "");
       updateSuggestions();
-      return;
+      return { type: "consume" };
     }
   });
 

@@ -9,7 +9,7 @@ import {
   RBox,
   RGhostButton,
   Icon,
-  RInput,
+  Input,
   RListbox,
   Span,
   percent,
@@ -81,7 +81,7 @@ function initializePathBar(
   let currentPath = path || "/";
   let editMode = false;
   let offEdit: (() => void) | null = null;
-  let fieldWidget: RInput | null = null;
+  let fieldWidget: Input | null = null;
   let scrollWidget: RBox | null = null;
   let listbox: RListbox<Completion> | null = null;
   let completions: Completion[] = [];
@@ -358,7 +358,7 @@ function initializePathBar(
 
     if (editMode) {
       crumbsBox.bg(rInput());
-      const field = new RInput({ bare: true })
+      const field = new Input({ bare: true })
         .growAuto()
         .wFull()
         .minW(0)

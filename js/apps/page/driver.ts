@@ -25,7 +25,7 @@ import {
   RBox as Box,
   RButton as Button,
   FieldLabel,
-  RInput as Input,
+  Input,
   type RichTextEditor,
   type RichTextFormatCommand,
 } from "../../../sdk/gui/toolkit.ts";

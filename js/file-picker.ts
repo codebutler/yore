@@ -131,7 +131,20 @@ export async function pickPath({
     import("./places-tree.ts"),
     import("../sdk/gui/toolkit.ts"),
   ]);
-  const { Box, Input, SplitView, Tree, ViewToggle, signal, accent, fg } = tk;
+  const {
+    Box,
+    Input,
+    SplitView,
+    Tree,
+    ViewToggle,
+    signal,
+    accent,
+    fg,
+    rAccent,
+    rForeground,
+    rInput,
+    rTransparent,
+  } = tk;
 
   let currentPath = startPath || "/";
   const viewModeSig = signal(loadView());
@@ -223,10 +236,10 @@ export async function pickPath({
       .font("inherit")
       .padX(8)
       .padY(4)
-      .color(fg())
-      .bg("var(--bg-input)")
-      .border(accent(0.45))
-      .focusStyle((i) => i.outline("none").border(accent(0.8)));
+      .color(rForeground())
+      .bg(rInput())
+      .border(rAccent(0.45))
+      .focusStyle((i) => i.outline(rTransparent(), 0).border(rAccent(0.8)));
     if (defaultName) nameInput.value(defaultName);
     nameInput.onInput(() => updatePrimary());
     savebar = new Box().flexRow().items("center").flexNone().gap(8).child(label).child(nameInput);

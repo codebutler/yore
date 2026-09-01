@@ -29,7 +29,7 @@ import {
   WebView,
   EmptyState,
   Icon,
-  RInput as Input,
+  Input,
   TextArea,
   Tabs,
   RStatusBar as StatusBar,

@@ -21,7 +21,6 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import {
   RBox as RetainedBox,
-  RInput as RetainedInput,
   Radio,
   type RWidget as RetainedWidget,
 } from "../../../sdk/gui/toolkit.ts";
@@ -93,8 +92,8 @@ interface FormWidgets {
   rowRend: FormRow;
   rendValue(): RecurrenceEnd;
   setRend(value: RecurrenceEnd): void;
-  until: RetainedInput;
-  count: RetainedInput;
+  until: Input;
+  count: Input;
   attendeeChips: Box;
   attendeeList: Box;
   attendeePicker: Box;
@@ -129,7 +128,7 @@ function buildForm(): FormWidgets {
     .font("'VT323', monospace");
 
   const editorInput = (input: Input) =>
-    input.h("auto").size(14).letterSpacing(0.03).color(fg(0.9)).padX(6);
+    input.h("auto").size(14).letterSpacing(0.03).color(rForeground(0.9)).padX(6);
   const title = editorInput(new Input().maxLen(120).placeholder("(no title)")).grow().minW(0);
   const startDate = editorInput(new Input().type("date")).flex("0 1 120px");
   const startTime = editorInput(new Input().type("time")).flex("0 1 90px").minW("auto");
@@ -239,8 +238,8 @@ function buildForm(): FormWidgets {
   const never = new Radio(true).group(recurrenceEndGroup);
   const on = new Radio().group(recurrenceEndGroup);
   const after = new Radio().group(recurrenceEndGroup);
-  const until = new RetainedInput().type("date").w(130).flexNone();
-  const count = new RetainedInput().numeric({ min: 1, max: 999 }).value("10").w(50).flexNone();
+  const until = new Input().type("date").w(130).flexNone();
+  const count = new Input().numeric({ min: 1, max: 999 }).value("10").w(50).flexNone();
   const setRend = (value: RecurrenceEnd) => {
     recurrenceEnd = value;
     never.checked(value === "never");

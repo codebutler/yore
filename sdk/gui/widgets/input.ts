@@ -23,8 +23,14 @@ export class RInput extends RTextControl {
     return this.control({ inputType: "password" });
   }
 
-  type(value: "text" | "search" | "url" | "color" | "date"): this {
+  type(
+    value: "text" | "search" | "url" | "color" | "date" | "time" | "number" | "range" | "password",
+  ): this {
     return this.control({ inputType: value });
+  }
+
+  numericBounds(opts: { min?: number; max?: number; step?: number }): this {
+    return this.control({ min: opts.min, max: opts.max, step: opts.step });
   }
 
   /** The historical flat-input class lost its transparent resting face to

@@ -27,7 +27,7 @@ import {
   RWindow as Window,
   RBox as Box,
   Label,
-  RInput as Input,
+  Input,
   RStatusBar as StatusBar,
   StatusToggle,
   RSplitView as SplitView,

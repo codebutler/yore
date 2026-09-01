@@ -4,6 +4,20 @@ import type { RetainedEvent, RetainedEventResponse } from "../../platform/render
 import { effect, type ReadSignal } from "../reactive.ts";
 import { RWidget } from "./widget.ts";
 
+type TextKeyEvent = Extract<RetainedEvent, { type: "key" }>;
+
+export type RTextControlKeySample = TextKeyEvent & {
+  readonly keyCode: number;
+  readonly location: number;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly inText: boolean;
+  preventDefault(): void;
+  consume(): void;
+};
+
 export class RTextControl extends RWidget {
   readonly #inputHandlers: Array<(value: string) => void> = [];
 
@@ -11,7 +25,14 @@ export class RTextControl extends RWidget {
     super(kind, recipe);
     this.control({ enabled: true });
     this.onInputEvent((event) => {
+      // Keep the retained model authoritative after native edits. Callers may
+      // synchronously read getValue() from their input callback (Butler,
+      // dialogs, formula bars), so update before notifying observers.
+      this.control({ value: event.value });
       for (const handler of this.#inputHandlers) handler(event.value);
+    });
+    this.onChangeEvent((event) => {
+      this.control({ value: event.value });
     });
   }
 
@@ -134,6 +155,36 @@ export class RTextControl extends RWidget {
     return this.onKeyEvent(handler);
   }
 
+  /** Compatibility key sample for fields that need imperative consume /
+   * preventDefault hooks. New code can use onKey() and return a retained
+   * event response directly. */
+  onKeys(handler: (event: RTextControlKeySample) => void): this {
+    return this.onKeyEvent((event) => {
+      let requested: RetainedEventResponse | undefined;
+      handler({
+        ...event,
+        keyCode: event.keyCode ?? 0,
+        location: event.location ?? 0,
+        shift: event.modifiers.shift,
+        alt: event.modifiers.alt,
+        ctrl: event.modifiers.ctrl,
+        meta: event.modifiers.meta,
+        inText: event.inText ?? true,
+        preventDefault: () => void (requested = { type: "prevent-default" }),
+        consume: () => void (requested = { type: "consume" }),
+      });
+      return requested;
+    });
+  }
+
+  /** Commit a native editing gesture (`change`), distinct from live input. */
+  onCommit(handler: (value: string) => void): this {
+    return this.onChangeEvent((event) => {
+      this.control({ value: event.value });
+      handler(event.value);
+    });
+  }
+
   onBlurValue(handler: (value: string) => void): this {
     return this.onBlur(handler);
   }
@@ -159,18 +210,30 @@ export class RTextControl extends RWidget {
   }
 
   autofocus(): this {
-    queueMicrotask(() => {
-      if (this.lifecycle === "mounted") this.focus();
+    this.#afterMount(() => {
+      const value = this.state.control.value ?? "";
+      this.focus().setTextSelection({ start: value.length, end: value.length });
     });
     return this;
   }
 
   selectAll(): this {
-    queueMicrotask(() => {
-      if (this.lifecycle !== "mounted") return;
+    this.#afterMount(() => {
       const value = this.state.control.value ?? "";
       this.focus().setTextSelection({ start: 0, end: value.length });
     });
     return this;
+  }
+
+  #afterMount(action: () => void): void {
+    const run = () => {
+      if (this.lifecycle === "disposed") return;
+      if (this.lifecycle === "mounted") {
+        action();
+        return;
+      }
+      requestAnimationFrame(run);
+    };
+    queueMicrotask(run);
   }
 }

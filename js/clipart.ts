@@ -15,7 +15,7 @@ import {
   FieldLabel,
   Grid,
   Image,
-  RInput as Input,
+  Input,
   Label,
   rAccent as accent,
   rInput as bgInput,

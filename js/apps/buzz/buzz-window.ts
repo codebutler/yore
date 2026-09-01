@@ -28,6 +28,7 @@ import {
   Widget,
   accent,
   bgWindow,
+  rTransparent,
 } from "../../../sdk/gui/toolkit.ts";
 
 interface MentionCandidate {
@@ -149,7 +150,7 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     .h(20)
     .w(24)
     .cursor("pointer")
-    .bg("transparent");
+    .bg(rTransparent());
 
   // — @mention autocomplete state —
   let mentionCtxStart = 0;

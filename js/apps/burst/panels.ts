@@ -39,6 +39,7 @@ import {
   fg,
   accent,
   rForeground,
+  rTransparent,
   bgButton,
   bgInput,
   type SelectOption,
@@ -252,8 +253,8 @@ function colorInput(get: () => string, set: (v: string) => void, cb: BurstPanels
     .h(22)
     .padX(0)
     .padY(0)
-    .border(fg(0.3))
-    .bg("transparent")
+    .border(rForeground(0.3))
+    .bg(rTransparent())
     .cursor("pointer")
     .value(get() || "#000000");
   let editing = false;

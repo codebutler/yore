@@ -9,7 +9,7 @@ import {
   RBox as Box,
   RButton as Button,
   Icon,
-  RInput as Input,
+  Input,
   Label,
   RListRow as ListRow,
   Segmented,

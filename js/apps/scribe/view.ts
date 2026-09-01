@@ -14,7 +14,7 @@ import {
   ToolButton,
   Icon,
   RButton as Button,
-  RInput as Input,
+  Input,
   RStatusBar as StatusBar,
   Spacer,
   RSplitView as SplitView,

@@ -10,7 +10,7 @@ import {
   RButton as Button,
   Checkbox,
   Image,
-  RInput as Input,
+  Input,
   Span,
   TextArea,
   RWindow as Window,

@@ -23,7 +23,7 @@ import {
   RStatusBar as StatusBar,
   RGhostButton as GhostButton,
   RListRow as ListRow,
-  RInput as Input,
+  Input,
   NavGroup,
   Toolbar,
   VirtualList,

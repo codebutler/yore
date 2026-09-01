@@ -32,7 +32,7 @@ import {
   HtmlDocument,
   Toolbar,
   NavGroup,
-  RTree as Tree,
+  Tree,
   Span,
   RSplitView as SplitView,
   RListRow as ListRow,

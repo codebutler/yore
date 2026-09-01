@@ -33,7 +33,7 @@ import {
   ToolButton,
   RTabbedPane as TabbedPane,
   WebView,
-  RTree as Tree,
+  Tree,
   Badge,
   Notice,
   FieldLabel,

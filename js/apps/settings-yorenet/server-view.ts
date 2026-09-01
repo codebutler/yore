@@ -15,7 +15,7 @@ import {
   RButton as Button,
   Icon,
   Segmented,
-  RTree as Tree,
+  Tree,
   Notice,
   RWidget as Widget,
   InlineCode,
@@ -33,8 +33,8 @@ import {
   rWindow as bgWindow,
   rSuccess as success,
   rDanger as danger,
-  retainedTreeBranchIds as treeBranchIds,
-  type RTreeNode as TreeNode,
+  treeBranchIds,
+  type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
 import { onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openApp } from "../../app-registry.ts";

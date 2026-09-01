@@ -6,7 +6,7 @@
 // results — see .claude/rules/gui-apps.md "Views are UI-only" (issue #438
 // W4).
 
-import { type RTreeNode as TreeNode } from "../../../sdk/gui/toolkit.ts";
+import { type TreeNode } from "../../../sdk/gui/toolkit.ts";
 import {
   appsWithHelp,
   appIndexMarkdown,

@@ -248,7 +248,7 @@ export async function pickPath({
     })
     .onToggle((id, expanded) => treeStore.toggle(id, expanded))
     .onContext((d) => {
-      if (d.kind !== "empty" && d.id) treeStore.openNodeMenu(d.x, d.y, d.id, (p) => navigateTo(p));
+      if (d.kind !== "root" && d.id) treeStore.openNodeMenu(d.x, d.y, d.id, (p) => navigateTo(p));
     });
 
   function syncTree() {

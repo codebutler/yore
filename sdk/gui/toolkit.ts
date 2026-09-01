@@ -53,7 +53,6 @@ import {
   onElementPointerStream,
   pointerSampleFrom,
   type DelegatedDragEvent,
-  type DelegatedEvent,
   type DelegatedTarget,
   type DragData,
   type DragMechanics,
@@ -220,7 +219,13 @@ export { RTabs, RTabs as Tabs } from "./widgets/tabs.ts";
 export { RTextArea } from "./widgets/text-area.ts";
 export { RThrobber } from "./widgets/throbber.ts";
 export { RToolButton, RToolButton as ToolButton } from "./widgets/tool-button.ts";
-export { RTree, treeBranchIds as retainedTreeBranchIds } from "./widgets/tree.ts";
+export {
+  RTree,
+  RTree as Tree,
+  treeBranchIds,
+  type RTreeNode,
+  type RTreeNode as TreeNode,
+} from "./widgets/tree.ts";
 export { RVideoPlayer } from "./widgets/video-player.ts";
 export {
   RViewToggle,
@@ -291,7 +296,6 @@ export {
   type DragSample,
   type PressSample,
 } from "./widgets/widget.ts";
-export type { RTreeNode } from "./widgets/tree.ts";
 export type {
   CanvasPrimitive,
   CodeEditorCollaborationId,
@@ -549,28 +553,6 @@ function delegatedTarget(path: readonly EventTarget[]): DelegatedTarget {
       return match instanceof HTMLElement ? (match.dataset[key] ?? null) : null;
     },
   };
-}
-
-function listenDelegated(
-  element: HTMLElement,
-  event: string,
-  handler: (target: DelegatedTarget, event: DelegatedEvent) => void,
-  opts?: { capture?: boolean },
-): Dispose {
-  const listener = (nativeEvent: Event) => {
-    const mouse = nativeEvent as MouseEvent;
-    handler(delegatedTarget(nativeEvent.composedPath()), {
-      x: mouse.clientX,
-      y: mouse.clientY,
-      shift: mouse.shiftKey,
-      alt: mouse.altKey,
-      preventDefault: () => nativeEvent.preventDefault(),
-      stopPropagation: () => nativeEvent.stopPropagation(),
-    });
-  };
-  const capture = !!opts?.capture;
-  element.addEventListener(event, listener, capture);
-  return () => element.removeEventListener(event, listener, capture);
 }
 
 function listenDragDelegated(
@@ -2406,341 +2388,6 @@ export class GhostButton extends Button {
   }
 }
 
-// Hierarchical view — renders the OS tree look directly (no wrapped custom
-// element; the classic `<yore-tree>` chrome this once wrapped is retired).
-// Data-driven, imperative like the classic element: `.nodes()`/`.expanded()`/
-// `.value()` mutate internal state and fully re-render (matching the classic
-// component's own re-render-on-mutation contract — no reactive signals
-// inside Tree itself, so callers keep driving it the same way: wrap the
-// calls in an `effect()` at the call site, as every consumer already does).
-export interface TreeNode {
-  id: string;
-  label: string;
-  icon?: string;
-  count?: number;
-  children?: TreeNode[];
-}
-/** Every branch id (nodes with children) in a TreeNode forest, depth-first —
- *  the "expand all" recipe (server's Files panel). */
-export function treeBranchIds(nodes: TreeNode[]): string[] {
-  const out: string[] = [];
-  for (const n of nodes) {
-    if (n.children) {
-      out.push(n.id);
-      out.push(...treeBranchIds(n.children));
-    }
-  }
-  return out;
-}
-
-type TreeDropTarget = string | null | undefined; // undefined = invalid drop
-
-class TreeRow extends Box {
-  constructor(expanded: boolean | null, draggable: boolean) {
-    super();
-    this.node.setAttribute("role", "treeitem");
-    if (expanded != null) this.node.setAttribute("aria-expanded", expanded ? "true" : "false");
-    if (draggable) this.node.setAttribute("draggable", "true");
-  }
-  dropTarget(on: boolean): this {
-    this.node.classList.toggle("is-drop-target", on);
-    return this;
-  }
-}
-
-export class Tree extends Widget {
-  private _nodes: TreeNode[] = [];
-  private _expanded = new Set<string>();
-  private _value: string | null = null;
-  private _dndEnabled = false;
-  private _dragId: string | null = null;
-  private _rowEls = new Map<string, TreeRow>();
-  private _selectCbs: Array<(id: string, kind: "branch" | "leaf") => void> = [];
-  private _toggleCbs: Array<(id: string, expanded: boolean) => void> = [];
-  private _contextCbs: Array<(d: { kind: string; id: string; x: number; y: number }) => void> = [];
-  private _moveCbs: Array<(sourceId: string, targetId: string | null) => void> = [];
-
-  constructor() {
-    super("div");
-    this.set("display", "block")
-      .set("overflow", "auto")
-      // Trees are folder/nav rails (filer/weave/internals) — narrow by
-      // nature, so use the smaller 10px scrollbar (js/base-sheet.js's
-      // SCROLLBAR_CSS).
-      .thinScrollbar()
-      .font("'VT323', monospace")
-      .size(14)
-      .noSelect();
-    this.node.setAttribute("role", "tree");
-    this.node.setAttribute("tabindex", "0");
-    this.own(
-      listenDelegated(this.node, "click", (t, e) => {
-        const id = t.dataOf('[role="treeitem"][data-id]', "id");
-        if (id == null) return;
-        const node = this._find(id);
-        if (!node) return;
-        const isBranch = Array.isArray(node.children);
-        e.stopPropagation();
-        this.value(node.id);
-        for (const fn of this._selectCbs) fn(node.id, isBranch ? "branch" : "leaf");
-        // Auto-expand a collapsed branch when its label is clicked — the
-        // user's intent is "show me what's in here", same as Finder.
-        if (isBranch && !this._expanded.has(node.id)) this._toggle(node);
-      }),
-    );
-    this.own(
-      listenDelegated(this.node, "contextmenu", (t, e) => {
-        const id = t.dataOf('[role="treeitem"][data-id]', "id");
-        const node = id ? this._find(id) : null;
-        e.preventDefault();
-        const detail = {
-          id: node ? node.id : "",
-          node,
-          kind: node ? (Array.isArray(node.children) ? "branch" : "leaf") : "root",
-          x: e.x,
-          y: e.y,
-        };
-        for (const fn of this._contextCbs) fn(detail);
-      }),
-    );
-    // Row drag start/end are delegated to the container (the events bubble) —
-    // the dragged row is resolved from the composed path, no per-row listeners.
-    this.own(
-      listenDragDelegated(this.node, "dragstart", (t, e) => {
-        if (!this._dndEnabled) return;
-        const id = t.dataOf('[role="treeitem"][data-id]', "id");
-        if (id == null) return;
-        this._dragId = id;
-        e.data.setEffectAllowed("move");
-        e.data.setData("text/plain", id);
-      }),
-    );
-    this.own(
-      listenDragDelegated(this.node, "dragend", () => {
-        this._dragId = null;
-        this._clearDrop();
-      }),
-    );
-    this.own(
-      listenDragDelegated(this.node, "dragover", (t, e) => {
-        if (!this._dndEnabled || this._dragId == null) return;
-        const target = this._dropTarget(t.dataOf('[role="treeitem"][data-id]', "id"));
-        if (target === undefined) return; // invalid → no drop here
-        e.preventDefault();
-        e.data.setDropEffect("move");
-        this._highlightDrop(target);
-      }),
-    );
-    this.own(
-      listenDragDelegated(this.node, "dragleave", (_t, e) => {
-        if (!e.relatedInside()) this._clearDrop();
-      }),
-    );
-    this.own(
-      listenDragDelegated(this.node, "drop", (t, e) => {
-        if (!this._dndEnabled || this._dragId == null) return;
-        const target = this._dropTarget(t.dataOf('[role="treeitem"][data-id]', "id"));
-        this._clearDrop();
-        const source = this._dragId;
-        this._dragId = null;
-        if (target === undefined) return;
-        e.preventDefault();
-        for (const fn of this._moveCbs) fn(source, target);
-      }),
-    );
-    this._render();
-  }
-
-  private _find(id: string, nodes: TreeNode[] = this._nodes): TreeNode | null {
-    for (const n of nodes) {
-      if (n.id === id) return n;
-      if (Array.isArray(n.children)) {
-        const hit = this._find(id, n.children);
-        if (hit) return hit;
-      }
-    }
-    return null;
-  }
-
-  nodes(nodes: TreeNode[]): this {
-    this._nodes = nodes;
-    this._render();
-    return this;
-  }
-  expanded(ids: Iterable<string>): this {
-    this._expanded = new Set(ids);
-    this._render();
-    return this;
-  }
-  /** Select a node (null clears the selection). */
-  value(id: string | null): this {
-    const next = id == null ? null : String(id);
-    if (this._value === next) return this;
-    this._value = next;
-    this._render();
-    return this;
-  }
-  /** Enable drag-drop moves (pair with onMove). */
-  dnd(): this {
-    this._dndEnabled = true;
-    this._render();
-    return this;
-  }
-  /** Programmatically expand one branch by id — reveal a just-created leaf's
-   *  ancestors without clobbering the user's other expand/collapse state
-   *  (Internals' Registry "New Key" flow). */
-  expand(id: string): this {
-    if (this._expanded.has(id)) return this;
-    this._expanded.add(id);
-    this._render();
-    return this;
-  }
-  private collapse(id: string): void {
-    if (!this._expanded.has(id)) return;
-    this._expanded.delete(id);
-    this._render();
-  }
-  onSelect(fn: (id: string, kind: "branch" | "leaf") => void): this {
-    this._selectCbs.push(fn);
-    return this;
-  }
-  onToggle(fn: (id: string, expanded: boolean) => void): this {
-    this._toggleCbs.push(fn);
-    return this;
-  }
-  /** Right-click on a row (or the empty space below — kind "empty"). */
-  onContext(fn: (d: { kind: string; id: string; x: number; y: number }) => void): this {
-    this._contextCbs.push(fn);
-    return this;
-  }
-  /** A dnd drop: source node onto a target branch (null = the root). */
-  onMove(fn: (sourceId: string, targetId: string | null) => void): this {
-    this._moveCbs.push(fn);
-    return this;
-  }
-  /** Keyboard on the focused tree (Delete/F2/Enter shortcuts acting on the
-   *  current selection) — receives the key and a preventDefault. */
-  onKeys(fn: (key: string, preventDefault: () => void) => void): this {
-    return this.own(
-      listen(this.node, "keydown", (e) => {
-        const ke = e as Event & { key: string };
-        fn(ke.key, () => e.preventDefault());
-      }),
-    );
-  }
-
-  private _toggle(node: TreeNode): void {
-    const willExpand = !this._expanded.has(node.id);
-    if (willExpand) this._expanded.add(node.id);
-    else this._expanded.delete(node.id);
-    this._render();
-    for (const fn of this._toggleCbs) fn(node.id, willExpand);
-  }
-
-  // The folder a drop would land in, given the row under the cursor (or
-  // null): a branch id, null for the root background, or undefined when
-  // invalid (onto a leaf, or onto the dragged node itself / its subtree).
-  private _dropTarget(id: string | null): TreeDropTarget {
-    if (!id) return null; // background → root
-    const node = this._find(id);
-    if (!node || !Array.isArray(node.children)) return undefined; // leaf
-    if (this._dragId != null && (id === this._dragId || id.startsWith(this._dragId + "/"))) {
-      return undefined; // self/descendant
-    }
-    return id;
-  }
-  private _highlightDrop(target: TreeDropTarget): void {
-    this._clearDrop();
-    if (target == null) {
-      this.node.classList.toggle("is-drop-root", true);
-      return;
-    }
-    this._rowEls.get(target)?.dropTarget(true);
-  }
-  private _clearDrop(): void {
-    this.node.classList.toggle("is-drop-root", false);
-    for (const row of this._rowEls.values()) row.dropTarget(false);
-  }
-
-  private _render(): void {
-    this.clearChildren();
-    this._rowEls.clear();
-    this._renderNodes(this._nodes, 0);
-  }
-  private _renderNodes(nodes: TreeNode[], depth: number): void {
-    for (const node of nodes) {
-      const isBranch = Array.isArray(node.children);
-      const row = this._buildRow(node, depth, isBranch);
-      this.appendWidget(row);
-      this._rowEls.set(node.id, row);
-      if (isBranch && this._expanded.has(node.id)) {
-        this._renderNodes(node.children as TreeNode[], depth + 1);
-      }
-    }
-  }
-  private _buildRow(node: TreeNode, depth: number, isBranch: boolean): TreeRow {
-    const row = new TreeRow(isBranch ? this._expanded.has(node.id) : null, this._dndEnabled)
-      .flexRow()
-      .gap(4)
-      .padY(1)
-      .padL(4 + depth * 12)
-      .padR(4)
-      .cursor("pointer")
-      .id(node.id)
-      .hover((s) => s.bg(accent(0.08)))
-      .selected(
-        computed(() => node.id === this._value),
-        (s) => s.bg(accent(0.22)),
-      );
-    if (isBranch) {
-      const isOpen = this._expanded.has(node.id);
-      const twist = new RetainedIcon(isOpen ? "chevron-down" : "chevron-right")
-        .w(14)
-        .h(14)
-        .flexNone()
-        .opacity(0.7)
-        .hover((s) => s.opacity(1))
-        .onClick(() => {
-          this._toggle(node);
-          return { type: "consume" };
-        });
-      row.child(twist);
-    } else {
-      row.child(new RetainedSpan().w(14).h(14).flexNone());
-    }
-
-    if (node.icon) {
-      row.child(new RetainedIcon(node.icon.replace(/^px-/, "")).w(16).h(16).flexNone());
-    }
-
-    row.child(
-      new RetainedSpan()
-        .text(node.label || "")
-        .grow()
-        .minW(0)
-        .ellipsis()
-        .weight(isBranch ? 600 : 400),
-    );
-
-    if (node.count != null) {
-      row.child(
-        new RetainedSpan()
-          .text(`(${node.count})`)
-          .opacity(0.55)
-          .size(12)
-          .mL(2)
-          .tabularNums()
-          .flexNone(),
-      );
-    }
-
-    return row;
-  }
-}
-
-/** Per-tile interaction hooks, forwarded to icon-tile.js's `wireTileBehaviors`
- *  (click-selects, dblclick-opens, right-click-selects-then-menus, mobile
- *  single-tap-opens). */
 // A two-pane split with a draggable hairline divider — the OS splitter recipe
 // (1px fg-.18 line, accent wash on hover/drag, a ±4px invisible grab strip)
 // that surf and weave previously hand-rolled per app. Two sizing modes:

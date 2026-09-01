@@ -58,8 +58,8 @@ export function buildRegistryTab(): Box {
   // here).
   const treeView = new Tree()
     .boxBorder()
-    .borderRight(accent(0.3))
-    .bg(accent(0.03))
+    .borderRight(rAccent(0.3))
+    .bg(rAccent(0.03))
     .padY(4)
     .onSelect((id, kind) => {
       selection.set(kind === "branch" ? { kind: "branch", path: id } : { kind: "leaf", key: id });

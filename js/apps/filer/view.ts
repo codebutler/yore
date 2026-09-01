@@ -87,7 +87,7 @@ export function buildFilerView(
     .onSelect((id) => opts.onTreeSelect(id))
     .onToggle((id, expanded) => opts.onTreeToggle(id, expanded))
     .onContext((d) => {
-      if (d.kind !== "empty" && d.id) opts.onTreeContext(d.id, d.x, d.y);
+      if (d.kind !== "root" && d.id) opts.onTreeContext(d.id, d.x, d.y);
     });
   // Matches the classic yore-filer-sidebar / yore-tree.yore-filer-tree rules
   // (css/filer/style.css, now retired): 168px default width (overridden

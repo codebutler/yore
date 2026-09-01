@@ -10,7 +10,7 @@ import {
   RWindow as Window,
   RBox as Box,
   Label,
-  RCheckbox as Checkbox,
+  Checkbox,
   Fieldset,
   Legend,
   RFormRow as FormRow,

@@ -8,7 +8,7 @@ import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   RBox as Box,
   RButton as Button,
-  RCheckbox as Checkbox,
+  Checkbox,
   Image,
   RInput as Input,
   Span,

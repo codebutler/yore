@@ -1777,6 +1777,7 @@ test("paper windows and ruled notes retain value and read-only state", () => {
 
 test("labeled check controls and edge borders stay semantic", () => {
   const checkbox = new Checkbox("Remember me").checked(true).disabled();
+  expect(checkbox.state.paint.cursor).toBe("default");
   const footer = new Box().borderTop(fg(0.15)).borderRight(accent(0.3), 2).child(checkbox);
 
   expect(footer.snapshot()).toMatchObject({

@@ -12,7 +12,7 @@ import {
   RBox as Box,
   Label,
   RButton as Button,
-  RCheckbox as Checkbox,
+  Checkbox,
   Icon,
   Progress,
   RListRow as ListRow,

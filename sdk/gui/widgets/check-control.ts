@@ -24,11 +24,11 @@ export class RCheckControl extends RWidget {
   }
 
   bindDisabled(value: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.control({ enabled: !value.get() })));
+    return this.own(effect(() => this.disabled(value.get())));
   }
 
   disabled(value = true): this {
-    return this.control({ enabled: !value });
+    return this.control({ enabled: !value }).cursor(value ? "default" : "pointer");
   }
 
   onChange(handler: (checked: boolean) => void): this {

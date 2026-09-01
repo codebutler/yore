@@ -24,7 +24,7 @@ import {
   TableCell,
   RFormRow as FormRow,
   RButton as Button,
-  RCheckbox as Checkbox,
+  Checkbox,
   Tabs,
   RInput as Input,
   RTextArea as TextArea,

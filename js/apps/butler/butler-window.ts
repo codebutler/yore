@@ -12,7 +12,7 @@ import {
   AssistantCharacter,
   RBox as Box,
   RButton as Button,
-  RCheckbox as Checkbox,
+  Checkbox,
   rForeground as fg,
   Span,
   rTransparent as transparent,

@@ -15,7 +15,7 @@ import {
   RButton as Button,
   RInput as Input,
   RSelect as Select,
-  RCheckbox as Checkbox,
+  Checkbox,
   RFormRow as FormRow,
   RPanel as Panel,
   rForeground as fg,

@@ -140,7 +140,7 @@ export { RWidget } from "./widgets/widget.ts";
 export { RBox } from "./widgets/box.ts";
 export { RButton } from "./widgets/button.ts";
 export { RCanvas } from "./widgets/canvas.ts";
-export { RCheckbox } from "./widgets/checkbox.ts";
+export { RCheckbox, RCheckbox as Checkbox } from "./widgets/checkbox.ts";
 export { RCodeBlock, RCodeBlock as CodeBlock } from "./widgets/code-block.ts";
 export { RCodeEditor } from "./widgets/code-editor.ts";
 export {
@@ -2711,54 +2711,6 @@ export class StatusBar extends Box {
   }
 }
 
-// A checkbox (<input type=checkbox> — styled by the adopted base sheet).
-// With a label, it renders the OS-standard clickable
-// <label><input><span>…</span></label> row (clicking the text toggles the
-// box); without one it's the bare input. Inside a clickable row, add
-// `.onClick((event) => event.consume())` so toggling doesn't double as a row
-// click.
-export class Checkbox extends Widget {
-  // The `<input>` handle. In the bare case it IS the widget root; with a label
-  // it's a child of the `<label>` root (change events bubble up to it, so the
-  // `onChange` listener still fires from the root).
-  private input: HTMLInputElement;
-  constructor(label?: string) {
-    super(label == null ? "input" : "label");
-    if (label == null) {
-      this.input = inputElement(this.node);
-    } else {
-      this.flexRow().gap(6);
-      this.input = document.createElement("input");
-      this.node.append(this.input);
-      this.child(new RetainedSpan(label));
-    }
-    this.input.type = "checkbox";
-    this.cursor("pointer");
-  }
-  checked(on: boolean): this {
-    this.input.checked = on;
-    return this;
-  }
-  isChecked(): boolean {
-    return this.input.checked;
-  }
-  bindChecked(src: ReadSignal<boolean>): this {
-    return this.own(
-      effect(() => {
-        this.input.checked = src.get();
-      }),
-    );
-  }
-  onChange(fn: (checked: boolean) => void): this {
-    return this.own(listen(this.node, "change", () => fn(this.input.checked)));
-  }
-  disabled(on = true): this {
-    this.input.disabled = on;
-    if (on) this.cursor("default");
-    return this;
-  }
-}
-
 // A tab strip — renders the OS tab look directly (no wrapped custom
 // element; the classic `<yore-tabs>`/`<yore-tab>` chrome this once wrapped is
 // retired). Adapts to a Signal: clicking a tab sets the signal; setting the
@@ -2916,7 +2868,7 @@ export class FormRow extends Box {
   readonly labelWidget: RetainedLabel;
   constructor(
     labelText: string,
-    control: Widget | Widget[],
+    control: Widget | RetainedNode | Array<Widget | RetainedNode>,
     opts: {
       labelWidth?: number | "auto";
       gap?: number;

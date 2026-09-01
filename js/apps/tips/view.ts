@@ -18,7 +18,7 @@ import {
   RBox as Box,
   Label,
   RButton as Button,
-  RCheckbox as Checkbox,
+  Checkbox,
   Icon,
   rAccent as accent,
   rForeground as fg,

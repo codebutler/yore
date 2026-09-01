@@ -659,6 +659,10 @@ function px(value: number | undefined): string | undefined {
   return value === undefined ? undefined : `${value}px`;
 }
 
+function cursor(value: PaintState["cursor"]): string | undefined {
+  return value === undefined ? undefined : `var(--cursor-${value}, ${value})`;
+}
+
 function transform(value: PaintState["transform"]): string | undefined {
   if (!value) return undefined;
   const parts: string[] = [];
@@ -991,7 +995,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
           ? "linear-gradient(45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 0 / 16px 16px,linear-gradient(-45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 8px / 16px 16px,linear-gradient(45deg, transparent 75%, rgb(var(--c-accent) / .06) 75%) 8px -8px / 16px 16px,linear-gradient(-45deg, transparent 75%, rgb(var(--c-accent) / .06) 75%) 8px 0 / 16px 16px"
           : undefined,
     );
-  if ("cursor" in changes) setStyle(style, "cursor", changes.cursor);
+  if ("cursor" in changes) setStyle(style, "cursor", cursor(changes.cursor));
   if ("pointerEvents" in changes) setStyle(style, "pointer-events", changes.pointerEvents);
   if ("touchAction" in changes) setStyle(style, "touch-action", changes.touchAction);
   if ("userSelect" in changes) setStyle(style, "user-select", changes.userSelect);

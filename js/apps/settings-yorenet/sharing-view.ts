@@ -14,7 +14,7 @@ import {
   Bold,
   RButton as Button,
   RGhostButton as GhostButton,
-  RCheckbox as Checkbox,
+  Checkbox,
   Icon,
   Dot,
   EmptyState,

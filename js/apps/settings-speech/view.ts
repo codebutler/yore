@@ -14,7 +14,7 @@ import {
   Label,
   Span,
   RButton as Button,
-  RCheckbox as Checkbox,
+  Checkbox,
   RSelect as Select,
   Slider,
   Icon,

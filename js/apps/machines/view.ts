@@ -13,7 +13,7 @@ import {
   Span,
   Icon,
   RButton as Button,
-  RCheckbox as Checkbox,
+  Checkbox,
   RInput as Input,
   RStatusBar as StatusBar,
   Label,

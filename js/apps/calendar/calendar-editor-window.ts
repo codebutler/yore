@@ -15,6 +15,7 @@ import {
   bgButton,
   bgWindow,
   fg,
+  rAccent,
   rForeground,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
@@ -107,7 +108,11 @@ export interface EditorDriver {
   focusTitle(): void;
 }
 
-function formRow(label: string, control: Widget | Widget[], align: "center" | "start" = "center") {
+function formRow(
+  label: string,
+  control: Widget | RetainedWidget | Array<Widget | RetainedWidget>,
+  align: "center" | "start" = "center",
+) {
   const row = new FormRow(label, control, { labelWidth: 70, gap: 8, align }).size(14);
   row.labelWidget.color(rForeground(0.7)).size(13);
   return row;
@@ -222,7 +227,7 @@ function buildForm(): FormWidgets {
     .children([freq, intervalWrap]);
 
   const bydayBoxes = WEEKDAY_SHORT.map((weekday) =>
-    new Checkbox(weekday).gap(2).size(12).padX(4).padY(1).border(accent(0.3)).rounded(2),
+    new Checkbox(weekday).gap(2).size(12).padX(4).padY(1).border(rAccent(0.3)).rounded(2),
   );
   const byday = new Box().flexRow().flexWrap("wrap").gap(4).children(bydayBoxes);
   const rowByday = formRow("On", byday).setHidden(true);

@@ -16,7 +16,7 @@
 import {
   RBox as Box,
   RButton as Button,
-  RCheckbox as Checkbox,
+  Checkbox,
   Icon,
   RInput as Input,
   Label,

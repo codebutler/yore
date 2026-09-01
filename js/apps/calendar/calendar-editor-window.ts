@@ -1,7 +1,7 @@
 // Calendar event editor form, built entirely from toolkit widgets.
 
 import {
-  Box,
+  RBox as Box,
   Button,
   Checkbox,
   GhostButton,
@@ -11,19 +11,13 @@ import {
   Select,
   Span,
   TextArea,
-  bgWindow,
-  fg,
   rAccent,
   rButton,
   rForeground,
   rHex,
   rWindow,
-  type Widget,
-} from "../../../sdk/gui/toolkit.ts";
-import {
-  RBox as RetainedBox,
   Radio,
-  type RWidget as RetainedWidget,
+  type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import {
   parseDateInput,
@@ -95,8 +89,8 @@ interface FormWidgets {
   setRend(value: RecurrenceEnd): void;
   until: Input;
   count: Input;
-  attendeeChips: RetainedBox;
-  attendeeList: RetainedBox;
+  attendeeChips: Box;
+  attendeeList: Box;
   attendeePicker: Box;
 }
 
@@ -108,11 +102,7 @@ export interface EditorDriver {
   focusTitle(): void;
 }
 
-function formRow(
-  label: string,
-  control: Widget | RetainedWidget | Array<Widget | RetainedWidget>,
-  align: "center" | "start" = "center",
-) {
+function formRow(label: string, control: Widget | Widget[], align: "center" | "start" = "center") {
   const row = new Box().flexRow().items(align).gap(8).size(14);
   row.child(new Label(label).flexNone().textAlign("right").w(70).color(rForeground(0.7)).size(13));
   for (const widget of Array.isArray(control) ? control : [control]) row.child(widget);
@@ -125,8 +115,8 @@ function buildForm(): FormWidgets {
     .gap(8)
     .p(10)
     .boxBorder()
-    .bg(bgWindow())
-    .color(fg())
+    .bg(rWindow())
+    .color(rForeground())
     .font("'VT323', monospace");
 
   const editorInput = (input: Input) =>
@@ -163,8 +153,8 @@ function buildForm(): FormWidgets {
     .children([category, categorySwatch.absolute().left(7).top("50%").mT(-5).noPointer()]);
   const location = editorInput(new Input().maxLen(200)).grow().minW(0);
 
-  const attendeeChips = new RetainedBox().flexRow().flexWrap("wrap").gap(4);
-  const attendeeList = new RetainedBox()
+  const attendeeChips = new Box().flexRow().flexWrap("wrap").gap(4);
+  const attendeeList = new Box()
     .flexCol()
     .mT(4)
     .border(rAccent(0.3))
@@ -250,17 +240,12 @@ function buildForm(): FormWidgets {
     on.checked(value === "on");
     after.checked(value === "after");
   };
-  const radioChoice = (
-    radio: Radio,
-    label: string,
-    value: RecurrenceEnd,
-    extra?: RetainedWidget,
-  ) => {
+  const radioChoice = (radio: Radio, label: string, value: RecurrenceEnd, extra?: Widget) => {
     radio.onChange((checked) => {
       if (checked) setRend(value);
     });
     const labelWidget = new Span(label).onClick(() => setRend(value));
-    const choice = new RetainedBox()
+    const choice = new Box()
       .flexRow()
       .items("center")
       .gap(4)
@@ -271,7 +256,7 @@ function buildForm(): FormWidgets {
     if (extra) choice.child(extra);
     return choice;
   };
-  const rend = new RetainedBox()
+  const rend = new Box()
     .flexRow()
     .items("center")
     .flexWrap("wrap")
@@ -349,7 +334,7 @@ export function createEditorDriver(seedVal: unknown): EditorDriver {
 
   const applyCategory = (value: string) => {
     const category = CATEGORIES.find((item) => item.key === value) ?? CATEGORIES[0];
-    form.categorySwatch.bg(category.color);
+    form.categorySwatch.bg(rHex(category.color));
   };
   form.category.onChange(applyCategory);
   form.freq.onChange(() => applyRecurUI(form));
@@ -361,7 +346,7 @@ export function createEditorDriver(seedVal: unknown): EditorDriver {
   applyRecurUI(form);
 
   const renderChips = () => {
-    const chips: RetainedWidget[] = [];
+    const chips: Widget[] = [];
     for (const [pubkey, name] of selectedAttendees) {
       const remove = new GhostButton()
         .tooltip("Remove")
@@ -376,7 +361,7 @@ export function createEditorDriver(seedVal: unknown): EditorDriver {
           void populateAttendeePicker(form, selectedAttendees, newlyInvited, renderChips);
         });
       chips.push(
-        new RetainedBox()
+        new Box()
           .inlineFlex()
           .items("center")
           .gap(4)

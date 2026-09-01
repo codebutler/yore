@@ -5,7 +5,7 @@
 // orchestration. The store / recurrence / invites / views / tray are the
 // shared .js services (imported here, unchanged).
 
-import { toolkitApp, mountToolkitWindow } from "../../gui-app.ts";
+import { toolkitApp, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { showWindowGroup, closeWindow } from "../../window-actions.ts";
 import { toggleAppVisibility } from "../../app-registry.ts";
 import { confirmDialog } from "../../dialog.ts";
@@ -104,6 +104,7 @@ export function create() {
     },
     {
       onShow: () => renderCurrentView(),
+      onQuit: (calendarView) => calendarView.dispose(),
     },
   );
 
@@ -174,7 +175,7 @@ export function create() {
     const editorDriver = createEditorDriver(seed);
 
     const winTitle = "calendar-editor:" + ++editorCounter + ":" + (seed.id || "new");
-    const { win } = await mountToolkitWindow(
+    const { win, value: editorView } = await mountToolkitWindow(
       {
         app: "calendar",
         title: winTitle,
@@ -197,6 +198,7 @@ export function create() {
           onDelete: () => void doDelete(),
         }),
     );
+    if (editorView) onWindowClose(win, () => editorView.dispose());
     showWindowGroup(win);
     setTimeout(() => editorDriver.focusTitle(), 50);
 

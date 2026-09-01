@@ -5,24 +5,27 @@
 // All store/navigation/editor logic lives in index.ts. Zero app CSS.
 
 import {
-  Window,
-  Box,
+  RWindow as Window,
+  RBox as Box,
   Span,
   Toolbar,
   ToolButton,
   Segmented,
   Checkbox,
-  SplitView,
+  RSplitView as SplitView,
   SectionHeader,
   Spacer,
   signal,
-  bindWidget,
-  accent,
-  fg,
+  bindRetained as bindWidget,
+  rAccent as accent,
+  rForeground as fg,
   rForeground,
+  rHex,
+  rWindow,
   type WindowChrome,
-  type Widget,
+  type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 import { CATEGORIES } from "./categories.ts";
 import { VIEW_NAMES, VIEW_LABELS, type ViewName } from "./calendar-model.ts";
 
@@ -36,6 +39,7 @@ export interface CalendarViewOpts {
 
 export interface CalendarViewHandle {
   root: Window;
+  dispose(): void;
   /** Sync the toolbar period label (headerFor). */
   setTitle: (text: string) => void;
   /** Reflect the active view in the tab strip. */
@@ -48,10 +52,10 @@ export interface CalendarViewHandle {
   getActiveCategories: () => Set<string>;
 }
 
-export function buildCalendarView(
+function calendarView(
   chrome: WindowChrome,
   opts: CalendarViewOpts,
-): CalendarViewHandle {
+): Omit<CalendarViewHandle, "dispose"> {
   const viewSig = signal<string>("month");
 
   // ── toolbar ──────────────────────────────────────────────────────────────
@@ -88,7 +92,7 @@ export function buildCalendarView(
       else activeCategories.delete(cat.key);
       opts.onFilterChange(new Set(activeCategories));
     });
-    const swatch = new Box().w(10).h(10).rounded(2).flexNone().bg(cat.color);
+    const swatch = new Box().w(10).h(10).rounded(2).flexNone().bg(rHex(cat.color));
     const name = new Span().text(cat.label);
     return new Box().flexRow().items("center").gap(6).padY(2).children([box, swatch, name]);
   });
@@ -136,7 +140,7 @@ export function buildCalendarView(
   const root = new Window(chrome)
     .flexCol()
     .fill()
-    .bg("var(--bg-window)")
+    .bg(rWindow())
     .color(fg())
     .children([toolbar, split]);
 
@@ -147,4 +151,11 @@ export function buildCalendarView(
     setViewContent: (widget) => viewWidgetSig.set(widget),
     getActiveCategories: () => new Set(activeCategories),
   };
+}
+
+export function buildCalendarView(
+  chrome: WindowChrome,
+  opts: CalendarViewOpts,
+): CalendarViewHandle {
+  return mountView(chrome, () => calendarView(chrome, opts));
 }

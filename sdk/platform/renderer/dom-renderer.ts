@@ -660,6 +660,17 @@ function linearGradient(value: PaintState["linearGradient"]): string | undefined
   return `linear-gradient(${value.angleDegrees}deg, ${stops})`;
 }
 
+function repeatingLinearGradient(value: PaintState["repeatingLinearGradient"]): string | undefined {
+  if (!value || value.stops.length < 2) return undefined;
+  const stops = value.stops
+    .map(
+      (stop) =>
+        `${color(stop.color)}${stop.position === undefined ? "" : ` ${length(stop.position)}`}`,
+    )
+    .join(", ");
+  return `repeating-linear-gradient(${value.angleDegrees}deg, ${stops})`;
+}
+
 function radialGradient(value: PaintState["radialGradient"]): string | undefined {
   if (!value || value.stops.length < 2) return undefined;
   const stops = value.stops
@@ -851,7 +862,14 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   if ("rowTracks" in changes) {
     setStyle(style, "grid-template-rows", changes.rowTracks?.map(length).join(" "));
   }
-  if ("autoRowTrack" in changes) setStyle(style, "grid-auto-rows", changes.autoRowTrack);
+  if ("autoRowTrack" in changes) {
+    const track = changes.autoRowTrack;
+    setStyle(
+      style,
+      "grid-auto-rows",
+      typeof track === "string" || track === undefined ? track : length(track),
+    );
+  }
   if ("columnSpan" in changes)
     setStyle(
       style,
@@ -912,6 +930,8 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     setStyle(style, "background-color", changes.background && color(changes.background));
   if ("linearGradient" in changes)
     setStyle(style, "background-image", linearGradient(changes.linearGradient));
+  if ("repeatingLinearGradient" in changes)
+    setStyle(style, "background-image", repeatingLinearGradient(changes.repeatingLinearGradient));
   if ("radialGradient" in changes)
     setStyle(style, "background-image", radialGradient(changes.radialGradient));
   if ("border" in changes) {

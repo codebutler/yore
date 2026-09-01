@@ -1,7 +1,5 @@
-// Calendar mini-month, built as one retained widget tree. The legacy Box is
-// only the temporary mount slot required by Calendar's not-yet-retained shell.
+// Calendar mini-month, built as one retained widget tree.
 
-import { Box as LegacyBox } from "../../../sdk/gui/toolkit.ts";
 import {
   RBox as Box,
   GhostButton,
@@ -30,7 +28,7 @@ export interface CalendarDriverOpts {
 }
 
 export interface CalendarDriver {
-  root: LegacyBox;
+  root: Box;
   setBrowsing(d: Date): void;
   refreshMini(): void;
 }
@@ -115,11 +113,8 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
 
   renderMini();
 
-  const mount = new LegacyBox();
-  mount.child(root);
-
   return {
-    root: mount,
+    root,
     setBrowsing(d) {
       browsing = startOfMonth(d);
       renderMini();

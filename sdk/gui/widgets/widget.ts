@@ -670,8 +670,11 @@ export class RWidget extends RetainedNode {
     return this.layout({ mode: "grid", rowTracks: [...tracks] });
   }
 
-  gridAutoRows(value: "min-content" | "max-content"): this {
-    return this.layout({ mode: "grid", autoRowTrack: value });
+  gridAutoRows(value: LengthValue | "min-content" | "max-content"): this {
+    return this.layout({
+      mode: "grid",
+      autoRowTrack: value === "min-content" || value === "max-content" ? value : length(value),
+    });
   }
 
   colSpan(value: number): this {
@@ -881,6 +884,13 @@ export class RWidget extends RetainedNode {
     return this.paint({ linearGradient: { angleDegrees, stops } });
   }
 
+  repeatingLinearGradient(
+    angleDegrees: number,
+    stops: readonly { color: ThemeColor; position?: Length }[],
+  ): this {
+    return this.paint({ repeatingLinearGradient: { angleDegrees, stops } });
+  }
+
   radialGradient(
     shape: "circle" | "ellipse",
     center: readonly [number, number],
@@ -946,7 +956,7 @@ export class RWidget extends RetainedNode {
   font(value: string): this {
     const name = value.toLowerCase();
     if (name === "inherit") return this;
-    if (name.includes("vt323")) return this.classicMono();
+    if (name.includes("vt323")) return this.mono();
     if (name.includes("mono")) return this.mono();
     if (name.includes("serif")) return this.serif();
     return this.uiFont();

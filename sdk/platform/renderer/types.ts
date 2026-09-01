@@ -200,7 +200,7 @@ export interface LayoutState {
   readonly columnTracks?: readonly Length[];
   readonly columnSubgrid?: boolean;
   readonly rowTracks?: readonly Length[];
-  readonly autoRowTrack?: "min-content" | "max-content";
+  readonly autoRowTrack?: Length | "min-content" | "max-content";
   readonly autoColumnsMin?: number;
   readonly autoFillColumnWidth?: number;
   readonly columnSpan?: number;
@@ -371,6 +371,16 @@ export interface LinearGradientState {
   readonly stops: readonly GradientStop[];
 }
 
+export interface RepeatingGradientStop {
+  readonly color: ThemeColor;
+  readonly position?: Length;
+}
+
+export interface RepeatingLinearGradientState {
+  readonly angleDegrees: number;
+  readonly stops: readonly RepeatingGradientStop[];
+}
+
 export interface RadialGradientState {
   readonly shape: "circle" | "ellipse";
   readonly center: readonly [number, number];
@@ -516,6 +526,7 @@ export interface PaintState {
   readonly foreground?: ThemeColor;
   readonly background?: ThemeColor;
   readonly linearGradient?: LinearGradientState;
+  readonly repeatingLinearGradient?: RepeatingLinearGradientState;
   readonly radialGradient?: RadialGradientState;
   readonly border?: BorderState;
   readonly borderTop?: BorderState;

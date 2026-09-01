@@ -377,6 +377,9 @@ test("preformatted code blocks retain semantic content and typography", () => {
   expect(
     new CodeBlock("classic grid").classicMono().snapshot().state.paint.typography?.family,
   ).toBe("classic-mono");
+  expect(new Box().font("'VT323', monospace").snapshot().state.paint.typography?.family).toBe(
+    "mono",
+  );
   const inline = new InlineCode("/Home").chip();
   expect(inline.snapshot()).toMatchObject({
     kind: "text-run",
@@ -772,6 +775,25 @@ test("retained grid layout expresses baseline rows and column subgrids", () => {
     align: "baseline",
     autoRowTrack: "min-content",
     columnTracks: [px(64), autoLength(), fr(1)],
+  });
+
+  const fractionalRows = new Box().gridAutoRows(fr(1));
+  expect(fractionalRows.state.layout.autoRowTrack).toEqual(fr(1));
+
+  const ruled = new Box().repeatingLinearGradient(180, [
+    { color: transparent(), position: px(0) },
+    { color: transparent(), position: px(29) },
+    { color: accent(0.18), position: px(29) },
+    { color: accent(0.18), position: px(30) },
+  ]);
+  expect(ruled.state.paint.repeatingLinearGradient).toEqual({
+    angleDegrees: 180,
+    stops: [
+      { color: transparent(), position: px(0) },
+      { color: transparent(), position: px(29) },
+      { color: accent(0.18), position: px(29) },
+      { color: accent(0.18), position: px(30) },
+    ],
   });
   expect(row.snapshot().state.layout).toMatchObject({
     mode: "grid",

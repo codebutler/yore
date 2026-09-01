@@ -2,16 +2,18 @@
 // Delete · Cancel · Save action row.
 
 import {
-  Window,
-  Box,
+  RWindow as Window,
+  RBox as Box,
   Button,
   Spacer,
-  accent,
-  fg,
+  rAccent as accent,
+  rForeground as fg,
   rDanger,
+  rWindow,
   type WindowChrome,
-  type Widget,
+  type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 
 export interface CalendarEditorViewOpts {
   form: Widget;
@@ -23,13 +25,14 @@ export interface CalendarEditorViewOpts {
 
 export interface CalendarEditorViewHandle {
   root: Window;
+  dispose(): void;
   setDeleteEnabled: (on: boolean) => void;
 }
 
-export function buildCalendarEditorView(
+function calendarEditorView(
   chrome: WindowChrome,
   opts: CalendarEditorViewOpts,
-): CalendarEditorViewHandle {
+): Omit<CalendarEditorViewHandle, "dispose"> {
   const formHost = new Box().flexCol().grow().minH(0).minW(0).scroll().child(opts.form);
 
   const deleteBtn = new Button("Delete")
@@ -58,7 +61,7 @@ export function buildCalendarEditorView(
   const root = new Window(chrome)
     .flexCol()
     .fill()
-    .bg("var(--bg-window)")
+    .bg(rWindow())
     .color(fg())
     .children([formHost, actions]);
 
@@ -66,4 +69,11 @@ export function buildCalendarEditorView(
     root,
     setDeleteEnabled: (on) => void deleteBtn.disabled(!on),
   };
+}
+
+export function buildCalendarEditorView(
+  chrome: WindowChrome,
+  opts: CalendarEditorViewOpts,
+): CalendarEditorViewHandle {
+  return mountView(chrome, () => calendarEditorView(chrome, opts));
 }

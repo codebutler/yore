@@ -21,9 +21,9 @@
 // modifiers, so the bar renders identically in light DOM or a window body
 // without a stylesheet/adoption path.
 
-import { accent, Box, Widget } from "../../sdk/gui/toolkit.ts";
+import { RBox as Box, rAccent as accent, type DragSample } from "../../sdk/gui/toolkit.ts";
 
-export class SeekBar extends Widget {
+export class SeekBar extends Box {
   private readonly fillElement: Box;
   private max = 0;
   private value = 0;
@@ -37,7 +37,7 @@ export class SeekBar extends Widget {
       ariaLabel?: string;
     },
   ) {
-    super("div");
+    super();
     this.relative()
       .h(12)
       .border(accent(0.4))
@@ -45,11 +45,14 @@ export class SeekBar extends Widget {
       .cursor("pointer")
       .touchAction("none")
       .boxBorder();
-    this.node.setAttribute("role", "slider");
-    this.node.setAttribute("aria-label", ariaLabel);
-    this.node.setAttribute("aria-valuemin", "0");
-    this.node.setAttribute("aria-valuemax", "0");
-    this.node.setAttribute("aria-valuenow", "0");
+    this.semantics({
+      role: "slider",
+      label: ariaLabel,
+      orientation: "horizontal",
+      valueMin: 0,
+      valueMax: 0,
+      valueNow: 0,
+    });
 
     this.fillElement = new Box()
       .absolute()
@@ -59,66 +62,58 @@ export class SeekBar extends Widget {
       .w("0%")
       .bg(accent(0.45))
       .noPointer();
-    this.child(this.fillElement);
-    this.onHoverChange((hovered) => this.fillElement.bg(accent(hovered ? 0.55 : 0.45)));
-
-    this.node.addEventListener("pointerdown", (event) => {
-      if (this.max <= 0) return;
-      event.preventDefault();
-      try {
-        this.node.setPointerCapture(event.pointerId);
-      } catch {}
-      this.scrubbing = true;
-      this.bg(accent(0.08));
-      onScrubStart?.();
-      this.value = this.valueAt(event.clientX);
-      this.paint();
-      onScrub?.(this.value);
-    });
-    this.node.addEventListener("pointermove", (event) => {
-      if (!this.scrubbing) return;
-      this.value = this.valueAt(event.clientX);
-      this.paint();
-      onScrub?.(this.value);
-    });
-    const release = (event: PointerEvent): void => {
-      if (!this.scrubbing) return;
+    this.fillElement.parentHover((style) => style.bg(accent(0.55)));
+    this.child(this.fillElement).onDrag((event) => {
+      if (event.phase === "start") {
+        if (this.max <= 0) return { type: "ignored" };
+        this.scrubbing = true;
+        this.bg(accent(0.08));
+        onScrubStart?.();
+        this.updateFromDrag(event);
+        onScrub?.(this.value);
+        return { type: "prevent-default" };
+      }
+      if (!this.scrubbing) return { type: "ignored" };
+      if (event.phase === "move") {
+        this.updateFromDrag(event);
+        onScrub?.(this.value);
+        return { type: "prevent-default" };
+      }
       this.scrubbing = false;
       this.bg(accent(0.04));
-      try {
-        this.node.releasePointerCapture(event.pointerId);
-      } catch {}
       onScrubEnd?.(this.value);
-    };
-    this.node.addEventListener("pointerup", release);
-    this.node.addEventListener("pointercancel", release);
+      return { type: "consume" };
+    });
   }
 
-  private paint(): void {
+  private syncValue(): void {
     const pct = this.max > 0 ? (this.value / this.max) * 100 : 0;
     this.fillElement.w(pct + "%");
-    this.node.setAttribute("aria-valuenow", String(this.value));
-    this.node.setAttribute("aria-valuemax", String(this.max));
+    this.semantics({ valueNow: this.value, valueMax: this.max });
   }
 
-  private valueAt(clientX: number): number {
-    const rect = this.node.getBoundingClientRect();
-    if (!rect.width) return 0;
-    const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  private updateFromDrag(event: DragSample): void {
+    this.value = this.valueAt(event.clientX, event.bounds.left, event.bounds.width);
+    this.syncValue();
+  }
+
+  private valueAt(clientX: number, left: number, width: number): number {
+    if (!width) return 0;
+    const pct = Math.max(0, Math.min(1, (clientX - left) / width));
     return Math.round(pct * this.max);
   }
 
   setMax(max: number): this {
     this.max = Math.max(0, max | 0);
     if (this.value > this.max) this.value = this.max;
-    this.paint();
+    this.syncValue();
     return this;
   }
 
   setValue(value: number): this {
     if (this.scrubbing) return this;
     this.value = Math.max(0, Math.min(this.max, value | 0));
-    this.paint();
+    this.syncValue();
     return this;
   }
 

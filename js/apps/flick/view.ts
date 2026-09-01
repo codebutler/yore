@@ -9,19 +9,17 @@
 // capability into a retained stage without exposing a native media element.
 
 import {
-  Window,
-  Box,
+  RWindow as Window,
+  RBox as Box,
   Label,
   Button,
   Icon,
   CodeBlock,
-  accent,
-  bgButton,
-  bgWindow,
-  rAccent,
+  rAccent as accent,
+  rButton as bgButton,
+  rWindow as bgWindow,
   rRgb,
 } from "../../../sdk/gui/toolkit.ts";
-import { RBox as RetainedBox } from "../../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -98,12 +96,12 @@ function flickView(
     .align("left");
   screen.bindHidden(computed(() => !screenShown.get()));
 
-  const videoStage = new RetainedBox().fill();
+  const videoStage = new Box().fill();
   const videoMount = new Box().fill();
   videoMount.bindHidden(screenShown).child(videoStage);
 
   const stage = new Box()
-    .bg("#000")
+    .bg(rRgb(0, 0, 0))
     .flexRow()
     .items("center")
     .justify("center")
@@ -125,10 +123,10 @@ function flickView(
   }
   let stageW = 0;
   let stageH = 0;
-  stage.onResize((w, h) => {
-    stageW = w;
-    stageH = h;
-    fitFont(w, h);
+  stage.onResize(({ width, height }) => {
+    stageW = width;
+    stageH = height;
+    fitFont(width, height);
   });
 
   function setMessage(msg: string): void {
@@ -208,7 +206,7 @@ function flickView(
         .lineHeight(1)
         .bindName(computed(() => (playing.get() ? "pause" : "play"))),
     )
-    .selected(playing, (s) => s.bg(rAccent(0.22)).border(rAccent(0.7)))
+    .selected(playing, (s) => s.bg(accent(0.22)).border(accent(0.7)))
     .onClick(() => {
       cx.dispatch("toggle-play");
     });
@@ -228,7 +226,7 @@ function flickView(
     .child(
       new Label()
         .size(14)
-        .color(rAccent(0.85))
+        .color(accent(0.85))
         .letterSpacing(0.04)
         .minW(96)
         .align("right")

@@ -4,23 +4,21 @@
 // Invite / Kick. Messages, members, and topic are signals owned by store.ts.
 
 import {
-  Box,
+  RBox as Box,
   Button,
   Icon,
   Img,
   Span,
-  SplitView,
+  RSplitView as SplitView,
   Window,
-  accent,
-  bgButton,
   computed,
-  each,
+  retainedEach as each,
   effect,
-  fg,
   rAccent,
   rButton,
   rForeground,
   rHex,
+  rWindow,
   signal,
   type Signal,
   type WindowChrome,
@@ -155,15 +153,15 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
         .flexRow()
         .size(12)
         .italic()
-        .color(fg(0.5))
+        .color(rForeground(0.5))
         .child(new Span().color(rAccent(0.4)).text(" — "))
         .child(new Span().text(m.system))
         .child(new Span().color(rAccent(0.4)).text(" — "));
     }
     const mySelf = currentIdentity()?.screenName ?? "";
     const mentionsMe = !m.fromSelf && containsMentionOf(m.body.text || "", mySelf);
-    const row = new Box().mY(2).wrapAnywhere();
-    if (mentionsMe) row.bg(accent(0.06)).borderLeft(accent(0.8), 2).padL(6).mL(-8);
+    const row = new Box().marginY(2).wrapAnywhere();
+    if (mentionsMe) row.bg(rAccent(0.06)).borderLeft(rAccent(0.8), 2).padL(6).mL(-8);
     if (m.fromPubkey) {
       // -0.2 is EM (vAlign's number overload), not px — see bodyRun above.
       const av = new Img().w(16).h(16).inlineFlex().vAlign(-0.2).mR(4);
@@ -213,15 +211,15 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .scrollY()
     .padX(10)
     .padY(6)
-    .bg("var(--bg-window)")
+    .bg(rWindow())
     .size(13)
     .lineHeight(1.45)
-    .color(fg(0.9))
+    .color(rForeground(0.9))
     .selectable()
     .child(each(convo.messages, renderMsg, new Box().flexCol()));
   effect(() => {
     convo.messages.get();
-    setTimeout(() => log.resetScroll(Number.MAX_SAFE_INTEGER), 0);
+    setTimeout(() => log.scrollTo(0, Number.MAX_SAFE_INTEGER), 0);
   });
 
   // ── format toolbar ───────────────────────────────────────────────────────
@@ -255,8 +253,8 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
   const colorSlot = new Box()
     .inlineFlex()
     .items("center")
-    .border(accent(0.3))
-    .bg(bgButton())
+    .border(rAccent(0.3))
+    .bg(rButton())
     .padX(2)
     .child(composer.colorInput);
 
@@ -267,9 +265,9 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .padX(6)
     .padY(4)
     .flexNone()
-    .borderTop(accent(0.2))
-    .borderBottom(accent(0.2))
-    .bg(accent(0.04))
+    .borderTop(rAccent(0.2))
+    .borderBottom(rAccent(0.2))
+    .bg(rAccent(0.04))
     .child(toolBtn("bold-solid", bold))
     .child(toolBtn("italics-solid", italic))
     .child(toolBtn("underline-solid", underline))
@@ -298,7 +296,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .padX(6)
     .padY(4)
     .flexNone()
-    .bg(accent(0.04))
+    .bg(rAccent(0.04))
     .child(textarea)
     .child(sendBtn);
 
@@ -324,8 +322,8 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
       .padX(8)
       .padY(2)
       .size(13)
-      .color(fg(0.85))
-      .hover((s) => s.bg(accent(0.1)))
+      .color(rForeground(0.85))
+      .hover((s) => s.bg(rAccent(0.1)))
       .child(av.flexNone())
       // minW(0) + ellipsis: a long screen name must clip, not widen the row
       // past the pane and hand the list a horizontal scrollbar.
@@ -339,7 +337,9 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     if (isOwnerOrOpOf(slug, m.pubkey)) {
       row.child(new Icon("shield").size(12).color(rAccent(1)).tooltip("Owner/Op"));
     }
-    row.onRightClick((e) => openContextMenu(e.x, e.y, memberMenuItems(m.pubkey, m.screenName)));
+    row.onRightClick((e) => {
+      openContextMenu(e.x, e.y, memberMenuItems(m.pubkey, m.screenName));
+    });
     row.onDoubleClick(() => {
       if (m.pubkey !== currentIdentity()?.signingPubkey) cb.onOpenIm(m.pubkey);
     });
@@ -352,7 +352,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .flexCol()
     .minW(0)
     .minH(0)
-    .bg(accent(0.04))
+    .bg(rAccent(0.04))
     .child(
       new Box()
         .flexRow()
@@ -363,10 +363,10 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
         .padX(8)
         .padY(3)
         .size(12)
-        .upper()
+        .uppercase()
         .letterSpacing(0.08)
-        .color(fg(0.7))
-        .borderBottom(accent(0.2))
+        .color(rForeground(0.7))
+        .borderBottom(rAccent(0.2))
         .child(new Span().text("In Room")),
     )
     .child(
@@ -416,8 +416,8 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .padX(10)
     .padY(6)
     .flexNone()
-    .borderBottom(accent(0.3))
-    .bg(accent(0.04))
+    .borderBottom(rAccent(0.3))
+    .bg(rAccent(0.04))
     .child(
       new Span()
         .grow()

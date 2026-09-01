@@ -6,7 +6,7 @@
 // right. Pure UI: the data + filter logic live in compat-store.ts.
 
 import {
-  Box,
+  RBox as Box,
   Span,
   Para,
   Bold,
@@ -20,12 +20,12 @@ import {
   Segmented,
   SearchField,
   SectionHeader,
-  SplitView,
+  RSplitView as SplitView,
   DataTable,
   StatusBar,
   EmptyState,
-  bindWidget,
-  fg,
+  bindRetained as bindWidget,
+  rForeground,
   rDanger as retainedDanger,
   rForeground as retainedFg,
   rSuccess as retainedSuccess,
@@ -80,10 +80,16 @@ function commentCard(c: { tested_with: string; by: string; comment: string }): B
     .gap(8)
     .flexWrap("wrap")
     .size(13)
-    .color(fg(0.6))
+    .color(rForeground(0.6))
     .child(new Bold(c.tested_with).color(retainedFg(0.8)));
   if (c.by) head.child(new Span(`— ${c.by}`));
-  const card = new Box().flexCol().gap(4).p(8).bg(fg(0.04)).border(fg(0.1)).child(head);
+  const card = new Box()
+    .flexCol()
+    .gap(4)
+    .p(8)
+    .bg(rForeground(0.04))
+    .border(rForeground(0.1))
+    .child(head);
   if (c.comment) card.child(new Para(c.comment).m(0).lineHeight(1.35));
   return card;
 }
@@ -186,7 +192,7 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
     .gap(8)
     .padX(8)
     .padY(6)
-    .borderBottom(fg(0.12))
+    .borderBottom(rForeground(0.12))
     .children([search, catSelect]);
   bar.child(ratingSeg);
 

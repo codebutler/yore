@@ -11,7 +11,7 @@ import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { isWindowMinimized } from "../../window-manager/window-el.ts";
 import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.ts";
 import type { ToyGameHandle, ToyGameState, ToyHost } from "../../lib/toy-shell-types.ts";
-import { Box, Icon, Spacer, Span, ToolButton } from "../../../sdk/gui/toolkit.ts";
+import { Icon, Spacer, Span, ToolButton } from "../../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";
 
 const TITLE = "Mines";
@@ -76,10 +76,10 @@ export function create() {
   // A labelled statusbar stat: `<span class="mines-stat"><icon> <val></span>`.
   // The bare space between icon and value is the visual gap (`.mines-stat` has
   // no CSS of its own) — kept as an explicit space span so it survives.
-  function stat(icon: string): { widget: Box; val: Span } {
+  function stat(icon: string): { widget: Span; val: Span } {
     const val = new Span("000");
     return {
-      widget: new Box().inlineFlex().gap(4).child(new Icon(icon)).child(val),
+      widget: new Span().child(new Icon(icon)).child(new Span(" ")).child(val),
       val,
     };
   }

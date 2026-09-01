@@ -16,6 +16,7 @@ import {
   RLabel as Label,
   RButton as Button,
   RIcon as Icon,
+  RSpan as Span,
   RStatusBar as StatusBar,
   RListRow as ListRow,
   retainedEach as each,
@@ -162,7 +163,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
         .items("center")
         .justify("center")
         .size(24)
-        .child(new Icon((pkg.icon || "px-cd").replace(/^px-/, "")).w(24).h(24)),
+        .child(new Span().child(new Icon((pkg.icon || "px-cd").replace(/^px-/, "")))),
       trailing: actions,
     })
       .border(fg(0.18))

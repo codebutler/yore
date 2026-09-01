@@ -37,7 +37,7 @@ function key(id: WidgetId, value: string, shift = false): RetainedEvent {
   };
 }
 
-test("Butler is one retained tree with bounded input and explicit chevron metrics", () => {
+test("Butler is one retained tree with bounded input and a flow-sized chevron", () => {
   const renderer = new RecordingRenderer();
   const store = createButlerStore();
   const sends: string[] = [];
@@ -53,11 +53,7 @@ test("Butler is one retained tree with bounded input and explicit chevron metric
   expect(nodes.some((node) => node.kind === "assistant-character")).toBe(true);
 
   const prompt = nodes.find((node) => node.state.content.icon === "chevron-right");
-  expect(prompt?.state.layout).toMatchObject({
-    width: { unit: "px", value: 14 },
-    height: { unit: "px", value: 14 },
-  });
-  expect(prompt?.state.paint.typography?.size).toBe(14);
+  expect(prompt?.parent?.kind).toBe("text-run");
 
   const input = nodes.find((node) => node.kind === "text-area");
   expect(input?.state.control).toMatchObject({ rows: 1, autoGrowRows: 5 });

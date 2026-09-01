@@ -521,7 +521,7 @@ export class RWidget extends RetainedNode {
     return this.layout({ stickyTop: top });
   }
 
-  vAlign(value: "top" | "middle" | "bottom"): this {
+  vAlign(value: "top" | "middle" | "bottom" | number): this {
     return this.layout({ verticalAlign: value });
   }
 
@@ -682,7 +682,7 @@ export class RWidget extends RetainedNode {
     return this.own(effect(() => this.paint({ foreground: value.get() })));
   }
 
-  size(value: number | Length): this {
+  size(value: number | Length | "inherit"): this {
     return this.paint({ typography: { ...this.state.paint.typography, size: value } });
   }
 
@@ -734,7 +734,7 @@ export class RWidget extends RetainedNode {
     return this.paint({ typography: { ...this.state.paint.typography, uppercase: true } });
   }
 
-  letterSpacing(value: number): this {
+  letterSpacing(value: number | "inherit"): this {
     return this.paint({ typography: { ...this.state.paint.typography, letterSpacing: value } });
   }
 
@@ -779,7 +779,7 @@ export class RWidget extends RetainedNode {
     return this.#stateStyle("focusWithin", apply);
   }
 
-  lineHeight(value: number | Length): this {
+  lineHeight(value: number | Length | "normal"): this {
     return this.paint({ typography: { ...this.state.paint.typography, lineHeight: value } });
   }
 
@@ -914,6 +914,10 @@ export class RWidget extends RetainedNode {
 
   imageRendering(value: "auto" | "pixelated" | "crisp-edges"): this {
     return this.paint({ imageRendering: value });
+  }
+
+  mask(url: string | null): this {
+    return this.paint({ maskImage: url ?? undefined });
   }
 
   thinScrollbar(): this {

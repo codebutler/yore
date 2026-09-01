@@ -10,6 +10,7 @@ import {
   RSpan as Span,
   RGhostButton as GhostButton,
   RToolbar as Toolbar,
+  ToolbarSeparator,
   DataTable,
   RStatusBar as StatusBar,
   RIcon as Icon,
@@ -73,7 +74,7 @@ function archiverView(chrome: WindowChrome, store: ArchiverStore): { root: Windo
     const sel = store.selected.get();
     if (sel && sel.kind === "file") void store.openView(sel.entry);
   });
-  const sep = new Box().w(1).h(32).bg(fg(0.18)).flexNone();
+  const sep = new ToolbarSeparator();
   const upBtn = toolButton("arrow-up", "Up", () => store.goUp());
   extractBtn.bindDisabled(computed(() => !store.canExtract.get()));
   viewBtn.bindDisabled(computed(() => !store.canView.get()));

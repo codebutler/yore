@@ -31,6 +31,7 @@ const arg = (n, d) => {
 const BASE = arg("url", "http://localhost:8000").replace(/\/$/, "");
 const OUT = arg("out", "./shots/out");
 const ONLY = arg("only", "");
+const SETTLE_MS = Number(arg("settle", "450"));
 // `doom` hangs loading WASM headless; `linux` boots the whole wasm guest
 // (needs channel artifacts + minutes — its own harness, not a window shot).
 // snake/arkanoid/chomp/invaders/mines/walls are wallpaper/visual registry
@@ -68,7 +69,7 @@ const shot = [];
 const pageErrors = [];
 let currentLabel = "boot";
 page.on("pageerror", (e) =>
-  pageErrors.push({ during: currentLabel, error: String(e?.message || e).split("\n")[0] }),
+  pageErrors.push({ during: currentLabel, error: String(e?.stack || e?.message || e) }),
 );
 
 // ── Boot + skip the login ────────────────────────────────────────────
@@ -111,6 +112,47 @@ try {
 } catch {
   /* no login panel — ?user= handled it */
 }
+await ready();
+
+// Give both revisions the same persisted machine identity. A fresh browser
+// context otherwise mints a new keypair + hostname on every run, which makes
+// Mail addresses, YoreNet fields, Weave copy, and the Start-menu side label
+// light up in the diff even when their UI is pixel-identical.
+await page.evaluate(async (screenName) => {
+  const [{ setIdentity }, { schnorr }, { bytesToHex }, netIdentity, weaveStore, vfs] =
+    await Promise.all([
+      import("/js/identity-storage.ts"),
+      import("/vendor/noble-secp/noble-secp.mjs"),
+      import("/js/identity.ts"),
+      import("/js/net-fs/identity.ts"),
+      import("/js/apps/weave/store.ts"),
+      import("/js/vfs/index.ts"),
+    ]);
+  const nostrPrivKey = new Uint8Array(32).fill(1);
+  await setIdentity({
+    nostrPrivKey,
+    nostrPubkey: bytesToHex(schnorr.getPublicKey(nostrPrivKey)),
+    screenName,
+    profile: "",
+    prefs: {
+      soundsEnabled: true,
+      sendReadReceipts: true,
+      shareActivity: true,
+      awayMessage: "I am away from my computer right now.",
+    },
+    createdTs: new Date(2003, 7, 16, 12, 0, 0, 0).getTime(),
+  });
+  await netIdentity.getIdentity();
+  await netIdentity.setHostname("SCREENSHOT-PC");
+  await weaveStore.ensureSite();
+  await vfs.write("/Home/Site/index.md", {
+    type: "webpage",
+    icon: "px-file-text",
+    title: "Home",
+    body: weaveStore.starterIndex("SCREENSHOT-PC"),
+  });
+}, SCREEN_NAME);
+await page.reload({ waitUntil: "domcontentloaded" });
 await ready();
 await page.addStyleTag({ content: FREEZE }).catch(() => {});
 // A late-loading display font (VT323) reflows text after the shot — wait for
@@ -283,7 +325,62 @@ async function shootEl(handle, name, { solo = false } = {}) {
         `target not painted (opacity=${painted?.opacity ?? "?"}, ${painted?.w ?? "?"}×${painted?.h ?? "?"}) — not shot`;
       return;
     }
-    await handle.screenshot({ path: `${OUT}/${name}.png` });
+    if (name === "tic80") {
+      // TIC-80 paints both its boot sequence and blinking text cursor into an
+      // OffscreenCanvas, so CSS animation freezing cannot make this shot
+      // deterministic. Move its software mouse cursor off the stage, then
+      // sample frames until the console's block cursor is in its ON phase.
+      // Requiring that block also proves the boot animation has completed.
+      await page.mouse.move(1279, 859);
+      const deadline = Date.now() + 5000;
+      let frame = null;
+      while (Date.now() < deadline) {
+        frame = await handle.screenshot();
+        const png = PNG.sync.read(frame);
+        const x = Math.round((50 / 770) * png.width);
+        const y = Math.round((187 / 453) * png.height);
+        const offset = (y * png.width + x) * 4;
+        const [red, green, blue] = png.data.subarray(offset, offset + 3);
+        if (red > 80 && red > green * 1.4 && red > blue * 1.1) break;
+        frame = null;
+        await page.waitForTimeout(80);
+      }
+      if (!frame) throw new Error("TIC-80 did not reach its stable console cursor frame");
+      await writeFile(`${OUT}/${name}.png`, frame);
+    } else if (name === "filer") {
+      // VFS notifications can start another asynchronous FolderView render
+      // between the ready check and the screenshot. That render deliberately
+      // clears the old grid before rebuilding it, producing a transient empty
+      // pane on both revisions. Select a frame with the four root-folder tiles
+      // actually painted so main/current compare the settled UI.
+      const deadline = Date.now() + 5000;
+      let frame = null;
+      while (Date.now() < deadline) {
+        frame = await handle.screenshot();
+        const png = PNG.sync.read(frame);
+        let ink = 0;
+        const left = Math.round((190 / 640) * png.width);
+        const right = Math.round((530 / 640) * png.width);
+        const top = Math.round((72 / 440) * png.height);
+        const bottom = Math.round((132 / 440) * png.height);
+        for (let y = top; y < bottom; y++) {
+          for (let x = left; x < right; x++) {
+            const offset = (y * png.width + x) * 4;
+            const red = png.data[offset];
+            const green = png.data[offset + 1];
+            const blue = png.data[offset + 2];
+            if (red < 130 && green < 150 && blue < 200) ink++;
+          }
+        }
+        if (ink > 100) break;
+        frame = null;
+        await page.waitForTimeout(80);
+      }
+      if (!frame) throw new Error("Filer did not reach a painted root-folder tile frame");
+      await writeFile(`${OUT}/${name}.png`, frame);
+    } else {
+      await handle.screenshot({ path: `${OUT}/${name}.png` });
+    }
     shot.push(name);
     await blankCheck(name);
   } finally {
@@ -318,6 +415,38 @@ const apps = await page.evaluate(async () => {
 });
 const wanted = ONLY ? new Set(ONLY.split(",")) : null;
 
+async function waitForStableAppContent(id) {
+  if (id === "tic80") {
+    // Let the worker get beyond its initial black frame. The exact stable
+    // console frame is selected in shootEl(): startup speed differs between
+    // worktrees, and the console cursor continues blinking after boot.
+    await page.waitForTimeout(1500);
+    return;
+  }
+  if (!["filer", "flash", "internals", "mail"].includes(id)) return;
+  // These apps open their shell before async VFS/service/mail data has
+  // populated. Screenshots of those intermediate empty tables/panes are not
+  // baselines and create false main/current diffs.
+  await page
+    .waitForFunction(
+      (appId) => {
+        const win = document.querySelector(`.yore-window[app="${appId}"]`);
+        const root = win?.querySelector("yore-body")?.shadowRoot;
+        if (!root) return false;
+        if (appId === "filer") return Boolean(root.querySelector(".yore-folder-view-tile"));
+        if (appId === "flash") {
+          const images = [...root.querySelectorAll(".fl-tile-thumb img")];
+          return images.length >= 12 && images.every((image) => image.complete);
+        }
+        const rowCount = root.querySelectorAll("tbody tr").length;
+        return appId === "internals" ? rowCount >= 3 : rowCount >= 1;
+      },
+      id,
+      { timeout: 6000 },
+    )
+    .catch(() => {});
+}
+
 for (const { id } of apps) {
   if (wanted && !wanted.has(id)) continue;
   if (SKIP.has(id)) {
@@ -333,7 +462,8 @@ for (const { id } of apps) {
     // 12s: a fresh worktree server means cold module/wasm fetches — tic80's
     // engine takes >7s to first window on an uncached serve.
     await page.waitForSelector(`.yore-window[app="${id}"]:not(.minimized)`, { timeout: 12000 });
-    await page.waitForTimeout(450);
+    await waitForStableAppContent(id);
+    await page.waitForTimeout(SETTLE_MS);
     await freezeShadows();
     await page.waitForTimeout(120);
     const handles = await page.$$(`.yore-window[app="${id}"]:not(.minimized)`);
@@ -343,9 +473,27 @@ for (const { id } of apps) {
   } catch (e) {
     errors[id] = String(e?.message || e).split("\n")[0];
   } finally {
+    currentLabel = `${id}:kill`;
     await page
       .evaluate(async (i) => {
         const r = await import("/js/app-registry.ts");
+        try {
+          r.killApp(i);
+        } catch {}
+      }, id)
+      .catch(() => {});
+    await page.waitForTimeout(100);
+    // Some app stores finish an async refresh after killApp() and re-register
+    // their tray entry (Tasks is the common offender on main). Remove the
+    // logical tray record as well as the process so the next app is captured
+    // in an isolated state instead of inheriting the previous app's chrome.
+    await page
+      .evaluate(async (i) => {
+        const [r, tray] = await Promise.all([
+          import("/js/app-registry.ts"),
+          import("/js/taskbar/tray.ts"),
+        ]);
+        tray.remove(i);
         try {
           r.killApp(i);
         } catch {}
@@ -425,10 +573,34 @@ const SCENES = [
     },
   },
   {
+    name: "sys-taskbar",
+    shoot: "#yore-taskbar, yore-taskbar",
+    open: async () => {
+      (await import("/js/app-registry.ts")).openApp("calc");
+      await new Promise((resolve, reject) => {
+        const started = performance.now();
+        const poll = () => {
+          if (document.querySelector('#yore-tasks [id^="yore-task-button-"], yore-task-button')) {
+            resolve(undefined);
+            return;
+          }
+          if (performance.now() - started > 5000) {
+            reject(new Error("taskbar button did not appear"));
+            return;
+          }
+          requestAnimationFrame(poll);
+        };
+        poll();
+      });
+      const clock = document.querySelector("#yore-clock, yore-clock");
+      if (clock instanceof HTMLElement) clock.style.visibility = "hidden";
+    },
+  },
+  {
     name: "sys-context-menu",
     shoot: ".yore-context-menu",
     open: async () => {
-      (await import("/js/context-menu.js")).openContextMenu(420, 320, [
+      (await import("/sdk/gui/menu.ts")).openContextMenu(420, 320, [
         { label: "Open" },
         { label: "Get Info" },
         { separator: true },
@@ -438,9 +610,9 @@ const SCENES = [
   },
   {
     name: "sys-start-menu",
-    shoot: "#yore-start-menu",
+    shoot: "#yore-start-menu, yore-start-menu",
     open: async () => {
-      document.querySelector("#yore-start-button")?.click();
+      document.querySelector("#yore-start-button, yore-start-button")?.click();
     },
   },
   // Network Status window (tray Status…). Offline/not-connected chrome —
@@ -468,9 +640,8 @@ const SCENES = [
     win: true,
     open: async () => {
       const r = await import("/js/app-registry.ts");
-      await r.openApp("mail");
-      const c = await import("/js/apps/mail/compose.js");
-      await c.openCompose({
+      const mail = await r.loadAppModule("mail");
+      await mail.openCompose({
         to: "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2",
         toName: "Ada Lovelace",
         subject: "Lunch Thursday?",
@@ -482,10 +653,66 @@ const SCENES = [
     name: "calendar-editor",
     win: true,
     open: async () => {
-      const r = await import("/js/app-registry.ts");
-      await r.openApp("calendar");
-      const e = await import("/js/apps/calendar/editor.js");
-      await e.open({});
+      const [{ mountToolkitWindow }, { createEditorDriver }, { buildCalendarEditorView }] =
+        await Promise.all([
+          import("/js/gui-app.ts"),
+          import("/js/apps/calendar/calendar-editor-window.ts"),
+          import("/js/apps/calendar/editor-view.ts"),
+        ]);
+      const start = new Date(2003, 7, 31, 9, 0, 0, 0).getTime();
+      const seed = {
+        id: null,
+        title: "",
+        location: "",
+        notes: "",
+        category: "personal",
+        allDay: false,
+        dtStart: start,
+        dtEnd: start + 60 * 60 * 1000,
+        recur: null,
+        exdates: [],
+        overrides: {},
+        attendees: [],
+      };
+      let driver;
+      const mounted = await mountToolkitWindow(
+        {
+          app: "calendar",
+          title: "calendar-editor:visual",
+          label: "NEW EVENT",
+          utility: true,
+          minimized: true,
+          noMaximize: true,
+          minWidth: 460,
+          minHeight: 420,
+          isolated: true,
+          width: 520,
+          height: 620,
+        },
+        (chrome) => {
+          if (createEditorDriver.length > 1) {
+            const view = buildCalendarEditorView(chrome, {
+              isNew: true,
+              onSave: () => {},
+              onCancel: () => {},
+              onDelete: () => {},
+            });
+            view.withFormHost((host) => {
+              driver = createEditorDriver(host, seed);
+            });
+            return view;
+          }
+          driver = createEditorDriver(seed);
+          return buildCalendarEditorView(chrome, {
+            form: driver.root,
+            isNew: true,
+            onSave: () => {},
+            onCancel: () => {},
+            onDelete: () => {},
+          });
+        },
+      );
+      (await import("/js/window-actions.ts")).showWindowGroup(mounted.win);
     },
   },
   // The IM app is `buzz` (formerly buddies — same view modules). There is
@@ -497,36 +724,121 @@ const SCENES = [
     name: "buzz-getinfo",
     win: true,
     open: async () => {
-      const g = await import("/js/apps/buzz/getinfo-view.js");
-      await g.open("a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2");
+      const [{ mountToolkitWindow }, { buildGetinfoView }, { identiconSvg }] = await Promise.all([
+        import("/js/gui-app.ts"),
+        import("/js/apps/buzz/dialogs.ts"),
+        import("/js/identicon.ts"),
+      ]);
+      const pubkey = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2";
+      const mounted = await mountToolkitWindow(
+        {
+          app: "buzz",
+          title: "Get Info",
+          label: "Get Info",
+          minimized: true,
+          noMaximize: true,
+          noResize: true,
+        },
+        (chrome) =>
+          buildGetinfoView(chrome, {
+            pubkey,
+            iconSvg: identiconSvg(pubkey, 48),
+            warningLevel: Promise.resolve(0),
+          }),
+      );
+      (await import("/js/window-actions.ts")).showWindowGroup(mounted.win);
     },
   },
   {
     name: "buzz-prefs",
     win: true,
     open: async () => {
-      const p = await import("/js/apps/buzz/prefs-view.js");
-      await (p.open || p.show)?.();
+      const [{ mountToolkitWindow }, { buildPrefsView }] = await Promise.all([
+        import("/js/gui-app.ts"),
+        import("/js/apps/buzz/dialogs.ts"),
+      ]);
+      const mounted = await mountToolkitWindow(
+        {
+          app: "buzz",
+          title: "Buzz Preferences",
+          label: "Buzz Preferences",
+          minimized: true,
+          utility: true,
+          noMinimize: true,
+          noMaximize: true,
+          noTaskButton: true,
+          noResize: true,
+        },
+        (chrome) =>
+          buildPrefsView(chrome, {
+            read: () => ({
+              screenName: "Screenshot Bot",
+              profile: "",
+              soundsEnabled: true,
+              sendReadReceipts: true,
+              shareActivity: true,
+            }),
+            onSave: () => {},
+            onClose: () => {},
+          }),
+      );
+      (await import("/js/window-actions.ts")).showWindowGroup(mounted.win);
     },
   },
   {
     name: "buzz-away",
     win: true,
     open: async () => {
-      await (await import("/js/apps/buzz/away-view.js")).open();
+      const [{ mountToolkitWindow }, { buildAwayView }] = await Promise.all([
+        import("/js/gui-app.ts"),
+        import("/js/apps/buzz/dialogs.ts"),
+      ]);
+      const mounted = await mountToolkitWindow(
+        {
+          app: "buzz",
+          title: "Edit Away Message",
+          label: "Edit Away Message",
+          minimized: true,
+          noMaximize: true,
+          noResize: true,
+        },
+        (chrome) =>
+          buildAwayView(chrome, {
+            read: () => "I am away from my computer right now.",
+            onConfirm: () => {},
+            onClose: () => {},
+          }),
+      );
+      (await import("/js/window-actions.ts")).showWindowGroup(mounted.win);
     },
   },
   {
     name: "buzz-invite",
     win: true,
     open: async () => {
-      const i = await import("/js/apps/buzz/invite-view.js");
-      await i.showInvite({
-        fromName: "Ada Lovelace",
-        fromPubkey: "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2",
-        roomSlug: "analytical-engine",
-        password: null,
-      });
+      const [{ mountToolkitWindow }, { buildInviteView }] = await Promise.all([
+        import("/js/gui-app.ts"),
+        import("/js/apps/buzz/dialogs.ts"),
+      ]);
+      const mounted = await mountToolkitWindow(
+        {
+          app: "buzz",
+          title: "Chat Invitation",
+          label: "Chat Invitation",
+          minimized: true,
+          noMaximize: true,
+          noResize: true,
+        },
+        (chrome) =>
+          buildInviteView(chrome, {
+            fromName: "Ada Lovelace",
+            roomSlug: "analytical-engine",
+            password: null,
+            onAccept: () => {},
+            onClose: () => {},
+          }),
+      );
+      (await import("/js/window-actions.ts")).showWindowGroup(mounted.win);
     },
   },
   {
@@ -549,6 +861,11 @@ for (const sc of SCENES) {
   if (wanted && !wanted.has(sc.name)) continue;
   currentLabel = sc.name;
   try {
+    // A floater can open beneath the pointer position left behind by an app
+    // capture, immediately switching from keyboard-current to hover styling.
+    // Park it away from every scene so main/current start from the same input
+    // modality and menu highlights are deterministic.
+    await page.mouse.move(0, 0);
     await page.evaluate(() =>
       document
         .querySelectorAll(".yore-window")
@@ -557,6 +874,7 @@ for (const sc of SCENES) {
     await page.evaluate(sc.open);
     const sel = sc.win ? ".yore-window:not([data-pre-scene]):not(.minimized)" : sc.shoot;
     await page.waitForSelector(sel, { timeout: 6000 });
+    if (sc.keyAfterOpen) await page.keyboard.press(sc.keyAfterOpen);
     await page.waitForTimeout(450);
     await freezeShadows();
     await page.waitForTimeout(120);
@@ -572,7 +890,7 @@ for (const sc of SCENES) {
         document.querySelectorAll("dialog.yore-dialog").forEach((d) => d.remove());
         document
           .querySelectorAll(
-            ".yore-context-menu,.yore-file-picker,.yore-ql-backdrop,#yore-start-menu,.yore-modal-host,.yore-dialog-sheet-dim",
+            ".yore-context-menu,.yore-file-picker,.yore-ql-backdrop,#yore-start-menu,yore-start-menu,.yore-modal-host,.yore-dialog-sheet-dim",
           )
           .forEach((e) => e.remove());
         document.querySelectorAll(".yore-window:not([data-pre-scene])").forEach((w) => w.remove());

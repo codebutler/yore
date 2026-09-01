@@ -219,7 +219,7 @@ export interface PointerStreamOpts {
 // Mirrors js/keyboard.ts's `isTextInput` (which platform can't import — that's
 // a js/ program module), inlined here so the cast to a DOM node lives at the
 // platform boundary alone.
-function eventInText(e: Event): boolean {
+export function eventInText(e: Event): boolean {
   const t = e.composedPath()[0] ?? e.target;
   if (!(t instanceof Element)) return false;
   if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT") return true;

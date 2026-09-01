@@ -139,6 +139,8 @@ class IpInput {
         .size(16)
         .color(fg(0.95))
         .bg(transparent())
+        .borderNone()
+        .outline(transparent(), 0)
         .w(30)
         .textAlign("center")
         .padY(1)

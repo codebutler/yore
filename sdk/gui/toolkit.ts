@@ -177,7 +177,7 @@ export { RPanel } from "./widgets/panel.ts";
 export { RParagraph, RParagraph as Para } from "./widgets/paragraph.ts";
 export { RRadio } from "./widgets/radio.ts";
 export { RRichTextEditor } from "./widgets/rich-text-editor.ts";
-export { RSearchField } from "./widgets/search-field.ts";
+export { RSearchField, RSearchField as SearchField } from "./widgets/search-field.ts";
 export { RSectionHeader, RSectionHeader as SectionHeader } from "./widgets/section-header.ts";
 export {
   RSelectList,
@@ -1310,6 +1310,10 @@ export class Widget {
     const u = (v: number | string) => (typeof v === "number" ? `${v}px` : v);
     return this.set("transform", `translate(${u(x)}, ${u(y)})`);
   }
+  /** A composed CSS transform when multiple operations must share one box. */
+  transform(value: string): this {
+    return this.set("transform", value);
+  }
   rotate(degrees: number): this {
     return this.set("transform", `rotate(${degrees}deg)`);
   }
@@ -2153,12 +2157,11 @@ export class Widget {
     );
     return this;
   }
-  /** Reactive `hidden` attribute (UA display:none — works on widgets that
-   *  don't set their own display; a flex/grid widget needs bindWidget/when). */
+  /** Reactively show/hide while preserving the widget's fluent display mode. */
   bindHidden(src: ReadSignal<boolean>): this {
     this.disposers.push(
       effect(() => {
-        this.node.hidden = src.get();
+        this.setHidden(src.get());
       }),
     );
     return this;
@@ -3834,6 +3837,10 @@ const SELECT_CHEVRON_URL = new URL(
   "../../img/icons/pixelarticons/chevron-down-2.svg",
   import.meta.url,
 ).href;
+const SELECT_SUBTLE_CHEVRON_URL = new URL(
+  "../../img/icons/pixelarticons/chevron-down.svg",
+  import.meta.url,
+).href;
 
 function isSelectOption(e: SelectEntry): e is SelectOption {
   return !("header" in e);
@@ -3845,6 +3852,7 @@ export class Select extends Widget {
   private _open = signal<boolean>(false);
   private _changeCbs: Array<(v: string) => void> = [];
   private _label: Span;
+  private _caret: Span;
   private _handle: { close(): void } | null = null;
 
   constructor(options: ReadonlyArray<SelectEntry>) {
@@ -3883,18 +3891,17 @@ export class Select extends Widget {
     // The chevron — base.css paints it as a `::after` mask; here it's a real
     // absolutely-positioned masked child (identical box: right 3, 14×14,
     // vertically centered, currentColor at 0.55 opacity).
-    this.child(
-      new Span()
-        .absolute()
-        .right(3)
-        .top("50%")
-        .mT(-7)
-        .w(14)
-        .h(14)
-        .noPointer()
-        .opacity(0.55)
-        .mask(SELECT_CHEVRON_URL),
-    );
+    this._caret = new Span()
+      .absolute()
+      .right(3)
+      .top("50%")
+      .mT(-7)
+      .w(14)
+      .h(14)
+      .noPointer()
+      .opacity(0.55)
+      .mask(SELECT_CHEVRON_URL);
+    this.child(this._caret);
 
     // Reactive label: reflect the current option's text (per-option font
     // preview isn't part of the toolkit SelectEntry, so no style mirroring).
@@ -3920,6 +3927,19 @@ export class Select extends Widget {
       }),
     );
     this.own(() => this._handle?.close());
+  }
+
+  /** Open 11px disclosure chevron used by low-emphasis form selectors. */
+  subtleCaret(): this {
+    this._caret
+      .right(6)
+      .mT(-5.5)
+      .w(11)
+      .h(11)
+      .color(fg(0.55))
+      .opacity(1)
+      .mask(SELECT_SUBTLE_CHEVRON_URL);
+    return this;
   }
 
   private setEntries(entries: ReadonlyArray<SelectEntry>): void {
@@ -4049,20 +4069,29 @@ export class Input extends Widget {
       .size(16)
       .focusStyle((i) => i.outline("none").border(accent(0.8)));
   }
-  /** Flat-until-focused text field used by address bars and compact editors. */
+  /** Preserve the historical flat-input class's computed appearance. Its
+   * transparent resting declarations lost to the more-specific global input
+   * selector, so main painted the standard bordered input face at rest. */
   flat(): this {
     return this.font("'VT323', monospace")
       .size(14)
-      .letterSpacing(0.02)
-      .color(fg(0.85))
-      .bg("transparent")
-      .border("transparent")
-      .padY(2)
+      .letterSpacing(0.03)
+      .color(fg(0.9))
+      .bg(bgInput())
+      .border(accent(0.4))
+      .padY(4)
       .padX(6)
-      .outline("none")
+      .boxBorder()
       .minW(0)
       .hover((i) => i.bg(accent(0.06)).border(accent(0.25)))
-      .focusStyle((i) => i.bg(bgWindow()).border(accent(0.55)).color(fg()));
+      .focusStyle((i) =>
+        i
+          .bg(bgWindow())
+          .border(accent(0.55))
+          .color(fg())
+          .outline(`1px solid ${accent(0.6)}`)
+          .outlineOffset(-1),
+      );
   }
   private get field(): HTMLInputElement {
     return inputElement(this.node);
@@ -4240,96 +4269,6 @@ export class Input extends Widget {
       const n = this.#text.value().length;
       this.#text.select({ from: n, to: n });
     });
-    return this;
-  }
-}
-
-// A find/filter bar — the "search glyph + text field + optional trailing
-// count + clear affordance" recipe every in-window find bar agrees on
-// (Filer's recursive-name find, Mail/Atlas-style live filters). Bakes in
-// only the shared shape (a chromeless inset row, borderless input, a
-// GhostButton clear icon that appears once there's text to clear) — the
-// scoping text ("in <folder>"), the match count, and the search LOGIC
-// (walk/filter/debounce) all stay app-specific, wired through `store.ts`.
-//
-// Value is a two-way Signal: typing updates it (debounce, if any, is the
-// caller's — wire an effect off the signal), and `.value(s)`/imperative
-// clear via the built-in button both flow back through it. `onEnter`/
-// `onEscape` mirror Input's — Escape is normally wired to close the bar.
-export class SearchField extends Box {
-  private input: Input;
-  constructor(value: Signal<string>, opts: { placeholder?: string } = {}) {
-    super();
-    this.flexRow().gap(6).padX(8).padY(4).items("center");
-    this.child(new Icon("search").w(14).h(14).opacity(0.6));
-    this.input = new Input({ bare: true })
-      .grow()
-      .minW(0)
-      .h(20)
-      .boxBorder()
-      .bg("transparent")
-      .border("transparent")
-      .color(fg())
-      .size(14)
-      .focusStyle((i) => i.outline("none"))
-      .placeholder(opts.placeholder ?? "Find")
-      .ariaLabel(opts.placeholder ?? "Find")
-      .onInput((v) => value.set(v));
-    this.own(
-      effect(() => {
-        const v = value.get();
-        if (this.input.getValue() !== v) this.input.value(v);
-      }),
-    );
-    this.child(this.input);
-    const clear = new GhostButton()
-      .p(0)
-      .minW(0)
-      .w(16)
-      .h(16)
-      .inlineFlex()
-      .justify("center")
-      .color(fg(0.6))
-      .tooltip("Clear")
-      .ariaLabel("Clear")
-      .bindVisible(computed(() => value.get().length > 0))
-      .child(new Icon("close").w(11).h(11))
-      .onClick(() => {
-        value.set("");
-        this.input.focus();
-      });
-    this.child(clear);
-  }
-  spellcheck(on: boolean): this {
-    this.input.spellcheck(on);
-    return this;
-  }
-  /** Trailing content after the input/clear button — a match-count Label. */
-  trailing(w: Widget): this {
-    this.child(w);
-    return this;
-  }
-  onEnter(fn: (value: string) => void): this {
-    this.input.onEnter(fn);
-    return this;
-  }
-  onEscape(fn: () => void): this {
-    this.input.onEscape(fn);
-    return this;
-  }
-  /** Fires on blur — e.g. dismissing a live suggestion dropdown shortly
-   *  after focus leaves (Atlas's city search). */
-  onBlur(fn: (value: string) => void): this {
-    this.input.onBlur(fn);
-    return this;
-  }
-  onKeys(fn: (key: KeySample) => void): this {
-    this.input.onKeys(fn);
-    return this;
-  }
-  /** Focus + select-all — the "reveal and let them type" affordance. */
-  focus(): this {
-    this.input.selectAll();
     return this;
   }
 }

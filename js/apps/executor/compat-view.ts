@@ -181,7 +181,7 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
   ).w(300);
   const search = new SearchField(query, { placeholder: "Find application" })
     .grow()
-    .border(fg(0.15));
+    .border(retainedFg(0.15));
   const bar = new Box()
     .flexRow()
     .gap(8)

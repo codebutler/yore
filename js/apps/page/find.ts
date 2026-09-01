@@ -71,7 +71,7 @@ export function closeFind(entry: PageEntry): void {
 // border, letter-spacing) still comes from the adopted base sheet, so only the
 // declarations the app sheet actually contributed are restated here.
 
-const fieldStyle = (i: Input) => i.grow().minW(80).h(22).padX(6).padY(0).mono().size(12);
+const fieldStyle = (i: Input) => i.grow().minW(80).h(22).padX(6).padY(0).codeFont().size(12);
 
 const panelButton = (label?: string) =>
   new Button()
@@ -80,7 +80,7 @@ const panelButton = (label?: string) =>
     .h(22)
     .padX(8)
     .padY(0)
-    .mono()
+    .codeFont()
     .size(12)
     .border(accent(0.35))
     .bg(bgButton())
@@ -94,14 +94,14 @@ function mountPanel(entry: PageEntry): FindState {
 
   const search = fieldStyle(new Input({ bare: true }).type("search").placeholder("Find"));
   const replace = fieldStyle(new Input({ bare: true }).type("text").placeholder("Replace"));
-  const count = new Label().text("0/0").minW(44).align("right").mono().size(11).color(fg(0.6));
+  const count = new Label().text("0/0").minW(44).align("right").codeFont().size(11).color(fg(0.6));
 
   const prevBtn = panelButton().tooltip("Previous (Shift+Enter)").child(new Icon("chevron-up"));
   const nextBtn = panelButton().tooltip("Next (Enter)").child(new Icon("chevron-down"));
   const closeBtn = panelButton().tooltip("Close (Esc)").child(new Icon("cancel"));
   const replOne = panelButton("Replace");
   const replAll = panelButton("Replace all");
-  const caseToggle = new Checkbox("Match case").mono().size(11).color(fg(0.7));
+  const caseToggle = new Checkbox("Match case").codeFont().size(11).color(fg(0.7));
 
   const row = () => new Box().flexRow().items("center").gap(4);
   const row1 = row().children([search, count, prevBtn, nextBtn, closeBtn]);

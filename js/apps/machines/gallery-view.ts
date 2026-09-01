@@ -14,7 +14,7 @@ import {
   RGhostButton as GhostButton,
   RLabel as Label,
   RSelect as Select,
-  RSearchField as SearchField,
+  SearchField,
   RToolbar as Toolbar,
   rAccent as accent,
   rForeground as fg,

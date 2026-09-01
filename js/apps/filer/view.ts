@@ -23,7 +23,7 @@ import {
   RButton,
   RIcon,
   RLabel,
-  RSearchField,
+  SearchField,
   rButton,
   rAccent,
   rForeground,
@@ -52,7 +52,7 @@ export interface FilerViewHandle {
   findScopeText: Signal<string>;
   statusText: Signal<string>;
   findButton: RButton;
-  findField: RSearchField;
+  findField: SearchField;
 }
 
 function toTreeNode(n: TreeNodeData): TreeNode {
@@ -102,6 +102,7 @@ export function buildFilerView(
     .minH(0)
     .minW(0)
     .bg(accent(0.03))
+    .padY(4)
     .child(tree);
 
   // View-mode toggle — the shared ViewToggle widget (shell-migration epic
@@ -160,7 +161,7 @@ export function buildFilerView(
     .flexNone()
     .nowrap()
     .bindText(findCountText);
-  const findField = new RSearchField(findQuery, { placeholder: "Find" }).grow();
+  const findField = new SearchField(findQuery, { placeholder: "Find" }).grow();
   // The find band is a standard yore-toolbar strip too (padding/border/tint
   // from the widget), toggled by findVisible.
   const findBar = new Toolbar()

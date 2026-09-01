@@ -15,6 +15,7 @@ import {
   RBox as Box,
   RLabel as Label,
   RIcon as Icon,
+  RSpan as Span,
   RTextArea as TextArea,
   rForeground as fg,
   rAccent as accent,
@@ -109,7 +110,7 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
       }
     });
 
-  const prompt = new Icon("chevron-right").w(14).h(14).size(14).flexNone().color(fg(0.7));
+  const prompt = new Span().flexNone().color(fg(0.7)).child(new Icon("chevron-right"));
   const inputRow = new Box()
     .flexRow()
     .items("center")

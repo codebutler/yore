@@ -458,7 +458,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
       .flexRow()
       .gap(6)
       .items("center")
-      .child(new Bold(shortHash(row.sha256)).mono().size(14));
+      .child(new Bold(shortHash(row.sha256)).codeFont().size(14));
     if (deleted) head.child(new RetainedBadge("deleted").bg(retainedFg(0.15)));
     const headSlot = new Box();
     headSlot.child(head);

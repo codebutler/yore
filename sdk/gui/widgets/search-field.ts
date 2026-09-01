@@ -8,6 +8,20 @@ import { RIcon } from "./icon.ts";
 import { RInput } from "./input.ts";
 import { RWidget, rForeground, rTransparent } from "./widget.ts";
 
+type RKeyEvent = Extract<RetainedEvent, { type: "key" }>;
+
+export type RSearchFieldKeySample = RKeyEvent & {
+  readonly keyCode: number;
+  readonly location: number;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly inText: boolean;
+  preventDefault(): void;
+  consume(): void;
+};
+
 export class RSearchField extends RBox {
   readonly inputWidget: RInput;
 
@@ -74,10 +88,23 @@ export class RSearchField extends RBox {
     return this;
   }
 
-  onKeys(
-    handler: (event: Extract<RetainedEvent, { type: "key" }>) => RetainedEventResponse | void,
-  ): this {
-    this.inputWidget.onKey(handler);
+  onKeys(handler: (event: RSearchFieldKeySample) => RetainedEventResponse | void): this {
+    this.inputWidget.onKey((event) => {
+      let requested: RetainedEventResponse | undefined;
+      const sample: RSearchFieldKeySample = {
+        ...event,
+        keyCode: event.keyCode ?? 0,
+        location: event.location ?? 0,
+        shift: event.modifiers.shift,
+        alt: event.modifiers.alt,
+        ctrl: event.modifiers.ctrl,
+        meta: event.modifiers.meta,
+        inText: event.inText ?? true,
+        preventDefault: () => void (requested = { type: "prevent-default" }),
+        consume: () => void (requested = { type: "consume" }),
+      };
+      return handler(sample) ?? requested;
+    });
     return this;
   }
 

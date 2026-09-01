@@ -1,13 +1,13 @@
 // Retained Input widget infrastructure (#950).
 
 import { RTextControl } from "./text-control.ts";
-import { rAccent, rForeground, rTransparent, rWindow } from "./widget.ts";
+import { rAccent, rForeground, rInput, rWindow } from "./widget.ts";
 
 export class RInput extends RTextControl {
   constructor(opts: { bare?: boolean } = {}) {
     super("text-field", opts.bare ? "bare-input" : "input");
     this.minW(0);
-    if (!opts.bare) this.grow().h(26).minH(26);
+    if (!opts.bare) this.grow().h(26);
   }
 
   numeric(opts: { min: number; max: number; step?: number }): this {
@@ -27,17 +27,23 @@ export class RInput extends RTextControl {
     return this.control({ inputType: value });
   }
 
-  /** Compact field that stays visually quiet until hover/focus. */
+  /** The historical flat-input class lost its transparent resting face to
+   * the more-specific global input rule. Preserve what main actually paints:
+   * standard input chrome at rest, with the class's hover/focus refinements. */
   flat(): this {
-    return this.size(14)
-      .letterSpacing(0.02)
-      .color(rForeground(0.85))
-      .bg(rTransparent())
-      .border(rTransparent())
-      .padY(2)
+    return this.mono()
+      .size(14)
+      .letterSpacing(0.03)
+      .color(rForeground(0.9))
+      .bg(rInput())
+      .border(rAccent(0.4))
+      .padY(4)
       .padX(6)
+      .boxBorder()
       .minW(0)
       .hover((style) => style.bg(rAccent(0.06)).border(rAccent(0.25)))
-      .focusStyle((style) => style.bg(rWindow()).border(rAccent(0.55)).color(rForeground()));
+      .focusStyle((style) =>
+        style.bg(rWindow()).border(rAccent(0.55)).color(rForeground()).outline(rAccent(0.6), 1, -1),
+      );
   }
 }

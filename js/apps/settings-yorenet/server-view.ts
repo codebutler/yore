@@ -227,7 +227,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
   // monospace/break-all value styling every info row here shares.
   const statTile = (label: string, value: string | ReadSignal<string>): StatTile => {
     const t = new StatTile(label, value);
-    t.valueWidget.mono().wordBreak("break-all");
+    t.valueWidget.codeFont().wordBreak("break-all");
     return t;
   };
 
@@ -446,7 +446,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
         .text(text);
     const td = (text: string) =>
       new TableCell().padY(3).padX(6).align("left").borderBottom(fg(0.08)).nowrap().text(text);
-    const table = new Table().wFull().borderCollapse().size(12).mono();
+    const table = new Table().wFull().borderCollapse().size(12).codeFont();
     const thead = new TableHead().child(
       new TableRow().children(["Time", "Peer", "Kind", "Path", "Status", "ms"].map(th)),
     );
@@ -459,13 +459,13 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
       tr.child(td(fmtTime(e.time)))
         .child(
           td(shortPeer(e.peer))
-            .mono()
+            .codeFont()
             .color(e.ok ? fg(0.7) : danger()),
         )
         .child(td(KIND_LABEL[e.kind] || String(e.kind)))
         .child(
           td(e.path || "—")
-            .mono()
+            .codeFont()
             .clip()
             .ellipsis()
             .maxW(240),

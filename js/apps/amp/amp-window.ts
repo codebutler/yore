@@ -49,7 +49,7 @@ type MidiData = unknown;
 // separator tint (overrides window-surface.ts's generic `[group="amp"]`
 // mobile border).
 const CLUSTER_CHROME_CSS = `
-.yore-window[group="amp"]:not([group-lead]) yore-close {
+.yore-window[app="amp"][group="amp"]:not([group-lead]) yore-close {
   display: block;
 }
 html.mobile .yore-window[app="amp"][name="Viz"] {

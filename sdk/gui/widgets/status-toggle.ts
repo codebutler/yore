@@ -3,7 +3,7 @@
 import { effect, type Signal } from "../reactive.ts";
 import { RGhostButton } from "./ghost-button.ts";
 import { RIcon } from "./icon.ts";
-import { rAccent, rForeground } from "./widget.ts";
+import { rAccent, rForeground, rTransparent } from "./widget.ts";
 
 export class RStatusToggle extends RGhostButton {
   constructor(
@@ -14,8 +14,13 @@ export class RStatusToggle extends RGhostButton {
     const icon = new RIcon(typeof opts.icon === "string" ? opts.icon : opts.icon(pressed.get()))
       .w(15)
       .h(15);
-    this.padY(1)
+    this.inlineFlex()
+      .justify("center")
+      .flexNone()
+      .padY(1)
       .padX(3)
+      .noBorder()
+      .bg(rTransparent())
       .color(rForeground(0.5))
       .hover((style) => style.color(rForeground(0.85)))
       .pressed(pressed, (style) => style.color(rAccent()))

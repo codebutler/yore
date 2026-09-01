@@ -8,7 +8,8 @@ export type REmptyStateVariant = "inline" | "overlay" | "padded-overlay";
 export class REmptyState extends RLabel {
   constructor(text?: string, opts: { overlay?: boolean; variant?: REmptyStateVariant } = {}) {
     super(text);
-    const variant = opts.variant ?? (opts.overlay ? "overlay" : "inline");
+    const variant =
+      opts.variant ?? (opts.overlay ? "overlay" : text === undefined ? "padded-overlay" : "inline");
     this.italic().textAlign("center").noPointer();
     if (variant === "padded-overlay") {
       this.color(rForeground(0.5))

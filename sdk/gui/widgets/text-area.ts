@@ -5,6 +5,7 @@ import { RTextControl } from "./text-control.ts";
 export class RTextArea extends RTextControl {
   constructor() {
     super("text-area");
+    this.wFull().boxBorder();
   }
 
   ruledNote(): this {

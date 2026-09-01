@@ -276,7 +276,8 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
       reqMethodSig.set(v);
       schedulePreview();
     });
-  const reqField = () => new Input({ bare: true }).grow().minW(0).mono().size(12).spellcheck(false);
+  const reqField = () =>
+    new Input({ bare: true }).grow().minW(0).codeFont().size(12).spellcheck(false);
   const reqPath = reqField()
     .placeholder("/index.md")
     .onInput(() => schedulePreview());
@@ -288,7 +289,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .grow()
     .minW(0)
     .minH(60)
-    .mono()
+    .codeFont()
     .size(12)
     .spellcheck(false)
     .placeholder("entry=Hello")
@@ -345,7 +346,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
                 .text(
                   `${e.type === 0 ? "compile" : e.type === 1 ? "runtime" : "trace"} error · line ${e.line}\n${e.message}`,
                 );
-        row.mono().size(12).lineHeight(1.5).preWrap().wordBreak("break-word");
+        row.codeFont().size(12).lineHeight(1.5).preWrap().wordBreak("break-word");
         box.child(row);
       }
       return box;

@@ -227,7 +227,19 @@ async function buildShell(tk: Engine): Promise<Shell> {
 
     constructor() {
       super("yore-surface");
+      // These classes are public system-layer hooks: menu hit-testing and
+      // visual-regression tooling both identify Quick Look through them.
+      this.node.classList.add("yore-popup", "yore-ql-backdrop");
       this.fixed().z(800);
+      const colorScheme = matchMedia("(prefers-color-scheme: dark)");
+      const paintBackdrop = () => {
+        this.node.style.background = colorScheme.matches
+          ? "rgb(0 0 0 / 0.45)"
+          : "rgb(0 0 0 / 0.18)";
+      };
+      paintBackdrop();
+      colorScheme.addEventListener("change", paintBackdrop);
+      this.own(() => colorScheme.removeEventListener("change", paintBackdrop));
       this.contentRoot = this.node.attachShadow({ mode: "open" });
       const onPointerDown = (event: PointerEvent) => {
         if (event.target === this.node) closeQuickLook();
@@ -246,12 +258,7 @@ async function buildShell(tk: Engine): Promise<Shell> {
     }
   }
 
-  const surface = new QuickLookSurface()
-    .inset(0)
-    .flexCol()
-    .items("center")
-    .justify("center")
-    .bg("rgb(0 0 0 / 0.35)");
+  const surface = new QuickLookSurface().inset(0).flexCol().items("center").justify("center");
   surface.mount();
   surface.contentRoot.adoptedStyleSheets = await layeredBaseSheets();
 

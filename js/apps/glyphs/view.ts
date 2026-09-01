@@ -21,7 +21,7 @@ import {
   Img,
   Sidebar,
   SplitView,
-  RSearchField,
+  SearchField,
   StatusBar,
   Toolbar,
   EmptyState,
@@ -108,7 +108,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   // The raw field text lives in its own signal; `search` (what filtering
   // reads) trails it through the debounce below.
   const searchText = signal("");
-  const searchBox = new RSearchField(searchText, { placeholder: "Filter by name…" }).grow();
+  const searchBox = new SearchField(searchText, { placeholder: "Filter by name…" }).grow();
   // Debounce — rebuilding 2000+ tiles per keystroke makes typing feel like
   // quicksand; 120ms is the typeahead sweet spot.
   let searchTimer: ReturnType<typeof setTimeout> | null = null;

@@ -252,6 +252,10 @@ export function styleSheet(): CSSStyleSheet {
     // Pre-declares layer PRIORITY (first-mention order), independent of the
     // order rules are later inserted into each layer.
     sheet.insertRule(`@layer ${LAYER_ORDER.join(", ")};`, sheet.cssRules.length);
+    // Widget layout is commonly an inline flex/grid declaration, which wins
+    // over Chromium's UA `[hidden] { display: none }`. Keep `hidden` semantic
+    // and authoritative across the document and every toolkit shadow root.
+    sheet.insertRule(`[hidden] { display: none !important; }`, sheet.cssRules.length);
     // Central prefers-reduced-motion gate, CSS half (the JS half — enter/
     // exit/play/animate/rafTween in sdk/gui/toolkit.ts — has its own
     // matchMedia check for imperative motion). EVERY styleRule/keyframes

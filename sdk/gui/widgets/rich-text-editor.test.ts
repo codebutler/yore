@@ -8,6 +8,7 @@ test("RichTextEditor retains only its closed capability profile", () => {
   expect(editor.snapshot()).toMatchObject({
     kind: "rich-text-editor",
     state: {
+      layout: { mode: "column", minHeight: { unit: "px", value: 0 } },
       content: { richTextProfile: "word-processor" },
     },
   });

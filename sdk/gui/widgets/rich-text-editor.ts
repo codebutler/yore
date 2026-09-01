@@ -25,7 +25,7 @@ import { RWidget } from "./widget.ts";
 export class RRichTextEditor extends RWidget {
   constructor(profile: RichTextProfile) {
     super("rich-text-editor");
-    this.content({ richTextProfile: profile });
+    this.flexCol().minH(0).content({ richTextProfile: profile });
   }
 
   #result(action: RichTextAction): RichTextResult {

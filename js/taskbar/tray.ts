@@ -16,6 +16,7 @@ import {
   fg,
   keyframes,
   signal,
+  untrack,
   type Signal,
 } from "../../sdk/gui/toolkit.ts";
 import { prefersReducedMotion } from "../../sdk/gui/motion-preference.ts";
@@ -60,20 +61,26 @@ const attentionPulse = keyframes("yore-tray-pulse", {
   "50%": { transform: "scale(1.3)", opacity: "0.6" },
 });
 
+const snapshot = (record: TrayRecord): TrayIconSpec => untrack(() => record.spec.get());
+
 function glyphWidget(source: { get(): TrayIconSpec }): Box {
   const size = isMobile() ? 22 : 16;
   const slot = new Box().inlineFlex().items("center").justify("center").w(size).h(size);
-  return slot.child(
-    bindWidget(() => {
-      const icon = source.get().icon;
-      if (typeof icon === "string") return new Icon(icon.replace(/^px-/, "")).w(size).h(size);
-      const host = new Span().inlineFlex().items("center").justify("center").w(size).h(size);
-      if (icon instanceof Node) {
-        host.attachPlatform((el) => el.appendChild(icon));
-      }
-      return host;
-    }),
-  );
+  const content = bindWidget(() => {
+    const icon = source.get().icon;
+    if (typeof icon === "string") return new Icon(icon.replace(/^px-/, "")).w(size).h(size);
+    const host = new Span().inlineFlex().items("center").justify("center").w(size).h(size);
+    if (icon instanceof Node) {
+      host.attachPlatform((el) => el.appendChild(icon));
+    }
+    return host;
+  })
+    .inlineFlex()
+    .items("center")
+    .justify("center")
+    .w(size)
+    .h(size);
+  return slot.child(content);
 }
 
 function makeView(record: TrayRecord): TrayView {
@@ -169,7 +176,7 @@ function syncHandlers(view: TrayView): void {
   view.clickOff = null;
   view.contextOff = null;
   view.root.attachPlatform((el) => {
-    const spec = view.record.spec.get();
+    const spec = snapshot(view.record);
     if (spec.onClick) {
       const onClick = (event: Event) => {
         const callback = view.record.spec.get().onClick;
@@ -193,8 +200,8 @@ function syncHandlers(view: TrayView): void {
 function registerView(view: TrayView): void {
   if (view.registered) return;
   view.root.attachPlatform((el) => {
-    registerTrayIcon(view.record.id, el);
-    tooltip(el, view.record.spec.get().label || view.record.id);
+    registerTrayIcon(view.record.id, el, () => dropRecord(view.record));
+    tooltip(el, snapshot(view.record).label || view.record.id);
     refreshIfShowing(el);
   });
   view.registered = true;
@@ -219,6 +226,13 @@ function disposeView(view: TrayView): void {
   view.root.dispose();
 }
 
+function dropRecord(record: TrayRecord): void {
+  if (records.get(record.id) !== record) return;
+  records.delete(record.id);
+  count.set(records.size);
+  renderedRecords.set(renderedRecords.get().filter((item) => item !== record));
+}
+
 function mount(record: TrayRecord): Box {
   const existing = views.get(record.id);
   if (existing?.record === record) return existing.root;
@@ -226,7 +240,7 @@ function mount(record: TrayRecord): Box {
   const view = makeView(record);
   views.set(record.id, view);
   registerView(view);
-  const spec = record.spec.get();
+  const spec = snapshot(record);
   view.root.ariaLabel(spec.label || record.id);
   if (!bootstrapping.get()) {
     view.root.enter({ width: "0px", opacity: "0", marginRight: "-4px" }, 180);
@@ -241,7 +255,7 @@ function mount(record: TrayRecord): Box {
 function updateRendered(record: TrayRecord): void {
   const view = views.get(record.id);
   if (!view) return;
-  const spec = record.spec.get();
+  const spec = snapshot(record);
   view.root.ariaLabel(spec.label || record.id);
   if (view.registered) {
     view.root.attachPlatform((el) => tooltip(el, spec.label || record.id));
@@ -357,7 +371,7 @@ export function setStyleVars(id: string, vars: Record<string, string>): void {
 export function update(id: string, patch: Partial<TrayIconSpec>): void {
   const record = records.get(id);
   if (!record) return;
-  record.spec.set({ ...record.spec.get(), ...patch });
+  record.spec.set({ ...snapshot(record), ...patch });
   updateRendered(record);
 }
 

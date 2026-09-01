@@ -474,6 +474,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     }
     applyWritability();
     updateStatus();
+    refreshActiveState();
     entry.history!.sync();
   })();
 
@@ -497,7 +498,10 @@ export function createPageDriver(entry: PageEntry): PageDriver {
       updateStatus();
       entry.history?.sync();
     },
-    focus: () => surface.focus(),
+    focus: () => {
+      surface.focus();
+      refreshActiveState();
+    },
     applyWritability,
     syncHistory: () => entry.history?.sync(),
   };

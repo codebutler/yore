@@ -53,7 +53,16 @@ export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHa
     .gap(6)
     .tooltip("Filter")
     .child(filterLabel)
-    .child(new RGlyph("px-chevron-down", { box: 14, icon: 14 }).color(rAccent(0.7)))
+    // The original host-painted glyph occupied a 14×15.25 line box. Preserve
+    // that cross-axis metric so this icon-bearing button keeps the toolbar at
+    // main's exact height instead of pulling the whole video/status layout up.
+    .child(
+      new RGlyph("px-chevron-down", { box: 14, icon: 14 })
+        .relative()
+        .top(-1)
+        .h(15.25)
+        .color(rAccent(0.7)),
+    )
     .onClick((e) => opts.onFilterClick({ left: e.bounds.left, bottom: e.bounds.bottom }));
 
   const snapBtn = new ToolButton("SNAP")

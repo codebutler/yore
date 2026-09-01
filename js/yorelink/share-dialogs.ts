@@ -129,7 +129,7 @@ export function makeShareInfo({
       .padX(12)
       .bg("var(--bg-button)")
       .border("rgb(var(--c-fg) / 0.3)")
-      .color("rgb(var(--c-warn))")
+      .color("rgb(var(--c-fg) / 0.9)")
       .hover((button) => button.bg("rgb(var(--c-accent) / 0.1)"));
     const actions = new Box().flexRow().justify("between").gap(8).children([copyBtn, stopBtn]);
     const root = new Box()

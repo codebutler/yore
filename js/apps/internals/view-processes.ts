@@ -109,11 +109,7 @@ function labelCell(r: ProcessRow): RWidget {
   if (r.icon) {
     // Manifest icons are "px-<name>" classes; Icon() takes the bare name.
     wrap.child(
-      new CellIcon(r.icon.replace(/^px-/, ""))
-        .size(18)
-        .mR(8)
-        .vAlign("middle")
-        .color(rForeground(0.85)),
+      new CellIcon(r.icon.replace(/^px-/, "")).size(18).mR(8).vAlign(-0.2).color(rForeground(0.85)),
     );
   }
   wrap.child(new CellSpan(r.label));

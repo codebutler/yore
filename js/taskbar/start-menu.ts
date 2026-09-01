@@ -577,12 +577,10 @@ function buildRow(
   row.child(new Span(item.label || "").ellipsis().grow());
   if (folder)
     row.child(
-      new Span("›")
+      new Span("▸")
         .flexNone()
-        .w(mobile ? 18 : 12)
         .size(mobile ? 18 : 11)
-        .color(fg(0.55))
-        .align("center"),
+        .color(fg(0.55)),
     );
   row.own(
     row.attachPlatform((el) => {
@@ -708,21 +706,16 @@ export async function toggleStartMenu() {
         .borderRight(accent(0.35))
         .overflow("hidden")
         .child(
-          new Box()
+          new Span(sideText)
             .absolute()
             .left("50%")
             .bottom(12)
-            .translate("0.5em")
-            .child(
-              new Span(sideText)
-                .inlineFlex()
-                .rotate(-90)
-                .transformOrigin("bottom left")
-                .nowrap()
-                .size(18)
-                .letterSpacing(0.18)
-                .color(bgWindow()),
-            ),
+            .transform("translateX(0.5em) rotate(-90deg)")
+            .transformOrigin("bottom left")
+            .nowrap()
+            .size(18)
+            .letterSpacing(0.18)
+            .color(bgWindow()),
         ),
     );
   const list = new Box()

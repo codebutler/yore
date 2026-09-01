@@ -11,7 +11,6 @@ import {
   RWindow as Window,
   RBox as Box,
   RLabel as Label,
-  RHeading as Heading,
   RButton as Button,
   RCheckbox as Checkbox,
   RIcon as Icon,
@@ -22,6 +21,7 @@ import {
   rForeground as fg,
   rInput as bgInput,
   rWindow as bgWindow,
+  em,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { isMobile } from "../../mobile.ts";
@@ -165,7 +165,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
           .justify("center")
           .gap(12)
           .p(22)
-          .child(new Heading(1, title).size(22).weight("bold"))
+          .child(new Label(title).size(em(1.4)).weight("bold"))
           .child(new Label().color(fg(0.75)).preLine().text(text)),
       );
   }

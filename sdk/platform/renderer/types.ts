@@ -191,7 +191,8 @@ export interface LayoutState {
   readonly aspectRatio?: number;
   readonly zIndex?: number;
   readonly stickyTop?: number;
-  readonly verticalAlign?: "top" | "middle" | "bottom";
+  /** Named table/inline alignment, or an em offset for baseline-tuned glyphs. */
+  readonly verticalAlign?: "top" | "middle" | "bottom" | number;
   readonly hidden?: boolean;
 }
 
@@ -373,9 +374,9 @@ export interface TypographyState {
     | "display"
     | "technical"
     | "handwriting";
-  readonly size?: number | Length;
+  readonly size?: number | Length | "inherit";
   readonly weight?: "normal" | "medium" | "bold" | number;
-  readonly lineHeight?: number | Length;
+  readonly lineHeight?: number | Length | "normal";
   readonly align?: "left" | "center" | "right";
   readonly uppercase?: boolean;
   readonly nowrap?: boolean;
@@ -383,7 +384,7 @@ export interface TypographyState {
   readonly underline?: boolean;
   readonly wrapAnywhere?: boolean;
   readonly italic?: boolean;
-  readonly letterSpacing?: number;
+  readonly letterSpacing?: number | "inherit";
   readonly ellipsis?: boolean;
   readonly preLine?: boolean;
   readonly preWrap?: boolean;
@@ -471,6 +472,7 @@ export interface PaintState {
   readonly touchAction?: "auto" | "none" | "manipulation";
   readonly userSelect?: "auto" | "none" | "text";
   readonly imageRendering?: "auto" | "pixelated" | "crisp-edges";
+  readonly maskImage?: string;
   readonly scrollbar?: "auto" | "thin";
   readonly recipe?: PaintRecipe;
 }
@@ -798,6 +800,9 @@ export type RetainedEvent =
       readonly kind: "down" | "up";
       readonly key: string;
       readonly code: string;
+      readonly keyCode?: number;
+      readonly location?: number;
+      readonly inText?: boolean;
       readonly repeat: boolean;
       readonly composing: boolean;
       readonly modifiers: EventModifiers;

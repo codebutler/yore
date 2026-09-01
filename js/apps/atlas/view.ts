@@ -17,7 +17,7 @@ import {
   RIcon,
   RBox,
   RSpan,
-  RSearchField,
+  SearchField,
   StatusBar,
   retainedEach,
   effect,
@@ -108,7 +108,7 @@ export function buildAtlasView(chrome: WindowChrome): AtlasViewHandle {
     .shadow(rAccent(0.2), 2, 2, 0)
     .bindVisible(computed(() => state.suggestions.get().length > 0));
 
-  const search = new RSearchField(state.query, { placeholder: "Find a city…" })
+  const search = new SearchField(state.query, { placeholder: "Find a city…" })
     .w(190)
     .relative()
     .onEnter((v) => engine.searchEnter(v))

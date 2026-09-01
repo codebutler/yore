@@ -12,6 +12,7 @@ import { RTableCell } from "./table-cell.ts";
 import { RTableHead } from "./table-head.ts";
 import { RTableHeaderCell } from "./table-header-cell.ts";
 import { RTableRow } from "./table-row.ts";
+import { RSpan } from "./span.ts";
 import { type DragSample, RWidget, percent, rAccent, rForeground, rTransparent } from "./widget.ts";
 
 export interface RDataTableColumn<T> {
@@ -103,7 +104,7 @@ export class RDataTable<T = unknown> extends RBox {
 
   #headerCell(header: TableGridModelHeader): RTableHeaderCell {
     const spec = this.#columns.find((column) => column.id === header.id);
-    const cell = new RTableHeaderCell(header.label)
+    const cell = new RTableHeaderCell()
       .dataHeader(header.sortable)
       .sticky()
       .z(1)
@@ -116,8 +117,10 @@ export class RDataTable<T = unknown> extends RBox {
       .borderBottom(rAccent(0.4))
       .noSelect()
       .ellipsis()
+      .vAlign("middle")
       .boxBorder()
       .onDrag((event) => this.#dragHeader(header.id, event));
+    cell.child(new RSpan(header.label).vAlign("middle"));
     if (header.sortable) {
       cell.cursor("pointer").onClick(() => {
         this.#model.toggleSorting(header.id);
@@ -212,7 +215,7 @@ export class RDataTable<T = unknown> extends RBox {
       .wFull()
       .fixedLayout()
       .borderCollapse()
-      .displayFont()
+      .mono()
       .size(15)
       .color(rForeground(0.9))
       .children([head, body]);

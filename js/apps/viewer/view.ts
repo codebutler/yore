@@ -152,7 +152,6 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   const zoomOutBtn = new IconButton("minus", "Zoom out (−)").onClick(h.onZoomOut);
   const zoomSelect = new RSelect([])
     .minW(104)
-    .h(24)
     .tooltip("Zoom")
     .ariaLabel("Zoom")
     .bindOptions(zoomOptions)

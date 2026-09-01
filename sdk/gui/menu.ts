@@ -24,7 +24,7 @@
 // sdk/gui stays decoupled from js/: layeredBaseSheets + the keyboard broker
 // are reached via runtime dynamic import(), same seam surface.ts uses.
 
-import { Box, Icon, Span, Widget, type ClickInfo } from "./toolkit.ts";
+import { Box, Icon, Span, Widget, signal, type ClickInfo } from "./toolkit.ts";
 import {
   EDGE_MARGIN,
   Z_BANDS,
@@ -637,6 +637,8 @@ class MenuSurface extends Widget {
 
   constructor() {
     super("yore-surface");
+    // Stable host hook used by desktop/window hit-testing and visual tooling.
+    this.bindClass("yore-context-menu", signal(true));
     this.fixed().z(Z_BANDS.modal);
     this.node.setAttribute("role", "menu");
     this.contentRoot = this.node.attachShadow({ mode: "open" });

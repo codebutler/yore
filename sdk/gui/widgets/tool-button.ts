@@ -12,7 +12,7 @@ export class RToolButton extends RButton {
   }
 
   bindActive(value: ReadSignal<boolean>): this {
-    return this.pressed(value, (style) => style.bg(rAccent(0.22)).border(rAccent(0.7)));
+    return this.bindPressed(value);
   }
 
   override icon(name: string): this {

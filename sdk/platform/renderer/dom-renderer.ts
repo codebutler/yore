@@ -43,7 +43,7 @@ import { CodeEditorSurface } from "../code-editor.ts";
 import { wireIframeNav } from "../web-view-navigation.ts";
 import { EngineSurface } from "../engine-surface.ts";
 import { AssistantCharacterSurface } from "./assistant-character.ts";
-import { wordAtPoint } from "../dom.ts";
+import { eventInText, wordAtPoint } from "../dom.ts";
 
 interface Attachment {
   readonly id: WidgetId;
@@ -84,35 +84,36 @@ const RETAINED_CSS = `
 [data-yore-recipe="link"] { color:inherit; }
 #preview-stamp { z-index:var(--z-desktop); text-shadow:0 1px 0 rgb(var(--c-bg) / .5); }
 [data-yore-recipe="window"] { box-sizing:border-box; background:var(--bg-window); color:rgb(var(--c-fg)); }
-[data-yore-recipe="toolbar"] { box-sizing:border-box; display:flex; align-items:center; min-width:0; min-height:30px; gap:4px; padding:4px; border-bottom:1px solid rgb(var(--c-accent) / .3); background:rgb(var(--c-accent) / .04); overflow:hidden; }
+[data-yore-recipe="toolbar"] { box-sizing:border-box; display:flex; align-items:center; min-width:0; min-height:30px; gap:4px; padding:4px 6px; border-bottom:1px solid rgb(var(--c-accent) / .3); background:rgb(var(--c-accent) / .04); overflow:hidden; }
 [data-yore-recipe="tool-button"] { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; min-width:0; gap:6px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:3px 10px; background:var(--bg-button); color:rgb(var(--c-fg) / .9); font-family:'VT323',monospace; font-size:14px; letter-spacing:.04em; line-height:14px; cursor:var(--cursor-pointer, pointer); }
-[data-yore-recipe="tool-button"] > .px-icon { box-sizing:border-box; width:14px; height:14px; flex:0 0 14px; }
 [data-yore-recipe="tool-button"]:hover:not(:disabled) { background:rgb(var(--c-accent) / .12); }
 [data-yore-recipe="tool-button"]:active:not(:disabled) { background:rgb(var(--c-accent) / .2); }
+[data-yore-recipe="tool-button"][aria-pressed="true"] { background:rgb(var(--c-accent) / .22); border-color:rgb(var(--c-accent) / .7); }
 [data-yore-recipe="tool-button"]:disabled { opacity:.4; cursor:var(--cursor-default, default); pointer-events:none; }
-[data-yore-recipe="button"] { box-sizing:border-box; min-width:72px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:3px 12px; background:var(--bg-button); color:rgb(var(--c-fg) / .9); font:inherit; line-height:18px; cursor:var(--cursor-pointer, pointer); }
+[data-yore-recipe="button"] { box-sizing:border-box; min-width:72px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:3px 12px; background:var(--bg-button); color:rgb(var(--c-fg) / .9); font-family:inherit; font-size:14px; letter-spacing:.05em; line-height:18px; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="button"]:hover:not(:disabled) { background:rgb(var(--c-accent) / .1); }
-[data-yore-recipe="button"]:active:not(:disabled) { transform:translateY(1px); }
+[data-yore-recipe="button"]:active:not(:disabled) { background:rgb(var(--c-accent) / .18); }
 [data-yore-recipe="button"]:disabled, [data-yore-recipe="tint-button"]:disabled { opacity:.4; cursor:var(--cursor-not-allowed, not-allowed); pointer-events:none; }
-[data-yore-recipe="tint-button"] { box-sizing:border-box; min-width:0; border:1px solid rgb(var(--c-accent) / .35); border-radius:0; padding:4px 12px; background:rgb(var(--c-accent) / .08); color:rgb(var(--c-fg) / .9); font:inherit; font-size:13px; line-height:13px; cursor:var(--cursor-pointer, pointer); }
+[data-yore-recipe="tint-button"] { box-sizing:border-box; min-width:0; border:1px solid rgb(var(--c-accent) / .35); border-radius:0; padding:4px 12px; background:rgb(var(--c-accent) / .08); color:rgb(var(--c-fg) / .9); font-family:inherit; font-size:13px; letter-spacing:.05em; line-height:normal; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="tint-button"]:hover:not(:disabled), [data-yore-recipe="tint-button"]:active:not(:disabled) { background:rgb(var(--c-accent) / .18); }
-[data-yore-recipe="ghost-button"] { box-sizing:border-box; min-width:0; border:1px solid transparent; border-radius:0; background:transparent; color:rgb(var(--c-fg) / .9); font:inherit; cursor:var(--cursor-pointer, pointer); }
-[data-yore-recipe="input"] { box-sizing:border-box; min-width:0; height:26px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:0 8px; background:var(--bg-input); color:rgb(var(--c-fg)); font-family:inherit; font-size:16px; outline:none; }
-textarea[data-yore-recipe="input"] { height:auto; padding:4px 6px; font-family:'VT323',monospace; font-size:14px; letter-spacing:.03em; }
-[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .8); }
-[data-yore-recipe="bare-input"] { box-sizing:border-box; min-width:0; border:0; border-radius:0; padding:0; background:transparent; color:inherit; font-family:inherit; outline:none; }
-[data-yore-recipe="select"] { box-sizing:border-box; min-width:0; height:28px; appearance:none; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 22px 4px 6px; background-color:var(--bg-input); background-image:linear-gradient(45deg, transparent 50%, rgb(var(--c-accent) / .55) 50%),linear-gradient(135deg, rgb(var(--c-accent) / .55) 50%, transparent 50%); background-position:calc(100% - 8px) 12px,calc(100% - 5px) 12px; background-repeat:no-repeat; background-size:3px 3px; color:rgb(var(--c-fg) / .9); font-family:'VT323',monospace; font-size:14px; letter-spacing:.03em; line-height:18px; outline:none; cursor:var(--cursor-pointer, pointer); }
-[data-yore-recipe="select"]:focus { border-color:rgb(var(--c-accent) / .8); }
+[data-yore-recipe="ghost-button"] { box-sizing:border-box; min-width:0; border:1px solid transparent; border-radius:0; background:transparent; color:rgb(var(--c-fg) / .9); font-family:inherit; font-size:14px; letter-spacing:.05em; line-height:18px; cursor:var(--cursor-pointer, pointer); }
+[data-yore-recipe="input"] { box-sizing:border-box; min-width:0; height:26px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 8px; background:var(--bg-input); color:rgb(var(--c-fg)); font-family:'VT323',monospace; font-size:16px; letter-spacing:.03em; outline:none; }
+input[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .8); }
+textarea[data-yore-recipe="input"] { width:100%; height:auto; padding:4px 6px; color:rgb(var(--c-fg) / .9); font-family:'VT323',monospace; font-size:14px; letter-spacing:.03em; }
+textarea[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .4); outline:1px solid rgb(var(--c-accent) / .6); outline-offset:-1px; }
+[data-yore-recipe="select"] { box-sizing:border-box; display:inline-block; position:relative; min-width:0; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 22px 4px 6px; background:var(--bg-input); color:rgb(var(--c-fg) / .9); font-family:'VT323',monospace; font-size:14px; letter-spacing:.03em; line-height:18px; outline:none; cursor:var(--cursor-pointer, pointer); user-select:none; }
+[data-yore-recipe="select"]:hover { background:rgb(var(--c-accent) / .05); }
+[data-yore-recipe="select"]:focus-within { outline:1px solid rgb(var(--c-accent) / .6); outline-offset:-1px; }
 [data-yore-recipe="listbox"] { box-sizing:border-box; display:flex; flex-direction:column; min-width:120px; max-height:360px; overflow-y:auto; border:1px solid rgb(var(--c-accent) / .55); background:var(--bg-window); color:rgb(var(--c-fg)); box-shadow:2px 2px 0 rgb(var(--c-accent) / .2); padding:2px 0; font-family:'VT323',monospace; font-size:14px; pointer-events:auto; }
 [data-yore-recipe="list-row"] { box-sizing:border-box; }
 [data-yore-recipe="scroll-region"] { position:relative; }
 [data-yore-recipe="data-table-header"], [data-yore-recipe="data-table-header-sortable"] { background:color-mix(in srgb,rgb(var(--c-accent)) 12%,var(--bg-window)); }
 [data-yore-recipe="data-table-header-sortable"]:hover { background:color-mix(in srgb,rgb(var(--c-accent)) 22%,var(--bg-window)); }
 [data-yore-recipe="segmented-bar"] { box-sizing:border-box; display:flex; align-items:center; justify-content:center; border-bottom:1px solid rgb(var(--c-accent) / .25); }
-[data-yore-recipe="segmented-item"] { box-sizing:border-box; min-width:0; height:31px; border:1px solid transparent; border-radius:0; background:transparent; color:rgb(var(--c-fg) / .9); padding:5px 14px; font:inherit; cursor:var(--cursor-pointer, pointer); }
+[data-yore-recipe="segmented-item"] { box-sizing:border-box; min-width:0; border:1px solid transparent; border-radius:0; background:transparent; color:rgb(var(--c-fg) / .9); padding:5px 14px; font-family:inherit; font-size:14px; letter-spacing:.05em; line-height:18px; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="segmented-item"][aria-pressed="true"] { background:rgb(var(--c-accent) / .45); }
 [data-yore-recipe="segmented-pill-bar"] { box-sizing:border-box; display:flex; align-items:stretch; gap:1px; }
-[data-yore-recipe="segmented-pill-item"] { box-sizing:border-box; flex:1 1 0; min-width:0; border:1px solid rgb(var(--c-fg) / .2); border-radius:0; padding:2px 0; background:transparent; color:rgb(var(--c-fg) / .7); font:inherit; font-size:13px; line-height:1.2; cursor:var(--cursor-pointer, pointer); }
+[data-yore-recipe="segmented-pill-item"] { box-sizing:border-box; flex:1 1 0; min-width:0; border:1px solid rgb(var(--c-fg) / .2); border-radius:0; padding:2px 0; background:transparent; color:rgb(var(--c-fg) / .7); font-family:inherit; font-size:13px; letter-spacing:.05em; line-height:1.2; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="segmented-pill-item"]:first-child { border-radius:3px 0 0 3px; }
 [data-yore-recipe="segmented-pill-item"]:last-child { border-radius:0 3px 3px 0; }
 [data-yore-recipe="segmented-pill-item"]:not(:first-child) { border-left:0 solid transparent; }
@@ -161,10 +162,10 @@ textarea[data-yore-recipe="input"] { height:auto; padding:4px 6px; font-family:'
 [data-yore-recipe="lcd-device-shell"] { box-sizing:border-box;width:220px;padding:22px 18px 16px;border:1px solid rgb(var(--c-accent) / .5);border-radius:50% / 22%;background:radial-gradient(ellipse at 30% 18%,rgb(255 255 255 / .5) 0%,transparent 55%),linear-gradient(180deg,rgb(var(--c-accent) / .12) 0%,rgb(var(--c-accent) / .04) 100%),var(--bg-window);box-shadow:inset 0 1px 0 rgb(255 255 255 / .4),inset 0 -2px 0 rgb(0 0 0 / .05),2px 2px 0 rgb(var(--c-accent) / .18);position:relative;display:flex;flex-direction:column;align-items:center;gap:14px;}
 [data-yore-recipe="lcd-bezel"] { box-sizing:border-box;width:168px;height:112px;border:2px solid rgb(var(--c-accent) / .65);border-radius:4px;background:#6c7860;box-shadow:inset 0 2px 4px rgb(0 0 0 / .35),inset 0 -1px 0 rgb(255 255 255 / .08);position:relative;overflow:hidden;}
 [data-yore-recipe="lcd-glow"] { position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,light-dark(#c8d7a8,#aac28a) 0%,light-dark(#9eb084,#7c9268) 75%,light-dark(#889a72,#647a52) 100%);}
-[data-yore-recipe="lcd-button"] { box-sizing:border-box;width:32px;height:32px;min-width:0;padding:0;border:1px solid rgb(var(--c-accent) / .55);border-radius:50%;background:radial-gradient(circle at 35% 30%,rgb(255 255 255 / .45) 0%,transparent 55%),var(--bg-button);box-shadow:0 1px 0 rgb(255 255 255 / .35) inset,0 -1px 0 rgb(0 0 0 / .08) inset,1px 1px 0 rgb(var(--c-accent) / .18);color:rgb(var(--c-fg) / .85);font-family:'VT323',monospace;font-size:14px;cursor:var(--cursor-pointer,pointer);transition:transform 80ms,box-shadow 80ms;}
+[data-yore-recipe="lcd-button"] { box-sizing:border-box;width:32px;height:32px;min-width:auto;padding:3px 12px;border:1px solid rgb(var(--c-accent) / .55);border-radius:50%;background:radial-gradient(circle at 35% 30%,rgb(255 255 255 / .45) 0%,transparent 55%),var(--bg-button);box-shadow:0 1px 0 rgb(255 255 255 / .35) inset,0 -1px 0 rgb(0 0 0 / .08) inset,1px 1px 0 rgb(var(--c-accent) / .18);color:rgb(var(--c-fg) / .85);font-family:'VT323',monospace;font-size:14px;cursor:var(--cursor-pointer,pointer);transition:transform 80ms,box-shadow 80ms;}
 [data-yore-recipe="lcd-button"]:hover:not(:disabled) { background:rgb(var(--c-accent) / .1); }
 [data-yore-recipe="lcd-button"]:active:not(:disabled) { transform:translateY(1px);box-shadow:0 1px 1px rgb(0 0 0 / .15) inset,1px 1px 0 rgb(var(--c-accent) / .18); }
-[data-yore-recipe="lcd-brand"] { margin-top:-2px;color:rgb(var(--c-fg) / .55);font-family:'VT323',monospace;font-size:11px;letter-spacing:.2px;text-transform:uppercase; }
+[data-yore-recipe="lcd-brand"] { margin-top:-2px;color:rgb(var(--c-fg) / .55);font-family:'VT323',monospace;font-size:11px;letter-spacing:.2em;text-transform:uppercase; }
 [data-yore-paint-hover~="background"]:hover:not(:disabled) { background-color:var(--yore-hover-background) !important; }
 [data-yore-paint-hover~="foreground"]:hover:not(:disabled) { color:var(--yore-hover-foreground) !important; }
 [data-yore-paint-hover~="border"]:hover:not(:disabled) { border:var(--yore-hover-border) !important; }
@@ -452,9 +453,14 @@ const CANVAS_DITHER = [
   [15, 7, 13, 5],
 ] as const;
 const canvasDitherCache = new Map<string, CanvasPattern>();
+type Canvas2dContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+const offscreenCanvases = new WeakMap<
+  HTMLCanvasElement,
+  { canvas: OffscreenCanvas; context: OffscreenCanvasRenderingContext2D }
+>();
 
 function canvasDither(
-  context: CanvasRenderingContext2D,
+  context: Canvas2dContext,
   foreground: RgbColor,
   density: number,
   surface: RgbColor,
@@ -500,8 +506,27 @@ function drawCanvas(element: HTMLCanvasElement, scene: CanvasSceneState | undefi
   if (element.height !== backingHeight) element.height = backingHeight;
   element.style.display = "block";
   element.style.imageRendering = scene.pixelated ? "pixelated" : "auto";
-  const context = element.getContext("2d");
-  if (!context) return;
+  const visibleContext = element.getContext("2d");
+  if (!visibleContext) return;
+  let context: Canvas2dContext = visibleContext;
+  let offscreen: OffscreenCanvas | null = null;
+  if (typeof OffscreenCanvas !== "undefined") {
+    let surface = offscreenCanvases.get(element);
+    if (!surface) {
+      const canvas = new OffscreenCanvas(backingWidth, backingHeight);
+      const surfaceContext = canvas.getContext("2d");
+      if (surfaceContext) {
+        surface = { canvas, context: surfaceContext };
+        offscreenCanvases.set(element, surface);
+      }
+    }
+    if (surface) {
+      if (surface.canvas.width !== backingWidth) surface.canvas.width = backingWidth;
+      if (surface.canvas.height !== backingHeight) surface.canvas.height = backingHeight;
+      context = surface.context;
+      offscreen = surface.canvas;
+    }
+  }
   context.setTransform(scale, 0, 0, scale, 0, 0);
   context.clearRect(0, 0, width, height);
   for (const primitive of scene.primitives) {
@@ -573,6 +598,11 @@ function drawCanvas(element: HTMLCanvasElement, scene: CanvasSceneState | undefi
     context.textBaseline = primitive.baseline ?? "alphabetic";
     context.fillStyle = rgbColor(primitive.color);
     context.fillText(primitive.text, ...primitive.at);
+  }
+  if (offscreen) {
+    visibleContext.setTransform(1, 0, 0, 1, 0, 0);
+    visibleContext.clearRect(0, 0, backingWidth, backingHeight);
+    visibleContext.drawImage(offscreen, 0, 0);
   }
 }
 
@@ -773,7 +803,14 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
     setStyle(style, "position", changes.stickyTop === undefined ? undefined : "sticky");
     setStyle(style, "top", px(changes.stickyTop));
   }
-  if ("verticalAlign" in changes) setStyle(style, "vertical-align", changes.verticalAlign);
+  if ("verticalAlign" in changes)
+    setStyle(
+      style,
+      "vertical-align",
+      typeof changes.verticalAlign === "number"
+        ? `${changes.verticalAlign}em`
+        : changes.verticalAlign,
+    );
   if ("hidden" in changes) element.hidden = changes.hidden ?? false;
 }
 
@@ -883,6 +920,14 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   if ("touchAction" in changes) setStyle(style, "touch-action", changes.touchAction);
   if ("userSelect" in changes) setStyle(style, "user-select", changes.userSelect);
   if ("imageRendering" in changes) setStyle(style, "image-rendering", changes.imageRendering);
+  if ("maskImage" in changes) {
+    const mask = changes.maskImage
+      ? `url(${encodeURI(changes.maskImage)}) center/contain no-repeat`
+      : undefined;
+    setStyle(style, "background-color", changes.maskImage ? "currentColor" : undefined);
+    setStyle(style, "-webkit-mask", mask);
+    setStyle(style, "mask", mask);
+  }
   if ("scrollbar" in changes) setStyle(style, "scrollbar-width", changes.scrollbar);
   if ("typography" in changes) {
     const typography = changes.typography;
@@ -912,7 +957,9 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       "font-size",
       typeof typography?.size === "number"
         ? px(typography.size)
-        : typography?.size && length(typography.size),
+        : typography?.size === "inherit"
+          ? "inherit"
+          : typography?.size && length(typography.size),
     );
     setStyle(
       style,
@@ -924,7 +971,9 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       "line-height",
       typeof typography?.lineHeight === "number"
         ? typography.lineHeight.toString()
-        : typography?.lineHeight && length(typography.lineHeight),
+        : typography?.lineHeight === "normal"
+          ? "normal"
+          : typography?.lineHeight && length(typography.lineHeight),
     );
     setStyle(style, "text-align", typography?.align);
     setStyle(
@@ -970,7 +1019,11 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     setStyle(
       style,
       "letter-spacing",
-      typography?.letterSpacing === undefined ? undefined : `${typography.letterSpacing}em`,
+      typography?.letterSpacing === undefined
+        ? undefined
+        : typography.letterSpacing === "inherit"
+          ? "inherit"
+          : `${typography.letterSpacing}em`,
     );
     setStyle(
       style,
@@ -2084,6 +2137,9 @@ function installEventRouting(tree: DomTree, root: HTMLElement, installGlobal = t
           kind,
           key: event.key,
           code: event.code,
+          keyCode: event.keyCode,
+          location: event.location,
+          inText: eventInText(event),
           repeat: event.repeat,
           composing: event.isComposing,
           modifiers: modifiers(event),

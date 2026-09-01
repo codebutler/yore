@@ -101,6 +101,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
   const playBtn = new ToolButton()
     .tooltip("Play/Stop")
     .ariaLabel("Play or stop")
+    .noBorder()
     .child(
       new Icon("play")
         .size(11)

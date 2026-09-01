@@ -43,10 +43,13 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
   const previous = new GhostButton()
     .tooltip("Previous month")
     .minW(0)
+    .size(12)
+    .lineHeight(1.2)
     .padX(4)
     .padY(0)
+    .color(fg())
     .border(accent(0.4))
-    .child(new Icon("chevron-left"))
+    .child(new Icon("chevron-left").w(12).h(12))
     .onClick(() => {
       browsing = addMonths(browsing, -1);
       renderMini();
@@ -54,10 +57,13 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
   const next = new GhostButton()
     .tooltip("Next month")
     .minW(0)
+    .size(12)
+    .lineHeight(1.2)
     .padX(4)
     .padY(0)
+    .color(fg())
     .border(accent(0.4))
-    .child(new Icon("chevron-right"))
+    .child(new Icon("chevron-right").w(12).h(12))
     .onClick(() => {
       browsing = addMonths(browsing, 1);
       renderMini();

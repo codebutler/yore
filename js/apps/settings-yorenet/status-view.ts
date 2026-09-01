@@ -278,7 +278,7 @@ export function buildStatusView(): StatusViewHandle {
           new Span()
             .grow()
             .minW(0)
-            .mono()
+            .codeFont()
             .size(14)
             .lineHeight(1.4)
             .wordBreak("break-all")

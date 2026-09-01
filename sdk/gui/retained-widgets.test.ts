@@ -1476,22 +1476,36 @@ test("retained controls synchronize typed native value events", () => {
 
   renderer.emit({ type: "change", id: checkbox.id, value: "on", checked: true });
   renderer.emit({ type: "input", id: slider.id, value: "40" });
-  renderer.emit({ type: "change", id: select.id, value: "all", checked: null });
+  const nativeSelect = select.childNodes[0];
+  renderer.emit({ type: "change", id: nativeSelect.id, value: "all", checked: null });
 
   expect(changes).toEqual([true, 40, "all"]);
   expect(checkbox.state.control.checked).toBe(true);
   expect(checkbox.state.semantics.checked).toBe(true);
   expect(slider.state.control.value).toBe("40");
-  expect(select.state.control.value).toBe("all");
+  expect(nativeSelect.state.control.value).toBe("all");
   expect(root.snapshot().children).toMatchObject([
     { kind: "text-area", state: { control: { value: "Notes" } } },
     { kind: "checkbox" },
     { kind: "slider", state: { control: { min: 0, max: 100, step: 5 } } },
     {
-      kind: "select",
+      kind: "box",
       children: [
-        { kind: "option", state: { content: { text: "All" }, control: { value: "all" } } },
-        { kind: "option", state: { content: { text: "Completed" }, control: { value: "done" } } },
+        {
+          kind: "select",
+          children: [
+            { kind: "option", state: { content: { text: "All" }, control: { value: "all" } } },
+            {
+              kind: "option",
+              state: { content: { text: "Completed" }, control: { value: "done" } },
+            },
+          ],
+        },
+        { kind: "text-run", state: { content: { text: "All" } } },
+        {
+          kind: "text-run",
+          state: { paint: { maskImage: expect.stringContaining("chevron-down-2.svg") } },
+        },
       ],
     },
     { kind: "progress", state: { control: { progress: 0.4, max: 1 } } },
@@ -1509,25 +1523,37 @@ test("grouped selects and bound slider ranges stay semantic", () => {
   ]).value("espeak");
 
   expect(select.snapshot()).toMatchObject({
-    kind: "select",
+    kind: "box",
+    state: { paint: { recipe: "select" } },
     children: [
       {
-        kind: "option-group",
-        state: { content: { text: "SAM" }, semantics: { role: "group", label: "SAM" } },
-        children: [{ kind: "option", state: { control: { value: "sam" } } }],
-      },
-      {
-        kind: "option-group",
-        state: { content: { text: "eSpeak" } },
+        kind: "select",
+        state: { control: { value: "espeak" } },
         children: [
           {
-            kind: "option",
-            state: {
-              content: { text: "classic synth", trailingIcon: "star-solid" },
-              control: { value: "espeak" },
-            },
+            kind: "option-group",
+            state: { content: { text: "SAM" }, semantics: { role: "group", label: "SAM" } },
+            children: [{ kind: "option", state: { control: { value: "sam" } } }],
+          },
+          {
+            kind: "option-group",
+            state: { content: { text: "eSpeak" } },
+            children: [
+              {
+                kind: "option",
+                state: {
+                  content: { text: "classic synth", trailingIcon: "star-solid" },
+                  control: { value: "espeak" },
+                },
+              },
+            ],
           },
         ],
+      },
+      { kind: "text-run", state: { content: { text: "classic synth" } } },
+      {
+        kind: "text-run",
+        state: { paint: { maskImage: expect.stringContaining("chevron-down-2.svg") } },
       },
     ],
   });
@@ -1855,7 +1881,6 @@ test("single-line inputs keep their source-compatible flexible geometry", () => 
         basis: { unit: "px", value: 0 },
         minWidth: { unit: "px", value: 0 },
         height: { unit: "px", value: 26 },
-        minHeight: { unit: "px", value: 26 },
       },
     },
   });
@@ -1868,16 +1893,17 @@ test("flat inputs retain typed compact hover and focus paint", () => {
     state: {
       layout: {
         minWidth: { unit: "px", value: 0 },
-        paddingTop: 2,
+        boxSizing: "border-box",
+        paddingTop: 4,
         paddingRight: 6,
-        paddingBottom: 2,
+        paddingBottom: 4,
         paddingLeft: 6,
       },
       paint: {
-        foreground: fg(0.85),
-        background: { rgb: [0, 0, 0], opacity: 0 },
-        border: { color: { rgb: [0, 0, 0], opacity: 0 }, width: 1, pattern: "solid" },
-        typography: { size: 14, letterSpacing: 0.02 },
+        foreground: fg(0.9),
+        background: bgInput(),
+        border: { color: accent(0.4), width: 1, pattern: "solid" },
+        typography: { family: "mono", size: 14, letterSpacing: 0.03 },
         states: {
           hover: {
             background: accent(0.06),
@@ -1887,6 +1913,7 @@ test("flat inputs retain typed compact hover and focus paint", () => {
             background: bgWindow(),
             foreground: fg(),
             border: { color: accent(0.55), width: 1, pattern: "solid" },
+            outline: { color: accent(0.6), width: 1, pattern: "solid", offset: -1 },
           },
         },
       },
@@ -1902,7 +1929,6 @@ test("flex-none clears an earlier zero basis", () => {
         shrink: 0,
         basis: { unit: "auto" },
         height: { unit: "px", value: 26 },
-        minHeight: { unit: "px", value: 26 },
       },
     },
   });
@@ -2471,7 +2497,10 @@ test("retained DataTable resizes and reorders columns through typed drag geometr
   expect(sizeHeader.state.paint.outline).toMatchObject({ width: 1, offset: -1 });
   renderer.commandResults.push(rect(0, 240), rect(140, 220));
   renderer.emit(drag(nextNameHeader.id, "end", 210, 190));
-  expect(headRow().childNodes.map((cell) => cell.state.content.text)).toEqual(["Size", "Name"]);
+  expect(headRow().childNodes.map((cell) => cell.childNodes[0]?.state.content.text)).toEqual([
+    "Size",
+    "Name",
+  ]);
   expect(bodyRow().childNodes.map((cell) => cell.state.content.text)).toEqual(["12", "Alpha"]);
   table.dispose();
 });

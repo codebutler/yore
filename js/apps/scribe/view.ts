@@ -96,7 +96,7 @@ function dictRowView(
     .active((s) => s.bg(accent(0.12)))
     .focusStyle((s) => s.bg(accent(0.12)).outline(accent(0.7), 1, -1, "dotted"))
     .onClick(() => onInsert(item.snippet))
-    .child(new Span(item.sig).mono().size(12).color(accent(1)).ellipsis());
+    .child(new Span(item.sig).codeFont().size(12).color(accent(1)).ellipsis());
   if (item.desc) {
     btn.child(new Span(item.desc).size(11).color(fg(0.6)).ellipsis()).tooltip(item.desc);
   }
@@ -143,7 +143,7 @@ function dictGroupView(group: DictGroup, onInsert: (s: Snippet) => void): Box {
     .child(new Icon(group.icon))
     .child(new Span(group.label).weight(700));
   if (group.idLabel) {
-    head.child(new Spacer()).child(new Span(group.idLabel).color(fg(0.45)).size(12).mono());
+    head.child(new Spacer()).child(new Span(group.idLabel).color(fg(0.45)).size(12).codeFont());
   }
   const body = new Box().padB(6).bindVisible(open);
   for (const item of group.items) body.child(dictItemView(item, onInsert));
@@ -259,7 +259,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
       .scrollY()
       .padX(10)
       .padY(8)
-      .mono()
+      .codeFont()
       .size(13)
       .lineHeight(1.5)
       .preWrap()
@@ -274,7 +274,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   );
 
   const promptSpan = new Span()
-    .mono()
+    .codeFont()
     .size(13)
     .bindText(computed(() => (promptCont.get() ? "…" : ">")))
     .bindForeground(computed(() => (promptCont.get() ? fg(0.45) : accent(1))));

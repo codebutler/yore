@@ -9,7 +9,7 @@ import {
   RButton,
   CodeBlock,
   RIcon,
-  RSearchField,
+  SearchField,
   Toolbar,
   accent,
   rAccent,
@@ -122,13 +122,13 @@ export function monToolbar(): Toolbar {
 /** .mon-bus-filter — the OS search field, grown to fill the toolbar. The
  *  bound `value` signal keeps the classic normalized contract (trimmed +
  *  lowercased — the store matchers compare against lowercased fields). */
-export function monFilterInput(placeholder: string, value: Signal<string>): RSearchField {
+export function monFilterInput(placeholder: string, value: Signal<string>): SearchField {
   // untrack the seed read: this helper is constructed inside a sub-tab's
   // bindWidget build, and a TRACKED read of `value` there subscribes the
   // whole sub-tab to the filter signal — rebuilding it (and dropping the
   // field's focus) on every keystroke.
   const raw = signal(untrack(() => value.get()));
-  const field = new RSearchField(raw, { placeholder }).grow().minW(80).spellcheck(false);
+  const field = new SearchField(raw, { placeholder }).grow().minW(80).spellcheck(false);
   field.own(effect(() => value.set(raw.get().trim().toLowerCase())));
   return field;
 }

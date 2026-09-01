@@ -88,7 +88,7 @@ function initializePathBar(
   let highlightIndex = -1;
   let completionToken = 0;
 
-  root.flexRow().items("stretch").gap(6).growAuto().minW(0).classicMono();
+  root.flexRow().items("stretch").gap(6).growAuto().minW(0).mono();
 
   const navBox = new RBox()
     .flexRow()
@@ -128,7 +128,7 @@ function initializePathBar(
       .w(28)
       .padX(0)
       .padY(0)
-      .color(rForeground())
+      .color(rForeground(0.9))
       .noBorder()
       .hover((style) => style.bg(rAccent(0.12)))
       .active((style) => style.bg(rAccent(0.12)))
@@ -362,6 +362,8 @@ function initializePathBar(
         .growAuto()
         .wFull()
         .minW(0)
+        .size("inherit")
+        .letterSpacing("inherit")
         .noBorder()
         .m(0)
         .padX(0)
@@ -398,9 +400,11 @@ function initializePathBar(
     const rootButton = new RGhostButton()
       .text("/")
       .flexNone()
+      .size("inherit")
       .noBorder()
       .padX(4)
       .padY(1)
+      .lineHeight("normal")
       .color(rAccent(0.95))
       .hover((style) => style.underline());
     if (segments.length === 0) rootButton.disabled().color(rForeground(0.95)).cursor("default");
@@ -419,9 +423,11 @@ function initializePathBar(
       const button = new RGhostButton()
         .text(segment)
         .flexNone()
+        .size("inherit")
         .noBorder()
         .padX(4)
         .padY(1)
+        .lineHeight("normal")
         .color(rAccent(0.95))
         .hover((style) => style.underline());
       if (index === segments.length - 1) {

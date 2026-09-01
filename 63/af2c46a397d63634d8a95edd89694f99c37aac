@@ -1,0 +1,72 @@
+js/apps/butler/view.ts
+  s_c3b6ea9ab7a35c::t_b393b9ff87be13 19
+js/apps/internals/view-registry.ts
+  s_c3b6ea9ab7a35c::t_894a0b587f66ca 193-195
+js/apps/stickies/view.ts
+  s_c3b6ea9ab7a35c::t_fea400c1ada133 19
+js/apps/mail/compose-view.ts
+  s_c3b6ea9ab7a35c::t_b393b9ff87be13 12
+js/apps/buzz/chat-room-view.ts
+  s_c3b6ea9ab7a35c::t_4f1d31459cd252 285
+  s_c3b6ea9ab7a35c::t_25da2e61f376e2 293-294
+  s_c3b6ea9ab7a35c::t_2a3c43d8a274fa 290-292
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_579c05babcc3a9 14
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_579c05babcc3a9 219
+sdk/gui/widgets/text-area.ts
+  s_c3b6ea9ab7a35c::t_579c05babcc3a9 22-25
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_c805e7111fcfb3 1571-1607,1609-1616
+  s_c3b6ea9ab7a35c::t_f7fd8106bf5311 1608
+js/apps/wire/view.ts
+  s_c3b6ea9ab7a35c::t_894a0b587f66ca 34,738-740
+js/apps/settings-network/view.ts
+  s_c3b6ea9ab7a35c::t_b393b9ff87be13 30
+js/apps/weave/view.ts
+  s_c3b6ea9ab7a35c::t_b393b9ff87be13 26
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_8127c48618490d 83,139,154
+js/apps/beacon/view.ts
+  s_c3b6ea9ab7a35c::t_b393b9ff87be13 33
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_fea400c1ada133 1031-1037
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_4f1d31459cd252 390
+js/apps/cards/view.ts
+  s_c3b6ea9ab7a35c::t_b393b9ff87be13 13
+js/apps/buzz/im-window-view.ts
+  s_c3b6ea9ab7a35c::t_4f1d31459cd252 244
+  s_c3b6ea9ab7a35c::t_25da2e61f376e2 252-253
+  s_c3b6ea9ab7a35c::t_2a3c43d8a274fa 249-251
+js/apps/chirp/chirp-window.ts
+  s_c3b6ea9ab7a35c::t_b7a16dfe3c90e4 196-208
+  s_c3b6ea9ab7a35c::t_2a3c43d8a274fa 210,241
+  s_c3b6ea9ab7a35c::t_05dcc564eae35b 34,214-216
+sdk/gui/widgets/widget.ts
+  s_c3b6ea9ab7a35c::t_579c05babcc3a9 12,184-185
+  s_c3b6ea9ab7a35c::t_4f1d31459cd252 186,790-793,908
+  s_c3b6ea9ab7a35c::t_2a3c43d8a274fa 754-757,900-907
+  s_c3b6ea9ab7a35c::t_ed8d301987485b 187
+  s_c3b6ea9ab7a35c::t_18118e3644e31b 909
+js/apps/buzz/dialogs.ts
+  s_c3b6ea9ab7a35c::t_b393b9ff87be13 15
+sdk/gui/widgets/text-control.ts
+  s_c3b6ea9ab7a35c::t_579c05babcc3a9 8-9,13-15,79-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "63af2c46a397d63634d8a95edd89694f99c37aac",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

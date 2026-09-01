@@ -1,0 +1,71 @@
+sdk/gui/widgets/widget.ts
+  s_c3b6ea9ab7a35c::t_20d4b5db55a320 93,263-266,663-666,849
+sdk/gui/widgets/image.ts
+  s_c3b6ea9ab7a35c::t_20d4b5db55a320 25-28
+js/quick-look.ts
+  s_c3b6ea9ab7a35c::t_20d4b5db55a320 194-196,430,434-438
+  s_c3b6ea9ab7a35c::t_de5973de72aa98 73,75,81,386,444,676
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_b970e6967708f6 98,1159-1163,1171,1174-1175,1177
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_de6854c74c6164 83,128
+js/apps/executor/hub-view.ts
+  s_c3b6ea9ab7a35c::t_9008eea56dd2e3 81
+js/apps/chirp/view.ts
+  s_c3b6ea9ab7a35c::t_20d4b5db55a320 212-214,561
+  s_c3b6ea9ab7a35c::t_de5973de72aa98 165,230
+  s_c3b6ea9ab7a35c::t_0536c849a5c9d3 292
+sdk/gui/widgets/img.ts
+  s_c3b6ea9ab7a35c::t_20d4b5db55a320 20-23
+js/apps/buzz/buzz-window.ts
+  s_c3b6ea9ab7a35c::t_20d4b5db55a320 132
+scripts/visual/shoot-windows.mjs
+  s_c3b6ea9ab7a35c::t_0536c849a5c9d3 700-701
+  s_c3b6ea9ab7a35c::t_ae614f78ab1f3e 771-805,817-818
+  s_c3b6ea9ab7a35c::t_2cf6cbb03c02ee 808-811
+  s_c3b6ea9ab7a35c::t_983d763b6fe032 274,317-328,538-540
+  s_c3b6ea9ab7a35c::t_0a39488aec74b1 806-807,812-816
+  s_c3b6ea9ab7a35c::t_7eefc682ed12c1 689,751-770
+  s_c3b6ea9ab7a35c::t_892c5f7b8cb759 690-699,702-713
+sdk/gui/widgets/image.test.ts
+  s_c3b6ea9ab7a35c::t_b970e6967708f6 2,14-20
+  s_b7012d5d0d0877::t_5b2612aef84f3f 21
+js/version-history.ts
+  s_c3b6ea9ab7a35c::t_20d4b5db55a320 113-115,117-118,123
+js/apps/chirp/chirp-window.ts
+  s_c3b6ea9ab7a35c::t_20d4b5db55a320 126,128-129
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_20d4b5db55a320 134,461,470
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_de6854c74c6164 14
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_20d4b5db55a320 269
+  s_c3b6ea9ab7a35c::t_9008eea56dd2e3 3509
+  s_c3b6ea9ab7a35c::t_de6854c74c6164 176
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_20d4b5db55a320 445-446,947-949
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "ac1a3acf36d8b3596c3b910a95d1acf707fb69bf",
+  "prompts": {},
+  "sessions": {
+    "s_b7012d5d0d0877": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "fbe6f47a-2ae3-47dd-9adf-24172378b1b2",
+        "model": "grok-4.6"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -14,16 +14,7 @@
 // root + title + key routing),
 // which the app fills from its yore-window; the toolkit never imports app chrome.
 
-import {
-  signal,
-  computed,
-  effect,
-  root,
-  onCleanup,
-  mapArray,
-  type ReadSignal,
-  type Signal,
-} from "./reactive.ts";
+import { signal, effect, root, onCleanup, mapArray, type ReadSignal } from "./reactive.ts";
 import {
   Virtualizer,
   elementScroll,
@@ -205,7 +196,7 @@ export type {
 export { RSpacer, RSpacer as Spacer } from "./widgets/spacer.ts";
 export { RStatTile } from "./widgets/stat-tile.ts";
 export { RStatusToggle } from "./widgets/status-toggle.ts";
-export { RTabbedPane } from "./widgets/tabbed-pane.ts";
+export { RTabbedPane, RTabbedPane as TabbedPane } from "./widgets/tabbed-pane.ts";
 export { RTable, RTable as Table } from "./widgets/table.ts";
 export { RTableBody, RTableBody as TableBody } from "./widgets/table-body.ts";
 export { RTableCell, RTableCell as TableCell } from "./widgets/table-cell.ts";
@@ -2548,148 +2539,6 @@ export class ListDetail extends SplitView {
 // Keep this in sync with js/app-styles.js's `WINDOW_BODY_CSS` — an earlier
 // version drifted (tasks' bespoke values) and no longer matched real
 // yore-statusbar elements sitting in neighboring windows.
-// A tab strip — renders the OS tab look directly (no wrapped custom
-// element; the classic `<yore-tabs>`/`<yore-tab>` chrome this once wrapped is
-// retired). Adapts to a Signal: clicking a tab sets the signal; setting the
-// signal programmatically re-derives the active tab's `.is-selected` state
-// from the SAME `.selected()` binding driving the click path — there's no
-// separate imperative sync to fall out of step. The strip never wraps
-// (overflow-x scrolls) — same as the classic strip.
-//
-// `TabStripBase` styles `this` (its OWN root element) as the flex tablist
-// container, so a subclass's root IS the strip — no extra wrapper div,
-// matching the classic `<yore-tabs>` host. `TabItem` is its own Widget
-// subclass for the same reason: the inline `padding`/`border-color`/
-// `font-weight` combinations here have no dedicated fluent method, so they
-// need the protected `.set()` escape hatch, which (by design) only a
-// Widget subclass's own constructor can reach.
-abstract class TabStripBase extends Widget {
-  protected constructor(subtle: boolean) {
-    super("div");
-    this.set("display", "flex")
-      .set("flex-wrap", "nowrap")
-      .gap(2)
-      .set("padding", subtle ? "3px 6px 0" : "4px 6px 0")
-      .bg(subtle ? "transparent" : accent(0.08))
-      .set("border-bottom", `1px solid ${accent(subtle ? 0.3 : 0.4)}`)
-      .set("overflow-x", "auto")
-      .set("overflow-y", "hidden")
-      .set("scrollbar-width", "thin");
-    this.node.setAttribute("role", "tablist");
-  }
-}
-class TabItem extends Widget {
-  constructor(
-    value: string,
-    label: string,
-    current: Signal<string>,
-    subtle: boolean,
-    trailing?: Widget,
-    onActivate?: (value: string) => void,
-  ) {
-    super("div");
-    this.font("'VT323', monospace")
-      .size(subtle ? 13 : 14)
-      .set("padding", subtle ? "2px 10px 3px" : "4px 14px 5px")
-      .border(accent(subtle ? 0.25 : 0.3))
-      .set("border-bottom", "none")
-      .bg(accent(subtle ? 0.03 : 0.04))
-      .color(fg(subtle ? 0.6 : 0.65))
-      .cursor("pointer")
-      .set("margin-bottom", "-1px")
-      .set("white-space", "nowrap")
-      .flex("0 0 auto")
-      // inline-flex, not inline-block: a block-level trailing widget (the
-      // YoreNet tab LEDs' Dot) would otherwise wrap to a second line under
-      // the label; the label text becomes an anonymous flex item.
-      .set("display", "inline-flex")
-      .set("align-items", "center")
-      .gap(6)
-      .noSelect()
-      .set("outline", "none")
-      .text(label)
-      .hover((s) => s.color(fg(0.9)))
-      .focusStyle((s) => s.outline(`1px dotted ${accent(0.85)}`).outlineOffset(-3), {
-        visible: true,
-      })
-      .selected(
-        computed(() => current.get() === value),
-        (s) =>
-          s
-            .bg(accent(subtle ? 0.12 : 0.16))
-            .color(fg(0.95))
-            .border(accent(subtle ? 0.5 : 0.65))
-            .borderBottom(accent(subtle ? 0.12 : 0.16))
-            .weight(600),
-      )
-      .onClick(() => {
-        current.set(value);
-        onActivate?.(value);
-      });
-    this.node.setAttribute("role", "tab");
-    this.node.setAttribute("tabindex", "0");
-    this.node.setAttribute("data-value", value);
-    this.own(
-      effect(() =>
-        this.node.setAttribute("aria-selected", current.get() === value ? "true" : "false"),
-      ),
-    );
-    this.own(
-      listen(this.node, "keydown", (e) => {
-        const ke = e as KeyboardEvent;
-        if ((ke.key === "Enter" || ke.key === " ") && !ke.repeat) {
-          ke.preventDefault();
-          this.click();
-        }
-      }),
-    );
-    if (trailing) this.child(trailing);
-  }
-}
-// A tab strip that also owns pane visibility — the tabs+bound-panes pattern
-// weave (devtabs) and help (Contents/Index) hand-rolled, each tab optionally
-// carrying a `trailing` widget (weave's Console error-count badge).
-// `.pane(value, w)` wires `w.bindVisible(computed(() => current.get() ===
-// value))` — the widget itself is NOT attached here (panes commonly live in
-// a sibling container with their own flex layout, as in weave's devtabs-
-// above/panes-beside split), so callers place panes wherever the layout needs.
-export interface TabbedPaneTab {
-  value: string;
-  label: string;
-  /** Rendered after the label inside the tab (e.g. an error-count badge). */
-  trailing?: Widget;
-}
-export class TabbedPane extends TabStripBase {
-  private readonly current: Signal<string>;
-  private readonly changeCallbacks: Array<(value: string) => void> = [];
-  constructor(
-    tabs: ReadonlyArray<TabbedPaneTab>,
-    current: Signal<string>,
-    opts: { variant?: "subtle" } = {},
-  ) {
-    const subtle = opts.variant === "subtle";
-    super(subtle);
-    this.current = current;
-    for (const t of tabs) {
-      this.child(
-        new TabItem(t.value, t.label, current, subtle, t.trailing, (value) => {
-          for (const callback of this.changeCallbacks) callback(value);
-        }),
-      );
-    }
-  }
-  /** Bind a pane's visibility to this strip's value — register once per
-   *  tab value. Returns `this` (not the pane) so registrations chain. */
-  pane(value: string, widget: Widget): this {
-    widget.bindVisible(computed(() => this.current.get() === value));
-    return this;
-  }
-  onChange(fn: (value: string) => void): this {
-    this.changeCallbacks.push(fn);
-    return this;
-  }
-}
-
 // A label+control row: a fixed-width, right-aligned label followed by one or
 // more control widgets in a flex row (`flexRow()`'s default center-alignment
 // applies unless `opts.align` overrides it — a row whose control is taller

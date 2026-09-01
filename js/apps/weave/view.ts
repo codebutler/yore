@@ -31,7 +31,7 @@ import {
   RSplitView as SplitView,
   Toolbar,
   ToolButton,
-  RTabbedPane as TabbedPane,
+  TabbedPane,
   WebView,
   Tree,
   Badge,

@@ -28,7 +28,7 @@ import {
   RBox as Box,
   Label,
   Icon,
-  RTabbedPane as TabbedPane,
+  TabbedPane,
   HtmlDocument,
   Toolbar,
   NavGroup,

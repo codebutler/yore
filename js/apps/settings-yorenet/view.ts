@@ -14,7 +14,7 @@ import {
   RWindow as Window,
   RBox as Box,
   Dot,
-  RTabbedPane as TabbedPane,
+  TabbedPane,
   StatusBar,
   Span,
   rSuccess as success,

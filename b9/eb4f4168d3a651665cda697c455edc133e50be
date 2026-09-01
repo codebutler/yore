@@ -1,0 +1,37 @@
+js/apps/tasks/view.ts
+  s_c3b6ea9ab7a35c::t_722a59a32360af 14
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_722a59a32360af 250
+js/apps/omnia/view.ts
+  s_c3b6ea9ab7a35c::t_722a59a32360af 25
+js/apps/settings-screensaver/view.ts
+  s_c3b6ea9ab7a35c::t_722a59a32360af 19
+js/apps/executor/hub-view.ts
+  s_c3b6ea9ab7a35c::t_c93200bcdfacd9 25,32,231-232
+js/apps/settings-packages/view.ts
+  s_c3b6ea9ab7a35c::t_722a59a32360af 21
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_722a59a32360af 14
+js/apps/beacon/view.ts
+  s_c3b6ea9ab7a35c::t_722a59a32360af 41
+js/apps/installer/view.ts
+  s_c3b6ea9ab7a35c::t_722a59a32360af 18
+js/apps/help/view.ts
+  s_c3b6ea9ab7a35c::t_722a59a32360af 38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "b9eb4f4168d3a651665cda697c455edc133e50be",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

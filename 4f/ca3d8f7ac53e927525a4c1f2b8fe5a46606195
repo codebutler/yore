@@ -1,0 +1,35 @@
+js/taskbar/start-menu.ts
+  s_c3b6ea9ab7a35c::t_a3f6cbe7eade23 788-790
+  s_c3b6ea9ab7a35c::t_f924d93358eb7d 512-520,525,528,546,780-784
+  s_c3b6ea9ab7a35c::t_946506795f03f1 751-754,786-787,792-795
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_a92b175afdaca5 70,233-240,273-274,1159,1484,2354,2526
+js/icon-glyph.ts
+  s_c3b6ea9ab7a35c::t_a92b175afdaca5 47,275-279
+js/gui-app.ts
+  s_c3b6ea9ab7a35c::t_a92b175afdaca5 32-33
+scripts/visual/shoot-windows.mjs
+  s_c3b6ea9ab7a35c::t_b7585a75bbd836 35,403-409,929
+  s_c3b6ea9ab7a35c::t_492fa1b8798bc7 631-634,638,640-641,645
+  s_c3b6ea9ab7a35c::t_24462f2e0ba086 479-483
+  s_c3b6ea9ab7a35c::t_cab800ae70c0c5 622-630,635-637,639,642-644,646-648,656-660,662-663
+  s_c3b6ea9ab7a35c::t_d9283a86c934f4 661
+scripts/visual/README.md
+  s_c3b6ea9ab7a35c::t_f66b47b7b901bd 14-19,38-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "4fca3d8f7ac53e927525a4c1f2b8fe5a46606195",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

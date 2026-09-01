@@ -247,7 +247,7 @@ export { RToolbar, RToolbar as Toolbar } from "./widgets/toolbar.ts";
 export { RMenuButton, RMenuButton as MenuButton } from "./widgets/menu-button.ts";
 export { RIconButton, RIconButton as IconButton } from "./widgets/icon-button.ts";
 export { RStatusBar } from "./widgets/status-bar.ts";
-export { RListRow } from "./widgets/list-row.ts";
+export { RListRow, RListRow as ListRow } from "./widgets/list-row.ts";
 export { RSplitView, type RSplitViewOptions } from "./widgets/split-view.ts";
 export {
   RVirtualList,
@@ -2888,46 +2888,6 @@ export class FormRow extends Box {
 // content always lands BETWEEN leading and trailing regardless of call order.
 // Density/padding stay per-property overridable; works as an each()/virtualList
 // render row like any other Box.
-export class ListRow extends Box {
-  private _trailing?: Widget;
-
-  constructor(
-    opts: {
-      leading?: Widget | RetainedWidget;
-      trailing?: Widget;
-      selected?: ReadSignal<boolean>;
-      onClick?: (e: ClickInfo) => void;
-      borderBottom?: boolean;
-    } = {},
-  ) {
-    super();
-    this.flexRow()
-      .items("center")
-      .gap(8)
-      .padY(6)
-      .padX(10)
-      .cursor("pointer")
-      .hover((s) => s.bg(accent(0.1)));
-    if (opts.borderBottom) this.borderBottom(accent(0.15));
-    if (opts.leading) super.child(opts.leading);
-    if (opts.selected) this.selected(opts.selected, (s) => s.bg(accent(0.2)));
-    if (opts.onClick) this.onClick(opts.onClick);
-    if (opts.trailing) {
-      this._trailing = opts.trailing;
-      super.child(opts.trailing);
-    }
-  }
-
-  override child(w: Widget): this {
-    if (this._trailing) {
-      this.insertChildBefore(w, this._trailing);
-      this.disposers.push(() => w.dispose());
-      return this;
-    }
-    return super.child(w);
-  }
-}
-
 // Titled bordered panel — the toolkit's `.yore-panel` (css/base.css): uppercase
 // dim title band + content below, in an accent-tinted bordered box. Used for
 // stat cards, sidebar sections, monitor panels (internals' perf meters, VFS

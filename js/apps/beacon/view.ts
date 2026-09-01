@@ -38,7 +38,7 @@ import {
   Sidebar,
   RSplitView as SplitView,
   Dot,
-  RListRow as ListRow,
+  ListRow,
   type SidebarGroup,
   type SidebarItemSpec,
   RWidget as Widget,

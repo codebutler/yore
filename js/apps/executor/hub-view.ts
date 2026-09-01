@@ -22,13 +22,14 @@ import {
   Icon,
   Img,
   ListRow,
+  RBox as RetainedBox,
   TabbedPane,
   StatusBar,
   FormRow,
   Select,
   Checkbox,
   Panel,
-  each,
+  retainedEach,
   signal,
   fg,
   rForeground,
@@ -227,8 +228,8 @@ export function buildExecutorHubView(
   );
 
   // ── Installed Apps: a scrolling list of launchable Mac software ──
-  const list = new Box().flexCol().grow().minW(0).scrollY();
-  each(
+  const list = new RetainedBox().flexCol().grow().minW(0).scrollY();
+  retainedEach(
     opts.apps,
     (app) =>
       new ListRow({

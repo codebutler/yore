@@ -11,7 +11,7 @@ import {
   Icon,
   Input,
   Label,
-  RListRow as ListRow,
+  ListRow,
   Segmented,
   RStatusBar as StatusBar,
   bindKeyed,

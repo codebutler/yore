@@ -18,7 +18,7 @@ import {
   Icon,
   Span,
   RStatusBar as StatusBar,
-  RListRow as ListRow,
+  ListRow,
   retainedEach as each,
   rAccent as accent,
   rForeground as fg,

@@ -35,7 +35,7 @@ import {
   Tree,
   Span,
   RSplitView as SplitView,
-  RListRow as ListRow,
+  ListRow,
   bindRetained as bindWidget,
   rAccent as accent,
   rForeground as fg,

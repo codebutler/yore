@@ -15,7 +15,7 @@ import {
   Checkbox,
   Icon,
   Progress,
-  RListRow as ListRow,
+  ListRow,
   bindRetained as bindWidget,
   rAccent as accent,
   rForeground as fg,

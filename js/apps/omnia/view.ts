@@ -22,7 +22,7 @@ import {
   Span,
   RStatusBar as StatusBar,
   GhostButton,
-  RListRow as ListRow,
+  ListRow,
   Input,
   NavGroup,
   Toolbar,

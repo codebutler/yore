@@ -16,7 +16,7 @@ import {
   Checkbox,
   Select,
   Icon,
-  RListRow as ListRow,
+  ListRow,
   rAccent as accent,
   rForeground as fg,
   rTransparent as transparent,

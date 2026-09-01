@@ -1,0 +1,66 @@
+js/apps/settings-packages/view.ts
+  s_c3b6ea9ab7a35c::t_a610b248a14255 20
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_a610b248a14255 249
+js/apps/settings-network/view.ts
+  s_c3b6ea9ab7a35c::t_a610b248a14255 32
+js/apps/glyphs/view.ts
+  s_c3b6ea9ab7a35c::t_ad9429ab06ac25 30,242
+js/apps/viewer/view.ts
+  s_c3b6ea9ab7a35c::t_ad9429ab06ac25 342
+js/apps/usage/view.ts
+  s_c3b6ea9ab7a35c::t_a610b248a14255 19
+js/apps/filer/view.ts
+  s_c3b6ea9ab7a35c::t_56a374f35b4d00 27,182
+js/apps/machines/view.ts
+  s_c3b6ea9ab7a35c::t_a610b248a14255 18
+js/apps/tama/view.ts
+  s_c3b6ea9ab7a35c::t_a610b248a14255 15
+js/apps/buzz/scripts/console-view.ts
+  s_c3b6ea9ab7a35c::t_a610b248a14255 7
+js/apps/wine/catalog-view.ts
+  s_c3b6ea9ab7a35c::t_a610b248a14255 15
+js/apps/beacon/view.ts
+  s_c3b6ea9ab7a35c::t_a610b248a14255 35
+js/apps/omnia/view.ts
+  s_c3b6ea9ab7a35c::t_a610b248a14255 23
+js/apps/machines/vm-view.ts
+  s_c3b6ea9ab7a35c::t_ad9429ab06ac25 28,38,376,381-382
+js/apps/tasks/view.ts
+  s_c3b6ea9ab7a35c::t_a610b248a14255 16
+js/apps/slide/view.ts
+  s_c3b6ea9ab7a35c::t_ad9429ab06ac25 32,52,186,193,197,202,214
+  s_c3b6ea9ab7a35c::t_4c75fc2f94efbf 196
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_a610b248a14255 14
+js/apps/scribe/view.ts
+  s_c3b6ea9ab7a35c::t_a610b248a14255 18
+js/apps/surf/view.ts
+  s_c3b6ea9ab7a35c::t_a610b248a14255 31
+js/apps/settings-yorenet/view.ts
+  s_c3b6ea9ab7a35c::t_a610b248a14255 18
+js/apps/archiver/view.ts
+  s_c3b6ea9ab7a35c::t_a610b248a14255 15
+js/apps/weave/view.ts
+  s_c3b6ea9ab7a35c::t_a610b248a14255 28
+js/apps/text/view.ts
+  s_c3b6ea9ab7a35c::t_a610b248a14255 18
+js/apps/page/view.ts
+  s_c3b6ea9ab7a35c::t_a610b248a14255 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "c9ff24b316f6068a4651617b2eceba94808afb74",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

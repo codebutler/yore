@@ -1,0 +1,53 @@
+js/apps/settings-display/view.ts
+  s_c3b6ea9ab7a35c::t_eeb78050fc9f69 16
+js/apps/calendar/calendar-editor-window.ts
+  s_c3b6ea9ab7a35c::t_0a448423288154 10,91,93,116,118
+  s_c3b6ea9ab7a35c::t_6dfbc1a8625678 117
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_eeb78050fc9f69 142
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_6cb5f81b7dd728 138-152
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_6cb5f81b7dd728 454-459
+js/apps/burst/panels.ts
+  s_c3b6ea9ab7a35c::t_0a448423288154 34,203-210
+  s_c3b6ea9ab7a35c::t_730254efa87cf4 224
+sdk/gui/widgets/button.test.ts
+  s_c3b6ea9ab7a35c::t_6cb5f81b7dd728 78-92
+js/apps/settings-network/view.ts
+  s_c3b6ea9ab7a35c::t_eeb78050fc9f69 25
+sdk/gui/widgets/form-row.test.ts
+  s_c3b6ea9ab7a35c::t_9f459e51c8a681 1-16,18-31,33
+  s_c3b6ea9ab7a35c::t_7553d4aca555d2 17,32
+js/apps/machines/settings-view.ts
+  s_c3b6ea9ab7a35c::t_eeb78050fc9f69 19
+sdk/gui/widgets/widget.ts
+  s_c3b6ea9ab7a35c::t_03af79940d8a7f 138-143,145,174
+  s_c3b6ea9ab7a35c::t_6cb5f81b7dd728 144,146-163,171-173,175-179,412-418,421
+scripts/e2e/retained-section-headers.mjs
+  s_c3b6ea9ab7a35c::t_18a4cafb8c5e8e 26-29,46,92
+  s_c3b6ea9ab7a35c::t_d4b3f268c05315 14-18
+  s_c3b6ea9ab7a35c::t_0b6751bdbfb528 94-95
+  s_c3b6ea9ab7a35c::t_0da7f9b7d7417f 8,25,30-39
+  s_c3b6ea9ab7a35c::t_82f1e1373364ad 96-131
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_eeb78050fc9f69 14
+js/apps/settings-speech/view.ts
+  s_c3b6ea9ab7a35c::t_eeb78050fc9f69 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "df98ca62a3dd16ccc0d29de0c588cf09185ffd71",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

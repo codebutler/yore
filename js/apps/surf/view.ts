@@ -28,7 +28,7 @@ import {
   RBox as Box,
   Label,
   Input,
-  RStatusBar as StatusBar,
+  StatusBar,
   StatusToggle,
   RSplitView as SplitView,
   Toolbar,

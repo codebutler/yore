@@ -29,7 +29,7 @@ import {
   rAccent,
   fg,
   bgWindow,
-  type ClickInfo,
+  type PressSample,
   type ShareStatusInfo,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -49,7 +49,7 @@ export interface SlideViewOpts {
   onPrev: () => void;
   onNext: () => void;
   /** The card label was clicked — open the jump menu anchored at its bounds. */
-  onCardLabelClick: (e: ClickInfo) => void;
+  onCardLabelClick: (e: PressSample) => void;
   onPaintToolPick: (tool: string) => void;
   onPaintSize: (size: number) => void;
   onShareStatusClick: () => void;
@@ -183,23 +183,23 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
     .icon("chevron-right")
     .tooltip("Next Card")
     .onClick(() => opts.onNext());
-  const label = new Box()
+  const label = new RBox()
     .grow()
     .align("center")
     .cursor("pointer")
     .selectable()
     .bindText(cardLabel)
     .onClick((e) => opts.onCardLabelClick(e));
-  const chip = new Box()
+  const chip = new RBox()
     .size(12)
     .letterSpacing(0.08)
-    .upper()
-    .color(accent())
+    .uppercase()
+    .color(rAccent())
     .padX(6)
     .padY(2)
     .mR(6)
     .rounded(3)
-    .border(accent(0.5))
+    .border(rAccent(0.5))
     .bindText(layerChip)
     .bindHidden(computed(() => layerChip.get() === ""));
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
@@ -211,10 +211,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
     .child(chip)
     .child(nextBtn);
   statusbar.child(shareStatus);
-  statusbar.bindStyle(
-    "display",
-    computed(() => (playActive.get() ? "none" : "flex")),
-  );
+  statusbar.bindVisible(computed(() => !playActive.get()));
 
   const root = new Window(chrome)
     .flexCol()

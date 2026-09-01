@@ -15,7 +15,7 @@ import {
   Label,
   GhostButton,
   Icon,
-  RStatusBar as StatusBar,
+  StatusBar,
   Spacer,
   RSplitView as SplitView,
   CodeEditor,

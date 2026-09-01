@@ -27,6 +27,7 @@ import {
   EmptyState,
   each,
   bindWidget,
+  bindRetained,
   viewportHydrator,
   signal,
   computed,
@@ -238,7 +239,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     span.child(new Span().text(" CC BY 3.0"));
     return span;
   }
-  const statusLine = bindWidget(() => {
+  const statusLine = bindRetained(() => {
     const line = new Span();
     const d = data.get();
     if (!d) return line;

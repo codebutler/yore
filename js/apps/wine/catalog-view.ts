@@ -12,7 +12,7 @@ import {
   Toolbar,
   ToolButton,
   Spacer,
-  RStatusBar as StatusBar,
+  StatusBar,
   Sidebar,
   RSplitView as SplitView,
   SearchField,

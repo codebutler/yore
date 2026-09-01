@@ -246,7 +246,7 @@ export { RListbox, type RListboxOptions } from "./widgets/listbox.ts";
 export { RToolbar, RToolbar as Toolbar } from "./widgets/toolbar.ts";
 export { RMenuButton, RMenuButton as MenuButton } from "./widgets/menu-button.ts";
 export { RIconButton, RIconButton as IconButton } from "./widgets/icon-button.ts";
-export { RStatusBar } from "./widgets/status-bar.ts";
+export { RStatusBar, RStatusBar as StatusBar } from "./widgets/status-bar.ts";
 export { RListRow, RListRow as ListRow } from "./widgets/list-row.ts";
 export { RSplitView, type RSplitViewOptions } from "./widgets/split-view.ts";
 export {
@@ -2674,22 +2674,6 @@ export class ListDetail extends SplitView {
 // Keep this in sync with js/app-styles.js's `WINDOW_BODY_CSS` — an earlier
 // version drifted (tasks' bespoke values) and no longer matched real
 // yore-statusbar elements sitting in neighboring windows.
-export class StatusBar extends Box {
-  constructor() {
-    super();
-    this.flexRow()
-      .minH(26)
-      .padY(4)
-      .padX(10)
-      .borderTop(accent(0.3))
-      .bg(accent(0.06))
-      .size(14)
-      .color(fg(0.5))
-      .nowrap()
-      .boxBorder();
-  }
-}
-
 // A tab strip — renders the OS tab look directly (no wrapped custom
 // element; the classic `<yore-tabs>`/`<yore-tab>` chrome this once wrapped is
 // retired). Adapts to a Signal: clicking a tab sets the signal; setting the

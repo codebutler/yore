@@ -32,7 +32,7 @@ import {
   Input,
   TextArea,
   Tabs,
-  RStatusBar as StatusBar,
+  StatusBar,
   Toolbar,
   Badge,
   Sidebar,

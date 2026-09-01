@@ -20,7 +20,7 @@ import {
   ToolbarSeparator,
   Spacer,
   Select,
-  RStatusBar as StatusBar,
+  StatusBar,
   ShareStatus,
   rAccent as accent,
   rForeground as fg,

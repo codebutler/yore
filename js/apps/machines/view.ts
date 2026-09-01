@@ -15,7 +15,7 @@ import {
   RButton as Button,
   Checkbox,
   Input,
-  RStatusBar as StatusBar,
+  StatusBar,
   Label,
   EmptyState,
   Toolbar,

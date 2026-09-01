@@ -12,7 +12,7 @@ import {
   GhostButton,
   Label,
   Spacer,
-  RStatusBar as StatusBar,
+  StatusBar,
   StatusToggle,
   RWindow as Window,
   rAccent as accent,

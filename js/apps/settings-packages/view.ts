@@ -17,7 +17,7 @@ import {
   RButton as Button,
   Icon,
   Span,
-  RStatusBar as StatusBar,
+  StatusBar,
   ListRow,
   retainedEach as each,
   rAccent as accent,

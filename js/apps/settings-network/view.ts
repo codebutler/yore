@@ -29,7 +29,7 @@ import {
   Input,
   TextArea,
   Icon,
-  RStatusBar as StatusBar,
+  StatusBar,
   Notice,
   Select,
   Dot,

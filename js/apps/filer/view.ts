@@ -24,12 +24,12 @@ import {
   Icon,
   Label,
   SearchField,
+  StatusBar,
   rButton,
   rAccent,
   rForeground,
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
-import { RStatusBar as RetainedStatusBar } from "../../../sdk/gui/toolkit.ts";
 import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import type { TreeNodeData } from "./store.ts";
@@ -179,7 +179,7 @@ export function buildFilerView(
     tipOff: "Show sidebar",
   });
   const statusLabel = new Label().selectable().bindText(statusText);
-  const retainedStatus = new RetainedStatusBar().gap(6).child(sidebarToggle).child(statusLabel);
+  const retainedStatus = new StatusBar().gap(6).child(sidebarToggle).child(statusLabel);
   const status = new Box();
   status.child(retainedStatus);
 

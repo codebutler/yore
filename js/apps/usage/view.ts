@@ -16,7 +16,7 @@ import {
   ToolButton,
   RSplitView as SplitView,
   DataTable,
-  RStatusBar as StatusBar,
+  StatusBar,
   EmptyState,
   RCanvas as Canvas,
   rAccent as accent,

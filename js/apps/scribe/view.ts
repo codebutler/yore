@@ -15,7 +15,7 @@ import {
   Icon,
   RButton as Button,
   Input,
-  RStatusBar as StatusBar,
+  StatusBar,
   Spacer,
   RSplitView as SplitView,
   EmptyState,

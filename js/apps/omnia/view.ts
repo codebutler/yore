@@ -20,7 +20,7 @@ import {
   RBox as Box,
   Label,
   Span,
-  RStatusBar as StatusBar,
+  StatusBar,
   GhostButton,
   ListRow,
   Input,

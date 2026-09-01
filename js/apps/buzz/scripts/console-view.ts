@@ -4,7 +4,7 @@
 import {
   CodeBlock,
   Span,
-  RStatusBar as StatusBar,
+  StatusBar,
   RWindow as Window,
   rWindow as bgWindow,
   rDanger as danger,

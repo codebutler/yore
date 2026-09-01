@@ -25,7 +25,7 @@ import {
   Input,
   TextArea,
   Select,
-  RStatusBar as StatusBar,
+  StatusBar,
   Spacer,
   StatusToggle,
   RSplitView as SplitView,

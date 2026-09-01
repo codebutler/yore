@@ -339,7 +339,7 @@ export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): Vi
   // ── Status bar ───────────────────────────────────────────────────
   const status = new StatusBar()
     .child(new Label().selectable().bindText(statusPageText))
-    .child(new Box().grow())
+    .child(new RBox().grow())
     .child(new Label().selectable().tabularNums().bindText(statusZoomText));
 
   const root = new Window(chrome).fill().minH(0).child(toolbar).child(main).child(status);

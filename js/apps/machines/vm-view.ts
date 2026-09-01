@@ -25,6 +25,7 @@
 import {
   Window,
   Box,
+  RBox,
   Span,
   Icon,
   RButton,
@@ -34,11 +35,10 @@ import {
   Spacer,
   Label,
   Toolbar,
-  bindWidget,
+  bindRetained,
   signal,
   computed,
   effect,
-  accent,
   rAccent,
   rForeground,
   rRgb,
@@ -373,13 +373,13 @@ export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandl
 
   // Right-aligned device cluster, rebuilt when the device list or CD
   // controllability changes (both are set once, just after boot).
-  const deviceCluster = bindWidget(() => {
+  const deviceCluster = bindRetained(() => {
     const list = devices.get();
     const canCd = canControlCd.get();
     const inserted = cdMediaInserted.get();
     const busy = cdMediaBusy.get();
-    const row = new Box().flexRow().items("center").gap(8);
-    if (list.length) row.borderLeft(accent(0.3)).padL(10).mL(4);
+    const row = new RBox().flexRow().items("center").gap(8);
+    if (list.length) row.borderLeft(rAccent(0.3)).padL(10).mL(4);
     row.children(
       list.map((dev) =>
         dev.kind === "cdrom" && canCd ? cdControl(dev, inserted, busy) : indicator(dev),

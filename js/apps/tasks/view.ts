@@ -13,7 +13,7 @@ import {
   Label,
   ListRow,
   Segmented,
-  RStatusBar as StatusBar,
+  StatusBar,
   bindKeyed,
   bindRetained as bindWidget,
   rAccent as accent,

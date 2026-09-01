@@ -10,7 +10,7 @@ import {
   Img,
   Span,
   RSplitView as SplitView,
-  Window,
+  RWindow as Window,
   computed,
   retainedEach as each,
   effect,

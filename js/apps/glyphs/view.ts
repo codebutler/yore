@@ -13,7 +13,7 @@
 // state, so the user sees the same view they left.
 
 import {
-  Window,
+  RWindow as Window,
   RBox as Box,
   Span,
   Link,

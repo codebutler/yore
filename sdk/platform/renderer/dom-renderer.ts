@@ -92,7 +92,7 @@ const RETAINED_CSS = `
 @media (prefers-reduced-motion:reduce) { [data-yore-animation="marquee"] { animation:none !important; } }
 [data-yore-recipe="link"] { color:inherit; }
 #preview-stamp { z-index:var(--z-desktop); text-shadow:0 1px 0 rgb(var(--c-bg) / .5); }
-[data-yore-recipe="window"] { box-sizing:border-box; background:var(--bg-window); color:rgb(var(--c-fg)); }
+[data-yore-recipe="window"] { box-sizing:border-box; }
 [data-yore-recipe="toolbar"] { box-sizing:border-box; display:flex; align-items:center; min-width:0; min-height:30px; gap:4px; padding:4px 6px; border-bottom:1px solid rgb(var(--c-accent) / .3); background:rgb(var(--c-accent) / .04); overflow:hidden; }
 [data-yore-recipe="tool-button"] { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; min-width:0; gap:6px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:3px 10px; background:var(--bg-button); color:rgb(var(--c-fg) / .9); font-family:'VT323',monospace; font-size:14px; letter-spacing:.04em; line-height:14px; cursor:var(--cursor-pointer, pointer); }
 [data-yore-recipe="tool-button"]:hover:not(:disabled) { background:rgb(var(--c-accent) / .12); }

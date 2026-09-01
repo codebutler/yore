@@ -110,17 +110,17 @@ async function buildPreview(tk: Toolkit, panel: BoxWidget, entryId: string, vid:
   }
   if (isImageBody(snapshot)) {
     const img = new tk.Img()
-      .w("auto")
-      .h("auto")
-      .maxW("100%")
+      .w(tk.autoLength())
+      .h(tk.autoLength())
+      .maxW(tk.percent(100))
       .maxH(160)
-      .border(tk.fg(0.2))
-      .bg(tk.bgInput());
+      .border(tk.rForeground(0.2))
+      .bg(tk.rInput());
     // `<img>` is inline by default — its containing line box stays at least
     // font-line-height tall even with vertical-align, so a 1px-tall preview
     // still reserved ~20px of panel height. The classic `.yore-vh-image` rule
     // set `display: block` to collapse the panel to the image's own height.
-    img.display("block");
+    img.block();
     img.alt("Version preview");
     img.src(snapshot.body as string);
     panel.child(img);

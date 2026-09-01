@@ -162,7 +162,7 @@ interface ChirpViewInternal {
 
 function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   const store = opts.store;
-  const coverSig = computed(() => "cover");
+  const coverSig = computed((): "cover" => "cover");
   const mediaUrls = new Set<string>(); // post <video>/<audio> URLs, revoked on dispose
 
   // ---- Navigation state -----------------------------------------------------
@@ -209,9 +209,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .w(size)
       .h(size)
       .flexNone()
-      .rounded("50%")
-      .bg(fg(0.08))
-      .bindStyle("object-fit", coverSig)
+      .rounded(999)
+      .bg(retainedFg(0.08))
+      .bindFit(coverSig)
       .bindSrc(srcSig);
     let custom = false;
     store.identiconDataUri(pk, size).then((uri) => {
@@ -227,7 +227,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       });
     });
     onCleanup(stopAvatar);
-    if (onClick) img.cursor("var(--cursor-pointer)").onClick(() => onClick());
+    if (onClick) img.cursor("pointer").onClick(() => onClick());
     return img;
   }
 
@@ -289,12 +289,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         slot.child(new AudioPlayer().source(url).w(percent(100)).maxW(360));
         mediaUrls.add(url);
       } else {
-        const img = new Img()
-          .src(url)
-          .maxW("100%")
-          .maxH(320)
-          .rounded(4)
-          .cursor("var(--cursor-zoom-in)");
+        const img = new Img().src(url).maxW(percent(100)).maxH(320).rounded(4).cursor("zoom-in");
         // Reclaim this object URL as soon as the bitmap is decoded (or fails).
         // `onLoad`/`onError` fire for the widget's whole lifetime, not once, so
         // the reclaim is guarded: exactly one revoke per URL this closure owns,
@@ -563,7 +558,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         new VideoPlayer().source(url).maxW(120).maxH(120).border(retainedFg(0.2)),
       );
     if (kind === "audio") return retainedMediaSlot(new AudioPlayer().source(url).w(200).maxW(200));
-    return new Box().child(new Img().src(url).maxW(120).maxH(120).border(fg(0.2)));
+    return new Box().child(new Img().src(url).maxW(120).maxH(120).border(retainedFg(0.2)));
   }
 
   function retainedMediaSlot(media: MediaPlayer): Box {

@@ -33,7 +33,6 @@ import {
   fg,
   rForeground,
   bgWindow,
-  type Widget,
   type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -79,7 +78,7 @@ export interface ExecutorHubHandle {
   root: Window;
 }
 
-function appGlyph(icon: string): Widget {
+function appGlyph(icon: string) {
   return icon.startsWith("data:")
     ? new Img().src(icon).w(24).h(24)
     : new Icon(icon.replace(/^px-/, "")).size(22);

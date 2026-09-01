@@ -271,7 +271,7 @@ const HIDE_CLUTTER = `(doSolo) => {
   document.querySelectorAll('.yore-tooltip, .yore-dialog-sheet-dim, .yore-notify-stack, #bsod').forEach(hide);
   // Network Status window — unless it's the shoot target (sys-network-dialup).
   document.querySelectorAll('.yore-window[app="network"]:not([data-shoot-target])').forEach(hide);
-  if (doSolo) document.querySelectorAll('.yore-window:not([data-shoot-target])').forEach(hide);
+  if (doSolo) document.querySelectorAll('.yore-window:not([data-shoot-target]):not([data-shoot-owner])').forEach(hide);
 }`;
 
 // A shot that is (nearly) one flat color is almost certainly NOT the window it
@@ -314,6 +314,18 @@ async function shootEl(handle, name, { solo = false, preserveFocus = false } = {
     return;
   }
   await handle.evaluate((el) => el.setAttribute("data-shoot-target", "")).catch(() => {});
+  await handle
+    .evaluate((el) => {
+      let current = el;
+      while (current) {
+        if (current.matches?.(".yore-window")) {
+          current.setAttribute("data-shoot-owner", "");
+          break;
+        }
+        current = current.parentElement ?? current.getRootNode?.().host ?? null;
+      }
+    })
+    .catch(() => {});
   try {
     await page.evaluate(`(${HIDE_CLUTTER})(${solo})`).catch(() => {});
     // Blur any focused field + collapse its selection (recursing into shadow
@@ -523,6 +535,9 @@ async function shootEl(handle, name, { solo = false, preserveFocus = false } = {
         document
           .querySelectorAll("[data-shoot-target]")
           .forEach((el) => el.removeAttribute("data-shoot-target"));
+        document
+          .querySelectorAll("[data-shoot-owner]")
+          .forEach((el) => el.removeAttribute("data-shoot-owner"));
       })
       .catch(() => {});
   }
@@ -672,6 +687,31 @@ const openTaskbarWithCalc = async () => {
 
 const SCENES = [
   {
+    name: "sys-executor-image",
+    shoot: "#visual-executor-image",
+    open: async () => {
+      const registry = await import("/js/app-registry.ts");
+      await registry.openApp("executor");
+      let target;
+      for (let attempt = 0; attempt < 100 && !target; attempt++) {
+        for (const body of document.querySelectorAll("yore-body")) {
+          const root = body.shadowRoot;
+          const label = [...(root?.querySelectorAll("div") ?? [])].find(
+            (element) =>
+              element.children.length === 0 && element.textContent?.trim() === "MacPaint",
+          );
+          let row = label;
+          while (row && !row.querySelector("img")) row = row.parentElement;
+          target = row?.querySelector("img");
+          if (target) break;
+        }
+        if (!target) await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      if (!target) throw new Error("Executor MacPaint image did not appear");
+      target.id = "visual-executor-image";
+    },
+  },
+  {
     name: "sys-properties",
     win: true,
     open: async () => {
@@ -706,6 +746,74 @@ const SCENES = [
       const v = await import("/js/vfs/index.ts");
       const q = await import("/js/quick-look.ts");
       await q.openQuickLook(await v.stat("/Home/Documents"));
+    },
+  },
+  {
+    name: "sys-quick-look-image",
+    shoot: ".yore-ql-backdrop",
+    open: async () => {
+      const v = await import("/js/vfs/index.ts");
+      const q = await import("/js/quick-look.ts");
+      const path = "/Home/Documents/Visual Baseline.svg";
+      await v.write(path, {
+        type: "image",
+        creator: "paint",
+        body:
+          "data:image/svg+xml," +
+          encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect width="240" height="120" fill="#d9e7ff"/><circle cx="60" cy="60" r="36" fill="#335d9b"/><path d="M120 30h90v60h-90z" fill="#f4c95d"/></svg>',
+          ),
+      });
+      await q.openQuickLook(await v.stat(path));
+    },
+  },
+  {
+    name: "sys-version-history-image",
+    shoot: ".yore-window.yore-dialog",
+    open: async () => {
+      const v = await import("/js/vfs/index.ts");
+      const history = await import("/js/version-history.ts");
+      const path = "/Home/Documents/Versioned Visual.svg";
+      const image = (fill) =>
+        "data:image/svg+xml," +
+        encodeURIComponent(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="72"><rect width="180" height="72" fill="${fill}"/><circle cx="45" cy="36" r="22" fill="#335d9b"/><path d="M90 18h68v36H90z" fill="#f4c95d"/></svg>`,
+        );
+      await v.write(path, { type: "image", creator: "paint", body: image("#d9e7ff") });
+      const entry = await v.write(path, {
+        type: "image",
+        creator: "paint",
+        body: image("#efd9ff"),
+      });
+      void history.openVersionHistory(entry);
+
+      let viewButton;
+      for (let attempt = 0; attempt < 100 && !viewButton; attempt++) {
+        viewButton = [...document.querySelectorAll("yore-body")]
+          .flatMap((body) => [...(body.shadowRoot?.querySelectorAll("button") ?? [])])
+          .find((button) => button.textContent?.trim() === "View");
+        if (!viewButton) await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      if (!viewButton) throw new Error("Version History View button did not appear");
+      viewButton.click();
+      for (let attempt = 0; attempt < 100; attempt++) {
+        const preview = [...document.querySelectorAll("yore-body")].some((body) =>
+          body.shadowRoot?.querySelector('img[alt="Version preview"]'),
+        );
+        if (preview) break;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      for (const body of document.querySelectorAll("yore-body")) {
+        for (const element of body.shadowRoot?.querySelectorAll("div") ?? []) {
+          if (
+            element.children.length === 0 &&
+            /\d{1,2}\/\d{1,2}\/\d{4},/.test(element.textContent ?? "")
+          ) {
+            element.textContent = "8/16/2003, 12:00:00 PM";
+            break;
+          }
+        }
+      }
     },
   },
   {

@@ -173,6 +173,7 @@ export { RHeading } from "./widgets/heading.ts";
 export { RHtmlDocument, RHtmlDocument as HtmlDocument } from "./widgets/html-document.ts";
 export { RIcon } from "./widgets/icon.ts";
 export { RImage, RImage as Image } from "./widgets/image.ts";
+export { RImg, RImg as Img } from "./widgets/img.ts";
 export { RLink, RLink as Link } from "./widgets/link.ts";
 export { RLabeledToolButton } from "./widgets/labeled-tool-button.ts";
 export { RLcdDevice, RLcdDevice as LcdDevice, type LcdDeviceAction } from "./widgets/lcd-device.ts";
@@ -265,6 +266,7 @@ export {
   fr,
   percent,
   px,
+  viewportHeight,
   viewportWidth,
   rAccent,
   rBackground,
@@ -2268,58 +2270,6 @@ export class Span extends Widget {
     if (text !== undefined) this.text(text);
   }
 }
-// An image. `src(null)` detaches the resource (removeAttribute — the
-// conventional way to let the browser evict the decoded bitmap) for lazy
-// grids; contain + pixelated by default (chunky pixel art scales crisply).
-export class Img extends Widget {
-  constructor() {
-    super("img");
-    this.node.setAttribute("alt", "");
-    this.node.setAttribute("loading", "lazy");
-    this.fill().pixelated();
-    this.set("object-fit", "contain");
-  }
-  src(url: string | null): this {
-    if (url == null) this.node.removeAttribute("src");
-    else this.node.setAttribute("src", url);
-    return this;
-  }
-  bindSrc(src: ReadSignal<string | null>): this {
-    return this.own(effect(() => this.src(src.get())));
-  }
-  alt(text: string): this {
-    this.node.setAttribute("alt", text);
-    return this;
-  }
-  /** Fires EVERY time the image decodes (`load`) — once per successful `src`,
-   *  for the widget's whole lifetime, exactly like every other `on*` handler
-   *  here. It is deliberately NOT `{ once: true }`: a caller that binds `src`
-   *  reactively (`bindSrc(sig)`) must keep hearing about later loads,
-   *  and a silently-one-shot event would be an undiscoverable footgun.
-   *
-   *  So a caller reclaiming a blob/object URL must make its reclaim
-   *  idempotent — close over the ONE url it owns and guard, rather than
-   *  assuming a single firing (chirp's media grid is the reference; its
-   *  pre-toolkit code used `{ once: true }` on a raw listener). This method
-   *  shipped with an internal `fired` latch that made it one-shot after all,
-   *  contradicting the paragraph above; the latch is gone, and the caller's
-   *  own guard — which it needs regardless — is the only one.
-   *
-   *  Added with that first consumer, replacing its hand-declared native
-   *  `addEventListener` shape. */
-  onLoad(fn: () => void): this {
-    this.disposers.push(listen(this.node, "load", fn));
-    return this;
-  }
-  /** Fires every time the image fails to load — the failure half of `onLoad`,
-   *  same lifetime semantics, so a caller can release the same resource on
-   *  either outcome (idempotently — see `onLoad`). */
-  onError(fn: () => void): this {
-    this.disposers.push(listen(this.node, "error", fn));
-    return this;
-  }
-}
-
 export class Button extends Widget {
   constructor(label?: string) {
     super("button");
@@ -3556,7 +3506,7 @@ export class ListRow extends Box {
 
   constructor(
     opts: {
-      leading?: Widget;
+      leading?: Widget | RetainedWidget;
       trailing?: Widget;
       selected?: ReadSignal<boolean>;
       onClick?: (e: ClickInfo) => void;

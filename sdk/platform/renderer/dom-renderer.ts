@@ -442,6 +442,8 @@ function length(value: Length): string {
       return `${value.value}%`;
     case "viewport-width":
       return `${value.value}vw`;
+    case "viewport-height":
+      return `${value.value}vh`;
     case "fraction":
       return `${value.value}fr`;
     case "fill":
@@ -942,7 +944,9 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       "background",
       changes.texture === "felt"
         ? "radial-gradient(circle at 30% 20%, rgb(var(--c-accent) / .08), transparent 60%),radial-gradient(circle at 70% 80%, rgb(var(--c-accent) / .1), transparent 55%),rgb(var(--c-accent) / .05)"
-        : undefined,
+        : changes.texture === "checkerboard"
+          ? "linear-gradient(45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 0 / 16px 16px,linear-gradient(-45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 8px / 16px 16px,linear-gradient(45deg, transparent 75%, rgb(var(--c-accent) / .06) 75%) 8px -8px / 16px 16px,linear-gradient(-45deg, transparent 75%, rgb(var(--c-accent) / .06) 75%) 8px 0 / 16px 16px"
+          : undefined,
     );
   if ("cursor" in changes) setStyle(style, "cursor", changes.cursor);
   if ("pointerEvents" in changes) setStyle(style, "pointer-events", changes.pointerEvents);

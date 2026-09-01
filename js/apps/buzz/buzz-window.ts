@@ -129,7 +129,7 @@ function mentionContext(textarea: TextArea): { start: number; query: string } | 
 // Build one @mention candidate row: a 16×16 identicon + the screen name.
 function buildMentionRow(c: MentionCandidate): Widget {
   const row = new Box().flexRow().gap(6).padX(6).padY(3);
-  const img = new Img().w(16).h(16).flex("0 0 auto");
+  const img = new Img().w(16).h(16).flexNone();
   void identiconSvg(c.pubkey, 16).then((svg: string) => {
     img.src("data:image/svg+xml;utf8," + encodeURIComponent(svg));
   });

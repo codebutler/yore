@@ -17,4 +17,8 @@ export class RImg extends RImage {
   bindSrc(value: ReadSignal<string | null>): this {
     return this.bindSource(value);
   }
+
+  objectFit(value: "contain" | "cover" | "fill"): this {
+    return this.fit(value);
+  }
 }

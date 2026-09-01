@@ -90,6 +90,7 @@ export const px = (value: number): Length => ({ unit: "px", value });
 export const em = (value: number): Length => ({ unit: "em", value });
 export const percent = (value: number): Length => ({ unit: "percent", value });
 export const viewportWidth = (value: number): Length => ({ unit: "viewport-width", value });
+export const viewportHeight = (value: number): Length => ({ unit: "viewport-height", value });
 export const fr = (value: number): Length => ({ unit: "fraction", value });
 export const autoLength = (): Length => ({ unit: "auto" });
 export const fillLength = (): Length => ({ unit: "fill" });
@@ -257,6 +258,10 @@ export class RWidget extends RetainedNode {
 
   flexCol(): this {
     return this.layout({ mode: "column" });
+  }
+
+  block(): this {
+    return this.layout({ mode: "block" });
   }
 
   items(value: "start" | "center" | "end" | "stretch"): this {
@@ -655,6 +660,10 @@ export class RWidget extends RetainedNode {
     return this.paint({ texture: "felt" });
   }
 
+  checkerboardSurface(): this {
+    return this.paint({ texture: "checkerboard" });
+  }
+
   linearGradient(
     angleDegrees: number,
     stops: readonly { color: ThemeColor; position?: number }[],
@@ -837,6 +846,7 @@ export class RWidget extends RetainedNode {
       | "grab"
       | "grabbing"
       | "move"
+      | "zoom-in"
       | "col-resize"
       | "row-resize",
   ): this {

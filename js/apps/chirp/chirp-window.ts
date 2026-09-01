@@ -123,10 +123,10 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   const preview = new Img()
     .w(64)
     .h(64)
-    .rounded("50%")
+    .rounded(999)
     .objectFit("cover")
-    .bg(fg(0.08))
-    .flex("0 0 auto");
+    .bg(retainedFg(0.08))
+    .flexNone();
   let hasCustomAvatar = false;
   const showIdenticon = () => {
     identiconSvg(myPk, 64).then((svg: string) => {

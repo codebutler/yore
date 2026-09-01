@@ -95,6 +95,7 @@ import {
   fr,
   percent,
   px,
+  viewportHeight,
   rgb,
   transparent,
   treeBranchIds,
@@ -1155,6 +1156,11 @@ test("retained Img preserves defaults and repeat load/error lifecycle", () => {
   const image = new RImg()
     .bindSrc(source)
     .alt("Preview")
+    .block()
+    .maxW(percent(100))
+    .maxH(viewportHeight(60))
+    .checkerboardSurface()
+    .cursor("zoom-in")
     .onLoad(() => events.push("load"))
     .onError(() => events.push("error"));
 
@@ -1162,10 +1168,13 @@ test("retained Img preserves defaults and repeat load/error lifecycle", () => {
     kind: "image",
     state: {
       layout: {
+        mode: "block",
         width: { unit: "fill" },
         height: { unit: "fill" },
+        maxWidth: { unit: "percent", value: 100 },
+        maxHeight: { unit: "viewport-height", value: 60 },
       },
-      paint: { imageRendering: "pixelated" },
+      paint: { imageRendering: "pixelated", texture: "checkerboard", cursor: "zoom-in" },
       content: {
         imageSource: "/first.png",
         imageAlt: "Preview",

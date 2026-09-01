@@ -131,6 +131,7 @@ export type Length =
   | { readonly unit: "em"; readonly value: number }
   | { readonly unit: "percent"; readonly value: number }
   | { readonly unit: "viewport-width"; readonly value: number }
+  | { readonly unit: "viewport-height"; readonly value: number }
   | { readonly unit: "fraction"; readonly value: number }
   | { readonly unit: "auto" }
   | { readonly unit: "fill" }
@@ -457,7 +458,7 @@ export interface PaintState {
   readonly radius?: number;
   readonly opacity?: number;
   readonly backdropBlur?: number;
-  readonly texture?: "felt";
+  readonly texture?: "felt" | "checkerboard";
   readonly typography?: TypographyState;
   readonly cursor?:
     | "default"
@@ -466,6 +467,7 @@ export interface PaintState {
     | "grab"
     | "grabbing"
     | "move"
+    | "zoom-in"
     | "col-resize"
     | "row-resize";
   readonly pointerEvents?: "auto" | "none";

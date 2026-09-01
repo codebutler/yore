@@ -69,17 +69,16 @@ type QlDetection = Detection;
 
 // A mounted body widget — every renderer returns one of these (toolkit
 // widgets satisfy it structurally).
-type QlWidget = Widget;
-
 type Engine = Awaited<ReturnType<typeof loadEngine>>;
+type QlBodyWidget = Widget | InstanceType<Engine["Img"]>;
 type Shell = {
-  surface: QlWidget;
+  surface: Widget;
   panel: InstanceType<Engine["Box"]>;
   glyphBox: InstanceType<Engine["Glyph"]>;
   title: InstanceType<Engine["Box"]>;
   sub: InstanceType<Engine["Box"]>;
   body: InstanceType<Engine["Box"]>;
-  bodyContent: QlWidget | null;
+  bodyContent: QlBodyWidget | null;
 };
 
 // keyboard.ts's pushHandler signature is over-inferred from its many call
@@ -192,6 +191,9 @@ function buildEnginePromise() {
     ContentFrame: tk.ContentFrame,
     accent: tk.accent,
     fg: tk.fg,
+    autoLength: tk.autoLength,
+    percent: tk.percent,
+    viewportHeight: tk.viewportHeight,
     danger: tk.danger,
     bgWindow: tk.bgWindow,
     Widget: tk.Widget,
@@ -381,7 +383,7 @@ async function swapBody(s: Shell, entry: QlEntry, tk: Engine) {
   }
 }
 
-function setBodyContent(s: Shell, widget: QlWidget) {
+function setBodyContent(s: Shell, widget: QlBodyWidget) {
   s.bodyContent?.dispose();
   s.body.child(widget);
   s.bodyContent = widget;
@@ -424,32 +426,22 @@ function buildMetaLine(tk: Engine, text: string) {
   return new Box().alignSelf("flex-end").size(13).color(fg(0.55)).font(MONO_FONT).text(text);
 }
 
-function checkerboardBg(accent: Engine["accent"]) {
-  const c = accent(0.06);
-  return (
-    `linear-gradient(45deg, ${c} 25%, transparent 25%) 0 0 / 16px 16px,` +
-    `linear-gradient(-45deg, ${c} 25%, transparent 25%) 0 8px / 16px 16px,` +
-    `linear-gradient(45deg, transparent 75%, ${c} 75%) 8px -8px / 16px 16px,` +
-    `linear-gradient(-45deg, transparent 75%, ${c} 75%) 8px 0 / 16px 16px`
-  );
-}
-
 function buildPreviewImg(tk: Engine, url: string) {
-  const { Img, accent } = tk;
+  const { Img, autoLength, percent, viewportHeight } = tk;
   const img = new Img().src(url);
   // Img defaults to fill() (width/height 100%) — override back to the
   // classic "natural size, capped" shape (no forced stretch).
-  img.w("auto");
-  img.h("auto");
-  img.maxW("100%");
-  img.maxH("60vh");
-  img.bg(checkerboardBg(accent));
+  img.w(autoLength());
+  img.h(autoLength());
+  img.maxW(percent(100));
+  img.maxH(viewportHeight(60));
+  img.checkerboardSurface();
   return img;
 }
 
 // ── Per-type renderers ───────────────────────────────────────────────
 
-async function renderForEntry(entry: QlEntry, tk: Engine): Promise<QlWidget> {
+async function renderForEntry(entry: QlEntry, tk: Engine): Promise<QlBodyWidget> {
   switch (entry.type) {
     case "page":
       return renderDoc(entry, tk);
@@ -681,7 +673,7 @@ async function renderFolder(entry: QlEntry, tk: Engine) {
 // Aliases: re-dispatch into the resolved entry so the user sees what
 // the alias actually points at (a doc → doc preview, a folder → item
 // count, etc.). A broken alias just reports "No preview".
-async function renderAlias(entry: QlEntry, tk: Engine): Promise<QlWidget> {
+async function renderAlias(entry: QlEntry, tk: Engine): Promise<QlBodyWidget> {
   let resolved: Awaited<ReturnType<typeof resolveAlias>> | null = null;
   try {
     resolved = await resolveAlias(entry.path as string);

@@ -1,0 +1,197 @@
+js/apps/mail/compose-view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 10
+js/apps/machines/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 19
+js/apps/glider/view.ts
+  s_c3b6ea9ab7a35c::t_660f7110ca5cf8 77,88
+  s_c3b6ea9ab7a35c::t_a79684fc500b16 79
+  s_c3b6ea9ab7a35c::t_961babe0ba28d3 70
+js/apps/buzz/buddy-list-view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 13
+js/apps/executor/hub-view.ts
+  s_c3b6ea9ab7a35c::t_7be8a2fa417af3 260
+  s_c3b6ea9ab7a35c::t_cd1ac81f9f4892 238
+js/clipart.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 19
+js/apps/reversi/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 12
+js/apps/viewer/view.ts
+  s_c3b6ea9ab7a35c::t_961babe0ba28d3 149
+js/apps/weave/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 23
+js/apps/amp/view.ts
+  s_c3b6ea9ab7a35c::t_961babe0ba28d3 196
+  s_c3b6ea9ab7a35c::t_660f7110ca5cf8 67,90
+  s_c3b6ea9ab7a35c::t_7be8a2fa417af3 71,92
+js/apps/pinball/pinball-window.ts
+  s_c3b6ea9ab7a35c::t_a2757041f14486 25,356
+js/apps/internals/view-registry.ts
+  s_c3b6ea9ab7a35c::t_014c6facd55d5e 21,139-140,165,232-233,238
+  s_c3b6ea9ab7a35c::t_961babe0ba28d3 77
+  s_c3b6ea9ab7a35c::t_660f7110ca5cf8 235
+js/scripting/permissions.ts
+  s_c3b6ea9ab7a35c::t_961babe0ba28d3 121
+js/apps/flick/view.ts
+  s_c3b6ea9ab7a35c::t_7be8a2fa417af3 21,229
+js/apps/internals/view-vfs.ts
+  s_c3b6ea9ab7a35c::t_014c6facd55d5e 15,50
+js/apps/internals/view-network.ts
+  s_c3b6ea9ab7a35c::t_660f7110ca5cf8 236,361
+  s_c3b6ea9ab7a35c::t_014c6facd55d5e 16-17,196,231,235,255-257,362,367,370-371,373-378,382
+js/apps/sheet/view.ts
+  s_c3b6ea9ab7a35c::t_a2757041f14486 25,147-149,164-165,172-173
+  s_c3b6ea9ab7a35c::t_961babe0ba28d3 113
+js/apps/usage/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 11
+js/apps/tasks/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 13
+js/boot-session.ts
+  s_c3b6ea9ab7a35c::t_a79684fc500b16 229
+js/apps/settings-security/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 14
+js/apps/settings-speech/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 14
+js/apps/stickies/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 21
+js/apps/solitaire/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 18
+js/apps/beacon/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 24
+sdk/gui/widgets/widget.ts
+  s_c3b6ea9ab7a35c::t_cd1ac81f9f4892 91,808-809
+  s_c3b6ea9ab7a35c::t_e35ecb2dff44f2 810-811
+js/scripting/droplets.ts
+  s_c3b6ea9ab7a35c::t_a2757041f14486 44,100-102
+js/apps/settings-packages/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 16
+js/apps/omnia/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 21
+js/apps/machines/download-view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 15
+js/apps/settings-display/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 12
+js/apps/installer/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 13
+js/apps/cards/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 10
+js/apps/terminal/remote-picker.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 24
+js/apps/calc/calc.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 10
+js/apps/internals/view-performance.ts
+  s_c3b6ea9ab7a35c::t_014c6facd55d5e 17,170
+js/apps/archiver/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 9
+js/apps/settings-sync/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 8
+js/apps/text/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 15
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_f8d303581dd0a2 83
+js/apps/cam/view.ts
+  s_c3b6ea9ab7a35c::t_961babe0ba28d3 48,81
+js/apps/surf/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 29
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_a79684fc500b16 1032-1039
+  s_c3b6ea9ab7a35c::t_cd1ac81f9f4892 441-442,1029-1031
+js/apps/hearts/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 14
+js/apps/page/find.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 22
+js/properties-window.ts
+  s_c3b6ea9ab7a35c::t_a2757041f14486 149-150,205
+js/version-history.ts
+  s_c3b6ea9ab7a35c::t_a2757041f14486 57,146,163,174
+  s_c3b6ea9ab7a35c::t_660f7110ca5cf8 175
+js/apps/calendar/calendar-editor-window.ts
+  s_c3b6ea9ab7a35c::t_7be8a2fa417af3 18,113
+js/apps/page/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 17
+js/apps/mail/view.ts
+  s_c3b6ea9ab7a35c::t_a2757041f14486 185
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_f8d303581dd0a2 14
+js/apps/tama/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 13
+js/apps/calendar/invite-card.ts
+  s_c3b6ea9ab7a35c::t_7be8a2fa417af3 85,91-93,107
+  s_c3b6ea9ab7a35c::t_cd1ac81f9f4892 87
+  s_c3b6ea9ab7a35c::t_a79684fc500b16 34,160-163
+  s_c3b6ea9ab7a35c::t_c9875a889803fd 95,143
+js/apps/classicube/view.ts
+  s_c3b6ea9ab7a35c::t_a79684fc500b16 10
+  s_c3b6ea9ab7a35c::t_961babe0ba28d3 9,45
+js/apps/settings-network/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 13
+js/apps/butler/settings-view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 8
+js/apps/internals/view-bus.ts
+  s_c3b6ea9ab7a35c::t_014c6facd55d5e 18-19,176,183,186-187,251,254
+  s_c3b6ea9ab7a35c::t_660f7110ca5cf8 180
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_cd1ac81f9f4892 132,392
+js/apps/clock/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 14
+js/apps/wine/catalog-view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 11
+js/apps/pinball/view.ts
+  s_c3b6ea9ab7a35c::t_961babe0ba28d3 67
+  s_c3b6ea9ab7a35c::t_660f7110ca5cf8 73
+  s_c3b6ea9ab7a35c::t_a79684fc500b16 75
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_6212668a6f7b5a 79,230,3452,3474,3544
+  s_c3b6ea9ab7a35c::t_cd1ac81f9f4892 280,3478,3549,3551,3553,3555-3556
+  s_c3b6ea9ab7a35c::t_660f7110ca5cf8 77
+js/yorelink/share-dialogs.ts
+  s_c3b6ea9ab7a35c::t_cd1ac81f9f4892 82
+  s_c3b6ea9ab7a35c::t_a2757041f14486 24,76,78,80
+js/apps/terminal/view.ts
+  s_c3b6ea9ab7a35c::t_5c2d81301c4782 19,67
+js/apps/executor/compat-view.ts
+  s_c3b6ea9ab7a35c::t_7be8a2fa417af3 72,147,238
+js/apps/paint/view.ts
+  s_c3b6ea9ab7a35c::t_a2757041f14486 27,218-223
+js/apps/wire/view.ts
+  s_c3b6ea9ab7a35c::t_a2757041f14486 714
+js/apps/tips/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 19
+js/apps/help/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 29
+js/apps/groove/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 10
+js/apps/butler/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 16
+js/apps/filer/view.ts
+  s_c3b6ea9ab7a35c::t_961babe0ba28d3 25,32,147,154,181
+js/apps/burst/view.ts
+  s_c3b6ea9ab7a35c::t_5c2d81301c4782 27,164
+js/apps/wine/view.ts
+  s_c3b6ea9ab7a35c::t_a79684fc500b16 73
+  s_c3b6ea9ab7a35c::t_a2757041f14486 34,72,74
+js/apps/settings-screensaver/view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 13
+js/apps/machines/gallery-view.ts
+  s_c3b6ea9ab7a35c::t_0d7e4b701ee3bb 15
+js/apps/glider/glider-window.ts
+  s_c3b6ea9ab7a35c::t_7be8a2fa417af3 21,112
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_579eac065a031c 318-324
+  s_c3b6ea9ab7a35c::t_f8d303581dd0a2 88,2093,2245,2276
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "ce393a647f0b83ecbdbf36b80aa6ea55804e4025",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

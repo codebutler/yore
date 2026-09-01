@@ -129,6 +129,12 @@ try {
     keyboardSelection: ["item-199"],
     focused: true,
   });
+  assert.deepEqual(result.tooltip, {
+    title: "Contract tooltip",
+    text: "Contract tooltip",
+    open: true,
+    wired: true,
+  });
   assert.equal(result.unmounted, true);
 
   const splitInitial = await page.evaluate(() => window.__retainedSplitContract(true));

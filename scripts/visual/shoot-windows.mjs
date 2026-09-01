@@ -517,6 +517,27 @@ for (const { id } of apps) {
 // ── Phase 2: secondary windows + system overlays (mock data) ─────────
 // `win:true` → screenshot the newest yore-window (tag-and-diff). `shoot` →
 // screenshot that floater selector. `open` runs in the page with mock args.
+const openTaskbarWithCalc = async () => {
+  (await import("/js/app-registry.ts")).openApp("calc");
+  await new Promise((resolve, reject) => {
+    const started = performance.now();
+    const poll = () => {
+      if (document.querySelector('#yore-tasks [id^="yore-task-button-"], yore-task-button')) {
+        resolve(undefined);
+        return;
+      }
+      if (performance.now() - started > 5000) {
+        reject(new Error("taskbar button did not appear"));
+        return;
+      }
+      requestAnimationFrame(poll);
+    };
+    poll();
+  });
+  const clock = document.querySelector("#yore-clock, yore-clock");
+  if (clock instanceof HTMLElement) clock.style.visibility = "hidden";
+};
+
 const SCENES = [
   {
     name: "sys-properties",
@@ -586,26 +607,37 @@ const SCENES = [
   {
     name: "sys-taskbar",
     shoot: "#yore-taskbar, yore-taskbar",
-    open: async () => {
-      (await import("/js/app-registry.ts")).openApp("calc");
-      await new Promise((resolve, reject) => {
-        const started = performance.now();
-        const poll = () => {
-          if (document.querySelector('#yore-tasks [id^="yore-task-button-"], yore-task-button')) {
-            resolve(undefined);
-            return;
-          }
-          if (performance.now() - started > 5000) {
-            reject(new Error("taskbar button did not appear"));
-            return;
-          }
-          requestAnimationFrame(poll);
-        };
-        poll();
-      });
-      const clock = document.querySelector("#yore-clock, yore-clock");
-      if (clock instanceof HTMLElement) clock.style.visibility = "hidden";
-    },
+    open: openTaskbarWithCalc,
+  },
+  {
+    name: "sys-taskbar-start-hover",
+    shoot: "#yore-taskbar, yore-taskbar",
+    hoverAfterOpen: "#yore-start-button, yore-start-button",
+    open: openTaskbarWithCalc,
+  },
+  {
+    name: "sys-taskbar-quick-launch-hover",
+    shoot: "#yore-taskbar, yore-taskbar",
+    hoverAfterOpen: "#yore-quick-launch [data-id], .yore-quick-launch yore-quick-launch-icon",
+    open: openTaskbarWithCalc,
+  },
+  {
+    name: "sys-taskbar-window-hover",
+    shoot: "#yore-taskbar, yore-taskbar",
+    hoverAfterOpen: '#yore-tasks [id^="yore-task-button-"], yore-task-button',
+    open: openTaskbarWithCalc,
+  },
+  {
+    name: "sys-taskbar-desktop-switcher-hover",
+    shoot: "#yore-taskbar, yore-taskbar",
+    hoverAfterOpen: '#yore-desktop-buzz [role="radio"], .yore-desktop-buzz .yore-buzz-cell',
+    open: openTaskbarWithCalc,
+  },
+  {
+    name: "sys-taskbar-show-desktop-hover",
+    shoot: "#yore-taskbar, yore-taskbar",
+    hoverAfterOpen: "#yore-show-desktop, yore-show-desktop",
+    open: openTaskbarWithCalc,
   },
   {
     name: "sys-context-menu",
@@ -923,6 +955,7 @@ for (const sc of SCENES) {
     await page.evaluate(sc.open);
     const sel = sc.win ? ".yore-window:not([data-pre-scene]):not(.minimized)" : sc.shoot;
     await page.waitForSelector(sel, { timeout: 6000 });
+    if (sc.hoverAfterOpen) await page.hover(sc.hoverAfterOpen);
     if (sc.keyAfterOpen) {
       await page.waitForTimeout(sc.keyDelayMs ?? 0);
       await page.keyboard.press(sc.keyAfterOpen);

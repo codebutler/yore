@@ -55,6 +55,7 @@ export async function runRetainedDomContract() {
     .justify("start")
     .padX(12)
     .ariaLabel("Contract compound button")
+    .tooltip("Contract tooltip")
     .child(new Label("Open compound"))
     .onClick((event) => {
       compoundPressBounds = event.bounds;
@@ -261,7 +262,7 @@ export async function runRetainedDomContract() {
   };
   const checkboxElement = host.querySelector('[aria-label="Contract checkbox"]');
   const sliderElement = host.querySelector('[aria-label="Contract slider"]');
-  const selectElement = host.querySelector('[aria-label="Contract select"]');
+  const selectElement = host.querySelector('select[aria-label="Contract select"]');
   const progressElement = host.querySelector('[aria-label="Contract progress"]');
   if (
     !(checkboxElement instanceof HTMLInputElement) ||
@@ -289,7 +290,7 @@ export async function runRetainedDomContract() {
     events: controlEvents,
     checked: checkbox.state.control.checked,
     sliderValue: slider.state.control.value,
-    selectValue: select.state.control.value,
+    selectValue: select.getValue(),
     selectedOption: selectElement.value,
     progressValue: progressElement.value,
     progressMax: progressElement.max,
@@ -372,6 +373,16 @@ export async function runRetainedDomContract() {
     keyboardSelection: [...collectionSelection.values()],
     focused: document.activeElement === collectionElement,
   };
+  compoundElement.dispatchEvent(new PointerEvent("pointerenter"));
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  const tooltipElement = document.querySelector(".yore-tooltip");
+  const tooltipState = {
+    title: compoundElement.title,
+    text: tooltipElement?.textContent ?? null,
+    open: tooltipElement?.classList.contains("open") ?? false,
+    wired: compoundElement.__cbTooltipWired === true,
+  };
+  compoundElement.dispatchEvent(new PointerEvent("pointerleave"));
   mounted.dispose();
 
   return {
@@ -387,6 +398,7 @@ export async function runRetainedDomContract() {
     controls,
     gestures,
     collection: collectionState,
+    tooltip: tooltipState,
     unmounted: host.childElementCount === 0,
   };
 }

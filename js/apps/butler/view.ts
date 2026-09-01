@@ -11,7 +11,7 @@
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
   RWindow as Window,
-  RAssistantCharacter as AssistantCharacter,
+  AssistantCharacter,
   RBox as Box,
   RLabel as Label,
   RIcon as Icon,

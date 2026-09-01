@@ -4,7 +4,7 @@
 
 import {
   RWindow as Window,
-  RLcdDevice as LcdDevice,
+  LcdDevice,
   rWindow as bgWindow,
   rForeground as fg,
   type LcdDeviceAction,

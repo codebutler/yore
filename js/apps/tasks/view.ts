@@ -12,7 +12,7 @@ import {
   RInput as Input,
   RLabel as Label,
   RListRow as ListRow,
-  RSegmented as Segmented,
+  Segmented,
   RStatusBar as StatusBar,
   bindKeyed,
   bindRetained as bindWidget,

@@ -26,7 +26,7 @@ import {
   RButton as Button,
   RFieldLabel as FieldLabel,
   RInput as Input,
-  type RRichTextEditor as RichTextEditor,
+  type RichTextEditor,
   type RichTextFormatCommand,
 } from "../../../sdk/gui/toolkit.ts";
 import type { PageViewHandle } from "./view.ts";

@@ -163,18 +163,18 @@ export { RFormRow } from "./widgets/form-row.ts";
 export { RGrid } from "./widgets/grid.ts";
 export { RGlyph, type RGlyphMetrics, type RGlyphOptions } from "./widgets/glyph.ts";
 export { RHeading } from "./widgets/heading.ts";
-export { RHtmlDocument } from "./widgets/html-document.ts";
+export { RHtmlDocument, RHtmlDocument as HtmlDocument } from "./widgets/html-document.ts";
 export { RIcon } from "./widgets/icon.ts";
-export { RImage } from "./widgets/image.ts";
+export { RImage, RImage as Image } from "./widgets/image.ts";
 export { RLink, RLink as Link } from "./widgets/link.ts";
 export { RLabeledToolButton } from "./widgets/labeled-tool-button.ts";
-export { RLcdDevice, type LcdDeviceAction } from "./widgets/lcd-device.ts";
+export { RLcdDevice, RLcdDevice as LcdDevice, type LcdDeviceAction } from "./widgets/lcd-device.ts";
 export { RLegend } from "./widgets/legend.ts";
 export { RListDetail } from "./widgets/list-detail.ts";
-export { RMediaPlayer } from "./widgets/media-player.ts";
+export { RMediaPlayer, RMediaPlayer as MediaPlayer } from "./widgets/media-player.ts";
 export { RNotice } from "./widgets/notice.ts";
 export { RPanel } from "./widgets/panel.ts";
-export { RParagraph, RParagraph as Para } from "./widgets/paragraph.ts";
+export { RParagraph, RParagraph as Para, RParagraph as Paragraph } from "./widgets/paragraph.ts";
 export { RRadio } from "./widgets/radio.ts";
 export { RRichTextEditor } from "./widgets/rich-text-editor.ts";
 export { RSearchField, RSearchField as SearchField } from "./widgets/search-field.ts";
@@ -228,7 +228,12 @@ export { RIconButton, RIconButton as IconButton } from "./widgets/icon-button.ts
 export { RStatusBar } from "./widgets/status-bar.ts";
 export { RListRow } from "./widgets/list-row.ts";
 export { RSplitView, type RSplitViewOptions } from "./widgets/split-view.ts";
-export { RVirtualList, type RVirtualListOptions } from "./widgets/virtual-list.ts";
+export {
+  RVirtualList,
+  RVirtualList as VirtualList,
+  type RVirtualListOptions,
+  type RVirtualListOptions as VirtualListOptions,
+} from "./widgets/virtual-list.ts";
 export {
   RHtmlView,
   RHtmlView as HtmlView,

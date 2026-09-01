@@ -2,11 +2,7 @@
 // retained Canvas primitives; no drawing context or native canvas crosses the
 // capability boundary.
 
-import {
-  rRgb as rgb,
-  type CanvasPrimitive,
-  type RLcdDevice as LcdDevice,
-} from "../../../sdk/gui/toolkit.ts";
+import { rRgb as rgb, type CanvasPrimitive, type LcdDevice } from "../../../sdk/gui/toolkit.ts";
 import { ICONS, spriteFor, SPR_POOP } from "./sprites.ts";
 import { displayHunger, displayHappy, type EggState } from "./state.ts";
 import { getMenu } from "./menu.ts";

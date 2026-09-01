@@ -7,9 +7,9 @@
 import {
   RBox as Box,
   RButton as Button,
-  RDot as Dot,
+  Dot,
   RIcon as Icon,
-  RImage as Image,
+  Image,
   RLabel as Label,
   RSelect as Select,
   RSpan as Span,

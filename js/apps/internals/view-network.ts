@@ -16,11 +16,7 @@ import {
   fg,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import {
-  RBox as RetainedBox,
-  RStatTile as StatTile,
-  retainedEach,
-} from "../../../sdk/gui/toolkit.ts";
+import { RBox as RetainedBox, StatTile, retainedEach } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, type ReadSignal, type Signal } from "../../../sdk/gui/reactive.ts";
 import {
   peerStatsProp,

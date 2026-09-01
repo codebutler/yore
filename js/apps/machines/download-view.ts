@@ -13,7 +13,7 @@ import {
   RIcon as Icon,
   RButton as Button,
   RLabel as Label,
-  RProgress as Progress,
+  Progress,
   rForeground as fg,
   rWarning as warn,
 } from "../../../sdk/gui/toolkit.ts";

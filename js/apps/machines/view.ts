@@ -7,7 +7,7 @@
 // calling this, exactly like buildFilerView's onTreeSelect/onTreeToggle).
 
 import {
-  RLabeledToolButton as LabeledToolButton,
+  LabeledToolButton,
   RWindow as Window,
   RBox as Box,
   RSpan as Span,
@@ -17,8 +17,8 @@ import {
   RInput as Input,
   RStatusBar as StatusBar,
   RLabel as Label,
-  REmptyState as EmptyState,
-  RToolbar as Toolbar,
+  EmptyState,
+  Toolbar,
   RListDetail as ListDetail,
   RPanel as Panel,
   type RWidget as Widget,

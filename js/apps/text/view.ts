@@ -18,14 +18,14 @@ import {
   RStatusBar as StatusBar,
   Spacer,
   RSplitView as SplitView,
-  RCodeEditor as CodeEditor,
-  RWebView as WebView,
-  RShareStatus as ShareStatus,
+  CodeEditor,
+  WebView,
+  ShareStatus,
   rForeground as fg,
   rWindow as bgWindow,
   type CodeEditorLanguage,
   type CodeEditorSelection,
-  type RShareStatusInfo as ShareStatusInfo,
+  type ShareStatusInfo,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

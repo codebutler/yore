@@ -13,7 +13,7 @@ import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   RWindow as Window,
   RBox as Box,
-  RDot as Dot,
+  Dot,
   RTabbedPane as TabbedPane,
   RStatusBar as StatusBar,
   RSpan as Span,

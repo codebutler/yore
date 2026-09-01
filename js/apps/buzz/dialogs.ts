@@ -9,7 +9,7 @@ import {
   RBox as Box,
   RButton as Button,
   RCheckbox as Checkbox,
-  RImage as Image,
+  Image,
   RInput as Input,
   RSpan as Span,
   RTextArea as TextArea,

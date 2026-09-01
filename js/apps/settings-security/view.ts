@@ -17,7 +17,7 @@ import {
   RSelect as Select,
   RIcon as Icon,
   RPanel as Panel,
-  REmptyState as EmptyState,
+  EmptyState,
   retainedEach as each,
   rAccent as accent,
   rForeground as fg,

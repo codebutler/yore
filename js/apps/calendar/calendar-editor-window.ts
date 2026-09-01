@@ -20,7 +20,7 @@ import {
 import {
   RBox as RetainedBox,
   RInput as RetainedInput,
-  RRadio as Radio,
+  Radio,
   RSpan as RetainedSpan,
   type RWidget as RetainedWidget,
 } from "../../../sdk/gui/toolkit.ts";

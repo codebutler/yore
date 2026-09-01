@@ -15,7 +15,7 @@ import {
   RButton as Button,
   RCanvas as Canvas,
   RIcon as Icon,
-  RGrid as Grid,
+  Grid,
   bindRetained as bindWidget,
   rAccent as accent,
   rForeground as fg,

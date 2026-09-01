@@ -15,7 +15,7 @@
 import {
   RBox as Box,
   EmptyState,
-  RHtmlView as HtmlView,
+  HtmlView,
   signal,
   computed,
   type HtmlDocumentResource,

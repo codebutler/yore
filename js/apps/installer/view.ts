@@ -14,7 +14,7 @@ import {
   RButton as Button,
   RCheckbox as Checkbox,
   RIcon as Icon,
-  RProgress as Progress,
+  Progress,
   RListRow as ListRow,
   bindRetained as bindWidget,
   rAccent as accent,

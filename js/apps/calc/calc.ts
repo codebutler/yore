@@ -8,7 +8,7 @@ import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   RWindow as Window,
   RLabel as Label,
-  RGrid as Grid,
+  Grid,
   RButton as Button,
   rAccent as accent,
   rForeground as fg,

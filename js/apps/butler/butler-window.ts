@@ -9,7 +9,7 @@ import { splitStageDirections } from "./butler-model.ts";
 import { effect } from "../../../sdk/gui/reactive.ts";
 import {
   rAccent as accent,
-  RAssistantCharacter as AssistantCharacter,
+  AssistantCharacter,
   RBox as Box,
   RButton as Button,
   RCheckbox as Checkbox,

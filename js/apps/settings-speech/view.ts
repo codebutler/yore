@@ -16,7 +16,7 @@ import {
   RButton as Button,
   RCheckbox as Checkbox,
   RSelect as Select,
-  RSlider as Slider,
+  Slider,
   RIcon as Icon,
   RFormRow as FormRow,
   rForeground as fg,

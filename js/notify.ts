@@ -6,7 +6,7 @@ import {
   RSpan as Span,
   Bold,
   RButton as Button,
-  RProgress as Progress,
+  Progress,
   rAccent as accent,
   rForeground as fg,
   rButton as bgButton,

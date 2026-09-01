@@ -15,7 +15,7 @@ import {
   RLabel as Label,
   RSelect as Select,
   SearchField,
-  RToolbar as Toolbar,
+  Toolbar,
   rAccent as accent,
   rForeground as fg,
   rButton as bgButton,

@@ -9,7 +9,7 @@ import {
   RSpan as Span,
   RButton as Button,
   RInput as Input,
-  REmptyState as EmptyState,
+  EmptyState,
   retainedEach as each,
   rAccent as accent,
   autoLength,

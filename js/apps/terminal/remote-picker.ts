@@ -23,7 +23,7 @@ import {
   RBox as Box,
   RLabel as Label,
   RInput as Input,
-  RNotice as Notice,
+  Notice,
   RSpan as Span,
   SelectList,
   rForeground,

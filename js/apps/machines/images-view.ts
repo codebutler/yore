@@ -11,7 +11,7 @@ import {
   RSpan as Span,
   RIcon as Icon,
   RButton as Button,
-  REmptyState as EmptyState,
+  EmptyState,
   rForeground as fg,
   rSuccess as success,
   retainedEach as each,

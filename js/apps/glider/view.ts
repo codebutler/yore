@@ -1,23 +1,21 @@
 // Glider body view — the toolkit chrome for the Glider window: a New Game
 // toolbar (with a control hint) over the fixed 512×342 stage host, and a
 // ROOM / LIVES / SCORE statusbar. The playfield itself (the 1-bit canvas, the
-// physics, the rAF loop, the game-over overlay, keyboard input) is the empty
-// host Box handed to the DOM-FREE driver glider-window.ts via `.hostEl()`. Zero
-// app CSS: fluent styles + token colors only; the canvas/overlay styling is the
-// driver's adopted sheet. Same shape as the Pinball toolkit port.
+// physics, the rAF loop, the game-over overlay, keyboard input) is composed by
+// the DOM-free driver into the retained stage Box. Zero app CSS: fluent styles
+// and typed renderer state only. Same shape as the Pinball toolkit port.
 
 import {
-  Window,
-  Box,
+  RWindow as Window,
+  RBox as Box,
   Label,
   Button,
   Toolbar,
   StatusBar,
   Spacer,
   signal,
-  fg,
   rForeground,
-  bgWindow,
+  rWindow,
   type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -92,8 +90,8 @@ function gliderView(cx: ViewCx, opts: GliderViewOpts): GliderViewBody {
   const root = new Window(cx.chrome)
     .flexCol()
     .w(512)
-    .bg(bgWindow())
-    .color(fg())
+    .bg(rWindow())
+    .color(rForeground())
     .child(toolbar)
     .child(stageHost)
     .child(statusbar);

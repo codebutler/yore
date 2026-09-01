@@ -1411,6 +1411,9 @@ test("named paint states and typed typography remain closed retained state", () 
     .workbenchFont()
     .textShadow(fg(0.4), 1, 2, 3)
     .marquee(4800, 96);
+  const pulse = new Box().pulse(1600);
+  const overlay = new Box().absolute().inset().flexCol().display("none");
+  overlay.display("flex");
   const glyph = signal("volume-2");
   const brightness = signal(1);
   const icon = new Icon("volume-2")
@@ -1494,6 +1497,12 @@ test("named paint states and typed typography remain closed retained state", () 
     },
   });
   expect(prefixedIcon.state.content.icon).toBe("volume-2");
+  expect(pulse.state.paint.animation).toEqual({ kind: "pulse", durationMs: 1600 });
+  expect(overlay.state.layout).toMatchObject({
+    position: "absolute",
+    mode: "column",
+    hidden: false,
+  });
   glyph.set("px-volume-x");
   expect(icon.state.content.icon).toBe("volume-x");
   expect(icon.state.paint).toMatchObject({

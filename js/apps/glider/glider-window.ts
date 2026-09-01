@@ -1,10 +1,11 @@
 // glider-window.ts — the DOM-FREE playfield driver for Glider (#627 Phase 3
 // capability-host port). The toolkit view (view.ts) builds the chrome (New
-// Game toolbar + ROOM/LIVES/SCORE statusbar) and hands this file the empty
-// stage host element via the counted deprecated native handoff; everything genuinely per-frame — the
+// Game toolbar + ROOM/LIVES/SCORE statusbar) and hands this file a retained
+// stage Box; everything genuinely per-frame — the
 // 512×342 1-bit canvas, the game-over/pause overlay, the physics step, the
 // rAF loop, and the keyboard input — lives here, expressed entirely through
-// the Canvas Widget plus the value-only input helpers in `sdk/platform/dom.ts`.
+// retained Box/Canvas widgets plus the value-only input helpers in
+// `sdk/platform/dom.ts`.
 // No DOM type is named anywhere in this file — it's checked
 // DOM-free by tsconfig.nodom.json, same gate as every other toolkit app. (It
 // used to be a
@@ -18,18 +19,13 @@
 // ./sounds.ts (play); this file only wires them to the canvas + input + HUD.
 
 import { onGlobalKeys, type Dispose, type KeySample } from "../../../sdk/platform/dom.ts";
-import { Box, Canvas, Label, keyframes, rHex, rRgb } from "../../../sdk/gui/toolkit.ts";
+import { RBox as Box, Canvas, Label, rHex, rRgb } from "../../../sdk/gui/toolkit.ts";
 import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
 import { createGame, stepGame, renderGame } from "./game.ts";
 import { play as playFx } from "./sounds.ts";
 
 const W = 512;
 const H = 342;
-
-const overlayPulse = keyframes("glider-overlay-pulse", {
-  "0%, 100%": { opacity: "0.85" },
-  "50%": { opacity: "1" },
-});
 
 export interface GliderKey {
   key: string;
@@ -55,7 +51,11 @@ export interface GliderDriver {
 }
 
 export function createGliderDriver(container: Box, sink: GliderSink): GliderDriver {
-  const stage = new Box().relative().w(W).h(H).bg("#000");
+  const stage = new Box()
+    .relative()
+    .w(W)
+    .h(H)
+    .bg(rRgb(0, 0, 0));
   container.child(stage);
   const canvasEl = new Canvas().w(W).h(H).pixelated().bg(rHex("#fff"));
   stage.child(canvasEl);
@@ -71,9 +71,9 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
     .justify("center")
     .gap(10)
     .font("'VT323', monospace")
-    .color("#fff")
-    .textShadow("0 0 6px rgb(0 0 0 / 0.8)")
-    .bg("rgb(0 0 0 / 0.55)")
+    .color(rRgb(255, 255, 255))
+    .textShadow(rRgb(0, 0, 0, 0.8), 0, 0, 6)
+    .bg(rRgb(0, 0, 0, 0.55))
     .align("center")
     .cursor("pointer")
     .display("none")
@@ -112,7 +112,7 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
           .color(rRgb(255, 255, 255, 0.8)),
       )
       .display("flex")
-      .play(overlayPulse, { ms: 1600, loop: true, ease: "ease-in-out" });
+      .pulse(1600);
   }
 
   function onPhaseChange(phase: string): void {

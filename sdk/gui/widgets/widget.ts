@@ -492,9 +492,16 @@ export class RWidget extends RetainedNode {
   display(value: "" | "none" | "block" | "flex" | "inline-flex" | "grid"): this {
     if (value === "none") return this.hidden();
     this.hidden(false);
-    if (value === "block") return this.block();
-    if (value === "flex") return this.flexRow();
-    if (value === "inline-flex") return this.inlineFlex();
+    const mode = this.state.layout.mode;
+    if (value === "block") return mode === "block" ? this : this.block();
+    if (value === "flex") {
+      return mode === "row" || mode === "column" ? this : this.flexRow();
+    }
+    if (value === "inline-flex") {
+      return mode === "row" || mode === "column"
+        ? this.layout({ inline: true })
+        : this.inlineFlex();
+    }
     if (value === "grid") return this.layout({ mode: "grid" });
     return this;
   }
@@ -859,6 +866,10 @@ export class RWidget extends RetainedNode {
 
   marquee(durationMs: number, steps: number): this {
     return this.paint({ animation: { kind: "marquee", durationMs, steps } });
+  }
+
+  pulse(durationMs = 1600): this {
+    return this.paint({ animation: { kind: "pulse", durationMs } });
   }
 
   color(value: ThemeColor): this {

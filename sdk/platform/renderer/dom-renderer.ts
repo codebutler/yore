@@ -89,7 +89,9 @@ const RETAINED_CSS = `
 [data-yore-recipe][hidden] { display:none !important; }
 [data-yore-animation="marquee"] { will-change:transform; }
 @keyframes yore-retained-marquee { from { transform:translateX(0); } to { transform:translateX(-50%); } }
-@media (prefers-reduced-motion:reduce) { [data-yore-animation="marquee"] { animation:none !important; } }
+[data-yore-animation="pulse"] { will-change:opacity; }
+@keyframes yore-retained-pulse { 0%,100% { opacity:.85; } 50% { opacity:1; } }
+@media (prefers-reduced-motion:reduce) { [data-yore-animation] { animation:none !important; } }
 [data-yore-recipe="link"] { color:inherit; }
 #preview-stamp { z-index:var(--z-desktop); text-shadow:0 1px 0 rgb(var(--c-bg) / .5); }
 [data-yore-recipe="window"] { box-sizing:border-box; }
@@ -1018,7 +1020,9 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       "animation",
       animation?.kind === "marquee"
         ? `yore-retained-marquee ${animation.durationMs}ms steps(${animation.steps}) infinite`
-        : undefined,
+        : animation?.kind === "pulse"
+          ? `yore-retained-pulse ${animation.durationMs}ms ease-in-out infinite`
+          : undefined,
     );
   }
   if ("motion" in changes) {

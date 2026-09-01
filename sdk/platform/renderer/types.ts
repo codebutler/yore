@@ -415,11 +415,16 @@ export interface MotionState {
   readonly easing: "linear" | "ease" | "ease-in" | "ease-out" | "ease-in-out";
 }
 
-export interface AnimationState {
-  readonly kind: "marquee";
-  readonly durationMs: number;
-  readonly steps: number;
-}
+export type AnimationState =
+  | {
+      readonly kind: "marquee";
+      readonly durationMs: number;
+      readonly steps: number;
+    }
+  | {
+      readonly kind: "pulse";
+      readonly durationMs: number;
+    };
 
 export interface PaintRefinementState {
   readonly foreground?: ThemeColor;

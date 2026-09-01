@@ -1,0 +1,120 @@
+js/apps/weave/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 30,32-33,35,37-38,40,47-48
+js/apps/cards/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 14-15
+js/apps/surf/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 32,34-38,40,42-43
+js/apps/groove/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 14-15
+js/apps/settings-display/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 14-15
+js/apps/settings-yorenet/sharing-view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 19-20
+js/apps/tama/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 11,16
+js/clipart.ts
+  s_c3b6ea9ab7a35c::t_17ab07bb5a5f44 17
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 16
+js/apps/settings-speech/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 19
+js/apps/calendar/calendar-window.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 8
+js/apps/buzz/dialogs.ts
+  s_c3b6ea9ab7a35c::t_17ab07bb5a5f44 12
+js/apps/text/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 21-23
+  s_c3b6ea9ab7a35c::t_17ab07bb5a5f44 28
+js/apps/beacon/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 26,28-30,36-37,40
+js/apps/machines/images-view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 14
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_af7ac2593af75d 166,168,171,174,177,231-236
+js/apps/scribe/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 13-14,21-22
+js/apps/butler/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 14
+js/apps/wine/catalog-view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 12-13,20
+js/apps/omnia/content.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 18
+js/apps/machines/download-view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 16
+js/apps/omnia/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 27-28
+  s_c3b6ea9ab7a35c::t_17ab07bb5a5f44 29
+js/apps/tasks/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 15
+js/notify.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 9
+js/apps/egg/render.ts
+  s_c3b6ea9ab7a35c::t_7d19f32895c2e3 5
+js/apps/egg/view.ts
+  s_c3b6ea9ab7a35c::t_17ab07bb5a5f44 7
+js/apps/internals/view-network.ts
+  s_c3b6ea9ab7a35c::t_7d19f32895c2e3 19
+js/apps/installer/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 17
+js/apps/settings-sync/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 12
+js/apps/settings-security/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 20
+js/apps/settings-yorenet/status-view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 14-15
+js/apps/calc/calc.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 11
+js/apps/butler/butler-window.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 12
+js/apps/calendar/calendar-editor-window.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 23
+js/apps/terminal/remote-picker.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 26
+js/apps/usage/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 15-16,20
+js/apps/page/driver.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 29
+js/apps/buzz/buddy-list-view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 10
+  s_c3b6ea9ab7a35c::t_17ab07bb5a5f44 12
+js/apps/machines/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 10,20-21
+js/apps/settings-network/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 17-18,33,35
+js/apps/clock/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 18
+js/apps/help/view.ts
+  s_c3b6ea9ab7a35c::t_17ab07bb5a5f44 32
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 33-34
+js/apps/settings-yorenet/server-view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 17,19,21,28-29
+js/apps/machines/gallery-view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 18
+js/apps/page/view.ts
+  s_c3b6ea9ab7a35c::t_17ab07bb5a5f44 30
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 18-20,24,28
+js/apps/settings-yorenet/view.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 16
+js/apps/archiver/view.ts
+  s_c3b6ea9ab7a35c::t_17ab07bb5a5f44 17
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 6,12,18-20
+js/apps/flick/video-backend.ts
+  s_c3b6ea9ab7a35c::t_f118417bafc4f9 10
+js/apps/chirp/view.ts
+  s_c3b6ea9ab7a35c::t_7d19f32895c2e3 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "291a544669904b701dd4315ccde2e8bd4694c0bc",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

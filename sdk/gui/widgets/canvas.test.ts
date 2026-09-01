@@ -114,3 +114,20 @@ test("Canvas claims imperative drawing through renderer commands", () => {
   ]);
   canvas.dispose();
 });
+
+test("Canvas retains native-boundary metadata and dynamic cursors as typed state", () => {
+  const canvas = new RCanvas()
+    .controlId("guest-screen")
+    .capturesInput()
+    .noDrag()
+    .cursorImage("data:image/png;base64,AAAA", [3, 5]);
+
+  expect(canvas.state.content.elementId).toBe("guest-screen");
+  expect(canvas.state.semantics.capturesInput).toBe(true);
+  expect(canvas.state.interactions.dragBlock).toBe(true);
+  expect(canvas.state.paint.cursor).toEqual({
+    image: "data:image/png;base64,AAAA",
+    hotspot: [3, 5],
+    fallback: "default",
+  });
+});

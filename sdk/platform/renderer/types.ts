@@ -542,7 +542,12 @@ export interface PaintState {
     | "none"
     | "zoom-in"
     | "col-resize"
-    | "row-resize";
+    | "row-resize"
+    | {
+        readonly image: string;
+        readonly hotspot: readonly [number, number];
+        readonly fallback: "default" | "pointer";
+      };
   readonly pointerEvents?: "auto" | "none";
   readonly touchAction?: "auto" | "none" | "manipulation";
   readonly userSelect?: "auto" | "none" | "text";
@@ -574,6 +579,7 @@ export interface HtmlDocumentPopover {
 
 export interface ContentState {
   readonly text?: string;
+  readonly elementId?: string;
   readonly headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
   readonly icon?: string;
   readonly trailingIcon?: string;
@@ -715,6 +721,7 @@ export interface SemanticsState {
   readonly selected?: boolean;
   readonly current?: boolean;
   readonly hidden?: boolean;
+  readonly capturesInput?: boolean;
   readonly live?: "off" | "polite" | "assertive";
 }
 

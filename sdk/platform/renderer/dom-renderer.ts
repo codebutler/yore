@@ -677,7 +677,9 @@ function px(value: number | undefined): string | undefined {
 }
 
 function cursor(value: PaintState["cursor"]): string | undefined {
-  return value === undefined ? undefined : `var(--cursor-${value}, ${value})`;
+  if (value === undefined) return undefined;
+  if (typeof value === "string") return `var(--cursor-${value}, ${value})`;
+  return `url(${value.image}) ${value.hotspot[0]} ${value.hotspot[1]}, ${value.fallback}`;
 }
 
 function transform(value: PaintState["transform"]): string | undefined {
@@ -1246,6 +1248,7 @@ function applyNamedPaintStates(element: HTMLElement, states: PaintState["states"
 
 function applyContent(attachment: Attachment, changes: Partial<ContentState>): void {
   const { element, kind } = attachment;
+  if ("elementId" in changes) setAttribute(element, "id", changes.elementId);
   if ("text" in changes && kind === "option-group" && element instanceof HTMLOptGroupElement) {
     element.label = changes.text ?? "";
   } else if ("text" in changes && attachment.contentElement) {
@@ -1519,6 +1522,9 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
 }
 
 function applySemantics(element: HTMLElement, changes: Partial<SemanticsState>): void {
+  if ("capturesInput" in changes) {
+    element.toggleAttribute("data-capture-input", changes.capturesInput ?? false);
+  }
   if ("role" in changes) setAttribute(element, "role", changes.role);
   if ("label" in changes) setAttribute(element, "aria-label", changes.label);
   if ("description" in changes) setAttribute(element, "aria-description", changes.description);

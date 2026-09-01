@@ -20,6 +20,10 @@ import type {
 import { effect, type ReadSignal } from "../reactive.ts";
 import { RetainedNode } from "../retained.ts";
 import type { ReorderableOpts } from "../drag-reorder.ts";
+import type {
+  PointerSample as PlatformPointerSample,
+  PointerStreamOpts,
+} from "../../platform/dom.ts";
 
 type PressEvent = Extract<RetainedEvent, { type: "press" }>;
 export type PressSample = PressEvent &
@@ -307,6 +311,14 @@ export class RWidget extends RetainedNode {
 
   tooltip(value: string): this {
     return this.content({ tooltip: value });
+  }
+
+  controlId(value: string): this {
+    return this.content({ elementId: value });
+  }
+
+  capturesInput(value = true): this {
+    return this.semantics({ capturesInput: value });
   }
 
   bindTooltip(value: ReadSignal<string>): this {
@@ -1088,6 +1100,14 @@ export class RWidget extends RetainedNode {
     return this.paint({ cursor: value });
   }
 
+  cursorImage(
+    image: string,
+    hotspot: readonly [number, number] = [0, 0],
+    fallback: "default" | "pointer" = "default",
+  ): this {
+    return this.paint({ cursor: { image, hotspot, fallback } });
+  }
+
   noPointer(): this {
     return this.paint({ pointerEvents: "none" });
   }
@@ -1291,6 +1311,101 @@ export class RWidget extends RetainedNode {
 
   onPointer(handler: (sample: PointerSample) => RetainedEventResponse | void): this {
     return this.onPointerEvent(handler);
+  }
+
+  /** Compatibility shape for gesture owners while routing through retained
+   * pointer events and renderer commands. Native pointer capture never leaves
+   * the renderer boundary. */
+  onPointerStream(options: PointerStreamOpts): this {
+    const sample = (
+      event: PointerSample,
+      request: (response: RetainedEventResponse) => void,
+    ): PlatformPointerSample => ({
+      pointerId: event.pointerId,
+      button: event.button,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      movementX: 0,
+      movementY: 0,
+      shift: event.modifiers.shift,
+      alt: event.modifiers.alt,
+      ctrl: event.modifiers.ctrl,
+      meta: event.modifiers.meta,
+      detail: 1,
+      pointerType: event.pointerType === "unknown" ? "mouse" : event.pointerType,
+      preventDefault: () => request({ type: "prevent-default" }),
+      consume: () => request({ type: "consume" }),
+      hits: () => false,
+    });
+    this.onPointer((event) => {
+      let response: RetainedEventResponse | undefined;
+      const pointer = sample(event, (next) => {
+        response = next;
+      });
+      if (event.phase === "down") {
+        if (options.capture) this.capturePointer(event.pointerId);
+        options.onDown?.(pointer, { capture: () => this.capturePointer(event.pointerId) });
+      } else if (event.phase === "move") options.onMove?.(pointer);
+      else if (event.phase === "up") options.onUp?.(pointer);
+      else if (event.phase === "cancel") options.onCancel?.(pointer);
+      return response;
+    });
+    if (options.onClick) {
+      this.onClick((event) => {
+        let response: RetainedEventResponse | undefined;
+        options.onClick?.({
+          pointerId: 0,
+          button: 0,
+          clientX: event.x,
+          clientY: event.y,
+          movementX: 0,
+          movementY: 0,
+          shift: event.shift,
+          alt: event.alt,
+          ctrl: event.ctrl,
+          meta: event.meta,
+          detail: 1,
+          pointerType: "mouse",
+          preventDefault: () => {
+            response = { type: "prevent-default" };
+          },
+          consume: () => {
+            response = { type: "consume" };
+          },
+          hits: () => false,
+        });
+        if (response?.type === "prevent-default") event.preventDefault();
+        if (response?.type === "consume") event.consume();
+      });
+    }
+    if (options.onContextMenu) {
+      this.onRightClick((event) => {
+        let response: RetainedEventResponse | undefined;
+        options.onContextMenu?.({
+          pointerId: 0,
+          button: 2,
+          clientX: event.x,
+          clientY: event.y,
+          movementX: 0,
+          movementY: 0,
+          shift: event.modifiers.shift,
+          alt: event.modifiers.alt,
+          ctrl: event.modifiers.ctrl,
+          meta: event.modifiers.meta,
+          detail: 1,
+          pointerType: "mouse",
+          preventDefault: () => {
+            response = { type: "prevent-default" };
+          },
+          consume: () => {
+            response = { type: "consume" };
+          },
+          hits: () => false,
+        });
+        return response ?? { type: "prevent-default" };
+      });
+    }
+    return this;
   }
 
   onPointerPress(

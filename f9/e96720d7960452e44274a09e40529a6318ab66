@@ -1,0 +1,38 @@
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_f2467078611975 1414,1500
+  s_c3b6ea9ab7a35c::t_b84183b5d65fee 1415-1416,1501-1505
+js/apps/glider/view.ts
+  s_c3b6ea9ab7a35c::t_a866eb09d89238 4-6
+  s_c3b6ea9ab7a35c::t_1979c26c6c7f92 9-10,18,93-94
+js/apps/glider/glider-window.ts
+  s_c3b6ea9ab7a35c::t_1979c26c6c7f92 74-76
+  s_c3b6ea9ab7a35c::t_a866eb09d89238 3-4,7-8
+  s_c3b6ea9ab7a35c::t_2e5d20935639e5 22,54-58
+  s_c3b6ea9ab7a35c::t_f2467078611975 115
+sdk/gui/widgets/widget.ts
+  s_c3b6ea9ab7a35c::t_f2467078611975 871-874
+  s_c3b6ea9ab7a35c::t_4e7710d99844a3 501-503
+  s_c3b6ea9ab7a35c::t_b84183b5d65fee 495-500,504
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_f2467078611975 418-427
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_f2467078611975 92-94,1023-1025
+js/apps/glider/index.ts
+  s_c3b6ea9ab7a35c::t_bcdeba53248082 5-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "f9e96720d7960452e44274a09e40529a6318ab66",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

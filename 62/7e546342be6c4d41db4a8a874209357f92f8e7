@@ -1,0 +1,30 @@
+js/taskbar/start-menu.ts
+  s_c3b6ea9ab7a35c::t_85698a31747cef 19
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_e186c71a02bc7c 14
+js/gui-app.ts
+  s_c3b6ea9ab7a35c::t_e36fea80ca695f 34
+js/quick-look.ts
+  s_c3b6ea9ab7a35c::t_85698a31747cef 41,78,264-270,304-307
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_e186c71a02bc7c 164-171
+scripts/check-retained-boundary.mjs
+  s_c3b6ea9ab7a35c::t_e36fea80ca695f 83,105,154
+  s_c3b6ea9ab7a35c::t_e186c71a02bc7c 93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "627e546342be6c4d41db4a8a874209357f92f8e7",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

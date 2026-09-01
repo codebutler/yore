@@ -5,7 +5,8 @@
 //
 // DOM module — not imported by bun tests.
 
-import { Canvas, Widget } from "../../sdk/gui/toolkit.ts";
+import { Widget } from "../../sdk/gui/toolkit.ts";
+import { NativeCanvas as Canvas } from "../../sdk/platform/native-canvas-widget.ts";
 import { pushHandler } from "../keyboard.ts";
 import { dbg, type GeckoPopup } from "./chrome.ts";
 

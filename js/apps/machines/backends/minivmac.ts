@@ -13,7 +13,8 @@
 // tsconfig.nodom.json. Canvas owns the mounted element/backing store while the
 // engine host paints through the temporary native boundary below.
 
-import { Canvas, type Box } from "../../../../sdk/gui/toolkit.ts";
+import type { Box } from "../../../../sdk/gui/toolkit.ts";
+import { NativeCanvas as Canvas } from "../../../../sdk/platform/native-canvas-widget.ts";
 import { MINIVMAC_PROFILES } from "./minivmac-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startEngine } from "../../../wasm-worker/worker-host.ts";
@@ -60,7 +61,7 @@ export const minivmacBackend: Backend = {
     try {
       const cv = new Canvas().backing(512, 342);
       const canvasEl = cv.__deprecated_el;
-      const screen = mountGuestScreen(container, cv);
+      const screen = mountGuestScreen(container, canvasEl);
 
       const config = profile.config as unknown as MinivmacConfig;
       const romBytes = await bytesOf(config.rom);

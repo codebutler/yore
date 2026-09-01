@@ -68,7 +68,8 @@ import {
   onElementPointerStream,
   elementHasFocus,
 } from "../../../sdk/platform/dom.ts";
-import { Box, Canvas } from "../../../sdk/gui/toolkit.ts";
+import { Box } from "../../../sdk/gui/toolkit.ts";
+import { NativeCanvas as Canvas } from "../../../sdk/platform/native-canvas-widget.ts";
 
 // The /yore futex ring's data region — the per-round read/write chunk cap for
 // the standalone SAB the worker's VFSFS root mount blocks on (the worker

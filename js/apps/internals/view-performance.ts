@@ -13,7 +13,7 @@ import {
   Panel,
   signal,
   computed,
-  accent,
+  rAccent,
   rForeground,
   type CanvasSize,
 } from "../../../sdk/gui/toolkit.ts";
@@ -154,15 +154,15 @@ function buildPanel(
     .w(72)
     .h(96)
     .boxBorder()
-    .bg(accent(0.06))
-    .border(accent(0.2))
+    .bg(rAccent(0.06))
+    .border(rAccent(0.2))
     .paint(paintMeter);
   const spark = new Canvas()
     .wFull()
     .h(96)
     .boxBorder()
-    .bg(accent(0.06))
-    .border(accent(0.2))
+    .bg(rAccent(0.06))
+    .border(rAccent(0.2))
     .paint(paintSpark);
   // .mon-perf-row — 72px meter track + 1fr spark.
   const row = new Box().gridCols("72px 1fr").gap(8).items("stretch").child(vmeter).child(spark);

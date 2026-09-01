@@ -22,7 +22,7 @@
 
 import { onGlobalKeys, type Dispose, type KeySample } from "../../../sdk/platform/dom.ts";
 import { Canvas } from "../../../sdk/gui/toolkit.ts";
-import { Box, Label, keyframes, rForeground } from "../../../sdk/gui/toolkit.ts";
+import { Box, Label, keyframes, rAccent, rForeground } from "../../../sdk/gui/toolkit.ts";
 
 // ── Geometry / tuning ──────────────────────────────────────────────
 const PF_W = 360;
@@ -172,8 +172,11 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
   const canvasEl = new Canvas()
     .w(PF_W)
     .h(PF_H)
-    .bg(
-      "radial-gradient(circle at 50% 35%, rgb(var(--c-accent) / 0.10), rgb(var(--c-accent) / 0.02) 70%), rgb(var(--c-fg) / 0.03)",
+    .bg(rForeground(0.03))
+    .radialGradient(
+      "circle",
+      [50, 35],
+      [{ color: rAccent(0.1) }, { color: rAccent(0.02), position: 70 }],
     );
   stage.child(canvasEl);
   canvasEl.setBacking(PF_W, PF_H);

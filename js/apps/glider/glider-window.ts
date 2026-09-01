@@ -18,7 +18,7 @@
 // ./sounds.ts (play); this file only wires them to the canvas + input + HUD.
 
 import { onGlobalKeys, type Dispose, type KeySample } from "../../../sdk/platform/dom.ts";
-import { Box, Canvas, Label, keyframes, rRgb } from "../../../sdk/gui/toolkit.ts";
+import { Box, Canvas, Label, keyframes, rHex, rRgb } from "../../../sdk/gui/toolkit.ts";
 import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
 import { createGame, stepGame, renderGame } from "./game.ts";
 import { play as playFx } from "./sounds.ts";
@@ -57,7 +57,7 @@ export interface GliderDriver {
 export function createGliderDriver(container: Box, sink: GliderSink): GliderDriver {
   const stage = new Box().relative().w(W).h(H).bg("#000");
   container.child(stage);
-  const canvasEl = new Canvas().w(W).h(H).pixelated().bg("#fff");
+  const canvasEl = new Canvas().w(W).h(H).pixelated().bg(rHex("#fff"));
   stage.child(canvasEl);
   canvasEl.setBacking(W, H);
   const ctx = canvasEl.ctx();

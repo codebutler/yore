@@ -22,11 +22,6 @@ import * as vfs from "../../vfs/index.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { Canvas, Icon, type Box } from "../../../sdk/gui/toolkit.ts";
 import {
-  onElementPointerStream,
-  onElementWheel,
-  observeElementSize,
-} from "../../../sdk/platform/dom.ts";
-import {
   worldX,
   worldY,
   matchCities,
@@ -149,30 +144,11 @@ export interface AtlasEngine {
  * calls drive.
  */
 export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
-  const canvasEl = new Canvas();
-  const el = canvasEl.__deprecated_el;
-  el.classList.add("atlas-canvas");
-  el.style.setProperty("display", "block");
-  el.style.setProperty("width", "100%");
-  el.style.setProperty("height", "100%");
-  el.style.setProperty("cursor", "var(--cursor-grab)");
-  el.style.setProperty("touch-action", "none");
-  // The map palette derives from the shared theme tokens so it flips with
-  // light/dark mode automatically (classic style.css set these same custom
-  // properties on .atlas-root; the toolkit is zero-CSS, so this driver sets
-  // them inline on the canvas it owns instead). draw()'s css() reads them
-  // back via computedStyle. Pin/route marker colors stay fixed semantic
-  // accents (like game-piece highlights), set directly in draw().
-  el.style.setProperty("--atlas-water", "rgb(var(--c-accent) / 0.2)");
-  el.style.setProperty("--atlas-land", "var(--bg-window)");
-  el.style.setProperty("--atlas-border", "rgb(var(--c-fg) / 0.35)");
-  el.style.setProperty("--atlas-road", "rgb(var(--c-accent) / 0.85)");
-  el.style.setProperty("--atlas-ink", "rgb(var(--c-fg))");
+  const canvasEl = new Canvas().wFull().hFull().cursor("grab").touchAction("none");
   host.child(canvasEl);
 
   const ctx = canvasEl.ctx();
   let data: AtlasData | null = null;
-  let resizeDispose: (() => void) | null = null;
 
   const view = { scale: 1, cx: 0, cy: 0 }; // cx/cy = world coords at canvas center
   let pins: Pin[] = [];
@@ -186,8 +162,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
 
   // ---- projection <-> screen ------------------------------------------------
   function project(lon: number, lat: number): [number, number] {
-    const W = el.clientWidth;
-    const H = el.clientHeight;
+    const { width: W, height: H } = canvasEl.clientBox();
     return [
       (worldX(lon) - view.cx) * view.scale + W / 2,
       (worldY(lat) - view.cy) * view.scale + H / 2,
@@ -195,8 +170,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
   }
   function unproject(sx: number, sy: number): [number, number] {
     const K = Math.cos((38 * Math.PI) / 180);
-    const W = el.clientWidth;
-    const H = el.clientHeight;
+    const { width: W, height: H } = canvasEl.clientBox();
     const wx = (sx - W / 2) / view.scale + view.cx;
     const wy = (sy - H / 2) / view.scale + view.cy;
     return [wx / K, -wy];
@@ -206,16 +180,17 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     const [minLon, minLat, maxLon, maxLat] = data!.bbox;
     const w = worldX(maxLon) - worldX(minLon);
     const h = worldY(minLat) - worldY(maxLat);
-    const W = el.clientWidth || 800;
-    const H = el.clientHeight || 500;
+    const box = canvasEl.clientBox();
+    const W = box.width || 800;
+    const H = box.height || 500;
     view.scale = Math.min(W / w, H / h) * 0.96;
     view.cx = (worldX(minLon) + worldX(maxLon)) / 2;
     view.cy = (worldY(minLat) + worldY(maxLat)) / 2;
   }
 
   // ---- rendering ------------------------------------------------------------
-  function css(name: string): string {
-    return canvasEl.computedStyle(name);
+  function themeRgb(name: "--c-accent" | "--c-fg", opacity = 1): string {
+    return `rgb(${canvasEl.computedStyle(name)} / ${opacity})`;
   }
 
   // rAF-coalesced redraw — tiled editions stream tiles in, each firing onLoad;
@@ -240,8 +215,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
   function draw(): void {
     if (!ctx || !data) return;
     const d = data;
-    const W = el.clientWidth;
-    const H = el.clientHeight;
+    const { width: W, height: H } = canvasEl.clientBox();
     ctx.clearRect(0, 0, W, H);
 
     // Tiled editions (PMTiles): refresh the visible-tile set for this view —
@@ -264,11 +238,11 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
       return null;
     };
 
-    const land = css("--atlas-land") || "#dfe6cf";
-    const water = css("--atlas-water") || "#bcd4e6";
-    const border = css("--atlas-border") || "#8a9a6b";
-    const road = css("--atlas-road") || "#c98a4b";
-    const ink = css("--atlas-ink") || "#3a3a32";
+    const land = canvasEl.computedStyle("--bg-window") || "#dfe6cf";
+    const water = themeRgb("--c-accent", 0.2);
+    const border = themeRgb("--c-fg", 0.35);
+    const road = themeRgb("--c-accent", 0.85);
+    const ink = themeRgb("--c-fg");
 
     // water backdrop
     ctx.fillStyle = water;
@@ -394,8 +368,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
   }
 
   function drawCities(ink: string): void {
-    const W = el.clientWidth;
-    const H = el.clientHeight;
+    const { width: W, height: H } = canvasEl.clientBox();
     // declutter: walk biggest-first, keep labels that don't overlap
     const occupied: [number, number, number, number][] = [];
     ctx.font = "13px VT323, monospace";
@@ -558,7 +531,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
   // ---- mode / message / coords (chrome reads these via state) --------------
   function setMode(m: AtlasMode): void {
     state.mode.set(m);
-    el.style.setProperty("cursor", m === "pan" ? "var(--cursor-grab)" : "var(--cursor-crosshair)");
+    canvasEl.cursor(m === "pan" ? "grab" : "crosshair");
     state.message.set(
       m === "pin"
         ? "Click the map to drop a pushpin."
@@ -599,14 +572,14 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     let lastX = 0;
     let lastY = 0;
 
-    onElementPointerStream(el, {
+    canvasEl.onPointerStream({
       capture: true,
       onDown: (p) => {
         dragging = true;
         moved = false;
         lastX = p.clientX;
         lastY = p.clientY;
-        if (mode() === "pan") el.style.setProperty("cursor", "var(--cursor-grabbing)");
+        if (mode() === "pan") canvasEl.cursor("grabbing");
       },
       onMove: (p) => {
         if (data) {
@@ -631,7 +604,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
       },
       onUp: (p) => {
         dragging = false;
-        if (mode() === "pan") el.style.setProperty("cursor", "var(--cursor-grab)");
+        if (mode() === "pan") canvasEl.cursor("grab");
         if (!moved) {
           const r = canvasEl.clientRect();
           handleClick(p.clientX - r.left, p.clientY - r.top);
@@ -639,10 +612,10 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
       },
     });
 
-    onElementWheel(el, (s) => {
-      s.consume();
+    canvasEl.onWheel((s) => {
       const r = canvasEl.clientRect();
-      zoomAt(s.x - r.left, s.y - r.top, s.dy < 0 ? 1.15 : 1 / 1.15);
+      zoomAt(s.clientX - r.left, s.clientY - r.top, s.deltaY < 0 ? 1.15 : 1 / 1.15);
+      return { type: "consume" };
     });
   }
 
@@ -800,7 +773,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
 
   // ---- boot -------------------------------------------------------------
   wirePointer();
-  resizeDispose = observeElementSize(el, () => resize());
+  canvasEl.onResize(() => resize());
 
   loadActive()
     .then(async (d: unknown) => {
@@ -814,14 +787,15 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     .catch(() => state.message.set("Failed to load map data."));
 
   function onQuit(): void {
-    if (resizeDispose) resizeDispose();
-    resizeDispose = null;
+    canvasEl.dispose();
   }
 
   return {
     setMode,
-    zoomAt: (dir: "in" | "out") =>
-      zoomAt(el.clientWidth / 2, el.clientHeight / 2, dir === "in" ? 1.4 : 1 / 1.4),
+    zoomAt: (dir: "in" | "out") => {
+      const box = canvasEl.clientBox();
+      zoomAt(box.width / 2, box.height / 2, dir === "in" ? 1.4 : 1 / 1.4);
+    },
     clearAll,
     openEditionMenu,
     searchCities,

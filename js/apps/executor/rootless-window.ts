@@ -39,7 +39,8 @@ import {
 } from "../../../sdk/platform/dom.ts";
 import { windowHandle } from "../../../sdk/platform/window.ts";
 import { dataUrlFromImageData } from "../../../sdk/platform/canvas.ts";
-import { Box, Canvas } from "../../../sdk/gui/toolkit.ts";
+import { Box } from "../../../sdk/gui/toolkit.ts";
+import { NativeCanvas as Canvas } from "../../../sdk/platform/native-canvas-widget.ts";
 
 // ── wasm ABI (byte-for-byte sync with vendor/executor yorebridge.cpp) ──────
 

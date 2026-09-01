@@ -9,7 +9,8 @@
 // tsconfig.nodom.json. Canvas owns the mounted element/backing store while the
 // Basilisk host paints through the temporary native boundary below.
 
-import { Canvas, type Box } from "../../../../sdk/gui/toolkit.ts";
+import type { Box } from "../../../../sdk/gui/toolkit.ts";
+import { NativeCanvas as Canvas } from "../../../../sdk/platform/native-canvas-widget.ts";
 import { BASILISKII_PROFILES } from "./basiliskii-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startBasiliskEngine } from "../../../wasm-worker/basilisk-host.ts";
@@ -139,7 +140,7 @@ export const basiliskiiBackend: Backend = {
 
       const canvas = new Canvas().backing(sw, sh);
       const canvasEl = canvas.__deprecated_el;
-      const screen = mountGuestScreen(container, canvas);
+      const screen = mountGuestScreen(container, canvasEl);
 
       const romBytes = await bytesOf(config.rom);
       let diskBytes: Uint8Array;

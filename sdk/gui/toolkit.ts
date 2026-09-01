@@ -14,7 +14,7 @@
 // root + title + key routing),
 // which the app fills from its yore-window; the toolkit never imports app chrome.
 
-import { signal, effect, root, onCleanup, mapArray, type ReadSignal } from "./reactive.ts";
+import { effect, root, onCleanup, mapArray, type ReadSignal } from "./reactive.ts";
 import {
   Virtualizer,
   elementScroll,
@@ -123,7 +123,12 @@ export { RAudioPlayer } from "./widgets/audio-player.ts";
 export { RWidget } from "./widgets/widget.ts";
 export { RBox } from "./widgets/box.ts";
 export { RButton, RButton as Button } from "./widgets/button.ts";
-export { RCanvas } from "./widgets/canvas.ts";
+export {
+  RCanvas,
+  RCanvas as Canvas,
+  type CanvasPointer,
+  type CanvasSize,
+} from "./widgets/canvas.ts";
 export { RCheckbox, RCheckbox as Checkbox } from "./widgets/checkbox.ts";
 export { RCodeBlock, RCodeBlock as CodeBlock } from "./widgets/code-block.ts";
 export { RCodeEditor } from "./widgets/code-editor.ts";
@@ -2609,229 +2614,6 @@ export class Panel extends Box {
     for (const w of Array.isArray(children) ? children : [children]) band.child(w);
     this.prependChild(band);
     this.disposers.push(() => band.dispose());
-    return this;
-  }
-}
-
-// A 2D drawing surface — GPUI's `canvas()` element (a paint closure, not a
-// retained child tree). The imperative-handle problem is solved WITHOUT leaking
-// the DOM into app code: the toolkit owns the <canvas> element and lazily
-// `transferControlToOffscreen()`s it when drawing is first requested, so the
-// same Widget can instead transfer its untouched surface to a worker before a
-// local context is claimed. The context a local app draws with is a
-// real OffscreenCanvasRenderingContext2D — a WebWorker-lib type, legal under
-// the app no-DOM gate (tsconfig.nodom.json compiles against es2022+webworker).
-//
-// Sizing: the widget's CSS box is the source of truth (size it with the normal
-// fluent methods — .w()/.h()/.grow()/.fill()). A ResizeObserver mirrors the CSS
-// size into the offscreen bitmap at devicePixelRatio and pre-scales the
-// transform, so paint callbacks draw in CSS pixels and stay crisp on HiDPI.
-//
-// Two callback styles, composable:
-//   .paint(fn)   — reactive: runs now and re-runs whenever a signal it reads
-//                  changes (and on resize). GPUI's canvas paint closure.
-//   .onFrame(fn) — a rAF loop (dt seconds) for continuous animation; starts
-//                  when the widget connects, stops on dispose.
-// The ctx handed to callbacks is stable for the widget's lifetime, so an app
-// that truly wants a held reference can capture it from the first paint.
-export interface CanvasSize {
-  readonly w: number;
-  readonly h: number;
-}
-export interface CanvasPointer {
-  readonly x: number;
-  readonly y: number;
-}
-export class Canvas extends Widget {
-  #off: OffscreenCanvas | null = null;
-  #ctx: OffscreenCanvasRenderingContext2D | null = null;
-  #transferredToWorker = false;
-  #contextOptions: { readonly willReadFrequently?: boolean } | undefined;
-  #size = signal<CanvasSize>({ w: 0, h: 0 });
-  #fixed: CanvasSize | null = null;
-
-  constructor(contextOptions?: { readonly willReadFrequently?: boolean }) {
-    super("canvas");
-    // Kill the inline-element baseline gap; ride the style layer so a later
-    // state flush can't clobber it.
-    this.set("display", "block");
-    this.#contextOptions = contextOptions;
-    const ro = new ResizeObserver(() => this.#measure());
-    ro.observe(this.node);
-    this.disposers.push(() => ro.disconnect());
-  }
-
-  #ensureContext(): OffscreenCanvasRenderingContext2D {
-    if (this.#transferredToWorker) {
-      throw new Error("Canvas: rendering control belongs to a worker");
-    }
-    if (this.#ctx) return this.#ctx;
-    const off = (this.node as HTMLCanvasElement).transferControlToOffscreen();
-    const ctx = off.getContext("2d", this.#contextOptions);
-    if (!ctx) throw new Error("Canvas: 2d context unavailable");
-    this.#off = off;
-    this.#ctx = ctx;
-    if (this.#fixed) {
-      off.width = this.#fixed.w;
-      off.height = this.#fixed.h;
-      this.#size.set(this.#fixed);
-    } else {
-      this.#measure();
-    }
-    return ctx;
-  }
-
-  /** The offscreen 2D context owned by this canvas widget. */
-  context(): OffscreenCanvasRenderingContext2D {
-    return this.#ensureContext();
-  }
-
-  /** Compatibility spelling used by existing drawing owners. */
-  ctx(): OffscreenCanvasRenderingContext2D {
-    return this.#ensureContext();
-  }
-
-  /** Transfer this canvas to a worker before any local 2D context is claimed.
-   *  The worker chooses and owns its rendering context. */
-  transferToWorker(width: number, height: number): OffscreenCanvas {
-    if (this.#ctx || this.#off || this.#transferredToWorker) {
-      throw new Error("Canvas: rendering control was already claimed");
-    }
-    const off = (this.node as HTMLCanvasElement).transferControlToOffscreen();
-    off.width = width;
-    off.height = height;
-    this.#off = off;
-    this.#transferredToWorker = true;
-    return off;
-  }
-
-  /** Device-pixel ratio used when a caller sizes a fixed backing store. */
-  dpr(): number {
-    return globalThis.devicePixelRatio || 1;
-  }
-
-  /** Fixed-resolution backing store: the bitmap stays exactly w×h device
-   *  pixels regardless of CSS size or dpr, and paint callbacks draw in
-   *  BACKING pixels (identity transform). Pair with `.pixelated()` + a larger
-   *  CSS box for the deliberate low-res retro upscale (clock's analog face).
-   *  Without this, the bitmap tracks the CSS box at devicePixelRatio. */
-  backing(w: number, h: number): this {
-    this.#fixed = { w, h };
-    const ctx = this.#ensureContext();
-    ctx.canvas.width = w;
-    ctx.canvas.height = h;
-    this.#size.set({ w, h });
-    return this;
-  }
-
-  setBacking(w: number, h: number): this {
-    return this.backing(w, h);
-  }
-
-  clientBox(): { width: number; height: number; dpr: number } {
-    return {
-      width: this.node.clientWidth,
-      height: this.node.clientHeight,
-      dpr: this.dpr(),
-    };
-  }
-
-  clientRect(): Rect {
-    return this.rect();
-  }
-
-  computedStyle(property: string): string {
-    return getComputedStyle(this.node).getPropertyValue(property);
-  }
-
-  fitBackingToClientBox(): { width: number; height: number; dpr: number } {
-    const box = this.clientBox();
-    if (box.width && box.height) {
-      this.#fixed = null;
-      const ctx = this.#ensureContext();
-      ctx.canvas.width = Math.round(box.width * box.dpr);
-      ctx.canvas.height = Math.round(box.height * box.dpr);
-      this.#size.set({ w: box.width, h: box.height });
-    }
-    return box;
-  }
-
-  #measure(): void {
-    if (this.#fixed) return; // bitmap is pinned; the CSS box only scales it
-    const dpr = globalThis.devicePixelRatio || 1;
-    const w = this.node.clientWidth;
-    const h = this.node.clientHeight;
-    if (!w || !h) return;
-    if (this.#ctx) {
-      this.#ctx.canvas.width = Math.round(w * dpr);
-      this.#ctx.canvas.height = Math.round(h * dpr);
-    }
-    this.#size.set({ w, h });
-  }
-
-  #applyTransform(): void {
-    const dpr = this.#fixed ? 1 : globalThis.devicePixelRatio || 1;
-    this.#ensureContext().setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-
-  /** Reactive paint: runs once the widget has a size, and again whenever a
-   *  signal read inside `fn` changes — or the widget resizes. Draw in CSS
-   *  pixels (backing pixels under `.backing()`); the transform is pre-applied. */
-  paint(fn: (ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void): this {
-    const ctx = this.#ensureContext();
-    return this.own(
-      effect(() => {
-        const size = this.#size.get();
-        if (!size.w) return;
-        this.#applyTransform();
-        fn(ctx, size);
-      }),
-    );
-  }
-
-  /** Animation loop: `fn(dt, ctx, size)` per frame (dt in seconds) while the
-   *  widget lives; cancelled on dispose. Skips frames until sized. */
-  onFrame(
-    fn: (dt: number, ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void,
-  ): this {
-    const ctx = this.#ensureContext();
-    let raf = 0;
-    let last = performance.now();
-    const loop = (t: number) => {
-      const dt = Math.min((t - last) / 1000, 0.1);
-      last = t;
-      const size = this.#size.get();
-      if (size.w) {
-        this.#applyTransform();
-        fn(dt, ctx, size);
-      }
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    this.disposers.push(() => cancelAnimationFrame(raf));
-    return this;
-  }
-
-  onPointerMove(fn: (point: CanvasPointer) => void): this {
-    return this.own(
-      listen(this.node, "pointermove", (event) => {
-        const pointer = event as PointerEvent;
-        fn({ x: pointer.offsetX, y: pointer.offsetY });
-      }),
-    );
-  }
-
-  onPointerLeave(fn: () => void): this {
-    return this.own(listen(this.node, "pointerleave", fn));
-  }
-
-  focus(): this {
-    this.node.focus();
-    return this;
-  }
-
-  blur(): this {
-    this.node.blur();
     return this;
   }
 }

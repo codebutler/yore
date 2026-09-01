@@ -14,7 +14,7 @@ import { write as vfsWrite, stat as vfsStat } from "../../vfs/index.ts";
 import { FILTERS, applyNoBg } from "./filters.ts";
 import * as mediapipe from "../../../sdk/platform/vendors/mediapipe.ts";
 import { createMediaHost } from "../../../sdk/platform/media-host.ts";
-import { Canvas, type Box } from "../../../sdk/gui/toolkit.ts";
+import { Canvas, rHex, type Box } from "../../../sdk/gui/toolkit.ts";
 
 // One entry of filters.js's FILTERS table (checkJs:false — typed at the seam).
 type CamFilter = (typeof FILTERS)[number];
@@ -51,7 +51,7 @@ export function createCamDriver(host: Box, cb: CamCallbacks): CamDriver {
     .wFull()
     .hFull()
     .objectFit("contain")
-    .bg("#000")
+    .bg(rHex("#000"))
     .imageRendering("auto");
   host.child(outSurface);
   const outCtx = outSurface.ctx();

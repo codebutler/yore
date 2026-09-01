@@ -35,7 +35,7 @@ import { renderFrame, createTheme, renderRadar, type ChopperTheme } from "./rend
 import { attachInput, type ChopperInput } from "./input.ts";
 import type { Box } from "../../../sdk/gui/toolkit.ts";
 import { type KeySample } from "../../../sdk/platform/dom.ts";
-import { Canvas } from "../../../sdk/gui/toolkit.ts";
+import { NativeCanvas as Canvas } from "../../../sdk/platform/native-canvas-widget.ts";
 import { createAlerts } from "./alerts.ts";
 import * as sound from "./sound.ts";
 import { openLobby } from "./lobby.ts";

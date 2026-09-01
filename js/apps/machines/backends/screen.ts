@@ -26,7 +26,7 @@ export function mountGuestScreen(container: Box, canvas: Canvas | HTMLElement): 
     canvas.w("auto").h("auto").maxW("100%").maxH("100%").pixelated();
     // Host Start-menu shortcuts (Meta tap / Ctrl+Esc) must yield while this
     // canvas holds keyboard focus — see isInputCaptured() in input-capture.ts.
-    canvas.__deprecated_el.setAttribute(ATTR_CAPTURE_INPUT, "");
+    canvas.capturesInput();
     screen.child(canvas);
   } else {
     canvas.style.setProperty("display", "block");

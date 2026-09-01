@@ -10,7 +10,16 @@
 import { fontsReady } from "../../../sdk/platform/dom.ts";
 import { adoptDocumentCss } from "../../../sdk/platform/engine-host.ts";
 import { ditherPattern } from "../../../sdk/gui/dither.ts";
-import { accent, Box, Canvas, fg, Icon, rForeground, Span } from "../../../sdk/gui/toolkit.ts";
+import {
+  accent,
+  Box,
+  Canvas,
+  fg,
+  Icon,
+  rAccent,
+  rForeground,
+  Span,
+} from "../../../sdk/gui/toolkit.ts";
 import { applyReorder } from "../../../sdk/gui/drag-reorder.ts";
 import { hasAnalysers, readFrequencyData, readWaveData } from "../../../sdk/platform/audio.ts";
 import { isMobile } from "../../mobile.ts";
@@ -303,9 +312,9 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     const canvas = new Canvas()
       .cursor("pointer")
       .fill()
-      .border("none")
-      .bg(accent(isMobile() ? 0.18 : 0.05))
-      .color(accent(0.9))
+      .borderNone()
+      .bg(rAccent(isMobile() ? 0.18 : 0.05))
+      .color(rAccent(0.9))
       .pixelated();
     host.child(canvas);
     vizCanvas = canvas;

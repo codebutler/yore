@@ -1,0 +1,35 @@
+sdk/gui/widgets/widget.ts
+  s_c3b6ea9ab7a35c::t_efa25cffeac9d2 448-451,1164-1167
+sdk/gui/view.ts
+  s_c3b6ea9ab7a35c::t_cd234b401c3acb 187
+js/apps/paint/view.ts
+  s_c3b6ea9ab7a35c::t_320e53148d14b0 13-14,33,68,234-238,256-258
+  s_c3b6ea9ab7a35c::t_efa25cffeac9d2 23-28,63-66,71-72,78,90,154,163-166,185-186,248-249
+  s_c3b6ea9ab7a35c::t_a0b08ee5f3b777 259
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_cd234b401c3acb 205-230
+  s_c3b6ea9ab7a35c::t_4974e7d6e23671 2181-2187
+js/apps/paint/paint-window.ts
+  s_c3b6ea9ab7a35c::t_320e53148d14b0 12-14,18-19
+  s_c3b6ea9ab7a35c::t_efa25cffeac9d2 15-17,353-354
+  s_c3b6ea9ab7a35c::t_41aba68f12f52f 194,305-306,323
+  s_c3b6ea9ab7a35c::t_ca1448ffcc4396 176
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_efa25cffeac9d2 571-573
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "3c11329c59e7053efb0afc83852e78b5403cd9b1",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

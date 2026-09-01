@@ -17,6 +17,8 @@
 // on mobile/touch — see shouldShow().
 
 import { isMobile } from "./mobile.ts";
+import { setTooltipProvider } from "../sdk/gui/toolkit.ts";
+import { setRetainedTooltipProvider } from "../sdk/platform/renderer/dom-renderer.ts";
 
 // Micro-sheet for the shared `.yore-tooltip` floater. The tooltip is
 // desktop-wide chrome owned by this module, not by any individual control.
@@ -216,6 +218,13 @@ export function tooltip(el: TooltipTarget | null | undefined, text: string | nul
   el.__cbTooltipDispose = dispose;
   return dispose;
 }
+
+// Register both widget generations here: transitional toolkit Widgets hand us
+// their native host, while retained widgets route content state through the DOM
+// renderer. One early owner keeps shell tooltips working on a cold boot, before
+// the first app window imports gui-app.ts.
+setTooltipProvider((element, text) => void tooltip(element, text));
+setRetainedTooltipProvider((element, text) => tooltip(element, text));
 
 let installed = false;
 export function installTooltipManager() {

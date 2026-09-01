@@ -605,17 +605,15 @@ class MenuRow extends Box {
   }
 
   private renderState(): void {
-    const background = this.open
-      ? "transparent"
-      : this.highlighted
-        ? accentColor(0.32)
-        : this.current && !this.indicatorKind
-          ? accentColor(0.18)
-          : this.hovered && !this.hoverSuppressed && !this.indicatorKind
-            ? accentColor(0.1)
-            : "transparent";
+    const background = this.highlighted
+      ? accentColor(0.32)
+      : this.open || (this.current && !this.indicatorKind)
+        ? accentColor(0.18)
+        : this.hovered && !this.hoverSuppressed && !this.indicatorKind
+          ? accentColor(0.1)
+          : "transparent";
     this.bg(background)
-      .outline(!this.open && this.highlighted ? `1px solid ${accentColor(0.7)}` : "none")
+      .outline(this.highlighted ? `1px solid ${accentColor(0.7)}` : "none")
       .outlineOffset(-1);
   }
 }

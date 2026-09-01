@@ -68,6 +68,8 @@ interface Attachment {
   children: WidgetId[];
   iconClass: string | null;
   glyphSpec: unknown;
+  tooltipText: string | null;
+  tooltipDispose: (() => void) | null;
   interactions: Partial<Record<keyof InteractionState, boolean>>;
 }
 
@@ -225,6 +227,9 @@ textarea[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .4
 `;
 
 let retainedGlyphProvider: ((element: HTMLElement, spec: unknown) => void) | null = null;
+let retainedTooltipProvider:
+  | ((element: HTMLElement, text: string | null) => void | (() => void))
+  | null = null;
 
 export function setRetainedGlyphProvider(
   provider: (element: HTMLElement, spec: unknown) => void,
@@ -236,6 +241,19 @@ export function setRetainedGlyphProvider(
         continue;
       attachment.element.replaceChildren();
       provider(attachment.element, attachment.glyphSpec);
+    }
+  }
+}
+
+export function setRetainedTooltipProvider(
+  provider: (element: HTMLElement, text: string | null) => void | (() => void),
+): void {
+  retainedTooltipProvider = provider;
+  for (const tree of mountedTrees) {
+    for (const attachment of tree.attachments.values()) {
+      if (attachment.tooltipText === null) continue;
+      attachment.tooltipDispose?.();
+      attachment.tooltipDispose = provider(attachment.element, attachment.tooltipText) || null;
     }
   }
 }
@@ -1253,7 +1271,15 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
     if (changes.headingLevel === undefined) element.removeAttribute("aria-level");
     else element.setAttribute("aria-level", String(changes.headingLevel));
   }
-  if ("tooltip" in changes) setAttribute(element, "title", changes.tooltip);
+  if ("tooltip" in changes) {
+    const text = changes.tooltip ?? null;
+    attachment.tooltipText = text;
+    setAttribute(element, "title", changes.tooltip);
+    if (retainedTooltipProvider) {
+      const dispose = retainedTooltipProvider(element, text);
+      if (!attachment.tooltipDispose && dispose) attachment.tooltipDispose = dispose;
+    }
+  }
   if ("canvasScene" in changes && element instanceof HTMLCanvasElement)
     drawCanvas(element, changes.canvasScene);
   if ("codeEditor" in changes && changes.codeEditor && attachment.codeEditor) {
@@ -1482,6 +1508,8 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     children: [],
     iconClass: null,
     glyphSpec: undefined,
+    tooltipText: null,
+    tooltipDispose: null,
     interactions: {},
   };
   tree.attachments.set(snapshot.id, attachment);
@@ -1723,6 +1751,8 @@ function forget(tree: DomTree, id: WidgetId): void {
   const attachment = tree.attachments.get(id);
   if (!attachment) return;
   for (const child of attachment.children) forget(tree, child);
+  attachment.tooltipDispose?.();
+  attachment.tooltipDispose = null;
   for (const dispose of attachment.capabilityDisposers.splice(0)) dispose();
   tree.resizeObserver.unobserve(attachment.element);
   attachment.element.remove();

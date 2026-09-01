@@ -11,14 +11,7 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "./window-a
 import { on as busOn } from "./bus.ts";
 import { appWindows } from "./app-registry.ts";
 import { frontmostWindow } from "./window-manager/index.ts";
-import { tooltip } from "./tooltip.ts";
-import {
-  setTooltipProvider,
-  Box,
-  signal,
-  type Widget,
-  type WindowChrome,
-} from "../sdk/gui/toolkit.ts";
+import { Box, signal, type Widget, type WindowChrome } from "../sdk/gui/toolkit.ts";
 import { styleSheet } from "../sdk/gui/style-rule.ts";
 import { windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
 // No OS-chrome custom-element registrations remain here: every toolkit widget
@@ -28,10 +21,6 @@ import { windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
 // <yore-table> is retired), and Toolbar/ToolButton/MenuButton/Select stay registered
 // elsewhere (app-mount.js/main.js) for the legacy/driver consumers that still
 // construct them directly (Phase 2b) — so this bridge imports none of them.
-
-// Route toolkit tooltips through the host provider. Retained glyph painting is
-// registered by icon-glyph.ts itself so shell glyphs work before any app opens.
-setTooltipProvider((el, text) => void tooltip(el, text));
 
 // Adopt the toolkit's shared styleRule sheet into the DOCUMENT too (not just
 // every app shadow root — see js/app-styles.js `appBaseSheets()`), so a

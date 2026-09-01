@@ -233,7 +233,6 @@ export function createDesktopBuzz(): Box {
     .inlineFlex()
     .items("center")
     .justify("center")
-    .flexNone()
     .h("100%")
     .bindTooltip(label)
     .child(grid)

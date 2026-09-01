@@ -33,6 +33,12 @@ const OUT = arg("out", "./shots/out");
 const ONLY = arg("only", "");
 const SETTLE_MS = Number(arg("settle", "450"));
 const SHOOT_DESKTOP = arg("desktop", "0") === "1";
+const VIEWPORT_WIDTH = Number(arg("width", "1280"));
+const VIEWPORT_HEIGHT = Number(arg("height", "860"));
+const COLOR_SCHEME = arg("color-scheme", "light");
+const ACCENT = arg("accent", "blue");
+const TASKBAR_EDGE = arg("edge", "");
+const MOBILE_MODE = arg("mobile", "");
 // `doom` hangs loading WASM headless; `linux` boots the whole wasm guest
 // (needs channel artifacts + minutes — its own harness, not a window shot).
 // snake/arkanoid/chomp/invaders/mines/walls are wallpaper/visual registry
@@ -58,8 +64,9 @@ await mkdir(OUT, { recursive: true });
 // skipped — booting the wasm guest is its own harness).
 const browser = await chromium.launch({ args: ["--no-sandbox", "--disable-gpu"] });
 const page = await browser.newPage({
-  viewport: { width: 1280, height: 860 },
+  viewport: { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT },
   deviceScaleFactor: 1,
+  colorScheme: COLOR_SCHEME,
 });
 page.setDefaultTimeout(10000);
 const errors = {};
@@ -78,17 +85,25 @@ page.on("pageerror", (e) =>
 // support it (js/boot-session.ts). For older revs (e.g. the "before" side
 // of a regression diff, predating that param) we fall back to seeding the
 // screen name via the identity module + reloading.
-await page.addInitScript(() => {
-  try {
-    localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
-  } catch {}
-});
+await page.addInitScript(
+  ({ accent, edge }) => {
+    try {
+      localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
+      localStorage.setItem("yore.accent", accent);
+      if (edge) localStorage.setItem("yore.taskbar.edge", edge);
+    } catch {}
+  },
+  { accent: ACCENT, edge: TASKBAR_EDGE },
+);
 const ready = () =>
   page.waitForFunction(
     async () => {
       try {
         const r = await import("/js/app-registry.ts");
-        return r.appsByKind("app").length > 0;
+        const taskbar = document.querySelector("#yore-taskbar, yore-taskbar");
+        const clock = document.querySelector("#yore-clock, yore-clock");
+        const showDesktop = document.querySelector("#yore-show-desktop, yore-show-desktop");
+        return r.appsByKind("app").length > 0 && !!taskbar && !!clock && !!showDesktop;
       } catch {
         return false;
       }
@@ -96,9 +111,13 @@ const ready = () =>
     null,
     { timeout: 20000 },
   );
-await page.goto(`${BASE}/?user=${encodeURIComponent(SCREEN_NAME)}&welcome=0&saver=0`, {
-  waitUntil: "domcontentloaded",
-});
+const mobileQuery = MOBILE_MODE ? `&mobile=${encodeURIComponent(MOBILE_MODE)}` : "";
+await page.goto(
+  `${BASE}/?user=${encodeURIComponent(SCREEN_NAME)}&welcome=0&saver=0${mobileQuery}`,
+  {
+    waitUntil: "domcontentloaded",
+  },
+);
 // If the first-run Log On panel shows (revs without ?user support, or any
 // fresh context), dismiss it: the field is pre-filled with a random name;
 // fill it if empty, then click Log On + wait for it to go away. If ?user=
@@ -155,6 +174,38 @@ await page.evaluate(async (screenName) => {
 }, SCREEN_NAME);
 await page.reload({ waitUntil: "domcontentloaded" });
 await ready();
+// Menu keyboard handlers register through a lazily imported broker. Warm it
+// before interaction scenes so the same synthetic key cannot land during the
+// import gap on one revision but after registration on the other.
+await page.evaluate(() => import("/js/keyboard.ts"));
+if (TASKBAR_EDGE) {
+  await page.evaluate(async (edge) => {
+    const taskbar = await import("/js/taskbar/edge.ts");
+    taskbar.applyEdge(edge, { persist: false });
+  }, TASKBAR_EDGE);
+}
+await page.waitForFunction(() => {
+  const visible = (selector) => {
+    const element = document.querySelector(selector);
+    if (!element) return false;
+    const rect = element.getBoundingClientRect();
+    return (
+      rect.width > 0 &&
+      rect.height > 0 &&
+      rect.right > 0 &&
+      rect.bottom > 0 &&
+      rect.left < innerWidth &&
+      rect.top < innerHeight
+    );
+  };
+  return (
+    document.querySelectorAll("#yore-quick-launch .px-icon, .yore-quick-launch .px-icon").length >=
+      4 &&
+    visible("#yore-clock, yore-clock") &&
+    (document.documentElement.classList.contains("mobile") ||
+      visible("#yore-show-desktop, yore-show-desktop"))
+  );
+});
 await page.addStyleTag({ content: FREEZE }).catch(() => {});
 // A late-loading display font (VT323) reflows text after the shot — wait for
 // the full font set before capturing anything.
@@ -176,6 +227,25 @@ async function freezeShadows() {
       }
     }, FREEZE)
     .catch(() => {});
+}
+
+// Playwright's locator.hover() scrolls the target into view. That is useful
+// for web pages, but wrong for a desktop regression harness: a retained
+// wrapper can become a programmatic scroll container even when the visible
+// control is already under the pointer, producing a branch-only 1px scroll
+// that a real hover never causes. Move to the existing on-screen box instead
+// and fail when the requested target is genuinely outside the viewport.
+async function hoverWithoutScroll(selector) {
+  const target = page.locator(selector).first();
+  await target.waitFor({ state: "visible" });
+  const box = await target.boundingBox();
+  if (!box) throw new Error(`hover target has no box: ${selector}`);
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  if (x < 0 || x > VIEWPORT_WIDTH || y < 0 || y > VIEWPORT_HEIGHT) {
+    throw new Error(`hover target is outside the viewport: ${selector}`);
+  }
+  await page.mouse.move(x, y);
 }
 
 // Screenshot one element handle. Before shooting, hide clutter that
@@ -238,7 +308,7 @@ async function blankCheck(name) {
   }
 }
 
-async function shootEl(handle, name, { solo = false } = {}) {
+async function shootEl(handle, name, { solo = false, preserveFocus = false } = {}) {
   if (!handle) {
     errors[name] = "no element";
     return;
@@ -249,41 +319,46 @@ async function shootEl(handle, name, { solo = false } = {}) {
     // Blur any focused field + collapse its selection (recursing into shadow
     // roots — document.activeElement only sees the host) so a native field
     // selection highlight, which FREEZE's caret rule can't hide, doesn't show.
-    await page
-      .evaluate(() => {
-        const clearSel = (s) => {
-          try {
-            if (s) s.removeAllRanges();
-          } catch {}
-        };
-        const defocus = (root) => {
-          const ae = root.activeElement;
-          if (ae && ae !== document.body) {
+    if (!preserveFocus)
+      await page
+        .evaluate(() => {
+          const clearSel = (s) => {
             try {
-              if (typeof ae.setSelectionRange === "function" && ae.value != null)
-                ae.setSelectionRange(0, 0);
+              if (s) s.removeAllRanges();
             } catch {}
-            if (ae.shadowRoot) defocus(ae.shadowRoot);
-            try {
-              ae.blur();
-            } catch {}
-          }
-        };
-        defocus(document);
-        // Each shadow root keeps its own selection in Chromium; clear the
-        // document's and every shadow's so a stale range can't paint a band.
-        const walk = (root) => {
-          if (root.getSelection) clearSel(root.getSelection());
-          root.querySelectorAll("*").forEach((el) => {
-            if (el.shadowRoot) walk(el.shadowRoot);
-          });
-        };
-        walk(document);
-      })
-      .catch(() => {});
+          };
+          const defocus = (root) => {
+            const ae = root.activeElement;
+            if (ae && ae !== document.body) {
+              try {
+                if (typeof ae.setSelectionRange === "function" && ae.value != null)
+                  ae.setSelectionRange(0, 0);
+              } catch {}
+              if (ae.shadowRoot) defocus(ae.shadowRoot);
+              try {
+                ae.blur();
+              } catch {}
+            }
+          };
+          defocus(document);
+          // Each shadow root keeps its own selection in Chromium; clear the
+          // document's and every shadow's so a stale range can't paint a band.
+          const walk = (root) => {
+            if (root.getSelection) clearSel(root.getSelection());
+            root.querySelectorAll("*").forEach((el) => {
+              if (el.shadowRoot) walk(el.shadowRoot);
+            });
+          };
+          walk(document);
+        })
+        .catch(() => {});
     // Re-hide: the dial-up modal may have opened during the waits above.
     await page.evaluate(`(${HIDE_CLUTTER})(${solo})`).catch(() => {});
-    await handle.scrollIntoViewIfNeeded().catch(() => {});
+    // Never scroll desktop chrome into view. Playwright implements this by
+    // scrolling an ancestor even for fixed-position floaters; the resulting
+    // scroll event re-anchors a narrow Start menu at the taskbar and collapses
+    // it to zero height. Desktop targets are already placed in the viewport,
+    // and the painted-box assertion below reports any target that is not.
     // Shoot yore-windows in their ACTIVE (focused) state — the async dial-up
     // modal steals focus mid-run, which would leave a random subset of shots
     // in the dimmed inactive look (opacity .92, no titlebar stripes).
@@ -295,6 +370,42 @@ async function shootEl(handle, name, { solo = false } = {}) {
         }
       })
       .catch(() => {});
+    if (name === "sys-taskbar-cold") {
+      await page.waitForFunction(() => {
+        const selectors = [
+          "#yore-quick-launch, .yore-quick-launch",
+          "#yore-clock, yore-clock",
+          "#yore-show-desktop, yore-show-desktop",
+        ];
+        const rects = selectors.map((selector) => {
+          const element = document.querySelector(selector);
+          if (!element) return null;
+          const rect = element.getBoundingClientRect();
+          return [rect.left, rect.top, rect.width, rect.height];
+        });
+        const required = document.documentElement.classList.contains("mobile") ? [rects[1]] : rects;
+        if (
+          required.some(
+            (rect) =>
+              !rect ||
+              rect[2] <= 0 ||
+              rect[3] <= 0 ||
+              rect[0] >= innerWidth ||
+              rect[1] >= innerHeight,
+          )
+        ) {
+          window.__taskbarStable = null;
+          return false;
+        }
+        const signature = JSON.stringify(rects);
+        const now = performance.now();
+        if (!window.__taskbarStable || window.__taskbarStable.signature !== signature) {
+          window.__taskbarStable = { signature, since: now };
+          return false;
+        }
+        return now - window.__taskbarStable.since >= 500;
+      });
+    }
     // The target must actually PAINT before we shoot. yore-window rests at
     // opacity:0 until its .fade-in.visible class pair lands — never strip
     // .fade-in to dodge the animation (FREEZE neutralizes it); an unpainted
@@ -309,6 +420,9 @@ async function shootEl(handle, name, { solo = false } = {}) {
           opacity: cs.opacity,
           display: cs.display,
           visibility: cs.visibility,
+          position: cs.position,
+          x: r.x,
+          y: r.y,
           w: Math.round(r.width),
           h: Math.round(r.height),
         };
@@ -379,6 +493,20 @@ async function shootEl(handle, name, { solo = false } = {}) {
       }
       if (!frame) throw new Error("Filer did not reach a painted root-folder tile frame");
       await writeFile(`${OUT}/${name}.png`, frame);
+    } else if (painted.position === "fixed") {
+      // locator.screenshot() always performs its own scroll-into-view step,
+      // even when a fixed floater is already fully visible. That scroll
+      // repositions narrow menus through their scroll listener. Clip the
+      // already-measured viewport box instead so capture is side-effect free.
+      await page.screenshot({
+        path: `${OUT}/${name}.png`,
+        clip: {
+          x: painted.x,
+          y: painted.y,
+          width: painted.w,
+          height: painted.h,
+        },
+      });
     } else {
       await handle.screenshot({ path: `${OUT}/${name}.png` });
     }
@@ -522,7 +650,11 @@ const openTaskbarWithCalc = async () => {
   await new Promise((resolve, reject) => {
     const started = performance.now();
     const poll = () => {
-      if (document.querySelector('#yore-tasks [id^="yore-task-button-"], yore-task-button')) {
+      if (
+        document.querySelector(
+          '#yore-tasks [id^="yore-task-button-"], #yore-task-switcher, yore-task-button',
+        )
+      ) {
         resolve(undefined);
         return;
       }
@@ -605,6 +737,12 @@ const SCENES = [
     },
   },
   {
+    name: "sys-taskbar-cold",
+    shoot: "#yore-taskbar, yore-taskbar",
+    reloadBeforeOpen: true,
+    open: async () => {},
+  },
+  {
     name: "sys-taskbar",
     shoot: "#yore-taskbar, yore-taskbar",
     open: openTaskbarWithCalc,
@@ -642,6 +780,7 @@ const SCENES = [
   {
     name: "sys-context-menu",
     shoot: ".yore-context-menu",
+    preserveFocus: true,
     open: async () => {
       (await import("/sdk/gui/menu.ts")).openContextMenu(420, 320, [
         { label: "Open" },
@@ -654,8 +793,10 @@ const SCENES = [
   {
     name: "sys-context-menu-rich",
     shoot: ".yore-context-menu",
+    preserveFocus: true,
     keyAfterOpen: "ArrowRight",
     keyDelayMs: 300,
+    waitAfterKey: { selector: ".yore-context-menu", count: 2 },
     open: async () => {
       const [{ openContextMenu }, { Icon }] = await Promise.all([
         import("/sdk/gui/menu.ts"),
@@ -683,6 +824,7 @@ const SCENES = [
   {
     name: "sys-start-menu",
     shoot: "#yore-start-menu, yore-start-menu",
+    preserveFocus: true,
     open: async () => {
       document.querySelector("#yore-start-button, yore-start-button")?.click();
     },
@@ -690,6 +832,7 @@ const SCENES = [
   {
     name: "sys-start-menu-submenu",
     shoot: "#yore-start-menu, yore-start-menu",
+    preserveFocus: true,
     keyAfterOpen: "ArrowRight",
     keyDelayMs: 300,
     open: async () => {
@@ -942,6 +1085,42 @@ for (const sc of SCENES) {
   if (wanted && !wanted.has(sc.name)) continue;
   currentLabel = sc.name;
   try {
+    if (sc.reloadBeforeOpen) {
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await ready();
+      await page.evaluate(() => import("/js/keyboard.ts"));
+      if (TASKBAR_EDGE) {
+        await page.evaluate(async (edge) => {
+          const taskbar = await import("/js/taskbar/edge.ts");
+          taskbar.applyEdge(edge, { persist: false });
+        }, TASKBAR_EDGE);
+      }
+      await page.waitForFunction(() => {
+        const visible = (selector) => {
+          const element = document.querySelector(selector);
+          if (!element) return false;
+          const rect = element.getBoundingClientRect();
+          return (
+            rect.width > 0 &&
+            rect.height > 0 &&
+            rect.right > 0 &&
+            rect.bottom > 0 &&
+            rect.left < innerWidth &&
+            rect.top < innerHeight
+          );
+        };
+        return (
+          document.querySelectorAll("#yore-quick-launch .px-icon, .yore-quick-launch .px-icon")
+            .length >= 4 &&
+          visible("#yore-clock, yore-clock") &&
+          (document.documentElement.classList.contains("mobile") ||
+            visible("#yore-show-desktop, yore-show-desktop"))
+        );
+      });
+      await page.addStyleTag({ content: FREEZE }).catch(() => {});
+      await page.evaluate(() => document.fonts.ready).catch(() => {});
+      await page.waitForTimeout(300);
+    }
     // A floater can open beneath the pointer position left behind by an app
     // capture, immediately switching from keyboard-current to hover styling.
     // Park it away from every scene so main/current start from the same input
@@ -955,16 +1134,50 @@ for (const sc of SCENES) {
     await page.evaluate(sc.open);
     const sel = sc.win ? ".yore-window:not([data-pre-scene]):not(.minimized)" : sc.shoot;
     await page.waitForSelector(sel, { timeout: 6000 });
-    if (sc.hoverAfterOpen) await page.hover(sc.hoverAfterOpen);
+    if (sc.hoverAfterOpen) await hoverWithoutScroll(sc.hoverAfterOpen);
     if (sc.keyAfterOpen) {
       await page.waitForTimeout(sc.keyDelayMs ?? 0);
       await page.keyboard.press(sc.keyAfterOpen);
+      if (sc.waitAfterKey) {
+        await page.waitForFunction(
+          ({ selector, count }) =>
+            [...document.querySelectorAll(selector)].filter((element) => {
+              const style = getComputedStyle(element);
+              const rect = element.getBoundingClientRect();
+              return style.visibility !== "hidden" && rect.width > 0 && rect.height > 0;
+            }).length >= count,
+          sc.waitAfterKey,
+          { timeout: 3000 },
+        );
+      }
     }
     await page.waitForTimeout(450);
+    if (sc.reloadBeforeOpen) {
+      await page.waitForFunction(() => {
+        const inViewport = (selector) => {
+          const element = document.querySelector(selector);
+          if (!element) return false;
+          const rect = element.getBoundingClientRect();
+          return (
+            rect.width > 0 &&
+            rect.height > 0 &&
+            rect.right > 0 &&
+            rect.bottom > 0 &&
+            rect.left < innerWidth &&
+            rect.top < innerHeight
+          );
+        };
+        return (
+          inViewport("#yore-clock, yore-clock") &&
+          (document.documentElement.classList.contains("mobile") ||
+            inViewport("#yore-show-desktop, yore-show-desktop"))
+        );
+      });
+    }
     await freezeShadows();
     await page.waitForTimeout(120);
     const handle = await page.$(sel);
-    await shootEl(handle, sc.name, { solo: true });
+    await shootEl(handle, sc.name, { solo: true, preserveFocus: sc.preserveFocus });
     await shootDesktop(sc.name);
   } catch (e) {
     errors[sc.name] = String(e?.message || e).split("\n")[0];
@@ -972,26 +1185,55 @@ for (const sc of SCENES) {
     // Close floaters/dialogs/menus + any windows opened by the scene.
     await page.keyboard.press("Escape").catch(() => {});
     await page
-      .evaluate(() => {
+      .evaluate(async () => {
+        // The retained Start menu owns one reusable surface. Detaching that
+        // surface behind its controller leaves subsequent open calls pointing
+        // at a disconnected zero-height node. Close it through its public
+        // lifecycle instead; only ephemeral floaters are safe to remove here.
+        await import("/js/taskbar/start-menu.ts")
+          .then((menu) => menu.closeStartMenu())
+          .catch(() => {});
         document.querySelectorAll("dialog.yore-dialog").forEach((d) => d.remove());
         document
           .querySelectorAll(
-            ".yore-context-menu,.yore-file-picker,.yore-ql-backdrop,#yore-start-menu,yore-start-menu,.yore-modal-host,.yore-dialog-sheet-dim",
+            ".yore-context-menu,.yore-file-picker,.yore-ql-backdrop,.yore-modal-host,.yore-dialog-sheet-dim",
           )
           .forEach((e) => e.remove());
-        document.querySelectorAll(".yore-window:not([data-pre-scene])").forEach((w) => w.remove());
+        const sceneWindows = [...document.querySelectorAll(".yore-window:not([data-pre-scene])")];
+        try {
+          const { closeWindow } = await import("/js/window-actions.ts");
+          sceneWindows.forEach((windowElement) => closeWindow(windowElement));
+        } catch {
+          sceneWindows.forEach((windowElement) => windowElement.remove());
+        }
         document
           .querySelectorAll(".yore-window[data-pre-scene]")
           .forEach((w) => w.removeAttribute("data-pre-scene"));
       })
       .catch(() => {});
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(250);
   }
 }
 
 await writeFile(
   `${OUT}/manifest.json`,
-  JSON.stringify({ base: BASE, count: shot.length, shot, suspect, errors, pageErrors }, null, 2),
+  JSON.stringify(
+    {
+      base: BASE,
+      viewport: { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT },
+      colorScheme: COLOR_SCHEME,
+      accent: ACCENT,
+      taskbarEdge: TASKBAR_EDGE || "bottom",
+      mobileMode: MOBILE_MODE || "auto",
+      count: shot.length,
+      shot,
+      suspect,
+      errors,
+      pageErrors,
+    },
+    null,
+    2,
+  ),
 );
 await browser.close();
 const errCount = Object.keys(errors).length;

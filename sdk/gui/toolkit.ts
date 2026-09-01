@@ -1557,7 +1557,16 @@ export class Widget {
     return this.set("scrollbar-width", v);
   }
   display(
-    v: "" | "none" | "block" | "flex" | "grid" | "inline" | "inline-block" | "inline-flex",
+    v:
+      | ""
+      | "none"
+      | "block"
+      | "contents"
+      | "flex"
+      | "grid"
+      | "inline"
+      | "inline-block"
+      | "inline-flex",
   ): this {
     return this.set("display", v);
   }

@@ -192,6 +192,9 @@ export function createQuickLaunch(onLaunch: () => void): Box {
   const models = signal<PinModel[]>([]);
   const activeCount = signal(0);
   const bootstrapping = signal(true);
+  const narrowQuery = matchMedia("(max-width: 640px)");
+  const narrowViewport = signal(narrowQuery.matches);
+  const updateNarrowViewport = (event: MediaQueryListEvent) => narrowViewport.set(event.matches);
   let revision = 0;
   let disposed = false;
 
@@ -212,7 +215,6 @@ export function createQuickLaunch(onLaunch: () => void): Box {
       .inlineFlex()
       .items("center")
       .justify("center")
-      .flexNone()
       .w(size)
       .h(size)
       .overflow("hidden")
@@ -232,10 +234,13 @@ export function createQuickLaunch(onLaunch: () => void): Box {
         .inlineFlex()
         .items("center")
         .justify("center")
-        .size(glyphSize)
         .w(glyphSize)
         .h(glyphSize);
-      host.attachPlatform((el) => paintGlyph(el, spec));
+      host.attachPlatform((el) => {
+        paintGlyph(el, spec);
+        const glyph = el.firstElementChild;
+        glyph?.setAttribute("style", `width:${glyphSize}px;height:${glyphSize}px`);
+      });
       return host;
     })
       .inlineFlex()
@@ -351,9 +356,12 @@ export function createQuickLaunch(onLaunch: () => void): Box {
     .items("center")
     .gap(2)
     .padX(6)
-    .borderRight(accent(0.35))
     .overflow("hidden")
     .flexNone()
+    .bindStyle(
+      "max-width",
+      computed(() => (!isMobile() && narrowViewport.get() ? "84px" : "none")),
+    )
     .transition("padding-left, padding-right, border-right-width, opacity", 180, "ease-out")
     .bindStyle(
       "padding-left",
@@ -364,8 +372,8 @@ export function createQuickLaunch(onLaunch: () => void): Box {
       computed(() => (activeCount.get() ? "6px" : "0px")),
     )
     .bindStyle(
-      "border-right-width",
-      computed(() => (activeCount.get() ? "1px" : "0px")),
+      "border-right",
+      computed(() => (activeCount.get() ? `1px solid ${accent(0.35)}` : "0")),
     )
     .bindStyle(
       "opacity",
@@ -379,20 +387,32 @@ export function createQuickLaunch(onLaunch: () => void): Box {
           : "padding-left 180ms ease-out, padding-right 180ms ease-out, border-right-width 180ms ease-out, opacity 180ms ease-out",
       ),
     );
-  host.child(
-    bindWidget(() => {
-      const vertical = isVertical(taskbarEdge.get());
-      const strip = (vertical ? new Box().flexCol() : new Box().flexRow())
-        .items("center")
-        .gap(2)
-        .reorderable({
-          axis: vertical ? "y" : "x",
-          mime: REORDER_MIME,
-          onReorder: (srcPath, refPath, after) => void reorder(srcPath, refPath, after),
-        });
-      return each(models, pinWidget, strip);
-    }),
-  );
+  const stripHost = bindWidget(() => {
+    const vertical = isVertical(taskbarEdge.get());
+    // The classic vertical taskbar keeps Quick Launch as one horizontal
+    // icon strip. Only drag hit-testing follows the dock axis.
+    const strip = new Box()
+      .flexRow()
+      .items("center")
+      .gap(isMobile() ? 10 : 2)
+      .reorderable({
+        axis: vertical ? "y" : "x",
+        mime: REORDER_MIME,
+        onReorder: (srcPath, refPath, after) => void reorder(srcPath, refPath, after),
+      });
+    return each(models, pinWidget, strip);
+  })
+    .bindStyle(
+      "width",
+      computed(() => (!isMobile() && narrowViewport.get() ? "100%" : "auto")),
+    )
+    .bindStyle(
+      "min-width",
+      computed(() => (!isMobile() && narrowViewport.get() ? "0" : "auto")),
+    );
+  host.child(stripHost);
+  narrowQuery.addEventListener("change", updateNarrowViewport);
+  host.own(() => narrowQuery.removeEventListener("change", updateNarrowViewport));
   host.own(vfsSubscribe(PIN_DIR, () => void rebuild()));
   host.own(() => {
     disposed = true;

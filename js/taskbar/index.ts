@@ -132,7 +132,14 @@ export function initTaskbar(): Widget {
     .tooltip("Start menu")
     .hover((style) => style.bg(accent(0.12)))
     .active((style) => style.bg(accent(0.18)))
-    .selected(startMenuOpen, (style) => style.bg(accent(0.18)))
+    .bindStyle(
+      "background-color",
+      computed(() => (startMenuOpen.get() ? accent(0.18) : "")),
+    )
+    .bindStyle(
+      "background-image",
+      computed(() => (startMenuOpen.get() ? "none" : "")),
+    )
     .bindStyle(
       "padding",
       computed(() => (vertical.get() ? "8px 0" : mobile ? "0 14px" : "0 28px")),

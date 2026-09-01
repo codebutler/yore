@@ -17,6 +17,16 @@ open  scripts/visual/shots/diff/report.html
 bun scripts/visual/shoot-windows.mjs --url http://localhost:8000 \
   --out /tmp/pc-desktop --only butler,sys-taskbar,sys-start-menu --desktop 1
 
+# Exercise shell variants with the same scripted state on both revisions.
+# Use a freshly fetched origin/main checkout/server for the before side; a
+# stale local main is not a valid UI baseline.
+bun scripts/visual/shoot-windows.mjs --url http://localhost:8000 \
+  --out /tmp/pc-mobile --only sys-taskbar-cold,sys-start-menu,sys-start-menu-submenu \
+  --desktop 1 --width 390 --height 844 --mobile 1 --color-scheme dark
+bun scripts/visual/shoot-windows.mjs --url http://localhost:8000 \
+  --out /tmp/pc-left --only sys-taskbar,sys-start-menu \
+  --desktop 1 --edge left --accent blue
+
 scripts/visual/baseline.sh [REF] [OUTDIR]  # one-rev COMMITTED gallery (no diff):
 # shoots REF (default HEAD) into .screenshots/baselines/<sha8>/ with an
 # index.md + per-shot sidecars — the pre-migration "spec" for epic #420 ports.
@@ -77,7 +87,9 @@ changes** and static-UI apps.
 
 ## Pieces
 
-- `shoot-windows.mjs` — Playwright capture (`--url`, `--out`, `--only`, `--skip`).
+- `shoot-windows.mjs` — Playwright capture (`--url`, `--out`, `--only`, `--skip`,
+  `--desktop`, `--width`, `--height`, `--mobile`, `--edge`, `--color-scheme`,
+  `--accent`).
 - `png-diff.mjs` — pixelmatch diff → diff images + `report.html`.
 - `inline-report.mjs` — self-contained shareable report.
 - `run.sh` — worktree per rev → `dev-server.py` → shoot → diff.

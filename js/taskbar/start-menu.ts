@@ -70,7 +70,7 @@ const appsById = APPS as Record<string, AppInfo | undefined>;
 class StartMenuSurface extends Widget {
   constructor() {
     super("yore-surface");
-    this.fixed().z(801);
+    this.fixed().z(801).font('"VT323", monospace').size(15).letterSpacing(0.03).color(fg(0.9));
   }
 
   mount(): this {
@@ -223,6 +223,7 @@ export function positionQuickLaunchRoot(root: Box): Dispose {
   const gap = computed(() => (visibleInMenu.get() ? "10px" : ""));
   const pad = computed(() => (visibleInMenu.get() ? "14px 16px" : ""));
   const border = computed(() => (visibleInMenu.get() ? `1px solid ${accent(0.25)}` : ""));
+  const borderRight = computed(() => (visibleInMenu.get() ? "0 solid transparent" : ""));
   const background = computed(() => (visibleInMenu.get() ? accent(0.04) : ""));
   root
     .bindStyle("position", position)
@@ -235,6 +236,7 @@ export function positionQuickLaunchRoot(root: Box): Dispose {
     .bindStyle("gap", gap)
     .bindStyle("padding", pad)
     .bindStyle("border-bottom", border)
+    .bindStyle("border-right", borderRight)
     .bindStyle("background", background)
     .bindVisible(computed(() => !isMobile() || visibleInMenu.get()));
   const refresh = () => {
@@ -247,7 +249,9 @@ export function positionQuickLaunchRoot(root: Box): Dispose {
   refreshQuickLaunchLayout = refresh;
   root.onResize((_w, h) => {
     if (!visibleInMenu.get() || !quickLaunchSlot) return;
-    quickLaunchSlot.h(h);
+    // ResizeObserver reports the content box. The legacy slot reserved the
+    // launcher's border-box, including its 1px bottom border.
+    quickLaunchSlot.h(root.rect().height || h);
     refresh();
   });
   clearQuickLaunchLayout = () => {
@@ -454,11 +458,12 @@ async function showSubmenu(
       : [];
   if (token !== openToken || !main?.isConnected() || !parent.isConnected()) return;
   const mobile = isMobile();
+  const narrow = !mobile && matchMedia("(max-width: 640px)").matches;
   const surface = new StartMenuSurface().top(0).left(0);
   const content = new Box()
     .flexCol()
     .minW(mobile ? 0 : 180)
-    .maxW(mobile ? "100vw" : 240)
+    .maxW(mobile || narrow ? "100vw" : 240)
     .maxH(mobile ? "none" : "70vh")
     .bg(bgWindow())
     .border(accent(0.6))
@@ -467,6 +472,10 @@ async function showSubmenu(
       `repeating-linear-gradient(0deg, transparent 0px, transparent 1px, ${accent(0.03)} 1px, ${accent(0.03)} 2px)`,
     )
     .scrollY();
+  if (narrow) {
+    surface.top("auto").right(0).bottom(0).w("auto");
+    content.w("100%");
+  }
   if (mobile) {
     surface.top("calc(40px + env(safe-area-inset-top))").left(0).right(0).bottom(0).w("100vw");
     content.w("100%").h("100%");
@@ -494,8 +503,19 @@ async function showSubmenu(
       .cursor("pointer")
       .hover((s) => s.bg(accent(0.12)))
       .active((s) => s.bg(accent(0.18)))
-      .child(new Span("‹"))
-      .child(new Span(spec.label || "Back"))
+      .child(
+        new Box()
+          .display("inline-block")
+          // Legacy ::before used content-box sizing: 8px content plus the
+          // 2px left/bottom strokes yielded a 10px flex item.
+          .w(10)
+          .h(10)
+          .borderLeft("currentColor", 2)
+          .borderBottom("currentColor", 2)
+          .rotate(45)
+          .mR(4),
+      )
+      .child(new Span(spec.label || "Back").display("contents"))
       .onClick(() => removeSubmenusFromDepth(depth));
     content.child(back);
   }
@@ -528,6 +548,7 @@ async function showSubmenu(
         ownerRect.right + sub.width <= workingArea().right ? "right" : "left",
       );
   if (mobile) surface.enter({ transform: "translateX(100%)" }, 180);
+  else if (narrow) surface.enter({ opacity: 0, transform: "translateX(-6px)" }, 140);
   else
     surface
       .left(placed.left)
@@ -574,13 +595,15 @@ function buildRow(
     .padX(mobile ? 16 : 12)
     .padY(mobile ? 8 : 4)
     .size(mobile ? 17 : 15)
-    .lineHeight(mobile ? "normal" : "16px")
+    .lineHeight("16px")
     .color(fg(0.85))
     .cursor("pointer")
     .selected(highlighted, (s) => s.bg(accent(0.1)))
     .hover((s) => s.bg(accent(0.1)))
     .child(glyphWidget(item.icon, item.vfsEntry));
-  row.child(new Span(item.label || "").ellipsis().grow());
+  const label = new Span(item.label || "").ellipsis().grow();
+  if (mobile) label.flexRow().items("center");
+  row.child(label);
   if (folder)
     row.child(
       new Span("▸")
@@ -682,48 +705,46 @@ export async function toggleStartMenu() {
   const sideText = ((await getIdentity()) as { hostname?: string }).hostname || "";
   if (token !== openToken) return;
   const mobile = isMobile();
+  const narrow = !mobile && matchMedia("(max-width: 640px)").matches;
   const surface = new StartMenuSurface()
     .controlId("yore-start-menu")
     .top(0)
     .left(0)
     .minW(mobile ? 0 : 224)
-    .maxW(mobile ? "100vw" : 304)
-    .maxH(mobile ? "none" : "70vh")
-    .font('"VT323", monospace')
-    .size(mobile ? 17 : 15)
-    .letterSpacing(0.03)
-    .color(fg(0.9));
+    .maxW(mobile || narrow ? "100vw" : 304)
+    .maxH(mobile ? "none" : narrow ? "calc(100vh - 28px)" : "70vh");
   if (mobile)
     surface.top("calc(40px + env(safe-area-inset-top))").left(0).right(0).bottom(0).w("100vw");
+  else if (narrow) surface.left(0).right(0).w("auto");
   const content = new Box()
     .flexRow()
     .items("stretch")
     .when(mobile, (content) => content.w("100%").h("100%"))
+    .when(narrow, (content) => content.w("100%"))
     .bg(bgWindow())
     .border(accent(0.6))
     .shadow(`2px 2px 0 ${accent(0.2)}`);
-  if (!mobile)
-    content.child(
-      new Box()
-        .relative()
-        .w(24)
-        .flexNone()
-        .bg(accent(0.9))
-        .borderRight(accent(0.35))
-        .overflow("hidden")
-        .child(
-          new Span(sideText)
-            .absolute()
-            .left("50%")
-            .bottom(12)
-            .transform("translateX(0.5em) rotate(-90deg)")
-            .transformOrigin("bottom left")
-            .nowrap()
-            .size(18)
-            .letterSpacing(0.18)
-            .color(bgWindow()),
-        ),
-    );
+  content.child(
+    new Box()
+      .relative()
+      .w(24)
+      .flexNone()
+      .bg(accent(0.9))
+      .borderRight(accent(0.35))
+      .overflow("hidden")
+      .child(
+        new Span(sideText)
+          .absolute()
+          .left("50%")
+          .bottom(12)
+          .transform("translateX(0.5em) rotate(-90deg)")
+          .transformOrigin("bottom left")
+          .nowrap()
+          .size(18)
+          .letterSpacing(0.18)
+          .color(bgWindow()),
+      ),
+  );
   const list = new Box()
     .flexCol()
     .growAuto()
@@ -778,7 +799,8 @@ export async function toggleStartMenu() {
             : "right",
     );
     const wa = workingArea();
-    if (edge === "bottom" && r.top - size.height >= wa.top) placed.top = r.top - size.height;
+    if (edge === "bottom" && r.top - size.height >= wa.top)
+      placed.top = (narrow ? bar.top : r.top) - size.height;
     if (edge === "top" && r.bottom + size.height <= wa.bottom) placed.top = r.bottom;
     if (edge === "left" && bar.right + size.width <= wa.right) placed.left = bar.right;
     if (edge === "right" && bar.left - size.width >= wa.left) placed.left = bar.left - size.width;

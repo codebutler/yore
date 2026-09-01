@@ -180,7 +180,7 @@ function updateModel(model: TaskModel) {
   model.attention.set(model.win.hasAttribute("attention"));
 }
 
-function makeTaskButton(model: TaskModel): Box {
+function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box {
   const title = new Span().bindText(model.title).ellipsis().grow().upper();
   const glyph = new Span()
     .flexNone()
@@ -204,7 +204,6 @@ function makeTaskButton(model: TaskModel): Box {
     .flexRow()
     .items("center")
     .gap(6)
-    .padX(8)
     .padY(2)
     .minW(0)
     .wFull()
@@ -231,6 +230,14 @@ function makeTaskButton(model: TaskModel): Box {
       "min-height",
       computed(() => (isVertical(taskbarEdge.get()) ? "24px" : "0")),
     )
+    .bindStyle(
+      "padding-left",
+      computed(() => (narrowViewport.get() && !isVertical(taskbarEdge.get()) ? "4px" : "8px")),
+    )
+    .bindStyle(
+      "padding-right",
+      computed(() => (narrowViewport.get() && !isVertical(taskbarEdge.get()) ? "4px" : "8px")),
+    )
     .cursor("pointer")
     .ariaLabel(model.title.get())
     .when(!canPreview(), (button) => button.bindTooltip(model.title))
@@ -254,8 +261,15 @@ function makeTaskButton(model: TaskModel): Box {
   button.own(effect(() => button.ariaLabel(model.title.get())));
   if (canPreview()) attachPreview(button, () => model.win);
   const slot = new Box()
-    .minW(0)
     .overflow("hidden")
+    .bindStyle(
+      "min-width",
+      computed(() =>
+        model.expanded.get() && narrowViewport.get() && !isVertical(taskbarEdge.get())
+          ? "50px"
+          : "0px",
+      ),
+    )
     .bindStyle(
       "flex",
       computed(() => (isVertical(taskbarEdge.get()) ? "0 0 auto" : "1 1 0")),
@@ -263,7 +277,13 @@ function makeTaskButton(model: TaskModel): Box {
     .bindStyle(
       "max-width",
       computed(() =>
-        model.expanded.get() ? (isVertical(taskbarEdge.get()) ? "none" : "160px") : "0px",
+        model.expanded.get()
+          ? isVertical(taskbarEdge.get())
+            ? "none"
+            : narrowViewport.get()
+              ? "100px"
+              : "160px"
+          : "0px",
       ),
     )
     .bindStyle(
@@ -294,12 +314,15 @@ function activeWindow(wins: WindowEl[]) {
 }
 
 export function createTaskButtons(): Box {
+  const narrowQuery = matchMedia("(max-width: 640px)");
+  const narrowViewport = signal(narrowQuery.matches);
+  const updateNarrowViewport = (event: MediaQueryListEvent) => narrowViewport.set(event.matches);
   const root = new Box()
     .controlId("yore-tasks")
     .flexRow()
     .items("stretch")
     .minW(0)
-    .grow()
+    .growAuto()
     .gap(2)
     .p(2)
     .overflow("hidden")
@@ -353,7 +376,7 @@ export function createTaskButtons(): Box {
     each(
       taskItems,
       (model) => {
-        const button = makeTaskButton(model);
+        const button = makeTaskButton(model, narrowViewport);
         model.button = button;
         return button;
       },
@@ -365,11 +388,14 @@ export function createTaskButtons(): Box {
     .items("stretch")
     .minW(0)
     .grow()
+    .bindVisible(computed(() => !mobileState.get()))
     .bindStyle(
       "flex-direction",
       computed(() => (isVertical(taskbarEdge.get()) ? "column" : "row")),
     );
   root.child(taskStrip);
+  narrowQuery.addEventListener("change", updateNarrowViewport);
+  root.own(() => narrowQuery.removeEventListener("change", updateNarrowViewport));
 
   const switcherLabel = signal("—");
   const switcherGlyph = signal<GlyphSpec | null>(null);
@@ -383,7 +409,7 @@ export function createTaskButtons(): Box {
     .items("center")
     .gap(6)
     .minW(0)
-    .grow()
+    .growAuto()
     .h("100%")
     .padL(12)
     .cursor("pointer")
@@ -394,6 +420,7 @@ export function createTaskButtons(): Box {
     .flexNone()
     .w(14)
     .h(14)
+    .mR(6)
     .inlineFlex()
     .items("center")
     .justify("center")
@@ -403,30 +430,52 @@ export function createTaskButtons(): Box {
       effect(() => {
         el.replaceChildren();
         paintGlyph(el, switcherGlyph.get());
+        const glyph = el.firstElementChild;
+        glyph?.setAttribute("style", "width:14px;height:14px");
       }),
     ),
   );
   const switcherClose = new Button()
     .type("button")
+    .relative()
     .flexNone()
     .minW(0)
+    .minH(0)
     .p(0)
     .w(32)
     .h(32)
     .inlineFlex()
     .items("center")
     .justify("center")
+    .color(fg(0.85))
     .noDrag()
     .ariaLabel("Close window")
     .bindVisible(switcherHasWindow)
-    .child(new Icon("close").w(12).h(12))
+    .children([
+      new Box()
+        .absolute()
+        .top("50%")
+        .left("50%")
+        .w(12)
+        .h(1.5)
+        .bg("currentColor")
+        .transform("translate(-50%, -50%) rotate(45deg)"),
+      new Box()
+        .absolute()
+        .top("50%")
+        .left("50%")
+        .w(12)
+        .h(1.5)
+        .bg("currentColor")
+        .transform("translate(-50%, -50%) rotate(-45deg)"),
+    ])
     .onClick((event) => {
       event.consume();
       if (switcherActiveWin) closeWindow(switcherActiveWin);
     });
   switcherClose.own(effect(() => switcherClose.ariaLabel(switcherCloseLabel.get())));
   const switcherTitle = new Span()
-    .grow()
+    .growAuto()
     .upper()
     .bindText(switcherLabel)
     .ellipsis()

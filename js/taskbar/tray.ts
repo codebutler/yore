@@ -271,6 +271,7 @@ export function createTray(): Box {
   const host = new Box()
     .controlId("yore-tray")
     .inlineFlex()
+    .flexNone()
     .items("center")
     .gap(4)
     .padX(8)

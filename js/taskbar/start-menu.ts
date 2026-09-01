@@ -509,14 +509,23 @@ async function showSubmenu(
     }
   }
   const parentRect = parent.rect();
+  const ownerSurface =
+    depth === 0 ? main : submenuStack.find((entry) => entry.depth === depth - 1)?.surface;
+  const ownerRect = ownerSurface?.rect() ?? parentRect;
+  const anchorRect = {
+    left: ownerRect.left,
+    top: parentRect.top,
+    right: ownerRect.right,
+    bottom: parentRect.bottom,
+  };
   const sub = surface.rect();
   const placed = mobile
     ? { left: 0, top: 0 }
     : placeInWorkingArea(
-        parentRect,
+        anchorRect,
         sub.width,
         sub.height,
-        parentRect.right + sub.width <= workingArea().right ? "right" : "left",
+        ownerRect.right + sub.width <= workingArea().right ? "right" : "left",
       );
   if (mobile) surface.enter({ transform: "translateX(100%)" }, 180);
   else
@@ -534,7 +543,7 @@ async function showSubmenu(
       },
       cursorX: cursor.x,
       cursorY: cursor.y,
-      side: placed.left >= parentRect.right ? "right" : "left",
+      side: placed.left >= ownerRect.right ? "right" : "left",
       onActive: () => {},
     });
   }
@@ -739,8 +748,10 @@ export async function toggleStartMenu() {
   surface.mount();
   main = surface;
   openState.set(true);
-  const btn = mobile ? null : document.querySelector("#yore-start-button");
-  if (btn && !mobile) {
+  const placeMainSurface = () => {
+    if (mobile) return;
+    const btn = document.querySelector("#yore-start-button");
+    if (!btn) return;
     const r = btn.getBoundingClientRect();
     const bar = document.querySelector("#yore-taskbar")?.getBoundingClientRect() || r;
     const size = surface.rect();
@@ -766,10 +777,22 @@ export async function toggleStartMenu() {
             ? "left"
             : "right",
     );
+    const wa = workingArea();
+    if (edge === "bottom" && r.top - size.height >= wa.top) placed.top = r.top - size.height;
+    if (edge === "top" && r.bottom + size.height <= wa.bottom) placed.top = r.bottom;
+    if (edge === "left" && bar.right + size.width <= wa.right) placed.left = bar.right;
+    if (edge === "right" && bar.left - size.width >= wa.left) placed.left = bar.left - size.width;
     surface.left(placed.left).top(placed.top);
-  }
+  };
+  placeMainSurface();
+  requestAnimationFrame(() => {
+    if (token === openToken && main === surface && surface.isConnected()) placeMainSurface();
+  });
   refreshQuickLaunchLayout();
-  surface.onResize(() => refreshQuickLaunchLayout());
+  surface.onResize(() => {
+    placeMainSurface();
+    refreshQuickLaunchLayout();
+  });
   if (token !== openToken) {
     surface.dispose();
     return;

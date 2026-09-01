@@ -11,6 +11,12 @@ scripts/visual/run.sh                 # before=26e5fc5 (pre-isolation), after=HE
 scripts/visual/run.sh 26e5fc5 31d1282 # isolation-only (no main-merge noise)
 open  scripts/visual/shots/diff/report.html
 
+# Include a matching whole-desktop capture beside each selected target. This
+# catches taskbar, desktop-switcher, stacking, and cross-surface placement
+# regressions that an element crop cannot contain.
+bun scripts/visual/shoot-windows.mjs --url http://localhost:8000 \
+  --out /tmp/pc-desktop --only butler,sys-taskbar,sys-start-menu --desktop 1
+
 scripts/visual/baseline.sh [REF] [OUTDIR]  # one-rev COMMITTED gallery (no diff):
 # shoots REF (default HEAD) into .screenshots/baselines/<sha8>/ with an
 # index.md + per-shot sidecars — the pre-migration "spec" for epic #420 ports.
@@ -29,8 +35,11 @@ The report is sorted by severity: **size** (window dims changed) → **diff**
 - **Phase 2** — a scene catalog of windows that only open on interaction,
   driven with **mock data**: Mail compose, Calendar editor, Buddies
   IM/Get-Info/Prefs/Away/Invite, Properties, Run, file picker, Quick Look,
-  alert/confirm/prompt dialogs, a context menu, the Start menu, the
-  share-info dialog. (~58 windows total.)
+  alert/confirm/prompt dialogs, plain and icon-rich context menus, the Start
+  menu in root and expanded-submenu states, and the share-info dialog.
+- **Optional desktop view** — `--desktop 1` writes `<name>__desktop.png` after
+  the target crop, using the same state and viewport. Use it for shell changes;
+  target crops alone cannot catch taskbar alignment or floater anchoring.
 
 Add a scene by appending to `SCENES` in `shoot-windows.mjs`: `{ name, open }`
 where `open` runs in the page (import the module + call its opener), plus

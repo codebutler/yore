@@ -67,6 +67,7 @@ interface Attachment {
   parent: WidgetId | null;
   children: WidgetId[];
   iconClass: string | null;
+  glyphSpec: unknown;
   interactions: Partial<Record<keyof InteractionState, boolean>>;
 }
 
@@ -229,6 +230,14 @@ export function setRetainedGlyphProvider(
   provider: (element: HTMLElement, spec: unknown) => void,
 ): void {
   retainedGlyphProvider = provider;
+  for (const tree of mountedTrees) {
+    for (const attachment of tree.attachments.values()) {
+      if (attachment.kind !== "glyph" || !attachment.element.classList.contains("yore-glyph"))
+        continue;
+      attachment.element.replaceChildren();
+      provider(attachment.element, attachment.glyphSpec);
+    }
+  }
 }
 
 class DomTree {
@@ -260,6 +269,8 @@ class DomTree {
     });
   }
 }
+
+const mountedTrees = new Set<DomTree>();
 
 function ensurePortalRoot(tree: DomTree): HTMLElement {
   if (tree.portalRoot) return tree.portalRoot;
@@ -1145,6 +1156,7 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   }
   if ("glyph" in changes && kind === "glyph") {
     const glyph = changes.glyph;
+    attachment.glyphSpec = glyph?.spec;
     element.classList.toggle("yore-glyph", glyph !== undefined);
     element.classList.toggle("yore-alias-glyph", glyph?.isAlias ?? false);
     element.classList.toggle("yore-syncing-glyph", !glyph?.isAlias && (glyph?.isSyncing ?? false));
@@ -1469,6 +1481,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     parent: null,
     children: [],
     iconClass: null,
+    glyphSpec: undefined,
     interactions: {},
   };
   tree.attachments.set(snapshot.id, attachment);
@@ -2338,6 +2351,7 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
     const rootAttachment = realize(tree, root);
     target.append(rootAttachment.element);
     installEventRouting(tree, rootAttachment.element);
+    mountedTrees.add(tree);
     return tree;
   }
 
@@ -2509,6 +2523,7 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
   unmount(tree: DomTree): void {
     if (tree.stopped) return;
     tree.stopped = true;
+    mountedTrees.delete(tree);
     tree.resizeObserver.disconnect();
     for (const dispose of tree.listeners.splice(0)) dispose();
     forget(tree, tree.rootId);

@@ -32,6 +32,7 @@ const BASE = arg("url", "http://localhost:8000").replace(/\/$/, "");
 const OUT = arg("out", "./shots/out");
 const ONLY = arg("only", "");
 const SETTLE_MS = Number(arg("settle", "450"));
+const SHOOT_DESKTOP = arg("desktop", "0") === "1";
 // `doom` hangs loading WASM headless; `linux` boots the whole wasm guest
 // (needs channel artifacts + minutes — its own harness, not a window shot).
 // snake/arkanoid/chomp/invaders/mines/walls are wallpaper/visual registry
@@ -399,6 +400,13 @@ async function shootEl(handle, name, { solo = false } = {}) {
   }
 }
 
+async function shootDesktop(name) {
+  if (!SHOOT_DESKTOP) return;
+  await page.screenshot({ path: `${OUT}/${name}__desktop.png` });
+  shot.push(`${name}__desktop`);
+  await blankCheck(`${name}__desktop`);
+}
+
 // ── Phase 1: every windowed app ──────────────────────────────────────
 const apps = await page.evaluate(async () => {
   const r = await import("/js/app-registry.ts");
@@ -468,8 +476,11 @@ for (const { id } of apps) {
     await page.waitForTimeout(120);
     const handles = await page.$$(`.yore-window[app="${id}"]:not(.minimized)`);
     if (!handles.length) errors[id] = "no window";
-    for (let i = 0; i < handles.length; i++)
-      await shootEl(handles[i], i === 0 ? id : `${id}__${i + 1}`, { solo: true });
+    for (let i = 0; i < handles.length; i++) {
+      const name = i === 0 ? id : `${id}__${i + 1}`;
+      await shootEl(handles[i], name, { solo: true });
+      await shootDesktop(name);
+    }
   } catch (e) {
     errors[id] = String(e?.message || e).split("\n")[0];
   } finally {
@@ -609,8 +620,43 @@ const SCENES = [
     },
   },
   {
+    name: "sys-context-menu-rich",
+    shoot: ".yore-context-menu",
+    keyAfterOpen: "ArrowRight",
+    open: async () => {
+      const [{ openContextMenu }, { Icon }] = await Promise.all([
+        import("/sdk/gui/menu.ts"),
+        import("/sdk/gui/toolkit.ts"),
+      ]);
+      const retained = await import("/sdk/gui/retained-widgets.ts")
+        .then(() => true)
+        .catch(() => false);
+      const icon = (name) => (retained ? new Icon(name) : `px-${name}`);
+      openContextMenu(420, 320, [
+        {
+          label: "Open With",
+          icon: icon("apps"),
+          items: [
+            { label: "Text Editor", icon: icon("edit") },
+            { label: "Browser", icon: icon("browser") },
+          ],
+        },
+        { label: "Pinned", indicator: "check", current: true },
+        { label: "Unavailable", icon: icon("close"), disabled: true },
+      ]);
+    },
+  },
+  {
     name: "sys-start-menu",
     shoot: "#yore-start-menu, yore-start-menu",
+    open: async () => {
+      document.querySelector("#yore-start-button, yore-start-button")?.click();
+    },
+  },
+  {
+    name: "sys-start-menu-submenu",
+    shoot: "#yore-start-menu, yore-start-menu",
+    keyAfterOpen: "ArrowRight",
     open: async () => {
       document.querySelector("#yore-start-button, yore-start-button")?.click();
     },
@@ -880,6 +926,7 @@ for (const sc of SCENES) {
     await page.waitForTimeout(120);
     const handle = await page.$(sel);
     await shootEl(handle, sc.name, { solo: true });
+    await shootDesktop(sc.name);
   } catch (e) {
     errors[sc.name] = String(e?.message || e).split("\n")[0];
   } finally {

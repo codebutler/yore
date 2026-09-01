@@ -623,6 +623,7 @@ const SCENES = [
     name: "sys-context-menu-rich",
     shoot: ".yore-context-menu",
     keyAfterOpen: "ArrowRight",
+    keyDelayMs: 300,
     open: async () => {
       const [{ openContextMenu }, { Icon }] = await Promise.all([
         import("/sdk/gui/menu.ts"),
@@ -641,7 +642,8 @@ const SCENES = [
             { label: "Browser", icon: icon("browser") },
           ],
         },
-        { label: "Pinned", indicator: "check", current: true },
+        { label: "Properties", icon: icon("info-box") },
+        { separator: true },
         { label: "Unavailable", icon: icon("close"), disabled: true },
       ]);
     },
@@ -657,6 +659,7 @@ const SCENES = [
     name: "sys-start-menu-submenu",
     shoot: "#yore-start-menu, yore-start-menu",
     keyAfterOpen: "ArrowRight",
+    keyDelayMs: 300,
     open: async () => {
       document.querySelector("#yore-start-button, yore-start-button")?.click();
     },
@@ -920,7 +923,10 @@ for (const sc of SCENES) {
     await page.evaluate(sc.open);
     const sel = sc.win ? ".yore-window:not([data-pre-scene]):not(.minimized)" : sc.shoot;
     await page.waitForSelector(sel, { timeout: 6000 });
-    if (sc.keyAfterOpen) await page.keyboard.press(sc.keyAfterOpen);
+    if (sc.keyAfterOpen) {
+      await page.waitForTimeout(sc.keyDelayMs ?? 0);
+      await page.keyboard.press(sc.keyAfterOpen);
+    }
     await page.waitForTimeout(450);
     await freezeShadows();
     await page.waitForTimeout(120);

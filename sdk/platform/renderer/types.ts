@@ -568,6 +568,9 @@ export interface PaintState {
     | "zoom-in"
     | "col-resize"
     | "row-resize"
+    | "ew-resize"
+    | "ns-resize"
+    | "nwse-resize"
     | {
         readonly image: string;
         readonly hotspot: readonly [number, number];

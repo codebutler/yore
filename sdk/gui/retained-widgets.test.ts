@@ -202,6 +202,32 @@ test("mountView mounts and disposes one retained application root", () => {
   expect(renderer.unmounts).toHaveLength(1);
 });
 
+test("a retained view root owns its reactive scope when its host closes", () => {
+  const renderer = new RecordingRenderer();
+  const visible = signal(true);
+  let cleaned = 0;
+  const chrome: WindowChrome = {
+    root: null as never,
+    mountRetained(root: RetainedNode) {
+      const mounted = root.mount(renderer, "window-host-close");
+      return () => mounted.dispose();
+    },
+    setTitle() {},
+    onKey() {},
+    activate() {},
+    visible,
+  };
+  const view = mountView(chrome, (cx) => {
+    onCleanup(() => cleaned++);
+    return { root: new Window(cx.chrome).child(new Label("Mounted")) };
+  });
+
+  view.root.dispose();
+  expect(cleaned).toBe(1);
+  view.dispose();
+  expect(cleaned).toBe(1);
+});
+
 test("view keymaps yield unmodified navigation keys to focused retained controls", () => {
   const renderer = new RecordingRenderer();
   const visible = signal(true);
@@ -2150,6 +2176,13 @@ test("flat inputs retain typed compact hover and focus paint", () => {
       },
     },
   });
+});
+
+test("retained widgets expose closed content-box and resize-cursor state", () => {
+  const handle = new RBox().boxContent().cursor("nwse-resize");
+
+  expect(handle.state.layout.boxSizing).toBe("content-box");
+  expect(handle.state.paint.cursor).toBe("nwse-resize");
 });
 
 test("flex-none clears an earlier zero basis", () => {

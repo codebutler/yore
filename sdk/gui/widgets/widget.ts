@@ -445,6 +445,10 @@ export class RWidget extends RetainedNode {
     return this.layout({ boxSizing: "border-box" });
   }
 
+  boxContent(): this {
+    return this.layout({ boxSizing: "content-box" });
+  }
+
   absolute(): this {
     return this.layout({ position: "absolute" });
   }
@@ -1157,7 +1161,10 @@ export class RWidget extends RetainedNode {
       | "none"
       | "zoom-in"
       | "col-resize"
-      | "row-resize",
+      | "row-resize"
+      | "ew-resize"
+      | "ns-resize"
+      | "nwse-resize",
   ): this {
     return this.paint({ cursor: value });
   }

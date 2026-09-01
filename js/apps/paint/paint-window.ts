@@ -9,7 +9,14 @@
 // classic path produced, one microtask later.
 
 import { setOpaqueWindowKeyHandler, type KeySample } from "../../../sdk/platform/dom.ts";
-import { Box, Canvas, accent, bgWindow, fg, type PointerSample } from "../../../sdk/gui/toolkit.ts";
+import {
+  RBox as Box,
+  Canvas,
+  rAccent as accent,
+  rWindow as bgWindow,
+  rForeground as fg,
+  type PointerSample,
+} from "../../../sdk/gui/toolkit.ts";
 import { decodeImage } from "../../../sdk/platform/canvas.ts";
 import {
   stampLine,
@@ -166,7 +173,7 @@ export function createPaintDriver(wrap: Box, entry: PaintEntry): PaintDriver {
     right: "ew-resize",
     bottom: "ns-resize",
     corner: "nwse-resize",
-  };
+  } as const;
   const HANDLE_TIP = {
     right: "Resize width",
     bottom: "Resize height",
@@ -184,7 +191,7 @@ export function createPaintDriver(wrap: Box, entry: PaintEntry): PaintDriver {
       .touchAction("none")
       .opacity(0)
       .pointerEvents("none")
-      .transition("opacity", 80, "linear")
+      .motion(["opacity"], 80, "linear")
       .cursor(HANDLE_CURSOR[edge])
       .tooltip(HANDLE_TIP[edge]);
     return { edge, widget };
@@ -295,11 +302,11 @@ export function createPaintDriver(wrap: Box, entry: PaintEntry): PaintDriver {
         if (newW !== startW || newH !== startH) preserveResize(newW, newH);
       };
       widget.onPointerStream({
-        onDown(p, ctl) {
+        capture: true,
+        onDown(p: PointerSample) {
           if (drag) return;
           p.preventDefault();
           activateWindow(entry.win);
-          ctl.capture();
           resizing = true;
           drag = {
             pointerId: p.pointerId,
@@ -313,7 +320,7 @@ export function createPaintDriver(wrap: Box, entry: PaintEntry): PaintDriver {
           for (const handle of handles) handle.widget.opacity(1);
           showOutline(drag.newW, drag.newH);
         },
-        onMove(p) {
+        onMove(p: PointerSample) {
           if (!drag || p.pointerId !== drag.pointerId) return;
           const dx = p.clientX - drag.startX;
           const dy = p.clientY - drag.startY;
@@ -343,8 +350,8 @@ export function createPaintDriver(wrap: Box, entry: PaintEntry): PaintDriver {
         }
       },
     });
-    wrap.onHoverChange((hovered) => {
-      if (hovered) return;
+    wrap.onPointer((event) => {
+      if (event.phase !== "leave") return;
       for (const { widget } of handles) widget.opacity(0).pointerEvents("none");
     });
   }

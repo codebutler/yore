@@ -184,6 +184,7 @@ export function mountView<H extends { root: ViewRoot }>(
     disposeOwner = d;
     handle = setup(cx);
   });
+  if (handle.root instanceof RetainedNode) handle.root.own(disposeOwner);
   const disposeRoot =
     handle.root instanceof RetainedNode ? chrome.mountRetained(handle.root) : () => {};
   let disposed = false;

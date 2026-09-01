@@ -15,12 +15,10 @@ import {
   computed,
   effect,
   bindWidget,
-  accent,
   rAccent,
   rButton,
   rForeground,
   autoLength,
-  fg,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../dialog.ts";
@@ -192,9 +190,9 @@ export function buildRegistryTab(): Box {
         .size(13)
         .padY(6)
         .padX(8)
-        .border(accent(0.4))
-        .bg(accent(0.03))
-        .color(fg(0.95))
+        .border(rAccent(0.4))
+        .bg(rAccent(0.03))
+        .color(rForeground(0.95))
         .resize("vertical")
         .minH(120)
         .grow()

@@ -23,7 +23,7 @@ import {
   Label,
   Icon,
   RInput as Input,
-  RTextArea as TextArea,
+  TextArea,
   RSelect as Select,
   RStatusBar as StatusBar,
   Spacer,

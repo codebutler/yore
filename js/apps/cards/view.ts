@@ -10,7 +10,7 @@ import {
   Label,
   RButton as Button,
   RInput as Input,
-  RTextArea as TextArea,
+  TextArea,
   Toolbar,
   ToolButton,
   Icon,

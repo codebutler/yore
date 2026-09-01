@@ -1028,11 +1028,13 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
                   ? "'Workbench',monospace"
                   : typography?.family === "technical"
                     ? "'Share Tech Mono','VT323',monospace"
-                    : typography?.family === "handwriting"
-                      ? "'Comic Neue','Comic Sans MS',cursive"
-                      : typography?.family === "ui"
-                        ? "var(--font-ui, sans-serif)"
-                        : undefined,
+                    : typography?.family === "chat"
+                      ? "'Cairo','Geist Mono',sans-serif"
+                      : typography?.family === "handwriting"
+                        ? "'Comic Neue','Comic Sans MS',cursive"
+                        : typography?.family === "ui"
+                          ? "var(--font-ui, sans-serif)"
+                          : undefined,
     );
     setStyle(
       style,

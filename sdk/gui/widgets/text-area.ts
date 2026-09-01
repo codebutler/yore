@@ -19,6 +19,10 @@ export class RTextArea extends RTextControl {
   autoGrow(maxRows = 5): this {
     return this.control({ autoGrowRows: Math.max(1, Math.floor(maxRows)) });
   }
+
+  resizable(mode: "both" | "horizontal" | "vertical" | "none"): this {
+    return this.resize(mode);
+  }
 }
 
 /** Search glyph + bare input + reactive clear affordance. The widget owns no

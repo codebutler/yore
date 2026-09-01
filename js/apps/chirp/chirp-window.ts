@@ -31,6 +31,7 @@ import {
   Img,
   rAccent as retainedAccent,
   rForeground as retainedFg,
+  rInput,
 } from "../../../sdk/gui/toolkit.ts";
 import { listUploads, type UploadAuditRow } from "../../nostr/audit.ts";
 import { blossomDelete, blossomServers } from "../../nostr/blossom.ts";
@@ -192,15 +193,27 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
 
   // Reproduces the classic `fieldStyle` recipe exactly (full width,
   // border-box, 4/6 padding, bg-input, fg(1) text, fg(.25) border).
-  function styleField<T extends Widget>(w: T): T {
+  function styleField(w: Input): Input;
+  function styleField(w: TextArea): TextArea;
+  function styleField(w: Input | TextArea): Input | TextArea {
+    if (w instanceof Input) {
+      return w
+        .wFull()
+        .boxBorder()
+        .padX(6)
+        .padY(4)
+        .bg("var(--bg-input)")
+        .color(fg(1))
+        .border(fg(0.25));
+    }
     return w
-      .w("100%")
+      .wFull()
       .boxBorder()
       .padX(6)
       .padY(4)
-      .bg("var(--bg-input)")
-      .color(fg(1))
-      .border(fg(0.25));
+      .bg(rInput())
+      .color(retainedFg())
+      .border(retainedFg(0.25));
   }
 
   const nameInputWidget = styleField(new Input({ bare: true }))
@@ -225,7 +238,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     .value((prof && prof.nip05) || "")
     .placeholder("name@example.com");
 
-  const field = (labelText: string, control: Widget) => {
+  const field = (labelText: string, control: Widget | TextArea) => {
     const wrap = new Box().flexCol().gap(4);
     control.ariaLabel(labelText);
     wrap.child(new Box().opacity(0.7).text(labelText));

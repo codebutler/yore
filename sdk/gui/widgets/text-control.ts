@@ -5,9 +5,14 @@ import { effect, type ReadSignal } from "../reactive.ts";
 import { RWidget } from "./widget.ts";
 
 export class RTextControl extends RWidget {
+  readonly #inputHandlers: Array<(value: string) => void> = [];
+
   constructor(kind: "text-field" | "text-area", recipe: "input" | "bare-input" = "input") {
     super(kind, recipe);
     this.control({ enabled: true });
+    this.onInputEvent((event) => {
+      for (const handler of this.#inputHandlers) handler(event.value);
+    });
   }
 
   value(value: string): this {
@@ -71,7 +76,40 @@ export class RTextControl extends RWidget {
   }
 
   onInput(handler: (value: string) => void): this {
-    return this.onInputEvent((event) => handler(event.value));
+    this.#inputHandlers.push(handler);
+    return this;
+  }
+
+  getSelection(): { from: number; to: number } | null {
+    const selection = this.textSelection();
+    return selection ? { from: selection.start, to: selection.end } : null;
+  }
+
+  setSelectionRange(start: number, end: number): this {
+    return this.setTextSelection({ start, end });
+  }
+
+  editValue(value: string, start: number, end = start): this {
+    this.value(value).setSelectionRange(start, end);
+    for (const handler of this.#inputHandlers) handler(value);
+    return this;
+  }
+
+  onKeyDown(
+    handler: (info: { key: string; shift: boolean; preventDefault: () => void }) => void,
+  ): this {
+    return this.onKeyEvent((event) => {
+      if (event.kind !== "down") return;
+      let prevented = false;
+      handler({
+        key: event.key,
+        shift: event.modifiers.shift,
+        preventDefault: () => {
+          prevented = true;
+        },
+      });
+      if (prevented) return { type: "prevent-default" };
+    });
   }
 
   onEnter(handler: (value: string) => void): this {

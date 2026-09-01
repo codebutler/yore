@@ -30,7 +30,7 @@ import {
   EmptyState,
   Icon,
   RInput as Input,
-  RTextArea as TextArea,
+  TextArea,
   Tabs,
   RStatusBar as StatusBar,
   Toolbar,

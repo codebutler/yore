@@ -27,7 +27,7 @@ import {
   Checkbox,
   Tabs,
   RInput as Input,
-  RTextArea as TextArea,
+  TextArea,
   Icon,
   RStatusBar as StatusBar,
   Notice,

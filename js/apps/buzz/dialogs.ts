@@ -12,7 +12,7 @@ import {
   Image,
   RInput as Input,
   Span,
-  RTextArea as TextArea,
+  TextArea,
   RWindow as Window,
   rAccent as accent,
   rForeground as fg,

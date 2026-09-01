@@ -31,6 +31,7 @@ import {
   fg,
   rAccent,
   rForeground,
+  rInput,
   rTransparent,
   rWindow,
   signal,
@@ -734,9 +735,9 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   const composer = new TextArea()
     .rows(2)
     .placeholder("Say something to the room…")
-    .bg("var(--bg-input)")
-    .color(fg())
-    .border(fg(0.4))
+    .bg(rInput())
+    .color(rForeground())
+    .border(rForeground(0.4))
     .padX(6)
     .padY(4)
     .grow()

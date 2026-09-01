@@ -1568,6 +1568,52 @@ test("retained controls synchronize typed native value events", () => {
   ]);
 });
 
+test("retained text areas preserve selection edits and DOM-free key prevention", () => {
+  const renderer = new RecordingRenderer();
+  const inputs: string[] = [];
+  const area = new TextArea()
+    .value("Hello")
+    .rows(3)
+    .autoGrow(5)
+    .resizable("vertical")
+    .onInput((value) => inputs.push(value))
+    .onKeyDown((key) => {
+      if (key.key === "Enter" && !key.shift) key.preventDefault();
+    });
+  area.mount(renderer, "text-area");
+
+  renderer.commandResults.push({
+    type: "text-selection",
+    selection: { start: 1, end: 4, direction: "forward" },
+  });
+  expect(area.getSelection()).toEqual({ from: 1, to: 4 });
+
+  area.editValue("Hello world", 11);
+  expect(area.getValue()).toBe("Hello world");
+  expect(inputs).toEqual(["Hello world"]);
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "set-text-selection",
+    id: area.id,
+    selection: { start: 11, end: 11 },
+  });
+  expect(
+    renderer.emit({
+      type: "key",
+      id: area.id,
+      kind: "down",
+      key: "Enter",
+      code: "Enter",
+      repeat: false,
+      composing: false,
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    }),
+  ).toEqual({ type: "prevent-default" });
+  expect(area.snapshot().state).toMatchObject({
+    layout: { resize: "vertical" },
+    control: { value: "Hello world", rows: 3, autoGrowRows: 5 },
+  });
+});
+
 test("grouped selects and bound slider ranges stay semantic", () => {
   const sliderValue = signal(0);
   const slider = new Slider({ min: -100, max: 100, step: 5 }).bindValue(sliderValue);

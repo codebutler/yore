@@ -282,26 +282,16 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .grow()
     .wFull()
     .resize("none")
-    .font("'Cairo', 'Geist Mono', sans-serif")
+    .chatFont()
     .size(13)
     .lineHeight(1.4)
     .padX(6)
     .padY(4)
-    .bindStyle(
-      "font-weight",
-      computed(() => (bold.get() ? "700" : "400")),
-    )
-    .bindStyle(
-      "font-style",
-      computed(() => (italic.get() ? "italic" : "normal")),
-    )
-    .bindStyle(
-      "text-decoration",
-      computed(() => (underline.get() ? "underline" : "none")),
-    )
-    .bindStyle(
-      "color",
-      computed(() => (color.get() === "#000000" ? "" : color.get())),
+    .bindWeight(computed(() => (bold.get() ? 700 : 400)))
+    .bindItalic(italic)
+    .bindUnderline(underline)
+    .bindForeground(
+      computed(() => (color.get() === "#000000" ? rForeground() : rHex(color.get()))),
     );
   const sendBtn = new Button().text("Send").onClick(() => void doSend());
   const inputRow = new Box()

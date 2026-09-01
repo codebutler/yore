@@ -9,7 +9,7 @@ import {
   RBox as Box,
   Label,
   RInput as Input,
-  RTextArea as TextArea,
+  TextArea,
   RButton as Button,
   RGhostButton as GhostButton,
   Spacer,

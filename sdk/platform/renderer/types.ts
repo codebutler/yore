@@ -387,6 +387,7 @@ export interface TypographyState {
     | "display"
     | "workbench"
     | "technical"
+    | "chat"
     | "handwriting";
   readonly size?: number | Length | "inherit";
   readonly weight?: "normal" | "medium" | "bold" | number;

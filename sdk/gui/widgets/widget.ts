@@ -9,6 +9,7 @@ import type {
   PaintRefinementState,
   PaintRecipe,
   PaintState,
+  Rect,
   RetainedEvent,
   RetainedEventResponse,
   RgbColor,
@@ -178,6 +179,10 @@ export class RWidget extends RetainedNode {
   constructor(kind: WidgetKind, recipe: PaintRecipe = "plain") {
     super(kind);
     this.paint({ recipe });
+  }
+
+  rect(): Rect {
+    return this.measure();
   }
 
   child(child: RetainedNode): this {
@@ -746,6 +751,10 @@ export class RWidget extends RetainedNode {
     return this.paint({ typography: { ...this.state.paint.typography, weight: value } });
   }
 
+  bindWeight(value: ReadSignal<"normal" | "medium" | "bold" | number>): this {
+    return this.own(effect(() => this.weight(value.get())));
+  }
+
   uiFont(): this {
     return this.paint({ typography: { ...this.state.paint.typography, family: "ui" } });
   }
@@ -776,6 +785,10 @@ export class RWidget extends RetainedNode {
 
   technicalFont(): this {
     return this.paint({ typography: { ...this.state.paint.typography, family: "technical" } });
+  }
+
+  chatFont(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, family: "chat" } });
   }
 
   textShadow(color: ThemeColor, offsetX = 0, offsetY = 2, blur = 0): this {
@@ -882,6 +895,16 @@ export class RWidget extends RetainedNode {
 
   underline(): this {
     return this.paint({ typography: { ...this.state.paint.typography, underline: true } });
+  }
+
+  bindUnderline(value: ReadSignal<boolean>): this {
+    return this.own(
+      effect(() =>
+        this.paint({
+          typography: { ...this.state.paint.typography, underline: value.get() },
+        }),
+      ),
+    );
   }
 
   wrapAnywhere(): this {

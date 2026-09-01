@@ -216,7 +216,7 @@ export {
 } from "./widgets/table-header-cell.ts";
 export { RTableRow, RTableRow as TableRow } from "./widgets/table-row.ts";
 export { RTabs, RTabs as Tabs } from "./widgets/tabs.ts";
-export { RTextArea } from "./widgets/text-area.ts";
+export { RTextArea, RTextArea as TextArea } from "./widgets/text-area.ts";
 export { RThrobber } from "./widgets/throbber.ts";
 export { RToolButton, RToolButton as ToolButton } from "./widgets/tool-button.ts";
 export {
@@ -528,13 +528,6 @@ function observeElementSize(
 function inputElement(element: HTMLElement): HTMLInputElement {
   if (!(element instanceof HTMLInputElement)) {
     throw new Error("Widget root is not an input");
-  }
-  return element;
-}
-
-function textAreaElement(element: HTMLElement): HTMLTextAreaElement {
-  if (!(element instanceof HTMLTextAreaElement)) {
-    throw new Error("Widget root is not a textarea");
   }
   return element;
 }
@@ -2999,135 +2992,6 @@ export class Panel extends Box {
     for (const w of Array.isArray(children) ? children : [children]) band.child(w);
     this.prependChild(band);
     this.disposers.push(() => band.dispose());
-    return this;
-  }
-}
-
-// A multi-line text field. Ships only the near-universal box defaults (full
-// width, border-box); face/behavior styling is the caller's (the adopted base
-// sheet already gives it the OS control look).
-export class TextArea extends Widget {
-  // The platform text-input capability over this <textarea> (#627 Phase 5
-  // stage 1) — value/keys/input go through it; layout-only concerns
-  // (attributes, the auto-grow height math) stay on the `HTMLElement` node.
-  #text: TextField;
-  constructor() {
-    super("textarea");
-    this.wFull().boxBorder();
-    this.#text = attachTextField(this.node);
-    this.disposers.push(() => this.#text.dispose());
-  }
-  private get field(): HTMLTextAreaElement {
-    return textAreaElement(this.node);
-  }
-  rows(n: number): this {
-    this.field.rows = n;
-    return this;
-  }
-  placeholder(s: string): this {
-    this.field.placeholder = s;
-    return this;
-  }
-  spellcheck(on: boolean): this {
-    this.field.spellcheck = on;
-    return this;
-  }
-  maxLen(n: number): this {
-    this.field.maxLength = n;
-    return this;
-  }
-  value(s: string): this {
-    this.#text.setValue(s);
-    return this;
-  }
-  getValue(): string {
-    return this.#text.value();
-  }
-  /** Current selection/caret offsets in the textarea value. */
-  getSelection(): { from: number; to: number } | null {
-    const selection = this.#text.selection();
-    return selection ? { from: selection.from, to: selection.to } : null;
-  }
-  /** Apply one toolkit-owned text edit and notify the field's value observers. */
-  editValue(value: string, start: number, end = start): this {
-    this.#text.setValue(value);
-    this.#text.select({ from: start, to: end });
-    this.#text.notifyInput();
-    return this;
-  }
-  setSelectionRange(start: number, end: number): this {
-    this.#text.select({ from: start, to: end });
-    return this;
-  }
-  /** Clear the field and collapse any auto-grow height back to one row. */
-  clear(): this {
-    this.#text.setValue("");
-    this.field.style.height = "auto";
-    this.field.style.overflowY = "hidden";
-    return this;
-  }
-  onInput(fn: (value: string) => void): this {
-    return this.own(this.#text.onInput(() => fn(this.#text.value())));
-  }
-  onFocus(fn: () => void): this {
-    return this.own(listen(this.node, "focus", fn));
-  }
-  onBlur(fn: (value: string) => void): this {
-    return this.own(this.#text.onBlur(() => fn(this.#text.value())));
-  }
-  focus(): this {
-    this.#text.focus();
-    return this;
-  }
-  /** The browser's drag-to-resize handle direction (CSS `resize`) — a
-   *  request-body editor that should only grow vertically wants "vertical",
-   *  not the default both-axes handle. */
-  resizable(mode: "both" | "horizontal" | "vertical" | "none"): this {
-    return this.set("resize", mode);
-  }
-  disabled(on = true): this {
-    this.#text.setDisabled(on);
-    return this;
-  }
-  bindDisabled(src: ReadSignal<boolean>): this {
-    return this.own(
-      effect(() => {
-        this.#text.setDisabled(src.get());
-      }),
-    );
-  }
-  /** Read-only keeps focus styling (not the greyed disabled look) — a chat
-   *  input that should reject edits while a reply streams but stay "live". */
-  bindReadOnly(src: ReadSignal<boolean>): this {
-    return this.own(
-      effect(() => {
-        this.#text.setReadOnly(src.get());
-      }),
-    );
-  }
-  /** Keydown as a DOM-free info object (key + shift + preventDefault) — for a
-   *  chat input's Enter-to-send / Shift+Enter-newline / Escape-cancel. */
-  onKeyDown(fn: (info: { key: string; shift: boolean; preventDefault: () => void }) => void): this {
-    return this.own(
-      this.#text.onKeys((k) => {
-        if (k.kind !== "down") return;
-        fn({ key: k.key, shift: k.shift, preventDefault: () => k.preventDefault() });
-      }),
-    );
-  }
-  /** Grow the textarea with its content up to `maxRows` lines, then scroll —
-   *  the classic auto-growing single-line-to-multiline chat input. */
-  autoGrow(maxRows = 5): this {
-    const grow = () => {
-      const el = this.field;
-      el.style.height = "auto";
-      const line = parseFloat(getComputedStyle(el).lineHeight) || 18;
-      const maxPx = line * maxRows + 8;
-      const scrollH = el.scrollHeight;
-      el.style.height = Math.min(scrollH, maxPx) + "px";
-      el.style.overflowY = scrollH > maxPx ? "auto" : "hidden";
-    };
-    this.own(this.#text.onInput(grow));
     return this;
   }
 }

@@ -16,7 +16,7 @@ import {
   Label,
   Icon,
   Span,
-  RTextArea as TextArea,
+  TextArea,
   rForeground as fg,
   rAccent as accent,
   rInput as bgInput,

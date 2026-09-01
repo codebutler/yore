@@ -3,21 +3,23 @@
 // envelope log with a payload pane, same master/detail shape as Bus).
 
 import {
-  Box,
+  RBox as Box,
   Label,
   StatusBar,
   EmptyState,
   DataTable,
   TabbedPane,
   ListDetail,
-  bindWidget,
-  each,
-  accent,
+  bindRetained as bindWidget,
+  retainedEach as each,
   rAccent,
   rForeground,
-  type Widget,
+  autoLength,
+  fr,
+  px,
+  type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { RBox as RetainedBox, StatTile, retainedEach } from "../../../sdk/gui/toolkit.ts";
+import { StatTile, retainedEach } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, type ReadSignal, type Signal } from "../../../sdk/gui/reactive.ts";
 import {
   peerStatsProp,
@@ -147,7 +149,7 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
   const retainedSummary = retainedEach(
     summaryCells,
     ([label, value]) => new StatTile(label, value),
-    new RetainedBox().gridAutoColumns(120).gap(6),
+    new Box().gridAutoColumns(120).gap(6),
   );
   const summary = new Box();
   summary.child(retainedSummary);
@@ -156,7 +158,7 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
   const connList = each(
     connections,
     (c) => connCard(c, now),
-    new Box().flexCol().border(accent(0.3)).bg(accent(0.02)),
+    new Box().flexCol().border(rAccent(0.3)).bg(rAccent(0.02)),
   );
   connList.child(
     new EmptyState("No rooms joined.").bindVisible(computed(() => connections.get().length === 0)),
@@ -241,7 +243,7 @@ function connCard(c: Conn, now: ReadSignal<number>): Box {
           ),
         ),
     );
-  const card = new Box().padY(6).padX(8).borderBottom(accent(0.2), 1, "dotted").child(head);
+  const card = new Box().padY(6).padX(8).borderBottom(rAccent(0.2), 1, "dotted").child(head);
   if (c.peers.length > 0) {
     // .mon-net-peers / .mon-net-peer chips.
     const peerList = new Box().mT(4).flexRow().items("center").gap(4).flexWrap("wrap");
@@ -299,10 +301,10 @@ function buildMessagesSub(
     visible,
     (evt) => buildNetLogRow(evt, selectedId),
     new Box()
-      .gridCols("64px 16px auto auto 64px 1fr")
+      .gridTracks([px(64), px(16), autoLength(), autoLength(), px(64), fr(1)])
       .gridAutoRows("min-content")
       .alignContent("start")
-      .columnGap(6)
+      .gaps(0, 6)
       .scroll()
       .size(13)
       .lineHeight(1.3)
@@ -354,7 +356,7 @@ function buildNetLogRow(evt: NetLogEvent, selectedId: Signal<number | null>): Wi
       if (evt.id != null) selectedId.set(evt.id);
     },
   )
-    .gridCols("subgrid")
+    .subgridColumns()
     .colSpan(6)
     .padY(2)
     .items("baseline")

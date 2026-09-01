@@ -6,7 +6,6 @@
 
 import {
   Window,
-  Box,
   Tabs,
   signal,
   bindWidget,
@@ -56,7 +55,7 @@ function internalsView(cx: ViewCx): { root: Window } {
   return { root: win };
 }
 
-function buildTab(id: string): Box {
+function buildTab(id: string) {
   switch (id) {
     case "performance":
       return buildPerformanceTab();

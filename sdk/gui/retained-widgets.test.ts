@@ -689,6 +689,29 @@ test("retained toolbar and master-detail recipes compose only retained base widg
   action.dispose();
 });
 
+test("retained grid layout expresses baseline rows and column subgrids", () => {
+  const grid = new Box()
+    .gridTracks([px(64), autoLength(), fr(1)])
+    .gridAutoRows("min-content")
+    .items("baseline");
+  const row = new Box().subgridColumns().colSpan(3);
+  grid.child(row);
+
+  expect(grid.snapshot().state.layout).toMatchObject({
+    mode: "grid",
+    align: "baseline",
+    autoRowTrack: "min-content",
+    columnTracks: [px(64), autoLength(), fr(1)],
+  });
+  expect(row.snapshot().state.layout).toMatchObject({
+    mode: "grid",
+    columnSubgrid: true,
+    columnSpan: 3,
+  });
+
+  grid.dispose();
+});
+
 test("retained SearchField keeps two-way value, actions, and clear identity", () => {
   const renderer = new RecordingRenderer();
   const value = signal("");

@@ -5,7 +5,7 @@
 // webworker lib doesn't type `localStorage` — a Window-only API).
 
 import {
-  Box,
+  RBox as Box,
   Label,
   TextArea,
   EmptyState,
@@ -14,12 +14,12 @@ import {
   signal,
   computed,
   effect,
-  bindWidget,
+  bindRetained as bindWidget,
   rAccent,
   rButton,
   rForeground,
   autoLength,
-  type Widget,
+  type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../dialog.ts";
 import { readAllKeys, getItem, setItem, removeItem, onStorageChange } from "./sys-driver.ts";

@@ -53,7 +53,6 @@ import {
 } from "../platform/dom.ts";
 import { DomRetainedRenderer } from "../platform/renderer/dom-renderer.ts";
 import { RetainedNode } from "./retained.ts";
-import { type RWidget as RetainedWidget } from "./widgets/widget.ts";
 import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 import { prefersReducedMotion } from "./motion-preference.ts";
 
@@ -171,7 +170,12 @@ export { RLink, RLink as Link } from "./widgets/link.ts";
 export { RLabeledToolButton } from "./widgets/labeled-tool-button.ts";
 export { RLcdDevice, RLcdDevice as LcdDevice, type LcdDeviceAction } from "./widgets/lcd-device.ts";
 export { RLegend } from "./widgets/legend.ts";
-export { RListDetail } from "./widgets/list-detail.ts";
+export {
+  RListDetail,
+  RListDetail as ListDetail,
+  type RListDetailOptions,
+  type ListDetailOpts,
+} from "./widgets/list-detail.ts";
 export { RMediaPlayer, RMediaPlayer as MediaPlayer } from "./widgets/media-player.ts";
 export { RNotice } from "./widgets/notice.ts";
 export { RPanel, RPanel as Panel } from "./widgets/panel.ts";
@@ -2490,48 +2494,6 @@ export class SplitView extends Box {
         this.persist();
       },
     });
-  }
-}
-
-export interface ListDetailOpts extends SplitViewOpts {
-  /** Optional widget above the list pane (e.g. a SearchField/Toolbar). */
-  listHeader?: Widget | RetainedWidget;
-  /** Optional widget above the detail pane (e.g. a title/actions row). */
-  detailHeader?: Widget | RetainedWidget;
-  /** Tint the detail pane's background (default `accent(0.04)`) — pass `"none"`
-   *  for a bare pane when the detail widget paints its own bg (e.g. a
-   *  DataTable). */
-  detailBg?: string | "none";
-}
-
-/** Master/detail frame: a resizable `SplitView` (pane A = a caller-supplied
- *  list/table/tree, pane B = a caller-supplied detail region) with the
- *  OS-standard framing — a divider, minW/minH(0) so both panes scroll instead
- *  of blowing out the window, and an accent-tinted detail pane so the split
- *  reads as list-vs-detail at a glance. Defaults to a proportional `ratio`
- *  split with the list pane at 35% (applied from first paint) — pass a
- *  `persistKey` to remember a drag, or `mode: "px"` + a stored width for a
- *  fixed-width master list. Replaces hand-rolled master/detail panes
- *  (internals' `detailSplit` CSS-grid Box, machines' fixed `flex("0 0 200px")`
- *  sidebar) — any app pairing a list with a detail view should use this. */
-export class ListDetail extends SplitView {
-  constructor(
-    list: Widget | RetainedWidget,
-    detail: Widget | RetainedWidget,
-    opts: ListDetailOpts = {},
-  ) {
-    const { listHeader, detailHeader, detailBg, ...splitOpts } = opts;
-
-    const listPane = new Box().flexCol().minW(0).minH(0).grow();
-    if (listHeader) listPane.child(listHeader);
-    listPane.child(list.grow().minH(0));
-
-    const detailPane = new Box().flexCol().minW(0).minH(0).grow();
-    if (detailBg !== "none") detailPane.bg(detailBg ?? accent(0.04));
-    if (detailHeader) detailPane.child(detailHeader);
-    detailPane.child(detail.grow().minH(0));
-
-    super(listPane, detailPane, { mode: "ratio", defaultRatio: 0.35, ...splitOpts });
   }
 }
 

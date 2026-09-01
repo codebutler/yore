@@ -4,14 +4,13 @@
 // truth for the app's chrome. View-layer helpers only — no data-model code.
 
 import {
-  Box,
+  RBox as Box,
   untrack,
   Button,
   CodeBlock,
   Icon,
   SearchField,
   Toolbar,
-  accent,
   rAccent,
   rDanger,
   rForeground,
@@ -142,9 +141,9 @@ export function monSelectableRow(on: ReadSignal<boolean>, pick: () => void): Box
   return new Box()
     .padX(8)
     .cursor("pointer")
-    .borderBottom(accent(0.12), 1, "dotted")
-    .hover((s) => s.bg(accent(0.08)))
-    .selected(on, (s) => s.bg(accent(0.18)))
+    .borderBottom(rAccent(0.12), 1, "dotted")
+    .hover((s) => s.bg(rAccent(0.08)))
+    .selected(on, (s) => s.bg(rAccent(0.18)))
     .onClick(pick);
 }
 

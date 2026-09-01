@@ -192,13 +192,15 @@ export interface LayoutState {
   readonly margin?: Insets;
   readonly marginLeft?: Length;
   readonly marginRight?: Length;
-  readonly align?: "start" | "center" | "end" | "stretch";
+  readonly align?: "start" | "center" | "end" | "stretch" | "baseline";
   readonly justify?: "start" | "center" | "end" | "between" | "around";
   readonly contentAlign?: "start" | "center" | "end" | "stretch" | "between" | "around";
   readonly wrap?: boolean;
   readonly columns?: number;
   readonly columnTracks?: readonly Length[];
+  readonly columnSubgrid?: boolean;
   readonly rowTracks?: readonly Length[];
+  readonly autoRowTrack?: "min-content" | "max-content";
   readonly autoColumnsMin?: number;
   readonly autoFillColumnWidth?: number;
   readonly columnSpan?: number;

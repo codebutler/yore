@@ -19,7 +19,7 @@ import {
   Label,
   EmptyState,
   Toolbar,
-  RListDetail as ListDetail,
+  ListDetail,
   Panel,
   type RWidget as Widget,
   rForeground as fg,

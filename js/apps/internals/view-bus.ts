@@ -5,7 +5,7 @@
 // events are lost while the user is on Properties.
 
 import {
-  Box,
+  RBox as Box,
   Label,
   StatusBar,
   EmptyState,
@@ -13,13 +13,16 @@ import {
   ListDetail,
   signal,
   computed,
-  bindWidget,
-  each,
+  bindRetained as bindWidget,
+  retainedEach as each,
   rAccent,
   rForeground,
+  autoLength,
+  fr,
+  px,
   type ReadSignal,
   type Signal,
-  type Widget,
+  type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { onAny, snapshotProperties, debug as busDebug } from "../../bus.ts";
 import {
@@ -168,11 +171,11 @@ function buildLogRow(evt: BusLogEvent, selectedId: Signal<number | null>): Widge
     computed(() => selectedId.get() === evt.id),
     () => selectedId.set(evt.id),
   )
-    .gridCols("64px 40px auto 1fr")
+    .gridTracks([px(64), px(40), autoLength(), fr(1)])
     .gap(6)
     .padY(2)
     .items("baseline")
-    .whiteSpace("nowrap")
+    .nowrap()
     .child(new Label().color(rForeground(0.45)).tabularNums().align("right").text(formatTs(evt.ts)))
     .child(
       new Label()

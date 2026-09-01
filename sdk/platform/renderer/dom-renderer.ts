@@ -830,11 +830,13 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   if (
     "columns" in changes ||
     "columnTracks" in changes ||
+    "columnSubgrid" in changes ||
     "autoColumnsMin" in changes ||
     "autoFillColumnWidth" in changes
   ) {
-    const template =
-      changes.columnTracks !== undefined
+    const template = changes.columnSubgrid
+      ? "subgrid"
+      : changes.columnTracks !== undefined
         ? changes.columnTracks.map(length).join(" ")
         : changes.autoFillColumnWidth !== undefined
           ? `repeat(auto-fill, ${changes.autoFillColumnWidth}px)`
@@ -848,6 +850,7 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   if ("rowTracks" in changes) {
     setStyle(style, "grid-template-rows", changes.rowTracks?.map(length).join(" "));
   }
+  if ("autoRowTrack" in changes) setStyle(style, "grid-auto-rows", changes.autoRowTrack);
   if ("columnSpan" in changes)
     setStyle(
       style,

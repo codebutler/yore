@@ -386,7 +386,7 @@ export class RWidget extends RetainedNode {
     return this.layout({ mode: "block", inline: true });
   }
 
-  items(value: "start" | "center" | "end" | "stretch"): this {
+  items(value: "start" | "center" | "end" | "stretch" | "baseline"): this {
     return this.layout({ align: value });
   }
 
@@ -608,6 +608,7 @@ export class RWidget extends RetainedNode {
       mode: "grid",
       columns: value,
       columnTracks: undefined,
+      columnSubgrid: undefined,
       autoColumnsMin: undefined,
       autoFillColumnWidth: undefined,
     });
@@ -622,6 +623,7 @@ export class RWidget extends RetainedNode {
       mode: "grid",
       columns: undefined,
       columnTracks: undefined,
+      columnSubgrid: undefined,
       autoColumnsMin: minWidth,
       autoFillColumnWidth: undefined,
     });
@@ -632,6 +634,7 @@ export class RWidget extends RetainedNode {
       mode: "grid",
       columns: undefined,
       columnTracks: undefined,
+      columnSubgrid: undefined,
       autoColumnsMin: undefined,
       autoFillColumnWidth: columnWidth,
     });
@@ -642,6 +645,18 @@ export class RWidget extends RetainedNode {
       mode: "grid",
       columns: undefined,
       columnTracks: [...tracks],
+      columnSubgrid: undefined,
+      autoColumnsMin: undefined,
+      autoFillColumnWidth: undefined,
+    });
+  }
+
+  subgridColumns(): this {
+    return this.layout({
+      mode: "grid",
+      columns: undefined,
+      columnTracks: undefined,
+      columnSubgrid: true,
       autoColumnsMin: undefined,
       autoFillColumnWidth: undefined,
     });
@@ -653,6 +668,10 @@ export class RWidget extends RetainedNode {
 
   gridRows(tracks: readonly Length[]): this {
     return this.layout({ mode: "grid", rowTracks: [...tracks] });
+  }
+
+  gridAutoRows(value: "min-content" | "max-content"): this {
+    return this.layout({ mode: "grid", autoRowTrack: value });
   }
 
   colSpan(value: number): this {

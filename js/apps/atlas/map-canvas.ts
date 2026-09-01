@@ -10,17 +10,14 @@
 // only calls it and paints the result.
 //
 // DOM-free (#627 Phase 3 §5): checked by tsconfig.nodom.json against the
-// no-DOM gate. The `.hostEl()` handout stays an opaque `Host` — mounted
-// through `Host.mount` — and the canvas/pointer/wheel work goes through
-// `sdk/platform/canvas.ts`'s `CanvasSurface` + `sdk/platform/dom.ts`'s
-// `onPointerStream`/`onWheel` seams, never a named DOM type. The dataset
-// shapes from data-source.js (checkJs:false) are typed structurally at the
-// seam below.
+// no-DOM gate. Canvas drawing and pointer/wheel work go through the retained
+// Canvas capability, never a named DOM type. The dataset shapes from
+// data-source.js (checkJs:false) are typed structurally at the seam below.
 
 import { promptDialog } from "../../dialog.ts";
 import * as vfs from "../../vfs/index.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
-import { Canvas, Icon, type Box } from "../../../sdk/gui/toolkit.ts";
+import { RBox as Box, Canvas, Icon } from "../../../sdk/gui/toolkit.ts";
 import {
   worldX,
   worldY,
@@ -138,17 +135,25 @@ export interface AtlasEngine {
 }
 
 /**
- * Mount the map engine into `hostEl` (the DOM element behind view.ts's
- * `Box().hostEl()` stage widget) and wire it to `state` (store.ts's
- * AtlasState signals). Returns the plain-function handle view.ts's toolbar
- * calls drive.
+ * Mount the map engine into view.ts's retained stage Box and wire it to
+ * `state` (store.ts's AtlasState signals). Returns the plain-function handle
+ * view.ts's toolbar calls drive.
  */
 export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
   const canvasEl = new Canvas().wFull().hFull().cursor("grab").touchAction("none");
   host.child(canvasEl);
 
-  const ctx = canvasEl.ctx();
+  // The view is built before its retained root mounts. Claim the imperative
+  // surface on the first mounted resize/draw instead of reaching through the
+  // renderer during construction.
+  let ctx: OffscreenCanvasRenderingContext2D;
+  function ensureContext(): boolean {
+    if (canvasEl.lifecycle !== "mounted") return false;
+    ctx ||= canvasEl.ctx();
+    return true;
+  }
   let data: AtlasData | null = null;
+  let fitPending = false;
 
   const view = { scale: 1, cx: 0, cy: 0 }; // cx/cy = world coords at canvas center
   let pins: Pin[] = [];
@@ -213,7 +218,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
   }
 
   function draw(): void {
-    if (!ctx || !data) return;
+    if (!ensureContext() || !data) return;
     const d = data;
     const { width: W, height: H } = canvasEl.clientBox();
     ctx.clearRect(0, 0, W, H);
@@ -561,9 +566,15 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
   }
 
   function resize(): void {
+    if (!ensureContext()) return;
     const box = canvasEl.fitBackingToClientBox();
     ctx.setTransform(box.dpr, 0, 0, box.dpr, 0, 0);
-    if (data) draw();
+    if (!data) return;
+    if (fitPending) {
+      fitPending = false;
+      fitView();
+    }
+    draw();
   }
 
   function wirePointer(): void {
@@ -779,9 +790,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     .then(async (d: unknown) => {
       adoptData(d as AtlasData);
       await loadPins();
+      fitPending = true;
       resize();
-      fitView();
-      draw();
       updateEditionButton();
     })
     .catch(() => state.message.set("Failed to load map data."));

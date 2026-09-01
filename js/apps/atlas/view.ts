@@ -4,18 +4,15 @@
 // machinery that stays in map-canvas.ts (the routing graph search itself is
 // pure and lives in store.ts). This file owns only the toolbar/search/
 // statusbar widgets, wires their clicks straight to the engine's plain
-// methods, and hands map-canvas.ts the map's mount element through the stage
-// Box's `.hostEl()` escape hatch — an opaque handle this DOM-free file never
-// reads.
+// methods, and hands map-canvas.ts the retained stage Box it composes into.
 
 import {
-  Window,
-  Box,
+  RWindow as Window,
+  RBox as Box,
   Span,
   Toolbar,
   ToolButton,
   Icon,
-  RBox,
   SearchField,
   StatusBar,
   retainedEach,
@@ -27,6 +24,7 @@ import {
   type WindowChrome,
   type ReadSignal,
 } from "../../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { createAtlasState, type AtlasMode, type CitySuggestion } from "./store.ts";
 import { mountAtlasEngine } from "./map-canvas.ts";
 
@@ -51,7 +49,7 @@ function modeButton(
     .onClick(() => engine.setMode(mode));
 }
 
-export function buildAtlasView(chrome: WindowChrome): AtlasViewHandle {
+function atlasView(cx: ViewCx): AtlasViewHandle {
   const state = createAtlasState();
 
   const stage = new Box().grow().minH(0).relative().clip();
@@ -82,7 +80,7 @@ export function buildAtlasView(chrome: WindowChrome): AtlasViewHandle {
   ]);
 
   const suggestRow = (c: CitySuggestion) =>
-    new RBox()
+    new Box()
       .padX(8)
       .padY(3)
       .nowrap()
@@ -121,10 +119,10 @@ export function buildAtlasView(chrome: WindowChrome): AtlasViewHandle {
     }),
   );
 
-  const searchWrap = new RBox().relative();
+  const searchWrap = new Box().relative();
   searchWrap.children([search, suggestList]);
 
-  toolbar.child(new RBox().grow()); // pushes the search field to the toolbar's end
+  toolbar.child(new Box().grow()); // pushes the search field to the toolbar's end
   toolbar.child(searchWrap);
 
   const coords = new Span().opacity(0.8);
@@ -134,8 +132,19 @@ export function buildAtlasView(chrome: WindowChrome): AtlasViewHandle {
   const status = new StatusBar().flexRow().justify("between").gap(12);
   status.children([coords, msg]);
 
-  const root = new Window(chrome).fill().minH(0);
+  const root = new Window(cx.chrome).fill().minH(0);
   root.children([toolbar, stage, status]);
 
   return { root, onQuit: () => engine.onQuit() };
+}
+
+export function buildAtlasView(chrome: WindowChrome): AtlasViewHandle {
+  const view = mountView(chrome, atlasView);
+  return {
+    root: view.root,
+    onQuit: () => {
+      view.onQuit();
+      view.dispose();
+    },
+  };
 }

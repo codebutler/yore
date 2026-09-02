@@ -36,6 +36,7 @@ import type {
   TerminalSurfaceSize,
   TerminalSurfaceState,
 } from "./terminal-surface-contract.ts";
+import type { ExternalDropFile, FileDragExport } from "./file-transfer-contract.ts";
 
 export type {
   EngineSurfaceAction,
@@ -60,6 +61,12 @@ export type {
   TerminalSurfaceSize,
   TerminalSurfaceState,
 } from "./terminal-surface-contract.ts";
+export type {
+  ExternalDropFile,
+  FileDragExport,
+  FileDragSource,
+  FileDropTarget,
+} from "./file-transfer-contract.ts";
 
 export type {
   RichTextAction,
@@ -858,6 +865,8 @@ export interface InteractionState {
   readonly drag?: boolean;
   readonly dragBlock?: boolean;
   readonly drop?: boolean;
+  readonly fileDragSource?: boolean;
+  readonly fileDropTarget?: boolean;
   readonly link?: boolean;
   readonly imageLoad?: boolean;
   readonly imageError?: boolean;
@@ -1086,6 +1095,31 @@ export type WidgetEvent =
   | { readonly type: "image-load"; readonly id: WidgetId }
   | { readonly type: "image-error"; readonly id: WidgetId }
   | {
+      readonly type: "file-drag-prepare";
+      readonly id: WidgetId;
+    }
+  | {
+      readonly type: "file-drag-start";
+      readonly id: WidgetId;
+    }
+  | {
+      readonly type: "file-drag-end";
+      readonly id: WidgetId;
+    }
+  | {
+      readonly type: "file-drop-over";
+      readonly id: WidgetId;
+      readonly paths: readonly string[];
+      readonly external: boolean;
+    }
+  | {
+      readonly type: "file-drop";
+      readonly id: WidgetId;
+      readonly drop:
+        | { readonly type: "internal"; readonly paths: readonly string[] }
+        | { readonly type: "external"; readonly files: readonly ExternalDropFile[] };
+    }
+  | {
       readonly type: "html-intent";
       readonly id: WidgetId;
       readonly intent: { readonly name: string; readonly value: string };
@@ -1264,6 +1298,16 @@ export type WidgetEventResponse =
   | { readonly type: "prevent-default" }
   | { readonly type: "stop-propagation" }
   | { readonly type: "consume" }
+  | {
+      readonly type: "file-drag-start";
+      readonly paths: readonly string[];
+      readonly export: FileDragExport | null;
+    }
+  | {
+      readonly type: "file-drop-over";
+      readonly accepted: boolean;
+      readonly effect: "copy" | "move" | "link" | "none";
+    }
   | { readonly type: "rich-text-paste"; readonly verdict: RichTextPasteVerdict }
   | { readonly type: "rich-text-url-policy"; readonly allowed: boolean };
 

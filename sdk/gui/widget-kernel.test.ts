@@ -135,6 +135,93 @@ describe("widget kernel", () => {
     });
   });
 
+  test("routes file paths and external bytes through the file transfer contract", async () => {
+    const renderer = new RecordingRenderer();
+    const drops: string[][] = [];
+    const external: Uint8Array[] = [];
+    let started: readonly string[] = [];
+    let ended = false;
+    let prepareCount = 0;
+    const source = {
+      paths: () => ["/Home/readme.txt"],
+      prepareExport: async () => {
+        prepareCount++;
+        return {
+          name: "readme.txt",
+          mime: "text/plain",
+          bytes: new Uint8Array([1, 2]),
+        };
+      },
+      onStart: (paths: readonly string[]) => void (started = paths),
+      onEnd: () => void (ended = true),
+    };
+    const target = {
+      accepts: (paths: readonly string[]) => paths.every((path) => path.startsWith("/Home/")),
+      dropEffect: "move" as const,
+      onDrop: (paths: readonly string[]) => drops.push([...paths]),
+      onExternalDrop: (files: readonly { bytes: Uint8Array }[]) => {
+        external.push(...files.map((file) => file.bytes));
+      },
+    };
+    const widget = new WidgetNode("box")
+      .fileDragSource(source)
+      .fileDropTarget(target)
+      .onFileDropEvent((event) => {
+        if (event.drop.type === "internal") {
+          expect(event.drop.paths).toEqual(["/Home/readme.txt"]);
+        } else {
+          expect(event.drop.files[0]?.name).toBe("note.txt");
+        }
+      });
+    new WidgetNode("column").append(widget).mount(renderer, "desktop");
+
+    expect(renderer.mounts[0].root.children[0].state.interactions.fileDragSource).toBe(true);
+    expect(renderer.mounts[0].root.children[0].state.interactions.fileDropTarget).toBe(true);
+    renderer.emit({ type: "file-drag-prepare", id: widget.id });
+    await Promise.resolve();
+    renderer.emit({ type: "file-drag-prepare", id: widget.id });
+    expect(prepareCount).toBe(1);
+    expect(renderer.emit({ type: "file-drag-start", id: widget.id })).toMatchObject({
+      type: "file-drag-start",
+      paths: ["/Home/readme.txt"],
+      export: { name: "readme.txt", mime: "text/plain" },
+    });
+    expect(started).toEqual(["/Home/readme.txt"]);
+    renderer.emit({ type: "file-drag-end", id: widget.id });
+    expect(ended).toBe(true);
+    renderer.emit({ type: "file-drag-prepare", id: widget.id });
+    expect(prepareCount).toBe(2);
+    expect(
+      renderer.emit({
+        type: "file-drop-over",
+        id: widget.id,
+        paths: ["/Home/readme.txt"],
+        external: false,
+      }),
+    ).toEqual({ type: "file-drop-over", accepted: true, effect: "move" });
+    expect(
+      renderer.emit({
+        type: "file-drop",
+        id: widget.id,
+        drop: { type: "internal", paths: ["/Home/readme.txt"] },
+      }),
+    ).toEqual({ type: "ignored" });
+    expect(
+      renderer.emit({
+        type: "file-drop",
+        id: widget.id,
+        drop: {
+          type: "external",
+          files: [{ name: "note.txt", mime: "text/plain", bytes: new Uint8Array([7, 8]) }],
+        },
+      }),
+    ).toEqual({ type: "ignored" });
+    await Promise.resolve();
+    expect(drops).toEqual([["/Home/readme.txt"]]);
+    expect(external).toHaveLength(1);
+    expect([...external[0]]).toEqual([7, 8]);
+  });
+
   test("stop-propagation halts widget bubbling without implying prevent-default", () => {
     const renderer = new RecordingRenderer();
     const calls: string[] = [];

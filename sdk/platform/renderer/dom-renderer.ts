@@ -38,6 +38,7 @@ import type {
   WidgetId,
   WidgetKind,
   Wasm4ConsoleAction,
+  ExternalDropFile,
 } from "./types.ts";
 import { MARKDOWN_DOCUMENT_CSS } from "./document-recipes.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "../rich-text.ts";
@@ -110,6 +111,8 @@ interface Attachment {
   tooltipDispose: (() => void) | null;
   interactions: Partial<InteractionState>;
   visibilityObserver: IntersectionObserver | null;
+  fileDragDisposer: (() => void) | null;
+  fileDragBlobUrl: string | null;
 }
 
 interface DragTrack {
@@ -119,6 +122,33 @@ interface DragTrack {
   readonly startY: number;
   lastX: number;
   lastY: number;
+}
+
+// Native drag details are deliberately confined to this renderer. The
+// semantic contract carries paths and bytes, never MIME/DataTransfer objects.
+const FILE_PATHS_TYPE = "application/x-grid-path";
+const DOWNLOAD_URL_TYPE = "DownloadURL";
+
+function filePaths(data: DataTransfer | null): readonly string[] {
+  if (!data || !data.types.includes(FILE_PATHS_TYPE)) return [];
+  const value = data.getData(FILE_PATHS_TYPE);
+  return value ? value.split("\n").filter(Boolean) : [];
+}
+
+function hasFiles(data: DataTransfer | null): boolean {
+  return Boolean(data && data.types.includes("Files"));
+}
+
+function safeDownloadName(name: string): string {
+  return name.replace(/:/g, "_");
+}
+
+function absoluteDownloadUrl(url: string): string {
+  try {
+    return new URL(url, location.href).href;
+  } catch {
+    return url;
+  }
 }
 
 const RETAINED_CSS = `
@@ -1767,6 +1797,9 @@ function applyInteractions(
   }
   if ("keyboard" in changes)
     attachment.element.toggleAttribute("data-yore-local-keys", changes.keyboard ?? false);
+  if ("fileDragSource" in changes) {
+    applyFileDragSource(tree, attachment, changes.fileDragSource === true);
+  }
   if ("visibility" in changes) {
     attachment.visibilityObserver?.disconnect();
     attachment.visibilityObserver = null;
@@ -1787,6 +1820,24 @@ function applyInteractions(
       attachment.visibilityObserver = observer;
     }
   }
+}
+
+function applyFileDragSource(tree: DomTree, attachment: Attachment, enabled: boolean): void {
+  if (Boolean(attachment.fileDragDisposer) === enabled) return;
+  attachment.fileDragDisposer?.();
+  attachment.fileDragDisposer = null;
+  if (!enabled) return;
+  attachment.element.draggable = true;
+  const prepare = () => {
+    tree.events({ type: "file-drag-prepare", id: attachment.id });
+  };
+  attachment.element.addEventListener("pointerenter", prepare);
+  attachment.element.addEventListener("pointerdown", prepare);
+  attachment.fileDragDisposer = () => {
+    attachment.element.removeEventListener("pointerenter", prepare);
+    attachment.element.removeEventListener("pointerdown", prepare);
+    attachment.element.draggable = false;
+  };
 }
 
 function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapshot): void {
@@ -1863,6 +1914,8 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     tooltipDispose: null,
     interactions: {},
     visibilityObserver: null,
+    fileDragDisposer: null,
+    fileDragBlobUrl: null,
   };
   tree.attachments.set(snapshot.id, attachment);
   tree.elements.set(attachment.element, snapshot.id);
@@ -2187,6 +2240,10 @@ function forget(tree: DomTree, id: WidgetId): void {
   for (const child of attachment.children) forget(tree, child);
   attachment.tooltipDispose?.();
   attachment.tooltipDispose = null;
+  attachment.fileDragDisposer?.();
+  attachment.fileDragDisposer = null;
+  if (attachment.fileDragBlobUrl) URL.revokeObjectURL(attachment.fileDragBlobUrl);
+  attachment.fileDragBlobUrl = null;
   for (const dispose of attachment.capabilityDisposers.splice(0)) dispose();
   attachment.visibilityObserver?.disconnect();
   attachment.visibilityObserver = null;
@@ -2474,6 +2531,21 @@ function interactionAttachment(
   return null;
 }
 
+function capabilityAttachment(
+  tree: DomTree,
+  event: Event,
+  capability: "fileDragSource" | "fileDropTarget",
+): Attachment | null {
+  for (const value of event.composedPath()) {
+    if (!(value instanceof Element)) continue;
+    const id = tree.elements.get(value);
+    if (id === undefined) continue;
+    const candidate = tree.attachments.get(id);
+    if (candidate?.interactions[capability]) return candidate;
+  }
+  return null;
+}
+
 function pathAttachment(tree: DomTree, event: Event): Attachment | null {
   for (const value of event.composedPath()) {
     if (!(value instanceof Element)) continue;
@@ -2680,6 +2752,118 @@ function installEventRouting(
         modifiers: modifiers(event),
       }),
     );
+  });
+  listen(tree, root, "dragstart", (nativeEvent) => {
+    const event = nativeEvent as DragEvent;
+    const source = capabilityAttachment(tree, event, "fileDragSource");
+    const data = event.dataTransfer;
+    if (!source || !data) return;
+    const result = tree.events({ type: "file-drag-start", id: source.id });
+    if (result.type !== "file-drag-start") return;
+    const paths = result.paths;
+    if (paths.length) {
+      data.effectAllowed = "copyMove";
+      data.setData(FILE_PATHS_TYPE, paths.join("\n"));
+      data.setData("text/plain", paths.join("\n"));
+    }
+    const exported = result.export;
+    if (exported && exported.bytes.byteLength > 0) {
+      const blob = new Blob([Uint8Array.from(exported.bytes).buffer], { type: exported.mime });
+      const url = URL.createObjectURL(blob);
+      source.fileDragBlobUrl = url;
+      data.setData(
+        DOWNLOAD_URL_TYPE,
+        `${exported.mime}:${safeDownloadName(exported.name)}:${absoluteDownloadUrl(url)}`,
+      );
+    }
+  });
+  listen(tree, root, "dragend", (nativeEvent) => {
+    const source = capabilityAttachment(tree, nativeEvent, "fileDragSource");
+    if (!source) return;
+    tree.events({ type: "file-drag-end", id: source.id });
+    if (source.fileDragBlobUrl) {
+      const url = source.fileDragBlobUrl;
+      source.fileDragBlobUrl = null;
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    }
+  });
+  listen(tree, root, "dragover", (nativeEvent) => {
+    const event = nativeEvent as DragEvent;
+    const target = capabilityAttachment(tree, event, "fileDropTarget");
+    const paths = filePaths(event.dataTransfer);
+    const external = paths.length === 0 && hasFiles(event.dataTransfer);
+    if (!target || (!paths.length && !external)) return;
+    const response = tree.events({
+      type: "file-drop-over",
+      id: target.id,
+      paths,
+      external,
+    });
+    if (response.type !== "file-drop-over" || !response.accepted) return;
+    event.preventDefault();
+    event.dataTransfer!.dropEffect = response.effect;
+    target.element.dataset.yoreFileDropActive = "";
+  });
+  listen(tree, root, "dragleave", (nativeEvent) => {
+    const event = nativeEvent as DragEvent;
+    const target = capabilityAttachment(tree, event, "fileDropTarget");
+    if (!target) return;
+    const related = event.relatedTarget;
+    if (related instanceof Node && target.element.contains(related)) return;
+    delete target.element.dataset.yoreFileDropActive;
+  });
+  listen(tree, root, "drop", (nativeEvent) => {
+    const event = nativeEvent as DragEvent;
+    const target = capabilityAttachment(tree, event, "fileDropTarget");
+    if (!target) return;
+    delete target.element.dataset.yoreFileDropActive;
+    const paths = filePaths(event.dataTransfer);
+    const external = paths.length === 0 && hasFiles(event.dataTransfer);
+    if (!paths.length && !external) return;
+    const over = tree.events({
+      type: "file-drop-over",
+      id: target.id,
+      paths,
+      external,
+    });
+    if (over.type !== "file-drop-over" || !over.accepted) return;
+    if (paths.length) {
+      event.preventDefault();
+      event.stopPropagation();
+      respond(
+        event,
+        tree.events({
+          type: "file-drop",
+          id: target.id,
+          drop: { type: "internal", paths },
+        }),
+      );
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const data = event.dataTransfer;
+    void (async () => {
+      const files: ExternalDropFile[] = [];
+      for (const file of Array.from(data?.files ?? [])) {
+        try {
+          files.push({
+            name: file.name,
+            mime: file.type || "application/octet-stream",
+            bytes: new Uint8Array(await file.arrayBuffer()),
+          });
+        } catch (error) {
+          console.warn("[file-drop] could not read external file", file.name, error);
+        }
+      }
+      if (files.length) {
+        tree.events({
+          type: "file-drop",
+          id: target.id,
+          drop: { type: "external", files },
+        });
+      }
+    })();
   });
   const outsidePress = (nativeEvent: Event): void => {
     const pointer = nativeEvent as PointerEvent;

@@ -225,6 +225,10 @@ export type {
   RichTextProfile,
   RichTextRange,
   RichTextSelection,
+  ExternalDropFile,
+  FileDragExport,
+  FileDragSource,
+  FileDropTarget,
   ThemeColor,
 } from "../platform/renderer/types.ts";
 export type { KeyInfo, WindowChrome } from "./window-chrome.ts";

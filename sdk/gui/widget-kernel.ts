@@ -24,6 +24,9 @@ import type {
   TextSelection,
   WidgetId,
   WidgetKind,
+  FileDragExport,
+  FileDragSource,
+  FileDropTarget,
 } from "../platform/renderer/types.ts";
 
 export type {
@@ -46,6 +49,9 @@ export type {
   TextSelection,
   WidgetId,
   WidgetKind,
+  FileDragExport,
+  FileDragSource,
+  FileDropTarget,
 } from "../platform/renderer/types.ts";
 
 export type WidgetLifecycle = "detached" | "mounted" | "disposed";
@@ -105,8 +111,20 @@ function strongerEventResponse(
   if (!next || typeof next !== "object" || !("type" in next) || next.type === "ignored") {
     return current;
   }
-  if (next.type === "rich-text-paste" || next.type === "rich-text-url-policy") return next;
-  if (current.type === "rich-text-paste" || current.type === "rich-text-url-policy") return current;
+  if (
+    next.type === "rich-text-paste" ||
+    next.type === "rich-text-url-policy" ||
+    next.type === "file-drag-start" ||
+    next.type === "file-drop-over"
+  )
+    return next;
+  if (
+    current.type === "rich-text-paste" ||
+    current.type === "rich-text-url-policy" ||
+    current.type === "file-drag-start" ||
+    current.type === "file-drop-over"
+  )
+    return current;
   if (current.type === "ignored") return next;
   if (current.type === next.type) return current;
   if (current.type === "consume" || next.type === "consume") return { type: "consume" };
@@ -138,6 +156,9 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "web-view-message") return "webViewMessage";
   if (type === "image-load") return "imageLoad";
   if (type === "image-error") return "imageError";
+  if (type === "file-drop" || type === "file-drop-over") return "fileDropTarget";
+  if (type === "file-drag-prepare" || type === "file-drag-start" || type === "file-drag-end")
+    return "fileDragSource";
   if (type === "html-intent") return "htmlIntent";
   if (type === "html-word") return "htmlWord";
   if (type === "html-popover-dismiss") return "htmlPopoverDismiss";
@@ -168,6 +189,12 @@ export class WidgetNode {
   _root: MountedRoot<unknown, unknown> | null = null;
   _lifecycle: WidgetLifecycle = "detached";
   #cleanups: Dispose[] = [];
+  #fileDragSource: FileDragSource | null = null;
+  #fileDropTarget: FileDropTarget | null = null;
+  #fileDragExport: FileDragExport | null = null;
+  #fileDragPrepared = false;
+  #fileDragPreparing = false;
+  #fileDragGeneration = 0;
   #handlers = new Map<
     WidgetEvent["type"],
     { capture: WidgetEventHandler[]; bubble: WidgetEventHandler[] }
@@ -562,6 +589,29 @@ export class WidgetNode {
     return this.#on("drag", handler, phase);
   }
 
+  onFileDropEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "file-drop" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("file-drop", handler, phase);
+  }
+
+  fileDragSource(source: FileDragSource | null): this {
+    assertAlive(this);
+    this.#fileDragSource = source;
+    this.#fileDragExport = null;
+    this.#fileDragPrepared = false;
+    this.#fileDragPreparing = false;
+    this.#fileDragGeneration++;
+    return this.interactions({ fileDragSource: source ? true : undefined });
+  }
+
+  fileDropTarget(target: FileDropTarget | null): this {
+    assertAlive(this);
+    this.#fileDropTarget = target;
+    return this.interactions({ fileDropTarget: target ? true : undefined });
+  }
+
   updateControlFromRenderer(changes: Partial<ControlState>): void {
     assertAlive(this);
     merge(this.state.control, changes);
@@ -810,6 +860,72 @@ export class WidgetNode {
     for (const handler of handlers) {
       response = strongerEventResponse(response, handler(event));
       if (response.type === "consume") break;
+    }
+    if (phase === "bubble") {
+      if (event.type === "file-drag-prepare") {
+        const source = this.#fileDragSource;
+        if (source?.prepareExport && !this.#fileDragPrepared && !this.#fileDragPreparing) {
+          const generation = this.#fileDragGeneration;
+          this.#fileDragPreparing = true;
+          void source
+            .prepareExport()
+            .then(
+              (value) => {
+                if (this.#fileDragSource === source && this.#fileDragGeneration === generation) {
+                  this.#fileDragExport = value;
+                  this.#fileDragPrepared = true;
+                }
+              },
+              () => undefined,
+            )
+            .finally(() => {
+              if (this.#fileDragGeneration === generation) this.#fileDragPreparing = false;
+            });
+        }
+      } else if (event.type === "file-drag-start") {
+        const source = this.#fileDragSource;
+        if (source) {
+          let paths: readonly string[] = [];
+          try {
+            paths = [...source.paths()];
+          } catch {
+            paths = [];
+          }
+          response = strongerEventResponse(response, {
+            type: "file-drag-start",
+            paths,
+            export: this.#fileDragExport,
+          });
+          source.onStart?.(paths);
+        }
+      } else if (event.type === "file-drag-end") {
+        this.#fileDragSource?.onEnd?.();
+        this.#fileDragExport = null;
+        this.#fileDragPrepared = false;
+        this.#fileDragPreparing = false;
+        this.#fileDragGeneration++;
+      } else if (event.type === "file-drop-over") {
+        const target = this.#fileDropTarget;
+        if (target) {
+          const accepted = event.external
+            ? Boolean(target.onExternalDrop)
+            : (target.accepts?.(event.paths) ?? event.paths.length > 0);
+          response = strongerEventResponse(response, {
+            type: "file-drop-over",
+            accepted,
+            effect: accepted ? (target.dropEffect ?? "copy") : "none",
+          });
+        }
+      } else if (event.type === "file-drop") {
+        const target = this.#fileDropTarget;
+        if (target) {
+          const result =
+            event.drop.type === "internal"
+              ? target.onDrop(event.drop.paths)
+              : target.onExternalDrop?.(event.drop.files);
+          if (result instanceof Promise) void result.catch((error: unknown) => console.warn(error));
+        }
+      }
     }
     return response;
   }

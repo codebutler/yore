@@ -1,4 +1,4 @@
-// Quick Launch strip — retained toolkit views over pinned alias entries.
+// Quick Launch strip — toolkit views over pinned alias entries.
 
 import {
   list as vfsList,
@@ -19,14 +19,15 @@ import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {
   Box,
   Glyph,
+  accent,
   bindWidget,
   computed,
   each,
   effect,
+  fg,
   signal,
   type Signal,
 } from "../../sdk/gui/toolkit.ts";
-import { accent, fg } from "../../sdk/gui/toolkit.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
@@ -335,7 +336,7 @@ export function createQuickLaunch(onLaunch: () => void): Box {
     }
 
     // Keep each leaving model in the slot it occupied in the previous
-    // retained list. Active pins still take the freshly sorted VFS order;
+    // rendered list. Active pins still take the freshly sorted VFS order;
     // inserting the leaving rows at their old indices prevents repeated VFS
     // notifications from dropping or shifting an in-flight exit.
     const ordered = active.slice();
@@ -351,38 +352,28 @@ export function createQuickLaunch(onLaunch: () => void): Box {
     .inlineFlex()
     .items("center")
     .gap(2)
-    .padX(6)
     .overflow("hidden")
-    .flexNone()
-    .bindStyle(
-      "max-width",
-      computed(() => (!isMobile() && narrowViewport.get() ? "84px" : "none")),
-    )
-    .transition("padding-left, padding-right, border-right-width, opacity", 180, "ease-out")
-    .bindStyle(
-      "padding-left",
-      computed(() => (activeCount.get() ? "6px" : "0px")),
-    )
-    .bindStyle(
-      "padding-right",
-      computed(() => (activeCount.get() ? "6px" : "0px")),
-    )
-    .bindStyle(
-      "border-right",
-      computed(() => (activeCount.get() ? `1px solid ${accent(0.35)}` : "0")),
-    )
-    .bindStyle(
-      "opacity",
-      computed(() => (activeCount.get() ? "1" : "0")),
-    )
-    .bindStyle(
-      "transition",
-      computed(() =>
-        bootstrapping.get()
-          ? "none"
-          : "padding-left 180ms ease-out, padding-right 180ms ease-out, border-right-width 180ms ease-out, opacity 180ms ease-out",
-      ),
-    );
+    .flexNone();
+  host.own(
+    effect(() => {
+      const active = activeCount.get() > 0;
+      host.maxW(!isMobile() && narrowViewport.get() ? 84 : "none");
+      host.padL(active ? 6 : 0).padR(active ? 6 : 0);
+      if (active) host.borderRight(accent(0.35));
+      else host.noBorder();
+      host.opacity(active ? 1 : 0);
+    }),
+  );
+  host.own(
+    effect(() => {
+      if (!bootstrapping.get())
+        host.transition(
+          "padding-left, padding-right, border-right-width, opacity",
+          180,
+          "ease-out",
+        );
+    }),
+  );
   const stripHost = bindWidget(() => {
     const vertical = isVertical(taskbarEdge.get());
     // The classic vertical taskbar keeps Quick Launch as one horizontal
@@ -397,15 +388,13 @@ export function createQuickLaunch(onLaunch: () => void): Box {
         onReorder: (srcPath, refPath, after) => void reorder(srcPath, refPath, after),
       });
     return each(models, pinWidget, strip);
-  })
-    .bindStyle(
-      "width",
-      computed(() => (!isMobile() && narrowViewport.get() ? "100%" : "auto")),
-    )
-    .bindStyle(
-      "min-width",
-      computed(() => (!isMobile() && narrowViewport.get() ? "0" : "auto")),
-    );
+  });
+  stripHost.own(
+    effect(() => {
+      const narrow = !isMobile() && narrowViewport.get();
+      stripHost.w(narrow ? "100%" : "auto").minW(narrow ? 0 : "auto");
+    }),
+  );
   host.child(stripHost);
   narrowQuery.addEventListener("change", updateNarrowViewport);
   host.own(() => narrowQuery.removeEventListener("change", updateNarrowViewport));

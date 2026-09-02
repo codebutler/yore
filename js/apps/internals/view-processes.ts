@@ -5,7 +5,7 @@
 // (window counts can change without either topic firing).
 
 import {
-  RBox as Box,
+  Box,
   StatusBar,
   EmptyState,
   DataTable,
@@ -17,7 +17,7 @@ import {
   accentColor as accent,
   dangerColor as danger,
   foregroundColor as fg,
-  type RWidget as Widget,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { on } from "../../bus.ts";
 import {

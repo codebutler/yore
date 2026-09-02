@@ -153,14 +153,14 @@ function mountPanel({
 // Reproduces css/yore-dialog.css's `.yore-dialog-body` exactly (16/16/18 padding,
 // 17px, line-height 1.3, pre-wrap) — the shared body-box recipe every panel
 // below starts from, mirroring js/dialog.js's `bodyBox`.
-function dialogBodyBox(Box: Toolkit["RBox"]) {
+function dialogBodyBox(Box: Toolkit["Box"]) {
   return new Box().padX(16).padT(16).padB(18).size(17).lineHeight(1.3).preWrap();
 }
 
 // Reproduces `.yore-actions.yore-dialog-buttons` exactly (end-aligned flex row,
 // 8px gap, 0/12/12 padding) — the shared button-row recipe, mirroring
 // js/dialog.js's `btnsBox`.
-function dialogButtonsBox(Box: Toolkit["RBox"]) {
+function dialogButtonsBox(Box: Toolkit["Box"]) {
   return new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
 }
 
@@ -183,7 +183,7 @@ export function showLogin({
   return new Promise<void>((resolve) => {
     loadToolkit().then((tk) => {
       const {
-        RBox: Box,
+        Box,
         Label,
         Input,
         Button,
@@ -442,7 +442,7 @@ export function showLogOffDialog() {
 
   return new Promise<void>((resolve) => {
     loadToolkit().then((tk) => {
-      const { RBox: Box, Para, Select, Button, foregroundColor: fg, em } = tk;
+      const { Box, Para, Select, Button, foregroundColor: fg, em } = tk;
 
       const bodyBox = dialogBodyBox(Box);
 
@@ -529,7 +529,7 @@ function mobileWarningDismissed() {
 function showMobileWarning() {
   return new Promise<void>((resolve) => {
     loadToolkit().then((tk) => {
-      const { RBox: Box, Para, Checkbox, Button } = tk;
+      const { Box, Para, Checkbox, Button } = tk;
 
       const bodyBox = dialogBodyBox(Box);
 

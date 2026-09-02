@@ -37,7 +37,7 @@ try {
 
       // Fresh main predates the retained classes. Build the same recipe with
       // each branch's native primitives so this proof isolates ListDetail.
-      const Box = baseline ? toolkit.Box : toolkit.RBox;
+      const Box = baseline ? toolkit.Box : toolkit.Box;
       const Label = toolkit.Label;
       const Toolbar = toolkit.Toolbar;
       const accent = baseline ? toolkit.accent : toolkit.accentColor;

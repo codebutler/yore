@@ -7,7 +7,7 @@
 // its renderer-owned surface; no native node is handed to app code.
 
 import { Canvas } from "../../../../sdk/gui/toolkit.ts";
-import type { RBox as Box } from "../../../../sdk/gui/toolkit.ts";
+import type { Box } from "../../../../sdk/gui/toolkit.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { packDiskOverlay, V86_BLOCK_SIZE } from "../disk-overlay.ts";

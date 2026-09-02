@@ -16,8 +16,8 @@
 import { PICKER_EMOJI } from "./buzz-model.ts";
 import { identiconSvg } from "../../identicon.ts";
 import {
-  RBox as Box,
-  RWidget as Widget,
+  Box,
+  Widget,
   Span,
   Img,
   GhostButton,

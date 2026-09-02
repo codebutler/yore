@@ -7,8 +7,8 @@
 
 import {
   SectionHeader,
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Span,
   Toolbar,
   ToolButton,
@@ -17,7 +17,7 @@ import {
   Input,
   StatusBar,
   Spacer,
-  RSplitView as SplitView,
+  SplitView,
   EmptyState,
   CodeEditor,
   each,
@@ -28,7 +28,7 @@ import {
   inputColor as bgInput,
   transparentColor as transparent,
   percent,
-  type RWidget as Widget,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import {
   signal,

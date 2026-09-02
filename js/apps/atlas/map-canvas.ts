@@ -17,7 +17,7 @@
 import { promptDialog } from "../../dialog.ts";
 import * as vfs from "../../vfs/index.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
-import { RBox as Box, Canvas, Icon } from "../../../sdk/gui/toolkit.ts";
+import { Box, Canvas, Icon } from "../../../sdk/gui/toolkit.ts";
 import {
   worldX,
   worldY,

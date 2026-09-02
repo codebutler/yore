@@ -25,10 +25,13 @@ try {
 
   assert.deepEqual(
     await page.evaluate(async () => {
-      const { Bold, RBold } = await import("/sdk/gui/toolkit.ts");
-      return { sameConstructor: Bold === RBold, constructorName: Bold.name };
+      const toolkit = await import("/sdk/gui/toolkit.ts");
+      return {
+        constructorName: toolkit.Bold.name,
+        oldAliasPresent: "RBold" in toolkit,
+      };
     }),
-    { sameConstructor: true, constructorName: "RBold" },
+    { constructorName: "Bold", oldAliasPresent: false },
   );
 
   const onceId = `permission-once-${Date.now().toString(36)}`;

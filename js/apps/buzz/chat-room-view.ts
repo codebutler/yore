@@ -4,13 +4,13 @@
 // Invite / Kick. Messages, members, and topic are signals owned by store.ts.
 
 import {
-  RBox as Box,
+  Box,
   Button,
   Icon,
   Img,
   Span,
-  RSplitView as SplitView,
-  RWindow as Window,
+  SplitView,
+  Window,
   computed,
   each,
   effect,

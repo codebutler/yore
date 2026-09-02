@@ -11,8 +11,8 @@
 import { signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Button,
   Icon,

@@ -14,7 +14,7 @@ import {
   type OpenableEntry as FileOpenerEntry,
 } from "./file-opener.ts";
 import {
-  RBox as Box,
+  Box,
   Span,
   Bold,
   Icon,

@@ -13,13 +13,13 @@
 // state, so the user sees the same view they left.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Span,
   Link,
   Img,
   Sidebar,
-  RSplitView as SplitView,
+  SplitView,
   SearchField,
   StatusBar,
   Toolbar,
@@ -33,7 +33,7 @@ import {
   transparentColor as transparent,
   type SidebarGroup,
   type WindowChrome,
-  type RWidget as Widget,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {

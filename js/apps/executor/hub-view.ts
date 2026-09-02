@@ -17,7 +17,7 @@
 import { signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import {
-  RBox as Box,
+  Box,
   Checkbox,
   FormRow,
   Icon,
@@ -32,7 +32,7 @@ import {
   each,
   foregroundColor as fg,
   windowColor as bgWindow,
-  RWindow as Window,
+  Window,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { buildCompatView } from "./compat-view.ts";

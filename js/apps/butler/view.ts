@@ -10,9 +10,9 @@
 
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
-  RWindow as Window,
+  Window,
   AssistantCharacter,
-  RBox as Box,
+  Box,
   Icon,
   Label,
   Span,
@@ -22,7 +22,7 @@ import {
   inputColor as bgInput,
   windowColor as bgWindow,
   transparentColor as transparent,
-  type RWidget as Widget,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import type { ButlerStore } from "./store.ts";

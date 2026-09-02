@@ -176,7 +176,7 @@ try {
 
   await step("popover placement, Escape/outside dismissal, one-time disposal", async () => {
     await page.evaluate(async () => {
-      const { RBox: Box, openPopover } = await import("/sdk/gui/toolkit.ts");
+      const { Box, openPopover } = await import("/sdk/gui/toolkit.ts");
       window.__yorePopoverProbe = { dismisses: 0, disposes: 0 };
       class Probe extends Box {
         dispose() {
@@ -209,7 +209,7 @@ try {
     });
 
     await page.evaluate(async () => {
-      const { RBox: Box, openPopover } = await import("/sdk/gui/toolkit.ts");
+      const { Box, openPopover } = await import("/sdk/gui/toolkit.ts");
       openPopover({
         anchor: { left: 300, right: 340, top: 200, bottom: 220 },
         content: new Box().text("Outside probe"),
@@ -595,7 +595,7 @@ try {
 
   await step("listbox outside-dismissal veto and retained row lifecycle", async () => {
     await page.evaluate(async () => {
-      const { RBox: Box, openListbox } = await import("/sdk/gui/toolkit.ts");
+      const { Box, openListbox } = await import("/sdk/gui/toolkit.ts");
       window.__yoreListboxProbe = { activated: [], dismissed: 0 };
       const handle = openListbox({
         anchor: { left: 220, right: 420, top: 260, bottom: 290 },

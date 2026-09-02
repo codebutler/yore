@@ -22,7 +22,7 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../window-
 import { on as busOn } from "../bus.ts";
 import { copyText } from "../clipboard.ts";
 import {
-  RBox as Box,
+  Box,
   Button,
   Label,
   Span,

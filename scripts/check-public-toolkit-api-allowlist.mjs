@@ -13,7 +13,7 @@ export const ALLOWED_LEGACY_TOOLKIT_CLASS_DECLARATIONS = new Set();
 export const ALLOWED_LEGACY_TOOLKIT_IMPORTS = new Set();
 
 /** Current widget implementation names still exposed by toolkit.ts. */
-export const ALLOWED_R_EXPORTS = new Set(["RBox", "RSplitView", "RWidget", "RWindow"]);
+export const ALLOWED_R_EXPORTS = new Set();
 
 /** Current prefixed color/layout helper exports. */
 export const ALLOWED_R_HELPER_EXPORTS = new Set();
@@ -26,13 +26,7 @@ export const ALLOWED_RETAINED_EXPORTS = new Set();
  * `location` identifies a public member/parameter rather than a source line,
  * so unrelated edits do not churn the ledger.
  */
-export const ALLOWED_PUBLIC_SIGNATURE_FINDINGS = new Set([
-  "setTooltipProvider|parameter0|dom|HTMLElement",
-  "Widget|__deprecated_el/type|dom|HTMLElement",
-  "Widget|attachPlatform/parameter0|dom|HTMLElement",
-  "Widget|clickInfo/parameter0|dom|Event",
-  "Widget|node/type|dom|HTMLElement",
-]);
+export const ALLOWED_PUBLIC_SIGNATURE_FINDINGS = new Set();
 
 /**
  * Direct application imports of implementation files. The key is

@@ -1,7 +1,7 @@
 // Calendar event editor form, built entirely from toolkit widgets.
 
 import {
-  RBox as Box,
+  Box,
   Button,
   Checkbox,
   GhostButton,
@@ -17,7 +17,7 @@ import {
   hexColor as hex,
   windowColor as bgWindow,
   Radio,
-  type RWidget as Widget,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import {
   parseDateInput,

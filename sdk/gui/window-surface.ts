@@ -66,9 +66,9 @@
 // field is public, so the same `el.classList.add("visible")` line that
 // drives a yore-window today drives a WindowSurface unchanged.
 
-import { Icon, Span as RetainedSpan, type ClickInfo } from "./toolkit.ts";
+import { Icon, Span as TitleSpan } from "./toolkit.ts";
 import { Box } from "./internal/legacy/box.ts";
-import { Widget } from "./internal/legacy/widget.ts";
+import { Widget, type ClickInfo } from "./internal/legacy/widget.ts";
 import type { WidgetNode } from "./widget-kernel.ts";
 import { Z_BANDS, type ZBand } from "./floating-layer.ts";
 import { snapToCell } from "./drag-math.ts";
@@ -830,13 +830,13 @@ class WindowTitleBar extends Widget {
 }
 
 class WindowTitleLabel extends Widget {
-  private readonly suffix: RetainedSpan | null;
+  private readonly suffix: TitleSpan | null;
 
   constructor(label: string, suffixText?: string) {
     super("yore-title-label");
     this.text(label);
     if (suffixText) {
-      this.suffix = new RetainedSpan(suffixText);
+      this.suffix = new TitleSpan(suffixText);
       this.child(this.suffix);
     } else {
       this.suffix = null;
@@ -912,7 +912,7 @@ class WindowTitleIcon extends Icon {
   }
 }
 
-class WindowTitleChevron extends RetainedSpan {
+class WindowTitleChevron extends TitleSpan {
   constructor() {
     super("▾");
   }

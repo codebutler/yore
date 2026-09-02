@@ -23,7 +23,7 @@
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
 import {
-  RBox as Box,
+  Box,
   Button,
   EngineSurface,
   InlineCode,

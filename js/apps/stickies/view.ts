@@ -16,12 +16,7 @@
 
 import { computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
-import {
-  RWindow as Window,
-  Label,
-  TextArea,
-  foregroundColor as fg,
-} from "../../../sdk/gui/toolkit.ts";
+import { Window, Label, TextArea, foregroundColor as fg } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
 export interface StickyBodyHandle {

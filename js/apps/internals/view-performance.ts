@@ -6,7 +6,7 @@
 // receives plain sample objects and draws them via the Canvas widget.
 
 import {
-  RBox as Box,
+  Box,
   Label,
   StatusBar,
   Canvas,

@@ -6,8 +6,8 @@
 // token colors only.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Toolbar,
   MenuButton,
   StatusBar,

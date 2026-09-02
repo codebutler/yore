@@ -11,8 +11,8 @@
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { computed } from "../../../sdk/gui/reactive.ts";
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Icon,
   ToolButton,
@@ -21,7 +21,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
-  type RWidget as Widget,
+  type Widget,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import type { AmpStore, PanelId } from "./store.ts";

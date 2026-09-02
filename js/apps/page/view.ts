@@ -11,8 +11,8 @@
 // positioned over it). Both are toolkit widgets built by find.ts / float.ts.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Input,
   Label,
   Toolbar,
@@ -28,7 +28,7 @@ import {
   RichTextEditor,
   type RichTextFormatCommand,
   type ShareStatusInfo,
-  type RWidget as Widget,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";

@@ -18,8 +18,8 @@
 // construction and tree/editor/dialog orchestration.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Icon,
   Input,
@@ -28,7 +28,7 @@ import {
   StatusBar,
   Spacer,
   StatusToggle,
-  RSplitView as SplitView,
+  SplitView,
   Toolbar,
   ToolButton,
   TabbedPane,
@@ -50,7 +50,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
-  type RWidget as Widget,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

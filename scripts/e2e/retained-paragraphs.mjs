@@ -25,10 +25,14 @@ try {
 
   assert.deepEqual(
     await page.evaluate(async () => {
-      const { Para, RParagraph } = await import("/sdk/gui/toolkit.ts");
-      return { sameConstructor: Para === RParagraph, constructorName: Para.name };
+      const toolkit = await import("/sdk/gui/toolkit.ts");
+      return {
+        sameConstructor: toolkit.Para === toolkit.Paragraph,
+        constructorName: toolkit.Paragraph.name,
+        oldAliasPresent: "RParagraph" in toolkit,
+      };
     }),
-    { sameConstructor: true, constructorName: "RParagraph" },
+    { sameConstructor: true, constructorName: "Paragraph", oldAliasPresent: false },
   );
 
   await page.evaluate(() => {

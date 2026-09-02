@@ -18,7 +18,7 @@
 // tick() only advances the horizontal scroll position.
 
 import {
-  RBox as Box,
+  Box,
   Canvas,
   Icon,
   Span,

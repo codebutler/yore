@@ -37,7 +37,7 @@ import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.ts";
 import { mouseDbg } from "./mouse-debug.ts";
 import { qcodeForKeyEvent } from "./qemu-keymap.ts";
 import { mountGuestScreen } from "./screen.ts";
-import type { RBox as Box } from "../../../../sdk/gui/toolkit.ts";
+import type { Box } from "../../../../sdk/gui/toolkit.ts";
 import { Canvas } from "../../../../sdk/gui/toolkit.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge } from "./v86-serial-bridge.ts";

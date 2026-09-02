@@ -11,7 +11,7 @@ import { each } from "../../../sdk/gui/each.ts";
 import { computed, effect, signal } from "../../../sdk/gui/reactive.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
-  RBox as Box,
+  Box,
   Button,
   DataTable,
   EmptyState,
@@ -29,7 +29,7 @@ import {
   rgbColor as rgb,
   transparentColor as transparent,
   windowColor as bgWindow,
-  RWindow as Window,
+  Window,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";

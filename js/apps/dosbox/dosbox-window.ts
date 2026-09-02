@@ -21,7 +21,7 @@
 
 import { readBlob } from "../../vfs/index.ts";
 import {
-  RBox as Box,
+  Box,
   Canvas,
   Icon,
   Span,

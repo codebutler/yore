@@ -19,8 +19,8 @@
 // hand that state to the pure feed-store functions.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Span,
   Heading,
@@ -36,12 +36,12 @@ import {
   Toolbar,
   Badge,
   Sidebar,
-  RSplitView as SplitView,
+  SplitView,
   Dot,
   ListRow,
   type SidebarGroup,
   type SidebarItemSpec,
-  RWidget as Widget,
+  Widget,
   bindWidget,
   each,
   accentColor as accent,

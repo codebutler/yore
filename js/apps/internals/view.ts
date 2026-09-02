@@ -5,7 +5,7 @@
 // explicit mount/unmount tab controllers.
 
 import {
-  RWindow as Window,
+  Window,
   Tabs,
   signal,
   bindWidget,

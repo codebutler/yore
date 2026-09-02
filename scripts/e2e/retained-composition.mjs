@@ -196,13 +196,13 @@ try {
       viewer,
       menu,
       apiIdentity: {
-        sidebar: toolkit.Sidebar === toolkit.RSidebar,
-        searchField: toolkit.SearchField === toolkit.RSearchField,
-        tabs: toolkit.Tabs === toolkit.RTabs,
-        toolbar: toolkit.Toolbar === toolkit.RToolbar,
-        toolButton: toolkit.ToolButton === toolkit.RToolButton,
-        iconButton: toolkit.IconButton === toolkit.RIconButton,
-        menuButton: toolkit.MenuButton === toolkit.RMenuButton,
+        sidebar: typeof toolkit.Sidebar === "function" && !("RSidebar" in toolkit),
+        searchField: typeof toolkit.SearchField === "function" && !("RSearchField" in toolkit),
+        tabs: typeof toolkit.Tabs === "function" && !("RTabs" in toolkit),
+        toolbar: typeof toolkit.Toolbar === "function" && !("RToolbar" in toolkit),
+        toolButton: typeof toolkit.ToolButton === "function" && !("RToolButton" in toolkit),
+        iconButton: typeof toolkit.IconButton === "function" && !("RIconButton" in toolkit),
+        menuButton: typeof toolkit.MenuButton === "function" && !("RMenuButton" in toolkit),
       },
       close: async () => {
         for (const mounted of [sheet, slide, viewer, menu]) await closeWindow(mounted.win);

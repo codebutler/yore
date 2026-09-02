@@ -22,13 +22,14 @@ try {
     await page.evaluate(async () => {
       const toolkit = await import("/sdk/gui/toolkit.ts");
       return {
-        dataTable: toolkit.DataTable === toolkit.RDataTable,
-        table: toolkit.Table === toolkit.RTable,
-        head: toolkit.TableHead === toolkit.RTableHead,
-        body: toolkit.TableBody === toolkit.RTableBody,
-        row: toolkit.TableRow === toolkit.RTableRow,
-        headerCell: toolkit.TableHeaderCell === toolkit.RTableHeaderCell,
-        cell: toolkit.TableCell === toolkit.RTableCell,
+        dataTable: typeof toolkit.DataTable === "function" && !("RDataTable" in toolkit),
+        table: typeof toolkit.Table === "function" && !("RTable" in toolkit),
+        head: typeof toolkit.TableHead === "function" && !("RTableHead" in toolkit),
+        body: typeof toolkit.TableBody === "function" && !("RTableBody" in toolkit),
+        row: typeof toolkit.TableRow === "function" && !("RTableRow" in toolkit),
+        headerCell:
+          typeof toolkit.TableHeaderCell === "function" && !("RTableHeaderCell" in toolkit),
+        cell: typeof toolkit.TableCell === "function" && !("RTableCell" in toolkit),
       };
     }),
     {

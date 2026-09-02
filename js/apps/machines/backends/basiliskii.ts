@@ -9,7 +9,7 @@
 // tsconfig.nodom.json. Canvas owns the mounted element/backing store while the
 // Basilisk host paints through the temporary native boundary below.
 
-import type { RBox as Box } from "../../../../sdk/gui/toolkit.ts";
+import type { Box } from "../../../../sdk/gui/toolkit.ts";
 import { Canvas } from "../../../../sdk/gui/toolkit.ts";
 import { BASILISKII_PROFILES } from "./basiliskii-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";

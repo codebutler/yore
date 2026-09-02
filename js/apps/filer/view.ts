@@ -16,7 +16,7 @@ import {
   Toolbar,
   ViewToggle,
   accent,
-  RBox,
+  Box as PathBarBox,
   Button,
   Icon,
   Label,
@@ -38,7 +38,7 @@ export type FilerViewMode = "icons" | "list";
 
 export interface FilerViewHandle {
   root: Window;
-  pathBarBox: RBox;
+  pathBarBox: PathBarBox;
   bodyHost: Box;
   tree: Tree;
   viewMode: Signal<FilerViewMode>;
@@ -131,7 +131,7 @@ export function buildFilerView(
     .child(new Icon("search").w(15).h(15))
     .onClick(() => findVisible.set(!findVisible.get()));
 
-  const pathBarBox = new RBox().grow().minW(0);
+  const pathBarBox = new PathBarBox().grow().minW(0);
 
   // The standard yore-toolbar band (gap/padding/border/tint come from the
   // widget). items("stretch") is a deliberate override of the toolbar's

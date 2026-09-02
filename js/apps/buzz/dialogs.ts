@@ -6,14 +6,14 @@
 
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  RBox as Box,
+  Box,
   Button,
   Checkbox,
   Image,
   Input,
   Span,
   TextArea,
-  RWindow as Window,
+  Window,
   accentColor as accent,
   foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";

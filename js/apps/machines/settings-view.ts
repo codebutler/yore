@@ -8,8 +8,8 @@
 // the picked values back verbatim for index.ts to normalize + persist.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Span,
   Icon,
   Button,

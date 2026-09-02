@@ -10,7 +10,7 @@
 
 import { setOpaqueWindowKeyHandler, type KeySample } from "../../../sdk/platform/dom.ts";
 import {
-  RBox as Box,
+  Box,
   Canvas,
   accentColor as accent,
   windowColor as bgWindow,

@@ -17,7 +17,7 @@ import { isMobile } from "../mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {
-  RBox as PinBox,
+  Box as PinBox,
   Glyph,
   accent as legacyAccent,
   accentColor as accent,

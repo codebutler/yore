@@ -11,7 +11,7 @@ import { fontsReady } from "../../../sdk/platform/dom.ts";
 import { adoptDocumentCss } from "../../../sdk/platform/engine-host.ts";
 import { ditherPattern } from "../../../sdk/gui/dither.ts";
 import {
-  RBox as Box,
+  Box,
   Canvas,
   Icon,
   accentColor as accent,

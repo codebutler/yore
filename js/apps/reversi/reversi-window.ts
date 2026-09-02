@@ -5,7 +5,7 @@
 // reversi-model.ts (bun-tested).
 
 import {
-  RBox as Box,
+  Box,
   accentColor as accent,
   backgroundColor as background,
   foregroundColor as fg,

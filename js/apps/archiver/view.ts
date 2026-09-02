@@ -4,8 +4,8 @@
 
 import {
   LabeledToolButton,
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Span,
   GhostButton,

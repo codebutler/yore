@@ -2,8 +2,8 @@
 // Delete · Cancel · Save action row.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Button,
   Spacer,
   accentColor as accent,
@@ -11,7 +11,7 @@ import {
   dangerColor as danger,
   windowColor as bgWindow,
   type WindowChrome,
-  type RWidget as Widget,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 

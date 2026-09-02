@@ -5,8 +5,8 @@
 import { mountView } from "../../../sdk/gui/view.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Canvas,
   Button,
   ToolButton,

@@ -6,15 +6,15 @@
 // index.ts via callbacks.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Toolbar,
   ToolButton,
   Spacer,
   StatusBar,
   Sidebar,
-  RSplitView as SplitView,
+  SplitView,
   SearchField,
   DataTable,
   Progress,

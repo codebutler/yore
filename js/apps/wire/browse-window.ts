@@ -10,7 +10,7 @@ import { each } from "../../../sdk/gui/each.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
-  RBox as Box,
+  Box,
   DataTable,
   EmptyState,
   Icon as TableCellIcon,
@@ -19,7 +19,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
-  RWindow as Window,
+  Window,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";

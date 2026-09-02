@@ -26,7 +26,7 @@ try {
     assert.equal(
       await page.evaluate(async () => {
         const toolkit = await import("/sdk/gui/toolkit.ts");
-        return toolkit.SearchField === toolkit.RSearchField;
+        return typeof toolkit.SearchField === "function" && !("RSearchField" in toolkit);
       }),
       true,
     );

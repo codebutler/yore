@@ -16,14 +16,14 @@
 // only calendar-specific composition and actions.
 
 import {
-  RBox as Box,
+  Box,
   Span,
   Label,
   Button,
   rgbColor as rgb,
   fr,
   px,
-  type RWidget as Widget,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import {
   requireCurrent as currentMailIdentity,

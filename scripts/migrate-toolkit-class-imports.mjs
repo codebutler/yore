@@ -19,6 +19,12 @@ const LEGACY_TO_RETAINED = new Map([
   ["Window", "RWindow"],
   ["SplitView", "RSplitView"],
 ]);
+const CORE_WIDGET_RENAMES = new Map([
+  ["RWidget", "Widget"],
+  ["RBox", "Box"],
+  ["RWindow", "Window"],
+  ["RSplitView", "SplitView"],
+]);
 const LEGACY_WIDGET_MODULES = new Map([
   ["Widget", "sdk/gui/internal/legacy/widget.ts"],
   ["Box", "sdk/gui/internal/legacy/box.ts"],
@@ -152,6 +158,8 @@ function currentMountApiDeclarationPaths() {
     ]),
   );
 }
+// The core aliases are excluded only from the generic/legacy migration modes;
+// --rename-widget-exports uses WIDGET_EXPORT_RENAMES below to flip them.
 const WIDGET_RENAME_EXCLUSIONS = new Set(["RWidget", "RBox", "RWindow", "RSplitView"]);
 const TOOLKIT_SUFFIX = "sdk/gui/toolkit.ts";
 const root = process.cwd();
@@ -279,6 +287,7 @@ function widgetRenameMap() {
   return result;
 }
 const WIDGET_RENAMES = widgetRenameMap();
+const WIDGET_EXPORT_RENAMES = new Map([...WIDGET_RENAMES, ...CORE_WIDGET_RENAMES]);
 
 export function parseArgs(args) {
   let write = false;
@@ -324,6 +333,7 @@ export function parseArgs(args) {
     !renameKernelTerminology &&
     !renameReactiveHelpers &&
     !renameMountApi &&
+    !renameWidgetExports &&
     !routeLegacyWidgets
   )
     throw new Error("at least one .ts or .tsx path is required");
@@ -428,9 +438,14 @@ function canonicalWidgetModule(value) {
 }
 function canonicalWidgetImportName(imported) {
   const compatibilityName = `R${imported}`;
-  return WIDGET_RENAME_EXCLUSIONS.has(compatibilityName) && TOOLKIT_EXPORTS.has(compatibilityName)
-    ? compatibilityName
-    : imported;
+  if (WIDGET_RENAME_EXCLUSIONS.has(compatibilityName) && TOOLKIT_EXPORTS.has(compatibilityName))
+    return compatibilityName;
+  if (WIDGET_EXPORT_RENAMES.has(imported)) return WIDGET_EXPORT_RENAMES.get(imported);
+  return imported;
+}
+function legacyEffectiveName(imported) {
+  const retained = LEGACY_TO_RETAINED.get(imported);
+  return retained && TOOLKIT_EXPORTS.has(retained) ? retained : imported;
 }
 function importedText(element) {
   return (element.propertyName ?? element.name).text;
@@ -492,6 +507,7 @@ function semanticElement(
     return replacement + source.slice(importedNode.end, element.end);
   }
   if (!alias || element.propertyName) return source.slice(element.getStart(), element.end);
+  if (publicName === alias) return publicName;
   const raw = source.slice(element.name.getStart(), element.name.end);
   const name = ts.isStringLiteral(element.name)
     ? `${raw[0]}${publicName}${raw[raw.length - 1]}`
@@ -522,6 +538,7 @@ function semanticName(
   }
   if (!alias || element.propertyName)
     return source.slice(element.name.getStart(), element.name.end);
+  if (publicName === alias) return publicName;
   const raw = source.slice(element.name.getStart(), element.name.end);
   const name = ts.isStringLiteral(element.name)
     ? `${raw[0]}${publicName}${raw[raw.length - 1]}`
@@ -684,9 +701,9 @@ export function routeLegacyWidgetImportsSource(path, text) {
   }
   return { text: applyEdits(text, edits), changes: edits, unsupported };
 }
-function widgetImportChange(element, source) {
+function widgetImportChange(element, source, renameMap = WIDGET_RENAMES) {
   const imported = importedText(element);
-  const replacementName = WIDGET_RENAMES.get(imported);
+  const replacementName = renameMap.get(imported);
   if (!replacementName) return null;
   const importedNode = element.propertyName ?? element.name;
   const prefix = source.slice(element.getStart(), importedNode.getStart());
@@ -696,13 +713,82 @@ function widgetImportChange(element, source) {
     : replacementName;
   const local = localText(element);
   const next =
-    local === replacementName
+    (CORE_WIDGET_RENAMES.has(imported) && local === imported) || local === replacementName
       ? `${prefix}${importedReplacement}`
       : `${prefix}${importedReplacement} as ${local}`;
   const before = source.slice(element.getStart(), element.end);
   return before === next
     ? null
     : { start: element.getStart(), end: element.end, replacement: next, before, after: next };
+}
+
+function coreBindingReferenceChanges(path, source, sourceFile, imports) {
+  const candidates = imports.filter((element) => {
+    const imported = importedText(element);
+    return (
+      CORE_WIDGET_RENAMES.has(imported) && !element.propertyName && localText(element) === imported
+    );
+  });
+  if (!candidates.length) return [];
+  const language = createLanguageService(path, source);
+  const program = language.service.getProgram();
+  const checker = program?.getTypeChecker();
+  if (!checker) throw new MigrationError(`cannot create TypeScript program for ${path}`);
+  const edits = [];
+  for (const element of candidates) {
+    const imported = importedText(element);
+    const target = CORE_WIDGET_RENAMES.get(imported);
+    if (!target) continue;
+    const programSource = program.getSourceFile(language.fileName);
+    let node = null;
+    const findNode = (candidate) => {
+      if (node) return;
+      if (candidate.getStart() === element.name.getStart() && candidate.end === element.name.end)
+        node = candidate;
+      ts.forEachChild(candidate, findNode);
+    };
+    if (programSource) findNode(programSource);
+    if (!node) throw new MigrationError(`cannot rename ${imported} in ${path}: unresolved binding`);
+    const symbol = checker.getSymbolAtLocation(node);
+    const collision = checker
+      .getSymbolsInScope(
+        node,
+        ts.SymbolFlags.Value | ts.SymbolFlags.Type | ts.SymbolFlags.Namespace,
+      )
+      .find((candidate) => candidate.name === target && candidate !== symbol);
+    if (collision)
+      throw new MigrationError(
+        `cannot rename ${imported} in ${path}: local binding ${target} collides`,
+      );
+    for (const location of language.service.findRenameLocations(
+      language.fileName,
+      node.getStart(),
+      false,
+      false,
+    ) ?? []) {
+      const locationPath = resolve(location.fileName);
+      if (locationPath !== language.fileName) continue;
+      const start = location.textSpan.start;
+      const end = start + location.textSpan.length;
+      if (
+        sourceFile.statements.some(
+          (statement) =>
+            ts.isImportDeclaration(statement) &&
+            start >= statement.getStart() &&
+            end <= statement.end,
+        )
+      )
+        continue;
+      edits.push({
+        start,
+        end,
+        replacement: target,
+        before: source.slice(start, end),
+        after: target,
+      });
+    }
+  }
+  return edits;
 }
 function isToolkitDynamicImport(node, sourcePath) {
   if (!node) return false;
@@ -719,9 +805,9 @@ function bindingPropertyText(element) {
   const property = element.propertyName ?? element.name;
   return ts.isIdentifier(property) || ts.isStringLiteral(property) ? property.text : null;
 }
-function dynamicDestructureChange(element, source) {
+function dynamicDestructureChange(element, source, renameMap = WIDGET_RENAMES) {
   const imported = bindingPropertyText(element);
-  const replacementName = imported ? WIDGET_RENAMES.get(imported) : null;
+  const replacementName = imported ? renameMap.get(imported) : null;
   if (!replacementName) return null;
   const local = ts.isIdentifier(element.name) ? element.name.text : null;
   if (!local) return null;
@@ -738,7 +824,13 @@ function dynamicDestructureChange(element, source) {
     ? null
     : { start: element.getStart(), end: element.end, replacement: next, before, after: next };
 }
-function widgetNamespaceChanges(sourceFile, source, sourcePath, unsupported) {
+function widgetNamespaceChanges(
+  sourceFile,
+  source,
+  sourcePath,
+  unsupported,
+  renameMap = WIDGET_RENAMES,
+) {
   const edits = [];
   const staticNamespaces = new Set();
   const dynamicNamespaces = new Set();
@@ -771,7 +863,7 @@ function widgetNamespaceChanges(sourceFile, source, sourcePath, unsupported) {
       else if (ts.isObjectBindingPattern(node.name))
         for (const element of node.name.elements) {
           if (!ts.isBindingElement(element) || element.dotDotDotToken) continue;
-          const change = dynamicDestructureChange(element, source);
+          const change = dynamicDestructureChange(element, source, renameMap);
           if (change) dynamicDestructures.push(change);
         }
     }
@@ -783,9 +875,9 @@ function widgetNamespaceChanges(sourceFile, source, sourcePath, unsupported) {
       const namespace = node.expression.text;
       if (
         (staticNamespaces.has(namespace) || dynamicNamespaces.has(namespace)) &&
-        WIDGET_RENAMES.has(node.name.text)
+        renameMap.has(node.name.text)
       )
-        addPropertyChange(node, node.name, WIDGET_RENAMES.get(node.name.text));
+        addPropertyChange(node, node.name, renameMap.get(node.name.text));
     }
     if (ts.isElementAccessExpression(node) && ts.isIdentifier(node.expression)) {
       const namespace = node.expression.text;
@@ -798,7 +890,7 @@ function widgetNamespaceChanges(sourceFile, source, sourcePath, unsupported) {
         argument &&
         (ts.isStringLiteral(argument) || ts.isNoSubstitutionTemplateLiteral(argument))
       ) {
-        const replacement = WIDGET_RENAMES.get(argument.text);
+        const replacement = renameMap.get(argument.text);
         if (replacement) addPropertyChange(node, argument, replacement);
       } else if (staticNamespaces.has(namespace)) {
         unsupported.push(
@@ -891,11 +983,23 @@ function migrateWidgetSource(path, text) {
     const bindings = statement.importClause.namedBindings;
     if (bindings && ts.isNamedImports(bindings))
       for (const element of bindings.elements) {
-        const change = widgetImportChange(element, text);
+        const change = widgetImportChange(element, text, WIDGET_EXPORT_RENAMES);
         if (change) edits.push(change);
       }
   }
-  edits.push(...widgetNamespaceChanges(source, text, path, unsupported));
+  const coreImports = imports.flatMap((statement) => {
+    if (
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      !isToolkitModuleFrom(path, statement.moduleSpecifier.text)
+    )
+      return [];
+    const bindings = statement.importClause?.namedBindings;
+    return bindings && ts.isNamedImports(bindings)
+      ? bindings.elements.filter((element) => CORE_WIDGET_RENAMES.has(importedText(element)))
+      : [];
+  });
+  edits.push(...coreBindingReferenceChanges(path, text, source, coreImports));
+  edits.push(...widgetNamespaceChanges(source, text, path, unsupported, WIDGET_EXPORT_RENAMES));
   if (isToolkitModule(path)) edits.push(...toolkitExportChanges(source, text));
   return { text: applyEdits(text, edits), changes: edits, unsupported };
 }
@@ -2338,7 +2442,7 @@ export function migrateSource(
       const directWidget = canonicalWidgetModule(module) && !isToolkitModule(module);
       const effective =
         isToolkitModule(module) && !helpersOnly && !typedColorsOnly
-          ? (LEGACY_TO_RETAINED.get(imported) ?? imported)
+          ? canonicalWidgetImportName(legacyEffectiveName(imported))
           : directWidget
             ? canonicalWidgetImportName(imported)
             : imported;
@@ -2369,7 +2473,7 @@ export function migrateSource(
     for (const element of bindings.elements) {
       if (element.propertyName) continue;
       const imported = importedText(element);
-      const effective = LEGACY_TO_RETAINED.get(imported) ?? imported;
+      const effective = canonicalWidgetImportName(legacyEffectiveName(imported));
       const local = aliasOf(element) ?? localText(element);
       if (local === localText(element)) continue;
       if (declaredNames.has(local))
@@ -2467,7 +2571,7 @@ export function migrateSource(
     const existingKeys = new Set(
       bindings.elements.map((element) => {
         const imported = importedText(element);
-        const effective = canonicalWidgetImportName(LEGACY_TO_RETAINED.get(imported) ?? imported);
+        const effective = canonicalWidgetImportName(legacyEffectiveName(imported));
         const local = element.propertyName
           ? localText(element)
           : (aliasOf(element) ?? naturalAlias(effective) ?? localText(element));
@@ -2541,7 +2645,7 @@ export function migrateSource(
     const existingKeys = new Set(
       bindings.elements.map((element) => {
         const imported = importedText(element);
-        const effective = canonicalWidgetImportName(LEGACY_TO_RETAINED.get(imported) ?? imported);
+        const effective = canonicalWidgetImportName(legacyEffectiveName(imported));
         const local = element.propertyName
           ? localText(element)
           : (aliasOf(element) ?? naturalAlias(effective) ?? localText(element));
@@ -2841,6 +2945,27 @@ export function migrateFiles(
         "--route-legacy-widgets refused to write because unsupported imports remain",
       );
     if (write) for (const result of results) writeFileSync(result.path, result.after);
+    return results;
+  }
+  if (renameWidgetExports) {
+    const selectedFiles = files.length ? files : trackedProjectFiles();
+    const results = [];
+    for (const path of selectedFiles) {
+      const before = readFileSync(path, "utf8");
+      const result = migrateWidgetSource(path, before);
+      if (!result.changes.length && !result.unsupported.length) continue;
+      const relativePath = relative(root, path);
+      results.push({
+        path,
+        relativePath,
+        before,
+        after: result.text,
+        changes: result.changes,
+        unsupported: result.unsupported,
+        diff: displayDiff(relativePath, before, result.text, result.changes),
+      });
+      if (write) writeFileSync(path, result.text);
+    }
     return results;
   }
   const results = [];

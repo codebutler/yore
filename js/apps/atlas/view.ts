@@ -7,8 +7,8 @@
 // methods, and hands map-canvas.ts the retained stage Box it composes into.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Span,
   Toolbar,
   ToolButton,

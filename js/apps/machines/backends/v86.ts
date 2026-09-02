@@ -28,7 +28,7 @@ import { createKeyTranslator } from "./v86-keymap.ts";
 import { mouseDbg } from "./mouse-debug.ts";
 import { v86AbsPayload } from "./v86-abs-pointer.ts";
 import { mountGuestScreen } from "./screen.ts";
-import type { RBox as Box } from "../../../../sdk/gui/toolkit.ts";
+import type { Box } from "../../../../sdk/gui/toolkit.ts";
 import { Canvas } from "../../../../sdk/gui/toolkit.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge, createVirtioSerialBridge } from "./v86-serial-bridge.ts";

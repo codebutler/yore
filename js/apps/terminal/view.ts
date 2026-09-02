@@ -11,7 +11,7 @@
 // intents.
 
 import {
-  RBox as TabBox,
+  Box as TabBox,
   Label,
   Icon,
   GhostButton,
@@ -26,7 +26,7 @@ import {
   each,
   computed,
   type WindowChrome,
-  type RWidget as Widget,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { Window } from "../../../sdk/gui/internal/legacy/window.ts";
 import { Box } from "../../../sdk/gui/internal/legacy/box.ts";

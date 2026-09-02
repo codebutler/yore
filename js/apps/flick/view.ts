@@ -9,8 +9,8 @@
 // capability into a retained stage without exposing a native media element.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Button,
   Icon,

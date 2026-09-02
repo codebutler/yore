@@ -10,13 +10,13 @@ import { effect } from "../../../sdk/gui/reactive.ts";
 import {
   accentColor as accent,
   AssistantCharacter,
-  RBox as Box,
+  Box,
   Button,
   Checkbox,
   foregroundColor as fg,
   Span,
   transparentColor as transparent,
-  type RWidget as Widget,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import type { ButlerStore } from "./store.ts";

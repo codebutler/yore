@@ -5,7 +5,7 @@ import {
   CodeBlock,
   Span,
   StatusBar,
-  RWindow as Window,
+  Window,
   windowColor as bgWindow,
   dangerColor as danger,
   foregroundColor as fg,

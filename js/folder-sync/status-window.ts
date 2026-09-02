@@ -4,7 +4,7 @@ import { mountWindow } from "../app-mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
 import { statusProp, type TransferRow, type ShareStatusView, type ConflictRow } from "./status.ts";
 import { openApp } from "../app-registry.ts";
-import { RBox as Box, Button, Label, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
+import { Box, Button, Label, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
 
 type Win = Awaited<ReturnType<typeof mountWindow>>;
 

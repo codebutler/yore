@@ -66,7 +66,10 @@ if (!toolkit || !toolkitSymbol) {
 
 const failures = [];
 const publicExports = checker.getExportsOfModule(toolkitSymbol);
-const legacyToolkitClassNames = new Set(["Widget", "Box", "Window", "SplitView"]);
+// The four natural class names now resolve to the semantic widget modules.
+// Legacy DOM-backed classes are private modules and cannot be imported through
+// the public toolkit entrypoint.
+const legacyToolkitClassNames = new Set();
 
 for (const statement of toolkit.statements) {
   if (!ts.isClassDeclaration(statement) || !statement.name) continue;

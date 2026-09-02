@@ -6,21 +6,20 @@
 // right. Pure UI: the data + filter logic live in compat-store.ts.
 
 import {
-  RBox as Box,
+  Box,
   Span,
   Para,
   Bold,
   Label,
   Link,
   Dot,
-  Badge as RetainedBadge,
-  RBox as RetainedBox,
-  Notice as RetainedNotice,
+  Badge,
+  Notice,
   Select,
   Segmented,
   SearchField,
   SectionHeader,
-  RSplitView as SplitView,
+  SplitView,
   DataTable,
   StatusBar,
   EmptyState,
@@ -59,8 +58,8 @@ function retainedRatingColor(rating: CompatRating) {
   }
 }
 
-function ratingCell(rating: CompatRating): RetainedBox {
-  const cell = new RetainedBox().flexRow().gap(6);
+function ratingCell(rating: CompatRating): Box {
+  const cell = new Box().flexRow().gap(6);
   cell.child(new Dot(8).bg(retainedRatingColor(rating)));
   return cell.child(new Span(rating));
 }
@@ -91,24 +90,20 @@ function commentCard(c: { tested_with: string; by: string; comment: string }): B
 function detailPane(entry: CompatEntry): Box {
   const pane = new Box().flexCol().gap(8).p(12).scroll().minH(0).grow();
 
-  const title = new RetainedBox()
+  const title = new Box()
     .flexRow()
     .items("center")
     .gap(10)
     .flexWrap("wrap")
     .child(new Bold(entry.name).size(18))
-    .child(
-      new RetainedBadge(entry.rating)
-        .bg(retainedRatingColor(entry.rating))
-        .color(retainedBgWindow()),
-    );
+    .child(new Badge(entry.rating).bg(retainedRatingColor(entry.rating)).color(retainedBgWindow()));
   const titleSlot = new Box();
   titleSlot.child(title);
   pane.child(titleSlot);
 
   if (entry.note) {
     const noticeSlot = new Box();
-    noticeSlot.child(new RetainedNotice().p(8).size(13).text(entry.note));
+    noticeSlot.child(new Notice().p(8).size(13).text(entry.note));
     pane.child(noticeSlot);
   }
 

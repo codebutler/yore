@@ -16,8 +16,8 @@
 // those modules expose (issue #438).
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Span,
   StatusBar,
@@ -29,7 +29,7 @@ import {
   VirtualList,
   Segmented,
   Sidebar,
-  RSplitView as SplitView,
+  SplitView,
   type SidebarGroup,
   autoLength,
   fr,

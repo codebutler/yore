@@ -1,12 +1,7 @@
 // Show Desktop button — float visible windows toward their nearest edge and
 // restore them to the exact authored frame on the next click.
 
-import {
-  RBox as Box,
-  Icon,
-  accentColor as accent,
-  foregroundColor as fg,
-} from "../../sdk/gui/toolkit.ts";
+import { Box, Icon, accentColor as accent, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
 import { workingArea } from "../window-manager/index.ts";
 import { WINDOW_SEL } from "../window-manager/window-el.ts";
 import { windowHandle } from "../../sdk/platform/window.ts";

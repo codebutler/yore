@@ -23,14 +23,14 @@
 import { computed, effect, signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import {
-  RBox as Box,
+  Box,
   Button,
   Icon,
   Input,
   Label,
   Spacer,
   Span,
-  RSplitView as SplitView,
+  SplitView,
   StatusBar,
   Toolbar,
   bindWidget,
@@ -40,7 +40,7 @@ import {
   rgbColor as rgb,
   windowColor as bgWindow,
   type PressSample,
-  RWindow as Window,
+  Window,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";

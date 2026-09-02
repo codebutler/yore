@@ -5,14 +5,14 @@
 // All store/navigation/editor logic lives in index.ts. Zero app CSS.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Span,
   Toolbar,
   ToolButton,
   Segmented,
   Checkbox,
-  RSplitView as SplitView,
+  SplitView,
   SectionHeader,
   Spacer,
   signal,
@@ -22,7 +22,7 @@ import {
   hexColor as hex,
   windowColor as bgWindow,
   type WindowChrome,
-  type RWidget as Widget,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import { CATEGORIES } from "./categories.ts";

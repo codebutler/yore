@@ -22,7 +22,7 @@ import { parseSchemeUrl, hasScheme, dispatchUrl } from "../../url-schemes.ts";
 import { customDialog } from "../../dialog.ts";
 import { notify } from "../../notify.ts";
 import {
-  RBox as Box,
+  Box,
   Button,
   FieldLabel,
   Input,

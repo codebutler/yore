@@ -36,9 +36,9 @@ import {
   type Signal,
   type TreeNode,
   type SelectOption,
-  RBox as Box,
-  RSplitView as SplitView,
-  RWindow as Window,
+  Box,
+  SplitView,
+  Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 

@@ -4,7 +4,7 @@
 // classic persist key).
 
 import {
-  RBox as Box,
+  Box,
   Label,
   StatusBar,
   DataTable,

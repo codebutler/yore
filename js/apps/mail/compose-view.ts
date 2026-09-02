@@ -5,8 +5,8 @@
 // shared js/mail/ services); this file is UI only. Zero app CSS.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Input,
   TextArea,

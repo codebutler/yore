@@ -7,12 +7,12 @@
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
-  RBox as Box,
+  Box,
   Button,
   Icon,
   Input,
   Span,
-  RWindow as Window,
+  Window,
   accentColor as accent,
   foregroundColor as fg,
   percent,

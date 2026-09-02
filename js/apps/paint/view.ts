@@ -10,8 +10,8 @@
 // values the old style.css used.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Icon,
   Span,

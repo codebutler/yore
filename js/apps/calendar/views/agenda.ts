@@ -7,14 +7,14 @@
 // bounded.
 
 import {
-  RBox as Box,
+  Box,
   accentColor as accent,
   foregroundColor as fg,
   hexColor as hex,
   fr,
   px,
   autoLength,
-  type RWidget as Widget,
+  type Widget,
 } from "../../../../sdk/gui/toolkit.ts";
 import { startOfDay, addDays, sameDay, formatDateLong, formatTimeRange } from "../util/date.ts";
 import { categoryColor } from "../categories.ts";

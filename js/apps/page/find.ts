@@ -14,7 +14,7 @@
 // and every undo snapshot read.
 
 import {
-  RBox as Box,
+  Box,
   Button,
   Checkbox,
   Icon,

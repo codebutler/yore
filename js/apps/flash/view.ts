@@ -14,7 +14,7 @@ import {
   Toolbar,
   foregroundColor as fg,
   windowColor as bgWindow,
-  RWindow as Window,
+  Window,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 

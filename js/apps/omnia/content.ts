@@ -13,7 +13,7 @@
 // word hit-testing, popover placement, and dismissal.
 
 import {
-  RBox as Box,
+  Box,
   EmptyState,
   HtmlView,
   signal,

@@ -37,18 +37,14 @@ try {
       import("/sdk/gui/reactive.ts"),
       import("/js/keyboard.ts"),
     ]);
-    const retainedWidgets = {
+    const widgets = {
       ...toolkit,
-      Widget: toolkit.RWidget,
-      Box: toolkit.RBox,
-      Window: toolkit.RWindow,
-      SplitView: toolkit.RSplitView,
       accent: toolkit.accentColor,
     };
     window.__retainedDomModules = {
       WidgetNode,
       DomWidgetRenderer,
-      retainedWidgets,
+      retainedWidgets: widgets,
       reactive,
       keyboard,
     };

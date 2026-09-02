@@ -1,7 +1,7 @@
 // Calendar mini-month, built as one retained widget tree.
 
 import {
-  RBox as Box,
+  Box,
   GhostButton,
   Grid,
   Icon,

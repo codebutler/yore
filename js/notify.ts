@@ -2,7 +2,7 @@
 // YoreUI composition; only the final body mount crosses into platform DOM.
 
 import {
-  RBox as Box,
+  Box,
   Span,
   Bold,
   Button,

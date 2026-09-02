@@ -26,7 +26,7 @@ try {
     assert.equal(
       await page.evaluate(async () => {
         const toolkit = await import("/sdk/gui/toolkit.ts");
-        return toolkit.Tabs === toolkit.RTabs;
+        return typeof toolkit.Tabs === "function" && !("RTabs" in toolkit);
       }),
       true,
     );

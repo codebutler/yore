@@ -2,7 +2,7 @@
 // sdk/platform/vendors/tuxracer.ts owns every native canvas/HUD node and the
 // vendored engine lifecycle behind the renderer injection boundary.
 
-import { RBox as Box, EngineSurface, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
+import { Box, EngineSurface, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
 import { registerEngineSurface } from "../../../sdk/platform/engine-surface-registry.ts";
 import { createTuxRacerEngine } from "../../../sdk/platform/vendors/tuxracer.ts";
 

@@ -5,8 +5,8 @@
 // usage-model.ts; this file only wires widgets to signals.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Span,
   Label,
   Icon,
@@ -14,7 +14,7 @@ import {
   Spacer,
   Toolbar,
   ToolButton,
-  RSplitView as SplitView,
+  SplitView,
   DataTable,
   StatusBar,
   EmptyState,

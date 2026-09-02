@@ -26,7 +26,7 @@ import { write, readBlob } from "../../vfs/index.ts";
 import { readVfsTree, ensureVfsDir } from "../../wasm-fs/index.ts";
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { RBox as Box, Canvas, Icon, Span, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
+import { Box, Canvas, Icon, Span, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
 import { bootEngine, shutdownEngine, getInstance, typeCommand } from "./engine.ts";
 
 // The VFS folder that IS TIC-80's filesystem, and the hidden folder its engine

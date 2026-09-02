@@ -4,7 +4,7 @@
 // runtime).
 
 import {
-  RBox as Box,
+  Box,
   StatusBar,
   DataTable,
   TabbedPane,
@@ -15,7 +15,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   transparentColor as transparent,
-  type RWidget as Widget,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { openApp } from "../../app-registry.ts";
 import {

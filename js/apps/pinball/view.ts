@@ -6,8 +6,8 @@
 // renderer state only. Same shape as the Hearts / Tux Racer toolkit ports.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Button,
   Toolbar,

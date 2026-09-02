@@ -42,7 +42,7 @@ import { mountWindow, type WindowManifest } from "../app-mount.ts";
 import type { WindowHandle } from "../../sdk/platform/window.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
 import {
-  RBox as Box,
+  Box,
   Label,
   StatusBar,
   accentColor as accent,

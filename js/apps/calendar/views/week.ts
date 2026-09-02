@@ -8,7 +8,7 @@
 // widget tree per render, no DOM lifecycle of its own.
 
 import {
-  RBox as Box,
+  Box,
   accentColor as accent,
   foregroundColor as fg,
   hexColor as hex,
@@ -16,7 +16,7 @@ import {
   transparentColor as transparent,
   fr,
   px,
-  type RWidget as Widget,
+  type Widget,
 } from "../../../../sdk/gui/toolkit.ts";
 import {
   startOfWeek,

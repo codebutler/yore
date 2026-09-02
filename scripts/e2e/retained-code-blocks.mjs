@@ -25,10 +25,13 @@ try {
 
   assert.deepEqual(
     await page.evaluate(async () => {
-      const { CodeBlock, RCodeBlock } = await import("/sdk/gui/toolkit.ts");
-      return { sameConstructor: CodeBlock === RCodeBlock, constructorName: CodeBlock.name };
+      const toolkit = await import("/sdk/gui/toolkit.ts");
+      return {
+        constructorName: toolkit.CodeBlock.name,
+        oldAliasPresent: "RCodeBlock" in toolkit,
+      };
     }),
-    { sameConstructor: true, constructorName: "RCodeBlock" },
+    { constructorName: "CodeBlock", oldAliasPresent: false },
   );
 
   await page.evaluate(async () => {

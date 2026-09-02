@@ -5,8 +5,8 @@
 // semantic capabilities. Zero app CSS and zero native-node handoffs.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Glyph,
   Canvas,

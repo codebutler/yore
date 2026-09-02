@@ -24,7 +24,7 @@
 // interface at the import site" posture the driver already used for model.js.
 
 import {
-  RBox as Box,
+  Box,
   Span,
   Button,
   GhostButton,
@@ -32,7 +32,7 @@ import {
   Select,
   Input,
   Label,
-  type RWidget as Widget,
+  type Widget,
   SectionHeader,
   signal,
   bindWidget,

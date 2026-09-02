@@ -8,16 +8,16 @@
 // lives in index.ts (it reads/writes the shared js/mail/ services). Zero app CSS.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Span,
   Toolbar,
   ToolButton,
-  Badge as RetainedBadge,
+  Badge,
   Sidebar,
   DataTable,
-  RSplitView as SplitView,
+  SplitView,
   EmptyState,
   Spacer,
   accentColor as accent,
@@ -25,7 +25,7 @@ import {
   accentColor as retainedAccent,
   foregroundColor as retainedFg,
   windowColor as bgWindow,
-  RBox as TableCellBox,
+  Box as TableCellBox,
   Span as TableCellSpan,
   type SidebarGroup,
 } from "../../../sdk/gui/toolkit.ts";
@@ -99,7 +99,7 @@ function mailView(chrome: WindowChrome, opts: MailViewOpts): Omit<MailViewHandle
 
   // ── folder rail (Sidebar with reactive count badges) ────────────────────────
   const countBadge = (sig: () => number) =>
-    new RetainedBadge()
+    new Badge()
       .bindText(computed(() => String(sig())))
       .bindHidden(computed(() => sig() === 0))
       .bg(retainedAccent(0.25))

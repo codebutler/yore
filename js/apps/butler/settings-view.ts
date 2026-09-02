@@ -3,8 +3,8 @@
 // immediately; refresh() re-syncs the controls whenever the window is shown.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Select,
   Checkbox,

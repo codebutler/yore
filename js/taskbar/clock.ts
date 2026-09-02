@@ -9,12 +9,7 @@ import { now } from "../time.ts";
 import { toggleAppVisibility } from "../app-registry.ts";
 import { isMobile } from "../mobile.ts";
 import { computed, signal } from "../../sdk/gui/reactive.ts";
-import {
-  RBox as Box,
-  Span,
-  accentColor as accent,
-  foregroundColor as fg,
-} from "../../sdk/gui/toolkit.ts";
+import { Box, Span, accentColor as accent, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

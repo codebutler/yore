@@ -36,14 +36,7 @@
 // prefers-reduced-motion through the toolkit's central gate.
 
 import { prefersReducedMotion } from "./motion-preference.ts";
-import {
-  RBox as RetainedBox,
-  Icon as RetainedIcon,
-  accentColor,
-  foregroundColor,
-  rgbColor,
-  transparentColor,
-} from "./toolkit.ts";
+import { Box, Icon, accentColor, foregroundColor, rgbColor, transparentColor } from "./toolkit.ts";
 import type { PointerSample } from "./widgets/widget.ts";
 import {
   CARD_H,
@@ -120,7 +113,7 @@ interface TPile {
 
 const DRAG_THRESHOLD = 4; // px before we treat a press as a drag
 const DOUBLE_TAP_MS = 280;
-class PileView extends RetainedBox {
+class PileView extends Box {
   constructor(spec: PileSpec, onDown: (pileId: PileId, sample: PointerSample) => void) {
     super(spec.type === "trick" || spec.type === "hand" ? "card-pile-clear" : "card-pile");
     this.absolute()
@@ -133,7 +126,7 @@ class PileView extends RetainedBox {
         if (sample.phase === "down") onDown(spec.id, sample);
       });
     if (spec.label || spec.labelIcon) {
-      const label = new RetainedBox()
+      const label = new Box()
         .absolute()
         .top(0)
         .right(0)
@@ -145,15 +138,15 @@ class PileView extends RetainedBox {
         .size(26)
         .color(foregroundColor(0.35))
         .noPointer();
-      if (spec.labelIcon) label.child(new RetainedIcon(spec.labelIcon.replace(/^px-/, "")));
+      if (spec.labelIcon) label.child(new Icon(spec.labelIcon.replace(/^px-/, "")));
       else label.text(spec.label ?? "");
       this.child(label);
     }
   }
 }
 
-class CardView extends RetainedBox {
-  private faceChildren: RetainedBox[] = [];
+class CardView extends Box {
+  private faceChildren: Box[] = [];
   private states = new Set<CardState>();
 
   constructor(spec: CardSpec, onDown: (cardId: CardId, sample: PointerSample) => boolean) {
@@ -183,12 +176,12 @@ class CardView extends RetainedBox {
     this.faceChildren = [];
     this.bg(faceUp ? rgbColor(253, 253, 251) : transparentColor());
     if (!faceUp) {
-      this.addFaceChild(new RetainedBox("playing-card-back"));
+      this.addFaceChild(new Box("playing-card-back"));
       return;
     }
     const text = `${rankLabel(rank)}\n${suit}`;
     this.addFaceChild(
-      new RetainedBox()
+      new Box()
         .absolute()
         .top(0)
         .left(0)
@@ -202,7 +195,7 @@ class CardView extends RetainedBox {
         .text(text),
     );
     this.addFaceChild(
-      new RetainedBox()
+      new Box()
         .absolute()
         .top(0)
         .right(0)
@@ -215,7 +208,7 @@ class CardView extends RetainedBox {
         .text(suit),
     );
     this.addFaceChild(
-      new RetainedBox()
+      new Box()
         .absolute()
         .bottom(0)
         .right(0)
@@ -247,13 +240,13 @@ class CardView extends RetainedBox {
       .translate(0, raised ? -8 : 0);
   }
 
-  private addFaceChild(child: RetainedBox): void {
+  private addFaceChild(child: Box): void {
     this.child(child);
     this.faceChildren.push(child);
   }
 }
 
-class CardStatus extends RetainedBox {
+class CardStatus extends Box {
   constructor() {
     super();
     this.paint({ recipe: "card-status" })
@@ -286,7 +279,7 @@ type TapOnlyState = {
   found: CardTap;
 };
 
-export class CardTable extends RetainedBox {
+export class CardTable extends Box {
   private tPiles = new Map<PileId, TPile>();
   private tCards = new Map<CardId, TCard>();
   private statusView: CardStatus | null = null;

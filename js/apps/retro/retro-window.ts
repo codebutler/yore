@@ -18,7 +18,7 @@ import { readBlob, stat } from "../../vfs/index.ts";
 import { entryFilename } from "../../file-handlers.ts";
 import { SYSTEMS, systemForFilename } from "./manifest.ts";
 import {
-  RBox as Box,
+  Box,
   ContentFrame,
   Icon,
   Span,

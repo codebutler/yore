@@ -1037,7 +1037,10 @@ const SCENES = [
         import("/sdk/gui/menu.ts"),
         import("/sdk/gui/toolkit.ts"),
       ]);
-      const icon = (name) => (toolkit.RWidget ? new toolkit.Icon(name) : `px-${name}`);
+      const icon = (name) =>
+        typeof toolkit.Widget.prototype.semantics === "function"
+          ? new toolkit.Icon(name)
+          : `px-${name}`;
       openContextMenu(420, 320, [
         {
           label: "Open With",

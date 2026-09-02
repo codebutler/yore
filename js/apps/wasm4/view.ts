@@ -1,7 +1,7 @@
 // WASM-4 retained window view. The app composes a semantic console widget;
 // native launcher/player realization stays renderer-private.
 
-import { RWindow as Window, Wasm4Console, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { Window, Wasm4Console, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
 export interface Wasm4View {

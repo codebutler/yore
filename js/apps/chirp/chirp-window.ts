@@ -14,11 +14,11 @@ import { identiconSvg } from "../../identicon.ts";
 import { pickLocalFile } from "../../../sdk/platform/dom.ts";
 import { attachInlineCompletion } from "../../../sdk/gui/inline-completion.ts";
 import {
-  RBox as Box,
+  Box,
   Input,
   TextArea,
   Button,
-  RWidget as Widget,
+  Widget,
   Span,
   Badge,
   Bold,

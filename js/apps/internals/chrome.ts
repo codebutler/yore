@@ -4,7 +4,7 @@
 // truth for the app's chrome. View-layer helpers only — no data-model code.
 
 import {
-  RBox as Box,
+  Box,
   untrack,
   Button,
   CodeBlock,

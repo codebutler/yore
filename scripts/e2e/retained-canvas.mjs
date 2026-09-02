@@ -24,21 +24,21 @@ try {
   await page.waitForSelector("yore-taskbar, #yore-taskbar", { timeout: 20_000 });
 
   const result = await page.evaluate(async () => {
-    const [{ RCanvas }, { RBox }, { DomWidgetRenderer }, widget] = await Promise.all([
+    const [{ Canvas }, { Box }, { DomWidgetRenderer }, widget] = await Promise.all([
       import("/sdk/gui/widgets/canvas.ts"),
       import("/sdk/gui/widgets/box.ts"),
       import("/sdk/platform/renderer/dom-renderer.ts"),
       import("/sdk/gui/widgets/widget.ts"),
     ]);
-    const root = new RBox()
+    const root = new Box()
       .fixed()
       .top(48)
       .left(48)
       .w(96)
       .h(96)
       .p(16)
-      .bg(widget.rBackground())
-      .child(new RCanvas().backing(16, 16).w(64).h(64).pixelated());
+      .bg(widget.backgroundColor())
+      .child(new Canvas().backing(16, 16).w(64).h(64).pixelated());
     const canvas = root.childNodes[0];
     const mount = root.mount(new DomWidgetRenderer(), document.body);
     const context = canvas.ctx();
@@ -48,7 +48,7 @@ try {
     const box = canvas.clientBox();
     const rect = canvas.clientRect();
 
-    const workerCanvas = new RCanvas().w(8).h(8);
+    const workerCanvas = new Canvas().w(8).h(8);
     const workerMount = workerCanvas.mount(new DomWidgetRenderer(), document.body);
     const transferred = workerCanvas.transferToWorker(8, 8);
     const transferredContext = transferred.getContext("2d");

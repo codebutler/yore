@@ -6,8 +6,8 @@
 // boot of a machine that needs the image re-offers the download.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Span,
   Icon,
   Button,

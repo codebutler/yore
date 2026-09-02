@@ -12,7 +12,7 @@
 // the driver's adopted sheet.
 
 import {
-  RBox,
+  Box as ToolbarBox,
   Label,
   Toolbar,
   ToolButton,
@@ -58,7 +58,7 @@ export interface SlideViewOpts {
 export interface SlideViewHandle {
   root: Window;
   stageHost: Box;
-  paintColorHost: RBox;
+  paintColorHost: ToolbarBox;
   setActiveTool(tool: string): void;
   setActivePaintTool(tool: string): void;
   setPaintActive(active: boolean): void;
@@ -158,7 +158,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
       .onClick(() => opts.onPaintToolPick(t.id));
 
   // Color picker is a known toolkit gap (`<input type=color>`) — driver-owned.
-  const paintColorHost = new RBox().w(28).h(22).tooltip("Color");
+  const paintColorHost = new ToolbarBox().w(28).h(22).tooltip("Color");
   const paintSize = new Slider({ min: 1, max: 12 })
     .value(1)
     .w(90)
@@ -183,14 +183,14 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
     .icon("chevron-right")
     .tooltip("Next Card")
     .onClick(() => opts.onNext());
-  const label = new RBox()
+  const label = new ToolbarBox()
     .grow()
     .align("center")
     .cursor("pointer")
     .selectable()
     .bindText(cardLabel)
     .onClick((e) => opts.onCardLabelClick(e));
-  const chip = new RBox()
+  const chip = new ToolbarBox()
     .size(12)
     .letterSpacing(0.08)
     .uppercase()

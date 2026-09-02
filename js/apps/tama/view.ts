@@ -5,7 +5,7 @@
 // plus keyboard taps via the keymap. All logic lives in store.ts.
 
 import {
-  RBox as Box,
+  Box,
   Button,
   Canvas,
   EmptyState,
@@ -14,7 +14,7 @@ import {
   Spacer,
   StatusBar,
   StatusToggle,
-  RWindow as Window,
+  Window,
   accentColor as accent,
   rgbColor as rgb,
   type CanvasPrimitive,

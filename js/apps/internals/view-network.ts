@@ -3,7 +3,7 @@
 // envelope log with a payload pane, same master/detail shape as Bus).
 
 import {
-  RBox as Box,
+  Box,
   Label,
   StatusBar,
   EmptyState,
@@ -17,7 +17,7 @@ import {
   autoLength,
   fr,
   px,
-  type RWidget as Widget,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { StatTile } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, type ReadSignal, type Signal } from "../../../sdk/gui/reactive.ts";

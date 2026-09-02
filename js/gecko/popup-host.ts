@@ -6,7 +6,7 @@
 // The popup host itself is retained: native popup canvases, input listeners,
 // and document mounting stay behind the renderer/platform boundary.
 
-import { RWidget as Widget, Canvas } from "../../sdk/gui/toolkit.ts";
+import { Widget, Canvas } from "../../sdk/gui/toolkit.ts";
 import { onGlobalPointerStream } from "../../sdk/platform/dom.ts";
 import { mountWidgetToDocumentBody } from "../../sdk/platform/widget-portal.ts";
 import { pushHandler } from "../keyboard.ts";

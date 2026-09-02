@@ -24,13 +24,13 @@
 // results to show* render calls, and iframe/urlbar/title writes.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Input,
   StatusBar,
   StatusToggle,
-  RSplitView as SplitView,
+  SplitView,
   Toolbar,
   ToolButton,
   NavGroup,

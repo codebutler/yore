@@ -8,7 +8,7 @@ import { each } from "../../../sdk/gui/each.ts";
 import { computed, effect, signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import {
-  RBox as Box,
+  Box,
   Button,
   Icon,
   Img,
@@ -19,7 +19,7 @@ import {
   hexColor as hex,
   transparentColor as transparent,
   windowColor as bgWindow,
-  RWindow as Window,
+  Window,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { createComposer } from "./buzz-window.ts";

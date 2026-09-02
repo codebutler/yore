@@ -5,7 +5,7 @@
 
 import { getPreviewRenderer } from "../../mail/preview-renderers.ts";
 import { customDialog } from "../../dialog.ts";
-import { RBox as Box, Input, Checkbox, Span } from "../../../sdk/gui/toolkit.ts";
+import { Box, Input, Checkbox, Span } from "../../../sdk/gui/toolkit.ts";
 
 // The slice of a mail envelope this driver reads (the full protocol shape
 // lives in js/mail/protocol.js; payload typing is a separate burn-down).

@@ -2,12 +2,7 @@
 // host. Native canvas/HUD realization stays in the renderer-injected platform
 // adapter; this view is a pure Window -> Box composition.
 
-import {
-  RWindow as Window,
-  RBox as Box,
-  hexColor as hex,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+import { Window, Box, hexColor as hex, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
 export interface TuxRacerView {

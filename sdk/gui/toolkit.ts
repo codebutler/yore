@@ -15,28 +15,12 @@
 // which the app fills from its yore-window; the toolkit never imports app chrome.
 
 import { styleKeyframes, type StyleMap as RuleStyleMap, type Keyframes } from "./style-rule.ts";
-export { Window } from "./internal/legacy/window.ts";
-export { SplitView, type SplitViewOpts } from "./internal/legacy/split-view.ts";
 import { prefersReducedMotion } from "./motion-preference.ts";
-import { Widget } from "./internal/legacy/widget.ts";
-import type { AnimFrame, AnimateOpts } from "./internal/legacy/widget.ts";
 
 export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./motion-preference.ts";
-export { Widget, setTooltipProvider } from "./internal/legacy/widget.ts";
-export { Box } from "./internal/legacy/box.ts";
-export type {
-  ClickInfo,
-  PressInfo,
-  HoverInfo,
-  DragInfo,
-  DraggableOpts,
-  StyleRefinement,
-  AnimFrame,
-  AnimateOpts,
-} from "./internal/legacy/widget.ts";
 export {
   accent,
   fg,
@@ -85,20 +69,17 @@ export { ToolbarSeparator } from "./widgets/toolbar-separator.ts";
 export { EmptyState, type EmptyStateVariant } from "./widgets/empty-state.ts";
 export { ShareStatus, type ShareStatusInfo } from "./widgets/share-status.ts";
 export { Segmented, type SegmentedOptions as SegmentedOpts } from "./widgets/segmented.ts";
-// Transitional names for dependency-closed widget subtrees that coexist with
-// legacy widgets during #950. Applications still import the existing
-// toolkit API entrypoint; implementations remain one-per-file under ./widgets.
 export { bindKeyed } from "./bind-keyed.ts";
 export { bindWidget } from "./bind-widget.ts";
 export { each } from "./each.ts";
-export { Widget as RWidget } from "./widgets/widget.ts";
+export { Widget } from "./widgets/widget.ts";
 export { Surface, type SurfaceOptions } from "./widgets/surface.ts";
 export { Overlay, type OverlayOptions } from "./widgets/overlay.ts";
 export { DesktopIconLabel } from "./widgets/desktop-icon-label.ts";
 export { SelectionMarquee } from "./widgets/selection-marquee.ts";
 export { PreviewStamp } from "./widgets/preview-stamp.ts";
 export { ScreensaverBackdrop } from "./widgets/screensaver-backdrop.ts";
-export { Box as RBox } from "./widgets/box.ts";
+export { Box } from "./widgets/box.ts";
 export { Button } from "./widgets/button.ts";
 export { Canvas, type CanvasPointer, type CanvasSize } from "./widgets/canvas.ts";
 export { Checkbox } from "./widgets/checkbox.ts";
@@ -150,7 +131,7 @@ export {
   type ViewToggleOption,
   type ViewToggleOptions,
 } from "./widgets/view-toggle.ts";
-export { Window as RWindow } from "./widgets/window.ts";
+export { Window } from "./widgets/window.ts";
 export { Label } from "./widgets/label.ts";
 export { Span } from "./widgets/span.ts";
 export { GhostButton } from "./widgets/ghost-button.ts";
@@ -183,7 +164,7 @@ export { MenuButton } from "./widgets/menu-button.ts";
 export { IconButton } from "./widgets/icon-button.ts";
 export { StatusBar } from "./widgets/status-bar.ts";
 export { ListRow } from "./widgets/list-row.ts";
-export { SplitView as RSplitView, type SplitViewOptions } from "./widgets/split-view.ts";
+export { SplitView, type SplitViewOptions, type SplitViewOpts } from "./widgets/split-view.ts";
 export { VirtualList, type VirtualListOptions } from "./widgets/virtual-list.ts";
 export {
   HtmlView,
@@ -247,11 +228,11 @@ export { applyReorder } from "./drag-reorder.ts";
 export type { ReorderableOpts } from "./drag-reorder.ts";
 
 // ── animation: the public seams (Widget.transition/enter/exit/play live on
-// the class above; these three are the free-function half of the surface —
-// keyframe REGISTRATION and genuinely imperative motion). No raw CSS string
-// ever crosses into app code: `keyframes()` takes typed frame objects (the
-// same `StyleMap` shape styleRule() itself uses), and `animate`/`rafTween`
-// take plain data, never a DOM `Keyframe`/`KeyframeAnimationOptions` type —
+// the class above; these two are the free-function half of the surface —
+// keyframe registration and a raw frame tween). No raw CSS string ever
+// crosses into app code: `keyframes()` takes typed frame objects (the
+// same `StyleMap` shape styleRule() itself uses), and `rafTween`
+// takes plain data, never a DOM `Keyframe`/`KeyframeAnimationOptions` type —
 // deliberately, so a toolkit app (compiled DOM-free under
 // tsconfig.nodom.json's webworker-only lib) can call them without needing
 // lib.dom's Web Animations types to resolve. The DOM types only appear
@@ -268,19 +249,6 @@ export function keyframes(name: string, frames: Record<string, RuleStyleMap>): K
   return styleKeyframes(name, frames);
 }
 export type { Keyframes } from "./style-rule.ts";
-
-/** Awaitable WAAPI wrapper — genuinely imperative motion the CSS-backed
- *  surface above can't express (an ad hoc multi-keyframe sequence driven by
- *  runtime data, not a named, reusable `@keyframes` block). Under
- *  prefers-reduced-motion, jumps straight to the LAST frame's styles and
- *  resolves immediately — no animation runs at all. */
-export function animate(w: Widget, frames: AnimFrame[], o: AnimateOpts): Promise<void> {
-  if (prefersReducedMotion()) {
-    const last = frames[frames.length - 1];
-    return last ? w.exit(last, 0) : Promise.resolve();
-  }
-  return w.animateFrames(frames, o);
-}
 
 /** A raw rAF-driven tween: calls `onFrame(t)` once per frame with `t` going
  *  0 → 1 over `ms` milliseconds, resolving after the final frame. For

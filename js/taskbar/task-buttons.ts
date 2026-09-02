@@ -14,7 +14,7 @@ import {
   accentColor,
   foregroundColor as fg,
   percent,
-  RBox,
+  Box as IconStroke,
   signal,
 } from "../../sdk/gui/toolkit.ts";
 import { Box } from "../../sdk/gui/internal/legacy/box.ts";
@@ -444,7 +444,7 @@ export function createTaskButtons(): Box {
     .ariaLabel("Close window")
     .bindVisible(switcherHasWindow)
     .children([
-      new RBox()
+      new IconStroke()
         .absolute()
         .top("50%")
         .left("50%")
@@ -453,7 +453,7 @@ export function createTaskButtons(): Box {
         .bg(fg(0.85))
         .translate(percent(-50), percent(-50))
         .rotate(45),
-      new RBox()
+      new IconStroke()
         .absolute()
         .top("50%")
         .left("50%")

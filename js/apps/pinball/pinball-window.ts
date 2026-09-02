@@ -22,7 +22,7 @@
 
 import { onGlobalKeys, type Dispose, type KeySample } from "../../../sdk/platform/dom.ts";
 import {
-  RBox as Box,
+  Box,
   Canvas,
   Label,
   accentColor as accent,

@@ -51,7 +51,7 @@ interface RunState {
 type ToolkitMod = typeof ToolkitModule;
 type PopupEngine = {
   openListbox: ToolkitMod["openListbox"];
-  Box: ToolkitMod["RBox"];
+  Box: ToolkitMod["Box"];
   Span: ToolkitMod["Span"];
   Input: ToolkitMod["Input"];
   Button: ToolkitMod["Button"];
@@ -63,7 +63,7 @@ let enginePromise: Promise<PopupEngine> | null = null;
 function loadPopupEngine() {
   return (enginePromise ??= import("../sdk/gui/toolkit.ts").then((toolkitMod) => ({
     openListbox: toolkitMod.openListbox,
-    Box: toolkitMod.RBox,
+    Box: toolkitMod.Box,
     Span: toolkitMod.Span,
     Input: toolkitMod.Input,
     Button: toolkitMod.Button,

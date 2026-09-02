@@ -174,7 +174,7 @@ function buildEnginePromise() {
     // nothing — Quick Look can be the very first toolkit surface to open.
     import("./gui-app.ts"),
   ]).then(([tk]) => ({
-    Box: tk.RBox,
+    Box: tk.Box,
     Img: tk.Img,
     Glyph: tk.Glyph,
     ContentFrame: tk.ContentFrame,

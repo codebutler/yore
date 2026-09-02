@@ -6,18 +6,18 @@ import { stat as vfsStat, list as vfsList } from "./vfs/index.ts";
 import type { VfsEntry } from "./vfs/entries.ts";
 import { pushHandler } from "./keyboard.ts";
 import {
-  RBox,
+  Box,
   GhostButton,
   Icon,
   Input,
-  Listbox as RListbox,
+  Listbox,
   Span,
   percent,
   accentColor as accent,
   foregroundColor as fg,
   inputColor as input,
   transparentColor as transparent,
-  type RWidget,
+  type Widget,
 } from "../sdk/gui/toolkit.ts";
 
 interface BrokerKey {
@@ -52,7 +52,7 @@ export interface PathBarOptions {
   canGoUp?: () => boolean;
 }
 
-export class PathBar extends RBox {
+export class PathBar extends Box {
   #setPathImpl: (next: string) => void = () => {};
 
   constructor(options: PathBarOptions) {
@@ -82,15 +82,15 @@ function initializePathBar(
   let editMode = false;
   let offEdit: (() => void) | null = null;
   let fieldWidget: Input | null = null;
-  let scrollWidget: RBox | null = null;
-  let listbox: RListbox<Completion> | null = null;
+  let scrollWidget: Box | null = null;
+  let listbox: Listbox<Completion> | null = null;
   let completions: Completion[] = [];
   let highlightIndex = -1;
   let completionToken = 0;
 
   root.flexRow().items("stretch").gap(6).growAuto().minW(0).mono();
 
-  const navBox = new RBox()
+  const navBox = new Box()
     .flexRow()
     .items("stretch")
     .flexNone()
@@ -99,7 +99,7 @@ function initializePathBar(
     .bg(accent(0.06));
   root.child(navBox);
 
-  const crumbsBox = new RBox()
+  const crumbsBox = new Box()
     .relative()
     .growAuto()
     .minW(0)
@@ -160,15 +160,15 @@ function initializePathBar(
     current.close();
   }
 
-  function dismissCompletions(handle: RListbox<Completion>): void {
+  function dismissCompletions(handle: Listbox<Completion>): void {
     if (listbox !== handle) return;
     listbox = null;
     completions = [];
     highlightIndex = -1;
   }
 
-  function completionRow(item: Completion): RWidget {
-    return new RBox()
+  function completionRow(item: Completion): Widget {
+    return new Box()
       .flexRow()
       .gap(6)
       .padX(8)
@@ -190,8 +190,8 @@ function initializePathBar(
       return;
     }
     if (!listbox) {
-      let handle: RListbox<Completion>;
-      handle = new RListbox<Completion>({
+      let handle: Listbox<Completion>;
+      handle = new Listbox<Completion>({
         anchor: fieldWidget,
         matchWidth: true,
         renderRow: completionRow,
@@ -327,7 +327,7 @@ function initializePathBar(
     return button;
   }
 
-  let crumbWidgets: RWidget[] = [];
+  let crumbWidgets: Widget[] = [];
   function disposeCrumbWidgets(): void {
     for (const widget of crumbWidgets) widget.dispose();
     crumbWidgets = [];
@@ -344,7 +344,7 @@ function initializePathBar(
   function renderCrumbs(): void {
     disposeCrumbWidgets();
 
-    const scroll = new RBox()
+    const scroll = new Box()
       .growAuto()
       .minW(0)
       .flexRow()

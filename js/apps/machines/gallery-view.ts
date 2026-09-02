@@ -6,8 +6,8 @@
 // `openGallery`).
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Span,
   Icon,
   Button,

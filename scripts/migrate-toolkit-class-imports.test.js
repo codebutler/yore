@@ -10,6 +10,45 @@ import {
 } from "./migrate-toolkit-class-imports.mjs";
 
 describe("migrate-toolkit-class-imports", () => {
+  test("flips core retained imports and compiler-renames unaliased references", () => {
+    const before = [
+      'import { RBox, RWindow as Panel } from "../sdk/gui/toolkit.ts";',
+      "const box: RBox = new RBox();",
+      "const panel = new Panel();",
+    ].join("\n");
+    expect(migrateSource("fixture.ts", before, { renameWidgetExports: true }).text).toBe(
+      [
+        'import { Box, Window as Panel } from "../sdk/gui/toolkit.ts";',
+        "const box: Box = new Box();",
+        "const panel = new Panel();",
+      ].join("\n"),
+    );
+  });
+
+  test("flips core static, dynamic, and indexed namespace properties", () => {
+    const before = [
+      'import * as tk from "../sdk/gui/toolkit.ts";',
+      "const a = new tk.RBox();",
+      'const b = new tk["RWindow"]();',
+      'const dynamic = await import("../sdk/gui/toolkit.ts");',
+      "const c = new dynamic.RSplitView();",
+      'const d = new dynamic["RWidget"]();',
+    ].join("\n");
+    expect(migrateSource("fixture.ts", before, { renameWidgetExports: true }).text).toContain(
+      "new tk.Box();",
+    );
+    expect(migrateSource("fixture.ts", before, { renameWidgetExports: true }).text).toContain(
+      'new tk["Window"]();',
+    );
+    expect(migrateSource("fixture.ts", before, { renameWidgetExports: true }).text).toContain(
+      "new dynamic.SplitView();",
+    );
+  });
+
+  test("allows no-path natural-name planning", () => {
+    expect(parseArgs(["--rename-widget-exports"]).renameWidgetExports).toBe(true);
+  });
+
   test("routes legacy widget imports to private modules without renaming app bindings", () => {
     const before = [
       'import { Button, Box, Window as AppWindow, type Widget } from "../sdk/gui/toolkit.ts";',
@@ -329,7 +368,7 @@ describe("migrate-toolkit-class-imports", () => {
     ]);
   });
 
-  test("renames dynamic widget destructuring and leaves excluded collisions alone", () => {
+  test("renames dynamic widget destructuring", () => {
     const before = [
       'const { RButton: Button, RBadge: Badge, RButton, RBox: Box } = await import("../sdk/gui/toolkit.ts");',
       "const a = new Button();",
@@ -340,7 +379,7 @@ describe("migrate-toolkit-class-imports", () => {
 
     expect(migrateSource("fixture.ts", before, { renameWidgetExports: true }).text).toBe(
       [
-        'const { Button, Badge, Button: RButton, RBox: Box } = await import("../sdk/gui/toolkit.ts");',
+        'const { Button, Badge, Button: RButton, Box } = await import("../sdk/gui/toolkit.ts");',
         "const a = new Button();",
         "const b = new Badge();",
         "const c = new RButton();",
@@ -420,7 +459,7 @@ describe("migrate-toolkit-class-imports", () => {
 
   test("merges a clean widget import into the matching toolkit import", () => {
     const before = [
-      'import { RBox as Box } from "../sdk/gui/toolkit.ts";',
+      'import { Box } from "../sdk/gui/toolkit.ts";',
       'import { Button as Action } from "../sdk/gui/widgets/button.ts";',
       'import { accentColor as accent } from "../sdk/gui/widgets/widget.ts";',
     ].join("\n");
@@ -464,7 +503,7 @@ describe("migrate-toolkit-class-imports", () => {
       'import { Box } from "../sdk/gui/widgets/box.ts";',
     ].join("\n");
     expect(migrateSource("fixture.ts", before).text).toBe(
-      'import { RBox as Box } from "../sdk/gui/toolkit.ts";',
+      'import { Box } from "../sdk/gui/toolkit.ts";',
     );
   });
 

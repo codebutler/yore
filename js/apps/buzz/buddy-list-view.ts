@@ -5,7 +5,7 @@
 // IM window. All state is signals in store.ts; this file is UI only.
 
 import {
-  RBox as Box,
+  Box,
   Button,
   Dot,
   Icon,
@@ -13,7 +13,7 @@ import {
   Label,
   Select,
   Span,
-  RWindow as Window,
+  Window,
   accentColor as accent,
   buttonColor as bgButton,
   each,

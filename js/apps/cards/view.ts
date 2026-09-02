@@ -5,8 +5,8 @@
 // this file only builds widgets and wires signals to it.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Button,
   Input,
@@ -15,7 +15,7 @@ import {
   ToolButton,
   Icon,
   SelectList,
-  RSplitView as SplitView,
+  SplitView,
   Dot,
   signal,
   computed,

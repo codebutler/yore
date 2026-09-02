@@ -7,8 +7,8 @@
 // downloader and drives the handle's signals.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Span,
   Icon,
   Button,

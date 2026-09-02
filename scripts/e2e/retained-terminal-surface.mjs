@@ -23,7 +23,7 @@ try {
   }
 
   const initialSize = await page.evaluate(async () => {
-    const [{ TerminalSurface, rRgb }, { DomWidgetRenderer }] = await Promise.all([
+    const [{ TerminalSurface, rgbColor }, { DomWidgetRenderer }] = await Promise.all([
       import("/sdk/gui/toolkit.ts"),
       import("/sdk/platform/renderer/dom-renderer.ts"),
     ]);
@@ -47,7 +47,7 @@ try {
     })
       .absolute()
       .inset(0)
-      .bg(rRgb(0, 0, 0))
+      .bg(rgbColor(0, 0, 0))
       .p(4)
       .boxBorder()
       .onData((bytes) => window.__retainedTerminalInput.push(...bytes));

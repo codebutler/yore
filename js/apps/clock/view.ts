@@ -9,8 +9,8 @@
 // CSS-size × dpr crisp mode).
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Button,
   Canvas,

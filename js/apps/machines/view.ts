@@ -8,8 +8,8 @@
 
 import {
   LabeledToolButton,
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Span,
   Icon,
   Button,
@@ -21,7 +21,7 @@ import {
   Toolbar,
   ListDetail,
   Panel,
-  type RWidget as Widget,
+  type Widget,
   foregroundColor as fg,
   successColor as success,
   windowColor as bgWindow,

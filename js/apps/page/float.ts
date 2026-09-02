@@ -14,7 +14,7 @@
 // a `Rect` — never a node.
 
 import {
-  RBox as Box,
+  Box,
   Button,
   Icon,
   accentColor as accent,

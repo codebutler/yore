@@ -16,7 +16,7 @@ import { mountWindow } from "../app-mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
 import { isMobile } from "../mobile.ts";
 import { on as busOn } from "../bus.ts";
-import type { RWidget as Widget } from "../../sdk/gui/toolkit.ts";
+import type { Widget } from "../../sdk/gui/toolkit.ts";
 import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";
 import {
   ensureOnline,
@@ -64,7 +64,7 @@ let userOpenedModal = false;
 // Toolkit pieces the modal body needs — imported once, on first mount.
 type ToolkitMod = typeof ToolkitModule;
 interface DialupKit {
-  Box: ToolkitMod["RBox"];
+  Box: ToolkitMod["Box"];
   Icon: ToolkitMod["Icon"];
   Button: ToolkitMod["Button"];
   accent: ToolkitMod["accentColor"];
@@ -75,7 +75,7 @@ interface DialupKit {
 let kitPromise: Promise<DialupKit> | null = null;
 function loadKit(): Promise<DialupKit> {
   return (kitPromise ??= import("../../sdk/gui/toolkit.ts").then((m) => ({
-    Box: m.RBox,
+    Box: m.Box,
     Icon: m.Icon,
     Button: m.Button,
     accent: m.accentColor,

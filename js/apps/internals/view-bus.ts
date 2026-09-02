@@ -5,7 +5,7 @@
 // events are lost while the user is on Properties.
 
 import {
-  RBox as Box,
+  Box,
   Label,
   StatusBar,
   EmptyState,
@@ -22,7 +22,7 @@ import {
   px,
   type ReadSignal,
   type Signal,
-  type RWidget as Widget,
+  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { onAny, snapshotProperties, debug as busDebug } from "../../bus.ts";
 import {

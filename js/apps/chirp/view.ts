@@ -9,7 +9,7 @@
 
 import {
   Bold,
-  RBox as Box,
+  Box,
   Button,
   EmptyState,
   Icon,
@@ -23,7 +23,7 @@ import {
   TextArea,
   VideoPlayer,
   AudioPlayer,
-  RWindow as Window,
+  Window,
   bindWidget,
   each,
   em,

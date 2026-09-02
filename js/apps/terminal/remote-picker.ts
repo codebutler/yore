@@ -20,7 +20,7 @@ import { customDialog } from "../../dialog.ts";
 import { on as busOn } from "../../bus.ts";
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
 import {
-  RBox as Box,
+  Box,
   Label,
   Input,
   Notice,

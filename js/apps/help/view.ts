@@ -24,8 +24,8 @@
 // content boundary and opaque markdown recipe; links return as href values.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Icon,
   TabbedPane,
@@ -34,7 +34,7 @@ import {
   NavGroup,
   Tree,
   Span,
-  RSplitView as SplitView,
+  SplitView,
   ListRow,
   bindWidget,
   accentColor as accent,

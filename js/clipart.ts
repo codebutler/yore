@@ -10,7 +10,7 @@
 
 import { customDialog } from "./dialog.ts";
 import {
-  RBox as Box,
+  Box,
   Button,
   FieldLabel,
   Grid,

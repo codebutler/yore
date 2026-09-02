@@ -7,7 +7,7 @@ import { isMobile } from "../mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
 import {
   Icon,
-  RBox as GlyphBox,
+  Box as GlyphBox,
   accent,
   bindWidget,
   computed,

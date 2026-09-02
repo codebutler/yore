@@ -17,7 +17,7 @@
 // on mobile/touch — see shouldShow().
 
 import { isMobile } from "./mobile.ts";
-import { setTooltipProvider } from "../sdk/gui/toolkit.ts";
+import { setTooltipProvider } from "../sdk/gui/internal/legacy/widget.ts";
 import { setWidgetTooltipProvider } from "../sdk/platform/renderer/dom-renderer.ts";
 
 // Micro-sheet for the shared `.yore-tooltip` floater. The tooltip is

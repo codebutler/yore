@@ -10,14 +10,14 @@
 
 import { signal, computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import {
-  RBox as Box,
+  Box,
   Span,
   Button,
   Icon,
   Segmented,
   Tree,
   Notice,
-  RWidget as Widget,
+  Widget,
   InlineCode,
   Table,
   TableHead,

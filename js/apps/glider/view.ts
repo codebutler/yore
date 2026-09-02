@@ -6,8 +6,8 @@
 // and typed renderer state only. Same shape as the Pinball toolkit port.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Button,
   Toolbar,

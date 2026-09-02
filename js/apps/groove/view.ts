@@ -5,15 +5,15 @@
 // actions into it.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Icon,
   Input,
   GhostButton,
   Toolbar,
   ToolButton,
-  RWidget as Widget,
+  Widget,
   Span,
   FieldLabel,
   accentColor as accent,

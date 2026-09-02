@@ -10,14 +10,14 @@
 // inline style; colors come from the token helpers so dark mode flips for free.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   GhostButton,
   Icon,
   StatusBar,
   Spacer,
-  RSplitView as SplitView,
+  SplitView,
   CodeEditor,
   WebView,
   ShareStatus,

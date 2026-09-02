@@ -3,8 +3,8 @@
 // loading/error overlay. Native canvas realization stays renderer-private.
 
 import {
-  RWindow as Window,
-  RBox as Box,
+  Window,
+  Box,
   Label,
   Throbber,
   accentColor as accent,

@@ -3,7 +3,7 @@
 // primitives rather than an app-owned drawing context.
 
 import {
-  RWindow as Window,
+  Window,
   LcdDevice,
   windowColor as bgWindow,
   foregroundColor as fg,

@@ -27,7 +27,13 @@ import { dispatchUrl, isInternalUrl } from "../../url-schemes.ts";
 import { notify } from "../../notify.ts";
 import { beep } from "../../audio.ts";
 import { type KeySample } from "../../../sdk/platform/dom.ts";
-import { Box, Button, rAccent, rForeground, rWarning } from "../../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Button,
+  rAccent as accent,
+  rForeground as fg,
+  rWarning as warning,
+} from "../../../sdk/gui/toolkit.ts";
 import { createXtermRenderer } from "./renderer-xterm.ts";
 import { openSession } from "./session.ts";
 import { openShSession } from "../../ash/sh-session.ts";
@@ -418,7 +424,7 @@ export function createTerminalDriver(
             .rounded(1)
             .pointerEvents("auto")
             .cursor("pointer")
-            .bg(m.exit ? rWarning(0.9) : m.running ? rForeground(0.4) : rAccent(0.65))
+            .bg(m.exit ? warning(0.9) : m.running ? fg(0.4) : accent(0.65))
             .tooltip(m.running ? "Running…" : m.exit === undefined ? "Prompt" : `Exit ${m.exit}`)
             .onClick(() => renderer.scrollToAbsLine(m.line)),
         );

@@ -2,6 +2,8 @@
 // and mobile styling through fluent modifiers; this sheet contains only the
 // document/media rules that cannot be expressed on one retained Widget.
 
+import { styleSheet } from "./style-rule.ts";
+
 let adopted = false;
 let startMenuAdopted = false;
 
@@ -45,7 +47,12 @@ export function adoptTaskbarStyles(): void {
   adopted = true;
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(TASKBAR_CSS);
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  const widgetStyles = styleSheet();
+  document.adoptedStyleSheets = [
+    ...document.adoptedStyleSheets,
+    ...(!document.adoptedStyleSheets.includes(widgetStyles) ? [widgetStyles] : []),
+    sheet,
+  ];
 }
 
 /** Adopts the Start menu's document/media CSS. Widget-local styles remain

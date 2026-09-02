@@ -248,6 +248,8 @@ try {
         if (!bar) return null;
         const barRect = bar.getBoundingClientRect();
         const center = barRect.top + barRect.height / 2;
+        const startButton = document.querySelector("#yore-start-button");
+        const startStyle = startButton ? getComputedStyle(startButton) : null;
         const visible = (node) => node.getBoundingClientRect().width > 0;
         const describe = (node) => {
           const rect = node.getBoundingClientRect();
@@ -255,6 +257,12 @@ try {
         };
         return {
           barHeight: barRect.height,
+          startBackground: startStyle
+            ? {
+                color: startStyle.backgroundColor,
+                image: startStyle.backgroundImage,
+              }
+            : null,
           startGlyphs: [...document.querySelectorAll("#yore-start-button .px-icon")]
             .filter(visible)
             .map(describe),
@@ -273,6 +281,17 @@ try {
       });
       assert.ok(taskbarGeometry);
       assert.equal(taskbarGeometry.barHeight, 28);
+      assert.ok(taskbarGeometry.startBackground);
+      assert.notEqual(
+        taskbarGeometry.startBackground.color,
+        "rgba(0, 0, 0, 0)",
+        `Start button lost its resting background: ${JSON.stringify(taskbarGeometry)}`,
+      );
+      assert.notEqual(
+        taskbarGeometry.startBackground.image,
+        "none",
+        `Start button lost its resting tint: ${JSON.stringify(taskbarGeometry)}`,
+      );
       assert.equal(taskbarGeometry.startGlyphs.length, 1);
       assert.ok(taskbarGeometry.quickGlyphs.length > 0);
       assert.ok(taskbarGeometry.taskButtons.length > 0);

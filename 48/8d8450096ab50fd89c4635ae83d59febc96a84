@@ -1,0 +1,24 @@
+js/taskbar/show-desktop.ts
+  s_c3b6ea9ab7a35c::t_e6ad87dc54ef4e 4-6,130-134
+  s_c3b6ea9ab7a35c::t_3afdf09e7cd58b 135,139-144
+js/taskbar/index.ts
+  s_c3b6ea9ab7a35c::t_e6ad87dc54ef4e 207-219
+scripts/check-retained-widget-layout.mjs
+  s_c3b6ea9ab7a35c::t_e6ad87dc54ef4e 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "488d8450096ab50fd89c4635ae83d59febc96a84",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

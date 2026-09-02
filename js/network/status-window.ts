@@ -16,7 +16,7 @@ import { mountWindow } from "../app-mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
 import { isMobile } from "../mobile.ts";
 import { on as busOn } from "../bus.ts";
-import type { RWidget as RetainedWidget, Widget } from "../../sdk/gui/toolkit.ts";
+import type { RWidget as Widget } from "../../sdk/gui/toolkit.ts";
 import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";
 import {
   ensureOnline,
@@ -36,7 +36,7 @@ type ModalWin = Awaited<ReturnType<typeof mountWindow>>;
 // The modal body's controls, as toolkit WIDGETS (not raw elements) — the
 // controller below drives them entirely through Widget methods
 // (.text/.style/.on/.attr/.setHidden), never `.el`.
-type ModalWidget = Widget | RetainedWidget;
+type ModalWidget = Widget;
 interface ModalEls {
   connect: ModalWidget;
   retry: ModalWidget;
@@ -64,20 +64,24 @@ let userOpenedModal = false;
 // Toolkit pieces the modal body needs — imported once, on first mount.
 type ToolkitMod = typeof ToolkitModule;
 interface DialupKit {
-  Box: ToolkitMod["Box"];
+  Box: ToolkitMod["RBox"];
   Icon: ToolkitMod["Icon"];
   Button: ToolkitMod["Button"];
-  accent: ToolkitMod["accent"];
-  fg: ToolkitMod["fg"];
+  accent: ToolkitMod["rAccent"];
+  fg: ToolkitMod["rForeground"];
+  fr: ToolkitMod["fr"];
+  autoLength: ToolkitMod["autoLength"];
 }
 let kitPromise: Promise<DialupKit> | null = null;
 function loadKit(): Promise<DialupKit> {
   return (kitPromise ??= import("../../sdk/gui/toolkit.ts").then((m) => ({
-    Box: m.Box,
+    Box: m.RBox,
     Icon: m.Icon,
     Button: m.Button,
-    accent: m.accent,
-    fg: m.fg,
+    accent: m.rAccent,
+    fg: m.rForeground,
+    fr: m.fr,
+    autoLength: m.autoLength,
   })));
 }
 
@@ -103,7 +107,7 @@ function setShown(w: ModalWidget, on: boolean) {
 // stats grid; right-aligned action row). Mobile (Windows CE) fills the
 // window: hero grows, body claims the middle, actions stretch to the bottom.
 function buildDialupBody(kit: DialupKit): { root: Widget; els: ModalEls } {
-  const { Box, Button, Icon, accent, fg } = kit;
+  const { Box, Button, Icon, accent, fg, fr, autoLength } = kit;
   const mobile = isMobile();
 
   // Bare `px-icon px-modem` sprite span — the classic markup used a single
@@ -135,7 +139,7 @@ function buildDialupBody(kit: DialupKit): { root: Widget; els: ModalEls } {
     .bottom(0)
     .w("0%")
     .bg(accent(0.5))
-    .transition("width", 250, "linear");
+    .motion(["width"], 250, "linear");
   const progressWrap = new Box()
     .h(6)
     .bg(accent(0.06))
@@ -160,8 +164,8 @@ function buildDialupBody(kit: DialupKit): { root: Widget; els: ModalEls } {
   const statTx = statValue();
   const statRx = statValue();
   const stats = new Box()
-    .gridCols("1fr auto")
-    .gap("2px 12px")
+    .gridTracks([fr(1), autoLength()])
+    .gaps(2, 12)
     .padY(8)
     .padX(10)
     .bg(accent(0.04))
@@ -211,7 +215,7 @@ function buildDialupBody(kit: DialupKit): { root: Widget; els: ModalEls } {
     // flex-start; the buttons fill the row via `.grow()` (flex:1 1 auto)
     // regardless, so no justify is needed here.
     actions.padT(14).padX(24).padB(14);
-    actions.padB("calc(14px + env(safe-area-inset-bottom))");
+    actions.padBSafeArea(14);
   } else {
     actions.justify("end").padT(10).padX(14).padB(14);
   }

@@ -1,0 +1,44 @@
+js/apps/sheet/view.ts
+  s_0599f212d2213c::t_d11a8a4b341fbb 25-28,102,121-122,149-151,156,159-160,175-176,183-184
+scripts/migrate-toolkit-class-imports.mjs
+  s_0599f212d2213c::t_c169130cfb876e 133,137,143,226-227,344,381-382,388,399,407-408,422,453-456
+  s_0599f212d2213c::t_92f3e387e1c651 36-50,205,207,215,217,383-387,389-398,400-406,459,484,507,575,589,633,647,708-710
+  s_0599f212d2213c::t_2103aac1e27247 138
+  s_0599f212d2213c::t_076b92ac7d7849 229-230,232
+  s_0599f212d2213c::t_41e904475c9347 561,620,701,737,742,759,776-779
+  s_0599f212d2213c::t_e497b993d692b5 585,643
+js/apps/terminal/remote-picker.ts
+  s_0599f212d2213c::t_d11a8a4b341fbb 29-30,112-113,141
+js/apps/wine/view.ts
+  s_0599f212d2213c::t_d11a8a4b341fbb 34,72
+js/apps/terminal/view.ts
+  s_0599f212d2213c::t_d11a8a4b341fbb 24-25,77,79,140-141,143
+js/apps/burst/panels.ts
+  s_0599f212d2213c::t_d11a8a4b341fbb 42-46,258-259,326,352,402,412,860-861,867-868,870
+js/apps/burst/view.ts
+  s_0599f212d2213c::t_d11a8a4b341fbb 26,78-79
+scripts/migrate-toolkit-class-imports.test.js
+  s_0599f212d2213c::t_ea8e4362be21b7 72,81-99,101-119
+  s_0599f212d2213c::t_b30befa81526e7 121-133,298,301
+  s_0599f212d2213c::t_6319dce83e9f86 120
+js/apps/filer/view.ts
+  s_0599f212d2213c::t_d11a8a4b341fbb 28-30,125-128,150,156
+js/apps/slide/view.ts
+  s_0599f212d2213c::t_d11a8a4b341fbb 29,89,100,156,197,202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "a3569f694b1e0c546f68fdeeceeab67b62e340b2",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

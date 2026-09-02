@@ -11,6 +11,7 @@ import {
   Canvas,
   CameraSource,
   Wasm4Console,
+  TerminalSurface,
   Checkbox,
   CodeBlock,
   ContentFrame,
@@ -571,6 +572,61 @@ test("WASM-4 console keeps its native launcher behind semantic commands", () => 
     id: console.id,
     action: { type: "show-error", message: "bad cart" },
   });
+});
+
+test("terminal surface keeps xterm behind a byte-duplex capability", () => {
+  const renderer = new RecordingRenderer();
+  const input: number[][] = [];
+  const sizes: Array<{ cols: number; rows: number }> = [];
+  const terminal = new TerminalSurface({
+    fontFamily: "'VT323', monospace",
+    fontSize: 16,
+    cursorBlink: true,
+    convertEol: false,
+    scrollback: 2000,
+  })
+    .onData((bytes) => input.push([...bytes]))
+    .onTerminalResize((size) => sizes.push(size));
+
+  expect(terminal.snapshot()).toMatchObject({
+    kind: "terminal-surface",
+    state: {
+      content: {
+        terminalSurface: {
+          fontFamily: "'VT323', monospace",
+          fontSize: 16,
+          cursorBlink: true,
+          convertEol: false,
+          scrollback: 2000,
+        },
+      },
+      interactions: { terminalData: true, terminalResize: true },
+    },
+  });
+  expect(() => terminal.fit()).toThrow("terminal surface is not mounted");
+
+  terminal.mount(renderer, "terminal-surface");
+  const output = new Uint8Array([27, 91, 50, 74]);
+  terminal.write(output);
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "terminal-surface",
+    id: terminal.id,
+    action: { type: "write", bytes: output },
+  });
+
+  renderer.commandResults.push({ type: "terminal-size", size: { cols: 80, rows: 24 } });
+  expect(terminal.fit()).toEqual({ cols: 80, rows: 24 });
+  terminal.focusTerminal();
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "terminal-surface",
+    id: terminal.id,
+    action: { type: "focus" },
+  });
+
+  renderer.emit({ type: "terminal-data", id: terminal.id, bytes: new Uint8Array([97]) });
+  renderer.emit({ type: "terminal-resize", id: terminal.id, size: { cols: 100, rows: 32 } });
+  expect(input).toEqual([[97]]);
+  expect(sizes).toEqual([{ cols: 100, rows: 32 }]);
 });
 
 test("trusted documents and navigation groups remain closed retained composition", () => {

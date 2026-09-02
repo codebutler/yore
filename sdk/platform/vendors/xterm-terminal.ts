@@ -151,16 +151,23 @@ function loadXtermCss(): Promise<CSSStyleSheet> {
 }
 const xtermCssRoots = new WeakSet<Node>();
 function ensureXtermCss(el: HTMLElement): void {
-  const rootNode = el.getRootNode() as ShadowRoot | Document | null;
-  if (!rootNode || xtermCssRoots.has(rootNode)) return;
-  xtermCssRoots.add(rootNode);
   loadXtermCss()
     .then((sheet) => {
+      // Retained capabilities are realized before their root is appended to
+      // the mount target. Resolve the native root only after the stylesheet
+      // fetch settles; capturing getRootNode() above would retain the detached
+      // host itself and silently miss the eventual document/shadow root.
+      const rootNode = el.getRootNode();
+      if (!(rootNode instanceof Document || rootNode instanceof ShadowRoot)) return;
+      if (xtermCssRoots.has(rootNode)) return;
+      xtermCssRoots.add(rootNode);
       if (!rootNode.adoptedStyleSheets.includes(sheet)) {
         rootNode.adoptedStyleSheets = [...rootNode.adoptedStyleSheets, sheet];
       }
     })
-    .catch(() => {});
+    .catch((error: unknown) => {
+      console.warn("[xterm-terminal] could not adopt xterm.css:", error);
+    });
 }
 
 /** A minimal xterm.js terminal — write/read/resize/focus/dispose only, no

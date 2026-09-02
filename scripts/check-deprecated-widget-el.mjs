@@ -16,7 +16,6 @@ const ceilings = new Map([
   ["js/apps/executor/rootless-window.ts", 7],
   ["js/apps/flash/flash-window.ts", 1],
   ["js/apps/machines/backends/screen.ts", 2],
-  ["js/apps/machines/backends/tinyemu.ts", 1],
   ["js/apps/mandelbrot/index.ts", 1],
   ["js/apps/retro/retro-window.ts", 1],
   ["js/apps/scummvm/scummvm-window.ts", 1],

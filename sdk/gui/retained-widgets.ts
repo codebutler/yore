@@ -130,6 +130,9 @@ import { RCameraSource } from "./widgets/camera-source.ts";
 export { RWasm4Console } from "./widgets/wasm4-console.ts";
 import { RWasm4Console } from "./widgets/wasm4-console.ts";
 
+export { RTerminalSurface, type TerminalSurfaceOptions } from "./widgets/terminal-surface.ts";
+import { RTerminalSurface } from "./widgets/terminal-surface.ts";
+
 export { RWebView } from "./widgets/web-view.ts";
 import { RWebView } from "./widgets/web-view.ts";
 export { RContentFrame } from "./widgets/content-frame.ts";
@@ -409,6 +412,7 @@ export {
   RVideoPlayer as VideoPlayer,
   RCameraSource as CameraSource,
   RWasm4Console as Wasm4Console,
+  RTerminalSurface as TerminalSurface,
   RWebView as WebView,
   RContentFrame as ContentFrame,
   REngineSurface as EngineSurface,

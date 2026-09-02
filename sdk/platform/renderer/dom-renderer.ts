@@ -32,6 +32,7 @@ import type {
   RetainedSnapshot,
   RgbColor,
   SemanticsState,
+  TerminalSurfaceAction,
   ThemeColor,
   WidgetId,
   WidgetKind,
@@ -47,6 +48,7 @@ import { EngineSurface } from "../engine-surface.ts";
 import { AssistantCharacterSurface } from "./assistant-character.ts";
 import { DomCanvasSurface } from "./canvas-surface.ts";
 import { CameraSource } from "../camera-source.ts";
+import { TerminalSurface } from "../terminal-surface.ts";
 import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../vendors/wasm4.ts";
 import { eventInText, wordAtPoint } from "../dom.ts";
 
@@ -66,6 +68,7 @@ interface Attachment {
   richTextProfile: RichTextProfile | null;
   codeEditor: CodeEditorSurface | null;
   engineSurface: EngineSurface | null;
+  terminalSurface: TerminalSurface | null;
   assistantCharacter: AssistantCharacterSurface | null;
   canvasSurface: DomCanvasSurface | null;
   cameraSource: CameraSource | null;
@@ -412,6 +415,7 @@ function elementFor(
     case "canvas":
       return document.createElement("canvas");
     case "engine-surface":
+    case "terminal-surface":
     case "wasm4-console":
       return document.createElement("div");
     case "media-player":
@@ -1698,6 +1702,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     richTextProfile: null,
     codeEditor: null,
     engineSurface: null,
+    terminalSurface: null,
     assistantCharacter: null,
     canvasSurface: null,
     cameraSource: null,
@@ -1760,6 +1765,20 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
       },
     });
     attachment.engineSurface = surface;
+    attachment.capabilityDisposers.push(() => surface.dispose());
+  }
+  if (snapshot.kind === "terminal-surface") {
+    const state = snapshot.state.content.terminalSurface;
+    if (!state) throw new Error("retained terminal surface requires initial state");
+    const surface = new TerminalSurface(attachment.element, state, {
+      onData: (bytes) => {
+        tree.events({ type: "terminal-data", id: attachment.id, bytes });
+      },
+      onResize: (size) => {
+        tree.events({ type: "terminal-resize", id: attachment.id, size });
+      },
+    });
+    attachment.terminalSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "wasm4-console") {
@@ -2020,6 +2039,16 @@ function engineSurfaceCommand(attachment: Attachment, action: EngineSurfaceActio
   const surface = attachment.engineSurface;
   if (!surface) throw new Error("engine-surface command requires an engine-surface capability");
   surface.command(action);
+}
+
+function terminalSurfaceCommand(
+  attachment: Attachment,
+  action: TerminalSurfaceAction,
+): RenderResult {
+  const surface = attachment.terminalSurface;
+  if (!surface) throw new Error("terminal-surface command requires a terminal capability");
+  const size = surface.command(action);
+  return size ? { type: "terminal-size", size } : { type: "none" };
 }
 
 function cameraSourceCommand(
@@ -2807,6 +2836,8 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
       case "engine-surface":
         engineSurfaceCommand(current, command.action);
         return { type: "none" };
+      case "terminal-surface":
+        return terminalSurfaceCommand(current, command.action);
       case "camera-source":
         return cameraSourceCommand(tree, current, command.action);
       case "wasm4-console":

@@ -29,6 +29,11 @@ import type {
 import type { MediaPlayerAction } from "./media-player-contract.ts";
 import type { CameraFrame, CameraSourceAction } from "./camera-source-contract.ts";
 import type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
+import type {
+  TerminalSurfaceAction,
+  TerminalSurfaceSize,
+  TerminalSurfaceState,
+} from "./terminal-surface-contract.ts";
 
 export type {
   EngineSurfaceAction,
@@ -47,6 +52,11 @@ export type {
   FrameTarget,
 } from "./camera-source-contract.ts";
 export type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
+export type {
+  TerminalSurfaceAction,
+  TerminalSurfaceSize,
+  TerminalSurfaceState,
+} from "./terminal-surface-contract.ts";
 
 export type {
   RichTextAction,
@@ -136,6 +146,7 @@ export type WidgetKind =
   | "web-view"
   | "html-document"
   | "engine-surface"
+  | "terminal-surface"
   | "wasm4-console";
 
 export type Length =
@@ -652,6 +663,7 @@ export interface ContentState {
   readonly richTextProfile?: RichTextProfile;
   readonly codeEditor?: CodeEditorState;
   readonly engineSurface?: EngineSurfaceState;
+  readonly terminalSurface?: TerminalSurfaceState;
   readonly tooltip?: string;
   readonly canvasScene?: CanvasSceneState;
   readonly canvasSurface?: CanvasSurfaceState;
@@ -810,6 +822,8 @@ export interface InteractionState {
   readonly engineSurfaceLocation?: boolean;
   readonly engineSurfaceTitle?: boolean;
   readonly engineSurfaceNewWindow?: boolean;
+  readonly terminalData?: boolean;
+  readonly terminalResize?: boolean;
   readonly mediaLoaded?: boolean;
   readonly mediaTime?: boolean;
   readonly mediaPlaying?: boolean;
@@ -901,6 +915,11 @@ export type RenderCommand =
       readonly id: WidgetId;
       readonly action: EngineSurfaceAction;
     }
+  | {
+      readonly type: "terminal-surface";
+      readonly id: WidgetId;
+      readonly action: TerminalSurfaceAction;
+    }
   | { readonly type: "media-player"; readonly id: WidgetId; readonly action: MediaPlayerAction }
   | { readonly type: "camera-source"; readonly id: WidgetId; readonly action: CameraSourceAction }
   | {
@@ -920,6 +939,7 @@ export type RenderResult =
   | { readonly type: "text-selection"; readonly selection: TextSelection | null }
   | { readonly type: "rich-text"; readonly result: RichTextResult }
   | { readonly type: "code-editor"; readonly result: CodeEditorResult }
+  | { readonly type: "terminal-size"; readonly size: TerminalSurfaceSize }
   | {
       readonly type: "canvas-context";
       readonly context: OffscreenCanvasRenderingContext2D;
@@ -1061,6 +1081,12 @@ export type RetainedEvent =
     }
   | { readonly type: "engine-surface-title"; readonly id: WidgetId; readonly title: string }
   | { readonly type: "engine-surface-new-window"; readonly id: WidgetId; readonly url: string }
+  | { readonly type: "terminal-data"; readonly id: WidgetId; readonly bytes: Uint8Array }
+  | {
+      readonly type: "terminal-resize";
+      readonly id: WidgetId;
+      readonly size: TerminalSurfaceSize;
+    }
   | { readonly type: "media-loaded"; readonly id: WidgetId }
   | {
       readonly type: "media-time";

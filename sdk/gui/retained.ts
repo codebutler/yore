@@ -145,6 +145,8 @@ function interactionFor(type: RetainedEvent["type"]): keyof InteractionState {
   if (type === "engine-surface-location") return "engineSurfaceLocation";
   if (type === "engine-surface-title") return "engineSurfaceTitle";
   if (type === "engine-surface-new-window") return "engineSurfaceNewWindow";
+  if (type === "terminal-data") return "terminalData";
+  if (type === "terminal-resize") return "terminalResize";
   if (type === "media-loaded") return "mediaLoaded";
   if (type === "media-time") return "mediaTime";
   if (type === "media-playing") return "mediaPlaying";
@@ -428,6 +430,20 @@ export class RetainedNode {
     phase: RetainedEventPhase = "bubble",
   ): this {
     return this.#on("engine-surface-new-window", handler, phase);
+  }
+
+  onTerminalDataEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "terminal-data" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("terminal-data", handler, phase);
+  }
+
+  onTerminalResizeEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "terminal-resize" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("terminal-resize", handler, phase);
   }
 
   onMediaLoadedEvent(

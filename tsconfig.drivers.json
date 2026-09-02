@@ -26,7 +26,6 @@
     "js/apps/flash/flash-window.ts",
     "js/apps/flash/player.ts",
     "js/apps/machines/backends/screen.ts",
-    "js/apps/machines/backends/tinyemu.ts",
     "js/apps/machines/screen-host.ts",
     "js/apps/omnia/reader-host.ts",
     "js/apps/retro/retro-window.ts",

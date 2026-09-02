@@ -7,13 +7,12 @@
 // TEXT console (console=hvc0) — so this backend mounts an xterm.js terminal into
 // the VM window's screen host and bridges the guest's virtio-console to it. The
 // emulator itself runs in tinyemu-worker.ts (the workers rule); this adapter
-// owns only the terminal DOM + the worker wiring.
+// owns only the retained terminal capability + worker wiring. The renderer
+// privately realizes xterm.js.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
-// tsconfig.nodom.json. The xterm.js terminal is
-// `sdk/platform/vendors/xterm-terminal.ts`'s `createRawXtermTerminal()` — the
-// vendored bundle (a DOM-owning third party) is only ever imported from
-// sdk/platform/vendors/**, never from an app.
+// tsconfig.nodom.json. App code speaks only TerminalSurface's byte/geometry
+// vocabulary; the vendored DOM-owning terminal stays below the renderer.
 
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.ts";
@@ -22,9 +21,7 @@ import { TINYEMU_PROFILES, type TinyEmuConfig } from "./tinyemu-catalog.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
 import { createActivityEmitter } from "./device-activity.ts";
-import { createRawXtermTerminal } from "../../../../sdk/platform/vendors/xterm-terminal.ts";
-import { observeElementSize } from "../../../../sdk/platform/dom.ts";
-import { Box } from "../../../../sdk/gui/toolkit.ts";
+import { TerminalSurface, rRgb, type Box } from "../../../../sdk/gui/toolkit.ts";
 import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 
 // Guest NIC MAC allocation on the shared vnet bridge — a module-level counter
@@ -89,8 +86,6 @@ type WorkerMsg =
   | WorkerLogMsg
   | WorkerSaveDiskMsg;
 
-const enc = new TextEncoder();
-
 export const tinyemuBackend: Backend = {
   id: "tinyemu",
   label: "TinyEMU (RISC-V)",
@@ -120,21 +115,23 @@ export const tinyemuBackend: Backend = {
       };
     }
 
-    // Mount surface: fill the screen host with a dark terminal panel.
-    const mount = new Box().absolute().inset(0).bg("#000").p(4).boxBorder();
-    container.child(mount);
-    const mountElement = mount.__deprecated_el;
-
-    const term = createRawXtermTerminal({
+    // Fill the screen host with a retained byte-duplex terminal. The guest
+    // already emits CRLF, so xterm's convertEol stays off.
+    const terminal = new TerminalSurface({
       fontFamily: "'VT323', monospace",
       fontSize: 16,
       cursorBlink: true,
-      convertEol: false, // the guest tty already emits CRLF
+      convertEol: false,
       scrollback: 2000,
-    });
-    term.open(mountElement);
-    term.fit();
-    term.focus();
+    })
+      .absolute()
+      .inset(0)
+      .bg(rRgb(0, 0, 0))
+      .p(4)
+      .boxBorder();
+    container.child(terminal);
+    const initialSize = terminal.fit();
+    terminal.focusTerminal();
 
     const worker = new Worker(new URL("./tinyemu-worker.ts", import.meta.url), { type: "module" });
 
@@ -171,7 +168,7 @@ export const tinyemuBackend: Backend = {
           bootResolve();
           break;
         case "console":
-          term.write(m.bytes);
+          terminal.write(m.bytes);
           break;
         case "net-send":
           netBridge?.deliver(m.frame);
@@ -205,16 +202,13 @@ export const tinyemuBackend: Backend = {
     worker.onerror = (ev) => bootReject(new Error(ev.message || "tinyemu worker crashed"));
 
     // Keystrokes → the guest tty.
-    term.onData((s: string) => {
-      const bytes = enc.encode(s);
+    terminal.onData((bytes) => {
       worker.postMessage({ type: "input", bytes }, [bytes.buffer]);
     });
     // xterm reflows → tell the guest the new tty winsize.
-    term.onResize((cols, rows) => {
+    terminal.onTerminalResize(({ cols, rows }) => {
       worker.postMessage({ type: "resize", cols, rows });
     });
-    // Re-fit on window resize.
-    const offResize = observeElementSize(mountElement, () => term.fit());
 
     onProgress?.({ loaded: 0, fileName: "riscv64 guest" });
     let diskOverlayBuf: ArrayBuffer | null = null;
@@ -233,8 +227,8 @@ export const tinyemuBackend: Backend = {
         cmdline: config.cmdline,
         net: !!config.net,
         fs9p: !!config.pcVfs9p,
-        cols: term.cols,
-        rows: term.rows,
+        cols: initialSize.cols,
+        rows: initialSize.rows,
         diskOverlay: diskOverlayBuf,
       },
       transfer,
@@ -314,10 +308,8 @@ export const tinyemuBackend: Backend = {
         ninepBridge?.close(); // late 9P server replies drop, don't post to a dead worker
         unregisterVmDns?.();
         netPort?.detach();
-        offResize();
         worker.terminate();
-        term.dispose();
-        mount.dispose();
+        terminal.dispose();
       },
     };
   },

@@ -210,6 +210,10 @@ export function createDesktopBuzz(): Box {
     const hovered = signal(false);
     const cell = new Box()
       .rounded(1)
+      .color(fg(0.9))
+      .size(14)
+      .letterSpacing(0.05)
+      .lineHeight("18px")
       .cursor("pointer")
       .ariaLabel(`Desktop ${i + 1}`)
       .radioControl()

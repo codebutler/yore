@@ -1,36 +1,27 @@
-// Filer view — the outer chrome (toolbar / places sidebar / find bar /
-// status bar), built on the toolkit. The actual folder listing (icon grid
-// OR list table — marquee select, drag/drop to desktop, inline rename,
-// context menus) stays the shared `js/folder-view.js` module: it's
-// genuinely DOM-bound machinery shared with the file picker, so dom-host.js
-// adopts its element into `bodyMount` via the `hostEl` escape hatch rather
-// than reimplementing marquee/DnD/rename on top of a toolkit primitive.
-// Same for the breadcrumb/typed-path bar (`js/path-bar.js`, adopted into
-// `pathBarMount`). The places sidebar IS toolkit-native (the `Tree`
-// widget, driven by store.ts's TreeStoreController) and the find bar IS
-// toolkit-native (`SearchField`, driven by store.ts's `walkFind`).
+// Filer view — toolbar, places sidebar, folder body host, find bar, and
+// status bar composed as one semantic toolkit tree. Shared folder and path
+// widgets are replaced through the two public Box hosts as navigation changes.
 
 import {
   Tree,
   StatusToggle,
   Toolbar,
   ViewToggle,
-  accent,
-  Box as PathBarBox,
+  Window,
+  Box,
   Button,
   Icon,
   Label,
   SearchField,
   StatusBar,
+  SplitView,
   buttonColor as bgButton,
   accentColor,
   foregroundColor as fg,
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
-import { Window } from "../../../sdk/gui/internal/legacy/window.ts";
-import { Box } from "../../../sdk/gui/internal/legacy/box.ts";
-import { SplitView } from "../../../sdk/gui/internal/legacy/split-view.ts";
 import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import type { TreeNodeData } from "./store.ts";
 
@@ -38,7 +29,7 @@ export type FilerViewMode = "icons" | "list";
 
 export interface FilerViewHandle {
   root: Window;
-  pathBarBox: PathBarBox;
+  pathBarBox: Box;
   bodyHost: Box;
   tree: Tree;
   viewMode: Signal<FilerViewMode>;
@@ -52,6 +43,15 @@ export interface FilerViewHandle {
   findField: SearchField;
 }
 
+interface FilerViewOptions {
+  treeRoots: () => TreeNodeData[];
+  treeExpanded: () => Set<string>;
+  onTreeSelect: (path: string) => void;
+  onTreeToggle: (path: string, expand: boolean) => void;
+  onTreeContext: (id: string, x: number, y: number) => void;
+  initialPath: string;
+}
+
 function toTreeNode(n: TreeNodeData): TreeNode {
   return {
     id: n.id,
@@ -61,17 +61,7 @@ function toTreeNode(n: TreeNodeData): TreeNode {
   };
 }
 
-export function buildFilerView(
-  chrome: WindowChrome,
-  opts: {
-    treeRoots: () => TreeNodeData[];
-    treeExpanded: () => Set<string>;
-    onTreeSelect: (path: string) => void;
-    onTreeToggle: (path: string, expand: boolean) => void;
-    onTreeContext: (id: string, x: number, y: number) => void;
-    initialPath: string;
-  },
-): FilerViewHandle {
+function filerView(chrome: WindowChrome, opts: FilerViewOptions): FilerViewHandle {
   const viewMode = signal<FilerViewMode>("icons");
   const sidebarVisible = signal(true);
   const findVisible = signal(false);
@@ -98,7 +88,7 @@ export function buildFilerView(
     .flex("0 0 168px")
     .minH(0)
     .minW(0)
-    .bg(accent(0.03))
+    .bg(accentColor(0.03))
     .padY(4)
     .child(tree);
 
@@ -131,7 +121,7 @@ export function buildFilerView(
     .child(new Icon("search").w(15).h(15))
     .onClick(() => findVisible.set(!findVisible.get()));
 
-  const pathBarBox = new PathBarBox().grow().minW(0);
+  const pathBarBox = new Box().grow().minW(0);
 
   // The standard yore-toolbar band (gap/padding/border/tint come from the
   // widget). items("stretch") is a deliberate override of the toolbar's
@@ -179,9 +169,8 @@ export function buildFilerView(
     tipOff: "Show sidebar",
   });
   const statusLabel = new Label().selectable().bindText(statusText);
-  const retainedStatus = new StatusBar().gap(6).child(sidebarToggle).child(statusLabel);
-  const status = new Box();
-  status.child(retainedStatus);
+  const statusBar = new StatusBar().gap(6).child(sidebarToggle).child(statusLabel);
+  const status = new Box().child(statusBar);
 
   // The toolbar + find bar span the FULL window width, above both the
   // sidebar and the folder view (the classic root.appendChild(toolbar)
@@ -206,7 +195,7 @@ export function buildFilerView(
     .child(status);
 
   // Reflect the tree store's initial data + expansion into the widget;
-  // dom-host.js calls `refreshTreeWidget` again on every store change.
+  // filer-window.ts calls `refreshTreeWidget` again on every store change.
   tree.nodes(opts.treeRoots().map(toTreeNode)).expanded(opts.treeExpanded());
 
   return {
@@ -226,7 +215,11 @@ export function buildFilerView(
   };
 }
 
-// Re-exported so dom-host.js can call it after every tree store change
+export function buildFilerView(chrome: WindowChrome, opts: FilerViewOptions) {
+  return mountView(chrome, () => filerView(chrome, opts));
+}
+
+// Re-exported so filer-window.ts can call it after every tree store change
 // without reaching into the handle's closures.
 export function refreshTreeWidget(
   tree: Tree,

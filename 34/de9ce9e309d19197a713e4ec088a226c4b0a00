@@ -1,0 +1,23 @@
+js/boot-session.ts
+  s_0599f212d2213c::t_047b7771b4b258 224-226,232-236,241-244,247-251,253
+  s_0599f212d2213c::t_3fe3d0dbad4e05 185-195,216,220-221,237-240,245-246,252,445,460
+  s_0599f212d2213c::t_4982769895793d 34,119-120,156,163,532
+sdk/gui/view.ts
+  s_0599f212d2213c::t_e57c48b559c584 93,186-187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "34de9ce9e309d19197a713e4ec088a226c4b0a00",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

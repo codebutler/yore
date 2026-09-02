@@ -204,24 +204,19 @@ export function initTaskbar(): Widget {
         .borderTop(rAccent(0.35), upright ? 1 : 0);
     }),
   );
-  const showDesktop = createShowDesktop()
-    .controlId("yore-show-desktop")
-    .bindStyle(
-      "display",
-      computed(() => (mobile ? "none" : "inline-flex")),
-    )
-    .bindStyle(
-      "padding",
-      computed(() => (vertical.get() ? "8px 0" : "0 8px")),
-    )
-    .bindStyle(
-      "border-left",
-      computed(() => (vertical.get() ? "0" : `1px solid ${GROUP_RULE}`)),
-    )
-    .bindStyle(
-      "border-top",
-      computed(() => (vertical.get() ? `1px solid ${GROUP_RULE}` : "0")),
-    );
+  const showDesktop = createShowDesktop().controlId("yore-show-desktop");
+  if (mobile) showDesktop.hidden();
+  else showDesktop.inlineFlex();
+  showDesktop.own(
+    effect(() => {
+      const upright = vertical.get();
+      showDesktop
+        .padY(upright ? 8 : 0)
+        .padX(upright ? 0 : 8)
+        .borderLeft(rAccent(0.35), upright ? 0 : 1)
+        .borderTop(rAccent(0.35), upright ? 1 : 0);
+    }),
+  );
 
   root.children([start, quickLaunch, tasks, tray, clock, buzz, showDesktop]);
   root.own(initStartMenu());

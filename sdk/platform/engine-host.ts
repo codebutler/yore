@@ -600,6 +600,29 @@ export function serveBootFetch(urlSuffix: string, bytes: Uint8Array, contentType
 
 export function createEngineHost(opts: EngineHostOpts): EngineHost {
   const canvasElHandle = document.createElement("canvas");
+  opts.attach.append(canvasElHandle);
+  return createEngineHostForCanvas(opts, canvasElHandle, true);
+}
+
+/**
+ * Bind the engine-host capability to a canvas already created by a retained
+ * renderer capability. This stays inside sdk/platform: app code receives only
+ * the value-shaped EngineSurface registration, never the native canvas.
+ */
+export function createEngineHostOnCanvas(
+  canvas: HTMLCanvasElement,
+  opts: Omit<EngineHostOpts, "attach">,
+): EngineHost {
+  const attach = canvas.parentElement;
+  if (!attach) throw new Error("engine-host: retained canvas has no host");
+  return createEngineHostForCanvas({ ...opts, attach }, canvas, false);
+}
+
+function createEngineHostForCanvas(
+  opts: EngineHostOpts,
+  canvasElHandle: HTMLCanvasElement,
+  replaceCanvasOnTeardown: boolean,
+): EngineHost {
   canvasElHandle.setAttribute("id", opts.canvasId);
   if (opts.tabIndex != null) canvasElHandle.setAttribute("tabindex", String(opts.tabIndex));
   if (opts.size) {
@@ -615,8 +638,6 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
       return () => controller.abort();
     })();
   }
-  opts.attach.append(canvasElHandle);
-
   const rawEl = canvasElHandle;
   if (!(rawEl instanceof HTMLCanvasElement)) {
     throw new Error("engine-host: created element is not a <canvas>");
@@ -821,8 +842,9 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
     },
 
     async teardown(teardownOpts: EngineTeardownOpts = {}): Promise<void> {
-      // The refocus guard lives on the WINDOW frame, not the canvas — the
-      // clone/replace below can't drop it, so dispose it explicitly first.
+      // The refocus guard lives on the WINDOW frame, not the canvas — neither
+      // clone/replace nor retained-host removal can drop it, so dispose it
+      // explicitly first.
       disposeRefocusGuard?.();
       disposeRefocusGuard = null;
       if (teardownOpts.suppressErrorsMatching) {
@@ -849,11 +871,13 @@ export function createEngineHost(opts: EngineHostOpts): EngineHost {
           /* already closed */
         }
       }
-      // SDL2's input listeners are attached to canvas + window. Replacing
-      // the canvas with a clone drops the canvas-side ones; the window-side
-      // ones are dropped by dropJSEventListeners below (they DON'T leak
-      // harmlessly — see the rules doc's "classic-script globals" section).
-      if (canvas.parentNode) {
+      // SDL2's input listeners are attached to canvas + window. A host-owned
+      // canvas is replaced with a clone to drop canvas-side listeners; a
+      // renderer-owned canvas is removed with its retained capability instead.
+      // Window-side listeners are dropped by dropJSEventListeners below (they
+      // DON'T leak harmlessly — see the rules doc's "classic-script globals"
+      // section).
+      if (replaceCanvasOnTeardown && canvas.parentNode) {
         const clone = canvas.cloneNode(false) as HTMLCanvasElement;
         canvas.parentNode.replaceChild(clone, canvas);
       }

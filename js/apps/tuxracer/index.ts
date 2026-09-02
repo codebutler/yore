@@ -1,13 +1,11 @@
 // Extreme Tux Racer — the TuxRacer.js WebGL2 port (vendor/tuxracer/), hosted in
-// a single yore-window. This is an sdk/gui toolkit app: index.ts (lifecycle,
-// DOM-free), view.ts (window UI, DOM-free — just the black stage host), and
-// tuxracer-window.ts (the DOM-owning WebGL host, an `any`-typed driver behind
-// the view's `.hostEl()` host). Same split as Cam / ClassiCube.
+// a single yore-window. The app tree is fully retained; the renderer-injected
+// platform adapter owns the vendored engine's native canvas and HUD nodes.
 //
 // The engine fetches its own GPL assets from vendor/tuxracer/assets/ and runs
 // its own RAF loop; the driver's boot() returns a handle we stop on quit. The
-// engine isn't a classic SDL/emscripten glue app, so it doesn't take the shared
-// emulator slot.
+// The engine isn't a classic SDL/emscripten glue app, so it doesn't take the
+// shared emulator slot.
 
 import { toolkitApp } from "../../gui-app.ts";
 import { buildTuxRacerView } from "./view.ts";

@@ -13,10 +13,10 @@ import {
   RListbox,
   Span,
   percent,
-  rAccent,
-  rForeground,
-  rInput,
-  rTransparent,
+  rAccent as accent,
+  rForeground as fg,
+  rInput as input,
+  rTransparent as transparent,
   type RWidget,
 } from "../sdk/gui/toolkit.ts";
 
@@ -95,8 +95,8 @@ function initializePathBar(
     .items("stretch")
     .flexNone()
     .boxBorder()
-    .border(rAccent(0.35))
-    .bg(rAccent(0.06));
+    .border(accent(0.35))
+    .bg(accent(0.06));
   root.child(navBox);
 
   const crumbsBox = new RBox()
@@ -110,8 +110,8 @@ function initializePathBar(
     .padR(24)
     .padY(4)
     .boxBorder()
-    .border(rAccent(0.35))
-    .bg(rAccent(0.06));
+    .border(accent(0.35))
+    .bg(accent(0.06));
   root.child(crumbsBox);
 
   let navButtons: GhostButton[] = [];
@@ -128,14 +128,14 @@ function initializePathBar(
       .w(28)
       .padX(0)
       .padY(0)
-      .color(rForeground(0.9))
+      .color(fg(0.9))
       .noBorder()
-      .hover((style) => style.bg(rAccent(0.12)))
-      .active((style) => style.bg(rAccent(0.12)))
+      .hover((style) => style.bg(accent(0.12)))
+      .active((style) => style.bg(accent(0.12)))
       .ariaLabel(label)
       .tooltip(label)
       .child(new Icon(icon).w(16).h(16));
-    if (!first) button.borderLeft(rAccent(0.35));
+    if (!first) button.borderLeft(accent(0.35));
     if (disabled) button.disabled().opacity(0.4).cursor("default");
     else if (activate) button.onClick(() => activate());
     return button;
@@ -314,10 +314,10 @@ function initializePathBar(
       .padX(0)
       .padY(0)
       .noBorder()
-      .color(editMode ? rAccent() : rAccent(0.6))
+      .color(editMode ? accent() : accent(0.6))
       .opacity(editMode ? 1 : 0)
-      .hover((style) => style.bg(rAccent(0.15)))
-      .active((style) => style.bg(rAccent(0.15)))
+      .hover((style) => style.bg(accent(0.15)))
+      .active((style) => style.bg(accent(0.15)))
       .ariaLabel(label)
       .tooltip(label)
       .onPointer((event) => (event.phase === "down" ? { type: "prevent-default" } : undefined))
@@ -357,7 +357,7 @@ function initializePathBar(
     scrollWidget = scroll;
 
     if (editMode) {
-      crumbsBox.bg(rInput());
+      crumbsBox.bg(input());
       const field = new Input({ bare: true })
         .growAuto()
         .wFull()
@@ -368,9 +368,9 @@ function initializePathBar(
         .m(0)
         .padX(0)
         .padY(0)
-        .bg(rTransparent())
-        .color(rForeground(0.95))
-        .focusStyle((style) => style.outline(rTransparent(), 0))
+        .bg(transparent())
+        .color(fg(0.95))
+        .focusStyle((style) => style.outline(transparent(), 0))
         .spellcheck(false)
         .autocapitalize("none")
         .autocomplete("off")
@@ -395,7 +395,7 @@ function initializePathBar(
       return;
     }
 
-    crumbsBox.bg(rAccent(0.06));
+    crumbsBox.bg(accent(0.06));
     const segments = splitPath(currentPath);
     const rootButton = new GhostButton()
       .text("/")
@@ -405,9 +405,9 @@ function initializePathBar(
       .padX(4)
       .padY(1)
       .lineHeight("normal")
-      .color(rAccent(0.95))
+      .color(accent(0.95))
       .hover((style) => style.underline());
-    if (segments.length === 0) rootButton.disabled().color(rForeground(0.95)).cursor("default");
+    if (segments.length === 0) rootButton.disabled().color(fg(0.95)).cursor("default");
     else rootButton.onClick(() => onNavigate("/"));
     scroll.child(rootButton);
     crumbWidgets.push(rootButton);
@@ -415,7 +415,7 @@ function initializePathBar(
     let accumulated = "";
     segments.forEach((segment, index) => {
       if (index > 0) {
-        const separator = new Span("/").flexNone().color(rForeground(0.45)).padX(1);
+        const separator = new Span("/").flexNone().color(fg(0.45)).padX(1);
         scroll.child(separator);
         crumbWidgets.push(separator);
       }
@@ -428,10 +428,10 @@ function initializePathBar(
         .padX(4)
         .padY(1)
         .lineHeight("normal")
-        .color(rAccent(0.95))
+        .color(accent(0.95))
         .hover((style) => style.underline());
       if (index === segments.length - 1) {
-        button.disabled().color(rForeground(0.95)).cursor("default");
+        button.disabled().color(fg(0.95)).cursor("default");
       } else {
         const target = accumulated;
         button.onClick(() => onNavigate(target));

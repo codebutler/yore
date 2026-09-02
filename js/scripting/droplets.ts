@@ -45,9 +45,9 @@ import {
   RBox as Box,
   Label,
   StatusBar,
-  rAccent,
-  rForeground,
-  rInput,
+  rAccent as accent,
+  rForeground as fg,
+  rInput as input,
 } from "../../sdk/gui/toolkit.ts";
 import { createVM } from "../wren/index.ts";
 import {
@@ -104,9 +104,9 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     function append(text: string, kind: string) {
       if (!conOut) return;
       const line = new Label().text(text);
-      if (kind === "err") line.color(rAccent());
-      else if (kind === "info") line.color(rForeground(0.55)).italic();
-      else line.color(rForeground(0.9));
+      if (kind === "err") line.color(accent());
+      else if (kind === "info") line.color(fg(0.55)).italic();
+      else line.color(fg(0.9));
       conOut.child(line).scrollToEnd();
     }
 
@@ -117,7 +117,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
         .scrollY()
         .padY(6)
         .padX(8)
-        .bg(rInput())
+        .bg(input())
         .size(15)
         .lineHeight(1.3)
         .preWrap()

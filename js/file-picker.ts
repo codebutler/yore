@@ -140,10 +140,10 @@ export async function pickPath({
     signal,
     accent,
     fg,
-    rAccent,
-    rForeground,
-    rInput,
-    rTransparent,
+    rAccent: accentColor,
+    rForeground: foregroundColor,
+    rInput: inputColor,
+    rTransparent: transparentColor,
   } = tk;
 
   let currentPath = startPath || "/";
@@ -236,10 +236,10 @@ export async function pickPath({
       .font("inherit")
       .padX(8)
       .padY(4)
-      .color(rForeground())
-      .bg(rInput())
-      .border(rAccent(0.45))
-      .focusStyle((i) => i.outline(rTransparent(), 0).border(rAccent(0.8)));
+      .color(foregroundColor())
+      .bg(inputColor())
+      .border(accentColor(0.45))
+      .focusStyle((i) => i.outline(transparentColor(), 0).border(accentColor(0.8)));
     if (defaultName) nameInput.value(defaultName);
     nameInput.onInput(() => updatePrimary());
     savebar = new Box().flexRow().items("center").flexNone().gap(8).child(label).child(nameInput);

@@ -41,7 +41,14 @@ import {
 import { mountWindow, type WindowManifest } from "../app-mount.ts";
 import type { WindowHandle } from "../../sdk/platform/window.ts";
 import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
-import { Box, Label, StatusBar, rAccent, rForeground } from "../../sdk/gui/toolkit.ts";
+import {
+  RBox as Box,
+  Label,
+  StatusBar,
+  rAccent,
+  rForeground,
+  rInput,
+} from "../../sdk/gui/toolkit.ts";
 import { createVM } from "../wren/index.ts";
 import {
   DROPLETS_DIR,
@@ -100,7 +107,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
       if (kind === "err") line.color(rAccent());
       else if (kind === "info") line.color(rForeground(0.55)).italic();
       else line.color(rForeground(0.9));
-      conOut.child(line).resetScroll(Number.MAX_SAFE_INTEGER);
+      conOut.child(line).scrollToEnd();
     }
 
     async function ensureConsole() {
@@ -110,7 +117,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
         .scrollY()
         .padY(6)
         .padX(8)
-        .bg("var(--bg-input)")
+        .bg(rInput())
         .size(15)
         .lineHeight(1.3)
         .preWrap()

@@ -27,6 +27,7 @@ import type {
   EngineSurfaceState,
 } from "./engine-surface-contract.ts";
 import type { MediaPlayerAction } from "./media-player-contract.ts";
+import type { CameraFrame, CameraSourceAction } from "./camera-source-contract.ts";
 
 export type {
   EngineSurfaceAction,
@@ -37,6 +38,13 @@ export type {
   EngineSurfaceState,
 } from "./engine-surface-contract.ts";
 export type { MediaPlayerAction, MediaPlayerTime } from "./media-player-contract.ts";
+export type {
+  CameraConstraints,
+  CameraFrame,
+  CameraSourceAction,
+  DrawableFrame,
+  FrameTarget,
+} from "./camera-source-contract.ts";
 
 export type {
   RichTextAction,
@@ -457,6 +465,7 @@ export interface TypographyState {
   readonly family?:
     | "ui"
     | "mono"
+    | "system-mono"
     | "code"
     | "classic-mono"
     | "serif"
@@ -626,6 +635,7 @@ export interface ContentState {
   readonly mediaControls?: boolean;
   readonly mediaFit?: "contain" | "cover" | "fill";
   readonly mediaPixelated?: boolean;
+  readonly cameraSource?: boolean;
   readonly webSource?: string;
   readonly webDocument?: string;
   readonly webSandbox?: string;
@@ -801,6 +811,7 @@ export interface InteractionState {
   readonly mediaTime?: boolean;
   readonly mediaPlaying?: boolean;
   readonly mediaPlayResult?: boolean;
+  readonly cameraStartResult?: boolean;
 }
 
 export interface RetainedState {
@@ -887,6 +898,7 @@ export type RenderCommand =
       readonly action: EngineSurfaceAction;
     }
   | { readonly type: "media-player"; readonly id: WidgetId; readonly action: MediaPlayerAction }
+  | { readonly type: "camera-source"; readonly id: WidgetId; readonly action: CameraSourceAction }
   | {
       readonly type: "canvas-surface";
       readonly id: WidgetId;
@@ -905,7 +917,8 @@ export type RenderResult =
     }
   | { readonly type: "canvas-client-box"; readonly box: CanvasClientBox }
   | { readonly type: "canvas-style"; readonly value: string }
-  | { readonly type: "canvas-transfer"; readonly canvas: OffscreenCanvas };
+  | { readonly type: "canvas-transfer"; readonly canvas: OffscreenCanvas }
+  | { readonly type: "camera-frame"; readonly frame: CameraFrame };
 
 export interface EventModifiers {
   readonly shift: boolean;
@@ -1052,6 +1065,12 @@ export type RetainedEvent =
       readonly id: WidgetId;
       readonly requestId: number;
       readonly error: string | null;
+    }
+  | {
+      readonly type: "camera-start-result";
+      readonly id: WidgetId;
+      readonly requestId: number;
+      readonly error: { readonly name: string; readonly message: string } | null;
     }
   | {
       readonly type: "scroll";

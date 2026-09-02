@@ -149,6 +149,7 @@ function interactionFor(type: RetainedEvent["type"]): keyof InteractionState {
   if (type === "media-time") return "mediaTime";
   if (type === "media-playing") return "mediaPlaying";
   if (type === "media-play-result") return "mediaPlayResult";
+  if (type === "camera-start-result") return "cameraStartResult";
   return type;
 }
 
@@ -454,6 +455,13 @@ export class RetainedNode {
     phase: RetainedEventPhase = "bubble",
   ): this {
     return this.#on("media-play-result", handler, phase);
+  }
+
+  onCameraStartResultEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "camera-start-result" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("camera-start-result", handler, phase);
   }
 
   onScrollEvent(

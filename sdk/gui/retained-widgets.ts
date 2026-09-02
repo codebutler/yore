@@ -124,6 +124,9 @@ import { RAudioPlayer } from "./widgets/audio-player.ts";
 export { RVideoPlayer } from "./widgets/video-player.ts";
 import { RVideoPlayer } from "./widgets/video-player.ts";
 
+export { RCameraSource } from "./widgets/camera-source.ts";
+import { RCameraSource } from "./widgets/camera-source.ts";
+
 export { RWebView } from "./widgets/web-view.ts";
 import { RWebView } from "./widgets/web-view.ts";
 export { RContentFrame } from "./widgets/content-frame.ts";
@@ -401,6 +404,7 @@ export {
   RMediaPlayer as MediaPlayer,
   RAudioPlayer as AudioPlayer,
   RVideoPlayer as VideoPlayer,
+  RCameraSource as CameraSource,
   RWebView as WebView,
   RContentFrame as ContentFrame,
   REngineSurface as EngineSurface,

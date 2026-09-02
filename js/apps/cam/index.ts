@@ -51,7 +51,7 @@ export function create() {
         onSnapshot: () => driver.snapshot(),
         onDetail: (v) => driver.setDetail(v),
       });
-      driver = createCamDriver(view.host, {
+      driver = createCamDriver(view.output, view.sampler, view.camera, {
         onStatus: (m) => view.setStatus(m),
         onFilterLabel: (l) => view.setFilterLabel(l),
         onOverlay: (m) => view.setOverlay(m),

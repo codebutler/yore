@@ -15,14 +15,9 @@
 // All filters mirror horizontally (selfie convention).
 //
 // This module is imported both by cam/index.ts (no-DOM gate — tsconfig.nodom.json,
-// lib omits "dom") and by the DOM-typed driver cam-window.ts (tsconfig.drivers.json,
-// real HTMLCanvasElement/CanvasRenderingContext2D/HTMLVideoElement), so its own
-// param types must not name a real DOM type — CamCanvas/CamCtx/CamVideoLike below
-// describe only the members these functions actually touch. The real DOM objects
-// the driver passes in satisfy them structurally (a wider object matches a
-// narrower structural interface for free); `CamImageSource` stays `unknown` since
-// drawImage's argument is opaque here (video/mask), same posture as amp-window.ts's
-// `MidiData = unknown` seam.
+// lib omits "dom"). Its own parameter types name only the canvas operations
+// these functions use. Camera and mask inputs expose a semantic drawTo
+// capability, so no native image source crosses the renderer boundary.
 
 const ASCII_RAMP = " .,:;i1tfLCG08@";
 
@@ -55,9 +50,13 @@ interface CamSurface {
   canvas: CamCanvas;
   ctx: CamCtx;
 }
-interface CamVideoLike {
-  videoWidth: number;
-  videoHeight: number;
+interface CamFrame {
+  readonly width: number;
+  readonly height: number;
+  drawTo(target: CamCtx, ...coordinates: number[]): void;
+}
+interface CamDrawable {
+  drawTo(target: CamCtx, ...coordinates: number[]): void;
 }
 
 function ensureSize(canvas: CamCanvas, w: number, h: number): void {
@@ -67,7 +66,7 @@ function ensureSize(canvas: CamCanvas, w: number, h: number): void {
 
 function sampleVideo(
   sampler: CamSurface,
-  video: CamVideoLike,
+  video: CamFrame,
   cols: number,
   rows: number,
 ): Uint8ClampedArray {
@@ -76,33 +75,28 @@ function sampleVideo(
   ctx.save();
   ctx.translate(cols, 0);
   ctx.scale(-1, 1);
-  ctx.drawImage(video, 0, 0, cols, rows);
+  video.drawTo(ctx, 0, 0, cols, rows);
   ctx.restore();
   return ctx.getImageData(0, 0, cols, rows).data;
 }
 
 // ── PHOTO — native frame, mirrored. The "no filter" option. ─────────
-function renderPhoto(out: CamSurface, _sampler: CamSurface, video: CamVideoLike): void {
-  const vw = video.videoWidth,
-    vh = video.videoHeight;
+function renderPhoto(out: CamSurface, _sampler: CamSurface, video: CamFrame): void {
+  const vw = video.width,
+    vh = video.height;
   ensureSize(out.canvas, vw, vh);
   const ctx = out.ctx;
   ctx.save();
   ctx.translate(vw, 0);
   ctx.scale(-1, 1);
-  ctx.drawImage(video, 0, 0);
+  video.drawTo(ctx, 0, 0);
   ctx.restore();
 }
 
 // ── ASCII — green-on-black phosphor text. ──────────────────────────
-function renderAscii(
-  out: CamSurface,
-  sampler: CamSurface,
-  video: CamVideoLike,
-  detail: number,
-): void {
+function renderAscii(out: CamSurface, sampler: CamSurface, video: CamFrame, detail: number): void {
   const cols = clamp(detail, 30, 220);
-  const rows = Math.floor((video.videoHeight / video.videoWidth) * cols * 0.5);
+  const rows = Math.floor((video.height / video.width) * cols * 0.5);
   const data = sampleVideo(sampler, video, cols, rows);
 
   const fontPx = 14;
@@ -132,14 +126,9 @@ function renderAscii(
 }
 
 // ── BLOCKS — color pixelate via fillRect tiles. ────────────────────
-function renderBlocks(
-  out: CamSurface,
-  sampler: CamSurface,
-  video: CamVideoLike,
-  detail: number,
-): void {
+function renderBlocks(out: CamSurface, sampler: CamSurface, video: CamFrame, detail: number): void {
   const cols = clamp(Math.round(detail * 0.6), 24, 160);
-  const rows = Math.floor((video.videoHeight / video.videoWidth) * cols);
+  const rows = Math.floor((video.height / video.width) * cols);
   const data = sampleVideo(sampler, video, cols, rows);
 
   const cell = 8;
@@ -158,14 +147,9 @@ function renderBlocks(
 // ── DITHER — 4×4 Bayer ordered dither, 1-bit B&W. Mac Plus vibe. ───
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16); // 0..1
 
-function renderDither(
-  out: CamSurface,
-  sampler: CamSurface,
-  video: CamVideoLike,
-  detail: number,
-): void {
+function renderDither(out: CamSurface, sampler: CamSurface, video: CamFrame, detail: number): void {
   const cols = clamp(detail * 2, 120, 480);
-  const rows = Math.floor((video.videoHeight / video.videoWidth) * cols);
+  const rows = Math.floor((video.height / video.width) * cols);
   const data = sampleVideo(sampler, video, cols, rows);
 
   ensureSize(out.canvas, cols, rows);
@@ -195,12 +179,12 @@ const GB_PALETTE = [
 function renderGameboy(
   out: CamSurface,
   sampler: CamSurface,
-  video: CamVideoLike,
+  video: CamFrame,
   detail: number,
 ): void {
   // Detail nudges the GB resolution up/down. Native GB is 160x144.
   const cols = clamp(Math.round(detail * 1.6), 100, 240);
-  const rows = Math.floor((video.videoHeight / video.videoWidth) * cols);
+  const rows = Math.floor((video.height / video.width) * cols);
   const data = sampleVideo(sampler, video, cols, rows);
 
   ensureSize(out.canvas, cols, rows);
@@ -224,20 +208,15 @@ function renderGameboy(
 }
 
 // ── CRT — video at near-native res, scanlines + slight green push. ─
-function renderCRT(
-  out: CamSurface,
-  sampler: CamSurface,
-  video: CamVideoLike,
-  _detail: number,
-): void {
-  const vw = video.videoWidth,
-    vh = video.videoHeight;
+function renderCRT(out: CamSurface, sampler: CamSurface, video: CamFrame, _detail: number): void {
+  const vw = video.width,
+    vh = video.height;
   ensureSize(out.canvas, vw, vh);
   const ctx = out.ctx;
   ctx.save();
   ctx.translate(vw, 0);
   ctx.scale(-1, 1);
-  ctx.drawImage(video, 0, 0);
+  video.drawTo(ctx, 0, 0);
   ctx.restore();
   // Scanlines: dim every other row.
   ctx.fillStyle = "rgba(0,0,0,0.35)";
@@ -266,7 +245,7 @@ export const FILTERS = [
 // clip to the segmentation mask, drop chroma green underneath. The mask
 // comes from the unmirrored video, so we mirror it here to align with
 // the filter outputs (which all bake in the selfie horizontal flip).
-export function applyNoBg(out: CamSurface, mask: CamImageSource): void {
+export function applyNoBg(out: CamSurface, mask: CamDrawable): void {
   const w = out.canvas.width,
     h = out.canvas.height;
   const ctx = out.ctx;
@@ -274,7 +253,7 @@ export function applyNoBg(out: CamSurface, mask: CamImageSource): void {
   ctx.globalCompositeOperation = "destination-in";
   ctx.translate(w, 0);
   ctx.scale(-1, 1);
-  ctx.drawImage(mask, 0, 0, w, h);
+  mask.drawTo(ctx, 0, 0, w, h);
   ctx.restore();
   ctx.globalCompositeOperation = "destination-over";
   ctx.fillStyle = "#00b140"; // broadcast chroma green

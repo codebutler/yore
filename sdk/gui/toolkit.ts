@@ -74,6 +74,7 @@ export { RLabeledToolButton as LabeledToolButton } from "./widgets/labeled-tool-
 export { RThrobber as Throbber } from "./widgets/throbber.ts";
 export { RAudioPlayer as AudioPlayer } from "./widgets/audio-player.ts";
 export { RVideoPlayer as VideoPlayer } from "./widgets/video-player.ts";
+export { RCameraSource as CameraSource } from "./widgets/camera-source.ts";
 export { RArticle as Article } from "./widgets/article.ts";
 export { RContentFrame as ContentFrame } from "./widgets/content-frame.ts";
 export { RStatusToggle as StatusToggle } from "./widgets/status-toggle.ts";
@@ -118,6 +119,7 @@ export { bindRetained } from "./bind-retained.ts";
 export { each as retainedEach } from "./each.ts";
 export { RAssistantCharacter } from "./widgets/assistant-character.ts";
 export { RAudioPlayer } from "./widgets/audio-player.ts";
+export { RCameraSource } from "./widgets/camera-source.ts";
 export { RWidget } from "./widgets/widget.ts";
 export { RBox } from "./widgets/box.ts";
 export { RButton, RButton as Button } from "./widgets/button.ts";

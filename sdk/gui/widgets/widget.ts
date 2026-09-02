@@ -962,6 +962,10 @@ export class RWidget extends RetainedNode {
     return this.paint({ typography: { ...this.state.paint.typography, family: "mono" } });
   }
 
+  systemMono(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, family: "system-mono" } });
+  }
+
   codeFont(): this {
     return this.paint({ typography: { ...this.state.paint.typography, family: "code" } });
   }
@@ -971,6 +975,7 @@ export class RWidget extends RetainedNode {
   font(value: string): this {
     const name = value.toLowerCase();
     if (name === "inherit") return this;
+    if (name === "monospace") return this.systemMono();
     if (name.includes("vt323")) return this.mono();
     if (name.includes("mono")) return this.mono();
     if (name.includes("serif")) return this.serif();

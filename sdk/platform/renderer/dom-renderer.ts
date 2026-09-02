@@ -6,6 +6,7 @@
 
 import type {
   CanvasSceneState,
+  CameraSourceAction,
   CodeEditorAction,
   ContentState,
   ControlState,
@@ -44,6 +45,7 @@ import { wireIframeNav } from "../web-view-navigation.ts";
 import { EngineSurface } from "../engine-surface.ts";
 import { AssistantCharacterSurface } from "./assistant-character.ts";
 import { DomCanvasSurface } from "./canvas-surface.ts";
+import { CameraSource } from "../camera-source.ts";
 import { eventInText, wordAtPoint } from "../dom.ts";
 
 interface Attachment {
@@ -64,6 +66,7 @@ interface Attachment {
   engineSurface: EngineSurface | null;
   assistantCharacter: AssistantCharacterSurface | null;
   canvasSurface: DomCanvasSurface | null;
+  cameraSource: CameraSource | null;
   autoGrowRows: number | null;
   readonly capabilityDisposers: Array<() => void>;
   parent: WidgetId | null;
@@ -1097,25 +1100,27 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       "font-family",
       typography?.family === "mono"
         ? "'VT323',monospace"
-        : typography?.family === "code"
-          ? "'Geist Mono','VT323',monospace"
-          : typography?.family === "classic-mono"
-            ? "'Courier','Courier New',monospace"
-            : typography?.family === "serif"
-              ? "'Instrument Serif',serif"
-              : typography?.family === "display"
-                ? "'Bitcount Single Ink','VT323',monospace"
-                : typography?.family === "workbench"
-                  ? "'Workbench',monospace"
-                  : typography?.family === "technical"
-                    ? "'Share Tech Mono','VT323',monospace"
-                    : typography?.family === "chat"
-                      ? "'Cairo','Geist Mono',sans-serif"
-                      : typography?.family === "handwriting"
-                        ? "'Comic Neue','Comic Sans MS',cursive"
-                        : typography?.family === "ui"
-                          ? "var(--font-ui, sans-serif)"
-                          : undefined,
+        : typography?.family === "system-mono"
+          ? "monospace"
+          : typography?.family === "code"
+            ? "'Geist Mono','VT323',monospace"
+            : typography?.family === "classic-mono"
+              ? "'Courier','Courier New',monospace"
+              : typography?.family === "serif"
+                ? "'Instrument Serif',serif"
+                : typography?.family === "display"
+                  ? "'Bitcount Single Ink','VT323',monospace"
+                  : typography?.family === "workbench"
+                    ? "'Workbench',monospace"
+                    : typography?.family === "technical"
+                      ? "'Share Tech Mono','VT323',monospace"
+                      : typography?.family === "chat"
+                        ? "'Cairo','Geist Mono',sans-serif"
+                        : typography?.family === "handwriting"
+                          ? "'Comic Neue','Comic Sans MS',cursive"
+                          : typography?.family === "ui"
+                            ? "var(--font-ui, sans-serif)"
+                            : undefined,
     );
     setStyle(
       style,
@@ -1691,6 +1696,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     engineSurface: null,
     assistantCharacter: null,
     canvasSurface: null,
+    cameraSource: null,
     autoGrowRows: null,
     capabilityDisposers: [],
     parent: null,
@@ -1800,6 +1806,15 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
       media.pause();
       media.removeAttribute("src");
     });
+  }
+  if (
+    snapshot.kind === "media-player" &&
+    snapshot.state.content.cameraSource &&
+    attachment.element instanceof HTMLVideoElement
+  ) {
+    const source = new CameraSource(attachment.element);
+    attachment.cameraSource = source;
+    attachment.capabilityDisposers.push(() => source.dispose());
   }
   if (snapshot.kind === "image" && attachment.element instanceof HTMLImageElement) {
     const image = attachment.element;
@@ -1991,6 +2006,43 @@ function engineSurfaceCommand(attachment: Attachment, action: EngineSurfaceActio
   const surface = attachment.engineSurface;
   if (!surface) throw new Error("engine-surface command requires an engine-surface capability");
   surface.command(action);
+}
+
+function cameraSourceCommand(
+  tree: DomTree,
+  attachment: Attachment,
+  action: CameraSourceAction,
+): RenderResult {
+  const source = attachment.cameraSource;
+  if (!source) throw new Error("camera-source command requires a camera-source capability");
+  if (action.type === "frame") return { type: "camera-frame", frame: source.frame() };
+  if (action.type === "stop") {
+    source.stop();
+    return { type: "none" };
+  }
+  const { requestId, constraints } = action;
+  void source.start(constraints).then(
+    () => {
+      tree.events({
+        type: "camera-start-result",
+        id: attachment.id,
+        requestId,
+        error: null,
+      });
+    },
+    (error: unknown) => {
+      tree.events({
+        type: "camera-start-result",
+        id: attachment.id,
+        requestId,
+        error: {
+          name: error instanceof Error ? error.name : "Error",
+          message: error instanceof Error ? error.message : String(error),
+        },
+      });
+    },
+  );
+  return { type: "none" };
 }
 
 function richTextCommand(
@@ -2730,6 +2782,8 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
       case "engine-surface":
         engineSurfaceCommand(current, command.action);
         return { type: "none" };
+      case "camera-source":
+        return cameraSourceCommand(tree, current, command.action);
       case "canvas-surface": {
         if (!(element instanceof HTMLCanvasElement)) {
           throw new Error("canvas-surface command requires a canvas element");

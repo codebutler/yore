@@ -1,27 +1,29 @@
 // Cam body view — the toolkit chrome for the webcam window: a Toolbar (filter
-// picker + SNAP + a DETAIL slider) over the `.cam-view` host and a yore-statusbar.
-// The host is a Box carrying the "NO SIGNAL"-style overlay as a toolkit child
-// (pure chrome, driven by `setOverlay`); the empty region beneath it is
-// handed to cam-window.ts (the platform-backed driver) via `.hostEl()`, which
-// fills it with the output <canvas> and hidden source <video> (#627 Phase 3
-// §4 — the driver is DOM-free now, so it owns none of the overlay markup).
-// Zero app CSS: fluent widget styles + token colors only.
+// picker + SNAP + a DETAIL slider) over a retained camera stage and statusbar.
+// The stage composes output/sampler Canvas widgets, a renderer-owned
+// CameraSource, and the "NO SIGNAL" overlay. The driver receives only those
+// semantic capabilities. Zero app CSS and zero native-node handoffs.
 
 import {
-  Window,
-  Box,
+  RWindow as Window,
+  RBox as Box,
   Label,
-  RGlyph,
-  RBox,
+  Glyph,
+  Canvas,
+  CameraSource,
   Toolbar,
   ToolButton,
   Spacer,
   Slider,
   StatusBar,
   rAccent,
+  rHex,
+  rWindow,
+  px,
   signal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
 export interface CamViewOpts {
   /** The filter button was clicked — open the filter menu anchored at these
@@ -33,7 +35,9 @@ export interface CamViewOpts {
 
 export interface CamViewHandle {
   root: Window;
-  host: Box;
+  output: Canvas;
+  sampler: Canvas;
+  camera: CameraSource;
   setStatus(msg: string): void;
   setFilterLabel(label: string): void;
   /** Show/relabel the "NO SIGNAL"-style overlay; `null` hides it — mirrors
@@ -42,7 +46,7 @@ export interface CamViewHandle {
   setOverlay(msg: string | null): void;
 }
 
-export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHandle {
+function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
   // The filter picker reads as a menu-button: a label + a ▾ chevron pushed to
   // the right (space-between), so it's clear the button opens the filter menu.
   const filterLabel = new Label().text("ASCII");
@@ -56,7 +60,7 @@ export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHa
     // that cross-axis metric so this icon-bearing button keeps the toolbar at
     // main's exact height instead of pulling the whole video/status layout up.
     .child(
-      new RGlyph("px-chevron-down", { box: 14, icon: 14 })
+      new Glyph("px-chevron-down", { box: 14, icon: 14 })
         .relative()
         .top(-1)
         .h(15.25)
@@ -72,7 +76,7 @@ export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHa
     .value(96)
     .w(80)
     .onInput((v) => opts.onDetail(v));
-  const detail = new RBox()
+  const detail = new Box()
     .flexRow()
     .gap(6)
     .color(rAccent(0.85))
@@ -102,8 +106,14 @@ export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHa
     .flexRow()
     .items("center")
     .justify("center")
-    .bg("repeating-linear-gradient(0deg,#111 0 2px,#1a1a1a 2px 4px),#000")
-    .color("#888")
+    .bg(rHex("#000"))
+    .repeatingLinearGradient(0, [
+      { color: rHex("#111"), position: px(0) },
+      { color: rHex("#111"), position: px(2) },
+      { color: rHex("#1a1a1a"), position: px(2) },
+      { color: rHex("#1a1a1a"), position: px(4) },
+    ])
+    .color(rHex("#888"))
     .weight(700)
     .size(14)
     .font("monospace")
@@ -114,23 +124,51 @@ export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHa
 
   // The live-video host: relative + black, filled by the driver. grow so the
   // window resize flows into it (toolbar/status are flexNone).
-  const host = new Box().grow().relative().clip().bg("#000").minH(0).child(overlay);
+  const output = new Canvas()
+    .absolute()
+    .inset()
+    .wFull()
+    .hFull()
+    .objectFit("contain")
+    .bg(rHex("#000"))
+    .imageRendering("auto");
+  const sampler = new Canvas({ willReadFrequently: true })
+    .absolute()
+    .top(0)
+    .left(0)
+    .w(1)
+    .h(1)
+    .opacity(0)
+    .noPointer();
+  const camera = new CameraSource();
+  const host = new Box()
+    .grow()
+    .relative()
+    .clip()
+    .bg(rHex("#000"))
+    .minH(0)
+    .child(output)
+    .child(sampler)
+    .child(camera)
+    .child(overlay);
 
   const status = new Label().text("—");
   const statusbar = new StatusBar().child(status);
 
-  const root = new Window(chrome)
+  const root = new Window(cx.chrome)
     .flexCol()
     .boxBorder()
     .fill()
-    .bg("var(--bg-window)")
+    .bg(rWindow())
     .child(toolbar)
     .child(host)
     .child(statusbar);
 
   return {
     root,
-    host,
+    output,
+    sampler,
+    camera,
     setStatus: (msg) => status.text(msg),
     setFilterLabel: (label) => filterLabel.text(label),
     setOverlay: (msg) => {
@@ -142,4 +180,8 @@ export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHa
       overlayShown.set(true);
     },
   };
+}
+
+export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHandle {
+  return mountView(chrome, (cx) => camView(cx, opts));
 }

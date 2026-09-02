@@ -9,6 +9,7 @@ import {
   Box,
   Button,
   Canvas,
+  CameraSource,
   Checkbox,
   CodeBlock,
   ContentFrame,
@@ -488,6 +489,52 @@ test("media players and web views retain capability state without native handles
   expect(audio.state.content.mediaSource).toBeUndefined();
   expect(frame.state.content).toMatchObject({ webDocument: "<p>Preview</p>" });
   expect(frame.state.content.webSource).toBeUndefined();
+});
+
+test("camera source keeps acquisition and native frames behind renderer commands", async () => {
+  const renderer = new RecordingRenderer();
+  const camera = new CameraSource();
+
+  expect(camera.snapshot()).toMatchObject({
+    kind: "media-player",
+    state: {
+      content: { mediaType: "video", mediaControls: false, cameraSource: true },
+      paint: { opacity: 0, pointerEvents: "none" },
+    },
+  });
+  await expect(camera.start()).rejects.toThrow("camera source is not mounted");
+
+  camera.mount(renderer, "camera");
+  const started = camera.start({ idealWidth: 320, idealHeight: 240 });
+  const start = renderer.commands.at(-1);
+  expect(start).toMatchObject({
+    type: "camera-source",
+    id: camera.id,
+    action: {
+      type: "start",
+      constraints: { idealWidth: 320, idealHeight: 240 },
+    },
+  });
+  if (start?.type !== "camera-source" || start.action.type !== "start") {
+    throw new Error("missing camera start command");
+  }
+  renderer.emit({
+    type: "camera-start-result",
+    id: camera.id,
+    requestId: start.action.requestId,
+    error: null,
+  });
+  await started;
+
+  const frame = { width: 320, height: 240, drawTo() {} };
+  renderer.commandResults.push({ type: "camera-frame", frame });
+  expect(camera.frame()).toBe(frame);
+  camera.stop();
+  expect(renderer.commands.at(-1)).toMatchObject({
+    type: "camera-source",
+    id: camera.id,
+    action: { type: "stop" },
+  });
 });
 
 test("trusted documents and navigation groups remain closed retained composition", () => {

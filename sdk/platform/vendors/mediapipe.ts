@@ -3,25 +3,22 @@
 // lazy-load-on-first-use + background-pump shape) from the retired
 // js/apps/cam/segmenter.ts driver — cam-window.ts is now DOM-free, so the
 // third-party glue (a plain <script> global shipping no types) and its
-// HTMLVideoElement/CanvasImageSource surface live here instead, behind a
-// typed, DOM-free `MaskFrame` handout (an opaque `unknown` — same posture as
-// amp-window.ts's `MidiData` seam) and a `MediaSurface` input (media-host.ts's
-// typing trick: the value handed to `start()` IS the real <video> element,
-// narrowed — see media-host.ts's module header).
+// HTMLVideoElement/CanvasImageSource surface live here instead. Cam hands in
+// the retained renderer's closed CameraFrame capability; the platform unwraps
+// it privately for MediaPipe. Masks go back as drawable capabilities rather
+// than raw CanvasImageSource values.
 //
 // Per CLAUDE.md, third-party JS comes in as a global <script> rather than
 // esm.run. The script tag is appended at first use so boot stays cheap for
 // anyone who never picks NO BG.
 
-import type { MediaSurface } from "../media-host.ts";
+import { cameraFrameVideo, createDrawableFrame } from "../camera-frame.ts";
+import type { CameraFrame, DrawableFrame } from "../renderer/types.ts";
 
 const ASSET_BASE = new URL("../../../vendor/mediapipe-selfie", import.meta.url).href;
 
-/** Opaque handle over a MediaPipe segmentation mask frame — a
- *  `CanvasImageSource` internally, never named outside this file. Consumers
- *  pass it straight into a 2D context's `drawImage` (filters.ts's
- *  `applyNoBg`, whose `mask` parameter is likewise `unknown`). */
-export type MaskFrame = unknown;
+/** Drawable handle over a MediaPipe segmentation mask frame. */
+export type MaskFrame = DrawableFrame;
 
 interface SegmenterResults {
   segmentationMask?: CanvasImageSource;
@@ -41,7 +38,7 @@ interface SelfieWindow extends Window {
 
 let scriptPromise: Promise<void> | null = null;
 let segmenter: Segmenter | null = null;
-let latestMask: CanvasImageSource | null = null;
+let latestMask: MaskFrame | null = null;
 let videoEl: HTMLVideoElement | null = null;
 let loopId: number | null = null;
 let inFlight = false;
@@ -67,7 +64,7 @@ async function ensureSegmenter(): Promise<Segmenter> {
   segmenter = new Ctor({ locateFile: (file) => `${ASSET_BASE}/${file}` });
   segmenter.setOptions({ modelSelection: 1 }); // landscape model — faster
   segmenter.onResults((results) => {
-    if (results?.segmentationMask) latestMask = results.segmentationMask;
+    if (results?.segmentationMask) latestMask = createDrawableFrame(results.segmentationMask);
   });
   // initialize() pulls the model/WASM via locateFile. Doing it eagerly
   // here keeps the first segmenter.send() call from blocking a frame.
@@ -75,18 +72,8 @@ async function ensureSegmenter(): Promise<Segmenter> {
   return segmenter;
 }
 
-// The value handed in is really the platform's <video> element (media-host.ts's
-// typing trick — see its module header); narrow it back with a runtime check,
-// same posture as canvas.ts's `instanceof HTMLCanvasElement` guard.
-function rawVideo(v: MediaSurface): HTMLVideoElement {
-  if (!(v instanceof HTMLVideoElement)) {
-    throw new Error("mediapipe: expected the platform video element");
-  }
-  return v;
-}
-
-export async function start(video: MediaSurface): Promise<void> {
-  videoEl = rawVideo(video);
+export async function start(frame: CameraFrame): Promise<void> {
+  videoEl = cameraFrameVideo(frame);
   active = true;
   try {
     await ensureSegmenter();

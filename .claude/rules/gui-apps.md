@@ -135,8 +135,8 @@ HTMLElement — using it fails the gate). What you use instead:
   ever advances.
   Type `.js` seams (engine glue, model modules) with small structural
   interfaces at the import site rather than `any`. This is the seam for the
-  heavy imperative half of a port — reference drivers: `cam/cam-window.ts`
-  (canvas + video), `machines/screen-host.ts` (guest screen),
+  heavy imperative half of a port — reference drivers:
+  `machines/screen-host.ts` (guest screen),
   `text/text-window.ts` (the `window` pagehide residue),
   `burst/burst-window.ts` (SVG editor + structural model typing). The
   `.hostEl()` boundary is where "toolkit widgets" ends and "the app's own DOM"
@@ -255,7 +255,9 @@ unwound into stores — the audit that closed it is the reference for what
   `Select`, `TextArea`, `Link`, `Img`, `Icon`, `Glyph` (a host-painted glyph
   whose constructor requires explicit `{ box, icon }` metrics), `Input`,
   `AudioPlayer`/`VideoPlayer` (chrome'd `<audio>`/`<video>` —
-  groove/flick), `Label` (a plain styled `<div>` text node — the non-semantic
+  groove/flick), `CameraSource` (renderer-owned camera acquisition; exposes
+  only a drawable frame capability with live dimensions, never a video node or
+  MediaStream — Cam), `Label` (a plain styled `<div>` text node — the non-semantic
   fallback when `Para`/`Span`/`Heading` don't fit), the semantic
   primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),

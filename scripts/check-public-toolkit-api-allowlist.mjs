@@ -282,34 +282,6 @@ export const ALLOWED_PUBLIC_SIGNATURE_FINDINGS = new Set([
  * catches a new binding in an already-known module as well as a new path.
  */
 export const ALLOWED_APP_IMPLEMENTATION_IMPORTS = new Map([
-  ["js/apps/executor/executor-window.ts|../../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
-  ["js/apps/executor/executor-window.ts|../../../sdk/gui/widgets/canvas.ts", ["RCanvas=Canvas"]],
-  ["js/apps/executor/executor-window.ts|../../../sdk/gui/widgets/widget.ts", ["rHex=rHex"]],
-  ["js/apps/executor/hub-view.ts|../../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
-  ["js/apps/executor/hub-view.ts|../../../sdk/gui/widgets/checkbox.ts", ["RCheckbox=Checkbox"]],
-  ["js/apps/executor/hub-view.ts|../../../sdk/gui/widgets/form-row.ts", ["RFormRow=FormRow"]],
-  ["js/apps/executor/hub-view.ts|../../../sdk/gui/widgets/icon.ts", ["RIcon=Icon"]],
-  ["js/apps/executor/hub-view.ts|../../../sdk/gui/widgets/img.ts", ["RImg=Img"]],
-  ["js/apps/executor/hub-view.ts|../../../sdk/gui/widgets/label.ts", ["RLabel=Label"]],
-  ["js/apps/executor/hub-view.ts|../../../sdk/gui/widgets/list-row.ts", ["RListRow=ListRow"]],
-  ["js/apps/executor/hub-view.ts|../../../sdk/gui/widgets/panel.ts", ["RPanel=Panel"]],
-  ["js/apps/executor/hub-view.ts|../../../sdk/gui/widgets/paragraph.ts", ["RParagraph=Para"]],
-  ["js/apps/executor/hub-view.ts|../../../sdk/gui/widgets/select.ts", ["RSelect=Select"]],
-  ["js/apps/executor/hub-view.ts|../../../sdk/gui/widgets/status-bar.ts", ["RStatusBar=StatusBar"]],
-  [
-    "js/apps/executor/hub-view.ts|../../../sdk/gui/widgets/tabbed-pane.ts",
-    ["RTabbedPane=TabbedPane"],
-  ],
-  [
-    "js/apps/executor/hub-view.ts|../../../sdk/gui/widgets/widget.ts",
-    ["rForeground=rForeground", "rWindow=rWindow"],
-  ],
-  ["js/apps/executor/hub-view.ts|../../../sdk/gui/widgets/window.ts", ["RWindow=Window"]],
-  ["js/apps/executor/rootless-window.ts|../../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
-  ["js/apps/executor/rootless-window.ts|../../../sdk/gui/widgets/canvas.ts", ["RCanvas=Canvas"]],
-  ["js/apps/executor/view.ts|../../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
-  ["js/apps/executor/view.ts|../../../sdk/gui/widgets/widget.ts", ["rHex=rHex"]],
-  ["js/apps/executor/view.ts|../../../sdk/gui/widgets/window.ts", ["RWindow=Window"]],
   [
     "js/apps/flash/view.ts|../../../sdk/gui/widgets/flash-console.ts",
     ["RFlashConsole=FlashConsole"],

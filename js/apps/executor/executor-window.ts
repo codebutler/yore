@@ -61,9 +61,7 @@ import {
   type PointerSample,
   type Dispose,
 } from "../../../sdk/platform/dom.ts";
-import { RBox as Box } from "../../../sdk/gui/widgets/box.ts";
-import { RCanvas as Canvas } from "../../../sdk/gui/widgets/canvas.ts";
-import { rHex } from "../../../sdk/gui/widgets/widget.ts";
+import { RBox as Box, RCanvas as Canvas, rHex as hex } from "../../../sdk/gui/toolkit.ts";
 
 // The /yore futex ring's data region — the per-round read/write chunk cap for
 // the standalone SAB the worker's VFSFS root mount blocks on (the worker
@@ -229,7 +227,7 @@ export function createExecutorDriver(
       .flexRow()
       .items("center")
       .justify("center")
-      .bg(rHex("#000"))
+      .bg(hex("#000"))
       .clip();
     const canvas = new Canvas()
       .controlId("canvas")
@@ -237,7 +235,7 @@ export function createExecutorDriver(
       .display("block")
       .w(SCREEN_W)
       .h(SCREEN_H)
-      .bg(rHex("#000"))
+      .bg(hex("#000"))
       .noOutline()
       .keepFocused();
     stage.child(canvas);

@@ -17,20 +17,23 @@
 import { each as retainedEach } from "../../../sdk/gui/each.ts";
 import { signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
-import { RBox as Box } from "../../../sdk/gui/widgets/box.ts";
-import { RCheckbox as Checkbox } from "../../../sdk/gui/widgets/checkbox.ts";
-import { RFormRow as FormRow } from "../../../sdk/gui/widgets/form-row.ts";
-import { RIcon as Icon } from "../../../sdk/gui/widgets/icon.ts";
-import { RImg as Img } from "../../../sdk/gui/widgets/img.ts";
-import { RLabel as Label } from "../../../sdk/gui/widgets/label.ts";
-import { RListRow as ListRow } from "../../../sdk/gui/widgets/list-row.ts";
-import { RPanel as Panel } from "../../../sdk/gui/widgets/panel.ts";
-import { RParagraph as Para } from "../../../sdk/gui/widgets/paragraph.ts";
-import { RSelect as Select } from "../../../sdk/gui/widgets/select.ts";
-import { RStatusBar as StatusBar } from "../../../sdk/gui/widgets/status-bar.ts";
-import { RTabbedPane as TabbedPane } from "../../../sdk/gui/widgets/tabbed-pane.ts";
-import { rForeground, rWindow } from "../../../sdk/gui/widgets/widget.ts";
-import { RWindow as Window } from "../../../sdk/gui/widgets/window.ts";
+import {
+  RBox as Box,
+  RCheckbox as Checkbox,
+  RFormRow as FormRow,
+  RIcon as Icon,
+  RImg as Img,
+  RLabel as Label,
+  RListRow as ListRow,
+  RPanel as Panel,
+  RParagraph as Para,
+  RSelect as Select,
+  RStatusBar as StatusBar,
+  RTabbedPane as TabbedPane,
+  rForeground as fg,
+  rWindow as bgWindow,
+  RWindow as Window,
+} from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { buildCompatView } from "./compat-view.ts";
 import type { CompatEntry } from "./compat-store.ts";
@@ -85,10 +88,10 @@ function section(icon: string, title: string, body: Box): Panel {
     .gap(0)
     .padX(0)
     .padY(0)
-    .border(rForeground(0.15))
+    .border(fg(0.15))
     .rounded(3)
     .clip()
-    .bg(rWindow())
+    .bg(bgWindow())
     .headerBand([new Icon(icon).w(16).h(16), new Label().text(title).weight(700)])
     .child(body);
 }
@@ -169,10 +172,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     .padY(8)
     .child(new FormRow("Window mode", modeSelect, { labelWidth: LABEL_W }))
     .child(
-      new Para("Switching window mode restarts any running Mac.")
-        .m(0)
-        .size(12)
-        .color(rForeground(0.55)),
+      new Para("Switching window mode restarts any running Mac.").m(0).size(12).color(fg(0.55)),
     );
 
   const engineBody = new Box()
@@ -204,7 +204,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
       )
         .m(0)
         .size(12)
-        .color(rForeground(0.55)),
+        .color(fg(0.55)),
     );
 }
 
@@ -238,7 +238,7 @@ function executorHubView(chrome: WindowChrome, opts: ExecutorHubOpts): ExecutorH
     .padX(10)
     .padY(6)
     .size(12)
-    .color(rForeground(0.55));
+    .color(fg(0.55));
   const appsPane = new Box().flexCol().grow().minW(0).child(list).child(hint);
 
   // ── Compatibility Database: the existing compat view (a placeable Box) ──
@@ -250,7 +250,7 @@ function executorHubView(chrome: WindowChrome, opts: ExecutorHubOpts): ExecutorH
   tabs.pane("apps", appsPane).pane("compat", compatPane).pane("settings", settingsPane);
 
   const footer = new StatusBar().child(
-    new Label().text("Settings apply on next Mac launch").size(12).color(rForeground(0.55)),
+    new Label().text("Settings apply on next Mac launch").size(12).color(fg(0.55)),
   );
 
   const root = new Window(chrome)

@@ -9,9 +9,12 @@ import { now } from "../time.ts";
 import { toggleAppVisibility } from "../app-registry.ts";
 import { isMobile } from "../mobile.ts";
 import { computed, signal } from "../../sdk/gui/reactive.ts";
-import { RBox as Box } from "../../sdk/gui/widgets/box.ts";
-import { RSpan as Span } from "../../sdk/gui/widgets/span.ts";
-import { rAccent, rForeground } from "../../sdk/gui/widgets/widget.ts";
+import {
+  RBox as Box,
+  RSpan as Span,
+  rAccent as accent,
+  rForeground as fg,
+} from "../../sdk/gui/toolkit.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -41,7 +44,7 @@ export function createClock(): Box {
     .when(mobile, (time) => time.size(16));
   const date = new Span()
     .nowrap()
-    .color(rForeground(0.55))
+    .color(fg(0.55))
     .bindVisible(computed(() => mobile || !narrowViewport.get()))
     .when(mobile, (date) => date.size(11));
   const clock = new Box()
@@ -50,8 +53,8 @@ export function createClock(): Box {
     .items("center")
     .gap(8)
     .padX(10)
-    .borderLeft(rAccent(0.35))
-    .color(rForeground(0.85))
+    .borderLeft(accent(0.35))
+    .color(fg(0.85))
     .nowrap()
     .when(mobile, (clock) => clock.lineHeight(1.05))
     .cursor("pointer")

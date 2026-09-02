@@ -480,19 +480,7 @@ export const ALLOWED_APP_IMPLEMENTATION_IMPORTS = new Map([
     "js/screensaver-runner.ts|../sdk/gui/widgets/screensaver-backdrop.ts",
     ["RScreensaverBackdrop=RScreensaverBackdrop"],
   ],
-  ["js/taskbar/clock.ts|../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
-  ["js/taskbar/clock.ts|../../sdk/gui/widgets/span.ts", ["RSpan=Span"]],
-  [
-    "js/taskbar/clock.ts|../../sdk/gui/widgets/widget.ts",
-    ["rAccent=rAccent", "rForeground=rForeground"],
-  ],
   ["js/taskbar/index.ts|../../sdk/gui/widgets/widget.ts", ["rAccent=rAccent"]],
-  ["js/taskbar/show-desktop.ts|../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
-  ["js/taskbar/show-desktop.ts|../../sdk/gui/widgets/icon.ts", ["RIcon=Icon"]],
-  [
-    "js/taskbar/show-desktop.ts|../../sdk/gui/widgets/widget.ts",
-    ["rAccent=rAccent", "rForeground=rForeground"],
-  ],
   ["js/virtual-desktops.ts|../sdk/gui/widgets/box.ts", ["RBox=Box"]],
   [
     "js/virtual-desktops.ts|../sdk/gui/widgets/widget.ts",

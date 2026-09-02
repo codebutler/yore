@@ -1,9 +1,12 @@
 // Show Desktop button — float visible windows toward their nearest edge and
 // restore them to the exact authored frame on the next click.
 
-import { RBox as Box } from "../../sdk/gui/widgets/box.ts";
-import { RIcon as Icon } from "../../sdk/gui/widgets/icon.ts";
-import { rAccent, rForeground } from "../../sdk/gui/widgets/widget.ts";
+import {
+  RBox as Box,
+  RIcon as Icon,
+  rAccent as accent,
+  rForeground as fg,
+} from "../../sdk/gui/toolkit.ts";
 import { workingArea } from "../window-manager/index.ts";
 import { WINDOW_SEL } from "../window-manager/window-el.ts";
 import { windowHandle } from "../../sdk/platform/window.ts";
@@ -127,11 +130,11 @@ export function createShowDesktop(): Box {
     .items("center")
     .justify("center")
     .padX(8)
-    .borderLeft(rAccent(0.35))
-    .color(rForeground(0.85))
+    .borderLeft(accent(0.35))
+    .color(fg(0.85))
     .cursor("pointer")
-    .hover((style) => style.bg(rAccent(0.08)))
-    .active((style) => style.bg(rAccent(0.18)))
+    .hover((style) => style.bg(accent(0.08)))
+    .active((style) => style.bg(accent(0.18)))
     .semantics({ role: "button", focusable: true, tabIndex: 0 })
     .ariaLabel("Show desktop")
     .tooltip("Show desktop")

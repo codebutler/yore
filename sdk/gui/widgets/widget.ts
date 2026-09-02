@@ -152,6 +152,7 @@ export const fr = (value: number): Length => ({ unit: "fraction", value });
 export const autoLength = (): Length => ({ unit: "auto" });
 export const fillLength = (): Length => ({ unit: "fill" });
 export const contentLength = (): Length => ({ unit: "content" });
+export const maxContentLength = (): Length => ({ unit: "max-content" });
 
 const calculatedLength = (left: Length, operator: "add" | "subtract", right: Length): Length => ({
   unit: "calculation",
@@ -187,6 +188,7 @@ export const length = (value: LengthValue): Length => {
   if (token === "auto") return autoLength();
   if (token === "100%") return fillLength();
   if (token === "fit-content") return contentLength();
+  if (token === "max-content") return maxContentLength();
   if (token === "none") return { unit: "none" };
   const environment = /^env\((safe-area-inset-(?:top|right|bottom|left))\)$/.exec(token);
   if (environment) {

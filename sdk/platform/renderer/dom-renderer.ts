@@ -563,6 +563,8 @@ function length(value: Length): string {
       return "100%";
     case "content":
       return "fit-content";
+    case "max-content":
+      return "max-content";
     case "auto":
       return "auto";
   }

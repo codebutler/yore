@@ -13,11 +13,10 @@
 
 import { mountWindow } from "./app-mount.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
-import type { Box as LegacyBox } from "../sdk/gui/internal/legacy/box.ts";
 import { restoreFromTrash, isSharedPath, readBlob } from "./vfs/index.ts";
 import { closeWindow } from "./window-actions.ts";
 import { followById } from "./follow-by-id.ts";
-import { createGlyph, glyphForEntry, upgradeGlyphWhenDetected } from "./icon-glyph.ts";
+import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "./icon-glyph.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
 
 // mountWindow stamps setTitle on the window element; type it locally
@@ -50,15 +49,12 @@ type BuildEntry = PropsEntry & {
   [key: string]: unknown;
 };
 
-type Toolkit = Omit<typeof ToolkitModule, "Box"> & { Box: typeof LegacyBox };
+type Toolkit = typeof ToolkitModule;
 type PropsBody = InstanceType<Toolkit["Box"]>;
 
 let toolkitPromise: Promise<Toolkit> | null = null;
 function loadToolkit() {
-  return (toolkitPromise ??= Promise.all([
-    import("../sdk/gui/toolkit.ts"),
-    import("../sdk/gui/internal/legacy/box.ts"),
-  ]).then(([toolkit, { Box }]) => ({ ...toolkit, Box })));
+  return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
 }
 
 const TRASH_PREFIX = "/Home/Trash/";
@@ -146,7 +142,7 @@ function formatValue(v: unknown) {
 }
 
 // Appends one label/value pair as two grid items (`list` is a
-// `gridCols("max-content 1fr")` Box — no row wrapper needed since the grid
+// `gridTracks([maxContentLength(), fr(1)])` Box — no row wrapper needed since the grid
 // itself places children two-per-row in document order, the toolkit
 // equivalent of the classic `.yore-props-row { display: contents }`).
 function addRow(tk: Toolkit, list: InstanceType<Toolkit["Box"]>, label: string, value: string) {
@@ -167,7 +163,7 @@ async function buildBody(
   existing?: PropsBody,
 ) {
   const tk = await loadToolkit();
-  const { Box, Label, Button } = tk;
+  const { Box, Label, Button, Glyph } = tk;
 
   // Resolve async metadata before touching a mounted body, so a repaint keeps
   // showing the previous complete view until its replacement is ready.
@@ -185,23 +181,27 @@ async function buildBody(
     existing ?? new Box().flexCol().gap(12).p(12).boxBorder().w("100%").h("100%").scrollY();
   if (existing) root.clearChildren();
 
-  const head = new Box().flexRow().items("center").gap(10).padB(8).borderBottom(tk.accent(0.35));
-  class EntryGlyph extends Box {
-    constructor() {
-      super();
-      this.set("display", "contents");
-      const glyph = createGlyph(glyphForEntry(entry), {
-        isAlias: entry.type === "alias" || entry.type === "shortcut",
-        isShared: entry.type === "folder" && isSharedPath(entry.path as string),
-      });
-      this.node.appendChild(glyph);
-      // A plain file upgrades to its plugin/libmagic-detected icon; an alias
-      // chases its target so an alias to a classic-Mac app / Windows executable
-      // shows the target's real extracted icon (keeping the alias badge).
-      upgradeGlyphWhenDetected(glyph, entry);
-    }
-  }
-  head.child(new EntryGlyph());
+  const head = new Box()
+    .flexRow()
+    .items("center")
+    .gap(10)
+    .padB(8)
+    .borderBottom(tk.accentColor(0.35));
+  const glyph = new Glyph(glyphForEntry(entry), {
+    box: 28,
+    icon: 24,
+    overlay: 12,
+    overlayOffset: -2,
+    badge: 9,
+    accent: 0.85,
+    isAlias: entry.type === "alias" || entry.type === "shortcut",
+    isShared: entry.type === "folder" && isSharedPath(entry.path as string),
+  });
+  // A plain file upgrades to its plugin/libmagic-detected icon; an alias
+  // chases its target so an alias to a classic-Mac app / Windows executable
+  // shows the target's real extracted icon (keeping the alias badge).
+  upgradeGlyphSpecWhenDetected(entry, (spec) => glyph.spec(spec));
+  head.child(glyph);
   head.child(
     new Label()
       .size(16)
@@ -214,7 +214,7 @@ async function buildBody(
 
   const inTrash = isInTrash(entry.path as string);
 
-  const list = new Box().gridCols("max-content 1fr").columnGap(12).rowGap(4);
+  const list = new Box().gridTracks([tk.maxContentLength(), tk.fr(1)]).gaps(4, 12);
   if (inTrash && entry.originalPath) {
     addRow(tk, list, "Original Path", entry.originalPath);
   } else {
@@ -242,7 +242,7 @@ async function buildBody(
   const covered = new Set(detSection?.covers || []);
   if (detSection && Object.keys(detSection.fields || {}).length) {
     root.child(sectionHeading(tk, detSection.title || "Details"));
-    const sect = new Box().gridCols("max-content 1fr").columnGap(12).rowGap(4);
+    const sect = new Box().gridTracks([tk.maxContentLength(), tk.fr(1)]).gaps(4, 12);
     for (const [label, value] of Object.entries(detSection.fields)) {
       addRow(tk, sect, label, value);
     }
@@ -264,7 +264,7 @@ async function buildBody(
   }
   if (metaEntries.length) {
     root.child(sectionHeading(tk, "Metadata"));
-    const meta = new Box().gridCols("max-content 1fr").columnGap(12).rowGap(4);
+    const meta = new Box().gridTracks([tk.maxContentLength(), tk.fr(1)]).gaps(4, 12);
     for (const [label, value] of metaEntries) addRow(tk, meta, label, value);
     root.child(meta);
   }

@@ -177,8 +177,10 @@ export { Bold } from "./widgets/bold.ts";
 export { Sidebar, type SidebarGroup, type SidebarItemSpec } from "./widgets/sidebar.ts";
 export {
   autoLength,
+  contentLength,
   em,
   fr,
+  maxContentLength,
   percent,
   px,
   viewportHeight,

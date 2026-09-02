@@ -181,7 +181,8 @@ export type Length =
   | { readonly unit: "none" }
   | { readonly unit: "auto" }
   | { readonly unit: "fill" }
-  | { readonly unit: "content" };
+  | { readonly unit: "content" }
+  | { readonly unit: "max-content" };
 
 export interface Insets {
   readonly top: number;

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { signal } from "../reactive.ts";
 import { Box } from "./box.ts";
-import { accentColor, px } from "./widget.ts";
+import { accentColor, fr, maxContentLength, px } from "./widget.ts";
 
 const bounds = { left: 0, top: 0, right: 40, bottom: 30, width: 40, height: 30 };
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
@@ -74,4 +74,13 @@ test("flex shorthand accepts unitless zero as a typed zero-length basis", () => 
   const box = new Box().flex("1 1 0");
 
   expect(box.state.layout).toMatchObject({ grow: 1, shrink: 1, basis: px(0) });
+});
+
+test("grid tracks preserve intrinsic max-content sizing", () => {
+  const box = new Box().gridTracks([maxContentLength(), fr(1)]);
+
+  expect(box.state.layout.columnTracks).toEqual([
+    { unit: "max-content" },
+    { unit: "fraction", value: 1 },
+  ]);
 });

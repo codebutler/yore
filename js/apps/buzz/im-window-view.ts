@@ -4,29 +4,24 @@
 // buzz-window.ts), and the action bar (avatar + warn/block/add-contact/get-info
 // + send). One window per peer pubkey (mounted instance-keyed by index.ts).
 
+import { each } from "../../../sdk/gui/each.ts";
+import { computed, effect, signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
+import { RBox as Box } from "../../../sdk/gui/widgets/box.ts";
+import { RButton as Button } from "../../../sdk/gui/widgets/button.ts";
+import { RIcon as Icon } from "../../../sdk/gui/widgets/icon.ts";
+import { RImg as Img } from "../../../sdk/gui/widgets/img.ts";
+import { RSpan as Span } from "../../../sdk/gui/widgets/span.ts";
 import {
-  Box,
-  Button,
-  Icon,
-  Img,
-  Span,
-  Window,
-  accent,
-  bgButton,
-  computed,
-  each,
-  effect,
-  fg,
   rAccent,
   rButton,
   rForeground,
   rHex,
   rTransparent,
-  signal,
-  type Signal,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+  rWindow,
+} from "../../../sdk/gui/widgets/widget.ts";
+import { RWindow as Window } from "../../../sdk/gui/widgets/window.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { createComposer } from "./buzz-window.ts";
 import { receiptGlyph, smileyTokens } from "./buzz-model.ts";
 import type { Body, ImMsg, BuzzStore } from "./store.ts";
@@ -51,7 +46,7 @@ export interface ImViewHandle {
 }
 
 export function buildImView(chrome: WindowChrome, opts: ImViewOpts): ImViewHandle {
-  const h = mountView(chrome, (cx) => imView(cx, chrome, opts));
+  const h = mountView(chrome, () => imView(chrome, opts));
   return { root: h.root, dispose: h.dispose, focusInput: h.focusInput, markRead: h.markRead };
 }
 
@@ -85,8 +80,7 @@ interface Internal {
   markRead(): void;
 }
 
-function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
-  void cx;
+function imView(chrome: WindowChrome, opts: ImViewOpts): Internal {
   const { store, pubkey, cb } = opts;
   const convo = store.imConvo(pubkey);
 
@@ -133,14 +127,14 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
         .flexRow()
         .size(12)
         .italic()
-        .color(fg(0.5))
+        .color(rForeground(0.5))
         .letterSpacing(0.03)
         .child(new Span().color(rAccent(0.4)).text(" — "))
         .child(new Span().text(m.system))
         .child(new Span().color(rAccent(0.4)).text(" — "));
     }
     const fromSelf = m.direction === "out";
-    const row = new Box().mY(2).wrapAnywhere();
+    const row = new Box().mT(2).mB(2).wrapAnywhere();
     row.child(
       new Span()
         .weight(400)
@@ -162,15 +156,17 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .scrollY()
     .padX(10)
     .padY(6)
-    .bg("var(--bg-window)")
+    .bg(rWindow())
     .size(13)
     .lineHeight(1.45)
-    .color(fg(0.9))
+    .color(rForeground(0.9))
     .selectable()
     .child(each(convo.messages, renderMsg, new Box().flexCol()));
   effect(() => {
     convo.messages.get();
-    setTimeout(() => log.resetScroll(Number.MAX_SAFE_INTEGER), 0);
+    setTimeout(() => {
+      if (log.lifecycle === "mounted") log.scrollToEnd();
+    }, 0);
   });
 
   const typing = new Box()
@@ -179,7 +175,7 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .padY(2)
     .size(12)
     .italic()
-    .color(fg(0.55))
+    .color(rForeground(0.55))
     .bindVisible(computed(() => !!convo.typing.get()))
     .child(new Span().bindText(computed(() => convo.typing.get() || "")));
 
@@ -214,8 +210,8 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
   const colorSlot = new Box()
     .inlineFlex()
     .items("center")
-    .border(accent(0.3))
-    .bg(bgButton())
+    .border(rAccent(0.3))
+    .bg(rButton())
     .padX(2)
     .child(composer.colorInput);
 
@@ -226,9 +222,9 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .padX(6)
     .padY(4)
     .flexNone()
-    .borderTop(accent(0.2))
-    .borderBottom(accent(0.2))
-    .bg(accent(0.04))
+    .borderTop(rAccent(0.2))
+    .borderBottom(rAccent(0.2))
+    .bg(rAccent(0.04))
     .child(toolBtn("bold-solid", bold))
     .child(toolBtn("italics-solid", italic))
     .child(toolBtn("underline-solid", underline))
@@ -257,7 +253,7 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .padX(6)
     .padY(4)
     .flexNone()
-    .bg(accent(0.04))
+    .bg(rAccent(0.04))
     .child(textarea);
 
   // ── action bar ───────────────────────────────────────────────────────────
@@ -288,8 +284,8 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .items("center")
     .justify("center")
     .mR(6)
-    .border(accent(0.35))
-    .bg(accent(0.06))
+    .border(rAccent(0.35))
+    .bg(rAccent(0.06))
     .p(1);
   {
     const img = new Img().w(44).h(44);
@@ -334,8 +330,8 @@ function imView(cx: ViewCx, chrome: WindowChrome, opts: ImViewOpts): Internal {
     .padX(8)
     .padY(6)
     .flexNone()
-    .borderTop(accent(0.3))
-    .bg(accent(0.06))
+    .borderTop(rAccent(0.3))
+    .bg(rAccent(0.06))
     .child(avatar)
     .child(actionBtn("zap", "Warn", () => cb.onWarn(pubkey)))
     .child(actionBtn("cancel", "Block", () => cb.onBlock(pubkey)))

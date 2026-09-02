@@ -12,7 +12,7 @@ const barrelPath = join(root, "sdk/gui/retained-widgets.ts");
 const widgetsPath = join(root, "sdk/gui/widgets");
 const toolkitPath = join(root, "sdk/gui/toolkit.ts");
 const legacyToolkitClassCeiling = 4;
-const legacyToolkitConsumerCeiling = 65;
+const legacyToolkitConsumerCeiling = 63;
 const legacyToolkitClassNames = new Set(["Widget", "Box", "Window", "SplitView"]);
 
 function parse(path) {

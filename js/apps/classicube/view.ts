@@ -1,13 +1,17 @@
 // view.ts — ClassiCube's window UI on the sdk/gui toolkit (DOM-free; in the
-// no-DOM gate). It builds only the black stage + a loading/error overlay and
-// hands the stage's raw element out via `Widget.hostEl` — the genuinely
-// DOM-owning wasm host (engine.js) mounts its <canvas> into it and binds
-// emscripten there. Same `.hostEl()` escape-hatch pattern as Machines' guest
-// screen (screen-host.ts): the host
-// element is an opaque `Host` here, passed straight to engine.js.
+// no-DOM gate). It builds only the black retained EngineSurface stage plus a
+// loading/error overlay. Native canvas realization stays renderer-private.
 
-import { Window, Box, Label, Throbber } from "../../../sdk/gui/toolkit.ts";
-import { RBox as RetainedBox, rAccent as accent, rRgb as rgb } from "../../../sdk/gui/toolkit.ts";
+import {
+  RWindow as Window,
+  RBox as Box,
+  Label,
+  Throbber,
+  rAccent as accent,
+  rHex,
+  rRgb as rgb,
+} from "../../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 
@@ -20,21 +24,22 @@ export interface ClassicubeView {
   statusText: Signal<string>;
 }
 
-export function buildClassicubeView(chrome: WindowChrome): ClassicubeView {
+function classicubeView(cx: ViewCx): ClassicubeView {
   const state = signal<CcState>("idle");
   const statusText = signal("Loading ClassiCube…");
 
-  // The stage host: engine.js mounts its <canvas> into this box.
+  // The stage host: engine.ts composes its retained EngineSurface into this box.
   const hostBox = new Box().absolute().inset(0);
 
   // Loading / error overlay, layered over the stage; hidden once the launcher
   // is running (state === "ready"). A spinning ClassiCube cube while it loads.
-  // The outer compatibility box only mounts the retained overlay while the
-  // engine's native canvas host remains on the legacy capability seam.
   const throbber = new Throbber("classicube")
     .color(accent(0.85))
     .bindLoading(computed(() => state.get() === "idle"));
-  const overlayInner = new RetainedBox()
+  const overlay = new Box()
+    .absolute()
+    .inset(0)
+    .z(2)
     .fill()
     .flexCol()
     .items("center")
@@ -42,13 +47,8 @@ export function buildClassicubeView(chrome: WindowChrome): ClassicubeView {
     .gap(12)
     .bg(rgb(10, 12, 28, 0.94))
     .color(rgb(213, 217, 236))
+    .bindHidden(computed(() => state.get() === "ready"))
     .children([throbber, new Label().bindText(statusText).size(18)]);
-  const overlay = new Box()
-    .absolute()
-    .inset(0)
-    .z(2)
-    .bindHidden(computed(() => state.get() === "ready"));
-  overlay.child(overlayInner);
 
   const stage = new Box()
     .grow()
@@ -56,9 +56,13 @@ export function buildClassicubeView(chrome: WindowChrome): ClassicubeView {
     .minH(0)
     .relative()
     .clip()
-    .bg("#000")
+    .bg(rHex("#000"))
     .children([hostBox, overlay]);
 
-  const root = new Window(chrome).fill().child(stage);
+  const root = new Window(cx.chrome).fill().child(stage);
   return { root, screenHost: hostBox, state, statusText };
+}
+
+export function buildClassicubeView(chrome: WindowChrome): ClassicubeView {
+  return mountView(chrome, classicubeView);
 }

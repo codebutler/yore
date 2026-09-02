@@ -281,6 +281,7 @@ function injectMouse(d) {
     altKey: !!d.alt,
     metaKey: !!d.meta,
     deltaY: d.deltaY || 0,
+    deltaMode: d.deltaMode ?? 0,
     detail: d.detail || 0,
     view: self.window,
     relatedTarget: null,

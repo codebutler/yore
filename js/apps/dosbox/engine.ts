@@ -16,16 +16,10 @@
 // evict the servicer's read-cache via a vfs.subscribe → invalidatePath wire.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
-// tsconfig.nodom.json. `EngineHost` (sdk/platform/engine-host.ts) owns the
-// canvas element itself; DOSBox never calls its glue-managed `boot()` (there
-// is no emscripten Module here — the worker runs its own wasm and drives the
-// transferred OffscreenCanvas directly), so this file uses only the host's
-// canvas/offscreen/focus surface (the refocus guard is driver-lifetime and
-// lives in dosbox-window.ts, as it did classically). Keyboard/mouse forwarding
-// rides `sdk/platform/dom.ts`'s typed input primitives (`onGlobalKeys`,
-// `onGlobalPointerStream`, `onElementPointerStream`/`onWheel`) — never a raw
-// `KeyboardEvent`/`MouseEvent`/`WheelEvent`, same posture as chopper's
-// `input.ts`.
+// tsconfig.nodom.json. Canvas realization, focus/refocus, input routing, and
+// OffscreenCanvas transfer live behind the retained Canvas capability. The
+// only global input seam left here is mouse-up, so a drag released outside the
+// canvas cannot leave a guest button stuck.
 
 import { ensureVfsDir } from "../../wasm-fs/index.ts";
 import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
@@ -33,17 +27,11 @@ import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
 import * as vfs from "../../vfs/index.ts";
 import {
-  onGlobalKeys,
   onGlobalPointerStream,
-  type KeySample,
   type PointerSample,
-  type WheelSample,
   type Dispose,
-  onElementPointerStream,
-  onElementWheel,
-  elementHasFocus,
 } from "../../../sdk/platform/dom.ts";
-import type { EngineHost } from "../../../sdk/platform/engine-host.ts";
+import type { Canvas } from "../../../sdk/gui/toolkit.ts";
 
 // The VFS folder that backs the persistent C: drive.
 const DOS_DIR = "/Home/Library/DOS";
@@ -63,9 +51,8 @@ export type DosProgram =
   | { zipBytes: Uint8Array };
 
 export interface EngineInstance {
-  host: EngineHost;
+  host: Canvas;
   worker: Worker;
-  canvasEl: HTMLElement;
   persistent: boolean;
   _cleanups: Dispose[];
 }
@@ -78,12 +65,12 @@ export function getInstance(): EngineInstance | null {
 }
 
 export interface BootEngineOptions {
-  host: EngineHost;
+  host: Canvas;
   program?: DosProgram | null;
   onTitle?: (title: string) => void;
 }
 
-// Boot DOSBox with the given EngineHost. With no `program`, C:\ is the live
+// Boot DOSBox with the given retained Canvas. With no `program`, C:\ is the live
 // VFS-backed persistent drive (/Home/Library/DOS); with a `program`, a
 // transient in-memory C: holds just that file/zip. Dedup'd: concurrent
 // callers share one boot.
@@ -107,8 +94,7 @@ export async function bootEngine({
     // backend renders directly into the transferred OffscreenCanvas — this
     // engine never draws a frame itself, so it needs the canvas only for
     // input coordinates/focus, not a 2d context.
-    const canvasEl = host.canvasEl();
-    const offscreen = host.takeOffscreen();
+    const offscreen = host.transferToWorker(640, 400);
     const worker = new Worker(WORKER_URL);
     const cleanups: Dispose[] = [];
 
@@ -213,7 +199,7 @@ export async function bootEngine({
     const buttons = [false, false, false]; // left, middle, right
     const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
     const frac = (clientX: number, clientY: number) => {
-      const r = canvasEl.getBoundingClientRect();
+      const r = host.measure();
       return { fx: (clientX - r.left) / r.width, fy: (clientY - r.top) / r.height };
     };
     const sendMouse = (kind: string, p: PointerSample, button?: number) => {
@@ -234,16 +220,14 @@ export async function bootEngine({
       });
     };
 
-    cleanups.push(
-      onElementPointerStream(canvasEl, {
-        onMove: (p) => sendMouse("mousemove", p),
-        onDown: (p) => {
-          canvasEl.focus();
-          if (p.button < 3) buttons[p.button] = true;
-          sendMouse("mousedown", p, p.button);
-        },
-      }),
-    );
+    host.onPointerStream({
+      onMove: (p) => sendMouse("mousemove", p),
+      onDown: (p) => {
+        host.focus();
+        if (p.button < 3) buttons[p.button] = true;
+        sendMouse("mousedown", p, p.button);
+      },
+    });
 
     // Global mouseup (can fire outside canvas).
     cleanups.push(
@@ -255,34 +239,23 @@ export async function bootEngine({
       }),
     );
 
-    cleanups.push(
-      onElementWheel(canvasEl, (w: WheelSample) => {
-        // preventDefault() only (never consume()) — the classic handler
-        // suppressed the page scroll without stopping propagation. `rawDy` is
-        // the browser's verbatim deltaY, which is what the guest protocol
-        // forwards (`dy` is deltaMode-normalized and would be up to 16x off).
-        w.preventDefault();
-        const { fx, fy } = frac(w.x, w.y);
-        worker.postMessage({ type: "input", ev: "mouse", kind: "wheel", fx, fy, deltaY: w.rawDy });
-      }),
-    );
-    // contextmenu suppression is already handled by EngineHostOpts.contextMenu
-    // = "suppress" (dosbox-window.ts's createEngineHost call) — no separate
-    // handler needed here.
+    host.onWheel((w) => {
+      const { fx, fy } = frac(w.clientX, w.clientY);
+      worker.postMessage({
+        type: "input",
+        ev: "mouse",
+        kind: "wheel",
+        fx,
+        fy,
+        deltaY: w.deltaY,
+        deltaMode: w.unit === "line" ? 1 : w.unit === "page" ? 2 : 0,
+      });
+      return { type: "prevent-default" };
+    });
 
-    // Keyboard: window-wide, gated on the canvas holding DOM focus (matches
-    // the classic single-listener-per-window shape; `onElementKeys` won't do —
-    // DOSBox's canvas is never the literal keydown target once focus is
-    // grabbed via a synthetic click elsewhere in the window, so the
-    // module-level, focus-gated stream is the one that fires reliably).
-    const sendKey = (k: KeySample) => {
-      if (!elementHasFocus(canvasEl)) return;
-      // preventDefault() only, BEFORE the post — never consume(): the classic
-      // handler let the key keep propagating to every other listener, and
-      // onGlobalKeys registers capture-phase on `window`, so a
-      // stopPropagation() here would sever the whole desktop's key path
-      // whenever the DOSBox canvas holds focus.
-      k.preventDefault();
+    // Keyboard events are delegated from the focused retained Canvas. The
+    // keepFocused policy restores focus after window-chrome interaction.
+    host.onKeyEvent((k) => {
       worker.postMessage({
         type: "input",
         ev: "key",
@@ -293,29 +266,24 @@ export async function bootEngine({
         charCode: 0,
         location: k.location,
         repeat: k.repeat,
-        ctrl: k.ctrl,
-        shift: k.shift,
-        alt: k.alt,
-        meta: k.meta,
+        ctrl: k.modifiers.ctrl,
+        shift: k.modifiers.shift,
+        alt: k.modifiers.alt,
+        meta: k.modifiers.meta,
       });
-    };
-    cleanups.push(onGlobalKeys(sendKey));
+      return { type: "prevent-default" };
+    });
 
     await ready;
 
     instance = {
       host,
       worker,
-      canvasEl,
       persistent,
       _cleanups: cleanups,
     };
 
-    // Focus the canvas so keyboard routes here. The refocus guard is NOT
-    // installed here: it is driver-lifetime (dosbox-window.ts installs it at
-    // boot-setup time and disposes it on reboot), matching the classic driver,
-    // where it also covered the pre-boot and failed-boot windows.
-    host.focus();
+    queueMicrotask(() => host.focus());
     return instance;
   })().catch((err: unknown) => {
     bootPromise = null; // allow retry after a failed boot

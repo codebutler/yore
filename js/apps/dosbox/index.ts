@@ -1,10 +1,8 @@
 // DOSBox — DOSBox (MS-DOS emulator) compiled to wasm via js-dos 6.22, vendored
 // under vendor/dosbox/. Single yore-window. This is an sdk/gui toolkit app:
-// index.ts (lifecycle, DOM-free), view.ts (window UI, DOM-free — the black
-// canvas stage), dosbox-window.ts (DOM-free stage/overlay builder behind the
-// view's `.hostEl()` host, on `sdk/platform/engine-host.ts`'s `EngineHost`),
-// and engine.ts (also DOM-free — the off-thread boot/input state machine).
-// Same `EngineHost` split as DOOM.
+// index.ts (lifecycle), view.ts (retained window UI), dosbox-window.ts
+// (retained Canvas + overlay composition), and engine.ts (the off-thread
+// boot/input state machine driven through retained Canvas commands/events).
 //
 // Start-menu launch mounts a persistent C: drive backed by /Home/Library/DOS
 // (mirrored live both ways). Opening a DOS program routes to openFile, which

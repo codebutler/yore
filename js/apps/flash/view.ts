@@ -5,18 +5,15 @@
 // retained FlashConsole. Native catalog/player realization stays private to
 // the renderer.
 
-import {
-  Window,
-  FlashConsole,
-  Toolbar,
-  MenuButton,
-  StatusBar,
-  signal,
-  fg,
-  bgWindow,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+import { signal } from "../../../sdk/gui/reactive.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { RFlashConsole as FlashConsole } from "../../../sdk/gui/widgets/flash-console.ts";
+import { RMenuButton as MenuButton } from "../../../sdk/gui/widgets/menu-button.ts";
+import { RStatusBar as StatusBar } from "../../../sdk/gui/widgets/status-bar.ts";
+import { RToolbar as Toolbar } from "../../../sdk/gui/widgets/toolbar.ts";
+import { rForeground as fg, rWindow as bgWindow } from "../../../sdk/gui/widgets/widget.ts";
+import { RWindow as Window } from "../../../sdk/gui/widgets/window.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 
 export interface FlashViewOpts {
   fileMenuItems(): unknown[];

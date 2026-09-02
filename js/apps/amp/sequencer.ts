@@ -18,15 +18,14 @@
 // tick() only advances the horizontal scroll position.
 
 import {
-  Box,
+  RBox as Box,
   Canvas,
   Icon,
   Span,
-  accent,
-  fg,
-  monoFont,
-  rHex,
-  rTransparent,
+  rAccent as accent,
+  rForeground as fg,
+  rRgb as rgb,
+  rTransparent as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 
 const PX_PER_SEC = 60;
@@ -78,6 +77,33 @@ function colorFor(idx: number): string {
   return `hsl(${(idx * 137.5) % 360} 60% 55%)`;
 }
 
+// The retained paint API accepts closed RGB values rather than CSS color
+// strings. Keep the CSS HSL string for the canvas and derive the equivalent
+// RGB value for the label dot/border.
+function colorValueFor(idx: number) {
+  const hue = ((idx * 137.5) % 360) / 60;
+  const chroma = 0.54;
+  const x = chroma * (1 - Math.abs((hue % 2) - 1));
+  const match = 0.28;
+  const [red, green, blue] =
+    hue < 1
+      ? [chroma, x, 0]
+      : hue < 2
+        ? [x, chroma, 0]
+        : hue < 3
+          ? [0, chroma, x]
+          : hue < 4
+            ? [0, x, chroma]
+            : hue < 5
+              ? [x, 0, chroma]
+              : [chroma, 0, x];
+  return rgb(
+    Math.round((red + match) * 255),
+    Math.round((green + match) * 255),
+    Math.round((blue + match) * 255),
+  );
+}
+
 function trackName(track: SequencerTrack, idx: number): string {
   if (track.name && track.name.trim()) return track.name.trim();
   if (track.instrument && track.instrument.name) return track.instrument.name;
@@ -109,7 +135,7 @@ export function mountSequencer(host: Box): SequencerHandle {
     .clip()
     .borderRight(accent(0.25))
     .bg(accent(0.06))
-    .font(monoFont())
+    .mono()
     .size(12)
     .child(labelsInner);
   const canvas = new Canvas();
@@ -119,25 +145,28 @@ export function mountSequencer(host: Box): SequencerHandle {
     .top(0)
     .bottom(0)
     .w(1)
-    .bg("rgba(220, 60, 60, 0.95)")
+    .bg(rgb(220, 60, 60, 0.95))
     .pointerEvents("none");
 
   host.children([labels, scroll, playhead]);
 
   let st: SeqState | null = null;
+  let scrollTop = 0;
 
   // Mirror the scroll pane's vertical scroll onto the labels column. Bound
   // once at mount time — no re-init-time rebind hazard (the classic
   // root+querySelector shape guarded this with a dataset flag; here the
   // listener is simply only ever attached once).
-  scroll.onScroll((_left, top) => {
+  scroll.onScrollEvent((event) => {
+    const { top } = event;
+    scrollTop = top;
     if (st) labelsInner.translate(0, -top);
   });
 
   function buildLabels(tracks: SequencerTrack[], state: SeqState): void {
     labelsInner.clearChildren();
     state.rows = tracks.map((t, i) => {
-      const color = colorFor(i);
+      const colorValue = colorValueFor(i);
       const row = new Box().flexRow().items("center").gap(6).padX(6).boxBorder().h(ROW_HEIGHT);
       const dot = new Span()
         .flexNone()
@@ -151,8 +180,8 @@ export function mountSequencer(host: Box): SequencerHandle {
           else state.muted.delete(i);
           row.color(fg(nowMuted ? 0.45 : 0.85));
           dot
-            .bg(nowMuted ? rTransparent() : rHex(color))
-            .border(nowMuted ? rHex(color) : rTransparent());
+            .bg(nowMuted ? transparent() : colorValue)
+            .border(nowMuted ? colorValue : transparent());
           renderCanvas(state);
           if (state.onMuteToggle) {
             const channel = typeof t.channel === "number" ? t.channel : -1;
@@ -162,7 +191,7 @@ export function mountSequencer(host: Box): SequencerHandle {
         });
       const muted = state.muted.has(i);
       row.color(fg(muted ? 0.45 : 0.85));
-      dot.bg(muted ? rTransparent() : rHex(color)).border(muted ? rHex(color) : rTransparent());
+      dot.bg(muted ? transparent() : colorValue).border(muted ? colorValue : transparent());
 
       const name = new Span(trackName(t, i)).growAuto().minW(0).ellipsis();
 
@@ -250,7 +279,8 @@ export function mountSequencer(host: Box): SequencerHandle {
     st = state;
     buildLabels(tracks, state);
     renderCanvas(state);
-    scroll.setScrollLeft(0).resetScroll(0);
+    scrollTop = 0;
+    scroll.scrollTo(0, 0);
     positionPlayhead();
   }
 
@@ -259,7 +289,7 @@ export function mountSequencer(host: Box): SequencerHandle {
     positionPlayhead();
     const playheadX = scroll.rect().width * PLAYHEAD_FRAC;
     const target = Math.max(0, currentSec * PX_PER_SEC - playheadX);
-    scroll.setScrollLeft(target);
+    scroll.scrollTo(target, scrollTop);
   }
 
   function relayout(): void {

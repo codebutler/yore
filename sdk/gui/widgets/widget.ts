@@ -1271,6 +1271,10 @@ export class RWidget extends RetainedNode {
     return this.paint({ scrollbar: "thin" });
   }
 
+  hideScrollbar(): this {
+    return this.paint({ scrollbar: "none" });
+  }
+
   bindPointerEnabled(value: ReadSignal<boolean>): this {
     return this.own(effect(() => this.paint({ pointerEvents: value.get() ? "auto" : "none" })));
   }

@@ -11,18 +11,17 @@
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { computed } from "../../../sdk/gui/reactive.ts";
 import {
-  Window,
-  Box,
+  RWindow as Window,
+  RBox as Box,
   Label,
   Icon,
   ToolButton,
   Slider,
   Spacer,
-  accent,
-  rAccent,
-  rForeground,
-  rWindow,
-  type Widget,
+  rAccent as accent,
+  rForeground as fg,
+  rWindow as bgWindow,
+  type RWidget as Widget,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import type { AmpStore, PanelId } from "./store.ts";
@@ -68,7 +67,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .size(20)
     .lineHeight(1)
     .letterSpacing(0.04)
-    .color(rAccent(1))
+    .color(accent(1))
     .cursor("pointer")
     .tooltip("Toggle remaining / elapsed")
     .onClick(() => cb.onToggleTime());
@@ -77,7 +76,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     new Icon(name)
       .w(12)
       .h(12)
-      .color(rAccent(0.9))
+      .color(accent(0.9))
       .bindVisible(computed(() => store.displayState.get() === state));
   const stateBox = new Box()
     .flexRow()
@@ -89,7 +88,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .bindText(store.timeTot)
     .mono()
     .size(12)
-    .color(rForeground(0.55))
+    .color(fg(0.55))
     .letterSpacing(0.05);
   const metaRow = new Box().flexRow().items("center").gap(4).child(stateBox).child(timeTot);
 
@@ -127,7 +126,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   // the full ToolButton face (14px / 3px 10px / minW 28) overflows the lead
   // window's fixed width and clips the SQ button.
   const miniBtn = (b: ToolButton): ToolButton =>
-    b.size(11).letterSpacing(0.05).padX(6).padY(2).minW(0).lineHeight(1).bg(rWindow());
+    b.size(11).letterSpacing(0.05).padX(6).padY(2).minW(0).lineHeight(1).bg(bgWindow());
 
   const muteBtn = miniBtn(new ToolButton())
     .tooltip("Mute")
@@ -196,7 +195,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   const repeatOne = new Label()
     .text("1")
     .size(9)
-    .color(rForeground(0.95))
+    .color(fg(0.95))
     .bindVisible(computed(() => store.repeatMode.get() === "one"));
   const repeatBtn = new ToolButton()
     .child(new Icon("repeat"))
@@ -237,7 +236,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .gap(4)
     .padX(6)
     .padY(6)
-    .bg("var(--bg-window)")
+    .bg(bgWindow())
     .child(displayGrid)
     .child(seekHost)
     .child(transport);
@@ -252,7 +251,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
 function hostWindow(chrome: WindowChrome, attach: (host: Box) => void): ViewHandle {
   return mountView(chrome, (cx) => {
     const host = new Box().grow().fill().minW(0).minH(0).relative();
-    const root = new Window(cx.chrome).flexCol().fill().bg("var(--bg-window)").child(host);
+    const root = new Window(cx.chrome).flexCol().fill().bg(bgWindow()).child(host);
     attach(host);
     return { root };
   });
@@ -267,7 +266,7 @@ export function buildPlaylistView(chrome: WindowChrome, driver: AmpDriver): View
 export function buildSequencerView(chrome: WindowChrome, driver: AmpDriver): ViewHandle {
   return mountView(chrome, (cx) => {
     const host = new Box().grow().fill().minW(0).minH(0).relative();
-    const root = new Window(cx.chrome).flexCol().fill().bg("var(--bg-window)").child(host);
+    const root = new Window(cx.chrome).flexCol().fill().bg(bgWindow()).child(host);
     driver.attachSequencer(host);
     return { root };
   });

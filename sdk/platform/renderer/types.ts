@@ -630,7 +630,7 @@ export interface PaintState {
   readonly objectFit?: "contain" | "cover" | "fill" | "none" | "scale-down";
   readonly willChange?: "transform";
   readonly maskImage?: string;
-  readonly scrollbar?: "auto" | "thin";
+  readonly scrollbar?: "auto" | "thin" | "none";
   readonly recipe?: PaintRecipe;
 }
 

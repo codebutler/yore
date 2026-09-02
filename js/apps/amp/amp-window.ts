@@ -11,13 +11,11 @@ import { fontsReady } from "../../../sdk/platform/dom.ts";
 import { adoptDocumentCss } from "../../../sdk/platform/engine-host.ts";
 import { ditherPattern } from "../../../sdk/gui/dither.ts";
 import {
-  accent,
-  Box,
+  RBox as Box,
   Canvas,
-  fg,
   Icon,
-  rAccent,
-  rForeground,
+  rAccent as accent,
+  rForeground as fg,
   Span,
 } from "../../../sdk/gui/toolkit.ts";
 import { applyReorder } from "../../../sdk/gui/drag-reorder.ts";
@@ -147,14 +145,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
 
   // ── now-playing marquee ─────────────────────────────────────────────────
   function attachNowPlaying(host: Box): void {
-    host
-      .font('"Bitcount Single Ink", "VT323", monospace')
-      .size(16)
-      .lineHeight(1.1)
-      .align("left")
-      .color(fg(0.9))
-      .nowrap()
-      .wFull();
+    host.displayFont().size(16).lineHeight(1.1).align("left").color(fg(0.9)).nowrap().wFull();
     nowPlayingHost = host;
     wireContextMenu(host);
   }
@@ -167,7 +158,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     // pre-port clearChildren()+fresh-span behavior.
     nowPlayingText?.dispose();
     const span = new Span(text).inlineBlock();
-    host.replaceChildren().child(span);
+    host.replaceChildren([span]);
     nowPlayingText = span;
     const measure = (): void => {
       if (span.measure().width <= host.rect().width + 2) return;
@@ -175,7 +166,13 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       const charCount = (text + NOW_PLAYING_SEPARATOR).length;
       span.marquee(charCount * STEP_MS, charCount);
     };
-    fontsReady().then(() => requestAnimationFrame(measure));
+    fontsReady().then(() =>
+      requestAnimationFrame(() => {
+        if (nowPlayingText !== span) return;
+        if (span.lifecycle === "disposed" || host.lifecycle === "disposed") return;
+        measure();
+      }),
+    );
   }
 
   // ── seek bar ────────────────────────────────────────────────────────────
@@ -190,14 +187,14 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   // ── playlist ────────────────────────────────────────────────────────────
   function attachPlaylist(host: Box): void {
     host.h("100%").minH(0);
-    playlist = new Box()
+    const nextPlaylist = new Box()
       .flexCol()
       .scrollY()
-      .scrollbarWidth("thin")
+      .thinScrollbar()
       .hFull()
       .minH(0)
       .bg(accent(0.04))
-      .font('"VT323", monospace')
+      .mono()
       .size(14)
       .reorderable({
         axis: "y",
@@ -208,7 +205,8 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
           cb.onReorder();
         },
       });
-    host.child(playlist);
+    playlist = nextPlaylist;
+    host.child(nextPlaylist);
     wireContextMenu(host);
     renderPlaylist();
   }
@@ -221,7 +219,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     list.clearChildren();
     store.library.forEach((item, i) => {
       const number = new Span(String(i + 1).padStart(2, "0"))
-        .color(rForeground(0.45))
+        .color(fg(0.45))
         .minW(22)
         .align("right");
       const title = new Span(item.title).grow().minW(0).ellipsis();
@@ -230,7 +228,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
         .w(12)
         .h(12)
         .minW(12)
-        .color(rForeground(0.55))
+        .color(fg(0.55))
         .hidden();
       const state = {
         row: new Box(),
@@ -249,8 +247,9 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
         .when(i < store.library.length - 1, (row) => row.borderBottom(accent(0.15), 1, "dashed"))
         .reorderItem(item.file)
         .onClick(() => cb.onPlayTrack(item))
-        .onHoverChange((hovered) => {
-          state.hovered = hovered;
+        .onPointer((event) => {
+          if (event.phase !== "enter" && event.phase !== "leave") return;
+          state.hovered = event.phase === "enter";
           paintPlaylistRow(item.file, state);
         })
         .children([number, title, status]);
@@ -313,8 +312,8 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       .cursor("pointer")
       .fill()
       .borderNone()
-      .bg(rAccent(isMobile() ? 0.18 : 0.05))
-      .color(rAccent(0.9))
+      .bg(accent(isMobile() ? 0.18 : 0.05))
+      .color(accent(0.9))
       .pixelated();
     host.child(canvas);
     vizCanvas = canvas;

@@ -90,3 +90,9 @@ test("Button preserves calculated flex bases as typed layout state", () => {
     },
   });
 });
+
+test("Widget hideScrollbar uses the typed hidden scrollbar paint state", () => {
+  const button = new RButton("Scroll").hideScrollbar();
+
+  expect(button.state.paint.scrollbar).toBe("none");
+});

@@ -56,10 +56,9 @@
 // null if there's no selection, so Enter-without-selection cancels.
 
 import { customDialog } from "./dialog.ts";
-import { createFolderView, folderViewSheet } from "./folder-view.ts";
+import { createFolderView } from "./folder-view.ts";
 import { PathBar } from "./path-bar.ts";
 import { pushHandler, isTextInput } from "./keyboard.ts";
-import { iconTileSheet } from "./icon-tile.ts";
 // Type-only — erased at runtime, so the lazy-toolkit boot rule below holds.
 import type { Input as InputWidget } from "../sdk/gui/toolkit.ts";
 
@@ -375,9 +374,8 @@ export async function pickPath({
     },
   });
 
-  // The folder-view's own root already self-sizes as a flex child
-  // (js/folder-view.js's folderViewSheet() sets flex/min-height/display on
-  // `.yore-folder-view`); this wrapper just carries the framing border.
+  // Folder View's semantic root already self-sizes as a flex child; this
+  // wrapper just carries the framing border.
   const viewHost = new Box().flexCol().growAuto().minH(0).border(accent(0.35));
   view.mountInto(viewHost);
   paneBox.child(viewHost);
@@ -454,7 +452,6 @@ export async function pickPath({
     okLabel,
     cancelLabel: "Cancel",
     parent,
-    styles: [iconTileSheet(), folderViewSheet()],
     windowClass: "yore-file-picker-dialog",
     growBody: true,
     // Seed the OK button's initial state — nothing selected yet, unless a

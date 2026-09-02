@@ -8,6 +8,7 @@ export interface GlyphMetrics {
   readonly icon: number;
   readonly overlay?: number;
   readonly overlayOffset?: number;
+  readonly inside?: number;
   readonly badge?: number;
   readonly accent?: number;
 }

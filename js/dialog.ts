@@ -399,9 +399,7 @@ export function confirmDialog(message: string, opts = {}) {
 // that path is unchanged and stays supported indefinitely).
 // `styles` adopts extra stylesheets (CSSStyleSheet | Promise) into the
 // dialog's shadow root so body markup that needs its own CSS is styled —
-// e.g. the file picker still adopts folder-view.js's folderViewSheet() +
-// icon-tile.js's iconTileSheet() for the listing's internal DOM, butler its
-// settings sheet.
+// e.g. Butler still adopts its settings sheet.
 // `windowClass` adds a class to the yore-window itself (light DOM) for sizing /
 // making it resizable — the file picker uses it to be a 600×460 resizable
 // window instead of a shrink-to-fit dialog.

@@ -24,6 +24,7 @@ import { write as vfsWrite, uniqueName } from "./vfs/index.ts";
 import { pluginsFoldClaiming, loadPlugin } from "./vfs/plugins.js";
 import { sniffMagic } from "./magic.ts";
 import { SNIFF_HEAD_BYTES } from "./magic-core.ts";
+import type { ExternalDropFile } from "../sdk/gui/toolkit.ts";
 
 // True iff a DataTransfer is carrying OS files (the "Files" type is
 // stamped by the browser for cross-origin file drags).
@@ -265,4 +266,19 @@ export async function importDropFilesInto(files: File[], destFolder: string) {
     }
   }
   return paths;
+}
+
+export function importExternalDropFilesInto(
+  files: readonly ExternalDropFile[],
+  destFolder: string,
+): Promise<string[]> {
+  return importDropFilesInto(
+    files.map(
+      (file) =>
+        new File([Uint8Array.from(file.bytes)], file.name, {
+          type: file.mime || "application/octet-stream",
+        }),
+    ),
+    destFolder,
+  );
 }

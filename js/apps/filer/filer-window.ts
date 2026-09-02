@@ -14,22 +14,8 @@
 // this file never names a DOM type, reads `.el`/`.raw`, or calls
 // `wrapUnknown` itself. Checked with the no-DOM lib by tsconfig.nodom.json.
 //
-// Adopted into this window's shadow root (mountToolkitInstanceWindow's
-// `styles` passthrough — see js/gui-app.ts). iconTileSheet() styles the tile
-// grid's marquee + inline-rename input (js/icon-tile.js — shell-migration
-// epic #420 desktop phase D2 split css/yore-desktop-icon.css into a
-// desktop-only half (sdk/gui/desktop.ts) and this shared tile half; this
-// window never painted desktop-icon chrome from that file — folder-view.js's
-// grid tiles use their own `.yore-folder-view-*` classes — so dropping the
-// desktop-only half here changes nothing); folderViewSheet() (js/folder-view.js
-// — picker-family PR-A2) styles that module's own `.yore-folder-view-*` DOM
-// (the flex container, list-mode chrome, icon-mode tile content), replacing
-// the retired `css/yore-folder-view.css`. Its list mode uses the retained
-// DataTable widget, so no table sheet is adopted here. js/path-bar.js needs no
-// adopted sheet at all — it renders itself as
-// sdk/gui toolkit widgets (picker-family PR-A3, which retired
-// css/yore-path-bar.css); only folder-view/icon-tile (the remaining classic
-// shared components this window hosts) are adopted here.
+// Folder View and Path Bar are semantic toolkit trees, so this window needs
+// no component-specific adopted stylesheet.
 
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
 import { appWindows } from "../../app-registry.ts";
@@ -45,10 +31,9 @@ import { openEntry as openFileEntry } from "../../file-opener.ts";
 import { followById } from "../../follow-by-id.ts";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../../quick-look.ts";
 import { glyphForPath } from "../../icon-glyph.ts";
-import { createFolderView, folderViewSheet } from "../../folder-view.ts";
+import { createFolderView } from "../../folder-view.ts";
 import type { FolderViewHandle } from "../../folder-view.ts";
 import { PathBar } from "../../path-bar.ts";
-import { iconTileSheet } from "../../icon-tile.ts";
 import { effect } from "../../../sdk/gui/toolkit.ts";
 import { setOpaqueWindowKeyHandler } from "../../../sdk/platform/dom.ts";
 import { windowHandle } from "../../../sdk/platform/window.ts";
@@ -177,7 +162,6 @@ export async function openFiler(path = "/"): Promise<unknown> {
       // compact single-pane browser (the sidebar/content split is resizable).
       width: 640,
       height: 440,
-      styles: [folderViewSheet(), iconTileSheet()],
     },
     (chrome) =>
       buildFilerView(chrome, {

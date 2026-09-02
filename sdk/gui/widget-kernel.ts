@@ -135,7 +135,9 @@ const stopsPropagation = (response: WidgetEventResponse): boolean =>
   response.type === "stop-propagation" ||
   response.type === "consume" ||
   response.type === "rich-text-paste" ||
-  response.type === "rich-text-url-policy";
+  response.type === "rich-text-url-policy" ||
+  response.type === "file-drag-start" ||
+  response.type === "file-drop-over";
 
 function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "outside-press") return "outsidePress";
@@ -864,23 +866,26 @@ export class WidgetNode {
     if (phase === "bubble") {
       if (event.type === "file-drag-prepare") {
         const source = this.#fileDragSource;
-        if (source?.prepareExport && !this.#fileDragPrepared && !this.#fileDragPreparing) {
-          const generation = this.#fileDragGeneration;
-          this.#fileDragPreparing = true;
-          void source
-            .prepareExport()
-            .then(
-              (value) => {
-                if (this.#fileDragSource === source && this.#fileDragGeneration === generation) {
-                  this.#fileDragExport = value;
-                  this.#fileDragPrepared = true;
-                }
-              },
-              () => undefined,
-            )
-            .finally(() => {
-              if (this.#fileDragGeneration === generation) this.#fileDragPreparing = false;
-            });
+        if (source) {
+          if (source.prepareExport && !this.#fileDragPrepared && !this.#fileDragPreparing) {
+            const generation = this.#fileDragGeneration;
+            this.#fileDragPreparing = true;
+            void source
+              .prepareExport()
+              .then(
+                (value) => {
+                  if (this.#fileDragSource === source && this.#fileDragGeneration === generation) {
+                    this.#fileDragExport = value;
+                    this.#fileDragPrepared = true;
+                  }
+                },
+                () => undefined,
+              )
+              .finally(() => {
+                if (this.#fileDragGeneration === generation) this.#fileDragPreparing = false;
+              });
+          }
+          response = strongerEventResponse(response, { type: "stop-propagation" });
         }
       } else if (event.type === "file-drag-start") {
         const source = this.#fileDragSource;
@@ -899,11 +904,14 @@ export class WidgetNode {
           source.onStart?.(paths);
         }
       } else if (event.type === "file-drag-end") {
-        this.#fileDragSource?.onEnd?.();
-        this.#fileDragExport = null;
-        this.#fileDragPrepared = false;
-        this.#fileDragPreparing = false;
-        this.#fileDragGeneration++;
+        if (this.#fileDragSource) {
+          this.#fileDragSource.onEnd?.();
+          this.#fileDragExport = null;
+          this.#fileDragPrepared = false;
+          this.#fileDragPreparing = false;
+          this.#fileDragGeneration++;
+          response = strongerEventResponse(response, { type: "stop-propagation" });
+        }
       } else if (event.type === "file-drop-over") {
         const target = this.#fileDropTarget;
         if (target) {
@@ -924,6 +932,7 @@ export class WidgetNode {
               ? target.onDrop(event.drop.paths)
               : target.onExternalDrop?.(event.drop.files);
           if (result instanceof Promise) void result.catch((error: unknown) => console.warn(error));
+          response = strongerEventResponse(response, { type: "stop-propagation" });
         }
       }
     }

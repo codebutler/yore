@@ -153,6 +153,7 @@ function absoluteDownloadUrl(url: string): string {
 
 const RETAINED_CSS = `
 [data-yore-recipe][hidden] { display:none !important; }
+[data-yore-file-drop-active] { outline:1px solid rgb(var(--c-accent) / .85); outline-offset:-1px; }
 [data-yore-animation="marquee"] { will-change:transform; }
 @keyframes yore-retained-marquee { from { transform:translateX(0); } to { transform:translateX(-50%); } }
 [data-yore-animation="pulse"] { will-change:opacity; }
@@ -239,6 +240,8 @@ textarea[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .4
 [data-yore-recipe="icon-grid"] { position:relative; box-sizing:border-box; align-content:start; justify-content:start; overflow:auto; background-image:linear-gradient(to right, rgb(var(--c-accent) / .02) 1px, transparent 1px),linear-gradient(to bottom, rgb(var(--c-accent) / .02) 1px, transparent 1px); background-size:10px 10px; }
 [data-yore-recipe="icon-grid-tile"] { box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; min-width:0; padding:6px 4px; color:rgb(var(--c-fg) / .85); text-align:center; cursor:var(--cursor-pointer, pointer); user-select:none; touch-action:manipulation; }
 [data-yore-recipe="icon-grid-tile"][aria-selected="true"] { background:rgb(var(--c-accent) / .18); outline:1px dashed rgb(var(--c-accent) / .55); }
+[data-yore-recipe="icon-grid-tile"][data-yore-file-drop-active] { background:rgb(var(--c-accent) / .28); outline-offset:0; }
+.yore-window:not(.active) [data-yore-recipe="icon-grid-tile"][aria-selected="true"] { background:rgb(var(--c-fg) / .08); outline-color:rgb(var(--c-fg) / .35); }
 [data-yore-recipe="icon-grid-tile"][aria-disabled="true"] { opacity:.45; cursor:default; }
 [data-yore-recipe="playing-card"] { position:absolute; box-sizing:border-box; width:60px; height:84px; border:1px solid light-dark(rgb(20 30 60 / .55), rgb(220 230 245 / .4)); border-radius:4px; background:light-dark(#fdfdfb, #efeee8); box-shadow:0 1px 2px rgb(0 0 0 / .18); cursor:pointer; touch-action:none; }
 [data-yore-recipe="playing-card-back"] { position:absolute; inset:2px; border-radius:3px; background:repeating-linear-gradient(45deg, rgb(var(--c-accent) / .55) 0 4px, rgb(var(--c-accent) / .85) 4px 8px),repeating-linear-gradient(-45deg, transparent 0 6px, rgb(var(--c-accent) / .18) 6px 12px),rgb(var(--c-accent) / .6); }
@@ -1525,6 +1528,7 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
       "--yore-glyph-overlay-offset",
       glyph?.metrics.overlayOffset !== undefined ? `${glyph.metrics.overlayOffset}px` : undefined,
     );
+    metric("--yore-glyph-inside", glyph?.metrics.inside && `${glyph.metrics.inside}px`);
     metric("--yore-glyph-badge", glyph?.metrics.badge && `${glyph.metrics.badge}px`);
     metric("--yore-glyph-accent", glyph?.metrics.accent);
     setStyle(element.style, "color", glyph?.inheritForeground ? "inherit" : undefined);

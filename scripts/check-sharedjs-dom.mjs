@@ -73,7 +73,6 @@ const SHARED_DOM_DEBT_FILES = new Set([
   "js/export-pdf.ts",
   "js/fancytext.ts",
   "js/file-opener.ts",
-  "js/folder-view.ts",
   // js/gecko/ is a cross-app service (hoisted like js/mail/, js/buddies/ —
   // the toolkit WebView widget injects createGeckoEngine()), not an app, so
   // it falls outside the js/apps/ skip above. These three own the one

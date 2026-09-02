@@ -139,6 +139,7 @@ describe("widget kernel", () => {
     const renderer = new RecordingRenderer();
     const drops: string[][] = [];
     const external: Uint8Array[] = [];
+    const ancestorDrops: string[][] = [];
     let started: readonly string[] = [];
     let ended = false;
     let prepareCount = 0;
@@ -173,7 +174,13 @@ describe("widget kernel", () => {
           expect(event.drop.files[0]?.name).toBe("note.txt");
         }
       });
-    new WidgetNode("column").append(widget).mount(renderer, "desktop");
+    new WidgetNode("column")
+      .fileDropTarget({
+        accepts: () => true,
+        onDrop: (paths) => ancestorDrops.push([...paths]),
+      })
+      .append(widget)
+      .mount(renderer, "desktop");
 
     expect(renderer.mounts[0].root.children[0].state.interactions.fileDragSource).toBe(true);
     expect(renderer.mounts[0].root.children[0].state.interactions.fileDropTarget).toBe(true);
@@ -201,11 +208,19 @@ describe("widget kernel", () => {
     ).toEqual({ type: "file-drop-over", accepted: true, effect: "move" });
     expect(
       renderer.emit({
+        type: "file-drop-over",
+        id: widget.id,
+        paths: ["/Else/readme.txt"],
+        external: false,
+      }),
+    ).toEqual({ type: "file-drop-over", accepted: false, effect: "none" });
+    expect(
+      renderer.emit({
         type: "file-drop",
         id: widget.id,
         drop: { type: "internal", paths: ["/Home/readme.txt"] },
       }),
-    ).toEqual({ type: "ignored" });
+    ).toEqual({ type: "stop-propagation" });
     expect(
       renderer.emit({
         type: "file-drop",
@@ -215,11 +230,12 @@ describe("widget kernel", () => {
           files: [{ name: "note.txt", mime: "text/plain", bytes: new Uint8Array([7, 8]) }],
         },
       }),
-    ).toEqual({ type: "ignored" });
+    ).toEqual({ type: "stop-propagation" });
     await Promise.resolve();
     expect(drops).toEqual([["/Home/readme.txt"]]);
     expect(external).toHaveLength(1);
     expect([...external[0]]).toEqual([7, 8]);
+    expect(ancestorDrops).toEqual([]);
   });
 
   test("stop-propagation halts widget bubbling without implying prevent-default", () => {

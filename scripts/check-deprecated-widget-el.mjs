@@ -24,7 +24,6 @@ const ceilings = new Map([
   ["js/apps/wine/engines/boxed/boxed-driver.ts", 1],
   ["js/apps/wine/rootless-host.ts", 1],
   ["js/apps/wine/wine-worker-shell.ts", 2],
-  ["js/folder-view.ts", 8],
 ]);
 
 const tracked = spawnSync("git", ["ls-files", "-z", "js", "sdk"], {

@@ -1,0 +1,21 @@
+sdk/gui/widgets/data-table.ts
+  s_0599f212d2213c::t_89a631dcc4445c 86-87,248-255,257
+sdk/gui/widgets/data-table.test.ts
+  s_0599f212d2213c::t_89a631dcc4445c 76-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "09211de562c2c8269475d8ce7f58e542453f263b",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

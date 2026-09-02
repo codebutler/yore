@@ -457,6 +457,31 @@ async function main() {
       `Boolean(document.querySelector(${JSON.stringify(SELECTORS.taskbar)})) && Boolean(document.querySelector(${JSON.stringify(SELECTORS.clock)})) && (!document.fonts || document.fonts.status === "loaded")`,
     );
   const click = (selector) => runner.run(["click", selector]);
+  // The app marker is placed on the outer window element. Some apps open a
+  // nested modal during launch (for example, Omnia's setup dialog), so the
+  // marker's center can be covered by the modal body even though the app
+  // itself is healthy and visible. Use the browser hit-test at that point for
+  // focus in that case; the visibility/crash checks above still decide
+  // whether opening the app succeeded.
+  const focusMarkedAppWindow = () => {
+    const point = evalPage(`(()=>{
+      const marker=document.querySelector(${JSON.stringify(appWindowMarker)});
+      if(!marker)return null;
+      const rect=marker.getBoundingClientRect();
+      if(rect.width<=0||rect.height<=0)return null;
+      const x=Math.round(rect.left+rect.width/2);
+      const y=Math.round(rect.top+rect.height/2);
+      return {x,y,covered:document.elementFromPoint(x,y)!==marker};
+    })()`);
+    if (!point) throw new Error("visible app window marker has no hit-test point");
+    if (!point.covered) {
+      click(appWindowMarker);
+      return;
+    }
+    runner.run(["mouse", "move", String(point.x), String(point.y)]);
+    runner.run(["mouse", "down"]);
+    runner.run(["mouse", "up"]);
+  };
   const hoverOne = (selector) => {
     const point = evalPage(
       `(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el)return null;const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`,
@@ -700,7 +725,7 @@ async function main() {
               `(()=>{const bsod=document.querySelector("#bsod");if(!bsod)return null;const style=getComputedStyle(bsod);return style.display!=="none"&&style.visibility!=="hidden"?bsod.innerText:null})()`,
             );
             if (crash) throw new Error(`desktop crash while opening ${appId}: ${crash}`);
-            click(appWindowMarker);
+            focusMarkedAppWindow();
             runner.run(["wait", "50"]);
           },
           true,

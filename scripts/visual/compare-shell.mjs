@@ -16,7 +16,7 @@ const cli = join(root, "node_modules", ".bin", "agent-browser");
 
 function usage(message) {
   throw new Error(
-    `${message}\nUsage: bun scripts/visual/compare-shell.mjs --before-url URL --after-url URL --out DIR`,
+    `${message}\nUsage: bun scripts/visual/compare-shell.mjs --before-url URL --after-url URL --out DIR [--apps ID[,ID...]] [--scenes all|apps]`,
   );
 }
 
@@ -27,7 +27,9 @@ function parseArgs(argv) {
     if (!token.startsWith("--")) usage(`Unexpected argument: ${token}`);
     const key = token.slice(2);
     if (key === "help") {
-      console.log("Usage: compare-shell.mjs --before-url URL --after-url URL --out DIR");
+      console.log(
+        "Usage: compare-shell.mjs --before-url URL --after-url URL --out DIR [--apps ID[,ID...]] [--scenes all|apps]",
+      );
       process.exit(0);
     }
     const value = argv[++i];
@@ -45,6 +47,8 @@ function parseArgs(argv) {
     out: resolve(args.out),
     beforeSession: args["before-session"],
     afterSession: args["after-session"],
+    apps: args.apps,
+    scenes: args.scenes,
   };
 }
 
@@ -63,13 +67,16 @@ function sessionId(prefix) {
   return result.stdout.trim();
 }
 
-function capture(url, out, session) {
+function capture(url, out, session, apps, scenes) {
   mkdirSync(out, { recursive: true });
-  const result = spawnSync(
-    process.execPath,
-    [captureScript, "--url", url, "--out", out, "--session", session],
-    { cwd: root, encoding: "utf8", stdio: "inherit" },
-  );
+  const captureArgs = ["--url", url, "--out", out, "--session", session];
+  if (apps) captureArgs.push("--apps", apps);
+  if (scenes) captureArgs.push("--scenes", scenes);
+  const result = spawnSync(process.execPath, [captureScript, ...captureArgs], {
+    cwd: root,
+    encoding: "utf8",
+    stdio: "inherit",
+  });
   if (result.status !== 0) throw new Error(`capture failed for ${url}`);
 }
 
@@ -106,6 +113,7 @@ const FULL_STYLE_SURFACES = new Set([
   "toolbarApp",
   "toolbar",
   "toolbarChildren",
+  "appWindow",
 ]);
 
 const SELECTED_STYLE_KEYS = {
@@ -188,9 +196,9 @@ function main() {
   const afterSession = args.afterSession || sessionId("pc-visual-after");
 
   console.log(`before: ${args.before}\nsession: ${beforeSession}`);
-  capture(args.before, beforeDir, beforeSession);
+  capture(args.before, beforeDir, beforeSession, args.apps, args.scenes);
   console.log(`after: ${args.after}\nsession: ${afterSession}`);
-  capture(args.after, afterDir, afterSession);
+  capture(args.after, afterDir, afterSession, args.apps, args.scenes);
   console.log("running PNG diff");
   runPngDiff(beforeDir, afterDir, diffDir);
 

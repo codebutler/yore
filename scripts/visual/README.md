@@ -13,6 +13,10 @@ bun run visual:shell:compare -- \
 
 This captures matching cold taskbar, Start menu/submenu, hover, rich context-menu, Butler, and toolbar scenes. It also compares a geometry/style manifest, avoiding false conclusions from selector-crop differences. Use `bun run visual:shell:capture -- --url <url> --out <tmp-dir> --session <name>` for one side only.
 
+For fast app-specific migration checks, append `--apps amp,sheet --scenes apps`.
+Document apps receive deterministic scratch paths, multi-window apps select a
+stable primary window, and each app scene reloads into isolated UI state.
+
 Catches per-app styling regressions (e.g. from the shadow-DOM isolation
 work) by launching **every** window — app windows *and* secondary/system
 windows — screenshotting each, and diffing two git revs pixel-by-pixel.

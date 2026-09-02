@@ -11,8 +11,6 @@ const root = process.cwd();
 const barrelPath = join(root, "sdk/gui/retained-widgets.ts");
 const widgetsPath = join(root, "sdk/gui/widgets");
 const toolkitPath = join(root, "sdk/gui/toolkit.ts");
-const legacyToolkitClassCeiling = 4;
-const legacyToolkitConsumerCeiling = 57;
 const legacyToolkitClassNames = new Set(["Widget", "Box", "Window", "SplitView"]);
 
 function parse(path) {
@@ -66,11 +64,6 @@ const toolkit = parse(toolkitPath);
 const legacyToolkitClasses = toolkit.statements.filter(
   (statement) => ts.isClassDeclaration(statement) && isExported(statement),
 ).length;
-if (legacyToolkitClasses !== legacyToolkitClassCeiling) {
-  findings.push(
-    `sdk/gui/toolkit.ts: contains ${legacyToolkitClasses} exported legacy classes; update the delete-only ceiling ${legacyToolkitClassCeiling}`,
-  );
-}
 const tracked = spawnSync("git", ["ls-files", "-z", "js", "sdk"], {
   cwd: root,
   encoding: "utf8",
@@ -100,11 +93,6 @@ if (tracked.status !== 0) {
       }
     }
   }
-}
-if (legacyToolkitConsumers !== legacyToolkitConsumerCeiling) {
-  findings.push(
-    `js/sdk: contain ${legacyToolkitConsumers} legacy toolkit class imports; update the delete-only ceiling ${legacyToolkitConsumerCeiling}`,
-  );
 }
 const barrel = parse(barrelPath);
 for (const statement of barrel.statements) {

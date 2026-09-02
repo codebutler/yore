@@ -12,6 +12,8 @@ import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import {
   ALLOWED_APP_IMPLEMENTATION_IMPORTS,
+  ALLOWED_LEGACY_TOOLKIT_CLASS_DECLARATIONS,
+  ALLOWED_LEGACY_TOOLKIT_IMPORTS,
   ALLOWED_PUBLIC_SIGNATURE_FINDINGS,
   ALLOWED_R_EXPORTS,
   ALLOWED_R_HELPER_EXPORTS,
@@ -65,6 +67,16 @@ if (!toolkit || !toolkitSymbol) {
 
 const failures = [];
 const publicExports = checker.getExportsOfModule(toolkitSymbol);
+const legacyToolkitClassNames = new Set(["Widget", "Box", "Window", "SplitView"]);
+
+for (const statement of toolkit.statements) {
+  if (!ts.isClassDeclaration(statement) || !statement.name) continue;
+  const exported =
+    statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ?? false;
+  if (exported && !ALLOWED_LEGACY_TOOLKIT_CLASS_DECLARATIONS.has(statement.name.text)) {
+    failures.push(`new class implementation in toolkit.ts: ${statement.name.text}`);
+  }
+}
 
 function resolvedDeclarations(symbol) {
   const resolved = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
@@ -215,20 +227,32 @@ function parseSource(path) {
 }
 
 const files = sourceFiles();
+let legacyToolkitImports = 0;
 for (const file of files) {
-  // The app-side boundary is all of js/, including shared shell modules. SDK
-  // internals are handled by the public export/signature graph above.
-  if (!file.startsWith("js/")) continue;
   const source = parseSource(file);
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || !statement.importClause) continue;
     if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
     const module = statement.moduleSpecifier.text;
+    const bindings = statement.importClause.namedBindings;
+    if (module.endsWith("toolkit.ts") && bindings && ts.isNamedImports(bindings)) {
+      for (const element of bindings.elements) {
+        const imported = (element.propertyName ?? element.name).text;
+        if (!legacyToolkitClassNames.has(imported)) continue;
+        legacyToolkitImports += 1;
+        const key = `${file}|${imported}=${element.name.text}`;
+        if (!ALLOWED_LEGACY_TOOLKIT_IMPORTS.has(key)) {
+          failures.push(`new legacy toolkit class import: ${key}`);
+        }
+      }
+    }
+    // The direct implementation-import boundary is all of js/, including
+    // shared shell modules. SDK internals are handled by the public graph.
+    if (!file.startsWith("js/")) continue;
     if (!(module.includes("sdk/gui/widgets/") || module.endsWith("retained-widgets.ts"))) continue;
 
     const key = `${file}|${module}`;
     const allowed = ALLOWED_APP_IMPLEMENTATION_IMPORTS.get(key);
-    const bindings = statement.importClause.namedBindings;
     const actual = [];
     if (!bindings || !ts.isNamedImports(bindings)) {
       actual.push("*");
@@ -278,6 +302,11 @@ const rHelpers = publicExports.filter((symbol) => /^r[A-Z]/.test(symbol.getName(
 const retainedExports = publicExports.filter((symbol) =>
   /Retained|mountRetained|bindRetained|retained/.test(symbol.getName()),
 ).length;
+const legacyToolkitClasses = toolkit.statements.filter(
+  (statement) =>
+    ts.isClassDeclaration(statement) &&
+    statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword),
+).length;
 console.log(
-  `✓ public toolkit API gate: ${rExports} R exports, ${rHelpers} r helpers, ${retainedExports} retained exports, and transitional direct-import paths remain explicitly inventoried.`,
+  `✓ public toolkit API gate: ${rExports} R exports, ${rHelpers} r helpers, ${retainedExports} retained exports, ${legacyToolkitClasses} toolkit class implementations, ${legacyToolkitImports} legacy class imports, and transitional direct-import paths remain explicitly inventoried.`,
 );

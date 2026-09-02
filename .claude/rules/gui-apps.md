@@ -375,7 +375,7 @@ unwound into stores — the audit that closed it is the reference for what
   construct `WindowSurface` from app code — it's plumbing for the
   window-manager layer, not an app-facing widget like the ones above; apps
   still mount via `mountWindow`/`toolkitApp` and the API is unchanged.
-  (Playwright: the live window selector is `.yore-window[app="<id>"]`, not the
+  (agent-browser: the live window selector is `.yore-window[app="<id>"]`, not the
   retired `yore-window[app="<id>"]`; body content is still reached via
   `win.$root`.) **Card games (`sdk/gui/card-table.ts`, #627 Phase 4 / #864):**
   `CardTable` — the retained card scene (pile frames, card faces, the
@@ -465,18 +465,16 @@ settings control panels (screensaver, packages, sharing, network) are the
 worked examples; every rule below cost a byte-diff to learn.
 
 - **Baseline FIRST, from the pre-port rev.** Screenshot the classic app
-  (worktree on a second dev-server port) before touching anything — the
-  shared harness does it in one command (`scripts/visual/shoot-windows.mjs
-  --only <id>` against the served worktree; `scripts/visual/run.sh` for a
-  full before/after diff) and already carries the trap defenses below (paint
-  assertion, suspect-blank flagging, fonts.ready, shadow freeze, solo-hide).
+  (worktree on a second dev-server port) before touching anything. Use the
+  agent-browser comparison harness with `--apps <id> --scenes apps`; it carries
+  the trap defenses below (fonts.ready, animation freeze, deterministic app
+  data, and isolated app navigation).
   The pre-migration eyeball reference for every app lives committed under
   `.screenshots/baselines/<sha8>/` (`scripts/visual/baseline.sh`, epic #420
   Phase 0). **Pin nondeterministic data before shooting** — anything seeded
   per browser profile (the random `net-fs` hostname, RNG content) differs
-  between fresh Playwright launches and shows up as a false diff. Pin it
-  identically on both revs (`setHostname("Buttercup")` style) via
-  `page.evaluate`.
+  between fresh agent-browser sessions and shows up as a false diff. Pin it
+  identically on both revisions through the harness setup.
 - **Port what PAINTED, not what the stylesheet declares.** Classic app
   sheets are full of DEAD rules: base.css control selectors out-specify a
   single class — `input[type="text"]` (0-1-1) beats `.my-input` (0-1-0), so
@@ -519,8 +517,8 @@ worked examples; every rule below cost a byte-diff to learn.
   translation into a driver's BODY_CSS silently regresses to browser defaults
   (16px scrollbars). Related harness trap: the headless shell COMPUTES
   `::-webkit-scrollbar` styles but never PAINTS them — verifying scrollbar
-  size needs the full build headed under `xvfb-run`, measuring
-  `offsetWidth - clientWidth` (see CLAUDE.md's Playwright notes).
+  size needs agent-browser with native scrollbars enabled, measuring
+  `offsetWidth - clientWidth` (see CLAUDE.md's agent-browser notes).
 - **Fixed-height windows: make a flexible region absorb the slack.** Ported
   rows rarely match classic row heights to the pixel; in a fixed-height
   manifest window the difference pools as dead space under the last row.
@@ -613,7 +611,7 @@ differs. Don't re-derive this — copy the spine and swap the body.
 ## Verification (not optional)
 
 - Run all four gates; `bun run typecheck` includes the no-DOM gate.
-- Drive the app headless (Playwright, `--no-sandbox`, `?user=X`) and exercise
+- Drive the app headless (agent-browser, `--no-sandbox`, `?user=X&saver=0&welcome=0`) and exercise
   the real features — clicks, keyboard (dispatch keydown ON the focused
   element, where real keys originate — dispatching on the root gives a wrong
   `inText`), state changes.
@@ -621,7 +619,7 @@ differs. Don't re-derive this — copy the spine and swap the body.
   `ToolButton` renders `<button class="yore-toolbar-btn">` (the un-wrap retired
   the `<yore-tool-button>` element — locate on `.yore-toolbar-btn`, not the tag);
   `Glyph` is a `<span>`; the canvas host is whatever the driver mounts. A
-  Playwright locator copied from the classic app (or a pre-un-wrap `yore-tool-button`
+  locator copied from the classic app (or a pre-un-wrap `yore-tool-button`
   tag) silently matches nothing after the change — grep the widget's constructor
   in `sdk/gui/toolkit.ts` for its tag/class
   (this cost a bogus "feature broken" during the Cam port when the app was

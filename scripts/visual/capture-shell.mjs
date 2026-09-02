@@ -14,6 +14,14 @@ const HEIGHT = 800;
 const GPU_ARGS = "--no-sandbox,--use-angle=swiftshader,--enable-unsafe-swiftshader";
 const DEFAULT_USER = "Eric";
 const COMMAND_TIMEOUT_MS = 20_000;
+const APP_LAUNCH_ARGS = {
+  filer: ["/Home"],
+  sheet: ["/Home/Visual Regression.sheet"],
+  slide: ["/Home/Visual Regression.slide"],
+};
+const APP_PRIMARY_WINDOW_LABELS = {
+  amp: "Amp",
+};
 
 const SELECTORS = {
   taskbar: "#yore-taskbar, yore-taskbar, yore-surface#yore-taskbar, .yore-taskbar",
@@ -73,7 +81,7 @@ const STYLE_KEYS = [
 
 function usage(message) {
   throw new Error(
-    `${message}\nUsage: bun scripts/visual/capture-shell.mjs --url URL --out DIR --session SESSION [--user NAME]`,
+    `${message}\nUsage: bun scripts/visual/capture-shell.mjs --url URL --out DIR --session SESSION [--user NAME] [--apps ID[,ID...]] [--scenes all|apps]`,
   );
 }
 
@@ -84,7 +92,9 @@ function parseArgs(argv) {
     if (!token.startsWith("--")) usage(`Unexpected argument: ${token}`);
     const key = token.slice(2);
     if (key === "help") {
-      console.log("Usage: capture-shell.mjs --url URL --out DIR --session SESSION [--user NAME]");
+      console.log(
+        "Usage: capture-shell.mjs --url URL --out DIR --session SESSION [--user NAME] [--apps ID[,ID...]] [--scenes all|apps]",
+      );
       process.exit(0);
     }
     const value = argv[++i];
@@ -95,6 +105,15 @@ function parseArgs(argv) {
   if (!args.out) usage("--out is required");
   if (!args.session) usage("--session is required");
   return args;
+}
+
+function appIds(raw) {
+  if (!raw) return [];
+  const ids = raw
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+  return [...new Set(ids)];
 }
 
 function gitRoot() {
@@ -135,7 +154,12 @@ function initScript() {
     }
   }
   globalThis.Date = VisualDate;
-  let randomState = 0x950c0de;
+  let navigationSeed = 0;
+  try {
+    navigationSeed = Number(sessionStorage.getItem("pc.visual.navigation-seed") || "0");
+    sessionStorage.setItem("pc.visual.navigation-seed", String(navigationSeed + 1));
+  } catch {}
+  let randomState = (0x950c0de ^ Math.imul(navigationSeed + 1, 0x9e3779b9)) >>> 0;
   const randomByte = () => {
     randomState ^= randomState << 13;
     randomState ^= randomState >>> 17;
@@ -149,6 +173,19 @@ function initScript() {
         const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
         for (let index = 0; index < bytes.length; index++) bytes[index] = randomByte();
         return array;
+      },
+    });
+  } catch {}
+  try {
+    Object.defineProperty(globalThis.crypto, "randomUUID", {
+      configurable: true,
+      value() {
+        const bytes = new Uint8Array(16);
+        globalThis.crypto.getRandomValues(bytes);
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0"));
+        return [hex.slice(0, 4).join(""), hex.slice(4, 6).join(""), hex.slice(6, 8).join(""), hex.slice(8, 10).join(""), hex.slice(10).join("")].join("-");
       },
     });
   } catch {}
@@ -182,7 +219,7 @@ function freezeScript() {
 }
 
 function collectorScript() {
-  return `(scene) => {
+  return `(scene, appTargetSelector = null) => {
   const selectors = ${JSON.stringify(SELECTORS)};
   const styleKeys = ${JSON.stringify(STYLE_KEYS)};
   const walkRoots = (root) => {
@@ -263,32 +300,34 @@ function collectorScript() {
       input.parentElement ? query(input.parentElement, ".px-icon, [data-yore-recipe='icon']") : [],
     ),
   );
+  const surfaces = {
+    taskbar: measure(selectors.taskbar),
+    startButton: measure(selectors.startButton),
+    quickLaunch: measure(selectors.quickLaunch),
+    quickItems: measure(selectors.quickItems),
+    quickIcons: measure(selectors.quickIcons),
+    tasks: measure(selectors.tasks),
+    taskButtons: measure(selectors.taskButtons),
+    clock: measure(selectors.clock),
+    desktopBuzz: measure(selectors.desktopBuzz),
+    desktopCells: measure(selectors.desktopCells),
+    showDesktop: measure(selectors.showDesktop),
+    startMenu: measure(selectors.startMenu),
+    menuRows: measureElements(selectors.startMenu + " rows", menus),
+    menuIcons: measureElements(selectors.startMenu + " icons", menuIcons),
+    contextMenu: measure(selectors.contextMenu),
+    contextRows: measureElements(selectors.contextMenu + " rows", contextMenus),
+    butler: measure(selectors.butler),
+    butlerChevron: measureElements(selectors.butlerChevron, butlerChevrons),
+    toolbarApp: measure(selectors.toolbarApp),
+    toolbar: measure(selectors.toolbar),
+    toolbarChildren: measureElements(selectors.toolbar + " children", toolbarChildren),
+  };
+  if (appTargetSelector) surfaces.appWindow = measure(appTargetSelector);
   return {
     scene,
     viewport: { width: innerWidth, height: innerHeight, devicePixelRatio },
-    surfaces: {
-      taskbar: measure(selectors.taskbar),
-      startButton: measure(selectors.startButton),
-      quickLaunch: measure(selectors.quickLaunch),
-      quickItems: measure(selectors.quickItems),
-      quickIcons: measure(selectors.quickIcons),
-      tasks: measure(selectors.tasks),
-      taskButtons: measure(selectors.taskButtons),
-      clock: measure(selectors.clock),
-      desktopBuzz: measure(selectors.desktopBuzz),
-      desktopCells: measure(selectors.desktopCells),
-      showDesktop: measure(selectors.showDesktop),
-      startMenu: measure(selectors.startMenu),
-      menuRows: measureElements(selectors.startMenu + " rows", menus),
-      menuIcons: measureElements(selectors.startMenu + " icons", menuIcons),
-      contextMenu: measure(selectors.contextMenu),
-      contextRows: measureElements(selectors.contextMenu + " rows", contextMenus),
-      butler: measure(selectors.butler),
-      butlerChevron: measureElements(selectors.butlerChevron, butlerChevrons),
-      toolbarApp: measure(selectors.toolbarApp),
-      toolbar: measure(selectors.toolbar),
-      toolbarChildren: measureElements(selectors.toolbar + " children", toolbarChildren),
-    },
+    surfaces,
   };
 }`;
 }
@@ -359,8 +398,15 @@ async function main() {
     errors,
   };
   const url = targetUrl(args.url, args.user || DEFAULT_USER);
+  const requestedApps = appIds(args.apps);
+  const scenes = args.scenes || "all";
+  if (scenes !== "all" && scenes !== "apps") usage(`Unknown scene set: ${scenes}`);
+  if (scenes === "apps" && requestedApps.length === 0) {
+    usage("--scenes apps requires --apps");
+  }
+  const appWindowMarker = "[data-pc-visual-app-window]";
 
-  const capture = async (name, target, action, optional = false) => {
+  const capture = async (name, target, action, optional = false, targetSurfaceSelector = null) => {
     const sceneErrors = [];
     try {
       if (action) await action();
@@ -380,9 +426,10 @@ async function main() {
           sceneErrors.push(`target not present: ${target}`);
         }
       }
-      const scene = runner.evaluate(`(${collectorScript()})(${JSON.stringify(name)})`, {
-        optional,
-      });
+      const scene = runner.evaluate(
+        `(${collectorScript()})(${JSON.stringify(name)}, ${JSON.stringify(targetSurfaceSelector)})`,
+        { optional },
+      );
       if (scene) {
         scene.screenshot = targetCaptured ? `${name}.png` : null;
         scene.desktopScreenshot = `${name}__desktop.png`;
@@ -420,14 +467,42 @@ async function main() {
       { optional: true },
     );
   };
-  const openApp = (id) =>
+  const openApp = (id, appArgs = []) =>
     evalPage(
-      `(async()=>{const m=await import("/js/app-registry.ts");await m.openApp(${JSON.stringify(id)});return true})()`,
+      `(async()=>{const m=await import("/js/app-registry.ts");await m.openApp(${JSON.stringify(id)},...${JSON.stringify(appArgs)});return true})()`,
     );
   const killApp = (id) =>
     evalPage(
       `(async()=>{const m=await import("/js/app-registry.ts");await m.killApp(${JSON.stringify(id)});return true})()`,
     );
+  const visibleAppWindowExpression = (id, mark = false) =>
+    `(()=>{
+      const appId=${JSON.stringify(id)};
+      const preferredLabel=${JSON.stringify(APP_PRIMARY_WINDOW_LABELS[id] || null)};
+      const candidates=[...document.querySelectorAll("[app],[data-app]")]
+        .filter((element)=>element.getAttribute("app")===appId||element.getAttribute("data-app")===appId)
+        .filter((element)=>!element.parentElement?.closest("[app],[data-app]"));
+      const visibleCandidates=candidates.filter((element)=>{
+        const style=getComputedStyle(element), rect=element.getBoundingClientRect();
+        return style.display!=="none"&&style.visibility!=="hidden"&&style.opacity!=="0"&&rect.width>0&&rect.height>0;
+      });
+      const visible=visibleCandidates.find((element)=>element.getAttribute("label")===preferredLabel)||visibleCandidates[0];
+      ${mark ? `if(visible){for(const element of document.querySelectorAll("[data-pc-visual-app-window]"))element.removeAttribute("data-pc-visual-app-window");visible.setAttribute("data-pc-visual-app-window","1");}` : ""}
+      return Boolean(visible);
+    })()`;
+  const clearAppWindowMarker = () =>
+    runner.evaluate(
+      `(()=>{for(const element of document.querySelectorAll("[data-pc-visual-app-window]"))element.removeAttribute("data-pc-visual-app-window");return true})()`,
+      { optional: true },
+    );
+  const preparePage = () => {
+    runner.evaluate(freezeScript());
+    waitForReady();
+    runner.run(["wait", "500"]);
+    evalPage(
+      `(async()=>{const identity=await import("/js/net-fs/identity.ts");await identity.setHostname("VISUAL-PC");return true})()`,
+    );
+  };
   const openRichContextMenu = () =>
     evalPage(`(async()=>{
       const [{ openContextMenu }, { Icon }] = await Promise.all([
@@ -452,82 +527,128 @@ async function main() {
     runner.run(["--args", GPU_ARGS, "--init-script", initPath, "open", "about:blank"]);
     runner.run(["set", "viewport", String(WIDTH), String(HEIGHT)]);
     runner.run(["open", url]);
-    runner.evaluate(freezeScript());
-    waitForReady();
-    runner.run(["wait", "500"]);
-    evalPage(
-      `(async()=>{const identity=await import("/js/net-fs/identity.ts");await identity.setHostname("VISUAL-PC");return true})()`,
-    );
-    await capture("cold-desktop");
-    await capture("taskbar-cold", SELECTORS.taskbar);
+    preparePage();
+    if (scenes === "all") {
+      await capture("cold-desktop");
+      await capture("taskbar-cold", SELECTORS.taskbar);
 
-    await capture("start-menu", SELECTORS.startMenu, () => {
-      click(SELECTORS.startButton);
-      waitFor(`Boolean(document.querySelector(${JSON.stringify(SELECTORS.startMenu)}))`);
-    });
-    await capture(
-      "start-menu-submenu",
-      SELECTORS.startMenu,
-      () => {
+      await capture("start-menu", SELECTORS.startMenu, () => {
+        click(SELECTORS.startButton);
+        waitFor(`Boolean(document.querySelector(${JSON.stringify(SELECTORS.startMenu)}))`);
+      });
+      await capture(
+        "start-menu-submenu",
+        SELECTORS.startMenu,
+        () => {
+          runner.run(["press", "ArrowRight"]);
+          runner.run(["wait", "300"]);
+        },
+        true,
+      );
+      closeMenus();
+
+      for (const [name, selector] of [
+        ["taskbar-start-hover", SELECTORS.startButton],
+        ["taskbar-quick-launch-hover", SELECTORS.quickItems],
+        ["taskbar-desktop-switcher-hover", SELECTORS.desktopCells],
+        ["taskbar-show-desktop-hover", SELECTORS.showDesktop],
+      ]) {
+        await capture(name, SELECTORS.taskbar, () => {
+          hoverOne(selector);
+          runner.run(["wait", "400"]);
+        });
+      }
+
+      await capture("taskbar-calc", SELECTORS.taskbar, () => {
+        openApp("calc");
+        waitFor(
+          `Boolean(document.querySelector("[app='calc'],[data-app='calc'],.yore-window[app='calc']"))`,
+        );
+        waitFor(`document.querySelectorAll(${JSON.stringify(SELECTORS.taskButtons)}).length >= 1`);
+      });
+      await capture("taskbar-window-hover", SELECTORS.taskbar, () =>
+        hoverOne(SELECTORS.taskButtons),
+      );
+
+      await capture("taskbar-rich-context", SELECTORS.contextMenu, () => {
+        openRichContextMenu();
+        waitFor(`Boolean(document.querySelector(${JSON.stringify(SELECTORS.contextMenu)}))`);
         runner.run(["press", "ArrowRight"]);
         runner.run(["wait", "300"]);
-      },
-      true,
-    );
-    closeMenus();
-
-    for (const [name, selector] of [
-      ["taskbar-start-hover", SELECTORS.startButton],
-      ["taskbar-quick-launch-hover", SELECTORS.quickItems],
-      ["taskbar-desktop-switcher-hover", SELECTORS.desktopCells],
-      ["taskbar-show-desktop-hover", SELECTORS.showDesktop],
-    ]) {
-      await capture(name, SELECTORS.taskbar, () => {
-        hoverOne(selector);
-        runner.run(["wait", "400"]);
       });
+      closeMenus();
+      killApp("calc");
+
+      await capture(
+        "butler",
+        SELECTORS.butler,
+        () => {
+          openApp("butler");
+          waitFor(`Boolean(document.querySelector(${JSON.stringify(SELECTORS.butler)}))`, true);
+        },
+        true,
+      );
+      await capture("butler-desktop", null, null, true);
+      killApp("butler");
+
+      await capture(
+        "toolbar-beacon",
+        SELECTORS.toolbarApp,
+        () => {
+          openApp("beacon");
+          waitFor(`Boolean(document.querySelector(${JSON.stringify(SELECTORS.toolbarApp)}))`, true);
+          waitFor(`Boolean(document.querySelector(${JSON.stringify(SELECTORS.toolbar)}))`, true);
+        },
+        true,
+      );
+      if (requestedApps.length) {
+        runner.evaluate(
+          `(async()=>{const m=await import("/js/app-registry.ts");await m.killApp("beacon");return true})()`,
+          { optional: true },
+        );
+      }
     }
 
-    await capture("taskbar-calc", SELECTORS.taskbar, () => {
-      openApp("calc");
-      waitFor(
-        `Boolean(document.querySelector("[app='calc'],[data-app='calc'],.yore-window[app='calc']"))`,
-      );
-      waitFor(`document.querySelectorAll(${JSON.stringify(SELECTORS.taskButtons)}).length >= 1`);
-    });
-    await capture("taskbar-window-hover", SELECTORS.taskbar, () => hoverOne(SELECTORS.taskButtons));
-
-    await capture("taskbar-rich-context", SELECTORS.contextMenu, () => {
-      openRichContextMenu();
-      waitFor(`Boolean(document.querySelector(${JSON.stringify(SELECTORS.contextMenu)}))`);
-      runner.run(["press", "ArrowRight"]);
-      runner.run(["wait", "300"]);
-    });
-    closeMenus();
-    killApp("calc");
-
-    await capture(
-      "butler",
-      SELECTORS.butler,
-      () => {
-        openApp("butler");
-        waitFor(`Boolean(document.querySelector(${JSON.stringify(SELECTORS.butler)}))`, true);
-      },
-      true,
-    );
-    await capture("butler-desktop", null, null, true);
-    killApp("butler");
-
-    await capture(
-      "toolbar-beacon",
-      SELECTORS.toolbarApp,
-      () => {
-        openApp("beacon");
-        waitFor(`Boolean(document.querySelector(${JSON.stringify(SELECTORS.toolbarApp)}))`, true);
-        waitFor(`Boolean(document.querySelector(${JSON.stringify(SELECTORS.toolbar)}))`, true);
-      },
-      true,
-    );
+    for (const [appIndex, appId] of requestedApps.entries()) {
+      if (appIndex > 0) {
+        runner.run(["open", url]);
+        preparePage();
+      }
+      const sceneName = `app-${appId.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+      let appOpened = false;
+      try {
+        await capture(
+          sceneName,
+          appWindowMarker,
+          () => {
+            openApp(appId, APP_LAUNCH_ARGS[appId] || []);
+            appOpened = true;
+            waitFor(visibleAppWindowExpression(appId));
+            if (!evalPage(visibleAppWindowExpression(appId, true))) {
+              throw new Error(`visible top-level window not found for app ${appId}`);
+            }
+            const crash = evalPage(
+              `(()=>{const bsod=document.querySelector("#bsod");if(!bsod)return null;const style=getComputedStyle(bsod);return style.display!=="none"&&style.visibility!=="hidden"?bsod.innerText:null})()`,
+            );
+            if (crash) throw new Error(`desktop crash while opening ${appId}: ${crash}`);
+            click(appWindowMarker);
+            runner.run(["wait", "50"]);
+          },
+          true,
+          appWindowMarker,
+        );
+        if (manifest.scenes[sceneName]) manifest.scenes[sceneName].appId = appId;
+      } finally {
+        if (appOpened) {
+          runner.evaluate(
+            `(async()=>{const m=await import("/js/app-registry.ts");await m.killApp(${JSON.stringify(appId)});return true})()`,
+            { optional: true },
+          );
+        }
+        clearAppWindowMarker();
+        await sleep(120);
+      }
+    }
   } catch (error) {
     errors.push({
       phase: "capture",

@@ -13,6 +13,7 @@
     "build:blog-feed": "bun scripts/build-blog-feed.mjs",
     "check:blog-feed": "bun run build:blog-feed && git diff --exit-code blog/feed.xml",
     "check:blog-index": "bun run check:blog-feed",
+    "migrate:toolkit-classes": "bun scripts/migrate-toolkit-class-imports.mjs",
     "visual:shell:capture": "bun scripts/visual/capture-shell.mjs",
     "visual:shell:compare": "bun scripts/visual/compare-shell.mjs",
     "test": "bun test js/ sdk/ scripts/e2e/check-guest-filter.test.js"

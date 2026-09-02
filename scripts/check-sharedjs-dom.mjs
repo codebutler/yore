@@ -91,7 +91,6 @@ const SHARED_DOM_DEBT_FILES = new Set([
   "js/identicon.ts",
   "js/input-capture.ts",
   "js/keyboard.ts",
-  "js/lib/toy-shell.ts",
   "js/linux/kernel-service.ts",
   "js/linux/wayland-compositor.ts",
   "js/long-press.ts",

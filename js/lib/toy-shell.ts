@@ -60,17 +60,14 @@
 import {
   keySampleFrom,
   setOpaqueWindowKeyHandler,
-  mountToDocumentBody,
   onGlobalPointerStream,
   type Dispose,
   type KeySample,
   type PointerStreamOpts,
-  observeElementSize,
-  onElementPointerStream,
 } from "../../sdk/platform/dom.ts";
 import type { CanvasSurface, CanvasBox } from "../../sdk/platform/canvas.ts";
-import { Box, StatusBar, Toolbar } from "../../sdk/gui/toolkit.ts";
-import { NativeCanvas as Canvas } from "../../sdk/platform/native-canvas-widget.ts";
+import { Box, Canvas, StatusBar, Toolbar } from "../../sdk/gui/toolkit.ts";
+import { mountRetainedToDocumentBody } from "../../sdk/platform/retained-portal.ts";
 import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import { pushHandler } from "../keyboard.ts";
 import {
@@ -79,7 +76,6 @@ import {
   fillObstacleMask,
   punchObstacle,
 } from "../desktop-obstacles.ts";
-import { getProc } from "../app-registry.ts";
 import type {
   ToyHost,
   ToyShellFrame,
@@ -134,31 +130,26 @@ function toObstacle(r: {
 // games that need raw pointer input (Arkanoid) opt into pointerEvents:"auto"
 // when constructing their host.
 export function makeWallpaperHost({ id, pointerEvents = "none" }: MakeWallpaperHostOpts): ToyHost {
-  const proc = getProc(id);
   const canvas = new Canvas()
+    .controlId(id + "-canvas")
     .fixed()
     .inset()
     .w("100vw")
     .h("100vh")
     .z(10000)
     .pointerEvents(pointerEvents);
-  const el = canvas.__deprecated_el;
-  el.setAttribute("id", id + "-canvas");
-  const disposeMount = mountToDocumentBody(el);
+  const disposeMount = mountRetainedToDocumentBody(canvas);
 
   let box = applyCanvasTransform(canvas);
 
-  // Each listener goes through proc.* so killApp(id) catches it even
-  // when host.teardown() never runs. Cooperative path: stop() →
-  // teardown() → cleanups fire (each cleanup also unregisters from the
-  // record). Both paths are idempotent.
+  // Cooperative path: stop() → teardown() → retained mount/listeners dispose.
   const cleanups: Dispose[] = [];
   const resizeCbs: (() => void)[] = [];
   const onResize = () => {
     box = applyCanvasTransform(canvas);
     for (const fn of resizeCbs) fn();
   };
-  cleanups.push(proc.addListener(window, "resize", onResize));
+  canvas.onResize(onResize);
 
   const host: ToyHost = {
     surface: canvas,
@@ -236,23 +227,20 @@ export function makeWindowedHost({
   pointerEvents = "auto",
 }: MakeWindowedHostOpts): ToyHost {
   const canvas = new Canvas().absolute().inset().wFull().hFull().pointerEvents(pointerEvents);
-  const el = canvas.__deprecated_el;
   area.child(canvas);
 
   let box = applyCanvasTransform(canvas);
 
   const cleanups: Dispose[] = [];
   const resizeCbs: (() => void)[] = [];
-  cleanups.push(
-    observeElementSize(el, () => {
-      const prevW = box.width,
-        prevH = box.height;
-      box = applyCanvasTransform(canvas);
-      if (box.width !== prevW || box.height !== prevH) {
-        for (const fn of resizeCbs) fn();
-      }
-    }),
-  );
+  canvas.onResize(() => {
+    const prevW = box.width,
+      prevH = box.height;
+    box = applyCanvasTransform(canvas);
+    if (box.width !== prevW || box.height !== prevH) {
+      for (const fn of resizeCbs) fn();
+    }
+  });
 
   const host: ToyHost = {
     surface: canvas,
@@ -292,9 +280,8 @@ export function makeWindowedHost({
     addPointer(opts: PointerStreamOpts): Dispose {
       // Scoped to the canvas, not document — clicks on the window chrome
       // (titlebar, resize handle) go to the window frame and not the game.
-      const off = onElementPointerStream(el, opts);
-      cleanups.push(off);
-      return off;
+      canvas.onPointerStream(opts);
+      return () => {};
     },
     isDark: prefersDark,
     onQuit(fn: () => void) {
@@ -308,7 +295,7 @@ export function makeWindowedHost({
           console.error("[toy-shell] cleanup threw:", e);
         }
       }
-      el.remove();
+      canvas.dispose();
     },
   };
   return host;

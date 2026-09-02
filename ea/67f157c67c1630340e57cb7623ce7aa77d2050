@@ -1,0 +1,21 @@
+sdk/gui/taskbar.ts
+  s_c3b6ea9ab7a35c::t_e5c783803c1016 5-6,50-55
+scripts/e2e/yoreui-dom-public-api-removal.mjs
+  s_c3b6ea9ab7a35c::t_ab2d7f33a8adf1 251-252,260-265,284-294
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "ea67f157c67c1630340e57cb7623ce7aa77d2050",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

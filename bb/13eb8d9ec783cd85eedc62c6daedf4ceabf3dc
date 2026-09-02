@@ -1,0 +1,37 @@
+js/apps/machines/screen-host.ts
+  s_0599f212d2213c::t_c183b7dc8811a0 15
+js/apps/machines/backends/minivmac.ts
+  s_0599f212d2213c::t_c183b7dc8811a0 16-17
+js/apps/machines/backends/tinyemu.ts
+  s_0599f212d2213c::t_c183b7dc8811a0 24-25,130
+js/apps/machines/backends/mock.ts
+  s_0599f212d2213c::t_c183b7dc8811a0 9-10
+js/apps/machines/backends/v86.ts
+  s_0599f212d2213c::t_c183b7dc8811a0 31-32
+js/apps/machines/vm-view.ts
+  s_0599f212d2213c::t_c183b7dc8811a0 27-41,43-44,119-120,201,219,234-235,247,275-276,281,288,320,367,369,383
+js/apps/machines/backends/backend-types.ts
+  s_0599f212d2213c::t_c183b7dc8811a0 162
+js/apps/machines/backends/basiliskii.ts
+  s_0599f212d2213c::t_c183b7dc8811a0 12-13
+js/apps/machines/backends/qemu.ts
+  s_0599f212d2213c::t_c183b7dc8811a0 40-41
+js/apps/machines/backends/screen.ts
+  s_0599f212d2213c::t_c183b7dc8811a0 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "bb13eb8d9ec783cd85eedc62c6daedf4ceabf3dc",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

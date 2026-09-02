@@ -868,7 +868,7 @@ const SCENES = [
   },
   {
     name: "sys-quick-look",
-    shoot: ".yore-ql-backdrop",
+    shoot: "yore-surface#yore-quick-look",
     open: async () => {
       const v = await import("/js/vfs/index.ts");
       const q = await import("/js/quick-look.ts");
@@ -877,7 +877,7 @@ const SCENES = [
   },
   {
     name: "sys-quick-look-image",
-    shoot: ".yore-ql-backdrop",
+    shoot: "yore-surface#yore-quick-look",
     open: async () => {
       const v = await import("/js/vfs/index.ts");
       const q = await import("/js/quick-look.ts");
@@ -1439,7 +1439,7 @@ for (const sc of SCENES) {
         document.querySelectorAll("dialog.yore-dialog").forEach((d) => d.remove());
         document
           .querySelectorAll(
-            ".yore-context-menu,.yore-file-picker,.yore-ql-backdrop,.yore-modal-host,.yore-dialog-sheet-dim",
+            ".yore-context-menu,.yore-file-picker,yore-surface#yore-quick-look,.yore-modal-host,.yore-dialog-sheet-dim",
           )
           .forEach((e) => e.remove());
         const sceneWindows = [...document.querySelectorAll(".yore-window:not([data-pre-scene])")];

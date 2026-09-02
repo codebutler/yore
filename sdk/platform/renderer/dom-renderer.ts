@@ -55,6 +55,23 @@ import { createFlashConsoleSurface, type FlashConsoleSurface } from "../vendors/
 import { createPdfPageHost } from "../vendors/pdfjs.ts";
 import type { PdfViewerSurface } from "./pdf-viewer-contract.ts";
 import { eventInText, wordAtPoint } from "../dom.ts";
+import { styleSheet } from "../../gui/style-rule.ts";
+import { shouldRouteAtRoot } from "./event-routing.ts";
+
+type SurfaceStyleProvider = () => readonly CSSStyleSheet[] | Promise<readonly CSSStyleSheet[]>;
+let surfaceStyleProvider: SurfaceStyleProvider | null = null;
+
+/** Register the host-owned layered shared stylesheet bundle for isolated
+ * surfaces. This stays on the renderer side so toolkit callers never receive
+ * CSSStyleSheet or ShadowRoot values. */
+export function setSurfaceStyleProvider(provider: SurfaceStyleProvider): void {
+  surfaceStyleProvider = provider;
+  for (const tree of mountedTrees) {
+    for (const attachment of tree.attachments.values()) {
+      if (attachment.kind === "surface") applySurfaceStyles(tree, attachment);
+    }
+  }
+}
 
 interface Attachment {
   readonly id: WidgetId;
@@ -62,6 +79,9 @@ interface Attachment {
   readonly element: HTMLElement;
   readonly controlElement: HTMLElement | null;
   readonly contentElement: HTMLElement | null;
+  readonly contentRoot: ShadowRoot | null;
+  surfaceStyles: "layered-base" | undefined;
+  surfaceStyleGeneration: number;
   readonly documentRoot: ShadowRoot | null;
   documentProfile: "markdown" | null;
   documentStyles: string | null;
@@ -255,6 +275,43 @@ textarea[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .4
 [data-yore-paint-focusWithin~="underlineColor"]:focus-within { text-decoration-color:var(--yore-focusWithin-underlineColor) !important; }
 `;
 
+let retainedStyleSheet: CSSStyleSheet | null = null;
+function rendererStyleSheet(): CSSStyleSheet {
+  if (!retainedStyleSheet) {
+    retainedStyleSheet = new CSSStyleSheet();
+    retainedStyleSheet.replaceSync(RETAINED_CSS);
+  }
+  return retainedStyleSheet;
+}
+
+function applySurfaceStyles(tree: DomTree, attachment: Attachment): void {
+  const root = attachment.contentRoot;
+  if (!root || attachment.kind !== "surface") return;
+
+  const rendererSheet = rendererStyleSheet();
+  const coreSheets = [styleSheet(), rendererSheet];
+  const generation = ++attachment.surfaceStyleGeneration;
+  const provider = attachment.surfaceStyles === "layered-base" ? surfaceStyleProvider : null;
+  if (!provider) {
+    root.adoptedStyleSheets = coreSheets;
+    return;
+  }
+
+  const provided = provider();
+  void Promise.resolve(provided).then((sheets) => {
+    if (
+      !tree.stopped &&
+      tree.attachments.get(attachment.id) === attachment &&
+      attachment.surfaceStyleGeneration === generation
+    ) {
+      root.adoptedStyleSheets = [
+        ...sheets,
+        ...(!sheets.includes(rendererSheet) ? [rendererSheet] : []),
+      ];
+    }
+  });
+}
+
 let retainedGlyphProvider: ((element: HTMLElement, spec: unknown) => void) | null = null;
 let retainedTooltipProvider:
   | ((element: HTMLElement, text: string | null) => void | (() => void))
@@ -290,7 +347,9 @@ export function setRetainedTooltipProvider(
 class DomTree {
   readonly attachments = new Map<WidgetId, Attachment>();
   readonly elements = new WeakMap<Element, WidgetId>();
+  readonly surfaceRoots = new Set<ShadowRoot>();
   readonly listeners: Array<() => void> = [];
+  routingDisposers: Array<() => void> | null = null;
   readonly drags = new Map<number, DragTrack>();
   readonly suppressedClicks = new Set<WidgetId>();
   readonly resizeObserver: ResizeObserver;
@@ -462,6 +521,8 @@ function elementFor(
     case "dialog":
     case "sheet":
       return document.createElement("section");
+    case "surface":
+      return document.createElement("yore-surface");
     default:
       return document.createElement("div");
   }
@@ -836,6 +897,13 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
         ? `flex-${changes.align}`
         : changes.align;
     setStyle(style, "align-items", align);
+  }
+  if ("alignSelf" in changes) {
+    const align =
+      changes.alignSelf === "start" || changes.alignSelf === "end"
+        ? `flex-${changes.alignSelf}`
+        : changes.alignSelf;
+    setStyle(style, "align-self", align);
   }
   if ("justify" in changes) {
     const values = {
@@ -1329,6 +1397,12 @@ function applyNamedPaintStates(element: HTMLElement, states: PaintState["states"
 
 function applyContent(attachment: Attachment, changes: Partial<ContentState>): void {
   const { element, kind } = attachment;
+  if ("surface" in changes && kind === "surface") {
+    const backdrop = changes.surface?.backdrop;
+    element.style.backgroundColor = backdrop
+      ? `light-dark(rgb(0 0 0 / ${backdrop.light}), rgb(0 0 0 / ${backdrop.dark}))`
+      : "";
+  }
   if ("elementId" in changes) setAttribute(element, "id", changes.elementId);
   if ("text" in changes && kind === "option-group" && element instanceof HTMLOptGroupElement) {
     element.label = changes.text ?? "";
@@ -1666,6 +1740,10 @@ function applyInteractions(
 }
 
 function complete(tree: DomTree, attachment: Attachment, snapshot: RetainedSnapshot): void {
+  if (snapshot.kind === "surface") {
+    attachment.surfaceStyles = snapshot.state.content.surface?.styles;
+    applySurfaceStyles(tree, attachment);
+  }
   applyLayout(attachment.element, snapshot.state.layout);
   applyPaint(attachment.element, snapshot.state.paint);
   applyContent(attachment, snapshot.state.content);
@@ -1693,6 +1771,9 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
   if (snapshot.kind === "icon-grid-label") element.dataset.role = "name";
   if (snapshot.kind === "selection-marquee") element.dataset.yoreSystem = "selection-marquee";
   if (snapshot.kind === "popover") element.classList.add("yore-popup");
+  if (snapshot.kind === "surface") element.classList.add("yore-popup");
+  const surface = snapshot.kind === "surface" ? snapshot.state.content.surface : undefined;
+  const contentRoot = surface?.shadow ? element.attachShadow({ mode: "open" }) : null;
   const documentRoot =
     snapshot.kind === "html-document" ? element.attachShadow({ mode: "open" }) : null;
   const attachment: Attachment = {
@@ -1701,6 +1782,9 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     element,
     controlElement: compoundControl ? element.querySelector<HTMLInputElement>("input") : null,
     contentElement: compoundControl ? element.querySelector<HTMLElement>("span") : null,
+    contentRoot,
+    surfaceStyles: undefined,
+    surfaceStyleGeneration: 0,
     documentRoot,
     documentProfile: null,
     documentStyles: null,
@@ -1731,6 +1815,15 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
   };
   tree.attachments.set(snapshot.id, attachment);
   tree.elements.set(attachment.element, snapshot.id);
+  if (contentRoot) {
+    tree.surfaceRoots.add(contentRoot);
+    const routeDisposers: Array<() => void> = [];
+    installEventRouting(tree, contentRoot, false, routeDisposers);
+    attachment.capabilityDisposers.push(() => {
+      for (const dispose of routeDisposers) dispose();
+      tree.surfaceRoots.delete(contentRoot);
+    });
+  }
   if (snapshot.kind === "code-editor") {
     const state = snapshot.state.content.codeEditor;
     if (!state) throw new Error("retained code editor requires initial state");
@@ -1971,11 +2064,20 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
   return attachment;
 }
 
-function placeBefore(parent: HTMLElement, child: HTMLElement, before: ChildNode | null): void {
+function placeBefore(parent: Node, child: HTMLElement, before: ChildNode | null): void {
   // moveBefore preserves focus/fullscreen/popover state, but the platform only
   // permits its atomic path once both nodes participate in a live document.
-  if (parent.isConnected && child.isConnected) parent.moveBefore(child, before);
-  else parent.insertBefore(child, before);
+  if (
+    parent instanceof HTMLElement &&
+    parent.isConnected &&
+    child.isConnected &&
+    "moveBefore" in parent
+  ) {
+    (parent as HTMLElement & { moveBefore(child: Node, before: Node | null): void }).moveBefore(
+      child,
+      before,
+    );
+  } else parent.insertBefore(child, before);
 }
 
 function reconcileChildren(
@@ -1984,6 +2086,7 @@ function reconcileChildren(
   snapshots: readonly RetainedSnapshot[],
   futureParents: ReadonlyMap<WidgetId, WidgetId>,
 ): void {
+  const childParent: Node = parent.contentRoot ?? parent.element;
   const nextIds = snapshots.map((snapshot) => snapshot.id);
   const next = new Set(nextIds);
   for (const id of parent.children) {
@@ -2000,8 +2103,8 @@ function reconcileChildren(
   let before: ChildNode | null = null;
   for (let index = inline.length - 1; index >= 0; index--) {
     const child = inline[index];
-    if (child.element.parentNode !== parent.element || child.element.nextSibling !== before) {
-      placeBefore(parent.element, child.element, before);
+    if (child.element.parentNode !== childParent || child.element.nextSibling !== before) {
+      placeBefore(childParent, child.element, before);
     }
     before = child.element;
   }
@@ -2297,11 +2400,10 @@ function attachment(tree: DomTree, id: WidgetId): Attachment {
 }
 
 function eventAttachment(tree: DomTree, event: Event): Attachment | null {
-  let element = event.target instanceof Element ? event.target : null;
-  while (element) {
-    const id = tree.elements.get(element);
+  for (const value of event.composedPath()) {
+    if (!(value instanceof Element)) continue;
+    const id = tree.elements.get(value);
     if (id !== undefined) return tree.attachments.get(id) ?? null;
-    element = element.parentElement;
   }
   return null;
 }
@@ -2317,6 +2419,15 @@ function interactionAttachment(
     if (id === undefined) continue;
     const candidate = tree.attachments.get(id);
     if (candidate?.interactions[interaction]) return candidate;
+  }
+  return null;
+}
+
+function pathAttachment(tree: DomTree, event: Event): Attachment | null {
+  for (const value of event.composedPath()) {
+    if (!(value instanceof Element)) continue;
+    const id = tree.elements.get(value);
+    if (id !== undefined) return tree.attachments.get(id) ?? null;
   }
   return null;
 }
@@ -2366,18 +2477,38 @@ function respond(event: Event, response: RetainedEventResponse): void {
   }
 }
 
+type EventRouteRoot = HTMLElement | ShadowRoot;
+
 function listen(
   tree: DomTree,
-  element: HTMLElement,
+  root: EventRouteRoot,
   type: string,
   listener: EventListener,
   capture = false,
+  disposers?: Array<() => void>,
 ): void {
-  element.addEventListener(type, listener, capture);
-  tree.listeners.push(() => element.removeEventListener(type, listener, capture));
+  const routed = (event: Event) => {
+    // Composed events cross a Surface shadow boundary and are observed by the
+    // document/tree root as well as the local root. Non-composed events (most
+    // notably scroll) never escape, so each event is handled by the nearest
+    // routing root exactly once.
+    if (!shouldRouteAtRoot(event.composedPath(), root, tree.surfaceRoots)) return;
+    listener(event);
+  };
+  root.addEventListener(type, routed, capture);
+  (disposers ?? tree.routingDisposers ?? tree.listeners).push(() =>
+    root.removeEventListener(type, routed, capture),
+  );
 }
 
-function installEventRouting(tree: DomTree, root: HTMLElement, installGlobal = true): void {
+function installEventRouting(
+  tree: DomTree,
+  root: EventRouteRoot,
+  installGlobal = true,
+  disposers: Array<() => void> = tree.listeners,
+): void {
+  const previousDisposers = tree.routingDisposers;
+  tree.routingDisposers = disposers;
   listen(tree, root, "click", (nativeEvent) => {
     const event = nativeEvent as MouseEvent;
     for (const value of event.composedPath()) {
@@ -2434,6 +2565,11 @@ function installEventRouting(tree: DomTree, root: HTMLElement, installGlobal = t
     // and mis-anchored menus even though retained bubbling found the handler.
     const target = interactionAttachment(tree, event, "press") ?? eventAttachment(tree, event);
     if (!target) return;
+    // A Surface owns the backdrop press, but its panel is a normal semantic
+    // child. Keep the interaction target (and its bounds) for compatibility,
+    // while dispatching the actual path target so Surface can distinguish its
+    // own backdrop from a press that bubbled out of panel content.
+    const pathTarget = pathAttachment(tree, event);
     // Activating a compound label emits one click from the label/span and a
     // second synthetic click from its native input. Route only the input click
     // so one user activation remains one retained press.
@@ -2442,7 +2578,7 @@ function installEventRouting(tree: DomTree, root: HTMLElement, installGlobal = t
       event,
       tree.events({
         type: "press",
-        id: target.id,
+        id: target.kind === "surface" && pathTarget ? pathTarget.id : target.id,
         button: event.button,
         clientX: event.clientX,
         clientY: event.clientY,
@@ -2740,6 +2876,7 @@ function installEventRouting(tree: DomTree, root: HTMLElement, installGlobal = t
     },
     true,
   );
+  tree.routingDisposers = previousDisposers;
 }
 
 export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
@@ -2777,6 +2914,10 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
           break;
         case "content":
           applyContent(current, patch.changes);
+          if (current.kind === "surface" && "surface" in patch.changes) {
+            current.surfaceStyles = patch.changes.surface?.styles;
+            applySurfaceStyles(tree, current);
+          }
           break;
         case "control":
           applyControl(current, patch.changes);

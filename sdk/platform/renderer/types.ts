@@ -89,6 +89,7 @@ export type WidgetId = number & { readonly __widgetId: unique symbol };
 
 export type WidgetKind =
   | "application-window"
+  | "surface"
   | "screensaver-backdrop"
   | "preview-stamp"
   | "desktop-icon-label"
@@ -221,6 +222,7 @@ export interface LayoutState {
   readonly marginLeft?: Length;
   readonly marginRight?: Length;
   readonly align?: "start" | "center" | "end" | "stretch" | "baseline";
+  readonly alignSelf?: "auto" | "start" | "center" | "end" | "stretch" | "baseline";
   readonly justify?: "start" | "center" | "end" | "between" | "around";
   readonly contentAlign?: "start" | "center" | "end" | "stretch" | "between" | "around";
   readonly wrap?: boolean;
@@ -653,6 +655,8 @@ export interface HtmlDocumentPopover {
 }
 
 export interface ContentState {
+  /** Renderer-owned body surface configuration. */
+  readonly surface?: SurfaceState;
   readonly text?: string;
   readonly elementId?: string;
   readonly headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
@@ -688,6 +692,15 @@ export interface ContentState {
   readonly canvasScene?: CanvasSceneState;
   readonly canvasSurface?: CanvasSurfaceState;
   readonly assistantCharacter?: AssistantCharacterState;
+}
+
+export interface SurfaceState {
+  /** Keep the surface contents isolated from document CSS. */
+  readonly shadow: boolean;
+  /** Request the host's layered shared UI cascade inside the isolation root. */
+  readonly styles?: "layered-base";
+  /** Theme-aware backdrop opacity, expressed as light/dark values. */
+  readonly backdrop?: { readonly light: number; readonly dark: number };
 }
 
 export interface GlyphState {

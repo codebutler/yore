@@ -43,7 +43,6 @@ export const ALLOWED_LEGACY_TOOLKIT_IMPORTS = new Set([
   "js/folder-view.ts|Box=Box",
   "js/gui-app.ts|Box=Box",
   "js/gui-app.ts|Widget=Widget",
-  "js/quick-look.ts|Widget=Widget",
   "js/taskbar/context-menu.ts|Widget=Widget",
   "js/taskbar/edge.ts|Widget=Widget",
   "js/taskbar/index.ts|Box=Box",

@@ -413,6 +413,9 @@ test("preformatted code blocks retain semantic content and typography", () => {
   expect(new Box().font("'VT323', monospace").snapshot().state.paint.typography?.family).toBe(
     "mono",
   );
+  expect(
+    new Box().font("'Geist Mono', 'VT323', monospace").snapshot().state.paint.typography?.family,
+  ).toBe("code");
   const inline = new InlineCode("/Home").chip();
   expect(inline.snapshot()).toMatchObject({
     kind: "text-run",

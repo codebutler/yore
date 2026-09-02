@@ -134,6 +134,8 @@ export { RPdfPages } from "./widgets/pdf-pages.ts";
 export { RPdfThumbnails } from "./widgets/pdf-thumbnails.ts";
 export { RTerminalSurface } from "./widgets/terminal-surface.ts";
 export { RWidget } from "./widgets/widget.ts";
+export { Surface, type SurfaceOptions } from "./widgets/surface.ts";
+export { Overlay, type OverlayOptions } from "./widgets/overlay.ts";
 export { RDesktopIconLabel as DesktopIconLabel } from "./widgets/desktop-icon-label.ts";
 export { RSelectionMarquee as SelectionMarquee } from "./widgets/selection-marquee.ts";
 export { RPreviewStamp as PreviewStamp } from "./widgets/preview-stamp.ts";

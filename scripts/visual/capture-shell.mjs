@@ -49,6 +49,9 @@ const SELECTORS = {
     "[app='butler'] .px-chevron-right, [data-app='butler'] .px-chevron-right, .yore-window[app='butler'] .px-chevron-right, [app='butler'] .px-arrow-right",
   toolbar: "[role='toolbar'], yore-toolbar, [style*='min-height: 30px'][style*='border-bottom']",
   toolbarApp: "[app='beacon'], [data-app='beacon'], .yore-window[app='beacon']",
+  quickLook: "yore-surface#yore-quick-look, .yore-ql-backdrop",
+  quickLookPanel: "[data-pc-visual-quick-look-panel]",
+  quickLookContent: "[data-pc-visual-quick-look-content]",
 };
 
 const STYLE_KEYS = [
@@ -322,6 +325,9 @@ function collectorScript() {
     toolbarApp: measure(selectors.toolbarApp),
     toolbar: measure(selectors.toolbar),
     toolbarChildren: measureElements(selectors.toolbar + " children", toolbarChildren),
+    quickLook: measure(selectors.quickLook),
+    quickLookPanel: measure(selectors.quickLookPanel),
+    quickLookContent: measure(selectors.quickLookContent),
   };
   if (appTargetSelector) surfaces.appWindow = measure(appTargetSelector);
   return {
@@ -467,6 +473,13 @@ async function main() {
       { optional: true },
     );
   };
+  const closeQuickLook = () => {
+    evalPage(
+      `(async()=>{try{const m=await import("/js/quick-look.ts");m.closeQuickLook();return true}catch{return false}})()`,
+      { optional: true },
+    );
+    waitFor(`!Boolean(document.querySelector(${JSON.stringify(SELECTORS.quickLook)}))`, true);
+  };
   const openApp = (id, appArgs = []) =>
     evalPage(
       `(async()=>{const m=await import("/js/app-registry.ts");await m.openApp(${JSON.stringify(id)},...${JSON.stringify(appArgs)});return true})()`,
@@ -522,6 +535,16 @@ async function main() {
       ]);
       return true;
     })()`);
+  const markQuickLookParts = () =>
+    evalPage(`(()=>{
+      const surface=document.querySelector(${JSON.stringify(SELECTORS.quickLook)});
+      const panel=surface?.shadowRoot?.firstElementChild;
+      if (!panel) return false;
+      panel.setAttribute("data-pc-visual-quick-look-panel", "");
+      const content=panel.children[1];
+      if (content) content.setAttribute("data-pc-visual-quick-look-content", "");
+      return Boolean(content);
+    })()`);
 
   try {
     runner.run(["--args", GPU_ARGS, "--init-script", initPath, "open", "about:blank"]);
@@ -574,7 +597,16 @@ async function main() {
         openRichContextMenu();
         waitFor(`Boolean(document.querySelector(${JSON.stringify(SELECTORS.contextMenu)}))`);
         runner.run(["press", "ArrowRight"]);
-        runner.run(["wait", "300"]);
+        // Flyout placement reads the parent menu's transformed rectangle. Wait
+        // for both menus and the parent's enter transform to settle so the
+        // baseline cannot capture an animation-scaled anchor point.
+        waitFor(`(()=>{
+          const menus=[...document.querySelectorAll(${JSON.stringify(SELECTORS.contextMenu)})];
+          if(menus.length<2)return false;
+          const root=menus[0].getBoundingClientRect();
+          const flyout=menus[1].getBoundingClientRect();
+          return Math.abs(flyout.left-(root.right))<0.25;
+        })()`);
       });
       closeMenus();
       killApp("calc");
@@ -590,6 +622,43 @@ async function main() {
       );
       await capture("butler-desktop", null, null, true);
       killApp("butler");
+
+      await capture(
+        "sys-quick-look",
+        SELECTORS.quickLook,
+        () => {
+          evalPage(`(async()=>{
+            const v=await import("/js/vfs/index.ts");
+            const q=await import("/js/quick-look.ts");
+            const path="/Home/Documents/Visual Baseline.page";
+            await v.write(path,{type:"page",creator:"page",body:"<h1>Visual Baseline</h1><p>Quick Look document preview.</p><p>Deterministic content for visual comparison.</p>"});
+            await q.openQuickLook(await v.stat(path));
+            return true;
+          })()`);
+          waitFor(`Boolean(document.querySelector(${JSON.stringify(SELECTORS.quickLook)}))`);
+          markQuickLookParts();
+        },
+        true,
+      );
+      await capture(
+        "sys-quick-look-image",
+        SELECTORS.quickLook,
+        () => {
+          evalPage(`(async()=>{
+            const v=await import("/js/vfs/index.ts");
+            const q=await import("/js/quick-look.ts");
+            const path="/Home/Documents/Visual Baseline.svg";
+            await v.write(path,{type:"image",creator:"paint",body:"data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect width="240" height="120" fill="#d9e7ff"/><circle cx="60" cy="60" r="36" fill="#335d9b"/><path d="M120 30h90v60h-90z" fill="#f4c95d"/></svg>')});
+            await q.openQuickLook(await v.stat(path));
+            return true;
+          })()`);
+          waitFor(`Boolean(document.querySelector(${JSON.stringify(SELECTORS.quickLook)}))`);
+          markQuickLookParts();
+        },
+        true,
+      );
+      closeQuickLook();
+      closeMenus();
 
       await capture(
         "toolbar-beacon",

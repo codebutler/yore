@@ -18,6 +18,7 @@ import type {
   WidgetKind,
 } from "../../platform/renderer/types.ts";
 import { effect, type ReadSignal } from "../reactive.ts";
+import { prefersReducedMotion } from "../motion-preference.ts";
 import { RetainedNode } from "../retained.ts";
 import type { ReorderableOpts } from "../drag-reorder.ts";
 import type {
@@ -52,6 +53,16 @@ export type WheelSample = Extract<RetainedEvent, { type: "wheel" }>;
 export type ResizeSample = Extract<RetainedEvent, { type: "resize" }>;
 export type DragSample = Extract<RetainedEvent, { type: "drag" }>;
 export type LengthValue = number | Length | string;
+
+export interface MotionFrame {
+  readonly opacity?: number;
+  readonly scale?: number;
+}
+
+function afterCommittedFrame(callback: () => void): void {
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(callback);
+  else queueMicrotask(callback);
+}
 export interface RightClickSample {
   readonly x: number;
   readonly y: number;
@@ -390,6 +401,10 @@ export class RWidget extends RetainedNode {
     return this.layout({ align: value });
   }
 
+  alignSelf(value: "auto" | "start" | "center" | "end" | "stretch" | "baseline"): this {
+    return this.layout({ alignSelf: value });
+  }
+
   justify(value: "start" | "center" | "end" | "between" | "around"): this {
     return this.layout({ justify: value });
   }
@@ -416,6 +431,14 @@ export class RWidget extends RetainedNode {
 
   flexNone(): this {
     return this.layout({ grow: 0, shrink: 0, basis: autoLength() });
+  }
+
+  overflow(value: "visible" | "hidden" | "auto" | "scroll"): this {
+    return this.layout({ overflowX: value, overflowY: value });
+  }
+
+  overflowY(value: "visible" | "hidden" | "auto" | "scroll"): this {
+    return this.layout({ overflowY: value });
   }
 
   /** CSS-compatible shorthand kept at the semantic API boundary for existing
@@ -918,6 +941,53 @@ export class RWidget extends RetainedNode {
     return this.paint({ opacity: value });
   }
 
+  enter(from: MotionFrame, durationMs = 200): this {
+    if (prefersReducedMotion()) return this;
+    const resting = {
+      opacity: this.state.paint.opacity ?? 1,
+      scale: this.state.paint.transform?.scaleX ?? 1,
+    };
+    const properties = [
+      ...(from.opacity === undefined ? [] : ["opacity" as const]),
+      ...(from.scale === undefined ? [] : ["transform" as const]),
+    ];
+    this.motion(properties, durationMs, "ease-out");
+    if (from.opacity !== undefined) this.opacity(from.opacity);
+    if (from.scale !== undefined) this.scale(from.scale);
+    // Flush and measure before revealing so the initial frame is committed by
+    // the renderer. A zero-delay task can coalesce both states into one style
+    // update, making the transition appear to jump instead of animate.
+    this.flush();
+    try {
+      this.measure();
+    } catch {
+      // Detached widgets have no renderer to flush; their eventual mount will
+      // still observe the resting state below.
+    }
+    afterCommittedFrame(() => {
+      if (this.lifecycle === "disposed") return;
+      if (from.opacity !== undefined) this.opacity(resting.opacity);
+      if (from.scale !== undefined) this.scale(resting.scale);
+    });
+    return this;
+  }
+
+  exit(to: MotionFrame, durationMs = 200): Promise<void> {
+    if (prefersReducedMotion()) {
+      if (to.opacity !== undefined) this.opacity(to.opacity);
+      if (to.scale !== undefined) this.scale(to.scale);
+      return Promise.resolve();
+    }
+    const properties = [
+      ...(to.opacity === undefined ? [] : ["opacity" as const]),
+      ...(to.scale === undefined ? [] : ["transform" as const]),
+    ];
+    this.motion(properties, durationMs, "ease-in");
+    if (to.opacity !== undefined) this.opacity(to.opacity);
+    if (to.scale !== undefined) this.scale(to.scale);
+    return new Promise((resolve) => setTimeout(resolve, durationMs));
+  }
+
   bindOpacity(value: ReadSignal<number>): this {
     return this.own(effect(() => this.paint({ opacity: value.get() })));
   }
@@ -976,6 +1046,7 @@ export class RWidget extends RetainedNode {
     const name = value.toLowerCase();
     if (name === "inherit") return this;
     if (name === "monospace") return this.systemMono();
+    if (name.includes("geist mono")) return this.codeFont();
     if (name.includes("vt323")) return this.mono();
     if (name.includes("mono")) return this.mono();
     if (name.includes("serif")) return this.serif();

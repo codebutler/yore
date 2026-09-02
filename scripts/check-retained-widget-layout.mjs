@@ -12,6 +12,7 @@ const barrelPath = join(root, "sdk/gui/retained-widgets.ts");
 const widgetsPath = join(root, "sdk/gui/widgets");
 const toolkitPath = join(root, "sdk/gui/toolkit.ts");
 const legacyToolkitClassNames = new Set(["Widget", "Box", "Window", "SplitView"]);
+const semanticWidgetBases = new Set(["Surface"]);
 
 function parse(path) {
   return ts.createSourceFile(
@@ -117,7 +118,10 @@ for (const name of readdirSync(widgetsPath).filter(
     return statement.heritageClauses?.some((clause) =>
       clause.types.some((type) => {
         const parent = type.expression;
-        return ts.isIdentifier(parent) && parent.text.startsWith("R");
+        return (
+          ts.isIdentifier(parent) &&
+          (parent.text.startsWith("R") || semanticWidgetBases.has(parent.text))
+        );
       }),
     );
   });
@@ -126,7 +130,10 @@ for (const name of readdirSync(widgetsPath).filter(
     findings.push(`sdk/gui/widgets/${name}: contains ${widgets.length} retained widget classes`);
   }
   for (const widget of widgets) {
-    const expected = `${kebabCase(widget.name.text.slice(1))}.ts`;
+    const implementationName = widget.name.text.startsWith("R")
+      ? widget.name.text.slice(1)
+      : widget.name.text;
+    const expected = `${kebabCase(implementationName)}.ts`;
     if (basename(path) !== expected) {
       findings.push(
         `sdk/gui/widgets/${name}: ${widget.name.text} belongs in sdk/gui/widgets/${expected}`,

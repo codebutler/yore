@@ -1,0 +1,41 @@
+js/apps/tic80/engine.ts
+  s_c3b6ea9ab7a35c::t_7c98d58b18f176 12-13,48,60-61,76-77,89,174,194-201,214-225,231,242-245,247-248
+  s_c3b6ea9ab7a35c::t_0bce0feefd7305 29-34
+  s_c3b6ea9ab7a35c::t_aa23e550aaf8dc 227-230
+js/apps/tic80/view.ts
+  s_c3b6ea9ab7a35c::t_7c98d58b18f176 3-5,7-13,17,21,25-26,32-34
+  s_c3b6ea9ab7a35c::t_92b0627e568af8 35
+js/apps/tic80/tic80-window.ts
+  s_c3b6ea9ab7a35c::t_7c98d58b18f176 4-6,10-11,16,29,56,61,74-75,94-95,101-102,113-116,118,120,215-220,222-228,230-233,236-237
+  s_c3b6ea9ab7a35c::t_aad198fc9f8dc6 229
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_7c98d58b18f176 323-326
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_7c98d58b18f176 1760-1766
+sdk/gui/widgets/canvas.test.ts
+  s_c3b6ea9ab7a35c::t_7c98d58b18f176 134-135,137-144
+  s_c3b6ea9ab7a35c::t_a34f1d31388389 136
+sdk/platform/renderer/canvas-surface.ts
+  s_c3b6ea9ab7a35c::t_0bce0feefd7305 14,30,106,117
+  s_c3b6ea9ab7a35c::t_7c98d58b18f176 12-13,24,29,31-35,104-105,107-116,118-140
+sdk/gui/widgets/canvas.ts
+  s_c3b6ea9ab7a35c::t_7c98d58b18f176 33,89-93,231
+js/apps/tic80/index.ts
+  s_c3b6ea9ab7a35c::t_aa23e550aaf8dc 5-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "4c3510cddd422929bb1fe6212a2f10811c25b203",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -2,6 +2,17 @@
 
 > **Legacy capture driver:** `shoot-windows.mjs` currently drives Playwright directly. Do not add new capture flows to it or use it for agent-driven migration verification. Repository policy uses `agent-browser` as the sole browser driver; migrate this capture layer to agent-browser before extending it. The PNG diff and report utilities remain browser-independent and usable.
 
+For #950 shell migration checks, run two loopback `dev-server.py` instances from fresh `origin/main` and the branch, then use the pinned agent-browser harness:
+
+```sh
+bun run visual:shell:compare -- \
+  --before-url http://127.0.0.1:8101/ \
+  --after-url http://127.0.0.1:8100/ \
+  --out /tmp/pc-shell-compare
+```
+
+This captures matching cold taskbar, Start menu/submenu, hover, rich context-menu, Butler, and toolbar scenes. It also compares a geometry/style manifest, avoiding false conclusions from selector-crop differences. Use `bun run visual:shell:capture -- --url <url> --out <tmp-dir> --session <name>` for one side only.
+
 Catches per-app styling regressions (e.g. from the shadow-DOM isolation
 work) by launching **every** window — app windows *and* secondary/system
 windows — screenshotting each, and diffing two git revs pixel-by-pixel.
@@ -34,7 +45,7 @@ scripts/visual/baseline.sh [REF] [OUTDIR]  # one-rev COMMITTED gallery (no diff)
 # index.md + per-shot sidecars — the pre-migration "spec" for epic #420 ports.
 ```
 
-First run does `bun install` here + `bunx playwright install chromium`.
+The legacy gallery's first run does `bun install` here plus its historical Playwright browser install. The #950 shell harness uses the repository-pinned `agent-browser` package and does not call Playwright.
 The report is sorted by severity: **size** (window dims changed) → **diff**
 (% pixels changed, with a red-highlight image) → **added/removed**.
 `bun inline-report.mjs ./shots 0.3` makes a single self-contained HTML
@@ -92,6 +103,8 @@ changes** and static-UI apps.
 - `shoot-windows.mjs` — Playwright capture (`--url`, `--out`, `--only`, `--skip`,
   `--desktop`, `--width`, `--height`, `--mobile`, `--edge`, `--color-scheme`,
   `--accent`).
+- `capture-shell.mjs` — deterministic agent-browser shell capture plus geometry/style manifest.
+- `compare-shell.mjs` — paired agent-browser capture and manifest/PNG comparison.
 - `png-diff.mjs` — pixelmatch diff → diff images + `report.html`.
 - `inline-report.mjs` — self-contained shareable report.
 - `run.sh` — worktree per rev → `dev-server.py` → shoot → diff.

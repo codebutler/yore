@@ -185,7 +185,7 @@ function updateModel(model: TaskModel) {
 }
 
 function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box {
-  const title = new Span().bindText(model.title).ellipsis().grow().uppercase();
+  const title = new Span().bindText(model.title).ellipsis().grow().minW(0).uppercase();
   const glyph = new Glyph(model.glyph.get(), {
     box: 14,
     icon: 14,

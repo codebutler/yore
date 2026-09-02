@@ -14,29 +14,24 @@
 // Pure toolkit UI (no DOM): the app list is a reactive signal and launching
 // is a callback, both supplied by index.ts (which owns the manager + VFS).
 
-import {
-  Window,
-  Box,
-  Label,
-  Para,
-  Icon,
-  Img,
-  ListRow,
-  RBox as RetainedBox,
-  TabbedPane,
-  StatusBar,
-  FormRow,
-  Select,
-  Checkbox,
-  Panel,
-  retainedEach,
-  signal,
-  rForeground as retainedFg,
-  rWindow,
-  rForeground,
-  type ReadSignal,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
+import { each as retainedEach } from "../../../sdk/gui/each.ts";
+import { signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import { mountView } from "../../../sdk/gui/view.ts";
+import { RBox as Box } from "../../../sdk/gui/widgets/box.ts";
+import { RCheckbox as Checkbox } from "../../../sdk/gui/widgets/checkbox.ts";
+import { RFormRow as FormRow } from "../../../sdk/gui/widgets/form-row.ts";
+import { RIcon as Icon } from "../../../sdk/gui/widgets/icon.ts";
+import { RImg as Img } from "../../../sdk/gui/widgets/img.ts";
+import { RLabel as Label } from "../../../sdk/gui/widgets/label.ts";
+import { RListRow as ListRow } from "../../../sdk/gui/widgets/list-row.ts";
+import { RPanel as Panel } from "../../../sdk/gui/widgets/panel.ts";
+import { RParagraph as Para } from "../../../sdk/gui/widgets/paragraph.ts";
+import { RSelect as Select } from "../../../sdk/gui/widgets/select.ts";
+import { RStatusBar as StatusBar } from "../../../sdk/gui/widgets/status-bar.ts";
+import { RTabbedPane as TabbedPane } from "../../../sdk/gui/widgets/tabbed-pane.ts";
+import { rForeground, rWindow } from "../../../sdk/gui/widgets/widget.ts";
+import { RWindow as Window } from "../../../sdk/gui/widgets/window.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { buildCompatView } from "./compat-view.ts";
 import type { CompatEntry } from "./compat-store.ts";
 import {
@@ -85,12 +80,12 @@ function appGlyph(icon: string) {
     : new Icon(icon.replace(/^px-/, "")).size(22);
 }
 
-function section(icon: string, title: string, body: RetainedBox): Panel {
+function section(icon: string, title: string, body: Box): Panel {
   return new Panel()
     .gap(0)
     .padX(0)
     .padY(0)
-    .border(retainedFg(0.15))
+    .border(rForeground(0.15))
     .rounded(3)
     .clip()
     .bg(rWindow())
@@ -98,7 +93,7 @@ function section(icon: string, title: string, body: RetainedBox): Panel {
     .child(body);
 }
 
-function buildSettingsPane(opts: ExecutorHubOpts): RetainedBox {
+function buildSettingsPane(opts: ExecutorHubOpts): Box {
   const LABEL_W = 130;
   const prefs = { ...opts.prefs };
   const modeSig = signal<ExecutorDecorations>(opts.decorations);
@@ -167,7 +162,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): RetainedBox {
     opts.onPrefs({ sound: on });
   });
 
-  const desktopBody = new RetainedBox()
+  const desktopBody = new Box()
     .flexCol()
     .gap(8)
     .padX(10)
@@ -180,7 +175,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): RetainedBox {
         .color(rForeground(0.55)),
     );
 
-  const engineBody = new RetainedBox()
+  const engineBody = new Box()
     .flexCol()
     .gap(8)
     .padX(10)
@@ -193,7 +188,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): RetainedBox {
     .child(new FormRow("", stickyCheck, { labelWidth: LABEL_W }))
     .child(new FormRow("", soundCheck, { labelWidth: LABEL_W }));
 
-  return new RetainedBox()
+  return new Box()
     .flexCol()
     .grow()
     .minW(0)
@@ -213,10 +208,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): RetainedBox {
     );
 }
 
-export function buildExecutorHubView(
-  chrome: WindowChrome,
-  opts: ExecutorHubOpts,
-): ExecutorHubHandle {
+function executorHubView(chrome: WindowChrome, opts: ExecutorHubOpts): ExecutorHubHandle {
   const current = signal("apps");
   const tabs = new TabbedPane(
     [
@@ -228,7 +220,7 @@ export function buildExecutorHubView(
   );
 
   // ── Installed Apps: a scrolling list of launchable Mac software ──
-  const list = new RetainedBox().flexCol().grow().minW(0).scrollY();
+  const list = new Box().flexCol().grow().minW(0).scrollY();
   retainedEach(
     opts.apps,
     (app) =>
@@ -270,4 +262,11 @@ export function buildExecutorHubView(
     .child(settingsPane)
     .child(footer);
   return { root };
+}
+
+export function buildExecutorHubView(
+  chrome: WindowChrome,
+  opts: ExecutorHubOpts,
+): ExecutorHubHandle {
+  return mountView(chrome, () => executorHubView(chrome, opts));
 }

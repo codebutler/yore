@@ -10,7 +10,7 @@ import {
   RBox as Box,
   rAccent as accent,
   rForeground as fg,
-  rHex,
+  rHex as hex,
   fr,
   px,
   autoLength,
@@ -77,7 +77,7 @@ export function buildAgendaView({ focusDate, events: rawEvents, onEdit }: Agenda
 
 function makeRow(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
   const color = categoryColor(ev.category ?? "other");
-  const swatch = new Box().w(8).h(8).rounded(2).flexNone().bg(rHex(color));
+  const swatch = new Box().w(8).h(8).rounded(2).flexNone().bg(hex(color));
   const timeCell = new Box()
     .color(fg(0.75))
     .size(12)

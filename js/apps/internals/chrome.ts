@@ -11,9 +11,9 @@ import {
   Icon,
   SearchField,
   Toolbar,
-  rAccent,
-  rDanger,
-  rForeground,
+  rAccent as accent,
+  rDanger as danger,
+  rForeground as fg,
   computed,
   effect,
   signal,
@@ -30,22 +30,22 @@ export function monBtn(label: string): Button {
     .size(14)
     .padX(10)
     .padY(2)
-    .border(rAccent(0.5))
-    .bg(rAccent(0.08))
-    .color(rForeground(0.9))
-    .hover((s) => s.bg(rAccent(0.22)))
-    .active((s) => s.bg(rAccent(0.34)));
+    .border(accent(0.5))
+    .bg(accent(0.08))
+    .color(fg(0.9))
+    .hover((s) => s.bg(accent(0.22)))
+    .active((s) => s.bg(accent(0.34)));
 }
 
 /** .mon-btn-kill — the red destructive variant (margin-left 4px like the
  *  classic sibling spacing). */
 export function monKillBtn(label: string): Button {
   return monBtn(label)
-    .border(rDanger(0.7))
-    .bg(rDanger(0.12))
-    .color(rDanger(0.95))
-    .hover((s) => s.bg(rDanger(0.25)))
-    .active((s) => s.bg(rDanger(0.4)));
+    .border(danger(0.7))
+    .bg(danger(0.12))
+    .color(danger(0.95))
+    .hover((s) => s.bg(danger(0.25)))
+    .active((s) => s.bg(danger(0.4)));
 }
 
 /** .mon-iconbtn — a 24×24 bordered icon button (Pause/Clear). `active`
@@ -66,16 +66,16 @@ export function monIconBtn(
     .justify("center")
     .flexNone()
     .size(14)
-    .border(rAccent(0.5))
-    .bg(rAccent(0.08))
-    .color(rForeground(0.9))
-    .hover((s) => s.bg(rAccent(0.22)))
-    .active((s) => s.bg(rAccent(0.34)))
+    .border(accent(0.5))
+    .bg(accent(0.08))
+    .color(fg(0.9))
+    .hover((s) => s.bg(accent(0.22)))
+    .active((s) => s.bg(accent(0.34)))
     .tooltip(tip)
     .child(new Icon(iconName))
     .onClick(onClick);
   if (active) {
-    btn.selected(active, (s) => s.bg(rAccent(0.28)).border(rAccent(0.85)));
+    btn.selected(active, (s) => s.bg(accent(0.28)).border(accent(0.85)));
   }
   return btn;
 }
@@ -100,14 +100,14 @@ export function monToggleIconBtn(
     .justify("center")
     .flexNone()
     .size(14)
-    .border(rAccent(0.5))
-    .bg(rAccent(0.08))
-    .color(rForeground(0.9))
-    .hover((s) => s.bg(rAccent(0.22)))
-    .active((s) => s.bg(rAccent(0.34)))
+    .border(accent(0.5))
+    .bg(accent(0.08))
+    .color(fg(0.9))
+    .hover((s) => s.bg(accent(0.22)))
+    .active((s) => s.bg(accent(0.34)))
     .child(glyph)
     .onClick(onClick)
-    .selected(active, (s) => s.bg(rAccent(0.28)).border(rAccent(0.85)));
+    .selected(active, (s) => s.bg(accent(0.28)).border(accent(0.85)));
   btn.own(effect(() => void btn.tooltip(tip.get())));
   return btn;
 }
@@ -141,9 +141,9 @@ export function monSelectableRow(on: ReadSignal<boolean>, pick: () => void): Box
   return new Box()
     .padX(8)
     .cursor("pointer")
-    .borderBottom(rAccent(0.12), 1, "dotted")
-    .hover((s) => s.bg(rAccent(0.08)))
-    .selected(on, (s) => s.bg(rAccent(0.18)))
+    .borderBottom(accent(0.12), 1, "dotted")
+    .hover((s) => s.bg(accent(0.08)))
+    .selected(on, (s) => s.bg(accent(0.18)))
     .onClick(pick);
 }
 
@@ -156,8 +156,8 @@ export function detailPanel(text: ReadSignal<string>, isEmpty: ReadSignal<boolea
     .scroll()
     .padY(8)
     .padX(10)
-    .bg(rAccent(0.06))
-    .border(rAccent(0.25))
+    .bg(accent(0.06))
+    .border(accent(0.25))
     .size(12)
     .lineHeight(1.35)
     .preWrap()
@@ -166,6 +166,6 @@ export function detailPanel(text: ReadSignal<string>, isEmpty: ReadSignal<boolea
     .minH(0)
     .selectable()
     .bindText(text)
-    .bindForeground(computed(() => (isEmpty.get() ? rForeground(0.45) : rForeground(0.85))))
+    .bindForeground(computed(() => (isEmpty.get() ? fg(0.45) : fg(0.85))))
     .bindItalic(isEmpty);
 }

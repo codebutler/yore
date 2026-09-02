@@ -14,8 +14,8 @@ import {
   StatusBar,
   Spacer,
   signal,
-  rForeground,
-  rWindow,
+  rForeground as fg,
+  rWindow as bgWindow,
   type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -64,17 +64,15 @@ function gliderView(cx: ViewCx, opts: GliderViewOpts): GliderViewBody {
       }),
     )
     .child(new Spacer())
-    .child(
-      new Label().text("← → thrust · SPACE flip · ESC pause").size(12).color(rForeground(0.55)),
-    );
+    .child(new Label().text("← → thrust · SPACE flip · ESC pause").size(12).color(fg(0.55)));
 
   // The fixed-size stage host — sized + populated by glider-window.ts.
   const stageHost = new Box().flexNone();
 
   const label = (text: string): Label =>
-    new Label().text(text).size(11).letterSpacing(0.15).uppercase().color(rForeground(0.55));
+    new Label().text(text).size(11).letterSpacing(0.15).uppercase().color(fg(0.55));
   const value = (src: ReadSignal<string>): Label =>
-    new Label().displayFont().size(15).lineHeight(1.05).color(rForeground(0.95)).bindText(src);
+    new Label().displayFont().size(15).lineHeight(1.05).color(fg(0.95)).bindText(src);
 
   const statusbar = new StatusBar()
     .gap(6)
@@ -83,15 +81,15 @@ function gliderView(cx: ViewCx, opts: GliderViewOpts): GliderViewBody {
     .child(new Spacer())
     .child(label("Lives"))
     .child(value(lives))
-    .child(new Label().text("·").size(15).color(rForeground(0.35)))
+    .child(new Label().text("·").size(15).color(fg(0.35)))
     .child(label("Score"))
     .child(value(score));
 
   const root = new Window(cx.chrome)
     .flexCol()
     .w(512)
-    .bg(rWindow())
-    .color(rForeground())
+    .bg(bgWindow())
+    .color(fg())
     .child(toolbar)
     .child(stageHost)
     .child(statusbar);

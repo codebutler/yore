@@ -11,9 +11,9 @@ import {
   RBox as Box,
   rAccent as accent,
   rForeground as fg,
-  rHex,
-  rRgb,
-  rTransparent,
+  rHex as hex,
+  rRgb as rgb,
+  rTransparent as transparent,
   fr,
   px,
   type RWidget as Widget,
@@ -110,10 +110,10 @@ export function buildTimelineView(
     const col = new Box()
       .relative()
       .borderRight(accent(0.12))
-      .bg(isToday ? accent(0.04) : rTransparent())
+      .bg(isToday ? accent(0.04) : transparent())
       .repeatingLinearGradient(180, [
-        { color: rTransparent(), position: px(0) },
-        { color: rTransparent(), position: px(HOUR_PX - 1) },
+        { color: transparent(), position: px(0) },
+        { color: transparent(), position: px(HOUR_PX - 1) },
         { color: accent(0.18), position: px(HOUR_PX - 1) },
         { color: accent(0.18), position: px(HOUR_PX) },
       ])
@@ -153,10 +153,10 @@ export function buildTimelineView(
         .left(56)
         .right(0)
         .h(1)
-        .bg(rRgb(201, 58, 58))
+        .bg(rgb(201, 58, 58))
         .noPointer()
         .z(2)
-        .shadow(rRgb(201, 58, 58, 0.6), 0, 0, 4)
+        .shadow(rgb(201, 58, 58, 0.6), 0, 0, 4)
         .top((minutes / 60) * HOUR_PX),
     );
   }
@@ -214,15 +214,15 @@ function makeAllDayChip(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
   const color = categoryColor(ev.category || "other");
   const label = ev.title || "(untitled)";
   return new Box()
-    .bg(rHex(color))
-    .color(rRgb(255, 255, 255))
+    .bg(hex(color))
+    .color(rgb(255, 255, 255))
     .padX(4)
     .padY(1)
     .size(11)
     .rounded(2)
     .cursor("pointer")
     .ellipsis()
-    .hover((s) => s.bg(rHex(brighten(color))))
+    .hover((s) => s.bg(hex(brighten(color))))
     .tooltip(label)
     .text(label)
     .onClick((event) => {
@@ -255,9 +255,9 @@ function makeTimedBlock(ev: CalEvent, day: Date, onEdit: (e: CalEvent) => void):
     .right(2)
     .top((topMin / 60) * HOUR_PX)
     .h((heightMin / 60) * HOUR_PX)
-    .bg(rHex(color))
-    .color(rRgb(255, 255, 255))
-    .border(rRgb(0, 0, 0, 0.18))
+    .bg(hex(color))
+    .color(rgb(255, 255, 255))
+    .border(rgb(0, 0, 0, 0.18))
     .rounded(2)
     .size(11)
     .lineHeight(1.2)
@@ -268,7 +268,7 @@ function makeTimedBlock(ev: CalEvent, day: Date, onEdit: (e: CalEvent) => void):
     .items("stretch")
     .gap(1)
     .clip()
-    .hover((s) => s.bg(rHex(brighten(color))))
+    .hover((s) => s.bg(hex(brighten(color))))
     .tooltip(tip)
     .children([timeLbl, titleLbl])
     .onClick((event) => {

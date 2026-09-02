@@ -6,7 +6,7 @@
 import {
   RWindow as Window,
   RBox as Box,
-  rHex,
+  rHex as hex,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -18,8 +18,8 @@ export interface DosboxView {
 }
 
 function dosboxView(cx: ViewCx): DosboxView {
-  const host = new Box().grow().minW(0).minH(0).relative().clip().bg(rHex("#000"));
-  const root = new Window(cx.chrome).fill().p(0).bg(rHex("#000")).child(host);
+  const host = new Box().grow().minW(0).minH(0).relative().clip().bg(hex("#000"));
+  const root = new Window(cx.chrome).fill().p(0).bg(hex("#000")).child(host);
   return {
     root,
     host,

@@ -26,7 +26,7 @@ import { write, readBlob } from "../../vfs/index.ts";
 import { readVfsTree, ensureVfsDir } from "../../wasm-fs/index.ts";
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { RBox as Box, Canvas, Icon, Span, rHex } from "../../../sdk/gui/toolkit.ts";
+import { RBox as Box, Canvas, Icon, Span, rHex as hex } from "../../../sdk/gui/toolkit.ts";
 import { bootEngine, shutdownEngine, getInstance, typeCommand } from "./engine.ts";
 
 // The VFS folder that IS TIC-80's filesystem, and the hidden folder its engine
@@ -58,7 +58,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
     .relative()
     .clip()
     .fill()
-    .bg(rHex("#1a1c2c"))
+    .bg(hex("#1a1c2c"))
     .flexRow()
     .items("center")
     .justify("center");
@@ -71,8 +71,8 @@ export function createTic80Driver(host: Box): Tic80Driver {
     .gap(10)
     .align("center")
     .p(24)
-    .bg(rHex("#1a1c2c"))
-    .color(rHex("#94b0c2"))
+    .bg(hex("#1a1c2c"))
+    .color(hex("#94b0c2"))
     .children([
       new Icon("cartridge").w(44).h(44).opacity(0.85),
       new Span("Booting TIC-80…").m(0).size(18).letterSpacing(0.04),
@@ -81,7 +81,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
     .m(0)
     .size(18)
     .letterSpacing(0.04)
-    .color(rHex("#b13e53"));
+    .color(hex("#b13e53"));
   const errorOverlay = new Box()
     .absolute()
     .inset(0)
@@ -91,8 +91,8 @@ export function createTic80Driver(host: Box): Tic80Driver {
     .gap(10)
     .align("center")
     .p(24)
-    .bg(rHex("#1a1c2c"))
-    .color(rHex("#94b0c2"))
+    .bg(hex("#1a1c2c"))
+    .color(hex("#94b0c2"))
     .display("none")
     .children([new Icon("info-box").w(44).h(44).opacity(0.85), errorMsg]);
   stage.children([idleOverlay, errorOverlay]);
@@ -225,7 +225,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
           .capturesInput()
           .keepFocused()
           .imageRendering("pixelated")
-          .bg(rHex("#1a1c2c"))
+          .bg(hex("#1a1c2c"))
           .noOutline()
           .opacity(0)
           .onRightClick(() => {});

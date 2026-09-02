@@ -55,6 +55,50 @@ describe("migrate-toolkit-class-imports", () => {
     expect(migrateSource("fixture.ts", result.text).text).toBe(result.text);
   });
 
+  test("does not strip R from natural toolkit names", () => {
+    const source = [
+      'import { Radio, RichTextEditor, type ReadSignal } from "../sdk/gui/toolkit.ts";',
+      "const radio = new Radio();",
+      'const editor = new RichTextEditor("word-processor");',
+      "const read = null as unknown as ReadSignal<string>;",
+    ].join("\n");
+
+    const result = migrateSource("fixture.ts", source);
+
+    expect(result.text).toBe(source);
+    expect(result.changes).toHaveLength(0);
+  });
+
+  test("rejects a semantic alias that would be shadowed by a local declaration", () => {
+    const source = [
+      'import { rInput } from "../sdk/gui/toolkit.ts";',
+      "function field() {",
+      "  const input = new Input();",
+      "  return input.bg(rInput());",
+      "}",
+    ].join("\n");
+
+    expect(() => migrateSource("fixture.ts", source)).toThrow(
+      "local binding input collides with a declaration",
+    );
+  });
+
+  test("does not rewrite another specifier for the same imported helper", () => {
+    const before = [
+      'import { rForeground, rForeground as retainedFg } from "../sdk/gui/toolkit.ts";',
+      "const a = rForeground(0.5);",
+      "const b = retainedFg(0.25);",
+    ].join("\n");
+
+    expect(migrateSource("fixture.ts", before).text).toBe(
+      [
+        'import { rForeground as fg, rForeground as retainedFg } from "../sdk/gui/toolkit.ts";',
+        "const a = fg(0.5);",
+        "const b = retainedFg(0.25);",
+      ].join("\n"),
+    );
+  });
+
   test("canonicalizes widget modules and gives unaliased implementations semantic locals", () => {
     const before = [
       'import { RBox, } from "../sdk/gui/widgets/box.ts";',

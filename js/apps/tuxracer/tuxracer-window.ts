@@ -2,7 +2,7 @@
 // sdk/platform/vendors/tuxracer.ts owns every native canvas/HUD node and the
 // vendored engine lifecycle behind the renderer injection boundary.
 
-import { RBox as Box, EngineSurface, rHex } from "../../../sdk/gui/toolkit.ts";
+import { RBox as Box, EngineSurface, rHex as hex } from "../../../sdk/gui/toolkit.ts";
 import { registerEngineSurface } from "../../../sdk/platform/engine-surface-registry.ts";
 import { createTuxRacerEngine } from "../../../sdk/platform/vendors/tuxracer.ts";
 
@@ -13,7 +13,7 @@ export interface TuxRacerDriver {
 
 export function createTuxRacerDriver(host: Box): TuxRacerDriver {
   const registration = registerEngineSurface({ create: createTuxRacerEngine });
-  const surface = new EngineSurface(registration.id).fill().bg(rHex("#000"));
+  const surface = new EngineSurface(registration.id).fill().bg(hex("#000"));
   host.child(surface);
   let disposed = false;
 

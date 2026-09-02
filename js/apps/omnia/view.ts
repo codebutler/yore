@@ -35,8 +35,8 @@ import {
   fr,
   px,
   rForeground as fg,
-  rTransparent,
-  rWindow,
+  rTransparent as transparent,
+  rWindow as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
@@ -209,7 +209,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
         .size(13)
         .lineHeight(1.2)
         .noBorder()
-        .bg(rTransparent())
+        .bg(transparent())
         .color(fg(0.7))
         .cursor("pointer")
         .hover((s) => s.bg(fg(0.1)))
@@ -328,7 +328,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
 
   const root = new Window(cx.chrome)
     .fill()
-    .bg(rWindow())
+    .bg(bgWindow())
     .child(toolbar)
     .child(main)
     .child(statusbar);

@@ -12,8 +12,8 @@ import {
   ListDetail,
   bindRetained as bindWidget,
   retainedEach as each,
-  rAccent,
-  rForeground,
+  rAccent as accent,
+  rForeground as fg,
   autoLength,
   fr,
   px,
@@ -158,7 +158,7 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
   const connList = each(
     connections,
     (c) => connCard(c, now),
-    new Box().flexCol().border(rAccent(0.3)).bg(rAccent(0.02)),
+    new Box().flexCol().border(accent(0.3)).bg(accent(0.02)),
   );
   connList.child(
     new EmptyState("No rooms joined.").bindVisible(computed(() => connections.get().length === 0)),
@@ -195,7 +195,7 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
 
   // .mon-net-stats-title
   const title = (text: string): Label =>
-    new Label().mT(4).size(13).weight(600).color(rForeground(0.85)).text(text);
+    new Label().mT(4).size(13).weight(600).color(fg(0.85)).text(text);
 
   // .mon-net-status-sub
   const root = new Box()
@@ -230,11 +230,11 @@ function connCard(c: Conn, now: ReadSignal<number>): Box {
     .justify("between")
     .gap(8)
     .size(14)
-    .child(new Label().weight(600).color(rForeground(0.95)).wordBreak("break-all").text(c.roomId))
+    .child(new Label().weight(600).color(fg(0.95)).wordBreak("break-all").text(c.roomId))
     .child(
       new Label()
         .size(12)
-        .color(rForeground(0.6))
+        .color(fg(0.6))
         .nowrap()
         .bindText(
           computed(
@@ -243,7 +243,7 @@ function connCard(c: Conn, now: ReadSignal<number>): Box {
           ),
         ),
     );
-  const card = new Box().padY(6).padX(8).borderBottom(rAccent(0.2), 1, "dotted").child(head);
+  const card = new Box().padY(6).padX(8).borderBottom(accent(0.2), 1, "dotted").child(head);
   if (c.peers.length > 0) {
     // .mon-net-peers / .mon-net-peer chips.
     const peerList = new Box().mT(4).flexRow().items("center").gap(4).flexWrap("wrap");
@@ -254,9 +254,9 @@ function connCard(c: Conn, now: ReadSignal<number>): Box {
           .size(12)
           .padY(1)
           .padX(6)
-          .border(rAccent(0.25))
-          .bg(rAccent(0.06))
-          .color(rForeground(0.85))
+          .border(accent(0.25))
+          .bg(accent(0.06))
+          .color(fg(0.85))
           .wordBreak("break-all")
           .text(p),
       );
@@ -361,27 +361,22 @@ function buildNetLogRow(evt: NetLogEvent, selectedId: Signal<number | null>): Wi
     .padY(2)
     .items("baseline")
     .nowrap()
-    .child(new Label().color(rForeground(0.45)).tabularNums().align("right").text(formatTs(evt.ts)))
+    .child(new Label().color(fg(0.45)).tabularNums().align("right").text(formatTs(evt.ts)))
     .child(
       new Label()
         .align("center")
         .weight(600)
-        .color(evt.direction === "tx" ? rAccent(0.95) : rForeground(0.6))
+        .color(evt.direction === "tx" ? accent(0.95) : fg(0.6))
         .text(evt.direction === "tx" ? "→" : "←"),
     )
-    .child(new Label().color(rForeground(0.95)).weight(600).text(evt.action))
-    .child(new Label().color(rForeground(0.7)).size(12).text(who))
+    .child(new Label().color(fg(0.95)).weight(600).text(evt.action))
+    .child(new Label().color(fg(0.7)).size(12).text(who))
     .child(
-      new Label()
-        .color(rForeground(0.55))
-        .tabularNums()
-        .align("right")
-        .size(12)
-        .text(formatBytes(evt.size)),
+      new Label().color(fg(0.55)).tabularNums().align("right").size(12).text(formatBytes(evt.size)),
     )
     .child(
       new Label()
-        .color(rForeground(0.55))
+        .color(fg(0.55))
         .size(12)
         .clip()
         .ellipsis()

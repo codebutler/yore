@@ -15,9 +15,9 @@ import {
   computed,
   effect,
   bindRetained as bindWidget,
-  rAccent,
-  rButton,
-  rForeground,
+  rAccent as accent,
+  rButton as bgButton,
+  rForeground as fg,
   autoLength,
   type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
@@ -56,8 +56,8 @@ export function buildRegistryTab(): Box {
   // here).
   const treeView = new Tree()
     .boxBorder()
-    .borderRight(rAccent(0.3))
-    .bg(rAccent(0.03))
+    .borderRight(accent(0.3))
+    .bg(accent(0.03))
     .padY(4)
     .onSelect((id, kind) => {
       selection.set(kind === "branch" ? { kind: "branch", path: id } : { kind: "leaf", key: id });
@@ -86,7 +86,7 @@ export function buildRegistryTab(): Box {
   const delDisabled = computed(() => selection.get()?.kind !== "leaf");
   const delBtn = monBtn("Delete")
     .bindDisabled(delDisabled)
-    .bindBackground(computed(() => (delDisabled.get() ? rButton() : rAccent(0.08))))
+    .bindBackground(computed(() => (delDisabled.get() ? bgButton() : accent(0.08))))
     .onClick(() => void onDelete());
   const toolbar = monToolbar()
     .child(monBtn("New Key").onClick(() => void onNewKey()))
@@ -134,8 +134,8 @@ export function buildRegistryTab(): Box {
       .size(13)
       .padY(4)
       .padX(6)
-      .border(rAccent(0.3))
-      .bg(rAccent(0.05))
+      .border(accent(0.3))
+      .bg(accent(0.05))
       .wordBreak("break-all")
       .flexNone()
       .text(text);
@@ -160,7 +160,7 @@ export function buildRegistryTab(): Box {
           .cursor("pointer")
           .clip()
           .ellipsis()
-          .hover((s) => s.bg(rAccent(0.1)))
+          .hover((s) => s.bg(accent(0.1)))
           .tooltip(k)
           .text(k)
           .onClick(() => {
@@ -190,9 +190,9 @@ export function buildRegistryTab(): Box {
         .size(13)
         .padY(6)
         .padX(8)
-        .border(rAccent(0.4))
-        .bg(rAccent(0.03))
-        .color(rForeground(0.95))
+        .border(accent(0.4))
+        .bg(accent(0.03))
+        .color(fg(0.95))
         .resize("vertical")
         .minH(120)
         .grow()
@@ -227,13 +227,13 @@ export function buildRegistryTab(): Box {
         .size(13)
         .padY(6)
         .padX(8)
-        .border(rAccent(0.25))
-        .bg(rAccent(0.03))
+        .border(accent(0.25))
+        .bg(accent(0.03))
         .scroll()
         .pre()
         .grow()
         .minH(60)
-        .color(rForeground(0.9))
+        .color(fg(0.9))
         .selectable()
         .text(registryValuePreview(raw)),
     );

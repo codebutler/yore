@@ -14,10 +14,10 @@ import {
   Button as CellButton,
   Icon as CellIcon,
   Span as CellSpan,
-  rAccent,
-  rDanger,
-  rForeground,
-  type RWidget,
+  rAccent as accent,
+  rDanger as danger,
+  rForeground as fg,
+  type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { on } from "../../bus.ts";
 import {
@@ -99,7 +99,7 @@ export function buildProcessesTab(): Box {
 
 // The classic buildProcLabelCell: optional 18px icon (baseline-shifted
 // -0.2em), the label text, and an uppercase kind tag for services/visuals.
-function labelCell(r: ProcessRow): RWidget {
+function labelCell(r: ProcessRow): Widget {
   const wrap = new CellSpan();
   if (r.isService) {
     wrap.child(new CellSpan(r.label));
@@ -109,7 +109,7 @@ function labelCell(r: ProcessRow): RWidget {
   if (r.icon) {
     // Manifest icons are "px-<name>" classes; Icon() takes the bare name.
     wrap.child(
-      new CellIcon(r.icon.replace(/^px-/, "")).size(18).mR(8).vAlign(-0.2).color(rForeground(0.85)),
+      new CellIcon(r.icon.replace(/^px-/, "")).size(18).mR(8).vAlign(-0.2).color(fg(0.85)),
     );
   }
   wrap.child(new CellSpan(r.label));
@@ -125,8 +125,8 @@ function kindTag(text: string): CellSpan {
     .size(11)
     .uppercase()
     .letterSpacing(0.05)
-    .color(rForeground(0.55))
-    .border(rAccent(0.3))
+    .color(fg(0.55))
+    .border(accent(0.3))
     .rounded(2)
     .vAlign("middle");
 }
@@ -138,23 +138,23 @@ function processButton(label: string): CellButton {
     .size(14)
     .padX(10)
     .padY(2)
-    .border(rAccent(0.5))
-    .bg(rAccent(0.08))
-    .color(rForeground(0.9))
-    .hover((style) => style.bg(rAccent(0.22)))
-    .active((style) => style.bg(rAccent(0.34)));
+    .border(accent(0.5))
+    .bg(accent(0.08))
+    .color(fg(0.9))
+    .hover((style) => style.bg(accent(0.22)))
+    .active((style) => style.bg(accent(0.34)));
 }
 
 function processKillButton(label: string): CellButton {
   return processButton(label)
-    .border(rDanger(0.7))
-    .bg(rDanger(0.12))
-    .color(rDanger(0.95))
-    .hover((style) => style.bg(rDanger(0.25)))
-    .active((style) => style.bg(rDanger(0.4)));
+    .border(danger(0.7))
+    .bg(danger(0.12))
+    .color(danger(0.95))
+    .hover((style) => style.bg(danger(0.25)))
+    .active((style) => style.bg(danger(0.4)));
 }
 
-function actionsCell(r: ProcessRow): RWidget {
+function actionsCell(r: ProcessRow): Widget {
   const wrap = new CellSpan();
   if (r.isService) {
     if (r.serviceQuit) {

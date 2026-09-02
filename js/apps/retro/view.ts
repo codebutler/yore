@@ -13,7 +13,7 @@ import {
   StatusBar,
   signal,
   rForeground as fg,
-  rHex,
+  rHex as hex,
   rWindow as bgWindow,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -45,7 +45,7 @@ function retroView(cx: ViewCx, opts: RetroViewOpts): RetroViewBody {
 
   // The game stage host — relative + black, filled by the driver's launch view /
   // iframe. grow + minH 0 so the window can resize into it (classic flex:1).
-  const stageHost = new Box().grow().minW(0).minH(0).relative().bg(rHex("#000"));
+  const stageHost = new Box().grow().minW(0).minH(0).relative().bg(hex("#000"));
 
   const statusbar = new StatusBar().bindText(status);
 

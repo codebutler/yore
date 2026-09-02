@@ -21,7 +21,13 @@
 // each sub-step.
 
 import { onGlobalKeys, type Dispose, type KeySample } from "../../../sdk/platform/dom.ts";
-import { RBox as Box, Canvas, Label, rAccent, rForeground } from "../../../sdk/gui/toolkit.ts";
+import {
+  RBox as Box,
+  Canvas,
+  Label,
+  rAccent as accent,
+  rForeground as fg,
+} from "../../../sdk/gui/toolkit.ts";
 
 // ── Geometry / tuning ──────────────────────────────────────────────
 const PF_W = 360;
@@ -161,16 +167,16 @@ export interface PinballDriver {
 }
 
 export function createPinballDriver(container: Box, sink: PinballSink): PinballDriver {
-  const stage = new Box().relative().w(PF_W).h(PF_H).bg(rForeground(0.04));
+  const stage = new Box().relative().w(PF_W).h(PF_H).bg(fg(0.04));
   container.child(stage);
   const canvasEl = new Canvas()
     .w(PF_W)
     .h(PF_H)
-    .bg(rForeground(0.03))
+    .bg(fg(0.03))
     .radialGradient(
       "circle",
       [50, 35],
-      [{ color: rAccent(0.1) }, { color: rAccent(0.02), position: 70 }],
+      [{ color: accent(0.1) }, { color: accent(0.02), position: 70 }],
     );
   stage.child(canvasEl);
   canvasEl.setBacking(PF_W, PF_H);
@@ -183,9 +189,9 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
     .justify("center")
     .gap(10)
     .font("'VT323', monospace")
-    .color(rForeground(0.95))
-    .textShadow(rAccent(0.6), 0, 0, 6)
-    .bg(rAccent(0.1))
+    .color(fg(0.95))
+    .textShadow(accent(0.6), 0, 0, 6)
+    .bg(accent(0.1))
     .backdropBlur(1)
     .align("center")
     .cursor("pointer")
@@ -350,7 +356,7 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
     }
     overlay
       .child(new Label().text("GAME OVER").size(42).letterSpacing(0.04))
-      .child(new Label().text("Click to play again").size(18).color(rForeground(0.7)))
+      .child(new Label().text("Click to play again").size(18).color(fg(0.7)))
       .display("flex")
       .pulse(1600);
   }

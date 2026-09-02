@@ -14,9 +14,9 @@ import {
   RBox as Box,
   rAccent as accent,
   rForeground as fg,
-  rHex,
-  rRgb,
-  rWindow,
+  rHex as hex,
+  rRgb as rgb,
+  rWindow as bgWindow,
   fr,
   type RWidget as Widget,
 } from "../../../../sdk/gui/toolkit.ts";
@@ -82,7 +82,7 @@ export function buildMonthView(opts: MonthViewOpts): Widget {
     if (isToday) {
       dayNumBox
         .bg(accent(0.85))
-        .color(rRgb(255, 255, 255))
+        .color(rgb(255, 255, 255))
         .rounded(2)
         .padX(4);
     }
@@ -97,7 +97,7 @@ export function buildMonthView(opts: MonthViewOpts): Widget {
     const cell = new Box()
       .flexCol()
       .gap(2)
-      .bg(rWindow())
+      .bg(bgWindow())
       .padT(2)
       .padX(4)
       .padB(4)
@@ -129,8 +129,8 @@ function makeChip(event: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     : formatTime(new Date(event.dtStart)) + " " + (event.title || "(untitled)");
   const tip = label + (event.location ? ` — ${event.location}` : "");
   return new Box()
-    .bg(rHex(color))
-    .color(rRgb(255, 255, 255))
+    .bg(hex(color))
+    .color(rgb(255, 255, 255))
     .padX(4)
     .padY(1)
     .size(11)
@@ -138,7 +138,7 @@ function makeChip(event: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     .rounded(2)
     .cursor("pointer")
     .ellipsis()
-    .hover((s) => s.bg(rHex(brighten(color))))
+    .hover((s) => s.bg(hex(brighten(color))))
     .tooltip(tip)
     .text(label)
     .onClick((click) => {

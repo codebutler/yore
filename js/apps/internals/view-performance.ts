@@ -13,8 +13,8 @@ import {
   Panel,
   signal,
   computed,
-  rAccent,
-  rForeground,
+  rAccent as accent,
+  rForeground as fg,
   fr,
   px,
   type CanvasSize,
@@ -156,15 +156,15 @@ function buildPanel(
     .w(72)
     .h(96)
     .boxBorder()
-    .bg(rAccent(0.06))
-    .border(rAccent(0.2))
+    .bg(accent(0.06))
+    .border(accent(0.2))
     .paint(paintMeter);
   const spark = new Canvas()
     .wFull()
     .h(96)
     .boxBorder()
-    .bg(rAccent(0.06))
-    .border(rAccent(0.2))
+    .bg(accent(0.06))
+    .border(accent(0.2))
     .paint(paintSpark);
   // .mon-perf-row — 72px meter track + 1fr spark.
   const row = new Box()
@@ -174,7 +174,7 @@ function buildPanel(
     .child(vmeter)
     .child(spark);
   // .mon-perf-stats
-  const stats = new Label().size(14).tabularNums().color(rForeground(0.9));
+  const stats = new Label().size(14).tabularNums().color(fg(0.9));
   const panel = new Panel(title).child(row).child(stats);
   return { panel, stats };
 }

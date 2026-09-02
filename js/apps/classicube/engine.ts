@@ -2,7 +2,7 @@
 // sdk/platform/vendors/classicube.ts owns the native canvas, Emscripten host,
 // resize wiring, and vendored engine lifecycle.
 
-import { RBox as Box, EngineSurface, rHex } from "../../../sdk/gui/toolkit.ts";
+import { RBox as Box, EngineSurface, rHex as hex } from "../../../sdk/gui/toolkit.ts";
 import { registerEngineSurface } from "../../../sdk/platform/engine-surface-registry.ts";
 import { createClassicubeEngine } from "../../../sdk/platform/vendors/classicube.ts";
 import { releaseSlot } from "../../emscripten-slot.ts";
@@ -25,7 +25,7 @@ export function createClassicubeDriver(
   const registration = registerEngineSurface({ create: createClassicubeEngine });
   const surface = new EngineSurface(registration.id)
     .fill()
-    .bg(rHex("#000"))
+    .bg(hex("#000"))
     .onStatus((message) => {
       if (message === "Ready") callbacks.onReady();
       else if (message.startsWith("Error:")) {

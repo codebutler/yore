@@ -26,9 +26,9 @@ import {
   rDanger as danger,
   rForeground as retainedFg,
   rSuccess as retainedSuccess,
-  rInput,
-  rTransparent,
-  rRgb,
+  rInput as inputColor,
+  rTransparent as transparent,
+  rRgb as rgb,
   type SelectListItem,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -210,9 +210,9 @@ function cardsView(cx: ViewCx): {
     .padX(6)
     .padY(4)
     .color(fg(0.9))
-    .bg(rInput())
+    .bg(inputColor())
     .border(accent(0.4))
-    .focusStyle((s) => s.outline(rTransparent(), 0))
+    .focusStyle((s) => s.outline(transparent(), 0))
     .bindForeground(computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))))
     .spellcheck(false)
     .placeholder("Title")
@@ -262,10 +262,10 @@ function cardsView(cx: ViewCx): {
       .padX(6)
       .padY(4)
       .border(accent(0.4))
-      .bg(rInput())
+      .bg(inputColor())
       .color(fg(0.9))
       .rounded(3)
-      .focusStyle((s) => s.outline(rTransparent(), 0).border(accent(0.8)))
+      .focusStyle((s) => s.outline(transparent(), 0).border(accent(0.8)))
       .bindForeground(computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))))
       .spellcheck(false)
       .autocomplete("off")
@@ -302,12 +302,12 @@ function cardsView(cx: ViewCx): {
     .padX(4)
     .padY(6)
     .noBorder()
-    .bg(rTransparent())
+    .bg(transparent())
     .color(fg(0.9))
     .size(16)
     .lineHeight(1.35)
     .resize("none")
-    .focusStyle((s) => s.outline(rTransparent(), 0))
+    .focusStyle((s) => s.outline(transparent(), 0))
     .spellcheck(false)
     .placeholder("Notes…")
     .onInput((v) => {
@@ -414,7 +414,7 @@ function cardsView(cx: ViewCx): {
     .rounded(6)
     .shadows([
       { color: fg(0.05), offsetX: 0, offsetY: 1, blur: 0, spread: 0 },
-      { color: rRgb(0, 0, 0, 0.18), offsetX: 0, offsetY: 4, blur: 12, spread: 0 },
+      { color: rgb(0, 0, 0, 0.18), offsetX: 0, offsetY: 4, blur: 12, spread: 0 },
     ])
     .child(titleRow)
     .child(buddiesLink.row)

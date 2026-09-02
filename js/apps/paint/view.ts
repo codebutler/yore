@@ -24,9 +24,8 @@ import {
   rForeground as fg,
   rButton as bgButton,
   rWindow as bgWindow,
-  rHex,
-  rRgb,
-  rForeground,
+  rHex as hexColor,
+  rRgb as rgb,
   type ShareStatusInfo,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
@@ -68,8 +67,8 @@ const BEVEL = [
 function paintView(cx: ViewCx, opts: PaintViewOpts): PaintViewHandle {
   const activeTool = signal("pencil");
   const activeSize = signal(1);
-  const fgColor = signal(rHex("#000000"));
-  const bgColor = signal(rHex("#ffffff"));
+  const fgColor = signal(hexColor("#000000"));
+  const bgColor = signal(hexColor("#ffffff"));
   const statusText = signal(toolLabel("pencil"));
   const coordsText = signal("");
 
@@ -160,8 +159,8 @@ function paintView(cx: ViewCx, opts: PaintViewOpts): PaintViewHandle {
       .absolute()
       .w(16)
       .h(16)
-      .border(rRgb(0, 0, 0, 0.6))
-      .shadow(rRgb(255, 255, 255, 0.25), 1, 1, 0, 0, true);
+      .border(rgb(0, 0, 0, 0.6))
+      .shadow(rgb(255, 255, 255, 0.25), 1, 1, 0, 0, true);
   const bgSwatch = swatchStyle(new Box()).right(0).bottom(0).bindBackground(bgColor);
   const fgSwatch = swatchStyle(new Box()).left(0).top(0).z(1).bindBackground(fgColor);
   const currentSwatch = new Box()
@@ -182,8 +181,8 @@ function paintView(cx: ViewCx, opts: PaintViewOpts): PaintViewHandle {
           new Box()
             .w(14)
             .h(14)
-            .bg(rHex(color))
-            .border(rRgb(0, 0, 0, 0.55))
+            .bg(hexColor(color))
+            .border(rgb(0, 0, 0, 0.55))
             .cursor("pointer")
             .onRightClick(() => {})
             .onPointerPress((event) => {
@@ -221,12 +220,8 @@ function paintView(cx: ViewCx, opts: PaintViewOpts): PaintViewHandle {
     .children([toolbox, rightCol]);
 
   // ── Statusbar ───────────────────────────────────────────────────────────
-  const statusLabel = new Label().minW(60).color(rForeground(0.85)).bindText(statusText);
-  const coordsLabel = new Label()
-    .minW(70)
-    .color(rForeground(0.55))
-    .tabularNums()
-    .bindText(coordsText);
+  const statusLabel = new Label().minW(60).color(fg(0.85)).bindText(statusText);
+  const coordsLabel = new Label().minW(70).color(fg(0.55)).tabularNums().bindText(coordsText);
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
   const statusbar = new StatusBar().gap(10).children([statusLabel, coordsLabel, new Spacer()]);
   statusbar.child(shareStatus);
@@ -245,8 +240,8 @@ function paintView(cx: ViewCx, opts: PaintViewOpts): PaintViewHandle {
       statusText.set(toolLabel(tool));
     },
     setActiveSize: (size) => activeSize.set(size),
-    setFg: (hex) => fgColor.set(rHex(hex)),
-    setBg: (hex) => bgColor.set(rHex(hex)),
+    setFg: (hex) => fgColor.set(hexColor(hex)),
+    setBg: (hex) => bgColor.set(hexColor(hex)),
     setStatus: (text) => statusText.set(text),
     setCoords: (text) => coordsText.set(text),
     setShareStatus: (info: ShareStatusInfo) => shareStatus.show(info),

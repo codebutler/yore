@@ -8,7 +8,7 @@ import {
   Label,
   Throbber,
   rAccent as accent,
-  rHex,
+  rHex as hex,
   rRgb as rgb,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -56,7 +56,7 @@ function classicubeView(cx: ViewCx): ClassicubeView {
     .minH(0)
     .relative()
     .clip()
-    .bg(rHex("#000"))
+    .bg(hex("#000"))
     .children([hostBox, overlay]);
 
   const root = new Window(cx.chrome).fill().child(stage);

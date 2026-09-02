@@ -8,8 +8,8 @@ import {
   Spacer,
   rAccent as accent,
   rForeground as fg,
-  rDanger,
-  rWindow,
+  rDanger as danger,
+  rWindow as bgWindow,
   type WindowChrome,
   type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
@@ -36,7 +36,7 @@ function calendarEditorView(
   const formHost = new Box().flexCol().grow().minH(0).minW(0).scroll().child(opts.form);
 
   const deleteBtn = new Button("Delete")
-    .color(rDanger())
+    .color(danger())
     .disabled(opts.isNew)
     .onClick(() => opts.onDelete());
   const cancelBtn = new Button("Cancel").onClick(() => opts.onCancel());
@@ -61,7 +61,7 @@ function calendarEditorView(
   const root = new Window(chrome)
     .flexCol()
     .fill()
-    .bg(rWindow())
+    .bg(bgWindow())
     .color(fg())
     .children([formHost, actions]);
 

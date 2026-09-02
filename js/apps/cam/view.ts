@@ -16,9 +16,9 @@ import {
   Spacer,
   Slider,
   StatusBar,
-  rAccent,
-  rHex,
-  rWindow,
+  rAccent as accent,
+  rHex as hex,
+  rWindow as bgWindow,
   px,
   signal,
   type WindowChrome,
@@ -64,7 +64,7 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
         .relative()
         .top(-1)
         .h(15.25)
-        .color(rAccent(0.7)),
+        .color(accent(0.7)),
     )
     .onClick((e) => opts.onFilterClick({ left: e.bounds.left, bottom: e.bounds.bottom }));
 
@@ -79,14 +79,14 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
   const detail = new Box()
     .flexRow()
     .gap(6)
-    .color(rAccent(0.85))
+    .color(accent(0.85))
     .size(13)
     .letterSpacing(0.04)
     .child(new Label().text("DETAIL"));
   detail.child(detailSlider);
 
   const toolbar = new Toolbar()
-    .borderBottom(rAccent(0.4))
+    .borderBottom(accent(0.4))
     .child(filterBtn)
     .child(snapBtn)
     .child(new Spacer())
@@ -106,14 +106,14 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .flexRow()
     .items("center")
     .justify("center")
-    .bg(rHex("#000"))
+    .bg(hex("#000"))
     .repeatingLinearGradient(0, [
-      { color: rHex("#111"), position: px(0) },
-      { color: rHex("#111"), position: px(2) },
-      { color: rHex("#1a1a1a"), position: px(2) },
-      { color: rHex("#1a1a1a"), position: px(4) },
+      { color: hex("#111"), position: px(0) },
+      { color: hex("#111"), position: px(2) },
+      { color: hex("#1a1a1a"), position: px(2) },
+      { color: hex("#1a1a1a"), position: px(4) },
     ])
-    .color(rHex("#888"))
+    .color(hex("#888"))
     .weight(700)
     .size(14)
     .font("monospace")
@@ -130,7 +130,7 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .wFull()
     .hFull()
     .objectFit("contain")
-    .bg(rHex("#000"))
+    .bg(hex("#000"))
     .imageRendering("auto");
   const sampler = new Canvas({ willReadFrequently: true })
     .absolute()
@@ -145,7 +145,7 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .grow()
     .relative()
     .clip()
-    .bg(rHex("#000"))
+    .bg(hex("#000"))
     .minH(0)
     .child(output)
     .child(sampler)
@@ -159,7 +159,7 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .flexCol()
     .boxBorder()
     .fill()
-    .bg(rWindow())
+    .bg(bgWindow())
     .child(toolbar)
     .child(host)
     .child(statusbar);

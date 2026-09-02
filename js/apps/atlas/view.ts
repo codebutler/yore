@@ -18,8 +18,8 @@ import {
   retainedEach,
   effect,
   computed,
-  rAccent,
-  rWindow,
+  rAccent as accent,
+  rWindow as bgWindow,
   percent,
   type WindowChrome,
   type ReadSignal,
@@ -85,7 +85,7 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
       .padY(3)
       .nowrap()
       .cursor("pointer")
-      .hover((s) => s.bg(rAccent(0.25)))
+      .hover((s) => s.bg(accent(0.25)))
       .onClick(() => {
         state.query.set(c.name);
         engine.goToCity(c);
@@ -100,9 +100,9 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
     .minW(170)
     .maxH(240)
     .scrollY()
-    .bg(rWindow())
-    .border(rAccent(0.3))
-    .shadow(rAccent(0.2), 2, 2, 0)
+    .bg(bgWindow())
+    .border(accent(0.3))
+    .shadow(accent(0.2), 2, 2, 0)
     .bindVisible(computed(() => state.suggestions.get().length > 0));
 
   const search = new SearchField(state.query, { placeholder: "Find a city…" })

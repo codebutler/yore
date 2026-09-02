@@ -18,7 +18,7 @@ import {
   rAccent as accent,
   rButton as bgButton,
   rWindow as bgWindow,
-  rRgb,
+  rRgb as rgb,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
@@ -86,7 +86,7 @@ function flickView(
   // ── Stage ───────────────────────────────────────────────────────────
   const screen = new CodeBlock()
     .m(0)
-    .color(rRgb(182, 255, 182))
+    .color(rgb(182, 255, 182))
     // Courier is what Simon Jansen built ASCIImation in — Courier New (the
     // Windows-only fallback) renders a touch too stretched vertically per
     // his own FAQ, but it's closer than the system `monospace` default.
@@ -101,7 +101,7 @@ function flickView(
   videoMount.bindHidden(screenShown).child(videoStage);
 
   const stage = new Box()
-    .bg(rRgb(0, 0, 0))
+    .bg(rgb(0, 0, 0))
     .flexRow()
     .items("center")
     .justify("center")

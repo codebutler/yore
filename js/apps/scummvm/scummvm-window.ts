@@ -24,8 +24,8 @@ import {
   InlineCode,
   Progress,
   Span,
-  rHex,
-  rRgb,
+  rHex as hex,
+  rRgb as rgb,
 } from "../../../sdk/gui/toolkit.ts";
 
 export interface ScummvmDriver {
@@ -42,7 +42,7 @@ export function createScummvmDriver(
   const stage = new Box()
     .relative()
     .clip()
-    .bg(rHex("#000"))
+    .bg(hex("#000"))
     .wFull()
     // The frame's bottom edge occupies the final body pixel. The former
     // fitToCanvas path subtracted the 22 px chrome from the 502 px frame,
@@ -54,11 +54,11 @@ export function createScummvmDriver(
 
   const decoratePlaceholder = (placeholder: Box): Box =>
     placeholder
-      .bg(rHex("#00050a"))
+      .bg(hex("#00050a"))
       .radialGradient(
         "ellipse",
         [50, 50],
-        [{ color: rRgb(28, 48, 80, 0.5) }, { color: rRgb(0, 0, 0, 0.85), position: 65 }],
+        [{ color: rgb(28, 48, 80, 0.5) }, { color: rgb(0, 0, 0, 0.85), position: 65 }],
       );
   const readmeHint = new Box().mT(10).size(14).opacity(0.5).child(new Span("See "));
   readmeHint.child(
@@ -66,7 +66,7 @@ export function createScummvmDriver(
       .size(12)
       .padY(1)
       .padX(4)
-      .bg(rRgb(255, 255, 255, 0.08))
+      .bg(rgb(255, 255, 255, 0.08))
       .rounded(2),
   );
   const placeholderEmpty = decoratePlaceholder(new Box())
@@ -78,7 +78,7 @@ export function createScummvmDriver(
     .gap(6)
     .align("center")
     .p(24)
-    .color(rHex("#eee"))
+    .color(hex("#eee"))
     .font("'VT323', monospace")
     .display("none")
     .children([
@@ -86,8 +86,8 @@ export function createScummvmDriver(
         .workbenchFont()
         .size(40)
         .letterSpacing(0.14)
-        .color(rHex("#e8a33d"))
-        .textShadow(rRgb(0, 0, 0, 0.7), 0, 2, 0),
+        .color(hex("#e8a33d"))
+        .textShadow(rgb(0, 0, 0, 0.7), 0, 2, 0),
       new Span("Engine artifacts not vendored.").size(16).opacity(0.85),
       readmeHint,
     ]);
@@ -102,15 +102,15 @@ export function createScummvmDriver(
     .gap(6)
     .align("center")
     .p(24)
-    .color(rHex("#eee"))
+    .color(hex("#eee"))
     .font("'VT323', monospace")
     .child(
       new Span("ScummVM")
         .workbenchFont()
         .size(40)
         .letterSpacing(0.14)
-        .color(rHex("#e8a33d"))
-        .textShadow(rRgb(0, 0, 0, 0.7), 0, 2, 0),
+        .color(hex("#e8a33d"))
+        .textShadow(rgb(0, 0, 0, 0.7), 0, 2, 0),
     )
     .child(progressLabel);
   placeholderLoading.child(progressBar);
@@ -126,7 +126,7 @@ export function createScummvmDriver(
     .gap(6)
     .align("center")
     .p(24)
-    .color(rHex("#eee"))
+    .color(hex("#eee"))
     .font("'VT323', monospace")
     .display("none")
     .children([
@@ -134,8 +134,8 @@ export function createScummvmDriver(
         .workbenchFont()
         .size(40)
         .letterSpacing(0.14)
-        .color(rHex("#e8a33d"))
-        .textShadow(rRgb(0, 0, 0, 0.7), 0, 2, 0),
+        .color(hex("#e8a33d"))
+        .textShadow(rgb(0, 0, 0, 0.7), 0, 2, 0),
       new Span("Failed to start — see console.").size(16).opacity(0.85),
     ]);
   stage.children([placeholderEmpty, placeholderLoading, placeholderError]);
@@ -210,7 +210,7 @@ export function createScummvmDriver(
           .capturesInput()
           .keepFocused()
           .pixelated()
-          .bg(rHex("#000"))
+          .bg(hex("#000"))
           .noOutline()
           .opacity(0)
           .onRightClick(() => {});

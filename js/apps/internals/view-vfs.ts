@@ -11,8 +11,8 @@ import {
   Panel,
   signal,
   computed,
-  rAccent,
-  rForeground,
+  rAccent as accent,
+  rForeground as fg,
   percent,
 } from "../../../sdk/gui/toolkit.ts";
 import { vfsMountRows, vfsFooter, type VfsMountRow } from "./catalog.ts";
@@ -28,14 +28,14 @@ export function buildVfsTab(): Box {
   // .mon-vfs-bar / .mon-vfs-bar-fill
   const fill = new Box()
     .h(14)
-    .bg(rAccent(0.55))
+    .bg(accent(0.55))
     .motion(["width"], 400, "ease-out")
     .bindWidth(computed(() => percent(pct(usage.get(), quota.get()) * 100)));
   const bar = new Box()
     .h(14)
     .boxBorder()
-    .border(rAccent(0.4))
-    .bg(rAccent(0.06))
+    .border(accent(0.4))
+    .bg(accent(0.06))
     .clip()
     .child(fill)
     .bindVisible(computed(() => !unavailable.get() && !usageError.get()));
@@ -45,7 +45,7 @@ export function buildVfsTab(): Box {
     .selectable()
     .size(14)
     .tabularNums()
-    .color(rForeground(0.9))
+    .color(fg(0.9))
     .bindText(
       computed(() => {
         if (unavailable.get()) return "storage estimate unavailable in this browser";
@@ -62,7 +62,7 @@ export function buildVfsTab(): Box {
     .flexNone()
     .gap(4)
     .borderNone()
-    .borderBottom(rAccent(0.3))
+    .borderBottom(accent(0.3))
     .padY(8)
     .padX(12)
     .child(bar)

@@ -24,7 +24,7 @@ import {
   rForeground as fg,
   rAccent as retainedAccent,
   rForeground as retainedFg,
-  rWindow,
+  rWindow as bgWindow,
   RBox as TableCellBox,
   Span as TableCellSpan,
   type SidebarGroup,
@@ -117,7 +117,7 @@ function mailView(chrome: WindowChrome, opts: MailViewOpts): Omit<MailViewHandle
   const folders = new Sidebar(folderGroups, folderSig, {
     onChange: (v) => opts.onSelectFolder(v),
   }).grow();
-  const foldersSlot = new Box().flexCol().minH(0).bg(rWindow());
+  const foldersSlot = new Box().flexCol().minH(0).bg(bgWindow());
   foldersSlot.child(folders);
 
   // ── message list ────────────────────────────────────────────────────────────
@@ -263,7 +263,7 @@ function mailView(chrome: WindowChrome, opts: MailViewOpts): Omit<MailViewHandle
   const root = new Window(chrome)
     .flexCol()
     .fill()
-    .bg(rWindow())
+    .bg(bgWindow())
     .color(fg())
     .children([toolbar, main, statusbar]);
 

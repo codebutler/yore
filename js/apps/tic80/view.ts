@@ -7,7 +7,7 @@
 import {
   RWindow as Window,
   RBox as Box,
-  rHex,
+  rHex as hex,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -22,8 +22,8 @@ function tic80View(cx: ViewCx): Tic80View {
   // #1a1c2c is TIC-80's default border color — the letterbox bands read as part
   // of the console. grow so window resize flows into it; minW/minH 0 so it can
   // shrink (aspectBody keeps the 256:144 frame ratio).
-  const host = new Box().grow().minW(0).minH(0).relative().clip().bg(rHex("#1a1c2c"));
-  const root = new Window(cx.chrome).fill().p(0).bg(rHex("#1a1c2c")).child(host);
+  const host = new Box().grow().minW(0).minH(0).relative().clip().bg(hex("#1a1c2c"));
+  const root = new Window(cx.chrome).fill().p(0).bg(hex("#1a1c2c")).child(host);
   return {
     root,
     host,

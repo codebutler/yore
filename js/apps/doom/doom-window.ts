@@ -28,9 +28,9 @@ import {
   EngineSurface,
   InlineCode,
   Span,
-  rHex,
-  rRgb,
-  rTransparent,
+  rHex as hex,
+  rRgb as rgb,
+  rTransparent as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 import { setDevHook } from "../../../sdk/platform/dom.ts";
 import type { EngineHost } from "../../../sdk/platform/engine-host.ts";
@@ -58,7 +58,7 @@ export function createDoomDriver(container: Box): DoomDriver {
   const stage = new Box()
     .relative()
     .clip()
-    .bg(rHex("#000"))
+    .bg(hex("#000"))
     .w(640)
     .h(480)
     .flexRow()
@@ -88,21 +88,21 @@ export function createDoomDriver(container: Box): DoomDriver {
       .gap(6)
       .align("center")
       .p(24)
-      .bg(rHex("#050000"))
+      .bg(hex("#050000"))
       .radialGradient(
         "ellipse",
         [50, 50],
-        [{ color: rRgb(80, 8, 8, 0.45) }, { color: rRgb(0, 0, 0, 0.85), position: 60 }],
+        [{ color: rgb(80, 8, 8, 0.45) }, { color: rgb(0, 0, 0, 0.85), position: 60 }],
       )
-      .color(rHex("#eee"))
+      .color(hex("#eee"))
       .font("'VT323', monospace");
   const title = (): Span =>
     new Span("DOOM")
       .workbenchFont()
       .size(42)
       .letterSpacing(0.18)
-      .color(rHex("#d83b2c"))
-      .textShadow(rRgb(0, 0, 0, 0.7), 0, 2, 0);
+      .color(hex("#d83b2c"))
+      .textShadow(rgb(0, 0, 0, 0.7), 0, 2, 0);
   const modeButtons = (): Box => new Box().flexCol().gap(10).mT(18).minW(220);
   const modeButton = (label: string, variant: "normal" | "primary" | "secondary" = "normal") => {
     const button = new Button(label)
@@ -112,11 +112,11 @@ export function createDoomDriver(container: Box): DoomDriver {
       .padX(14)
       .bg(
         variant === "secondary"
-          ? rTransparent()
-          : rRgb(216, 59, 44, variant === "primary" ? 0.35 : 0.18),
+          ? transparent()
+          : rgb(216, 59, 44, variant === "primary" ? 0.35 : 0.18),
       )
-      .border(variant === "secondary" ? rRgb(255, 255, 255, 0.25) : rRgb(216, 59, 44, 0.55))
-      .color(rHex("#eee"))
+      .border(variant === "secondary" ? rgb(255, 255, 255, 0.25) : rgb(216, 59, 44, 0.55))
+      .color(hex("#eee"))
       .cursor("pointer")
       .letterSpacing(0.05)
       .align("center")
@@ -124,10 +124,10 @@ export function createDoomDriver(container: Box): DoomDriver {
       .when(variant === "secondary", (b) => b.opacity(0.75));
     return button.hover((b) =>
       variant === "primary"
-        ? b.bg(rRgb(216, 59, 44, 0.55))
+        ? b.bg(rgb(216, 59, 44, 0.55))
         : variant === "secondary"
-          ? b.bg(rRgb(255, 255, 255, 0.08)).opacity(1)
-          : b.bg(rRgb(216, 59, 44, 0.32)),
+          ? b.bg(rgb(255, 255, 255, 0.08)).opacity(1)
+          : b.bg(rgb(216, 59, 44, 0.32)),
     );
   };
 
@@ -144,7 +144,7 @@ export function createDoomDriver(container: Box): DoomDriver {
       .size(12)
       .padY(1)
       .padX(4)
-      .bg(rRgb(255, 255, 255, 0.08))
+      .bg(rgb(255, 255, 255, 0.08))
       .rounded(2),
   );
   const placeholderEmpty = placeholder().children([
@@ -192,8 +192,8 @@ export function createDoomDriver(container: Box): DoomDriver {
     .minW(260)
     .maxH(160)
     .scrollY()
-    .border(rRgb(216, 59, 44, 0.4))
-    .bg(rRgb(0, 0, 0, 0.4));
+    .border(rgb(216, 59, 44, 0.4))
+    .bg(rgb(0, 0, 0, 0.4));
   const joinButtons = modeButtons()
     .display("none")
     .children([
@@ -282,18 +282,18 @@ export function createDoomDriver(container: Box): DoomDriver {
   async function startJoinScan(): Promise<void> {
     stopJoinScan();
 
-    status.text("Connecting…").color(rHex("#eee")).opacity(0.7);
+    status.text("Connecting…").color(hex("#eee")).opacity(0.7);
 
     let lobbyState: { matches: Map<string, LobbyMatch> } | null;
     try {
       lobbyState = (await net.joinLobby()) as { matches: Map<string, LobbyMatch> } | null;
     } catch (err) {
       const e = err as { code?: string; message?: string } | null;
-      status.text("Offline (" + (e?.code || e?.message || "error") + ")").color(rHex("#d83b2c"));
+      status.text("Offline (" + (e?.code || e?.message || "error") + ")").color(hex("#d83b2c"));
       return;
     }
 
-    status.text("Online — scanning for matches").color(rHex("#79c46a")).opacity(1);
+    status.text("Online — scanning for matches").color(hex("#79c46a")).opacity(1);
 
     let lastKey = "";
     let alive = true;
@@ -348,7 +348,7 @@ export function createDoomDriver(container: Box): DoomDriver {
         .padX(8)
         .cursor("pointer")
         .align("left")
-        .hover((r) => r.bg(rRgb(216, 59, 44, 0.25)))
+        .hover((r) => r.bg(rgb(216, 59, 44, 0.25)))
         .onClick(() => void onJoinPick(m.matchId, m.hostPubkey ?? null));
       matchRows.push(row);
       matches.child(row);

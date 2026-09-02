@@ -8,7 +8,7 @@
 import {
   RWindow as Window,
   RBox as Box,
-  rHex,
+  rHex as hex,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -19,8 +19,8 @@ export interface DoomView {
 }
 
 function doomView(cx: ViewCx): DoomView {
-  const stage = new Box().grow().minW(0).minH(0).relative().clip().bg(rHex("#000"));
-  const root = new Window(cx.chrome).fill().bg(rHex("#000")).child(stage);
+  const stage = new Box().grow().minW(0).minH(0).relative().clip().bg(hex("#000"));
+  const root = new Window(cx.chrome).fill().bg(hex("#000")).child(stage);
   return {
     root,
     stage,

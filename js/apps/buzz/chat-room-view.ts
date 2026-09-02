@@ -14,11 +14,11 @@ import {
   computed,
   retainedEach as each,
   effect,
-  rAccent,
-  rButton,
-  rForeground,
-  rHex,
-  rWindow,
+  rAccent as accent,
+  rButton as bgButton,
+  rForeground as fg,
+  rHex as hex,
+  rWindow as bgWindow,
   signal,
   type Signal,
   type WindowChrome,
@@ -134,9 +134,9 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
       } else if (tok.kind === "mention") {
         const m = new Span()
           .weight(600)
-          .color(rAccent(0.95))
+          .color(accent(0.95))
           .text("@" + tok.name);
-        if (tok.self) m.bg(rAccent(0.18)).color(rForeground(1)).padX(3).rounded(2);
+        if (tok.self) m.bg(accent(0.18)).color(fg(1)).padX(3).rounded(2);
         span.child(m);
       } else {
         span.child(new Span().text(tok.text));
@@ -153,15 +153,15 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
         .flexRow()
         .size(12)
         .italic()
-        .color(rForeground(0.5))
-        .child(new Span().color(rAccent(0.4)).text(" — "))
+        .color(fg(0.5))
+        .child(new Span().color(accent(0.4)).text(" — "))
         .child(new Span().text(m.system))
-        .child(new Span().color(rAccent(0.4)).text(" — "));
+        .child(new Span().color(accent(0.4)).text(" — "));
     }
     const mySelf = currentIdentity()?.screenName ?? "";
     const mentionsMe = !m.fromSelf && containsMentionOf(m.body.text || "", mySelf);
     const row = new Box().marginY(2).wrapAnywhere();
-    if (mentionsMe) row.bg(rAccent(0.06)).borderLeft(rAccent(0.8), 2).padL(6).mL(-8);
+    if (mentionsMe) row.bg(accent(0.06)).borderLeft(accent(0.8), 2).padL(6).mL(-8);
     if (m.fromPubkey) {
       // -0.2 is EM (vAlign's number overload), not px — see bodyRun above.
       const av = new Img().w(16).h(16).inlineFlex().vAlign(-0.2).mR(4);
@@ -174,7 +174,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
       row.child(
         new Span()
           .italic()
-          .color(rForeground(0.8))
+          .color(fg(0.8))
           .mR(6)
           .child(bodyRun(`* ${m.screenName || "someone"} ${m.body.text || ""}`, mySelf)),
       );
@@ -182,7 +182,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
       const who = new Span()
         .letterSpacing(0.03)
         .mR(6)
-        .color(m.fromSelf ? rAccent(1) : rForeground(0.85))
+        .color(m.fromSelf ? accent(1) : fg(0.85))
         .text((m.screenName || "(unknown)") + ":");
       if (m.fromPubkey) {
         const pk = m.fromPubkey;
@@ -197,11 +197,11 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
         if (st.bold) tx.weight(700);
         if (st.italic) tx.italic();
         if (st.underline) tx.underline();
-        if (st.color) tx.color(rHex(st.color));
+        if (st.color) tx.color(hex(st.color));
       }
       row.child(tx);
     }
-    row.child(new Span().size(11).color(rForeground(0.4)).mL(6).text(clockLabel(m.ts)));
+    row.child(new Span().size(11).color(fg(0.4)).mL(6).text(clockLabel(m.ts)));
     return row;
   }
 
@@ -211,10 +211,10 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .scrollY()
     .padX(10)
     .padY(6)
-    .bg(rWindow())
+    .bg(bgWindow())
     .size(13)
     .lineHeight(1.45)
-    .color(rForeground(0.9))
+    .color(fg(0.9))
     .selectable()
     .child(each(convo.messages, renderMsg, new Box().flexCol()));
   effect(() => {
@@ -229,11 +229,11 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
       .padX(8)
       .padY(2)
       .minW(22)
-      .border(rAccent(0.3))
-      .bg(rButton())
-      .color(rForeground(0.8))
+      .border(accent(0.3))
+      .bg(bgButton())
+      .color(fg(0.8))
       .child(new Icon(glyph))
-      .bindBackground(computed(() => (sig.get() ? rAccent(0.22) : rButton())))
+      .bindBackground(computed(() => (sig.get() ? accent(0.22) : bgButton())))
       .onClick(() => {
         sig.set(!sig.get());
       });
@@ -244,8 +244,8 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .padX(4)
     .padY(2)
     .minW(22)
-    .border(rAccent(0.3))
-    .bg(rButton())
+    .border(accent(0.3))
+    .bg(bgButton())
     .tooltip("Insert emoji")
     .child(new Img().src("img/icons/dotto/smiling_face_with_smiling_eyes.svg").w(16).h(16))
     .onClick((e) => composer.openSmileyPicker({ left: e.left, top: e.top, bottom: e.bottom }));
@@ -253,8 +253,8 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
   const colorSlot = new Box()
     .inlineFlex()
     .items("center")
-    .border(rAccent(0.3))
-    .bg(rButton())
+    .border(accent(0.3))
+    .bg(bgButton())
     .padX(2)
     .child(composer.colorInput);
 
@@ -265,9 +265,9 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .padX(6)
     .padY(4)
     .flexNone()
-    .borderTop(rAccent(0.2))
-    .borderBottom(rAccent(0.2))
-    .bg(rAccent(0.04))
+    .borderTop(accent(0.2))
+    .borderBottom(accent(0.2))
+    .bg(accent(0.04))
     .child(toolBtn("bold-solid", bold))
     .child(toolBtn("italics-solid", italic))
     .child(toolBtn("underline-solid", underline))
@@ -286,9 +286,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .bindWeight(computed(() => (bold.get() ? 700 : 400)))
     .bindItalic(italic)
     .bindUnderline(underline)
-    .bindForeground(
-      computed(() => (color.get() === "#000000" ? rForeground() : rHex(color.get()))),
-    );
+    .bindForeground(computed(() => (color.get() === "#000000" ? fg() : hex(color.get()))));
   const sendBtn = new Button().text("Send").onClick(() => void doSend());
   const inputRow = new Box()
     .flexRow()
@@ -296,7 +294,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .padX(6)
     .padY(4)
     .flexNone()
-    .bg(rAccent(0.04))
+    .bg(accent(0.04))
     .child(textarea)
     .child(sendBtn);
 
@@ -322,8 +320,8 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
       .padX(8)
       .padY(2)
       .size(13)
-      .color(rForeground(0.85))
-      .hover((s) => s.bg(rAccent(0.1)))
+      .color(fg(0.85))
+      .hover((s) => s.bg(accent(0.1)))
       .child(av.flexNone())
       // minW(0) + ellipsis: a long screen name must clip, not widen the row
       // past the pane and hand the list a horizontal scrollbar.
@@ -335,7 +333,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
           .text(m.screenName || "(unknown)"),
       );
     if (isOwnerOrOpOf(slug, m.pubkey)) {
-      row.child(new Icon("shield").size(12).color(rAccent(1)).tooltip("Owner/Op"));
+      row.child(new Icon("shield").size(12).color(accent(1)).tooltip("Owner/Op"));
     }
     row.onRightClick((e) => {
       openContextMenu(e.x, e.y, memberMenuItems(m.pubkey, m.screenName));
@@ -352,7 +350,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .flexCol()
     .minW(0)
     .minH(0)
-    .bg(rAccent(0.04))
+    .bg(accent(0.04))
     .child(
       new Box()
         .flexRow()
@@ -365,8 +363,8 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
         .size(12)
         .uppercase()
         .letterSpacing(0.08)
-        .color(rForeground(0.7))
-        .borderBottom(rAccent(0.2))
+        .color(fg(0.7))
+        .borderBottom(accent(0.2))
         .child(new Span().text("In Room")),
     )
     .child(
@@ -390,9 +388,9 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .size(13)
     .padX(8)
     .padY(2)
-    .border(rAccent(0.3))
-    .bg(rButton())
-    .color(rForeground(0.8))
+    .border(accent(0.3))
+    .bg(bgButton())
+    .color(fg(0.8))
     .text("Topic")
     .onClick(async () => {
       const id = currentIdentity();
@@ -416,8 +414,8 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     .padX(10)
     .padY(6)
     .flexNone()
-    .borderBottom(rAccent(0.3))
-    .bg(rAccent(0.04))
+    .borderBottom(accent(0.3))
+    .bg(accent(0.04))
     .child(
       new Span()
         .grow()
@@ -425,7 +423,7 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
         .ellipsis()
         .size(13)
         .italic()
-        .color(rForeground(0.55))
+        .color(fg(0.55))
         .bindText(computed(() => (convo.topic.get() ? '"' + convo.topic.get() + '"' : ""))),
     )
     .child(topicBtn);

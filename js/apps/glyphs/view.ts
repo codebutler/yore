@@ -30,8 +30,8 @@ import {
   signal,
   computed,
   effect,
-  rAccent,
-  rTransparent,
+  rAccent as accent,
+  rTransparent as transparent,
   type SidebarGroup,
   type WindowChrome,
   type RWidget as Widget,
@@ -169,19 +169,19 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       .flexRow()
       .justify("center")
       .p(4)
-      .border(rTransparent())
+      .border(transparent())
       .rounded(3)
       .cursor("pointer")
-      .bg(rAccent(0.03))
+      .bg(accent(0.03))
       .aspectRatio(1)
       .contentVisibility(32, 32)
-      .hover((s) => s.bg(rAccent(0.14)).border(rAccent(0.5)))
+      .hover((s) => s.bg(accent(0.14)).border(accent(0.5)))
       .selected(
         computed(() => {
           const sel = activeSelection.get();
           return !!sel && sel.setId === p.set.id && sel.file === p.file;
         }),
-        (s) => s.bg(rAccent(0.28)).border(rAccent()),
+        (s) => s.bg(accent(0.28)).border(accent()),
       )
       .tooltip(p.set.id === "dotto" ? d?.dottoFileToEmoji[p.file] || stem : stem)
       .onClick(() => toggleSelect(p))

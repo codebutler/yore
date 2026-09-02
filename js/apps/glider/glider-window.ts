@@ -19,7 +19,7 @@
 // ./sounds.ts (play); this file only wires them to the canvas + input + HUD.
 
 import { onGlobalKeys, type Dispose, type KeySample } from "../../../sdk/platform/dom.ts";
-import { RBox as Box, Canvas, Label, rHex, rRgb } from "../../../sdk/gui/toolkit.ts";
+import { RBox as Box, Canvas, Label, rHex as hex, rRgb as rgb } from "../../../sdk/gui/toolkit.ts";
 import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
 import { createGame, stepGame, renderGame } from "./game.ts";
 import { play as playFx } from "./sounds.ts";
@@ -55,9 +55,9 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
     .relative()
     .w(W)
     .h(H)
-    .bg(rRgb(0, 0, 0));
+    .bg(rgb(0, 0, 0));
   container.child(stage);
-  const canvasEl = new Canvas().w(W).h(H).pixelated().bg(rHex("#fff"));
+  const canvasEl = new Canvas().w(W).h(H).pixelated().bg(hex("#fff"));
   stage.child(canvasEl);
   canvasEl.setBacking(W, H);
   const ctx = canvasEl.ctx();
@@ -71,9 +71,9 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
     .justify("center")
     .gap(10)
     .font("'VT323', monospace")
-    .color(rRgb(255, 255, 255))
-    .textShadow(rRgb(0, 0, 0, 0.8), 0, 0, 6)
-    .bg(rRgb(0, 0, 0, 0.55))
+    .color(rgb(255, 255, 255))
+    .textShadow(rgb(0, 0, 0, 0.8), 0, 0, 6)
+    .bg(rgb(0, 0, 0, 0.55))
     .align("center")
     .cursor("pointer")
     .display("none")
@@ -109,7 +109,7 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
         new Label()
           .text(sub ?? "")
           .size(18)
-          .color(rRgb(255, 255, 255, 0.8)),
+          .color(rgb(255, 255, 255, 0.8)),
       )
       .display("flex")
       .pulse(1600);

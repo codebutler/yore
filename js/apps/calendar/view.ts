@@ -19,9 +19,8 @@ import {
   bindRetained as bindWidget,
   rAccent as accent,
   rForeground as fg,
-  rForeground,
-  rHex,
-  rWindow,
+  rHex as hex,
+  rWindow as bgWindow,
   type WindowChrome,
   type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
@@ -71,7 +70,7 @@ function calendarView(
     .w(300)
     .flexNone()
     .mL(2);
-  const title = new Span().weight(700).size(16).color(rForeground(0.9)).align("center");
+  const title = new Span().weight(700).size(16).color(fg(0.9)).align("center");
   const todayBtn = new ToolButton()
     .icon("calendar-2")
     .tooltip("Jump to today")
@@ -92,7 +91,7 @@ function calendarView(
       else activeCategories.delete(cat.key);
       opts.onFilterChange(new Set(activeCategories));
     });
-    const swatch = new Box().w(10).h(10).rounded(2).flexNone().bg(rHex(cat.color));
+    const swatch = new Box().w(10).h(10).rounded(2).flexNone().bg(hex(cat.color));
     const name = new Span().text(cat.label);
     return new Box().flexRow().items("center").gap(6).padY(2).children([box, swatch, name]);
   });
@@ -140,7 +139,7 @@ function calendarView(
   const root = new Window(chrome)
     .flexCol()
     .fill()
-    .bg(rWindow())
+    .bg(bgWindow())
     .color(fg())
     .children([toolbar, split]);
 

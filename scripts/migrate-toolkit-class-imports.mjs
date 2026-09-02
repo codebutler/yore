@@ -160,7 +160,9 @@ function typeOnly(element, statement) {
 function naturalAlias(imported) {
   return (
     HELPER_ALIASES.get(imported) ??
-    (imported.startsWith("R") && imported.length > 1 ? imported.slice(1) : null)
+    (imported.startsWith("R") && imported.length > 1 && TOOLKIT_EXPORTS.has(imported.slice(1))
+      ? imported.slice(1)
+      : null)
   );
 }
 function hasInlineComment(statement, text) {
@@ -278,7 +280,7 @@ function createLanguageService(path, source) {
   };
   return { fileName, service: ts.createLanguageService(host) };
 }
-function renameBindingReferences(path, source, element, nextName, language) {
+function renameBindingReferences(path, source, sourceFile, element, nextName, language) {
   if (!ts.isIdentifier(element.name) || element.name.text === nextName) return [];
   const { fileName, service } = language;
   const locations = service.findRenameLocations(fileName, element.name.getStart(), false, false);
@@ -287,6 +289,19 @@ function renameBindingReferences(path, source, element, nextName, language) {
     .filter((location) => {
       const start = location.textSpan.start;
       const end = start + location.textSpan.length;
+      // Renaming an imported symbol can make the language service include
+      // the property token of another specifier for that same export. Only
+      // references to this local binding belong in the edit set; import
+      // declarations are rebuilt separately below.
+      if (
+        sourceFile.statements.some(
+          (statement) =>
+            ts.isImportDeclaration(statement) &&
+            start >= statement.getStart() &&
+            end <= statement.end,
+        )
+      )
+        return false;
       return !(start === element.name.getStart() && end === element.name.end);
     })
     .map((location) => {
@@ -317,6 +332,34 @@ export function migrateSource(path, text) {
   const widgets = [];
   const edits = [];
   const renameEdits = [];
+  const declaredNames = new Set();
+  const addBindingName = (name) => {
+    if (ts.isIdentifier(name)) declaredNames.add(name.text);
+    else if (ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name))
+      for (const element of name.elements)
+        if (ts.isBindingElement(element)) addBindingName(element.name);
+  };
+  const collectDeclarations = (node) => {
+    if (ts.isImportDeclaration(node)) return;
+    if (
+      ts.isVariableDeclaration(node) ||
+      ts.isParameter(node) ||
+      ts.isBindingElement(node) ||
+      ts.isTypeParameterDeclaration(node)
+    )
+      addBindingName(node.name);
+    else if (
+      ts.isFunctionDeclaration(node) ||
+      ts.isClassDeclaration(node) ||
+      ts.isInterfaceDeclaration(node) ||
+      ts.isTypeAliasDeclaration(node) ||
+      ts.isEnumDeclaration(node)
+    ) {
+      if (node.name) declaredNames.add(node.name.text);
+    }
+    ts.forEachChild(node, collectDeclarations);
+  };
+  collectDeclarations(source);
   let language;
   const getLanguage = () => (language ??= createLanguageService(path, text));
   for (const statement of imports) {
@@ -393,13 +436,19 @@ export function migrateSource(path, text) {
       const imported = importedText(element);
       const local = naturalAlias(imported) ?? localText(element);
       if (local === localText(element)) continue;
+      if (declaredNames.has(local))
+        throw new MigrationError(
+          `cannot normalize ${imported}: local binding ${local} collides with a declaration`,
+        );
       for (const existing of locals.get(local) ?? []) {
         if (existing.element === element) continue;
         throw new MigrationError(
           `cannot normalize ${imported}: local binding ${local} collides with ${existing.imported}`,
         );
       }
-      renameEdits.push(...renameBindingReferences(path, text, element, local, getLanguage()));
+      renameEdits.push(
+        ...renameBindingReferences(path, text, source, element, local, getLanguage()),
+      );
     }
   }
   const targets = new Map();
@@ -414,6 +463,10 @@ export function migrateSource(path, text) {
         local,
         key: key(imported, local, typeOnly(element, record.statement)),
       };
+      if (local !== localText(element) && declaredNames.has(local))
+        throw new MigrationError(
+          `cannot canonicalize ${imported}: local binding ${local} collides with a declaration`,
+        );
       const prior = targets.get(local);
       if (prior && prior.key !== wanted.key)
         throw new MigrationError(
@@ -427,7 +480,9 @@ export function migrateSource(path, text) {
               `cannot canonicalize ${imported}: local binding ${local} collides with ${existing.imported}`,
             );
         }
-      renameEdits.push(...renameBindingReferences(path, text, element, local, getLanguage()));
+      renameEdits.push(
+        ...renameBindingReferences(path, text, source, element, local, getLanguage()),
+      );
     }
 
   const merges = new Map();

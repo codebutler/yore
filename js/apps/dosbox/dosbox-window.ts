@@ -20,7 +20,14 @@
 // so a reboot always gets a fresh Canvas).
 
 import { readBlob } from "../../vfs/index.ts";
-import { RBox as Box, Canvas, Icon, Span, rHex, rRgb } from "../../../sdk/gui/toolkit.ts";
+import {
+  RBox as Box,
+  Canvas,
+  Icon,
+  Span,
+  rHex as hex,
+  rRgb as rgb,
+} from "../../../sdk/gui/toolkit.ts";
 import type { DosProgram as BootProgram } from "./engine.ts";
 
 export interface DosboxDriver {
@@ -36,17 +43,17 @@ export function createDosboxDriver(host: Box, chrome: { setTitle(t: string): voi
     .relative()
     .clip()
     .fill()
-    .bg(rHex("#000"))
+    .bg(hex("#000"))
     .flexRow()
     .items("center")
     .justify("center");
   const decorateOverlay = (overlay: Box): Box =>
     overlay
-      .bg(rHex("#000"))
+      .bg(hex("#000"))
       .radialGradient(
         "ellipse",
         [50, 50],
-        [{ color: rRgb(0, 40, 0, 0.35) }, { color: rRgb(0, 0, 0, 0.9), position: 70 }],
+        [{ color: rgb(0, 40, 0, 0.35) }, { color: rgb(0, 0, 0, 0.9), position: 70 }],
       );
   const idleOverlay = decorateOverlay(new Box())
     .absolute()
@@ -57,7 +64,7 @@ export function createDosboxDriver(host: Box, chrome: { setTitle(t: string): voi
     .gap(10)
     .align("center")
     .p(24)
-    .color(rHex("#cfe8cf"))
+    .color(hex("#cfe8cf"))
     .font("'VT323', monospace")
     .children([
       new Icon("computer").w(44).h(44).opacity(0.85),
@@ -67,7 +74,7 @@ export function createDosboxDriver(host: Box, chrome: { setTitle(t: string): voi
     .m(0)
     .size(18)
     .letterSpacing(0.04)
-    .color(rHex("#e8a"));
+    .color(hex("#e8a"));
   const errorOverlay = decorateOverlay(new Box())
     .absolute()
     .inset(0)
@@ -77,7 +84,7 @@ export function createDosboxDriver(host: Box, chrome: { setTitle(t: string): voi
     .gap(10)
     .align("center")
     .p(24)
-    .color(rHex("#cfe8cf"))
+    .color(hex("#cfe8cf"))
     .font("'VT323', monospace")
     .display("none")
     .children([new Icon("info-box").w(44).h(44).opacity(0.85), errorMsg]);
@@ -116,7 +123,7 @@ export function createDosboxDriver(host: Box, chrome: { setTitle(t: string): voi
         .capturesInput()
         .keepFocused()
         .pixelated()
-        .bg(rHex("#000"))
+        .bg(hex("#000"))
         .noOutline()
         .opacity(0)
         .onRightClick(() => {});

@@ -26,9 +26,9 @@ import {
   openListbox,
   openPopover,
   px,
-  rAccent,
-  rTransparent,
-  rWindow,
+  rAccent as accent,
+  rTransparent as transparent,
+  rWindow as bgWindow,
   type Bounds,
   type ListboxHandle,
   type PopoverHandle,
@@ -60,9 +60,9 @@ function buildSmileyGrid(onPick: (code: string) => void): Widget {
     .gap(2)
     .padX(4)
     .padY(4)
-    .border(rAccent(0.55))
-    .bg(rWindow())
-    .shadow(rAccent(0.2), 2, 2, 0);
+    .border(accent(0.55))
+    .bg(bgWindow())
+    .shadow(accent(0.2), 2, 2, 0);
   for (const item of PICKER_EMOJI) {
     const choice = new GhostButton()
       .w(28)
@@ -77,7 +77,7 @@ function buildSmileyGrid(onPick: (code: string) => void): Widget {
       // hover layer is a shared map, so this only touches bg/border,
       // leaving GhostButton's other defaults (minW 0, transparent rest
       // state) intact.
-      .hover((s) => s.bg(rAccent(0.12)).border(rAccent(0.4)));
+      .hover((s) => s.bg(accent(0.12)).border(accent(0.4)));
     choice.child(new Img().alt(item.code).src(item.src).w(16).h(16));
     choice.onClick(() => onPick(item.code));
     grid.child(choice);
@@ -153,7 +153,7 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     .h(20)
     .w(24)
     .cursor("pointer")
-    .bg(rTransparent());
+    .bg(transparent());
 
   // — @mention autocomplete state —
   let mentionCtxStart = 0;

@@ -14,7 +14,7 @@ import {
   Icon,
   rAccent as accent,
   rForeground as fg,
-  rTransparent,
+  rTransparent as transparent,
   type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { openApp } from "../../app-registry.ts";
@@ -107,12 +107,12 @@ function launchCell(r: CatalogAppRow): Widget {
     .minW(0)
     .p(0)
     .borderNone()
-    .bg(rTransparent())
+    .bg(transparent())
     .size(15)
     .color(accent(0.95))
     .underline(accent(0.4))
-    .hover((style) => style.bg(rTransparent()).underline(accent(0.95)))
-    .active((style) => style.bg(rTransparent()))
+    .hover((style) => style.bg(transparent()).underline(accent(0.95)))
+    .active((style) => style.bg(transparent()))
     .tooltip(`Launch ${r.id}`)
     .onClick(() => void openApp(r.id));
 }

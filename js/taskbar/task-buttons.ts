@@ -14,8 +14,8 @@ import {
   bindWidget,
   effect,
   keyframes,
-  rAccent,
-  rForeground,
+  rAccent as accentColor,
+  rForeground as fg,
   percent,
   RBox,
   signal,
@@ -193,7 +193,7 @@ function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box 
     overlayOffset: -2,
     badge: 5,
     accent: 1,
-  }).color(rAccent(0.95));
+  }).color(accentColor(0.95));
   glyph.own(
     effect(() => {
       glyph.spec(model.glyph.get());
@@ -440,7 +440,7 @@ export function createTaskButtons(): Box {
     .inlineFlex()
     .items("center")
     .justify("center")
-    .color(rForeground(0.85))
+    .color(fg(0.85))
     .noDrag()
     .ariaLabel("Close window")
     .bindVisible(switcherHasWindow)
@@ -451,7 +451,7 @@ export function createTaskButtons(): Box {
         .left("50%")
         .w(12)
         .h(1.5)
-        .bg(rForeground(0.85))
+        .bg(fg(0.85))
         .translate(percent(-50), percent(-50))
         .rotate(45),
       new RBox()
@@ -460,7 +460,7 @@ export function createTaskButtons(): Box {
         .left("50%")
         .w(12)
         .h(1.5)
-        .bg(rForeground(0.85))
+        .bg(fg(0.85))
         .translate(percent(-50), percent(-50))
         .rotate(-45),
     ])
@@ -474,9 +474,7 @@ export function createTaskButtons(): Box {
     .uppercase()
     .bindText(switcherLabel)
     .ellipsis()
-    .bindForeground(
-      computed(() => (switcherHasWindow.get() ? rForeground(0.85) : rForeground(0.6))),
-    );
+    .bindForeground(computed(() => (switcherHasWindow.get() ? fg(0.85) : fg(0.6))));
   switcher.child(switcherIcon).child(switcherTitle).child(switcherClose);
   root.child(switcher);
 
@@ -571,7 +569,7 @@ export function createTaskButtons(): Box {
           badge: 6,
           accent: 1,
         })
-          .color(rAccent(0.95))
+          .color(accentColor(0.95))
           .bindOpacity(computed(() => (model.minimized.get() ? 0.55 : 1)));
         icon.own(effect(() => icon.spec(model.glyph.get())));
         const label = new Span()

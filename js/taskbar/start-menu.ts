@@ -13,8 +13,8 @@ import {
   em,
   fg,
   percent,
-  rForeground,
-  rWindow,
+  rForeground as foregroundColor,
+  rWindow as windowColor,
   signal,
 } from "../../sdk/gui/toolkit.ts";
 import type { Dispose, ReadSignal } from "../../sdk/gui/reactive.ts";
@@ -613,7 +613,7 @@ function buildRow(
       new Span("▸")
         .flexNone()
         .size(mobile ? 18 : 11)
-        .color(rForeground(0.55)),
+        .color(foregroundColor(0.55)),
     );
   row.own(
     row.attachPlatform((el) => {
@@ -747,7 +747,7 @@ export async function toggleStartMenu() {
           .nowrap()
           .size(18)
           .letterSpacing(0.18)
-          .color(rWindow()),
+          .color(windowColor()),
       ),
   );
   const list = new Box()

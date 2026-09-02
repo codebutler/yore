@@ -282,23 +282,6 @@ export const ALLOWED_PUBLIC_SIGNATURE_FINDINGS = new Set([
  * catches a new binding in an already-known module as well as a new path.
  */
 export const ALLOWED_APP_IMPLEMENTATION_IMPORTS = new Map([
-  ["js/apps/buzz/im-window-view.ts|../../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
-  ["js/apps/buzz/im-window-view.ts|../../../sdk/gui/widgets/button.ts", ["RButton=Button"]],
-  ["js/apps/buzz/im-window-view.ts|../../../sdk/gui/widgets/icon.ts", ["RIcon=Icon"]],
-  ["js/apps/buzz/im-window-view.ts|../../../sdk/gui/widgets/img.ts", ["RImg=Img"]],
-  ["js/apps/buzz/im-window-view.ts|../../../sdk/gui/widgets/span.ts", ["RSpan=Span"]],
-  [
-    "js/apps/buzz/im-window-view.ts|../../../sdk/gui/widgets/widget.ts",
-    [
-      "rAccent=rAccent",
-      "rButton=rButton",
-      "rForeground=rForeground",
-      "rHex=rHex",
-      "rTransparent=rTransparent",
-      "rWindow=rWindow",
-    ],
-  ],
-  ["js/apps/buzz/im-window-view.ts|../../../sdk/gui/widgets/window.ts", ["RWindow=Window"]],
   ["js/apps/chopper/input.ts|../../../sdk/gui/widgets/canvas.ts", ["RCanvas=Canvas"]],
   ["js/apps/chopper/view.ts|../../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
   ["js/apps/chopper/view.ts|../../../sdk/gui/widgets/button.ts", ["RButton=Button"]],

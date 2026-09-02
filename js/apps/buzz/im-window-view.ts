@@ -7,20 +7,20 @@
 import { each } from "../../../sdk/gui/each.ts";
 import { computed, effect, signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
-import { RBox as Box } from "../../../sdk/gui/widgets/box.ts";
-import { RButton as Button } from "../../../sdk/gui/widgets/button.ts";
-import { RIcon as Icon } from "../../../sdk/gui/widgets/icon.ts";
-import { RImg as Img } from "../../../sdk/gui/widgets/img.ts";
-import { RSpan as Span } from "../../../sdk/gui/widgets/span.ts";
 import {
-  rAccent,
-  rButton,
-  rForeground,
-  rHex,
-  rTransparent,
-  rWindow,
-} from "../../../sdk/gui/widgets/widget.ts";
-import { RWindow as Window } from "../../../sdk/gui/widgets/window.ts";
+  RBox as Box,
+  RButton as Button,
+  RIcon as Icon,
+  RImg as Img,
+  RSpan as Span,
+  rAccent as accent,
+  rButton as bgButton,
+  rForeground as fg,
+  rHex as hex,
+  rTransparent as transparent,
+  rWindow as bgWindow,
+  RWindow as Window,
+} from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { createComposer } from "./buzz-window.ts";
 import { receiptGlyph, smileyTokens } from "./buzz-model.ts";
@@ -51,7 +51,7 @@ export function buildImView(chrome: WindowChrome, opts: ImViewOpts): ImViewHandl
 }
 
 const receiptColor = (state: string | undefined) =>
-  state === "read" ? rAccent(1) : state === "delivered" ? rAccent(0.7) : rForeground(0.4);
+  state === "read" ? accent(1) : state === "delivered" ? accent(0.7) : fg(0.4);
 
 function bodySpan(body: Body): Span {
   const span = new Span();
@@ -69,7 +69,7 @@ function bodySpan(body: Body): Span {
     if (st.bold) span.weight(700);
     if (st.italic) span.italic();
     if (st.underline) span.underline();
-    if (st.color) span.color(rHex(st.color));
+    if (st.color) span.color(hex(st.color));
   }
   return span;
 }
@@ -127,11 +127,11 @@ function imView(chrome: WindowChrome, opts: ImViewOpts): Internal {
         .flexRow()
         .size(12)
         .italic()
-        .color(rForeground(0.5))
+        .color(fg(0.5))
         .letterSpacing(0.03)
-        .child(new Span().color(rAccent(0.4)).text(" — "))
+        .child(new Span().color(accent(0.4)).text(" — "))
         .child(new Span().text(m.system))
-        .child(new Span().color(rAccent(0.4)).text(" — "));
+        .child(new Span().color(accent(0.4)).text(" — "));
     }
     const fromSelf = m.direction === "out";
     const row = new Box().mT(2).mB(2).wrapAnywhere();
@@ -140,7 +140,7 @@ function imView(chrome: WindowChrome, opts: ImViewOpts): Internal {
         .weight(400)
         .letterSpacing(0.03)
         .mR(6)
-        .color(fromSelf ? rAccent(1) : rForeground(0.85))
+        .color(fromSelf ? accent(1) : fg(0.85))
         .text(m.screenName + ":"),
     );
     row.child(bodySpan(m.body));
@@ -156,10 +156,10 @@ function imView(chrome: WindowChrome, opts: ImViewOpts): Internal {
     .scrollY()
     .padX(10)
     .padY(6)
-    .bg(rWindow())
+    .bg(bgWindow())
     .size(13)
     .lineHeight(1.45)
-    .color(rForeground(0.9))
+    .color(fg(0.9))
     .selectable()
     .child(each(convo.messages, renderMsg, new Box().flexCol()));
   effect(() => {
@@ -175,7 +175,7 @@ function imView(chrome: WindowChrome, opts: ImViewOpts): Internal {
     .padY(2)
     .size(12)
     .italic()
-    .color(rForeground(0.55))
+    .color(fg(0.55))
     .bindVisible(computed(() => !!convo.typing.get()))
     .child(new Span().bindText(computed(() => convo.typing.get() || "")));
 
@@ -186,11 +186,11 @@ function imView(chrome: WindowChrome, opts: ImViewOpts): Internal {
       .padX(8)
       .padY(2)
       .minW(22)
-      .border(rAccent(0.3))
-      .bg(rButton())
-      .color(rForeground(0.8))
+      .border(accent(0.3))
+      .bg(bgButton())
+      .color(fg(0.8))
       .child(new Icon(glyph))
-      .bindBackground(computed(() => (sig.get() ? rAccent(0.22) : rButton())))
+      .bindBackground(computed(() => (sig.get() ? accent(0.22) : bgButton())))
       .onClick(() => {
         sig.set(!sig.get());
       });
@@ -201,8 +201,8 @@ function imView(chrome: WindowChrome, opts: ImViewOpts): Internal {
     .padX(4)
     .padY(2)
     .minW(22)
-    .border(rAccent(0.3))
-    .bg(rButton())
+    .border(accent(0.3))
+    .bg(bgButton())
     .tooltip("Insert emoji")
     .child(new Img().src("img/icons/dotto/smiling_face_with_smiling_eyes.svg").w(16).h(16))
     .onClick((e) => composer.openSmileyPicker({ left: e.left, top: e.top, bottom: e.bottom }));
@@ -210,8 +210,8 @@ function imView(chrome: WindowChrome, opts: ImViewOpts): Internal {
   const colorSlot = new Box()
     .inlineFlex()
     .items("center")
-    .border(rAccent(0.3))
-    .bg(rButton())
+    .border(accent(0.3))
+    .bg(bgButton())
     .padX(2)
     .child(composer.colorInput);
 
@@ -222,9 +222,9 @@ function imView(chrome: WindowChrome, opts: ImViewOpts): Internal {
     .padX(6)
     .padY(4)
     .flexNone()
-    .borderTop(rAccent(0.2))
-    .borderBottom(rAccent(0.2))
-    .bg(rAccent(0.04))
+    .borderTop(accent(0.2))
+    .borderBottom(accent(0.2))
+    .bg(accent(0.04))
     .child(toolBtn("bold-solid", bold))
     .child(toolBtn("italics-solid", italic))
     .child(toolBtn("underline-solid", underline))
@@ -244,16 +244,14 @@ function imView(chrome: WindowChrome, opts: ImViewOpts): Internal {
     .bindWeight(computed(() => (bold.get() ? 700 : 400)))
     .bindItalic(italic)
     .bindUnderline(underline)
-    .bindForeground(
-      computed(() => (color.get() === "#000000" ? rForeground() : rHex(color.get()))),
-    );
+    .bindForeground(computed(() => (color.get() === "#000000" ? fg() : hex(color.get()))));
   const inputRow = new Box()
     .flexRow()
     .gap(6)
     .padX(6)
     .padY(4)
     .flexNone()
-    .bg(rAccent(0.04))
+    .bg(accent(0.04))
     .child(textarea);
 
   // ── action bar ───────────────────────────────────────────────────────────
@@ -268,8 +266,8 @@ function imView(chrome: WindowChrome, opts: ImViewOpts): Internal {
       .padY(4)
       .minW(54)
       .noBorder()
-      .bg(rTransparent())
-      .color(primary ? rAccent() : rForeground(0.75))
+      .bg(transparent())
+      .color(primary ? accent() : fg(0.75))
       .tooltip(label)
       .child(new Icon(glyph).size(18))
       .child(new Span().text(label))
@@ -284,8 +282,8 @@ function imView(chrome: WindowChrome, opts: ImViewOpts): Internal {
     .items("center")
     .justify("center")
     .mR(6)
-    .border(rAccent(0.35))
-    .bg(rAccent(0.06))
+    .border(accent(0.35))
+    .bg(accent(0.06))
     .p(1);
   {
     const img = new Img().w(44).h(44);
@@ -305,8 +303,8 @@ function imView(chrome: WindowChrome, opts: ImViewOpts): Internal {
     .padY(4)
     .minW(54)
     .noBorder()
-    .bg(rTransparent())
-    .color(rForeground(0.75))
+    .bg(transparent())
+    .color(fg(0.75))
     .child(
       new Icon("user-plus")
         .size(18)
@@ -330,8 +328,8 @@ function imView(chrome: WindowChrome, opts: ImViewOpts): Internal {
     .padX(8)
     .padY(6)
     .flexNone()
-    .borderTop(rAccent(0.3))
-    .bg(rAccent(0.06))
+    .borderTop(accent(0.3))
+    .bg(accent(0.06))
     .child(avatar)
     .child(actionBtn("zap", "Warn", () => cb.onWarn(pubkey)))
     .child(actionBtn("cancel", "Block", () => cb.onBlock(pubkey)))

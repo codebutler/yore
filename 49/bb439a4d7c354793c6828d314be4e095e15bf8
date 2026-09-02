@@ -1,0 +1,19 @@
+js/apps/terminal/terminal-window.ts
+  s_0599f212d2213c::t_83b03c8529a814 30-36,427
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "49bb439a4d7c354793c6828d314be4e095e15bf8",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

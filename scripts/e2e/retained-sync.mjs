@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
 const shot = process.env.YORE_E2E_SHOT_NAME || "pc-950-retained-sync.png";
+const statusShot = process.env.YORE_E2E_STATUS_SHOT_NAME || "pc-950-retained-sync-status.png";
 const errors = [];
 const browser = await chromium.launch({
   args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
@@ -18,7 +19,9 @@ try {
   await page.goto(`${base}/?user=${encodeURIComponent(user)}&saver=0&welcome=0`, {
     waitUntil: "domcontentloaded",
   });
-  await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
+  await page.waitForFunction(() => document.body.innerText.includes("Trash"), null, {
+    timeout: 20_000,
+  });
   await page.evaluate(async () => {
     const store = await import("/js/folder-sync/store.ts");
     await store.saveShare({
@@ -60,9 +63,60 @@ try {
 
   await join.press("Escape");
   await win.waitFor({ state: "hidden" });
+
+  await page.evaluate(async () => {
+    const status = await import("/js/folder-sync/status.ts");
+    status.setEnabled(true);
+    status.setTransfers([
+      {
+        id: "transfer-1",
+        shareId: "share-1",
+        path: "Projects/yore.ts",
+        absPath: "/Home/Documents/Projects/yore.ts",
+        direction: "upload",
+        peerId: "peer-1",
+        peerName: "Studio",
+        bytesDone: 1536,
+        bytesTotal: 4096,
+        status: "active",
+      },
+    ]);
+    status.setShares([
+      {
+        id: "share-1",
+        name: "Documents Sync",
+        localRoot: "/Home/Documents",
+        inviteUrl: "sync:join?s=share-1",
+        peers: [{ pubkey: "a", hostname: "Studio", online: true }],
+        lastSyncAt: 946684800000,
+        paused: false,
+      },
+    ]);
+    status.addConflict({
+      shareId: "share-1",
+      path: "Notes/todo.txt",
+      absPath: "/Home/Documents/Notes/todo.txt",
+      at: 946684800000,
+      peerHostname: "Studio",
+    });
+    const statusWindow = await import("/js/folder-sync/status-window.ts");
+    await statusWindow.openSyncStatus();
+  });
+
+  const statusWin = page.locator('.yore-window[app="folder-sync"]');
+  await statusWin.getByText("Documents Sync → /Home/Documents", { exact: true }).waitFor();
+  await statusWin.getByText("Notes/todo.txt (from Studio)", { exact: true }).waitFor();
+  await statusWin.screenshot({ path: `${out}/${statusShot}` });
+  await statusWin.getByRole("button", { name: "Sync Settings…", exact: true }).click();
+  await win.waitFor({ state: "visible" });
+  await win.getByText("No synced folders yet.", { exact: true }).waitFor();
+
   assert.deepEqual(errors, []);
-  console.log("PASS Sync keyed row actions, text input status, empty state, escape lifecycle");
+  console.log(
+    "PASS Sync keyed row actions, text input status, empty state, escape lifecycle, and retained status-window action",
+  );
   console.log(`SHOT ${out}/${shot}`);
+  console.log(`SHOT ${out}/${statusShot}`);
 } finally {
   await browser.close();
 }

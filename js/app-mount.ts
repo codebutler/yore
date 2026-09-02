@@ -234,13 +234,14 @@ import type { DocumentCfg } from "./document-window.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
 
 import type { Widget as GuiWidget } from "../sdk/gui/toolkit.ts";
+import type { RetainedNode } from "../sdk/gui/retained.ts";
 
 // The manifest shape mountWindow accepts — one field per documented option
 // in the header comment above. Kept permissive (all optional except app +
 // title + body come from real call sites) since legacy .js callers are
 // loosely checked. `HTMLElement` and toolkit Widgets are accepted alongside raw Nodes
 // so callers hand ownership to the mount boundary without unwrapping them.
-type BodyPart = Node | HTMLElement | GuiWidget | null | undefined;
+type BodyPart = Node | HTMLElement | GuiWidget | RetainedNode | null | undefined;
 type BodyNode = BodyPart | BodyPart[];
 export interface WindowManifest {
   app: string;
@@ -435,9 +436,10 @@ export async function mountWindow(manifest: WindowManifest) {
 async function doMountWindow(manifest: WindowManifest) {
   // Load the window surface when the first window is actually mounted rather
   // than while the app-mount module is evaluated.
-  const [{ WindowSurface }, { Widget }] = await Promise.all([
+  const [{ WindowSurface }, { Widget }, { RetainedNode }] = await Promise.all([
     import("../sdk/gui/window-surface.ts"),
     import("../sdk/gui/toolkit.ts"),
+    import("../sdk/gui/retained.ts"),
   ]);
 
   // Field map: manifest → WindowSurfaceOptions. Fields WindowSurfaceOptions
@@ -571,7 +573,7 @@ async function doMountWindow(manifest: WindowManifest) {
       : (rawBody as BodyNode);
   const appendBodyPart = (part: BodyPart): void => {
     if (!part) return;
-    if (part instanceof Widget) surface.body(part);
+    if (part instanceof Widget || part instanceof RetainedNode) surface.body(part);
     else surface.appendBodyNode(part);
   };
   if (Array.isArray(resolvedBody)) {

@@ -134,6 +134,92 @@ describe("migrate-toolkit-class-imports", () => {
     );
   });
 
+  test("renames typed color exports while preserving aliased and unaliased locals", () => {
+    const before = [
+      'import { rAccent as accent, rForeground, "rWindow" as bgWindow } from "../sdk/gui/toolkit.ts";',
+      "const a = accent(0.5);",
+      "const b = rForeground(0.7);",
+      "const c = bgWindow();",
+    ].join("\n");
+
+    expect(migrateSource("fixture.ts", before, { typedColorsOnly: true }).text).toBe(
+      [
+        'import { accentColor as accent, foregroundColor as rForeground, "windowColor" as bgWindow } from "../sdk/gui/toolkit.ts";',
+        "const a = accent(0.5);",
+        "const b = rForeground(0.7);",
+        "const c = bgWindow();",
+      ].join("\n"),
+    );
+  });
+
+  test("covers every public typed color rename", () => {
+    const names = [
+      ["rAccent", "accentColor"],
+      ["rBackground", "backgroundColor"],
+      ["rButton", "buttonColor"],
+      ["rDanger", "dangerColor"],
+      ["rForeground", "foregroundColor"],
+      ["rHex", "hexColor"],
+      ["rInherit", "inheritColor"],
+      ["rInput", "inputColor"],
+      ["rRgb", "rgbColor"],
+      ["rSuccess", "successColor"],
+      ["rTransparent", "transparentColor"],
+      ["rWarning", "warningColor"],
+      ["rWindow", "windowColor"],
+    ];
+    const before = `import { ${names.map(([name]) => `${name} as local${name.slice(1)}`).join(", ")} } from "../sdk/gui/toolkit.ts";`;
+    const after = `import { ${names.map(([name, replacement]) => `${replacement} as local${name.slice(1)}`).join(", ")} } from "../sdk/gui/toolkit.ts";`;
+    expect(migrateSource("fixture.ts", before, { typedColorsOnly: true }).text).toBe(after);
+  });
+
+  test("omits a redundant alias when the local already has the semantic name", () => {
+    const before = 'import { rAccent as accentColor } from "../sdk/gui/toolkit.ts";';
+    expect(migrateSource("fixture.ts", before, { typedColorsOnly: true }).text).toBe(
+      'import { accentColor } from "../sdk/gui/toolkit.ts";',
+    );
+  });
+
+  test("renames static toolkit namespace properties and preserves computed properties", () => {
+    const before = [
+      'import * as tk from "../sdk/gui/toolkit.ts";',
+      "const a = tk.rAccent(0.5);",
+      'const b = tk["rWindow"]();',
+      "const name = getHelperName();",
+      "const c = tk[name]();",
+      'const dynamic = await import("../sdk/gui/toolkit.ts");',
+      "const d = dynamic.rAccent();",
+    ].join("\n");
+
+    const result = migrateSource("fixture.ts", before, { typedColorsOnly: true });
+    expect(result.text).toBe(
+      [
+        'import * as tk from "../sdk/gui/toolkit.ts";',
+        "const a = tk.accentColor(0.5);",
+        'const b = tk["windowColor"]();',
+        "const name = getHelperName();",
+        "const c = tk[name]();",
+        'const dynamic = await import("../sdk/gui/toolkit.ts");',
+        "const d = dynamic.rAccent();",
+      ].join("\n"),
+    );
+    expect(result.unsupported).toEqual([
+      "fixture.ts: computed toolkit namespace property on tk cannot be safely renamed",
+      "fixture.ts: dynamic toolkit namespace property rAccent cannot be safely renamed",
+    ]);
+  });
+
+  test("does not flag a bare dynamic toolkit import", () => {
+    const source = [
+      'const toolkit = await import("../sdk/gui/toolkit.ts");',
+      "let assignedLater;",
+    ].join("\n");
+    const result = migrateSource("fixture.ts", source, { typedColorsOnly: true });
+    expect(result.text).toBe(source);
+    expect(result.changes).toHaveLength(0);
+    expect(result.unsupported).toEqual([]);
+  });
+
   test("does not rewrite another specifier for the same imported helper", () => {
     const before = [
       'import { rForeground, rForeground as retainedFg } from "../sdk/gui/toolkit.ts";',
@@ -162,7 +248,7 @@ describe("migrate-toolkit-class-imports", () => {
 
     expect(result.text).toBe(
       [
-        'import { RBox as Box, RButton as Action, rAccent as accent, rForeground as textColor } from "../sdk/gui/toolkit.ts";',
+        'import { RBox as Box, RButton as Action, accentColor as accent, foregroundColor as textColor } from "../sdk/gui/toolkit.ts";',
         'import type { RLabel as Caption } from "../sdk/gui/toolkit.ts";',
       ].join("\n"),
     );
@@ -181,7 +267,7 @@ describe("migrate-toolkit-class-imports", () => {
 
     expect(migrateSource("js/fixture.ts", before).text).toBe(
       [
-        'import { RBox as Box, rAccent as accent } from "../sdk/gui/toolkit.ts";',
+        'import { RBox as Box, accentColor as accent } from "../sdk/gui/toolkit.ts";',
         "const root = new Box();",
         "const color = accent(0.5);",
         "function shadow(RBox, rAccent) { return [RBox, rAccent]; }",
@@ -199,7 +285,7 @@ describe("migrate-toolkit-class-imports", () => {
 
     expect(migrateSource("fixture.ts", before).text).toBe(
       [
-        'import { RBox as Box, RButton as Button, rAccent as accent } from "../sdk/gui/toolkit.ts";',
+        'import { RBox as Box, RButton as Button, accentColor as accent } from "../sdk/gui/toolkit.ts";',
       ].join("\n"),
     );
   });
@@ -299,9 +385,21 @@ describe("migrate-toolkit-class-imports", () => {
       help: false,
       write: true,
       helpersOnly: true,
+      typedColorsOnly: false,
       paths: ["js/example.tsx"],
     });
+    expect(parseArgs(["--typed-colors-only", "js/example.ts"])).toEqual({
+      help: false,
+      write: false,
+      helpersOnly: false,
+      typedColorsOnly: true,
+      paths: ["js/example.ts"],
+    });
+    expect(parseArgs(["--rename-typed-colors", "js/example.ts"]).typedColorsOnly).toBe(true);
     expect(() => parseArgs(["--nope", "js/example.ts"])).toThrow("unknown argument");
+    expect(() => parseArgs(["--helpers-only", "--typed-colors-only", "js/example.ts"])).toThrow(
+      "cannot be combined",
+    );
     expect(() => parseArgs([])).toThrow("at least one");
   });
 });

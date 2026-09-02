@@ -327,7 +327,7 @@ export function createFolderView(opts: {
   }
 
   async function buildIconBody(entries: FolderEntry[], listErr: Error | null) {
-    const { Box, Glyph, IconGrid, IconGridLabel, Span, rDanger, rForeground } =
+    const { Box, Glyph, IconGrid, IconGridLabel, Span, dangerColor, foregroundColor } =
       await import("../sdk/gui/toolkit.ts");
     const grid = new IconGrid();
     iconGrid = grid;
@@ -356,7 +356,7 @@ export function createFolderView(opts: {
       grid.child(
         new Span()
           .p(12)
-          .color(rDanger())
+          .color(dangerColor())
           .mono()
           .selectable()
           .text("Cannot list " + currentPath + ": " + listErr.message),
@@ -391,7 +391,7 @@ export function createFolderView(opts: {
         .gap(2)
         .mono()
         .size(13)
-        .color(rForeground(0.85))
+        .color(foregroundColor(0.85))
         .child(glyph)
         .child(
           new IconGridLabel((entry.label || entry.name) as string)

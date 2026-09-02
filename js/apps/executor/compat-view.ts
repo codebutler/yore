@@ -25,12 +25,12 @@ import {
   StatusBar,
   EmptyState,
   bindRetained as bindWidget,
-  rForeground as fg,
-  rDanger as retainedDanger,
-  rForeground as retainedFg,
-  rSuccess as retainedSuccess,
-  rWarning as retainedWarn,
-  rWindow as retainedBgWindow,
+  foregroundColor as fg,
+  dangerColor as retainedDanger,
+  foregroundColor as retainedFg,
+  successColor as retainedSuccess,
+  warningColor as retainedWarn,
+  windowColor as retainedBgWindow,
   type SelectEntry,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";

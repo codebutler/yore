@@ -14,8 +14,8 @@ import {
   Button,
   Label,
   Progress,
-  rForeground as fg,
-  rWarning as warn,
+  foregroundColor as fg,
+  warningColor as warn,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

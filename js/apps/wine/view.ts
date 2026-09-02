@@ -31,7 +31,7 @@ import {
   Window,
   signal,
   percent,
-  rForeground as fg,
+  foregroundColor as fg,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 

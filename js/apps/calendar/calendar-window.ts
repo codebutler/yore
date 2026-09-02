@@ -6,9 +6,9 @@ import {
   Grid,
   Icon,
   Span,
-  rAccent as accent,
-  rForeground as fg,
-  rTransparent as transparent,
+  accentColor as accent,
+  foregroundColor as fg,
+  transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 import {
   addMonths,

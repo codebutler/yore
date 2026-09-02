@@ -19,7 +19,7 @@ import {
   Slider,
   Icon,
   FormRow,
-  rForeground as fg,
+  foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {

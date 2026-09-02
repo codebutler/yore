@@ -188,9 +188,9 @@ export function showLogin({
         Input,
         Button,
         Icon,
-        rAccent: accent,
-        rRgb: rgb,
-        rTransparent: transparent,
+        accentColor: accent,
+        rgbColor: rgb,
+        transparentColor: transparent,
         px,
       } = tk;
 
@@ -442,7 +442,7 @@ export function showLogOffDialog() {
 
   return new Promise<void>((resolve) => {
     loadToolkit().then((tk) => {
-      const { RBox: Box, Para, Select, Button, rForeground: fg, em } = tk;
+      const { RBox: Box, Para, Select, Button, foregroundColor: fg, em } = tk;
 
       const bodyBox = dialogBodyBox(Box);
 

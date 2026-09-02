@@ -140,10 +140,10 @@ export async function pickPath({
     signal,
     accent,
     fg,
-    rAccent: accentColor,
-    rForeground: foregroundColor,
-    rInput: inputColor,
-    rTransparent: transparentColor,
+    accentColor,
+    foregroundColor,
+    inputColor,
+    transparentColor,
   } = tk;
 
   let currentPath = startPath || "/";

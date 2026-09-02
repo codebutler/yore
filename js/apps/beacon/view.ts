@@ -44,12 +44,12 @@ import {
   RWidget as Widget,
   bindRetained as bindWidget,
   retainedEach as each,
-  rAccent as accent,
-  rForeground as fg,
-  rWindow as bgWindow,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
   em,
   percent,
-  rTransparent as transparent,
+  transparentColor as transparent,
   type ContextPressSample,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, untrack } from "../../../sdk/gui/reactive.ts";

@@ -14,8 +14,8 @@ import {
   RBox as Box,
   Canvas,
   Icon,
-  rAccent as accent,
-  rForeground as fg,
+  accentColor as accent,
+  foregroundColor as fg,
   Span,
 } from "../../../sdk/gui/toolkit.ts";
 import { applyReorder } from "../../../sdk/gui/drag-reorder.ts";

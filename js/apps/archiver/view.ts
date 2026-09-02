@@ -20,12 +20,12 @@ import {
   WebView,
   CodeBlock,
   retainedEach as each,
-  rForeground as fg,
-  rButton as bgButton,
-  rInput as bgInput,
-  rWindow as bgWindow,
+  foregroundColor as fg,
+  buttonColor as bgButton,
+  inputColor as bgInput,
+  windowColor as bgWindow,
   percent,
-  rTransparent as transparent,
+  transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, effect } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

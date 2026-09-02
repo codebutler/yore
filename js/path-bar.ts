@@ -13,10 +13,10 @@ import {
   RListbox,
   Span,
   percent,
-  rAccent as accent,
-  rForeground as fg,
-  rInput as input,
-  rTransparent as transparent,
+  accentColor as accent,
+  foregroundColor as fg,
+  inputColor as input,
+  transparentColor as transparent,
   type RWidget,
 } from "../sdk/gui/toolkit.ts";
 

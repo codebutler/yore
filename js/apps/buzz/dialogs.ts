@@ -14,8 +14,8 @@ import {
   Span,
   TextArea,
   RWindow as Window,
-  rAccent as accent,
-  rForeground as fg,
+  accentColor as accent,
+  foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal } from "../../../sdk/gui/reactive.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";

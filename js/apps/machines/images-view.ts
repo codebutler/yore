@@ -12,8 +12,8 @@ import {
   Icon,
   Button,
   EmptyState,
-  rForeground as fg,
-  rSuccess as success,
+  foregroundColor as fg,
+  successColor as success,
   retainedEach as each,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";

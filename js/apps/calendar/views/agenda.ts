@@ -8,9 +8,9 @@
 
 import {
   RBox as Box,
-  rAccent as accent,
-  rForeground as fg,
-  rHex as hex,
+  accentColor as accent,
+  foregroundColor as fg,
+  hexColor as hex,
   fr,
   px,
   autoLength,

@@ -19,8 +19,8 @@ import {
   Panel,
   EmptyState,
   retainedEach as each,
-  rAccent as accent,
-  rForeground as fg,
+  accentColor as accent,
+  foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { APPS } from "../../app-registry.ts";

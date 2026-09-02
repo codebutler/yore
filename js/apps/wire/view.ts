@@ -23,12 +23,12 @@ import {
   RSpan as Span,
   RTabs as Tabs,
   RTextArea as TextArea,
-  rAccent as accent,
-  rForeground as fg,
-  rInput as input,
-  rRgb as rgb,
-  rTransparent as transparent,
-  rWindow as bgWindow,
+  accentColor as accent,
+  foregroundColor as fg,
+  inputColor as input,
+  rgbColor as rgb,
+  transparentColor as transparent,
+  windowColor as bgWindow,
   RWindow as Window,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

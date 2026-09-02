@@ -26,8 +26,8 @@ import {
   Notice,
   Span,
   SelectList,
-  rForeground as fg,
-  rInput as input,
+  foregroundColor as fg,
+  inputColor as input,
   type SelectListItem,
 } from "../../../sdk/gui/toolkit.ts";
 

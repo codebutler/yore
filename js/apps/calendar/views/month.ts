@@ -12,11 +12,11 @@
 
 import {
   RBox as Box,
-  rAccent as accent,
-  rForeground as fg,
-  rHex as hex,
-  rRgb as rgb,
-  rWindow as bgWindow,
+  accentColor as accent,
+  foregroundColor as fg,
+  hexColor as hex,
+  rgbColor as rgb,
+  windowColor as bgWindow,
   fr,
   type RWidget as Widget,
 } from "../../../../sdk/gui/toolkit.ts";

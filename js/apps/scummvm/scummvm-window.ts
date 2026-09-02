@@ -24,8 +24,8 @@ import {
   InlineCode,
   Progress,
   Span,
-  rHex as hex,
-  rRgb as rgb,
+  hexColor as hex,
+  rgbColor as rgb,
 } from "../../../sdk/gui/toolkit.ts";
 
 export interface ScummvmDriver {

@@ -25,8 +25,8 @@ import {
   RBox as Box,
   Canvas,
   Label,
-  rAccent as accent,
-  rForeground as fg,
+  accentColor as accent,
+  foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
 
 // ── Geometry / tuning ──────────────────────────────────────────────

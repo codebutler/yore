@@ -12,9 +12,9 @@ import {
   bindRetained as bindWidget,
   Button,
   Icon,
-  rAccent as accent,
-  rForeground as fg,
-  rTransparent as transparent,
+  accentColor as accent,
+  foregroundColor as fg,
+  transparentColor as transparent,
   type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { openApp } from "../../app-registry.ts";

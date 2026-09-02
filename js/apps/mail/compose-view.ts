@@ -14,10 +14,10 @@ import {
   GhostButton,
   Spacer,
   Icon,
-  rAccent as accent,
-  rForeground as fg,
-  rInput as bgInput,
-  rWindow as bgWindow,
+  accentColor as accent,
+  foregroundColor as fg,
+  inputColor as bgInput,
+  windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView } from "../../../sdk/gui/view.ts";

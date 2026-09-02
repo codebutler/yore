@@ -17,9 +17,9 @@ import {
   Icon,
   Grid,
   bindRetained as bindWidget,
-  rAccent as accent,
-  rForeground as fg,
-  rRgb as rgb,
+  accentColor as accent,
+  foregroundColor as fg,
+  rgbColor as rgb,
   viewportWidth,
   type CanvasPrimitive,
 } from "../../../sdk/gui/toolkit.ts";

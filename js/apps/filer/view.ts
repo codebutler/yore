@@ -25,9 +25,9 @@ import {
   Label,
   SearchField,
   StatusBar,
-  rButton as bgButton,
-  rAccent as accentColor,
-  rForeground as fg,
+  buttonColor as bgButton,
+  accentColor,
+  foregroundColor as fg,
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, type Signal } from "../../../sdk/gui/reactive.ts";

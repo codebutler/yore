@@ -10,8 +10,8 @@ import {
   Label,
   Grid,
   Button,
-  rAccent as accent,
-  rForeground as fg,
+  accentColor as accent,
+  foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 

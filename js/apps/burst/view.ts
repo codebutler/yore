@@ -23,7 +23,7 @@ import {
   signal,
   computed,
   accent,
-  rAccent as accentColor,
+  accentColor,
   autoLength,
   fg,
   bgWindow,

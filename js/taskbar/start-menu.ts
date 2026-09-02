@@ -13,8 +13,8 @@ import {
   em,
   fg,
   percent,
-  rForeground as foregroundColor,
-  rWindow as windowColor,
+  foregroundColor,
+  windowColor,
   signal,
 } from "../../sdk/gui/toolkit.ts";
 import type { Dispose, ReadSignal } from "../../sdk/gui/reactive.ts";

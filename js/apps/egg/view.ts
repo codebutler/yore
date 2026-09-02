@@ -5,8 +5,8 @@
 import {
   RWindow as Window,
   LcdDevice,
-  rWindow as bgWindow,
-  rForeground as fg,
+  windowColor as bgWindow,
+  foregroundColor as fg,
   type LcdDeviceAction,
 } from "../../../sdk/gui/toolkit.ts";
 import type { KeyInfo, WindowChrome } from "../../../sdk/gui/window-chrome.ts";

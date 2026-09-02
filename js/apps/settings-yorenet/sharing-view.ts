@@ -19,10 +19,10 @@ import {
   Dot,
   EmptyState,
   retainedEach as each,
-  rAccent as accent,
-  rForeground as fg,
-  rSuccess as success,
-  rTransparent as transparent,
+  accentColor as accent,
+  foregroundColor as fg,
+  successColor as success,
+  transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 import { onCleanup } from "../../../sdk/gui/view.ts";
 import {

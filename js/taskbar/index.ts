@@ -12,7 +12,7 @@ import {
   bgWindow,
   computed,
   fg,
-  rAccent as borderAccent,
+  accentColor as borderAccent,
 } from "../../sdk/gui/toolkit.ts";
 import { effect } from "../../sdk/gui/reactive.ts";
 import { adoptTaskbarStyles } from "../../sdk/gui/taskbar.ts";

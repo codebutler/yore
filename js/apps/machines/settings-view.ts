@@ -18,8 +18,8 @@ import {
   Checkbox,
   FormRow,
   Panel,
-  rForeground as fg,
-  rWindow as bgWindow,
+  foregroundColor as fg,
+  windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

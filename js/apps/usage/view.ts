@@ -19,10 +19,10 @@ import {
   StatusBar,
   EmptyState,
   RCanvas as Canvas,
-  rAccent as accent,
-  rForeground as fg,
-  rWindow as bgWindow,
-  rRgb as rgb,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
+  rgbColor as rgb,
   type CanvasPrimitive,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";

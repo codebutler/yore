@@ -17,10 +17,10 @@ import {
   Progress,
   ListRow,
   bindRetained as bindWidget,
-  rAccent as accent,
-  rForeground as fg,
-  rInput as bgInput,
-  rWindow as bgWindow,
+  accentColor as accent,
+  foregroundColor as fg,
+  inputColor as bgInput,
+  windowColor as bgWindow,
   em,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";

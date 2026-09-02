@@ -21,7 +21,7 @@
 // modifiers, so the bar renders identically in light DOM or a window body
 // without a stylesheet/adoption path.
 
-import { RBox as Box, rAccent as accent, type DragSample } from "../../sdk/gui/toolkit.ts";
+import { RBox as Box, accentColor as accent, type DragSample } from "../../sdk/gui/toolkit.ts";
 
 export class SeekBar extends Box {
   private readonly fillElement: Box;

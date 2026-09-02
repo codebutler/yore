@@ -22,8 +22,8 @@ import {
   ContentFrame,
   Icon,
   Span,
-  rHex as hex,
-  rRgb as rgb,
+  hexColor as hex,
+  rgbColor as rgb,
 } from "../../../sdk/gui/toolkit.ts";
 
 // One row of manifest.js's SYSTEMS table (checkJs:false — typed at the seam).

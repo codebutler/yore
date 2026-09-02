@@ -19,7 +19,13 @@
 // ./sounds.ts (play); this file only wires them to the canvas + input + HUD.
 
 import { onGlobalKeys, type Dispose, type KeySample } from "../../../sdk/platform/dom.ts";
-import { RBox as Box, Canvas, Label, rHex as hex, rRgb as rgb } from "../../../sdk/gui/toolkit.ts";
+import {
+  RBox as Box,
+  Canvas,
+  Label,
+  hexColor as hex,
+  rgbColor as rgb,
+} from "../../../sdk/gui/toolkit.ts";
 import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
 import { createGame, stepGame, renderGame } from "./game.ts";
 import { play as playFx } from "./sounds.ts";

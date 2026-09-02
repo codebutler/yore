@@ -17,9 +17,9 @@ import {
   TabbedPane,
   StatusBar,
   Span,
-  rSuccess as success,
-  rForeground as fg,
-  rTransparent as transparent,
+  successColor as success,
+  foregroundColor as fg,
+  transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { buildStatusView } from "./status-view.ts";

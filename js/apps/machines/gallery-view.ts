@@ -16,10 +16,10 @@ import {
   Select,
   SearchField,
   Toolbar,
-  rAccent as accent,
-  rForeground as fg,
-  rButton as bgButton,
-  rWindow as bgWindow,
+  accentColor as accent,
+  foregroundColor as fg,
+  buttonColor as bgButton,
+  windowColor as bgWindow,
   retainedEach as each,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type Signal } from "../../../sdk/gui/reactive.ts";

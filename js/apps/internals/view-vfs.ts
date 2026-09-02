@@ -11,8 +11,8 @@ import {
   Panel,
   signal,
   computed,
-  rAccent as accent,
-  rForeground as fg,
+  accentColor as accent,
+  foregroundColor as fg,
   percent,
 } from "../../../sdk/gui/toolkit.ts";
 import { vfsMountRows, vfsFooter, type VfsMountRow } from "./catalog.ts";

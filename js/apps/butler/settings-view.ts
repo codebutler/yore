@@ -10,7 +10,7 @@ import {
   Checkbox,
   Button,
   Spacer,
-  rWindow as bgWindow,
+  windowColor as bgWindow,
   type RSelectEntry as SelectEntry,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

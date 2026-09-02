@@ -44,9 +44,9 @@ import {
   type SidebarGroup,
   type SidebarItemSpec,
   bindRetained as bindWidget,
-  rAccent as accent,
-  rForeground as fg,
-  rWindow as bgWindow,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
   percent,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";

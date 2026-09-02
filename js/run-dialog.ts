@@ -56,8 +56,8 @@ type PopupEngine = {
   Input: ToolkitMod["Input"];
   Button: ToolkitMod["Button"];
   Glyph: ToolkitMod["Glyph"];
-  accent: ToolkitMod["rAccent"];
-  hex: ToolkitMod["rHex"];
+  accent: ToolkitMod["accentColor"];
+  hex: ToolkitMod["hexColor"];
 };
 let enginePromise: Promise<PopupEngine> | null = null;
 function loadPopupEngine() {
@@ -68,8 +68,8 @@ function loadPopupEngine() {
     Input: toolkitMod.Input,
     Button: toolkitMod.Button,
     Glyph: toolkitMod.Glyph,
-    accent: toolkitMod.rAccent,
-    hex: toolkitMod.rHex,
+    accent: toolkitMod.accentColor,
+    hex: toolkitMod.hexColor,
   })));
 }
 

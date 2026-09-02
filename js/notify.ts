@@ -7,11 +7,11 @@ import {
   Bold,
   Button,
   Progress,
-  rAccent as accent,
-  rForeground as fg,
-  rButton as bgButton,
-  rWindow as bgWindow,
-  rRgb as rgb,
+  accentColor as accent,
+  foregroundColor as fg,
+  buttonColor as bgButton,
+  windowColor as bgWindow,
+  rgbColor as rgb,
 } from "../sdk/gui/toolkit.ts";
 import type { Dispose } from "../sdk/gui/retained.ts";
 import { mountRetainedToDocumentBody } from "../sdk/platform/retained-portal.ts";

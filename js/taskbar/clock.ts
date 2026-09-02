@@ -12,8 +12,8 @@ import { computed, signal } from "../../sdk/gui/reactive.ts";
 import {
   RBox as Box,
   RSpan as Span,
-  rAccent as accent,
-  rForeground as fg,
+  accentColor as accent,
+  foregroundColor as fg,
 } from "../../sdk/gui/toolkit.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

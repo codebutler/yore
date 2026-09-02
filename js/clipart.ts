@@ -17,9 +17,9 @@ import {
   Image,
   Input,
   Label,
-  rAccent as accent,
-  rInput as bgInput,
-  rForeground as fg,
+  accentColor as accent,
+  inputColor as bgInput,
+  foregroundColor as fg,
   viewportWidth,
 } from "../sdk/gui/toolkit.ts";
 import { computed, signal } from "../sdk/gui/reactive.ts";

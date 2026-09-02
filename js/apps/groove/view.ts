@@ -16,9 +16,9 @@ import {
   RWidget as Widget,
   Span,
   FieldLabel,
-  rAccent as accent,
-  rWindow as bgWindow,
-  rTransparent as transparent,
+  accentColor as accent,
+  windowColor as bgWindow,
+  transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

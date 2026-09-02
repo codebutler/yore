@@ -25,8 +25,8 @@ import {
   Canvas,
   Icon,
   Span,
-  rHex as hex,
-  rRgb as rgb,
+  hexColor as hex,
+  rgbColor as rgb,
 } from "../../../sdk/gui/toolkit.ts";
 import type { DosProgram as BootProgram } from "./engine.ts";
 

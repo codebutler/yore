@@ -6,9 +6,9 @@
 
 import {
   RBox as Box,
-  rAccent as accent,
-  rBackground as background,
-  rForeground as fg,
+  accentColor as accent,
+  backgroundColor as background,
+  foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
 import {
   EMPTY,

@@ -20,9 +20,9 @@ import {
   Icon,
   Input,
   Label,
-  rAccent as accent,
-  rButton as bgButton,
-  rForeground as fg,
+  accentColor as accent,
+  buttonColor as bgButton,
+  foregroundColor as fg,
   type RichTextRange,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, type Signal } from "../../../sdk/gui/reactive.ts";

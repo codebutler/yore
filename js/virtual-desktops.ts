@@ -21,7 +21,7 @@ import { fxEnabled } from "./window-effects/prefs.ts";
 import type { WindowEl } from "./window-manager/window-el.ts";
 import type { MenuItem } from "../sdk/gui/menu.ts";
 import { computed, effect, signal, type Signal } from "../sdk/gui/reactive.ts";
-import { RBox as Box, rAccent as accent, rForeground as fg } from "../sdk/gui/toolkit.ts";
+import { RBox as Box, accentColor as accent, foregroundColor as fg } from "../sdk/gui/toolkit.ts";
 
 export const NUM_DESKTOPS = 4;
 

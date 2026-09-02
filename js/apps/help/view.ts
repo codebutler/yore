@@ -37,9 +37,9 @@ import {
   RSplitView as SplitView,
   ListRow,
   bindRetained as bindWidget,
-  rAccent as accent,
-  rForeground as fg,
-  rWindow as bgWindow,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

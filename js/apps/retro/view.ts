@@ -12,9 +12,9 @@ import {
   MenuButton,
   StatusBar,
   signal,
-  rForeground as fg,
-  rHex as hex,
-  rWindow as bgWindow,
+  foregroundColor as fg,
+  hexColor as hex,
+  windowColor as bgWindow,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";

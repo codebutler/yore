@@ -146,15 +146,15 @@ function formatValue(v: unknown) {
 // itself places children two-per-row in document order, the toolkit
 // equivalent of the classic `.yore-props-row { display: contents }`).
 function addRow(tk: Toolkit, list: InstanceType<Toolkit["Box"]>, label: string, value: string) {
-  list.child(new tk.Label().align("right").color(tk.rForeground(0.55)).text(label));
-  list.child(new tk.Label().wordBreak("break-all").color(tk.rForeground(0.9)).text(value));
+  list.child(new tk.Label().align("right").color(tk.foregroundColor(0.55)).text(label));
+  list.child(new tk.Label().wordBreak("break-all").color(tk.foregroundColor(0.9)).text(value));
 }
 
 function sectionHeading(tk: Toolkit, text: string) {
   // Reproduces the classic `.yore-props-section`: 12px dim uppercase caption
   // with a top hairline + 4px top padding (SectionHeader's own default is a
   // 0.06em tracking + no border — override to the classic 0.05em + top rule).
-  return new tk.SectionHeader(text).letterSpacing(0.05).padT(4).borderTop(tk.rAccent(0.2));
+  return new tk.SectionHeader(text).letterSpacing(0.05).padT(4).borderTop(tk.accentColor(0.2));
 }
 
 async function buildBody(
@@ -202,7 +202,7 @@ async function buildBody(
     new Label()
       .size(16)
       .weight(500)
-      .color(tk.rForeground(1))
+      .color(tk.foregroundColor(1))
       .wordBreak("break-word")
       .text(entry.label || entry.name || ""),
   );
@@ -278,9 +278,9 @@ async function buildBody(
         .lineHeight("normal")
         .padX(10)
         .padY(4)
-        .bg(tk.rAccent(0.08))
-        .border(tk.rAccent(0.35))
-        .hover((s) => s.bg(tk.rAccent(0.18)))
+        .bg(tk.accentColor(0.08))
+        .border(tk.accentColor(0.35))
+        .hover((s) => s.bg(tk.accentColor(0.18)))
         .onClick(() => onRestore?.()),
     );
     root.child(actions);

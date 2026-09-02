@@ -17,10 +17,10 @@ import {
   Input,
   Panel,
   Spacer,
-  rAccent as accent,
-  rForeground as fg,
-  rSuccess as success,
-  rWarning as warn,
+  accentColor as accent,
+  foregroundColor as fg,
+  successColor as success,
+  warningColor as warn,
   autoLength,
 } from "../../../sdk/gui/toolkit.ts";
 import { onCleanup } from "../../../sdk/gui/view.ts";

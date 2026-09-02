@@ -14,8 +14,8 @@ import {
   StatusBar,
   Spacer,
   signal,
-  rForeground as fg,
-  rWindow as bgWindow,
+  foregroundColor as fg,
+  windowColor as bgWindow,
   type ReadSignal,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";

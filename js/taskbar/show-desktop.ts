@@ -4,8 +4,8 @@
 import {
   RBox as Box,
   RIcon as Icon,
-  rAccent as accent,
-  rForeground as fg,
+  accentColor as accent,
+  foregroundColor as fg,
 } from "../../sdk/gui/toolkit.ts";
 import { workingArea } from "../window-manager/index.ts";
 import { WINDOW_SEL } from "../window-manager/window-el.ts";

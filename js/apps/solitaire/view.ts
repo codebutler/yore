@@ -18,11 +18,11 @@ import {
   Label,
   Spacer,
   retainedEach as each,
-  rAccent as accent,
-  rForeground as fg,
-  rButton as bgButton,
-  rWindow as bgWindow,
-  rRgb as rgb,
+  accentColor as accent,
+  foregroundColor as fg,
+  buttonColor as bgButton,
+  windowColor as bgWindow,
+  rgbColor as rgb,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { GAME_ORDER, GAME_LABELS, difficultyLabel } from "./store.ts";

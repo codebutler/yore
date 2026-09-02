@@ -61,7 +61,7 @@ import {
   type PointerSample,
   type Dispose,
 } from "../../../sdk/platform/dom.ts";
-import { RBox as Box, RCanvas as Canvas, rHex as hex } from "../../../sdk/gui/toolkit.ts";
+import { RBox as Box, RCanvas as Canvas, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
 
 // The /yore futex ring's data region — the per-round read/write chunk cap for
 // the standalone SAB the worker's VFSFS root mount blocks on (the worker

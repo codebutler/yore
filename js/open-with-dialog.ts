@@ -20,9 +20,9 @@ import {
   Icon,
   signal,
   computed,
-  rAccent as accent,
-  rForeground as fg,
-  rInput as bgInput,
+  accentColor as accent,
+  foregroundColor as fg,
+  inputColor as bgInput,
 } from "../sdk/gui/toolkit.ts";
 
 // APPS' registry-entry shape varies per app (opens/openMimes/openExts/

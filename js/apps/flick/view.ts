@@ -15,10 +15,10 @@ import {
   Button,
   Icon,
   CodeBlock,
-  rAccent as accent,
-  rButton as bgButton,
-  rWindow as bgWindow,
-  rRgb as rgb,
+  accentColor as accent,
+  buttonColor as bgButton,
+  windowColor as bgWindow,
+  rgbColor as rgb,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

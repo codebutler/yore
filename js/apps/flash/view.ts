@@ -12,8 +12,8 @@ import {
   RMenuButton as MenuButton,
   RStatusBar as StatusBar,
   RToolbar as Toolbar,
-  rForeground as fg,
-  rWindow as bgWindow,
+  foregroundColor as fg,
+  windowColor as bgWindow,
   RWindow as Window,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

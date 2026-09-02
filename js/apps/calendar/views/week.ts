@@ -9,11 +9,11 @@
 
 import {
   RBox as Box,
-  rAccent as accent,
-  rForeground as fg,
-  rHex as hex,
-  rRgb as rgb,
-  rTransparent as transparent,
+  accentColor as accent,
+  foregroundColor as fg,
+  hexColor as hex,
+  rgbColor as rgb,
+  transparentColor as transparent,
   fr,
   px,
   type RWidget as Widget,

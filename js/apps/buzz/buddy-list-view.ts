@@ -14,10 +14,10 @@ import {
   Select,
   Span,
   RWindow as Window,
-  rAccent as accent,
-  rButton as bgButton,
+  accentColor as accent,
+  buttonColor as bgButton,
   retainedEach as each,
-  rForeground as fg,
+  foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, effect, signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

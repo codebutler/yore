@@ -48,6 +48,21 @@ const HELPER_COLLISION_ALIASES = new Map([
   ["rDanger", "dangerColor"],
   ["rInherit", "inheritColor"],
 ]);
+const TYPED_COLOR_RENAMES = new Map([
+  ["rAccent", "accentColor"],
+  ["rBackground", "backgroundColor"],
+  ["rButton", "buttonColor"],
+  ["rDanger", "dangerColor"],
+  ["rForeground", "foregroundColor"],
+  ["rHex", "hexColor"],
+  ["rInherit", "inheritColor"],
+  ["rInput", "inputColor"],
+  ["rRgb", "rgbColor"],
+  ["rSuccess", "successColor"],
+  ["rTransparent", "transparentColor"],
+  ["rWarning", "warningColor"],
+  ["rWindow", "windowColor"],
+]);
 const TOOLKIT_SUFFIX = "sdk/gui/toolkit.ts";
 const root = process.cwd();
 
@@ -131,16 +146,22 @@ const TOOLKIT_EXPORTS = toolkitExports();
 export function parseArgs(args) {
   let write = false;
   let helpersOnly = false;
+  let typedColorsOnly = false;
   const paths = [];
   for (const arg of args) {
     if (arg === "--write") write = true;
     else if (arg === "--helpers-only") helpersOnly = true;
-    else if (arg === "--help" || arg === "-h") return { help: true, write, helpersOnly, paths };
+    else if (arg === "--typed-colors-only" || arg === "--rename-typed-colors")
+      typedColorsOnly = true;
+    else if (arg === "--help" || arg === "-h")
+      return { help: true, write, helpersOnly, typedColorsOnly, paths };
     else if (arg.startsWith("-")) throw new Error(`unknown argument: ${arg}`);
     else paths.push(arg);
   }
   if (!paths.length) throw new Error("at least one .ts or .tsx path is required");
-  return { help: false, write, helpersOnly, paths };
+  if (helpersOnly && typedColorsOnly)
+    throw new Error("--helpers-only and --typed-colors-only cannot be combined");
+  return { help: false, write, helpersOnly, typedColorsOnly, paths };
 }
 function isInsideRoot(path) {
   const rel = relative(root, path);
@@ -202,25 +223,45 @@ function legacyChange(element, source) {
     : `${replacementName} as ${element.name.text}`;
   return { start: imported.getStart(), end: imported.end, replacement, before, after: replacement };
 }
-function semanticElement(element, source, selectedAlias) {
+function semanticElement(element, source, selectedAlias, renameTypedColor = false) {
   const imported = importedText(element);
+  const publicName = renameTypedColor ? (TYPED_COLOR_RENAMES.get(imported) ?? imported) : imported;
   const alias = selectedAlias ?? naturalAlias(imported);
+  if (element.propertyName && publicName !== imported) {
+    if (localText(element) === publicName) return publicName;
+    const importedNode = element.propertyName;
+    const before = source.slice(importedNode.getStart(), importedNode.end);
+    const replacement = ts.isStringLiteral(importedNode)
+      ? `${before[0]}${publicName}${before[before.length - 1]}`
+      : publicName;
+    return replacement + source.slice(importedNode.end, element.end);
+  }
   if (!alias || element.propertyName) return source.slice(element.getStart(), element.end);
   const raw = source.slice(element.name.getStart(), element.name.end);
   const name = ts.isStringLiteral(element.name)
-    ? `${raw[0]}${imported}${raw[raw.length - 1]}`
-    : raw;
+    ? `${raw[0]}${publicName}${raw[raw.length - 1]}`
+    : publicName;
   return `${name} as ${alias}`;
 }
-function semanticName(element, source, selectedAlias) {
+function semanticName(element, source, selectedAlias, renameTypedColor = false) {
   const imported = importedText(element);
+  const publicName = renameTypedColor ? (TYPED_COLOR_RENAMES.get(imported) ?? imported) : imported;
   const alias = selectedAlias ?? naturalAlias(imported);
+  if (element.propertyName && publicName !== imported) {
+    if (localText(element) === publicName) return publicName;
+    const importedNode = element.propertyName;
+    const before = source.slice(importedNode.getStart(), importedNode.end);
+    const replacement = ts.isStringLiteral(importedNode)
+      ? `${before[0]}${publicName}${before[before.length - 1]}`
+      : publicName;
+    return replacement + source.slice(importedNode.end, element.end);
+  }
   if (!alias || element.propertyName)
     return source.slice(element.name.getStart(), element.name.end);
   const raw = source.slice(element.name.getStart(), element.name.end);
   const name = ts.isStringLiteral(element.name)
-    ? `${raw[0]}${imported}${raw[raw.length - 1]}`
-    : raw;
+    ? `${raw[0]}${publicName}${raw[raw.length - 1]}`
+    : publicName;
   return `${name} as ${alias}`;
 }
 function canonicalElementChange(element, source, selectedAlias, allowLegacy = true) {
@@ -239,6 +280,47 @@ function canonicalElementChange(element, source, selectedAlias, allowLegacy = tr
         before,
         after: replacement,
       };
+}
+function typedColorChange(element, source) {
+  const imported = importedText(element);
+  const replacementName = TYPED_COLOR_RENAMES.get(imported);
+  if (!replacementName) return null;
+  const importedNode = element.propertyName ?? element.name;
+  const before = source.slice(importedNode.getStart(), importedNode.end);
+  const replacement = ts.isStringLiteral(importedNode)
+    ? `${before[0]}${replacementName}${before[before.length - 1]}`
+    : replacementName;
+  if (element.propertyName && localText(element) === replacementName) {
+    const raw = source.slice(element.getStart(), element.end);
+    return {
+      start: element.getStart(),
+      end: element.end,
+      replacement: replacementName,
+      before: raw,
+      after: replacementName,
+    };
+  }
+  if (element.propertyName)
+    return before === replacement
+      ? null
+      : {
+          start: importedNode.getStart(),
+          end: importedNode.end,
+          replacement,
+          before,
+          after: replacement,
+        };
+  const local = localText(element);
+  const raw = source.slice(element.getStart(), element.end);
+  const leading = raw.slice(0, raw.indexOf(before));
+  const next = `${replacementName} as ${local}`;
+  return {
+    start: element.getStart(),
+    end: element.end,
+    replacement: `${leading}${next}`,
+    before: raw,
+    after: `${leading}${next}`,
+  };
 }
 function editElements(source, elements, mapper) {
   return elements.flatMap((element) => {
@@ -334,14 +416,145 @@ function renameBindingReferences(path, source, sourceFile, element, nextName, la
       };
     });
 }
-function checkExport(element, statement) {
-  if (!TOOLKIT_EXPORTS.has(importedText(element)))
+function namespaceColorChanges(sourceFile, source, namespaceBindings, unsupported) {
+  const edits = [];
+  const namespaceNames = new Map(
+    namespaceBindings.map(({ binding }) => [binding.name.text, binding.name]),
+  );
+  const shadowed = new Set();
+  const addBindingName = (name) => {
+    if (ts.isIdentifier(name)) shadowed.add(name.text);
+    else if (ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name))
+      for (const element of name.elements)
+        if (ts.isBindingElement(element)) addBindingName(element.name);
+  };
+  const collectShadowingDeclarations = (node) => {
+    if (ts.isImportDeclaration(node)) return;
+    if (
+      ts.isVariableDeclaration(node) ||
+      ts.isParameter(node) ||
+      ts.isBindingElement(node) ||
+      ts.isTypeParameterDeclaration(node)
+    )
+      addBindingName(node.name);
+    else if (
+      ts.isFunctionDeclaration(node) ||
+      ts.isClassDeclaration(node) ||
+      ts.isInterfaceDeclaration(node) ||
+      ts.isTypeAliasDeclaration(node) ||
+      ts.isEnumDeclaration(node)
+    ) {
+      if (node.name) shadowed.add(node.name.text);
+    }
+    ts.forEachChild(node, collectShadowingDeclarations);
+  };
+  collectShadowingDeclarations(sourceFile);
+  const dynamicNamespaceNames = new Set();
+  const isToolkitDynamicImport = (node) => {
+    if (!node) return false;
+    const expression = ts.isAwaitExpression(node) ? node.expression : node;
+    return (
+      ts.isCallExpression(expression) &&
+      expression.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      expression.arguments.length === 1 &&
+      ts.isStringLiteral(expression.arguments[0]) &&
+      isToolkitModule(expression.arguments[0].text)
+    );
+  };
+  const collectDynamicNamespaces = (node) => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      isToolkitDynamicImport(node.initializer)
+    )
+      dynamicNamespaceNames.add(node.name.text);
+    ts.forEachChild(node, collectDynamicNamespaces);
+  };
+  collectDynamicNamespaces(sourceFile);
+  const visit = (node) => {
+    if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
+      const namespace = namespaceNames.get(node.expression.text);
+      const dynamicNamespace = dynamicNamespaceNames.has(node.expression.text);
+      const replacement = TYPED_COLOR_RENAMES.get(node.name.text);
+      if (namespace && shadowed.has(node.expression.text)) {
+        unsupported.push(
+          `${sourceFile.fileName}: toolkit namespace ${node.expression.text} is shadowed; namespace properties were not renamed`,
+        );
+      } else if (dynamicNamespace && replacement) {
+        unsupported.push(
+          `${sourceFile.fileName}: dynamic toolkit namespace property ${node.name.text} cannot be safely renamed`,
+        );
+      } else if (namespace && replacement) {
+        // A namespace import is module-scoped. If the same spelling is
+        // declared elsewhere, a conservative migration avoids guessing which
+        // binding a property access resolves to.
+        const before = source.slice(node.name.getStart(), node.name.end);
+        edits.push({
+          start: node.name.getStart(),
+          end: node.name.end,
+          replacement,
+          before,
+          after: replacement,
+        });
+      }
+    }
+    if (ts.isElementAccessExpression(node) && ts.isIdentifier(node.expression)) {
+      const namespace = namespaceNames.get(node.expression.text);
+      const dynamicNamespace = dynamicNamespaceNames.has(node.expression.text);
+      if (namespace && shadowed.has(node.expression.text)) {
+        unsupported.push(
+          `${sourceFile.fileName}: toolkit namespace ${node.expression.text} is shadowed; namespace properties were not renamed`,
+        );
+      } else if (dynamicNamespace) {
+        unsupported.push(
+          `${sourceFile.fileName}: dynamic toolkit namespace property access on ${node.expression.text} cannot be safely renamed`,
+        );
+      } else if (namespace) {
+        const argument = node.argumentExpression;
+        if (
+          argument &&
+          (ts.isStringLiteral(argument) || ts.isNoSubstitutionTemplateLiteral(argument))
+        ) {
+          const replacement = TYPED_COLOR_RENAMES.get(argument.text);
+          if (replacement) {
+            const before = source.slice(argument.getStart(), argument.end);
+            const quote = before[0] === "`" ? "`" : before[0];
+            const next = `${quote}${replacement}${quote}`;
+            edits.push({
+              start: argument.getStart(),
+              end: argument.end,
+              replacement: next,
+              before,
+              after: next,
+            });
+          }
+        } else {
+          unsupported.push(
+            `${sourceFile.fileName}: computed toolkit namespace property on ${node.expression.text} cannot be safely renamed`,
+          );
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return edits;
+}
+function checkExport(element, statement, { renameTypedColors = false } = {}) {
+  const imported = importedText(element);
+  const publicName = renameTypedColors ? (TYPED_COLOR_RENAMES.get(imported) ?? imported) : imported;
+  if (!TOOLKIT_EXPORTS.has(publicName))
     throw new MigrationError(
-      `cannot canonicalize ${importedText(element)} from ${statement.moduleSpecifier.text}: it is not exported by sdk/gui/toolkit.ts`,
+      `cannot canonicalize ${imported} from ${statement.moduleSpecifier.text}: it is not exported by sdk/gui/toolkit.ts`,
     );
 }
 
-export function migrateSource(path, text, { helpersOnly = false } = {}) {
+export function migrateSource(
+  path,
+  text,
+  { helpersOnly = false, typedColorsOnly = false, renameTypedColors = false } = {},
+) {
+  typedColorsOnly ||= renameTypedColors;
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, sourceKind(path));
   const imports = source.statements.filter(
     (statement) => ts.isImportDeclaration(statement) && statement.importClause,
@@ -350,6 +563,7 @@ export function migrateSource(path, text, { helpersOnly = false } = {}) {
   const widgets = [];
   const edits = [];
   const renameEdits = [];
+  const unsupported = [];
   const declaredNames = new Set();
   const addBindingName = (name) => {
     if (ts.isIdentifier(name)) declaredNames.add(name.text);
@@ -379,7 +593,11 @@ export function migrateSource(path, text, { helpersOnly = false } = {}) {
   };
   collectDeclarations(source);
   const aliasCandidate = (imported) =>
-    helpersOnly ? (HELPER_ALIASES.get(imported) ?? null) : naturalAlias(imported);
+    typedColorsOnly
+      ? null
+      : helpersOnly
+        ? (HELPER_ALIASES.get(imported) ?? null)
+        : naturalAlias(imported);
   const reservedNames = new Set(declaredNames);
   for (const record of imports) {
     const bindings = record.importClause?.namedBindings;
@@ -437,7 +655,8 @@ export function migrateSource(path, text, { helpersOnly = false } = {}) {
       bindings.elements.some((element) => !sourceExports.has(importedText(element)))
     )
       continue;
-    for (const element of bindings.elements) checkExport(element, statement);
+    for (const element of bindings.elements)
+      checkExport(element, statement, { renameTypedColors: true });
     widgets.push({ statement, bindings, canonical });
   }
 
@@ -451,7 +670,7 @@ export function migrateSource(path, text, { helpersOnly = false } = {}) {
       const imported = importedText(element);
       const module = ts.isStringLiteral(record.moduleSpecifier) ? record.moduleSpecifier.text : "";
       const effective =
-        isToolkitModule(module) && !helpersOnly
+        isToolkitModule(module) && !helpersOnly && !typedColorsOnly
           ? (LEGACY_TO_RETAINED.get(imported) ?? imported)
           : imported;
       const local =
@@ -586,7 +805,7 @@ export function migrateSource(path, text, { helpersOnly = false } = {}) {
         const targetKey = key(imported, local, typeOnly(element, incomingStatement));
         if (existingKeys.has(targetKey)) continue;
         existingKeys.add(targetKey);
-        additions.push(semanticElement(element, text, aliasOf(element)));
+        additions.push(semanticElement(element, text, aliasOf(element), true));
       }
     const replacement = additions.length
       ? baseCore + join + additions.join(baseCore.includes("\n") ? ",\n  " : ", ") + trailing
@@ -644,7 +863,7 @@ export function migrateSource(path, text, { helpersOnly = false } = {}) {
         const targetKey = key(imported, local, typeOnly(element, incomingStatement));
         if (existingKeys.has(targetKey)) continue;
         existingKeys.add(targetKey);
-        additions.push(semanticElement(element, text, aliasOf(element)));
+        additions.push(semanticElement(element, text, aliasOf(element), true));
       }
     const join = baseCore.trim() ? (baseCore.includes("\n") ? ",\n  " : ", ") : "";
     const replacement = additions.length
@@ -696,17 +915,20 @@ export function migrateSource(path, text, { helpersOnly = false } = {}) {
       continue;
     if ([...merges.keys()].some((target) => target.statement === record)) continue;
     const bindings = record.importClause.namedBindings;
-    if (bindings && ts.isNamedImports(bindings))
+    if (bindings && ts.isNamedImports(bindings)) {
       for (const element of bindings.elements) {
-        const change = canonicalElementChange(element, text, aliasOf(element), !helpersOnly);
+        const change = typedColorsOnly
+          ? typedColorChange(element, text)
+          : canonicalElementChange(element, text, aliasOf(element), !helpersOnly);
         if (change) edits.push(change);
       }
+    }
   }
   for (const record of widgets) {
     if (mergedWidgetStatements.has(record.statement)) continue;
     edits.push(
       ...editElements(text, record.bindings.elements, (element) =>
-        semanticName(element, text, aliasOf(element)),
+        semanticName(element, text, aliasOf(element), true),
       ),
     );
     const node = record.statement.moduleSpecifier;
@@ -722,7 +944,24 @@ export function migrateSource(path, text, { helpersOnly = false } = {}) {
       });
   }
   const allEdits = [...edits, ...renameEdits];
-  return { text: applyEdits(text, allEdits), changes: allEdits };
+  if (typedColorsOnly) {
+    const namespaceBindings = imports.flatMap((statement) => {
+      if (
+        !ts.isStringLiteral(statement.moduleSpecifier) ||
+        !isToolkitModule(statement.moduleSpecifier.text) ||
+        statement.importClause?.isTypeOnly
+      )
+        return [];
+      const bindings = statement.importClause.namedBindings;
+      return bindings && ts.isNamespaceImport(bindings) ? [{ statement, binding: bindings }] : [];
+    });
+    allEdits.push(...namespaceColorChanges(source, text, namespaceBindings, unsupported));
+  }
+  return {
+    text: applyEdits(text, allEdits),
+    changes: allEdits,
+    unsupported: [...new Set(unsupported)],
+  };
 }
 
 function displayDiff(path, before, after, changes) {
@@ -734,13 +973,17 @@ function displayDiff(path, before, after, changes) {
   }
   return lines.join("\n");
 }
-export function migrateFiles(inputs, { write = false, helpersOnly = false } = {}) {
+export function migrateFiles(
+  inputs,
+  { write = false, helpersOnly = false, typedColorsOnly = false, renameTypedColors = false } = {},
+) {
+  typedColorsOnly ||= renameTypedColors;
   const files = inputs.map(resolveInputPath);
   const results = [];
   for (const path of files) {
     const before = readFileSync(path, "utf8");
-    const result = migrateSource(path, before, { helpersOnly });
-    if (!result.changes.length) continue;
+    const result = migrateSource(path, before, { helpersOnly, typedColorsOnly });
+    if (!result.changes.length && !result.unsupported.length) continue;
     const relativePath = relative(root, path);
     results.push({
       path,
@@ -748,6 +991,7 @@ export function migrateFiles(inputs, { write = false, helpersOnly = false } = {}
       before,
       after: result.text,
       changes: result.changes,
+      unsupported: result.unsupported,
       diff: displayDiff(relativePath, before, result.text, result.changes),
     });
     if (write) writeFileSync(path, result.text);
@@ -756,9 +1000,9 @@ export function migrateFiles(inputs, { write = false, helpersOnly = false } = {}
 }
 function usage() {
   return [
-    "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] [--helpers-only] <file.ts|file.tsx>...",
+    "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] [--helpers-only|--typed-colors-only] <file.ts|file.tsx>...",
     "",
-    "Canonicalizes named imports from sdk/gui/widgets/*.ts to sdk/gui/toolkit.ts, normalizes unaliased R*/r* bindings, and migrates legacy toolkit names. Default mode prints a stable plan; --write edits files.",
+    "Canonicalizes named imports from sdk/gui/widgets/*.ts to sdk/gui/toolkit.ts, normalizes unaliased R*/r* bindings, and migrates legacy toolkit names. --typed-colors-only renames public r* color imports/properties to semantic *Color names while preserving local bindings. Default mode prints a stable plan; --write edits files.",
   ].join("\n");
 }
 function main() {
@@ -776,12 +1020,15 @@ function main() {
     const results = migrateFiles(options.paths, {
       write: options.write,
       helpersOnly: options.helpersOnly,
+      typedColorsOnly: options.typedColorsOnly,
     });
     const mode = options.write ? "updated" : "would update";
     console.log(
       `${mode} ${results.length} file(s), ${results.reduce((total, result) => total + result.changes.length, 0)} import edit(s).`,
     );
     if (!options.write) for (const result of results) console.log(`\n${result.diff}`);
+    for (const result of results)
+      for (const finding of result.unsupported ?? []) console.log(`\n? ${finding}`);
   } catch (error) {
     console.error(`✗ ${error.message}`);
     process.exitCode = 2;

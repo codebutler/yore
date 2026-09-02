@@ -13,12 +13,12 @@ import {
   RIcon as Icon,
   RImg as Img,
   RSpan as Span,
-  rAccent as accent,
-  rButton as bgButton,
-  rForeground as fg,
-  rHex as hex,
-  rTransparent as transparent,
-  rWindow as bgWindow,
+  accentColor as accent,
+  buttonColor as bgButton,
+  foregroundColor as fg,
+  hexColor as hex,
+  transparentColor as transparent,
+  windowColor as bgWindow,
   RWindow as Window,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

@@ -34,9 +34,9 @@ import {
   autoLength,
   fr,
   px,
-  rForeground as fg,
-  rTransparent as transparent,
-  rWindow as bgWindow,
+  foregroundColor as fg,
+  transparentColor as transparent,
+  windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

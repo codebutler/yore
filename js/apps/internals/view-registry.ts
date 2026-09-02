@@ -15,9 +15,9 @@ import {
   computed,
   effect,
   bindRetained as bindWidget,
-  rAccent as accent,
-  rButton as bgButton,
-  rForeground as fg,
+  accentColor as accent,
+  buttonColor as bgButton,
+  foregroundColor as fg,
   autoLength,
   type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";

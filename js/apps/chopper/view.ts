@@ -17,11 +17,11 @@ import {
   fr,
   percent,
   px,
-  rAccent as accent,
-  rBackground as background,
-  rForeground as fg,
-  rTransparent as transparent,
-  rWindow as bgWindow,
+  accentColor as accent,
+  backgroundColor as background,
+  foregroundColor as fg,
+  transparentColor as transparent,
+  windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
 import type { LobbyHost } from "./lobby.ts";
 

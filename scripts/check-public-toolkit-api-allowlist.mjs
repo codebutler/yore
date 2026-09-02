@@ -180,22 +180,8 @@ export const ALLOWED_R_EXPORTS = new Set([
   "RWindow",
 ]);
 
-/** Current retained color/layout helper exports. */
-export const ALLOWED_R_HELPER_EXPORTS = new Set([
-  "rAccent",
-  "rBackground",
-  "rButton",
-  "rDanger",
-  "rForeground",
-  "rHex",
-  "rInherit",
-  "rInput",
-  "rRgb",
-  "rSuccess",
-  "rTransparent",
-  "rWarning",
-  "rWindow",
-]);
+/** Current prefixed color/layout helper exports. */
+export const ALLOWED_R_HELPER_EXPORTS = new Set();
 
 /** Current exported functions whose names still expose the retained model. */
 export const ALLOWED_RETAINED_EXPORTS = new Set(["bindRetained", "retainedEach"]);

@@ -20,7 +20,7 @@ import {
   Span,
   Label,
   Button,
-  rRgb as rgb,
+  rgbColor as rgb,
   fr,
   px,
   type RWidget as Widget,

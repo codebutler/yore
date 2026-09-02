@@ -6,9 +6,9 @@ import {
   Span,
   StatusBar,
   RWindow as Window,
-  rWindow as bgWindow,
-  rDanger as danger,
-  rForeground as fg,
+  windowColor as bgWindow,
+  dangerColor as danger,
+  foregroundColor as fg,
 } from "../../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../../sdk/gui/window-chrome.ts";
 import { mountView } from "../../../../sdk/gui/view.ts";

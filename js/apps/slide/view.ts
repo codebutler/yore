@@ -26,7 +26,7 @@ import {
   signal,
   computed,
   accent,
-  rAccent as accentColor,
+  accentColor,
   fg,
   bgWindow,
   type PressSample,

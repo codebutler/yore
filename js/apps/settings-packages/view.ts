@@ -20,10 +20,10 @@ import {
   StatusBar,
   ListRow,
   retainedEach as each,
-  rAccent as accent,
-  rForeground as fg,
-  rWindow as bgWindow,
-  rInput as bgInput,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
+  inputColor as bgInput,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { loadPackageRows, type Pkg, type DiscRec, type Row } from "../../packages/status.ts";

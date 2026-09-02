@@ -7,9 +7,9 @@ import {
   RBox as Box,
   Label,
   Throbber,
-  rAccent as accent,
-  rHex as hex,
-  rRgb as rgb,
+  accentColor as accent,
+  hexColor as hex,
+  rgbColor as rgb,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";

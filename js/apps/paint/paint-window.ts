@@ -12,9 +12,9 @@ import { setOpaqueWindowKeyHandler, type KeySample } from "../../../sdk/platform
 import {
   RBox as Box,
   Canvas,
-  rAccent as accent,
-  rWindow as bgWindow,
-  rForeground as fg,
+  accentColor as accent,
+  windowColor as bgWindow,
+  foregroundColor as fg,
   type PointerSample,
 } from "../../../sdk/gui/toolkit.ts";
 import { decodeImage } from "../../../sdk/platform/canvas.ts";

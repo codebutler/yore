@@ -47,9 +47,9 @@ import {
   EmptyState,
   CodeEditor,
   bindRetained as bindWidget,
-  rAccent as accent,
-  rForeground as fg,
-  rWindow as bgWindow,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
   type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";

@@ -9,7 +9,7 @@ import {
   Tabs,
   signal,
   bindRetained as bindWidget,
-  rForeground as fg,
+  foregroundColor as fg,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";

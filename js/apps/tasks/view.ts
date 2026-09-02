@@ -16,10 +16,10 @@ import {
   StatusBar,
   bindKeyed,
   bindRetained as bindWidget,
-  rAccent as accent,
-  rForeground as fg,
-  rTransparent as transparent,
-  rWarning as warn,
+  accentColor as accent,
+  foregroundColor as fg,
+  transparentColor as transparent,
+  warningColor as warn,
   type PressSample,
 } from "../../../sdk/gui/toolkit.ts";
 import type { ThemeColor } from "../../../sdk/platform/renderer/types.ts";

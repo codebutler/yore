@@ -17,9 +17,9 @@ import {
   Select,
   Icon,
   ListRow,
-  rAccent as accent,
-  rForeground as fg,
-  rTransparent as transparent,
+  accentColor as accent,
+  foregroundColor as fg,
+  transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { APPS, eligibleSaverIds } from "../../app-registry.ts";

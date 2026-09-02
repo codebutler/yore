@@ -67,8 +67,8 @@ interface DialupKit {
   Box: ToolkitMod["RBox"];
   Icon: ToolkitMod["Icon"];
   Button: ToolkitMod["Button"];
-  accent: ToolkitMod["rAccent"];
-  fg: ToolkitMod["rForeground"];
+  accent: ToolkitMod["accentColor"];
+  fg: ToolkitMod["foregroundColor"];
   fr: ToolkitMod["fr"];
   autoLength: ToolkitMod["autoLength"];
 }
@@ -78,8 +78,8 @@ function loadKit(): Promise<DialupKit> {
     Box: m.RBox,
     Icon: m.Icon,
     Button: m.Button,
-    accent: m.rAccent,
-    fg: m.rForeground,
+    accent: m.accentColor,
+    fg: m.foregroundColor,
     fr: m.fr,
     autoLength: m.autoLength,
   })));

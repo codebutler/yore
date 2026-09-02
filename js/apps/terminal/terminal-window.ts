@@ -30,9 +30,9 @@ import { type KeySample } from "../../../sdk/platform/dom.ts";
 import {
   Box,
   Button,
-  rAccent as accent,
-  rForeground as fg,
-  rWarning as warning,
+  accentColor as accent,
+  foregroundColor as fg,
+  warningColor as warning,
 } from "../../../sdk/gui/toolkit.ts";
 import { createXtermRenderer } from "./renderer-xterm.ts";
 import { openSession } from "./session.ts";

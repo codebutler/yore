@@ -35,12 +35,12 @@ import {
   Dot,
   DataTable,
   retainedEach as each,
-  rAccent as accent,
-  rForeground as fg,
-  rSuccess as success,
-  rWarning as warn,
-  rInput as bgInput,
-  rTransparent as transparent,
+  accentColor as accent,
+  foregroundColor as fg,
+  successColor as success,
+  warningColor as warn,
+  inputColor as bgInput,
+  transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { on } from "../../bus.ts";

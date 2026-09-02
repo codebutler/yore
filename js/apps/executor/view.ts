@@ -3,7 +3,7 @@
 // handed to executor-window.ts/rootless-window.ts, which own the retained
 // Canvas surfaces and engine lifecycle.
 
-import { RBox as Box, RWindow as Window, rHex as hex } from "../../../sdk/gui/toolkit.ts";
+import { RBox as Box, RWindow as Window, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 

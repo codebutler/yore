@@ -8,7 +8,7 @@
 import {
   RWindow as Window,
   RBox as Box,
-  rHex as hex,
+  hexColor as hex,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";

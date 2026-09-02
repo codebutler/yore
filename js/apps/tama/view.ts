@@ -15,8 +15,8 @@ import {
   StatusBar,
   StatusToggle,
   RWindow as Window,
-  rAccent as accent,
-  rRgb as rgb,
+  accentColor as accent,
+  rgbColor as rgb,
   type CanvasPrimitive,
   type DragSample,
 } from "../../../sdk/gui/toolkit.ts";

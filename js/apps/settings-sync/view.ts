@@ -11,9 +11,9 @@ import {
   Input,
   EmptyState,
   retainedEach as each,
-  rAccent as accent,
+  accentColor as accent,
   autoLength,
-  rForeground as fg,
+  foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { pickPath } from "../../file-picker.ts";

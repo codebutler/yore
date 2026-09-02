@@ -18,9 +18,9 @@ import {
   ToolButton,
   Slider,
   Spacer,
-  rAccent as accent,
-  rForeground as fg,
-  rWindow as bgWindow,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
   type RWidget as Widget,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";

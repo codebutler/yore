@@ -27,9 +27,9 @@ import {
   IconButton,
   monoFont,
   Img,
-  rAccent as accent,
-  rForeground as fg,
-  rInput as input,
+  accentColor as accent,
+  foregroundColor as fg,
+  inputColor as input,
 } from "../../../sdk/gui/toolkit.ts";
 import { listUploads, type UploadAuditRow } from "../../nostr/audit.ts";
 import { blossomDelete, blossomServers } from "../../nostr/blossom.ts";

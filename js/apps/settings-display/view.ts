@@ -15,9 +15,9 @@ import {
   Legend,
   FormRow,
   GhostButton,
-  rForeground as fg,
-  rRgb as rgb,
-  rTransparent as transparent,
+  foregroundColor as fg,
+  rgbColor as rgb,
+  transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { hostsEnabled } from "../../html-canvas.ts";

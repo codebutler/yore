@@ -26,11 +26,11 @@ import {
   RButton as Button,
   RLabel as Label,
   RSpan as Span,
-  rAccent as accent,
-  rButton as bgButton,
-  rForeground as fg,
-  rInput as input,
-  rWarning as warning,
+  accentColor as accent,
+  buttonColor as bgButton,
+  foregroundColor as fg,
+  inputColor as input,
+  warningColor as warning,
 } from "../../sdk/gui/toolkit.ts";
 import type { WindowHandle } from "../../sdk/platform/window.ts";
 

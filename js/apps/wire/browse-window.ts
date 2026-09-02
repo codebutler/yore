@@ -16,9 +16,9 @@ import {
   RIcon as TableCellIcon,
   RSpan as Span,
   RSpan as TableCellSpan,
-  rAccent as accent,
-  rForeground as fg,
-  rWindow as bgWindow,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
   RWindow as Window,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

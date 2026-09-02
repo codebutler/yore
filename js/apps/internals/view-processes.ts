@@ -14,9 +14,9 @@ import {
   Button as CellButton,
   Icon as CellIcon,
   Span as CellSpan,
-  rAccent as accent,
-  rDanger as danger,
-  rForeground as fg,
+  accentColor as accent,
+  dangerColor as danger,
+  foregroundColor as fg,
   type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { on } from "../../bus.ts";

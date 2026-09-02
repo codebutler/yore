@@ -45,9 +45,9 @@ import {
   RBox as Box,
   Label,
   StatusBar,
-  rAccent as accent,
-  rForeground as fg,
-  rInput as input,
+  accentColor as accent,
+  foregroundColor as fg,
+  inputColor as input,
 } from "../../sdk/gui/toolkit.ts";
 import { createVM } from "../wren/index.ts";
 import {

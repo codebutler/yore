@@ -19,7 +19,7 @@ import {
   DataTable,
   Progress,
   Select,
-  rWindow as bgWindow,
+  windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

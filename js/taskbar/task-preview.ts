@@ -9,8 +9,8 @@ import {
   fg,
   Span,
   Widget,
-  rForeground as foregroundColor,
-  rWindow as windowColor,
+  foregroundColor,
+  windowColor,
 } from "../../sdk/gui/toolkit.ts";
 import { taskbarEdge } from "./edge.ts";
 

@@ -28,9 +28,9 @@ import {
   EngineSurface,
   InlineCode,
   Span,
-  rHex as hex,
-  rRgb as rgb,
-  rTransparent as transparent,
+  hexColor as hex,
+  rgbColor as rgb,
+  transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 import { setDevHook } from "../../../sdk/platform/dom.ts";
 import type { EngineHost } from "../../../sdk/platform/engine-host.ts";

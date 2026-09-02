@@ -22,10 +22,10 @@ import {
   Canvas,
   Icon,
   Span,
-  rAccent as accent,
-  rForeground as fg,
-  rRgb as rgb,
-  rTransparent as transparent,
+  accentColor as accent,
+  foregroundColor as fg,
+  rgbColor as rgb,
+  transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 
 const PX_PER_SEC = 60;

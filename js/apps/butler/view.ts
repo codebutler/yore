@@ -17,11 +17,11 @@ import {
   Label,
   Span,
   TextArea,
-  rForeground as fg,
-  rAccent as accent,
-  rInput as bgInput,
-  rWindow as bgWindow,
-  rTransparent as transparent,
+  foregroundColor as fg,
+  accentColor as accent,
+  inputColor as bgInput,
+  windowColor as bgWindow,
+  transparentColor as transparent,
   type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

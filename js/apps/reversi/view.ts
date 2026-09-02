@@ -11,11 +11,11 @@ import {
   RBox as Box,
   Label,
   Button,
-  rAccent as accent,
-  rBackground as background,
-  rForeground as fg,
-  rButton as bgButton,
-  rWindow as bgWindow,
+  accentColor as accent,
+  backgroundColor as background,
+  foregroundColor as fg,
+  buttonColor as bgButton,
+  windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 

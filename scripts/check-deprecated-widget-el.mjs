@@ -14,7 +14,6 @@ const ceilings = new Map([
   ["js/apps/dosbox/dosbox-window.ts", 1],
   ["js/apps/executor/executor-window.ts", 1],
   ["js/apps/executor/rootless-window.ts", 7],
-  ["js/apps/machines/backends/screen.ts", 2],
   ["js/apps/mandelbrot/index.ts", 1],
   ["js/apps/retro/retro-window.ts", 1],
   ["js/apps/scummvm/scummvm-window.ts", 1],

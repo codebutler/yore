@@ -12,9 +12,17 @@ export class DomCanvasSurface {
   #refocusDispose: (() => void) | null = null;
   #refocusPending = false;
   #refocusEnabled = false;
+  #nativeContext: CanvasRenderingContext2D | null = null;
+  readonly #pointerLockChange: () => void;
 
-  constructor(element: HTMLCanvasElement, state: CanvasSurfaceState) {
+  constructor(
+    element: HTMLCanvasElement,
+    state: CanvasSurfaceState,
+    onPointerLockChange: (locked: boolean) => void = () => {},
+  ) {
     this.#element = element;
+    this.#pointerLockChange = () => onPointerLockChange(this.#isPointerLocked());
+    document.addEventListener("pointerlockchange", this.#pointerLockChange);
     this.update(state);
   }
 
@@ -31,6 +39,7 @@ export class DomCanvasSurface {
     this.#refocusDispose?.();
     this.#refocusDispose = null;
     this.#refocusPending = false;
+    document.removeEventListener("pointerlockchange", this.#pointerLockChange);
   }
 
   command(action: CanvasSurfaceAction): RenderResult {
@@ -58,7 +67,7 @@ export class DomCanvasSurface {
           value: getComputedStyle(this.#element).getPropertyValue(action.property),
         };
       case "transfer-to-worker": {
-        if (this.#offscreen || this.#context || this.#workerOwned) {
+        if (this.#offscreen || this.#context || this.#nativeContext || this.#workerOwned) {
           throw new Error("Canvas: rendering control was already claimed");
         }
         const canvas = this.#element.transferControlToOffscreen();
@@ -68,11 +77,25 @@ export class DomCanvasSurface {
         this.#workerOwned = true;
         return { type: "canvas-transfer", canvas };
       }
+      case "blit-image-bitmap":
+        this.#ensureNativeContext().drawImage(action.bitmap, action.x, action.y);
+        return { type: "none" };
+      case "put-image-data":
+        this.#ensureNativeContext().putImageData(action.data, action.x, action.y);
+        return { type: "none" };
+      case "request-pointer-lock":
+        if (!this.#isPointerLocked()) this.#element.requestPointerLock?.();
+        return { type: "none" };
+      case "exit-pointer-lock":
+        if (this.#isPointerLocked()) document.exitPointerLock?.();
+        return { type: "none" };
     }
   }
 
   #ensureContext(willReadFrequently = false): OffscreenCanvasRenderingContext2D {
-    if (this.#workerOwned) throw new Error("Canvas: rendering control belongs to a worker");
+    if (this.#workerOwned || this.#nativeContext) {
+      throw new Error("Canvas: rendering control was already claimed");
+    }
     if (this.#context) return this.#context;
     const canvas = this.#element.transferControlToOffscreen();
     const context = canvas.getContext("2d", { willReadFrequently });
@@ -80,6 +103,22 @@ export class DomCanvasSurface {
     this.#offscreen = canvas;
     this.#context = context;
     return context;
+  }
+
+  #ensureNativeContext(): CanvasRenderingContext2D {
+    if (this.#offscreen || this.#context || this.#workerOwned) {
+      throw new Error("Canvas: rendering control was already claimed");
+    }
+    if (!this.#nativeContext) {
+      this.#nativeContext = this.#element.getContext("2d");
+      if (!this.#nativeContext) throw new Error("Canvas: 2d context unavailable");
+    }
+    return this.#nativeContext;
+  }
+
+  #isPointerLocked(): boolean {
+    const root = this.#element.getRootNode() as Document | ShadowRoot;
+    return (root.pointerLockElement ?? document.pointerLockElement) === this.#element;
   }
 
   #setBacking(width: number, height: number): void {

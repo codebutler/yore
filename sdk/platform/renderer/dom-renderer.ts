@@ -1820,7 +1820,9 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
   if (snapshot.kind === "canvas" && attachment.element instanceof HTMLCanvasElement) {
     const state = snapshot.state.content.canvasSurface;
     if (!state) throw new Error("retained canvas requires initial surface state");
-    const surface = new DomCanvasSurface(attachment.element, state);
+    const surface = new DomCanvasSurface(attachment.element, state, (locked) => {
+      tree.events({ type: "canvas-pointer-lock", id: attachment.id, locked });
+    });
     attachment.canvasSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
@@ -2551,6 +2553,8 @@ function installEventRouting(tree: DomTree, root: HTMLElement, installGlobal = t
             detail: event.detail,
             clientX: event.clientX,
             clientY: event.clientY,
+            movementX: event.movementX,
+            movementY: event.movementY,
             pressure: event.pressure,
             bounds: rect(target.element),
             modifiers: modifiers(event),
@@ -2876,10 +2880,14 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
         if (!(element instanceof HTMLCanvasElement)) {
           throw new Error("canvas-surface command requires a canvas element");
         }
-        current.canvasSurface ??= new DomCanvasSurface(element, {
-          fixed: false,
-          pixelated: false,
-        });
+        current.canvasSurface ??= new DomCanvasSurface(
+          element,
+          {
+            fixed: false,
+            pixelated: false,
+          },
+          (locked) => tree.events({ type: "canvas-pointer-lock", id: current.id, locked }),
+        );
         return current.canvasSurface.command(command.action);
       }
       case "media-player": {

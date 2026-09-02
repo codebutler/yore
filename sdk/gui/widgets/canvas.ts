@@ -23,7 +23,12 @@ export interface CanvasPointer {
   readonly y: number;
 }
 
-type CanvasMode = "unset" | "scene" | "imperative" | "worker";
+export interface CanvasBlitTarget {
+  putImageData(data: ImageData, x: number, y: number): void;
+  drawImageBitmap(bitmap: ImageBitmap, x: number, y: number): void;
+}
+
+type CanvasMode = "unset" | "scene" | "imperative" | "blit" | "worker";
 
 export class RCanvas extends RWidget {
   #width = 300;
@@ -37,6 +42,7 @@ export class RCanvas extends RWidget {
   #context: OffscreenCanvasRenderingContext2D | null = null;
   #contextOptions: { readonly willReadFrequently?: boolean };
   #size = signal<CanvasSize>({ w: 0, h: 0 });
+  #pointerLocked = false;
 
   constructor(contextOptions: { readonly willReadFrequently?: boolean } = {}) {
     super("canvas");
@@ -53,6 +59,9 @@ export class RCanvas extends RWidget {
         this.#size.set({ w: width, h: height });
       }
     });
+    this.onCanvasPointerLockEvent((event) => {
+      this.#pointerLocked = event.locked;
+    });
   }
 
   backing(width: number, height: number): this {
@@ -62,7 +71,7 @@ export class RCanvas extends RWidget {
     this.#size.set({ w: this.#width, h: this.#height });
     this.#commitSurface();
     if (this.#mode === "scene") this.#commitScene();
-    if (this.lifecycle === "mounted" && this.#mode === "imperative") {
+    if (this.lifecycle === "mounted" && (this.#mode === "imperative" || this.#mode === "blit")) {
       this.#write({ type: "set-backing", width: this.#width, height: this.#height });
     }
     return this;
@@ -92,7 +101,7 @@ export class RCanvas extends RWidget {
   }
 
   scene(primitives: readonly CanvasPrimitive[]): this {
-    if (this.#mode === "imperative" || this.#mode === "worker") {
+    if (this.#mode === "imperative" || this.#mode === "blit" || this.#mode === "worker") {
       throw new Error("Canvas: an imperative surface cannot become a retained scene");
     }
     this.#mode = "scene";
@@ -105,7 +114,7 @@ export class RCanvas extends RWidget {
   }
 
   context(): OffscreenCanvasRenderingContext2D {
-    if (this.#mode === "scene" || this.#mode === "worker") {
+    if (this.#mode === "scene" || this.#mode === "blit" || this.#mode === "worker") {
       throw new Error("Canvas: rendering control was already claimed");
     }
     this.#mode = "imperative";
@@ -131,6 +140,43 @@ export class RCanvas extends RWidget {
     this.#height = height;
     this.#size.set({ w: width, h: height });
     return result.canvas;
+  }
+
+  blitTarget(): CanvasBlitTarget {
+    if (this.#mode !== "unset" && this.#mode !== "blit") {
+      throw new Error("Canvas: rendering control was already claimed");
+    }
+    this.#mode = "blit";
+    return {
+      putImageData: (data, x, y) => {
+        this.#expectNone(this.#write({ type: "put-image-data", data, x, y }));
+      },
+      drawImageBitmap: (bitmap, x, y) => {
+        this.#expectNone(this.#write({ type: "blit-image-bitmap", bitmap, x, y }));
+      },
+    };
+  }
+
+  requestPointerLock(): this {
+    this.#expectNone(this.#write({ type: "request-pointer-lock" }));
+    return this;
+  }
+
+  exitPointerLock(): this {
+    this.#expectNone(this.#write({ type: "exit-pointer-lock" }));
+    return this;
+  }
+
+  isPointerLocked(): boolean {
+    return this.#pointerLocked;
+  }
+
+  onPointerLockChange(handler: (locked: boolean) => void): this {
+    return this.onCanvasPointerLockEvent((event) => handler(event.locked));
+  }
+
+  onFocusChange(handler: (focused: boolean) => void): this {
+    return this.onFocusEvent((event) => handler(event.focused));
   }
 
   dpr(): number {
@@ -169,7 +215,7 @@ export class RCanvas extends RWidget {
       | ((ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void),
   ): this {
     if (typeof value !== "function") return super.paint(value);
-    if (this.#mode === "scene" || this.#mode === "worker") {
+    if (this.#mode === "scene" || this.#mode === "blit" || this.#mode === "worker") {
       throw new Error("Canvas: rendering control was already claimed");
     }
     this.#mode = "imperative";
@@ -188,7 +234,7 @@ export class RCanvas extends RWidget {
   onFrame(
     fn: (dt: number, ctx: OffscreenCanvasRenderingContext2D, size: CanvasSize) => void,
   ): this {
-    if (this.#mode === "scene" || this.#mode === "worker") {
+    if (this.#mode === "scene" || this.#mode === "blit" || this.#mode === "worker") {
       throw new Error("Canvas: rendering control was already claimed");
     }
     this.#mode = "imperative";
@@ -248,5 +294,9 @@ export class RCanvas extends RWidget {
   #write(action: CanvasSurfaceAction): RenderResult {
     if (this.lifecycle !== "mounted") throw new Error("Canvas: surface is not mounted");
     return this.invokeRenderer({ type: "canvas-surface", id: this.id, action });
+  }
+
+  #expectNone(result: RenderResult): void {
+    if (result.type !== "none") throw new Error("renderer returned an unexpected canvas value");
   }
 }

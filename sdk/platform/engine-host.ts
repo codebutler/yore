@@ -493,67 +493,6 @@ export function loadClassicScript(url: string): Promise<HTMLScriptElement> {
   });
 }
 
-// ── the worker-blit canvas (Machines' v86/qemu backends) ────────────────
-//
-// Distinct from the GUI `Canvas` Widget: that Widget calls
-// `transferControlToOffscreen()`, which PINS the element's intrinsic
-// `width`/`height` content ATTRIBUTES at transfer time — later resizes go
-// through the offscreen context only and never touch the element's own
-// attributes again. Machines' v86/qemu backends need the OPPOSITE: the
-// guest's native resolution changes at runtime (text→graphical mode, a
-// Settings change), and `screen-host.ts`'s `fitWindowToGuest` re-fits the
-// yore-window by watching the visible canvas's `width`/`height` ATTRIBUTES
-// with a `MutationObserver` — so the backing store must stay a plain,
-// never-transferred 2D canvas whose size is driven through ordinary
-// attribute writes (`setSize`), exactly like a classic un-transferred
-// canvas always has.
-
-/** The narrow 2D-draw surface `BlitCanvas.ctx()` hands out — the two
- *  primitives Machines' worker-blit backends draw with (a decoded
- *  `ImageBitmap` frame, or a raw pixel buffer for a SAB-backed engine).
- *  Never the raw `CanvasRenderingContext2D` type. */
-export interface BlitCanvas2D {
-  putImageData(data: ImageData, x: number, y: number): void;
-  drawImageBitmap(bmp: ImageBitmap, x: number, y: number): void;
-}
-
-export interface BlitCanvas {
-  /** The canvas node handle — append/style/attr it like any other `HTMLElement`. */
-  readonly el: HTMLElement;
-  /** Set the canvas's `width`/`height` content ATTRIBUTES (never transferred
-   *  offscreen, so this is a live resize an external `MutationObserver`
-   *  keeps seeing — see the module note above). */
-  setSize(w: number, h: number): void;
-  ctx(): BlitCanvas2D;
-}
-
-/** Create a fresh, detached, never-transferred on-screen 2D canvas for a
- *  worker-driven "blit frames the host receives over postMessage" guest
- *  screen. Append `.el` wherever it belongs (`mountGuestScreen`, typically)
- *  and size it with `setSize`, never by writing `.el`'s attrs directly. */
-export function createBlitCanvas(): BlitCanvas {
-  const el = document.createElement("canvas");
-  const raw = el;
-  if (!(raw instanceof HTMLCanvasElement)) {
-    throw new Error("engine-host: created element is not a <canvas>");
-  }
-  const ctx2d = raw.getContext("2d");
-  if (!ctx2d) throw new Error("engine-host: 2d context unavailable");
-  return {
-    el,
-    setSize(w: number, h: number): void {
-      el.setAttribute("width", String(w));
-      el.setAttribute("height", String(h));
-    },
-    ctx(): BlitCanvas2D {
-      return {
-        putImageData: (data, x, y) => ctx2d.putImageData(data, x, y),
-        drawImageBitmap: (bmp, x, y) => ctx2d.drawImage(bmp, x, y),
-      };
-    },
-  };
-}
-
 /** Inject a `<style id="…">` into `document.head` containing `css`, once per
  *  id (idempotent — a page-lifetime resource). For CSS a program needs
  *  available document-WIDE rather than scoped to any one app's shadow root —

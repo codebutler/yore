@@ -1228,6 +1228,70 @@ test("retained Canvas records a value-only fixed-backing scene", () => {
   canvas.dispose();
 });
 
+test("retained Canvas keeps dynamic blits and pointer lock renderer-owned", () => {
+  const renderer = new RecordingRenderer();
+  const locks: boolean[] = [];
+  const moves: Array<[number, number]> = [];
+  const canvas = new Canvas()
+    .backing(720, 400)
+    .onPointerStream({
+      onMove: (sample) => moves.push([sample.movementX, sample.movementY]),
+    })
+    .onPointerLockChange((locked) => locks.push(locked));
+  canvas.mount(renderer, "blit-canvas");
+
+  const bitmap = { close() {} } as ImageBitmap;
+  canvas.blitTarget().drawImageBitmap(bitmap, 4, 8);
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "canvas-surface",
+    id: canvas.id,
+    action: { type: "blit-image-bitmap", bitmap, x: 4, y: 8 },
+  });
+
+  canvas.setBacking(1024, 768).requestPointerLock();
+  expect(renderer.commands.slice(-2)).toEqual([
+    {
+      type: "canvas-surface",
+      id: canvas.id,
+      action: { type: "set-backing", width: 1024, height: 768 },
+    },
+    {
+      type: "canvas-surface",
+      id: canvas.id,
+      action: { type: "request-pointer-lock" },
+    },
+  ]);
+  renderer.emit({ type: "canvas-pointer-lock", id: canvas.id, locked: true });
+  expect(canvas.isPointerLocked()).toBe(true);
+  expect(locks).toEqual([true]);
+
+  renderer.emit({
+    type: "pointer",
+    id: canvas.id,
+    phase: "move",
+    pointerId: 1,
+    pointerType: "mouse",
+    primary: true,
+    button: 0,
+    buttons: 0,
+    detail: 0,
+    clientX: 100,
+    clientY: 80,
+    movementX: 7,
+    movementY: -3,
+    pressure: 0,
+    bounds: { left: 0, top: 0, right: 720, bottom: 400, width: 720, height: 400 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(moves).toEqual([[7, -3]]);
+  canvas.exitPointerLock();
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "canvas-surface",
+    id: canvas.id,
+    action: { type: "exit-pointer-lock" },
+  });
+});
+
 test("retained StatusToggle binds pressed state, icon, tooltip, and activation", () => {
   const renderer = new RecordingRenderer();
   const muted = signal(false);

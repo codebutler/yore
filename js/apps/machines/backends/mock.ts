@@ -3,13 +3,8 @@
 // deterministically. Hidden from the production gallery (see registry.js).
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
-// tsconfig.nodom.json. `container` (the boot() handout) stays an opaque
-// `Host` — `screen.ts`'s `mountGuestScreen` does the one unavoidable
-// `.mount()` call. The canvas itself is the GUI `Canvas` Widget
-// (this backend draws directly with `ctx()`, never hands the element to code
-// that would call `getContext` on it a second time, so transferring control
-// offscreen is safe here — unlike minivmac/basiliskii, which hand their
-// canvas to `js/wasm-worker/`'s own `getContext` call).
+// tsconfig.nodom.json. The backend composes a retained Canvas and draws through
+// its renderer-owned surface; no native node is handed to app code.
 
 import { Canvas } from "../../../../sdk/gui/toolkit.ts";
 import { mountGuestScreen } from "./screen.ts";
@@ -52,14 +47,25 @@ export const mockBackend: Backend = {
     const overlaySize = diskOverlay instanceof Blob ? diskOverlay.size : 0;
     (globalThis as { __mockLastDiskOverlaySize?: number }).__mockLastDiskOverlaySize = overlaySize;
 
-    const ctx = cv.ctx();
-    ctx.fillStyle = "#000";
-    ctx.fillRect(0, 0, 320, 200);
-    ctx.fillStyle = "#3f6";
-    ctx.font = "16px monospace";
-    ctx.fillText(`MOCK VM: ${profile.name}`, 12, 30);
-    if (overlaySize > 0) ctx.fillText(`overlay: ${overlaySize}b`, 12, 50);
-
+    const source = new OffscreenCanvas(320, 200);
+    const ctx = source.getContext("2d");
+    if (!ctx) throw new Error("mock backend: 2d context unavailable");
+    const draw = ctx;
+    const blit = cv.blitTarget();
+    let cdStatus: string | null = null;
+    function renderFrame(): void {
+      draw.fillStyle = "#000";
+      draw.fillRect(0, 0, 320, 200);
+      draw.fillStyle = "#3f6";
+      draw.font = "16px monospace";
+      draw.fillText(`MOCK VM: ${profile.name}`, 12, 30);
+      if (overlaySize > 0) draw.fillText(`overlay: ${overlaySize}b`, 12, 50);
+      if (cdStatus) draw.fillText(cdStatus, 12, 70);
+      const bitmap = source.transferToImageBitmap();
+      blit.drawImageBitmap(bitmap, 0, 0);
+      bitmap.close();
+    }
+    renderFrame();
     let paused = false;
     // Cycle device LEDs so screenshots/tests can exercise the activity flash
     // without a real guest. Destroy clears the timer.
@@ -89,13 +95,13 @@ export const mockBackend: Backend = {
       // indicator menu (Insert CD Image… / Eject) without booting a real v86.
       async insertCd(image) {
         activity.pulse("cdrom", "cdrom");
-        ctx.fillStyle = "#3f6";
-        ctx.fillText(`CD inserted: ${image.byteLength} bytes`, 12, 60);
+        cdStatus = `CD inserted: ${image.byteLength} bytes`;
+        renderFrame();
       },
       async ejectCd() {
         activity.pulse("cdrom", "cdrom");
-        ctx.fillStyle = "#000";
-        ctx.fillRect(0, 50, 320, 20);
+        cdStatus = null;
+        renderFrame();
       },
       pause() {
         paused = true;
@@ -106,10 +112,8 @@ export const mockBackend: Backend = {
         cv.opacity(1);
       },
       reset() {
-        ctx.fillStyle = "#000";
-        ctx.fillRect(0, 0, 320, 200);
-        ctx.fillStyle = "#3f6";
-        ctx.fillText(`MOCK VM: ${profile.name}`, 12, 30);
+        cdStatus = null;
+        renderFrame();
       },
       async saveState() {
         return new Blob([new Uint8Array([paused ? 1 : 0])]);

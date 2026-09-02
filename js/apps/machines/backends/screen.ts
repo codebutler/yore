@@ -5,15 +5,11 @@
 // overflow) and letterbox sizing on the canvas (scale to fit, preserve
 // aspect, never upscale past the guest's native resolution, never scroll).
 //
-// Widget modifiers style Canvas-owned screens. The remaining blit hosts still
-// supply native canvases through the temporary compatibility branch below,
-// while guest geometry is published as plain values for window fitting.
-//
-// DOM-free: uses HTMLElement primitives from sdk/platform/dom.ts.
+// Guest geometry is published as plain values for window fitting; every
+// backend supplies a retained Canvas and native realization stays private.
 
 import { Box, Canvas } from "../../../../sdk/gui/toolkit.ts";
 
-import { ATTR_CAPTURE_INPUT } from "../../../input-capture.ts";
 import type { GuestDisplay } from "./backend-types.ts";
 
 export interface GuestScreenMount extends GuestDisplay {
@@ -55,32 +51,20 @@ class MountedGuestScreen implements GuestScreenMount {
 
 /**
  * Wrap `canvas` in a centering letterbox and mount it into `container`.
- * Canvas widgets remain owned by the Widget tree; existing native blit
- * canvases retain their current driver ownership until those hosts migrate.
+ * The Canvas remains owned by the retained Widget tree.
  */
 export function mountGuestScreen(
   container: Box,
-  canvas: Canvas | HTMLElement,
+  canvas: Canvas,
   initialSize: { width: number; height: number },
 ): GuestScreenMount {
   const screen = new Box().absolute().inset(0).flexRow().items("center").justify("center");
 
-  if (canvas instanceof Canvas) {
-    canvas.w("auto").h("auto").maxW("100%").maxH("100%").pixelated();
-    // Host Start-menu shortcuts (Meta tap / Ctrl+Esc) must yield while this
-    // canvas holds keyboard focus — see isInputCaptured() in input-capture.ts.
-    canvas.capturesInput();
-    screen.child(canvas);
-  } else {
-    canvas.style.setProperty("display", "block");
-    canvas.style.setProperty("width", "auto");
-    canvas.style.setProperty("height", "auto");
-    canvas.style.setProperty("max-width", "100%");
-    canvas.style.setProperty("max-height", "100%");
-    canvas.style.setProperty("image-rendering", "pixelated");
-    canvas.setAttribute(ATTR_CAPTURE_INPUT, "");
-    screen.__deprecated_el.append(canvas);
-  }
+  canvas.w("auto").h("auto").maxW("100%").maxH("100%").pixelated();
+  // Host Start-menu shortcuts (Meta tap / Ctrl+Esc) must yield while this
+  // canvas holds keyboard focus — see isInputCaptured() in input-capture.ts.
+  canvas.capturesInput();
+  screen.child(canvas);
   container.child(screen);
   return new MountedGuestScreen(screen, initialSize);
 }

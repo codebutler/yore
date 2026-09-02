@@ -156,6 +156,7 @@ function interactionFor(type: RetainedEvent["type"]): keyof InteractionState {
   if (type === "flash-open-file") return "flashOpenFile";
   if (type === "flash-status") return "flashStatus";
   if (type === "flash-state") return "flashState";
+  if (type === "canvas-pointer-lock") return "canvasPointerLock";
   return type;
 }
 
@@ -510,6 +511,13 @@ export class RetainedNode {
     phase: RetainedEventPhase = "bubble",
   ): this {
     return this.#on("flash-state", handler, phase);
+  }
+
+  onCanvasPointerLockEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "canvas-pointer-lock" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("canvas-pointer-lock", handler, phase);
   }
 
   onScrollEvent(

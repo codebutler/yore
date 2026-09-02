@@ -366,7 +366,21 @@ export type CanvasSurfaceAction =
   | { readonly type: "fit-backing" }
   | { readonly type: "client-box" }
   | { readonly type: "computed-style"; readonly property: string }
-  | { readonly type: "transfer-to-worker"; readonly width: number; readonly height: number };
+  | { readonly type: "transfer-to-worker"; readonly width: number; readonly height: number }
+  | {
+      readonly type: "blit-image-bitmap";
+      readonly bitmap: ImageBitmap;
+      readonly x: number;
+      readonly y: number;
+    }
+  | {
+      readonly type: "put-image-data";
+      readonly data: ImageData;
+      readonly x: number;
+      readonly y: number;
+    }
+  | { readonly type: "request-pointer-lock" }
+  | { readonly type: "exit-pointer-lock" };
 
 export interface BorderState {
   readonly width: number;
@@ -836,6 +850,7 @@ export interface InteractionState {
   readonly flashOpenFile?: boolean;
   readonly flashStatus?: boolean;
   readonly flashState?: boolean;
+  readonly canvasPointerLock?: boolean;
 }
 
 export interface RetainedState {
@@ -1126,6 +1141,7 @@ export type RetainedEvent =
       readonly id: WidgetId;
       readonly state: FlashConsoleState;
     }
+  | { readonly type: "canvas-pointer-lock"; readonly id: WidgetId; readonly locked: boolean }
   | {
       readonly type: "scroll";
       readonly id: WidgetId;
@@ -1155,6 +1171,8 @@ export type RetainedEvent =
       readonly detail?: number;
       readonly clientX: number;
       readonly clientY: number;
+      readonly movementX: number;
+      readonly movementY: number;
       readonly pressure: number;
       readonly bounds: Rect;
       readonly modifiers: EventModifiers;

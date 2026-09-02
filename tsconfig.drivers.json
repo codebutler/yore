@@ -24,7 +24,6 @@
     "js/apps/executor/executor-window.ts",
     "js/apps/executor/rootless-window.ts",
     "js/apps/flash/player.ts",
-    "js/apps/machines/backends/screen.ts",
     "js/apps/machines/screen-host.ts",
     "js/apps/omnia/reader-host.ts",
     "js/apps/retro/retro-window.ts",

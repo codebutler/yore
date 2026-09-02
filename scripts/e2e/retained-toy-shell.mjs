@@ -53,7 +53,25 @@ try {
   await wallpaper.waitFor({ state: "visible" });
   const wallpaperGeometry = await wallpaper.boundingBox();
   assert.deepEqual(wallpaperGeometry, { x: 0, y: 0, width: 1024, height: 768 });
-  await page.keyboard.press("Space");
+  await page.waitForFunction(() => window.__kbStack?.().includes("snake"));
+  assert.equal(await page.evaluate(() => window.__kbStack?.()[0]), "snake");
+  // Let the retained canvas's initial ResizeObserver settle; game resize
+  // deliberately resets the board (including pause state).
+  await page.waitForTimeout(300);
+  assert.equal(
+    await page.evaluate(() =>
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: " ",
+          code: "Space",
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+        }),
+      ),
+    ),
+    false,
+  );
   await page.waitForTimeout(100);
   await page.screenshot({
     path: `${out}/pc950-toy-wallpaper-${label}.png`,

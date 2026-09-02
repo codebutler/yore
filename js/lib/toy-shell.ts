@@ -66,7 +66,10 @@ import {
   type PointerStreamOpts,
 } from "../../sdk/platform/dom.ts";
 import type { CanvasSurface, CanvasBox } from "../../sdk/platform/canvas.ts";
-import { Box, Canvas, StatusBar, Toolbar } from "../../sdk/gui/toolkit.ts";
+import { RBox as Box } from "../../sdk/gui/widgets/box.ts";
+import { RCanvas as Canvas } from "../../sdk/gui/widgets/canvas.ts";
+import { RStatusBar as StatusBar } from "../../sdk/gui/widgets/status-bar.ts";
+import { RToolbar as Toolbar } from "../../sdk/gui/widgets/toolbar.ts";
 import { mountRetainedToDocumentBody } from "../../sdk/platform/retained-portal.ts";
 import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import { pushHandler } from "../keyboard.ts";

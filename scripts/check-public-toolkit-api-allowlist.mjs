@@ -281,9 +281,7 @@ export const ALLOWED_PUBLIC_SIGNATURE_FINDINGS = new Set([
  * source-file|module-specifier and values are imported=local bindings. This
  * catches a new binding in an already-known module as well as a new path.
  */
-export const ALLOWED_APP_IMPLEMENTATION_IMPORTS = new Map([
-  ["js/taskbar/index.ts|../../sdk/gui/widgets/widget.ts", ["rAccent=rAccent"]],
-]);
+export const ALLOWED_APP_IMPLEMENTATION_IMPORTS = new Map([]);
 
 /** Imports of the transitional retained-widgets barrel, including tests. */
 export const ALLOWED_RETAINED_BARREL_IMPORTS = new Set([

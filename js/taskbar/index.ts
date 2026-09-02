@@ -4,9 +4,17 @@
 
 import { isMobile } from "../mobile.ts";
 import { createDesktopBuzz } from "../virtual-desktops.ts";
-import { Box, Icon, Widget, accent, bgWindow, computed, fg } from "../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Icon,
+  Widget,
+  accent,
+  bgWindow,
+  computed,
+  fg,
+  rAccent as borderAccent,
+} from "../../sdk/gui/toolkit.ts";
 import { effect } from "../../sdk/gui/reactive.ts";
-import { rAccent } from "../../sdk/gui/widgets/widget.ts";
 import { adoptTaskbarStyles } from "../../sdk/gui/taskbar.ts";
 import { mountToDocumentBody } from "../../sdk/platform/dom.ts";
 import { applyEdge, edgeForPoint, getEdge, initEdge, isVertical, taskbarEdge } from "./edge.ts";
@@ -173,8 +181,8 @@ export function initTaskbar(): Widget {
         .gap(mobile || upright ? 0 : 8)
         .padY(upright ? 4 : 0)
         .padX(upright ? 0 : mobile ? 12 : 10)
-        .borderLeft(rAccent(0.35), upright ? 0 : 1)
-        .borderTop(rAccent(0.35), upright ? 1 : 0);
+        .borderLeft(borderAccent(0.35), upright ? 0 : 1)
+        .borderTop(borderAccent(0.35), upright ? 1 : 0);
     }),
   );
   const buzz = createDesktopBuzz().controlId("yore-desktop-buzz");
@@ -186,8 +194,8 @@ export function initTaskbar(): Widget {
       buzz
         .padY(upright ? 9 : 0)
         .padX(upright ? 0 : 9)
-        .borderLeft(rAccent(0.35), upright ? 0 : 1)
-        .borderTop(rAccent(0.35), upright ? 1 : 0);
+        .borderLeft(borderAccent(0.35), upright ? 0 : 1)
+        .borderTop(borderAccent(0.35), upright ? 1 : 0);
     }),
   );
   const showDesktop = createShowDesktop().controlId("yore-show-desktop");
@@ -199,8 +207,8 @@ export function initTaskbar(): Widget {
       showDesktop
         .padY(upright ? 8 : 0)
         .padX(upright ? 0 : 8)
-        .borderLeft(rAccent(0.35), upright ? 0 : 1)
-        .borderTop(rAccent(0.35), upright ? 1 : 0);
+        .borderLeft(borderAccent(0.35), upright ? 0 : 1)
+        .borderTop(borderAccent(0.35), upright ? 1 : 0);
     }),
   );
 

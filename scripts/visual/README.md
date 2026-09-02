@@ -1,5 +1,7 @@
 # Visual regression — screenshot every window, diff before/after
 
+> **Legacy capture driver:** `shoot-windows.mjs` currently drives Playwright directly. Do not add new capture flows to it or use it for agent-driven migration verification. Repository policy uses `agent-browser` as the sole browser driver; migrate this capture layer to agent-browser before extending it. The PNG diff and report utilities remain browser-independent and usable.
+
 Catches per-app styling regressions (e.g. from the shadow-DOM isolation
 work) by launching **every** window — app windows *and* secondary/system
 windows — screenshotting each, and diffing two git revs pixel-by-pixel.

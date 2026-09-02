@@ -47,6 +47,7 @@ import {
   rAccent as accent,
   rForeground as fg,
   rWindow as bgWindow,
+  em,
   percent,
   rTransparent as transparent,
   type ContextPressSample,
@@ -561,7 +562,7 @@ function beaconView(
               .bg(accent(0.2))
               .color(accent(1))
               .padX(6)
-              .size(12)
+              .size(em(0.85))
               .text(String(count))
           : undefined,
       onContext: feedContextMenu(value),
@@ -677,7 +678,7 @@ function beaconView(
       }),
     );
 
-    const meta = new Label().opacity(0.55).size(13).clip().ellipsis().nowrap();
+    const meta = new Label().opacity(0.55).size(em(0.9)).clip().ellipsis().nowrap();
     meta.own(
       effect(() => {
         dataTick.get(); // roster/subs changes can update the author's display name

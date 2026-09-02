@@ -62,16 +62,6 @@ const attentionPulse = keyframes("yore-tray-pulse", {
 
 const snapshot = (record: TrayRecord): TrayIconSpec => untrack(() => record.spec.get());
 
-// The classic tray always painted the permanent volume control first and the
-// network status last, with app registrations between them. Retained app
-// startup is concurrent, so preserve that visible order explicitly instead
-// of letting module timing reshuffle the taskbar.
-function orderedRecords(records: readonly TrayRecord[]): TrayRecord[] {
-  const rank = (record: TrayRecord) =>
-    record.id === "volume" ? -1 : record.id === "network" ? 1 : 0;
-  return [...records].sort((left, right) => rank(left) - rank(right));
-}
-
 function glyphWidget(source: { get(): TrayIconSpec }): Box {
   const size = isMobile() ? 22 : 16;
   const slot = new Box().inlineFlex().items("center").justify("center").w(size).h(size);
@@ -354,10 +344,7 @@ export function add(spec: TrayIconSpec): void {
   }
   const next = { id: spec.id, spec: signal({ ...spec }) };
   records.set(spec.id, next);
-  const rendered = orderedRecords([
-    ...renderedRecords.get().filter((record) => record.id !== spec.id),
-    next,
-  ]);
+  const rendered = [...renderedRecords.get().filter((record) => record.id !== spec.id), next];
   renderedRecords.set(rendered);
   count.set(records.size);
 }
@@ -406,7 +393,7 @@ export function remove(id: string): void {
 }
 
 export function flushPending(): void {
-  renderedRecords.set(orderedRecords([...records.values()]));
+  renderedRecords.set([...records.values()]);
 }
 
 export function finishBootstrap(): void {

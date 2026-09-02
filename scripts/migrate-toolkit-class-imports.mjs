@@ -1,12 +1,15 @@
 #!/usr/bin/env bun
-// Mechanical #950 import migration.
-//
-// This intentionally changes only the imported binding spans.  It does not
-// print a new source file, so comments, whitespace, and the rest of the file
-// remain byte-for-byte unchanged.
-
+// Mechanical #950 import migration. TypeScript locates tokens; text edits
+// preserve comments and formatting outside the changed import declarations.
 import ts from "typescript-api";
-import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 
 const LEGACY_TO_RETAINED = new Map([
@@ -15,181 +18,666 @@ const LEGACY_TO_RETAINED = new Map([
   ["Window", "RWindow"],
   ["SplitView", "RSplitView"],
 ]);
+const HELPER_ALIASES = new Map([
+  ["rAccent", "accent"],
+  ["rForeground", "fg"],
+  ["rBackground", "background"],
+  ["rWindow", "bgWindow"],
+  ["rButton", "bgButton"],
+  ["rInput", "input"],
+  ["rRgb", "rgb"],
+  ["rHex", "hex"],
+  ["rTransparent", "transparent"],
+  ["rSuccess", "success"],
+  ["rWarning", "warning"],
+  ["rDanger", "danger"],
+  ["rInherit", "inherit"],
+]);
 const TOOLKIT_SUFFIX = "sdk/gui/toolkit.ts";
 const root = process.cwd();
 
-function usage() {
-  return [
-    "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] <file.ts|file.tsx>...",
-    "",
-    "Migrates named Widget, Box, Window, and SplitView imports from sdk/gui/toolkit.ts.",
-    "The default mode prints a plan/diff; pass --write to update files.",
-  ].join("\n");
+function widgetExports() {
+  const result = new Map();
+  const directory = resolve(root, "sdk/gui/widgets");
+  if (!existsSync(directory)) return result;
+  for (const filename of readdirSync(directory).filter((name) => name.endsWith(".ts"))) {
+    const file = ts.createSourceFile(
+      resolve(directory, filename),
+      readFileSync(resolve(directory, filename), "utf8"),
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    const names = new Set();
+    for (const statement of file.statements) {
+      if (
+        ts.isExportDeclaration(statement) &&
+        statement.exportClause &&
+        ts.isNamedExports(statement.exportClause)
+      )
+        for (const item of statement.exportClause.elements) {
+          // In `export { Implementation as Public }`, `name` is the public
+          // export. The direct declaration is handled separately below.
+          names.add(item.name.text);
+        }
+      if (!statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword))
+        continue;
+      if (
+        ts.isClassDeclaration(statement) ||
+        ts.isFunctionDeclaration(statement) ||
+        ts.isInterfaceDeclaration(statement) ||
+        ts.isTypeAliasDeclaration(statement)
+      ) {
+        if (statement.name) names.add(statement.name.text);
+      } else if (ts.isVariableStatement(statement))
+        for (const item of statement.declarationList.declarations)
+          if (ts.isIdentifier(item.name)) names.add(item.name.text);
+    }
+    result.set(filename, names);
+  }
+  return result;
 }
+const WIDGET_EXPORTS = widgetExports();
+
+function toolkitExports() {
+  const path = resolve(root, "sdk/gui/toolkit.ts");
+  if (!existsSync(path)) return new Set();
+  const file = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
+  const names = new Set();
+  for (const statement of file.statements) {
+    if (
+      ts.isExportDeclaration(statement) &&
+      statement.exportClause &&
+      ts.isNamedExports(statement.exportClause)
+    ) {
+      for (const item of statement.exportClause.elements) {
+        // `name` is the exported name. An implementation is recognized only
+        // when the source also exports it directly.
+        names.add(item.name.text);
+      }
+    }
+    if (!statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword))
+      continue;
+    if (
+      ts.isClassDeclaration(statement) ||
+      ts.isFunctionDeclaration(statement) ||
+      ts.isInterfaceDeclaration(statement) ||
+      ts.isTypeAliasDeclaration(statement)
+    ) {
+      if (statement.name) names.add(statement.name.text);
+    } else if (ts.isVariableStatement(statement)) {
+      for (const item of statement.declarationList.declarations)
+        if (ts.isIdentifier(item.name)) names.add(item.name.text);
+    }
+  }
+  return names;
+}
+const TOOLKIT_EXPORTS = toolkitExports();
 
 export function parseArgs(args) {
   let write = false;
   const paths = [];
   for (const arg of args) {
-    if (arg === "--write") {
-      write = true;
-    } else if (arg === "--help" || arg === "-h") {
-      return { help: true, write, paths };
-    } else if (arg.startsWith("-")) {
-      throw new Error(`unknown argument: ${arg}`);
-    } else {
-      paths.push(arg);
-    }
+    if (arg === "--write") write = true;
+    else if (arg === "--help" || arg === "-h") return { help: true, write, paths };
+    else if (arg.startsWith("-")) throw new Error(`unknown argument: ${arg}`);
+    else paths.push(arg);
   }
-  if (paths.length === 0) throw new Error("at least one .ts or .tsx path is required");
+  if (!paths.length) throw new Error("at least one .ts or .tsx path is required");
   return { help: false, write, paths };
 }
-
 function isInsideRoot(path) {
   const rel = relative(root, path);
   return rel === "" || (rel !== ".." && !rel.startsWith("../") && !isAbsolute(rel));
 }
-
 function resolveInputPath(input) {
   const path = resolve(root, input);
   if (!isInsideRoot(path)) throw new Error(`path is outside the repository: ${input}`);
   if (!/\.(?:ts|tsx)$/.test(path)) throw new Error(`path must end in .ts or .tsx: ${input}`);
   if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`file not found: ${input}`);
-
-  // Do not allow a repository-looking symlink to make the command edit a
-  // file outside the repository.
-  const realPath = realpathSync(path);
-  if (!isInsideRoot(realPath)) throw new Error(`path resolves outside the repository: ${input}`);
+  if (!isInsideRoot(realpathSync(path)))
+    throw new Error(`path resolves outside the repository: ${input}`);
   return path;
 }
-
 function sourceKind(path) {
   return path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
 }
+function isToolkitModule(value) {
+  return value.endsWith(TOOLKIT_SUFFIX);
+}
+function canonicalWidgetModule(value) {
+  const match = /^(.*\/sdk\/gui)\/widgets\/[^/]+\.ts([?#].*)?$/.exec(value);
+  return match ? `${match[1]}/toolkit.ts${match[2] ?? ""}` : null;
+}
+function importedText(element) {
+  return (element.propertyName ?? element.name).text;
+}
+function localText(element) {
+  return element.name.text;
+}
+function typeOnly(element, statement) {
+  return Boolean(statement.importClause?.isTypeOnly || element.isTypeOnly);
+}
+function naturalAlias(imported) {
+  return (
+    HELPER_ALIASES.get(imported) ??
+    (imported.startsWith("R") && imported.length > 1 ? imported.slice(1) : null)
+  );
+}
+function hasInlineComment(statement, text) {
+  return /\/\/|\/\*/.test(text.slice(statement.getStart(), statement.end));
+}
+function key(imported, local, isType) {
+  return `${imported}\u0000${local}\u0000${isType ? "type" : "value"}`;
+}
+class MigrationError extends Error {}
 
-function importChange(element) {
+function legacyChange(element, source) {
   const imported = element.propertyName ?? element.name;
-  const oldName = imported.text;
-  const newName = LEGACY_TO_RETAINED.get(oldName);
-  if (!newName) return null;
-
-  // For `Box as Foo`, replace only `Box`, retaining the local app name.  For
-  // `Box`, replace the complete local binding with `RBox as Box`.
-  if (element.propertyName) {
-    const sourceText = imported.getText();
-    const replacement = ts.isStringLiteral(imported)
-      ? `${sourceText[0]}${newName}${sourceText[sourceText.length - 1]}`
-      : newName;
-    return {
-      start: imported.getStart(),
-      end: imported.getEnd(),
-      replacement,
-      before: sourceText,
-      after: replacement,
-    };
-  }
-  return {
-    start: element.name.getStart(),
-    end: element.name.getEnd(),
-    replacement: `${newName} as ${element.name.text}`,
-    before: element.name.getText(),
-    after: `${newName} as ${element.name.text}`,
+  const replacementName = LEGACY_TO_RETAINED.get(imported.text);
+  if (!replacementName) return null;
+  const before = source.slice(imported.getStart(), imported.end);
+  const replacement = element.propertyName
+    ? ts.isStringLiteral(imported)
+      ? `${before[0]}${replacementName}${before[before.length - 1]}`
+      : replacementName
+    : `${replacementName} as ${element.name.text}`;
+  return { start: imported.getStart(), end: imported.end, replacement, before, after: replacement };
+}
+function semanticElement(element, source) {
+  const imported = importedText(element);
+  const alias = naturalAlias(imported);
+  if (!alias || element.propertyName) return source.slice(element.getStart(), element.end);
+  const raw = source.slice(element.name.getStart(), element.name.end);
+  const name = ts.isStringLiteral(element.name)
+    ? `${raw[0]}${imported}${raw[raw.length - 1]}`
+    : raw;
+  return `${name} as ${alias}`;
+}
+function semanticName(element, source) {
+  const imported = importedText(element);
+  const alias = naturalAlias(imported);
+  if (!alias || element.propertyName)
+    return source.slice(element.name.getStart(), element.name.end);
+  const raw = source.slice(element.name.getStart(), element.name.end);
+  const name = ts.isStringLiteral(element.name)
+    ? `${raw[0]}${imported}${raw[raw.length - 1]}`
+    : raw;
+  return `${name} as ${alias}`;
+}
+function canonicalElementChange(element, source) {
+  const legacy = legacyChange(element, source);
+  if (legacy) return legacy;
+  if (element.propertyName || !naturalAlias(importedText(element))) return null;
+  const before = source.slice(element.name.getStart(), element.name.end);
+  const replacement = semanticName(element, source);
+  return before === replacement
+    ? null
+    : {
+        start: element.name.getStart(),
+        end: element.name.end,
+        replacement,
+        before,
+        after: replacement,
+      };
+}
+function editElements(source, elements, mapper) {
+  return elements.flatMap((element) => {
+    const before = source.slice(element.name.getStart(), element.name.end);
+    const replacement = mapper(element);
+    return before === replacement
+      ? []
+      : [
+          {
+            start: element.name.getStart(),
+            end: element.name.end,
+            replacement,
+            before,
+            after: replacement,
+          },
+        ];
+  });
+}
+function applyEdits(source, edits) {
+  return [...edits]
+    .sort((a, b) => b.start - a.start)
+    .reduce(
+      (result, edit) => result.slice(0, edit.start) + edit.replacement + result.slice(edit.end),
+      source,
+    );
+}
+function applyRangeEdits(source, start, end, edits) {
+  const range = source.slice(start, end);
+  return applyEdits(
+    range,
+    edits.map((edit) => ({ ...edit, start: edit.start - start, end: edit.end - start })),
+  );
+}
+function createLanguageService(path, source) {
+  const fileName = resolve(root, path);
+  const host = {
+    getCompilationSettings: () => ({
+      target: ts.ScriptTarget.Latest,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      allowImportingTsExtensions: true,
+      allowJs: true,
+      allowSyntheticDefaultImports: true,
+    }),
+    getScriptFileNames: () => [fileName],
+    getScriptVersion: () => "0",
+    getScriptSnapshot: (name) => {
+      if (resolve(name) === fileName) return ts.ScriptSnapshot.fromString(source);
+      if (!ts.sys.fileExists(name)) return undefined;
+      return ts.ScriptSnapshot.fromString(ts.sys.readFile(name) ?? "");
+    },
+    getCurrentDirectory: () => root,
+    getDefaultLibFileName: (options) => ts.getDefaultLibFilePath(options),
+    fileExists: ts.sys.fileExists,
+    readFile: ts.sys.readFile,
+    readDirectory: ts.sys.readDirectory,
   };
+  return { fileName, service: ts.createLanguageService(host) };
+}
+function renameBindingReferences(path, source, element, nextName, language) {
+  if (!ts.isIdentifier(element.name) || element.name.text === nextName) return [];
+  const { fileName, service } = language;
+  const locations = service.findRenameLocations(fileName, element.name.getStart(), false, false);
+  return (locations ?? [])
+    .filter((location) => resolve(location.fileName) === fileName)
+    .filter((location) => {
+      const start = location.textSpan.start;
+      const end = start + location.textSpan.length;
+      return !(start === element.name.getStart() && end === element.name.end);
+    })
+    .map((location) => {
+      const start = location.textSpan.start;
+      const end = start + location.textSpan.length;
+      return {
+        start,
+        end,
+        replacement: nextName,
+        before: source.slice(start, end),
+        after: nextName,
+      };
+    });
+}
+function checkExport(element, statement) {
+  if (!TOOLKIT_EXPORTS.has(importedText(element)))
+    throw new MigrationError(
+      `cannot canonicalize ${importedText(element)} from ${statement.moduleSpecifier.text}: it is not exported by sdk/gui/toolkit.ts`,
+    );
 }
 
 export function migrateSource(path, text) {
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, sourceKind(path));
-  const changes = [];
-
-  for (const statement of source.statements) {
-    if (!ts.isImportDeclaration(statement) || !statement.importClause) continue;
+  const imports = source.statements.filter(
+    (statement) => ts.isImportDeclaration(statement) && statement.importClause,
+  );
+  const toolkit = new Map();
+  const widgets = [];
+  const edits = [];
+  const renameEdits = [];
+  let language;
+  const getLanguage = () => (language ??= createLanguageService(path, text));
+  for (const statement of imports) {
     if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
-    if (!statement.moduleSpecifier.text.endsWith(TOOLKIT_SUFFIX)) continue;
-
+    const module = statement.moduleSpecifier.text;
     const bindings = statement.importClause.namedBindings;
+    if (isToolkitModule(module)) {
+      if (bindings && ts.isNamedImports(bindings)) {
+        const k = `${module}\u0000${statement.importClause.isTypeOnly ? "type" : "value"}`;
+        toolkit.set(k, [...(toolkit.get(k) ?? []), { statement, bindings }]);
+      }
+      continue;
+    }
+    const canonical = canonicalWidgetModule(module);
+    if (!canonical) continue;
+    if (!bindings || !ts.isNamedImports(bindings))
+      throw new MigrationError(
+        `cannot safely canonicalize ${module}: only named imports are supported`,
+      );
+    const filename = `${module
+      .replace(/[?#].*$/, "")
+      .split("/")
+      .pop()}`;
+    const sourceExports = WIDGET_EXPORTS.get(filename);
+    // An invalid direct import (for example `{ Box }` from box.ts, which only
+    // exports RBox) is left alone. It was never a valid widget-module import.
+    if (
+      sourceExports &&
+      bindings.elements.some((element) => !sourceExports.has(importedText(element)))
+    )
+      continue;
+    for (const element of bindings.elements) checkExport(element, statement);
+    widgets.push({ statement, bindings, canonical });
+  }
+
+  // Validate all resulting locals before constructing edits. Existing
+  // implementation names are compared after the legacy toolkit rewrite.
+  const locals = new Map();
+  for (const record of imports) {
+    const bindings = record.importClause?.namedBindings;
     if (!bindings || !ts.isNamedImports(bindings)) continue;
     for (const element of bindings.elements) {
-      const change = importChange(element);
-      if (change) changes.push(change);
+      const imported = importedText(element);
+      const module = ts.isStringLiteral(record.moduleSpecifier) ? record.moduleSpecifier.text : "";
+      const effective = isToolkitModule(module)
+        ? (LEGACY_TO_RETAINED.get(imported) ?? imported)
+        : imported;
+      const local =
+        isToolkitModule(module) && !element.propertyName
+          ? (naturalAlias(imported) ?? localText(element))
+          : localText(element);
+      const item = {
+        imported: effective,
+        key: key(effective, local, typeOnly(element, record)),
+        statement: record,
+        element,
+      };
+      locals.set(local, [...(locals.get(local) ?? []), item]);
     }
   }
-
-  if (changes.length === 0) return { text, changes: [] };
-  const sorted = [...changes].sort((a, b) => b.start - a.start);
-  let migrated = text;
-  for (const change of sorted) {
-    migrated = migrated.slice(0, change.start) + change.replacement + migrated.slice(change.end);
+  // Existing canonical imports are normalized too. Validate the resulting
+  // local names before rewriting them; an unrelated `Box` binding is a real
+  // collision, not something this mechanical codemod should resolve.
+  for (const record of imports) {
+    if (
+      !ts.isStringLiteral(record.moduleSpecifier) ||
+      !isToolkitModule(record.moduleSpecifier.text)
+    )
+      continue;
+    const bindings = record.importClause.namedBindings;
+    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    for (const element of bindings.elements) {
+      if (element.propertyName) continue;
+      const imported = importedText(element);
+      const local = naturalAlias(imported) ?? localText(element);
+      if (local === localText(element)) continue;
+      for (const existing of locals.get(local) ?? []) {
+        if (existing.element === element) continue;
+        throw new MigrationError(
+          `cannot normalize ${imported}: local binding ${local} collides with ${existing.imported}`,
+        );
+      }
+      renameEdits.push(...renameBindingReferences(path, text, element, local, getLanguage()));
+    }
   }
-  return { text: migrated, changes };
+  const targets = new Map();
+  for (const record of widgets)
+    for (const element of record.bindings.elements) {
+      const imported = importedText(element);
+      const local = element.propertyName
+        ? localText(element)
+        : (naturalAlias(imported) ?? localText(element));
+      const wanted = {
+        imported,
+        local,
+        key: key(imported, local, typeOnly(element, record.statement)),
+      };
+      const prior = targets.get(local);
+      if (prior && prior.key !== wanted.key)
+        throw new MigrationError(
+          `cannot canonicalize ${imported}: local binding ${local} collides with ${prior.imported}`,
+        );
+      targets.set(local, wanted);
+      for (const existing of locals.get(local) ?? [])
+        if (existing.statement !== record.statement) {
+          if (existing.key !== wanted.key || hasInlineComment(record.statement, text))
+            throw new MigrationError(
+              `cannot canonicalize ${imported}: local binding ${local} collides with ${existing.imported}`,
+            );
+        }
+      renameEdits.push(...renameBindingReferences(path, text, element, local, getLanguage()));
+    }
+
+  const merges = new Map();
+  for (const record of widgets) {
+    if (hasInlineComment(record.statement, text)) continue;
+    const candidates =
+      toolkit.get(
+        `${record.canonical}\u0000${record.statement.importClause.isTypeOnly ? "type" : "value"}`,
+      ) ?? [];
+    if (candidates[0]) merges.set(candidates[0], [...(merges.get(candidates[0]) ?? []), record]);
+  }
+  const mergedIntoToolkit = new Set([...merges.values()].flat().map((record) => record.statement));
+  const directGroups = new Map();
+  for (const record of widgets) {
+    if (mergedIntoToolkit.has(record.statement)) continue;
+    const groupKey = `${record.canonical}\u0000${record.statement.importClause.isTypeOnly ? "type" : "value"}`;
+    directGroups.set(groupKey, [...(directGroups.get(groupKey) ?? []), record]);
+  }
+  const directMerges = new Map();
+  for (const records of directGroups.values()) {
+    const clean = records.filter(({ statement }) => !hasInlineComment(statement, text));
+    if (clean.length > 1) directMerges.set(clean[0], clean.slice(1));
+  }
+  for (const [target, records] of merges) {
+    const { bindings } = target;
+    const originalInterior = text.slice(bindings.getStart() + 1, bindings.end - 1);
+    let interior = originalInterior;
+    const oldEdits = bindings.elements.flatMap((element) => {
+      const change = canonicalElementChange(element, text);
+      return change ? [change] : [];
+    });
+    interior = applyRangeEdits(text, bindings.getStart() + 1, bindings.end - 1, oldEdits);
+    const trailing = interior.match(/\s*$/)?.[0] ?? "";
+    const core = interior.slice(0, interior.length - trailing.length);
+    const baseCore = core.replace(/,\s*$/, "");
+    const join = baseCore.trim() ? (baseCore.includes("\n") ? ",\n  " : ", ") : "";
+    const existingKeys = new Set(
+      bindings.elements.map((element) => {
+        const imported = importedText(element);
+        const effective = LEGACY_TO_RETAINED.get(imported) ?? imported;
+        const local = element.propertyName
+          ? localText(element)
+          : (naturalAlias(imported) ?? localText(element));
+        return key(effective, local, typeOnly(element, target.statement));
+      }),
+    );
+    const additions = [];
+    for (const { bindings: incoming, statement: incomingStatement } of records)
+      for (const element of incoming.elements) {
+        const imported = importedText(element);
+        const local = element.propertyName
+          ? localText(element)
+          : (naturalAlias(imported) ?? localText(element));
+        const targetKey = key(imported, local, typeOnly(element, incomingStatement));
+        if (existingKeys.has(targetKey)) continue;
+        existingKeys.add(targetKey);
+        additions.push(semanticElement(element, text));
+      }
+    const replacement = additions.length
+      ? baseCore + join + additions.join(baseCore.includes("\n") ? ",\n  " : ", ") + trailing
+      : interior;
+    if (replacement !== originalInterior)
+      edits.push({
+        start: bindings.getStart() + 1,
+        end: bindings.end - 1,
+        replacement,
+        before: originalInterior,
+        after: replacement,
+      });
+    for (const record of records) {
+      const trivia = text.slice(record.statement.getFullStart(), record.statement.getStart());
+      const start = /\/\/|\/\*/.test(trivia)
+        ? record.statement.getStart()
+        : record.statement.getFullStart();
+      edits.push({
+        start,
+        end: record.statement.end,
+        replacement: "",
+        before: text.slice(start, record.statement.end),
+        after: "",
+      });
+    }
+  }
+  for (const [target, records] of directMerges) {
+    const { statement, bindings } = target;
+    const originalInterior = text.slice(bindings.getStart() + 1, bindings.end - 1);
+    const targetEdits = bindings.elements.flatMap((element) => {
+      const change = canonicalElementChange(element, text);
+      return change ? [change] : [];
+    });
+    const interior = applyRangeEdits(text, bindings.getStart() + 1, bindings.end - 1, targetEdits);
+    const trailing = interior.match(/\s*$/)?.[0] ?? "";
+    const core = interior.slice(0, interior.length - trailing.length);
+    const baseCore = core.replace(/,\s*$/, "");
+    const existingKeys = new Set(
+      bindings.elements.map((element) => {
+        const imported = importedText(element);
+        const effective = LEGACY_TO_RETAINED.get(imported) ?? imported;
+        const local = element.propertyName
+          ? localText(element)
+          : (naturalAlias(imported) ?? localText(element));
+        return key(effective, local, typeOnly(element, statement));
+      }),
+    );
+    const additions = [];
+    for (const { bindings: incoming, statement: incomingStatement } of records)
+      for (const element of incoming.elements) {
+        const imported = importedText(element);
+        const local = element.propertyName
+          ? localText(element)
+          : (naturalAlias(imported) ?? localText(element));
+        const targetKey = key(imported, local, typeOnly(element, incomingStatement));
+        if (existingKeys.has(targetKey)) continue;
+        existingKeys.add(targetKey);
+        additions.push(semanticElement(element, text));
+      }
+    const join = baseCore.trim() ? (baseCore.includes("\n") ? ",\n  " : ", ") : "";
+    const replacement = additions.length
+      ? baseCore + join + additions.join(baseCore.includes("\n") ? ",\n  " : ", ") + trailing
+      : interior;
+    if (replacement !== originalInterior)
+      edits.push({
+        start: bindings.getStart() + 1,
+        end: bindings.end - 1,
+        replacement,
+        before: originalInterior,
+        after: replacement,
+      });
+    const module = statement.moduleSpecifier;
+    const beforeModule = text.slice(module.getStart(), module.end);
+    const replacementModule = `${beforeModule[0]}${target.canonical}${beforeModule[beforeModule.length - 1]}`;
+    if (beforeModule !== replacementModule)
+      edits.push({
+        start: module.getStart(),
+        end: module.end,
+        replacement: replacementModule,
+        before: beforeModule,
+        after: replacementModule,
+      });
+    for (const record of records) {
+      const trivia = text.slice(record.statement.getFullStart(), record.statement.getStart());
+      const start = /\/\/|\/\*/.test(trivia)
+        ? record.statement.getStart()
+        : record.statement.getFullStart();
+      edits.push({
+        start,
+        end: record.statement.end,
+        replacement: "",
+        before: text.slice(start, record.statement.end),
+        after: "",
+      });
+    }
+  }
+  const mergedWidgetStatements = new Set([
+    ...mergedIntoToolkit,
+    ...directMerges.keys().map((record) => record.statement),
+    ...[...directMerges.values()].flat().map((record) => record.statement),
+  ]);
+  for (const record of imports) {
+    if (
+      !ts.isStringLiteral(record.moduleSpecifier) ||
+      !isToolkitModule(record.moduleSpecifier.text)
+    )
+      continue;
+    if ([...merges.keys()].some((target) => target.statement === record)) continue;
+    const bindings = record.importClause.namedBindings;
+    if (bindings && ts.isNamedImports(bindings))
+      for (const element of bindings.elements) {
+        const change = canonicalElementChange(element, text);
+        if (change) edits.push(change);
+      }
+  }
+  for (const record of widgets) {
+    if (mergedWidgetStatements.has(record.statement)) continue;
+    edits.push(
+      ...editElements(text, record.bindings.elements, (element) => semanticName(element, text)),
+    );
+    const node = record.statement.moduleSpecifier;
+    const before = text.slice(node.getStart(), node.end);
+    const replacement = `${before[0]}${record.canonical}${before[before.length - 1]}`;
+    if (before !== replacement)
+      edits.push({
+        start: node.getStart(),
+        end: node.end,
+        replacement,
+        before,
+        after: replacement,
+      });
+  }
+  const allEdits = [...edits, ...renameEdits];
+  return { text: applyEdits(text, allEdits), changes: allEdits };
 }
 
 function displayDiff(path, before, after, changes) {
+  if (before === after) return "";
   const lines = [`--- ${path}`, `+++ ${path}`];
-  const beforeLines = before.split(/\r?\n/);
   for (const change of [...changes].sort((a, b) => a.start - b.start)) {
     const line = before.slice(0, change.start).split(/\r?\n/).length;
-    lines.push(`@@ line ${line} @@`);
-    lines.push(`- ${change.before}`);
-    lines.push(`+ ${change.after}`);
+    lines.push(`@@ line ${line} @@`, `- ${change.before}`, `+ ${change.after}`);
   }
-  // Keep the argument to this function meaningful to callers and make it
-  // obvious if a future edit accidentally produces no source change.
-  if (beforeLines.join("\n") === after.split(/\r?\n/).join("\n")) return "";
   return lines.join("\n");
 }
-
 export function migrateFiles(inputs, { write = false } = {}) {
   const files = inputs.map(resolveInputPath);
   const results = [];
   for (const path of files) {
     const before = readFileSync(path, "utf8");
     const result = migrateSource(path, before);
-    if (result.changes.length > 0) {
-      const relativePath = relative(root, path);
-      results.push({
-        path,
-        relativePath,
-        before,
-        after: result.text,
-        changes: result.changes,
-        diff: displayDiff(relativePath, before, result.text, result.changes),
-      });
-      if (write) writeFileSync(path, result.text);
-    }
+    if (!result.changes.length) continue;
+    const relativePath = relative(root, path);
+    results.push({
+      path,
+      relativePath,
+      before,
+      after: result.text,
+      changes: result.changes,
+      diff: displayDiff(relativePath, before, result.text, result.changes),
+    });
+    if (write) writeFileSync(path, result.text);
   }
   return results;
 }
-
+function usage() {
+  return [
+    "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] <file.ts|file.tsx>...",
+    "",
+    "Canonicalizes named imports from sdk/gui/widgets/*.ts to sdk/gui/toolkit.ts, normalizes unaliased R*/r* bindings, and migrates legacy toolkit names. Default mode prints a stable plan; --write edits files.",
+  ].join("\n");
+}
 function main() {
   let options;
   try {
     options = parseArgs(process.argv.slice(2));
-    if (options.help) {
-      console.log(usage());
-      return;
-    }
+    if (options.help) return console.log(usage());
   } catch (error) {
     console.error(`✗ ${error.message}`);
     console.error(usage());
     process.exitCode = 2;
     return;
   }
-
-  let results;
   try {
-    results = migrateFiles(options.paths, { write: options.write });
+    const results = migrateFiles(options.paths, { write: options.write });
+    const mode = options.write ? "updated" : "would update";
+    console.log(
+      `${mode} ${results.length} file(s), ${results.reduce((total, result) => total + result.changes.length, 0)} import edit(s).`,
+    );
+    if (!options.write) for (const result of results) console.log(`\n${result.diff}`);
   } catch (error) {
     console.error(`✗ ${error.message}`);
     process.exitCode = 2;
-    return;
-  }
-
-  const mode = options.write ? "updated" : "would update";
-  const bindingCount = results.reduce((total, result) => total + result.changes.length, 0);
-  console.log(`${mode} ${results.length} file(s), ${bindingCount} import binding(s).`);
-  if (!options.write) {
-    for (const result of results) console.log(`\n${result.diff}`);
   }
 }
-
 if (import.meta.main) main();

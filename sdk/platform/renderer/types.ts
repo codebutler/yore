@@ -939,7 +939,7 @@ export type RenderPatch =
       readonly id: WidgetId;
       readonly children: readonly RenderSnapshot[];
     }
-  | { readonly type: "release"; readonly id: WidgetId }
+  | { readonly type: "release"; readonly id: WidgetId; readonly preserve: true }
   | { readonly type: "dispose"; readonly id: WidgetId };
 
 export interface Rect {

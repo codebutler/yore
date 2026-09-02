@@ -50,7 +50,7 @@ import { EngineSurface } from "../engine-surface.ts";
 import { AssistantCharacterSurface } from "./assistant-character.ts";
 import { DomCanvasSurface } from "./canvas-surface.ts";
 import { CameraSource } from "../camera-source.ts";
-import { TerminalSurface } from "../terminal-surface.ts";
+import { TerminalSurface, type TerminalSurfaceEvents } from "../terminal-surface.ts";
 import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../vendors/wasm4.ts";
 import { createFlashConsoleSurface, type FlashConsoleSurface } from "../vendors/flash.ts";
 import { createPdfPageHost } from "../vendors/pdfjs.ts";
@@ -113,6 +113,25 @@ interface Attachment {
   visibilityObserver: IntersectionObserver | null;
   fileDragDisposer: (() => void) | null;
   fileDragBlobUrl: string | null;
+}
+
+interface TerminalSurfaceLease {
+  readonly surface: TerminalSurface;
+  owner: Attachment | null;
+}
+
+const terminalSurfaceLeases = new Map<WidgetId, TerminalSurfaceLease>();
+
+function preserveTerminalSurface(attachment: Attachment): void {
+  const lease = terminalSurfaceLeases.get(attachment.id);
+  if (lease?.owner !== attachment) return;
+  lease.owner = null;
+  queueMicrotask(() => {
+    const current = terminalSurfaceLeases.get(attachment.id);
+    if (current !== lease || current.owner) return;
+    terminalSurfaceLeases.delete(attachment.id);
+    current.surface.dispose();
+  });
 }
 
 interface DragTrack {
@@ -1982,7 +2001,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   if (snapshot.kind === "terminal-surface") {
     const state = snapshot.state.content.terminalSurface;
     if (!state) throw new Error("retained terminal surface requires initial state");
-    const surface = new TerminalSurface(attachment.element, state, {
+    const events: TerminalSurfaceEvents = {
       onData: (bytes) => {
         tree.events({ type: "terminal-data", id: attachment.id, bytes });
       },
@@ -1995,9 +2014,22 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       onError: (message) => {
         tree.events({ type: "terminal-error", id: attachment.id, message });
       },
-    });
+    };
+    const lease = terminalSurfaceLeases.get(attachment.id);
+    const surface = lease?.surface ?? new TerminalSurface(attachment.element, state, events);
+    if (lease) {
+      surface.rebind(attachment.element, events);
+      lease.owner = attachment;
+    } else {
+      terminalSurfaceLeases.set(attachment.id, { surface, owner: attachment });
+    }
     attachment.terminalSurface = surface;
-    attachment.capabilityDisposers.push(() => surface.dispose());
+    attachment.capabilityDisposers.push(() => {
+      const current = terminalSurfaceLeases.get(attachment.id);
+      if (current?.owner !== attachment) return;
+      terminalSurfaceLeases.delete(attachment.id);
+      surface.dispose();
+    });
   }
   if (snapshot.kind === "wasm4-console") {
     const surface = createWasm4ConsoleSurface(attachment.element, {
@@ -2244,10 +2276,11 @@ function reconcileChildren(
   parent.children = nextIds;
 }
 
-function forget(tree: DomTree, id: WidgetId): void {
+function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   const attachment = tree.attachments.get(id);
   if (!attachment) return;
-  for (const child of attachment.children) forget(tree, child);
+  if (preserve) preserveTerminalSurface(attachment);
+  for (const child of attachment.children) forget(tree, child, preserve);
   attachment.tooltipDispose?.();
   attachment.tooltipDispose = null;
   attachment.fileDragDisposer?.();
@@ -3150,7 +3183,7 @@ export class DomWidgetRenderer implements WidgetRenderer<Element, DomTree> {
     }
     for (const patch of patches) {
       if (patch.type === "dispose" || patch.type === "release") {
-        forget(tree, patch.id);
+        forget(tree, patch.id, patch.type === "release" && patch.preserve);
         continue;
       }
       const current = attachment(tree, patch.id);
@@ -3357,6 +3390,7 @@ export class DomWidgetRenderer implements WidgetRenderer<Element, DomTree> {
     tree.resizeObserver.disconnect();
     for (const dispose of tree.listeners.splice(0)) dispose();
     forget(tree, tree.rootId);
+    for (const id of tree.attachments.keys()) forget(tree, id);
     tree.styleElement.remove();
     tree.portalRoot?.remove();
     tree.portalRoot = null;

@@ -178,6 +178,7 @@ function ensureXtermCss(el: HTMLElement): void {
  *  scrollback) rather than sharing `createXtermRenderer()`'s hardcoded ones. */
 export interface RawXtermTerm {
   open(host: HTMLElement): void;
+  rehost(host: HTMLElement): void;
   write(bytes: Uint8Array): void;
   onData(cb: (s: string) => void): void;
   onResize(cb: (cols: number, rows: number) => void): void;
@@ -210,6 +211,7 @@ export function createRawXtermTerminal(opts: RawXtermOpts): RawXtermTerm {
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
+  let host: HTMLElement | null = null;
   const safeFit = () => {
     try {
       fit.fit();
@@ -220,8 +222,16 @@ export function createRawXtermTerminal(opts: RawXtermOpts): RawXtermTerm {
   return {
     open: (hostHandle: HTMLElement) => {
       const el = hostHandle;
+      host = el;
       ensureXtermCss(el);
       term.open(el);
+      safeFit();
+    },
+    rehost: (next: HTMLElement) => {
+      if (!host) throw new Error("terminal is not open");
+      ensureXtermCss(next);
+      while (host.firstChild) next.append(host.firstChild);
+      host = next;
       safeFit();
     },
     write: (bytes: Uint8Array) => term.write(bytes),

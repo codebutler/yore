@@ -19,17 +19,22 @@ const encoder = new TextEncoder();
 export class TerminalSurface {
   readonly #terminal;
   readonly #resizeObserver: ResizeObserver;
+  #host: HTMLElement;
+  #events: TerminalSurfaceEvents;
   #disposed = false;
   #terminalDisposed = false;
   #failed = false;
+  #bindingGeneration = 0;
 
   constructor(host: HTMLElement, state: TerminalSurfaceState, events: TerminalSurfaceEvents) {
+    this.#host = host;
+    this.#events = events;
     this.#terminal = createRawXtermTerminal(state);
     this.#terminal.onData((text) => {
-      if (!this.#disposed && !this.#failed) events.onData(encoder.encode(text));
+      if (!this.#disposed && !this.#failed) this.#events.onData(encoder.encode(text));
     });
     this.#terminal.onResize((cols, rows) => {
-      if (!this.#disposed && !this.#failed) events.onResize({ cols, rows });
+      if (!this.#disposed && !this.#failed) this.#events.onResize({ cols, rows });
     });
     this.#resizeObserver = new ResizeObserver(() => {
       if (!this.#disposed && !this.#failed) this.#terminal.fit();
@@ -37,9 +42,10 @@ export class TerminalSurface {
     try {
       this.#terminal.open(host);
       this.#resizeObserver.observe(host);
+      const generation = this.#bindingGeneration;
       queueMicrotask(() => {
-        if (!this.#disposed && !this.#failed) {
-          events.onReady({ cols: this.#terminal.cols, rows: this.#terminal.rows });
+        if (!this.#disposed && !this.#failed && generation === this.#bindingGeneration) {
+          this.#events.onReady({ cols: this.#terminal.cols, rows: this.#terminal.rows });
         }
       });
     } catch (error) {
@@ -48,9 +54,25 @@ export class TerminalSurface {
       this.#failed = true;
       const message = error instanceof Error ? error.message : String(error);
       queueMicrotask(() => {
-        if (!this.#disposed) events.onError(message);
+        if (!this.#disposed) this.#events.onError(message);
       });
     }
+  }
+
+  rebind(host: HTMLElement, events: TerminalSurfaceEvents): void {
+    if (this.#disposed || this.#failed) throw new Error("terminal surface is unavailable");
+    const generation = ++this.#bindingGeneration;
+    this.#events = events;
+    this.#resizeObserver.unobserve(this.#host);
+    this.#terminal.rehost(host);
+    this.#host = host;
+    this.#resizeObserver.observe(host);
+    this.#terminal.fit();
+    queueMicrotask(() => {
+      if (!this.#disposed && !this.#failed && generation === this.#bindingGeneration) {
+        this.#events.onReady({ cols: this.#terminal.cols, rows: this.#terminal.rows });
+      }
+    });
   }
 
   command(action: TerminalSurfaceAction): TerminalSurfaceSize | undefined {

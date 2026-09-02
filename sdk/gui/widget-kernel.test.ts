@@ -307,6 +307,22 @@ describe("widget kernel", () => {
     expect(root.childNodes).toEqual([row]);
   });
 
+  test("disposing a detached widget still releases its renderer resources", () => {
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("list");
+    const row = new WidgetNode("row");
+    root.append(row);
+    const mounted = root.mount(renderer, "desktop");
+
+    root.remove(row);
+    mounted.flush();
+    row.dispose();
+    mounted.flush();
+
+    expect(renderer.batches.flat()).toContainEqual({ type: "dispose", id: row.id });
+    expect(row.lifecycle).toBe("disposed");
+  });
+
   test("keyed reconciliation moves identities and disposes removed scopes once", () => {
     const keyed = new KeyedChildren<{ id: string }, string>();
     const disposed: string[] = [];
@@ -391,7 +407,11 @@ describe("widget kernel", () => {
     mountedA.flush();
     mountedB.flush();
 
-    expect(first.batches.flat()).toContainEqual({ type: "release", id: child.id });
+    expect(first.batches.flat()).toContainEqual({
+      type: "release",
+      id: child.id,
+      preserve: true,
+    });
     expect(second.batches.flat()).toContainEqual(
       expect.objectContaining({
         type: "children",

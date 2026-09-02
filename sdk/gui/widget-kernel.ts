@@ -82,7 +82,14 @@ function emptyState(): WidgetState {
 
 function setRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
   node._root = root;
+  node._detachedRoot = null;
   for (const child of node.childNodes) setRoot(child, root);
+}
+
+function setDetachedRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
+  node._root = null;
+  node._detachedRoot = root;
+  for (const child of node.childNodes) setDetachedRoot(child, root);
 }
 
 function setLifecycle(node: WidgetNode, lifecycle: WidgetLifecycle): void {
@@ -191,6 +198,7 @@ export class WidgetNode {
   readonly state = emptyState();
   parent: WidgetNode | null = null;
   _root: MountedRoot<unknown, unknown> | null = null;
+  _detachedRoot: MountedRoot<unknown, unknown> | null = null;
   _lifecycle: WidgetLifecycle = "detached";
   #cleanups: Dispose[] = [];
   #fileDragSource: FileDragSource | null = null;
@@ -645,7 +653,7 @@ export class WidgetNode {
     if (child === this || child.contains(this)) throw new Error("widget cycle");
 
     const oldParent = child.parent;
-    const oldRoot = child._root;
+    const oldRoot = child._root ?? child._detachedRoot;
     if (oldParent) {
       const oldIndex = oldParent.childNodes.indexOf(child);
       if (oldIndex >= 0) oldParent.childNodes.splice(oldIndex, 1);
@@ -659,16 +667,15 @@ export class WidgetNode {
     child.parent = this;
 
     const newRoot = this._root;
-    if (oldRoot && oldRoot !== newRoot) {
-      oldRoot.queue({ type: "release", id: child.id });
-      setRoot(child, null);
-      setLifecycle(child, "detached");
-    }
-    if (newRoot && child._root !== newRoot) {
+    if (newRoot) {
+      if (oldRoot && oldRoot !== newRoot) {
+        oldRoot.queue({ type: "release", id: child.id, preserve: true });
+      }
       setRoot(child, newRoot);
       setLifecycle(child, this.lifecycle === "mounted" ? "mounted" : "detached");
-    } else if (newRoot && this.lifecycle === "mounted") {
-      setLifecycle(child, "mounted");
+    } else {
+      setDetachedRoot(child, oldRoot);
+      setLifecycle(child, "detached");
     }
     this.#queueChildren();
     return this;
@@ -689,7 +696,7 @@ export class WidgetNode {
     if (index < 0) return false;
     this.childNodes.splice(index, 1);
     child.parent = null;
-    setRoot(child, null);
+    setDetachedRoot(child, this._root ?? this._detachedRoot);
     setLifecycle(child, "detached");
     this.#queueChildren();
     return true;
@@ -699,7 +706,7 @@ export class WidgetNode {
     assertAlive(this);
     for (const child of this.childNodes) {
       child.parent = null;
-      setRoot(child, null);
+      setDetachedRoot(child, this._root ?? this._detachedRoot);
       setLifecycle(child, "detached");
     }
     this.childNodes.length = 0;
@@ -823,8 +830,10 @@ export class WidgetNode {
     assertAlive(this);
     if (this.parent) throw new Error("only an unparented widget can be mounted as a root");
     if (this._root) throw new Error("widget is already attached to a renderer");
+    const detachedRoot = this._detachedRoot;
     const root = new MountedRoot(renderer, target, this);
     root.start();
+    if (detachedRoot) detachedRoot.queue({ type: "release", id: this.id, preserve: true });
     setRoot(this, root as MountedRoot<unknown, unknown>);
     setLifecycle(this, "mounted");
     return new MountedWidgetTree(root);
@@ -832,7 +841,7 @@ export class WidgetNode {
 
   dispose(): void {
     if (this.lifecycle === "disposed") return;
-    const root = this._root;
+    const root = this._root ?? this._detachedRoot;
     if (this.parent) {
       const parent = this.parent;
       this.parent = null;
@@ -846,6 +855,7 @@ export class WidgetNode {
     this._lifecycle = "disposed";
     if (root) root.queue({ type: "dispose", id: this.id });
     this._root = null;
+    this._detachedRoot = null;
   }
 
   #update<A extends PatchArea>(area: A, changes: Partial<WidgetState[A]>): this {

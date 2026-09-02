@@ -290,13 +290,6 @@ export const ALLOWED_APP_IMPLEMENTATION_IMPORTS = new Map([
     "js/icon-tile.ts|../sdk/gui/widgets/selection-marquee.ts",
     ["RSelectionMarquee=RSelectionMarquee"],
   ],
-  ["js/lib/toy-shell-types.ts|../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
-  ["js/lib/toy-shell-types.ts|../../sdk/gui/widgets/status-bar.ts", ["RStatusBar=StatusBar"]],
-  ["js/lib/toy-shell-types.ts|../../sdk/gui/widgets/toolbar.ts", ["RToolbar=Toolbar"]],
-  ["js/lib/toy-shell.ts|../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
-  ["js/lib/toy-shell.ts|../../sdk/gui/widgets/canvas.ts", ["RCanvas=Canvas"]],
-  ["js/lib/toy-shell.ts|../../sdk/gui/widgets/status-bar.ts", ["RStatusBar=StatusBar"]],
-  ["js/lib/toy-shell.ts|../../sdk/gui/widgets/toolbar.ts", ["RToolbar=Toolbar"]],
   ["js/preview-stamp.ts|../sdk/gui/widgets/preview-stamp.ts", ["RPreviewStamp=RPreviewStamp"]],
   [
     "js/screensaver-runner.ts|../sdk/gui/widgets/screensaver-backdrop.ts",

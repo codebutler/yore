@@ -23,9 +23,11 @@
 
 import type { CanvasSurface } from "../../sdk/platform/canvas.ts";
 import type { KeySample, PointerStreamOpts, Rect, Dispose } from "../../sdk/platform/dom.ts";
-import type { RBox as Box } from "../../sdk/gui/widgets/box.ts";
-import type { RStatusBar as StatusBar } from "../../sdk/gui/widgets/status-bar.ts";
-import type { RToolbar as Toolbar } from "../../sdk/gui/widgets/toolbar.ts";
+import type {
+  RBox as Box,
+  RStatusBar as StatusBar,
+  RToolbar as Toolbar,
+} from "../../sdk/gui/toolkit.ts";
 
 /** A desktop obstacle as the toy-shell host hands it out: a plain `Rect` (the
  *  DOM-free `left/top/right/bottom/width/height`, no `.el`) PLUS a stable `id`

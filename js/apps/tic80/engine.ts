@@ -9,8 +9,8 @@
 // dpr-resize bug (no browser-resize machinery reaches the worker).
 //
 // This host:
-//   - transfers the window's canvas to the worker as an OffscreenCanvas via
-//     `EngineHost.takeOffscreen()` (TIC-80 WebGL-renders into it),
+//   - transfers the retained Canvas to the worker as an OffscreenCanvas
+//     (TIC-80 WebGL-renders into it),
 //   - forwards keyboard/mouse to the worker (DOM events don't fire in a worker),
 //   - plays the PCM the worker ships out on a real main-thread AudioContext
 //     (a worker has no AudioContext) — via `sdk/platform/audio.ts`'s
@@ -26,12 +26,12 @@
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. Canvas creation/attrs, the OffscreenCanvas handoff, the
-// focus + refocus-guard wiring and the CSS-box sizing all live in
-// `sdk/platform/engine-host.ts` (`EngineHost`) — this file drives it through
-// its typed, DOM-free surface only (`Worker`/`OffscreenCanvas`/`MessageEvent`
-// are legal here too: all are declared in TypeScript's `webworker` lib, the
-// same lib this file's no-DOM gate compiles against). tic80-window.ts (the
-// window chrome + boot/reboot driver, also DOM-free) builds that host;
+// focus + refocus policy and CSS-box sizing all live in the retained Canvas
+// capability and renderer. This file drives it through typed, DOM-free
+// commands/events only (`Worker`/`OffscreenCanvas`/`MessageEvent` are legal
+// here too: all are declared in TypeScript's `webworker` lib, the same lib
+// this file's no-DOM gate compiles against). tic80-window.ts (the window
+// chrome + boot/reboot driver, also DOM-free) builds that canvas;
 // tic80-worker.ts stays the classic worker that runs the engine + mounts VFSFS.
 
 import { releaseSlot } from "../../emscripten-slot.ts";
@@ -41,17 +41,11 @@ import { routeByTopSegment } from "../../sync-fs/route-backing.ts";
 import * as vfs from "../../vfs/index.ts";
 import { createPcmStream } from "../../../sdk/platform/audio.ts";
 import {
-  onGlobalKeys,
   onGlobalPointerStream,
   type Dispose,
-  type KeySample,
   type PointerSample,
-  type WheelSample,
-  onElementPointerStream,
-  onElementWheel,
-  elementHasFocus,
 } from "../../../sdk/platform/dom.ts";
-import type { EngineHost } from "../../../sdk/platform/engine-host.ts";
+import type { Canvas } from "../../../sdk/gui/toolkit.ts";
 
 const WORKER_URL = new URL("./tic80-worker.ts", import.meta.url);
 const BASE = new URL("../../../", import.meta.url).href;
@@ -63,9 +57,8 @@ const LIBRARY_DIR = "/Home/Library/TIC-80";
 const LOCAL_NAMES = new Set([".local", ".tic80config"]);
 
 export interface EngineInstance {
-  /** The engine-host owning this launch's canvas — built by tic80-window.ts,
-   *  fresh per boot (a transferred canvas can't be transferred again). */
-  host: EngineHost;
+  /** The retained canvas owning this launch's transferred drawing surface. */
+  host: Canvas;
   worker: Worker;
   consoleReady: Promise<void>;
   _cleanups: Dispose[];
@@ -80,9 +73,8 @@ export function getInstance(): EngineInstance | null {
 }
 
 export interface BootEngineOptions {
-  /** The engine-host driving the canvas + focus lifecycle — built per boot by
-   *  tic80-window.ts. */
-  host: EngineHost;
+  /** The retained canvas driving drawing, input, and focus for this boot. */
+  host: Canvas;
 }
 
 /** Boot TIC-80 off the main thread. */
@@ -94,8 +86,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     // The canvas surface is handed off whole: TIC-80 renders into the
     // transferred OffscreenCanvas inside the worker, so this thread needs the
     // element only for input coordinates and focus, never a 2d context.
-    const canvasEl = host.canvasEl();
-    const offscreen = host.takeOffscreen();
+    const offscreen = host.transferToWorker(240, 136);
     const worker = new Worker(WORKER_URL);
     const cleanups: Dispose[] = [];
 
@@ -180,7 +171,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     const buttons = [false, false, false]; // left, middle, right
     const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
     const frac = (clientX: number, clientY: number) => {
-      const r = canvasEl.getBoundingClientRect();
+      const r = host.measure();
       return { fx: (clientX - r.left) / r.width, fy: (clientY - r.top) / r.height };
     };
     const sendMouse = (kind: string, p: PointerSample, button?: number) => {
@@ -200,16 +191,14 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
       });
     };
 
-    cleanups.push(
-      onElementPointerStream(canvasEl, {
-        onMove: (p) => sendMouse("mousemove", p),
-        onDown: (p) => {
-          canvasEl.focus();
-          if (p.button < 3) buttons[p.button] = true;
-          sendMouse("mousedown", p, p.button);
-        },
-      }),
-    );
+    host.onPointerStream({
+      onMove: (p) => sendMouse("mousemove", p),
+      onDown: (p) => {
+        host.focus();
+        if (p.button < 3) buttons[p.button] = true;
+        sendMouse("mousedown", p, p.button);
+      },
+    });
 
     // Global mouseup (can fire outside the canvas — the classic driver listened
     // on `window` for exactly this).
@@ -222,29 +211,24 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
       }),
     );
 
-    cleanups.push(
-      onElementWheel(canvasEl, (w: WheelSample) => {
-        // preventDefault() only (never consume()) — the classic handler
-        // suppressed the page scroll without stopping propagation. `rawDy` is
-        // the browser's verbatim deltaY, which is what the guest protocol
-        // forwards (`dy` is deltaMode-normalized and would be up to 16x off).
-        w.preventDefault();
-        const { fx, fy } = frac(w.x, w.y);
-        worker.postMessage({ type: "input", ev: "mouse", kind: "wheel", fx, fy, deltaY: w.rawDy });
-      }),
-    );
+    host.onWheel((w) => {
+      const { fx, fy } = frac(w.clientX, w.clientY);
+      worker.postMessage({
+        type: "input",
+        ev: "mouse",
+        kind: "wheel",
+        fx,
+        fy,
+        deltaY: w.deltaY,
+      });
+      return { type: "prevent-default" };
+    });
 
-    // Keyboard: window-wide, gated on the canvas holding DOM focus (matches the
-    // classic single-listener-per-window shape — SDL lives in the worker, so
-    // nothing else observes these keys for us).
-    const sendKey = (k: KeySample) => {
-      if (!elementHasFocus(canvasEl)) return;
-      // preventDefault() only, BEFORE the post — never consume(): the classic
-      // handler let the key keep propagating to every other listener, and
-      // onGlobalKeys registers capture-phase on `window`, so a
-      // stopPropagation() here would sever the whole desktop's key path
-      // whenever the TIC-80 canvas holds focus.
-      k.preventDefault();
+    // Keyboard events are delegated from the focused retained canvas. Its
+    // keepFocused policy restores focus after window-chrome interaction, so
+    // SDL keeps the classic window-wide keyboard behavior without a global
+    // native listener.
+    host.onKeyEvent((k) => {
       worker.postMessage({
         type: "input",
         ev: "key",
@@ -255,13 +239,13 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
         charCode: 0,
         location: k.location,
         repeat: k.repeat,
-        ctrl: k.ctrl,
-        shift: k.shift,
-        alt: k.alt,
-        meta: k.meta,
+        ctrl: k.modifiers.ctrl,
+        shift: k.modifiers.shift,
+        alt: k.modifiers.alt,
+        meta: k.modifiers.meta,
       });
-    };
-    cleanups.push(onGlobalKeys(sendKey));
+      return { type: "prevent-default" };
+    });
 
     await ready;
 

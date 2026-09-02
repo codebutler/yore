@@ -9,6 +9,9 @@ export class DomCanvasSurface {
   #offscreen: OffscreenCanvas | null = null;
   #context: OffscreenCanvasRenderingContext2D | null = null;
   #workerOwned = false;
+  #refocusDispose: (() => void) | null = null;
+  #refocusPending = false;
+  #refocusEnabled = false;
 
   constructor(element: HTMLCanvasElement, state: CanvasSurfaceState) {
     this.#element = element;
@@ -18,8 +21,16 @@ export class DomCanvasSurface {
   update(state: CanvasSurfaceState): void {
     this.#element.style.display = "block";
     this.#element.style.imageRendering = state.pixelated ? "pixelated" : "auto";
+    this.#syncRefocus(state.refocusWithinWindow === true);
     if (!state.fixed || state.width === undefined || state.height === undefined) return;
     this.#setBacking(state.width, state.height);
+  }
+
+  dispose(): void {
+    this.#refocusEnabled = false;
+    this.#refocusDispose?.();
+    this.#refocusDispose = null;
+    this.#refocusPending = false;
   }
 
   command(action: CanvasSurfaceAction): RenderResult {
@@ -89,5 +100,42 @@ export class DomCanvasSurface {
       height: this.#element.clientHeight,
       dpr: Math.max(1, globalThis.devicePixelRatio || 1),
     };
+  }
+
+  #syncRefocus(enabled: boolean): void {
+    this.#refocusEnabled = enabled;
+    if (!enabled) {
+      this.#refocusDispose?.();
+      this.#refocusDispose = null;
+      this.#refocusPending = false;
+      return;
+    }
+    if (this.#refocusDispose || this.#refocusPending) return;
+    this.#refocusPending = true;
+    queueMicrotask(() => {
+      this.#refocusPending = false;
+      if (!this.#refocusEnabled || this.#refocusDispose || !this.#element.isConnected) return;
+      const root = this.#element.getRootNode();
+      const rootHost = root instanceof ShadowRoot ? root.host : null;
+      const owner = (rootHost ?? this.#element).closest(".yore-window");
+      if (!owner) return;
+      const refocus = (): void => {
+        if (
+          this.#element.isConnected &&
+          root instanceof ShadowRoot &&
+          root.activeElement !== this.#element
+        ) {
+          this.#element.focus();
+        }
+      };
+      owner.addEventListener("pointerdown", refocus, true);
+      owner.addEventListener("mousedown", refocus, true);
+      owner.addEventListener("focusin", refocus, true);
+      this.#refocusDispose = () => {
+        owner.removeEventListener("pointerdown", refocus, true);
+        owner.removeEventListener("mousedown", refocus, true);
+        owner.removeEventListener("focusin", refocus, true);
+      };
+    });
   }
 }

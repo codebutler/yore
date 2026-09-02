@@ -1757,6 +1757,13 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     attachment.assistantCharacter = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
+  if (snapshot.kind === "canvas" && attachment.element instanceof HTMLCanvasElement) {
+    const state = snapshot.state.content.canvasSurface;
+    if (!state) throw new Error("retained canvas requires initial surface state");
+    const surface = new DomCanvasSurface(attachment.element, state);
+    attachment.canvasSurface = surface;
+    attachment.capabilityDisposers.push(() => surface.dispose());
+  }
   if (snapshot.kind === "media-player" && attachment.element instanceof HTMLMediaElement) {
     const media = attachment.element;
     const finite = (value: number): number => (Number.isFinite(value) ? value : 0);

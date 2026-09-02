@@ -131,3 +131,14 @@ test("Canvas retains native-boundary metadata and dynamic cursors as typed state
     fallback: "default",
   });
 });
+
+test("Canvas retains engine focus policy without exposing its native element", () => {
+  const canvas = new RCanvas().keepFocused().capturesInput();
+
+  expect(canvas.snapshot()).toMatchObject({
+    state: {
+      content: { canvasSurface: { refocusWithinWindow: true } },
+      semantics: { capturesInput: true },
+    },
+  });
+});

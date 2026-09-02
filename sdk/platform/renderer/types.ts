@@ -320,6 +320,10 @@ export interface CanvasSurfaceState {
   readonly height?: number;
   readonly fixed: boolean;
   readonly pixelated: boolean;
+  /** Keep keyboard focus on an engine/game canvas when its owning window
+   *  chrome receives pointer or focus activity. Realization stays private to
+   *  the renderer; applications only declare the input policy. */
+  readonly refocusWithinWindow?: boolean;
 }
 
 export interface CanvasClientBox {

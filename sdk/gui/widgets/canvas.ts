@@ -30,6 +30,7 @@ export class RCanvas extends RWidget {
   #height = 150;
   #fixed = false;
   #pixelated = false;
+  #refocusWithinWindow = false;
   #resolution: "fixed" | "device" = "fixed";
   #primitives: readonly CanvasPrimitive[] = [];
   #mode: CanvasMode = "unset";
@@ -83,6 +84,11 @@ export class RCanvas extends RWidget {
     this.#resolution = value;
     if (this.#mode === "scene") this.#commitScene();
     return this;
+  }
+
+  keepFocused(value = true): this {
+    this.#refocusWithinWindow = value;
+    return this.#commitSurface();
   }
 
   scene(primitives: readonly CanvasPrimitive[]): this {
@@ -222,6 +228,7 @@ export class RCanvas extends RWidget {
       height: this.#fixed ? this.#height : undefined,
       fixed: this.#fixed,
       pixelated: this.#pixelated,
+      refocusWithinWindow: this.#refocusWithinWindow,
     };
     return this.content({ canvasSurface: surface });
   }

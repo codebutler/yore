@@ -2,9 +2,9 @@
 // vendor/tic80/. Single yore-window that boots straight into the TIC-80 console.
 // This is an sdk/gui toolkit app: index.ts (lifecycle, DOM-free), view.ts
 // (window UI, DOM-free — just the letterboxed stage widget), and tic80-window.ts
-// (the window-chrome + boot/reboot driver behind the view's stage widget,
-// DOM-free over sdk/platform/engine-host.ts). engine.ts (worker + servicer +
-// input/audio bridge) + tic80-worker.ts (the engine worker) round it out.
+// (the retained window/canvas + boot/reboot driver). engine.ts (worker +
+// servicer + retained input/audio bridge) + tic80-worker.ts (the engine worker)
+// round it out.
 //
 // The console's filesystem IS the VFS folder /Home/TIC-80, live: TIC-80's
 // persist dir is a VFSFS mount serviced by engine.ts (#660), so carts read/write

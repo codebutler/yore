@@ -1989,6 +1989,12 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       onResize: (size) => {
         tree.events({ type: "terminal-resize", id: attachment.id, size });
       },
+      onReady: (size) => {
+        tree.events({ type: "terminal-ready", id: attachment.id, size });
+      },
+      onError: (message) => {
+        tree.events({ type: "terminal-error", id: attachment.id, message });
+      },
     });
     attachment.terminalSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());

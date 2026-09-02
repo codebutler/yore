@@ -893,6 +893,8 @@ export interface InteractionState {
   readonly engineSurfaceNewWindow?: boolean;
   readonly terminalData?: boolean;
   readonly terminalResize?: boolean;
+  readonly terminalReady?: boolean;
+  readonly terminalError?: boolean;
   readonly mediaLoaded?: boolean;
   readonly mediaTime?: boolean;
   readonly mediaPlaying?: boolean;
@@ -1201,6 +1203,12 @@ export type WidgetEvent =
       readonly id: WidgetId;
       readonly size: TerminalSurfaceSize;
     }
+  | {
+      readonly type: "terminal-ready";
+      readonly id: WidgetId;
+      readonly size: TerminalSurfaceSize;
+    }
+  | { readonly type: "terminal-error"; readonly id: WidgetId; readonly message: string }
   | { readonly type: "media-loaded"; readonly id: WidgetId }
   | {
       readonly type: "media-time";

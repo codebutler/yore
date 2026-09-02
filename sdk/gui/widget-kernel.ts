@@ -170,6 +170,8 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "engine-surface-new-window") return "engineSurfaceNewWindow";
   if (type === "terminal-data") return "terminalData";
   if (type === "terminal-resize") return "terminalResize";
+  if (type === "terminal-ready") return "terminalReady";
+  if (type === "terminal-error") return "terminalError";
   if (type === "media-loaded") return "mediaLoaded";
   if (type === "media-time") return "mediaTime";
   if (type === "media-playing") return "mediaPlaying";
@@ -477,6 +479,20 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-resize", handler, phase);
+  }
+
+  onTerminalReadyEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-ready" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("terminal-ready", handler, phase);
+  }
+
+  onTerminalErrorEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-error" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("terminal-error", handler, phase);
   }
 
   onMediaLoadedEvent(

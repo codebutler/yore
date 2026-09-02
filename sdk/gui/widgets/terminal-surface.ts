@@ -1,4 +1,4 @@
-// Retained byte-duplex terminal. The renderer privately owns xterm.js and
+// Semantic byte-duplex terminal. The renderer privately owns xterm.js and
 // exposes only byte input/output, terminal geometry, focus, and fitting.
 
 import type {
@@ -50,5 +50,13 @@ export class TerminalSurface extends Widget {
 
   onTerminalResize(handler: (size: TerminalSurfaceSize) => void): this {
     return this.onTerminalResizeEvent((event) => handler(event.size));
+  }
+
+  onReady(handler: (size: TerminalSurfaceSize) => void): this {
+    return this.onTerminalReadyEvent((event) => handler(event.size));
+  }
+
+  onError(handler: (message: string) => void): this {
+    return this.onTerminalErrorEvent((event) => handler(event.message));
   }
 }

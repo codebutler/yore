@@ -377,21 +377,30 @@ describe("widget kernel", () => {
   test("cross-renderer adoption releases the old attachment", () => {
     const first = new RecordingRenderer();
     const second = new RecordingRenderer();
+    const calls: string[] = [];
     const rootA = new WidgetNode("column");
     const rootB = new WidgetNode("column");
-    const child = new WidgetNode("label");
+    const child = new WidgetNode("label").onTerminalReadyEvent(() => calls.push("ready"));
     rootA.append(child);
     const mountedA = rootA.mount(first, "a");
     const mountedB = rootB.mount(second, "b");
+    const oldTree = first.mounts[0];
 
     rootB.append(child);
+    first.emit({ type: "terminal-ready", id: child.id, size: { cols: 80, rows: 24 } }, oldTree);
     mountedA.flush();
     mountedB.flush();
 
     expect(first.batches.flat()).toContainEqual({ type: "release", id: child.id });
     expect(second.batches.flat()).toContainEqual(
-      expect.objectContaining({ type: "children", id: rootB.id }),
+      expect.objectContaining({
+        type: "children",
+        id: rootB.id,
+        children: [expect.objectContaining({ id: child.id, kind: "label" })],
+      }),
     );
+    second.emit({ type: "terminal-ready", id: child.id, size: { cols: 80, rows: 24 } });
+    expect(calls).toEqual(["ready"]);
     expect(child.lifecycle).toBe("mounted");
   });
 

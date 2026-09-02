@@ -153,6 +153,9 @@ function interactionFor(type: RetainedEvent["type"]): keyof InteractionState {
   if (type === "media-play-result") return "mediaPlayResult";
   if (type === "camera-start-result") return "cameraStartResult";
   if (type === "wasm4-open-file") return "wasm4OpenFile";
+  if (type === "flash-open-file") return "flashOpenFile";
+  if (type === "flash-status") return "flashStatus";
+  if (type === "flash-state") return "flashState";
   return type;
 }
 
@@ -486,6 +489,27 @@ export class RetainedNode {
     phase: RetainedEventPhase = "bubble",
   ): this {
     return this.#on("wasm4-open-file", handler, phase);
+  }
+
+  onFlashOpenFileEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "flash-open-file" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("flash-open-file", handler, phase);
+  }
+
+  onFlashStatusEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "flash-status" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("flash-status", handler, phase);
+  }
+
+  onFlashStateEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "flash-state" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("flash-state", handler, phase);
   }
 
   onScrollEvent(

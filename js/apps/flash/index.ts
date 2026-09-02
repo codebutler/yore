@@ -1,11 +1,8 @@
 // Flash — Ruffle (Flash Player emulator) on the sdk/gui toolkit. DOM-free
 // lifecycle (the no-DOM gate): windowing goes through toolkitApp, the
 // menubar (File / Movie / Help) + statusbar are widgets (view.ts), and the
-// stage — the launch view, the same-origin Ruffle iframe (player.html +
-// player.js), the postMessage bridge — lives behind a `.hostEl()` host owned
-// by flash-window.ts (a DOM-typed driver). The emulation engine is vendored
-// Ruffle. Same seam as Retro (js/apps/retro/) — read that first, this is a
-// near-mirror with `.swf` instead of ROMs and no per-system table.
+// stage is a retained FlashConsole; its same-origin Ruffle iframe and catalog
+// realization stay renderer-private. The app driver owns only VFS and menus.
 
 import { toolkitApp } from "../../gui-app.ts";
 import { buildFlashView, type FlashView } from "./view.ts";
@@ -28,7 +25,7 @@ export function create() {
         movieMenuItems: () => driver?.movieMenuItems() ?? [],
         helpMenuItems: () => driver?.helpMenuItems() ?? [],
       });
-      driver = createFlashDriver(view.stageHost, { setStatus: (text) => view.setStatus(text) });
+      driver = createFlashDriver(view.console, { setStatus: (text) => view.setStatus(text) });
       return view;
     },
     {

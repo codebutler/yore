@@ -10,6 +10,7 @@ import {
   Button,
   Canvas,
   CameraSource,
+  FlashConsole,
   Wasm4Console,
   TerminalSurface,
   Checkbox,
@@ -572,6 +573,54 @@ test("WASM-4 console keeps its native launcher behind semantic commands", () => 
     id: console.id,
     action: { type: "show-error", message: "bad cart" },
   });
+});
+
+test("Flash console keeps its catalog and Ruffle player behind semantic commands", () => {
+  const renderer = new RecordingRenderer();
+  const requests: string[] = [];
+  const statuses: string[] = [];
+  const states: Array<{ name: string | null; started: boolean }> = [];
+  const flash = new FlashConsole()
+    .onOpenFileRequested(() => requests.push("open"))
+    .onStatus((message) => statuses.push(message))
+    .onState((state) => states.push(state));
+
+  expect(flash.snapshot()).toMatchObject({
+    kind: "flash-console",
+    state: {
+      layout: {
+        grow: 1,
+        minWidth: { unit: "px", value: 0 },
+        minHeight: { unit: "px", value: 0 },
+        position: "relative",
+      },
+      interactions: { flashOpenFile: true, flashStatus: true, flashState: true },
+    },
+  });
+
+  flash.mount(renderer, "flash");
+  const bytes = new Uint8Array([70, 87, 83]);
+  flash.loadMovie(bytes, "movie.swf");
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "flash-console",
+    id: flash.id,
+    action: { type: "load-movie", bytes, name: "movie.swf" },
+  });
+  flash.rewind().play().pause().backToCatalog();
+  expect(
+    renderer.commands.slice(-4).map((command) => ("action" in command ? command.action.type : "")),
+  ).toEqual(["rewind", "play", "pause", "back-to-catalog"]);
+
+  renderer.emit({ type: "flash-open-file", id: flash.id });
+  renderer.emit({ type: "flash-status", id: flash.id, message: "movie.swf" });
+  renderer.emit({
+    type: "flash-state",
+    id: flash.id,
+    state: { name: "movie.swf", started: true },
+  });
+  expect(requests).toEqual(["open"]);
+  expect(statuses).toEqual(["movie.swf"]);
+  expect(states).toEqual([{ name: "movie.swf", started: true }]);
 });
 
 test("terminal surface keeps xterm behind a byte-duplex capability", () => {

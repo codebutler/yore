@@ -11,6 +11,7 @@ import type {
   ContentState,
   ControlState,
   EngineSurfaceAction,
+  FlashConsoleAction,
   HtmlDocumentPopover,
   HtmlDocumentResource,
   Insets,
@@ -50,6 +51,7 @@ import { DomCanvasSurface } from "./canvas-surface.ts";
 import { CameraSource } from "../camera-source.ts";
 import { TerminalSurface } from "../terminal-surface.ts";
 import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../vendors/wasm4.ts";
+import { createFlashConsoleSurface, type FlashConsoleSurface } from "../vendors/flash.ts";
 import { eventInText, wordAtPoint } from "../dom.ts";
 
 interface Attachment {
@@ -73,6 +75,7 @@ interface Attachment {
   canvasSurface: DomCanvasSurface | null;
   cameraSource: CameraSource | null;
   wasm4Console: Wasm4ConsoleSurface | null;
+  flashConsole: FlashConsoleSurface | null;
   autoGrowRows: number | null;
   readonly capabilityDisposers: Array<() => void>;
   parent: WidgetId | null;
@@ -416,6 +419,7 @@ function elementFor(
       return document.createElement("canvas");
     case "engine-surface":
     case "terminal-surface":
+    case "flash-console":
     case "wasm4-console":
       return document.createElement("div");
     case "media-player":
@@ -1707,6 +1711,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     canvasSurface: null,
     cameraSource: null,
     wasm4Console: null,
+    flashConsole: null,
     autoGrowRows: null,
     capabilityDisposers: [],
     parent: null,
@@ -1788,6 +1793,21 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
       },
     });
     attachment.wasm4Console = surface;
+    attachment.capabilityDisposers.push(() => surface.dispose());
+  }
+  if (snapshot.kind === "flash-console") {
+    const surface = createFlashConsoleSurface(attachment.element, {
+      onOpenFileRequested: () => {
+        tree.events({ type: "flash-open-file", id: attachment.id });
+      },
+      onStatus: (message) => {
+        tree.events({ type: "flash-status", id: attachment.id, message });
+      },
+      onState: (state) => {
+        tree.events({ type: "flash-state", id: attachment.id, state });
+      },
+    });
+    attachment.flashConsole = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "assistant-character") {
@@ -2096,6 +2116,12 @@ function wasm4ConsoleCommand(attachment: Attachment, action: Wasm4ConsoleAction)
     return;
   }
   void surface.openCart(action.bytes, action.diskName);
+}
+
+function flashConsoleCommand(attachment: Attachment, action: FlashConsoleAction): void {
+  const surface = attachment.flashConsole;
+  if (!surface) throw new Error("Flash console command requires a Flash capability");
+  surface.command(action);
 }
 
 function richTextCommand(
@@ -2842,6 +2868,9 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
         return cameraSourceCommand(tree, current, command.action);
       case "wasm4-console":
         wasm4ConsoleCommand(current, command.action);
+        return { type: "none" };
+      case "flash-console":
+        flashConsoleCommand(current, command.action);
         return { type: "none" };
       case "canvas-surface": {
         if (!(element instanceof HTMLCanvasElement)) {

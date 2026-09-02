@@ -2,13 +2,12 @@
 // Win32-style menubar (File / Movie / Help, each a MenuButton owning its own
 // popup) over the stage host, with a status bar below. The stage itself (the
 // launch view, the per-movie Ruffle iframe, the postMessage bridge) is the
-// empty host Box handed to flash-window.ts (the DOM driver) via `.hostEl()`.
-// Zero app CSS: fluent styles + token colors only; the stage/launch styling
-// is the driver's adopted sheet.
+// retained FlashConsole. Native catalog/player realization stays private to
+// the renderer.
 
 import {
   Window,
-  Box,
+  FlashConsole,
   Toolbar,
   MenuButton,
   StatusBar,
@@ -27,7 +26,7 @@ export interface FlashViewOpts {
 
 export interface FlashView {
   root: Window;
-  stageHost: Box;
+  console: FlashConsole;
   setStatus(text: string): void;
   dispose(): void;
 }
@@ -44,7 +43,7 @@ function flashView(cx: ViewCx, opts: FlashViewOpts): FlashViewBody {
 
   // The movie stage host — relative + black, filled by the driver's launch
   // view / iframe. grow + minH 0 so the window can resize into it.
-  const stageHost = new Box().grow().minW(0).minH(0).relative().bg("#000");
+  const player = new FlashConsole().fill();
 
   const statusbar = new StatusBar().bindText(status);
 
@@ -54,12 +53,12 @@ function flashView(cx: ViewCx, opts: FlashViewOpts): FlashViewBody {
     .bg(bgWindow())
     .color(fg())
     .child(menubar)
-    .child(stageHost)
+    .child(player)
     .child(statusbar);
 
   return {
     root,
-    stageHost,
+    console: player,
     setStatus: (text) => status.set(text),
   };
 }

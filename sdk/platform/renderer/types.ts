@@ -29,6 +29,7 @@ import type {
 import type { MediaPlayerAction } from "./media-player-contract.ts";
 import type { CameraFrame, CameraSourceAction } from "./camera-source-contract.ts";
 import type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
+import type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
 import type {
   TerminalSurfaceAction,
   TerminalSurfaceSize,
@@ -52,6 +53,7 @@ export type {
   FrameTarget,
 } from "./camera-source-contract.ts";
 export type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
+export type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
 export type {
   TerminalSurfaceAction,
   TerminalSurfaceSize,
@@ -147,6 +149,7 @@ export type WidgetKind =
   | "html-document"
   | "engine-surface"
   | "terminal-surface"
+  | "flash-console"
   | "wasm4-console";
 
 export type Length =
@@ -830,6 +833,9 @@ export interface InteractionState {
   readonly mediaPlayResult?: boolean;
   readonly cameraStartResult?: boolean;
   readonly wasm4OpenFile?: boolean;
+  readonly flashOpenFile?: boolean;
+  readonly flashStatus?: boolean;
+  readonly flashState?: boolean;
 }
 
 export interface RetainedState {
@@ -926,6 +932,11 @@ export type RenderCommand =
       readonly type: "wasm4-console";
       readonly id: WidgetId;
       readonly action: Wasm4ConsoleAction;
+    }
+  | {
+      readonly type: "flash-console";
+      readonly id: WidgetId;
+      readonly action: FlashConsoleAction;
     }
   | {
       readonly type: "canvas-surface";
@@ -1108,6 +1119,13 @@ export type RetainedEvent =
       readonly error: { readonly name: string; readonly message: string } | null;
     }
   | { readonly type: "wasm4-open-file"; readonly id: WidgetId }
+  | { readonly type: "flash-open-file"; readonly id: WidgetId }
+  | { readonly type: "flash-status"; readonly id: WidgetId; readonly message: string }
+  | {
+      readonly type: "flash-state";
+      readonly id: WidgetId;
+      readonly state: FlashConsoleState;
+    }
   | {
       readonly type: "scroll";
       readonly id: WidgetId;

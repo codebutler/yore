@@ -76,6 +76,7 @@ export { RAudioPlayer as AudioPlayer } from "./widgets/audio-player.ts";
 export { RVideoPlayer as VideoPlayer } from "./widgets/video-player.ts";
 export { RCameraSource as CameraSource } from "./widgets/camera-source.ts";
 export { RWasm4Console as Wasm4Console } from "./widgets/wasm4-console.ts";
+export { RFlashConsole as FlashConsole, type FlashConsoleState } from "./widgets/flash-console.ts";
 export {
   RTerminalSurface as TerminalSurface,
   type TerminalSurfaceOptions,
@@ -126,6 +127,7 @@ export { RAssistantCharacter } from "./widgets/assistant-character.ts";
 export { RAudioPlayer } from "./widgets/audio-player.ts";
 export { RCameraSource } from "./widgets/camera-source.ts";
 export { RWasm4Console } from "./widgets/wasm4-console.ts";
+export { RFlashConsole } from "./widgets/flash-console.ts";
 export { RTerminalSurface } from "./widgets/terminal-surface.ts";
 export { RWidget } from "./widgets/widget.ts";
 export { RBox } from "./widgets/box.ts";

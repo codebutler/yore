@@ -14,24 +14,22 @@ import { identiconSvg } from "../../identicon.ts";
 import { pickLocalFile } from "../../../sdk/platform/dom.ts";
 import { attachInlineCompletion } from "../../../sdk/gui/inline-completion.ts";
 import {
-  Box,
+  RBox as Box,
   Input,
   TextArea,
   Button,
-  Widget,
+  RWidget as Widget,
   Span,
-  Badge as RetainedBadge,
+  Badge,
   Bold,
-  RBox as RetainedBox,
-  type RWidget as RetainedWidget,
   Dot,
   Panel,
   IconButton,
   monoFont,
   Img,
-  rAccent as retainedAccent,
-  rForeground as retainedFg,
-  rInput,
+  rAccent as accent,
+  rForeground as fg,
+  rInput as input,
 } from "../../../sdk/gui/toolkit.ts";
 import { listUploads, type UploadAuditRow } from "../../nostr/audit.ts";
 import { blossomDelete, blossomServers } from "../../nostr/blossom.ts";
@@ -120,13 +118,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   // avatar-hash fetch can both be in flight, and a late-resolving identicon
   // must not clobber a real avatar that already landed (or a user's in-dialog
   // upload).
-  const preview = new Img()
-    .w(64)
-    .h(64)
-    .rounded(999)
-    .objectFit("cover")
-    .bg(retainedFg(0.08))
-    .flexNone();
+  const preview = new Img().w(64).h(64).rounded(999).objectFit("cover").bg(fg(0.08)).flexNone();
   let hasCustomAvatar = false;
   const showIdenticon = () => {
     identiconSvg(myPk, 64).then((svg: string) => {
@@ -197,23 +189,9 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   function styleField(w: TextArea): TextArea;
   function styleField(w: Input | TextArea): Input | TextArea {
     if (w instanceof Input) {
-      return w
-        .wFull()
-        .boxBorder()
-        .padX(6)
-        .padY(4)
-        .bg(rInput())
-        .color(retainedFg())
-        .border(retainedFg(0.25));
+      return w.wFull().boxBorder().padX(6).padY(4).bg(input()).color(fg()).border(fg(0.25));
     }
-    return w
-      .wFull()
-      .boxBorder()
-      .padX(6)
-      .padY(4)
-      .bg(rInput())
-      .color(retainedFg())
-      .border(retainedFg(0.25));
+    return w.wFull().boxBorder().padX(6).padY(4).bg(input()).color(fg()).border(fg(0.25));
   }
 
   const nameInputWidget = styleField(new Input({ bare: true }))
@@ -238,7 +216,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     .value((prof && prof.nip05) || "")
     .placeholder("name@example.com");
 
-  const field = (labelText: string, control: Widget | RetainedWidget) => {
+  const field = (labelText: string, control: Widget) => {
     const wrap = new Box().flexCol().gap(4);
     control.ariaLabel(labelText);
     wrap.child(new Box().opacity(0.7).text(labelText));
@@ -333,38 +311,29 @@ function formatWhen(ts: number): string {
  *  list, and the audit log of media uploaded from this desktop with
  *  best-effort per-server delete. */
 export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Promise<void> {
-  const hint = (text: string) =>
-    new Span().size(14).color(retainedFg(0.55)).lineHeight(1.35).text(text);
+  const hint = (text: string) => new Span().size(14).color(fg(0.55)).lineHeight(1.35).text(text);
 
   // ── relays panel ──
   let relays = userRelays();
   let savedRelays = [...relays];
-  const relayStatus = new Span().size(13).color(retainedAccent(0.9));
-  const relayListBox = new RetainedBox().flexCol();
+  const relayStatus = new Span().size(13).color(accent(0.9));
+  const relayListBox = new Box().flexCol();
   const saveBtn = new Button("Save & Publish").nowrap().disabled(true);
 
   const relaysDirty = () =>
     relays.length !== savedRelays.length || relays.some((u, i) => u !== savedRelays[i]);
   const syncSave = () => saveBtn.disabled(!relaysDirty());
 
-  function relayRow(url: string): RetainedWidget {
-    const row = new RetainedBox()
-      .flexRow()
-      .gap(8)
-      .items("center")
-      .padY(4)
-      .padX(2)
-      .borderBottom(retainedFg(0.08));
-    row.child(new Dot(6).bg(retainedAccent(0.6)));
-    return row
-      .child(new Span().grow().minW(0).codeFont().size(14).color(retainedFg(0.9)).text(url))
-      .child(
-        new IconButton("close", "Remove relay").iconSize(12).onClick(() => {
-          relays = relays.filter((u) => u !== url);
-          relayStatus.text("");
-          renderRelays();
-        }),
-      );
+  function relayRow(url: string): Widget {
+    const row = new Box().flexRow().gap(8).items("center").padY(4).padX(2).borderBottom(fg(0.08));
+    row.child(new Dot(6).bg(accent(0.6)));
+    return row.child(new Span().grow().minW(0).codeFont().size(14).color(fg(0.9)).text(url)).child(
+      new IconButton("close", "Remove relay").iconSize(12).onClick(() => {
+        relays = relays.filter((u) => u !== url);
+        relayStatus.text("");
+        renderRelays();
+      }),
+    );
   }
 
   function renderRelays(): void {
@@ -417,7 +386,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
     .gap(6)
     .child(relayListBox)
     .child(
-      new RetainedBox()
+      new Box()
         .flexRow()
         .gap(8)
         .mT(4)
@@ -430,7 +399,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
         ),
     )
     .child(
-      new RetainedBox()
+      new Box()
         .flexRow()
         .gap(8)
         .items("center")
@@ -457,9 +426,9 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
   // ── blossom servers panel ──
   const serversPanel = new Panel("Blossom media servers").gap(6);
   for (const url of blossomServers()) {
-    const row = new RetainedBox().flexRow().gap(8).items("center").padY(2);
-    row.child(new Dot(6).bg(retainedAccent(0.7)));
-    row.child(new Span().codeFont().size(14).color(retainedFg(0.85)).text(url));
+    const row = new Box().flexRow().gap(8).items("center").padY(2);
+    row.child(new Dot(6).bg(accent(0.7)));
+    row.child(new Span().codeFont().size(14).color(fg(0.85)).text(url));
     serversPanel.child(row);
   }
   serversPanel.child(
@@ -468,27 +437,27 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
     ),
   );
 
-  const statusLine = new Span().size(13).color(retainedAccent(0.9));
-  const listBox = new RetainedBox().flexCol().scrollY().maxH(260).minH(60);
+  const statusLine = new Span().size(13).color(accent(0.9));
+  const listBox = new Box().flexCol().scrollY().maxH(260).minH(60);
 
-  function uploadRow(row: UploadAuditRow): RetainedWidget {
+  function uploadRow(row: UploadAuditRow): Widget {
     const deleted = !!row.deletedAt;
-    const head = new RetainedBox()
+    const head = new Box()
       .flexRow()
       .gap(6)
       .items("center")
       .child(new Bold(shortHash(row.sha256)).codeFont().size(14));
-    if (deleted) head.child(new RetainedBadge("deleted").bg(retainedFg(0.15)));
-    return new RetainedBox()
+    if (deleted) head.child(new Badge("deleted").bg(fg(0.15)));
+    return new Box()
       .flexRow()
       .gap(10)
       .items("center")
       .padY(7)
       .padX(2)
-      .borderBottom(retainedFg(0.08))
+      .borderBottom(fg(0.08))
       .opacity(deleted ? 0.55 : 1)
       .child(
-        new RetainedBox()
+        new Box()
           .flexCol()
           .gap(2)
           .grow()
@@ -497,12 +466,12 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
           .child(
             new Span()
               .size(13)
-              .color(retainedFg(0.6))
+              .color(fg(0.6))
               .text(
                 `${row.mime} · ${formatBytes(row.size)} · ${row.sourceApp} · ${formatWhen(row.uploadedAt)}`,
               ),
           )
-          .child(new Span().size(12).color(retainedFg(0.45)).codeFont().text(row.server)),
+          .child(new Span().size(12).color(fg(0.45)).codeFont().text(row.server)),
       )
       .child(
         new Button(deleted ? "Deleted" : "Delete")
@@ -517,9 +486,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
     const rows = await listUploads({ includeDeleted: true });
     listBox.clearChildren();
     if (!rows.length) {
-      listBox.child(
-        new Span().size(14).color(retainedFg(0.5)).italic().padY(10).text("No uploads yet."),
-      );
+      listBox.child(new Span().size(14).color(fg(0.5)).italic().padY(10).text("No uploads yet."));
       return;
     }
     for (const row of rows) listBox.child(uploadRow(row));
@@ -555,7 +522,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
       ),
     );
 
-  const body = new RetainedBox()
+  const body = new Box()
     .flexCol()
     .gap(10)
     .w(420)

@@ -9,9 +9,8 @@
 
 import {
   Bold,
-  Box,
+  RBox as Box,
   Button,
-  each,
   EmptyState,
   Icon,
   Img,
@@ -24,15 +23,14 @@ import {
   TextArea,
   VideoPlayer,
   AudioPlayer,
-  Window,
-  accent,
-  bindWidget,
+  RWindow as Window,
+  bindRetained as bindWidget,
+  retainedEach as each,
   em,
-  fg,
-} from "../../../sdk/gui/toolkit.ts";
-import {
-  rAccent as retainedAccent,
-  rForeground as retainedFg,
+  rAccent as accent,
+  rForeground as fg,
+  rWindow as bgWindow,
+  rTransparent as transparent,
   autoLength,
   percent,
   type MediaPlayer,
@@ -216,7 +214,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .h(size)
       .flexNone()
       .rounded(999)
-      .bg(retainedFg(0.08))
+      .bg(fg(0.08))
       .bindFit(coverSig)
       .bindSrc(srcSig);
     let custom = false;
@@ -239,7 +237,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   // Linkified text → inline spans with clickable mention/hashtag tokens.
   function linkify(str: string): Box {
-    const box = new Box().whiteSpace("pre-wrap").wordBreak("break-word");
+    const box = new Box().preWrap().wordBreak("break-word");
     if (str) {
       TOKEN_RE.lastIndex = 0;
       let last = 0;
@@ -252,7 +250,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         if (start > last) box.child(new Span(str.slice(last, start)));
         if (sigil === "@") {
           const pk = resolveMention(word) || "";
-          const span = new Span("@" + word).color(retainedAccent(1));
+          const span = new Span("@" + word).color(accent(1));
           if (pk) {
             span
               .cursor("pointer")
@@ -264,7 +262,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           const tag = word.toLowerCase();
           box.child(
             new Span("#" + word)
-              .color(retainedAccent(1))
+              .color(accent(1))
               .cursor("pointer")
               .hover((s) => s.underline())
               .onClick(() => openHashtag(tag)),
@@ -333,7 +331,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   function actionButton(
     glyph: string,
     count: ReadSignal<string>,
-    active?: ReadSignal<string>,
+    active?: ReadSignal<ReturnType<typeof accent>>,
   ): Box {
     const btn = new Box()
       .inlineFlex()
@@ -341,12 +339,12 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .gap(4)
       .padX(4)
       .padY(2)
-      .cursor("var(--cursor-pointer)")
+      .cursor("pointer")
       .color(fg(0.6))
       .hover((s) => s.color(fg(0.9)))
       .child(new Icon(glyph).w(16).h(16))
       .child(new Span().tabularNums().bindText(count));
-    if (active) btn.bindStyle("color", active);
+    if (active) btn.bindForeground(active);
     return btn;
   }
 
@@ -360,11 +358,11 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .flexRow()
           .gap(4)
           .opacity(0.6)
-          .size("0.9em")
+          .size(em(0.9))
           .child(new Icon("repeat").w(14).h(14))
           .child(new Span(" " + displayName + " reposted")),
       );
-      if (ev.comment) card.child(new Box().whiteSpace("pre-wrap").child(new Span(ev.comment)));
+      if (ev.comment) card.child(new Box().preWrap().child(new Span(ev.comment)));
       card.child(quoteCard(store.knownEvents.get(ev.target || "")));
     } else {
       card.child(
@@ -433,8 +431,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
               .gap(4)
               .padX(4)
               .padY(2)
-              .cursor("var(--cursor-pointer)")
-              .bindStyle("color", bmColor)
+              .cursor("pointer")
+              .bindForeground(bmColor)
               .hover((s) => s.color(fg(0.9)))
               .child(new Icon("bookmark").w(16).h(16))
               .onClick(async () => {
@@ -560,14 +558,12 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   function mediaPreviewEl(mime: string, url: string): Box {
     const kind = mediaKind(mime);
     if (kind === "video")
-      return retainedMediaSlot(
-        new VideoPlayer().source(url).maxW(120).maxH(120).border(retainedFg(0.2)),
-      );
-    if (kind === "audio") return retainedMediaSlot(new AudioPlayer().source(url).w(200).maxW(200));
-    return new Box().child(new Img().src(url).maxW(120).maxH(120).border(retainedFg(0.2)));
+      return mediaSlot(new VideoPlayer().source(url).maxW(120).maxH(120).border(fg(0.2)));
+    if (kind === "audio") return mediaSlot(new AudioPlayer().source(url).w(200).maxW(200));
+    return new Box().child(new Img().src(url).maxW(120).maxH(120).border(fg(0.2)));
   }
 
-  function retainedMediaSlot(media: MediaPlayer): Box {
+  function mediaSlot(media: MediaPlayer): Box {
     const slot = new Box();
     slot.child(media);
     return slot;
@@ -585,7 +581,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
     const preview = new Box()
       .relative()
-      .mY(4)
+      .mT(4)
+      .mB(4)
       .child(
         bindWidget(() => {
           const m = pendingMedia.get();
@@ -599,7 +596,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .right(2)
           .inlineFlex()
           .items("center")
-          .cursor("var(--cursor-pointer)")
+          .cursor("pointer")
           .color(fg(0.6))
           .hover((s) => s.color(accent(1)))
           .tooltip("Remove attachment")
@@ -643,7 +640,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             new Box()
               .inlineFlex()
               .items("center")
-              .cursor("var(--cursor-pointer)")
+              .cursor("pointer")
               .color(fg(0.6))
               .hover((s) => s.color(accent(1)))
               .tooltip("Attach image, video, or audio")
@@ -771,18 +768,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .flexRow()
       .items("start")
       .gap(8)
-      .cursor("var(--cursor-pointer)")
-      .bindStyle(
-        "background",
-        computed(() => (unread.get() ? accent(0.08) : "transparent")),
-      )
+      .cursor("pointer")
+      .bindBackground(computed(() => (unread.get() ? accent(0.08) : transparent())))
       .onClick(() =>
         openThread((n.targetId ? store.knownEvents.get(n.targetId) : null) || n.event),
       );
     row.child(
-      new Box().child(
-        new Icon(glyphName(NOTIF_GLYPH[n.kind])).w(16).h(16).color(retainedAccent(1)),
-      ),
+      new Box().child(new Icon(glyphName(NOTIF_GLYPH[n.kind])).w(16).h(16).color(accent(1))),
     );
     const body = new Box().grow().minW(0);
     const line = new Box()
@@ -795,7 +787,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       body.child(
         new Box()
           .opacity(0.7)
-          .whiteSpace("pre-wrap")
+          .preWrap()
           .child(new Span(snippet(n.event.text))),
       );
     row.child(body);
@@ -850,9 +842,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         ),
     );
     if (prof && prof.bio)
-      box.child(
-        new Box().mT(8).whiteSpace("pre-wrap").wordBreak("break-word").child(new Span(prof.bio)),
-      );
+      box.child(new Box().mT(8).preWrap().wordBreak("break-word").child(new Span(prof.bio)));
     if (prof && Array.isArray(prof.links) && prof.links.length) {
       const links = new Box().flexCol().items("start").gap(2).mT(8);
       for (const url of prof.links) {
@@ -862,7 +852,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .items("center")
             .gap(5)
             .maxW("100%")
-            .cursor("var(--cursor-pointer)")
+            .cursor("pointer")
             .color(accent(1))
             .hover((s) => s.underline())
             .child(new Icon("link").w(14).h(14))
@@ -1008,7 +998,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     .child(
       new Box()
         .weight(700)
-        .size("1.1em")
+        .size(em(1.1))
         .padX(10)
         .padT(4)
         .padB(6)
@@ -1165,7 +1155,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .padX(12)
       .padY(10)
       .borderBottom(fg(0.1))
-      .cursor("var(--cursor-pointer)")
+      .cursor("pointer")
       .hover((s) => s.bg(fg(0.06)))
       .child(new Bold(list.name))
       .child(
@@ -1219,7 +1209,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .inlineFlex()
             .items("center")
             .gap(5)
-            .cursor("var(--cursor-pointer)")
+            .cursor("pointer")
             .child(avatar(mm.pubkey, 20))
             .child(
               new Span(store.nameForAuthor(mm.pubkey) || mm.screenName || shortPubkey(mm.pubkey)),
@@ -1230,7 +1220,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           new Box()
             .inlineFlex()
             .items("center")
-            .cursor("var(--cursor-pointer)")
+            .cursor("pointer")
             .color(fg(0.5))
             .hover((s) => s.color(accent(1)))
             .tooltip("Remove from list")
@@ -1262,7 +1252,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .mL("auto")
             .inlineFlex()
             .items("center")
-            .cursor("var(--cursor-pointer)")
+            .cursor("pointer")
             .color(fg(0.6))
             .hover((s) => s.color(accent(1)))
             .tooltip("List options")
@@ -1421,7 +1411,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .padY(6)
       .m(4)
       .border(fg(0.25))
-      .cursor("var(--cursor-pointer)")
+      .cursor("pointer")
       .hover((s) => s.bg(fg(0.07)))
       .child(new Icon("arrow-left").w(14).h(14))
       .child(new Span("Back"))
@@ -1510,7 +1500,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   const root = new Window(cx.chrome)
     .flexCol()
     .fill()
-    .bg("var(--bg-window)")
+    .bg(bgWindow())
     .child(new Tabs(TABS, tabSel))
     .child(body)
     .child(new StatusBar().selectable().child(new Label().bindText(statusText)));

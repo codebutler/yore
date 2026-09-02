@@ -1,0 +1,114 @@
+js/lib/toy-shell.ts
+  s_0599f212d2213c::t_12f88e0c9a030b 69
+js/apps/buzz/im-window-view.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 12-15
+js/apps/executor/hub-view.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 22-32
+js/apps/machines/backends/minivmac.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 17
+js/yorelink/share-dialogs.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 26-28
+js/apps/machines/backends/tinyemu.ts
+  s_0599f212d2213c::t_12f88e0c9a030b 25
+js/apps/wire/browse-window.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 14-18
+js/path-bar.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 13
+scripts/migrate-toolkit-class-imports.test.js
+  s_0599f212d2213c::t_d4a31e9c999da7 320,323
+  s_0599f212d2213c::t_75228ae8f5a4b2 258-265
+  s_0599f212d2213c::t_00ebc27fd65a1b 322
+  s_0599f212d2213c::t_4958821bf0b9fc 250-251,255-257
+  s_0599f212d2213c::t_46f74c1e01fc6a 223-242,266-319,321,324-326,328-330,496,504,509,514-516
+  s_0599f212d2213c::t_de84173ba4d683 327
+  s_0599f212d2213c::t_e5a4be666fffa5 244
+  s_0599f212d2213c::t_ccb6da2266a8ae 486
+  s_0599f212d2213c::t_cf8cd9e0e089d7 243,245-249
+  s_0599f212d2213c::t_fdf5f7cbd23204 252-254
+js/apps/executor/rootless-window.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 35
+js/apps/machines/backends/qemu.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 41
+scripts/migrate-toolkit-class-imports.mjs
+  s_0599f212d2213c::t_75228ae8f5a4b2 420
+  s_0599f212d2213c::t_05b8e3bad41507 460-463,496-499,509-512,531-535,598-599,601
+  s_0599f212d2213c::t_32981d749272a2 600,610
+  s_0599f212d2213c::t_1e9c08fd7e1342 126-127,129
+  s_0599f212d2213c::t_b988829f57943e 399-418,421-426,428-452,454-459,464-475,477-480,482-495,500-508,513-528,530,536-537,540-543,546-555,557,586-597,602-609,611-613
+  s_0599f212d2213c::t_9baff4d4b46cb5 529,544,556
+  s_0599f212d2213c::t_41a12c1092eb04 812-817,819,1241-1247,1254-1258,1276,1278,1297
+  s_0599f212d2213c::t_70c9bd46750f69 162-170
+  s_0599f212d2213c::t_d4a31e9c999da7 90-91,93
+  s_0599f212d2213c::t_d4f94c7050e43e 13,221-226,419,427,453,476,481
+  s_0599f212d2213c::t_e591b08694e3de 66,150-151,173-177,182,189,191,198-200
+  s_0599f212d2213c::t_3264e636ec143c 152-161,171-172,538-539,545,558-585
+js/apps/machines/vm-view.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 28-33,35-36
+js/apps/omnia/reader-host.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 6
+scripts/check-public-toolkit-api-allowlist.mjs
+  s_0599f212d2213c::t_12f88e0c9a030b 67
+.claude/rules/gui-apps.md
+  s_0599f212d2213c::t_b6ffa92fc89b38 258,260,302,317
+js/apps/wire/view.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 15-25
+js/apps/butler/settings-view.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 14
+js/apps/executor/executor-window.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 64
+js/apps/flash/view.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 11-14
+js/taskbar/clock.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 14
+sdk/gui/window-surface.ts
+  s_0599f212d2213c::t_44cf605f16b0d4 69
+js/apps/chopper/view.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 10-16
+js/apps/machines/backends/mock.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 9
+js/lib/toy-shell-types.ts
+  s_0599f212d2213c::t_12f88e0c9a030b 26
+sdk/gui/toolkit.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 97-101,129,131-132,138-139,145-148,154-156,159,162-166,170,173,179-184,186-189,194,197-200,207,224-229,238-239,241
+  s_0599f212d2213c::t_12f88e0c9a030b 102,130,185,190
+js/apps/doom/doom-window.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 27
+js/apps/machines/backends/screen.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 11
+js/apps/clock/view.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 16
+js/apps/usage/view.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 21
+js/apps/tama/view.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 10
+js/wasm-worker/basilisk-host.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 19
+js/apps/machines/backends/basiliskii.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 13
+js/wasm-worker/worker-host.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 8
+js/gecko/popup-host.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 9
+js/taskbar/show-desktop.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 6
+js/apps/chopper/input.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 6
+js/apps/machines/backends/v86.ts
+  s_0599f212d2213c::t_fd5aef8b634d53 32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "1037977d58cb88c672382901be2f9def70477719",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

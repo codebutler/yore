@@ -3,23 +3,18 @@ import type {
   RenderCommand,
   RenderPatch,
   RenderResult,
-  RetainedRenderer,
-  RetainedSnapshot,
+  WidgetRenderer,
+  RenderSnapshot,
 } from "../platform/renderer/types.ts";
-import {
-  RecordingRenderer,
-  RetainedKeyedChildren,
-  RetainedNode,
-  resetRetainedIdsForTest,
-} from "./retained.ts";
+import { RecordingRenderer, KeyedChildren, WidgetNode, resetWidgetIdsForTest } from "./retained.ts";
 
-beforeEach(() => resetRetainedIdsForTest());
+beforeEach(() => resetWidgetIdsForTest());
 
 describe("retained widget kernel", () => {
   test("construction is renderer-free and mount realizes one complete semantic tree", () => {
     const renderer = new RecordingRenderer();
-    const root = new RetainedNode("column").layout({ gap: 8 });
-    root.append(new RetainedNode("label").content({ text: "Hello" }));
+    const root = new WidgetNode("column").layout({ gap: 8 });
+    root.append(new WidgetNode("label").content({ text: "Hello" }));
 
     expect(renderer.mounts).toHaveLength(0);
     const mounted = root.mount(renderer, "desktop");
@@ -39,7 +34,7 @@ describe("retained widget kernel", () => {
 
   test("coalesces typed state by area and flushes before commands", () => {
     const renderer = new RecordingRenderer();
-    const field = new RetainedNode("text-field");
+    const field = new WidgetNode("text-field");
     const mounted = field.mount(renderer, "desktop");
 
     field.control({ value: "a" });
@@ -62,7 +57,7 @@ describe("retained widget kernel", () => {
 
   test("typed widget capabilities flush and issue semantic renderer commands", () => {
     const renderer = new RecordingRenderer();
-    const field = new RetainedNode("text-field");
+    const field = new WidgetNode("text-field");
     field.mount(renderer, "desktop");
     field.paint({ opacity: 0.5 });
     renderer.commandResults.push({
@@ -111,13 +106,13 @@ describe("retained widget kernel", () => {
   test("routes typed renderer events capture-to-bubble without exposing native events", () => {
     const renderer = new RecordingRenderer();
     const calls: string[] = [];
-    const root = new RetainedNode("column")
+    const root = new WidgetNode("column")
       .onInputEvent(() => calls.push("root capture"), "capture")
       .onInputEvent(() => {
         calls.push("root bubble");
         return { type: "consume" };
       });
-    const field = new RetainedNode("text-field").onInputEvent((event) => {
+    const field = new WidgetNode("text-field").onInputEvent((event) => {
       calls.push(`field ${event.value}`);
       expect(field.state.control.value).toBe(event.value);
       return { type: "prevent-default" };
@@ -138,8 +133,8 @@ describe("retained widget kernel", () => {
   test("stop-propagation halts retained bubbling without implying prevent-default", () => {
     const renderer = new RecordingRenderer();
     const calls: string[] = [];
-    const root = new RetainedNode("row").onPress(() => calls.push("root"));
-    const checkbox = new RetainedNode("checkbox").onPress(() => {
+    const root = new WidgetNode("row").onPress(() => calls.push("root"));
+    const checkbox = new WidgetNode("checkbox").onPress(() => {
       calls.push("checkbox");
       return { type: "stop-propagation" };
     });
@@ -162,10 +157,10 @@ describe("retained widget kernel", () => {
 
   test("reparenting and reordering preserve child identity", () => {
     const renderer = new RecordingRenderer();
-    const root = new RetainedNode("row");
-    const left = new RetainedNode("column");
-    const right = new RetainedNode("column");
-    const child = new RetainedNode("button");
+    const root = new WidgetNode("row");
+    const left = new WidgetNode("column");
+    const right = new WidgetNode("column");
+    const child = new WidgetNode("button");
     root.append(left).append(right);
     left.append(child);
     const mounted = root.mount(renderer, "desktop");
@@ -189,8 +184,8 @@ describe("retained widget kernel", () => {
 
   test("removal detaches without disposal and permits identity-preserving reinsertion", () => {
     const renderer = new RecordingRenderer();
-    const root = new RetainedNode("list");
-    const row = new RetainedNode("row");
+    const root = new WidgetNode("list");
+    const row = new WidgetNode("row");
     root.append(row);
     const mounted = root.mount(renderer, "desktop");
 
@@ -205,10 +200,10 @@ describe("retained widget kernel", () => {
   });
 
   test("keyed reconciliation moves identities and disposes removed scopes once", () => {
-    const keyed = new RetainedKeyedChildren<{ id: string }, string>();
+    const keyed = new KeyedChildren<{ id: string }, string>();
     const disposed: string[] = [];
     const make = (value: { id: string }) => ({
-      node: new RetainedNode("row"),
+      node: new WidgetNode("row"),
       dispose: () => disposed.push(value.id),
     });
     const a = { id: "a" };
@@ -227,13 +222,13 @@ describe("retained widget kernel", () => {
   });
 
   test("keyed reconciliation updates retained records when values change under a stable key", () => {
-    const keyed = new RetainedKeyedChildren<{ id: string; label: string }, string>();
+    const keyed = new KeyedChildren<{ id: string; label: string }, string>();
     const updates: string[] = [];
     const first = keyed.reconcile(
       [{ id: "a", label: "Alpha" }],
       (value) => value.id,
       (value) => ({
-        node: new RetainedNode("row"),
+        node: new WidgetNode("row"),
         update: (next) => updates.push(`${value.label}->${next.label}`),
       }),
     );
@@ -252,8 +247,8 @@ describe("retained widget kernel", () => {
   test("disposal is depth-first, idempotent, terminal, and cancels stale patches", () => {
     const calls: string[] = [];
     const renderer = new RecordingRenderer();
-    const root = new RetainedNode("column").own(() => calls.push("root"));
-    const child = new RetainedNode("button").own(() => calls.push("child"));
+    const root = new WidgetNode("column").own(() => calls.push("root"));
+    const child = new WidgetNode("button").own(() => calls.push("child"));
     root.append(child);
     const mounted = root.mount(renderer, "desktop");
     child.paint({ opacity: 0.5 });
@@ -274,9 +269,9 @@ describe("retained widget kernel", () => {
   test("cross-renderer adoption releases the old attachment", () => {
     const first = new RecordingRenderer();
     const second = new RecordingRenderer();
-    const rootA = new RetainedNode("column");
-    const rootB = new RetainedNode("column");
-    const child = new RetainedNode("label");
+    const rootA = new WidgetNode("column");
+    const rootB = new WidgetNode("column");
+    const child = new WidgetNode("label");
     rootA.append(child);
     const mountedA = rootA.mount(first, "a");
     const mountedB = rootB.mount(second, "b");
@@ -293,8 +288,8 @@ describe("retained widget kernel", () => {
   });
 
   test("renderer mount failure leaves ownership detached and retryable", () => {
-    class FailingRenderer implements RetainedRenderer<string, never> {
-      mount(_root: RetainedSnapshot, _target: string): never {
+    class FailingRenderer implements WidgetRenderer<string, never> {
+      mount(_root: RenderSnapshot, _target: string): never {
         throw new Error("mount failed");
       }
       apply(_tree: never, _patches: readonly RenderPatch[]): void {}
@@ -304,7 +299,7 @@ describe("retained widget kernel", () => {
       unmount(_tree: never): void {}
     }
 
-    const root = new RetainedNode("box");
+    const root = new WidgetNode("box");
     expect(() => root.mount(new FailingRenderer(), "desktop")).toThrow("mount failed");
     expect(root.lifecycle).toBe("detached");
     expect(root.mount(new RecordingRenderer(), "desktop")).toBeDefined();

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer, type RetainedNode } from "../../../sdk/gui/retained.ts";
+import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/retained.ts";
 import { signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { buildHeartsView } from "./view.ts";
@@ -7,7 +7,7 @@ import { buildHeartsView } from "./view.ts";
 function retainedChrome(renderer: RecordingRenderer): WindowChrome {
   return {
     root: null as never,
-    mountRetained(root: RetainedNode) {
+    mountRetained(root: WidgetNode) {
       const mounted = root.mount(renderer, "hearts-window");
       return () => mounted.dispose();
     },
@@ -18,7 +18,7 @@ function retainedChrome(renderer: RecordingRenderer): WindowChrome {
   };
 }
 
-function descendants(root: RetainedNode): RetainedNode[] {
+function descendants(root: WidgetNode): WidgetNode[] {
   return [root, ...root.childNodes.flatMap(descendants)];
 }
 
@@ -43,7 +43,7 @@ test("Hearts chrome composes CardTable and reactive overlays in one retained tre
     { place: 2, seat: "W", score: 61, winner: false },
   ]);
   expect(matchOverlay?.state.layout.hidden).toBe(false);
-  const shown = descendants(matchOverlay as RetainedNode);
+  const shown = descendants(matchOverlay as WidgetNode);
   expect(shown.some((node) => node.state.content.text === "S wins")).toBe(true);
   expect(shown.some((node) => node.state.paint.typography?.weight === 600)).toBe(true);
 

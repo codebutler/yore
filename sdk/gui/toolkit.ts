@@ -51,8 +51,8 @@ import {
   type PointerStreamOpts,
   type Rect,
 } from "../platform/dom.ts";
-import { DomRetainedRenderer } from "../platform/renderer/dom-renderer.ts";
-import { RetainedNode } from "./retained.ts";
+import { DomWidgetRenderer } from "../platform/renderer/dom-renderer.ts";
+import { WidgetNode } from "./retained.ts";
 import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 import { prefersReducedMotion } from "./motion-preference.ts";
 
@@ -847,8 +847,8 @@ export class Widget {
     this.node.textContent = s;
     return this;
   }
-  child(w: Widget | RetainedNode): this {
-    if (w instanceof RetainedNode) {
+  child(w: Widget | WidgetNode): this {
+    if (w instanceof WidgetNode) {
       this.mountRetainedRoot(w);
       return this;
     }
@@ -856,7 +856,7 @@ export class Widget {
     this.disposers.push(() => w.dispose());
     return this;
   }
-  children(ws: readonly (Widget | RetainedNode)[]): this {
+  children(ws: readonly (Widget | WidgetNode)[]): this {
     for (const w of ws) this.child(w);
     return this;
   }
@@ -1695,8 +1695,8 @@ export class Widget {
   /** @internal Compatibility attachment for a complete retained tree. New
    *  application code reaches this only through `mountView`; it never receives
    *  the target element or renderer attachment. */
-  mountRetainedRoot(root: RetainedNode): Dispose {
-    const mounted = root.mount(new DomRetainedRenderer(), this.node);
+  mountRetainedRoot(root: WidgetNode): Dispose {
+    const mounted = root.mount(new DomWidgetRenderer(), this.node);
     let disposed = false;
     const dispose = () => {
       if (disposed) return;
@@ -2506,10 +2506,10 @@ class ReactiveContent extends Box {
     for (const child of children) this.appendWidget(child);
   }
 
-  setRenderedChild(child: Widget | RetainedNode): Dispose {
+  setRenderedChild(child: Widget | WidgetNode): Dispose {
     this.node.replaceChildren();
-    if (child instanceof RetainedNode) {
-      const mounted = child.mount(new DomRetainedRenderer(), this.node);
+    if (child instanceof WidgetNode) {
+      const mounted = child.mount(new DomWidgetRenderer(), this.node);
       return () => mounted.dispose();
     }
     this.appendWidget(child);
@@ -2614,7 +2614,7 @@ export function viewportHydrator(scrollRoot: Widget, marginPx = 200): ViewportHy
 // a signal it reads changes — the localized analog of GPUI re-rendering one
 // element. Use for a per-item conditional (editor↔label) so toggling it touches
 // only that slot, not the whole list.
-export function bindWidget(render: () => Widget | RetainedNode): Box {
+export function bindWidget(render: () => Widget | WidgetNode): Box {
   const box = new ReactiveContent();
   let disposeCurrent: Dispose | null = null;
   box.own(

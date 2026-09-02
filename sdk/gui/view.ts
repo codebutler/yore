@@ -14,7 +14,7 @@
 
 import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 import { signal, root as ownerRoot, untrack, type Dispose } from "./reactive.ts";
-import { RetainedNode } from "./retained.ts";
+import { WidgetNode } from "./retained.ts";
 
 // Re-exported for apps building under a View's ownership scope: register a
 // cleanup (a store subscription, a timer) that runs when the View disposes.
@@ -90,7 +90,7 @@ export interface ViewCx {
 // A view setup: runs once, wires the retained tree, and returns its root widget
 // plus any app-facing handle (an engine, a focusInput, …). Mirrors a Solid
 // component — a function, not a class with render().
-export type ViewRoot = RetainedNode;
+export type ViewRoot = WidgetNode;
 export type ViewSetup<H extends { root: ViewRoot }> = (cx: ViewCx) => H;
 
 // One parsed keymap chord. `mod` means ctrl-or-meta (the cross-platform

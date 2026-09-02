@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import type { RetainedSnapshot } from "../../platform/renderer/types.ts";
+import type { RenderSnapshot } from "../../platform/renderer/types.ts";
 import { RecordingRenderer } from "../retained.ts";
 import { LcdDevice } from "./lcd-device.ts";
 import { rgbColor } from "./widget.ts";
 
-function find(snapshot: RetainedSnapshot, kind: RetainedSnapshot["kind"]): RetainedSnapshot[] {
+function find(snapshot: RenderSnapshot, kind: RenderSnapshot["kind"]): RenderSnapshot[] {
   return [
     ...(snapshot.kind === kind ? [snapshot] : []),
     ...snapshot.children.flatMap((child) => find(child, kind)),

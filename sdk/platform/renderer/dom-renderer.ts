@@ -27,10 +27,10 @@ import type {
   RenderCommand,
   RenderPatch,
   RenderResult,
-  RetainedEventResponse,
-  RetainedEventSink,
-  RetainedRenderer,
-  RetainedSnapshot,
+  WidgetEventResponse,
+  WidgetEventSink,
+  WidgetRenderer,
+  RenderSnapshot,
   RgbColor,
   SemanticsState,
   TerminalSurfaceAction,
@@ -317,7 +317,7 @@ let retainedTooltipProvider:
   | ((element: HTMLElement, text: string | null) => void | (() => void))
   | null = null;
 
-export function setRetainedGlyphProvider(
+export function setWidgetGlyphProvider(
   provider: (element: HTMLElement, spec: unknown) => void,
 ): void {
   retainedGlyphProvider = provider;
@@ -331,7 +331,7 @@ export function setRetainedGlyphProvider(
   }
 }
 
-export function setRetainedTooltipProvider(
+export function setWidgetTooltipProvider(
   provider: (element: HTMLElement, text: string | null) => void | (() => void),
 ): void {
   retainedTooltipProvider = provider;
@@ -359,7 +359,7 @@ class DomTree {
   constructor(
     readonly rootId: WidgetId,
     readonly target: Element,
-    readonly events: RetainedEventSink,
+    readonly events: WidgetEventSink,
     readonly styleElement: HTMLStyleElement,
   ) {
     this.resizeObserver = new ResizeObserver((entries) => {
@@ -1739,7 +1739,7 @@ function applyInteractions(
   }
 }
 
-function complete(tree: DomTree, attachment: Attachment, snapshot: RetainedSnapshot): void {
+function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapshot): void {
   if (snapshot.kind === "surface") {
     attachment.surfaceStyles = snapshot.state.content.surface?.styles;
     applySurfaceStyles(tree, attachment);
@@ -1755,7 +1755,7 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RetainedSnaps
   applyControl(attachment, snapshot.state.control);
 }
 
-function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
+function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   const existing = tree.attachments.get(snapshot.id);
   if (existing) {
     complete(tree, existing, snapshot);
@@ -2083,7 +2083,7 @@ function placeBefore(parent: Node, child: HTMLElement, before: ChildNode | null)
 function reconcileChildren(
   tree: DomTree,
   parent: Attachment,
-  snapshots: readonly RetainedSnapshot[],
+  snapshots: readonly RenderSnapshot[],
   futureParents: ReadonlyMap<WidgetId, WidgetId>,
 ): void {
   const childParent: Node = parent.contentRoot ?? parent.element;
@@ -2469,7 +2469,7 @@ function rect(element: HTMLElement): {
   };
 }
 
-function respond(event: Event, response: RetainedEventResponse): void {
+function respond(event: Event, response: WidgetEventResponse): void {
   if (response.type === "ignored") return;
   if (response.type === "prevent-default" || response.type === "consume") event.preventDefault();
   if (response.type === "stop-propagation" || response.type === "consume") {
@@ -2879,8 +2879,8 @@ function installEventRouting(
   tree.routingDisposers = previousDisposers;
 }
 
-export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
-  mount(root: RetainedSnapshot, target: Element, events: RetainedEventSink): DomTree {
+export class DomWidgetRenderer implements WidgetRenderer<Element, DomTree> {
+  mount(root: RenderSnapshot, target: Element, events: WidgetEventSink): DomTree {
     const styleElement = document.createElement("style");
     styleElement.textContent = RETAINED_CSS;
     target.append(styleElement);

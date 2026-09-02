@@ -1,6 +1,6 @@
 // Retained SearchField widget (#950).
 
-import type { RetainedEvent, RetainedEventResponse } from "../../platform/renderer/types.ts";
+import type { WidgetEvent, WidgetEventResponse } from "../../platform/renderer/types.ts";
 import type { Signal } from "../reactive.ts";
 import { Box } from "./box.ts";
 import { GhostButton } from "./ghost-button.ts";
@@ -8,7 +8,7 @@ import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
 import { Widget, foregroundColor, transparentColor } from "./widget.ts";
 
-type KeyEvent = Extract<RetainedEvent, { type: "key" }>;
+type KeyEvent = Extract<WidgetEvent, { type: "key" }>;
 
 export type SearchFieldKeySample = KeyEvent & {
   readonly keyCode: number;
@@ -88,9 +88,9 @@ export class SearchField extends Box {
     return this;
   }
 
-  onKeys(handler: (event: SearchFieldKeySample) => RetainedEventResponse | void): this {
+  onKeys(handler: (event: SearchFieldKeySample) => WidgetEventResponse | void): this {
     this.inputWidget.onKey((event) => {
-      let requested: RetainedEventResponse | undefined;
+      let requested: WidgetEventResponse | undefined;
       const sample: SearchFieldKeySample = {
         ...event,
         keyCode: event.keyCode ?? 0,

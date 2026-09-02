@@ -44,7 +44,7 @@
 
 import { APPS, iconForType } from "./app-registry.ts";
 import { stat as vfsStat, resolveAlias } from "./vfs/index.ts";
-import { setRetainedGlyphProvider } from "../sdk/platform/renderer/dom-renderer.ts";
+import { setWidgetGlyphProvider } from "../sdk/platform/renderer/dom-renderer.ts";
 
 // A glyph spec: a `px-*` class string, or a composited object — a raster
 // image (`img`/`avatarImg`/`fileImg`) or a class overlay (`base` + optional
@@ -276,4 +276,4 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphSpec | null | und
 // Shell glyphs (Start Menu, Quick Look) can render before the first toolkit
 // app imports gui-app.ts. Register at the glyph system itself so their first
 // retained paint never depends on an unrelated app having opened already.
-setRetainedGlyphProvider((element, spec) => paintGlyph(element, spec as GlyphSpec));
+setWidgetGlyphProvider((element, spec) => paintGlyph(element, spec as GlyphSpec));

@@ -1,7 +1,7 @@
 // Retained Panel widget (#950).
 
 import type { ThemeColor } from "../../platform/renderer/types.ts";
-import { RetainedNode } from "../retained.ts";
+import { WidgetNode } from "../retained.ts";
 import { Box } from "./box.ts";
 import { Label } from "./label.ts";
 import { accentColor, foregroundColor, transparentColor } from "./widget.ts";
@@ -30,7 +30,7 @@ export class Panel extends Box {
    *  counterpart of the compatibility Panel's section-header recipe, kept
    *  here so app migrations do not duplicate its typography and spacing. */
   headerBand(
-    children: RetainedNode | readonly RetainedNode[],
+    children: WidgetNode | readonly WidgetNode[],
     color: ThemeColor = accentColor(0.16),
   ): this {
     const band = new Box()

@@ -1,10 +1,10 @@
 // Renderer-owned desktop placement for the retained PR-preview watermark.
 
-import type { Dispose, RetainedNode } from "../gui/retained.ts";
-import { DomRetainedRenderer } from "./renderer/dom-renderer.ts";
+import type { Dispose, WidgetNode } from "../gui/retained.ts";
+import { DomWidgetRenderer } from "./renderer/dom-renderer.ts";
 
-export function mountRetainedPreviewStamp(root: RetainedNode): Dispose {
-  const mounted = root.mount(new DomRetainedRenderer(), document.body);
+export function mountRetainedPreviewStamp(root: WidgetNode): Dispose {
+  const mounted = root.mount(new DomWidgetRenderer(), document.body);
   const element = document.getElementById("preview-stamp");
   if (!(element instanceof HTMLElement)) {
     mounted.dispose();

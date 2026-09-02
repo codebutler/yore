@@ -869,7 +869,7 @@ export interface InteractionState {
   readonly canvasPointerLock?: boolean;
 }
 
-export interface RetainedState {
+export interface WidgetState {
   readonly layout: LayoutState;
   readonly paint: PaintState;
   readonly content: ContentState;
@@ -878,11 +878,11 @@ export interface RetainedState {
   readonly interactions: InteractionState;
 }
 
-export interface RetainedSnapshot {
+export interface RenderSnapshot {
   readonly id: WidgetId;
   readonly kind: WidgetKind;
-  readonly state: RetainedState;
-  readonly children: readonly RetainedSnapshot[];
+  readonly state: WidgetState;
+  readonly children: readonly RenderSnapshot[];
 }
 
 export type RenderPatch =
@@ -899,7 +899,7 @@ export type RenderPatch =
   | {
       readonly type: "children";
       readonly id: WidgetId;
-      readonly children: readonly RetainedSnapshot[];
+      readonly children: readonly RenderSnapshot[];
     }
   | { readonly type: "release"; readonly id: WidgetId }
   | { readonly type: "dispose"; readonly id: WidgetId };
@@ -1004,7 +1004,7 @@ export interface EventModifiers {
   readonly meta: boolean;
 }
 
-export type RetainedEvent =
+export type WidgetEvent =
   | {
       readonly type: "press";
       readonly id: WidgetId;
@@ -1228,7 +1228,7 @@ export type RetainedEvent =
       readonly modifiers: EventModifiers;
     };
 
-export type RetainedEventResponse =
+export type WidgetEventResponse =
   | { readonly type: "ignored" }
   | { readonly type: "prevent-default" }
   | { readonly type: "stop-propagation" }
@@ -1236,10 +1236,10 @@ export type RetainedEventResponse =
   | { readonly type: "rich-text-paste"; readonly verdict: RichTextPasteVerdict }
   | { readonly type: "rich-text-url-policy"; readonly allowed: boolean };
 
-export type RetainedEventSink = (event: RetainedEvent) => RetainedEventResponse;
+export type WidgetEventSink = (event: WidgetEvent) => WidgetEventResponse;
 
-export interface RetainedRenderer<TTarget, TTree> {
-  mount(root: RetainedSnapshot, target: TTarget, events: RetainedEventSink): TTree;
+export interface WidgetRenderer<TTarget, TTree> {
+  mount(root: RenderSnapshot, target: TTarget, events: WidgetEventSink): TTree;
   apply(tree: TTree, patches: readonly RenderPatch[]): void;
   command(tree: TTree, command: RenderCommand): RenderResult;
   unmount(tree: TTree): void;

@@ -1,7 +1,7 @@
 // Retained SelectList widget (#950).
 
 import { computed, effect, root as ownerRoot, signal, type ReadSignal } from "../reactive.ts";
-import { RetainedKeyedChildren, RetainedNode } from "../retained.ts";
+import { KeyedChildren, WidgetNode } from "../retained.ts";
 import { Box } from "./box.ts";
 import { Span } from "./span.ts";
 import { Widget, accentColor, foregroundColor } from "./widget.ts";
@@ -9,7 +9,7 @@ import { Widget, accentColor, foregroundColor } from "./widget.ts";
 export interface SelectListItem<T = string> {
   readonly id: T;
   readonly label: string;
-  readonly leading?: RetainedNode;
+  readonly leading?: WidgetNode;
 }
 
 export interface SelectListOptions<T> {
@@ -20,7 +20,7 @@ export interface SelectListOptions<T> {
 class SelectListRow<T> extends Box {
   readonly #item: ReturnType<typeof signal<SelectListItem<T>>>;
   readonly #label = new Span().ellipsis();
-  #leading: RetainedNode | null = null;
+  #leading: WidgetNode | null = null;
 
   constructor(item: SelectListItem<T>, current: ReadSignal<T | null>, onChange?: (id: T) => void) {
     super();
@@ -52,7 +52,7 @@ class SelectListRow<T> extends Box {
     this.#item.set(item);
   }
 
-  #replaceLeading(next: RetainedNode | null): void {
+  #replaceLeading(next: WidgetNode | null): void {
     if (next === this.#leading) return;
     if (this.#leading) this.#leading.dispose();
     this.#leading = next;
@@ -79,7 +79,7 @@ export class SelectList<T = string> extends Widget {
         ? values
         : [{ empty: true as const, label: options.empty ?? "(no items)" }];
     });
-    const keyed = new RetainedKeyedChildren<Row, T | typeof EMPTY_ROW>();
+    const keyed = new KeyedChildren<Row, T | typeof EMPTY_ROW>();
     this.own(() => keyed.dispose());
     this.own(
       effect(() => {

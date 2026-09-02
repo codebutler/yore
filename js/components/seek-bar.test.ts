@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/retained.ts";
-import type { RetainedEvent, WidgetId } from "../../sdk/platform/renderer/types.ts";
+import type { WidgetEvent, WidgetId } from "../../sdk/platform/renderer/types.ts";
 import { createSeekBar } from "./seek-bar.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
@@ -9,7 +9,7 @@ function drag(
   id: WidgetId,
   phase: "start" | "move" | "end" | "cancel",
   clientX: number,
-): Extract<RetainedEvent, { type: "drag" }> {
+): Extract<WidgetEvent, { type: "drag" }> {
   return {
     type: "drag",
     id,

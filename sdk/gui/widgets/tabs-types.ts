@@ -1,11 +1,11 @@
 // Retained tabs value contract (#950).
 
-import type { RetainedNode } from "../retained.ts";
+import type { WidgetNode } from "../retained.ts";
 
 export interface TabOption<T extends string> {
   readonly value: T;
   readonly label: string;
-  readonly trailing?: RetainedNode;
+  readonly trailing?: WidgetNode;
 }
 
 export interface TabsOptions {

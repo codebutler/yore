@@ -1,6 +1,6 @@
 // Retained IconGrid widget (#950).
 
-import type { RetainedEventResponse } from "../../platform/renderer/types.ts";
+import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import {
   type ContextPressSample,
@@ -27,8 +27,8 @@ export interface IconGridKeyInput {
 }
 
 interface IconGridActions {
-  press(id: string, event: PressSample): RetainedEventResponse;
-  context(id: string, event: ContextPressSample): RetainedEventResponse;
+  press(id: string, event: PressSample): WidgetEventResponse;
+  context(id: string, event: ContextPressSample): WidgetEventResponse;
 }
 
 class IconGridTile extends Widget {
@@ -171,7 +171,7 @@ export class IconGrid extends Widget {
     return this;
   }
 
-  #pressTile(id: string, event: PressSample): RetainedEventResponse {
+  #pressTile(id: string, event: PressSample): WidgetEventResponse {
     const record = this.#records.get(id);
     if (!record) return { type: "consume" };
     if (record.tile.isSelectable) this.#applySelection(new Set([id]), true);
@@ -179,7 +179,7 @@ export class IconGrid extends Widget {
     return { type: "consume" };
   }
 
-  #contextTile(id: string, event: ContextPressSample): RetainedEventResponse {
+  #contextTile(id: string, event: ContextPressSample): WidgetEventResponse {
     const record = this.#records.get(id);
     if (!record) return { type: "consume" };
     if (record.tile.isSelectable) this.#applySelection(new Set([id]), true);
@@ -224,7 +224,7 @@ export class IconGrid extends Widget {
     return best;
   }
 
-  #dragMarquee(event: DragSample): RetainedEventResponse {
+  #dragMarquee(event: DragSample): WidgetEventResponse {
     if (event.phase === "start") {
       this.#finishMarquee();
       const overlay = new Box()

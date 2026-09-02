@@ -1,20 +1,20 @@
 // ListRow widget infrastructure (#950).
 
-import type { RetainedEventResponse } from "../../platform/renderer/types.ts";
+import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
 import type { ReadSignal } from "../reactive.ts";
-import { RetainedNode } from "../retained.ts";
+import { WidgetNode } from "../retained.ts";
 import { Box } from "./box.ts";
 import { type PressSample, accentColor } from "./widget.ts";
 
 export class ListRow extends Box {
-  #trailing?: RetainedNode;
+  #trailing?: WidgetNode;
 
   constructor(
     opts: {
-      leading?: RetainedNode;
-      trailing?: RetainedNode;
+      leading?: WidgetNode;
+      trailing?: WidgetNode;
       selected?: ReadSignal<boolean>;
-      onClick?: (sample: PressSample) => RetainedEventResponse | void | Promise<void>;
+      onClick?: (sample: PressSample) => WidgetEventResponse | void | Promise<void>;
       borderBottom?: boolean;
     } = {},
   ) {
@@ -36,7 +36,7 @@ export class ListRow extends Box {
     }
   }
 
-  override append(child: RetainedNode): this {
+  override append(child: WidgetNode): this {
     if (this.#trailing && child !== this.#trailing) {
       return this.insert(child, this.childNodes.indexOf(this.#trailing));
     }

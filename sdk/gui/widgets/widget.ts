@@ -10,8 +10,8 @@ import type {
   PaintRecipe,
   PaintState,
   Rect,
-  RetainedEvent,
-  RetainedEventResponse,
+  WidgetEvent,
+  WidgetEventResponse,
   RgbColor,
   ShadowState,
   ThemeColor,
@@ -19,14 +19,14 @@ import type {
 } from "../../platform/renderer/types.ts";
 import { effect, type ReadSignal } from "../reactive.ts";
 import { prefersReducedMotion } from "../motion-preference.ts";
-import { RetainedNode } from "../retained.ts";
+import { WidgetNode } from "../retained.ts";
 import type { ReorderableOpts } from "../drag-reorder.ts";
 import type {
   PointerSample as PlatformPointerSample,
   PointerStreamOpts,
 } from "../../platform/dom.ts";
 
-type PressEvent = Extract<RetainedEvent, { type: "press" }>;
+type PressEvent = Extract<WidgetEvent, { type: "press" }>;
 export type PressSample = PressEvent &
   Rect & {
     readonly x: number;
@@ -38,8 +38,8 @@ export type PressSample = PressEvent &
     preventDefault(): void;
     consume(): void;
   };
-export type ContextPressSample = Extract<RetainedEvent, { type: "context-press" }>;
-export type PointerSample = Extract<RetainedEvent, { type: "pointer" }>;
+export type ContextPressSample = Extract<WidgetEvent, { type: "context-press" }>;
+export type PointerSample = Extract<WidgetEvent, { type: "pointer" }>;
 export type PointerPressSample = PointerSample &
   Rect & {
     readonly ctrl: boolean;
@@ -49,9 +49,9 @@ export type PointerPressSample = PointerSample &
     preventDefault(): void;
     consume(): void;
   };
-export type WheelSample = Extract<RetainedEvent, { type: "wheel" }>;
-export type ResizeSample = Extract<RetainedEvent, { type: "resize" }>;
-export type DragSample = Extract<RetainedEvent, { type: "drag" }>;
+export type WheelSample = Extract<WidgetEvent, { type: "wheel" }>;
+export type ResizeSample = Extract<WidgetEvent, { type: "resize" }>;
+export type DragSample = Extract<WidgetEvent, { type: "drag" }>;
 export type LengthValue = number | Length | string;
 
 export interface MotionFrame {
@@ -266,7 +266,7 @@ export class StyleRefinement {
   }
 }
 
-export class Widget extends RetainedNode {
+export class Widget extends WidgetNode {
   static readonly #reorderHosts = new Set<Widget>();
   static #reorderMimeSequence = 0;
   static #reorderActive: ReorderActive | null = null;
@@ -286,16 +286,16 @@ export class Widget extends RetainedNode {
     return this.measure();
   }
 
-  child(child: RetainedNode): this {
+  child(child: WidgetNode): this {
     return this.append(child);
   }
 
-  addChildren(children: readonly RetainedNode[]): this {
+  addChildren(children: readonly WidgetNode[]): this {
     for (const child of children) this.append(child);
     return this;
   }
 
-  children(children: readonly RetainedNode[]): this {
+  children(children: readonly WidgetNode[]): this {
     return this.addChildren(children);
   }
 
@@ -1376,9 +1376,9 @@ export class Widget extends RetainedNode {
     return this.semantics({ tabIndex: value, focusable: value >= 0 });
   }
 
-  onClick(handler: (sample: PressSample) => RetainedEventResponse | void | Promise<void>): this {
+  onClick(handler: (sample: PressSample) => WidgetEventResponse | void | Promise<void>): this {
     return this.onPress((event) => {
-      let requested: RetainedEventResponse | undefined;
+      let requested: WidgetEventResponse | undefined;
       const sample: PressSample = {
         ...event,
         ...event.bounds,
@@ -1405,11 +1405,11 @@ export class Widget extends RetainedNode {
   }
 
   onDoubleClick(
-    handler: (sample: PressSample) => RetainedEventResponse | void | Promise<void>,
+    handler: (sample: PressSample) => WidgetEventResponse | void | Promise<void>,
   ): this {
     return this.onPress((event) => {
       if (event.clickCount <= 1) return;
-      let requested: RetainedEventResponse | undefined;
+      let requested: WidgetEventResponse | undefined;
       const sample: PressSample = {
         ...event,
         ...event.bounds,
@@ -1436,7 +1436,7 @@ export class Widget extends RetainedNode {
   }
 
   onRightClick(
-    handler: (sample: RightClickSample) => RetainedEventResponse | void | Promise<void>,
+    handler: (sample: RightClickSample) => WidgetEventResponse | void | Promise<void>,
   ): this {
     return this.onContextPress((sample) => {
       const bounds = this.measure();
@@ -1455,7 +1455,7 @@ export class Widget extends RetainedNode {
     });
   }
 
-  onPointer(handler: (sample: PointerSample) => RetainedEventResponse | void): this {
+  onPointer(handler: (sample: PointerSample) => WidgetEventResponse | void): this {
     return this.onPointerEvent(handler);
   }
 
@@ -1465,7 +1465,7 @@ export class Widget extends RetainedNode {
   onPointerStream(options: PointerStreamOpts): this {
     const sample = (
       event: PointerSample,
-      request: (response: RetainedEventResponse) => void,
+      request: (response: WidgetEventResponse) => void,
     ): PlatformPointerSample => ({
       pointerId: event.pointerId,
       button: event.button,
@@ -1484,7 +1484,7 @@ export class Widget extends RetainedNode {
       hits: () => false,
     });
     this.onPointer((event) => {
-      let response: RetainedEventResponse | undefined;
+      let response: WidgetEventResponse | undefined;
       const pointer = sample(event, (next) => {
         response = next;
       });
@@ -1498,7 +1498,7 @@ export class Widget extends RetainedNode {
     });
     if (options.onClick) {
       this.onClick((event) => {
-        let response: RetainedEventResponse | undefined;
+        let response: WidgetEventResponse | undefined;
         options.onClick?.({
           pointerId: 0,
           button: 0,
@@ -1526,7 +1526,7 @@ export class Widget extends RetainedNode {
     }
     if (options.onContextMenu) {
       this.onRightClick((event) => {
-        let response: RetainedEventResponse | undefined;
+        let response: WidgetEventResponse | undefined;
         options.onContextMenu?.({
           pointerId: 0,
           button: 2,
@@ -1555,11 +1555,11 @@ export class Widget extends RetainedNode {
   }
 
   onPointerPress(
-    handler: (sample: PointerPressSample) => RetainedEventResponse | void | Promise<void>,
+    handler: (sample: PointerPressSample) => WidgetEventResponse | void | Promise<void>,
   ): this {
     return this.onPointer((event) => {
       if (event.phase !== "down") return;
-      let response: RetainedEventResponse | undefined;
+      let response: WidgetEventResponse | undefined;
       const sample: PointerPressSample = {
         ...event,
         ...event.bounds,
@@ -1583,11 +1583,11 @@ export class Widget extends RetainedNode {
     });
   }
 
-  onWheel(handler: (sample: WheelSample) => RetainedEventResponse | void): this {
+  onWheel(handler: (sample: WheelSample) => WidgetEventResponse | void): this {
     return this.onWheelEvent(handler);
   }
 
-  onResize(handler: (sample: ResizeSample) => RetainedEventResponse | void): this {
+  onResize(handler: (sample: ResizeSample) => WidgetEventResponse | void): this {
     return this.onResizeEvent(handler);
   }
 
@@ -1599,11 +1599,11 @@ export class Widget extends RetainedNode {
     return this.interactions({ visibility: { root: root.id, marginPx } });
   }
 
-  onDrag(handler: (sample: DragSample) => RetainedEventResponse | void): this {
+  onDrag(handler: (sample: DragSample) => WidgetEventResponse | void): this {
     return this.onDragEvent(handler);
   }
 
-  #handleReorderDrag(event: DragSample): RetainedEventResponse {
+  #handleReorderDrag(event: DragSample): WidgetEventResponse {
     if (event.phase === "start") {
       const host = this.#nearestReorderHost();
       if (!host || !host.#reorderOpts || !host.#reorderMime || !this.#reorderItemId) {
@@ -1685,7 +1685,7 @@ export class Widget extends RetainedNode {
 
   #reorderItems(): Widget[] {
     const items: Widget[] = [];
-    const visit = (node: RetainedNode): void => {
+    const visit = (node: WidgetNode): void => {
       for (const child of node.childNodes) {
         if (!(child instanceof Widget)) continue;
         if (child !== this && child.#reorderOpts) continue;

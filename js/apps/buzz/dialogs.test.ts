@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { signal } from "../../../sdk/gui/reactive.ts";
-import { RecordingRenderer, type RetainedNode } from "../../../sdk/gui/retained.ts";
-import type { RetainedEvent } from "../../../sdk/platform/renderer/types.ts";
+import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/retained.ts";
+import type { WidgetEvent } from "../../../sdk/platform/renderer/types.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import {
   buildAwayView,
@@ -14,7 +14,7 @@ import {
 function retainedChrome(renderer: RecordingRenderer, target: string): WindowChrome {
   return {
     root: null as never,
-    mountRetained(root: RetainedNode) {
+    mountRetained(root: WidgetNode) {
       const mounted = root.mount(renderer, target);
       return () => mounted.dispose();
     },
@@ -25,11 +25,11 @@ function retainedChrome(renderer: RecordingRenderer, target: string): WindowChro
   };
 }
 
-function descendants(root: RetainedNode): RetainedNode[] {
+function descendants(root: WidgetNode): WidgetNode[] {
   return [root, ...root.childNodes.flatMap(descendants)];
 }
 
-function press(id: RetainedNode["id"]): RetainedEvent {
+function press(id: WidgetNode["id"]): WidgetEvent {
   return {
     type: "press",
     id,

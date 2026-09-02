@@ -3,7 +3,7 @@
 // Window implementation knows how to attach to its compatibility root.
 
 import type { ReadSignal } from "./reactive.ts";
-import type { RetainedNode } from "./retained.ts";
+import type { WidgetNode } from "./retained.ts";
 
 export interface KeyInfo {
   readonly key: string;
@@ -35,7 +35,7 @@ export interface WindowFrameController {
 export interface WindowChrome {
   readonly root: unknown;
   /** Mount one semantic retained application root into this chrome. */
-  mountRetained(root: RetainedNode): () => void;
+  mountRetained(root: WidgetNode): () => void;
   setTitle(title: string): void;
   onKey(handler: (event: KeyInfo) => boolean | void): void;
   activate(): void;

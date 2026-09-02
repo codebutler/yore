@@ -1,7 +1,7 @@
 // Retained VirtualList widget (#950).
 
 import { effect, root as ownerRoot, signal, type ReadSignal } from "../reactive.ts";
-import { RetainedKeyedChildren, RetainedNode } from "../retained.ts";
+import { KeyedChildren, WidgetNode } from "../retained.ts";
 import { Box } from "./box.ts";
 import { ScrollView } from "./scroll-view.ts";
 
@@ -20,12 +20,12 @@ interface VirtualItem<T> {
  * typed samples; only the visible keyed window exists in the retained tree. */
 export class VirtualList<T, K = T> extends ScrollView {
   readonly #spacer = new Box().relative().wFull().flexNone();
-  readonly #keyed = new RetainedKeyedChildren<VirtualItem<T>, K>();
+  readonly #keyed = new KeyedChildren<VirtualItem<T>, K>();
   readonly #nodes = new Map<K, Box>();
   readonly #estimateSize: number;
   readonly #overscan: number;
   readonly #key: (value: T, index: number) => K;
-  readonly #render: (value: ReadSignal<T>, index: ReadSignal<number>) => RetainedNode;
+  readonly #render: (value: ReadSignal<T>, index: ReadSignal<number>) => WidgetNode;
   #data: readonly T[] = [];
   #scrollTop = 0;
   #viewportHeight: number;
@@ -34,7 +34,7 @@ export class VirtualList<T, K = T> extends ScrollView {
   constructor(
     source: ReadSignal<readonly T[]>,
     opts: VirtualListOptions<T, K>,
-    render: (value: ReadSignal<T>, index: ReadSignal<number>) => RetainedNode,
+    render: (value: ReadSignal<T>, index: ReadSignal<number>) => WidgetNode,
   ) {
     super();
     this.#estimateSize = Math.max(1, opts.estimateSize);
@@ -136,7 +136,7 @@ export class VirtualList<T, K = T> extends ScrollView {
 export function virtualList<T, K = T>(
   source: ReadSignal<readonly T[]>,
   opts: VirtualListOptions<T, K>,
-  render: (value: ReadSignal<T>, index: ReadSignal<number>) => RetainedNode,
+  render: (value: ReadSignal<T>, index: ReadSignal<number>) => WidgetNode,
 ): VirtualList<T, K> {
   return new VirtualList(source, opts, render);
 }

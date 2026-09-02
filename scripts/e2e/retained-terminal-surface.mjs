@@ -23,7 +23,7 @@ try {
   }
 
   const initialSize = await page.evaluate(async () => {
-    const [{ TerminalSurface, rRgb }, { DomRetainedRenderer }] = await Promise.all([
+    const [{ TerminalSurface, rRgb }, { DomWidgetRenderer }] = await Promise.all([
       import("/sdk/gui/toolkit.ts"),
       import("/sdk/platform/renderer/dom-renderer.ts"),
     ]);
@@ -51,7 +51,7 @@ try {
       .p(4)
       .boxBorder()
       .onData((bytes) => window.__retainedTerminalInput.push(...bytes));
-    window.__retainedTerminalMount = terminal.mount(new DomRetainedRenderer(), target);
+    window.__retainedTerminalMount = terminal.mount(new DomWidgetRenderer(), target);
     terminal.write(new TextEncoder().encode("TinyEMU retained terminal\r\n# "));
     terminal.focusTerminal();
     return terminal.fit();

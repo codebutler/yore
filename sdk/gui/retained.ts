@@ -11,15 +11,15 @@ import type {
   LayoutState,
   PaintState,
   Rect,
-  RetainedEvent,
-  RetainedEventResponse,
-  RetainedEventSink,
+  WidgetEvent,
+  WidgetEventResponse,
+  WidgetEventSink,
   RenderCommand,
   RenderPatch,
   RenderResult,
-  RetainedRenderer,
-  RetainedSnapshot,
-  RetainedState,
+  WidgetRenderer,
+  RenderSnapshot,
+  WidgetState,
   SemanticsState,
   TextSelection,
   WidgetId,
@@ -33,27 +33,27 @@ export type {
   LayoutState,
   PaintState,
   Rect,
-  RetainedEvent,
-  RetainedEventResponse,
-  RetainedEventSink,
+  WidgetEvent,
+  WidgetEventResponse,
+  WidgetEventSink,
   RenderCommand,
   RenderPatch,
   RenderResult,
-  RetainedRenderer,
-  RetainedSnapshot,
-  RetainedState,
+  WidgetRenderer,
+  RenderSnapshot,
+  WidgetState,
   SemanticsState,
   TextSelection,
   WidgetId,
   WidgetKind,
 } from "../platform/renderer/types.ts";
 
-export type RetainedLifecycle = "detached" | "mounted" | "disposed";
+export type WidgetLifecycle = "detached" | "mounted" | "disposed";
 export type Dispose = () => void;
-export type RetainedEventPhase = "capture" | "bubble";
-export type RetainedEventHandler<E extends RetainedEvent = RetainedEvent> = (
+export type WidgetEventPhase = "capture" | "bubble";
+export type WidgetEventHandler<E extends WidgetEvent = WidgetEvent> = (
   event: E,
-) => RetainedEventResponse | void;
+) => WidgetEventResponse | void;
 
 type PatchArea = "layout" | "paint" | "content" | "control" | "semantics" | "interactions";
 
@@ -63,7 +63,7 @@ function widgetId(): WidgetId {
   return nextWidgetId++ as WidgetId;
 }
 
-function emptyState(): RetainedState {
+function emptyState(): WidgetState {
   return {
     layout: {},
     paint: {},
@@ -74,17 +74,17 @@ function emptyState(): RetainedState {
   };
 }
 
-function setRoot(node: RetainedNode, root: MountedRoot<unknown, unknown> | null): void {
+function setRoot(node: WidgetNode, root: MountedRoot<unknown, unknown> | null): void {
   node._root = root;
   for (const child of node.childNodes) setRoot(child, root);
 }
 
-function setLifecycle(node: RetainedNode, lifecycle: RetainedLifecycle): void {
+function setLifecycle(node: WidgetNode, lifecycle: WidgetLifecycle): void {
   node._lifecycle = lifecycle;
   for (const child of node.childNodes) setLifecycle(child, lifecycle);
 }
 
-function assertAlive(node: RetainedNode): void {
+function assertAlive(node: WidgetNode): void {
   if (node.lifecycle === "disposed") throw new Error(`retained widget ${node.id} is disposed`);
 }
 
@@ -96,9 +96,9 @@ function merge<T extends object>(target: T, changes: Partial<T>): void {
 }
 
 function strongerEventResponse(
-  current: RetainedEventResponse,
-  next: RetainedEventResponse | void,
-): RetainedEventResponse {
+  current: WidgetEventResponse,
+  next: WidgetEventResponse | void,
+): WidgetEventResponse {
   // A contextually-void callback may still return an incidental expression
   // value at runtime (for example `() => calls.push("pressed")`). Only the
   // closed response objects participate in routing.
@@ -113,13 +113,13 @@ function strongerEventResponse(
   return { type: "consume" };
 }
 
-const stopsPropagation = (response: RetainedEventResponse): boolean =>
+const stopsPropagation = (response: WidgetEventResponse): boolean =>
   response.type === "stop-propagation" ||
   response.type === "consume" ||
   response.type === "rich-text-paste" ||
   response.type === "rich-text-url-policy";
 
-function interactionFor(type: RetainedEvent["type"]): keyof InteractionState {
+function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "outside-press") return "outsidePress";
   if (type === "context-press") return "contextPress";
   if (type === "key") return "keyboard";
@@ -160,26 +160,26 @@ function interactionFor(type: RetainedEvent["type"]): keyof InteractionState {
   return type;
 }
 
-export class RetainedNode {
+export class WidgetNode {
   readonly id = widgetId();
-  readonly childNodes: RetainedNode[] = [];
+  readonly childNodes: WidgetNode[] = [];
   readonly state = emptyState();
-  parent: RetainedNode | null = null;
+  parent: WidgetNode | null = null;
   _root: MountedRoot<unknown, unknown> | null = null;
-  _lifecycle: RetainedLifecycle = "detached";
+  _lifecycle: WidgetLifecycle = "detached";
   #cleanups: Dispose[] = [];
   #handlers = new Map<
-    RetainedEvent["type"],
-    { capture: RetainedEventHandler[]; bubble: RetainedEventHandler[] }
+    WidgetEvent["type"],
+    { capture: WidgetEventHandler[]; bubble: WidgetEventHandler[] }
   >();
 
   constructor(readonly kind: WidgetKind) {}
 
-  get lifecycle(): RetainedLifecycle {
+  get lifecycle(): WidgetLifecycle {
     return this._lifecycle;
   }
 
-  snapshot(): RetainedSnapshot {
+  snapshot(): RenderSnapshot {
     return {
       id: this.id,
       kind: this.kind,
@@ -220,344 +220,344 @@ export class RetainedNode {
   }
 
   onPress(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "press" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "press" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("press", handler, phase);
   }
 
   onOutsidePress(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "outside-press" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "outside-press" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("outside-press", handler, phase);
   }
 
   onContextPress(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "context-press" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "context-press" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("context-press", handler, phase);
   }
 
   onInputEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "input" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "input" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("input", handler, phase);
   }
 
   onChangeEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "change" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "change" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("change", handler, phase);
   }
 
   onSubmitEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "submit" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "submit" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("submit", handler, phase);
   }
 
   onKeyEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "key" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "key" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("key", handler, phase);
   }
 
   onFocusEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "focus" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "focus" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("focus", handler, phase);
   }
 
   onLinkEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "link" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "link" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("link", handler, phase);
   }
 
   onImageLoadEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "image-load" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "image-load" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("image-load", handler, phase);
   }
 
   onImageErrorEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "image-error" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "image-error" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("image-error", handler, phase);
   }
 
   onHtmlIntentEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "html-intent" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "html-intent" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("html-intent", handler, phase);
   }
 
   onHtmlWordEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "html-word" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "html-word" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("html-word", handler, phase);
   }
 
   onHtmlPopoverDismissEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "html-popover-dismiss" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "html-popover-dismiss" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("html-popover-dismiss", handler, phase);
   }
 
   onRichTextInputEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "rich-text-input" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-input" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-input", handler, phase);
   }
 
   onRichTextPasteEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "rich-text-paste" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-paste" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-paste", handler, phase);
   }
 
   onRichTextSelectionEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "rich-text-selection" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-selection" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-selection", handler, phase);
   }
 
   onRichTextLinkEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "rich-text-link" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-link" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-link", handler, phase);
   }
 
   onRichTextEmbedEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "rich-text-embed" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-embed" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-embed", handler, phase);
   }
 
   onRichTextEmbedGeometryEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "rich-text-embed-geometry" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-embed-geometry" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-embed-geometry", handler, phase);
   }
 
   onRichTextUrlPolicyEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "rich-text-url-policy" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-url-policy" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-url-policy", handler, phase);
   }
 
   onCodeEditorChangeEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "code-editor-change" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-change" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-change", handler, phase);
   }
 
   onCodeEditorSelectionEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "code-editor-selection" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-selection" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-selection", handler, phase);
   }
 
   onCodeEditorFocusEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "code-editor-focus" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-focus" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-focus", handler, phase);
   }
 
   onWebViewNavigationEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "web-view-navigation" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "web-view-navigation" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("web-view-navigation", handler, phase);
   }
 
   onWebViewLoadEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "web-view-load" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "web-view-load" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("web-view-load", handler, phase);
   }
 
   onWebViewMessageEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "web-view-message" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "web-view-message" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("web-view-message", handler, phase);
   }
 
   onEngineSurfaceStatusEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "engine-surface-status" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-status" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("engine-surface-status", handler, phase);
   }
 
   onEngineSurfaceLocationEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "engine-surface-location" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-location" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("engine-surface-location", handler, phase);
   }
 
   onEngineSurfaceTitleEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "engine-surface-title" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-title" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("engine-surface-title", handler, phase);
   }
 
   onEngineSurfaceNewWindowEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "engine-surface-new-window" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-new-window" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("engine-surface-new-window", handler, phase);
   }
 
   onTerminalDataEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "terminal-data" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-data" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-data", handler, phase);
   }
 
   onTerminalResizeEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "terminal-resize" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-resize" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-resize", handler, phase);
   }
 
   onMediaLoadedEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "media-loaded" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "media-loaded" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("media-loaded", handler, phase);
   }
 
   onMediaTimeEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "media-time" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "media-time" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("media-time", handler, phase);
   }
 
   onMediaPlayingEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "media-playing" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "media-playing" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("media-playing", handler, phase);
   }
 
   onMediaPlayResultEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "media-play-result" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "media-play-result" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("media-play-result", handler, phase);
   }
 
   onCameraStartResultEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "camera-start-result" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "camera-start-result" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("camera-start-result", handler, phase);
   }
 
   onWasm4OpenFileEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "wasm4-open-file" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "wasm4-open-file" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("wasm4-open-file", handler, phase);
   }
 
   onFlashOpenFileEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "flash-open-file" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "flash-open-file" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("flash-open-file", handler, phase);
   }
 
   onFlashStatusEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "flash-status" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "flash-status" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("flash-status", handler, phase);
   }
 
   onFlashStateEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "flash-state" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "flash-state" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("flash-state", handler, phase);
   }
 
   onCanvasPointerLockEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "canvas-pointer-lock" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "canvas-pointer-lock" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("canvas-pointer-lock", handler, phase);
   }
 
   onScrollEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "scroll" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "scroll" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("scroll", handler, phase);
   }
 
   onResizeEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "resize" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "resize" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("resize", handler, phase);
   }
 
   onVisibilityEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "visibility" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "visibility" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("visibility", handler, phase);
   }
 
   onPointerEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "pointer" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pointer" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("pointer", handler, phase);
   }
 
   onWheelEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "wheel" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "wheel" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("wheel", handler, phase);
   }
 
   onDragEvent(
-    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "drag" }>>,
-    phase: RetainedEventPhase = "bubble",
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "drag" }>>,
+    phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("drag", handler, phase);
   }
@@ -567,11 +567,11 @@ export class RetainedNode {
     merge(this.state.control, changes);
   }
 
-  append(child: RetainedNode): this {
+  append(child: WidgetNode): this {
     return this.insert(child, this.childNodes.length);
   }
 
-  insert(child: RetainedNode, index: number): this {
+  insert(child: WidgetNode, index: number): this {
     assertAlive(this);
     assertAlive(child);
     if (child === this || child.contains(this)) throw new Error("retained widget cycle");
@@ -606,7 +606,7 @@ export class RetainedNode {
     return this;
   }
 
-  replaceChildren(children: readonly RetainedNode[]): this {
+  replaceChildren(children: readonly WidgetNode[]): this {
     assertAlive(this);
     const keep = new Set(children);
     if (keep.size !== children.length) throw new Error("duplicate retained child");
@@ -615,7 +615,7 @@ export class RetainedNode {
     return this;
   }
 
-  remove(child: RetainedNode): boolean {
+  remove(child: WidgetNode): boolean {
     assertAlive(this);
     const index = this.childNodes.indexOf(child);
     if (index < 0) return false;
@@ -639,8 +639,8 @@ export class RetainedNode {
     return this;
   }
 
-  contains(candidate: RetainedNode): boolean {
-    for (let current: RetainedNode | null = candidate; current; current = current.parent) {
+  contains(candidate: WidgetNode): boolean {
+    for (let current: WidgetNode | null = candidate; current; current = current.parent) {
       if (current === this) return true;
     }
     return false;
@@ -749,9 +749,9 @@ export class RetainedNode {
   }
 
   mount<TTarget, TTree>(
-    renderer: RetainedRenderer<TTarget, TTree>,
+    renderer: WidgetRenderer<TTarget, TTree>,
     target: TTarget,
-  ): MountedTree<TTarget, TTree> {
+  ): MountedWidgetTree<TTarget, TTree> {
     assertAlive(this);
     if (this.parent) throw new Error("only an unparented retained widget can be mounted as a root");
     if (this._root) throw new Error("retained widget is already attached to a renderer");
@@ -759,7 +759,7 @@ export class RetainedNode {
     root.start();
     setRoot(this, root as MountedRoot<unknown, unknown>);
     setLifecycle(this, "mounted");
-    return new MountedTree(root);
+    return new MountedWidgetTree(root);
   }
 
   dispose(): void {
@@ -780,17 +780,17 @@ export class RetainedNode {
     this._root = null;
   }
 
-  #update<A extends PatchArea>(area: A, changes: Partial<RetainedState[A]>): this {
+  #update<A extends PatchArea>(area: A, changes: Partial<WidgetState[A]>): this {
     assertAlive(this);
     merge(this.state[area], changes);
     this._root?.queue({ type: area, id: this.id, changes } as RenderPatch);
     return this;
   }
 
-  #on<E extends RetainedEvent>(
+  #on<E extends WidgetEvent>(
     type: E["type"],
-    handler: RetainedEventHandler<E>,
-    phase: RetainedEventPhase,
+    handler: WidgetEventHandler<E>,
+    phase: WidgetEventPhase,
   ): this {
     assertAlive(this);
     let handlers = this.#handlers.get(type);
@@ -800,12 +800,12 @@ export class RetainedNode {
       const interaction = interactionFor(type);
       this.interactions({ [interaction]: true });
     }
-    handlers[phase].push(handler as RetainedEventHandler);
+    handlers[phase].push(handler as WidgetEventHandler);
     return this;
   }
 
-  _dispatch(event: RetainedEvent, phase: RetainedEventPhase): RetainedEventResponse {
-    let response: RetainedEventResponse = { type: "ignored" };
+  _dispatch(event: WidgetEvent, phase: WidgetEventPhase): WidgetEventResponse {
+    let response: WidgetEventResponse = { type: "ignored" };
     const handlers = this.#handlers.get(event.type)?.[phase] ?? [];
     for (const handler of handlers) {
       response = strongerEventResponse(response, handler(event));
@@ -832,9 +832,9 @@ class MountedRoot<TTarget, TTree> {
   #ordered: RenderPatch[] = [];
 
   constructor(
-    readonly renderer: RetainedRenderer<TTarget, TTree>,
+    readonly renderer: WidgetRenderer<TTarget, TTree>,
     readonly target: TTarget,
-    readonly node: RetainedNode,
+    readonly node: WidgetNode,
   ) {}
 
   start(): void {
@@ -896,8 +896,8 @@ class MountedRoot<TTarget, TTree> {
     return this.renderer.command(this.#tree, command);
   }
 
-  #dispatch(event: RetainedEvent): RetainedEventResponse {
-    const find = (node: RetainedNode): RetainedNode | null => {
+  #dispatch(event: WidgetEvent): WidgetEventResponse {
+    const find = (node: WidgetNode): WidgetNode | null => {
       if (node.id === event.id) return node;
       for (const child of node.childNodes) {
         const found = find(child);
@@ -916,9 +916,9 @@ class MountedRoot<TTarget, TTree> {
       });
     }
 
-    const path: RetainedNode[] = [];
-    for (let node: RetainedNode | null = target; node; node = node.parent) path.push(node);
-    let response: RetainedEventResponse = { type: "ignored" };
+    const path: WidgetNode[] = [];
+    for (let node: WidgetNode | null = target; node; node = node.parent) path.push(node);
+    let response: WidgetEventResponse = { type: "ignored" };
     for (let index = path.length - 1; index >= 0; index--) {
       response = strongerEventResponse(response, path[index]._dispatch(event, "capture"));
       if (stopsPropagation(response)) return response;
@@ -940,7 +940,7 @@ class MountedRoot<TTarget, TTree> {
   }
 }
 
-export class MountedTree<TTarget, TTree> {
+export class MountedWidgetTree<TTarget, TTree> {
   constructor(private readonly root: MountedRoot<TTarget, TTree>) {}
 
   flush(): void {
@@ -963,19 +963,19 @@ export class MountedTree<TTarget, TTree> {
 
 export interface KeyedChild<T> {
   value: T;
-  readonly node: RetainedNode;
+  readonly node: WidgetNode;
   readonly dispose?: Dispose;
   readonly update?: (value: T) => void;
 }
 
-export class RetainedKeyedChildren<T, K> {
+export class KeyedChildren<T, K> {
   #records = new Map<K, KeyedChild<T>>();
 
   reconcile(
     values: readonly T[],
     key: (value: T) => K,
-    create: (value: T) => { node: RetainedNode; dispose?: Dispose },
-  ): readonly RetainedNode[] {
+    create: (value: T) => { node: WidgetNode; dispose?: Dispose },
+  ): readonly WidgetNode[] {
     const next = new Map<K, KeyedChild<T>>();
     for (const value of values) {
       const id = key(value);
@@ -1009,12 +1009,12 @@ export class RetainedKeyedChildren<T, K> {
 }
 
 export interface RecordingTree<TTarget = string> {
-  readonly root: RetainedSnapshot;
+  readonly root: RenderSnapshot;
   readonly target: TTarget;
-  readonly events: RetainedEventSink;
+  readonly events: WidgetEventSink;
 }
 
-export class RecordingRenderer<TTarget = string> implements RetainedRenderer<
+export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
   TTarget,
   RecordingTree<TTarget>
 > {
@@ -1024,11 +1024,7 @@ export class RecordingRenderer<TTarget = string> implements RetainedRenderer<
   readonly commandResults: RenderResult[] = [];
   readonly unmounts: RecordingTree<TTarget>[] = [];
 
-  mount(
-    root: RetainedSnapshot,
-    target: TTarget,
-    events: RetainedEventSink,
-  ): RecordingTree<TTarget> {
+  mount(root: RenderSnapshot, target: TTarget, events: WidgetEventSink): RecordingTree<TTarget> {
     const tree = { root, target, events };
     this.mounts.push(tree);
     return tree;
@@ -1047,12 +1043,12 @@ export class RecordingRenderer<TTarget = string> implements RetainedRenderer<
     this.unmounts.push(tree);
   }
 
-  emit(event: RetainedEvent, tree = this.mounts.at(-1)): RetainedEventResponse {
+  emit(event: WidgetEvent, tree = this.mounts.at(-1)): WidgetEventResponse {
     if (!tree) throw new Error("recording renderer has no mounted tree");
     return tree.events(event);
   }
 }
 
-export function resetRetainedIdsForTest(): void {
+export function resetWidgetIdsForTest(): void {
   nextWidgetId = 1;
 }

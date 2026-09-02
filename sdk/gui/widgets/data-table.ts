@@ -1,8 +1,8 @@
 // Retained DataTable widget (#950).
 
-import type { RetainedEventResponse } from "../../platform/renderer/types.ts";
+import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
 import { effect, type ReadSignal } from "../reactive.ts";
-import { RetainedNode } from "../retained.ts";
+import { WidgetNode } from "../retained.ts";
 import { TableGridModel, type TableGridModelHeader } from "../table-grid-model.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
@@ -26,7 +26,7 @@ export interface DataTableColumn<T> {
   readonly id: string;
   readonly header: string;
   readonly accessor: (row: T) => string | number;
-  readonly cell?: (row: T) => string | number | RetainedNode;
+  readonly cell?: (row: T) => string | number | WidgetNode;
   readonly sortable?: boolean;
   readonly resizable?: boolean;
   readonly width?: number;
@@ -212,7 +212,7 @@ export class DataTable<T = unknown> extends Box {
           .boxBorder();
         this.#columnCells.get(valueCell.columnId)?.push(cell);
         const content = spec.cell?.(valueCell.row) ?? spec.accessor(valueCell.row);
-        if (content instanceof RetainedNode) cell.child(content);
+        if (content instanceof WidgetNode) cell.child(content);
         else cell.text(String(content ?? ""));
         row.child(cell);
       }
@@ -229,7 +229,7 @@ export class DataTable<T = unknown> extends Box {
     this.replaceChildren([this.#renderedTable]);
   }
 
-  #resizeHeader(id: string, event: DragSample): RetainedEventResponse {
+  #resizeHeader(id: string, event: DragSample): WidgetEventResponse {
     if (event.phase === "start") {
       this.#resizeColumnId = id;
       this.#resizeStartWidth = this.#model.headers().find((header) => header.id === id)?.width ?? 0;
@@ -255,7 +255,7 @@ export class DataTable<T = unknown> extends Box {
     for (const cell of this.#columnCells.get(id) ?? []) cell.w(width);
   }
 
-  #dragHeader(id: string, event: DragSample): RetainedEventResponse {
+  #dragHeader(id: string, event: DragSample): WidgetEventResponse {
     if (event.phase === "start") {
       this.#dragColumnId = id;
       this.#showColumnDrop(undefined);

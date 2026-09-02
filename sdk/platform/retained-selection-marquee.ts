@@ -1,8 +1,8 @@
 // Renderer-owned mount and coordinate projection for the retained selection
 // marquee. Native icon-grid owners receive values, never the realized node.
 
-import type { RetainedNode } from "../gui/retained.ts";
-import { DomRetainedRenderer } from "./renderer/dom-renderer.ts";
+import type { WidgetNode } from "../gui/retained.ts";
+import { DomWidgetRenderer } from "./renderer/dom-renderer.ts";
 
 export interface RetainedSelectionMarqueeMount {
   origin(): { left: number; top: number; scrollLeft: number; scrollTop: number };
@@ -10,10 +10,10 @@ export interface RetainedSelectionMarqueeMount {
 }
 
 export function mountRetainedSelectionMarquee(
-  root: RetainedNode,
+  root: WidgetNode,
   parent: HTMLElement,
 ): RetainedSelectionMarqueeMount {
-  const mounted = root.mount(new DomRetainedRenderer(), parent);
+  const mounted = root.mount(new DomWidgetRenderer(), parent);
   const matches = parent.querySelectorAll<HTMLElement>(
     ':scope > [data-yore-system="selection-marquee"]',
   );

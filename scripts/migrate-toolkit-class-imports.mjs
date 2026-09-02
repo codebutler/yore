@@ -10,6 +10,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 
 const LEGACY_TO_RETAINED = new Map([
@@ -64,6 +65,46 @@ const TYPED_COLOR_RENAMES = new Map([
   ["rWindow", "windowColor"],
 ]);
 const INTERNAL_COLOR_RENAMES = new Map([...TYPED_COLOR_RENAMES, ["rShare", "shareColor"]]);
+export const KERNEL_TERMINOLOGY_RENAMES = new Map([
+  ["RetainedLifecycle", "WidgetLifecycle"],
+  ["RetainedEventPhase", "WidgetEventPhase"],
+  ["RetainedEventHandler", "WidgetEventHandler"],
+  ["RetainedNode", "WidgetNode"],
+  ["RetainedKeyedChildren", "KeyedChildren"],
+  ["RetainedRenderer", "WidgetRenderer"],
+  ["RetainedSnapshot", "RenderSnapshot"],
+  ["RetainedState", "WidgetState"],
+  ["RetainedEvent", "WidgetEvent"],
+  ["RetainedEventResponse", "WidgetEventResponse"],
+  ["RetainedEventSink", "WidgetEventSink"],
+  ["MountedTree", "MountedWidgetTree"],
+  ["resetRetainedIdsForTest", "resetWidgetIdsForTest"],
+  ["DomRetainedRenderer", "DomWidgetRenderer"],
+  ["setRetainedGlyphProvider", "setWidgetGlyphProvider"],
+  ["setRetainedTooltipProvider", "setWidgetTooltipProvider"],
+]);
+const KERNEL_DECLARATION_PATHS = new Map([
+  ...[
+    "RetainedLifecycle",
+    "RetainedEventPhase",
+    "RetainedEventHandler",
+    "RetainedNode",
+    "RetainedKeyedChildren",
+    "MountedTree",
+    "resetRetainedIdsForTest",
+  ].map((name) => [name, "sdk/gui/retained.ts"]),
+  ...[
+    "RetainedRenderer",
+    "RetainedSnapshot",
+    "RetainedState",
+    "RetainedEvent",
+    "RetainedEventResponse",
+    "RetainedEventSink",
+  ].map((name) => [name, "sdk/platform/renderer/types.ts"]),
+  ...["DomRetainedRenderer", "setRetainedGlyphProvider", "setRetainedTooltipProvider"].map(
+    (name) => [name, "sdk/platform/renderer/dom-renderer.ts"],
+  ),
+]);
 const WIDGET_RENAME_EXCLUSIONS = new Set(["RWidget", "RBox", "RWindow", "RSplitView"]);
 const TOOLKIT_SUFFIX = "sdk/gui/toolkit.ts";
 const root = process.cwd();
@@ -198,6 +239,7 @@ export function parseArgs(args) {
   let typedColorsOnly = false;
   let renameWidgetExports = false;
   let renameWidgetInternals = false;
+  let renameKernelTerminology = false;
   const paths = [];
   for (const arg of args) {
     if (arg === "--write") write = true;
@@ -206,6 +248,7 @@ export function parseArgs(args) {
       typedColorsOnly = true;
     else if (arg === "--rename-widget-exports") renameWidgetExports = true;
     else if (arg === "--rename-widget-internals") renameWidgetInternals = true;
+    else if (arg === "--rename-kernel-terminology") renameKernelTerminology = true;
     else if (arg === "--help" || arg === "-h")
       return {
         help: true,
@@ -214,18 +257,25 @@ export function parseArgs(args) {
         typedColorsOnly,
         renameWidgetExports,
         renameWidgetInternals,
+        renameKernelTerminology,
         paths,
       };
     else if (arg.startsWith("-")) throw new Error(`unknown argument: ${arg}`);
     else paths.push(arg);
   }
-  if (!paths.length) throw new Error("at least one .ts or .tsx path is required");
+  if (!paths.length && !renameKernelTerminology)
+    throw new Error("at least one .ts or .tsx path is required");
   if (helpersOnly && typedColorsOnly)
     throw new Error("--helpers-only and --typed-colors-only cannot be combined");
   if (renameWidgetExports && (helpersOnly || typedColorsOnly))
     throw new Error("--rename-widget-exports cannot be combined with another migration mode");
   if (renameWidgetInternals && (helpersOnly || typedColorsOnly || renameWidgetExports))
     throw new Error("--rename-widget-internals cannot be combined with another migration mode");
+  if (
+    renameKernelTerminology &&
+    (helpersOnly || typedColorsOnly || renameWidgetExports || renameWidgetInternals)
+  )
+    throw new Error("--rename-kernel-terminology cannot be combined with another migration mode");
   return {
     help: false,
     write,
@@ -233,6 +283,7 @@ export function parseArgs(args) {
     typedColorsOnly,
     renameWidgetExports,
     renameWidgetInternals,
+    renameKernelTerminology,
     paths,
   };
 }
@@ -240,10 +291,14 @@ function isInsideRoot(path) {
   const rel = relative(root, path);
   return rel === "" || (rel !== ".." && !rel.startsWith("../") && !isAbsolute(rel));
 }
-function resolveInputPath(input) {
+function resolveInputPath(input, allowJavaScript = false) {
   const path = resolve(root, input);
   if (!isInsideRoot(path)) throw new Error(`path is outside the repository: ${input}`);
-  if (!/\.(?:ts|tsx)$/.test(path)) throw new Error(`path must end in .ts or .tsx: ${input}`);
+  const extension = allowJavaScript ? /\.(?:ts|tsx|js|mjs)$/ : /\.(?:ts|tsx)$/;
+  if (!extension.test(path))
+    throw new Error(
+      `path must end in ${allowJavaScript ? ".ts, .tsx, .js, or .mjs" : ".ts or .tsx"}: ${input}`,
+    );
   if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`file not found: ${input}`);
   if (!isInsideRoot(realpathSync(path)))
     throw new Error(`path resolves outside the repository: ${input}`);
@@ -251,6 +306,11 @@ function resolveInputPath(input) {
 }
 function sourceKind(path) {
   return path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+}
+function projectSourceKind(path) {
+  if (path.endsWith(".tsx")) return ts.ScriptKind.TSX;
+  if (path.endsWith(".js") || path.endsWith(".mjs")) return ts.ScriptKind.JS;
+  return ts.ScriptKind.TS;
 }
 function isToolkitModule(value) {
   return value.endsWith(TOOLKIT_SUFFIX);
@@ -747,11 +807,298 @@ function createProjectLanguageService(sources) {
     },
     getCurrentDirectory: () => root,
     getDefaultLibFileName: (options) => ts.getDefaultLibFilePath(options),
-    fileExists: ts.sys.fileExists,
-    readFile: ts.sys.readFile,
+    fileExists: (name) => sources.has(resolve(name)) || ts.sys.fileExists(name),
+    readFile: (name) => sources.get(resolve(name)) ?? ts.sys.readFile(name),
     readDirectory: ts.sys.readDirectory,
   };
   return ts.createLanguageService(host);
+}
+
+function trackedProjectFiles() {
+  try {
+    const output = execFileSync("git", ["ls-files", "-z", "--", "*.ts", "*.tsx", "*.js", "*.mjs"], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    return output
+      .split("\0")
+      .filter(Boolean)
+      .map((path) => resolve(root, path))
+      .sort();
+  } catch (error) {
+    throw new MigrationError(`cannot enumerate tracked source files: ${error.message}`);
+  }
+}
+
+function kernelDeclarationName(node) {
+  if (
+    ts.isClassDeclaration(node) ||
+    ts.isFunctionDeclaration(node) ||
+    ts.isInterfaceDeclaration(node) ||
+    ts.isTypeAliasDeclaration(node) ||
+    ts.isEnumDeclaration(node)
+  )
+    return ts.isIdentifier(node.name) ? node.name : null;
+  if (ts.isVariableDeclaration(node)) return ts.isIdentifier(node.name) ? node.name : null;
+  return null;
+}
+
+function kernelIdentifierNodes(sourceFile) {
+  const nodes = [];
+  const visit = (node) => {
+    if (ts.isIdentifier(node) && KERNEL_TERMINOLOGY_RENAMES.has(node.text)) nodes.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return nodes;
+}
+
+function kernelDeclarationNodes(sourceFile) {
+  const nodes = [];
+  const visit = (node) => {
+    const name = kernelDeclarationName(node);
+    if (name && KERNEL_TERMINOLOGY_RENAMES.has(name.text)) nodes.push(name);
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return nodes;
+}
+
+function hasKernelDeclaration(sourceFile, expectedName) {
+  let found = false;
+  const visit = (node) => {
+    if (found) return;
+    const name = kernelDeclarationName(node);
+    if (name?.text === expectedName) {
+      found = true;
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return found;
+}
+
+function kernelEditKey(path, start, end) {
+  return `${path}\u0000${start}\u0000${end}`;
+}
+
+function kernelTerminologySources(overrides = new Map(), { tracked = true, paths = null } = {}) {
+  const sources = new Map();
+  if (tracked)
+    for (const path of trackedProjectFiles()) sources.set(path, readFileSync(path, "utf8"));
+  for (const [path, text] of overrides) sources.set(resolve(root, path), text);
+  if (paths) {
+    const selected = new Set(paths.map((path) => resolve(root, path)));
+    for (const path of selected)
+      if (!sources.has(path)) throw new MigrationError(`path is not a tracked source: ${path}`);
+  }
+  return { sources, selected: paths ? new Set(paths.map((path) => resolve(root, path))) : null };
+}
+
+export function migrateKernelTerminologySources(overrides = new Map(), options = {}) {
+  const { allowUnsupported = false } = options;
+  const tracked = options.tracked !== false;
+  const { sources, selected } = kernelTerminologySources(overrides, options);
+  const parsed = new Map();
+  for (const [path, text] of sources)
+    parsed.set(
+      path,
+      ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, projectSourceKind(path)),
+    );
+  const language = createProjectLanguageService(sources);
+  const program = language.getProgram();
+  if (!program) throw new MigrationError("cannot create TypeScript program for kernel terminology");
+  const checker = program.getTypeChecker();
+  for (const path of sources.keys()) {
+    const programSource = program.getSourceFile(path);
+    if (programSource) parsed.set(path, programSource);
+  }
+  const declarations = [];
+  const declarationSymbols = new Map();
+  for (const [path, sourceFile] of parsed) {
+    for (const name of kernelDeclarationNodes(sourceFile)) {
+      if (tracked && KERNEL_DECLARATION_PATHS.get(name.text) !== relative(root, path)) continue;
+      const symbol = checker.getSymbolAtLocation(name);
+      if (!symbol)
+        throw new MigrationError(
+          `cannot rename ${name.text} in ${path}: unknown declaration shape`,
+        );
+      const existing = declarationSymbols.get(symbol);
+      if (existing) continue;
+      declarationSymbols.set(symbol, { path, name });
+      declarations.push({ path, name, symbol });
+    }
+  }
+  if (tracked) {
+    const found = new Set(declarations.map((record) => record.name.text));
+    for (const [name, path] of KERNEL_DECLARATION_PATHS) {
+      if (found.has(name)) continue;
+      const sourceFile = parsed.get(resolve(root, path));
+      const target = KERNEL_TERMINOLOGY_RENAMES.get(name);
+      if (!sourceFile || !hasKernelDeclaration(sourceFile, target))
+        throw new MigrationError(
+          `cannot rename ${name}: neither it nor ${target} is declared in ${path}`,
+        );
+    }
+  }
+
+  const editsByPath = new Map();
+  const unsupportedByPath = new Map();
+  const addUnsupported = (path, message) =>
+    unsupportedByPath.set(path, [...(unsupportedByPath.get(path) ?? []), message]);
+  const addEdit = (path, edit) => {
+    const key = kernelEditKey(path, edit.start, edit.end);
+    const prior = (editsByPath.get(path) ?? []).find(
+      (candidate) => kernelEditKey(path, candidate.start, candidate.end) === key,
+    );
+    if (!prior) editsByPath.set(path, [...(editsByPath.get(path) ?? []), edit]);
+  };
+  for (const record of declarations) {
+    const target = KERNEL_TERMINOLOGY_RENAMES.get(record.name.text);
+    const fileName = resolve(record.path);
+    const renameInfo = language.getRenameInfo(fileName, record.name.getStart(), {
+      allowRenameOfImportPath: false,
+    });
+    if (!renameInfo.canRename) {
+      if (allowUnsupported) {
+        addUnsupported(
+          record.path,
+          `${record.path}: ${renameInfo.localizedErrorMessage ?? "unsupported symbol"}`,
+        );
+        continue;
+      }
+      throw new MigrationError(
+        `cannot rename ${record.name.text} in ${record.path}: ${renameInfo.localizedErrorMessage ?? "unsupported symbol"}`,
+      );
+    }
+    const locations = language.findRenameLocations(fileName, record.name.getStart(), false, false);
+    if (!locations?.length) {
+      if (allowUnsupported) {
+        addUnsupported(record.path, `${record.path}: no references found for ${record.name.text}`);
+        continue;
+      }
+      throw new MigrationError(
+        `cannot rename ${record.name.text} in ${record.path}: no references found`,
+      );
+    }
+    const scopeSymbols = checker.getSymbolsInScope(
+      record.name,
+      ts.SymbolFlags.Value | ts.SymbolFlags.Type | ts.SymbolFlags.Namespace,
+    );
+    const collision = scopeSymbols.find(
+      (symbol) => symbol.name === target && symbol !== record.symbol,
+    );
+    if (collision)
+      throw new MigrationError(
+        `cannot rename ${record.name.text} in ${record.path}: local binding ${target} collides`,
+      );
+    for (const location of locations) {
+      const locationPath = resolve(location.fileName);
+      if (!sources.has(locationPath)) {
+        if (allowUnsupported) {
+          addUnsupported(
+            record.path,
+            `${record.path}: reference outside tracked sources for ${record.name.text}`,
+          );
+          continue;
+        }
+        throw new MigrationError(
+          `cannot rename ${record.name.text} in ${record.path}: reference outside tracked sources`,
+        );
+      }
+      if (selected && !selected.has(locationPath)) {
+        if (allowUnsupported) {
+          addUnsupported(
+            record.path,
+            `${record.path}: reference outside requested scope (${relative(root, locationPath)})`,
+          );
+          continue;
+        }
+        throw new MigrationError(
+          `cannot rename ${record.name.text} in ${record.path}: reference outside requested scope (${relative(root, locationPath)})`,
+        );
+      }
+      const start = location.textSpan.start;
+      const end = start + location.textSpan.length;
+      const before = sources.get(locationPath).slice(start, end);
+      if (before !== record.name.text) {
+        if (allowUnsupported) {
+          addUnsupported(
+            record.path,
+            `${record.path}: unknown compiler rename shape at ${relative(root, locationPath)}`,
+          );
+          continue;
+        }
+        throw new MigrationError(
+          `cannot rename ${record.name.text} in ${record.path}: unknown compiler rename shape at ${relative(root, locationPath)}`,
+        );
+      }
+      addEdit(locationPath, { start, end, replacement: target, before, after: target });
+    }
+  }
+
+  // Every matching identifier must belong to one of the compiler-resolved
+  // symbols. This keeps property keys, arbitrary object shapes, and unresolved
+  // imports from being silently changed by a text replacement.
+  const allSpans = [...editsByPath].flatMap(([path, edits]) =>
+    edits.map((edit) => ({ path, start: edit.start, end: edit.end })),
+  );
+  for (const [path, sourceFile] of parsed) {
+    for (const node of kernelIdentifierNodes(sourceFile)) {
+      const covered = allSpans.some(
+        (span) => span.path === path && node.getStart() >= span.start && node.end <= span.end,
+      );
+      if (!covered) {
+        // Exact-name matches can belong to unrelated libraries (for example
+        // CodeMirror's own MountedTree). In a real tracked project, ignore a
+        // compiler-resolved symbol unless it aliases one of the anchored
+        // renderer/kernel declarations above. Fixture mode remains strict.
+        if (tracked) {
+          const symbol = checker.getSymbolAtLocation(node);
+          let resolved = symbol;
+          if (resolved?.flags & ts.SymbolFlags.Alias) {
+            try {
+              resolved = checker.getAliasedSymbol(resolved);
+            } catch {}
+          }
+          if (resolved && !declarationSymbols.has(resolved)) continue;
+        }
+        if (allowUnsupported) {
+          addUnsupported(path, `${path}: unknown or out-of-scope symbol shape for ${node.text}`);
+          continue;
+        }
+        throw new MigrationError(
+          `cannot rename ${node.text} in ${path}: unknown or out-of-scope symbol shape`,
+        );
+      }
+    }
+  }
+
+  const results = new Map();
+  for (const [path, source] of sources) {
+    if (selected && !selected.has(path)) continue;
+    const changes = editsByPath.get(path) ?? [];
+    results.set(path, {
+      text: applyEdits(source, changes),
+      changes,
+      unsupported: [...new Set(unsupportedByPath.get(path) ?? [])],
+    });
+  }
+  return results;
+}
+
+function migrateKernelTerminologySource(path, text) {
+  const results = migrateKernelTerminologySources(new Map([[resolve(root, path), text]]), {
+    tracked: false,
+  });
+  return (
+    results.get(resolve(root, path)) ?? {
+      text,
+      changes: [],
+      unsupported: [],
+    }
+  );
 }
 function internalRenameName(name) {
   if (INTERNAL_COLOR_RENAMES.has(name)) return INTERNAL_COLOR_RENAMES.get(name);
@@ -1141,10 +1488,12 @@ export function migrateSource(
     renameTypedColors = false,
     renameWidgetExports = false,
     renameWidgetInternals = false,
+    renameKernelTerminology = false,
   } = {},
 ) {
   if (renameWidgetExports) return migrateWidgetSource(path, text);
   if (renameWidgetInternals) return migrateWidgetInternalsSource(path, text);
+  if (renameKernelTerminology) return migrateKernelTerminologySource(path, text);
   typedColorsOnly ||= renameTypedColors;
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, sourceKind(path));
   const imports = source.statements.filter(
@@ -1617,10 +1966,40 @@ export function migrateFiles(
     renameTypedColors = false,
     renameWidgetExports = false,
     renameWidgetInternals = false,
+    renameKernelTerminology = false,
   } = {},
 ) {
   typedColorsOnly ||= renameTypedColors;
-  const files = inputs.map(resolveInputPath);
+  const files = inputs.map((input) => resolveInputPath(input, renameKernelTerminology));
+  if (renameKernelTerminology) {
+    const selected = files.length ? files : null;
+    const resultsByPath = migrateKernelTerminologySources(new Map(), {
+      tracked: true,
+      paths: selected,
+      allowUnsupported: true,
+    });
+    const results = [];
+    for (const [path, result] of resultsByPath) {
+      if (!result.changes.length && !result.unsupported.length) continue;
+      const before = readFileSync(path, "utf8");
+      const relativePath = relative(root, path);
+      results.push({
+        path,
+        relativePath,
+        before,
+        after: result.text,
+        changes: result.changes,
+        unsupported: result.unsupported,
+        diff: displayDiff(relativePath, before, result.text, result.changes),
+      });
+    }
+    if (write && results.some((result) => result.unsupported.length))
+      throw new MigrationError(
+        "--rename-kernel-terminology refused to write because unsupported references remain",
+      );
+    if (write) for (const result of results) writeFileSync(result.path, result.after);
+    return results;
+  }
   if (renameWidgetInternals) {
     if (files.some((path) => !isSdkGuiPath(path)))
       throw new MigrationError("--rename-widget-internals accepts only sdk/gui TypeScript files");
@@ -1668,9 +2047,9 @@ export function migrateFiles(
 }
 function usage() {
   return [
-    "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] [--helpers-only|--typed-colors-only|--rename-widget-exports|--rename-widget-internals] <file.ts|file.tsx>...",
+    "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] [--helpers-only|--typed-colors-only|--rename-widget-exports|--rename-widget-internals|--rename-kernel-terminology] [<file.ts|file.tsx|file.js|file.mjs>...]",
     "",
-    "Canonicalizes named imports from sdk/gui/widgets/*.ts to sdk/gui/toolkit.ts, normalizes unaliased R*/r* bindings, and migrates legacy toolkit names. --typed-colors-only renames public r* color imports/properties to semantic *Color names while preserving local bindings. --rename-widget-exports renames public toolkit R* imports/properties to natural names, preserving locals; the four legacy class collisions remain unchanged. --rename-widget-internals uses TypeScript symbol renames across the sdk/gui TypeScript tree (pass sdk/gui paths) and preserves the four toolkit compatibility aliases. Default mode prints a stable plan; --write edits files.",
+    "Canonicalizes named imports from sdk/gui/widgets/*.ts to sdk/gui/toolkit.ts, normalizes unaliased R*/r* bindings, and migrates legacy toolkit names. --typed-colors-only renames public r* color imports/properties to semantic *Color names while preserving local bindings. --rename-widget-exports renames public toolkit R* imports/properties to natural names, preserving locals; the four legacy class collisions remain unchanged. --rename-widget-internals uses TypeScript symbol renames across the sdk/gui TypeScript tree (pass sdk/gui paths) and preserves the four toolkit compatibility aliases. --rename-kernel-terminology uses compiler-aware exact-symbol renames across tracked .ts/.tsx/.js/.mjs sources; with no paths it plans the full tracked source scope. Default mode prints a stable plan; --write edits files.",
   ].join("\n");
 }
 function main() {
@@ -1691,10 +2070,11 @@ function main() {
       typedColorsOnly: options.typedColorsOnly,
       renameWidgetExports: options.renameWidgetExports,
       renameWidgetInternals: options.renameWidgetInternals,
+      renameKernelTerminology: options.renameKernelTerminology,
     });
     const mode = options.write ? "updated" : "would update";
     console.log(
-      `${mode} ${results.length} file(s), ${results.reduce((total, result) => total + result.changes.length, 0)} import edit(s).`,
+      `${mode} ${results.length} file(s), ${results.reduce((total, result) => total + result.changes.length, 0)} edit(s).`,
     );
     if (!options.write) for (const result of results) console.log(`\n${result.diff}`);
     for (const result of results)

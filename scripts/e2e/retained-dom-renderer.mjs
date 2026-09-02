@@ -30,14 +30,13 @@ try {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await page.evaluate(async () => {
-    const [{ RetainedNode }, { DomRetainedRenderer }, toolkit, reactive, keyboard] =
-      await Promise.all([
-        import("/sdk/gui/retained.ts"),
-        import("/sdk/platform/renderer/dom-renderer.ts"),
-        import("/sdk/gui/toolkit.ts"),
-        import("/sdk/gui/reactive.ts"),
-        import("/js/keyboard.ts"),
-      ]);
+    const [{ WidgetNode }, { DomWidgetRenderer }, toolkit, reactive, keyboard] = await Promise.all([
+      import("/sdk/gui/retained.ts"),
+      import("/sdk/platform/renderer/dom-renderer.ts"),
+      import("/sdk/gui/toolkit.ts"),
+      import("/sdk/gui/reactive.ts"),
+      import("/js/keyboard.ts"),
+    ]);
     const retainedWidgets = {
       ...toolkit,
       Widget: toolkit.RWidget,
@@ -47,8 +46,8 @@ try {
       accent: toolkit.accentColor,
     };
     window.__retainedDomModules = {
-      RetainedNode,
-      DomRetainedRenderer,
+      WidgetNode,
+      DomWidgetRenderer,
       retainedWidgets,
       reactive,
       keyboard,

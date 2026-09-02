@@ -67,7 +67,7 @@
 // drives a yore-window today drives a WindowSurface unchanged.
 
 import { Box, Icon, Span as RetainedSpan, Widget, type ClickInfo } from "./toolkit.ts";
-import type { RetainedNode } from "./retained.ts";
+import type { WidgetNode } from "./retained.ts";
 import { Z_BANDS, type ZBand } from "./floating-layer.ts";
 import { snapToCell } from "./drag-math.ts";
 import {
@@ -1651,7 +1651,7 @@ export class WindowSurface extends Box {
    *  connect", which has no toolkit analog (widgets compose via `.child()`
    *  after construction) — this is the seam a 3c caller / this file's own
    *  verification harness uses to put content in the window. */
-  body(w: Widget | RetainedNode): this {
+  body(w: Widget | WidgetNode): this {
     this.bodyContent.child(w);
     return this;
   }

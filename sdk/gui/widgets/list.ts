@@ -1,8 +1,8 @@
 // Retained List widget (#950).
 
-import type { RetainedEvent, RetainedEventResponse } from "../../platform/renderer/types.ts";
+import type { WidgetEvent, WidgetEventResponse } from "../../platform/renderer/types.ts";
 import { effect, root as ownerRoot, signal, type ReadSignal } from "../reactive.ts";
-import { RetainedKeyedChildren, RetainedNode } from "../retained.ts";
+import { KeyedChildren, WidgetNode } from "../retained.ts";
 import { ListRow } from "./list-row.ts";
 import { SelectionModel } from "./selection-model.ts";
 import { Widget } from "./widget.ts";
@@ -10,10 +10,10 @@ import { Widget } from "./widget.ts";
 export class List<T, K = T> extends Widget {
   #source: ReadSignal<readonly T[]> | null;
   #key: (value: T) => unknown = (value) => value;
-  #row: ((value: ReadSignal<T>) => RetainedNode) | null = null;
+  #row: ((value: ReadSignal<T>) => WidgetNode) | null = null;
   #wired = false;
   readonly #selection = signal<SelectionModel<unknown> | null>(null);
-  readonly #nodes = new Map<unknown, RetainedNode>();
+  readonly #nodes = new Map<unknown, WidgetNode>();
 
   constructor(source: ReadSignal<readonly T[]> | null = null) {
     super("list");
@@ -35,7 +35,7 @@ export class List<T, K = T> extends Widget {
     return this as unknown as List<T, NextKey>;
   }
 
-  row(render: (value: ReadSignal<T>) => RetainedNode): this {
+  row(render: (value: ReadSignal<T>) => WidgetNode): this {
     if (this.#wired) throw new Error("retained list row is already configured");
     this.#row = render;
     this.#wire();
@@ -52,7 +52,7 @@ export class List<T, K = T> extends Widget {
     this.#wired = true;
     const source = this.#source;
     const render = this.#row;
-    const keyed = new RetainedKeyedChildren<T, unknown>();
+    const keyed = new KeyedChildren<T, unknown>();
     this.own(() => keyed.dispose());
     this.own(
       effect(() => {
@@ -105,7 +105,7 @@ export class List<T, K = T> extends Widget {
     );
   }
 
-  #onListKey(event: Extract<RetainedEvent, { type: "key" }>): RetainedEventResponse | void {
+  #onListKey(event: Extract<WidgetEvent, { type: "key" }>): WidgetEventResponse | void {
     if (event.kind !== "down" || !this.#source) return;
     const selection = this.#selection.get();
     if (!selection) return;

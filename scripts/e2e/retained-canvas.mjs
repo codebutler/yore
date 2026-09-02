@@ -24,7 +24,7 @@ try {
   await page.waitForSelector("yore-taskbar, #yore-taskbar", { timeout: 20_000 });
 
   const result = await page.evaluate(async () => {
-    const [{ RCanvas }, { RBox }, { DomRetainedRenderer }, widget] = await Promise.all([
+    const [{ RCanvas }, { RBox }, { DomWidgetRenderer }, widget] = await Promise.all([
       import("/sdk/gui/widgets/canvas.ts"),
       import("/sdk/gui/widgets/box.ts"),
       import("/sdk/platform/renderer/dom-renderer.ts"),
@@ -40,7 +40,7 @@ try {
       .bg(widget.rBackground())
       .child(new RCanvas().backing(16, 16).w(64).h(64).pixelated());
     const canvas = root.childNodes[0];
-    const mount = root.mount(new DomRetainedRenderer(), document.body);
+    const mount = root.mount(new DomWidgetRenderer(), document.body);
     const context = canvas.ctx();
     context.fillStyle = "rgb(12, 34, 56)";
     context.fillRect(0, 0, 16, 16);
@@ -49,7 +49,7 @@ try {
     const rect = canvas.clientRect();
 
     const workerCanvas = new RCanvas().w(8).h(8);
-    const workerMount = workerCanvas.mount(new DomRetainedRenderer(), document.body);
+    const workerMount = workerCanvas.mount(new DomWidgetRenderer(), document.body);
     const transferred = workerCanvas.transferToWorker(8, 8);
     const transferredContext = transferred.getContext("2d");
     if (!transferredContext) throw new Error("worker canvas has no 2d context");

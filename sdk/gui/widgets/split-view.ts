@@ -1,8 +1,8 @@
 // Retained SplitView widget (#950).
 
 import type {
-  RetainedEvent,
-  RetainedEventResponse,
+  WidgetEvent,
+  WidgetEventResponse,
   ThemeColor,
 } from "../../platform/renderer/types.ts";
 import { readLocalStorage, writeLocalStorage } from "../../platform/storage.ts";
@@ -202,7 +202,7 @@ export class SplitView extends Box {
     this.divider.hidden(!(showA && showB));
   }
 
-  #onDividerDrag(event: DragSample): RetainedEventResponse {
+  #onDividerDrag(event: DragSample): WidgetEventResponse {
     if (event.phase === "start") {
       this.#dragStartSize = this.#axisSize(this.#mode === "px" ? this.#fixedPane() : this.paneA);
       this.#dividerLine.bg(this.#dividerHoverColor);
@@ -226,7 +226,7 @@ export class SplitView extends Box {
     return { type: "consume" };
   }
 
-  #onDividerKey(event: Extract<RetainedEvent, { type: "key" }>): RetainedEventResponse | void {
+  #onDividerKey(event: Extract<WidgetEvent, { type: "key" }>): WidgetEventResponse | void {
     if (event.kind !== "down" || event.composing) return;
     const lowerKey = this.#axis === "x" ? "ArrowLeft" : "ArrowUp";
     const upperKey = this.#axis === "x" ? "ArrowRight" : "ArrowDown";

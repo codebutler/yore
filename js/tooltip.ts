@@ -18,7 +18,7 @@
 
 import { isMobile } from "./mobile.ts";
 import { setTooltipProvider } from "../sdk/gui/toolkit.ts";
-import { setRetainedTooltipProvider } from "../sdk/platform/renderer/dom-renderer.ts";
+import { setWidgetTooltipProvider } from "../sdk/platform/renderer/dom-renderer.ts";
 
 // Micro-sheet for the shared `.yore-tooltip` floater. The tooltip is
 // desktop-wide chrome owned by this module, not by any individual control.
@@ -224,7 +224,7 @@ export function tooltip(el: TooltipTarget | null | undefined, text: string | nul
 // renderer. One early owner keeps shell tooltips working on a cold boot, before
 // the first app window imports gui-app.ts.
 setTooltipProvider((element, text) => void tooltip(element, text));
-setRetainedTooltipProvider((element, text) => tooltip(element, text));
+setWidgetTooltipProvider((element, text) => tooltip(element, text));
 
 let installed = false;
 export function installTooltipManager() {

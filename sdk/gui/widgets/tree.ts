@@ -1,6 +1,6 @@
 // Retained Tree widget (#950).
 
-import type { RetainedEventResponse } from "../../platform/renderer/types.ts";
+import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
 import { signal } from "../reactive.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
@@ -28,10 +28,10 @@ type TreeDropTarget = string | null | undefined;
 type TreeContext = { kind: "branch" | "leaf" | "root"; id: string; x: number; y: number };
 
 interface TreeRowActions {
-  select(id: string): RetainedEventResponse;
-  toggle(id: string): RetainedEventResponse | void;
-  context(id: string, event: ContextPressSample): RetainedEventResponse;
-  drag(id: string, event: DragSample): RetainedEventResponse | void;
+  select(id: string): WidgetEventResponse;
+  toggle(id: string): WidgetEventResponse | void;
+  context(id: string, event: ContextPressSample): WidgetEventResponse;
+  drag(id: string, event: DragSample): WidgetEventResponse | void;
 }
 
 class TreeRow extends Box {
@@ -250,7 +250,7 @@ export class Tree extends Widget {
     return null;
   }
 
-  #selectRow(id: string): RetainedEventResponse {
+  #selectRow(id: string): WidgetEventResponse {
     const node = this.#find(id);
     if (!node) return { type: "consume" };
     const branch = node.children !== undefined;
@@ -260,7 +260,7 @@ export class Tree extends Widget {
     return { type: "consume" };
   }
 
-  #toggleTwisty(id: string): RetainedEventResponse | void {
+  #toggleTwisty(id: string): WidgetEventResponse | void {
     const node = this.#find(id);
     if (!node?.children) return;
     this.#toggle(node);
@@ -275,7 +275,7 @@ export class Tree extends Widget {
     for (const callback of this.#toggleCallbacks) callback(node.id, expanded);
   }
 
-  #contextRow(id: string, event: ContextPressSample): RetainedEventResponse {
+  #contextRow(id: string, event: ContextPressSample): WidgetEventResponse {
     const node = this.#find(id);
     if (node) {
       for (const callback of this.#contextCallbacks) {
@@ -290,7 +290,7 @@ export class Tree extends Widget {
     return { type: "consume" };
   }
 
-  #dragRow(id: string, event: DragSample): RetainedEventResponse | void {
+  #dragRow(id: string, event: DragSample): WidgetEventResponse | void {
     if (!this.#dndEnabled) return;
     if (event.phase === "start") {
       this.#dragId = id;

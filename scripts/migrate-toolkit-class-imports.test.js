@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import {
   migrateSource,
+  migrateKernelTerminologySources,
   migrateWidgetInternalsSources,
   parseArgs,
 } from "./migrate-toolkit-class-imports.mjs";
@@ -573,6 +574,113 @@ describe("migrate-toolkit-class-imports", () => {
     );
   });
 
+  test("renames the exact kernel terminology map through TS symbols", () => {
+    const source = [
+      'export type RetainedLifecycle = "detached";',
+      'export type RetainedEventPhase = "capture";',
+      "export type RetainedEvent = { type: string };",
+      "export type RetainedEventResponse = { type: string };",
+      "export type RetainedEventSink = (event: RetainedEvent) => void;",
+      "export type RetainedState = { value: number };",
+      "export type RetainedSnapshot = { state: RetainedState };",
+      "export type RetainedRenderer<T, R> = (snapshot: RetainedSnapshot) => R;",
+      "export type RetainedEventHandler = (event: RetainedEvent) => RetainedEventResponse;",
+      "export class RetainedNode { state!: RetainedState; }",
+      "export class RetainedKeyedChildren<T, K> {}",
+      "export class MountedTree<T, R> { render!: RetainedRenderer<T, R>; }",
+      "export function resetRetainedIdsForTest(): void {}",
+      "export class DomRetainedRenderer {}",
+      "export function setRetainedGlyphProvider(): void {}",
+      "export function setRetainedTooltipProvider(): void {}",
+      "export function use(node: RetainedNode, handler: RetainedEventHandler): MountedTree<RetainedNode, RetainedSnapshot> {",
+      "  resetRetainedIdsForTest(); setRetainedGlyphProvider(); setRetainedTooltipProvider();",
+      "  return new MountedTree();",
+      "}",
+      "// RetainedNode bindRetained retainedEach mountRetained mountRetainedRoot",
+      'const text = "RetainedNode";',
+    ].join("\n");
+    const result = migrateKernelTerminologySources(new Map([["kernel.ts", source]]), {
+      tracked: false,
+    });
+    const output = result.get(resolve("kernel.ts")).text;
+    const expected = [
+      "WidgetLifecycle",
+      "WidgetEventPhase",
+      "WidgetEvent",
+      "WidgetEventResponse",
+      "WidgetEventSink",
+      "WidgetState",
+      "RenderSnapshot",
+      "WidgetRenderer",
+      "WidgetEventHandler",
+      "WidgetNode",
+      "KeyedChildren",
+      "MountedWidgetTree",
+      "resetWidgetIdsForTest",
+      "DomWidgetRenderer",
+      "setWidgetGlyphProvider",
+      "setWidgetTooltipProvider",
+    ];
+    for (const name of expected) expect(output).toContain(name);
+    expect(output).toContain(
+      "// RetainedNode bindRetained retainedEach mountRetained mountRetainedRoot",
+    );
+    expect(output).toContain('const text = "RetainedNode";');
+    expect(result.get(resolve("kernel.ts")).changes).toHaveLength(32);
+    expect(
+      migrateKernelTerminologySources(new Map([["kernel.ts", output]]), { tracked: false }).get(
+        resolve("kernel.ts"),
+      ).text,
+    ).toBe(output);
+  });
+
+  test("updates type-only imports, re-exports, and JavaScript dynamic imports", () => {
+    const sources = new Map([
+      ["kernel.ts", "export class RetainedNode {}"],
+      [
+        "consumer.ts",
+        [
+          'import type { RetainedNode as Node } from "./kernel.ts";',
+          "export { Node };",
+          "export const value: Node = null as unknown as Node;",
+        ].join("\n"),
+      ],
+      [
+        "consumer.mjs",
+        [
+          'const { RetainedNode } = await import("./kernel.ts");',
+          "const value = new RetainedNode();",
+        ].join("\n"),
+      ],
+    ]);
+    const results = migrateKernelTerminologySources(sources, { tracked: false });
+    expect(results.get(resolve("consumer.ts")).text).toContain(
+      'import type { WidgetNode as Node } from "./kernel.ts";',
+    );
+    expect(results.get(resolve("consumer.mjs")).text).toContain("const { WidgetNode }");
+  });
+
+  test("is idempotent against an already-migrated tracked project", () => {
+    const results = migrateKernelTerminologySources();
+    const changes = [...results.values()].flatMap((result) => result.changes);
+    expect(changes).toHaveLength(0);
+  }, 15_000);
+
+  test("rejects unresolved shapes and collisions", () => {
+    expect(() =>
+      migrateKernelTerminologySources(
+        new Map([["kernel.ts", "export const value = { RetainedNode: true };\n"]]),
+        { tracked: false },
+      ),
+    ).toThrow("unknown or out-of-scope symbol shape");
+    expect(() =>
+      migrateKernelTerminologySources(
+        new Map([["kernel.ts", "export class RetainedNode {}\nconst WidgetNode = 1;\n"]]),
+        { tracked: false },
+      ),
+    ).toThrow("local binding WidgetNode collides");
+  });
+
   test("accepts only explicit source paths and --write", () => {
     expect(parseArgs(["--write", "--helpers-only", "js/example.tsx"])).toEqual({
       help: false,
@@ -580,6 +688,7 @@ describe("migrate-toolkit-class-imports", () => {
       helpersOnly: true,
       renameWidgetExports: false,
       renameWidgetInternals: false,
+      renameKernelTerminology: false,
       typedColorsOnly: false,
       paths: ["js/example.tsx"],
     });
@@ -589,6 +698,7 @@ describe("migrate-toolkit-class-imports", () => {
       helpersOnly: false,
       renameWidgetExports: false,
       renameWidgetInternals: false,
+      renameKernelTerminology: false,
       typedColorsOnly: true,
       paths: ["js/example.ts"],
     });
@@ -597,6 +707,7 @@ describe("migrate-toolkit-class-imports", () => {
     expect(
       parseArgs(["--rename-widget-internals", "sdk/gui/toolkit.ts"]).renameWidgetInternals,
     ).toBe(true);
+    expect(parseArgs(["--rename-kernel-terminology"]).renameKernelTerminology).toBe(true);
     expect(() => parseArgs(["--nope", "js/example.ts"])).toThrow("unknown argument");
     expect(() => parseArgs(["--helpers-only", "--typed-colors-only", "js/example.ts"])).toThrow(
       "cannot be combined",

@@ -1,6 +1,5 @@
 export async function runRetainedDomContract() {
-  const { RetainedNode, DomRetainedRenderer, retainedWidgets, reactive } =
-    window.__retainedDomModules;
+  const { WidgetNode, DomWidgetRenderer, retainedWidgets, reactive } = window.__retainedDomModules;
   const {
     Box,
     Button,
@@ -27,7 +26,7 @@ export async function runRetainedDomContract() {
   host.style.cssText = "position:fixed;left:20px;top:20px;width:500px;height:400px;z-index:200000";
   document.body.append(host);
 
-  const field = new RetainedNode("text-field")
+  const field = new WidgetNode("text-field")
     .control({ value: "abcdef" })
     .semantics({ label: "Retained field" })
     .onInputEvent((event) => {
@@ -39,14 +38,14 @@ export async function runRetainedDomContract() {
       return event.key === "Enter" ? { type: "consume" } : undefined;
     })
     .onFocusEvent((event) => routedEvents.push(`focus:${event.focused}`));
-  const left = new RetainedNode("column").append(field);
-  const right = new RetainedNode("column");
+  const left = new WidgetNode("column").append(field);
+  const right = new WidgetNode("column");
 
-  const first = new RetainedNode("label").content({ text: "first" });
-  const second = new RetainedNode("label").content({ text: "second" });
-  const third = new RetainedNode("label").content({ text: "third" });
-  const list = new RetainedNode("list").append(first).append(second).append(third);
-  const save = new RetainedNode("button").content({ text: "Save" }).onPress(() => {
+  const first = new WidgetNode("label").content({ text: "first" });
+  const second = new WidgetNode("label").content({ text: "second" });
+  const third = new WidgetNode("label").content({ text: "third" });
+  const list = new WidgetNode("list").append(first).append(second).append(third);
+  const save = new WidgetNode("button").content({ text: "Save" }).onPress(() => {
     routedEvents.push("press:save");
     return { type: "consume" };
   });
@@ -61,8 +60,8 @@ export async function runRetainedDomContract() {
       compoundPressBounds = event.bounds;
     });
 
-  const tall = new RetainedNode("box").layout({ height: { unit: "px", value: 240 } });
-  const scroller = new RetainedNode("scroll-view")
+  const tall = new WidgetNode("box").layout({ height: { unit: "px", value: 240 } });
+  const scroller = new WidgetNode("scroll-view")
     .layout({ height: { unit: "px", value: 50 }, overflowY: "scroll" })
     .semantics({ label: "Contract scroller" })
     .append(tall);
@@ -116,7 +115,7 @@ export async function runRetainedDomContract() {
     .h(80)
     .scrollY()
     .ariaLabel("Contract collection");
-  const root = new RetainedNode("column")
+  const root = new WidgetNode("column")
     .layout({ gap: 4 })
     .append(left)
     .append(right)
@@ -136,7 +135,7 @@ export async function runRetainedDomContract() {
     .append(gesture)
     .append(collection);
 
-  const mounted = root.mount(new DomRetainedRenderer(), host);
+  const mounted = root.mount(new DomWidgetRenderer(), host);
   const input = host.querySelector('input[aria-label="Retained field"]');
   const scrollElement = host.querySelector('[aria-label="Contract scroller"]');
   if (!(input instanceof HTMLInputElement) || !(scrollElement instanceof HTMLElement)) {
@@ -457,7 +456,7 @@ export async function runRetainedDomContract() {
 }
 
 export function mountRetainedTreeContract() {
-  const { DomRetainedRenderer, retainedWidgets } = window.__retainedDomModules;
+  const { DomWidgetRenderer, retainedWidgets } = window.__retainedDomModules;
   const { Tree } = retainedWidgets;
   const host = document.createElement("div");
   host.id = "retained-tree-contract-host";
@@ -502,7 +501,7 @@ export function mountRetainedTreeContract() {
       if (key === "Delete") preventDefault();
     })
     .onMove((source, target) => state.moves.push(`${source}->${target ?? "root"}`));
-  const mounted = tree.mount(new DomRetainedRenderer(), host);
+  const mounted = tree.mount(new DomWidgetRenderer(), host);
   const alpha = host.querySelector('[role="treeitem"][aria-label="Alpha.txt"]');
   if (!(alpha instanceof HTMLElement)) throw new Error("retained Tree rows were not realized");
 
@@ -524,7 +523,7 @@ export function mountRetainedTreeContract() {
 }
 
 export function mountRetainedSplitViewContract(seedStorage = true) {
-  const { DomRetainedRenderer, retainedWidgets, reactive } = window.__retainedDomModules;
+  const { DomWidgetRenderer, retainedWidgets, reactive } = window.__retainedDomModules;
   const { Box, Label, SplitView } = retainedWidgets;
   const { signal } = reactive;
   const pixelKey = "yore-splitter.retained-split-contract";
@@ -592,7 +591,7 @@ export function mountRetainedSplitViewContract(seedStorage = true) {
     .h(190);
 
   const root = new Box().flexCol().gap(12).fill().children([pixelSplit, ratioSplit]);
-  const mounted = root.mount(new DomRetainedRenderer(), host);
+  const mounted = root.mount(new DomWidgetRenderer(), host);
   const pixelElement = host.querySelector('[aria-label="Split pixel pane A"]');
   const ratioElement = host.querySelector('[aria-label="Split ratio pane A"]');
   if (!(pixelElement instanceof HTMLElement) || !(ratioElement instanceof HTMLElement)) {
@@ -637,7 +636,7 @@ export function mountRetainedSplitViewContract(seedStorage = true) {
 }
 
 export function mountRetainedRailFilterContract() {
-  const { DomRetainedRenderer, retainedWidgets, reactive } = window.__retainedDomModules;
+  const { DomWidgetRenderer, retainedWidgets, reactive } = window.__retainedDomModules;
   const { Box, Label, SearchField, Sidebar } = retainedWidgets;
   const { signal } = reactive;
   const current = signal("all");
@@ -687,7 +686,7 @@ export function mountRetainedRailFilterContract() {
     .child(search)
     .child(new Label("Filter contract").mT(16).opacity(0.6));
   const root = new Box().flexRow().items("stretch").fill().gap(12).children([sidebar, content]);
-  const mounted = root.mount(new DomRetainedRenderer(), host);
+  const mounted = root.mount(new DomWidgetRenderer(), host);
   const navigation = host.querySelector('[role="navigation"]');
   const games = navigation?.querySelectorAll('[role="button"]')[1];
   const input = host.querySelector('[aria-label="Search programs"]');
@@ -735,7 +734,7 @@ export function mountRetainedRailFilterContract() {
 }
 
 export function mountRetainedReorderContract() {
-  const { DomRetainedRenderer, retainedWidgets } = window.__retainedDomModules;
+  const { DomWidgetRenderer, retainedWidgets } = window.__retainedDomModules;
   const { Box, Button, Label } = retainedWidgets;
   const host = document.createElement("div");
   host.id = "retained-reorder-contract-host";
@@ -800,7 +799,7 @@ export function mountRetainedReorderContract() {
       },
     })
     .children([makeItem("alpha", "Alpha"), makeItem("beta", "Beta"), makeItem("gamma", "Gamma")]);
-  const mounted = strip.mount(new DomRetainedRenderer(), host);
+  const mounted = strip.mount(new DomWidgetRenderer(), host);
   const alpha = host.querySelector('[aria-label="Reorder Alpha"]');
   if (!(alpha instanceof HTMLElement)) throw new Error("retained reorder items were not realized");
 
@@ -820,7 +819,7 @@ export function mountRetainedReorderContract() {
 }
 
 export function mountRetainedIconGridContract() {
-  const { DomRetainedRenderer, retainedWidgets, keyboard } = window.__retainedDomModules;
+  const { DomWidgetRenderer, retainedWidgets, keyboard } = window.__retainedDomModules;
   const { Box, IconGrid, Label } = retainedWidgets;
   const host = document.createElement("div");
   host.id = "retained-icon-grid-contract-host";
@@ -880,7 +879,7 @@ export function mountRetainedIconGridContract() {
     return handled;
   });
   grid.own(offKeys);
-  const mounted = grid.mount(new DomRetainedRenderer(), host);
+  const mounted = grid.mount(new DomWidgetRenderer(), host);
   const musicTile = [...host.querySelectorAll('[role="gridcell"]')].find((tile) =>
     tile.textContent.includes("Music"),
   );
@@ -905,7 +904,7 @@ export function mountRetainedIconGridContract() {
 }
 
 export function mountRetainedVirtualListContract() {
-  const { DomRetainedRenderer, retainedWidgets, reactive } = window.__retainedDomModules;
+  const { DomWidgetRenderer, retainedWidgets, reactive } = window.__retainedDomModules;
   const { Box, Label, VirtualList } = retainedWidgets;
   const { computed, onCleanup, signal } = reactive;
   const host = document.createElement("div");
@@ -951,7 +950,7 @@ export function mountRetainedVirtualListContract() {
         );
     },
   ).fill();
-  const mounted = list.mount(new DomRetainedRenderer(), host);
+  const mounted = list.mount(new DomWidgetRenderer(), host);
 
   window.__retainedVirtualList = list;
   window.__retainedVirtualItems = items;

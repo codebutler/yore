@@ -2,8 +2,8 @@
 
 import type {
   Rect,
-  RetainedEvent,
-  RetainedEventResponse,
+  WidgetEvent,
+  WidgetEventResponse,
   RichTextAction,
   RichTextEmbedInfo,
   RichTextFormatCommand,
@@ -207,7 +207,7 @@ export class RichTextEditor extends Widget {
   }
 
   onInput(
-    handler: (sample: Extract<RetainedEvent, { type: "rich-text-input" }>["sample"]) => void,
+    handler: (sample: Extract<WidgetEvent, { type: "rich-text-input" }>["sample"]) => void,
   ): this {
     return this.onRichTextInputEvent((event) => handler(event.sample));
   }
@@ -249,7 +249,7 @@ export class RichTextEditor extends Widget {
   }
 
   onKeys(
-    handler: (event: Extract<RetainedEvent, { type: "key" }>) => RetainedEventResponse | void,
+    handler: (event: Extract<WidgetEvent, { type: "key" }>) => WidgetEventResponse | void,
   ): this {
     return this.onKeyEvent((event) => {
       if (event.kind !== "down") return;

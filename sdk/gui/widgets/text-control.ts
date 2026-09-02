@@ -1,10 +1,10 @@
 // Retained TextControl widget infrastructure (#950).
 
-import type { RetainedEvent, RetainedEventResponse } from "../../platform/renderer/types.ts";
+import type { WidgetEvent, WidgetEventResponse } from "../../platform/renderer/types.ts";
 import { effect, type ReadSignal } from "../reactive.ts";
 import { Widget } from "./widget.ts";
 
-type TextKeyEvent = Extract<RetainedEvent, { type: "key" }>;
+type TextKeyEvent = Extract<WidgetEvent, { type: "key" }>;
 
 export type TextControlKeySample = TextKeyEvent & {
   readonly keyCode: number;
@@ -150,7 +150,7 @@ export class TextControl extends Widget {
   }
 
   onKey(
-    handler: (event: Extract<RetainedEvent, { type: "key" }>) => RetainedEventResponse | void,
+    handler: (event: Extract<WidgetEvent, { type: "key" }>) => WidgetEventResponse | void,
   ): this {
     return this.onKeyEvent(handler);
   }
@@ -160,7 +160,7 @@ export class TextControl extends Widget {
    * event response directly. */
   onKeys(handler: (event: TextControlKeySample) => void): this {
     return this.onKeyEvent((event) => {
-      let requested: RetainedEventResponse | undefined;
+      let requested: WidgetEventResponse | undefined;
       handler({
         ...event,
         keyCode: event.keyCode ?? 0,

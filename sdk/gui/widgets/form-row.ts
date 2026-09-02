@@ -1,6 +1,6 @@
 // Retained FormRow widget (#950).
 
-import { RetainedNode } from "../retained.ts";
+import { WidgetNode } from "../retained.ts";
 import { Box } from "./box.ts";
 import { Label } from "./label.ts";
 import { autoLength } from "./widget.ts";
@@ -10,7 +10,7 @@ export class FormRow extends Box {
 
   constructor(
     labelText: string,
-    control: RetainedNode | readonly RetainedNode[],
+    control: WidgetNode | readonly WidgetNode[],
     opts: {
       labelWidth?: number | "auto";
       gap?: number;

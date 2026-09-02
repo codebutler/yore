@@ -52,6 +52,8 @@ import { CameraSource } from "../camera-source.ts";
 import { TerminalSurface } from "../terminal-surface.ts";
 import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../vendors/wasm4.ts";
 import { createFlashConsoleSurface, type FlashConsoleSurface } from "../vendors/flash.ts";
+import { createPdfPageHost } from "../vendors/pdfjs.ts";
+import type { PdfViewerSurface } from "./pdf-viewer-contract.ts";
 import { eventInText, wordAtPoint } from "../dom.ts";
 
 interface Attachment {
@@ -76,6 +78,7 @@ interface Attachment {
   cameraSource: CameraSource | null;
   wasm4Console: Wasm4ConsoleSurface | null;
   flashConsole: FlashConsoleSurface | null;
+  pdfViewerSurface: PdfViewerSurface | null;
   autoGrowRows: number | null;
   readonly capabilityDisposers: Array<() => void>;
   parent: WidgetId | null;
@@ -420,6 +423,8 @@ function elementFor(
     case "engine-surface":
     case "terminal-surface":
     case "flash-console":
+    case "pdf-pages":
+    case "pdf-thumbnails":
     case "wasm4-console":
       return document.createElement("div");
     case "media-player":
@@ -1712,6 +1717,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     cameraSource: null,
     wasm4Console: null,
     flashConsole: null,
+    pdfViewerSurface: null,
     autoGrowRows: null,
     capabilityDisposers: [],
     parent: null,
@@ -2124,6 +2130,25 @@ function flashConsoleCommand(attachment: Attachment, action: FlashConsoleAction)
   const surface = attachment.flashConsole;
   if (!surface) throw new Error("Flash console command requires a Flash capability");
   surface.command(action);
+}
+
+function pdfViewerSurfaceCommand(
+  tree: DomTree,
+  pages: Attachment,
+  thumbnailsId: WidgetId,
+): PdfViewerSurface {
+  if (pages.kind !== "pdf-pages") {
+    throw new Error("PDF viewer surface command requires a PDF pages widget");
+  }
+  if (pages.pdfViewerSurface) return pages.pdfViewerSurface;
+  const thumbnails = attachment(tree, thumbnailsId);
+  if (thumbnails.kind !== "pdf-thumbnails") {
+    throw new Error("PDF viewer surface command requires a PDF thumbnails widget");
+  }
+  const surface = createPdfPageHost(pages.element, thumbnails.element);
+  pages.pdfViewerSurface = surface;
+  pages.capabilityDisposers.push(() => surface.disconnectObservers());
+  return surface;
 }
 
 function richTextCommand(
@@ -2876,6 +2901,11 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
       case "flash-console":
         flashConsoleCommand(current, command.action);
         return { type: "none" };
+      case "pdf-viewer-surface":
+        return {
+          type: "pdf-viewer-surface",
+          surface: pdfViewerSurfaceCommand(tree, current, command.thumbnailsId),
+        };
       case "canvas-surface": {
         if (!(element instanceof HTMLCanvasElement)) {
           throw new Error("canvas-surface command requires a canvas element");

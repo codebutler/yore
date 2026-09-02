@@ -263,7 +263,10 @@ unwound into stores — the audit that closed it is the reference for what
   (renderer-owned Flash catalog/player; accepts movie bytes and exposes only
   playback, status, state, and open-file operations), `TerminalSurface`
   (renderer-owned byte-duplex terminal with semantic write/input/resize/focus
-  operations; xterm.js and its native host remain private), `Label` (a plain styled `<div>` text node — the non-semantic
+  operations; xterm.js and its native host remain private), `PdfPages` +
+  `PdfThumbnails` (Viewer's paired renderer-owned pdf.js page and thumbnail
+  surfaces; canvases, text layers, observers, and native hosts remain private),
+  `Label` (a plain styled `<div>` text node — the non-semantic
   fallback when `Para`/`Span`/`Heading` don't fit), the semantic
   primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),

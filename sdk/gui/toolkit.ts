@@ -77,6 +77,8 @@ export { RVideoPlayer as VideoPlayer } from "./widgets/video-player.ts";
 export { RCameraSource as CameraSource } from "./widgets/camera-source.ts";
 export { RWasm4Console as Wasm4Console } from "./widgets/wasm4-console.ts";
 export { RFlashConsole as FlashConsole, type FlashConsoleState } from "./widgets/flash-console.ts";
+export { RPdfPages as PdfPages, PDF_THUMB_WIDTH } from "./widgets/pdf-pages.ts";
+export { RPdfThumbnails as PdfThumbnails } from "./widgets/pdf-thumbnails.ts";
 export {
   RTerminalSurface as TerminalSurface,
   type TerminalSurfaceOptions,
@@ -128,6 +130,8 @@ export { RAudioPlayer } from "./widgets/audio-player.ts";
 export { RCameraSource } from "./widgets/camera-source.ts";
 export { RWasm4Console } from "./widgets/wasm4-console.ts";
 export { RFlashConsole } from "./widgets/flash-console.ts";
+export { RPdfPages } from "./widgets/pdf-pages.ts";
+export { RPdfThumbnails } from "./widgets/pdf-thumbnails.ts";
 export { RTerminalSurface } from "./widgets/terminal-surface.ts";
 export { RWidget } from "./widgets/widget.ts";
 export { RBox } from "./widgets/box.ts";

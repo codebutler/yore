@@ -30,6 +30,7 @@ import type { MediaPlayerAction } from "./media-player-contract.ts";
 import type { CameraFrame, CameraSourceAction } from "./camera-source-contract.ts";
 import type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
 import type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
+import type { PdfViewerSurface } from "./pdf-viewer-contract.ts";
 import type {
   TerminalSurfaceAction,
   TerminalSurfaceSize,
@@ -150,6 +151,8 @@ export type WidgetKind =
   | "engine-surface"
   | "terminal-surface"
   | "flash-console"
+  | "pdf-pages"
+  | "pdf-thumbnails"
   | "wasm4-console";
 
 export type Length =
@@ -954,6 +957,11 @@ export type RenderCommand =
       readonly action: FlashConsoleAction;
     }
   | {
+      readonly type: "pdf-viewer-surface";
+      readonly id: WidgetId;
+      readonly thumbnailsId: WidgetId;
+    }
+  | {
       readonly type: "canvas-surface";
       readonly id: WidgetId;
       readonly action: CanvasSurfaceAction;
@@ -973,7 +981,8 @@ export type RenderResult =
   | { readonly type: "canvas-client-box"; readonly box: CanvasClientBox }
   | { readonly type: "canvas-style"; readonly value: string }
   | { readonly type: "canvas-transfer"; readonly canvas: OffscreenCanvas }
-  | { readonly type: "camera-frame"; readonly frame: CameraFrame };
+  | { readonly type: "camera-frame"; readonly frame: CameraFrame }
+  | { readonly type: "pdf-viewer-surface"; readonly surface: PdfViewerSurface };
 
 export interface EventModifiers {
   readonly shift: boolean;

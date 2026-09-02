@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { computed, onCleanup, signal } from "./reactive.ts";
 import { RecordingRenderer, type RetainedNode } from "./retained.ts";
+import type { PdfViewerSurface } from "../platform/renderer/pdf-viewer-contract.ts";
 import {
   bindKeyed,
   bindRetained,
@@ -11,6 +12,8 @@ import {
   Canvas,
   CameraSource,
   FlashConsole,
+  PdfPages,
+  PdfThumbnails,
   Wasm4Console,
   TerminalSurface,
   Checkbox,
@@ -621,6 +624,27 @@ test("Flash console keeps its catalog and Ruffle player behind semantic commands
   expect(requests).toEqual(["open"]);
   expect(statuses).toEqual(["movie.swf"]);
   expect(states).toEqual([{ name: "movie.swf", started: true }]);
+});
+
+test("PDF pages connect to thumbnails through one semantic renderer surface", () => {
+  const renderer = new RecordingRenderer();
+  const pages = new PdfPages().grow().minH(0);
+  const thumbnails = new PdfThumbnails().flexCol().gap(10);
+
+  expect(pages.snapshot().kind).toBe("pdf-pages");
+  expect(thumbnails.snapshot().kind).toBe("pdf-thumbnails");
+
+  pages.mount(renderer, "pages");
+  thumbnails.mount(renderer, "thumbnails");
+  const surface = {} as PdfViewerSurface;
+  renderer.commandResults.push({ type: "pdf-viewer-surface", surface });
+
+  expect(pages.connect(thumbnails)).toBe(surface);
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "pdf-viewer-surface",
+    id: pages.id,
+    thumbnailsId: thumbnails.id,
+  });
 });
 
 test("terminal surface keeps xterm behind a byte-duplex capability", () => {

@@ -133,6 +133,12 @@ import { RWasm4Console } from "./widgets/wasm4-console.ts";
 export { RFlashConsole } from "./widgets/flash-console.ts";
 import { RFlashConsole } from "./widgets/flash-console.ts";
 
+export { RPdfPages, PDF_THUMB_WIDTH } from "./widgets/pdf-pages.ts";
+import { RPdfPages } from "./widgets/pdf-pages.ts";
+
+export { RPdfThumbnails } from "./widgets/pdf-thumbnails.ts";
+import { RPdfThumbnails } from "./widgets/pdf-thumbnails.ts";
+
 export { RTerminalSurface, type TerminalSurfaceOptions } from "./widgets/terminal-surface.ts";
 import { RTerminalSurface } from "./widgets/terminal-surface.ts";
 
@@ -416,6 +422,8 @@ export {
   RCameraSource as CameraSource,
   RWasm4Console as Wasm4Console,
   RFlashConsole as FlashConsole,
+  RPdfPages as PdfPages,
+  RPdfThumbnails as PdfThumbnails,
   RTerminalSurface as TerminalSurface,
   RWebView as WebView,
   RContentFrame as ContentFrame,

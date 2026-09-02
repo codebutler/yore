@@ -14,16 +14,15 @@
 // builds or styles a widget itself.
 //
 // DOM-free driver: checked with the no-DOM lib by tsconfig.nodom.json. The
-// `scrollHost`/`thumbsHost` opaque elements view.ts exposes via the `hostEl`
-// escape hatch are passed straight through to `createPdfPageHost` — never
-// cast or touched here.
+// The page and thumbnail widgets expose a capability-specific surface; no
+// native host or generic renderer escape reaches this driver.
 
 import { readBlob, stat } from "../../vfs/index.ts";
 import { pickPath } from "../../file-picker.ts";
 import { alertDialog, promptDialog } from "../../dialog.ts";
 import { loadDocument } from "./pdf-engine.ts";
 import { clampScale, nextZoom, parsePageInput, findMatches, snippet, formatZoom } from "./store.ts";
-import { createPdfPageHost, THUMB_WIDTH } from "../../../sdk/platform/vendors/pdfjs.ts";
+import { PDF_THUMB_WIDTH } from "../../../sdk/gui/widgets/pdf-pages.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import type { ViewerViewHandle, SearchMatchItem } from "./view.ts";
 
@@ -114,7 +113,7 @@ export interface ViewerEngine {
 }
 
 export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle): ViewerEngine {
-  const host = createPdfPageHost(view.scrollHost.__deprecated_el, view.thumbsHost.__deprecated_el);
+  const host = view.pages.connect(view.thumbnails);
 
   const v = {
     ready: false,
@@ -518,7 +517,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
       return;
     }
     const d = v.baseDims[idx];
-    const scaleT = THUMB_WIDTH / d.w;
+    const scaleT = PDF_THUMB_WIDTH / d.w;
     const vp = page.getViewport({ scale: scaleT });
     const ratio = dpr();
     try {
@@ -685,7 +684,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
 
   // ── Wiring ────────────────────────────────────────────────────────
 
-  host.onScroll(onScroll);
+  const disposeScroll = host.onScroll(onScroll);
   const disposeResize = host.onContainerResize(() => scheduleFit());
 
   chrome.onKey(onKey);
@@ -753,6 +752,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
 
   function dispose(): void {
     teardownDoc();
+    disposeScroll();
     disposeResize();
   }
 

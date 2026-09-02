@@ -1,11 +1,9 @@
 // Viewer — a PDF document viewer, ported to the sdk/gui toolkit (epic #420
 // Wave 2). Single window (singleton, like the classic): opening another PDF
 // retargets the one window. Lifecycle-only here — the reactive chrome is
-// view.ts, the pdf.js/canvas/IntersectionObserver rendering engine is
-// render-engine.ts (both DOM-bound per the porting playbook, so this file
-// stays thin and DOM-free — the no-DOM gate, tsconfig.nodom.json — while
-// render-engine.ts is a real DOM-owning `.ts` driver reached through the
-// `hostEl()` escape hatch, same pattern as atlas/map-canvas.ts).
+// view.ts, while render-engine.ts drives renderer-owned semantic PDF page and
+// thumbnail surfaces. Both app modules stay DOM-free; pdf.js canvas/text-layer
+// and observer ownership ends at sdk/platform/vendors/pdfjs.ts.
 
 import { toolkitApp } from "../../gui-app.ts";
 import { buildViewerView, type ViewerViewHandle } from "./view.ts";

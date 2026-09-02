@@ -7,37 +7,31 @@
 // no app CSS — fluent styles + token colors only. Peer context menus anchor
 // through the toolkit's value-only right-click coordinates.
 
+import { each } from "../../../sdk/gui/each.ts";
+import { computed, effect, signal } from "../../../sdk/gui/reactive.ts";
+import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { RBox as Box } from "../../../sdk/gui/widgets/box.ts";
+import { RButton as Button } from "../../../sdk/gui/widgets/button.ts";
+import { RDataTable as DataTable } from "../../../sdk/gui/widgets/data-table.ts";
+import { REmptyState as EmptyState } from "../../../sdk/gui/widgets/empty-state.ts";
+import { RGhostButton as GhostButton } from "../../../sdk/gui/widgets/ghost-button.ts";
+import { RInput as Input } from "../../../sdk/gui/widgets/input.ts";
+import { RLabel as Label } from "../../../sdk/gui/widgets/label.ts";
+import { RProgress as Progress } from "../../../sdk/gui/widgets/progress.ts";
+import { RSelect as Select } from "../../../sdk/gui/widgets/select.ts";
+import { RSpan as Span } from "../../../sdk/gui/widgets/span.ts";
+import { RTabs as Tabs } from "../../../sdk/gui/widgets/tabs.ts";
+import { RTextArea as TextArea } from "../../../sdk/gui/widgets/text-area.ts";
 import {
-  Box,
-  Button,
-  DataTable,
-  each,
-  EmptyState,
-  GhostButton,
-  Input,
-  Label,
-  Progress,
-  Select,
-  Span,
-  TextArea,
-  Tabs,
-  Window,
-  RBox as TableCellBox,
-  Button as TableCellButton,
-  Span as TableCellSpan,
-  accent,
-  computed,
-  effect,
-  fg,
   rAccent,
   rForeground,
   rInput,
+  rRgb,
   rTransparent,
   rWindow,
-  signal,
-  type WindowChrome,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../../sdk/gui/widgets/widget.ts";
+import { RWindow as Window } from "../../../sdk/gui/widgets/window.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
 import { pickPath } from "../../file-picker.ts";
@@ -160,8 +154,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .bindData(computed(() => store.searchRows()))
     .onRowClick((r, _i, info) => store.toggleSelect(r.key, info.shift || info.ctrlOrMeta));
 
-  function userCell(r: SearchRow): TableCellSpan {
-    const span = new TableCellSpan(r.user).tooltip("Right-click for actions");
+  function userCell(r: SearchRow): Span {
+    const span = new Span(r.user).tooltip("Right-click for actions");
     span.onRightClick(({ x, y }) => {
       openPeerMenu(x, y, r.userPubkey, r.user, r.path);
     });
@@ -283,8 +277,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .relative()
     .grow()
     .minH(120)
-    .border(fg(0.3))
-    .bg("var(--bg-input)")
+    .border(rForeground(0.3))
+    .bg(rInput())
     .flexCol()
     .child(resultsTable);
   resultsArea.child(
@@ -338,7 +332,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         computed(() => store.wishRows()),
         (w) => {
           const row = new Box().flexRow().items("center").gap(6).padX(4).padY(2);
-          if (w.hits > 0) row.bg(accent(0.18));
+          if (w.hits > 0) row.bg(rAccent(0.18));
           row.child(
             new Span(w.label)
               .grow()
@@ -372,7 +366,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
 
   const wishlistDrawer = new Box()
     .flexNone()
-    .borderTop(fg(0.2))
+    .borderTop(rForeground(0.2))
     .padY(6)
     .flexCol()
     .gap(6)
@@ -381,8 +375,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .flexRow()
         .items("center")
         .gap(4)
-        .cursor("var(--cursor-pointer)")
-        .color(fg())
+        .cursor("pointer")
+        .color(rForeground())
         .onClick(() => wishOpen.set(!wishOpen.get()))
         .child(new Span().bindText(computed(() => (wishOpen.get() ? "▾" : "▸"))))
         .child(
@@ -423,8 +417,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .grow()
     .minH(0)
     .scrollY()
-    .border(fg(0.3))
-    .bg("var(--bg-input)")
+    .border(rForeground(0.3))
+    .bg(rInput())
     .flexCol()
     .child(
       each(
@@ -436,15 +430,15 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
             .gap(8)
             .padX(8)
             .padY(4)
-            .borderBottom(fg(0.08))
-            .hover((s) => s.bg(accent(0.1)));
+            .borderBottom(rForeground(0.08))
+            .hover((s) => s.bg(rAccent(0.1)));
           row.child(
             new Box()
               .flexNone()
               .w(8)
               .h(8)
-              .rounded("50%")
-              .bg(c.online ? "rgb(51 187 51)" : fg(0.3))
+              .rounded(999)
+              .bg(c.online ? rRgb(51, 187, 51) : rForeground(0.3))
               .tooltip(c.online ? "Online" : "Offline"),
           );
           row.child(new Span(c.name).grow().color(rForeground()));
@@ -479,7 +473,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
       new Box()
         .flexRow()
         .justify("between")
-        .color(fg(0.7))
+        .color(rForeground(0.7))
         .child(new Span().bindText(computed(() => countLabel(store.contacts().length, "contact")))),
     )
     .child(hotListBody);
@@ -548,7 +542,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .flexRow()
     .items("center")
     .gap(6)
-    .color(fg())
+    .color(rForeground())
     .child(new Span("Tagged: "))
     .child(
       new Span()
@@ -563,7 +557,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   libStatsBox
     .child(
       new Box()
-        .color(fg())
+        .color(rForeground())
         .child(new Span("Indexed: "))
         .child(new Span().weight(700).bindText(computed(() => String(store.libraryStats().count))))
         .child(
@@ -665,8 +659,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     ];
   }
 
-  function transferActions(r: TransferRow, direction: "download" | "upload"): TableCellBox {
-    const wrap = new TableCellBox().flexRow().justify("end").gap(4);
+  function transferActions(r: TransferRow, direction: "download" | "upload"): Box {
+    const wrap = new Box().flexRow().justify("end").gap(4);
     if (r.status === "paused" && direction === "download") {
       wrap.child(smallBtn("Resume", () => store.resumeDownload(r.reqId)));
     }
@@ -755,8 +749,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .grow()
     .minH(0)
     .scrollY()
-    .border(fg(0.3))
-    .bg("var(--bg-input)")
+    .border(rForeground(0.3))
+    .bg(rInput())
     .padX(6)
     .padY(4)
     .flexCol()
@@ -779,14 +773,14 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .flexNone()
     .w(160)
     .scrollY()
-    .border(fg(0.3))
-    .bg("var(--bg-input)")
+    .border(rForeground(0.3))
+    .bg(rInput())
     .padY(4)
     .flexCol()
     .child(
       each(
         computed(() => store.lobbyMembers()),
-        (name) => new Box().display("contents").child(new Span(name).padX(8).color(rForeground())),
+        (name) => new Span(name).padX(8).color(rForeground()),
         new Box().flexCol(),
       ),
     );
@@ -800,11 +794,11 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .child(
       new Box()
         .flexNone()
-        .bg(accent(0.15))
-        .color(fg())
+        .bg(rAccent(0.15))
+        .color(rForeground())
         .padX(8)
         .padY(4)
-        .border(accent(0.3))
+        .border(rAccent(0.3))
         .size(14)
         .child(new Span("Public room. Everyone running Wire can read what you type here.")),
     )
@@ -837,7 +831,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .grow()
     .minH(0)
     .relative()
-    .bg("var(--bg-window)")
+    .bg(rWindow())
     .child(searchPane)
     .child(hotListPane)
     .child(libraryPane)
@@ -847,7 +841,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   const root = new Window(cx.chrome)
     .flexCol()
     .fill()
-    .bg(fg(0.04))
+    .bg(rForeground(0.04))
     .child(new Tabs(TABS, store.activeTab))
     .child(body);
 
@@ -860,15 +854,15 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
       .gap(6)
       .p(8)
       .scrollY()
-      .bg("var(--bg-window)")
+      .bg(rWindow())
       .bindVisible(computed(() => store.activeTab.get() === key));
   }
 
   return { root };
 }
 
-function smallBtn(label: string, onClick: () => void): TableCellButton {
-  return new TableCellButton()
+function smallBtn(label: string, onClick: () => void): Button {
+  return new Button()
     .text(label)
     .bg(rTransparent())
     .border(rForeground(0.3))

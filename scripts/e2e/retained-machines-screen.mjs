@@ -8,6 +8,8 @@ import { chromium } from "playwright";
 
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const shot = process.env.YORE_E2E_SHOT || "/tmp/pc-950-retained-machines-screen.png";
+const windowShot =
+  process.env.YORE_E2E_WINDOW_SHOT || "/tmp/pc-950-retained-machines-screen-window.png";
 const referenceOnly = process.env.YORE_E2E_REFERENCE === "1";
 const errors = [];
 const browser = await chromium.launch({
@@ -66,6 +68,7 @@ try {
   assert(snapshot.window.width > 300 && snapshot.window.height > 220);
   assert(snapshot.canvas.width <= 320 && snapshot.canvas.height <= 200);
   await canvas.screenshot({ path: shot, animations: "disabled" });
+  await vm.screenshot({ path: windowShot, animations: "disabled" });
   assert.deepEqual(errors, []);
 
   if (!referenceOnly) {
@@ -82,6 +85,7 @@ try {
   console.log(JSON.stringify(snapshot));
   console.log("PASS Machines retained guest-screen geometry, raster, and lifecycle");
   console.log(`SHOT ${shot}`);
+  console.log(`WINDOW_SHOT ${windowShot}`);
 } finally {
   await browser.close();
 }

@@ -966,9 +966,9 @@ export function createMachines() {
     });
 
     try {
-      // vmView.screenHost is Widget.hostEl's opaque `Host` — passed straight
-      // through to this DOM boundary (screen-host.ts), same as filer's
-      // pathBarHost/bodyHost.
+      // vmView.screenHost is a retained Box. The backend composes its retained
+      // Canvas or TerminalSurface into it; screen-host.ts only handles the
+      // value-only guest geometry used to fit the window.
       handle = (await bootGuestScreen(
         vmView.screenHost,
         win,

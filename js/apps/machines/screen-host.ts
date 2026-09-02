@@ -1,6 +1,6 @@
 // screen-host.ts — mounting a running VM's guest screen (the backend's
-// `boot()` attaches a `<canvas>` that the emulator paints into directly) into
-// vm-view's `screenHost` (`Widget.hostEl`'s opaque element), and fitting the
+// `boot()` composes a retained Canvas or TerminalSurface) into vm-view's
+// retained `screenHost`, and fitting the
 // yore-window to the guest's native resolution afterward. Also the one lookup
 // that finds the "Machines" manager window among the app's live handles by
 // `WindowHandle.name()`, for the gallery sheet's `sheet:` anchor.
@@ -12,7 +12,7 @@
 
 import { appWindows } from "../../app-registry.ts";
 import { viewport } from "../../../sdk/platform/dom.ts";
-import type { Box } from "../../../sdk/gui/toolkit.ts";
+import type { RBox as Box } from "../../../sdk/gui/widgets/box.ts";
 import { windowHandle } from "../../../sdk/platform/window.ts";
 import type { BootProgress, GuestDisplay, VmHandle } from "./backends/backend-types.ts";
 
@@ -47,8 +47,8 @@ export function findManagerWindow(): unknown {
 // sizing from backends/screen.ts scales the screen to contain within the
 // host, so it's never clipped or scrolled. Ported from the classic
 // vm-window.js. `win` is an opaque yore-window handle, resized through
-// `windowHandle(win).setFrame(...)`; `host` is the screenHost `.hostEl()`
-// box — `host.query`/`observeElementAttrs`/`canvasSize` do the actual DOM work.
+// `windowHandle(win).setFrame(...)`; guest geometry comes from the backend's
+// value-only GuestDisplay channel.
 function fitWindowToGuest(win: unknown, display: GuestDisplay): void {
   const CHROME_W = 6; // borders
   const CHROME_H = 58; // toolbar + statusbar + borders
@@ -64,12 +64,12 @@ function fitWindowToGuest(win: unknown, display: GuestDisplay): void {
 }
 
 /**
- * Boot `backend` into `hostEl` (vm-view's `screenHost` — a `Box().hostEl()`
- * element) and fit `winEl` (the yore-window) to the guest's resolution once
+ * Boot `backend` into vm-view's retained `screenHost` and fit `winEl` (the
+ * yore-window) to the guest's resolution once
  * booted. Returns the backend's `VmHandle` (opaque to the DOM-free caller).
  */
 export async function bootGuestScreen(
-  hostEl: Box,
+  host: Box,
   winEl: unknown,
   backend: unknown,
   profile: unknown,
@@ -78,7 +78,7 @@ export async function bootGuestScreen(
   diskOverlay?: unknown,
 ): Promise<unknown> {
   const handle = await (backend as VmBackend).boot(
-    hostEl,
+    host,
     profile,
     savedState,
     onProgress,

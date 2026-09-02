@@ -6,12 +6,12 @@
 // tsconfig.nodom.json. The backend composes a retained Canvas and draws through
 // its renderer-owned surface; no native node is handed to app code.
 
-import { Canvas } from "../../../../sdk/gui/toolkit.ts";
+import { RCanvas as Canvas } from "../../../../sdk/gui/widgets/canvas.ts";
+import type { RBox as Box } from "../../../../sdk/gui/widgets/box.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { packDiskOverlay, V86_BLOCK_SIZE } from "../disk-overlay.ts";
 import type { Backend, MachineDeviceKind, VmHandle } from "./backend-types.ts";
-import type { Box } from "../../../../sdk/gui/toolkit.ts";
 
 /** Deterministic one-block CBHD so pagehide / Power Off persistence is testable. */
 function mockDiskOverlay(): Blob {

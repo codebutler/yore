@@ -1,0 +1,22 @@
+js/taskbar/quick-launch.ts
+  s_0599f212d2213c::t_73e2e06b41f2b8 1,22,27,339,356-359,361-369,375-376,391-394,396-397
+  s_0599f212d2213c::t_4b87203e847b88 370-374
+  s_0599f212d2213c::t_03299574cfa6ff 395
+  s_0599f212d2213c::t_80e8749b5f6875 360
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "c106ce3cad02f1936980c4d625f02d70e1989a4b",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

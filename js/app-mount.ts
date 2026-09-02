@@ -108,6 +108,10 @@
 //                   maximize wins) and on noResize windows (fixed-size
 //                   dialogs that shrink-to-fit their body content —
 //                   sign-on, dial-up, prefs, etc.).
+//   exactInitialSize — keep manifest width/height exact instead of rounding
+//                   them to the desktop grid. Use for pixel stages whose
+//                   frame includes non-grid chrome dimensions but whose user
+//                   resize remains free-form (unlike aspectBody).
 //   center        — center the window on the viewport instead of
 //                   cascading from the top-left. Measured after body
 //                   insertion so shrink-to-fit dialogs land centered
@@ -265,6 +269,7 @@ export interface WindowManifest {
   classNames?: string;
   trayId?: string;
   aspectBody?: string;
+  exactInitialSize?: boolean;
   minWidth?: number;
   minHeight?: number;
   width?: number | null;
@@ -514,7 +519,7 @@ async function doMountWindow(manifest: WindowManifest) {
   // must stay an integer multiple of a fixed frame (TIC-80's 256×144),
   // and grid-rounding the height would reintroduce letterbox slivers.
   // The resize handler preserves the ratio from then on.
-  const snapSize = manifest.aspectBody ? (v: number) => v : snap;
+  const snapSize = manifest.aspectBody || manifest.exactInitialSize ? (v: number) => v : snap;
   if (manifest.width != null || manifest.height != null) {
     frame.setFrame({
       ...(manifest.width != null ? { width: snapSize(manifest.width) } : {}),

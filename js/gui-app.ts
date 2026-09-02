@@ -61,6 +61,9 @@ export interface ToolkitWindowOpts {
   /** Lock the window body to a fixed aspect ratio (e.g. "1/1" for WASM-4's
    *  square 160×160 console) — passed straight through to mountWindow. */
   aspectBody?: string;
+  /** Preserve the manifest's exact initial dimensions without locking later
+   *  user resizes to an aspect ratio. */
+  exactInitialSize?: boolean;
   width?: number;
   height?: number;
   minWidth?: number;

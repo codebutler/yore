@@ -21,16 +21,11 @@ import { mountWindow } from "../app-mount.ts";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../window-actions.ts";
 import { on as busOn } from "../bus.ts";
 import { copyText } from "../clipboard.ts";
-import {
-  Box,
-  Button,
-  Label,
-  Span,
-  rAccent,
-  rButton,
-  rForeground,
-  rWarning,
-} from "../../sdk/gui/toolkit.ts";
+import { RBox as Box } from "../../sdk/gui/widgets/box.ts";
+import { RButton as Button } from "../../sdk/gui/widgets/button.ts";
+import { RLabel as Label } from "../../sdk/gui/widgets/label.ts";
+import { RSpan as Span } from "../../sdk/gui/widgets/span.ts";
+import { rAccent, rButton, rForeground, rInput, rWarning } from "../../sdk/gui/widgets/widget.ts";
 import type { WindowHandle } from "../../sdk/platform/window.ts";
 
 // A collab session participant, as reported by y-session's onStatusChange
@@ -88,7 +83,7 @@ export function makeShareInfo({
     } else {
       heading.color(rForeground(0.7));
     }
-    headingEl.replaceChildren().child(heading);
+    headingEl.clearChildren().child(heading);
   }
 
   function renderList() {
@@ -96,7 +91,7 @@ export function makeShareInfo({
     const badge = (text: string) =>
       new Span(text).flexNone().size(11).color(rAccent()).border(rAccent(0.5)).padX(4);
     listEl.replaceChildren(
-      ...participants.map((p) => {
+      participants.map((p) => {
         const row = new Box()
           .flexRow()
           .gap(6)
@@ -112,13 +107,7 @@ export function makeShareInfo({
 
   async function mount() {
     headingEl = new Box();
-    listEl = new Box()
-      .m(0)
-      .p(4)
-      .growAuto()
-      .scrollY()
-      .border("rgb(var(--c-fg) / 0.3)")
-      .bg("var(--bg-input)");
+    listEl = new Box().m(0).p(4).growAuto().scrollY().border(rForeground(0.3)).bg(rInput());
     const copyBtn = new Button("Copy link")
       .size(13)
       .padY(2)

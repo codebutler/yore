@@ -1,0 +1,21 @@
+scripts/check-public-toolkit-api-allowlist.mjs
+  s_0599f212d2213c::t_a9079f71b492ba 284
+js/taskbar/index.ts
+  s_0599f212d2213c::t_d27571e9fd4b84 7-16,184-185,197-198,210-211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "d335bf7431808ae9a3e6ac8c14775f8f56548f67",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

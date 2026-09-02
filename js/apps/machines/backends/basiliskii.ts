@@ -9,8 +9,7 @@
 // tsconfig.nodom.json. Canvas owns the mounted element/backing store while the
 // Basilisk host paints through the temporary native boundary below.
 
-import type { Box } from "../../../../sdk/gui/toolkit.ts";
-import { NativeCanvas as Canvas } from "../../../../sdk/platform/native-canvas-widget.ts";
+import { RCanvas as Canvas, type Box } from "../../../../sdk/gui/toolkit.ts";
 import { BASILISKII_PROFILES } from "./basiliskii-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startBasiliskEngine } from "../../../wasm-worker/basilisk-host.ts";
@@ -139,8 +138,7 @@ export const basiliskiiBackend: Backend = {
       const [sw, sh] = config.screen ?? [640, 480];
 
       const canvas = new Canvas().backing(sw, sh);
-      const canvasEl = canvas.__deprecated_el;
-      const screen = mountGuestScreen(container, canvasEl);
+      const screen = mountGuestScreen(container, canvas, { width: sw, height: sh });
 
       const romBytes = await bytesOf(config.rom);
       let diskBytes: Uint8Array;
@@ -189,7 +187,7 @@ export const basiliskiiBackend: Backend = {
       let engine: Awaited<ReturnType<typeof startBasiliskEngine>> | null = null;
       engine = await startBasiliskEngine({
         engineUrl: ENGINE_URL,
-        canvas: canvasEl,
+        canvas,
         romBytes,
         diskBytes,
         extraDisks,
@@ -246,16 +244,10 @@ export const basiliskiiBackend: Backend = {
           })();
         }
       };
-      const offGesture = (() => {
-        const controller = new AbortController();
-        canvasEl.addEventListener("mousedown", onCanvasGesture, { signal: controller.signal });
-        return () => controller.abort();
-      })();
-      const offFocus = (() => {
-        const controller = new AbortController();
-        canvasEl.addEventListener("focus", refreshOsClipboard, { signal: controller.signal });
-        return () => controller.abort();
-      })();
+      canvas.onPointerPress(() => onCanvasGesture());
+      canvas.onFocusEvent((event) => {
+        if (event.focused) refreshOsClipboard();
+      });
 
       const devices: MachineDevice[] = [
         { kind: "hdd", id: "root", label: "System 7.5 HD" },
@@ -265,6 +257,7 @@ export const basiliskiiBackend: Backend = {
       if (netPort) devices.push({ kind: "network", label: "Ethernet (vnet)" });
 
       return {
+        display: screen,
         devices,
         // vnet attachment for the manager's per-VM Network section (plan L9).
         net: netPort && netMac ? { portId: netPort.id, mac: netMac } : null,
@@ -294,8 +287,6 @@ export const basiliskiiBackend: Backend = {
           return new Blob([new Uint8Array(packed)]);
         },
         async destroy() {
-          offGesture();
-          offFocus();
           unregisterVmDns?.();
           netPort?.detach();
           netPort = null;

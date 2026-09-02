@@ -11,10 +11,10 @@
 // resized through `setFrame(...)` — neither side of this file names a DOM type.
 
 import { appWindows } from "../../app-registry.ts";
-import { viewport, observeElementAttrs } from "../../../sdk/platform/dom.ts";
+import { viewport } from "../../../sdk/platform/dom.ts";
 import type { Box } from "../../../sdk/gui/toolkit.ts";
 import { windowHandle } from "../../../sdk/platform/window.ts";
-import type { BootProgress } from "./backends/backend-types.ts";
+import type { BootProgress, GuestDisplay, VmHandle } from "./backends/backend-types.ts";
 
 // The VM backend seam (js/apps/machines/backends/*.js — checkJs:false, so the
 // inferred surface is loose). Typed structurally to what this file calls.
@@ -25,7 +25,7 @@ interface VmBackend {
     savedState: unknown,
     onProgress?: (p: BootProgress) => void,
     diskOverlay?: unknown,
-  ): Promise<unknown>;
+  ): Promise<VmHandle>;
 }
 
 /** The one "Machines" manager yore-window among the app's live windows —
@@ -49,22 +49,18 @@ export function findManagerWindow(): unknown {
 // vm-window.js. `win` is an opaque yore-window handle, resized through
 // `windowHandle(win).setFrame(...)`; `host` is the screenHost `.hostEl()`
 // box — `host.query`/`observeElementAttrs`/`canvasSize` do the actual DOM work.
-function fitWindowToGuest(win: unknown, host: Box): void {
-  const canvas = host.__deprecated_el.querySelector("canvas");
-  if (!(canvas instanceof HTMLCanvasElement)) return;
+function fitWindowToGuest(win: unknown, display: GuestDisplay): void {
   const CHROME_W = 6; // borders
   const CHROME_H = 58; // toolbar + statusbar + borders
-  const apply = () => {
-    const { width: gw, height: gh } = { width: canvas.width, height: canvas.height };
+  const apply = ({ width: gw, height: gh }: { width: number; height: number }) => {
     if (!gw || !gh) return;
     const vp = viewport();
     const w = Math.min(gw + CHROME_W, Math.round(vp.width * 0.95));
     const h = Math.min(gh + CHROME_H, Math.round(vp.height * 0.92));
     windowHandle(win).setFrame({ width: w, height: h });
   };
-  apply();
-  // Re-fit when the guest switches resolution (e.g. text → graphical).
-  observeElementAttrs(canvas, ["width", "height"], apply);
+  apply(display.size());
+  display.onSizeChange(apply);
 }
 
 /**
@@ -88,6 +84,6 @@ export async function bootGuestScreen(
     onProgress,
     diskOverlay,
   );
-  fitWindowToGuest(winEl, hostEl);
+  if (handle.display) fitWindowToGuest(winEl, handle.display);
   return handle;
 }

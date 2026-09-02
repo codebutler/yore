@@ -5,21 +5,64 @@
 // overflow) and letterbox sizing on the canvas (scale to fit, preserve
 // aspect, never upscale past the guest's native resolution, never scroll).
 //
-// Widget modifiers style Canvas-owned screens. The two blit hosts that still
-// supply native canvases take the unchanged compatibility branch below.
+// Widget modifiers style Canvas-owned screens. The remaining blit hosts still
+// supply native canvases through the temporary compatibility branch below,
+// while guest geometry is published as plain values for window fitting.
 //
 // DOM-free: uses HTMLElement primitives from sdk/platform/dom.ts.
 
 import { Box, Canvas } from "../../../../sdk/gui/toolkit.ts";
 
 import { ATTR_CAPTURE_INPUT } from "../../../input-capture.ts";
+import type { GuestDisplay } from "./backend-types.ts";
+
+export interface GuestScreenMount extends GuestDisplay {
+  setSize(width: number, height: number): void;
+  dispose(): void;
+}
+
+class MountedGuestScreen implements GuestScreenMount {
+  readonly #listeners = new Set<(size: { width: number; height: number }) => void>();
+  #size: { width: number; height: number };
+
+  constructor(
+    readonly root: Box,
+    initialSize: { width: number; height: number },
+  ) {
+    this.#size = initialSize;
+  }
+
+  size(): { width: number; height: number } {
+    return { ...this.#size };
+  }
+
+  setSize(width: number, height: number): void {
+    const next = { width: Math.max(1, width), height: Math.max(1, height) };
+    if (next.width === this.#size.width && next.height === this.#size.height) return;
+    this.#size = next;
+    for (const listener of this.#listeners) listener(this.size());
+  }
+
+  onSizeChange(callback: (size: { width: number; height: number }) => void): void {
+    this.#listeners.add(callback);
+  }
+
+  dispose(): void {
+    this.#listeners.clear();
+    this.root.dispose();
+  }
+}
 
 /**
  * Wrap `canvas` in a centering letterbox and mount it into `container`.
  * Canvas widgets remain owned by the Widget tree; existing native blit
  * canvases retain their current driver ownership until those hosts migrate.
  */
-export function mountGuestScreen(container: Box, canvas: Canvas | HTMLElement): Box {
+export function mountGuestScreen(
+  container: Box,
+  canvas: Canvas | HTMLElement,
+  initialSize: { width: number; height: number },
+): GuestScreenMount {
   const screen = new Box().absolute().inset(0).flexRow().items("center").justify("center");
 
   if (canvas instanceof Canvas) {
@@ -39,5 +82,5 @@ export function mountGuestScreen(container: Box, canvas: Canvas | HTMLElement): 
     screen.__deprecated_el.append(canvas);
   }
   container.child(screen);
-  return screen;
+  return new MountedGuestScreen(screen, initialSize);
 }

@@ -46,6 +46,7 @@ export const mockBackend: Backend = {
   async boot(container: Box, profile, _savedState, _onProgress, diskOverlay): Promise<VmHandle> {
     const cv = new Canvas();
     cv.setBacking(320, 200);
+    const screen = mountGuestScreen(container, cv, { width: 320, height: 200 });
 
     // Test hook: did Start pass a persisted overlay into boot()?
     const overlaySize = diskOverlay instanceof Blob ? diskOverlay.size : 0;
@@ -59,7 +60,6 @@ export const mockBackend: Backend = {
     ctx.fillText(`MOCK VM: ${profile.name}`, 12, 30);
     if (overlaySize > 0) ctx.fillText(`overlay: ${overlaySize}b`, 12, 50);
 
-    const screen = mountGuestScreen(container, cv);
     let paused = false;
     // Cycle device LEDs so screenshots/tests can exercise the activity flash
     // without a real guest. Destroy clears the timer.
@@ -77,6 +77,7 @@ export const mockBackend: Backend = {
       activity.pulse(p.kind, p.id);
     }, 350);
     return {
+      display: screen,
       devices: [
         { kind: "hdd", id: "root" },
         { kind: "cdrom", id: "cdrom" },

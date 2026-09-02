@@ -16,6 +16,7 @@ import { ETHER_RING_BYTES, createEtherRingWriter } from "./basilisk-ether-ring.t
 import { CLIPBOARD_BUFFER_SIZE, writeClipboardBuffer } from "./basilisk-clipboard.ts";
 import { CD_CTRL, CD_CTRL_BYTES, CD_MAX_BYTES, CD_OP } from "./basilisk-cd-mailbox.ts";
 import { copyText, getClipboardText as getPcClipboardText } from "../clipboard.ts";
+import type { RCanvas as Canvas } from "../../sdk/gui/toolkit.ts";
 
 export interface BasiliskDirtyBlock {
   index: number;
@@ -64,10 +65,9 @@ export async function startBasiliskEngine({
   onAudioActivity,
 }: {
   engineUrl: string;
-  /** The on-screen `<canvas>` element. It MUST be a plain, never-transferred
-   *  canvas: this file calls
-   *  `getContext("2d")` on it directly. */
-  canvas: HTMLElement;
+  /** Mounted retained guest canvas. Native realization stays in the renderer;
+   *  this host draws through its OffscreenCanvas and receives value events. */
+  canvas: Canvas;
   romBytes: Uint8Array;
   diskBytes: Uint8Array;
   /** Read-only side volumes (e.g. Infinite HD stub). */
@@ -83,7 +83,7 @@ export async function startBasiliskEngine({
   onNetSend?: (frame: Uint8Array) => void;
   onAudioActivity?: () => void;
 }): Promise<BasiliskEngineHandle> {
-  const canvas = canvasHandle as HTMLCanvasElement;
+  const canvas = canvasHandle;
   const controlSAB = new SharedArrayBuffer(CONTROL_I32_LEN * 4);
   const framebufferSAB = new SharedArrayBuffer(framebufferByteLength(maxW, maxH));
   const control = new Int32Array(controlSAB);
@@ -108,8 +108,7 @@ export async function startBasiliskEngine({
 
   const audio = createAudioBridge();
 
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("2d context unavailable");
+  const ctx = canvas.ctx();
   const pixelBuf = new Uint8ClampedArray(framebufferByteLength(maxW, maxH));
 
   const worker = new Worker(new URL("./basilisk-worker.ts", import.meta.url), {
@@ -130,8 +129,7 @@ export async function startBasiliskEngine({
     if (m.type === "video") {
       screenW = m.w;
       screenH = m.h;
-      canvas.width = m.w;
-      canvas.height = m.h;
+      canvas.setBacking(m.w, m.h);
     } else if (m.type === "exit") {
       alive = false;
     } else if (m.type === "disk-activity") {
@@ -247,7 +245,7 @@ export async function startBasiliskEngine({
     inputFlushTimer = 0;
     if (!inputQueue.length || paused) return;
     if (!tryAcquireUiLock(control)) {
-      inputFlushTimer = window.setTimeout(flushInput, 0);
+      inputFlushTimer = setTimeout(flushInput, 0);
       return;
     }
     try {
@@ -293,66 +291,62 @@ export async function startBasiliskEngine({
     } finally {
       releaseUiLock(control);
     }
-    if (inputQueue.length) inputFlushTimer = window.setTimeout(flushInput, 0);
+    if (inputQueue.length) inputFlushTimer = setTimeout(flushInput, 0);
   };
 
   const enqueueInput = (ev: InputEv) => {
     inputQueue.push(ev);
-    if (!inputFlushTimer) inputFlushTimer = window.setTimeout(flushInput, 0);
+    if (!inputFlushTimer) inputFlushTimer = setTimeout(flushInput, 0);
   };
 
-  const macXY = (ev: MouseEvent): [number, number] => {
-    const r = canvas.getBoundingClientRect();
+  const macXY = (clientX: number, clientY: number): [number, number] => {
+    const r = canvas.measure();
     const w = screenW || prefW;
     const h = screenH || prefH;
     return [
-      Math.round(((ev.clientX - r.left) / r.width) * w),
-      Math.round(((ev.clientY - r.top) / r.height) * h),
+      Math.round(((clientX - r.left) / r.width) * w),
+      Math.round(((clientY - r.top) / r.height) * h),
     ];
   };
 
-  const onMove = (ev: MouseEvent) => {
+  const onMove = (clientX: number, clientY: number) => {
     if (paused) return;
-    const [x, y] = macXY(ev);
+    const [x, y] = macXY(clientX, clientY);
     enqueueInput({ type: "mousemove", x, y });
   };
 
-  const onBtn = (down: boolean) => (ev: MouseEvent) => {
+  const onBtn = (down: boolean, clientX: number, clientY: number) => {
     if (paused) return;
     // Always stamp position with the button event — a click without a prior
     // mousemove (or after a coalesce race) still lands where the user clicked.
-    const [x, y] = macXY(ev);
+    const [x, y] = macXY(clientX, clientY);
     enqueueInput({ type: "mousemove", x, y });
     enqueueInput({ type: down ? "mousedown" : "mouseup" });
   };
-
-  const onKey =
-    (down: boolean): ((ev: KeyboardEvent) => void) =>
-    (ev) => {
-      if (paused) return;
-      const mkc = toMacKeyCode(ev.code);
-      if (mkc == null) return;
-      ev.preventDefault();
-      enqueueInput({ type: down ? "keydown" : "keyup", mkc });
-    };
-
-  const md = onBtn(true);
-  const mu = onBtn(false);
-  const kd = onKey(true);
-  const ku = onKey(false);
 
   // Guest draws its own Mac cursor (absolute mouse). Hide the host cursor over
   // the canvas so only one arrow shows — same as QEMU usb-tablet absPointer.
   // Bare `none` is intentional: the guest owns the cursor, so the pixelart
   // cursor-var rule doesn't apply (see qemu.ts).
-  canvas.style.cursor = "none";
-
-  canvas.addEventListener("mousemove", onMove);
-  canvas.addEventListener("mousedown", md);
-  window.addEventListener("mouseup", mu);
-  canvas.tabIndex = 0;
-  canvas.addEventListener("keydown", kd);
-  canvas.addEventListener("keyup", ku);
+  canvas.cursor("none");
+  canvas.onPointerStream({
+    capture: true,
+    onMove: (event) => onMove(event.clientX, event.clientY),
+    onDown: (event) => {
+      canvas.focus();
+      onBtn(true, event.clientX, event.clientY);
+    },
+    onUp: (event) => onBtn(false, event.clientX, event.clientY),
+    onCancel: (event) => onBtn(false, event.clientX, event.clientY),
+    onContextMenu: (event) => event.preventDefault(),
+  });
+  canvas.onKeyEvent((event) => {
+    if (paused) return;
+    const mkc = toMacKeyCode(event.code);
+    if (mkc == null) return;
+    enqueueInput({ type: event.kind === "down" ? "keydown" : "keyup", mkc });
+    return { type: "prevent-default" };
+  });
 
   // Audio PCM arrives on the MessagePort (audio bridge); pulse LED when the
   // AudioContext is marked running after a gesture.
@@ -464,11 +458,6 @@ export async function startBasiliskEngine({
       Atomics.notify(control, INPUT.running);
       if (inputFlushTimer) clearTimeout(inputFlushTimer);
       inputQueue.length = 0;
-      canvas.removeEventListener("mousemove", onMove);
-      canvas.removeEventListener("mousedown", md);
-      window.removeEventListener("mouseup", mu);
-      canvas.removeEventListener("keydown", kd);
-      canvas.removeEventListener("keyup", ku);
       audio.stop();
       worker.terminate();
       return files;

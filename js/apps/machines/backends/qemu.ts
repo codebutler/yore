@@ -261,7 +261,7 @@ export const qemuBackend: Backend = {
     cv.setSize(curW, curH);
     cv.el.setAttribute("tabindex", "0");
     const canvas = cv.el;
-    const screen = mountGuestScreen(container, canvas);
+    const screen = mountGuestScreen(container, canvas, { width: curW, height: curH });
     const blit = cv.ctx();
     const pl = pointerLock(canvas);
 
@@ -384,6 +384,7 @@ export const qemuBackend: Backend = {
             curW = bmp.width;
             curH = bmp.height;
             cv.setSize(curW, curH);
+            screen.setSize(curW, curH);
           }
           blit.drawImageBitmap(bmp, 0, 0);
           bmp.close();
@@ -766,6 +767,7 @@ export const qemuBackend: Backend = {
     if (!absPointer) disposers.push(pl.onChange(onPointerLockChange));
 
     return {
+      display: screen,
       // The boot medium's indicator (floppy/cdrom/hdd), the auxiliary tools
       // optical drive when the profile carries it (only when the boot medium
       // isn't itself a CD — else one cdrom glyph already stands for it), plus

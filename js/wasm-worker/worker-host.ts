@@ -5,13 +5,14 @@
 import { INPUT, CONTROL_I32_LEN, framebufferByteLength } from "./protocol.ts";
 import { toMacKeyCode } from "./keymap.ts";
 import { createAudioBridge } from "./audio-bridge.ts";
+import type { RCanvas as Canvas } from "../../sdk/gui/toolkit.ts";
 
 /**
  * Starts the emulator harness on the main thread.
  *
  * @param {{
  *   engineUrl: string,
- *   canvas: HTMLCanvasElement,
+ *   canvas: Canvas,
  *   romBytes: Uint8Array,
  *   diskBytes: Uint8Array,
  *   maxW?: number,
@@ -35,12 +36,9 @@ export async function startEngine({
   onDiskActivity,
 }: {
   engineUrl: string;
-  /** The on-screen `<canvas>` element. A DOM-owning Machines backend supplies it.
-   *  MUST be a plain, never-transferred canvas: this file calls
-   *  `getContext("2d")` on it directly, which throws on one whose control was
-   *  already handed to an `OffscreenCanvas` (e.g. via
-   *  the GUI `Canvas` Widget). */
-  canvas: HTMLElement;
+  /** Mounted retained guest canvas. Native realization stays in the renderer;
+   *  this host draws through its OffscreenCanvas and receives value events. */
+  canvas: Canvas;
   romBytes: Uint8Array;
   diskBytes: Uint8Array;
   maxW?: number;
@@ -54,7 +52,7 @@ export async function startEngine({
   readDisk(index?: number): Promise<Uint8Array | null>;
   destroy(): void;
 }> {
-  const canvas = canvasHandle as HTMLCanvasElement;
+  const canvas = canvasHandle;
   const controlSAB = new SharedArrayBuffer(CONTROL_I32_LEN * 4);
   const framebufferSAB = new SharedArrayBuffer(framebufferByteLength(maxW, maxH));
   const control = new Int32Array(controlSAB);
@@ -69,8 +67,7 @@ export async function startEngine({
   const diskSAB = new SharedArrayBuffer(diskBytes.length);
   new Uint8Array(diskSAB).set(diskBytes);
 
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("2d context unavailable");
+  const ctx = canvas.ctx();
   // Pre-allocated pixel buffer avoids a ~700KB GC-pressuring allocation every frame.
   const pixelBuf = new Uint8ClampedArray(framebufferByteLength(maxW, maxH));
   const worker = new Worker(new URL("./emulator-worker.ts", import.meta.url), {
@@ -95,8 +92,7 @@ export async function startEngine({
     if (m.type === "video") {
       screenW = m.w;
       screenH = m.h;
-      canvas.width = m.w;
-      canvas.height = m.h;
+      canvas.setBacking(m.w, m.h);
     } else if (m.type === "exit") {
       alive = false;
     } else if (m.type === "disk-activity") {
@@ -153,24 +149,19 @@ export async function startEngine({
     }
   };
 
-  /**
-   * Maps canvas-relative pointer position to Mac screen coordinates.
-   * @param {MouseEvent} ev
-   * @returns {[number, number]}
-   */
-  const macXY = (ev: MouseEvent): [number, number] => {
-    const r = canvas.getBoundingClientRect();
+  /** Maps a retained pointer sample to Mac screen coordinates. */
+  const macXY = (clientX: number, clientY: number): [number, number] => {
+    const r = canvas.measure();
     return [
-      Math.round(((ev.clientX - r.left) / r.width) * screenW),
-      Math.round(((ev.clientY - r.top) / r.height) * screenH),
+      Math.round(((clientX - r.left) / r.width) * screenW),
+      Math.round(((clientY - r.top) / r.height) * screenH),
     ];
   };
 
-  /** @param {MouseEvent} ev */
-  const onMove = (ev: MouseEvent) => {
+  const onMove = (clientX: number, clientY: number) => {
     if (paused) return;
     withLock(() => {
-      const [x, y] = macXY(ev);
+      const [x, y] = macXY(clientX, clientY);
       Atomics.store(control, INPUT.mousePositionX, x);
       Atomics.store(control, INPUT.mousePositionY, y);
       Atomics.store(control, INPUT.mousePositionFlag, 1);
@@ -185,36 +176,29 @@ export async function startEngine({
     withLock(() => Atomics.store(control, INPUT.mouseButtonState, down ? 1 : 0));
   };
 
-  /**
-   * @param {boolean} down
-   * @returns {(ev: KeyboardEvent) => void}
-   */
-  const onKey =
-    (down: boolean): ((ev: KeyboardEvent) => void) =>
-    (ev) => {
-      if (paused) return;
-      const mkc = toMacKeyCode(ev.code);
-      if (mkc == null) return;
-      ev.preventDefault();
-      withLock(() => {
-        Atomics.store(control, INPUT.keyCode, mkc);
-        Atomics.store(control, INPUT.keyState, down ? 1 : 0);
-        Atomics.store(control, INPUT.keyEventFlag, 1);
-      });
-    };
-
-  const md = () => onBtn(true);
-  const mu = () => onBtn(false);
-  const kd = onKey(true);
-  const ku = onKey(false);
-
-  canvas.addEventListener("mousemove", onMove);
-  canvas.addEventListener("mousedown", md);
-  window.addEventListener("mouseup", mu);
-  // canvas needs tabIndex to receive keyboard events when focused
-  canvas.tabIndex = 0;
-  canvas.addEventListener("keydown", kd);
-  canvas.addEventListener("keyup", ku);
+  canvas.onPointerStream({
+    capture: true,
+    onMove: (event) => onMove(event.clientX, event.clientY),
+    onDown: (event) => {
+      canvas.focus();
+      onMove(event.clientX, event.clientY);
+      onBtn(true);
+    },
+    onUp: () => onBtn(false),
+    onCancel: () => onBtn(false),
+    onContextMenu: (event) => event.preventDefault(),
+  });
+  canvas.onKeyEvent((event) => {
+    if (paused) return;
+    const mkc = toMacKeyCode(event.code);
+    if (mkc == null) return;
+    withLock(() => {
+      Atomics.store(control, INPUT.keyCode, mkc);
+      Atomics.store(control, INPUT.keyState, event.kind === "down" ? 1 : 0);
+      Atomics.store(control, INPUT.keyEventFlag, 1);
+    });
+    return { type: "prevent-default" };
+  });
 
   return {
     // pause/resume are host-side only: stop blitting and forwarding input.
@@ -251,11 +235,6 @@ export async function startEngine({
       // worker exits cleanly rather than being killed mid-wait.
       Atomics.store(control, INPUT.running, 0);
       Atomics.notify(control, INPUT.running);
-      canvas.removeEventListener("mousemove", onMove);
-      canvas.removeEventListener("mousedown", md);
-      window.removeEventListener("mouseup", mu);
-      canvas.removeEventListener("keydown", kd);
-      canvas.removeEventListener("keyup", ku);
       audio.stop();
       worker.terminate();
     },

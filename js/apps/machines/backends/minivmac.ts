@@ -13,8 +13,7 @@
 // tsconfig.nodom.json. Canvas owns the mounted element/backing store while the
 // engine host paints through the temporary native boundary below.
 
-import type { Box } from "../../../../sdk/gui/toolkit.ts";
-import { NativeCanvas as Canvas } from "../../../../sdk/platform/native-canvas-widget.ts";
+import { RCanvas as Canvas, type Box } from "../../../../sdk/gui/toolkit.ts";
 import { MINIVMAC_PROFILES } from "./minivmac-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startEngine } from "../../../wasm-worker/worker-host.ts";
@@ -60,8 +59,7 @@ export const minivmacBackend: Backend = {
     acquireSlot("minivmac", "Mini vMac");
     try {
       const cv = new Canvas().backing(512, 342);
-      const canvasEl = cv.__deprecated_el;
-      const screen = mountGuestScreen(container, canvasEl);
+      const screen = mountGuestScreen(container, cv, { width: 512, height: 342 });
 
       const config = profile.config as unknown as MinivmacConfig;
       const romBytes = await bytesOf(config.rom);
@@ -79,13 +77,14 @@ export const minivmacBackend: Backend = {
       const activity = createActivityEmitter();
       const engine = await startEngine({
         engineUrl: ENGINE_URL,
-        canvas: canvasEl,
+        canvas: cv,
         romBytes, // Uint8Array — the harness copies into MEMFS / a disk SAB
         diskBytes,
         onDiskActivity: () => activity.pulse("hdd", "root"),
       });
 
       return {
+        display: screen,
         // Classic Macs have a single hard disk; no optical drive or NIC here.
         devices: [{ kind: "hdd", id: "root" }],
         onActivity: (cb) => activity.onActivity(cb),

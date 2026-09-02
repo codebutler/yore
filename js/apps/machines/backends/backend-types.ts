@@ -290,7 +290,17 @@ export interface BootProgress {
   error?: string;
 }
 
+/** Guest framebuffer geometry in native pixels. Backends publish resolution
+ * changes through this value-only channel so the Machines window can refit
+ * without querying a renderer-owned canvas or observing native attributes. */
+export interface GuestDisplay {
+  size(): { width: number; height: number };
+  onSizeChange(callback: (size: { width: number; height: number }) => void): void;
+}
+
 export interface VmHandle {
+  /** Optional native guest-display geometry. Text-only backends omit it. */
+  display?: GuestDisplay;
   pause(): void;
   resume(): void;
   reset(): void;

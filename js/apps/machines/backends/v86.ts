@@ -250,7 +250,7 @@ export const v86Backend: Backend = {
     cv.setSize(curW, curH);
     cv.el.setAttribute("tabindex", "0");
     const canvas = cv.el;
-    const screen = mountGuestScreen(container, canvas);
+    const screen = mountGuestScreen(container, canvas, { width: curW, height: curH });
     const blit = cv.ctx();
     const pl = pointerLock(canvas);
 
@@ -387,6 +387,7 @@ export const v86Backend: Backend = {
             curW = bmp.width;
             curH = bmp.height;
             cv.setSize(curW, curH);
+            screen.setSize(curW, curH);
           }
           blit.drawImageBitmap(bmp, 0, 0);
           bmp.close();
@@ -741,6 +742,7 @@ export const v86Backend: Backend = {
     ];
 
     return {
+      display: screen,
       // Virtual hardware shown as status-bar indicators: IDE hard disk, ATAPI
       // CD (always present — insertCd targets it), optional pc_vfs 9p share(s),
       // NIC, and SB16/PC-speaker. Ids keep dual-HDD LEDs from cross-flashing.

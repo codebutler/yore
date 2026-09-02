@@ -124,8 +124,6 @@ const SHARED_DOM_DEBT_FILES = new Set([
   "js/vfs/mounters.ts",
   "js/virtual-desktops.ts",
   "js/wasm-canvas.ts",
-  "js/wasm-worker/basilisk-host.ts",
-  "js/wasm-worker/worker-host.ts",
   "js/window-actions.ts",
   "js/window-effects/burn.ts",
   "js/window-effects/cube.ts",

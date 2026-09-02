@@ -214,6 +214,7 @@ export interface LayoutState {
   readonly columnGap?: number;
   readonly padding?: Insets;
   readonly paddingTop?: number;
+  readonly paddingTopSafeArea?: number;
   readonly paddingRight?: number;
   readonly paddingBottom?: number;
   readonly paddingBottomSafeArea?: number;
@@ -448,12 +449,25 @@ export interface TransformState {
 
 export type MotionProperty =
   | "width"
+  | "height"
+  | "minWidth"
+  | "minHeight"
+  | "maxWidth"
+  | "maxHeight"
+  | "padding"
+  | "margin"
+  | "marginLeft"
+  | "marginRight"
   | "opacity"
   | "brightness"
   | "transform"
   | "background"
   | "foreground"
   | "border"
+  | "borderTop"
+  | "borderRight"
+  | "borderBottom"
+  | "borderLeft"
   | "shadow";
 
 export interface MotionState {
@@ -472,6 +486,16 @@ export type AnimationState =
   | {
       readonly kind: "pulse";
       readonly durationMs: number;
+    }
+  | {
+      readonly kind: "attention";
+      readonly durationMs: number;
+    }
+  | {
+      readonly kind: "background-pulse";
+      readonly durationMs: number;
+      readonly from: ThemeColor;
+      readonly to: ThemeColor;
     };
 
 export interface PaintRefinementState {
@@ -556,6 +580,7 @@ export type PaintRecipe =
   | "tab"
   | "tabs-subtle"
   | "tab-subtle"
+  | "taskbar-start"
   | "status-bar"
   | "throbber"
   | "progress"
@@ -1021,6 +1046,11 @@ export type WidgetEvent =
       readonly id: WidgetId;
       readonly clientX: number;
       readonly clientY: number;
+      /** Stable element ids encountered at the press target, nearest first.
+       * This keeps cross-surface dismissal policy value-only: callers can
+       * exempt another semantic surface or control without receiving a DOM
+       * node or native event path. */
+      readonly targetIds: readonly string[];
     }
   | {
       readonly type: "context-press";

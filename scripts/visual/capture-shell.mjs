@@ -489,6 +489,7 @@ async function main() {
     if (!point) throw new Error(`hover target not found: ${selector}`);
     runner.run(["mouse", "move", String(Math.round(point.x)), String(Math.round(point.y))]);
   };
+  const movePointerAway = () => runner.run(["mouse", "move", String(WIDTH / 2), "40"]);
   const evalPage = (expression) => runner.evaluate(expression);
   const closeMenus = () => {
     runner.run(["press", "Escape"], { optional: true });
@@ -642,6 +643,7 @@ async function main() {
         "butler",
         SELECTORS.butler,
         () => {
+          movePointerAway();
           openApp("butler");
           waitFor(`Boolean(document.querySelector(${JSON.stringify(SELECTORS.butler)}))`, true);
         },

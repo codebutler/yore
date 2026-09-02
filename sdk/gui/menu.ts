@@ -633,6 +633,8 @@ interface LevelCtrl {
   unregisterKb?: () => void;
 }
 
+let nextMenuSurfaceId = 1;
+
 class MenuSurface extends Widget {
   private readonly contentRoot: ShadowRoot;
 
@@ -640,6 +642,7 @@ class MenuSurface extends Widget {
     super("yore-surface");
     // Stable host hook used by desktop/window hit-testing and visual tooling.
     this.bindClass("yore-context-menu", signal(true));
+    this.controlId(`yore-context-menu-${nextMenuSurfaceId++}`);
     this.fixed().z(Z_BANDS.modal);
     this.node.setAttribute("role", "menu");
     this.contentRoot = this.node.attachShadow({ mode: "open" });

@@ -11,6 +11,7 @@ import "./bsod.ts";
 // run before any consumer reads the class. long-press.js is gated by it.
 import "./mobile.ts";
 import "./long-press.ts";
+import "./tooltip.ts";
 
 // Meta-tracker must register its window-capture key listeners BEFORE
 // the keyboard broker (which can stopImmediatePropagation chord keys).

@@ -519,7 +519,9 @@ class ProcessRecord {
   module: AppModule | null;
   instance: AppInstance | null;
   windows: Set<HTMLElement>;
-  tray: Map<Element, (() => void) | null>;
+  // Tray registrations are value identities owned by the tray widget layer;
+  // keeping DOM elements here would couple process lifetime to one renderer.
+  tray: Map<object, (() => void) | null>;
   intervals: Set<number>;
   timeouts: Set<number>;
   rafIds: Set<number>;
@@ -758,17 +760,17 @@ export function isAppWindowVisible(id: string): boolean {
 export function appWindowHandles(id: string): WindowHandle[] {
   return appWindows(id);
 }
-export function registerTrayIcon(trayId: string, trayEl: Element, onOwnerTeardown?: () => void) {
+export function registerTrayIcon(trayId: string, token: object, onOwnerTeardown?: () => void) {
   const ownerId = trayOwnerFor(trayId);
-  if (!ownerId || !trayEl) return;
-  ensureRecord(ownerId).tray.set(trayEl, onOwnerTeardown ?? null);
+  if (!ownerId || !token) return;
+  ensureRecord(ownerId).tray.set(token, onOwnerTeardown ?? null);
   notifyProcessesChanged();
 }
-export function unregisterTrayIcon(trayId: string, trayEl: Element) {
+export function unregisterTrayIcon(trayId: string, token: object) {
   const ownerId = trayOwnerFor(trayId);
   const rec = ownerId && processes.get(ownerId);
   if (!rec) return;
-  rec.tray.delete(trayEl);
+  rec.tray.delete(token);
   notifyProcessesChanged();
 }
 
@@ -916,12 +918,9 @@ function sweepRecord(rec: ProcessRecord, id: string) {
       winEl.remove();
     } catch {}
   }
-  for (const [trayEl, onOwnerTeardown] of rec.tray) {
+  for (const onOwnerTeardown of rec.tray.values()) {
     try {
       onOwnerTeardown?.();
-    } catch {}
-    try {
-      trayEl.remove();
     } catch {}
   }
   for (const tid of rec.intervals) {

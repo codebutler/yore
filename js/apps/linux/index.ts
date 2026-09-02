@@ -249,12 +249,12 @@ export function create() {
   /** Tray-icon click handler; also a published intent (scripting/tests can
    *  open the real menu with a synthetic position). Idempotently ensures the
    *  tray icon exists, mirroring a real tray interaction.
-   *  @param {{ clientX: number, clientY: number }} e */
-  function openTrayMenu(e: { clientX: number; clientY: number }) {
+   */
+  function openTrayMenu(e: { x: number; y: number }) {
     ensureTray();
     openMenu({
-      x: e.clientX,
-      y: e.clientY,
+      x: e.x,
+      y: e.y,
       items: [
         { label: "New Terminal", action: openTerminal },
         // Lazy submenu — rebuilt from the live /Linux mount on every open.

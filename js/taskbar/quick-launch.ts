@@ -17,10 +17,9 @@ import { isMobile } from "../mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {
-  Box as PinBox,
+  Box,
   Glyph,
-  accent as legacyAccent,
-  accentColor as accent,
+  accentColor,
   computed,
   each,
   effect,
@@ -29,7 +28,6 @@ import {
   bindWidget,
   type Signal,
 } from "../../sdk/gui/toolkit.ts";
-import { Box } from "../../sdk/gui/internal/legacy/box.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
@@ -187,7 +185,7 @@ export function createQuickLaunch(onLaunch: () => void): Box {
     readonly path: string;
     readonly pin: Signal<PinEntry>;
     readonly resolved: Signal<PinResolution | null>;
-    view: PinBox | null;
+    view: Box | null;
     leaving: boolean;
     leaveTimer: ReturnType<typeof setTimeout> | null;
   };
@@ -210,11 +208,11 @@ export function createQuickLaunch(onLaunch: () => void): Box {
     leaveTimer: null,
   });
 
-  const pinWidget = (model: PinModel): PinBox => {
+  const pinWidget = (model: PinModel): Box => {
     const size = isMobile() ? 24 : 18;
     const glyphSize = isMobile() ? 24 : 16;
     const broken = computed(() => !model.resolved.get());
-    const root = new PinBox()
+    const root = new Box()
       .inlineFlex()
       .items("center")
       .justify("center")
@@ -223,8 +221,8 @@ export function createQuickLaunch(onLaunch: () => void): Box {
       .overflow("hidden")
       .cursor("pointer")
       .color(fg(0.85))
-      .motion(["width", "opacity"], 180, "ease-out")
-      .hover((s) => s.color(accent(0.95)).bg(accent(0.08)))
+      .motion(["width", "opacity", "marginRight"], 180, "ease-out")
+      .hover((s) => s.color(accentColor(0.95)).bg(accentColor(0.08)))
       .selected(broken, (s) => s.opacity(0.5))
       .reorderItem(model.path)
       .bindTooltip(computed(() => tooltipFor(model.pin.get())))
@@ -232,7 +230,7 @@ export function createQuickLaunch(onLaunch: () => void): Box {
     root.own(effect(() => root.ariaLabel(tooltipFor(model.pin.get()))));
     const glyph = bindWidget(() => {
       const spec = model.resolved.get()?.glyph;
-      if (!spec) return new PinBox().w(12).h(12).border(fg(0.45), 1, "dashed");
+      if (!spec) return new Box().w(12).h(12).border(fg(0.45), 1, "dashed");
       return new Glyph(spec, {
         box: glyphSize,
         icon: glyphSize,
@@ -292,9 +290,9 @@ export function createQuickLaunch(onLaunch: () => void): Box {
       return { type: "consume" };
     });
     if (model.leaving) {
-      root.motion(["width", "opacity"], 180, "ease-out").w(0).mR(-2).opacity(0);
+      root.motion(["width", "opacity", "marginRight"], 180, "ease-out").w(0).mR(-2).opacity(0);
     } else if (!bootstrapping.get()) {
-      root.motion(["width", "opacity"], 180, "ease-out").w(0).mR(-2).opacity(0);
+      root.motion(["width", "opacity", "marginRight"], 180, "ease-out").w(0).mR(-2).opacity(0);
       queueMicrotask(() => {
         if (root.lifecycle === "disposed") return;
         root.w(size).mR(0).opacity(1);
@@ -327,7 +325,7 @@ export function createQuickLaunch(onLaunch: () => void): Box {
         if (model.leaveTimer) clearTimeout(model.leaveTimer);
         model.leaveTimer = null;
         model.view
-          ?.motion(["width", "opacity"], 180, "ease-out")
+          ?.motion(["width", "opacity", "marginRight"], 180, "ease-out")
           .w(isMobile() ? 24 : 18)
           .mR(0)
           .opacity(1);
@@ -342,7 +340,11 @@ export function createQuickLaunch(onLaunch: () => void): Box {
     for (const model of leaving) {
       if (model.leaving) continue;
       model.leaving = true;
-      void model.view?.motion(["width", "opacity"], 180, "ease-out").w(0).mR(-2).opacity(0);
+      void model.view
+        ?.motion(["width", "opacity", "marginRight"], 180, "ease-out")
+        .w(0)
+        .mR(-2)
+        .opacity(0);
       model.leaveTimer = setTimeout(() => {
         if (!model.leaving || disposed) return;
         pins.delete(model.path);
@@ -375,26 +377,22 @@ export function createQuickLaunch(onLaunch: () => void): Box {
       const active = activeCount.get() > 0;
       host.maxW(!isMobile() && narrowViewport.get() ? 84 : "none");
       host.padL(active ? 6 : 0).padR(active ? 6 : 0);
-      if (active) host.borderRight(legacyAccent(0.35));
+      if (active) host.borderRight(accentColor(0.35));
       else host.noBorder();
       host.opacity(active ? 1 : 0);
     }),
   );
+  host.motion(["padding", "borderRight", "opacity"], 180, "ease-out");
   host.own(
     effect(() => {
-      if (!bootstrapping.get())
-        host.transition(
-          "padding-left, padding-right, border-right-width, opacity",
-          180,
-          "ease-out",
-        );
+      if (!bootstrapping.get()) host.motion(["padding", "borderRight", "opacity"], 180, "ease-out");
     }),
   );
   const stripHost = bindWidget(() => {
     const vertical = isVertical(taskbarEdge.get());
     // The classic vertical taskbar keeps Quick Launch as one horizontal
     // icon strip. Only drag hit-testing follows the dock axis.
-    const strip = new PinBox()
+    const strip = new Box()
       .flexRow()
       .items("center")
       .gap(isMobile() ? 10 : 2)

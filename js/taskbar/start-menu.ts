@@ -5,19 +5,21 @@
 import {
   Glyph,
   Span,
-  accent,
-  bgWindow,
+  Box,
+  accentColor,
   computed,
   em,
-  fg,
   percent,
+  px,
   foregroundColor,
+  transparentColor,
   windowColor,
+  Surface,
+  effect,
   signal,
 } from "../../sdk/gui/toolkit.ts";
-import { Box } from "../../sdk/gui/internal/legacy/box.ts";
-import { Widget } from "../../sdk/gui/internal/legacy/widget.ts";
-import type { Dispose, ReadSignal } from "../../sdk/gui/reactive.ts";
+import type { Dispose } from "../../sdk/gui/reactive.ts";
+import type { ReadSignal } from "../../sdk/gui/toolkit.ts";
 import { list as vfsList, stat as vfsStat, isSharedPath } from "../vfs/index.ts";
 import { APPS } from "../app-registry.ts";
 import { glyphForEntry } from "../icon-glyph.ts";
@@ -71,15 +73,15 @@ interface AppInfo {
 }
 const appsById = APPS as Record<string, AppInfo | undefined>;
 
-class StartMenuSurface extends Widget {
+class StartMenuSurface extends Surface {
   constructor() {
-    super("yore-surface");
-    this.fixed().z(801).font('"VT323", monospace').size(15).letterSpacing(0.03).color(fg(0.9));
-  }
-
-  mount(): this {
-    document.body.appendChild(this.node);
-    return this;
+    super({ shadow: false });
+    this.fixed()
+      .z(801)
+      .font('"VT323", monospace')
+      .size(15)
+      .letterSpacing(0.03)
+      .color(foregroundColor(0.9));
   }
 }
 
@@ -218,51 +220,52 @@ export function positionQuickLaunchRoot(root: Box): Dispose {
   const visibleInMenu = computed(
     () => startMenuOpen.get() && isMobile() && submenuDepth.get() === 0,
   );
-  const position = computed(() => (visibleInMenu.get() ? "fixed" : ""));
-  const left = signal("");
-  const top = signal("");
-  const width = signal("");
-  const z = computed(() => (visibleInMenu.get() ? "110001" : ""));
-  const wrap = computed(() => (visibleInMenu.get() ? "wrap" : "nowrap"));
-  const gap = computed(() => (visibleInMenu.get() ? "10px" : ""));
-  const pad = computed(() => (visibleInMenu.get() ? "14px 16px" : ""));
-  const border = computed(() => (visibleInMenu.get() ? `1px solid ${accent(0.25)}` : ""));
-  const borderRight = computed(() => (visibleInMenu.get() ? "0 solid transparent" : ""));
-  const background = computed(() => (visibleInMenu.get() ? accent(0.04) : ""));
-  root
-    .bindStyle("position", position)
-    .bindStyle("top", top)
-    .bindStyle("left", left)
-    .bindStyle("width", width)
-    .bindStyle("z-index", z);
-  root
-    .bindStyle("flex-wrap", wrap)
-    .bindStyle("gap", gap)
-    .bindStyle("padding", pad)
-    .bindStyle("border-bottom", border)
-    .bindStyle("border-right", borderRight)
-    .bindStyle("background", background)
-    .bindVisible(computed(() => !isMobile() || visibleInMenu.get()));
+  const left = signal<number | undefined>(undefined);
+  const top = signal<number | undefined>(undefined);
+  const width = signal<number | undefined>(undefined);
+  root.own(
+    effect(() => {
+      const visible = visibleInMenu.get();
+      root
+        .layout({
+          position: visible ? "fixed" : undefined,
+          top: visible && top.get() !== undefined ? px(top.get()!) : undefined,
+          left: visible && left.get() !== undefined ? px(left.get()!) : undefined,
+          width: visible && width.get() !== undefined ? px(width.get()!) : undefined,
+        })
+        .flexWrap(visible ? "wrap" : "nowrap")
+        .gap(visible ? 10 : 2)
+        .p(visible ? 14 : 0)
+        // Quick Launch's normal host reserves 6px on either side when it has
+        // entries; retaining that baseline avoids clobbering its own effect
+        // when the mobile menu closes.
+        .padX(visible ? 16 : 6)
+        .borderBottom(visible ? accentColor(0.25) : transparentColor(), visible ? 1 : 0)
+        .bg(visible ? accentColor(0.04) : transparentColor())
+        .z(visible ? 110001 : 0);
+    }),
+  );
+  root.bindVisible(computed(() => !isMobile() || visibleInMenu.get()));
   const refresh = () => {
     if (!visibleInMenu.get() || !quickLaunchSlot) return;
     const rect = quickLaunchSlot.rect();
-    left.set(`${rect.left}px`);
-    top.set(`${rect.top}px`);
-    width.set(`${rect.width}px`);
+    left.set(rect.left);
+    top.set(rect.top);
+    width.set(rect.width);
   };
   refreshQuickLaunchLayout = refresh;
-  root.onResize((_w, h) => {
+  root.onResize((sample) => {
     if (!visibleInMenu.get() || !quickLaunchSlot) return;
     // ResizeObserver reports the content box. The legacy slot reserved the
     // launcher's border-box, including its 1px bottom border.
-    quickLaunchSlot.h(root.rect().height || h);
+    quickLaunchSlot.h(root.rect().height || sample.height);
     refresh();
   });
   clearQuickLaunchLayout = () => {
     quickLaunchSlot = null;
-    left.set("");
-    top.set("");
-    width.set("");
+    left.set(undefined);
+    top.set(undefined);
+    width.set(undefined);
   };
   let disposed = false;
   return () => {
@@ -380,7 +383,7 @@ function removeSubmenusFromDepth(depth: number) {
     const mobile = isMobile();
     void entry.surface
       .exit(
-        mobile ? { transform: "translateX(100%)" } : { opacity: 0, transform: "translateX(-6px)" },
+        mobile ? { translateX: percent(100) } : { opacity: 0, translateX: px(-6) },
         mobile ? 180 : 140,
       )
       .then(() => entry.surface.dispose());
@@ -390,17 +393,17 @@ function removeSubmenusFromDepth(depth: number) {
   if (submenuStack.length === 0) safeZone.end();
 }
 
-function rootSlideTransform(): string {
-  if (isMobile()) return "translateY(-100%)";
+function rootSlideTransform() {
+  if (isMobile()) return { translateY: percent(-100) };
   switch (getEdge()) {
     case "top":
-      return "translateY(-100%)";
+      return { translateY: percent(-100) };
     case "left":
-      return "translateX(-100%)";
+      return { translateX: percent(-100) };
     case "right":
-      return "translateX(100%)";
+      return { translateX: percent(100) };
     default:
-      return "translateY(100%)";
+      return { translateY: percent(100) };
   }
 }
 
@@ -416,8 +419,7 @@ function closeMenus() {
   const current = main;
   main = null;
   openState.set(false);
-  if (current)
-    void current.exit({ transform: rootSlideTransform() }, 180).then(() => current.dispose());
+  if (current) void current.exit(rootSlideTransform(), 180).then(() => current.dispose());
 }
 
 export function closeStartMenu() {
@@ -425,26 +427,15 @@ export function closeStartMenu() {
 }
 
 function wireOutside(surface: StartMenuSurface) {
-  const listener = (event: PointerEvent) => {
-    const path = event.composedPath();
-    if (path.includes(surface.attachPlatform((el) => el))) return;
-    if (submenuStack.some((entry) => path.includes(entry.surface.attachPlatform((el) => el))))
-      return;
-    if (isMobile() && quickLaunchRoot && path.includes(quickLaunchRoot.attachPlatform((el) => el)))
-      return;
-    if (path.some((entry) => entry instanceof Element && entry.closest("#yore-start-button")))
-      return;
-    if (
-      path.some(
-        (entry) =>
-          entry instanceof Element && entry.closest('yore-context-menu, yore-surface[role="menu"]'),
-      )
-    )
-      return;
+  surface.onOutsidePress((event) => {
+    const ids = new Set(event.targetIds);
+    if (ids.has("yore-start-button") || ids.has("yore-quick-launch")) return;
+    if (event.targetIds.some((id) => id.startsWith("yore-context-menu-"))) return;
+    if (ids.has("yore-start-menu")) return;
+    if (submenuStack.some((entry) => ids.has(`yore-start-submenu-${entry.depth}`))) return;
     closeMenus();
-  };
-  document.addEventListener("pointerdown", listener, true);
-  return () => document.removeEventListener("pointerdown", listener, true);
+  });
+  return () => {};
 }
 
 async function showSubmenu(
@@ -460,21 +451,25 @@ async function showSubmenu(
     : spec.submenuItems
       ? await spec.submenuItems()
       : [];
-  if (token !== openToken || !main?.isConnected() || !parent.isConnected()) return;
+  if (token !== openToken || main?.lifecycle !== "mounted" || parent.lifecycle !== "mounted")
+    return;
   const mobile = isMobile();
   const narrow = !mobile && matchMedia("(max-width: 640px)").matches;
-  const surface = new StartMenuSurface().top(0).left(0);
+  const surface = new StartMenuSurface().controlId(`yore-start-submenu-${depth}`).top(0).left(0);
   const content = new Box()
     .flexCol()
     .minW(mobile ? 0 : 180)
     .maxW(mobile || narrow ? "100vw" : 240)
     .maxH(mobile ? "none" : "70vh")
-    .bg(bgWindow())
-    .border(accent(0.6))
-    .shadow(`2px 2px 0 ${accent(0.2)}`)
-    .backgroundImage(
-      `repeating-linear-gradient(0deg, transparent 0px, transparent 1px, ${accent(0.03)} 1px, ${accent(0.03)} 2px)`,
-    )
+    .bg(windowColor())
+    .border(accentColor(0.6))
+    .shadow(accentColor(0.2), 2, 2, 0)
+    .repeatingLinearGradient(0, [
+      { color: transparentColor(), position: px(0) },
+      { color: transparentColor(), position: px(1) },
+      { color: accentColor(0.03), position: px(1) },
+      { color: accentColor(0.03), position: px(2) },
+    ])
     .scrollY();
   if (narrow) {
     surface.top("auto").right(0).bottom(0).w("auto");
@@ -485,7 +480,7 @@ async function showSubmenu(
     content.w("100%").h("100%");
   }
   surface.child(content);
-  surface.mount();
+  surface.open();
   const rowList: StartMenuKeyboardRow[] = [];
   if (mobile) {
     const back = new Box()
@@ -496,26 +491,29 @@ async function showSubmenu(
       .gap(8)
       .padX(14)
       .minH(44)
-      .bg(bgWindow())
-      .backgroundImage(
-        `repeating-linear-gradient(0deg, transparent 0px, transparent 1px, ${accent(0.05)} 1px, ${accent(0.05)} 2px)`,
-      )
-      .borderBottom(accent(0.55))
-      .color(accent(0.95))
+      .bg(windowColor())
+      .repeatingLinearGradient(0, [
+        { color: transparentColor(), position: px(0) },
+        { color: transparentColor(), position: px(1) },
+        { color: accentColor(0.05), position: px(1) },
+        { color: accentColor(0.05), position: px(2) },
+      ])
+      .borderBottom(accentColor(0.55))
+      .color(accentColor(0.95))
       .weight(500)
       .letterSpacing(0.04)
       .cursor("pointer")
-      .hover((s) => s.bg(accent(0.12)))
-      .active((s) => s.bg(accent(0.18)))
+      .hover((s) => s.bg(accentColor(0.12)))
+      .active((s) => s.bg(accentColor(0.18)))
       .child(
         new Box()
-          .display("inline-block")
+          .block()
           // Legacy ::before used content-box sizing: 8px content plus the
           // 2px left/bottom strokes yielded a 10px flex item.
           .w(10)
           .h(10)
-          .borderLeft("currentColor", 2)
-          .borderBottom("currentColor", 2)
+          .borderLeft(accentColor(0.95), 2)
+          .borderBottom(accentColor(0.95), 2)
           .rotate(45)
           .mR(4),
       )
@@ -551,13 +549,13 @@ async function showSubmenu(
         sub.height,
         ownerRect.right + sub.width <= workingArea().right ? "right" : "left",
       );
-  if (mobile) surface.enter({ transform: "translateX(100%)" }, 180);
-  else if (narrow) surface.enter({ opacity: 0, transform: "translateX(-6px)" }, 140);
+  if (mobile) surface.enter({ translateX: percent(100) }, 180);
+  else if (narrow) surface.enter({ opacity: 0, translateX: px(-6) }, 140);
   else
     surface
       .left(placed.left)
       .top(placed.top)
-      .enter({ opacity: 0, transform: "translateX(-6px)" }, 140);
+      .enter({ opacity: 0, translateX: px(-6) }, 140);
   if (cursor && !mobile) {
     safeZone.begin({
       rect: {
@@ -572,7 +570,7 @@ async function showSubmenu(
       onActive: () => {},
     });
   }
-  if (token !== openToken || !main?.isConnected()) {
+  if (token !== openToken || main?.lifecycle !== "mounted") {
     surface.dispose();
     return;
   }
@@ -587,7 +585,7 @@ function buildRow(
   item: StartMenuItem,
   ownerDepth: number,
 ): { row: Box; kb: StartMenuKeyboardRow | null } {
-  if (item.separator) return { row: new Box().h(1).bg(accent(0.35)), kb: null };
+  if (item.separator) return { row: new Box().h(1).bg(accentColor(0.35)), kb: null };
   const mobile = isMobile();
   const highlighted = signal(false);
   const folder = !!(item.submenuPath || item.submenuItems);
@@ -600,10 +598,10 @@ function buildRow(
     .padY(mobile ? 8 : 4)
     .size(mobile ? 17 : 15)
     .lineHeight("16px")
-    .color(fg(0.85))
+    .color(foregroundColor(0.85))
     .cursor("pointer")
-    .selected(highlighted, (s) => s.bg(accent(0.1)))
-    .hover((s) => s.bg(accent(0.1)))
+    .selected(highlighted, (s) => s.bg(accentColor(0.1)))
+    .hover((s) => s.bg(accentColor(0.1)))
     .child(glyphWidget(item.icon, item.vfsEntry));
   const label = new Span(item.label || "").ellipsis().grow();
   if (mobile) label.flexRow().items("center");
@@ -615,27 +613,20 @@ function buildRow(
         .size(mobile ? 18 : 11)
         .color(foregroundColor(0.55)),
     );
-  row.own(
-    row.attachPlatform((el) => {
-      if (isMobile()) return () => {};
-      const onEnter = (event: PointerEvent) => {
-        if (folder)
-          safeZone.open(
-            event.clientX,
-            event.clientY,
-            () => void showSubmenu(row, item, ownerDepth, event),
-          );
-        else safeZone.open(event.clientX, event.clientY, () => removeSubmenusFromDepth(ownerDepth));
-      };
-      const onLeave = () => safeZone.cancelPending();
-      el.addEventListener("pointerenter", onEnter);
-      el.addEventListener("pointerleave", onLeave);
-      return () => {
-        el.removeEventListener("pointerenter", onEnter);
-        el.removeEventListener("pointerleave", onLeave);
-      };
-    }),
-  );
+  row.onHoverChange((hovered, sample) => {
+    if (isMobile()) return;
+    if (!hovered) {
+      safeZone.cancelPending();
+      return;
+    }
+    if (folder)
+      safeZone.open(
+        sample.x,
+        sample.y,
+        () => void showSubmenu(row, item, ownerDepth, { x: sample.x, y: sample.y }),
+      );
+    else safeZone.open(sample.x, sample.y, () => removeSubmenusFromDepth(ownerDepth));
+  });
   row.onClick((event) => {
     event.consume();
     if (folder && isMobile()) void showSubmenu(row, item, ownerDepth, event);
@@ -716,25 +707,28 @@ export async function toggleStartMenu() {
     .left(0)
     .minW(mobile ? 0 : 224)
     .maxW(mobile || narrow ? "100vw" : 304)
-    .maxH(mobile ? "none" : narrow ? "calc(100vh - 28px)" : "70vh");
+    .maxH(mobile ? "none" : narrow ? "calc(100vh - 28px)" : "70vh")
+    .flexRow()
+    .items("stretch")
+    .bg(windowColor())
+    .border(accentColor(0.6))
+    .shadow(accentColor(0.2), 2, 2, 0);
   if (mobile)
     surface.top("calc(40px + env(safe-area-inset-top))").left(0).right(0).bottom(0).w("100vw");
   else if (narrow) surface.left(0).right(0).w("auto");
   const content = new Box()
     .flexRow()
     .items("stretch")
+    .growAuto()
     .when(mobile, (content) => content.w("100%").h("100%"))
-    .when(narrow, (content) => content.w("100%"))
-    .bg(bgWindow())
-    .border(accent(0.6))
-    .shadow(`2px 2px 0 ${accent(0.2)}`);
+    .when(narrow, (content) => content.w("100%"));
   content.child(
     new Box()
       .relative()
       .w(24)
       .flexNone()
-      .bg(accent(0.9))
-      .borderRight(accent(0.35))
+      .bg(accentColor(0.9))
+      .borderRight(accentColor(0.35))
       .overflow("hidden")
       .child(
         new Span(sideText)
@@ -754,9 +748,12 @@ export async function toggleStartMenu() {
     .flexCol()
     .growAuto()
     .minW(0)
-    .backgroundImage(
-      `repeating-linear-gradient(0deg, transparent 0px, transparent 1px, ${accent(0.03)} 1px, ${accent(0.03)} 2px)`,
-    )
+    .repeatingLinearGradient(0, [
+      { color: transparentColor(), position: px(0) },
+      { color: transparentColor(), position: px(1) },
+      { color: accentColor(0.03), position: px(1) },
+      { color: accentColor(0.03), position: px(2) },
+    ])
     .scrollY();
   const launcherSlot = quickLaunchRoot && isMobile() ? new Box().flexNone().w("100%") : null;
   if (launcherSlot) {
@@ -771,7 +768,7 @@ export async function toggleStartMenu() {
   }
   content.child(list);
   surface.child(content);
-  surface.mount();
+  surface.open();
   main = surface;
   openState.set(true);
   const placeMainSurface = () => {
@@ -813,7 +810,8 @@ export async function toggleStartMenu() {
   };
   placeMainSurface();
   requestAnimationFrame(() => {
-    if (token === openToken && main === surface && surface.isConnected()) placeMainSurface();
+    if (token === openToken && main === surface && surface.lifecycle === "mounted")
+      placeMainSurface();
   });
   refreshQuickLaunchLayout();
   surface.onResize(() => {
@@ -826,7 +824,7 @@ export async function toggleStartMenu() {
   }
   mainKbOff = wireStartMenuKeyboard(kbItems, closeMenus);
   outsideOff = wireOutside(surface);
-  surface.enter({ transform: rootSlideTransform() }, 180);
+  surface.enter(rootSlideTransform(), 180);
 }
 
 export function initStartMenu(): Dispose {

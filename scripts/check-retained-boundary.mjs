@@ -89,10 +89,6 @@ const categories = [
     hit: (node) => isCallNamed(node, new Set(["attachPlatform"])),
     ceilings: {
       "js/taskbar/quick-launch.ts": 0,
-      "js/taskbar/start-menu.ts": 4,
-      "js/taskbar/task-buttons.ts": 2,
-      "js/taskbar/tray.ts": 6,
-      "js/taskbar/volume.ts": 1,
     },
   },
   {

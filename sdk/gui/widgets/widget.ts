@@ -40,6 +40,10 @@ export type PressSample = PressEvent &
   };
 export type ContextPressSample = Extract<WidgetEvent, { type: "context-press" }>;
 export type PointerSample = Extract<WidgetEvent, { type: "pointer" }>;
+export interface HoverSample {
+  readonly x: number;
+  readonly y: number;
+}
 export type PointerPressSample = PointerSample &
   Rect & {
     readonly ctrl: boolean;
@@ -57,6 +61,8 @@ export type LengthValue = number | Length | string;
 export interface MotionFrame {
   readonly opacity?: number;
   readonly scale?: number;
+  readonly translateX?: number | Length;
+  readonly translateY?: number | Length;
 }
 
 function afterCommittedFrame(callback: () => void): void {
@@ -177,6 +183,7 @@ export const length = (value: LengthValue): Length => {
   if (typeof value === "number") return px(value);
   if (typeof value !== "string") return value;
   const token = value.trim();
+  if (token === "0") return px(0);
   if (token === "auto") return autoLength();
   if (token === "100%") return fillLength();
   if (token === "fit-content") return contentLength();
@@ -574,6 +581,10 @@ export class Widget extends WidgetNode {
     return this.layout({ paddingTop: value });
   }
 
+  padTSafeArea(value = 0): this {
+    return this.layout({ paddingTopSafeArea: value });
+  }
+
   padB(value: number): this {
     return this.layout({ paddingBottom: value });
   }
@@ -896,6 +907,25 @@ export class Widget extends WidgetNode {
     return this.paint({ animation: { kind: "pulse", durationMs } });
   }
 
+  attentionPulse(durationMs = 1400): this {
+    return this.paint({ animation: { kind: "attention", durationMs } });
+  }
+
+  bindBackgroundPulse(
+    active: ReadSignal<boolean>,
+    from: ThemeColor,
+    to: ThemeColor,
+    durationMs = 1400,
+  ): this {
+    return this.own(
+      effect(() =>
+        this.paint({
+          animation: active.get() ? { kind: "background-pulse", durationMs, from, to } : undefined,
+        }),
+      ),
+    );
+  }
+
   color(value: ThemeColor): this {
     return this.paint({ foreground: value });
   }
@@ -943,14 +973,21 @@ export class Widget extends WidgetNode {
     const resting = {
       opacity: this.state.paint.opacity ?? 1,
       scale: this.state.paint.transform?.scaleX ?? 1,
+      translateX: this.state.paint.transform?.translateX ?? 0,
+      translateY: this.state.paint.transform?.translateY ?? 0,
     };
     const properties = [
       ...(from.opacity === undefined ? [] : ["opacity" as const]),
-      ...(from.scale === undefined ? [] : ["transform" as const]),
+      ...(from.scale === undefined && from.translateX === undefined && from.translateY === undefined
+        ? []
+        : ["transform" as const]),
     ];
     this.motion(properties, durationMs, "ease-out");
     if (from.opacity !== undefined) this.opacity(from.opacity);
     if (from.scale !== undefined) this.scale(from.scale);
+    if (from.translateX !== undefined || from.translateY !== undefined) {
+      this.translate(from.translateX ?? resting.translateX, from.translateY ?? resting.translateY);
+    }
     // Flush and measure before revealing so the initial frame is committed by
     // the renderer. A zero-delay task can coalesce both states into one style
     // update, making the transition appear to jump instead of animate.
@@ -965,6 +1002,9 @@ export class Widget extends WidgetNode {
       if (this.lifecycle === "disposed") return;
       if (from.opacity !== undefined) this.opacity(resting.opacity);
       if (from.scale !== undefined) this.scale(resting.scale);
+      if (from.translateX !== undefined || from.translateY !== undefined) {
+        this.translate(resting.translateX, resting.translateY);
+      }
     });
     return this;
   }
@@ -973,15 +1013,31 @@ export class Widget extends WidgetNode {
     if (prefersReducedMotion()) {
       if (to.opacity !== undefined) this.opacity(to.opacity);
       if (to.scale !== undefined) this.scale(to.scale);
+      if (to.translateX !== undefined || to.translateY !== undefined) {
+        const current = this.state.paint.transform;
+        this.translate(
+          to.translateX ?? current?.translateX ?? 0,
+          to.translateY ?? current?.translateY ?? 0,
+        );
+      }
       return Promise.resolve();
     }
     const properties = [
       ...(to.opacity === undefined ? [] : ["opacity" as const]),
-      ...(to.scale === undefined ? [] : ["transform" as const]),
+      ...(to.scale === undefined && to.translateX === undefined && to.translateY === undefined
+        ? []
+        : ["transform" as const]),
     ];
     this.motion(properties, durationMs, "ease-in");
     if (to.opacity !== undefined) this.opacity(to.opacity);
     if (to.scale !== undefined) this.scale(to.scale);
+    if (to.translateX !== undefined || to.translateY !== undefined) {
+      const current = this.state.paint.transform;
+      this.translate(
+        to.translateX ?? current?.translateX ?? 0,
+        to.translateY ?? current?.translateY ?? 0,
+      );
+    }
     return new Promise((resolve) => setTimeout(resolve, durationMs));
   }
 
@@ -1457,6 +1513,14 @@ export class Widget extends WidgetNode {
 
   onPointer(handler: (sample: PointerSample) => WidgetEventResponse | void): this {
     return this.onPointerEvent(handler);
+  }
+
+  /** Report entry and exit without exposing the renderer's native event. */
+  onHoverChange(handler: (hovered: boolean, sample: HoverSample) => void): this {
+    return this.onPointer((event) => {
+      if (event.phase !== "enter" && event.phase !== "leave") return;
+      handler(event.phase === "enter", { x: event.clientX, y: event.clientY });
+    });
   }
 
   /** Compatibility shape for gesture owners while routing through retained

@@ -5,18 +5,20 @@
 import { isMobile } from "../mobile.ts";
 import { createDesktopBuzz } from "../virtual-desktops.ts";
 import {
+  Box,
   Icon,
-  accent,
-  bgWindow,
+  Surface,
+  Widget,
+  accentColor,
   computed,
-  fg,
-  accentColor as borderAccent,
+  effect,
+  foregroundColor,
+  percent,
+  px,
+  transparentColor,
+  windowColor,
 } from "../../sdk/gui/toolkit.ts";
-import { Box } from "../../sdk/gui/internal/legacy/box.ts";
-import { Widget } from "../../sdk/gui/internal/legacy/widget.ts";
-import { effect } from "../../sdk/gui/reactive.ts";
 import { adoptTaskbarStyles } from "../../sdk/gui/taskbar.ts";
-import { mountToDocumentBody } from "../../sdk/platform/dom.ts";
 import { applyEdge, edgeForPoint, getEdge, initEdge, isVertical, taskbarEdge } from "./edge.ts";
 import { createClock } from "./clock.ts";
 import { initTaskbarContextMenu } from "./context-menu.ts";
@@ -33,25 +35,6 @@ import { createTaskButtons } from "./task-buttons.ts";
 import { createTray, flushPending as flushTray } from "./tray.ts";
 import { initVolume } from "./volume.ts";
 
-const EDGE_RULE = accent(0.55);
-const GROUP_RULE = accent(0.35);
-const START_BUTTON_TINT = `light-dark(${accent(0.07)}, ${accent(0.1)})`;
-const START_BUTTON_BG =
-  `linear-gradient(${START_BUTTON_TINT}, ${START_BUTTON_TINT}), ` +
-  `light-dark(oklch(from ${bgWindow()} calc(l + 0.12) c h), ` +
-  `oklch(from ${bgWindow()} calc(l + 0.12) calc(c + 0.06) h))`;
-
-class TaskbarRoot extends Widget {
-  constructor() {
-    super("yore-surface");
-    this.fixed().z(1000);
-  }
-
-  mount(): this {
-    return this.own(mountToDocumentBody(this.node));
-  }
-}
-
 export function initTaskbar(): Widget {
   adoptTaskbarStyles();
 
@@ -62,108 +45,84 @@ export function initTaskbar(): Widget {
   const atLeft = computed(() => !mobile && taskbarEdge.get() === "left");
   const atRight = computed(() => !mobile && taskbarEdge.get() === "right");
 
-  const root = new TaskbarRoot()
+  const root = new Surface({ shadow: false })
     .controlId("yore-taskbar")
+    .fixed()
+    .z(1000)
     .flexRow()
     .items("stretch")
     .boxBorder()
-    .bg(bgWindow())
-    .backgroundImage(
-      "repeating-linear-gradient(0deg, transparent 0px, transparent 1px, rgb(var(--c-accent) / 0.05) 1px, rgb(var(--c-accent) / 0.05) 2px)",
-    )
-    .font('"VT323", monospace')
+    .bg(windowColor())
+    .repeatingLinearGradient(0, [
+      { color: transparentColor(), position: px(0) },
+      { color: transparentColor(), position: px(1) },
+      { color: accentColor(0.05), position: px(1) },
+      { color: accentColor(0.05), position: px(2) },
+    ])
+    .mono()
     .letterSpacing(0.05)
-    .color(fg(0.85))
-    .bindStyle(
-      "flex-direction",
-      computed(() => (vertical.get() ? "column" : "row")),
-    )
-    .bindStyle(
-      "top",
-      computed(() => (atTop.get() || vertical.get() ? "0px" : "")),
-    )
-    .bindStyle(
-      "right",
-      computed(() => (atRight.get() ? "0px" : vertical.get() ? "" : "0px")),
-    )
-    .bindStyle(
-      "bottom",
-      computed(() => (atBottom.get() || vertical.get() ? "0px" : "")),
-    )
-    .bindStyle(
-      "left",
-      computed(() => (atLeft.get() ? "0px" : vertical.get() ? "" : "0px")),
-    )
-    .bindStyle(
-      "width",
-      computed(() => (vertical.get() ? "132px" : "100%")),
-    )
-    .bindStyle(
-      "height",
-      computed(() =>
-        mobile ? "calc(40px + env(safe-area-inset-top))" : vertical.get() ? "100%" : "28px",
-      ),
-    )
-    .bindStyle(
-      "padding-top",
-      computed(() => (mobile ? "env(safe-area-inset-top)" : "0px")),
-    )
-    .bindStyle(
-      "font-size",
-      computed(() => (mobile ? "18px" : "15px")),
-    )
-    .bindStyle(
-      "border-top",
-      computed(() => (atBottom.get() ? `1px solid ${EDGE_RULE}` : "0")),
-    )
-    .bindStyle(
-      "border-bottom",
-      computed(() => (atTop.get() ? `1px solid ${EDGE_RULE}` : "0")),
-    )
-    .bindStyle(
-      "border-left",
-      computed(() => (atRight.get() ? `1px solid ${EDGE_RULE}` : "0")),
-    )
-    .bindStyle(
-      "border-right",
-      computed(() => (atLeft.get() ? `1px solid ${EDGE_RULE}` : "0")),
-    );
+    .color(foregroundColor(0.85))
+    .size(mobile ? 18 : 15);
+  if (mobile) root.padTSafeArea();
+  root.own(
+    effect(() => {
+      const upright = vertical.get();
+      root
+        .layout({
+          mode: upright ? "column" : "row",
+          top: atTop.get() || upright ? px(0) : undefined,
+          right: atRight.get() ? px(0) : upright ? undefined : px(0),
+          bottom: atBottom.get() || upright ? px(0) : undefined,
+          left: atLeft.get() ? px(0) : upright ? undefined : px(0),
+        })
+        .w(upright ? 132 : percent(100))
+        .h(mobile ? "calc(40px + env(safe-area-inset-top))" : upright ? percent(100) : 28)
+        .borderTop(
+          atBottom.get() ? accentColor(0.55) : foregroundColor(0.85),
+          atBottom.get() ? 1 : 0,
+        )
+        .borderBottom(atTop.get() ? accentColor(0.55) : foregroundColor(0.85), atTop.get() ? 1 : 0)
+        .borderLeft(
+          atRight.get() ? accentColor(0.55) : foregroundColor(0.85),
+          atRight.get() ? 1 : 0,
+        )
+        .borderRight(
+          atLeft.get() ? accentColor(0.55) : foregroundColor(0.85),
+          atLeft.get() ? 1 : 0,
+        );
+    }),
+  );
 
-  const start = new Box()
+  const start = new Box("taskbar-start")
     .controlId("yore-start-button")
     .inlineFlex()
     .flexNone()
     .items("center")
     .justify("center")
-    .bg(START_BUTTON_BG)
-    .color(fg(0.85))
+    .color(foregroundColor(0.85))
     .cursor("pointer")
+    .noDrag()
     .ariaLabel("Start menu")
     .tooltip("Start menu")
-    .hover((style) => style.bg(accent(0.12)))
-    .active((style) => style.bg(accent(0.18)))
-    .bindStyle(
-      "background-color",
-      computed(() => (startMenuOpen.get() ? accent(0.18) : "")),
-    )
-    .bindStyle(
-      "background-image",
-      computed(() => (startMenuOpen.get() ? "none" : "")),
-    )
-    .bindStyle(
-      "padding",
-      computed(() => (vertical.get() ? "8px 0" : mobile ? "0 14px" : "0 28px")),
-    )
-    .bindStyle(
-      "border-right",
-      computed(() => (vertical.get() ? "0" : `1px solid ${GROUP_RULE}`)),
-    )
-    .bindStyle(
-      "border-bottom",
-      computed(() => (vertical.get() ? `1px solid ${GROUP_RULE}` : "0")),
-    )
+    .pressed(startMenuOpen, () => {})
     .child(new Icon("command").w(mobile ? 22 : 16).h(mobile ? 22 : 16))
     .onClick(() => void toggleStartMenu());
+  start.own(
+    effect(() => {
+      const upright = vertical.get();
+      start
+        .layout({
+          padding: {
+            top: upright ? 8 : 0,
+            right: upright ? 0 : mobile ? 14 : 28,
+            bottom: upright ? 8 : 0,
+            left: upright ? 0 : mobile ? 14 : 28,
+          },
+        })
+        .borderRight(upright ? foregroundColor(0.85) : accentColor(0.35), upright ? 0 : 1)
+        .borderBottom(upright ? accentColor(0.35) : foregroundColor(0.85), upright ? 1 : 0);
+    }),
+  );
 
   const quickLaunch = createQuickLaunch(closeStartMenu);
   quickLaunch.own(positionQuickLaunchRoot(quickLaunch));
@@ -181,8 +140,8 @@ export function initTaskbar(): Widget {
         .gap(mobile || upright ? 0 : 8)
         .padY(upright ? 4 : 0)
         .padX(upright ? 0 : mobile ? 12 : 10)
-        .borderLeft(borderAccent(0.35), upright ? 0 : 1)
-        .borderTop(borderAccent(0.35), upright ? 1 : 0);
+        .borderLeft(upright ? foregroundColor(0.85) : accentColor(0.35), upright ? 0 : 1)
+        .borderTop(upright ? accentColor(0.35) : foregroundColor(0.85), upright ? 1 : 0);
     }),
   );
   const buzz = createDesktopBuzz().controlId("yore-desktop-buzz");
@@ -194,8 +153,8 @@ export function initTaskbar(): Widget {
       buzz
         .padY(upright ? 9 : 0)
         .padX(upright ? 0 : 9)
-        .borderLeft(borderAccent(0.35), upright ? 0 : 1)
-        .borderTop(borderAccent(0.35), upright ? 1 : 0);
+        .borderLeft(upright ? foregroundColor(0.85) : accentColor(0.35), upright ? 0 : 1)
+        .borderTop(upright ? accentColor(0.35) : foregroundColor(0.85), upright ? 1 : 0);
     }),
   );
   const showDesktop = createShowDesktop().controlId("yore-show-desktop");
@@ -207,12 +166,21 @@ export function initTaskbar(): Widget {
       showDesktop
         .padY(upright ? 8 : 0)
         .padX(upright ? 0 : 8)
-        .borderLeft(borderAccent(0.35), upright ? 0 : 1)
-        .borderTop(borderAccent(0.35), upright ? 1 : 0);
+        .borderLeft(upright ? foregroundColor(0.85) : accentColor(0.35), upright ? 0 : 1)
+        .borderTop(upright ? accentColor(0.35) : foregroundColor(0.85), upright ? 1 : 0);
     }),
   );
 
-  root.children([start, quickLaunch, tasks, tray, clock, buzz, showDesktop]);
+  root.children([
+    start,
+    quickLaunch,
+    tasks,
+    tray.noDrag(),
+    clock.noDrag(),
+    buzz.noDrag(),
+    showDesktop.noDrag(),
+  ]);
+  root.open();
   root.own(initStartMenu());
   root.own(initEdge(root));
   initTaskbarContextMenu(root);
@@ -221,23 +189,24 @@ export function initTaskbar(): Widget {
 
   if (!mobile) {
     let dragging = false;
-    root.draggable({
-      ignore:
-        "#yore-start-button, #yore-quick-launch [data-id], #yore-tasks [data-id], #yore-tray, #yore-clock, #yore-desktop-buzz, #yore-show-desktop",
-      cursor: "var(--cursor-grabbing)",
-      onMove: ({ dx, dy, x, y }) => {
-        if (!dragging && Math.hypot(dx, dy) < 12) return;
+    root.onDrag((event) => {
+      if (event.phase === "start") return;
+      if (event.phase === "move") {
+        if (!dragging && Math.hypot(event.deltaX, event.deltaY) < 12) return;
         dragging = true;
-        const edge = edgeForPoint(x, y);
+        root.cursor("grabbing");
+        const edge = edgeForPoint(event.clientX, event.clientY);
         if (edge !== getEdge()) applyEdge(edge, { persist: false });
-      },
-      onEnd: () => {
+        return;
+      }
+      root.paint({ cursor: undefined });
+      if (event.phase === "end" || event.phase === "cancel") {
         if (!dragging) return;
         dragging = false;
         applyEdge(getEdge(), { persist: true });
-      },
+      }
     });
   }
 
-  return root.mount();
+  return root;
 }

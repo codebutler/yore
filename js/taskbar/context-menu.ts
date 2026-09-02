@@ -8,7 +8,10 @@ import { minimizeWindow } from "../window-actions.ts";
 import { lockScreen } from "../screensaver-orchestrator.ts";
 import { openApp } from "../app-registry.ts";
 import { isWindowClosed } from "../window-manager/window-el.ts";
-import type { Widget } from "../../sdk/gui/internal/legacy/widget.ts";
+
+interface ContextMenuTarget {
+  onRightClick(handler: (event: { readonly x: number; readonly y: number }) => void): unknown;
+}
 
 function showDesktop() {
   for (const win of listWindows()) {
@@ -35,6 +38,6 @@ function openAt(x: number, y: number) {
   });
 }
 
-export function initTaskbarContextMenu(bar: Widget): void {
+export function initTaskbarContextMenu(bar: ContextMenuTarget): void {
   bar.onRightClick((event) => openAt(event.x, event.y));
 }

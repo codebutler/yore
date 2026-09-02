@@ -82,6 +82,7 @@ interface Attachment {
   readonly contentRoot: ShadowRoot | null;
   surfaceStyles: "layered-base" | undefined;
   surfaceStyleGeneration: number;
+  surfaceBackdropRestore: string | undefined;
   readonly documentRoot: ShadowRoot | null;
   documentProfile: "markdown" | null;
   documentStyles: string | null;
@@ -126,6 +127,10 @@ const RETAINED_CSS = `
 @keyframes yore-retained-marquee { from { transform:translateX(0); } to { transform:translateX(-50%); } }
 [data-yore-animation="pulse"] { will-change:opacity; }
 @keyframes yore-retained-pulse { 0%,100% { opacity:.85; } 50% { opacity:1; } }
+[data-yore-animation="attention"] { will-change:opacity,transform; }
+@keyframes yore-widget-attention { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:.6; transform:scale(1.3); } }
+[data-yore-animation="background-pulse"] { will-change:background-color; }
+@keyframes yore-widget-background-pulse { 0%,100% { background-color:var(--yore-animation-from); } 50% { background-color:var(--yore-animation-to); } }
 @media (prefers-reduced-motion:reduce) { [data-yore-animation] { animation:none !important; } }
 [data-yore-recipe="link"] { color:inherit; }
 #preview-stamp { z-index:var(--z-desktop); text-shadow:0 1px 0 rgb(var(--c-bg) / .5); }
@@ -175,6 +180,10 @@ textarea[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .4
 [data-yore-recipe="tab-subtle"]:hover { color:rgb(var(--c-fg) / .9); }
 [data-yore-recipe="tab-subtle"][aria-selected="true"] { border-color:rgb(var(--c-accent) / .5); border-bottom:1px solid rgb(var(--c-accent) / .12); background:rgb(var(--c-accent) / .12); color:rgb(var(--c-fg) / .95); font-weight:600; }
 [data-yore-recipe="tab-subtle"]:focus-visible { outline:1px dotted rgb(var(--c-accent) / .85); outline-offset:-3px; }
+[data-yore-recipe="taskbar-start"] { background:linear-gradient(light-dark(rgb(var(--c-accent) / .07),rgb(var(--c-accent) / .1)),light-dark(rgb(var(--c-accent) / .07),rgb(var(--c-accent) / .1))),light-dark(oklch(from var(--bg-window) calc(l + .12) c h),oklch(from var(--bg-window) calc(l + .12) calc(c + .06) h)); }
+[data-yore-recipe="taskbar-start"]:hover { background:rgb(var(--c-accent) / .12); }
+[data-yore-recipe="taskbar-start"]:active { background:rgb(var(--c-accent) / .18); }
+[data-yore-recipe="taskbar-start"][aria-pressed="true"] { background:rgb(var(--c-accent) / .18); }
 [data-yore-recipe="status-bar"] { box-sizing:border-box; display:flex; align-items:center; min-height:26px; padding:4px 10px; border-top:1px solid rgb(var(--c-accent) / .3); background:rgb(var(--c-accent) / .06); color:rgb(var(--c-fg) / .5); font-size:14px; white-space:nowrap; }
 [data-yore-recipe="throbber"] { perspective:80px; }
 [data-yore-recipe="throbber"] .px-icon { transform-style:preserve-3d; }
@@ -876,6 +885,14 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   for (const [key, property] of paddingEdges) {
     if (key in changes) setStyle(style, property, px(changes[key]));
   }
+  if ("paddingTopSafeArea" in changes) {
+    const base = changes.paddingTopSafeArea;
+    setStyle(
+      style,
+      "padding-top",
+      base === undefined ? undefined : `calc(${base}px + env(safe-area-inset-top))`,
+    );
+  }
   if ("paddingBottomSafeArea" in changes) {
     const base = changes.paddingBottomSafeArea;
     setStyle(
@@ -1106,24 +1123,51 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     setAttribute(element, "data-yore-animation", animation?.kind);
     setStyle(
       style,
+      "--yore-animation-from",
+      animation?.kind === "background-pulse" ? color(animation.from) : undefined,
+    );
+    setStyle(
+      style,
+      "--yore-animation-to",
+      animation?.kind === "background-pulse" ? color(animation.to) : undefined,
+    );
+    setStyle(
+      style,
       "animation",
       animation?.kind === "marquee"
         ? `yore-retained-marquee ${animation.durationMs}ms steps(${animation.steps}) infinite`
         : animation?.kind === "pulse"
           ? `yore-retained-pulse ${animation.durationMs}ms ease-in-out infinite`
-          : undefined,
+          : animation?.kind === "attention"
+            ? `yore-widget-attention ${animation.durationMs}ms ease-in-out infinite`
+            : animation?.kind === "background-pulse"
+              ? `yore-widget-background-pulse ${animation.durationMs}ms ease-in-out infinite`
+              : undefined,
     );
   }
   if ("motion" in changes) {
     const motion = changes.motion;
     const properties = {
       width: "width",
+      height: "height",
+      minWidth: "min-width",
+      minHeight: "min-height",
+      maxWidth: "max-width",
+      maxHeight: "max-height",
+      padding: "padding",
+      margin: "margin",
+      marginLeft: "margin-left",
+      marginRight: "margin-right",
       opacity: "opacity",
       brightness: "filter",
       transform: "transform",
       background: "background-color",
       foreground: "color",
       border: "border-color",
+      borderTop: "border-top",
+      borderRight: "border-right",
+      borderBottom: "border-bottom",
+      borderLeft: "border-left",
       shadow: "box-shadow",
     } as const;
     setStyle(
@@ -1399,9 +1443,13 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   const { element, kind } = attachment;
   if ("surface" in changes && kind === "surface") {
     const backdrop = changes.surface?.backdrop;
-    element.style.backgroundColor = backdrop
-      ? `light-dark(rgb(0 0 0 / ${backdrop.light}), rgb(0 0 0 / ${backdrop.dark}))`
-      : "";
+    if (backdrop) {
+      attachment.surfaceBackdropRestore ??= element.style.backgroundColor;
+      element.style.backgroundColor = `light-dark(rgb(0 0 0 / ${backdrop.light}), rgb(0 0 0 / ${backdrop.dark}))`;
+    } else if (attachment.surfaceBackdropRestore !== undefined) {
+      element.style.backgroundColor = attachment.surfaceBackdropRestore;
+      attachment.surfaceBackdropRestore = undefined;
+    }
   }
   if ("elementId" in changes) setAttribute(element, "id", changes.elementId);
   if ("text" in changes && kind === "option-group" && element instanceof HTMLOptGroupElement) {
@@ -1785,6 +1833,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     contentRoot,
     surfaceStyles: undefined,
     surfaceStyleGeneration: 0,
+    surfaceBackdropRestore: undefined,
     documentRoot,
     documentProfile: null,
     documentStyles: null,
@@ -2633,6 +2682,9 @@ function installEventRouting(
   const outsidePress = (nativeEvent: Event): void => {
     const pointer = nativeEvent as PointerEvent;
     const path = nativeEvent.composedPath();
+    const targetIds = path.flatMap((value) =>
+      value instanceof Element && value.id ? [value.id] : [],
+    );
     for (const candidate of tree.attachments.values()) {
       if (!candidate.interactions.outsidePress || path.includes(candidate.element)) continue;
       respond(
@@ -2642,6 +2694,7 @@ function installEventRouting(
           id: candidate.id,
           clientX: pointer.clientX,
           clientY: pointer.clientY,
+          targetIds,
         }),
       );
     }

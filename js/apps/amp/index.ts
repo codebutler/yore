@@ -42,12 +42,7 @@ import {
 import { isMobile } from "../../mobile.ts";
 import { pickPath } from "../../file-picker.ts";
 import { list as vfsList, stat as vfsStat } from "../../vfs/index.ts";
-import {
-  add as addTray,
-  remove as removeTray,
-  update as updateTray,
-  setStyleVars as setTrayStyleVars,
-} from "../../taskbar/tray.ts";
+import { add as addTray, remove as removeTray, update as updateTray } from "../../taskbar/tray.ts";
 import { openMenu, openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { Icon } from "../../../sdk/gui/toolkit.ts";
 import { windowAt, type WindowHandle, type WindowKeySample } from "../../../sdk/platform/window.ts";
@@ -557,8 +552,7 @@ export function create() {
       label: "Amp",
       icon: "px-audio-waveform",
       onClick: () => toggleAppVisibility("amp"),
-      onContextMenu: (e: { clientX: number; clientY: number }) =>
-        openContextMenu(e.clientX, e.clientY, buildTrayMenu()),
+      onContextMenu: (e) => openContextMenu(e.x, e.y, buildTrayMenu()),
     });
   }
   function buildTrayMenu(): MenuItem[] {
@@ -618,12 +612,12 @@ export function create() {
       return m / 255;
     };
     const bands = [peak(1, 4), peak(5, 15), peak(16, 40)];
-    const vars: Record<string, string> = {};
+    const equalizer: [number, number, number] = [0, 0, 0];
     for (let i = 0; i < 3; i++) {
       trayEqDecay[i] = Math.max(bands[i], trayEqDecay[i] * 0.86);
-      vars["--eq-" + (i + 1)] = trayEqDecay[i].toFixed(3);
+      equalizer[i] = trayEqDecay[i];
     }
-    setTrayStyleVars("amp", vars);
+    updateTray("amp", { equalizer });
   }
 
   // ── panel toggles ─────────────────────────────────────────────────────────

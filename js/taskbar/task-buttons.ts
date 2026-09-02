@@ -6,21 +6,23 @@ import {
   Glyph,
   Icon,
   Span,
-  accent,
-  bgWindow,
+  Box,
   computed,
   effect,
-  keyframes,
   accentColor,
   foregroundColor as fg,
   percent,
+  px,
+  prefersReducedMotion,
+  Surface,
+  transparentColor,
+  windowColor,
+  each,
+  bindWidget,
   Box as IconStroke,
   signal,
 } from "../../sdk/gui/toolkit.ts";
-import { Box } from "../../sdk/gui/internal/legacy/box.ts";
-import { Widget } from "../../sdk/gui/internal/legacy/widget.ts";
 import type { Signal } from "../../sdk/gui/toolkit.ts";
-import { each, bindWidget } from "../../sdk/gui/internal/reactive.ts";
 import { on as busOn } from "../bus.ts";
 import { listWindows, bringToFront, TOPIC_WINDOWS_CHANGED } from "../window-manager/index.ts";
 import { closeWindow, minimizeWindow, restoreWindow, toggleMaximize } from "../window-actions.ts";
@@ -60,20 +62,10 @@ type TaskModel = {
 };
 
 const appsById = APPS as Record<string, { label?: string; icon?: string } | undefined>;
-const attentionPulse = keyframes("yore-task-attention", {
-  "0%, 100%": { backgroundColor: accent(0.1) },
-  "50%": { backgroundColor: accent(0.4) },
-});
-
-class SwitcherSurface extends Widget {
+class SwitcherSurface extends Surface {
   constructor() {
-    super("yore-surface");
+    super({ shadow: false });
     this.fixed().z(1000);
-  }
-
-  mount(): this {
-    document.body.appendChild(this.node);
-    return this;
   }
 }
 function isLead(win: WindowEl) {
@@ -173,6 +165,19 @@ function clickButton(win: WindowEl) {
   else bringToFront(win);
 }
 
+function collapseDrawerRow(row: Box, onCollapsed: () => void): void {
+  row
+    .motion(["opacity", "height", "minHeight", "padding", "borderBottom"], 180)
+    .opacity(0)
+    .h(0)
+    .minH(0)
+    .padT(0)
+    .padB(0)
+    .borderBottom(accentColor(0.2), 0);
+  if (prefersReducedMotion()) onCollapsed();
+  else setTimeout(onCollapsed, 180);
+}
+
 function updateModel(model: TaskModel) {
   model.title.set(titleFor(model.win));
   model.glyph.set(glyphForWindow(model.win));
@@ -207,90 +212,65 @@ function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box 
     .minW(0)
     .wFull()
     .hFull()
-    .border(accent(0.35))
-    .bg("transparent")
-    .backgroundImage(
-      `repeating-linear-gradient(0deg, transparent 0px, transparent 1px, ${accent(0.04)} 1px, ${accent(0.04)} 2px)`,
-    )
+    .border(accentColor(0.35))
+    .bg(transparentColor())
+    .repeatingLinearGradient(0, [
+      { color: transparentColor(), position: px(0) },
+      { color: transparentColor(), position: px(1) },
+      { color: accentColor(0.04), position: px(1) },
+      { color: accentColor(0.04), position: px(2) },
+    ])
     .overflow("hidden")
-    .bindStyle(
-      "animation",
-      computed(() =>
-        model.attention.get() ? `${attentionPulse.name} 1.4s ease-in-out infinite` : "none",
-      ),
-    )
-    .bindStyle(
-      "border-color",
-      computed(() =>
-        model.attention.get() ? accent(0.85) : model.pressed.get() ? accent(0.6) : accent(0.35),
-      ),
-    )
-    .bindStyle(
-      "min-height",
-      computed(() => (isVertical(taskbarEdge.get()) ? "24px" : "0")),
-    )
-    .bindStyle(
-      "padding-left",
-      computed(() => (narrowViewport.get() && !isVertical(taskbarEdge.get()) ? "4px" : "8px")),
-    )
-    .bindStyle(
-      "padding-right",
-      computed(() => (narrowViewport.get() && !isVertical(taskbarEdge.get()) ? "4px" : "8px")),
-    )
+    .bindBackgroundPulse(model.attention, accentColor(0.1), accentColor(0.4), 1400)
+    .bindOpacity(computed(() => (model.minimized.get() ? 0.7 : 1)))
     .cursor("pointer")
     .ariaLabel(model.title.get())
     .when(!canPreview(), (button) => button.bindTooltip(model.title))
     .controlId(taskButtonControlId(model.win))
     .reorderItem(model.identity)
-    .bindPressed(model.pressed)
-    .selected(model.pressed, (s) => s.bg(accent(0.18)))
-    .hover((s) => s.bg(accent(0.08)))
-    .active((s) => s.bg(accent(0.18)))
+    .pressed(model.pressed, (s) => s.bg(accentColor(0.18)))
+    .hover((s) => s.bg(accentColor(0.08)))
+    .active((s) => s.bg(accentColor(0.18)))
     .child(glyph)
     .child(title)
-    .bindStyle(
-      "filter",
-      computed(() => (model.minimized.get() ? "opacity(0.7)" : "opacity(1)")),
-    );
+    .motion(["opacity", "border", "background"], 140, "ease-out");
+  button.own(
+    effect(() => {
+      const vertical = isVertical(taskbarEdge.get());
+      const narrow = narrowViewport.get();
+      button
+        .minH(vertical ? 24 : 0)
+        .padX(narrow && !vertical ? 4 : 8)
+        .border(
+          model.attention.get()
+            ? accentColor(0.85)
+            : model.pressed.get()
+              ? accentColor(0.6)
+              : accentColor(0.35),
+        );
+    }),
+  );
   button.onClick(() => clickButton(model.win));
   button.onRightClick((e) => {
-    e.consume();
     void openButtonContextMenu(e.x, e.y, model.win);
   });
   button.own(effect(() => button.ariaLabel(model.title.get())));
   if (canPreview()) attachPreview(button, () => model.win);
   const slot = new Box()
     .overflow("hidden")
-    .bindStyle(
-      "min-width",
-      computed(() =>
-        model.expanded.get() && narrowViewport.get() && !isVertical(taskbarEdge.get())
-          ? "50px"
-          : "0px",
-      ),
-    )
-    .bindStyle(
-      "flex",
-      computed(() => (isVertical(taskbarEdge.get()) ? "0 0 auto" : "1 1 0")),
-    )
-    .bindStyle(
-      "max-width",
-      computed(() =>
-        model.expanded.get()
-          ? isVertical(taskbarEdge.get())
-            ? "none"
-            : narrowViewport.get()
-              ? "100px"
-              : "160px"
-          : "0px",
-      ),
-    )
-    .bindStyle(
-      "opacity",
-      computed(() => (model.expanded.get() ? "1" : "0")),
-    )
-    .transition("max-width, opacity", 180)
+    .motion(["maxWidth", "opacity"], 180, "ease-out")
     .child(button);
+  slot.own(
+    effect(() => {
+      const vertical = isVertical(taskbarEdge.get());
+      const expanded = model.expanded.get();
+      slot
+        .minW(expanded && narrowViewport.get() && !vertical ? 50 : 0)
+        .flex(vertical ? "0 0 auto" : "1 1 0")
+        .maxW(expanded ? (vertical ? "none" : narrowViewport.get() ? 100 : 160) : 0)
+        .opacity(expanded ? 1 : 0);
+    }),
+  );
   model.enterFrame = requestAnimationFrame(() => {
     model.enterFrame = null;
     if (model.wanted) model.expanded.set(true);
@@ -324,11 +304,8 @@ export function createTaskButtons(): Box {
     .growAuto()
     .gap(2)
     .p(2)
-    .overflow("hidden")
-    .bindStyle(
-      "flex-direction",
-      computed(() => (isVertical(taskbarEdge.get()) ? "column" : "row")),
-    );
+    .overflow("hidden");
+  root.own(effect(() => root.layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" })));
   const taskModels = new Map<string, TaskModel>();
   const order = signal<string[]>([]);
   const version = signal(0);
@@ -353,10 +330,6 @@ export function createTaskButtons(): Box {
       .gap(2)
       .minW(0)
       .grow()
-      .bindStyle(
-        "flex-direction",
-        computed(() => (isVertical(taskbarEdge.get()) ? "column" : "row")),
-      )
       .bindVisible(computed(() => !mobileState.get()))
       .reorderable({
         axis: isVertical(edge) ? "y" : "x",
@@ -372,6 +345,9 @@ export function createTaskButtons(): Box {
           order.set(ids);
         },
       });
+    strip.own(
+      effect(() => strip.layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" })),
+    );
     each(
       taskItems,
       (model) => {
@@ -387,11 +363,10 @@ export function createTaskButtons(): Box {
     .items("stretch")
     .minW(0)
     .grow()
-    .bindVisible(computed(() => !mobileState.get()))
-    .bindStyle(
-      "flex-direction",
-      computed(() => (isVertical(taskbarEdge.get()) ? "column" : "row")),
-    );
+    .bindVisible(computed(() => !mobileState.get()));
+  taskStrip.own(
+    effect(() => taskStrip.layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" })),
+  );
   root.child(taskStrip);
   narrowQuery.addEventListener("change", updateNarrowViewport);
   root.own(() => narrowQuery.removeEventListener("change", updateNarrowViewport));
@@ -412,9 +387,9 @@ export function createTaskButtons(): Box {
     .h("100%")
     .padL(12)
     .cursor("pointer")
-    .selected(drawerOpen, (s) => s.bg(accent(0.18)))
-    .bindPressed(drawerOpen)
+    .selected(drawerOpen, (s) => s.bg(accentColor(0.18)))
     .bindVisible(computed(() => mobileState.get() && switcherHasAnyWindow.get()));
+  switcher.own(effect(() => switcher.semantics({ pressed: drawerOpen.get() })));
   const switcherIcon = new Glyph(switcherGlyph.get(), {
     box: 14,
     icon: 14,
@@ -485,7 +460,7 @@ export function createTaskButtons(): Box {
     drawer = null;
     if (current)
       void current.surface
-        .exit({ opacity: 0, transform: "translateY(-4px)" }, 140)
+        .exit({ opacity: 0, translateY: -4 }, 140)
         .then(() => current.surface.dispose());
   };
   const renderDrawer = (wins: WindowEl[]) => {
@@ -511,11 +486,14 @@ export function createTaskButtons(): Box {
     const content = new Box()
       .flexCol()
       .h("100%")
-      .bg(bgWindow())
-      .borderBottom(accent(0.55))
-      .backgroundImage(
-        `repeating-linear-gradient(0deg, transparent 0px, transparent 1px, ${accent(0.05)} 1px, ${accent(0.05)} 2px)`,
-      )
+      .bg(windowColor())
+      .borderBottom(accentColor(0.55))
+      .repeatingLinearGradient(0, [
+        { color: transparentColor(), position: px(0) },
+        { color: transparentColor(), position: px(1) },
+        { color: accentColor(0.05), position: px(1) },
+        { color: accentColor(0.05), position: px(2) },
+      ])
       .scrollY();
     const items = signal<TaskModel[]>(
       (listWindows() as WindowEl[])
@@ -530,9 +508,9 @@ export function createTaskButtons(): Box {
       .minH(56)
       .padX(18)
       .size(16)
-      .borderBottom(accent(0.2))
+      .borderBottom(accentColor(0.2))
       .cursor("pointer")
-      .hover((s) => s.bg(accent(0.12)))
+      .hover((s) => s.bg(accentColor(0.12)))
       .child(new Icon("grid-2x2").w(18).h(18).flexNone())
       .child(new Span("Show desktop"))
       .onClick(() => {
@@ -550,11 +528,11 @@ export function createTaskButtons(): Box {
           .minH(56)
           .padX(18)
           .size(16)
-          .borderBottom(accent(0.2))
+          .borderBottom(accentColor(0.2))
           .overflow("hidden")
           .cursor("pointer")
-          .selected(model.pressed, (s) => s.bg(accent(0.12)))
-          .active((s) => s.bg(accent(0.18)))
+          .selected(model.pressed, (s) => s.bg(accentColor(0.12)))
+          .active((s) => s.bg(accentColor(0.18)))
           .onClick(() => {
             if (win.classList.contains("minimized")) restoreWindow(win);
             else bringToFront(win);
@@ -591,19 +569,7 @@ export function createTaskButtons(): Box {
           .child(new Icon("close").w(14).h(14))
           .onClick((event) => {
             event.consume();
-            void row
-              .exit(
-                {
-                  opacity: 0,
-                  height: "0px",
-                  "min-height": "0px",
-                  "padding-top": "0px",
-                  "padding-bottom": "0px",
-                  "border-bottom-width": "0px",
-                },
-                180,
-              )
-              .then(() => closeWindow(win));
+            collapseDrawerRow(row, () => closeWindow(win));
           });
         close.own(effect(() => close.ariaLabel(`Close ${model.title.get()}`)));
         return row.children([icon, label, close]);
@@ -612,25 +578,15 @@ export function createTaskButtons(): Box {
     );
     content.children([showDesktop, rows]);
     surface.child(content);
-    surface.mount();
-    const surfaceEl = surface.attachPlatform((el) => el);
-    const switcherEl = switcher.attachPlatform((el) => el);
-    const onOutsidePointerDown = (event: PointerEvent) => {
-      const path = event.composedPath();
-      if (path.includes(surfaceEl) || path.includes(switcherEl)) return;
-      closeDrawer();
-    };
-    const outsideTimer = setTimeout(
-      () => document.addEventListener("pointerdown", onOutsidePointerDown, true),
-      0,
-    );
-    surface.own(() => {
-      clearTimeout(outsideTimer);
-      document.removeEventListener("pointerdown", onOutsidePointerDown, true);
-    });
+    surface
+      .onOutsidePress((event) => {
+        if (event.targetIds.includes("yore-task-switcher")) return;
+        closeDrawer();
+      })
+      .open();
     drawer = { surface, items };
     drawerOpen.set(true);
-    surface.enter({ opacity: 0, transform: "translateY(-4px)" }, 140);
+    surface.enter({ opacity: 0, translateY: -4 }, 140);
   };
   switcher.onClick(() => openDrawer());
 

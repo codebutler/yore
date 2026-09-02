@@ -323,9 +323,8 @@ export function create() {
       label: "B.U.T.L.E.R.",
       icon: "px-robot",
       onClick: () => toggleAppVisibility("butler"),
-      onContextMenu: (e: { preventDefault(): void; clientX: number; clientY: number }) => {
-        e.preventDefault();
-        openSettingsMenu(e.clientX, e.clientY);
+      onContextMenu: (e) => {
+        openSettingsMenu(e.x, e.y);
       },
     });
   }

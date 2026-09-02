@@ -208,9 +208,9 @@ export function create() {
     const label = visible.length ? `Stickies (${visible.length})` : "Stickies";
     tray.update(TRAY_ID, { label });
   }
-  function openTrayMenu(e: { clientX?: number; clientY?: number } | undefined): void {
-    const x = e?.clientX ?? 0;
-    const y = e?.clientY ?? 0;
+  function openTrayMenu(e: { x: number; y: number } | undefined): void {
+    const x = e?.x ?? 0;
+    const y = e?.y ?? 0;
     openMenu({
       x,
       y,

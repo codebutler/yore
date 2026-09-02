@@ -199,6 +199,7 @@ export {
   windowColor,
   type ContextPressSample,
   type DragSample,
+  type HoverSample,
   type PointerPressSample,
   type PressSample,
 } from "./widgets/widget.ts";
@@ -221,6 +222,7 @@ export type {
   RichTextProfile,
   RichTextRange,
   RichTextSelection,
+  ThemeColor,
 } from "../platform/renderer/types.ts";
 export type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 export type { PointerSample, PointerStreamOpts } from "../platform/dom.ts";

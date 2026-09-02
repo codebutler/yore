@@ -10,7 +10,7 @@ import { basename, join } from "node:path";
 const root = process.cwd();
 const widgetsPath = join(root, "sdk/gui/widgets");
 const toolkitPath = join(root, "sdk/gui/toolkit.ts");
-const legacyToolkitClassNames = new Set(["Widget", "Box", "Window", "SplitView"]);
+const legacyClassModule = /sdk\/gui\/internal\/legacy\/(?:widget|box|window|split-view)\.ts$/;
 
 function parse(path) {
   return ts.createSourceFile(
@@ -54,7 +54,7 @@ const tracked = spawnSync("git", ["ls-files", "-z", "js", "sdk"], {
   cwd: root,
   encoding: "utf8",
 });
-let legacyToolkitConsumers = 0;
+let legacyClassImports = 0;
 if (tracked.status !== 0) {
   findings.push(`could not inspect legacy toolkit consumers: ${tracked.stderr.trim()}`);
 } else {
@@ -62,22 +62,25 @@ if (tracked.status !== 0) {
     const absolute = join(root, path);
     if (!existsSync(absolute)) continue;
     const source = parse(absolute);
-    for (const statement of source.statements) {
+    const visit = (node) => {
       if (
-        !ts.isImportDeclaration(statement) ||
-        !statement.importClause ||
-        !ts.isStringLiteral(statement.moduleSpecifier) ||
-        !statement.moduleSpecifier.text.endsWith("toolkit.ts")
+        ts.isImportDeclaration(node) &&
+        ts.isStringLiteral(node.moduleSpecifier) &&
+        legacyClassModule.test(node.moduleSpecifier.text)
       ) {
-        continue;
+        legacyClassImports += 1;
+      } else if (
+        ts.isCallExpression(node) &&
+        node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+        node.arguments.length === 1 &&
+        ts.isStringLiteral(node.arguments[0]) &&
+        legacyClassModule.test(node.arguments[0].text)
+      ) {
+        legacyClassImports += 1;
       }
-      const bindings = statement.importClause.namedBindings;
-      if (!bindings || !ts.isNamedImports(bindings)) continue;
-      for (const specifier of bindings.elements) {
-        const imported = (specifier.propertyName ?? specifier.name).text;
-        if (legacyToolkitClassNames.has(imported)) legacyToolkitConsumers += 1;
-      }
-    }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
   }
 }
 let widgetCount = 0;
@@ -114,5 +117,5 @@ if (findings.length > 0) {
 }
 
 console.log(
-  `✓ widget source-layout gate: ${widgetCount} widgets are one per file, application trees use child(), ${legacyToolkitConsumers} legacy class imports and ${legacyToolkitClasses} legacy toolkit classes remain.`,
+  `✓ widget source-layout gate: ${widgetCount} widgets are one per file, application trees use child(), ${legacyClassImports} private legacy class imports and ${legacyToolkitClasses} legacy toolkit classes remain.`,
 );

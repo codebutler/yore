@@ -82,7 +82,7 @@ function taskButtonFor(win: WindowEl) {
   const btn = document.getElementById(taskButtonControlId(win));
   if (btn) return btn;
   if (win.dataset.trayId) {
-    return document.querySelector(`#yore-tray > [data-id="${CSS.escape(win.dataset.trayId)}"]`);
+    return document.querySelector(`#yore-tray > #${CSS.escape(win.dataset.trayId)}`);
   }
   return null;
 }

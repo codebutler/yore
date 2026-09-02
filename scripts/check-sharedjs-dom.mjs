@@ -115,7 +115,6 @@ const SHARED_DOM_DEBT_FILES = new Set([
   "js/taskbar/start-menu.ts",
   "js/taskbar/task-buttons.ts",
   "js/taskbar/task-preview.ts",
-  "js/taskbar/volume.ts",
   "js/tooltip.ts",
   "js/tts/index.ts",
   "js/vfs/host-mount.ts",

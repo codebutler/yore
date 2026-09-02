@@ -3,23 +3,27 @@
 // crosses the existing html-canvas boundary.
 
 import { hostsEnabled, captureWindow } from "../html-canvas.ts";
-import { bgWindow, Canvas, fg, Span, foregroundColor, windowColor } from "../../sdk/gui/toolkit.ts";
-import { Widget } from "../../sdk/gui/internal/legacy/widget.ts";
+import {
+  Canvas,
+  Span,
+  Surface,
+  foregroundColor,
+  rgbColor,
+  windowColor,
+} from "../../sdk/gui/toolkit.ts";
+import type { Widget } from "../../sdk/gui/toolkit.ts";
 import { taskbarEdge } from "./edge.ts";
 
 const HOVER_DELAY = 320;
 const MAX_W = 240;
 const MAX_H = 160;
 
-class PreviewSurface extends Widget {
-  constructor() {
-    super("yore-surface");
-    this.fixed().z(1000);
-  }
+type PreviewAnchor = Pick<Widget, "rect" | "onHoverChange" | "onClick" | "own">;
 
-  mount(): this {
-    document.body.appendChild(this.node);
-    return this;
+class PreviewSurface extends Surface {
+  constructor() {
+    super({ shadow: false });
+    this.fixed().z(1000);
   }
 }
 
@@ -43,7 +47,7 @@ function paintThumb(
   ctx.drawImage(cap.canvas, 0, 0, sw, sh, 0, 0, bitmapW, bitmapH);
 }
 
-function place(popover: PreviewSurface, btn: Widget) {
+function place(popover: PreviewSurface, btn: PreviewAnchor) {
   const r = btn.rect();
   const bounds = popover.rect();
   let left: number;
@@ -72,7 +76,7 @@ function place(popover: PreviewSurface, btn: Widget) {
   popover.left(Math.round(left)).top(Math.round(top));
 }
 
-export function attachPreview(btn: Widget, getWindow: () => HTMLElement | null): void {
+export function attachPreview(btn: PreviewAnchor, getWindow: () => HTMLElement | null): void {
   if (!hostsEnabled()) return;
 
   let popover: PreviewSurface | null = null;
@@ -107,16 +111,16 @@ export function attachPreview(btn: Widget, getWindow: () => HTMLElement | null):
       .flexCol()
       .gap(6)
       .p(8)
-      .bg(bgWindow())
-      .border(fg(0.25))
-      .shadow("0 6px 22px rgb(0 0 0 / 0.28)")
+      .bg(windowColor())
+      .border(foregroundColor(0.25))
+      .shadow(rgbColor(0, 0, 0, 0.28), 0, 6, 22)
       .noPointer()
       .opacity(0)
       .translate(0, 4)
-      .transition("opacity, transform", 120)
+      .motion(["opacity", "transform"], 120)
       .ariaHidden()
       .children([titleWidget, thumbnail])
-      .mount();
+      .open();
   };
 
   const leave = () => {

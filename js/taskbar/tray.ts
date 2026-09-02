@@ -2,34 +2,79 @@
 // the taskbar-owned Widget views so the taskbar can be rebuilt safely.
 
 import { registerTrayIcon, unregisterTrayIcon } from "../app-registry.ts";
-import { refreshIfShowing, tooltip } from "../tooltip.ts";
 import { isMobile } from "../mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
 import {
   Icon,
-  Box as GlyphBox,
-  accent,
+  Box,
+  Glyph,
+  accentColor,
   bindWidget,
   computed,
-  fg,
-  keyframes,
+  each,
+  effect,
+  foregroundColor,
+  rgbColor,
   signal,
   untrack,
+  type ReadSignal,
   type Signal,
+  type ThemeColor,
 } from "../../sdk/gui/toolkit.ts";
-import { Box } from "../../sdk/gui/internal/legacy/box.ts";
-import { each } from "../../sdk/gui/internal/reactive.ts";
 import { prefersReducedMotion } from "../../sdk/gui/motion-preference.ts";
+
+/** Value-only samples delivered to tray owners; native events never cross the
+ * taskbar/app boundary. */
+export interface TrayRect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly width: number;
+  readonly height: number;
+}
+export interface TrayClickSample extends TrayRect {
+  readonly x: number;
+  readonly y: number;
+  readonly button: number;
+  readonly clickCount: number;
+  readonly pointerType?: "mouse" | "touch" | "pen" | "unknown";
+  readonly bounds: TrayRect;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly alt: boolean;
+  readonly shift: boolean;
+}
+export interface TrayContextSample {
+  readonly x: number;
+  readonly y: number;
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly modifiers: {
+    readonly shift: boolean;
+    readonly alt: boolean;
+    readonly ctrl: boolean;
+    readonly meta: boolean;
+  };
+  readonly bounds: TrayRect;
+}
 
 export interface TrayIconSpec {
   id: string;
   label?: string;
   /** Pixelarticon class string used as the glyph. */
   icon?: string | null;
+  /** Semantic foreground tint for stateful system icons (e.g. YoreNet). */
+  color?: ThemeColor;
   attention?: unknown;
   playing?: unknown;
-  onClick?: (e: MouseEvent) => void;
-  onContextMenu?: (e: MouseEvent) => void;
+  /** Invoked with a renderer-owned, value-only pointer sample. */
+  onClick?: (sample: TrayClickSample) => void;
+  onContextMenu?: (sample: TrayContextSample) => void;
+  /** Three normalized equalizer levels used by playing tray icons. */
+  equalizer?: readonly [number, number, number];
 }
 
 type TrayRecord = { readonly id: string; readonly spec: Signal<TrayIconSpec> };
@@ -39,9 +84,8 @@ type TrayView = {
   readonly glyph: Box;
   readonly dot: Box;
   readonly eq: Box;
+  readonly token: object;
   registered: boolean;
-  clickOff: (() => void) | null;
-  contextOff: (() => void) | null;
 };
 
 const records = new Map<string, TrayRecord>();
@@ -52,24 +96,15 @@ const bootstrapping = signal(true);
 let trayHost: Box | null = null;
 let trayGeneration = 0;
 
-const activityFlash = keyframes("yore-network-activity", {
-  from: { filter: "brightness(1.8)" },
-  to: { filter: "brightness(1)" },
-});
-const attentionPulse = keyframes("yore-tray-pulse", {
-  "0%, 100%": { transform: "scale(1)", opacity: "1" },
-  "50%": { transform: "scale(1.3)", opacity: "0.6" },
-});
-
 const snapshot = (record: TrayRecord): TrayIconSpec => untrack(() => record.spec.get());
 
-function glyphWidget(source: { get(): TrayIconSpec }): Box {
+function glyphWidget(source: ReadSignal<string | null | undefined>): Box {
   const size = isMobile() ? 22 : 16;
   const slot = new Box().inlineFlex().items("center").justify("center").w(size).h(size);
   const content = bindWidget(() => {
-    const icon = source.get().icon;
-    if (typeof icon === "string") return new Icon(icon.replace(/^px-/, "")).w(size).h(size);
-    return new GlyphBox().w(size).h(size);
+    const icon = source.get();
+    if (typeof icon === "string") return new Icon(icon).w(size).h(size);
+    return new Glyph(null, { box: size, icon: size }).w(size).h(size);
   })
     .inlineFlex()
     .items("center")
@@ -83,43 +118,31 @@ function makeView(record: TrayRecord): TrayView {
   const size = isMobile() ? 32 : 18;
   const attention = computed(() => !!record.spec.get().attention);
   const playing = computed(() => !!record.spec.get().playing);
-  const glyph = glyphWidget(record.spec)
-    .transition("opacity", 120, "ease-out")
-    .bindStyle(
-      "opacity",
-      computed(() => (playing.get() ? "0" : "1")),
-    );
+  const glyph = glyphWidget(computed(() => record.spec.get().icon))
+    .motion(["opacity"], 120, "ease-out")
+    .bindOpacity(computed(() => (playing.get() ? 0 : 1)));
   const dot = new Box()
     .absolute()
     .top(1)
     .right(1)
     .w(6)
     .h(6)
-    .rounded("50%")
-    .bg("rgb(255 68 68)")
-    .shadow("0 0 4px rgb(255 80 80 / 0.7)")
+    .rounded(3)
+    .bg(rgbColor(255, 68, 68))
+    .shadow(rgbColor(255, 80, 80, 0.7), 0, 0, 4)
     .pointerEvents("none")
     .bindVisible(attention)
-    .bindStyle(
-      "animation",
-      computed(() =>
-        attention.get() ? `${attentionPulse.name} 1.4s ease-in-out infinite` : "none",
-      ),
+    .attentionPulse(1400);
+  const bars = [1, 2, 3].map((i) => {
+    const bar = new Box().w(4).hFull().bg(accentColor(0.95));
+    bar.own(
+      effect(() => {
+        const level = record.spec.get().equalizer?.[i - 1] ?? 0.2;
+        bar.scale(1, prefersReducedMotion() ? 0.6 : level * 0.85 + 0.15);
+      }),
     );
-  const bars = [1, 2, 3].map((i) =>
-    new Box()
-      .w(4)
-      .h("100%")
-      .bg(accent(0.95))
-      .bindStyle(
-        "transform",
-        signal(
-          prefersReducedMotion()
-            ? "scaleY(0.6)"
-            : `scaleY(calc(var(--eq-${i}, 0.2) * 0.85 + 0.15))`,
-        ),
-      ),
-  );
+    return bar;
+  });
   const eq = new Box()
     .absolute()
     .inset(0)
@@ -131,14 +154,11 @@ function makeView(record: TrayRecord): TrayView {
     .padY(2)
     .boxBorder()
     .pointerEvents("none")
-    .transition("opacity", 120, "ease-out")
-    .bindStyle(
-      "opacity",
-      computed(() => (playing.get() ? "1" : "0")),
-    )
+    .motion(["opacity"], 120, "ease-out")
+    .bindOpacity(computed(() => (playing.get() ? 1 : 0)))
     .children(bars);
   const root = new Box()
-    .id(record.id)
+    .controlId(record.id)
     .relative()
     .inlineFlex()
     .items("center")
@@ -148,11 +168,18 @@ function makeView(record: TrayRecord): TrayView {
     .h(size)
     .overflow("hidden")
     .cursor("pointer")
-    .color(fg(0.85))
-    .transition("width, opacity, margin-right", 180, "ease-out")
-    .hover((s) => s.color(accent(0.95)))
-    .bindPressed(attention)
-    .selected(attention, (s) => s.color(accent(0.95)))
+    .color(foregroundColor(0.85))
+    .bindForeground(computed(() => record.spec.get().color ?? foregroundColor(0.85)))
+    .motion(["width", "opacity", "marginRight"], 180, "ease-out")
+    .hover((s) => s.color(accentColor(0.95)))
+    .pressed(attention, (s) => s.color(accentColor(0.95)))
+    .bindTooltip(computed(() => snapshot(record).label || record.id))
+    .onClick((sample) => {
+      record.spec.get().onClick?.(sample);
+    })
+    .onRightClick((sample) => {
+      record.spec.get().onContextMenu?.(sample);
+    })
     .children([glyph, dot, eq]);
   const view = {
     record,
@@ -160,62 +187,22 @@ function makeView(record: TrayRecord): TrayView {
     glyph,
     dot,
     eq,
+    token: {},
     registered: false,
-    clickOff: null,
-    contextOff: null,
   };
   return view;
 }
 
-function syncHandlers(view: TrayView): void {
-  view.clickOff?.();
-  view.contextOff?.();
-  view.clickOff = null;
-  view.contextOff = null;
-  view.root.attachPlatform((el) => {
-    const spec = snapshot(view.record);
-    if (spec.onClick) {
-      const onClick = (event: Event) => {
-        const callback = view.record.spec.get().onClick;
-        if (!callback) return;
-        event.preventDefault();
-        callback(event as MouseEvent);
-      };
-      el.addEventListener("click", onClick);
-      view.clickOff = () => el.removeEventListener("click", onClick);
-    }
-    const onContextMenu = (event: Event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      view.record.spec.get().onContextMenu?.(event as MouseEvent);
-    };
-    el.addEventListener("contextmenu", onContextMenu);
-    view.contextOff = () => el.removeEventListener("contextmenu", onContextMenu);
-  });
-}
-
 function registerView(view: TrayView): void {
   if (view.registered) return;
-  view.root.attachPlatform((el) => {
-    registerTrayIcon(view.record.id, el, () => dropRecord(view.record));
-    tooltip(el, snapshot(view.record).label || view.record.id);
-    refreshIfShowing(el);
-  });
+  registerTrayIcon(view.record.id, view.token, () => dropRecord(view.record));
   view.registered = true;
-  syncHandlers(view);
 }
 
 function unregisterView(view: TrayView): void {
   if (!view.registered) return;
-  view.root.attachPlatform((el) => {
-    unregisterTrayIcon(view.record.id, el);
-    tooltip(el, null);
-  });
+  unregisterTrayIcon(view.record.id, view.token);
   view.registered = false;
-  view.clickOff?.();
-  view.contextOff?.();
-  view.clickOff = null;
-  view.contextOff = null;
 }
 
 function disposeView(view: TrayView): void {
@@ -240,7 +227,14 @@ function mount(record: TrayRecord): Box {
   const spec = snapshot(record);
   view.root.ariaLabel(spec.label || record.id);
   if (!bootstrapping.get()) {
-    view.root.enter({ width: "0px", opacity: "0", marginRight: "-4px" }, 180);
+    view.root.motion(["width", "opacity"], 180, "ease-out").w(0).opacity(0).mR(-4);
+    requestAnimationFrame(() => {
+      if (view.root.lifecycle === "disposed") return;
+      view.root
+        .w(isMobile() ? 32 : 18)
+        .opacity(1)
+        .mR(0);
+    });
   }
   view.root.own(() => {
     unregisterView(view);
@@ -254,11 +248,6 @@ function updateRendered(record: TrayRecord): void {
   if (!view) return;
   const spec = snapshot(record);
   view.root.ariaLabel(spec.label || record.id);
-  if (view.registered) {
-    view.root.attachPlatform((el) => tooltip(el, spec.label || record.id));
-    view.root.attachPlatform((el) => refreshIfShowing(el));
-  }
-  if (view.registered) syncHandlers(view);
 }
 
 export function createTray(): Box {
@@ -272,58 +261,26 @@ export function createTray(): Box {
     .items("center")
     .gap(4)
     .padX(8)
-    .borderLeft(accent(0.35))
-    .borderTop(accent(0.35))
+    .borderLeft(accentColor(0.35))
+    .borderTop(accentColor(0.35))
     .overflow("hidden")
-    .bindStyle(
-      "flex-wrap",
-      computed(() => (isVertical(taskbarEdge.get()) ? "wrap" : "nowrap")),
-    )
-    .bindStyle(
-      "justify-content",
-      computed(() => (isVertical(taskbarEdge.get()) ? "center" : "start")),
-    )
-    .bindStyle(
-      "padding-top",
-      computed(() => (isVertical(taskbarEdge.get()) ? "6px" : "0px")),
-    )
-    .bindStyle(
-      "padding-bottom",
-      computed(() => (isVertical(taskbarEdge.get()) ? "6px" : "0px")),
-    )
-    .bindStyle(
-      "border-top-width",
-      computed(() => (isVertical(taskbarEdge.get()) && count.get() ? "1px" : "0px")),
-    )
-    .transition(
-      "padding-left, padding-right, border-left-width, border-top-width, opacity",
-      180,
-      "ease-out",
-    )
-    .bindStyle(
-      "padding-left",
-      computed(() => (count.get() ? (isVertical(taskbarEdge.get()) ? "6px" : "8px") : "0px")),
-    )
-    .bindStyle(
-      "padding-right",
-      computed(() => (count.get() ? (isVertical(taskbarEdge.get()) ? "6px" : "8px") : "0px")),
-    )
-    .bindStyle(
-      "border-left-width",
-      computed(() => (count.get() && !isVertical(taskbarEdge.get()) ? "1px" : "0px")),
-    )
-    .bindStyle(
-      "opacity",
-      computed(() => (count.get() ? "1" : "0")),
-    )
-    .bindStyle(
-      "transition",
-      computed(() =>
-        bootstrapping.get()
-          ? "none"
-          : "padding-left 180ms ease-out, padding-right 180ms ease-out, border-left-width 180ms ease-out, border-top-width 180ms ease-out, opacity 180ms ease-out",
-      ),
-    );
+    .motion(["padding", "borderTop", "borderLeft", "opacity"], 180, "ease-out");
+  host.own(
+    effect(() => {
+      const vertical = isVertical(taskbarEdge.get());
+      const present = count.get() > 0;
+      host
+        .flexWrap(vertical ? "wrap" : "nowrap")
+        .justify(vertical ? "center" : "start")
+        .padT(vertical ? 6 : 0)
+        .padB(vertical ? 6 : 0)
+        .borderTop(accentColor(0.35), vertical && present ? 1 : 0)
+        .padL(present ? (vertical ? 6 : 8) : 0)
+        .padR(present ? (vertical ? 6 : 8) : 0)
+        .borderLeft(accentColor(0.35), present && !vertical ? 1 : 0)
+        .opacity(present ? 1 : 0);
+    }),
+  );
   trayHost = host;
   each(renderedRecords, (record) => mount(record), host);
   host.own(() => {
@@ -355,14 +312,12 @@ export function has(id: string): boolean {
 }
 
 export function flashActivity(id: string): void {
-  views.get(id)?.glyph.play(activityFlash, { ms: 220, ease: "ease-out" });
-}
-
-export function setStyleVars(id: string, vars: Record<string, string>): void {
-  const view = views.get(id);
-  if (!view?.registered) return;
-  view.root.attachPlatform((el) => {
-    for (const [name, value] of Object.entries(vars)) el.style.setProperty(name, value);
+  const glyph = views.get(id)?.glyph;
+  if (!glyph) return;
+  if (prefersReducedMotion()) return;
+  glyph.motion(["brightness"], 220, "ease-out").brightness(1.8).flush();
+  requestAnimationFrame(() => {
+    if (glyph.lifecycle !== "disposed") glyph.brightness(1);
   });
 }
 
@@ -388,9 +343,8 @@ export function remove(id: string): void {
     return;
   }
   unregisterView(view);
-  void view.root
-    .exit({ width: "0px", opacity: "0", "margin-right": "-4px" }, 180)
-    .then(removeRenderedRecord);
+  view.root.motion(["width", "opacity"], 180, "ease-in").w(0).opacity(0).mR(-4);
+  setTimeout(removeRenderedRecord, 180);
 }
 
 export function flushPending(): void {

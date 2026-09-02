@@ -44,8 +44,8 @@ export function create() {
       label: "Egg",
       icon: "px-egg",
       onClick: () => void toggleAppVisibility("egg"),
-      onContextMenu: (e: { clientX: number; clientY: number }) =>
-        openContextMenu(e.clientX, e.clientY, [{ label: "Quit", action: () => quitApp("egg") }]),
+      onContextMenu: (e) =>
+        openContextMenu(e.x, e.y, [{ label: "Quit", action: () => quitApp("egg") }]),
     });
   }
 

@@ -23,8 +23,9 @@
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
 import {
-  Box,
-  Button,
+  RBox as Box,
+  RButton as Button,
+  EngineSurface,
   InlineCode,
   Span,
   rHex,
@@ -32,7 +33,9 @@ import {
   rTransparent,
 } from "../../../sdk/gui/toolkit.ts";
 import { setDevHook } from "../../../sdk/platform/dom.ts";
-import { createEngineHost } from "../../../sdk/platform/engine-host.ts";
+import type { EngineHost } from "../../../sdk/platform/engine-host.ts";
+import { registerEngineSurface } from "../../../sdk/platform/engine-surface-registry.ts";
+import { createDoomEngine, type DoomMode } from "../../../sdk/platform/vendors/doom.ts";
 import * as net from "./net.ts";
 
 // One lobby match row (net.js is checkJs:false — typed at the seam).
@@ -55,40 +58,25 @@ export function createDoomDriver(container: Box): DoomDriver {
   const stage = new Box()
     .relative()
     .clip()
-    .bg("#000")
+    .bg(rHex("#000"))
     .w(640)
     .h(480)
     .flexRow()
     .items("center")
     .justify("center");
-  const stageElement = stage.__deprecated_el;
   container.child(stage);
-
-  // Engine host: owns the <canvas> element, its specialHTMLTargets/
-  // getElementById wiring, the boot-time focus grab + refocus guard, and
-  // the full glue teardown choreography. "attr-driven" sizing: DOOM's
-  // patched off-thread glue no-ops SDL's resize callback entirely, so the
-  // 640×480 canvas is fixed for the window's lifetime (see
-  // sdk/platform/engine-host.ts's EngineSizingMode doc + the sdl-emscripten
-  // rules doc's "Browser-window coupling" section).
-  const host = createEngineHost({
-    canvasId: "canvas",
-    sizing: "attr-driven",
-    attach: stageElement,
-    size: { width: 640, height: 480 },
-    tabIndex: -1,
-    // The original stage markup carried oncontextmenu="event.preventDefault()"
-    // — without it, right-click over the engine canvas pops the browser menu.
-    contextMenu: "suppress",
+  const registration = registerEngineSurface({
+    create: createDoomEngine,
+    parent: { boot: bootEngineWhenReady, shutdown: shutdownDoomEngine },
   });
-  const engineCanvas = host.canvasEl();
-  engineCanvas.style.display = "block";
-  engineCanvas.style.width = "640px";
-  engineCanvas.style.height = "480px";
-  engineCanvas.style.imageRendering = "pixelated";
-  engineCanvas.style.background = "#000";
-  engineCanvas.style.outline = "0";
-  engineCanvas.style.visibility = "hidden";
+  const engineSurface = new EngineSurface(registration.id)
+    .absolute()
+    .inset(0)
+    .park()
+    .onStatus((message) => {
+      if (message === "Idle") engineSurface.park();
+    });
+  stage.child(engineSurface);
 
   const placeholder = (): Box =>
     new Box()
@@ -100,8 +88,13 @@ export function createDoomDriver(container: Box): DoomDriver {
       .gap(6)
       .align("center")
       .p(24)
-      .bg("radial-gradient(ellipse at center, rgb(80 8 8 / 0.45), rgb(0 0 0 / 0.85) 60%), #050000")
-      .color("#eee")
+      .bg(rHex("#050000"))
+      .radialGradient(
+        "ellipse",
+        [50, 50],
+        [{ color: rRgb(80, 8, 8, 0.45) }, { color: rRgb(0, 0, 0, 0.85), position: 60 }],
+      )
+      .color(rHex("#eee"))
       .font("'VT323', monospace");
   const title = (): Span =>
     new Span("DOOM")
@@ -199,8 +192,8 @@ export function createDoomDriver(container: Box): DoomDriver {
     .minW(260)
     .maxH(160)
     .scrollY()
-    .border("rgb(216 59 44 / 0.4)")
-    .bg("rgb(0 0 0 / 0.4)");
+    .border(rRgb(216, 59, 44, 0.4))
+    .bg(rRgb(0, 0, 0, 0.4));
   const joinButtons = modeButtons()
     .display("none")
     .children([
@@ -219,6 +212,7 @@ export function createDoomDriver(container: Box): DoomDriver {
   // place. Reset by teardown().
   let bootMode: string | null = null;
   let bootStarted = false;
+  let shutdownPromise: Promise<void> | null = null;
   // Match-list polling stop — active only while on the "join" sub-screen.
   let joinScanStop: (() => void) | null = null;
   let matchRows: Box[] = [];
@@ -238,6 +232,7 @@ export function createDoomDriver(container: Box): DoomDriver {
   // Reveal the picker on (re)show when nothing has booted yet.
   function showPicker(): void {
     if (bootStarted) return;
+    engineSurface.park();
     placeholderEmpty.display("none");
     modesPlaceholder.display("flex");
   }
@@ -254,7 +249,7 @@ export function createDoomDriver(container: Box): DoomDriver {
       console.warn("[doom] singlePlayer: engine already booted as", bootMode);
       return;
     }
-    await bootEngineWhenReady("sp");
+    startEngine("sp");
   }
 
   async function hostMatch(matchId: string = randomMatchId()): Promise<unknown> {
@@ -263,7 +258,7 @@ export function createDoomDriver(container: Box): DoomDriver {
       return null;
     }
     const m = await net.hostMatch(matchId);
-    await bootEngineWhenReady("host");
+    startEngine("host");
     return m;
   }
 
@@ -274,8 +269,12 @@ export function createDoomDriver(container: Box): DoomDriver {
     }
     if (!matchId) throw new Error("joinMatch: matchId required");
     const m = await net.joinMatch(matchId, routerPubkey);
-    await bootEngineWhenReady("join");
+    startEngine("join");
     return m;
+  }
+
+  function startEngine(mode: DoomMode): void {
+    engineSurface.unpark().load({ url: `doom://${mode}` });
   }
 
   // Begin live-listing matches while on the join sub-screen. The user can Back
@@ -302,7 +301,7 @@ export function createDoomDriver(container: Box): DoomDriver {
       alive = false;
     };
     const tick = () => {
-      if (!alive || !stage.isConnected()) return;
+      if (!alive || stage.lifecycle !== "mounted") return;
       const entries = lobbyState ? [...lobbyState.matches.values()] : [];
       const key = entries.map((m) => m.matchId + ":" + m.hostPeerId).join("|");
       if (key !== lastKey) {
@@ -349,7 +348,7 @@ export function createDoomDriver(container: Box): DoomDriver {
         .padX(8)
         .cursor("pointer")
         .align("left")
-        .hover((r) => r.bg("rgb(216 59 44 / 0.25)"))
+        .hover((r) => r.bg(rRgb(216, 59, 44, 0.25)))
         .onClick(() => void onJoinPick(m.matchId, m.hostPubkey ?? null));
       matchRows.push(row);
       matches.child(row);
@@ -358,8 +357,8 @@ export function createDoomDriver(container: Box): DoomDriver {
 
   renderMatches([]);
 
-  async function bootEngineWhenReady(mode: string): Promise<void> {
-    if (bootStarted) return;
+  async function bootEngineWhenReady(host: EngineHost, mode: DoomMode): Promise<boolean> {
+    if (bootStarted) return false;
     // Only one classic-script SDL engine (DOOM/ScummVM/TIC-80) can run at a
     // time — they share emscripten's window globals. Claim the slot
     // synchronously so a concurrent launch is refused, not booted over us.
@@ -371,7 +370,7 @@ export function createDoomDriver(container: Box): DoomDriver {
           title: "Can't start DOOM",
           parent: null, // centered screen modal, not a sheet on the running emulator
         });
-        return;
+        return false;
       }
       throw e;
     }
@@ -389,9 +388,9 @@ export function createDoomDriver(container: Box): DoomDriver {
       try {
         probe = await fetch("vendor/doom/doom.wasm", { method: "HEAD" });
       } catch {
-        return;
+        return false;
       }
-      if (!probe.ok) return;
+      if (!probe.ok) return false;
 
       // Mode → chocolate-doom args. The -wss URL is a stub; net.js' polyfill
       // intercepts WebSocket construction so the actual URL is meaningless.
@@ -409,10 +408,10 @@ export function createDoomDriver(container: Box): DoomDriver {
       });
       placeholderEmpty.display("none");
       modesPlaceholder.display("none");
-      engineCanvas.style.visibility = "visible";
       // Pull focus to the canvas so SDL2 sees the very next keydown.
       queueMicrotask(() => host.focus());
       running = true;
+      return true;
     } finally {
       if (!running) {
         bootStarted = false;
@@ -422,18 +421,27 @@ export function createDoomDriver(container: Box): DoomDriver {
     }
   }
 
+  async function shutdownDoomEngine(): Promise<void> {
+    return (shutdownPromise ??= import("./engine.ts")
+      .then(({ shutdownEngine }) => shutdownEngine())
+      .finally(() => {
+        shutdownPromise = null;
+      }));
+  }
+
   async function teardown(): Promise<void> {
     stopJoinScan();
     try {
       // shutdownEngine releases the emulator slot internally (see engine.ts).
-      const { shutdownEngine } = await import("./engine.ts");
-      await shutdownEngine();
+      await shutdownDoomEngine();
     } catch (e) {
       console.warn("[doom] quit teardown failed:", e);
     }
     await net.leaveLobby?.();
     await net.leaveMatch?.();
     net.uninstallPolyfill?.();
+    engineSurface.dispose();
+    registration.dispose();
     bootMode = null;
     bootStarted = false;
   }

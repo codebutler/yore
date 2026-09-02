@@ -6,8 +6,8 @@
 // tsconfig.nodom.json. The backend composes a retained Canvas and draws through
 // its renderer-owned surface; no native node is handed to app code.
 
-import { RCanvas as Canvas } from "../../../../sdk/gui/widgets/canvas.ts";
-import type { RBox as Box } from "../../../../sdk/gui/widgets/box.ts";
+import { RCanvas as Canvas } from "../../../../sdk/gui/toolkit.ts";
+import type { RBox as Box } from "../../../../sdk/gui/toolkit.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { packDiskOverlay, V86_BLOCK_SIZE } from "../disk-overlay.ts";

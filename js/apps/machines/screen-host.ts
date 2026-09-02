@@ -12,7 +12,7 @@
 
 import { appWindows } from "../../app-registry.ts";
 import { viewport } from "../../../sdk/platform/dom.ts";
-import type { RBox as Box } from "../../../sdk/gui/widgets/box.ts";
+import type { RBox as Box } from "../../../sdk/gui/toolkit.ts";
 import { windowHandle } from "../../../sdk/platform/window.ts";
 import type { BootProgress, GuestDisplay, VmHandle } from "./backends/backend-types.ts";
 

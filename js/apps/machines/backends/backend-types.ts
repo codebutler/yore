@@ -159,7 +159,7 @@
 // `screen.ts`. `VmHandle` methods remain plain data/functions; no native
 // node crosses this contract.
 
-import type { RBox as Box } from "../../../../sdk/gui/widgets/box.ts";
+import type { RBox as Box } from "../../../../sdk/gui/toolkit.ts";
 
 /** Stable gallery entry for one bootable OS/config. `config` is
  *  backend-private: the manager persists it opaquely and hands it back to

@@ -23,25 +23,25 @@
 import { bindRetained } from "../../../sdk/gui/bind-retained.ts";
 import { computed, effect, signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
-import { RBox as Box } from "../../../sdk/gui/widgets/box.ts";
-import { RButton as Button } from "../../../sdk/gui/widgets/button.ts";
-import { RIcon as Icon } from "../../../sdk/gui/widgets/icon.ts";
-import { RInput as Input } from "../../../sdk/gui/widgets/input.ts";
-import { RLabel as Label } from "../../../sdk/gui/widgets/label.ts";
-import { RSpacer as Spacer } from "../../../sdk/gui/widgets/spacer.ts";
-import { RSpan as Span } from "../../../sdk/gui/widgets/span.ts";
-import { RSplitView as SplitView } from "../../../sdk/gui/widgets/split-view.ts";
-import { RStatusBar as StatusBar } from "../../../sdk/gui/widgets/status-bar.ts";
-import { RToolbar as Toolbar } from "../../../sdk/gui/widgets/toolbar.ts";
 import {
-  rAccent,
-  rForeground,
-  rHex,
-  rRgb,
-  rWindow,
+  RBox as Box,
+  RButton as Button,
+  RIcon as Icon,
+  RInput as Input,
+  RLabel as Label,
+  RSpacer as Spacer,
+  RSpan as Span,
+  RSplitView as SplitView,
+  RStatusBar as StatusBar,
+  RToolbar as Toolbar,
+  rAccent as accent,
+  rForeground as fg,
+  rHex as hex,
+  rRgb as rgb,
+  rWindow as bgWindow,
   type PressSample,
-} from "../../../sdk/gui/widgets/widget.ts";
-import { RWindow as Window } from "../../../sdk/gui/widgets/window.ts";
+  RWindow as Window,
+} from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { TOOLS_DISCS } from "./tools-discs.ts";
@@ -116,8 +116,8 @@ function vmToolBtn(icon: string, tip: string, onClick: () => void): Button {
   return new Button()
     .minW(0)
     .padX(10)
-    .hover((s) => s.bg(rAccent(0.12)))
-    .active((s) => s.bg(rAccent(0.2)))
+    .hover((s) => s.bg(accent(0.12)))
+    .active((s) => s.bg(accent(0.2)))
     .tooltip(tip)
     .child(new Icon(icon))
     .onClick(onClick);
@@ -198,7 +198,7 @@ function vmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandle {
   // (QEMU always does); it flips the console panel open/closed.
   const debugBtn = vmToolBtn("terminal", "Debug Console", () => monitorOpen.set(!monitorOpen.get()))
     .bindVisible(hasMonitor)
-    .selected(monitorOpen, (s) => s.bg(rAccent(0.2)));
+    .selected(monitorOpen, (s) => s.bg(accent(0.2)));
 
   const toolbar = new Toolbar();
   toolbar.children([
@@ -216,7 +216,7 @@ function vmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandle {
     .minH(0)
     .minW(0)
     .relative()
-    .bg(rHex("#000"))
+    .bg(hex("#000"))
     .clip();
 
   // ── Debug Console (the QEMU human monitor) ────────────────────────────────
@@ -231,8 +231,8 @@ function vmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandle {
   // the guest screen host's `#000` above), and tokens like fg()/accent() invert
   // in the light theme — dark text on the dark panel, unreadable (bug fixed
   // once already; don't "fix" these back to tokens).
-  const CONSOLE_TEXT = rHex("#c8c8c8"); // scrollback: fixed light grey
-  const CONSOLE_PROMPT = rHex("#8fd48f"); // live prompt + input chevron: terminal green
+  const CONSOLE_TEXT = hex("#c8c8c8"); // scrollback: fixed light grey
+  const CONSOLE_PROMPT = hex("#8fd48f"); // live prompt + input chevron: terminal green
   const scrollback = new Box().pre().color(CONSOLE_TEXT).bindText(scrollbackText);
   const partialLine = new Box().pre().color(CONSOLE_PROMPT).bindText(monitorPartial);
   const consoleScroll = new Box()
@@ -244,7 +244,7 @@ function vmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandle {
     .size(12)
     .lineHeight(1.35)
     .p(8)
-    .bg(rHex("#0a0a0a"))
+    .bg(hex("#0a0a0a"))
     .children([scrollback, partialLine]);
   // Stick to the live partial line as new output/echo arrives. Effects run
   // once while the view is still detached, so renderer commands must wait
@@ -272,20 +272,20 @@ function vmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandle {
     .items("center")
     .gap(6)
     .p(6)
-    .borderTop(rForeground(0.15))
-    .bg(rWindow())
+    .borderTop(fg(0.15))
+    .bg(bgWindow())
     .children([
       new Icon("chevron-right")
         .w(14)
         .h(14)
-        .color(rRgb(143, 212, 143)),
+        .color(rgb(143, 212, 143)),
       monitorInput,
     ]);
 
   const consolePanel = new Box()
     .flexCol()
     .minH(0)
-    .bg(rHex("#0a0a0a"))
+    .bg(hex("#0a0a0a"))
     .children([consoleScroll, inputRow]);
 
   // Screen on top, console below — a resizable, collapsible vertical split
@@ -317,7 +317,7 @@ function vmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandle {
     return new Span()
       .inlineFlex()
       .items("center")
-      .color(rForeground(0.45))
+      .color(fg(0.45))
       .tooltip(dev.label ?? DEVICE_TIP[dev.kind])
       .child(icon);
   }
@@ -364,9 +364,9 @@ function vmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandle {
     return new Span()
       .inlineFlex()
       .items("center")
-      .color(inserted ? rAccent(0.9) : rForeground(0.55))
+      .color(inserted ? accent(0.9) : fg(0.55))
       .cursor("pointer")
-      .hover((s) => s.color(rAccent(1)))
+      .hover((s) => s.color(accent(1)))
       .tooltip(`${dev.label ?? DEVICE_TIP[dev.kind]} — ${state}`)
       .child(icon)
       .onClick(openCdMenu);
@@ -380,7 +380,7 @@ function vmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandle {
     const inserted = cdMediaInserted.get();
     const busy = cdMediaBusy.get();
     const row = new Box().flexRow().items("center").gap(8);
-    if (list.length) row.borderLeft(rAccent(0.3)).padL(10).mL(4);
+    if (list.length) row.borderLeft(accent(0.3)).padL(10).mL(4);
     row.children(
       list.map((dev) =>
         dev.kind === "cdrom" && canCd ? cdControl(dev, inserted, busy) : indicator(dev),

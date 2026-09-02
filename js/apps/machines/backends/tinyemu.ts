@@ -21,9 +21,8 @@ import { TINYEMU_PROFILES, type TinyEmuConfig } from "./tinyemu-catalog.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
 import { createActivityEmitter } from "./device-activity.ts";
-import type { RBox as Box } from "../../../../sdk/gui/widgets/box.ts";
-import { RTerminalSurface as TerminalSurface } from "../../../../sdk/gui/widgets/terminal-surface.ts";
-import { rRgb } from "../../../../sdk/gui/widgets/widget.ts";
+import type { RBox as Box } from "../../../../sdk/gui/toolkit.ts";
+import { RTerminalSurface as TerminalSurface, rRgb as rgb } from "../../../../sdk/gui/toolkit.ts";
 import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 
 // Guest NIC MAC allocation on the shared vnet bridge — a module-level counter
@@ -128,7 +127,7 @@ export const tinyemuBackend: Backend = {
     })
       .absolute()
       .inset(0)
-      .bg(rRgb(0, 0, 0))
+      .bg(rgb(0, 0, 0))
       .p(4)
       .boxBorder();
     container.child(terminal);

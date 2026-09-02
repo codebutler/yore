@@ -7,12 +7,7 @@
 // fails the gate immediately.
 
 /** Logic-heavy class implementations that still live in the public index. */
-export const ALLOWED_LEGACY_TOOLKIT_CLASS_DECLARATIONS = new Set([
-  "Widget",
-  "Box",
-  "Window",
-  "SplitView",
-]);
+export const ALLOWED_LEGACY_TOOLKIT_CLASS_DECLARATIONS = new Set();
 
 /** Legacy class bindings still imported from the canonical toolkit index. */
 export const ALLOWED_LEGACY_TOOLKIT_IMPORTS = new Set([
@@ -58,8 +53,6 @@ export const ALLOWED_LEGACY_TOOLKIT_IMPORTS = new Set([
   "js/taskbar/volume.ts|Widget=Widget",
   "sdk/gui/menu.ts|Box=Box",
   "sdk/gui/menu.ts|Widget=Widget",
-  "sdk/gui/internal/reactive.ts|Box=Box",
-  "sdk/gui/internal/reactive.ts|Widget=Widget",
   "sdk/gui/window-surface.ts|Box=Box",
   "sdk/gui/window-surface.ts|Widget=Widget",
   "sdk/platform/native-canvas-widget.ts|Widget=Widget",

@@ -28,7 +28,7 @@ function sourceFiles(dir) {
 const guiFiles = sourceFiles(guiRoot);
 const legacyGuiFiles = guiFiles.filter((file) => {
   const path = relative(root, file);
-  return !path.startsWith("sdk/gui/retained-") && !path.startsWith("sdk/gui/widgets/");
+  return !path.startsWith("sdk/gui/widgets/");
 });
 const programFiles = sourceFiles(jsRoot);
 const parsed = new Map();
@@ -78,7 +78,8 @@ const categories = [
       ts.isStringLiteralLike(node.arguments[0]),
     ceilings: {
       "sdk/gui/menu.ts": 1,
-      "sdk/gui/toolkit.ts": 2,
+      "sdk/gui/internal/legacy/box.ts": 1,
+      "sdk/gui/internal/legacy/window.ts": 1,
       "sdk/gui/window-surface.ts": 6,
     },
   },
@@ -100,7 +101,11 @@ const categories = [
     hit: (node) =>
       ts.isPropertyAccessExpression(node) &&
       (node.name.text === "classList" || node.name.text === "cls"),
-    ceilings: { "sdk/gui/toolkit.ts": 15, "sdk/gui/window-surface.ts": 21 },
+    ceilings: {
+      "sdk/gui/internal/legacy/split-divider.ts": 1,
+      "sdk/gui/internal/legacy/widget.ts": 14,
+      "sdk/gui/window-surface.ts": 21,
+    },
   },
   {
     name: "selector-shaped GUI operation",
@@ -108,7 +113,7 @@ const categories = [
     hit: (node) =>
       isCallNamed(node, new Set(["querySelector", "querySelectorAll", "closest", "matches"])),
     ceilings: {
-      "sdk/gui/toolkit.ts": 7,
+      "sdk/gui/internal/legacy/widget.ts": 7,
       "sdk/gui/window-surface.ts": 5,
     },
   },
@@ -121,8 +126,8 @@ const categories = [
         new Set(["setAttribute", "getAttribute", "removeAttribute", "toggleAttribute"]),
       ),
     ceilings: {
+      "sdk/gui/internal/legacy/widget.ts": 19,
       "sdk/gui/menu.ts": 1,
-      "sdk/gui/toolkit.ts": 19,
       "sdk/gui/window-surface.ts": 27,
     },
   },
@@ -131,8 +136,8 @@ const categories = [
     files: guiFiles,
     hit: (node) => ts.isPropertyAccessExpression(node) && node.name.text === "style",
     ceilings: {
+      "sdk/gui/internal/legacy/widget.ts": 15,
       "sdk/gui/menu.ts": 2,
-      "sdk/gui/toolkit.ts": 15,
       "sdk/gui/window-surface.ts": 34,
     },
   },
@@ -142,10 +147,10 @@ const categories = [
     hit: (node) => ts.isIdentifier(node) && NATIVE_TYPES.has(node.text),
     ceilings: {
       "sdk/gui/desktop.ts": 1,
+      "sdk/gui/internal/legacy/widget.ts": 45,
       "sdk/gui/menu.ts": 8,
       "sdk/gui/style-rule.ts": 3,
       "sdk/gui/taskbar.ts": 2,
-      "sdk/gui/toolkit.ts": 45,
       "sdk/gui/window-surface.ts": 32,
     },
   },
@@ -154,8 +159,8 @@ const categories = [
     files: guiFiles,
     hit: (node) => isCallNamed(node, new Set(["addEventListener", "removeEventListener"])),
     ceilings: {
+      "sdk/gui/internal/legacy/widget.ts": 16,
       "sdk/gui/menu.ts": 2,
-      "sdk/gui/toolkit.ts": 16,
       "sdk/gui/window-surface.ts": 4,
     },
   },

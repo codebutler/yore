@@ -52,9 +52,14 @@ for (const path of tracked.stdout.split("\0").filter(Boolean)) {
 }
 
 const toolkit = readFileSync("sdk/gui/toolkit.ts", "utf8");
-if (/\bget\s+el\s*\(/.test(toolkit)) failures.push("sdk/gui/toolkit.ts: Widget.el getter returned");
-if (!/get\s+__deprecated_el\(\): HTMLElement/.test(toolkit)) {
-  failures.push("sdk/gui/toolkit.ts: approved deprecated getter is missing or changed");
+const widget = readFileSync("sdk/gui/internal/legacy/widget.ts", "utf8");
+if (/\bget\s+el\s*\(/.test(toolkit) || /\bget\s+el\s*\(/.test(widget)) {
+  failures.push("legacy Widget: Widget.el getter returned");
+}
+if (!/get\s+__deprecated_el\(\): HTMLElement/.test(widget)) {
+  failures.push(
+    "sdk/gui/internal/legacy/widget.ts: approved deprecated getter is missing or changed",
+  );
 }
 
 if (failures.length) {

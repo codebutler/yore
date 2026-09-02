@@ -1,4 +1,4 @@
-// Retained DataTable widget (#950).
+// Semantic DataTable widget.
 
 import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
 import { effect, type ReadSignal } from "../reactive.ts";
@@ -15,6 +15,7 @@ import { TableRow } from "./table-row.ts";
 import { Span } from "./span.ts";
 import {
   type DragSample,
+  type ContextPressSample,
   Widget,
   percent,
   accentColor,
@@ -40,6 +41,18 @@ export interface DataTableRowClickInfo {
   readonly ctrlOrMeta: boolean;
 }
 
+export interface DataTableRowContextMenuInfo {
+  readonly x: number;
+  readonly y: number;
+  readonly modifiers: ContextPressSample["modifiers"];
+}
+
+export interface DataTableBackgroundContextMenuInfo {
+  readonly x: number;
+  readonly y: number;
+  readonly modifiers: ContextPressSample["modifiers"];
+}
+
 interface DataTableColumnDrop {
   readonly id: string;
   readonly after: boolean;
@@ -51,6 +64,10 @@ export class DataTable<T = unknown> extends Box {
   #rowClass: ((row: T, index: number) => string | null) | null = null;
   #onRowClick: ((row: T, index: number, info: DataTableRowClickInfo) => void) | null = null;
   #onRowDoubleClick: ((row: T, index: number) => void) | null = null;
+  #configureRow: ((row: T, index: number, widget: TableRow) => void) | null = null;
+  #onRowContextMenu: ((row: T, index: number, info: DataTableRowContextMenuInfo) => void) | null =
+    null;
+  #onEmptyContextMenu: ((info: DataTableBackgroundContextMenuInfo) => void) | null = null;
   #renderedTable: Table | null = null;
   #columnCells = new Map<string, Widget[]>();
   #headerCells = new Map<string, TableHeaderCell>();
@@ -60,7 +77,19 @@ export class DataTable<T = unknown> extends Box {
 
   constructor() {
     super("scroll-region");
-    this.grow().minW(0).minH(0).scrollX().scrollY();
+    this.grow()
+      .minW(0)
+      .minH(0)
+      .scrollX()
+      .scrollY()
+      .onContextPress((event) => {
+        this.#onEmptyContextMenu?.({
+          x: event.clientX,
+          y: event.clientY,
+          modifiers: event.modifiers,
+        });
+        return { type: "consume" };
+      });
     this.#model = new TableGridModel<T>(() => this.#render());
   }
 
@@ -97,6 +126,26 @@ export class DataTable<T = unknown> extends Box {
 
   onRowDblClick(value: (row: T, index: number) => void): this {
     this.#onRowDoubleClick = value;
+    return this;
+  }
+
+  configureRow(value: (row: T, index: number, widget: TableRow) => void): this {
+    this.#configureRow = value;
+    this.#render();
+    return this;
+  }
+
+  onRowContextMenu(
+    value: (row: T, index: number, info: DataTableRowContextMenuInfo) => void,
+  ): this {
+    this.#onRowContextMenu = value;
+    this.#render();
+    return this;
+  }
+
+  onEmptyContextMenu(value: (info: DataTableBackgroundContextMenuInfo) => void): this {
+    this.#onEmptyContextMenu = value;
+    this.#render();
     return this;
   }
 
@@ -195,6 +244,14 @@ export class DataTable<T = unknown> extends Box {
           }),
         )
         .onDoubleClick(() => this.#onRowDoubleClick?.(value.original, index));
+      row.onContextPress((event) => {
+        this.#onRowContextMenu?.(value.original, index, {
+          x: event.clientX,
+          y: event.clientY,
+          modifiers: event.modifiers,
+        });
+        return { type: "consume" };
+      });
       const selected = this.#rowClass?.(value.original, index)
         ?.split(/\s+/)
         .includes("is-selected");
@@ -216,6 +273,7 @@ export class DataTable<T = unknown> extends Box {
         else cell.text(String(content ?? ""));
         row.child(cell);
       }
+      this.#configureRow?.(value.original, index, row);
       body.child(row);
     }
     this.#renderedTable = new Table()

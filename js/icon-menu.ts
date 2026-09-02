@@ -112,7 +112,21 @@ async function makeAlias(entry: IconEntry) {
   }
 }
 
-function renameEntry(entry: IconEntry, root: Node | undefined) {
+function renameEntry(
+  entry: IconEntry,
+  root: Node | undefined,
+  onRename?: (onCommit: (next: string) => void | Promise<void>) => void,
+) {
+  if (onRename) {
+    onRename(async (next) => {
+      try {
+        await vfsRenameById(entry.id, { name: next, parentId: undefined });
+      } catch (error) {
+        console.error("[icon-menu] rename failed:", error);
+      }
+    });
+    return;
+  }
   // Inline rename — the tile's name label flips to a text input,
   // commit/cancel via Enter/Escape (or blur). Renames by inode id
   // (id stays the same; only `name` changes), so any open editor /
@@ -168,7 +182,15 @@ export async function openIconMenu(
   x: number,
   y: number,
   entryArg: unknown,
-  { onOpen, root }: { onOpen?: (entry?: unknown) => void; root?: Node } = {},
+  {
+    onOpen,
+    onRename,
+    root,
+  }: {
+    onOpen?: (entry?: unknown) => void;
+    onRename?: (onCommit: (next: string) => void | Promise<void>) => void;
+    root?: Node;
+  } = {},
 ) {
   // Callers pass entries of varying shapes (and places-tree passes an
   // `unknown` vfsStat result) — narrow once here.
@@ -290,7 +312,7 @@ export async function openIconMenu(
     { separator: true },
     {
       label: "Rename",
-      action: () => renameEntry(entry, root),
+      action: () => renameEntry(entry, root, onRename),
       // Host folders can't be renamed — the File System Access API has
       // no directory move(); files rename fine.
       disabled: !writable || inTrash || (isHost && entry.type === "folder"),

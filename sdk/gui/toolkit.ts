@@ -86,8 +86,10 @@ export { Checkbox } from "./widgets/checkbox.ts";
 export { CodeBlock } from "./widgets/code-block.ts";
 export {
   DataTable,
+  type DataTableBackgroundContextMenuInfo,
   type DataTableColumn,
   type DataTableRowClickInfo,
+  type DataTableRowContextMenuInfo,
 } from "./widgets/data-table.ts";
 export { FieldLabel } from "./widgets/field-label.ts";
 export { FormRow } from "./widgets/form-row.ts";

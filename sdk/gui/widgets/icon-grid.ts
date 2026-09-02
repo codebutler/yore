@@ -1,4 +1,4 @@
-// Retained IconGrid widget (#950).
+// Semantic IconGrid widget (#950).
 
 import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
@@ -14,8 +14,10 @@ export interface IconGridTileOptions {
   readonly id: string;
   readonly selected?: boolean;
   readonly selectable?: boolean;
+  readonly dimmed?: boolean;
   readonly onOpen?: () => void;
   readonly onContext?: (point: { readonly x: number; readonly y: number }) => void;
+  readonly configure?: (tile: Widget) => void;
 }
 
 export interface IconGridKeyInput {
@@ -35,16 +37,17 @@ class IconGridTile extends Widget {
   constructor(
     readonly itemId: string,
     readonly isSelectable: boolean,
+    dimmed: boolean,
     content: Widget,
     actions: IconGridActions,
   ) {
     super("box", "icon-grid-tile");
-    this.semantics({ role: "gridcell", selected: false, disabled: !isSelectable })
+    this.semantics({ role: "gridcell", selected: false, disabled: dimmed })
       .noDrag()
       .onClick((event) => actions.press(this.itemId, event))
       .onContextPress((event) => actions.context(this.itemId, event))
       .child(content);
-    if (!isSelectable) this.opacity(0.45).cursor("default");
+    if (dimmed) this.opacity(0.45).cursor("default");
   }
 
   setSelected(value: boolean): void {
@@ -73,7 +76,7 @@ const ICON_GRID_DIRECTIONS: Readonly<Record<string, "left" | "right" | "up" | "d
     ArrowDown: "down",
   };
 
-/** Retained icon collection: stable tile nodes, toolkit-owned selection,
+/** Semantic icon collection: stable tile nodes, toolkit-owned selection,
  * typed spatial navigation, and marquee geometry. File drag/drop and inline
  * rename remain separate capabilities rather than native hooks on the grid. */
 export class IconGrid extends Widget {
@@ -115,15 +118,20 @@ export class IconGrid extends Widget {
   tile(content: Widget, opts: IconGridTileOptions): this {
     if (this.#records.has(opts.id)) throw new Error(`duplicate icon grid id: ${opts.id}`);
     const selectable = opts.selectable !== false;
-    const tile = new IconGridTile(opts.id, selectable, content, {
+    const tile = new IconGridTile(opts.id, selectable, opts.dimmed ?? !selectable, content, {
       press: (id, event) => this.#pressTile(id, event),
       context: (id, event) => this.#contextTile(id, event),
     });
+    opts.configure?.(tile);
     this.#records.set(opts.id, { tile, opts });
     if (selectable && opts.selected) this.#selection.add(opts.id);
     tile.setSelected(this.#selection.has(opts.id));
     this.append(tile);
     return this;
+  }
+
+  tileWidget(id: string): Widget | undefined {
+    return this.#records.get(id)?.tile;
   }
 
   value(ids: Iterable<string>): this {

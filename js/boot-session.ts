@@ -31,7 +31,7 @@ import { loginChime, logoutChime } from "./system-sounds.ts";
 import { confirmDialog } from "./dialog.ts";
 import { lockScreen } from "./screensaver-orchestrator.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
-import type { Widget } from "../sdk/gui/toolkit.ts";
+import type { RetainedNode } from "../sdk/gui/retained.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
 
 // Boot panels render their body (login form / warning) as sdk/gui toolkit
@@ -116,8 +116,8 @@ function mountPanel({
   onDismiss = null,
 }: {
   title: string;
-  body: Widget;
-  buttons: Widget;
+  body: RetainedNode;
+  buttons: RetainedNode;
   noClose?: boolean;
   onDismiss?: (() => unknown) | null;
 }) {
@@ -153,14 +153,14 @@ function mountPanel({
 // Reproduces css/yore-dialog.css's `.yore-dialog-body` exactly (16/16/18 padding,
 // 17px, line-height 1.3, pre-wrap) — the shared body-box recipe every panel
 // below starts from, mirroring js/dialog.js's `bodyBox`.
-function dialogBodyBox(Box: Toolkit["Box"]) {
+function dialogBodyBox(Box: Toolkit["RBox"]) {
   return new Box().padX(16).padT(16).padB(18).size(17).lineHeight(1.3).preWrap();
 }
 
 // Reproduces `.yore-actions.yore-dialog-buttons` exactly (end-aligned flex row,
 // 8px gap, 0/12/12 padding) — the shared button-row recipe, mirroring
 // js/dialog.js's `btnsBox`.
-function dialogButtonsBox(Box: Toolkit["Box"]) {
+function dialogButtonsBox(Box: Toolkit["RBox"]) {
   return new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
 }
 
@@ -182,7 +182,17 @@ export function showLogin({
   if (ownCurtain) logoutChime();
   return new Promise<void>((resolve) => {
     loadToolkit().then((tk) => {
-      const { Box, Label, Input, Button, Icon, signal, rRgb } = tk;
+      const {
+        RBox: Box,
+        Label,
+        Input,
+        Button,
+        Icon,
+        rAccent: accent,
+        rRgb: rgb,
+        rTransparent: transparent,
+        px,
+      } = tk;
 
       // Win2000 logon proportions: edge-to-edge branded banner, then a padded
       // form with the label sitting LEFT of the field (not stacked above it).
@@ -203,26 +213,44 @@ export function showLogin({
         .w(48)
         .h(48)
         .flexNone()
-        .color(rRgb(255, 255, 255));
+        .color(rgb(255, 255, 255));
       const brandName = new Box().size(22).lineHeight(1.15).weight(700).text("YoreOS");
       const brandSub = new Box().size(13).mT(2).opacity(0.85).text("Built on Web Technology");
       const brand = new Box()
-        .color("#fff")
-        .bindStyle("text-shadow", signal("1px 1px 0 rgb(0 0 0 / 0.35)"))
+        .color(rgb(255, 255, 255))
+        .textShadow(rgb(0, 0, 0, 0.35), 1, 1)
         .child(brandName)
         .child(brandSub);
-      const banner = new Box()
-        .bg(
-          "repeating-linear-gradient(0deg, transparent 0px, transparent 1px, rgb(255 255 255 / 0.04) 1px, rgb(255 255 255 / 0.04) 2px), linear-gradient(135deg, rgb(var(--c-accent) / 0.85), rgb(var(--c-accent) / 0.35))",
-        )
+      const bannerContent = new Box()
+        .relative()
+        .z(1)
         .flexRow()
         .items("center")
         .gap(14)
-        .padX(16)
-        .padY(14)
-        .border("rgb(var(--c-accent) / 0.45)")
         .child(logo)
         .child(brand);
+      const bannerTexture = new Box()
+        .absolute()
+        .inset()
+        .noPointer()
+        .repeatingLinearGradient(0, [
+          { color: transparent(), position: px(0) },
+          { color: transparent(), position: px(1) },
+          { color: rgb(255, 255, 255, 0.04), position: px(1) },
+          { color: rgb(255, 255, 255, 0.04), position: px(2) },
+        ]);
+      const banner = new Box()
+        .relative()
+        .linearGradient(135, [
+          { color: accent(0.85), position: 0 },
+          { color: accent(0.35), position: 100 },
+        ])
+        .flexRow()
+        .items("center")
+        .padX(16)
+        .padY(14)
+        .border(accent(0.45))
+        .children([bannerTexture, bannerContent]);
       bodyBox.child(banner);
 
       // Win2000 puts "User name:" to the LEFT of the field on one row.
@@ -414,7 +442,7 @@ export function showLogOffDialog() {
 
   return new Promise<void>((resolve) => {
     loadToolkit().then((tk) => {
-      const { Box, Para, Select, Button, rForeground, em } = tk;
+      const { RBox: Box, Para, Select, Button, rForeground: fg, em } = tk;
 
       const bodyBox = dialogBodyBox(Box);
 
@@ -429,7 +457,7 @@ export function showLogOffDialog() {
       select.value("logoff");
       bodyBox.child(select);
 
-      const desc = new Para().m(0).minH(em(2.4)).size(15).color(rForeground(0.7));
+      const desc = new Para().m(0).minH(em(2.4)).size(15).color(fg(0.7));
       bodyBox.child(desc);
 
       const syncDesc = () => {
@@ -501,7 +529,7 @@ function mobileWarningDismissed() {
 function showMobileWarning() {
   return new Promise<void>((resolve) => {
     loadToolkit().then((tk) => {
-      const { Box, Para, Checkbox, Button } = tk;
+      const { RBox: Box, Para, Checkbox, Button } = tk;
 
       const bodyBox = dialogBodyBox(Box);
 

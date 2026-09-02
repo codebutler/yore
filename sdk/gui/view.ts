@@ -12,7 +12,6 @@
 // together. This is the deliberate DOM adaptation: GPUI's authoring structure
 // without the immediate-mode redraw that would blow away live DOM state.
 
-import type { Widget } from "./toolkit.ts";
 import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 import { signal, root as ownerRoot, untrack, type Dispose } from "./reactive.ts";
 import { RetainedNode } from "./retained.ts";
@@ -91,7 +90,7 @@ export interface ViewCx {
 // A view setup: runs once, wires the retained tree, and returns its root widget
 // plus any app-facing handle (an engine, a focusInput, …). Mirrors a Solid
 // component — a function, not a class with render().
-export type ViewRoot = Widget | RetainedNode;
+export type ViewRoot = RetainedNode;
 export type ViewSetup<H extends { root: ViewRoot }> = (cx: ViewCx) => H;
 
 // One parsed keymap chord. `mod` means ctrl-or-meta (the cross-platform
@@ -184,9 +183,8 @@ export function mountView<H extends { root: ViewRoot }>(
     disposeOwner = d;
     handle = setup(cx);
   });
-  if (handle.root instanceof RetainedNode) handle.root.own(disposeOwner);
-  const disposeRoot =
-    handle.root instanceof RetainedNode ? chrome.mountRetained(handle.root) : () => {};
+  handle.root.own(disposeOwner);
+  const disposeRoot = chrome.mountRetained(handle.root);
   let disposed = false;
   const dispose = () => {
     if (disposed) return;

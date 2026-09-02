@@ -1,0 +1,39 @@
+js/taskbar/tray.ts
+  s_0599f212d2213c::t_d1c55b933d8e46 11,21,72
+js/apps/burst/panels.ts
+  s_0599f212d2213c::t_aa144fe52a4852 201,222,854
+  s_0599f212d2213c::t_6b5afaa48e09e6 236
+  s_0599f212d2213c::t_5fb4301eef2dd6 41-42
+  s_0599f212d2213c::t_0f57212beac699 38
+  s_0599f212d2213c::t_47cda4dd7a3f7a 35
+  s_0599f212d2213c::t_3f0a9196d3c9f9 27,46
+scripts/visual/capture-shell.mjs
+  s_0599f212d2213c::t_4d925861c4a0be 33,35
+js/apps/terminal/view.ts
+  s_0599f212d2213c::t_0f21d1de0d4cee 25,103-104,110-111
+  s_0599f212d2213c::t_c47f0b15cdce49 16,28,31,120
+  s_0599f212d2213c::t_d8a8cee9c167c7 95
+js/taskbar/quick-launch.ts
+  s_0599f212d2213c::t_d238f40a0e8552 23,378
+  s_0599f212d2213c::t_f8dc4e3955add1 24,27,31-32,226,294,296,302
+  s_0599f212d2213c::t_70371294bbf536 21,190,213,217,235,397
+  s_0599f212d2213c::t_9b87a9eeeecda1 295,297-301,329-333
+  s_0599f212d2213c::t_b599c4cad68745 345
+  s_0599f212d2213c::t_e9565cb4fed351 268,270-285,287-288,290-292
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "a84d774c6b60b8745b8e0f4d083a2d3dd41ed4df",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

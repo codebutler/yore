@@ -1,8 +1,8 @@
 // Retained Row widget (#950).
 
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RRow extends RWidget {
+export class Row extends Widget {
   constructor() {
     super("row");
     this.flexRow();

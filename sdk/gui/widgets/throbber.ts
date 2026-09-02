@@ -1,14 +1,14 @@
 // Retained compact activity glyph.
 
 import { effect, type ReadSignal } from "../reactive.ts";
-import { RBox } from "./box.ts";
-import { RIcon } from "./icon.ts";
+import { Box } from "./box.ts";
+import { Icon } from "./icon.ts";
 
-export class RThrobber extends RBox {
+export class Throbber extends Box {
   constructor(icon: string) {
     super("throbber");
     this.inlineFlex().justify("center");
-    this.child(new RIcon(icon).w(18).h(18));
+    this.child(new Icon(icon).w(18).h(18));
   }
 
   bindLoading(source: ReadSignal<boolean>): this {

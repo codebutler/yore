@@ -3,11 +3,11 @@
 import type { RetainedEvent, RetainedEventResponse } from "../../platform/renderer/types.ts";
 import { effect, root as ownerRoot, signal, type ReadSignal } from "../reactive.ts";
 import { RetainedKeyedChildren, RetainedNode } from "../retained.ts";
-import { RListRow } from "./list-row.ts";
+import { ListRow } from "./list-row.ts";
 import { SelectionModel } from "./selection-model.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RList<T, K = T> extends RWidget {
+export class List<T, K = T> extends Widget {
   #source: ReadSignal<readonly T[]> | null;
   #key: (value: T) => unknown = (value) => value;
   #row: ((value: ReadSignal<T>) => RetainedNode) | null = null;
@@ -29,10 +29,10 @@ export class RList<T, K = T> extends RWidget {
     return this;
   }
 
-  key<NextKey>(key: (value: T) => NextKey): RList<T, NextKey> {
+  key<NextKey>(key: (value: T) => NextKey): List<T, NextKey> {
     if (this.#wired) throw new Error("retained list key is already active");
     this.#key = key;
-    return this as unknown as RList<T, NextKey>;
+    return this as unknown as List<T, NextKey>;
   }
 
   row(render: (value: ReadSignal<T>) => RetainedNode): this {
@@ -60,11 +60,11 @@ export class RList<T, K = T> extends RWidget {
           keyed.reconcile(source.get(), this.#key, (value) => {
             const recordKey = this.#key(value);
             const current = signal(value);
-            let row!: RListRow;
+            let row!: ListRow;
             let disposeScope!: () => void;
             ownerRoot((dispose) => {
               disposeScope = dispose;
-              row = new RListRow().semantics({ role: "listitem" });
+              row = new ListRow().semantics({ role: "listitem" });
               row.child(render(current));
               row.own(
                 effect(() => {

@@ -2,27 +2,27 @@
 
 import { computed, effect, root as ownerRoot, signal, type ReadSignal } from "../reactive.ts";
 import { RetainedKeyedChildren, RetainedNode } from "../retained.ts";
-import { RBox } from "./box.ts";
-import { RSpan } from "./span.ts";
-import { RWidget, rAccent, rForeground } from "./widget.ts";
+import { Box } from "./box.ts";
+import { Span } from "./span.ts";
+import { Widget, accentColor, foregroundColor } from "./widget.ts";
 
-export interface RSelectListItem<T = string> {
+export interface SelectListItem<T = string> {
   readonly id: T;
   readonly label: string;
   readonly leading?: RetainedNode;
 }
 
-export interface RSelectListOptions<T> {
+export interface SelectListOptions<T> {
   readonly onChange?: (id: T) => void;
   readonly empty?: string;
 }
 
-class RSelectListRow<T> extends RBox {
-  readonly #item: ReturnType<typeof signal<RSelectListItem<T>>>;
-  readonly #label = new RSpan().ellipsis();
+class SelectListRow<T> extends Box {
+  readonly #item: ReturnType<typeof signal<SelectListItem<T>>>;
+  readonly #label = new Span().ellipsis();
   #leading: RetainedNode | null = null;
 
-  constructor(item: RSelectListItem<T>, current: ReadSignal<T | null>, onChange?: (id: T) => void) {
+  constructor(item: SelectListItem<T>, current: ReadSignal<T | null>, onChange?: (id: T) => void) {
     super();
     this.#item = signal(item);
     const selected = computed(() => current.get() === this.#item.get().id);
@@ -31,10 +31,10 @@ class RSelectListRow<T> extends RBox {
       .padX(10)
       .padY(3)
       .cursor("pointer")
-      .color(rForeground(0.85))
+      .color(foregroundColor(0.85))
       .ellipsis()
-      .hover((style) => style.bg(rAccent(0.1)))
-      .selected(selected, (style) => style.bg(rAccent(0.28)).color(rForeground()))
+      .hover((style) => style.bg(accentColor(0.1)))
+      .selected(selected, (style) => style.bg(accentColor(0.28)).color(foregroundColor()))
       .semantics({ role: "option", selected: selected.get() })
       .child(this.#label)
       .onClick(() => onChange?.(this.#item.get().id));
@@ -48,7 +48,7 @@ class RSelectListRow<T> extends RBox {
     );
   }
 
-  update(item: RSelectListItem<T>): void {
+  update(item: SelectListItem<T>): void {
     this.#item.set(item);
   }
 
@@ -63,16 +63,16 @@ class RSelectListRow<T> extends RBox {
 const EMPTY_ROW = Symbol("select-list-empty");
 
 /** A reactive single-column listbox with keyed, identity-preserving rows. */
-export class RSelectList<T = string> extends RWidget {
+export class SelectList<T = string> extends Widget {
   constructor(
-    items: ReadSignal<readonly RSelectListItem<T>[]>,
+    items: ReadSignal<readonly SelectListItem<T>[]>,
     current: ReadSignal<T | null>,
-    options: RSelectListOptions<T> = {},
+    options: SelectListOptions<T> = {},
   ) {
     super("list");
     this.p(0).size(16).semantics({ role: "listbox" });
 
-    type Row = RSelectListItem<T> | { readonly empty: true; readonly label: string };
+    type Row = SelectListItem<T> | { readonly empty: true; readonly label: string };
     const rows = computed<readonly Row[]>(() => {
       const values = items.get();
       return values.length
@@ -90,20 +90,20 @@ export class RSelectList<T = string> extends RWidget {
             (item) => {
               if ("empty" in item) {
                 return {
-                  node: new RBox()
+                  node: new Box()
                     .italic()
-                    .color(rForeground(0.5))
+                    .color(foregroundColor(0.5))
                     .padX(10)
                     .padY(3)
                     .align("center")
                     .text(item.label),
                 };
               }
-              let row!: RSelectListRow<T>;
+              let row!: SelectListRow<T>;
               let disposeScope!: () => void;
               ownerRoot((dispose) => {
                 disposeScope = dispose;
-                row = new RSelectListRow(item, current, options.onChange);
+                row = new SelectListRow(item, current, options.onChange);
               });
               return {
                 node: row,

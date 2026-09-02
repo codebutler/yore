@@ -1,8 +1,8 @@
 // Retained AudioPlayer widget (#950).
 
-import { RMediaPlayer } from "./media-player.ts";
+import { MediaPlayer } from "./media-player.ts";
 
-export class RAudioPlayer extends RMediaPlayer {
+export class AudioPlayer extends MediaPlayer {
   constructor() {
     super("audio");
   }

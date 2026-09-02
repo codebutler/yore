@@ -2,22 +2,20 @@
 
 import type { RetainedEventResponse } from "../../platform/renderer/types.ts";
 import { signal } from "../reactive.ts";
-import { RBox } from "./box.ts";
-import { RIcon } from "./icon.ts";
-import { RSpan } from "./span.ts";
-import { type ContextPressSample, type DragSample, RWidget, insets, rAccent } from "./widget.ts";
+import { Box } from "./box.ts";
+import { Icon } from "./icon.ts";
+import { Span } from "./span.ts";
+import { type ContextPressSample, type DragSample, Widget, insets, accentColor } from "./widget.ts";
 
-export interface RTreeNode {
+export interface TreeNode {
   readonly id: string;
   readonly label: string;
   readonly icon?: string;
   readonly count?: number;
-  readonly children?: RTreeNode[];
+  readonly children?: TreeNode[];
 }
 
-export type TreeNode = RTreeNode;
-
-export function treeBranchIds(nodes: readonly RTreeNode[]): string[] {
+export function treeBranchIds(nodes: readonly TreeNode[]): string[] {
   const result: string[] = [];
   for (const node of nodes) {
     if (!node.children) continue;
@@ -26,32 +24,32 @@ export function treeBranchIds(nodes: readonly RTreeNode[]): string[] {
   return result;
 }
 
-type RTreeDropTarget = string | null | undefined;
-type RTreeContext = { kind: "branch" | "leaf" | "root"; id: string; x: number; y: number };
+type TreeDropTarget = string | null | undefined;
+type TreeContext = { kind: "branch" | "leaf" | "root"; id: string; x: number; y: number };
 
-interface RTreeRowActions {
+interface TreeRowActions {
   select(id: string): RetainedEventResponse;
   toggle(id: string): RetainedEventResponse | void;
   context(id: string, event: ContextPressSample): RetainedEventResponse;
   drag(id: string, event: DragSample): RetainedEventResponse | void;
 }
 
-class RTreeRow extends RBox {
-  readonly #twisty = new RIcon("").w(14).h(14).flexNone().opacity(0.7);
-  readonly #nodeIcon = new RIcon("").w(16).h(16).flexNone();
-  readonly #label = new RSpan().grow().minW(0).ellipsis();
-  readonly #count = new RSpan()
+class TreeRow extends Box {
+  readonly #twisty = new Icon("").w(14).h(14).flexNone().opacity(0.7);
+  readonly #nodeIcon = new Icon("").w(16).h(16).flexNone();
+  readonly #label = new Span().grow().minW(0).ellipsis();
+  readonly #count = new Span()
     .opacity(0.55)
     .size(12)
     .tabularNums()
     .flexNone()
     .layout({ margin: insets(0, 0, 0, 2) });
   readonly #selected = signal(false);
-  #node: RTreeNode;
+  #node: TreeNode;
 
   constructor(
-    node: RTreeNode,
-    private readonly actions: RTreeRowActions,
+    node: TreeNode,
+    private readonly actions: TreeRowActions,
   ) {
     super();
     this.#node = node;
@@ -60,8 +58,8 @@ class RTreeRow extends RBox {
       .padY(1)
       .padR(4)
       .cursor("pointer")
-      .hover((style) => style.bg(rAccent(0.08)))
-      .selected(this.#selected, (style) => style.bg(rAccent(0.22)))
+      .hover((style) => style.bg(accentColor(0.08)))
+      .selected(this.#selected, (style) => style.bg(accentColor(0.22)))
       .onClick(() => this.actions.select(this.#node.id))
       .onContextPress((event) => this.actions.context(this.#node.id, event))
       .onDrag((event) => this.actions.drag(this.#node.id, event));
@@ -75,7 +73,7 @@ class RTreeRow extends RBox {
     return this.#node.id;
   }
 
-  update(node: RTreeNode, depth: number, expanded: boolean, selected: boolean, dnd: boolean): void {
+  update(node: TreeNode, depth: number, expanded: boolean, selected: boolean, dnd: boolean): void {
     this.#node = node;
     const branch = node.children !== undefined;
     this.padL(4 + depth * 12)
@@ -98,22 +96,22 @@ class RTreeRow extends RBox {
 
   dropTarget(value: boolean): void {
     this.paint({
-      outline: value ? { width: 1, color: rAccent(0.85), offset: -1 } : undefined,
+      outline: value ? { width: 1, color: accentColor(0.85), offset: -1 } : undefined,
     });
   }
 }
 
-export class RTree extends RWidget {
-  #nodes: readonly RTreeNode[] = [];
+export class Tree extends Widget {
+  #nodes: readonly TreeNode[] = [];
   #expanded = new Set<string>();
   #selected: string | null = null;
   #dndEnabled = false;
   #dragId: string | null = null;
-  #rows = new Map<string, RTreeRow>();
-  #visibleRows: RTreeRow[] = [];
+  #rows = new Map<string, TreeRow>();
+  #visibleRows: TreeRow[] = [];
   #selectCallbacks: Array<(id: string, kind: "branch" | "leaf") => void> = [];
   #toggleCallbacks: Array<(id: string, expanded: boolean) => void> = [];
-  #contextCallbacks: Array<(detail: RTreeContext) => void> = [];
+  #contextCallbacks: Array<(detail: TreeContext) => void> = [];
   #moveCallbacks: Array<(sourceId: string, targetId: string | null) => void> = [];
   #keyCallbacks: Array<(key: string, preventDefault: () => void) => void> = [];
 
@@ -144,7 +142,7 @@ export class RTree extends RWidget {
     });
   }
 
-  nodes(value: readonly RTreeNode[]): this {
+  nodes(value: readonly TreeNode[]): this {
     this.#nodes = value;
     this.#render();
     return this;
@@ -185,7 +183,7 @@ export class RTree extends RWidget {
     return this;
   }
 
-  onContext(callback: (detail: RTreeContext) => void): this {
+  onContext(callback: (detail: TreeContext) => void): this {
     this.#contextCallbacks.push(callback);
     return this;
   }
@@ -202,7 +200,7 @@ export class RTree extends RWidget {
 
   #render(): void {
     const known = new Set<string>();
-    const visit = (nodes: readonly RTreeNode[]): void => {
+    const visit = (nodes: readonly TreeNode[]): void => {
       for (const node of nodes) {
         if (known.has(node.id)) throw new Error(`duplicate tree node id: ${node.id}`);
         known.add(node.id);
@@ -210,7 +208,7 @@ export class RTree extends RWidget {
       }
     };
     visit(this.#nodes);
-    const rows: RTreeRow[] = [];
+    const rows: TreeRow[] = [];
     this.#renderNodes(this.#nodes, 0, rows);
     this.#visibleRows = rows;
     this.replaceChildren(rows);
@@ -221,13 +219,13 @@ export class RTree extends RWidget {
     }
   }
 
-  #renderNodes(nodes: readonly RTreeNode[], depth: number, rows: RTreeRow[]): void {
+  #renderNodes(nodes: readonly TreeNode[], depth: number, rows: TreeRow[]): void {
     for (const node of nodes) {
       const branch = node.children !== undefined;
       const open = branch && this.#expanded.has(node.id);
       let row = this.#rows.get(node.id);
       if (!row) {
-        row = new RTreeRow(node, {
+        row = new TreeRow(node, {
           select: (id) => this.#selectRow(id),
           toggle: (id) => this.#toggleTwisty(id),
           context: (id, event) => this.#contextRow(id, event),
@@ -241,7 +239,7 @@ export class RTree extends RWidget {
     }
   }
 
-  #find(id: string, nodes: readonly RTreeNode[] = this.#nodes): RTreeNode | null {
+  #find(id: string, nodes: readonly TreeNode[] = this.#nodes): TreeNode | null {
     for (const node of nodes) {
       if (node.id === id) return node;
       if (node.children) {
@@ -269,7 +267,7 @@ export class RTree extends RWidget {
     return { type: "consume" };
   }
 
-  #toggle(node: RTreeNode): void {
+  #toggle(node: TreeNode): void {
     const expanded = !this.#expanded.has(node.id);
     if (expanded) this.#expanded.add(node.id);
     else this.#expanded.delete(node.id);
@@ -320,7 +318,7 @@ export class RTree extends RWidget {
     return { type: "consume" };
   }
 
-  #dropTargetAt(x: number, y: number): RTreeDropTarget {
+  #dropTargetAt(x: number, y: number): TreeDropTarget {
     const root = this.measure();
     if (x < root.left || x > root.right || y < root.top || y > root.bottom) return undefined;
     for (const row of this.#visibleRows) {
@@ -340,7 +338,7 @@ export class RTree extends RWidget {
     return ancestor?.children ? this.#containsId(ancestor.children, candidateId) : false;
   }
 
-  #containsId(nodes: readonly RTreeNode[], id: string): boolean {
+  #containsId(nodes: readonly TreeNode[], id: string): boolean {
     for (const node of nodes) {
       if (node.id === id) return true;
       if (node.children && this.#containsId(node.children, id)) return true;
@@ -348,9 +346,9 @@ export class RTree extends RWidget {
     return false;
   }
 
-  #showDrop(target: RTreeDropTarget): void {
+  #showDrop(target: TreeDropTarget): void {
     this.paint({
-      outline: target === null ? { width: 1, color: rAccent(0.85), offset: -1 } : undefined,
+      outline: target === null ? { width: 1, color: accentColor(0.85), offset: -1 } : undefined,
     });
     for (const [id, row] of this.#rows) row.dropTarget(target === id);
   }

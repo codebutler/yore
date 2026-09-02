@@ -1033,14 +1033,11 @@ const SCENES = [
     keyDelayMs: 300,
     waitAfterKey: { selector: ".yore-context-menu", count: 2 },
     open: async () => {
-      const [{ openContextMenu }, { Icon }] = await Promise.all([
+      const [{ openContextMenu }, toolkit] = await Promise.all([
         import("/sdk/gui/menu.ts"),
         import("/sdk/gui/toolkit.ts"),
       ]);
-      const retained = await import("/sdk/gui/retained-widgets.ts")
-        .then(() => true)
-        .catch(() => false);
-      const icon = (name) => (retained ? new Icon(name) : `px-${name}`);
+      const icon = (name) => (toolkit.RWidget ? new toolkit.Icon(name) : `px-${name}`);
       openContextMenu(420, 320, [
         {
           label: "Open With",

@@ -1,8 +1,8 @@
 // Retained HtmlDocument widget (#950).
 
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RHtmlDocument extends RWidget {
+export class HtmlDocument extends Widget {
   constructor(profile: "markdown") {
     super("html-document");
     this.content({ htmlProfile: profile });

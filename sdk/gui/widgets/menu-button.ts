@@ -1,28 +1,28 @@
 // Retained MenuButton widget (#950).
 
 import type { MenuHandle, MenuItem } from "../menu.ts";
-import { RSpan } from "./span.ts";
-import { RToolButton } from "./tool-button.ts";
+import { Span } from "./span.ts";
+import { ToolButton } from "./tool-button.ts";
 import type { PressSample } from "./widget.ts";
 
-export type RMenuButtonItems = readonly unknown[] | Promise<readonly unknown[]>;
+export type MenuButtonItems = readonly unknown[] | Promise<readonly unknown[]>;
 
 /** A toolbar button that owns an anchored popup menu. */
-export class RMenuButton extends RToolButton {
-  #items: (() => RMenuButtonItems) | null = null;
+export class MenuButton extends ToolButton {
+  #items: (() => MenuButtonItems) | null = null;
   #handle: MenuHandle | null = null;
   #open = false;
   #request = 0;
 
   constructor(label?: string) {
     super(label);
-    this.child(new RSpan("▾").inlineFlex().mL(4).size(11).lineHeight(1).opacity(0.7));
+    this.child(new Span("▾").inlineFlex().mL(4).size(11).lineHeight(1).opacity(0.7));
     this.semantics({ expanded: false });
     this.onClick((event) => this.#toggle(event));
     this.own(() => this.#close());
   }
 
-  menu(items: () => RMenuButtonItems): this {
+  menu(items: () => MenuButtonItems): this {
     this.#items = items;
     return this;
   }

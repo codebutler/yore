@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../retained.ts";
-import { RRichTextEditor } from "./rich-text-editor.ts";
+import { RichTextEditor } from "./rich-text-editor.ts";
 
 test("RichTextEditor retains only its closed capability profile", () => {
-  const editor = new RRichTextEditor("word-processor");
+  const editor = new RichTextEditor("word-processor");
 
   expect(editor.snapshot()).toMatchObject({
     kind: "rich-text-editor",
@@ -16,7 +16,7 @@ test("RichTextEditor retains only its closed capability profile", () => {
 
 test("RichTextEditor routes document commands through its mounted renderer", () => {
   const renderer = new RecordingRenderer();
-  const editor = new RRichTextEditor("word-processor");
+  const editor = new RichTextEditor("word-processor");
   editor.mount(renderer, "page");
 
   editor.setHtml("<p>Hello</p>").format("bold").setEditable(false);
@@ -47,7 +47,7 @@ test("RichTextEditor routes document commands through its mounted renderer", () 
 
 test("RichTextEditor converts renderer events into typed domain callbacks", () => {
   const renderer = new RecordingRenderer();
-  const editor = new RRichTextEditor("word-processor");
+  const editor = new RichTextEditor("word-processor");
   let inputType = "";
   editor
     .onInput((sample) => void (inputType = sample.inputType))

@@ -1,10 +1,10 @@
 // Retained source-compatible Img widget (#950).
 
 import type { ReadSignal } from "../reactive.ts";
-import { RImage } from "./image.ts";
+import { Image } from "./image.ts";
 
 /** The legacy Img authoring contract backed entirely by retained image state. */
-export class RImg extends RImage {
+export class Img extends Image {
   constructor() {
     super();
     this.content({ imageLoading: "lazy" }).fill().pixelated().fit("contain");

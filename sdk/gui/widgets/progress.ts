@@ -1,9 +1,9 @@
-// Retained RProgress widget infrastructure (#950).
+// Progress widget infrastructure (#950).
 
 import { effect, type ReadSignal } from "../reactive.ts";
-import { RWidget, rForeground } from "./widget.ts";
+import { Widget, foregroundColor } from "./widget.ts";
 
-export class RProgress extends RWidget {
+export class Progress extends Widget {
   #value: number | null;
   #max: number;
 
@@ -26,7 +26,7 @@ export class RProgress extends RWidget {
   }
 
   chunky(): this {
-    return this.paint({ recipe: "progress-chunky" }).h(18).border(rForeground(0.4));
+    return this.paint({ recipe: "progress-chunky" }).h(18).border(foregroundColor(0.4));
   }
 
   fraction(value: number): this {

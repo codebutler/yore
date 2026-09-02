@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../retained.ts";
-import { RGhostButton } from "./ghost-button.ts";
-import { rInherit } from "./widget.ts";
+import { GhostButton } from "./ghost-button.ts";
+import { inheritColor } from "./widget.ts";
 
 const bounds = { left: 10, top: 20, right: 40, bottom: 50, width: 30, height: 30 };
 const modifiers = { shift: false, alt: false, ctrl: true, meta: false };
 
 test("GhostButton preserves the semantic label constructor and fluent compatibility", () => {
-  const button = new RGhostButton("Close").color(rInherit()).tabIndex(-1).hidden();
+  const button = new GhostButton("Close").color(inheritColor()).tabIndex(-1).hidden();
 
   expect(button.state.content.text).toBe("Close");
   expect(button.state.paint.recipe).toBe("ghost-button");
@@ -21,7 +21,7 @@ test("GhostButton preserves the semantic label constructor and fluent compatibil
 test("GhostButton projects renderer-neutral pointer presses into the fluent event shape", () => {
   const renderer = new RecordingRenderer();
   const samples: Array<{ left: number; bottom: number; ctrl: boolean }> = [];
-  const button = new RGhostButton().onPointerPress((event) => {
+  const button = new GhostButton().onPointerPress((event) => {
     samples.push({ left: event.left, bottom: event.bottom, ctrl: event.ctrl });
     event.preventDefault();
     event.consume();
@@ -52,7 +52,7 @@ test("GhostButton projects renderer-neutral pointer presses into the fluent even
 test("GhostButton click callbacks expose flattened anchor bounds", () => {
   const renderer = new RecordingRenderer();
   const samples: Array<{ left: number; bottom: number }> = [];
-  const button = new RGhostButton().onClick((event) => {
+  const button = new GhostButton().onClick((event) => {
     samples.push({ left: event.left, bottom: event.bottom });
   });
   const mounted = button.mount(renderer, "root");

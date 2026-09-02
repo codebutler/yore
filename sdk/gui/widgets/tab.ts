@@ -1,14 +1,14 @@
 // Retained tab item infrastructure (#950).
 
 import type { ReadSignal, Signal } from "../reactive.ts";
-import { RBox } from "./box.ts";
-import type { RTabOption, RTabsOptions } from "./tabs-types.ts";
+import { Box } from "./box.ts";
+import type { TabOption, TabsOptions } from "./tabs-types.ts";
 
-export class RTab<T extends string> extends RBox {
+export class Tab<T extends string> extends Box {
   constructor(
-    option: RTabOption<T>,
+    option: TabOption<T>,
     current: Signal<T>,
-    variant: RTabsOptions["variant"],
+    variant: TabsOptions["variant"],
     onActivate?: (value: T) => void,
   ) {
     super(variant === "subtle" ? "tab-subtle" : "tab");

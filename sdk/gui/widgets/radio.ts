@@ -1,8 +1,8 @@
 // Retained Radio widget infrastructure (#950).
 
-import { RCheckControl } from "./check-control.ts";
+import { CheckControl } from "./check-control.ts";
 
-export class RRadio extends RCheckControl {
+export class Radio extends CheckControl {
   constructor(checked = false) {
     super("radio", checked);
   }

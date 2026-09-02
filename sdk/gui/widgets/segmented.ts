@@ -1,26 +1,26 @@
-// Retained RSegmented widget infrastructure (#950).
+// Segmented widget infrastructure (#950).
 
 import type { ReadSignal, Signal } from "../reactive.ts";
-import { RBox } from "./box.ts";
-import { RButton } from "./button.ts";
+import { Box } from "./box.ts";
+import { Button } from "./button.ts";
 
-export interface RSegmentedOptions<T> {
+export interface SegmentedOptions<T> {
   readonly variant?: "tabs" | "pill";
   readonly onChange?: (value: T) => void;
 }
 
-export class RSegmented<T extends string> extends RBox {
+export class Segmented<T extends string> extends Box {
   constructor(
     options: readonly { value: T; label: string }[],
     current: Signal<T>,
-    opts: RSegmentedOptions<T> = {},
+    opts: SegmentedOptions<T> = {},
   ) {
     const pill = opts.variant === "pill";
     super(pill ? "segmented-pill-bar" : "segmented-bar");
     for (const option of options) {
       const selected: ReadSignal<boolean> = { get: () => current.get() === option.value };
       this.child(
-        new RButton(pill ? "segmented-pill-item" : "segmented-item")
+        new Button(pill ? "segmented-pill-item" : "segmented-item")
           .text(option.label)
           .bindPressed(selected)
           .onClick(() => {

@@ -1,8 +1,8 @@
 // Retained GhostButton widget (#950).
 
-import { RButton } from "./button.ts";
+import { Button } from "./button.ts";
 
-export class RGhostButton extends RButton {
+export class GhostButton extends Button {
   constructor(label?: string) {
     super("ghost-button");
     if (label !== undefined) this.text(label);

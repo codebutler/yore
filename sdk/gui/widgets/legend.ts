@@ -1,8 +1,8 @@
 // Retained Legend widget (#950).
 
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RLegend extends RWidget {
+export class Legend extends Widget {
   constructor(text?: string) {
     super("legend");
     if (text !== undefined) this.text(text);

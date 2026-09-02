@@ -1,8 +1,8 @@
 // Retained FieldLabel widget (#950).
 
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RFieldLabel extends RWidget {
+export class FieldLabel extends Widget {
   constructor(text?: string) {
     super("field-label");
     if (text !== undefined) this.text(text);

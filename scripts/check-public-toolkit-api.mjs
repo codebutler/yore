@@ -8,7 +8,7 @@
 // not needed and the path itself is the thing being retired.
 
 import ts from "typescript-api";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import {
   ALLOWED_APP_IMPLEMENTATION_IMPORTS,
@@ -17,7 +17,6 @@ import {
   ALLOWED_PUBLIC_SIGNATURE_FINDINGS,
   ALLOWED_R_EXPORTS,
   ALLOWED_R_HELPER_EXPORTS,
-  ALLOWED_RETAINED_BARREL_IMPORTS,
   ALLOWED_RETAINED_EXPORTS,
 } from "./check-public-toolkit-api-allowlist.mjs";
 
@@ -211,7 +210,7 @@ function sourceFiles() {
     return [];
   }
   return result.stdout.split("\0").filter(Boolean).length
-    ? result.stdout.split("\n").filter((file) => /\.(?:js|ts|tsx)$/.test(file))
+    ? result.stdout.split("\n").filter((file) => /\.(?:js|ts|tsx)$/.test(file) && existsSync(file))
     : [];
 }
 
@@ -249,7 +248,7 @@ for (const file of files) {
     // The direct implementation-import boundary is all of js/, including
     // shared shell modules. SDK internals are handled by the public graph.
     if (!file.startsWith("js/")) continue;
-    if (!(module.includes("sdk/gui/widgets/") || module.endsWith("retained-widgets.ts"))) continue;
+    if (!module.includes("sdk/gui/widgets/")) continue;
 
     const key = `${file}|${module}`;
     const allowed = ALLOWED_APP_IMPLEMENTATION_IMPORTS.get(key);
@@ -268,22 +267,6 @@ for (const file of files) {
     for (const binding of actual) {
       if (!allowed.includes(binding))
         failures.push(`new direct application binding: ${key}|${binding}`);
-    }
-  }
-}
-
-// The barrel itself is transitional. Keep its current import identities
-// explicit so a new consumer cannot quietly extend its lifetime.
-for (const file of files) {
-  const source = parseSource(file);
-  for (const statement of source.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
-      continue;
-    const module = statement.moduleSpecifier.text;
-    if (!module.endsWith("retained-widgets.ts")) continue;
-    const key = `${file}|${module}`;
-    if (!ALLOWED_RETAINED_BARREL_IMPORTS.has(key)) {
-      failures.push(`new retained-widgets import: ${key}`);
     }
   }
 }

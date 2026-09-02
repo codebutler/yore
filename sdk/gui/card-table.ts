@@ -37,14 +37,14 @@
 
 import { prefersReducedMotion } from "./motion-preference.ts";
 import {
-  Box as RetainedBox,
+  RBox as RetainedBox,
   Icon as RetainedIcon,
-  rAccent,
-  rForeground,
-  rRgb,
-  rTransparent,
-  type PointerSample,
-} from "./retained-widgets.ts";
+  accentColor,
+  foregroundColor,
+  rgbColor,
+  transparentColor,
+} from "./toolkit.ts";
+import type { PointerSample } from "./widgets/widget.ts";
 import {
   CARD_H,
   CARD_W,
@@ -143,7 +143,7 @@ class PileView extends RetainedBox {
         .justify("center")
         .mono()
         .size(26)
-        .color(rForeground(0.35))
+        .color(foregroundColor(0.35))
         .noPointer();
       if (spec.labelIcon) label.child(new RetainedIcon(spec.labelIcon.replace(/^px-/, "")));
       else label.text(spec.label ?? "");
@@ -165,8 +165,8 @@ class CardView extends RetainedBox {
       .cursor("pointer")
       .codeFont()
       .weight(500)
-      .color(isRedSuit(spec.suit) ? rRgb(184, 32, 42) : rRgb(13, 15, 26))
-      .shadow(rRgb(0, 0, 0, 0.18), 0, 1, 2)
+      .color(isRedSuit(spec.suit) ? rgbColor(184, 32, 42) : rgbColor(13, 15, 26))
+      .shadow(rgbColor(0, 0, 0, 0.18), 0, 1, 2)
       .motion(["shadow", "transform"], 120)
       .touchAction("none")
       .semantics({ role: "gridcell", label: `${rankLabel(spec.rank)}${spec.suit}` })
@@ -181,7 +181,7 @@ class CardView extends RetainedBox {
   renderFace(faceUp: boolean, rank: number, suit: Suit): void {
     for (const child of this.faceChildren) child.dispose();
     this.faceChildren = [];
-    this.bg(faceUp ? rRgb(253, 253, 251) : rTransparent());
+    this.bg(faceUp ? rgbColor(253, 253, 251) : transparentColor());
     if (!faceUp) {
       this.addFaceChild(new RetainedBox("playing-card-back"));
       return;
@@ -237,10 +237,10 @@ class CardView extends RetainedBox {
     const dragging = this.states.has("dragging");
     const raised = this.states.has("raised");
     const selected = this.states.has("selected");
-    this.shadow(rRgb(0, 0, 0, dragging ? 0.35 : 0.18), 0, dragging ? 6 : 1, dragging ? 14 : 2)
+    this.shadow(rgbColor(0, 0, 0, dragging ? 0.35 : 0.18), 0, dragging ? 6 : 1, dragging ? 14 : 2)
       .cursor(dragging ? "grabbing" : this.states.has("covered") ? "default" : "pointer")
       .outline(
-        selected || raised ? rAccent(selected ? 1 : 0.9) : rTransparent(),
+        selected || raised ? accentColor(selected ? 1 : 0.9) : transparentColor(),
         selected || raised ? 2 : 0,
         selected || raised ? 1 : 0,
       )
@@ -263,7 +263,7 @@ class CardStatus extends RetainedBox {
       .bottom(6)
       .align("center")
       .size(18)
-      .color(rForeground(0.9))
+      .color(foregroundColor(0.9))
       .noPointer();
   }
 }

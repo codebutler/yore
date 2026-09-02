@@ -10,7 +10,7 @@ import {
   type ZBand,
 } from "../floating-layer.ts";
 import { prefersReducedMotion } from "../motion-preference.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
 interface KeyboardModule {
   pushHandler(
@@ -26,7 +26,7 @@ function loadKeyboard(): Promise<KeyboardModule> {
 
 export interface PopoverOptions {
   readonly anchor: Bounds;
-  readonly content: RWidget;
+  readonly content: Widget;
   readonly placement?: Placement;
   readonly matchWidth?: boolean;
   readonly band?: ZBand;
@@ -37,7 +37,7 @@ export interface PopoverHandle {
   close(): void;
 }
 
-export class RPopover extends RWidget {
+export class Popover extends Widget {
   readonly #options: PopoverOptions;
   #closed = false;
   #unmountOverlay: (() => void) | null = null;
@@ -124,6 +124,6 @@ export class RPopover extends RWidget {
 }
 
 export function openPopover(options: PopoverOptions): PopoverHandle {
-  const popover = new RPopover(options).openOverlay();
+  const popover = new Popover(options).openOverlay();
   return { close: () => popover.close() };
 }

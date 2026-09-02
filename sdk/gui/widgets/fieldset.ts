@@ -1,8 +1,8 @@
 // Retained Fieldset widget (#950).
 
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RFieldset extends RWidget {
+export class Fieldset extends Widget {
   constructor() {
     super("fieldset");
     this.minW(0).semantics({ role: "group" });

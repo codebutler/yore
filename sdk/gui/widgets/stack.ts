@@ -1,9 +1,9 @@
 // Retained Stack widget (#950).
 
 import { RetainedNode } from "../retained.ts";
-import { RWidget, insets } from "./widget.ts";
+import { Widget, insets } from "./widget.ts";
 
-export class RStack extends RWidget {
+export class Stack extends Widget {
   constructor() {
     super("stack");
     this.layout({ mode: "stack" });

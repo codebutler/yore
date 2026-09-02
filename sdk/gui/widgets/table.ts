@@ -1,8 +1,8 @@
 // Retained Table widget (#950).
 
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RTable extends RWidget {
+export class Table extends Widget {
   constructor() {
     super("data-table");
   }

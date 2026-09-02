@@ -1,9 +1,9 @@
 // Retained PR-preview desktop watermark. Platform mounting owns its special
 // placement before the window layer and canvas-host fixed-position fallback.
 
-import { rForeground, RWidget } from "./widget.ts";
+import { foregroundColor, Widget } from "./widget.ts";
 
-export class RPreviewStamp extends RWidget {
+export class PreviewStamp extends Widget {
   constructor(text: string) {
     super("preview-stamp");
     this.fixed()
@@ -15,7 +15,7 @@ export class RPreviewStamp extends RWidget {
       .mono()
       .size(16)
       .lineHeight(1.25)
-      .color(rForeground(0.55))
+      .color(foregroundColor(0.55))
       .text(text);
   }
 }

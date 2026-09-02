@@ -9,9 +9,9 @@ import type {
   CodeEditorSelection,
   CodeEditorState,
 } from "../../platform/renderer/types.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RCodeEditor extends RWidget {
+export class CodeEditor extends Widget {
   #state: CodeEditorState = {
     document: "",
     language: null,

@@ -28,17 +28,6 @@ try {
       "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}",
   });
 
-  if (!baseline) {
-    assert.equal(
-      await page.evaluate(async () => {
-        const toolkit = await import("/sdk/gui/toolkit.ts");
-        const retained = await import("/sdk/gui/retained-widgets.ts");
-        return toolkit.ListDetail === retained.RListDetail;
-      }),
-      true,
-    );
-  }
-
   await page.evaluate(
     async ({ baseline }) => {
       const toolkit = await import("/sdk/gui/toolkit.ts");
@@ -49,10 +38,10 @@ try {
       // Fresh main predates the retained classes. Build the same recipe with
       // each branch's native primitives so this proof isolates ListDetail.
       const Box = baseline ? toolkit.Box : toolkit.RBox;
-      const Label = baseline ? toolkit.Label : toolkit.RLabel;
-      const Toolbar = baseline ? toolkit.Toolbar : toolkit.RToolbar;
-      const accent = baseline ? toolkit.accent : toolkit.rAccent;
-      const foreground = baseline ? toolkit.fg : toolkit.rForeground;
+      const Label = toolkit.Label;
+      const Toolbar = toolkit.Toolbar;
+      const accent = baseline ? toolkit.accent : toolkit.accentColor;
+      const foreground = baseline ? toolkit.fg : toolkit.foregroundColor;
       const asRegion = (box, label) =>
         baseline
           ? box.attr("role", "region").attr("aria-label", label)

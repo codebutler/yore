@@ -18,15 +18,6 @@ try {
     waitUntil: "domcontentloaded",
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
-  assert.equal(
-    await page.evaluate(async () => {
-      const toolkit = await import("/sdk/gui/toolkit.ts");
-      const retained = await import("/sdk/gui/retained-widgets.ts");
-      return toolkit.Link === retained.RLink;
-    }),
-    true,
-  );
-
   await page.evaluate(async () => {
     await (await import("/js/app-registry.ts")).openApp("glyphs");
   });

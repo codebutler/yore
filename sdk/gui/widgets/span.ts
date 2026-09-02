@@ -1,8 +1,8 @@
 // Retained Span widget (#950).
 
-import { RLabel } from "./label.ts";
+import { Label } from "./label.ts";
 
-export class RSpan extends RLabel {
+export class Span extends Label {
   constructor(text?: string) {
     super(text, "text-run");
   }

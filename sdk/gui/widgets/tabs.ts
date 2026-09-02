@@ -1,16 +1,16 @@
 // Retained Tabs widget (#950).
 
 import type { Signal } from "../reactive.ts";
-import { RBox } from "./box.ts";
-import { RTab } from "./tab.ts";
-import type { RTabOption, RTabsOptions } from "./tabs-types.ts";
+import { Box } from "./box.ts";
+import { Tab } from "./tab.ts";
+import type { TabOption, TabsOptions } from "./tabs-types.ts";
 
-export class RTabs<T extends string = string> extends RBox {
-  constructor(options: readonly RTabOption<T>[], current: Signal<T>, opts: RTabsOptions = {}) {
+export class Tabs<T extends string = string> extends Box {
+  constructor(options: readonly TabOption<T>[], current: Signal<T>, opts: TabsOptions = {}) {
     const subtle = opts.variant === "subtle" || opts.subtle === true;
     super(subtle ? "tabs-subtle" : "tabs");
     this.semantics({ role: "tablist" });
     for (const option of options)
-      this.child(new RTab(option, current, subtle ? "subtle" : undefined));
+      this.child(new Tab(option, current, subtle ? "subtle" : undefined));
   }
 }

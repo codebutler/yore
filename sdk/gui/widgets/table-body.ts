@@ -1,8 +1,8 @@
 // Retained TableBody widget (#950).
 
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RTableBody extends RWidget {
+export class TableBody extends Widget {
   constructor() {
     super("table-body");
   }

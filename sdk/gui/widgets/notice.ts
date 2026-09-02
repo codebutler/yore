@@ -1,12 +1,12 @@
 // Retained Notice widget (#950).
 
-import { RBox } from "./box.ts";
-import { rAccent, rDanger } from "./widget.ts";
+import { Box } from "./box.ts";
+import { accentColor, dangerColor } from "./widget.ts";
 
-export class RNotice extends RBox {
+export class Notice extends Box {
   constructor(tone: "info" | "error" = "info") {
     super();
-    if (tone === "error") this.borderLeft(rDanger(), 3).bg(rDanger(0.08));
-    else this.borderLeft(rAccent(0.5), 3).bg(rAccent(0.06));
+    if (tone === "error") this.borderLeft(dangerColor(), 3).bg(dangerColor(0.08));
+    else this.borderLeft(accentColor(0.5), 3).bg(accentColor(0.06));
   }
 }

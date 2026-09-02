@@ -11,7 +11,7 @@ import type {
   RenderResult,
 } from "../../platform/renderer/types.ts";
 import { effect, signal, type ReadSignal } from "../reactive.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
 export interface CanvasSize {
   readonly w: number;
@@ -30,7 +30,7 @@ export interface CanvasBlitTarget {
 
 type CanvasMode = "unset" | "scene" | "imperative" | "blit" | "worker";
 
-export class RCanvas extends RWidget {
+export class Canvas extends Widget {
   #width = 300;
   #height = 150;
   #fixed = false;

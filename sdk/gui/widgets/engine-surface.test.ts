@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import type { EngineSurfaceId } from "../../platform/renderer/types.ts";
 import { RecordingRenderer } from "../retained.ts";
-import { REngineSurface } from "./engine-surface.ts";
+import { EngineSurface } from "./engine-surface.ts";
 
 test("EngineSurface keeps injection identity and lifecycle behind closed commands", () => {
   const renderer = new RecordingRenderer();
   const registration = "engine-surface-test" as EngineSurfaceId;
-  const surface = new REngineSurface(registration).park();
+  const surface = new EngineSurface(registration).park();
   surface.mount(renderer, "surf");
 
   expect(surface.snapshot()).toMatchObject({
@@ -29,7 +29,7 @@ test("EngineSurface keeps injection identity and lifecycle behind closed command
 
 test("EngineSurface reports only value-shaped browser chrome events", () => {
   const renderer = new RecordingRenderer();
-  const surface = new REngineSurface("engine-surface-events" as EngineSurfaceId);
+  const surface = new EngineSurface("engine-surface-events" as EngineSurfaceId);
   const calls: unknown[] = [];
   surface
     .onStatus((message) => calls.push(["status", message]))

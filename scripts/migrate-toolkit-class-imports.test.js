@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { migrateSource, parseArgs } from "./migrate-toolkit-class-imports.mjs";
+import { resolve } from "node:path";
+import {
+  migrateSource,
+  migrateWidgetInternalsSources,
+  parseArgs,
+} from "./migrate-toolkit-class-imports.mjs";
 
 describe("migrate-toolkit-class-imports", () => {
   test("rewrites legacy named imports while preserving local names and syntax", () => {
@@ -34,8 +39,12 @@ describe("migrate-toolkit-class-imports", () => {
 
     const result = migrateSource("fixture.ts", source);
 
-    expect(result.text).toBe(source);
-    expect(result.changes).toHaveLength(0);
+    expect(result.text).toBe(
+      [
+        'import * as Toolkit from "../sdk/gui/toolkit.ts";',
+        'import { RBox as Box, Button } from "../sdk/gui/toolkit.ts";',
+      ].join("\n"),
+    );
   });
 
   test("normalizes unaliased R and r bindings already imported from the toolkit", () => {
@@ -346,18 +355,18 @@ describe("migrate-toolkit-class-imports", () => {
 
   test("canonicalizes widget modules and gives unaliased implementations semantic locals", () => {
     const before = [
-      'import { RBox, } from "../sdk/gui/widgets/box.ts";',
-      'import { RButton as Action } from "../sdk/gui/widgets/button.ts";',
-      'import type { RLabel as Caption } from "../sdk/gui/widgets/label.ts";',
-      'import { rAccent, rForeground as textColor } from "../sdk/gui/widgets/widget.ts";',
+      'import { Box, } from "../sdk/gui/widgets/box.ts";',
+      'import { Button as Action } from "../sdk/gui/widgets/button.ts";',
+      'import type { Label as Caption } from "../sdk/gui/widgets/label.ts";',
+      'import { accentColor as accent, foregroundColor as textColor } from "../sdk/gui/widgets/widget.ts";',
     ].join("\n");
 
     const result = migrateSource("fixture.ts", before);
 
     expect(result.text).toBe(
       [
-        'import { RBox as Box, RButton as Action, accentColor as accent, foregroundColor as textColor } from "../sdk/gui/toolkit.ts";',
-        'import type { RLabel as Caption } from "../sdk/gui/toolkit.ts";',
+        'import { RBox as Box, Button as Action, accentColor as accent, foregroundColor as textColor } from "../sdk/gui/toolkit.ts";',
+        'import type { Label as Caption } from "../sdk/gui/toolkit.ts";',
       ].join("\n"),
     );
     expect(migrateSource("fixture.ts", result.text).text).toBe(result.text);
@@ -365,12 +374,12 @@ describe("migrate-toolkit-class-imports", () => {
 
   test("renames bound references without touching shadowed locals", () => {
     const before = [
-      'import { RBox } from "../sdk/gui/widgets/box.ts";',
-      'import { rAccent } from "../sdk/gui/widgets/widget.ts";',
-      "const root = new RBox();",
-      "const color = rAccent(0.5);",
-      "function shadow(RBox, rAccent) { return [RBox, rAccent]; }",
-      "const again = new RBox();",
+      'import { Box } from "../sdk/gui/widgets/box.ts";',
+      'import { accentColor as accent } from "../sdk/gui/widgets/widget.ts";',
+      "const root = new Box();",
+      "const color = accent(0.5);",
+      "function shadow(Box, accent) { return [Box, accent]; }",
+      "const again = new Box();",
     ].join("\n");
 
     expect(migrateSource("js/fixture.ts", before).text).toBe(
@@ -378,7 +387,7 @@ describe("migrate-toolkit-class-imports", () => {
         'import { RBox as Box, accentColor as accent } from "../sdk/gui/toolkit.ts";',
         "const root = new Box();",
         "const color = accent(0.5);",
-        "function shadow(RBox, rAccent) { return [RBox, rAccent]; }",
+        "function shadow(Box, accent) { return [Box, accent]; }",
         "const again = new Box();",
       ].join("\n"),
     );
@@ -387,27 +396,27 @@ describe("migrate-toolkit-class-imports", () => {
   test("merges a clean widget import into the matching toolkit import", () => {
     const before = [
       'import { RBox as Box } from "../sdk/gui/toolkit.ts";',
-      'import { RButton as Button } from "../sdk/gui/widgets/button.ts";',
-      'import { rAccent } from "../sdk/gui/widgets/widget.ts";',
+      'import { Button as Action } from "../sdk/gui/widgets/button.ts";',
+      'import { accentColor as accent } from "../sdk/gui/widgets/widget.ts";',
     ].join("\n");
 
     expect(migrateSource("fixture.ts", before).text).toBe(
       [
-        'import { RBox as Box, RButton as Button, accentColor as accent } from "../sdk/gui/toolkit.ts";',
+        'import { RBox as Box, Button as Action, accentColor as accent } from "../sdk/gui/toolkit.ts";',
       ].join("\n"),
     );
   });
 
   test("consolidates multiple direct widget imports when no toolkit import exists", () => {
     const before = [
-      'import { RBox } from "../sdk/gui/widgets/box.ts";',
-      'import { RButton } from "../sdk/gui/widgets/button.ts";',
-      "const box = new RBox();",
-      "const button = new RButton();",
+      'import { Box } from "../sdk/gui/widgets/box.ts";',
+      'import { Button } from "../sdk/gui/widgets/button.ts";',
+      "const box = new Box();",
+      "const button = new Button();",
     ].join("\n");
     expect(migrateSource("js/fixture.ts", before).text).toBe(
       [
-        'import { RBox as Box, RButton as Button } from "../sdk/gui/toolkit.ts";',
+        'import { RBox as Box, Button } from "../sdk/gui/toolkit.ts";',
         "const box = new Box();",
         "const button = new Button();",
       ].join("\n"),
@@ -416,18 +425,18 @@ describe("migrate-toolkit-class-imports", () => {
 
   test("does not duplicate an implementation already present in the toolkit import", () => {
     const before = [
-      'import { RButton as Button } from "../sdk/gui/toolkit.ts";',
-      'import { RButton } from "../sdk/gui/widgets/button.ts";',
+      'import { Button } from "../sdk/gui/toolkit.ts";',
+      'import { Button } from "../sdk/gui/widgets/button.ts";',
     ].join("\n");
     expect(migrateSource("fixture.ts", before).text).toBe(
-      'import { RButton as Button } from "../sdk/gui/toolkit.ts";',
+      'import { Button } from "../sdk/gui/toolkit.ts";',
     );
   });
 
   test("deduplicates a direct widget implementation against a normalized toolkit import", () => {
     const before = [
       'import { RBox } from "../sdk/gui/toolkit.ts";',
-      'import { RBox } from "../sdk/gui/widgets/box.ts";',
+      'import { Box } from "../sdk/gui/widgets/box.ts";',
     ].join("\n");
     expect(migrateSource("fixture.ts", before).text).toBe(
       'import { RBox as Box } from "../sdk/gui/toolkit.ts";',
@@ -437,7 +446,7 @@ describe("migrate-toolkit-class-imports", () => {
   test("rejects a commented duplicate that cannot be safely merged", () => {
     const before = [
       'import { RBox } from "../sdk/gui/toolkit.ts";',
-      'import { /* provenance */ RBox } from "../sdk/gui/widgets/box.ts";',
+      'import { /* provenance */ Box } from "../sdk/gui/widgets/box.ts";',
     ].join("\n");
     expect(() => migrateSource("fixture.ts", before)).toThrow("local binding Box collides");
   });
@@ -445,7 +454,7 @@ describe("migrate-toolkit-class-imports", () => {
   test("applies the legacy toolkit rewrite while merging", () => {
     const before = [
       'import { Box } from "../sdk/gui/toolkit.ts";',
-      'import { RBox } from "../sdk/gui/widgets/box.ts";',
+      'import { Box } from "../sdk/gui/widgets/box.ts";',
     ].join("\n");
     expect(migrateSource("fixture.ts", before).text).toBe(
       'import { RBox as Box } from "../sdk/gui/toolkit.ts";',
@@ -466,7 +475,7 @@ describe("migrate-toolkit-class-imports", () => {
   test("rejects local binding collisions instead of guessing", () => {
     const before = [
       'import { Button } from "../sdk/gui/toolkit.ts";',
-      'import { RButton } from "../sdk/gui/widgets/button.ts";',
+      'import { Box as Button } from "../sdk/gui/widgets/box.ts";',
     ].join("\n");
     expect(() => migrateSource("fixture.ts", before)).toThrow("local binding Button collides");
   });
@@ -483,9 +492,85 @@ describe("migrate-toolkit-class-imports", () => {
     expect(() =>
       migrateSource(
         "fixture.ts",
-        'import { RStyleRefinement } from "../sdk/gui/widgets/widget.ts";',
+        'import { SelectionModel } from "../sdk/gui/widgets/selection-model.ts";',
       ),
     ).toThrow("not exported by sdk/gui/toolkit.ts");
+  });
+
+  test("renames widget internals with compiler-aware references", () => {
+    const source = [
+      "export class RWidget {}",
+      'export const rShare = () => ({ token: "share" });',
+      "export class RFancy extends RWidget {",
+      "  color() { return rShare(); }",
+      "}",
+      "const value: RFancy = new RFancy();",
+      "const REORDER_DRAG_VISUAL = 1;",
+    ].join("\n");
+    expect(
+      migrateSource("sdk/gui/widgets/fixture.ts", source, { renameWidgetInternals: true }).text,
+    ).toBe(
+      [
+        "export class Widget {}",
+        'export const shareColor = () => ({ token: "share" });',
+        "export class Fancy extends Widget {",
+        "  color() { return shareColor(); }",
+        "}",
+        "const value: Fancy = new Fancy();",
+        "const REORDER_DRAG_VISUAL = 1;",
+      ].join("\n"),
+    );
+  });
+
+  test("preserves toolkit compatibility aliases during internal renames", () => {
+    const root = process.cwd();
+    const toolkitPath = resolve(root, "sdk/gui/toolkit.ts");
+    const fixturePath = resolve(root, "sdk/gui/widgets/fixture.ts");
+    const toolkit = [
+      'export { RWidget } from "./widgets/fixture.ts";',
+      'export { RBox } from "./widgets/fixture.ts";',
+      'export { RButton as Button } from "./widgets/fixture.ts";',
+      'export { type RButton as ButtonType } from "./widgets/fixture.ts";',
+      'export { rAccent as accentColor } from "./widgets/fixture.ts";',
+    ].join("\n");
+    const fixture = [
+      "export class RWidget {}",
+      "export class RBox extends RWidget {}",
+      "export class RButton extends RBox {}",
+      'export const rAccent = () => ({ token: "accent" });',
+    ].join("\n");
+    const result = migrateWidgetInternalsSources(
+      new Map([
+        [toolkitPath, toolkit],
+        [fixturePath, fixture],
+      ]),
+    );
+    expect(result.get(toolkitPath).text).toBe(
+      [
+        'export { Widget as RWidget } from "./widgets/fixture.ts";',
+        'export { Box as RBox } from "./widgets/fixture.ts";',
+        'export { Button } from "./widgets/fixture.ts";',
+        'export { type Button as ButtonType } from "./widgets/fixture.ts";',
+        'export { accentColor } from "./widgets/fixture.ts";',
+      ].join("\n"),
+    );
+  });
+
+  test("removes redundant natural type aliases before renaming", () => {
+    const source = [
+      "export interface RThing { value: string; }",
+      "export type Thing = RThing;",
+      'const value: RThing = { value: "ok" };',
+    ].join("\n");
+    expect(
+      migrateSource("sdk/gui/widgets/fixture.ts", source, { renameWidgetInternals: true }).text,
+    ).toBe(
+      [
+        "export interface Thing { value: string; }",
+        "",
+        'const value: Thing = { value: "ok" };',
+      ].join("\n"),
+    );
   });
 
   test("accepts only explicit source paths and --write", () => {
@@ -494,6 +579,7 @@ describe("migrate-toolkit-class-imports", () => {
       write: true,
       helpersOnly: true,
       renameWidgetExports: false,
+      renameWidgetInternals: false,
       typedColorsOnly: false,
       paths: ["js/example.tsx"],
     });
@@ -502,17 +588,24 @@ describe("migrate-toolkit-class-imports", () => {
       write: false,
       helpersOnly: false,
       renameWidgetExports: false,
+      renameWidgetInternals: false,
       typedColorsOnly: true,
       paths: ["js/example.ts"],
     });
     expect(parseArgs(["--rename-typed-colors", "js/example.ts"]).typedColorsOnly).toBe(true);
     expect(parseArgs(["--rename-widget-exports", "js/example.ts"]).renameWidgetExports).toBe(true);
+    expect(
+      parseArgs(["--rename-widget-internals", "sdk/gui/toolkit.ts"]).renameWidgetInternals,
+    ).toBe(true);
     expect(() => parseArgs(["--nope", "js/example.ts"])).toThrow("unknown argument");
     expect(() => parseArgs(["--helpers-only", "--typed-colors-only", "js/example.ts"])).toThrow(
       "cannot be combined",
     );
     expect(() =>
       parseArgs(["--rename-widget-exports", "--typed-colors-only", "js/example.ts"]),
+    ).toThrow("cannot be combined");
+    expect(() =>
+      parseArgs(["--rename-widget-internals", "--rename-widget-exports", "sdk/gui/toolkit.ts"]),
     ).toThrow("cannot be combined");
     expect(() => parseArgs([])).toThrow("at least one");
   });

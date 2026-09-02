@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { signal } from "../reactive.ts";
-import { RSelect } from "./select.ts";
+import { Select } from "./select.ts";
 
 test("Select binds a non-first value into its custom trigger and visible label", () => {
   const value = signal("second");
-  const select = new RSelect([
+  const select = new Select([
     { value: "first", label: "First" },
     { value: "second", label: "Second" },
   ]).bindValue(value);
@@ -32,7 +32,7 @@ test("Select binds a non-first value into its custom trigger and visible label",
 });
 
 test("Select preserves its subtle caret and disabled trigger contracts", () => {
-  const select = new RSelect([{ value: "first", label: "First" }])
+  const select = new Select([{ value: "first", label: "First" }])
     .subtleCaret()
     .popupStyle("context")
     .disabled();

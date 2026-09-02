@@ -2,10 +2,10 @@
 
 import type { MenuHandle, MenuItem } from "../menu.ts";
 import { effect, signal, untrack, type ReadSignal } from "../reactive.ts";
-import { RBox } from "./box.ts";
-import { RSpan } from "./span.ts";
-import { isSelectOption, type RSelectEntry } from "./select-types.ts";
-import { percent, rAccent, rForeground } from "./widget.ts";
+import { Box } from "./box.ts";
+import { Span } from "./span.ts";
+import { isSelectOption, type SelectEntry } from "./select-types.ts";
+import { percent, accentColor, foregroundColor } from "./widget.ts";
 
 const SELECT_CHEVRON_URL = new URL(
   "../../../img/icons/pixelarticons/chevron-down-2.svg",
@@ -16,22 +16,22 @@ const SELECT_SUBTLE_CHEVRON_URL = new URL(
   import.meta.url,
 ).href;
 
-export class RSelect extends RBox {
-  readonly #entries = signal<readonly RSelectEntry[]>([]);
+export class Select extends Box {
+  readonly #entries = signal<readonly SelectEntry[]>([]);
   readonly #value = signal("");
   readonly #open = signal(false);
   readonly #changeHandlers: Array<(value: string) => void> = [];
-  readonly #label: RSpan;
-  readonly #caret: RSpan;
+  readonly #label: Span;
+  readonly #caret: Span;
   #handle: MenuHandle | null = null;
   #disabled = false;
   #popupStyle: "select" | "context" = "select";
   #request = 0;
 
-  constructor(entries: readonly RSelectEntry[] = []) {
+  constructor(entries: readonly SelectEntry[] = []) {
     super("select");
-    this.#label = new RSpan().noPointer();
-    this.#caret = new RSpan()
+    this.#label = new Span().noPointer();
+    this.#caret = new Span()
       .absolute()
       .right(3)
       .top(percent(50))
@@ -42,7 +42,7 @@ export class RSelect extends RBox {
       .opacity(0.55)
       .mask(SELECT_CHEVRON_URL);
     this.semantics({ role: "button", focusable: true, tabIndex: 0, expanded: false })
-      .selected(this.#open, (style) => style.outline(rAccent(0.6), 1, -1))
+      .selected(this.#open, (style) => style.outline(accentColor(0.6), 1, -1))
       .onClick((event) => this.#toggle(event.bounds))
       .onKeyEvent((event) => {
         if (
@@ -78,7 +78,7 @@ export class RSelect extends RBox {
       .mT(-5.5)
       .w(11)
       .h(11)
-      .color(rForeground(0.55))
+      .color(foregroundColor(0.55))
       .opacity(1)
       .mask(SELECT_SUBTLE_CHEVRON_URL);
     return this;
@@ -90,7 +90,7 @@ export class RSelect extends RBox {
     return this;
   }
 
-  options(entries: readonly RSelectEntry[]): this {
+  options(entries: readonly SelectEntry[]): this {
     this.#entries.set(entries);
     const selectable = entries.filter(isSelectOption);
     const current = untrack(() => this.#value.get());
@@ -102,7 +102,7 @@ export class RSelect extends RBox {
     return this;
   }
 
-  bindOptions(entries: ReadSignal<readonly RSelectEntry[]>): this {
+  bindOptions(entries: ReadSignal<readonly SelectEntry[]>): this {
     return this.own(effect(() => this.options(entries.get())));
   }
 

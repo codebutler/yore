@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-// #950 source-layout gate: retained widget implementations are one per file,
-// while retained-widgets.ts remains a compatibility barrel with no logic.
+// #950 source-layout gate: widget implementations are one per file and
+// applications compose them through the canonical toolkit API.
 
 import ts from "typescript-api";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -8,11 +8,9 @@ import { spawnSync } from "node:child_process";
 import { basename, join } from "node:path";
 
 const root = process.cwd();
-const barrelPath = join(root, "sdk/gui/retained-widgets.ts");
 const widgetsPath = join(root, "sdk/gui/widgets");
 const toolkitPath = join(root, "sdk/gui/toolkit.ts");
 const legacyToolkitClassNames = new Set(["Widget", "Box", "Window", "SplitView"]);
-const semanticWidgetBases = new Set(["Surface"]);
 
 function parse(path) {
   return ts.createSourceFile(
@@ -36,19 +34,6 @@ function kebabCase(name) {
 }
 
 const findings = [];
-const appBarrelImports = spawnSync(
-  "rg",
-  ["-n", "from\\s+[\\\"'][^\\\"']*retained-widgets\\.ts[\\\"']", "js", "-g", "*.ts"],
-  { cwd: root, encoding: "utf8" },
-);
-if (appBarrelImports.status !== 0 && appBarrelImports.status !== 1) {
-  findings.push(`could not inspect application imports: ${appBarrelImports.stderr.trim()}`);
-} else if (appBarrelImports.status === 0) {
-  for (const match of appBarrelImports.stdout.trim().split("\n")) {
-    if (match)
-      findings.push(`${match}: applications must import retained names from sdk/gui/toolkit.ts`);
-  }
-}
 const appRetainedMounts = spawnSync(
   "rg",
   ["-n", "\\.mountRetainedRoot\\(", "js", "-g", "*.ts", "-g", "!gui-app.ts"],
@@ -95,44 +80,24 @@ if (tracked.status !== 0) {
     }
   }
 }
-const barrel = parse(barrelPath);
-for (const statement of barrel.statements) {
-  if (ts.isClassDeclaration(statement) || ts.isFunctionDeclaration(statement)) {
-    const { line, character } = barrel.getLineAndCharacterOfPosition(statement.getStart(barrel));
-    findings.push(
-      `sdk/gui/retained-widgets.ts:${line + 1}:${character + 1}: compatibility barrel contains an implementation`,
-    );
-  }
-}
-
 let widgetCount = 0;
 for (const name of readdirSync(widgetsPath).filter(
   (entry) => entry.endsWith(".ts") && !entry.endsWith(".test.ts"),
 )) {
   const path = join(widgetsPath, name);
   const source = parse(path);
-  const widgets = source.statements.filter((statement) => {
-    if (!ts.isClassDeclaration(statement) || !statement.name || !isExported(statement))
-      return false;
-    if (statement.name.text === "RWidget") return true;
-    return statement.heritageClauses?.some((clause) =>
-      clause.types.some((type) => {
-        const parent = type.expression;
-        return (
-          ts.isIdentifier(parent) &&
-          (parent.text.startsWith("R") || semanticWidgetBases.has(parent.text))
-        );
-      }),
-    );
-  });
+  const widgets = source.statements.filter(
+    (statement) =>
+      ts.isClassDeclaration(statement) &&
+      statement.name?.text !== "StyleRefinement" &&
+      isExported(statement),
+  );
   widgetCount += widgets.length;
   if (widgets.length > 1) {
     findings.push(`sdk/gui/widgets/${name}: contains ${widgets.length} retained widget classes`);
   }
   for (const widget of widgets) {
-    const implementationName = widget.name.text.startsWith("R")
-      ? widget.name.text.slice(1)
-      : widget.name.text;
+    const implementationName = widget.name.text;
     const expected = `${kebabCase(implementationName)}.ts`;
     if (basename(path) !== expected) {
       findings.push(
@@ -149,5 +114,5 @@ if (findings.length > 0) {
 }
 
 console.log(
-  `✓ retained widget source-layout gate: ${widgetCount} widgets are one per file, retained-widgets.ts is logic-free, application trees use child(), ${legacyToolkitConsumers} legacy class imports and ${legacyToolkitClasses} legacy toolkit classes remain.`,
+  `✓ widget source-layout gate: ${widgetCount} widgets are one per file, application trees use child(), ${legacyToolkitConsumers} legacy class imports and ${legacyToolkitClasses} legacy toolkit classes remain.`,
 );

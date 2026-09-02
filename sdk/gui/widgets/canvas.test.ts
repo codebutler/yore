@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../retained.ts";
-import { RCanvas } from "./canvas.ts";
-import { rRgb } from "./widget.ts";
+import { Canvas } from "./canvas.ts";
+import { rgbColor } from "./widget.ts";
 
 test("Canvas retains sectors, ordered dither, and text as closed scene data", () => {
-  const ink = rRgb(24, 72, 144);
-  const paper = rRgb(250, 250, 248);
-  const canvas = new RCanvas()
+  const ink = rgbColor(24, 72, 144);
+  const paper = rgbColor(250, 250, 248);
+  const canvas = new Canvas()
     .backing(320, 240)
     .resolution("device")
     .scene([
@@ -60,7 +60,7 @@ test("Canvas retains sectors, ordered dither, and text as closed scene data", ()
 
 test("Canvas routes semantic resize samples without exposing a rendering context", () => {
   const renderer = new RecordingRenderer();
-  const canvas = new RCanvas();
+  const canvas = new Canvas();
   let size = { width: 0, height: 0 };
   canvas.onResize(({ width, height }) => {
     size = { width, height };
@@ -82,7 +82,7 @@ test("Canvas routes semantic resize samples without exposing a rendering context
 test("Canvas claims imperative drawing through renderer commands", () => {
   const renderer = new RecordingRenderer();
   const context = {} as OffscreenCanvasRenderingContext2D;
-  const canvas = new RCanvas({ willReadFrequently: true }).backing(160, 90);
+  const canvas = new Canvas({ willReadFrequently: true }).backing(160, 90);
   renderer.commandResults.push(
     { type: "canvas-context", context },
     { type: "none" },
@@ -116,7 +116,7 @@ test("Canvas claims imperative drawing through renderer commands", () => {
 });
 
 test("Canvas retains native-boundary metadata and dynamic cursors as typed state", () => {
-  const canvas = new RCanvas()
+  const canvas = new Canvas()
     .controlId("guest-screen")
     .capturesInput()
     .noDrag()
@@ -133,7 +133,7 @@ test("Canvas retains native-boundary metadata and dynamic cursors as typed state
 });
 
 test("Canvas retains engine focus policy without exposing its native element", () => {
-  const canvas = new RCanvas().keepFocused().capturesInput();
+  const canvas = new Canvas().keepFocused().capturesInput();
 
   expect(canvas.snapshot()).toMatchObject({
     state: {

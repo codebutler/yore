@@ -1,8 +1,8 @@
 // Retained semantic article region (#950).
 
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RArticle extends RWidget {
+export class Article extends Widget {
   constructor() {
     super("article");
   }

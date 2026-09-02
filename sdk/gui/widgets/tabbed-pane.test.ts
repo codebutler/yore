@@ -2,14 +2,14 @@ import { expect, test } from "bun:test";
 import type { ReadSignal } from "../reactive.ts";
 import { signal } from "../reactive.ts";
 import { RecordingRenderer } from "../retained.ts";
-import { RTabbedPane } from "./tabbed-pane.ts";
+import { TabbedPane } from "./tabbed-pane.ts";
 
 test("TabbedPane binds pane visibility and activates tabs through retained events", () => {
   const current = signal<"pages" | "find">("pages");
   let pagesVisible: ReadSignal<boolean> | undefined;
   let findVisible: ReadSignal<boolean> | undefined;
   const changes: string[] = [];
-  const tabs = new RTabbedPane(
+  const tabs = new TabbedPane(
     [
       { value: "pages", label: "Pages" },
       { value: "find", label: "Find" },

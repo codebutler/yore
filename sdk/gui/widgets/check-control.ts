@@ -1,9 +1,9 @@
 // Retained CheckControl widget infrastructure (#950).
 
 import { effect, type ReadSignal } from "../reactive.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RCheckControl extends RWidget {
+export class CheckControl extends Widget {
   constructor(kind: "checkbox" | "radio", checked = false, label?: string) {
     super(kind);
     this.control({ checked, enabled: true }).semantics({ role: kind, checked });

@@ -3,18 +3,18 @@
 
 import type { PdfViewerSurface } from "../../platform/renderer/pdf-viewer-contract.ts";
 import { PDF_THUMB_WIDTH } from "../../platform/renderer/pdf-viewer-contract.ts";
-import type { RPdfThumbnails } from "./pdf-thumbnails.ts";
-import { RWidget } from "./widget.ts";
+import type { PdfThumbnails } from "./pdf-thumbnails.ts";
+import { Widget } from "./widget.ts";
 
 export { PDF_THUMB_WIDTH };
 export type { PdfViewerSurface };
 
-export class RPdfPages extends RWidget {
+export class PdfPages extends Widget {
   constructor() {
     super("pdf-pages");
   }
 
-  connect(thumbnails: RPdfThumbnails): PdfViewerSurface {
+  connect(thumbnails: PdfThumbnails): PdfViewerSurface {
     if (this.lifecycle !== "mounted" || thumbnails.lifecycle !== "mounted") {
       throw new Error("PDF pages and thumbnails must be mounted before connecting");
     }

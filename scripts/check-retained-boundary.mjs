@@ -240,22 +240,13 @@ for (const statement of source(toolkitPath).statements) {
   }
 }
 
-const retainedBarrelPath = join(guiRoot, "retained-widgets.ts");
-for (const statement of source(retainedBarrelPath).statements) {
-  if (ts.isClassDeclaration(statement)) {
-    failures.push(
-      `retained widget modules: ${statement.name?.text ?? "anonymous class"} must not live in retained-widgets.ts`,
-    );
-  }
-}
-
 for (const file of guiFiles) {
   const path = relative(root, file);
   if (!path.startsWith("sdk/gui/widgets/") || path.endsWith(".test.ts")) continue;
   const widgetClasses = source(file).statements.filter(
     (statement) =>
       ts.isClassDeclaration(statement) &&
-      statement.name?.text !== "RStyleRefinement" &&
+      statement.name?.text !== "StyleRefinement" &&
       statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword),
   );
   if (widgetClasses.length > 1) {
@@ -264,44 +255,6 @@ for (const file of guiFiles) {
         .map((statement) => statement.name?.text)
         .join(", ")})`,
     );
-  }
-}
-
-const retainedToolkitSeams = new Set([
-  "KeyInfo",
-  "ReadSignal",
-  "Signal",
-  "WindowChrome",
-  "computed",
-  "effect",
-  "signal",
-  "untrack",
-]);
-for (const file of programFiles) {
-  const imports = source(file).statements.filter(ts.isImportDeclaration);
-  const usesRetained = imports.some(
-    (statement) =>
-      ts.isStringLiteralLike(statement.moduleSpecifier) &&
-      statement.moduleSpecifier.text.endsWith("/retained-widgets.ts"),
-  );
-  if (!usesRetained) continue;
-  for (const statement of imports) {
-    if (
-      !ts.isStringLiteralLike(statement.moduleSpecifier) ||
-      !statement.moduleSpecifier.text.endsWith("/toolkit.ts")
-    ) {
-      continue;
-    }
-    const bindings = statement.importClause?.namedBindings;
-    if (!bindings || !ts.isNamedImports(bindings)) continue;
-    for (const element of bindings.elements) {
-      const imported = element.propertyName?.text ?? element.name.text;
-      if (retainedToolkitSeams.has(imported)) {
-        failures.push(
-          `retained view legacy seam: ${relative(root, file)} imports ${imported} from toolkit.ts`,
-        );
-      }
-    }
   }
 }
 

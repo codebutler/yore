@@ -1,9 +1,9 @@
 // Retained Image widget (#950).
 
 import { effect, type ReadSignal } from "../reactive.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RImage extends RWidget {
+export class Image extends Widget {
   constructor(source?: string, alt = "") {
     super("image");
     this.content({ imageAlt: alt });

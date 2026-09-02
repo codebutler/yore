@@ -2,15 +2,15 @@
 
 import type { RetainedEvent, RetainedEventResponse } from "../../platform/renderer/types.ts";
 import type { Signal } from "../reactive.ts";
-import { RBox } from "./box.ts";
-import { RGhostButton } from "./ghost-button.ts";
-import { RIcon } from "./icon.ts";
-import { RInput } from "./input.ts";
-import { RWidget, rForeground, rTransparent } from "./widget.ts";
+import { Box } from "./box.ts";
+import { GhostButton } from "./ghost-button.ts";
+import { Icon } from "./icon.ts";
+import { Input } from "./input.ts";
+import { Widget, foregroundColor, transparentColor } from "./widget.ts";
 
-type RKeyEvent = Extract<RetainedEvent, { type: "key" }>;
+type KeyEvent = Extract<RetainedEvent, { type: "key" }>;
 
-export type RSearchFieldKeySample = RKeyEvent & {
+export type SearchFieldKeySample = KeyEvent & {
   readonly keyCode: number;
   readonly location: number;
   readonly shift: boolean;
@@ -22,41 +22,41 @@ export type RSearchFieldKeySample = RKeyEvent & {
   consume(): void;
 };
 
-export class RSearchField extends RBox {
-  readonly inputWidget: RInput;
+export class SearchField extends Box {
+  readonly inputWidget: Input;
 
   constructor(value: Signal<string>, opts: { placeholder?: string } = {}) {
     super();
     const placeholder = opts.placeholder ?? "Find";
     this.flexRow().gap(6).padX(8).padY(4).items("center");
-    this.child(new RIcon("search").w(14).h(14).opacity(0.6));
-    this.inputWidget = new RInput({ bare: true })
+    this.child(new Icon("search").w(14).h(14).opacity(0.6));
+    this.inputWidget = new Input({ bare: true })
       .grow()
       .minW(0)
       .h(20)
-      .bg(rTransparent())
-      .border(rTransparent())
-      .color(rForeground())
+      .bg(transparentColor())
+      .border(transparentColor())
+      .color(foregroundColor())
       .size(14)
-      .focusStyle((style) => style.outline(rTransparent(), 0))
+      .focusStyle((style) => style.outline(transparentColor(), 0))
       .placeholder(placeholder)
       .ariaLabel(placeholder)
       .bindValue(value)
       .onInput((next) => value.set(next));
     this.child(this.inputWidget);
     this.child(
-      new RGhostButton()
+      new GhostButton()
         .p(0)
         .minW(0)
         .w(16)
         .h(16)
         .inlineFlex()
         .justify("center")
-        .color(rForeground(0.6))
+        .color(foregroundColor(0.6))
         .tooltip("Clear")
         .ariaLabel("Clear")
         .bindVisible({ get: () => value.get().length > 0 })
-        .child(new RIcon("close").w(11).h(11))
+        .child(new Icon("close").w(11).h(11))
         .onClick(() => {
           value.set("");
           this.inputWidget.focus();
@@ -69,7 +69,7 @@ export class RSearchField extends RBox {
     return this;
   }
 
-  trailing(widget: RWidget): this {
+  trailing(widget: Widget): this {
     return this.child(widget);
   }
 
@@ -88,10 +88,10 @@ export class RSearchField extends RBox {
     return this;
   }
 
-  onKeys(handler: (event: RSearchFieldKeySample) => RetainedEventResponse | void): this {
+  onKeys(handler: (event: SearchFieldKeySample) => RetainedEventResponse | void): this {
     this.inputWidget.onKey((event) => {
       let requested: RetainedEventResponse | undefined;
-      const sample: RSearchFieldKeySample = {
+      const sample: SearchFieldKeySample = {
         ...event,
         keyCode: event.keyCode ?? 0,
         location: event.location ?? 0,

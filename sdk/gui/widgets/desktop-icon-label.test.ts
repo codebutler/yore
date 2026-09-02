@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { RDesktopIconLabel } from "./desktop-icon-label.ts";
+import { DesktopIconLabel } from "./desktop-icon-label.ts";
 
 test("desktop icon labels retain their system geometry and rename role", () => {
-  expect(new RDesktopIconLabel("Yore Computer").snapshot()).toMatchObject({
+  expect(new DesktopIconLabel("Yore Computer").snapshot()).toMatchObject({
     kind: "desktop-icon-label",
     state: {
       layout: { maxWidth: { unit: "px", value: 88 } },

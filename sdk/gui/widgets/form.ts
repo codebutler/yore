@@ -1,8 +1,8 @@
 // Retained semantic form container.
 
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RForm extends RWidget {
+export class Form extends Widget {
   constructor() {
     super("form");
   }

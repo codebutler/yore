@@ -2,26 +2,26 @@
 
 import { effect, root as ownerRoot, signal, type ReadSignal } from "../reactive.ts";
 import { RetainedKeyedChildren, RetainedNode } from "../retained.ts";
-import { RBox } from "./box.ts";
-import { RScrollView } from "./scroll-view.ts";
+import { Box } from "./box.ts";
+import { ScrollView } from "./scroll-view.ts";
 
-export interface RVirtualListOptions<T, K = T> {
+export interface VirtualListOptions<T, K = T> {
   readonly estimateSize: number;
   readonly overscan?: number;
   readonly key?: (value: T, index: number) => K;
 }
 
-interface RVirtualItem<T> {
+interface VirtualItem<T> {
   readonly value: T;
   readonly index: number;
 }
 
 /** Fixed-row virtual collection. The renderer reports size and scroll as
  * typed samples; only the visible keyed window exists in the retained tree. */
-export class RVirtualList<T, K = T> extends RScrollView {
-  readonly #spacer = new RBox().relative().wFull().flexNone();
-  readonly #keyed = new RetainedKeyedChildren<RVirtualItem<T>, K>();
-  readonly #nodes = new Map<K, RBox>();
+export class VirtualList<T, K = T> extends ScrollView {
+  readonly #spacer = new Box().relative().wFull().flexNone();
+  readonly #keyed = new RetainedKeyedChildren<VirtualItem<T>, K>();
+  readonly #nodes = new Map<K, Box>();
   readonly #estimateSize: number;
   readonly #overscan: number;
   readonly #key: (value: T, index: number) => K;
@@ -33,7 +33,7 @@ export class RVirtualList<T, K = T> extends RScrollView {
 
   constructor(
     source: ReadSignal<readonly T[]>,
-    opts: RVirtualListOptions<T, K>,
+    opts: VirtualListOptions<T, K>,
     render: (value: ReadSignal<T>, index: ReadSignal<number>) => RetainedNode,
   ) {
     super();
@@ -101,11 +101,11 @@ export class RVirtualList<T, K = T> extends RScrollView {
           const key = this.#key(item.value, item.index);
           const current = signal(item.value);
           const currentIndex = signal(item.index);
-          let row!: RBox;
+          let row!: Box;
           let disposeScope!: () => void;
           ownerRoot((dispose) => {
             disposeScope = dispose;
-            row = new RBox()
+            row = new Box()
               .absolute()
               .left(0)
               .right(0)
@@ -117,7 +117,7 @@ export class RVirtualList<T, K = T> extends RScrollView {
           this.#nodes.set(key, row);
           return {
             node: row,
-            update: (next: RVirtualItem<T>) => {
+            update: (next: VirtualItem<T>) => {
               current.set(next.value);
               currentIndex.set(next.index);
               row.top(next.index * this.#estimateSize);
@@ -135,8 +135,8 @@ export class RVirtualList<T, K = T> extends RScrollView {
 
 export function virtualList<T, K = T>(
   source: ReadSignal<readonly T[]>,
-  opts: RVirtualListOptions<T, K>,
+  opts: VirtualListOptions<T, K>,
   render: (value: ReadSignal<T>, index: ReadSignal<number>) => RetainedNode,
-): RVirtualList<T, K> {
-  return new RVirtualList(source, opts, render);
+): VirtualList<T, K> {
+  return new VirtualList(source, opts, render);
 }

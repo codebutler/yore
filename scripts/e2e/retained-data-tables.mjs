@@ -19,16 +19,6 @@ try {
     waitUntil: "domcontentloaded",
   });
   await page.waitForSelector("yore-taskbar, #yore-taskbar", { timeout: 20_000 });
-  if (!baseline) {
-    assert.equal(
-      await page.evaluate(async () => {
-        const toolkit = await import("/sdk/gui/toolkit.ts");
-        const retained = await import("/sdk/gui/retained-widgets.ts");
-        return toolkit.ViewToggle === retained.RViewToggle;
-      }),
-      true,
-    );
-  }
   await page.evaluate(async () => {
     const vfs = await import("/js/vfs/index.ts");
     if (!(await vfs.stat("/Home"))) await vfs.mkdir("/Home");

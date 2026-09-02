@@ -1,8 +1,8 @@
 // Retained Bold widget (#950).
 
-import { RLabel } from "./label.ts";
+import { Label } from "./label.ts";
 
-export class RBold extends RLabel {
+export class Bold extends Label {
   constructor(text?: string) {
     super(text, "text-run");
     this.weight("bold");

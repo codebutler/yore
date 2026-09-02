@@ -1,32 +1,32 @@
 // Retained NavGroup widget (#950).
 
 import type { ReadSignal } from "../reactive.ts";
-import { RBox } from "./box.ts";
-import { RIcon } from "./icon.ts";
-import { RToolButton } from "./tool-button.ts";
+import { Box } from "./box.ts";
+import { Icon } from "./icon.ts";
+import { ToolButton } from "./tool-button.ts";
 
-export interface RNavGroupAction {
+export interface NavGroupAction {
   readonly onClick: () => void;
   readonly tooltip: string;
   readonly enabled?: ReadSignal<boolean> | (() => boolean);
   readonly icon?: string;
 }
 
-export interface RNavGroupOptions {
-  readonly back: RNavGroupAction;
-  readonly forward: RNavGroupAction;
-  readonly home?: RNavGroupAction;
+export interface NavGroupOptions {
+  readonly back: NavGroupAction;
+  readonly forward: NavGroupAction;
+  readonly home?: NavGroupAction;
   readonly variant?: "bordered" | "icon";
   readonly gap?: number;
 }
 
 /** Back/forward/home toolbar cluster composed solely from retained buttons. */
-export class RNavGroup extends RBox {
-  readonly backBtn: RToolButton;
-  readonly forwardBtn: RToolButton;
-  readonly homeBtn: RToolButton | null;
+export class NavGroup extends Box {
+  readonly backBtn: ToolButton;
+  readonly forwardBtn: ToolButton;
+  readonly homeBtn: ToolButton | null;
 
-  constructor(opts: RNavGroupOptions) {
+  constructor(opts: NavGroupOptions) {
     super();
     this.flexRow()
       .items("center")
@@ -39,14 +39,14 @@ export class RNavGroup extends RBox {
     if (this.homeBtn) this.child(this.homeBtn);
   }
 
-  #button(action: RNavGroupAction, defaultIcon: string, variant: "bordered" | "icon"): RToolButton {
+  #button(action: NavGroupAction, defaultIcon: string, variant: "bordered" | "icon"): ToolButton {
     const icon = action.icon ?? defaultIcon;
-    const button = new RToolButton()
+    const button = new ToolButton()
       .tooltip(action.tooltip)
       .ariaLabel(action.tooltip)
       .onClick(action.onClick);
     if (variant === "icon") button.icon(icon);
-    else button.child(new RIcon(icon));
+    else button.child(new Icon(icon));
     if (action.enabled) {
       const enabled = action.enabled;
       const read = typeof enabled === "function" ? enabled : () => enabled.get();

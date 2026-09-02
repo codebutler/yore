@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../retained.ts";
-import { RWebView } from "./web-view.ts";
+import { WebView } from "./web-view.ts";
 
 test("WebView retains sandboxed document state and typed in-document navigation", () => {
   const renderer = new RecordingRenderer();
   const calls: unknown[] = [];
   let loads = 0;
-  const view = new RWebView()
+  const view = new WebView()
     .sandbox("allow-same-origin allow-forms")
     .document("<p>Preview</p>")
     .onLink((href) => calls.push(["link", href]))
@@ -51,7 +51,7 @@ test("WebView retains sandboxed document state and typed in-document navigation"
 test("WebView routes same-origin frame messages through closed renderer commands and events", () => {
   const renderer = new RecordingRenderer();
   const calls: unknown[] = [];
-  const view = new RWebView().source("/player.html").onMessage((message) => calls.push(message));
+  const view = new WebView().source("/player.html").onMessage((message) => calls.push(message));
   view.mount(renderer, "player");
 
   view.postMessage({ cmd: "load" });

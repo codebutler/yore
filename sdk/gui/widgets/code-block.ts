@@ -1,8 +1,8 @@
 // Retained CodeBlock widget (#950).
 
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RCodeBlock extends RWidget {
+export class CodeBlock extends Widget {
   constructor(text?: string) {
     super("code-block");
     // Match the public CodeBlock contract: a preformatted block inherits the

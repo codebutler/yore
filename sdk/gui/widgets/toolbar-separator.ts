@@ -1,11 +1,11 @@
 // Retained ToolbarSeparator widget (#950).
 
-import { RBox } from "./box.ts";
-import { rForeground } from "./widget.ts";
+import { Box } from "./box.ts";
+import { foregroundColor } from "./widget.ts";
 
-export class RToolbarSeparator extends RBox {
+export class ToolbarSeparator extends Box {
   constructor() {
     super();
-    this.flexNone().w(1).h(20).bg(rForeground(0.2));
+    this.flexNone().w(1).h(20).bg(foregroundColor(0.2));
   }
 }

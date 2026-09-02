@@ -4,18 +4,25 @@ import type { RetainedEventResponse } from "../../platform/renderer/types.ts";
 import { effect, type ReadSignal } from "../reactive.ts";
 import { RetainedNode } from "../retained.ts";
 import { TableGridModel, type TableGridModelHeader } from "../table-grid-model.ts";
-import { RBox } from "./box.ts";
-import { RIcon } from "./icon.ts";
-import { RTable } from "./table.ts";
-import { RTableBody } from "./table-body.ts";
-import { RTableCell } from "./table-cell.ts";
-import { RTableHead } from "./table-head.ts";
-import { RTableHeaderCell } from "./table-header-cell.ts";
-import { RTableRow } from "./table-row.ts";
-import { RSpan } from "./span.ts";
-import { type DragSample, RWidget, percent, rAccent, rForeground, rTransparent } from "./widget.ts";
+import { Box } from "./box.ts";
+import { Icon } from "./icon.ts";
+import { Table } from "./table.ts";
+import { TableBody } from "./table-body.ts";
+import { TableCell } from "./table-cell.ts";
+import { TableHead } from "./table-head.ts";
+import { TableHeaderCell } from "./table-header-cell.ts";
+import { TableRow } from "./table-row.ts";
+import { Span } from "./span.ts";
+import {
+  type DragSample,
+  Widget,
+  percent,
+  accentColor,
+  foregroundColor,
+  transparentColor,
+} from "./widget.ts";
 
-export interface RDataTableColumn<T> {
+export interface DataTableColumn<T> {
   readonly id: string;
   readonly header: string;
   readonly accessor: (row: T) => string | number;
@@ -28,25 +35,25 @@ export interface RDataTableColumn<T> {
   readonly align?: "left" | "right" | "center";
 }
 
-export interface RDataTableRowClickInfo {
+export interface DataTableRowClickInfo {
   readonly shift: boolean;
   readonly ctrlOrMeta: boolean;
 }
 
-interface RDataTableColumnDrop {
+interface DataTableColumnDrop {
   readonly id: string;
   readonly after: boolean;
 }
 
-export class RDataTable<T = unknown> extends RBox {
+export class DataTable<T = unknown> extends Box {
   readonly #model: TableGridModel<T>;
-  #columns: readonly RDataTableColumn<T>[] = [];
+  #columns: readonly DataTableColumn<T>[] = [];
   #rowClass: ((row: T, index: number) => string | null) | null = null;
-  #onRowClick: ((row: T, index: number, info: RDataTableRowClickInfo) => void) | null = null;
+  #onRowClick: ((row: T, index: number, info: DataTableRowClickInfo) => void) | null = null;
   #onRowDoubleClick: ((row: T, index: number) => void) | null = null;
-  #renderedTable: RTable | null = null;
-  #columnCells = new Map<string, RWidget[]>();
-  #headerCells = new Map<string, RTableHeaderCell>();
+  #renderedTable: Table | null = null;
+  #columnCells = new Map<string, Widget[]>();
+  #headerCells = new Map<string, TableHeaderCell>();
   #dragColumnId: string | null = null;
   #resizeColumnId: string | null = null;
   #resizeStartWidth = 0;
@@ -57,7 +64,7 @@ export class RDataTable<T = unknown> extends RBox {
     this.#model = new TableGridModel<T>(() => this.#render());
   }
 
-  columns(columns: readonly RDataTableColumn<T>[]): this {
+  columns(columns: readonly DataTableColumn<T>[]): this {
     this.#columns = columns;
     this.#model.setColumns(columns);
     return this;
@@ -83,7 +90,7 @@ export class RDataTable<T = unknown> extends RBox {
     return this;
   }
 
-  onRowClick(value: (row: T, index: number, info: RDataTableRowClickInfo) => void): this {
+  onRowClick(value: (row: T, index: number, info: DataTableRowClickInfo) => void): this {
     this.#onRowClick = value;
     return this;
   }
@@ -102,9 +109,9 @@ export class RDataTable<T = unknown> extends RBox {
     return this.#model.visibleRows();
   }
 
-  #headerCell(header: TableGridModelHeader): RTableHeaderCell {
+  #headerCell(header: TableGridModelHeader): TableHeaderCell {
     const spec = this.#columns.find((column) => column.id === header.id);
-    const cell = new RTableHeaderCell()
+    const cell = new TableHeaderCell()
       .dataHeader(header.sortable)
       .sticky()
       .z(1)
@@ -113,21 +120,21 @@ export class RDataTable<T = unknown> extends RBox {
       .align(spec?.align ?? "left")
       .padY(2)
       .padX(10)
-      .color(rForeground(0.95))
-      .borderBottom(rAccent(0.4))
+      .color(foregroundColor(0.95))
+      .borderBottom(accentColor(0.4))
       .noSelect()
       .ellipsis()
       .vAlign("middle")
       .boxBorder()
       .onDrag((event) => this.#dragHeader(header.id, event));
-    cell.child(new RSpan(header.label).vAlign("middle"));
+    cell.child(new Span(header.label).vAlign("middle"));
     if (header.sortable) {
       cell.cursor("pointer").onClick(() => {
         this.#model.toggleSorting(header.id);
       });
       if (header.sorted) {
         cell.child(
-          new RIcon(header.sorted === "asc" ? "chevron-up-2" : "chevron-down-2")
+          new Icon(header.sorted === "asc" ? "chevron-up-2" : "chevron-down-2")
             .w(12)
             .h(12)
             .mL(4)
@@ -138,7 +145,7 @@ export class RDataTable<T = unknown> extends RBox {
     }
     if (header.resizable) {
       cell.child(
-        new RBox()
+        new Box()
           .absolute()
           .top(0)
           .right(0)
@@ -148,8 +155,8 @@ export class RDataTable<T = unknown> extends RBox {
           .noSelect()
           .touchAction("none")
           .semantics({ role: "separator", label: `Resize ${header.label || header.id}` })
-          .bg(rTransparent())
-          .hover((style) => style.bg(rAccent(0.5)))
+          .bg(transparentColor())
+          .hover((style) => style.bg(accentColor(0.5)))
           .onClick(() => ({ type: "consume" }))
           .onDrag((event) => this.#resizeHeader(header.id, event)),
       );
@@ -169,18 +176,18 @@ export class RDataTable<T = unknown> extends RBox {
       this.replaceChildren([]);
       return;
     }
-    const headRow = new RTableRow();
+    const headRow = new TableRow();
     for (const header of headers) headRow.child(this.#headerCell(header));
-    const head = new RTableHead().child(headRow);
-    const body = new RTableBody();
+    const head = new TableHead().child(headRow);
+    const body = new TableBody();
     const specs = new Map(this.#columns.map((column) => [column.id, column]));
     const rows = this.#model.rows();
     for (let index = 0; index < rows.length; index++) {
       const value = rows[index];
-      const row = new RTableRow()
-        .borderBottom(rAccent(0.12))
-        .when(index % 2 === 0, (widget) => widget.bg(rAccent(0.04)))
-        .hover((style) => style.bg(rAccent(0.1)))
+      const row = new TableRow()
+        .borderBottom(accentColor(0.12))
+        .when(index % 2 === 0, (widget) => widget.bg(accentColor(0.04)))
+        .hover((style) => style.bg(accentColor(0.1)))
         .onClick((event) =>
           this.#onRowClick?.(value.original, index, {
             shift: event.modifiers.shift,
@@ -191,11 +198,11 @@ export class RDataTable<T = unknown> extends RBox {
       const selected = this.#rowClass?.(value.original, index)
         ?.split(/\s+/)
         .includes("is-selected");
-      if (selected) row.bg(rAccent(0.22)).semantics({ selected: true });
+      if (selected) row.bg(accentColor(0.22)).semantics({ selected: true });
       for (const valueCell of value.cells) {
         const spec = specs.get(valueCell.columnId);
         if (!spec) continue;
-        const cell = new RTableCell()
+        const cell = new TableCell()
           .w(valueCell.width)
           .padY(4)
           .padX(10)
@@ -211,13 +218,13 @@ export class RDataTable<T = unknown> extends RBox {
       }
       body.child(row);
     }
-    this.#renderedTable = new RTable()
+    this.#renderedTable = new Table()
       .wFull()
       .fixedLayout()
       .borderCollapse()
       .mono()
       .size(15)
-      .color(rForeground(0.9))
+      .color(foregroundColor(0.9))
       .children([head, body]);
     this.replaceChildren([this.#renderedTable]);
   }
@@ -273,7 +280,7 @@ export class RDataTable<T = unknown> extends RBox {
     return { type: "consume" };
   }
 
-  #columnDropAt(x: number, y: number): RDataTableColumnDrop | undefined {
+  #columnDropAt(x: number, y: number): DataTableColumnDrop | undefined {
     const root = this.measure();
     if (x < root.left || x > root.right || y < root.top || y > root.bottom) return;
     for (const [id, cell] of this.#headerCells) {
@@ -284,10 +291,10 @@ export class RDataTable<T = unknown> extends RBox {
     }
   }
 
-  #showColumnDrop(target: RDataTableColumnDrop | undefined): void {
+  #showColumnDrop(target: DataTableColumnDrop | undefined): void {
     for (const [id, cell] of this.#headerCells) {
       cell.paint({
-        outline: target?.id === id ? { width: 1, color: rAccent(0.85), offset: -1 } : undefined,
+        outline: target?.id === id ? { width: 1, color: accentColor(0.85), offset: -1 } : undefined,
       });
     }
   }

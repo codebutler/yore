@@ -1,9 +1,9 @@
 // Retained WebView widget (#950).
 
 import { effect, type ReadSignal } from "../reactive.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RWebView extends RWidget {
+export class WebView extends Widget {
   constructor() {
     super("web-view");
   }

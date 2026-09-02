@@ -1,8 +1,8 @@
 // Retained compatibility frame for the superseded ContentFrame API (#950).
 
-import { RWebView } from "./web-view.ts";
+import { WebView } from "./web-view.ts";
 
-export class RContentFrame extends RWebView {
+export class ContentFrame extends WebView {
   src(url: string): this {
     return this.source(url);
   }

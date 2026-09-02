@@ -1,8 +1,8 @@
 // Retained TableCell widget (#950).
 
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RTableCell extends RWidget {
+export class TableCell extends Widget {
   constructor(text?: string) {
     super("table-cell");
     if (text !== undefined) this.text(text);

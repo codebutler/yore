@@ -63,6 +63,7 @@ const TYPED_COLOR_RENAMES = new Map([
   ["rWarning", "warningColor"],
   ["rWindow", "windowColor"],
 ]);
+const INTERNAL_COLOR_RENAMES = new Map([...TYPED_COLOR_RENAMES, ["rShare", "shareColor"]]);
 const WIDGET_RENAME_EXCLUSIONS = new Set(["RWidget", "RBox", "RWindow", "RSplitView"]);
 const TOOLKIT_SUFFIX = "sdk/gui/toolkit.ts";
 const root = process.cwd();
@@ -123,10 +124,11 @@ function toolkitExports() {
       ts.isNamedExports(statement.exportClause)
     ) {
       for (const item of statement.exportClause.elements) {
-        // Keep both public and source names: direct widget imports may target
-        // the source side of a renamed re-export.
+        // Keep compatibility base implementation names so direct imports can
+        // be canonicalized to their retained public aliases (RBox as Box).
         names.add(item.name.text);
-        if (item.propertyName) names.add(item.propertyName.text);
+        if (item.propertyName && WIDGET_RENAME_EXCLUSIONS.has(item.name.text))
+          names.add(item.propertyName.text);
       }
     }
     if (!statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword))
@@ -156,14 +158,29 @@ function widgetRenameMap() {
     if (
       ts.isExportDeclaration(statement) &&
       statement.exportClause &&
-      ts.isNamedExports(statement.exportClause)
+      ts.isNamedExports(statement.exportClause) &&
+      statement.moduleSpecifier &&
+      ts.isStringLiteral(statement.moduleSpecifier) &&
+      /(?:^|\/)widgets\//.test(statement.moduleSpecifier.text)
     ) {
       for (const item of statement.exportClause.elements) {
         const sourceName = item.propertyName?.text;
         const publicName = item.name.text;
-        const rawPublic = !sourceName && publicName;
+        const rawPublic = !sourceName && publicName.startsWith("R");
+        const naturalRawPublic =
+          !sourceName && /^[A-Z][A-Za-z0-9]*$/.test(publicName) && !publicName.startsWith("R");
         const exactAlias = sourceName && publicName === sourceName.slice(1);
-        const name = rawPublic ? publicName : exactAlias ? sourceName : null;
+        const naturalPublic =
+          sourceName && /^[A-Z][A-Za-z0-9]*$/.test(sourceName) && publicName === sourceName;
+        const name = rawPublic
+          ? publicName
+          : naturalRawPublic
+            ? `R${publicName}`
+            : exactAlias
+              ? sourceName
+              : naturalPublic
+                ? `R${sourceName}`
+                : null;
         if (!name || !name.startsWith("R") || name.length < 2) continue;
         if (WIDGET_RENAME_EXCLUSIONS.has(name)) continue;
         const replacement = name.slice(1);
@@ -180,6 +197,7 @@ export function parseArgs(args) {
   let helpersOnly = false;
   let typedColorsOnly = false;
   let renameWidgetExports = false;
+  let renameWidgetInternals = false;
   const paths = [];
   for (const arg of args) {
     if (arg === "--write") write = true;
@@ -187,8 +205,17 @@ export function parseArgs(args) {
     else if (arg === "--typed-colors-only" || arg === "--rename-typed-colors")
       typedColorsOnly = true;
     else if (arg === "--rename-widget-exports") renameWidgetExports = true;
+    else if (arg === "--rename-widget-internals") renameWidgetInternals = true;
     else if (arg === "--help" || arg === "-h")
-      return { help: true, write, helpersOnly, typedColorsOnly, renameWidgetExports, paths };
+      return {
+        help: true,
+        write,
+        helpersOnly,
+        typedColorsOnly,
+        renameWidgetExports,
+        renameWidgetInternals,
+        paths,
+      };
     else if (arg.startsWith("-")) throw new Error(`unknown argument: ${arg}`);
     else paths.push(arg);
   }
@@ -197,7 +224,17 @@ export function parseArgs(args) {
     throw new Error("--helpers-only and --typed-colors-only cannot be combined");
   if (renameWidgetExports && (helpersOnly || typedColorsOnly))
     throw new Error("--rename-widget-exports cannot be combined with another migration mode");
-  return { help: false, write, helpersOnly, typedColorsOnly, renameWidgetExports, paths };
+  if (renameWidgetInternals && (helpersOnly || typedColorsOnly || renameWidgetExports))
+    throw new Error("--rename-widget-internals cannot be combined with another migration mode");
+  return {
+    help: false,
+    write,
+    helpersOnly,
+    typedColorsOnly,
+    renameWidgetExports,
+    renameWidgetInternals,
+    paths,
+  };
 }
 function isInsideRoot(path) {
   const rel = relative(root, path);
@@ -227,6 +264,12 @@ function isToolkitModuleFrom(sourcePath, value) {
 function canonicalWidgetModule(value) {
   const match = /^(.*\/sdk\/gui)\/widgets\/[^/]+\.ts([?#].*)?$/.exec(value);
   return match ? `${match[1]}/toolkit.ts${match[2] ?? ""}` : null;
+}
+function canonicalWidgetImportName(imported) {
+  const compatibilityName = `R${imported}`;
+  return WIDGET_RENAME_EXCLUSIONS.has(compatibilityName) && TOOLKIT_EXPORTS.has(compatibilityName)
+    ? compatibilityName
+    : imported;
 }
 function importedText(element) {
   return (element.propertyName ?? element.name).text;
@@ -265,10 +308,19 @@ function legacyChange(element, source) {
     : `${replacementName} as ${element.name.text}`;
   return { start: imported.getStart(), end: imported.end, replacement, before, after: replacement };
 }
-function semanticElement(element, source, selectedAlias, renameTypedColor = false) {
+function semanticElement(
+  element,
+  source,
+  selectedAlias,
+  renameTypedColor = false,
+  importedOverride = null,
+) {
   const imported = importedText(element);
-  const publicName = renameTypedColor ? (TYPED_COLOR_RENAMES.get(imported) ?? imported) : imported;
-  const alias = selectedAlias ?? naturalAlias(imported);
+  const canonicalImported = importedOverride ?? imported;
+  const publicName = renameTypedColor
+    ? (TYPED_COLOR_RENAMES.get(imported) ?? imported)
+    : canonicalImported;
+  const alias = selectedAlias ?? naturalAlias(canonicalImported);
   if (element.propertyName && publicName !== imported) {
     if (localText(element) === publicName) return publicName;
     const importedNode = element.propertyName;
@@ -285,10 +337,19 @@ function semanticElement(element, source, selectedAlias, renameTypedColor = fals
     : publicName;
   return `${name} as ${alias}`;
 }
-function semanticName(element, source, selectedAlias, renameTypedColor = false) {
+function semanticName(
+  element,
+  source,
+  selectedAlias,
+  renameTypedColor = false,
+  importedOverride = null,
+) {
   const imported = importedText(element);
-  const publicName = renameTypedColor ? (TYPED_COLOR_RENAMES.get(imported) ?? imported) : imported;
-  const alias = selectedAlias ?? naturalAlias(imported);
+  const canonicalImported = importedOverride ?? imported;
+  const publicName = renameTypedColor
+    ? (TYPED_COLOR_RENAMES.get(imported) ?? imported)
+    : canonicalImported;
+  const alias = selectedAlias ?? naturalAlias(canonicalImported);
   if (element.propertyName && publicName !== imported) {
     if (localText(element) === publicName) return publicName;
     const importedNode = element.propertyName;
@@ -306,13 +367,20 @@ function semanticName(element, source, selectedAlias, renameTypedColor = false) 
     : publicName;
   return `${name} as ${alias}`;
 }
-function canonicalElementChange(element, source, selectedAlias, allowLegacy = true) {
+function canonicalElementChange(
+  element,
+  source,
+  selectedAlias,
+  allowLegacy = true,
+  importedOverride = null,
+) {
   const legacy = allowLegacy ? legacyChange(element, source) : null;
   if (legacy) return legacy;
-  const alias = selectedAlias ?? (allowLegacy ? naturalAlias(importedText(element)) : null);
+  const alias =
+    selectedAlias ?? (allowLegacy ? naturalAlias(importedOverride ?? importedText(element)) : null);
   if (element.propertyName || !alias) return null;
   const before = source.slice(element.name.getStart(), element.name.end);
-  const replacement = semanticName(element, source, alias);
+  const replacement = semanticName(element, source, alias, false, importedOverride);
   return before === replacement
     ? null
     : {
@@ -637,6 +705,264 @@ function createLanguageService(path, source) {
   };
   return { fileName, service: ts.createLanguageService(host) };
 }
+function sdkGuiFiles() {
+  const result = [];
+  const walk = (directory) => {
+    for (const name of readdirSync(directory)) {
+      const path = resolve(directory, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (/\.(?:ts|tsx)$/.test(name)) result.push(path);
+    }
+  };
+  const directory = resolve(root, "sdk/gui");
+  if (existsSync(directory)) walk(directory);
+  return result.sort();
+}
+function isSdkGuiPath(path) {
+  const rel = relative(root, resolve(root, path));
+  return rel.startsWith("sdk/gui/") && /\.(?:ts|tsx)$/.test(rel);
+}
+function isWidgetSourcePath(path) {
+  const rel = relative(root, resolve(root, path));
+  return rel.startsWith("sdk/gui/widgets/") && /\.(?:ts|tsx)$/.test(rel);
+}
+function createProjectLanguageService(sources) {
+  const fileNames = [...sources.keys()];
+  const host = {
+    getCompilationSettings: () => ({
+      target: ts.ScriptTarget.Latest,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      allowImportingTsExtensions: true,
+      allowJs: true,
+      allowSyntheticDefaultImports: true,
+    }),
+    getScriptFileNames: () => fileNames,
+    getScriptVersion: () => "0",
+    getScriptSnapshot: (name) => {
+      const path = resolve(name);
+      if (sources.has(path)) return ts.ScriptSnapshot.fromString(sources.get(path));
+      if (!ts.sys.fileExists(name)) return undefined;
+      return ts.ScriptSnapshot.fromString(ts.sys.readFile(name) ?? "");
+    },
+    getCurrentDirectory: () => root,
+    getDefaultLibFileName: (options) => ts.getDefaultLibFilePath(options),
+    fileExists: ts.sys.fileExists,
+    readFile: ts.sys.readFile,
+    readDirectory: ts.sys.readDirectory,
+  };
+  return ts.createLanguageService(host);
+}
+function internalRenameName(name) {
+  if (INTERNAL_COLOR_RENAMES.has(name)) return INTERNAL_COLOR_RENAMES.get(name);
+  if (/^R[A-Z][a-z]/.test(name)) return name.slice(1);
+  return null;
+}
+function declarationName(node) {
+  if (
+    ts.isClassDeclaration(node) ||
+    ts.isFunctionDeclaration(node) ||
+    ts.isInterfaceDeclaration(node) ||
+    ts.isTypeAliasDeclaration(node) ||
+    ts.isEnumDeclaration(node) ||
+    ts.isVariableDeclaration(node)
+  )
+    return ts.isIdentifier(node.name) ? node.name : null;
+  return null;
+}
+function collectWidgetDeclarations(sourceFile) {
+  const declarations = [];
+  const visit = (node) => {
+    const name = declarationName(node);
+    if (name && internalRenameName(name.text)) declarations.push({ node, name });
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return declarations;
+}
+function collectBindingNames(sourceFile, excludedStatements) {
+  const names = new Set();
+  const add = (name) => {
+    if (name && ts.isIdentifier(name)) names.add(name.text);
+  };
+  const visit = (node) => {
+    if (excludedStatements.has(node)) return;
+    if (ts.isImportSpecifier(node) || ts.isNamespaceImport(node) || ts.isImportClause(node))
+      add(node.name);
+    const name = declarationName(node);
+    if (name) add(name);
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return names;
+}
+function redundantTypeAlias(node, renameNames) {
+  if (!ts.isTypeAliasDeclaration(node) || !ts.isIdentifier(node.name)) return false;
+  if (!ts.isTypeReferenceNode(node.type) || !ts.isIdentifier(node.type.typeName)) return false;
+  return renameNames.get(node.type.typeName.text) === node.name.text;
+}
+function exportRewrite(sourceFile, source, path, renameNames) {
+  const edits = [];
+  const ranges = [];
+  for (const statement of sourceFile.statements) {
+    if (!ts.isExportDeclaration(statement) || !statement.exportClause) continue;
+    if (!ts.isNamedExports(statement.exportClause)) continue;
+    for (const element of statement.exportClause.elements) {
+      const sourceName = element.propertyName?.text ?? element.name.text;
+      const replacementName = renameNames.get(sourceName);
+      if (!replacementName) continue;
+      const publicName = element.name.text;
+      const compatibility = isToolkitModule(path) && WIDGET_RENAME_EXCLUSIONS.has(sourceName);
+      const importedNode = element.propertyName ?? element.name;
+      const prefix = source.slice(element.getStart(), importedNode.getStart());
+      const sourceToken = source.slice(importedNode.getStart(), importedNode.end);
+      const nextSource =
+        ts.isStringLiteral(importedNode) || ts.isNoSubstitutionTemplateLiteral(importedNode)
+          ? `${sourceToken[0]}${replacementName}${sourceToken[sourceToken.length - 1]}`
+          : replacementName;
+      const next = compatibility
+        ? `${prefix}${nextSource} as ${sourceName}`
+        : publicName === sourceName || publicName === replacementName
+          ? `${prefix}${nextSource}`
+          : `${prefix}${nextSource} as ${publicName}`;
+      const before = source.slice(element.getStart(), element.end);
+      if (before !== next) {
+        edits.push({
+          start: element.getStart(),
+          end: element.end,
+          replacement: next,
+          before,
+          after: next,
+        });
+        ranges.push({ start: element.getStart(), end: element.end });
+      }
+    }
+  }
+  return { edits, ranges };
+}
+export function migrateWidgetInternalsSources(overrides) {
+  const sources = new Map();
+  for (const path of sdkGuiFiles()) sources.set(path, readFileSync(path, "utf8"));
+  for (const [path, text] of overrides) sources.set(resolve(root, path), text);
+  const parsed = new Map();
+  for (const [path, text] of sources)
+    parsed.set(
+      path,
+      ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, sourceKind(path)),
+    );
+  const renameNames = new Map();
+  const declarations = [];
+  const aliasStatements = new Map();
+  for (const [path, sourceFile] of parsed) {
+    if (!isWidgetSourcePath(path)) continue;
+    const fileAliases = new Set();
+    for (const statement of sourceFile.statements)
+      if (redundantTypeAlias(statement, renameNames)) fileAliases.add(statement);
+    aliasStatements.set(path, fileAliases);
+    for (const record of collectWidgetDeclarations(sourceFile)) {
+      const replacement = internalRenameName(record.name.text);
+      renameNames.set(record.name.text, replacement);
+      declarations.push({ path, sourceFile, ...record });
+    }
+  }
+  // Alias detection depends on the complete declaration map, so run it again
+  // after collecting symbols from every widget module.
+  for (const [path, sourceFile] of parsed) {
+    if (!isWidgetSourcePath(path)) continue;
+    const aliases = new Set();
+    for (const statement of sourceFile.statements)
+      if (redundantTypeAlias(statement, renameNames)) aliases.add(statement);
+    aliasStatements.set(path, aliases);
+  }
+  const exportRanges = new Map();
+  const editsByPath = new Map();
+  const addEdit = (path, edit) => editsByPath.set(path, [...(editsByPath.get(path) ?? []), edit]);
+  for (const [path, sourceFile] of parsed) {
+    const rewritten = exportRewrite(sourceFile, sources.get(path), path, renameNames);
+    exportRanges.set(path, rewritten.ranges);
+    for (const edit of rewritten.edits) addEdit(path, edit);
+    for (const statement of aliasStatements.get(path) ?? [])
+      addEdit(path, {
+        start: statement.getStart(),
+        end: statement.end,
+        replacement: "",
+        before: sources.get(path).slice(statement.getStart(), statement.end),
+        after: "",
+      });
+  }
+  const language = createProjectLanguageService(sources);
+  for (const record of declarations) {
+    const fileName = resolve(record.path);
+    const renameInfo = language.getRenameInfo(fileName, record.name.getStart(), {
+      allowRenameOfImportPath: false,
+    });
+    if (!renameInfo.canRename)
+      throw new MigrationError(
+        `cannot rename ${record.name.text} in ${record.path}: ${renameInfo.localizedErrorMessage ?? "unsupported symbol"}`,
+      );
+    const locations = language.findRenameLocations(fileName, record.name.getStart(), false, false);
+    if (!locations?.length)
+      throw new MigrationError(
+        `cannot rename ${record.name.text} in ${record.path}: no references found`,
+      );
+    const target = internalRenameName(record.name.text);
+    const excluded = aliasStatements.get(fileName) ?? new Set();
+    const localNames = collectBindingNames(record.sourceFile, excluded);
+    if (localNames.has(target) && target !== record.name.text)
+      throw new MigrationError(
+        `cannot rename ${record.name.text} in ${record.path}: local binding ${target} collides`,
+      );
+    const seen = new Set();
+    for (const location of locations) {
+      const locationPath = resolve(location.fileName);
+      if (!sources.has(locationPath))
+        throw new MigrationError(
+          `cannot rename ${record.name.text} in ${record.path}: reference outside sdk/gui`,
+        );
+      const start = location.textSpan.start;
+      const end = start + location.textSpan.length;
+      if (
+        (exportRanges.get(locationPath) ?? []).some(
+          (range) => start >= range.start && end <= range.end,
+        ) ||
+        [...(aliasStatements.get(locationPath) ?? [])].some(
+          (statement) => start >= statement.getStart() && end <= statement.end,
+        )
+      )
+        continue;
+      const key = `${locationPath}\u0000${start}\u0000${end}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      addEdit(locationPath, {
+        start,
+        end,
+        replacement: target,
+        before: sources.get(locationPath).slice(start, end),
+        after: target,
+      });
+    }
+  }
+  const results = new Map();
+  for (const [path, source] of sources) {
+    const changes = editsByPath.get(path) ?? [];
+    results.set(path, {
+      text: applyEdits(source, changes),
+      changes,
+      unsupported: [],
+    });
+  }
+  return results;
+}
+function migrateWidgetInternalsSource(path, text) {
+  const results = migrateWidgetInternalsSources(new Map([[resolve(root, path), text]]));
+  return (
+    results.get(resolve(root, path)) ?? {
+      text,
+      changes: [],
+      unsupported: [],
+    }
+  );
+}
 function renameBindingReferences(path, source, sourceFile, element, nextName, language) {
   if (!ts.isIdentifier(element.name) || element.name.text === nextName) return [];
   const { fileName, service } = language;
@@ -814,9 +1140,11 @@ export function migrateSource(
     typedColorsOnly = false,
     renameTypedColors = false,
     renameWidgetExports = false,
+    renameWidgetInternals = false,
   } = {},
 ) {
   if (renameWidgetExports) return migrateWidgetSource(path, text);
+  if (renameWidgetInternals) return migrateWidgetInternalsSource(path, text);
   typedColorsOnly ||= renameTypedColors;
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, sourceKind(path));
   const imports = source.statements.filter(
@@ -932,10 +1260,13 @@ export function migrateSource(
     for (const element of bindings.elements) {
       const imported = importedText(element);
       const module = ts.isStringLiteral(record.moduleSpecifier) ? record.moduleSpecifier.text : "";
+      const directWidget = canonicalWidgetModule(module) && !isToolkitModule(module);
       const effective =
         isToolkitModule(module) && !helpersOnly && !typedColorsOnly
           ? (LEGACY_TO_RETAINED.get(imported) ?? imported)
-          : imported;
+          : directWidget
+            ? canonicalWidgetImportName(imported)
+            : imported;
       const local =
         isToolkitModule(module) && !element.propertyName
           ? (aliasOf(element) ?? localText(element))
@@ -963,6 +1294,7 @@ export function migrateSource(
     for (const element of bindings.elements) {
       if (element.propertyName) continue;
       const imported = importedText(element);
+      const effective = LEGACY_TO_RETAINED.get(imported) ?? imported;
       const local = aliasOf(element) ?? localText(element);
       if (local === localText(element)) continue;
       if (declaredNames.has(local))
@@ -971,6 +1303,7 @@ export function migrateSource(
         );
       for (const existing of locals.get(local) ?? []) {
         if (existing.element === element) continue;
+        if (existing.key === key(effective, local, typeOnly(element, record))) continue;
         throw new MigrationError(
           `cannot normalize ${imported}: local binding ${local} collides with ${existing.imported}`,
         );
@@ -984,13 +1317,14 @@ export function migrateSource(
   for (const record of widgets)
     for (const element of record.bindings.elements) {
       const imported = importedText(element);
+      const canonicalImported = canonicalWidgetImportName(imported);
       const local = element.propertyName
         ? localText(element)
-        : (aliasOf(element) ?? localText(element));
+        : (aliasOf(element) ?? naturalAlias(canonicalImported) ?? localText(element));
       const wanted = {
-        imported,
+        imported: canonicalImported,
         local,
-        key: key(imported, local, typeOnly(element, record.statement)),
+        key: key(canonicalImported, local, typeOnly(element, record.statement)),
       };
       if (local !== localText(element) && declaredNames.has(local))
         throw new MigrationError(
@@ -1040,7 +1374,14 @@ export function migrateSource(
     const originalInterior = text.slice(bindings.getStart() + 1, bindings.end - 1);
     let interior = originalInterior;
     const oldEdits = bindings.elements.flatMap((element) => {
-      const change = canonicalElementChange(element, text, aliasOf(element), !helpersOnly);
+      const canonicalImported = canonicalWidgetImportName(importedText(element));
+      const change = canonicalElementChange(
+        element,
+        text,
+        aliasOf(element) ?? naturalAlias(canonicalImported),
+        !helpersOnly,
+        canonicalImported,
+      );
       return change ? [change] : [];
     });
     interior = applyRangeEdits(text, bindings.getStart() + 1, bindings.end - 1, oldEdits);
@@ -1051,10 +1392,10 @@ export function migrateSource(
     const existingKeys = new Set(
       bindings.elements.map((element) => {
         const imported = importedText(element);
-        const effective = LEGACY_TO_RETAINED.get(imported) ?? imported;
+        const effective = canonicalWidgetImportName(LEGACY_TO_RETAINED.get(imported) ?? imported);
         const local = element.propertyName
           ? localText(element)
-          : (aliasOf(element) ?? localText(element));
+          : (aliasOf(element) ?? naturalAlias(effective) ?? localText(element));
         return key(effective, local, typeOnly(element, target.statement));
       }),
     );
@@ -1062,13 +1403,22 @@ export function migrateSource(
     for (const { bindings: incoming, statement: incomingStatement } of records)
       for (const element of incoming.elements) {
         const imported = importedText(element);
+        const canonicalImported = canonicalWidgetImportName(imported);
         const local = element.propertyName
           ? localText(element)
-          : (aliasOf(element) ?? localText(element));
-        const targetKey = key(imported, local, typeOnly(element, incomingStatement));
+          : (aliasOf(element) ?? naturalAlias(canonicalImported) ?? localText(element));
+        const targetKey = key(canonicalImported, local, typeOnly(element, incomingStatement));
         if (existingKeys.has(targetKey)) continue;
         existingKeys.add(targetKey);
-        additions.push(semanticElement(element, text, aliasOf(element), true));
+        additions.push(
+          semanticElement(
+            element,
+            text,
+            aliasOf(element) ?? naturalAlias(canonicalImported),
+            true,
+            canonicalImported,
+          ),
+        );
       }
     const replacement = additions.length
       ? baseCore + join + additions.join(baseCore.includes("\n") ? ",\n  " : ", ") + trailing
@@ -1099,7 +1449,14 @@ export function migrateSource(
     const { statement, bindings } = target;
     const originalInterior = text.slice(bindings.getStart() + 1, bindings.end - 1);
     const targetEdits = bindings.elements.flatMap((element) => {
-      const change = canonicalElementChange(element, text, aliasOf(element), !helpersOnly);
+      const canonicalImported = canonicalWidgetImportName(importedText(element));
+      const change = canonicalElementChange(
+        element,
+        text,
+        aliasOf(element) ?? naturalAlias(canonicalImported),
+        !helpersOnly,
+        canonicalImported,
+      );
       return change ? [change] : [];
     });
     const interior = applyRangeEdits(text, bindings.getStart() + 1, bindings.end - 1, targetEdits);
@@ -1109,10 +1466,10 @@ export function migrateSource(
     const existingKeys = new Set(
       bindings.elements.map((element) => {
         const imported = importedText(element);
-        const effective = LEGACY_TO_RETAINED.get(imported) ?? imported;
+        const effective = canonicalWidgetImportName(LEGACY_TO_RETAINED.get(imported) ?? imported);
         const local = element.propertyName
           ? localText(element)
-          : (aliasOf(element) ?? localText(element));
+          : (aliasOf(element) ?? naturalAlias(effective) ?? localText(element));
         return key(effective, local, typeOnly(element, statement));
       }),
     );
@@ -1120,13 +1477,22 @@ export function migrateSource(
     for (const { bindings: incoming, statement: incomingStatement } of records)
       for (const element of incoming.elements) {
         const imported = importedText(element);
+        const canonicalImported = canonicalWidgetImportName(imported);
         const local = element.propertyName
           ? localText(element)
-          : (aliasOf(element) ?? localText(element));
-        const targetKey = key(imported, local, typeOnly(element, incomingStatement));
+          : (aliasOf(element) ?? naturalAlias(canonicalImported) ?? localText(element));
+        const targetKey = key(canonicalImported, local, typeOnly(element, incomingStatement));
         if (existingKeys.has(targetKey)) continue;
         existingKeys.add(targetKey);
-        additions.push(semanticElement(element, text, aliasOf(element), true));
+        additions.push(
+          semanticElement(
+            element,
+            text,
+            aliasOf(element) ?? naturalAlias(canonicalImported),
+            true,
+            canonicalImported,
+          ),
+        );
       }
     const join = baseCore.trim() ? (baseCore.includes("\n") ? ",\n  " : ", ") : "";
     const replacement = additions.length
@@ -1191,7 +1557,13 @@ export function migrateSource(
     if (mergedWidgetStatements.has(record.statement)) continue;
     edits.push(
       ...editElements(text, record.bindings.elements, (element) =>
-        semanticName(element, text, aliasOf(element), true),
+        semanticName(
+          element,
+          text,
+          aliasOf(element) ?? naturalAlias(canonicalWidgetImportName(importedText(element))),
+          true,
+          canonicalWidgetImportName(importedText(element)),
+        ),
       ),
     );
     const node = record.statement.moduleSpecifier;
@@ -1244,10 +1616,33 @@ export function migrateFiles(
     typedColorsOnly = false,
     renameTypedColors = false,
     renameWidgetExports = false,
+    renameWidgetInternals = false,
   } = {},
 ) {
   typedColorsOnly ||= renameTypedColors;
   const files = inputs.map(resolveInputPath);
+  if (renameWidgetInternals) {
+    if (files.some((path) => !isSdkGuiPath(path)))
+      throw new MigrationError("--rename-widget-internals accepts only sdk/gui TypeScript files");
+    const resultsByPath = migrateWidgetInternalsSources(new Map());
+    const results = [];
+    for (const [path, result] of resultsByPath) {
+      if (!result.changes.length && !result.unsupported.length) continue;
+      const before = readFileSync(path, "utf8");
+      const relativePath = relative(root, path);
+      results.push({
+        path,
+        relativePath,
+        before,
+        after: result.text,
+        changes: result.changes,
+        unsupported: result.unsupported,
+        diff: displayDiff(relativePath, before, result.text, result.changes),
+      });
+      if (write) writeFileSync(path, result.text);
+    }
+    return results;
+  }
   const results = [];
   for (const path of files) {
     const before = readFileSync(path, "utf8");
@@ -1273,9 +1668,9 @@ export function migrateFiles(
 }
 function usage() {
   return [
-    "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] [--helpers-only|--typed-colors-only|--rename-widget-exports] <file.ts|file.tsx>...",
+    "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] [--helpers-only|--typed-colors-only|--rename-widget-exports|--rename-widget-internals] <file.ts|file.tsx>...",
     "",
-    "Canonicalizes named imports from sdk/gui/widgets/*.ts to sdk/gui/toolkit.ts, normalizes unaliased R*/r* bindings, and migrates legacy toolkit names. --typed-colors-only renames public r* color imports/properties to semantic *Color names while preserving local bindings. --rename-widget-exports renames public toolkit R* imports/properties to natural names, preserving locals; the four legacy class collisions remain unchanged. Default mode prints a stable plan; --write edits files.",
+    "Canonicalizes named imports from sdk/gui/widgets/*.ts to sdk/gui/toolkit.ts, normalizes unaliased R*/r* bindings, and migrates legacy toolkit names. --typed-colors-only renames public r* color imports/properties to semantic *Color names while preserving local bindings. --rename-widget-exports renames public toolkit R* imports/properties to natural names, preserving locals; the four legacy class collisions remain unchanged. --rename-widget-internals uses TypeScript symbol renames across the sdk/gui TypeScript tree (pass sdk/gui paths) and preserves the four toolkit compatibility aliases. Default mode prints a stable plan; --write edits files.",
   ].join("\n");
 }
 function main() {
@@ -1295,6 +1690,7 @@ function main() {
       helpersOnly: options.helpersOnly,
       typedColorsOnly: options.typedColorsOnly,
       renameWidgetExports: options.renameWidgetExports,
+      renameWidgetInternals: options.renameWidgetInternals,
     });
     const mode = options.write ? "updated" : "would update";
     console.log(

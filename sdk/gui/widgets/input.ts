@@ -1,9 +1,9 @@
 // Retained Input widget infrastructure (#950).
 
-import { RTextControl } from "./text-control.ts";
-import { rAccent, rForeground, rInput, rWindow } from "./widget.ts";
+import { TextControl } from "./text-control.ts";
+import { accentColor, foregroundColor, inputColor, windowColor } from "./widget.ts";
 
-export class RInput extends RTextControl {
+export class Input extends TextControl {
   constructor(opts: { bare?: boolean } = {}) {
     super("text-field", opts.bare ? "bare-input" : "input");
     this.minW(0);
@@ -40,16 +40,20 @@ export class RInput extends RTextControl {
     return this.mono()
       .size(14)
       .letterSpacing(0.03)
-      .color(rForeground(0.9))
-      .bg(rInput())
-      .border(rAccent(0.4))
+      .color(foregroundColor(0.9))
+      .bg(inputColor())
+      .border(accentColor(0.4))
       .padY(4)
       .padX(6)
       .boxBorder()
       .minW(0)
-      .hover((style) => style.bg(rAccent(0.06)).border(rAccent(0.25)))
+      .hover((style) => style.bg(accentColor(0.06)).border(accentColor(0.25)))
       .focusStyle((style) =>
-        style.bg(rWindow()).border(rAccent(0.55)).color(rForeground()).outline(rAccent(0.6), 1, -1),
+        style
+          .bg(windowColor())
+          .border(accentColor(0.55))
+          .color(foregroundColor())
+          .outline(accentColor(0.6), 1, -1),
       );
   }
 }

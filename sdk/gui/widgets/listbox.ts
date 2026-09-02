@@ -11,19 +11,19 @@ import {
 } from "../floating-layer.ts";
 import { prefersReducedMotion } from "../motion-preference.ts";
 import { signal, type Signal } from "../reactive.ts";
-import { RWidget, rAccent } from "./widget.ts";
+import { Widget, accentColor } from "./widget.ts";
 
 export interface ListboxDismissPoint {
   readonly x: number;
   readonly y: number;
 }
 
-export type ListboxAnchor = RWidget | Bounds | (() => Bounds);
+export type ListboxAnchor = Widget | Bounds | (() => Bounds);
 
-export interface RListboxOptions<T> {
+export interface ListboxOptions<T> {
   /** A retained anchor, a captured rectangle, or a fresh rectangle provider. */
   readonly anchor: ListboxAnchor;
-  readonly renderRow: (item: T, index: number) => RWidget;
+  readonly renderRow: (item: T, index: number) => Widget;
   readonly onActivate: (item: T, index: number) => void;
   readonly onHover?: (item: T, index: number) => void;
   readonly canDismissOutside?: (point: ListboxDismissPoint) => boolean;
@@ -43,20 +43,20 @@ export interface ListboxHandle<T> {
 
 function anchorBounds(anchor: ListboxAnchor): Bounds {
   if (typeof anchor === "function") return anchor();
-  if (anchor instanceof RWidget) return anchor.measure();
+  if (anchor instanceof Widget) return anchor.measure();
   return anchor;
 }
 
-export class RListbox<T> extends RWidget {
-  readonly #options: RListboxOptions<T>;
-  #rows: RWidget[] = [];
+export class Listbox<T> extends Widget {
+  readonly #options: ListboxOptions<T>;
+  #rows: Widget[] = [];
   #highlights: Signal<boolean>[] = [];
   #highlightIndex = -1;
   #revealed = false;
   #closed = false;
   #unmountOverlay: (() => void) | null = null;
 
-  constructor(options: RListboxOptions<T>) {
+  constructor(options: ListboxOptions<T>) {
     super("popover", "listbox");
     this.#options = options;
     const opensAbove = options.placement === "top-start";
@@ -95,7 +95,9 @@ export class RListbox<T> extends RWidget {
       const row = this.#options
         .renderRow(item, index)
         .semantics({ role: "option" })
-        .selected(highlighted, (style) => style.bg(rAccent(0.32)).outline(rAccent(0.7), 1, -1))
+        .selected(highlighted, (style) =>
+          style.bg(accentColor(0.32)).outline(accentColor(0.7), 1, -1),
+        )
         .onPointer((event) => {
           if (event.phase === "enter") this.#options.onHover?.(item, index);
           if (event.phase !== "down") return;
@@ -175,8 +177,8 @@ export class RListbox<T> extends RWidget {
 }
 
 /** Open a standalone retained typeahead listbox in the renderer-owned layer. */
-export function openListbox<T>(options: RListboxOptions<T>): ListboxHandle<T> {
-  const listbox = new RListbox({
+export function openListbox<T>(options: ListboxOptions<T>): ListboxHandle<T> {
+  const listbox = new Listbox({
     ...options,
     placement: options.placement ?? "top-start",
     maxHeight: options.maxHeight ?? Math.round(viewport().height * 0.6),

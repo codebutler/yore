@@ -1,9 +1,9 @@
 // Retained Slider widget (#950).
 
 import { effect, type ReadSignal } from "../reactive.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RSlider extends RWidget {
+export class Slider extends Widget {
   constructor(opts?: { min: number; max: number; step?: number });
   constructor(value?: number, min?: number, max?: number, step?: number);
   constructor(

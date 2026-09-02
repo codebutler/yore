@@ -1,8 +1,8 @@
 // Retained TableRow widget (#950).
 
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RTableRow extends RWidget {
+export class TableRow extends Widget {
   constructor() {
     super("table-row");
   }

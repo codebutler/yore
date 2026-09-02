@@ -1,9 +1,9 @@
 // Retained WASM-4 console. The renderer privately owns the vendored launcher
 // and player; app code exchanges only cart bytes and semantic requests.
 
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RWasm4Console extends RWidget {
+export class Wasm4Console extends Widget {
   constructor() {
     super("wasm4-console");
     this.grow().minW(0).minH(0).relative().clip();

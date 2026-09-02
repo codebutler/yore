@@ -27,9 +27,6 @@ try {
     async ({ reference }) => {
       const { mountToolkitWindow, onWindowClose } = await import("/js/gui-app.ts");
       const { closeWindow, showWindowGroup } = await import("/js/window-actions.ts");
-      const toolkit = await import("/sdk/gui/toolkit.ts");
-      const retained = await import("/sdk/gui/retained-widgets.ts");
-      window.__butlerSpacerPublicIdentity = toolkit.Spacer === retained.RSpacer;
       const viewModule = reference
         ? await import("/js/apps/butler/view.ts")
         : await import("/js/apps/butler/settings-view.ts");
@@ -107,7 +104,6 @@ try {
     console.log("PASS B.U.T.L.E.R. Settings reference render");
     console.log(`SHOT ${shot}`);
   } else {
-    assert.equal(await page.evaluate(() => window.__butlerSpacerPublicIdentity), true);
     const doneGeometry = await settings
       .getByRole("button", { name: "Done", exact: true })
       .evaluate((button) => {

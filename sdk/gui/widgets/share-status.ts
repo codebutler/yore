@@ -1,21 +1,19 @@
 // Retained ShareStatus widget (#950).
 
-import { RBox } from "./box.ts";
-import { RIcon } from "./icon.ts";
-import { RSpan } from "./span.ts";
-import { autoLength, rShare, rWarning } from "./widget.ts";
+import { Box } from "./box.ts";
+import { Icon } from "./icon.ts";
+import { Span } from "./span.ts";
+import { autoLength, shareColor, warningColor } from "./widget.ts";
 
-export interface RShareStatusInfo {
+export interface ShareStatusInfo {
   readonly role?: "host" | "peer";
   readonly state?: string;
   readonly memberCount?: number;
   readonly hostName?: string;
 }
 
-export type ShareStatusInfo = RShareStatusInfo;
-
-export class RShareStatus extends RBox {
-  readonly labelWidget = new RSpan().size(12);
+export class ShareStatus extends Box {
+  readonly labelWidget = new Span().size(12);
 
   constructor() {
     super();
@@ -26,11 +24,11 @@ export class RShareStatus extends RBox {
       .mL(autoLength())
       .cursor("pointer")
       .hidden()
-      .child(new RIcon("handshake").w(14).h(14).ariaHidden())
+      .child(new Icon("handshake").w(14).h(14).ariaHidden())
       .child(this.labelWidget);
   }
 
-  show(info: RShareStatusInfo): this {
+  show(info: ShareStatusInfo): this {
     const { role = "host", state = "connected", memberCount = 1, hostName = "" } = info;
     const here = memberCount > 1 ? ` · ${memberCount} here` : "";
     const text =
@@ -43,10 +41,18 @@ export class RShareStatus extends RBox {
             : "Disconnected";
     const disconnected = role === "peer" && state === "disconnected";
     const connecting = role === "peer" && state === "connecting";
-    const color = disconnected ? rWarning() : connecting ? rShare(0.7) : rShare();
-    const background = disconnected ? rWarning(0.15) : connecting ? rShare(0.08) : rShare(0.15);
-    const border = disconnected ? rWarning(0.45) : connecting ? rShare(0.25) : rShare(0.45);
-    const hover = disconnected ? rWarning(0.25) : rShare(0.25);
+    const color = disconnected ? warningColor() : connecting ? shareColor(0.7) : shareColor();
+    const background = disconnected
+      ? warningColor(0.15)
+      : connecting
+        ? shareColor(0.08)
+        : shareColor(0.15);
+    const border = disconnected
+      ? warningColor(0.45)
+      : connecting
+        ? shareColor(0.25)
+        : shareColor(0.45);
+    const hover = disconnected ? warningColor(0.25) : shareColor(0.25);
     this.labelWidget.text(text);
     this.hidden(false)
       .color(color)

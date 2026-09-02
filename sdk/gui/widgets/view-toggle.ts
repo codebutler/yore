@@ -1,34 +1,34 @@
 // Retained ViewToggle widget (#950).
 
 import type { ReadSignal, Signal } from "../reactive.ts";
-import { RBox } from "./box.ts";
-import { RButton } from "./button.ts";
-import { RIcon } from "./icon.ts";
-import { rAccent, rForeground } from "./widget.ts";
+import { Box } from "./box.ts";
+import { Button } from "./button.ts";
+import { Icon } from "./icon.ts";
+import { accentColor, foregroundColor } from "./widget.ts";
 
-export interface RViewToggleOption<T> {
+export interface ViewToggleOption<T> {
   readonly value: T;
   readonly icon: string;
   readonly label: string;
 }
 
-export interface RViewToggleOptions<T> {
+export interface ViewToggleOptions<T> {
   readonly onChange?: (value: T) => void;
 }
 
 /** The retained list/icon view switch behind the stable toolkit API. */
-export class RViewToggle<T> extends RBox {
+export class ViewToggle<T> extends Box {
   constructor(
-    options: readonly RViewToggleOption<T>[],
+    options: readonly ViewToggleOption<T>[],
     current: Signal<T>,
-    opts: RViewToggleOptions<T> = {},
+    opts: ViewToggleOptions<T> = {},
   ) {
     super();
-    this.flexRow().items("stretch").flexNone().border(rAccent(0.35)).bg(rAccent(0.06));
+    this.flexRow().items("stretch").flexNone().border(accentColor(0.35)).bg(accentColor(0.06));
 
     options.forEach((option, index) => {
       const selected: ReadSignal<boolean> = { get: () => current.get() === option.value };
-      const button = new RButton("ghost-button")
+      const button = new Button("ghost-button")
         .inlineFlex()
         .flexNone()
         .justify("center")
@@ -38,18 +38,18 @@ export class RViewToggle<T> extends RBox {
         .rounded(0)
         .noBorder()
         .lineHeight(1)
-        .color(rForeground())
-        .hover((style) => style.bg(rAccent(0.12)))
+        .color(foregroundColor())
+        .hover((style) => style.bg(accentColor(0.12)))
         .tooltip(option.label)
         .ariaLabel(option.label)
-        .pressed(selected, (style) => style.bg(rAccent(0.22)).color(rAccent()))
-        .child(new RIcon(option.icon).w(16).h(16))
+        .pressed(selected, (style) => style.bg(accentColor(0.22)).color(accentColor()))
+        .child(new Icon(option.icon).w(16).h(16))
         .onClick(() => {
           if (current.get() === option.value) return;
           current.set(option.value);
           opts.onChange?.(option.value);
         });
-      if (index > 0) button.borderLeft(rAccent(0.35));
+      if (index > 0) button.borderLeft(accentColor(0.35));
       this.child(button);
     });
   }

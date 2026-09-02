@@ -1,11 +1,11 @@
 // Retained rubber-band selection marquee shared by desktop and icon grids.
 
-import { rAccent, RWidget } from "./widget.ts";
+import { accentColor, Widget } from "./widget.ts";
 
-export class RSelectionMarquee extends RWidget {
+export class SelectionMarquee extends Widget {
   constructor() {
     super("selection-marquee");
-    this.absolute().z(1).noPointer().border(rAccent(0.7), 1, "dashed").bg(rAccent(0.12));
+    this.absolute().z(1).noPointer().border(accentColor(0.7), 1, "dashed").bg(accentColor(0.12));
   }
 
   frame(left: number, top: number, width: number, height: number): this {

@@ -1,23 +1,23 @@
 // Retained trusted HtmlView widget (#950).
 
 import type { HtmlDocumentPopover, HtmlDocumentResource } from "../../platform/renderer/types.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
 export type { HtmlDocumentPopover, HtmlDocumentResource };
 
-export interface RHtmlIntent {
+export interface HtmlIntent {
   readonly name: string;
   readonly value: string;
 }
 
-export interface RHtmlWord {
+export interface HtmlWord {
   readonly word: string;
   readonly x: number;
   readonly y: number;
 }
 
 /** Isolated trusted HTML with value-only navigation and data intents. */
-export class RHtmlView extends RWidget {
+export class HtmlView extends Widget {
   constructor() {
     super("html-document");
     this.onHtmlPopoverDismissEvent(() => {
@@ -55,14 +55,14 @@ export class RHtmlView extends RWidget {
     return this.snapshot().state.content.htmlPopover !== undefined;
   }
 
-  onIntent(handler: (intent: RHtmlIntent) => void): this {
+  onIntent(handler: (intent: HtmlIntent) => void): this {
     return this.onHtmlIntentEvent((event) => {
       handler(event.intent);
       return { type: "consume" };
     });
   }
 
-  onWordDoubleClick(handler: (sample: RHtmlWord) => void): this {
+  onWordDoubleClick(handler: (sample: HtmlWord) => void): this {
     return this.onHtmlWordEvent((event) => {
       handler({ word: event.word, x: event.x, y: event.y });
       return { type: "consume" };

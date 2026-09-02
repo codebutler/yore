@@ -1,8 +1,8 @@
 // Retained TableHead widget (#950).
 
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RTableHead extends RWidget {
+export class TableHead extends Widget {
   constructor() {
     super("table-head");
   }

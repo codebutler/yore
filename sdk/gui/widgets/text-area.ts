@@ -1,8 +1,8 @@
 // Retained TextArea widget infrastructure (#950).
 
-import { RTextControl } from "./text-control.ts";
+import { TextControl } from "./text-control.ts";
 
-export class RTextArea extends RTextControl {
+export class TextArea extends TextControl {
   constructor() {
     super("text-area");
     this.wFull().boxBorder();

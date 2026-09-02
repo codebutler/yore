@@ -1,9 +1,9 @@
 // Retained host-painted Glyph widget (#950).
 
 import type { GlyphState } from "../../platform/renderer/types.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export interface RGlyphMetrics {
+export interface GlyphMetrics {
   readonly box: number;
   readonly icon: number;
   readonly overlay?: number;
@@ -12,17 +12,17 @@ export interface RGlyphMetrics {
   readonly accent?: number;
 }
 
-export interface RGlyphOptions extends RGlyphMetrics {
+export interface GlyphOptions extends GlyphMetrics {
   readonly isAlias?: boolean;
   readonly isShared?: boolean;
   readonly isSyncing?: boolean;
 }
 
 /** An opaque host glyph with explicit metrics; there is no inherited size. */
-export class RGlyph extends RWidget {
+export class Glyph extends Widget {
   #glyph: GlyphState;
 
-  constructor(spec: unknown, options: RGlyphOptions) {
+  constructor(spec: unknown, options: GlyphOptions) {
     super("glyph");
     this.#glyph = {
       spec,
@@ -34,7 +34,7 @@ export class RGlyph extends RWidget {
     this.content({ glyph: this.#glyph });
   }
 
-  glyphMetrics(metrics: RGlyphMetrics): this {
+  glyphMetrics(metrics: GlyphMetrics): this {
     this.#glyph = { ...this.#glyph, metrics };
     return this.content({ glyph: this.#glyph });
   }

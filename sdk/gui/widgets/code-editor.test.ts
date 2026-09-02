@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../retained.ts";
-import { RCodeEditor } from "./code-editor.ts";
+import { CodeEditor } from "./code-editor.ts";
 
 test("CodeEditor retains document-shaped configuration only", () => {
-  const editor = new RCodeEditor().doc("System.print(1)").language("wren").readOnly(true);
+  const editor = new CodeEditor().doc("System.print(1)").language("wren").readOnly(true);
 
   expect(editor.snapshot()).toMatchObject({
     kind: "code-editor",
@@ -22,7 +22,7 @@ test("CodeEditor retains document-shaped configuration only", () => {
 
 test("CodeEditor routes closed editing commands through its renderer", () => {
   const renderer = new RecordingRenderer();
-  const editor = new RCodeEditor();
+  const editor = new CodeEditor();
   editor.mount(renderer, "scribe");
 
   editor.insertAtCursor("hello").appendLine("world").undo();
@@ -41,7 +41,7 @@ test("CodeEditor routes closed editing commands through its renderer", () => {
 
 test("CodeEditor converts renderer changes into ordinary and user-edit callbacks", () => {
   const renderer = new RecordingRenderer();
-  const editor = new RCodeEditor();
+  const editor = new CodeEditor();
   const changes: string[] = [];
   let userEdits = 0;
   editor.onChange((value) => changes.push(value)).onUserEdit(() => userEdits++);

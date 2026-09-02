@@ -2,26 +2,26 @@
 // callers provide scene primitives and receive only A/B/C domain actions.
 
 import type { CanvasPrimitive } from "../../platform/renderer/types.ts";
-import { RBox } from "./box.ts";
-import { RButton } from "./button.ts";
-import { RCanvas } from "./canvas.ts";
-import { RLabel } from "./label.ts";
+import { Box } from "./box.ts";
+import { Button } from "./button.ts";
+import { Canvas } from "./canvas.ts";
+import { Label } from "./label.ts";
 
 export type LcdDeviceAction = "A" | "B" | "C";
 
-export class RLcdDevice extends RBox {
-  readonly #screen = new RCanvas().absolute().inset().fill().pixelated().backing(48, 32);
+export class LcdDevice extends Box {
+  readonly #screen = new Canvas().absolute().inset().fill().pixelated().backing(48, 32);
   #action: ((action: LcdDeviceAction) => void) | null = null;
 
   constructor() {
     super();
     this.flexRow().justify("center").padT(14).padX(18).padB(18);
 
-    const bezel = new RBox("lcd-bezel").child(new RBox("lcd-glow")).child(this.#screen);
-    const controls = new RBox().flexRow().gap(16).mT(4);
+    const bezel = new Box("lcd-bezel").child(new Box("lcd-glow")).child(this.#screen);
+    const controls = new Box().flexRow().gap(16).mT(4);
     for (const action of ["A", "B", "C"] as const) {
       controls.child(
-        new RButton()
+        new Button()
           .paint({ recipe: "lcd-button" })
           .ariaLabel(action)
           .text(action)
@@ -30,10 +30,10 @@ export class RLcdDevice extends RBox {
     }
 
     this.child(
-      new RBox("lcd-device-shell")
+      new Box("lcd-device-shell")
         .child(bezel)
         .child(controls)
-        .child(new RLabel("tama-cb").paint({ recipe: "lcd-brand" })),
+        .child(new Label("tama-cb").paint({ recipe: "lcd-brand" })),
     );
   }
 

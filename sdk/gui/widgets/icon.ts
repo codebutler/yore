@@ -1,13 +1,13 @@
 // Retained Icon widget (#950).
 
 import { effect, type ReadSignal } from "../reactive.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
 function iconName(value: string): string {
   return value.startsWith("px-") ? value.slice(3) : value;
 }
 
-export class RIcon extends RWidget {
+export class Icon extends Widget {
   constructor(name: string) {
     super("icon");
     this.content({ icon: iconName(name) }).semantics({ focusable: false });

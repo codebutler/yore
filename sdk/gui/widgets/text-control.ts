@@ -2,11 +2,11 @@
 
 import type { RetainedEvent, RetainedEventResponse } from "../../platform/renderer/types.ts";
 import { effect, type ReadSignal } from "../reactive.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
 type TextKeyEvent = Extract<RetainedEvent, { type: "key" }>;
 
-export type RTextControlKeySample = TextKeyEvent & {
+export type TextControlKeySample = TextKeyEvent & {
   readonly keyCode: number;
   readonly location: number;
   readonly shift: boolean;
@@ -18,7 +18,7 @@ export type RTextControlKeySample = TextKeyEvent & {
   consume(): void;
 };
 
-export class RTextControl extends RWidget {
+export class TextControl extends Widget {
   readonly #inputHandlers: Array<(value: string) => void> = [];
 
   constructor(kind: "text-field" | "text-area", recipe: "input" | "bare-input" = "input") {
@@ -158,7 +158,7 @@ export class RTextControl extends RWidget {
   /** Compatibility key sample for fields that need imperative consume /
    * preventDefault hooks. New code can use onKey() and return a retained
    * event response directly. */
-  onKeys(handler: (event: RTextControlKeySample) => void): this {
+  onKeys(handler: (event: TextControlKeySample) => void): this {
     return this.onKeyEvent((event) => {
       let requested: RetainedEventResponse | undefined;
       handler({

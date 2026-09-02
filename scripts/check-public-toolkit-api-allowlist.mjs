@@ -135,9 +135,3 @@ export const ALLOWED_PUBLIC_SIGNATURE_FINDINGS = new Set([
  * catches a new binding in an already-known module as well as a new path.
  */
 export const ALLOWED_APP_IMPLEMENTATION_IMPORTS = new Map([]);
-
-/** Imports of the transitional retained-widgets barrel, including tests. */
-export const ALLOWED_RETAINED_BARREL_IMPORTS = new Set([
-  "sdk/gui/card-table.ts|./retained-widgets.ts",
-  "sdk/gui/retained-widgets.test.ts|./retained-widgets.ts",
-]);

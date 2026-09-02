@@ -2,9 +2,9 @@
 // animation classes, mouth canvas, and all native descendants.
 
 import { effect, type ReadSignal } from "../reactive.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RAssistantCharacter extends RWidget {
+export class AssistantCharacter extends Widget {
   #asleep = false;
   #gesture: string | null = null;
   #gestureRevision = 0;

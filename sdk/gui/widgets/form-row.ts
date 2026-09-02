@@ -1,12 +1,12 @@
 // Retained FormRow widget (#950).
 
 import { RetainedNode } from "../retained.ts";
-import { RBox } from "./box.ts";
-import { RLabel } from "./label.ts";
+import { Box } from "./box.ts";
+import { Label } from "./label.ts";
 import { autoLength } from "./widget.ts";
 
-export class RFormRow extends RBox {
-  readonly labelWidget: RLabel;
+export class FormRow extends Box {
+  readonly labelWidget: Label;
 
   constructor(
     labelText: string,
@@ -23,7 +23,7 @@ export class RFormRow extends RBox {
     this.flexRow().gap(opts.gap ?? 8);
     if (opts.align) this.items(opts.align);
     if (opts.justify) this.justify(opts.justify);
-    this.labelWidget = new RLabel(labelText)
+    this.labelWidget = new Label(labelText)
       .flexNone()
       .textAlign(opts.labelAlign ?? "right")
       .w(opts.labelWidth === "auto" ? autoLength() : (opts.labelWidth ?? 64));

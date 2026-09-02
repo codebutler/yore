@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../retained.ts";
-import { RAssistantCharacter } from "./assistant-character.ts";
+import { AssistantCharacter } from "./assistant-character.ts";
 
 test("assistant character retains value-only animation and waveform state", () => {
   const renderer = new RecordingRenderer();
-  const character = new RAssistantCharacter().asleep().gesture("wave").waveform([0, 128, 255]);
+  const character = new AssistantCharacter().asleep().gesture("wave").waveform([0, 128, 255]);
   character.mount(renderer, "butler");
 
   expect(character.snapshot()).toMatchObject({

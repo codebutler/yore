@@ -1,16 +1,16 @@
 // Retained IconGrid widget (#950).
 
 import type { RetainedEventResponse } from "../../platform/renderer/types.ts";
-import { RBox } from "./box.ts";
+import { Box } from "./box.ts";
 import {
   type ContextPressSample,
   type DragSample,
   type PressSample,
-  RWidget,
-  rAccent,
+  Widget,
+  accentColor,
 } from "./widget.ts";
 
-export interface RIconGridTileOptions {
+export interface IconGridTileOptions {
   readonly id: string;
   readonly selected?: boolean;
   readonly selectable?: boolean;
@@ -18,9 +18,7 @@ export interface RIconGridTileOptions {
   readonly onContext?: (point: { readonly x: number; readonly y: number }) => void;
 }
 
-export type IconGridTileOptions = RIconGridTileOptions;
-
-export interface RIconGridKeyInput {
+export interface IconGridKeyInput {
   readonly key: string;
   readonly metaKey?: boolean;
   readonly ctrlKey?: boolean;
@@ -28,19 +26,17 @@ export interface RIconGridKeyInput {
   readonly shiftKey?: boolean;
 }
 
-export type IconGridKeyInput = RIconGridKeyInput;
-
-interface RIconGridActions {
+interface IconGridActions {
   press(id: string, event: PressSample): RetainedEventResponse;
   context(id: string, event: ContextPressSample): RetainedEventResponse;
 }
 
-class RIconGridTile extends RWidget {
+class IconGridTile extends Widget {
   constructor(
     readonly itemId: string,
     readonly isSelectable: boolean,
-    content: RWidget,
-    actions: RIconGridActions,
+    content: Widget,
+    actions: IconGridActions,
   ) {
     super("box", "icon-grid-tile");
     this.semantics({ role: "gridcell", selected: false, disabled: !isSelectable })
@@ -56,13 +52,13 @@ class RIconGridTile extends RWidget {
   }
 }
 
-interface RIconGridRecord {
-  readonly tile: RIconGridTile;
-  readonly opts: RIconGridTileOptions;
+interface IconGridRecord {
+  readonly tile: IconGridTile;
+  readonly opts: IconGridTileOptions;
 }
 
-interface RIconGridMarquee {
-  readonly overlay: RBox;
+interface IconGridMarquee {
+  readonly overlay: Box;
   readonly startX: number;
   readonly startY: number;
   readonly initialSelection: ReadonlySet<string>;
@@ -80,14 +76,14 @@ const ICON_GRID_DIRECTIONS: Readonly<Record<string, "left" | "right" | "up" | "d
 /** Retained icon collection: stable tile nodes, toolkit-owned selection,
  * typed spatial navigation, and marquee geometry. File drag/drop and inline
  * rename remain separate capabilities rather than native hooks on the grid. */
-export class RIconGrid extends RWidget {
-  readonly #records = new Map<string, RIconGridRecord>();
+export class IconGrid extends Widget {
+  readonly #records = new Map<string, IconGridRecord>();
   readonly #selectionCallbacks: Array<(ids: ReadonlySet<string>) => void> = [];
   readonly #emptyContextCallbacks: Array<
     (point: { readonly x: number; readonly y: number }) => void
   > = [];
   #selection = new Set<string>();
-  #marquee: RIconGridMarquee | null = null;
+  #marquee: IconGridMarquee | null = null;
 
   constructor() {
     super("grid", "icon-grid");
@@ -116,10 +112,10 @@ export class RIconGrid extends RWidget {
     this.own(() => void (this.#marquee = null));
   }
 
-  tile(content: RWidget, opts: RIconGridTileOptions): this {
+  tile(content: Widget, opts: IconGridTileOptions): this {
     if (this.#records.has(opts.id)) throw new Error(`duplicate icon grid id: ${opts.id}`);
     const selectable = opts.selectable !== false;
-    const tile = new RIconGridTile(opts.id, selectable, content, {
+    const tile = new IconGridTile(opts.id, selectable, content, {
       press: (id, event) => this.#pressTile(id, event),
       context: (id, event) => this.#contextTile(id, event),
     });
@@ -151,7 +147,7 @@ export class RIconGrid extends RWidget {
     return this;
   }
 
-  handleKey(input: RIconGridKeyInput): boolean {
+  handleKey(input: IconGridKeyInput): boolean {
     if (input.metaKey || input.ctrlKey || input.altKey || input.shiftKey) return false;
     const direction = ICON_GRID_DIRECTIONS[input.key];
     if (!direction) return false;
@@ -201,14 +197,14 @@ export class RIconGrid extends RWidget {
   }
 
   #nearest(
-    current: RIconGridRecord,
-    records: readonly RIconGridRecord[],
+    current: IconGridRecord,
+    records: readonly IconGridRecord[],
     direction: "left" | "right" | "up" | "down",
-  ): RIconGridRecord | undefined {
+  ): IconGridRecord | undefined {
     const currentBounds = current.tile.measure();
     const currentX = currentBounds.left + currentBounds.width / 2;
     const currentY = currentBounds.top + currentBounds.height / 2;
-    let best: RIconGridRecord | undefined;
+    let best: IconGridRecord | undefined;
     let bestScore = Infinity;
     for (const candidate of records) {
       if (candidate === current) continue;
@@ -231,12 +227,12 @@ export class RIconGrid extends RWidget {
   #dragMarquee(event: DragSample): RetainedEventResponse {
     if (event.phase === "start") {
       this.#finishMarquee();
-      const overlay = new RBox()
+      const overlay = new Box()
         .absolute()
         .z(1)
         .noPointer()
-        .border(rAccent(0.7), 1, "dashed")
-        .bg(rAccent(0.12));
+        .border(accentColor(0.7), 1, "dashed")
+        .bg(accentColor(0.12));
       this.#marquee = {
         overlay,
         startX: event.startX,

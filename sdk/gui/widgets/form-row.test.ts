@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import { RInput } from "./input.ts";
-import { RFormRow } from "./form-row.ts";
+import { Input } from "./input.ts";
+import { FormRow } from "./form-row.ts";
 
 test("FormRow composes a semantic label and retained controls", () => {
-  const input = new RInput();
-  const row = new RFormRow("Name", input, {
+  const input = new Input();
+  const row = new FormRow("Name", input, {
     labelWidth: 96,
     gap: 6,
     align: "start",
@@ -18,9 +18,9 @@ test("FormRow composes a semantic label and retained controls", () => {
 });
 
 test("FormRow supports natural labels, between alignment, and multiple controls", () => {
-  const first = new RInput();
-  const second = new RInput();
-  const row = new RFormRow("Range", [first, second], {
+  const first = new Input();
+  const second = new Input();
+  const row = new FormRow("Range", [first, second], {
     labelWidth: "auto",
     labelAlign: "left",
     justify: "between",

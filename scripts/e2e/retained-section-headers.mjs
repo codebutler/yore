@@ -27,17 +27,6 @@ try {
     content:
       "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}",
   });
-  if (!baseline) {
-    assert.equal(
-      await page.evaluate(async () => {
-        const toolkit = await import("/sdk/gui/toolkit.ts");
-        const retained = await import("/sdk/gui/retained-widgets.ts");
-        return toolkit.SectionHeader === retained.RSectionHeader;
-      }),
-      true,
-    );
-  }
-
   await page.evaluate(async () => {
     await (await import("/js/app-registry.ts")).openApp("calendar");
   });

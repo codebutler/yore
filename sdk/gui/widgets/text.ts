@@ -1,8 +1,8 @@
 // Retained Text widget (#950).
 
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RText extends RWidget {
+export class Text extends Widget {
   constructor(text?: string) {
     super("text");
     if (text !== undefined) this.text(text);

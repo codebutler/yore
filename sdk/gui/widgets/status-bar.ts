@@ -1,8 +1,8 @@
 // Retained StatusBar widget (#950).
 
-import { RBox } from "./box.ts";
+import { Box } from "./box.ts";
 
-export class RStatusBar extends RBox {
+export class StatusBar extends Box {
   constructor() {
     super("status-bar");
   }

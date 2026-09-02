@@ -1,9 +1,9 @@
 // Retained Window widget (#950).
 
 import type { WindowChrome } from "../window-chrome.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RWindow extends RWidget {
+export class Window extends Widget {
   constructor(private readonly chrome: WindowChrome) {
     super("application-window", "window");
     this.flexCol();

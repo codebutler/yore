@@ -3,9 +3,9 @@
 // node or MediaStream.
 
 import type { CameraConstraints, CameraFrame } from "../../platform/renderer/types.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RCameraSource extends RWidget {
+export class CameraSource extends Widget {
   #requestSequence = 0;
   readonly #requests = new Map<number, { resolve: () => void; reject: (error: Error) => void }>();
 

@@ -2,9 +2,9 @@
 
 import type { ThemeColor } from "../../platform/renderer/types.ts";
 import { computed, type ReadSignal } from "../reactive.ts";
-import { RBox } from "./box.ts";
+import { Box } from "./box.ts";
 
-export class RDot extends RBox {
+export class Dot extends Box {
   constructor(size = 8) {
     super();
     this.flexNone()

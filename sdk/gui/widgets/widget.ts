@@ -1,6 +1,6 @@
 // Retained widget kernel and fluent semantic state API (#950).
 //
-// This module owns no native representation. Concrete widgets extend RWidget
+// This module owns no native representation. Concrete widgets extend Widget
 // from their own modules; the DOM renderer lowers its typed state privately.
 
 import type {
@@ -74,35 +74,32 @@ export interface RightClickSample {
   readonly modifiers: ContextPressSample["modifiers"];
 }
 
-type RReorderPaint = Pick<PaintState, "opacity" | "cursor">;
-type RReorderBorders = Pick<
-  PaintState,
-  "borderTop" | "borderRight" | "borderBottom" | "borderLeft"
->;
+type ReorderPaint = Pick<PaintState, "opacity" | "cursor">;
+type ReorderBorders = Pick<PaintState, "borderTop" | "borderRight" | "borderBottom" | "borderLeft">;
 
-interface RReorderDrop {
-  readonly host: RWidget;
-  readonly item: RWidget | null;
+interface ReorderDrop {
+  readonly host: Widget;
+  readonly item: Widget | null;
   readonly id: string | null;
   readonly after: boolean;
 }
 
-interface RReorderDropVisual {
-  readonly item: RWidget;
+interface ReorderDropVisual {
+  readonly item: Widget;
   readonly axis: "x" | "y";
   readonly after: boolean;
-  readonly restore: RReorderBorders;
+  readonly restore: ReorderBorders;
 }
 
-interface RReorderActive {
+interface ReorderActive {
   readonly pointerId: number;
-  readonly sourceHost: RWidget;
-  readonly sourceItem: RWidget;
+  readonly sourceHost: Widget;
+  readonly sourceItem: Widget;
   readonly sourceId: string;
   readonly mime: string;
-  readonly restore: RReorderPaint;
-  drop?: RReorderDrop;
-  visual?: RReorderDropVisual;
+  readonly restore: ReorderPaint;
+  drop?: ReorderDrop;
+  visual?: ReorderDropVisual;
 }
 
 export const insets = (top: number, right = top, bottom = top, left = right) => ({
@@ -112,22 +109,22 @@ export const insets = (top: number, right = top, bottom = top, left = right) => 
   left,
 });
 
-export const rAccent = (opacity = 1): ThemeColor => ({ token: "accent", opacity });
-export const rBackground = (opacity = 1): ThemeColor => ({ token: "background", opacity });
-export const rForeground = (opacity = 1): ThemeColor => ({ token: "foreground", opacity });
-export const rWarning = (opacity = 1): ThemeColor => ({ token: "warning", opacity });
-export const rSuccess = (opacity = 1): ThemeColor => ({ token: "success", opacity });
-export const rDanger = (opacity = 1): ThemeColor => ({ token: "danger", opacity });
-export const rShare = (opacity = 1): ThemeColor => ({ token: "share", opacity });
-export const rWindow = (): ThemeColor => ({ token: "window" });
-export const rButton = (): ThemeColor => ({ token: "button" });
-export const rInput = (): ThemeColor => ({ token: "input" });
-export const rInherit = (): ThemeColor => ({ token: "inherit" });
-export const rRgb = (red: number, green: number, blue: number, opacity = 1): RgbColor => ({
+export const accentColor = (opacity = 1): ThemeColor => ({ token: "accent", opacity });
+export const backgroundColor = (opacity = 1): ThemeColor => ({ token: "background", opacity });
+export const foregroundColor = (opacity = 1): ThemeColor => ({ token: "foreground", opacity });
+export const warningColor = (opacity = 1): ThemeColor => ({ token: "warning", opacity });
+export const successColor = (opacity = 1): ThemeColor => ({ token: "success", opacity });
+export const dangerColor = (opacity = 1): ThemeColor => ({ token: "danger", opacity });
+export const shareColor = (opacity = 1): ThemeColor => ({ token: "share", opacity });
+export const windowColor = (): ThemeColor => ({ token: "window" });
+export const buttonColor = (): ThemeColor => ({ token: "button" });
+export const inputColor = (): ThemeColor => ({ token: "input" });
+export const inheritColor = (): ThemeColor => ({ token: "inherit" });
+export const rgbColor = (red: number, green: number, blue: number, opacity = 1): RgbColor => ({
   rgb: [red, green, blue],
   opacity,
 });
-export const rHex = (value: string, opacity = 1): RgbColor => {
+export const hexColor = (value: string, opacity = 1): RgbColor => {
   const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value);
   if (!match) throw new Error(`invalid retained hex color: ${value}`);
   const hex =
@@ -138,7 +135,7 @@ export const rHex = (value: string, opacity = 1): RgbColor => {
     opacity,
   };
 };
-export const rTransparent = (): ThemeColor => ({ rgb: [0, 0, 0], opacity: 0 });
+export const transparentColor = (): ThemeColor => ({ rgb: [0, 0, 0], opacity: 0 });
 export const px = (value: number): Length => ({ unit: "px", value });
 export const em = (value: number): Length => ({ unit: "em", value });
 export const ch = (value: number): Length => ({ unit: "character", value });
@@ -211,7 +208,7 @@ export const length = (value: LengthValue): Length => {
   }
 };
 
-export class RStyleRefinement {
+export class StyleRefinement {
   value: PaintRefinementState = {};
 
   bg(value: ThemeColor): this {
@@ -269,10 +266,10 @@ export class RStyleRefinement {
   }
 }
 
-export class RWidget extends RetainedNode {
-  static readonly #reorderHosts = new Set<RWidget>();
+export class Widget extends RetainedNode {
+  static readonly #reorderHosts = new Set<Widget>();
   static #reorderMimeSequence = 0;
-  static #reorderActive: RReorderActive | null = null;
+  static #reorderActive: ReorderActive | null = null;
 
   #reorderOpts: ReorderableOpts | null = null;
   #reorderMime: string | null = null;
@@ -346,7 +343,7 @@ export class RWidget extends RetainedNode {
 
   /** Secondary explainer text under a dialog's primary message. */
   dialogNote(): this {
-    return this.mT(8).size(em(0.85)).color(rForeground(0.6)).maxW(340);
+    return this.mT(8).size(em(0.85)).color(foregroundColor(0.6)).maxW(340);
   }
 
   toolbarRegion(): this {
@@ -772,7 +769,7 @@ export class RWidget extends RetainedNode {
   }
 
   noBorder(): this {
-    return this.border(rTransparent(), 0);
+    return this.border(transparentColor(), 0);
   }
 
   borderNone(): this {
@@ -1110,40 +1107,40 @@ export class RWidget extends RetainedNode {
     return this.paint({ typography: { ...this.state.paint.typography, ellipsis: true } });
   }
 
-  hover(apply: (style: RStyleRefinement) => void): this {
+  hover(apply: (style: StyleRefinement) => void): this {
     return this.#stateStyle("hover", apply);
   }
 
-  parentHover(apply: (style: RStyleRefinement) => void): this {
+  parentHover(apply: (style: StyleRefinement) => void): this {
     return this.#stateStyle("parentHover", apply);
   }
 
-  active(apply: (style: RStyleRefinement) => void): this {
+  active(apply: (style: StyleRefinement) => void): this {
     return this.#stateStyle("pressed", apply);
   }
 
-  selected(value: ReadSignal<boolean>, apply: (style: RStyleRefinement) => void): this {
+  selected(value: ReadSignal<boolean>, apply: (style: StyleRefinement) => void): this {
     this.#stateStyle("selected", apply);
     return this.own(effect(() => this.semantics({ selected: value.get() })));
   }
 
-  selectedSolid(value: ReadSignal<boolean>, apply?: (style: RStyleRefinement) => void): this {
+  selectedSolid(value: ReadSignal<boolean>, apply?: (style: StyleRefinement) => void): this {
     return this.selected(value, (style) => {
-      style.bg(rAccent(0.85)).color(rWindow());
+      style.bg(accentColor(0.85)).color(windowColor());
       apply?.(style);
     });
   }
 
-  pressed(value: ReadSignal<boolean>, apply: (style: RStyleRefinement) => void): this {
+  pressed(value: ReadSignal<boolean>, apply: (style: StyleRefinement) => void): this {
     this.#stateStyle("selected", apply);
     return this.own(effect(() => this.semantics({ pressed: value.get() })));
   }
 
-  focusStyle(apply: (style: RStyleRefinement) => void): this {
+  focusStyle(apply: (style: StyleRefinement) => void): this {
     return this.#stateStyle("focus", apply);
   }
 
-  focusWithin(apply: (style: RStyleRefinement) => void): this {
+  focusWithin(apply: (style: StyleRefinement) => void): this {
     return this.#stateStyle("focusWithin", apply);
   }
 
@@ -1277,15 +1274,15 @@ export class RWidget extends RetainedNode {
     this.#reorderMime =
       opts.mime ??
       this.#reorderMime ??
-      `application/x-yore-retained-reorder-${++RWidget.#reorderMimeSequence}`;
+      `application/x-yore-retained-reorder-${++Widget.#reorderMimeSequence}`;
     if (!this.#reorderRegistered) {
       this.#reorderRegistered = true;
-      RWidget.#reorderHosts.add(this);
+      Widget.#reorderHosts.add(this);
       this.own(() => {
-        RWidget.#reorderHosts.delete(this);
-        const active = RWidget.#reorderActive;
+        Widget.#reorderHosts.delete(this);
+        const active = Widget.#reorderActive;
         if (active && (active.sourceHost === this || active.drop?.host === this)) {
-          RWidget.#finishReorder(active);
+          Widget.#finishReorder(active);
         }
       });
     }
@@ -1299,9 +1296,9 @@ export class RWidget extends RetainedNode {
       this.#reorderDragWired = true;
       this.onDrag((event) => this.#handleReorderDrag(event));
       this.own(() => {
-        const active = RWidget.#reorderActive;
+        const active = Widget.#reorderActive;
         if (active && (active.sourceItem === this || active.drop?.item === this)) {
-          RWidget.#finishReorder(active);
+          Widget.#finishReorder(active);
         }
       });
     }
@@ -1594,7 +1591,7 @@ export class RWidget extends RetainedNode {
     return this.onResizeEvent(handler);
   }
 
-  observeVisibility(root: RWidget, marginPx: number, onShow: () => void, onHide: () => void): this {
+  observeVisibility(root: Widget, marginPx: number, onShow: () => void, onHide: () => void): this {
     this.onVisibilityEvent((event) => {
       if (event.visible) onShow();
       else onHide();
@@ -1612,9 +1609,9 @@ export class RWidget extends RetainedNode {
       if (!host || !host.#reorderOpts || !host.#reorderMime || !this.#reorderItemId) {
         return { type: "ignored" };
       }
-      if (RWidget.#reorderActive) RWidget.#finishReorder(RWidget.#reorderActive);
+      if (Widget.#reorderActive) Widget.#finishReorder(Widget.#reorderActive);
       const restore = { opacity: this.state.paint.opacity, cursor: this.state.paint.cursor };
-      RWidget.#reorderActive = {
+      Widget.#reorderActive = {
         pointerId: event.pointerId,
         sourceHost: host,
         sourceItem: this,
@@ -1626,23 +1623,23 @@ export class RWidget extends RetainedNode {
       return { type: "prevent-default" };
     }
 
-    const active = RWidget.#reorderActive;
+    const active = Widget.#reorderActive;
     if (!active || active.pointerId !== event.pointerId || active.sourceItem !== this) {
       return { type: "ignored" };
     }
     if (event.phase === "cancel") {
-      RWidget.#finishReorder(active);
+      Widget.#finishReorder(active);
       return { type: "consume" };
     }
     if (Math.hypot(event.deltaX, event.deltaY) < 4) {
-      if (event.phase === "end") RWidget.#finishReorder(active);
+      if (event.phase === "end") Widget.#finishReorder(active);
       return { type: "prevent-default" };
     }
-    const drop = RWidget.#dropAt(active, event.clientX, event.clientY);
-    RWidget.#showReorderDrop(active, drop);
+    const drop = Widget.#dropAt(active, event.clientX, event.clientY);
+    Widget.#showReorderDrop(active, drop);
     if (event.phase === "move") return { type: "prevent-default" };
 
-    RWidget.#finishReorder(active);
+    Widget.#finishReorder(active);
     if (!drop) return { type: "consume" };
     const opts = drop.host.#reorderOpts;
     if (!opts) return { type: "consume" };
@@ -1656,16 +1653,16 @@ export class RWidget extends RetainedNode {
     return { type: "consume" };
   }
 
-  #nearestReorderHost(): RWidget | null {
+  #nearestReorderHost(): Widget | null {
     for (let current = this.parent; current; current = current.parent) {
-      if (current instanceof RWidget && current.#reorderOpts) return current;
+      if (current instanceof Widget && current.#reorderOpts) return current;
     }
     return null;
   }
 
-  static #dropAt(active: RReorderActive, x: number, y: number): RReorderDrop | undefined {
-    const hosts: RWidget[] = [];
-    for (const host of RWidget.#reorderHosts) {
+  static #dropAt(active: ReorderActive, x: number, y: number): ReorderDrop | undefined {
+    const hosts: Widget[] = [];
+    for (const host of Widget.#reorderHosts) {
       if (host.lifecycle !== "mounted" || host.#reorderMime !== active.mime) continue;
       if (host !== active.sourceHost && !host.#reorderOpts?.onAdopt) continue;
       const bounds = host.measure();
@@ -1686,11 +1683,11 @@ export class RWidget extends RetainedNode {
     }
   }
 
-  #reorderItems(): RWidget[] {
-    const items: RWidget[] = [];
+  #reorderItems(): Widget[] {
+    const items: Widget[] = [];
     const visit = (node: RetainedNode): void => {
       for (const child of node.childNodes) {
-        if (!(child instanceof RWidget)) continue;
+        if (!(child instanceof Widget)) continue;
         if (child !== this && child.#reorderOpts) continue;
         if (child.#reorderItemId !== null) items.push(child);
         else visit(child);
@@ -1700,7 +1697,7 @@ export class RWidget extends RetainedNode {
     return items;
   }
 
-  static #showReorderDrop(active: RReorderActive, drop: RReorderDrop | undefined): void {
+  static #showReorderDrop(active: ReorderActive, drop: ReorderDrop | undefined): void {
     if (
       active.visual &&
       drop?.item === active.visual.item &&
@@ -1710,18 +1707,18 @@ export class RWidget extends RetainedNode {
       active.drop = drop;
       return;
     }
-    RWidget.#clearReorderDrop(active);
+    Widget.#clearReorderDrop(active);
     active.drop = drop;
     if (!drop?.item) return;
     const item = drop.item;
     const axis = drop.host.#reorderOpts?.axis ?? "x";
-    const restore: RReorderBorders = {
+    const restore: ReorderBorders = {
       borderTop: item.state.paint.borderTop,
       borderRight: item.state.paint.borderRight,
       borderBottom: item.state.paint.borderBottom,
       borderLeft: item.state.paint.borderLeft,
     };
-    const edge = { width: 2, color: rAccent(0.95), pattern: "solid" as const };
+    const edge = { width: 2, color: accentColor(0.95), pattern: "solid" as const };
     item.paint(
       axis === "y"
         ? drop.after
@@ -1734,25 +1731,25 @@ export class RWidget extends RetainedNode {
     active.visual = { item, axis, after: drop.after, restore };
   }
 
-  static #clearReorderDrop(active: RReorderActive): void {
+  static #clearReorderDrop(active: ReorderActive): void {
     const visual = active.visual;
     if (!visual) return;
     if (visual.item.lifecycle !== "disposed") visual.item.paint(visual.restore);
     active.visual = undefined;
   }
 
-  static #finishReorder(active: RReorderActive): void {
-    RWidget.#clearReorderDrop(active);
+  static #finishReorder(active: ReorderActive): void {
+    Widget.#clearReorderDrop(active);
     if (active.sourceItem.lifecycle !== "disposed") active.sourceItem.paint(active.restore);
     active.drop = undefined;
-    if (RWidget.#reorderActive === active) RWidget.#reorderActive = null;
+    if (Widget.#reorderActive === active) Widget.#reorderActive = null;
   }
 
   #stateStyle(
     state: "hover" | "parentHover" | "pressed" | "selected" | "focus" | "focusWithin",
-    apply: (style: RStyleRefinement) => void,
+    apply: (style: StyleRefinement) => void,
   ): this {
-    const refinement = new RStyleRefinement();
+    const refinement = new StyleRefinement();
     apply(refinement);
     const previous = this.state.paint.states?.[state];
     return this.paint({

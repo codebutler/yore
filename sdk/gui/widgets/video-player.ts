@@ -1,8 +1,8 @@
 // Retained VideoPlayer widget (#950).
 
-import { RMediaPlayer } from "./media-player.ts";
+import { MediaPlayer } from "./media-player.ts";
 
-export class RVideoPlayer extends RMediaPlayer {
+export class VideoPlayer extends MediaPlayer {
   constructor() {
     super("video");
     this.fill().content({ mediaFit: "contain", mediaPixelated: true });

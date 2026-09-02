@@ -6,11 +6,11 @@ import type {
   TerminalSurfaceSize,
   TerminalSurfaceState,
 } from "../../platform/renderer/types.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
 export type TerminalSurfaceOptions = TerminalSurfaceState;
 
-export class RTerminalSurface extends RWidget {
+export class TerminalSurface extends Widget {
   constructor(options: TerminalSurfaceOptions) {
     super("terminal-surface");
     this.content({ terminalSurface: options });

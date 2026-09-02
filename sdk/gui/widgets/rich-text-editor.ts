@@ -17,12 +17,12 @@ import type {
   RichTextResult,
   RichTextSelection,
 } from "../../platform/renderer/types.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
 /** Renderer-owned rich-text editing capability. HTML is the persisted document
  * codec; browser selection, events, sanitizer, embeds, CSS, and native editor
  * lifetime remain below the retained port. */
-export class RRichTextEditor extends RWidget {
+export class RichTextEditor extends Widget {
   constructor(profile: RichTextProfile) {
     super("rich-text-editor");
     this.flexCol().minH(0).content({ richTextProfile: profile });

@@ -1,36 +1,33 @@
 // Retained Sidebar widget (#950).
 
 import type { Signal } from "../reactive.ts";
-import { RBox } from "./box.ts";
-import { RLabel } from "./label.ts";
-import { RSectionHeader } from "./section-header.ts";
-import { type ContextPressSample, RWidget, rAccent, rForeground } from "./widget.ts";
+import { Box } from "./box.ts";
+import { Label } from "./label.ts";
+import { SectionHeader } from "./section-header.ts";
+import { type ContextPressSample, Widget, accentColor, foregroundColor } from "./widget.ts";
 
-export interface RSidebarItemSpec {
+export interface SidebarItemSpec {
   readonly id: string;
-  readonly label: string | RWidget;
+  readonly label: string | Widget;
   readonly count?: number;
-  readonly trailing?: RWidget;
+  readonly trailing?: Widget;
   readonly disabled?: boolean;
-  readonly configure?: (item: RWidget) => void;
+  readonly configure?: (item: Widget) => void;
   readonly onContext?: (event: ContextPressSample) => void;
 }
 
-export interface RSidebarGroup {
+export interface SidebarGroup {
   readonly header?: string;
-  readonly items: readonly RSidebarItemSpec[];
-  readonly extra?: RWidget;
+  readonly items: readonly SidebarItemSpec[];
+  readonly extra?: Widget;
 }
-
-export type SidebarItemSpec = RSidebarItemSpec;
-export type SidebarGroup = RSidebarGroup;
 
 /** A retained navigation rail composed from boxes, labels, and semantic
  * button rows. Selection stays signal-driven and re-clicks still call
  * `onChange`, matching the legacy sidebar contract. */
-export class RSidebar extends RBox {
+export class Sidebar extends Box {
   constructor(
-    groups: readonly RSidebarGroup[],
+    groups: readonly SidebarGroup[],
     current: Signal<string> | Signal<string | null>,
     opts: { onChange?: (value: string) => void } = {},
   ) {
@@ -39,7 +36,7 @@ export class RSidebar extends RBox {
       .scrollY()
       .thinScrollbar()
       .padY(6)
-      .bg(rAccent(0.03))
+      .bg(accentColor(0.03))
       .noSelect()
       .flexNone()
       .minW(0)
@@ -50,9 +47,9 @@ export class RSidebar extends RBox {
       opts.onChange?.(id);
     };
     for (const group of groups) {
-      const section = new RBox().flexCol();
+      const section = new Box().flexCol();
       if (group.header !== undefined) {
-        section.child(new RSectionHeader(group.header).size(11).padT(8).padX(12).padB(2));
+        section.child(new SectionHeader(group.header).size(11).padT(8).padX(12).padB(2));
       }
       for (const item of group.items) section.child(this.#item(item, current, pick));
       if (group.extra) section.child(group.extra);
@@ -61,18 +58,18 @@ export class RSidebar extends RBox {
   }
 
   #item(
-    item: RSidebarItemSpec,
+    item: SidebarItemSpec,
     current: Signal<string> | Signal<string | null>,
     pick: (id: string) => void,
-  ): RBox {
+  ): Box {
     const enabled = !item.disabled;
-    const row = new RBox()
+    const row = new Box()
       .flexRow()
       .justify("between")
       .gap(8)
       .padY(3)
       .padX(12)
-      .color(rForeground(0.85))
+      .color(foregroundColor(0.85))
       .size(13)
       .semantics({
         role: "button",
@@ -84,10 +81,10 @@ export class RSidebar extends RBox {
     if (enabled) {
       row
         .cursor("pointer")
-        .hover((style) => style.bg(rAccent(0.08)))
-        .focusStyle((style) => style.outline(rAccent(0.85), 1, -3, "dotted"))
+        .hover((style) => style.bg(accentColor(0.08)))
+        .focusStyle((style) => style.outline(accentColor(0.85), 1, -3, "dotted"))
         .selected({ get: () => current.get() === item.id }, (style) =>
-          style.bg(rAccent(0.22)).color(rForeground()).weight("bold"),
+          style.bg(accentColor(0.22)).color(foregroundColor()).weight("bold"),
         )
         .onClick(() => pick(item.id))
         .onKeyEvent((event) => {
@@ -113,9 +110,9 @@ export class RSidebar extends RBox {
 
     if (typeof item.label !== "string") row.child(item.label);
     else if (item.count === undefined && !item.trailing) row.text(item.label);
-    else row.child(new RLabel(item.label));
+    else row.child(new Label(item.label));
     if (item.count !== undefined) {
-      row.child(new RLabel(String(item.count)).opacity(0.55).tabularNums().size(11));
+      row.child(new Label(String(item.count)).opacity(0.55).tabularNums().size(11));
     }
     if (item.trailing) row.child(item.trailing);
     return row;

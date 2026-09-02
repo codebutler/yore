@@ -5,11 +5,11 @@ import type {
   FlashConsoleAction,
   FlashConsoleState,
 } from "../../platform/renderer/flash-console-contract.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
 export type { FlashConsoleState } from "../../platform/renderer/flash-console-contract.ts";
 
-export class RFlashConsole extends RWidget {
+export class FlashConsole extends Widget {
   constructor() {
     super("flash-console");
     this.grow().minW(0).minH(0).relative().clip();

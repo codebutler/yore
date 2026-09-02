@@ -1,21 +1,21 @@
 // Retained TabbedPane widget (#950).
 
 import type { ReadSignal, Signal } from "../reactive.ts";
-import { RBox } from "./box.ts";
-import { RTab } from "./tab.ts";
-import type { RTabOption, RTabsOptions } from "./tabs-types.ts";
+import { Box } from "./box.ts";
+import { Tab } from "./tab.ts";
+import type { TabOption, TabsOptions } from "./tabs-types.ts";
 
-export class RTabbedPane<T extends string = string> extends RBox {
+export class TabbedPane<T extends string = string> extends Box {
   readonly #current: Signal<T>;
   readonly #changeCallbacks: Array<(value: T) => void> = [];
 
-  constructor(options: readonly RTabOption<T>[], current: Signal<T>, opts: RTabsOptions = {}) {
+  constructor(options: readonly TabOption<T>[], current: Signal<T>, opts: TabsOptions = {}) {
     super(opts.variant === "subtle" ? "tabs-subtle" : "tabs");
     this.#current = current;
     this.semantics({ role: "tablist" });
     for (const option of options) {
       this.child(
-        new RTab(option, current, opts.variant, (value) => {
+        new Tab(option, current, opts.variant, (value) => {
           for (const callback of this.#changeCallbacks) callback(value);
         }),
       );

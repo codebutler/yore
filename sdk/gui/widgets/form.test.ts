@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../retained.ts";
-import { RForm } from "./form.ts";
+import { Form } from "./form.ts";
 
 test("Form owns semantic submit cancellation", () => {
   const renderer = new RecordingRenderer();
   let submits = 0;
-  const form = new RForm().onSubmit(() => submits++);
+  const form = new Form().onSubmit(() => submits++);
   form.mount(renderer, "form");
 
   expect(form.snapshot()).toMatchObject({

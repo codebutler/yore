@@ -1,8 +1,8 @@
 // Retained Spacer widget (#950).
 
-import { RBox } from "./box.ts";
+import { Box } from "./box.ts";
 
-export class RSpacer extends RBox {
+export class Spacer extends Box {
   constructor() {
     super();
     // Match the public toolkit Spacer's historical `flex: 1 1 auto`.

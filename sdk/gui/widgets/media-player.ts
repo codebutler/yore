@@ -1,9 +1,9 @@
 // Retained MediaPlayer widget (#950).
 
 import { effect, type ReadSignal } from "../reactive.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RMediaPlayer extends RWidget {
+export class MediaPlayer extends Widget {
   #requestSequence = 0;
   #currentTime = 0;
   #duration = 0;

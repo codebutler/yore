@@ -9,9 +9,9 @@ import type {
   EngineSurfaceLocationChange,
   EngineSurfaceState,
 } from "../../platform/renderer/types.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class REngineSurface extends RWidget {
+export class EngineSurface extends Widget {
   #state: EngineSurfaceState;
 
   constructor(registration: EngineSurfaceId) {

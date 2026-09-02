@@ -1,8 +1,8 @@
 // Retained Column widget (#950).
 
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
-export class RColumn extends RWidget {
+export class Column extends Widget {
   constructor() {
     super("column");
     this.flexCol();

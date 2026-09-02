@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../retained.ts";
-import { RBox } from "./box.ts";
+import { Box } from "./box.ts";
 import { Overlay } from "./overlay.ts";
 import { Surface } from "./surface.ts";
 
@@ -13,7 +13,7 @@ test("Surface is a body-mountable semantic root with optional isolation", () => 
     },
   });
 
-  const open = new Surface({ shadow: false }).child(new RBox());
+  const open = new Surface({ shadow: false }).child(new Box());
   expect(open.snapshot()).toMatchObject({
     kind: "surface",
     state: { content: { surface: { shadow: false } } },
@@ -24,7 +24,7 @@ test("Surface is a body-mountable semantic root with optional isolation", () => 
 test("Overlay reports backdrop presses without mistaking panel presses for backdrop", () => {
   const renderer = new RecordingRenderer();
   const overlay = new Overlay();
-  const panel = new RBox();
+  const panel = new Box();
   const presses: number[] = [];
   overlay.child(panel).onBackdropPress((event) => presses.push(event.id));
   overlay.mount(renderer, "overlay");

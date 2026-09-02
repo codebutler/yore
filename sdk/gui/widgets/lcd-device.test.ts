@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import type { RetainedSnapshot } from "../../platform/renderer/types.ts";
 import { RecordingRenderer } from "../retained.ts";
-import { RLcdDevice } from "./lcd-device.ts";
-import { rRgb } from "./widget.ts";
+import { LcdDevice } from "./lcd-device.ts";
+import { rgbColor } from "./widget.ts";
 
 function find(snapshot: RetainedSnapshot, kind: RetainedSnapshot["kind"]): RetainedSnapshot[] {
   return [
@@ -12,12 +12,12 @@ function find(snapshot: RetainedSnapshot, kind: RetainedSnapshot["kind"]): Retai
 }
 
 test("LcdDevice composes one closed retained shell and screen", () => {
-  const device = new RLcdDevice().scene([
+  const device = new LcdDevice().scene([
     {
       type: "rectangle",
       origin: [2, 3],
       size: [4, 5],
-      fill: rRgb(34, 34, 34),
+      fill: rgbColor(34, 34, 34),
     },
   ]);
   const snapshot = device.snapshot();
@@ -41,7 +41,7 @@ test("LcdDevice composes one closed retained shell and screen", () => {
 test("LcdDevice routes button presses as domain actions", () => {
   const renderer = new RecordingRenderer();
   const actions: string[] = [];
-  const device = new RLcdDevice().onAction((action) => actions.push(action));
+  const device = new LcdDevice().onAction((action) => actions.push(action));
   device.mount(renderer, "egg");
   const middle = find(device.snapshot(), "button")[1];
 

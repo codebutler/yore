@@ -1,14 +1,14 @@
 import { expect, test } from "bun:test";
 import { signal } from "../reactive.ts";
 import { RecordingRenderer } from "../retained.ts";
-import { RButton } from "./button.ts";
+import { Button } from "./button.ts";
 
 const bounds = { left: 10, top: 20, right: 40, bottom: 50, width: 30, height: 30 };
 const modifiers = { shift: true, alt: false, ctrl: true, meta: false };
 
 test("Button keeps semantic labels distinct from paint recipes", () => {
-  const labeled = new RButton("Save");
-  const ghost = new RButton("ghost-button");
+  const labeled = new Button("Save");
+  const ghost = new Button("ghost-button");
 
   expect(labeled.state.content.text).toBe("Save");
   expect(labeled.state.paint.recipe).toBe("button");
@@ -19,7 +19,7 @@ test("Button keeps semantic labels distinct from paint recipes", () => {
 
 test("Button exposes native type, disabled binding, and dialog recipes semantically", () => {
   const disabled = signal(false);
-  const button = new RButton("Run")
+  const button = new Button("Run")
     .type("submit")
     .bindDisabled(disabled)
     .dialog({ primary: true, mobile: true });
@@ -41,7 +41,7 @@ test("Button exposes native type, disabled binding, and dialog recipes semantica
 test("Button click callbacks retain legacy-compatible coordinates and event control", () => {
   const renderer = new RecordingRenderer();
   const samples: Array<{ x: number; y: number; left: number; bottom: number; shift: boolean }> = [];
-  const button = new RButton("Open").onClick((event) => {
+  const button = new Button("Open").onClick((event) => {
     samples.push({
       x: event.x,
       y: event.y,
@@ -70,14 +70,14 @@ test("Button click callbacks retain legacy-compatible coordinates and event cont
 });
 
 test("Button accepts content-sized width and auto right margin without raw CSS", () => {
-  const button = new RButton("Browse…").w("fit-content").mR("auto");
+  const button = new Button("Browse…").w("fit-content").mR("auto");
 
   expect(button.state.layout.width).toEqual({ unit: "content" });
   expect(button.state.layout.marginRight).toEqual({ unit: "auto" });
 });
 
 test("Button preserves calculated flex bases as typed layout state", () => {
-  const button = new RButton("Toggle").flex("1 1 calc(50% - 3px)");
+  const button = new Button("Toggle").flex("1 1 calc(50% - 3px)");
 
   expect(button.state.layout).toMatchObject({
     grow: 1,
@@ -92,7 +92,7 @@ test("Button preserves calculated flex bases as typed layout state", () => {
 });
 
 test("Widget hideScrollbar uses the typed hidden scrollbar paint state", () => {
-  const button = new RButton("Scroll").hideScrollbar();
+  const button = new Button("Scroll").hideScrollbar();
 
   expect(button.state.paint.scrollbar).toBe("none");
 });

@@ -7,14 +7,14 @@
 // policy used by screen-level transient UI.
 
 import { mountRetainedToDocumentBody } from "../../platform/retained-portal.ts";
-import { RWidget } from "./widget.ts";
+import { Widget } from "./widget.ts";
 
 export interface SurfaceOptions {
   /** Isolate children from document CSS in a renderer-owned shadow root. */
   readonly shadow?: boolean;
 }
 
-export class Surface extends RWidget {
+export class Surface extends Widget {
   #mounted: (() => void) | null = null;
 
   constructor(options: SurfaceOptions = {}) {

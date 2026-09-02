@@ -1,12 +1,12 @@
-// Retained RListRow widget infrastructure (#950).
+// ListRow widget infrastructure (#950).
 
 import type { RetainedEventResponse } from "../../platform/renderer/types.ts";
 import type { ReadSignal } from "../reactive.ts";
 import { RetainedNode } from "../retained.ts";
-import { RBox } from "./box.ts";
-import { type PressSample, rAccent } from "./widget.ts";
+import { Box } from "./box.ts";
+import { type PressSample, accentColor } from "./widget.ts";
 
-export class RListRow extends RBox {
+export class ListRow extends Box {
   #trailing?: RetainedNode;
 
   constructor(
@@ -25,10 +25,10 @@ export class RListRow extends RBox {
       .padY(6)
       .padX(10)
       .cursor("pointer")
-      .hover((style) => style.bg(rAccent(0.1)));
-    if (opts.borderBottom) this.borderBottom(rAccent(0.15));
+      .hover((style) => style.bg(accentColor(0.1)));
+    if (opts.borderBottom) this.borderBottom(accentColor(0.15));
     if (opts.leading) super.append(opts.leading);
-    if (opts.selected) this.selected(opts.selected, (style) => style.bg(rAccent(0.2)));
+    if (opts.selected) this.selected(opts.selected, (style) => style.bg(accentColor(0.2)));
     if (opts.onClick) this.onClick(opts.onClick);
     if (opts.trailing) {
       this.#trailing = opts.trailing;

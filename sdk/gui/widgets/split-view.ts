@@ -7,10 +7,10 @@ import type {
 } from "../../platform/renderer/types.ts";
 import { readLocalStorage, writeLocalStorage } from "../../platform/storage.ts";
 import { effect, type ReadSignal } from "../reactive.ts";
-import { RBox } from "./box.ts";
-import { type DragSample, RWidget, percent, px, rAccent } from "./widget.ts";
+import { Box } from "./box.ts";
+import { type DragSample, Widget, percent, px, accentColor } from "./widget.ts";
 
-export interface RSplitViewOptions {
+export interface SplitViewOptions {
   readonly mode?: "px" | "ratio";
   readonly axis?: "x" | "y";
   readonly persistKey?: string;
@@ -24,21 +24,21 @@ export interface RSplitViewOptions {
   readonly fixedPane?: "a" | "b";
 }
 
-export type SplitViewOpts = RSplitViewOptions;
+export type SplitViewOpts = SplitViewOptions;
 
 /** A renderer-neutral, keyboard-accessible two-pane split. The divider is
  * composed from ordinary retained boxes: a 1px rule inside a 9px hit target.
  * Pixel widths keep the legacy `yore-splitter.*` persistence namespace while
  * ratio splits keep their historical raw key. */
-export class RSplitView extends RBox {
-  readonly paneA: RWidget;
-  readonly paneB: RWidget;
-  readonly divider: RBox;
+export class SplitView extends Box {
+  readonly paneA: Widget;
+  readonly paneB: Widget;
+  readonly divider: Box;
 
   readonly #mode: "px" | "ratio";
   readonly #axis: "x" | "y";
-  readonly #opts: RSplitViewOptions;
-  readonly #dividerLine: RBox;
+  readonly #opts: SplitViewOptions;
+  readonly #dividerLine: Box;
   readonly #dividerColor: ThemeColor;
   readonly #dividerHoverColor: ThemeColor;
   #showA: ReadSignal<boolean> | null = null;
@@ -47,26 +47,26 @@ export class RSplitView extends RBox {
   #currentPx: number | null = null;
   #currentRatio = 0.5;
 
-  constructor(paneA: RWidget, paneB: RWidget, opts: RSplitViewOptions = {}) {
+  constructor(paneA: Widget, paneB: Widget, opts: SplitViewOptions = {}) {
     super();
     this.paneA = paneA;
     this.paneB = paneB;
     this.#mode = opts.mode ?? "px";
     this.#axis = opts.axis ?? "x";
     this.#opts = opts;
-    this.#dividerColor = opts.dividerColor ?? rAccent(0.3);
-    this.#dividerHoverColor = opts.dividerHoverColor ?? rAccent(0.6);
+    this.#dividerColor = opts.dividerColor ?? accentColor(0.3);
+    this.#dividerHoverColor = opts.dividerHoverColor ?? accentColor(0.6);
 
     if (this.#axis === "x") this.flexRow().items("stretch");
     else this.flexCol().items("stretch");
 
     const dividerPx = Math.max(1, opts.dividerPx ?? 1);
-    this.#dividerLine = new RBox()
+    this.#dividerLine = new Box()
       .absolute()
       .noPointer()
       .bg(this.#dividerColor)
       .parentHover((style) => style.bg(this.#dividerHoverColor));
-    this.divider = new RBox()
+    this.divider = new Box()
       .flexNone()
       .relative()
       .z(1)
@@ -118,7 +118,7 @@ export class RSplitView extends RBox {
     );
   }
 
-  #fixedPane(): RWidget {
+  #fixedPane(): Widget {
     return this.#opts.fixedPane === "b" ? this.paneB : this.paneA;
   }
 
@@ -178,7 +178,7 @@ export class RSplitView extends RBox {
     this.paneA.layout({ grow: 1, shrink: 1, basis: px(0) });
   }
 
-  #axisSize(widget: RWidget): number {
+  #axisSize(widget: Widget): number {
     const bounds = widget.measure();
     return this.#axis === "x" ? bounds.width : bounds.height;
   }

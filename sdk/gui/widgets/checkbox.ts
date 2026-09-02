@@ -1,8 +1,8 @@
 // Retained Checkbox widget infrastructure (#950).
 
-import { RCheckControl } from "./check-control.ts";
+import { CheckControl } from "./check-control.ts";
 
-export class RCheckbox extends RCheckControl {
+export class Checkbox extends CheckControl {
   constructor(label?: string, checked = false) {
     super("checkbox", checked, label);
   }

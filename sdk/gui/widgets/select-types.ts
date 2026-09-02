@@ -1,17 +1,17 @@
 // Retained Select value contract (#950).
 
-export interface RSelectOption {
+export interface SelectOption {
   readonly value: string;
   readonly label: string;
   readonly trailingIcon?: string;
 }
 
-export interface RSelectHeader {
+export interface SelectHeader {
   readonly header: string;
 }
 
-export type RSelectEntry = RSelectOption | RSelectHeader;
+export type SelectEntry = SelectOption | SelectHeader;
 
-export function isSelectOption(entry: RSelectEntry): entry is RSelectOption {
+export function isSelectOption(entry: SelectEntry): entry is SelectOption {
   return "value" in entry;
 }

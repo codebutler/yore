@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { RPreviewStamp } from "./preview-stamp.ts";
+import { PreviewStamp } from "./preview-stamp.ts";
 
 test("PreviewStamp retains watermark content and placement", () => {
-  expect(new RPreviewStamp("PR Preview #950").snapshot()).toMatchObject({
+  expect(new PreviewStamp("PR Preview #950").snapshot()).toMatchObject({
     kind: "preview-stamp",
     state: {
       layout: {

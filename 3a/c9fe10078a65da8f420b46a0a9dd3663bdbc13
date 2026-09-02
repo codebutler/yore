@@ -1,0 +1,23 @@
+js/scripting/droplets.ts
+  s_c3b6ea9ab7a35c::t_97989be5d2e221 44-51,120
+  s_c3b6ea9ab7a35c::t_5dc9a104c29623 110
+scripts/e2e/retained-droplet.mjs
+  s_c3b6ea9ab7a35c::t_a827d052b7fc00 31,33
+  s_c3b6ea9ab7a35c::t_057c636494c721 1-30,32,34-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "3ac9fe10078a65da8f420b46a0a9dd3663bdbc13",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

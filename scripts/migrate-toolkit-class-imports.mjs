@@ -13,12 +13,6 @@ import {
 import { execFileSync } from "node:child_process";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 
-const LEGACY_TO_RETAINED = new Map([
-  ["Widget", "RWidget"],
-  ["Box", "RBox"],
-  ["Window", "RWindow"],
-  ["SplitView", "RSplitView"],
-]);
 const CORE_WIDGET_RENAMES = new Map([
   ["RWidget", "Widget"],
   ["RBox", "Box"],
@@ -437,15 +431,8 @@ function canonicalWidgetModule(value) {
   return match ? `${match[1]}/toolkit.ts${match[2] ?? ""}` : null;
 }
 function canonicalWidgetImportName(imported) {
-  const compatibilityName = `R${imported}`;
-  if (WIDGET_RENAME_EXCLUSIONS.has(compatibilityName) && TOOLKIT_EXPORTS.has(compatibilityName))
-    return compatibilityName;
   if (WIDGET_EXPORT_RENAMES.has(imported)) return WIDGET_EXPORT_RENAMES.get(imported);
   return imported;
-}
-function legacyEffectiveName(imported) {
-  const retained = LEGACY_TO_RETAINED.get(imported);
-  return retained && TOOLKIT_EXPORTS.has(retained) ? retained : imported;
 }
 function importedText(element) {
   return (element.propertyName ?? element.name).text;
@@ -472,18 +459,6 @@ function key(imported, local, isType) {
 }
 class MigrationError extends Error {}
 
-function legacyChange(element, source) {
-  const imported = element.propertyName ?? element.name;
-  const replacementName = LEGACY_TO_RETAINED.get(imported.text);
-  if (!replacementName) return null;
-  const before = source.slice(imported.getStart(), imported.end);
-  const replacement = element.propertyName
-    ? ts.isStringLiteral(imported)
-      ? `${before[0]}${replacementName}${before[before.length - 1]}`
-      : replacementName
-    : `${replacementName} as ${element.name.text}`;
-  return { start: imported.getStart(), end: imported.end, replacement, before, after: replacement };
-}
 function semanticElement(
   element,
   source,
@@ -545,17 +520,8 @@ function semanticName(
     : publicName;
   return `${name} as ${alias}`;
 }
-function canonicalElementChange(
-  element,
-  source,
-  selectedAlias,
-  allowLegacy = true,
-  importedOverride = null,
-) {
-  const legacy = allowLegacy ? legacyChange(element, source) : null;
-  if (legacy) return legacy;
-  const alias =
-    selectedAlias ?? (allowLegacy ? naturalAlias(importedOverride ?? importedText(element)) : null);
+function canonicalElementChange(element, source, selectedAlias, importedOverride = null) {
+  const alias = selectedAlias ?? naturalAlias(importedOverride ?? importedText(element));
   if (element.propertyName || !alias) return null;
   const before = source.slice(element.name.getStart(), element.name.end);
   const replacement = semanticName(element, source, alias, false, importedOverride);
@@ -2430,8 +2396,7 @@ export function migrateSource(
     widgets.push({ statement, bindings, canonical });
   }
 
-  // Validate all resulting locals before constructing edits. Existing
-  // implementation names are compared after the legacy toolkit rewrite.
+  // Validate all resulting locals before constructing edits.
   const locals = new Map();
   for (const record of imports) {
     const bindings = record.importClause?.namedBindings;
@@ -2442,7 +2407,7 @@ export function migrateSource(
       const directWidget = canonicalWidgetModule(module) && !isToolkitModule(module);
       const effective =
         isToolkitModule(module) && !helpersOnly && !typedColorsOnly
-          ? canonicalWidgetImportName(legacyEffectiveName(imported))
+          ? canonicalWidgetImportName(imported)
           : directWidget
             ? canonicalWidgetImportName(imported)
             : imported;
@@ -2473,7 +2438,7 @@ export function migrateSource(
     for (const element of bindings.elements) {
       if (element.propertyName) continue;
       const imported = importedText(element);
-      const effective = canonicalWidgetImportName(legacyEffectiveName(imported));
+      const effective = canonicalWidgetImportName(imported);
       const local = aliasOf(element) ?? localText(element);
       if (local === localText(element)) continue;
       if (declaredNames.has(local))
@@ -2558,7 +2523,6 @@ export function migrateSource(
         element,
         text,
         aliasOf(element) ?? naturalAlias(canonicalImported),
-        !helpersOnly,
         canonicalImported,
       );
       return change ? [change] : [];
@@ -2571,7 +2535,7 @@ export function migrateSource(
     const existingKeys = new Set(
       bindings.elements.map((element) => {
         const imported = importedText(element);
-        const effective = canonicalWidgetImportName(legacyEffectiveName(imported));
+        const effective = canonicalWidgetImportName(imported);
         const local = element.propertyName
           ? localText(element)
           : (aliasOf(element) ?? naturalAlias(effective) ?? localText(element));
@@ -2633,7 +2597,6 @@ export function migrateSource(
         element,
         text,
         aliasOf(element) ?? naturalAlias(canonicalImported),
-        !helpersOnly,
         canonicalImported,
       );
       return change ? [change] : [];
@@ -2645,7 +2608,7 @@ export function migrateSource(
     const existingKeys = new Set(
       bindings.elements.map((element) => {
         const imported = importedText(element);
-        const effective = canonicalWidgetImportName(legacyEffectiveName(imported));
+        const effective = canonicalWidgetImportName(imported);
         const local = element.propertyName
           ? localText(element)
           : (aliasOf(element) ?? naturalAlias(effective) ?? localText(element));
@@ -2727,7 +2690,7 @@ export function migrateSource(
       for (const element of bindings.elements) {
         const change = typedColorsOnly
           ? typedColorChange(element, text)
-          : canonicalElementChange(element, text, aliasOf(element), !helpersOnly);
+          : canonicalElementChange(element, text, aliasOf(element));
         if (change) edits.push(change);
       }
     }

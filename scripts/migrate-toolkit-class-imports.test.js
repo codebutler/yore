@@ -71,7 +71,7 @@ describe("migrate-toolkit-class-imports", () => {
     expect(routeLegacyWidgetImportsSource("js/example.ts", result.text).changes).toHaveLength(0);
   });
 
-  test("rewrites legacy named imports while preserving local names and syntax", () => {
+  test("preserves natural toolkit names and syntax", () => {
     const before = [
       'import type { Box, Window as Panel } from "../sdk/gui/toolkit.ts";',
       'import { Widget as Base, SplitView, "Box" as Quoted } from "../sdk/gui/toolkit.ts";',
@@ -84,14 +84,14 @@ describe("migrate-toolkit-class-imports", () => {
 
     expect(result.text).toBe(
       [
-        'import type { RBox as Box, RWindow as Panel } from "../sdk/gui/toolkit.ts";',
-        'import { RWidget as Base, RSplitView as SplitView, "RBox" as Quoted } from "../sdk/gui/toolkit.ts";',
+        'import type { Box, Window as Panel } from "../sdk/gui/toolkit.ts";',
+        'import { Widget as Base, SplitView, "Box" as Quoted } from "../sdk/gui/toolkit.ts";',
         'import { Box } from "../sdk/gui/toolkit.ts?cache=1";',
         "",
         "const unchanged = true;",
       ].join("\n"),
     );
-    expect(result.changes).toHaveLength(5);
+    expect(result.changes).toHaveLength(0);
   });
 
   test("is idempotent and ignores namespace or unrelated imports", () => {
@@ -429,7 +429,7 @@ describe("migrate-toolkit-class-imports", () => {
 
     expect(result.text).toBe(
       [
-        'import { RBox as Box, Button as Action, accentColor as accent, foregroundColor as textColor } from "../sdk/gui/toolkit.ts";',
+        'import { Box, Button as Action, accentColor as accent, foregroundColor as textColor } from "../sdk/gui/toolkit.ts";',
         'import type { Label as Caption } from "../sdk/gui/toolkit.ts";',
       ].join("\n"),
     );
@@ -448,7 +448,7 @@ describe("migrate-toolkit-class-imports", () => {
 
     expect(migrateSource("js/fixture.ts", before).text).toBe(
       [
-        'import { RBox as Box, accentColor as accent } from "../sdk/gui/toolkit.ts";',
+        'import { Box, accentColor as accent } from "../sdk/gui/toolkit.ts";',
         "const root = new Box();",
         "const color = accent(0.5);",
         "function shadow(Box, accent) { return [Box, accent]; }",
@@ -466,7 +466,7 @@ describe("migrate-toolkit-class-imports", () => {
 
     expect(migrateSource("fixture.ts", before).text).toBe(
       [
-        'import { RBox as Box, Button as Action, accentColor as accent } from "../sdk/gui/toolkit.ts";',
+        'import { Box, Button as Action, accentColor as accent } from "../sdk/gui/toolkit.ts";',
       ].join("\n"),
     );
   });
@@ -480,7 +480,7 @@ describe("migrate-toolkit-class-imports", () => {
     ].join("\n");
     expect(migrateSource("js/fixture.ts", before).text).toBe(
       [
-        'import { RBox as Box, Button } from "../sdk/gui/toolkit.ts";',
+        'import { Box, Button } from "../sdk/gui/toolkit.ts";',
         "const box = new Box();",
         "const button = new Button();",
       ].join("\n"),
@@ -515,13 +515,13 @@ describe("migrate-toolkit-class-imports", () => {
     expect(() => migrateSource("fixture.ts", before)).toThrow("local binding Box collides");
   });
 
-  test("applies the legacy toolkit rewrite while merging", () => {
+  test("deduplicates natural toolkit imports while merging", () => {
     const before = [
       'import { Box } from "../sdk/gui/toolkit.ts";',
       'import { Box } from "../sdk/gui/widgets/box.ts";',
     ].join("\n");
     expect(migrateSource("fixture.ts", before).text).toBe(
-      'import { RBox as Box } from "../sdk/gui/toolkit.ts";',
+      'import { Box } from "../sdk/gui/toolkit.ts";',
     );
   });
 

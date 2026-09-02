@@ -31,13 +31,17 @@ import {
 } from "./vfs/index.ts";
 import { diffLines, collapseContext } from "./diff-lines.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
+import type { Box as LegacyBox } from "../sdk/gui/internal/legacy/box.ts";
 
-type Toolkit = typeof ToolkitModule;
+type Toolkit = Omit<typeof ToolkitModule, "Box"> & { Box: typeof LegacyBox };
 type BoxWidget = InstanceType<Toolkit["Box"]>;
 
 let toolkitPromise: Promise<Toolkit> | null = null;
 function loadToolkit() {
-  return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
+  return (toolkitPromise ??= Promise.all([
+    import("../sdk/gui/toolkit.ts"),
+    import("../sdk/gui/internal/legacy/box.ts"),
+  ]).then(([toolkit, { Box }]) => ({ ...toolkit, Box })));
 }
 
 function formatSize(bytes: number | undefined) {

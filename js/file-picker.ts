@@ -127,14 +127,14 @@ export async function pickPath({
   // Lazily pull in the `.ts` deps (see the import-section note above) — safe
   // here because pickPath only runs on user action, long after sw.js controls
   // the page and transpiles `.ts`.
-  const [{ createTreeStore }, tk] = await Promise.all([
+  const [{ createTreeStore }, { Box }, { SplitView }, tk] = await Promise.all([
     import("./places-tree.ts"),
+    import("../sdk/gui/internal/legacy/box.ts"),
+    import("../sdk/gui/internal/legacy/split-view.ts"),
     import("../sdk/gui/toolkit.ts"),
   ]);
   const {
-    Box,
     Input,
-    SplitView,
     Tree,
     ViewToggle,
     signal,

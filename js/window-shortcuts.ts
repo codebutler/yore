@@ -212,16 +212,19 @@ async function openHelp() {
 
 let enginePromise: ReturnType<typeof buildEngine> | null = null;
 function buildEngine() {
-  return Promise.all([import("../sdk/gui/toolkit.ts"), import("./app-styles.ts")]).then(
-    ([tk, stylesMod]) => ({
-      Box: tk.Box,
-      accent: tk.accent,
-      fg: tk.fg,
-      bgWindow: tk.bgWindow,
-      Widget: tk.Widget,
-      layeredBaseSheets: stylesMod.layeredBaseSheets,
-    }),
-  );
+  return Promise.all([
+    import("../sdk/gui/toolkit.ts"),
+    import("../sdk/gui/internal/legacy/box.ts"),
+    import("../sdk/gui/internal/legacy/widget.ts"),
+    import("./app-styles.ts"),
+  ]).then(([tk, { Box }, { Widget }, stylesMod]) => ({
+    Box,
+    accent: tk.accent,
+    fg: tk.fg,
+    bgWindow: tk.bgWindow,
+    Widget,
+    layeredBaseSheets: stylesMod.layeredBaseSheets,
+  }));
 }
 function loadEngine() {
   return (enginePromise ??= buildEngine());

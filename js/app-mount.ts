@@ -438,7 +438,7 @@ async function doMountWindow(manifest: WindowManifest) {
   // than while the app-mount module is evaluated.
   const [{ WindowSurface }, { Widget }, { WidgetNode }] = await Promise.all([
     import("../sdk/gui/window-surface.ts"),
-    import("../sdk/gui/toolkit.ts"),
+    import("../sdk/gui/internal/legacy/widget.ts"),
     import("../sdk/gui/widget-kernel.ts"),
   ]);
 

@@ -13,6 +13,7 @@
 
 import { mountWindow } from "./app-mount.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
+import type { Box as LegacyBox } from "../sdk/gui/internal/legacy/box.ts";
 import { restoreFromTrash, isSharedPath, readBlob } from "./vfs/index.ts";
 import { closeWindow } from "./window-actions.ts";
 import { followById } from "./follow-by-id.ts";
@@ -49,12 +50,15 @@ type BuildEntry = PropsEntry & {
   [key: string]: unknown;
 };
 
-type Toolkit = typeof ToolkitModule;
+type Toolkit = Omit<typeof ToolkitModule, "Box"> & { Box: typeof LegacyBox };
 type PropsBody = InstanceType<Toolkit["Box"]>;
 
 let toolkitPromise: Promise<Toolkit> | null = null;
 function loadToolkit() {
-  return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
+  return (toolkitPromise ??= Promise.all([
+    import("../sdk/gui/toolkit.ts"),
+    import("../sdk/gui/internal/legacy/box.ts"),
+  ]).then(([toolkit, { Box }]) => ({ ...toolkit, Box })));
 }
 
 const TRASH_PREFIX = "/Home/Trash/";

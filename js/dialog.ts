@@ -51,7 +51,11 @@ import { isMobile } from "./mobile.ts";
 // The toolkit import is memoized and resolved only when a dialog is opened.
 let toolkitPromise = null;
 function loadToolkit() {
-  return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
+  return (toolkitPromise ??= Promise.all([
+    import("../sdk/gui/toolkit.ts"),
+    import("../sdk/gui/internal/legacy/box.ts"),
+    import("../sdk/gui/internal/legacy/widget.ts"),
+  ]).then(([toolkit, { Box }, { Widget }]) => ({ ...toolkit, Box, Widget })));
 }
 function loadWidgetKernel() {
   return import("../sdk/gui/widget-kernel.ts");

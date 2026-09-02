@@ -328,8 +328,11 @@ export function createFolderView(opts: {
   }
 
   async function buildIconBody(entries: FolderEntry[], listErr: Error | null) {
-    const { Box, Glyph, IconGrid, IconGridLabel, Span, dangerColor, foregroundColor } =
-      await import("../sdk/gui/toolkit.ts");
+    const [{ Box }, { Glyph, IconGrid, IconGridLabel, Span, dangerColor, foregroundColor }] =
+      await Promise.all([
+        import("../sdk/gui/internal/legacy/box.ts"),
+        import("../sdk/gui/toolkit.ts"),
+      ]);
     const grid = new IconGrid();
     iconGrid = grid;
 
@@ -528,7 +531,10 @@ export function createFolderView(opts: {
   }
 
   async function buildListBody(entries: readonly FolderEntry[], listErr: Error | null) {
-    const { Box: ToolkitBox, DataTable, Glyph, Span } = await import("../sdk/gui/toolkit.ts");
+    const [{ Box: ToolkitBox }, { DataTable, Glyph, Span }] = await Promise.all([
+      import("../sdk/gui/internal/legacy/box.ts"),
+      import("../sdk/gui/toolkit.ts"),
+    ]);
     const wrap = document.createElement("div");
     wrap.className = "yore-folder-view-list-wrap";
 

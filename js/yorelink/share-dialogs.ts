@@ -21,11 +21,17 @@ import { mountWindow } from "../app-mount.ts";
 import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "../window-actions.ts";
 import { on as busOn } from "../bus.ts";
 import { copyText } from "../clipboard.ts";
-import { RBox as Box } from "../../sdk/gui/widgets/box.ts";
-import { RButton as Button } from "../../sdk/gui/widgets/button.ts";
-import { RLabel as Label } from "../../sdk/gui/widgets/label.ts";
-import { RSpan as Span } from "../../sdk/gui/widgets/span.ts";
-import { rAccent, rButton, rForeground, rInput, rWarning } from "../../sdk/gui/widgets/widget.ts";
+import {
+  RBox as Box,
+  RButton as Button,
+  RLabel as Label,
+  RSpan as Span,
+  rAccent as accent,
+  rButton as bgButton,
+  rForeground as fg,
+  rInput as input,
+  rWarning as warning,
+} from "../../sdk/gui/toolkit.ts";
 import type { WindowHandle } from "../../sdk/platform/window.ts";
 
 // A collab session participant, as reported by y-session's onStatusChange
@@ -77,11 +83,11 @@ export function makeShareInfo({
     else text = hostName ? `Hosted by ${hostName} ✓` : "Connected.";
     const heading = new Label().text(text).size(13).lineHeight(1.3);
     if (role !== "host" && state === "connecting") {
-      heading.color(rForeground(0.5)).italic();
+      heading.color(fg(0.5)).italic();
     } else if (role !== "host" && state === "disconnected") {
-      heading.color(rWarning());
+      heading.color(warning());
     } else {
-      heading.color(rForeground(0.7));
+      heading.color(fg(0.7));
     }
     headingEl.clearChildren().child(heading);
   }
@@ -89,7 +95,7 @@ export function makeShareInfo({
   function renderList() {
     if (!listEl) return;
     const badge = (text: string) =>
-      new Span(text).flexNone().size(11).color(rAccent()).border(rAccent(0.5)).padX(4);
+      new Span(text).flexNone().size(11).color(accent()).border(accent(0.5)).padX(4);
     listEl.replaceChildren(
       participants.map((p) => {
         const row = new Box()
@@ -107,23 +113,25 @@ export function makeShareInfo({
 
   async function mount() {
     headingEl = new Box();
-    listEl = new Box().m(0).p(4).growAuto().scrollY().border(rForeground(0.3)).bg(rInput());
+    listEl = new Box().m(0).p(4).growAuto().scrollY().border(fg(0.3)).bg(input());
     const copyBtn = new Button("Copy link")
       .size(13)
+      .minW(0)
       .padY(2)
       .padX(12)
-      .bg(rButton())
-      .border(rForeground(0.3))
-      .color(rForeground(0.9))
-      .hover((button) => button.bg(rAccent(0.1)));
+      .bg(bgButton())
+      .border(fg(0.3))
+      .color(fg(0.9))
+      .hover((button) => button.bg(accent(0.1)));
     const stopBtn = new Button(role === "host" ? "Stop collab" : "Leave")
       .size(13)
+      .minW(0)
       .padY(2)
       .padX(12)
-      .bg(rButton())
-      .border(rForeground(0.3))
-      .color(rForeground(0.9))
-      .hover((button) => button.bg(rAccent(0.1)));
+      .bg(bgButton())
+      .border(fg(0.3))
+      .color(fg(0.9))
+      .hover((button) => button.bg(accent(0.1)));
     const actions = new Box().flexRow().justify("between").gap(8).children([copyBtn, stopBtn]);
     const root = new Box()
       .flexCol()

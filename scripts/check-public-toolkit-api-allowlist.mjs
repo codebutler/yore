@@ -296,25 +296,6 @@ export const ALLOWED_APP_IMPLEMENTATION_IMPORTS = new Map([
     ["RScreensaverBackdrop=RScreensaverBackdrop"],
   ],
   ["js/taskbar/index.ts|../../sdk/gui/widgets/widget.ts", ["rAccent=rAccent"]],
-  ["js/virtual-desktops.ts|../sdk/gui/widgets/box.ts", ["RBox=Box"]],
-  [
-    "js/virtual-desktops.ts|../sdk/gui/widgets/widget.ts",
-    ["rAccent=rAccent", "rForeground=rForeground"],
-  ],
-  ["js/yorelink/share-dialogs.ts|../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
-  ["js/yorelink/share-dialogs.ts|../../sdk/gui/widgets/button.ts", ["RButton=Button"]],
-  ["js/yorelink/share-dialogs.ts|../../sdk/gui/widgets/label.ts", ["RLabel=Label"]],
-  ["js/yorelink/share-dialogs.ts|../../sdk/gui/widgets/span.ts", ["RSpan=Span"]],
-  [
-    "js/yorelink/share-dialogs.ts|../../sdk/gui/widgets/widget.ts",
-    [
-      "rAccent=rAccent",
-      "rButton=rButton",
-      "rForeground=rForeground",
-      "rInput=rInput",
-      "rWarning=rWarning",
-    ],
-  ],
 ]);
 
 /** Imports of the transitional retained-widgets barrel, including tests. */

@@ -21,8 +21,7 @@ import { fxEnabled } from "./window-effects/prefs.ts";
 import type { WindowEl } from "./window-manager/window-el.ts";
 import type { MenuItem } from "../sdk/gui/menu.ts";
 import { computed, effect, signal, type Signal } from "../sdk/gui/reactive.ts";
-import { RBox as Box } from "../sdk/gui/widgets/box.ts";
-import { rAccent, rForeground } from "../sdk/gui/widgets/widget.ts";
+import { RBox as Box, rAccent as accent, rForeground as fg } from "../sdk/gui/toolkit.ts";
 
 export const NUM_DESKTOPS = 4;
 
@@ -218,9 +217,7 @@ export function createDesktopBuzz(): Box {
       .tabIndex(0)
       .bindBackground(
         computed(() =>
-          active[i].get()
-            ? rAccent(hovered.get() ? 1 : 0.95)
-            : rForeground(hovered.get() ? 0.45 : 0.25),
+          active[i].get() ? accent(hovered.get() ? 1 : 0.95) : fg(hovered.get() ? 0.45 : 0.25),
         ),
       )
       .onPointer((event) => {

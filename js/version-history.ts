@@ -31,17 +31,13 @@ import {
 } from "./vfs/index.ts";
 import { diffLines, collapseContext } from "./diff-lines.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
-import type { Box as LegacyBox } from "../sdk/gui/internal/legacy/box.ts";
 
-type Toolkit = Omit<typeof ToolkitModule, "Box"> & { Box: typeof LegacyBox };
+type Toolkit = typeof ToolkitModule;
 type BoxWidget = InstanceType<Toolkit["Box"]>;
 
 let toolkitPromise: Promise<Toolkit> | null = null;
 function loadToolkit() {
-  return (toolkitPromise ??= Promise.all([
-    import("../sdk/gui/toolkit.ts"),
-    import("../sdk/gui/internal/legacy/box.ts"),
-  ]).then(([toolkit, { Box }]) => ({ ...toolkit, Box })));
+  return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
 }
 
 function formatSize(bytes: number | undefined) {
@@ -84,7 +80,7 @@ function renderDiff(tk: Toolkit, panel: BoxWidget, versionBody: string, currentB
     if (line.kind === "skip") {
       box.child(
         new Box()
-          .color(tk.fg(0.45))
+          .color(tk.foregroundColor(0.45))
           .italic()
           .padY(1)
           .text(`⋯ ${line.count} unchanged line${line.count === 1 ? "" : "s"}`),
@@ -92,8 +88,8 @@ function renderDiff(tk: Toolkit, panel: BoxWidget, versionBody: string, currentB
       continue;
     }
     const row = new Box().flexRow().gap(6).preWrap().wordBreak("break-word");
-    if (line.kind === "del") row.color(tk.warn(1)).bg(tk.warn(0.08));
-    else if (line.kind === "add") row.color(tk.share(1)).bg(tk.share(0.08));
+    if (line.kind === "del") row.color(tk.warningColor(1)).bg(tk.warningColor(0.08));
+    else if (line.kind === "add") row.color(tk.shareColor(1)).bg(tk.shareColor(0.08));
     const marker = new Span(line.kind === "del" ? "−" : line.kind === "add" ? "+" : " ")
       .flexNone()
       .w(tk.ch(1))
@@ -146,7 +142,7 @@ export async function openVersionHistory(entry: { id: string; label?: string; na
   const tk = await loadToolkit();
   const { Box, Label, Button } = tk;
 
-  const list = new Box().maxH(320).scrollY().border(tk.fg(0.25)).bg(tk.bgInput());
+  const list = new Box().maxH(320).scrollY().border(tk.foregroundColor(0.25)).bg(tk.inputColor());
   const status = new Label().minH(18).mT(6).size(13).color(tk.foregroundColor(0.65));
   const body = new Box().w(440).maxW("70vw");
   body.child(list).child(status);
@@ -188,8 +184,8 @@ export async function openVersionHistory(entry: { id: string; label?: string; na
         .padT(4)
         .padX(8)
         .padB(8)
-        .borderTop(tk.fg(0.2), "dashed")
-        .bg(tk.fg(0.04));
+        .borderTop(tk.foregroundColor(0.2), 1, "dashed")
+        .bg(tk.foregroundColor(0.04));
       panel.setHidden(true);
 
       const viewBtn = new Button("View").minW(0);

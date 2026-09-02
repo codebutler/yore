@@ -192,6 +192,7 @@ export {
   inheritColor,
   inputColor,
   rgbColor,
+  shareColor,
   ch,
   successColor,
   transparentColor,

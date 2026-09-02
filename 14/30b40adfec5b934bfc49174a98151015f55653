@@ -1,0 +1,34 @@
+sdk/gui/widgets/widget-interactions.test.ts
+  s_0599f212d2213c::t_0a7872e3cf5031 5,78-85
+  s_0599f212d2213c::t_999eb4e154eced 86
+sdk/platform/renderer/dom-renderer.ts
+  s_0599f212d2213c::t_4170934da1f00d 566-567
+sdk/gui/widgets/widget.ts
+  s_0599f212d2213c::t_4170934da1f00d 155,191
+sdk/gui/toolkit.ts
+  s_0599f212d2213c::t_a522eb6b48b5cf 180
+  s_0599f212d2213c::t_4170934da1f00d 183
+sdk/platform/renderer/types.ts
+  s_0599f212d2213c::t_4170934da1f00d 184-185
+js/properties-window.ts
+  s_0599f212d2213c::t_4170934da1f00d 145,217,245,267
+  s_0599f212d2213c::t_6732f7196aaa83 52,57,166,190-204
+  s_0599f212d2213c::t_716e52b4cd8ca1 19
+  s_0599f212d2213c::t_f652dc793e8c8a 184-189
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "1430b40adfec5b934bfc49174a98151015f55653",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

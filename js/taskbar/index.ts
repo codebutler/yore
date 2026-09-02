@@ -161,36 +161,22 @@ export function initTaskbar(): Widget {
   quickLaunch.own(positionQuickLaunchRoot(quickLaunch));
   const tasks = createTaskButtons();
   const tray = createTray();
-  const clock = createClock()
-    .controlId("yore-clock")
-    .bindStyle(
-      "flex-direction",
-      computed(() => (mobile || vertical.get() ? "column" : "row")),
-    )
-    .bindStyle(
-      "align-items",
-      computed(() => (mobile ? "flex-end" : "center")),
-    )
-    .bindStyle(
-      "justify-content",
-      computed(() => (mobile ? "center" : "normal")),
-    )
-    .bindStyle(
-      "gap",
-      computed(() => (mobile || vertical.get() ? "0" : "8px")),
-    )
-    .bindStyle(
-      "padding",
-      computed(() => (vertical.get() ? "4px 0" : mobile ? "0 12px" : "0 10px")),
-    )
-    .bindStyle(
-      "border-left",
-      computed(() => (vertical.get() ? "0" : `1px solid ${GROUP_RULE}`)),
-    )
-    .bindStyle(
-      "border-top",
-      computed(() => (vertical.get() ? `1px solid ${GROUP_RULE}` : "0")),
-    );
+  const clock = createClock().controlId("yore-clock");
+  clock.own(
+    effect(() => {
+      const upright = vertical.get();
+      if (mobile || upright) clock.flexCol();
+      else clock.flexRow();
+      clock
+        .items(mobile ? "end" : "center")
+        .justify(mobile ? "center" : "start")
+        .gap(mobile || upright ? 0 : 8)
+        .padY(upright ? 4 : 0)
+        .padX(upright ? 0 : mobile ? 12 : 10)
+        .borderLeft(rAccent(0.35), upright ? 0 : 1)
+        .borderTop(rAccent(0.35), upright ? 1 : 0);
+    }),
+  );
   const buzz = createDesktopBuzz().controlId("yore-desktop-buzz");
   if (mobile) buzz.hidden();
   else buzz.inlineFlex();

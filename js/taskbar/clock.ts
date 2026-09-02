@@ -8,7 +8,10 @@
 import { now } from "../time.ts";
 import { toggleAppVisibility } from "../app-registry.ts";
 import { isMobile } from "../mobile.ts";
-import { Box, Span, accent, computed, fg, rForeground, signal } from "../../sdk/gui/toolkit.ts";
+import { computed, signal } from "../../sdk/gui/reactive.ts";
+import { RBox as Box } from "../../sdk/gui/widgets/box.ts";
+import { RSpan as Span } from "../../sdk/gui/widgets/span.ts";
+import { rAccent, rForeground } from "../../sdk/gui/widgets/widget.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -47,16 +50,22 @@ export function createClock(): Box {
     .items("center")
     .gap(8)
     .padX(10)
-    .borderLeft(accent(0.35))
-    .color(fg(0.85))
-    .whiteSpace("nowrap")
+    .borderLeft(rAccent(0.35))
+    .color(rForeground(0.85))
+    .nowrap()
     .when(mobile, (clock) => clock.lineHeight(1.05))
-    .cursorValue("var(--cursor-pointer)")
+    .cursor("pointer")
+    .semantics({ role: "button", focusable: true, tabIndex: 0 })
     .ariaLabel("Clock")
     .tooltip("Clock")
     .child(time)
     .child(date)
-    .onClick(() => toggleAppVisibility("clock"));
+    .onClick(() => toggleAppVisibility("clock"))
+    .onKeyEvent((event) => {
+      if (event.kind !== "down" || (event.key !== " " && event.key !== "Enter")) return;
+      toggleAppVisibility("clock");
+      return { type: "consume" };
+    });
   clock.own(() => narrowQuery.removeEventListener("change", updateNarrowViewport));
 
   let timer: ReturnType<typeof setInterval> | null = null;

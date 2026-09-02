@@ -8,7 +8,7 @@ import {
   RWindow as Window,
   Tabs,
   signal,
-  bindRetained as bindWidget,
+  bindWidget,
   foregroundColor as fg,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";

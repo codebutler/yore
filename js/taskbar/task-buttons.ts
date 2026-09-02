@@ -10,8 +10,6 @@ import {
   accent,
   bgWindow,
   computed,
-  each,
-  bindWidget,
   effect,
   keyframes,
   accentColor,
@@ -22,6 +20,7 @@ import {
   Widget,
 } from "../../sdk/gui/toolkit.ts";
 import type { Signal } from "../../sdk/gui/toolkit.ts";
+import { each, bindWidget } from "../../sdk/gui/internal/reactive.ts";
 import { on as busOn } from "../bus.ts";
 import { listWindows, bringToFront, TOPIC_WINDOWS_CHANGED } from "../window-manager/index.ts";
 import { closeWindow, minimizeWindow, restoreWindow, toggleMaximize } from "../window-actions.ts";

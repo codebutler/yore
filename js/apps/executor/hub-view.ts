@@ -14,7 +14,6 @@
 // Pure toolkit UI (no DOM): the app list is a reactive signal and launching
 // is a callback, both supplied by index.ts (which owns the manager + VFS).
 
-import { each as retainedEach } from "../../../sdk/gui/each.ts";
 import { signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import {
@@ -30,6 +29,7 @@ import {
   Select,
   StatusBar,
   TabbedPane,
+  each,
   foregroundColor as fg,
   windowColor as bgWindow,
   RWindow as Window,
@@ -221,7 +221,7 @@ function executorHubView(chrome: WindowChrome, opts: ExecutorHubOpts): ExecutorH
 
   // ── Installed Apps: a scrolling list of launchable Mac software ──
   const list = new Box().flexCol().grow().minW(0).scrollY();
-  retainedEach(
+  each(
     opts.apps,
     (app) =>
       new ListRow({

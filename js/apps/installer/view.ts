@@ -16,7 +16,7 @@ import {
   Icon,
   Progress,
   ListRow,
-  bindRetained as bindWidget,
+  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   inputColor as bgInput,

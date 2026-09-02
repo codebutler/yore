@@ -43,7 +43,7 @@ import {
   EmptyState,
   type SidebarGroup,
   type SidebarItemSpec,
-  bindRetained as bindWidget,
+  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,

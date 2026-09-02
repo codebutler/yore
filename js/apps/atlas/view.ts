@@ -15,7 +15,7 @@ import {
   Icon,
   SearchField,
   StatusBar,
-  retainedEach,
+  each,
   effect,
   computed,
   accentColor as accent,
@@ -92,7 +92,7 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
       })
       .child(new Span().text(c.state ? `${c.name}, ${c.state}` : c.name));
 
-  const suggestList = retainedEach(state.suggestions, suggestRow)
+  const suggestList = each(state.suggestions, suggestRow)
     .absolute()
     .top(percent(100))
     .right(0)

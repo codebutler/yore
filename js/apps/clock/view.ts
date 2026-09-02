@@ -16,7 +16,7 @@ import {
   Canvas,
   Icon,
   Grid,
-  bindRetained as bindWidget,
+  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   rgbColor as rgb,

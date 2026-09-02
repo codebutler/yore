@@ -20,7 +20,7 @@ import {
   RSplitView as SplitView,
   EmptyState,
   CodeEditor,
-  retainedEach as each,
+  each,
   accentColor as accent,
   foregroundColor as fg,
   warningColor as warn,

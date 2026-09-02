@@ -24,7 +24,7 @@ import {
   DataTable,
   StatusBar,
   EmptyState,
-  bindRetained as bindWidget,
+  bindWidget,
   foregroundColor as fg,
   dangerColor as retainedDanger,
   foregroundColor as retainedFg,

@@ -25,7 +25,7 @@ import {
   inputColor as semanticInput,
   foregroundColor,
   inheritColor as inherit,
-  retainedEach as each,
+  each,
   computed,
   type WindowChrome,
   type RWidget as Widget,

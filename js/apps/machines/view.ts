@@ -28,8 +28,8 @@ import {
   rgbColor as rgb,
   autoLength,
   fr,
-  retainedEach as each,
-  bindRetained as bindWidget,
+  each,
+  bindWidget,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, type Signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

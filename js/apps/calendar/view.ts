@@ -16,7 +16,7 @@ import {
   SectionHeader,
   Spacer,
   signal,
-  bindRetained as bindWidget,
+  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   hexColor as hex,

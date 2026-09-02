@@ -23,13 +23,13 @@ import {
   accent as legacyAccent,
   accentColor as accent,
   computed,
+  each,
   effect,
   foregroundColor as fg,
   signal,
+  bindWidget,
   type Signal,
 } from "../../sdk/gui/toolkit.ts";
-import { each } from "../../sdk/gui/each.ts";
-import { bindRetained as bindWidget } from "../../sdk/gui/bind-retained.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));

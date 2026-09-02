@@ -18,7 +18,7 @@ import {
   Icon,
   Panel,
   EmptyState,
-  retainedEach as each,
+  each,
   accentColor as accent,
   foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";

@@ -36,7 +36,7 @@ import {
   Span,
   RSplitView as SplitView,
   ListRow,
-  bindRetained as bindWidget,
+  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,

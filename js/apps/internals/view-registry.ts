@@ -14,7 +14,7 @@ import {
   signal,
   computed,
   effect,
-  bindRetained as bindWidget,
+  bindWidget,
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,

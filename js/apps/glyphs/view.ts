@@ -24,9 +24,8 @@ import {
   StatusBar,
   Toolbar,
   EmptyState,
-  retainedEach as each,
-  bindRetained as bindWidget,
-  bindRetained,
+  each,
+  bindWidget,
   signal,
   computed,
   effect,
@@ -242,7 +241,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     span.child(new Span().text(" CC BY 3.0"));
     return span;
   }
-  const statusLine = bindRetained(() => {
+  const statusLine = bindWidget(() => {
     const line = new Span();
     const d = data.get();
     if (!d) return line;

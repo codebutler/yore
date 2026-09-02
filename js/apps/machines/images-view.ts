@@ -14,7 +14,7 @@ import {
   EmptyState,
   foregroundColor as fg,
   successColor as success,
-  retainedEach as each,
+  each,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";

@@ -19,7 +19,7 @@ import {
   Span,
   StatusBar,
   ListRow,
-  retainedEach as each,
+  each,
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,

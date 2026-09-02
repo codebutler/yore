@@ -35,7 +35,7 @@ import {
   type RWidget as Widget,
   SectionHeader,
   signal,
-  bindRetained as bindWidget,
+  bindWidget,
   accentColor,
   foregroundColor,
   accentColor as accent,

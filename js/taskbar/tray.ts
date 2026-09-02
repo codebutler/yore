@@ -10,15 +10,15 @@ import {
   Icon,
   RBox as GlyphBox,
   accent,
+  bindWidget,
   computed,
-  each,
   fg,
   keyframes,
   signal,
   untrack,
   type Signal,
 } from "../../sdk/gui/toolkit.ts";
-import { bindRetained as bindWidget } from "../../sdk/gui/bind-retained.ts";
+import { each } from "../../sdk/gui/internal/reactive.ts";
 import { prefersReducedMotion } from "../../sdk/gui/motion-preference.ts";
 
 export interface TrayIconSpec {

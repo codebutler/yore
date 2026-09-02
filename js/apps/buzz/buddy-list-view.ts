@@ -16,7 +16,7 @@ import {
   RWindow as Window,
   accentColor as accent,
   buttonColor as bgButton,
-  retainedEach as each,
+  each,
   foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, effect, signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";

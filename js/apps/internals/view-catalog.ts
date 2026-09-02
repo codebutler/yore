@@ -9,7 +9,7 @@ import {
   DataTable,
   TabbedPane,
   signal,
-  bindRetained as bindWidget,
+  bindWidget,
   Button,
   Icon,
   accentColor as accent,

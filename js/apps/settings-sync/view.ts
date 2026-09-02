@@ -10,7 +10,7 @@ import {
   Button,
   Input,
   EmptyState,
-  retainedEach as each,
+  each,
   accentColor as accent,
   autoLength,
   foregroundColor as fg,

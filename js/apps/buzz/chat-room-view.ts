@@ -12,7 +12,7 @@ import {
   RSplitView as SplitView,
   RWindow as Window,
   computed,
-  retainedEach as each,
+  each,
   effect,
   accentColor as accent,
   buttonColor as bgButton,

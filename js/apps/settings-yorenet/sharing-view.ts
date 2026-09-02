@@ -18,7 +18,7 @@ import {
   Icon,
   Dot,
   EmptyState,
-  retainedEach as each,
+  each,
   accentColor as accent,
   foregroundColor as fg,
   successColor as success,

@@ -17,7 +17,7 @@ import {
   Icon,
   Label,
   Spacer,
-  retainedEach as each,
+  each,
   accentColor as accent,
   foregroundColor as fg,
   buttonColor as bgButton,

@@ -15,7 +15,7 @@ import {
   Segmented,
   StatusBar,
   bindKeyed,
-  bindRetained as bindWidget,
+  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   transparentColor as transparent,

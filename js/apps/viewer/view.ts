@@ -18,7 +18,7 @@ import {
   Select,
   PdfPages,
   PdfThumbnails,
-  retainedEach,
+  each,
   SearchField,
   TabbedPane,
   Tree,
@@ -196,7 +196,7 @@ function viewerView(chrome: WindowChrome, h: ViewerViewHandlers): ViewerViewHand
   const searchBar = new Box().flexNone().p(8).child(searchField);
   const searchSummaryLabel = new Label().opacity(0.7).size(13).padX(10).bindText(searchSummary);
   searchSummaryLabel.bindVisible(searchSummaryVisible);
-  const resultsBox = retainedEach(
+  const resultsBox = each(
     searchMatches,
     (item: SearchMatchItem) => {
       const pageTag = new Span(`p.${item.page + 1}`).flexNone().opacity(0.6).size(13);

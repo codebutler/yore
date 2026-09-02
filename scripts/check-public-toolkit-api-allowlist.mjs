@@ -69,8 +69,8 @@ export const ALLOWED_R_EXPORTS = new Set(["RBox", "RSplitView", "RWidget", "RWin
 /** Current prefixed color/layout helper exports. */
 export const ALLOWED_R_HELPER_EXPORTS = new Set();
 
-/** Current exported functions whose names still expose the retained model. */
-export const ALLOWED_RETAINED_EXPORTS = new Set(["bindRetained", "retainedEach"]);
+/** Current exported functions whose names still expose implementation terminology. */
+export const ALLOWED_RETAINED_EXPORTS = new Set();
 
 /**
  * Public signature findings are keyed as export|location|category|name.

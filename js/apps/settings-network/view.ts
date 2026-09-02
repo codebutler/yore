@@ -34,7 +34,7 @@ import {
   Select,
   Dot,
   DataTable,
-  retainedEach as each,
+  each,
   accentColor as accent,
   foregroundColor as fg,
   successColor as success,

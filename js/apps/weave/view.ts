@@ -46,7 +46,7 @@ import {
   Button,
   EmptyState,
   CodeEditor,
-  bindRetained as bindWidget,
+  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,

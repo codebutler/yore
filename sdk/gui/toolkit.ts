@@ -7,20 +7,14 @@
 // widget keeps a base style plus overlay layers and re-merges them inline on
 // the matching pointer/focus state (see the layer machinery on Widget below).
 // Reactivity is the TC39-shaped signal seam (reactive.ts), re-exported so apps
-// import only the toolkit. Model: Solid-style fine-grained + retained tree.
+// import only the toolkit. Model: Solid-style fine-grained + persistent tree.
 //
 // The toolkit talks to the DOM directly — widgets own their element. The single
 // seam to the host window is `WindowChrome` from window-chrome.ts (opaque mount
 // root + title + key routing),
 // which the app fills from its yore-window; the toolkit never imports app chrome.
 
-import { effect, root, onCleanup, mapArray, type ReadSignal } from "./reactive.ts";
-import {
-  Virtualizer,
-  elementScroll,
-  observeElementRect,
-  observeElementOffset,
-} from "../../vendor/tanstack-virtual/tanstack-virtual.mjs";
+import { effect, type ReadSignal } from "./reactive.ts";
 // The icon-tile grid substrate (marquee/deselect + the shared
 // .yore-tile-rename micro-sheet) — plain JS, statically importable
 // here because toolkit.ts itself is only ever reached via a dynamic import
@@ -96,12 +90,12 @@ export { ToolbarSeparator } from "./widgets/toolbar-separator.ts";
 export { EmptyState, type EmptyStateVariant } from "./widgets/empty-state.ts";
 export { ShareStatus, type ShareStatusInfo } from "./widgets/share-status.ts";
 export { Segmented, type SegmentedOptions as SegmentedOpts } from "./widgets/segmented.ts";
-// Transitional names for dependency-closed retained subtrees that coexist
-// with legacy widgets during #950. Applications still import the existing
+// Transitional names for dependency-closed widget subtrees that coexist with
+// legacy widgets during #950. Applications still import the existing
 // toolkit API entrypoint; implementations remain one-per-file under ./widgets.
 export { bindKeyed } from "./bind-keyed.ts";
-export { bindRetained } from "./bind-retained.ts";
-export { each as retainedEach } from "./each.ts";
+export { bindWidget } from "./bind-widget.ts";
+export { each } from "./each.ts";
 export { Widget as RWidget } from "./widgets/widget.ts";
 export { Surface, type SurfaceOptions } from "./widgets/surface.ts";
 export { Overlay, type OverlayOptions } from "./widgets/overlay.ts";
@@ -1724,36 +1718,6 @@ export class Widget {
   observeSize(fn: (w: number, h: number) => void): Dispose {
     return observeElementSize(this.node, fn);
   }
-  /** Observe widgets entering this widget's scroll viewport. */
-  createViewportHydrator(marginPx = 200): ViewportHydrator {
-    const handlers = new Map<Element, { onShow: () => void; onHide: () => void }>();
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const h = handlers.get(entry.target);
-          if (!h) continue;
-          if (entry.isIntersecting) h.onShow();
-          else h.onHide();
-        }
-      },
-      { root: this.node, rootMargin: `${marginPx}px 0px` },
-    );
-    this.own(() => {
-      io.disconnect();
-      handlers.clear();
-    });
-    return {
-      observe: (widget, onShow, onHide) => {
-        const target = widget.node;
-        handlers.set(target, { onShow, onHide });
-        io.observe(target);
-        widget.own(() => {
-          io.unobserve(target);
-          handlers.delete(target);
-        });
-      },
-    };
-  }
   /** Run a finite Web Animations sequence owned by this widget. */
   animateFrames(frames: AnimFrame[], opts: AnimateOpts): Promise<void> {
     const anim = this.node.animate(frames as Keyframe[], {
@@ -2458,175 +2422,8 @@ export class SplitView extends Box {
 // top. `leading`/`trailing` are optional icon/accessory slots either side of
 // whatever `.child(...)` body the caller adds — `child()` is overridden so body
 // content always lands BETWEEN leading and trailing regardless of call order.
-// Density/padding stay per-property overridable; works as an each()/virtualList
-// render row like any other Box.
-// A reactive list backed by Solid's mapArray — GPUI's keyed list, retained.
-// Each item kept by REFERENCE across updates keeps its rendered Widget (and
-// thus its live DOM: hover, focus, caret, scroll); only new items render, only
-// removed items dispose. The model must return stable object references for the
-// same logical item (re-sort/re-filter the same objects, don't recreate them) —
-// which is the norm for a store-backed list. For huge lists use `virtualList`.
-export function each<T, W extends Widget = Box>(
-  items: ReadSignal<T[]>,
-  render: (item: T) => Widget,
-  host?: W,
-): W {
-  const box = host ?? (new Box() as Widget as W);
-  box.own(
-    root((dispose) => {
-      // Retained per-item scope: onCleanup disposes that row's Widget when its
-      // item leaves the list (or the whole list tears down).
-      const rows = mapArray(
-        () => items.get(),
-        (item) => {
-          const w = render(item);
-          onCleanup(() => w.dispose());
-          return w;
-        },
-      );
-      // Re-assert child order on every change. appendChild MOVES an existing
-      // node (cheap, state-preserving) and inserts new ones in list order;
-      // removed rows already detached themselves via their onCleanup/dispose.
-      effect(() => {
-        box.reconcileChildren(rows());
-      });
-      return dispose;
-    }),
-  );
-  return box;
-}
-
-// A render helper whose children are owned and disposed by the reactive scope
-// around it, not by Widget.child(). Keeping this concrete owner private avoids
-// exposing a second public child-composition API just for retained/virtual
-// renderers.
-class ReactiveContent extends Box {
-  setRenderedChildren(children: Widget[]): void {
-    this.node.replaceChildren();
-    for (const child of children) this.appendWidget(child);
-  }
-
-  setRenderedChild(child: Widget | WidgetNode): Dispose {
-    this.node.replaceChildren();
-    if (child instanceof WidgetNode) {
-      const mounted = child.mount(new DomWidgetRenderer(), this.node);
-      return () => mounted.dispose();
-    }
-    this.appendWidget(child);
-    return () => child.dispose();
-  }
-}
-
-class VirtualScroll extends Box {
-  createVirtualizer(opts: {
-    count: number;
-    estimateSize: () => number;
-    overscan: number;
-    onChange: () => void;
-  }): Virtualizer {
-    return new Virtualizer({
-      ...opts,
-      getScrollElement: () => this.node,
-      scrollToFn: elementScroll,
-      observeElementRect,
-      observeElementOffset,
-    });
-  }
-}
-
-// A virtualized reactive list — GPUI's `uniform_list`, on @tanstack/virtual-core.
-// Only the visible index window is rendered (fixed row height), so a huge list
-// stays a few dozen DOM nodes. Returns the scroll container; `items` drives the
-// count, and scrolling re-derives the window. `scrollToIndex` jumps to a row.
-export function virtualList<T>(
-  items: ReadSignal<T[]>,
-  opts: { estimateSize: number; overscan?: number },
-  render: (item: T, index: number) => Widget,
-): Box & { scrollToIndex(i: number): void } {
-  const scroll = new VirtualScroll().scrollY().relative();
-  const spacer = new ReactiveContent().relative().wFull();
-  scroll.child(spacer);
-
-  let data: T[] = [];
-  let rows: Widget[] = [];
-  let virt: Virtualizer | null = null;
-  let cleanup: Dispose | null = null;
-  const clearRows = () => {
-    for (const w of rows) w.dispose();
-    rows = [];
-  };
-  const paint = () => {
-    if (!virt) return;
-    spacer.h(virt.getTotalSize());
-    clearRows();
-    const nextRows: Widget[] = [];
-    for (const vi of virt.getVirtualItems()) {
-      const w = render(data[vi.index], vi.index);
-      w.absolute().top(0).left(0).right(0).translate(0, vi.start);
-      nextRows.push(w);
-    }
-    spacer.setRenderedChildren(nextRows);
-    rows = nextRows;
-  };
-  const rebuild = () => {
-    cleanup?.();
-    clearRows();
-    virt = scroll.createVirtualizer({
-      count: data.length,
-      estimateSize: () => opts.estimateSize,
-      overscan: opts.overscan ?? 8,
-      onChange: paint,
-    });
-    cleanup = virt._didMount();
-    virt._willUpdate();
-    paint();
-  };
-  scroll.own(
-    effect(() => {
-      data = items.get();
-      rebuild();
-    }),
-  );
-  scroll.own(() => {
-    cleanup?.();
-    clearRows();
-  });
-  return Object.assign(scroll, {
-    scrollToIndex: (i: number) => virt?.scrollToIndex(i, { align: "start" }),
-  });
-}
-
-// Lazy resource loading for big scrollable collections: ONE IntersectionObserver
-// (per hydrator, not per tile) tells each observed widget when it enters/leaves
-// the viewport (+margin), so tiles fetch their image/mask on demand and release
-// it when scrolled away — the browser's image cache stays bounded to roughly
-// "visible + buffer" instead of accumulating everything the user scrolled past.
-// A widget is auto-unobserved when it disposes; the whole hydrator dies with
-// `scrollRoot`.
-export interface ViewportHydrator {
-  observe(w: Widget, onShow: () => void, onHide: () => void): void;
-}
-export function viewportHydrator(scrollRoot: Widget, marginPx = 200): ViewportHydrator {
-  return scrollRoot.createViewportHydrator(marginPx);
-}
-
-// A reactive single-child slot: re-runs `render` (and swaps the child) whenever
-// a signal it reads changes — the localized analog of GPUI re-rendering one
-// element. Use for a per-item conditional (editor↔label) so toggling it touches
-// only that slot, not the whole list.
-export function bindWidget(render: () => Widget | WidgetNode): Box {
-  const box = new ReactiveContent();
-  let disposeCurrent: Dispose | null = null;
-  box.own(
-    effect(() => {
-      disposeCurrent?.();
-      disposeCurrent = box.setRenderedChild(render());
-    }),
-  );
-  box.own(() => disposeCurrent?.());
-  return box;
-}
-
+// Density/padding stay per-property overridable; works as an each() render row
+// like any other Box.
 // ── animation: the public seams (Widget.transition/enter/exit/play live on
 // the class above; these three are the free-function half of the surface —
 // keyframe REGISTRATION and genuinely imperative motion). No raw CSS string

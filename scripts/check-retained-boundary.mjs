@@ -145,7 +145,7 @@ const categories = [
       "sdk/gui/menu.ts": 8,
       "sdk/gui/style-rule.ts": 3,
       "sdk/gui/taskbar.ts": 2,
-      "sdk/gui/toolkit.ts": 47,
+      "sdk/gui/toolkit.ts": 45,
       "sdk/gui/window-surface.ts": 32,
     },
   },

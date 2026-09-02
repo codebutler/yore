@@ -27,7 +27,7 @@ import {
   TableCell,
   StatTile,
   EmptyState,
-  bindRetained as bindWidget,
+  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,

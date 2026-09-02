@@ -19,7 +19,7 @@ import {
   VideoPlayer,
   WebView,
   CodeBlock,
-  retainedEach as each,
+  each,
   foregroundColor as fg,
   buttonColor as bgButton,
   inputColor as bgInput,

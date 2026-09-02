@@ -10,8 +10,8 @@ import {
   DataTable,
   TabbedPane,
   ListDetail,
-  bindRetained as bindWidget,
-  retainedEach as each,
+  bindWidget,
+  each,
   accentColor as accent,
   foregroundColor as fg,
   autoLength,
@@ -19,7 +19,7 @@ import {
   px,
   type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { StatTile, retainedEach } from "../../../sdk/gui/toolkit.ts";
+import { StatTile } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, type ReadSignal, type Signal } from "../../../sdk/gui/reactive.ts";
 import {
   peerStatsProp,
@@ -146,7 +146,7 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
       ["RX bytes", formatBytes(s.rxBytes)],
     ];
   });
-  const retainedSummary = retainedEach(
+  const retainedSummary = each(
     summaryCells,
     ([label, value]) => new StatTile(label, value),
     new Box().gridAutoColumns(120).gap(6),

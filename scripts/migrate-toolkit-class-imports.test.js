@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import {
   migrateSource,
   migrateKernelTerminologySources,
+  migrateReactiveHelpersSources,
   migrateWidgetInternalsSources,
   parseArgs,
 } from "./migrate-toolkit-class-imports.mjs";
@@ -681,6 +682,89 @@ describe("migrate-toolkit-class-imports", () => {
     ).toThrow("local binding WidgetNode collides");
   });
 
+  test("renames reactive helpers through toolkit and direct compiler-resolved imports", () => {
+    const sources = new Map([
+      ["sdk/gui/bind-retained.ts", "export function bindRetained() { return null as any; }"],
+      ["sdk/gui/each.ts", "export function each() { return null as any; }"],
+      [
+        "sdk/gui/toolkit.ts",
+        [
+          'export { bindRetained } from "./bind-retained.ts";',
+          'export { each as retainedEach } from "./each.ts";',
+        ].join("\n"),
+      ],
+      [
+        "fixture.ts",
+        [
+          'import { bindRetained, bindRetained as bindWidget, retainedEach as list } from "./sdk/gui/toolkit.ts";',
+          'import { retainedEach as list } from "./sdk/gui/toolkit.ts";',
+          'import { each as retainedEach } from "./sdk/gui/each.ts";',
+          'import { bindRetained as bindWidget } from "./sdk/gui/bind-retained.ts";',
+          "const x = bindRetained();",
+          "const y = list();",
+          "const q = list();",
+          "const z = retainedEach();",
+        ].join("\n"),
+      ],
+    ]);
+    const results = migrateReactiveHelpersSources(sources);
+    expect(results.get(resolve("sdk/gui/bind-retained.ts")).text).toContain(
+      "export function bindWidget",
+    );
+    expect(results.get(resolve("sdk/gui/toolkit.ts")).text).toBe(
+      [
+        'export { bindWidget } from "./bind-retained.ts";',
+        'export { each } from "./each.ts";',
+      ].join("\n"),
+    );
+    expect(results.get(resolve("fixture.ts")).text).toBe(
+      [
+        'import { bindWidget, each as list } from "./sdk/gui/toolkit.ts";',
+        'import { each } from "./sdk/gui/each.ts";',
+        'import { bindWidget } from "./sdk/gui/bind-retained.ts";',
+        "const x = bindWidget();",
+        "const y = list();",
+        "const q = list();",
+        "const z = each();",
+      ].join("\n"),
+    );
+    expect(
+      migrateReactiveHelpersSources(
+        new Map([...results].map(([path, result]) => [path, result.text])),
+      ).get(resolve("fixture.ts")).changes,
+    ).toHaveLength(0);
+  });
+
+  test("rejects reactive helper collisions and unsupported namespace properties", () => {
+    expect(() =>
+      migrateReactiveHelpersSources(
+        new Map([
+          ["sdk/gui/each.ts", "export function each() { return null as any; }"],
+          [
+            "fixture.ts",
+            [
+              'import { each as retainedEach } from "./sdk/gui/each.ts";',
+              "const each = customEach;",
+              "retainedEach();",
+            ].join("\n"),
+          ],
+        ]),
+      ),
+    ).toThrow("local binding each collides");
+    expect(() =>
+      migrateReactiveHelpersSources(
+        new Map([
+          [
+            "fixture.ts",
+            ['import * as toolkit from "./sdk/gui/toolkit.ts";', "toolkit.bindRetained();"].join(
+              "\n",
+            ),
+          ],
+        ]),
+      ),
+    ).toThrow("unsupported form");
+  });
+
   test("accepts only explicit source paths and --write", () => {
     expect(parseArgs(["--write", "--helpers-only", "js/example.tsx"])).toEqual({
       help: false,
@@ -689,6 +773,7 @@ describe("migrate-toolkit-class-imports", () => {
       renameWidgetExports: false,
       renameWidgetInternals: false,
       renameKernelTerminology: false,
+      renameReactiveHelpers: false,
       typedColorsOnly: false,
       paths: ["js/example.tsx"],
     });
@@ -699,6 +784,7 @@ describe("migrate-toolkit-class-imports", () => {
       renameWidgetExports: false,
       renameWidgetInternals: false,
       renameKernelTerminology: false,
+      renameReactiveHelpers: false,
       typedColorsOnly: true,
       paths: ["js/example.ts"],
     });
@@ -708,6 +794,7 @@ describe("migrate-toolkit-class-imports", () => {
       parseArgs(["--rename-widget-internals", "sdk/gui/toolkit.ts"]).renameWidgetInternals,
     ).toBe(true);
     expect(parseArgs(["--rename-kernel-terminology"]).renameKernelTerminology).toBe(true);
+    expect(parseArgs(["--rename-reactive-helpers"]).renameReactiveHelpers).toBe(true);
     expect(() => parseArgs(["--nope", "js/example.ts"])).toThrow("unknown argument");
     expect(() => parseArgs(["--helpers-only", "--typed-colors-only", "js/example.ts"])).toThrow(
       "cannot be combined",

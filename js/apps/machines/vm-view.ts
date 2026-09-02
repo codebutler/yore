@@ -20,7 +20,6 @@
 // IO via `onActivity`, the matching glyph flashes (same
 // brightness-pop cadence as the network tray modem).
 
-import { bindRetained } from "../../../sdk/gui/bind-retained.ts";
 import { computed, effect, signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import {
@@ -34,6 +33,7 @@ import {
   RSplitView as SplitView,
   StatusBar,
   Toolbar,
+  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   hexColor as hex,
@@ -374,7 +374,7 @@ function vmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandle {
 
   // Right-aligned device cluster, rebuilt when the device list or CD
   // controllability changes (both are set once, just after boot).
-  const deviceCluster = bindRetained(() => {
+  const deviceCluster = bindWidget(() => {
     const list = devices.get();
     const canCd = canControlCd.get();
     const inserted = cdMediaInserted.get();

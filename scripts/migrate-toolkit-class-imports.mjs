@@ -65,6 +65,12 @@ const TYPED_COLOR_RENAMES = new Map([
   ["rWindow", "windowColor"],
 ]);
 const INTERNAL_COLOR_RENAMES = new Map([...TYPED_COLOR_RENAMES, ["rShare", "shareColor"]]);
+const REACTIVE_HELPER_RENAMES = new Map([
+  ["bindRetained", "bindWidget"],
+  ["retainedEach", "each"],
+]);
+const BIND_RETAINED_PATH = "sdk/gui/bind-retained.ts";
+const EACH_PATH = "sdk/gui/each.ts";
 export const KERNEL_TERMINOLOGY_RENAMES = new Map([
   ["RetainedLifecycle", "WidgetLifecycle"],
   ["RetainedEventPhase", "WidgetEventPhase"],
@@ -240,6 +246,7 @@ export function parseArgs(args) {
   let renameWidgetExports = false;
   let renameWidgetInternals = false;
   let renameKernelTerminology = false;
+  let renameReactiveHelpers = false;
   const paths = [];
   for (const arg of args) {
     if (arg === "--write") write = true;
@@ -249,6 +256,7 @@ export function parseArgs(args) {
     else if (arg === "--rename-widget-exports") renameWidgetExports = true;
     else if (arg === "--rename-widget-internals") renameWidgetInternals = true;
     else if (arg === "--rename-kernel-terminology") renameKernelTerminology = true;
+    else if (arg === "--rename-reactive-helpers") renameReactiveHelpers = true;
     else if (arg === "--help" || arg === "-h")
       return {
         help: true,
@@ -258,12 +266,13 @@ export function parseArgs(args) {
         renameWidgetExports,
         renameWidgetInternals,
         renameKernelTerminology,
+        renameReactiveHelpers,
         paths,
       };
     else if (arg.startsWith("-")) throw new Error(`unknown argument: ${arg}`);
     else paths.push(arg);
   }
-  if (!paths.length && !renameKernelTerminology)
+  if (!paths.length && !renameKernelTerminology && !renameReactiveHelpers)
     throw new Error("at least one .ts or .tsx path is required");
   if (helpersOnly && typedColorsOnly)
     throw new Error("--helpers-only and --typed-colors-only cannot be combined");
@@ -273,9 +282,22 @@ export function parseArgs(args) {
     throw new Error("--rename-widget-internals cannot be combined with another migration mode");
   if (
     renameKernelTerminology &&
-    (helpersOnly || typedColorsOnly || renameWidgetExports || renameWidgetInternals)
+    (helpersOnly ||
+      typedColorsOnly ||
+      renameWidgetExports ||
+      renameWidgetInternals ||
+      renameReactiveHelpers)
   )
     throw new Error("--rename-kernel-terminology cannot be combined with another migration mode");
+  if (
+    renameReactiveHelpers &&
+    (helpersOnly ||
+      typedColorsOnly ||
+      renameWidgetExports ||
+      renameWidgetInternals ||
+      renameKernelTerminology)
+  )
+    throw new Error("--rename-reactive-helpers cannot be combined with another migration mode");
   return {
     help: false,
     write,
@@ -284,6 +306,7 @@ export function parseArgs(args) {
     renameWidgetExports,
     renameWidgetInternals,
     renameKernelTerminology,
+    renameReactiveHelpers,
     paths,
   };
 }
@@ -824,6 +847,7 @@ function trackedProjectFiles() {
       .split("\0")
       .filter(Boolean)
       .map((path) => resolve(root, path))
+      .filter((path) => existsSync(path))
       .sort();
   } catch (error) {
     throw new MigrationError(`cannot enumerate tracked source files: ${error.message}`);
@@ -1479,6 +1503,485 @@ function checkExport(element, statement, { renameTypedColors = false } = {}) {
     );
 }
 
+function reactiveModuleKind(sourcePath, module) {
+  if (isToolkitModuleFrom(sourcePath, module)) return "toolkit";
+  const clean = module.replace(/[?#].*$/, "");
+  if (!clean.startsWith(".")) return null;
+  const resolved = resolve(dirname(resolve(root, sourcePath)), clean);
+  if (resolved === resolve(root, BIND_RETAINED_PATH)) return "bind";
+  if (resolved === resolve(root, EACH_PATH)) return "each";
+  return null;
+}
+
+function reactiveElementHasComment(source, element) {
+  return /\/\/|\/\*/.test(source.slice(element.getStart(), element.end));
+}
+
+function reactiveRenameSymbol({
+  language,
+  checker,
+  sources,
+  path,
+  node,
+  target,
+  label,
+  addEdit,
+  allowCollision = false,
+  skipLocation,
+}) {
+  const fileName = resolve(path);
+  const program = language.getProgram();
+  const sourceFile = program?.getSourceFile(fileName);
+  let compilerNode = null;
+  if (sourceFile) {
+    const findNode = (candidate) => {
+      if (compilerNode) return;
+      if (
+        ts.isIdentifier(candidate) &&
+        candidate.getStart() === node.getStart() &&
+        candidate.end === node.end &&
+        candidate.text === node.text
+      ) {
+        compilerNode = candidate;
+        return;
+      }
+      ts.forEachChild(candidate, findNode);
+    };
+    findNode(sourceFile);
+  }
+  const symbol = compilerNode ? checker.getSymbolAtLocation(compilerNode) : null;
+  if (!symbol)
+    throw new MigrationError(`cannot rename ${label} in ${path}: unresolved compiler symbol`);
+  const collision = checker
+    .getSymbolsInScope(
+      compilerNode,
+      ts.SymbolFlags.Value | ts.SymbolFlags.Type | ts.SymbolFlags.Namespace,
+    )
+    .find((candidate) => candidate.name === target && candidate !== symbol);
+  if (collision && !allowCollision)
+    throw new MigrationError(`cannot rename ${label} in ${path}: local binding ${target} collides`);
+  const renameInfo = language.getRenameInfo(fileName, compilerNode.getStart(), {
+    allowRenameOfImportPath: false,
+  });
+  if (!renameInfo.canRename)
+    throw new MigrationError(
+      `cannot rename ${label} in ${path}: ${renameInfo.localizedErrorMessage ?? "unsupported symbol"}`,
+    );
+  const locations = language.findRenameLocations(fileName, compilerNode.getStart(), false, false);
+  if (!locations?.length)
+    throw new MigrationError(`cannot rename ${label} in ${path}: no references found`);
+  for (const location of locations) {
+    const locationPath = resolve(location.fileName);
+    // The caller deliberately supplies the migration scope. TypeScript may
+    // still discover an imported declaration from the checkout (for example
+    // toolkit.ts while testing a fixture); those references are left for a
+    // later explicitly-scoped invocation rather than causing a fixture-only
+    // migration to edit production files.
+    if (!sources.has(locationPath)) continue;
+    const start = location.textSpan.start;
+    const end = start + location.textSpan.length;
+    if (skipLocation?.(locationPath, start, end)) continue;
+    const before = sources.get(locationPath).slice(start, end);
+    if (before !== node.text)
+      throw new MigrationError(`cannot rename ${label} in ${path}: unknown compiler rename shape`);
+    addEdit(locationPath, { start, end, replacement: target, before, after: target });
+  }
+}
+
+export function migrateReactiveHelpersSources(overrides = new Map()) {
+  const sources = new Map();
+  for (const [path, text] of overrides) sources.set(resolve(root, path), text);
+  if (!sources.size) throw new MigrationError("at least one source path is required");
+  const parsed = new Map();
+  for (const [path, text] of sources)
+    parsed.set(
+      path,
+      ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, projectSourceKind(path)),
+    );
+  const language = createProjectLanguageService(sources);
+  const program = language.getProgram();
+  if (!program) throw new MigrationError("cannot create TypeScript program for reactive helpers");
+  const checker = program.getTypeChecker();
+  // Keep the source files parsed from `sources`: the language service may
+  // resolve a same-path checkout file while constructing its program, but all
+  // edit spans must refer to the caller-provided text.
+  const editsByPath = new Map();
+  const addEdit = (path, edit) => {
+    const edits = editsByPath.get(path) ?? [];
+    const duplicate = edits.find(
+      (candidate) => candidate.start === edit.start && candidate.end === edit.end,
+    );
+    if (duplicate) {
+      if (duplicate.replacement !== edit.replacement)
+        throw new MigrationError(`overlapping reactive helper edits in ${relative(root, path)}`);
+      return;
+    }
+    const overlaps = edits.filter(
+      (candidate) => candidate.start < edit.end && edit.start < candidate.end,
+    );
+    for (const candidate of overlaps) {
+      // A whole specifier rewrite contains the compiler's smaller property
+      // edit. Any non-contained overlap means two transformations disagree.
+      if (candidate.start >= edit.start && candidate.end <= edit.end) {
+        edits.splice(edits.indexOf(candidate), 1);
+      } else if (!(edit.start >= candidate.start && edit.end <= candidate.end)) {
+        throw new MigrationError(`overlapping reactive helper edits in ${relative(root, path)}`);
+      }
+    }
+    edits.push(edit);
+    editsByPath.set(path, edits);
+  };
+  const duplicateToolkitElements = new Set();
+  for (const [path, sourceFile] of parsed) {
+    const seen = new Set();
+    for (const statement of sourceFile.statements) {
+      if (!ts.isImportDeclaration(statement) || !statement.importClause) continue;
+      if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      if (!isToolkitModuleFrom(path, statement.moduleSpecifier.text)) continue;
+      const bindings = statement.importClause.namedBindings;
+      if (!bindings || !ts.isNamedImports(bindings)) continue;
+      for (const element of bindings.elements) {
+        const imported = importedText(element);
+        const finalImported = REACTIVE_HELPER_RENAMES.get(imported) ?? imported;
+        if (finalImported !== "bindWidget" && finalImported !== "each") continue;
+        const local = element.propertyName
+          ? localText(element)
+          : (REACTIVE_HELPER_RENAMES.get(imported) ?? localText(element));
+        const bindingKey = `${finalImported}\u0000${local}\u0000${
+          statement.importClause.isTypeOnly || element.isTypeOnly ? "type" : "value"
+        }`;
+        if (seen.has(bindingKey)) duplicateToolkitElements.add(element);
+        else seen.add(bindingKey);
+      }
+    }
+  }
+
+  const bindPath = resolve(root, BIND_RETAINED_PATH);
+  const bindSource = parsed.get(bindPath);
+  let bindDeclaration = null;
+  if (bindSource)
+    for (const statement of bindSource.statements) {
+      if (ts.isFunctionDeclaration(statement) && statement.name?.text === "bindRetained") {
+        bindDeclaration = statement.name;
+        break;
+      }
+      if (ts.isVariableStatement(statement)) {
+        const declaration = statement.declarationList.declarations.find(
+          (item) => item.name?.text === "bindRetained",
+        );
+        if (declaration) {
+          bindDeclaration = declaration.name;
+          break;
+        }
+      }
+    }
+  if (bindDeclaration)
+    reactiveRenameSymbol({
+      language,
+      checker,
+      sources,
+      path: bindPath,
+      node: bindDeclaration,
+      target: "bindWidget",
+      label: "bindRetained",
+      addEdit,
+      skipLocation: (locationPath, start, end) =>
+        isToolkitModule(locationPath) &&
+        parsed
+          .get(locationPath)
+          ?.statements.some(
+            (statement) =>
+              ts.isExportDeclaration(statement) &&
+              start >= statement.getStart() &&
+              end <= statement.end,
+          ),
+    });
+
+  for (const [path, sourceFile] of parsed) {
+    const source = sources.get(path);
+    const imports = sourceFile.statements.filter(
+      (statement) => ts.isImportDeclaration(statement) && statement.importClause,
+    );
+    for (const statement of imports) {
+      if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      const module = statement.moduleSpecifier.text;
+      const kind = reactiveModuleKind(path, module);
+      const bindings = statement.importClause.namedBindings;
+      if (!kind) {
+        if (isToolkitModuleFrom(path, module) && bindings && ts.isNamespaceImport(bindings)) {
+          const namespace = bindings.name.text;
+          const visit = (node) => {
+            if (
+              (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
+              ts.isIdentifier(node.expression) &&
+              node.expression.text === namespace
+            ) {
+              const name = ts.isPropertyAccessExpression(node)
+                ? node.name.text
+                : ts.isStringLiteral(node.argumentExpression)
+                  ? node.argumentExpression.text
+                  : "";
+              if (REACTIVE_HELPER_RENAMES.has(name))
+                throw new MigrationError(
+                  `cannot rename reactive helper namespace property in ${path}: unsupported form`,
+                );
+            }
+            ts.forEachChild(node, visit);
+          };
+          visit(sourceFile);
+        }
+        continue;
+      }
+      if (!bindings || !ts.isNamedImports(bindings)) {
+        if (bindings && ts.isNamespaceImport(bindings)) {
+          const namespace = bindings.name.text;
+          const visit = (node) => {
+            if (
+              (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
+              ts.isIdentifier(node.expression) &&
+              node.expression.text === namespace
+            ) {
+              const name = ts.isPropertyAccessExpression(node)
+                ? node.name.text
+                : ts.isStringLiteral(node.argumentExpression)
+                  ? node.argumentExpression.text
+                  : "";
+              if (REACTIVE_HELPER_RENAMES.has(name))
+                throw new MigrationError(
+                  `cannot rename reactive helper namespace property in ${path}: unsupported form`,
+                );
+            }
+            ts.forEachChild(node, visit);
+          };
+          visit(sourceFile);
+          continue;
+        }
+        if (kind !== "toolkit")
+          throw new MigrationError(`cannot migrate ${module}: only named imports are supported`);
+        continue;
+      }
+      for (const element of bindings.elements) {
+        const imported = importedText(element);
+        const local = localText(element);
+        if (kind === "bind" && imported === "bindRetained") {
+          if (!bindDeclaration)
+            throw new MigrationError(
+              `cannot migrate bindRetained in ${path}: sdk/gui/bind-retained.ts must be in the requested scope`,
+            );
+          if (local === "bindWidget") {
+            if (reactiveElementHasComment(source, element))
+              throw new MigrationError(
+                `cannot migrate bindRetained in ${path}: unsupported commented alias`,
+              );
+            addEdit(path, {
+              start: element.getStart(),
+              end: element.end,
+              replacement: "bindWidget",
+              before: source.slice(element.getStart(), element.end),
+              after: "bindWidget",
+            });
+          }
+          continue;
+        }
+        if (kind === "each" && imported === "each" && local === "retainedEach") {
+          if (reactiveElementHasComment(source, element))
+            throw new MigrationError(
+              `cannot migrate retainedEach in ${path}: unsupported commented alias`,
+            );
+          reactiveRenameSymbol({
+            language,
+            checker,
+            sources,
+            path,
+            node: element.name,
+            target: "each",
+            label: "retainedEach",
+            addEdit,
+            skipLocation: (locationPath, start, end) =>
+              (locationPath === path && start >= statement.getStart() && end <= statement.end) ||
+              (isToolkitModule(locationPath) &&
+                parsed
+                  .get(locationPath)
+                  ?.statements.some(
+                    (candidate) =>
+                      ts.isExportDeclaration(candidate) &&
+                      start >= candidate.getStart() &&
+                      end <= candidate.end,
+                  )),
+          });
+          addEdit(path, {
+            start: element.getStart(),
+            end: element.end,
+            replacement: "each",
+            before: source.slice(element.getStart(), element.end),
+            after: "each",
+          });
+          continue;
+        }
+        if (kind === "toolkit" && REACTIVE_HELPER_RENAMES.has(imported)) {
+          const target = REACTIVE_HELPER_RENAMES.get(imported);
+          if (reactiveElementHasComment(source, element))
+            throw new MigrationError(
+              `cannot migrate ${imported} in ${path}: unsupported commented alias`,
+            );
+          if (local === imported)
+            reactiveRenameSymbol({
+              language,
+              checker,
+              sources,
+              path,
+              node: element.name,
+              target,
+              label: imported,
+              addEdit,
+              allowCollision: duplicateToolkitElements.has(element),
+              skipLocation: (locationPath, start, end) =>
+                (locationPath === path && start >= statement.getStart() && end <= statement.end) ||
+                (isToolkitModule(locationPath) &&
+                  parsed
+                    .get(locationPath)
+                    ?.statements.some(
+                      (candidate) =>
+                        ts.isExportDeclaration(candidate) &&
+                        start >= candidate.getStart() &&
+                        end <= candidate.end,
+                    )),
+            });
+          const replacement =
+            local === target || local === imported ? target : `${target} as ${local}`;
+          addEdit(path, {
+            start: element.getStart(),
+            end: element.end,
+            replacement,
+            before: source.slice(element.getStart(), element.end),
+            after: replacement,
+          });
+        }
+      }
+    }
+    // Export declarations are handled syntax-first: this also covers a
+    // source-relative toolkit fixture whose path is not rooted at sdk/gui.
+    if (!path.endsWith(TOOLKIT_SUFFIX) && path !== bindPath) continue;
+    for (const statement of sourceFile.statements) {
+      if (!ts.isExportDeclaration(statement) || !statement.exportClause) continue;
+      if (!ts.isNamedExports(statement.exportClause))
+        throw new MigrationError(
+          `cannot migrate reactive helper re-export in ${path}: unsupported form`,
+        );
+      for (const element of statement.exportClause.elements) {
+        if (source.slice(element.getStart(), element.end).includes("each as retainedEach"))
+          continue;
+        const imported = importedText(element);
+        const local = localText(element);
+        let target =
+          imported === "bindRetained"
+            ? "bindWidget"
+            : imported === "each" && element.name.text === "retainedEach"
+              ? "each"
+              : imported === "retainedEach"
+                ? "each"
+                : null;
+        if (!target && source.slice(element.getStart(), element.end).includes("retainedEach"))
+          target = "each";
+        if (!target) continue;
+        if (reactiveElementHasComment(source, element))
+          throw new MigrationError(
+            `cannot migrate reactive helper re-export in ${path}: unsupported comment`,
+          );
+        const replacement =
+          local === target || local === imported ? target : `${target} as ${local}`;
+        addEdit(path, {
+          start: element.getStart(),
+          end: element.end,
+          replacement,
+          before: source.slice(element.getStart(), element.end),
+          after: replacement,
+        });
+      }
+      // Some TypeScript versions expose export aliases with the source and
+      // public names reversed. Keep the natural each alias deterministic.
+      const statementText = source.slice(statement.getStart(), statement.end);
+      const eachAlias = statementText.match(/each\s+as\s+retainedEach/);
+      if (eachAlias) {
+        const start = statement.getStart() + eachAlias.index;
+        addEdit(path, {
+          start,
+          end: start + eachAlias[0].length,
+          replacement: "each",
+          before: eachAlias[0],
+          after: "each",
+        });
+      }
+    }
+  }
+  // A transitional import can coexist with its final spelling during the
+  // rollout (and can occur in two separate toolkit imports). Once both bind
+  // to the same final local, retain the first specifier only.
+  for (const [path, sourceFile] of parsed) {
+    const source = sources.get(path);
+    const seen = new Set();
+    for (const statement of sourceFile.statements) {
+      if (!ts.isImportDeclaration(statement) || !statement.importClause) continue;
+      if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      if (!isToolkitModuleFrom(path, statement.moduleSpecifier.text)) continue;
+      const bindings = statement.importClause.namedBindings;
+      if (!bindings || !ts.isNamedImports(bindings)) continue;
+      const elements = bindings.elements;
+      for (let index = 0; index < elements.length; index++) {
+        const element = elements[index];
+        const imported = importedText(element);
+        const finalImported = REACTIVE_HELPER_RENAMES.get(imported) ?? imported;
+        if (finalImported !== "bindWidget" && finalImported !== "each") continue;
+        const local = element.propertyName
+          ? localText(element)
+          : (REACTIVE_HELPER_RENAMES.get(imported) ?? localText(element));
+        const bindingKey = `${finalImported}\u0000${local}\u0000${
+          statement.importClause.isTypeOnly || element.isTypeOnly ? "type" : "value"
+        }`;
+        if (!seen.has(bindingKey)) {
+          seen.add(bindingKey);
+          continue;
+        }
+        const trivia = source.slice(statement.getFullStart(), statement.getStart());
+        if (elements.length === 1) {
+          const start = /\/\/|\/\*/.test(trivia) ? statement.getStart() : statement.getFullStart();
+          addEdit(path, {
+            start,
+            end: statement.end,
+            replacement: "",
+            before: source.slice(start, statement.end),
+            after: "",
+          });
+        } else {
+          const next = elements[index + 1];
+          const previous = elements[index - 1];
+          const start = next ? element.getStart() : previous.end;
+          const end = next ? next.getStart() : element.end;
+          addEdit(path, {
+            start,
+            end,
+            replacement: "",
+            before: source.slice(start, end),
+            after: "",
+          });
+        }
+        // Keep this in the same pass so a third duplicate is removed too.
+      }
+    }
+  }
+  const results = new Map();
+  for (const [path, source] of sources) {
+    const changes = editsByPath.get(path) ?? [];
+    results.set(path, { text: applyEdits(source, changes), changes, unsupported: [] });
+  }
+  return results;
+}
+
+function migrateReactiveHelpersSource(path, text) {
+  const results = migrateReactiveHelpersSources(new Map([[resolve(root, path), text]]));
+  return results.get(resolve(root, path)) ?? { text, changes: [], unsupported: [] };
+}
+
 export function migrateSource(
   path,
   text,
@@ -1489,11 +1992,13 @@ export function migrateSource(
     renameWidgetExports = false,
     renameWidgetInternals = false,
     renameKernelTerminology = false,
+    renameReactiveHelpers = false,
   } = {},
 ) {
   if (renameWidgetExports) return migrateWidgetSource(path, text);
   if (renameWidgetInternals) return migrateWidgetInternalsSource(path, text);
   if (renameKernelTerminology) return migrateKernelTerminologySource(path, text);
+  if (renameReactiveHelpers) return migrateReactiveHelpersSource(path, text);
   typedColorsOnly ||= renameTypedColors;
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, sourceKind(path));
   const imports = source.statements.filter(
@@ -1967,10 +2472,13 @@ export function migrateFiles(
     renameWidgetExports = false,
     renameWidgetInternals = false,
     renameKernelTerminology = false,
+    renameReactiveHelpers = false,
   } = {},
 ) {
   typedColorsOnly ||= renameTypedColors;
-  const files = inputs.map((input) => resolveInputPath(input, renameKernelTerminology));
+  const files = inputs.map((input) =>
+    resolveInputPath(input, renameKernelTerminology || renameReactiveHelpers),
+  );
   if (renameKernelTerminology) {
     const selected = files.length ? files : null;
     const resultsByPath = migrateKernelTerminologySources(new Map(), {
@@ -2022,6 +2530,28 @@ export function migrateFiles(
     }
     return results;
   }
+  if (renameReactiveHelpers) {
+    const selectedFiles = files.length ? files : trackedProjectFiles();
+    const sources = new Map(selectedFiles.map((path) => [path, readFileSync(path, "utf8")]));
+    const resultsByPath = migrateReactiveHelpersSources(sources);
+    const results = [];
+    for (const [path, result] of resultsByPath) {
+      if (!result.changes.length && !result.unsupported.length) continue;
+      const before = sources.get(path);
+      const relativePath = relative(root, path);
+      results.push({
+        path,
+        relativePath,
+        before,
+        after: result.text,
+        changes: result.changes,
+        unsupported: result.unsupported,
+        diff: displayDiff(relativePath, before, result.text, result.changes),
+      });
+      if (write) writeFileSync(path, result.text);
+    }
+    return results;
+  }
   const results = [];
   for (const path of files) {
     const before = readFileSync(path, "utf8");
@@ -2029,6 +2559,7 @@ export function migrateFiles(
       helpersOnly,
       typedColorsOnly,
       renameWidgetExports,
+      renameReactiveHelpers,
     });
     if (!result.changes.length && !result.unsupported.length) continue;
     const relativePath = relative(root, path);
@@ -2047,9 +2578,9 @@ export function migrateFiles(
 }
 function usage() {
   return [
-    "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] [--helpers-only|--typed-colors-only|--rename-widget-exports|--rename-widget-internals|--rename-kernel-terminology] [<file.ts|file.tsx|file.js|file.mjs>...]",
+    "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] [--helpers-only|--typed-colors-only|--rename-widget-exports|--rename-widget-internals|--rename-kernel-terminology|--rename-reactive-helpers] [<file.ts|file.tsx|file.js|file.mjs>...]",
     "",
-    "Canonicalizes named imports from sdk/gui/widgets/*.ts to sdk/gui/toolkit.ts, normalizes unaliased R*/r* bindings, and migrates legacy toolkit names. --typed-colors-only renames public r* color imports/properties to semantic *Color names while preserving local bindings. --rename-widget-exports renames public toolkit R* imports/properties to natural names, preserving locals; the four legacy class collisions remain unchanged. --rename-widget-internals uses TypeScript symbol renames across the sdk/gui TypeScript tree (pass sdk/gui paths) and preserves the four toolkit compatibility aliases. --rename-kernel-terminology uses compiler-aware exact-symbol renames across tracked .ts/.tsx/.js/.mjs sources; with no paths it plans the full tracked source scope. Default mode prints a stable plan; --write edits files.",
+    "Canonicalizes named imports from sdk/gui/widgets/*.ts to sdk/gui/toolkit.ts, normalizes unaliased R*/r* bindings, and migrates legacy toolkit names. --typed-colors-only renames public r* color imports/properties to semantic *Color names while preserving local bindings. --rename-widget-exports renames public toolkit R* imports/properties to natural names, preserving locals; the four legacy class collisions remain unchanged. --rename-widget-internals uses TypeScript symbol renames across the sdk/gui TypeScript tree (pass sdk/gui paths) and preserves the four toolkit compatibility aliases. --rename-kernel-terminology uses compiler-aware exact-symbol renames across tracked .ts/.tsx/.js/.mjs sources; with no paths it plans the full tracked source scope. --rename-reactive-helpers uses compiler-aware exact-symbol renames for bindRetained/retainedEach; with no paths it plans the full tracked source scope. Default mode prints a stable plan; --write edits files.",
   ].join("\n");
 }
 function main() {
@@ -2071,6 +2602,7 @@ function main() {
       renameWidgetExports: options.renameWidgetExports,
       renameWidgetInternals: options.renameWidgetInternals,
       renameKernelTerminology: options.renameKernelTerminology,
+      renameReactiveHelpers: options.renameReactiveHelpers,
     });
     const mode = options.write ? "updated" : "would update";
     console.log(

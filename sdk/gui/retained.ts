@@ -135,6 +135,7 @@ function interactionFor(type: RetainedEvent["type"]): keyof InteractionState {
   if (type === "code-editor-focus") return "codeEditorFocus";
   if (type === "web-view-navigation") return "webViewNavigation";
   if (type === "web-view-load") return "webViewLoad";
+  if (type === "web-view-message") return "webViewMessage";
   if (type === "image-load") return "imageLoad";
   if (type === "image-error") return "imageError";
   if (type === "html-intent") return "htmlIntent";
@@ -390,6 +391,13 @@ export class RetainedNode {
     phase: RetainedEventPhase = "bubble",
   ): this {
     return this.#on("web-view-load", handler, phase);
+  }
+
+  onWebViewMessageEvent(
+    handler: RetainedEventHandler<Extract<RetainedEvent, { type: "web-view-message" }>>,
+    phase: RetainedEventPhase = "bubble",
+  ): this {
+    return this.#on("web-view-message", handler, phase);
   }
 
   onEngineSurfaceStatusEvent(

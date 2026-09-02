@@ -47,3 +47,24 @@ test("WebView retains sandboxed document state and typed in-document navigation"
   ]);
   expect(loads).toBe(1);
 });
+
+test("WebView routes same-origin frame messages through closed renderer commands and events", () => {
+  const renderer = new RecordingRenderer();
+  const calls: unknown[] = [];
+  const view = new RWebView().source("/player.html").onMessage((message) => calls.push(message));
+  view.mount(renderer, "player");
+
+  view.postMessage({ cmd: "load" });
+  expect(renderer.commands).toEqual([
+    {
+      type: "web-view-post-message",
+      id: view.id,
+      message: { cmd: "load" },
+      transfer: [],
+    },
+  ]);
+  expect(view.snapshot().state.interactions).toMatchObject({ webViewMessage: true });
+
+  renderer.emit({ type: "web-view-message", id: view.id, message: { type: "ready" } });
+  expect(calls).toEqual([{ type: "ready" }]);
+});

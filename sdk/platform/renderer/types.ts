@@ -792,6 +792,7 @@ export interface InteractionState {
   readonly codeEditorFocus?: boolean;
   readonly webViewNavigation?: boolean;
   readonly webViewLoad?: boolean;
+  readonly webViewMessage?: boolean;
   readonly engineSurfaceStatus?: boolean;
   readonly engineSurfaceLocation?: boolean;
   readonly engineSurfaceTitle?: boolean;
@@ -874,6 +875,12 @@ export type RenderCommand =
   | { readonly type: "write-clipboard"; readonly id: WidgetId; readonly text: string }
   | { readonly type: "rich-text"; readonly id: WidgetId; readonly action: RichTextAction }
   | { readonly type: "code-editor"; readonly id: WidgetId; readonly action: CodeEditorAction }
+  | {
+      readonly type: "web-view-post-message";
+      readonly id: WidgetId;
+      readonly message: unknown;
+      readonly transfer: readonly Transferable[];
+    }
   | {
       readonly type: "engine-surface";
       readonly id: WidgetId;
@@ -1017,6 +1024,7 @@ export type RetainedEvent =
           };
     }
   | { readonly type: "web-view-load"; readonly id: WidgetId }
+  | { readonly type: "web-view-message"; readonly id: WidgetId; readonly message: unknown }
   | { readonly type: "engine-surface-status"; readonly id: WidgetId; readonly message: string }
   | {
       readonly type: "engine-surface-location";

@@ -51,6 +51,22 @@ export class RWebView extends RWidget {
   onLoad(handler: () => void): this {
     return this.onWebViewLoadEvent(() => handler());
   }
+
+  /** Receive messages only from this frame's current same-origin document. */
+  onMessage(handler: (message: unknown) => void): this {
+    return this.onWebViewMessageEvent((event) => handler(event.message));
+  }
+
+  /** Post a value to this frame's current same-origin document. */
+  postMessage(message: unknown, transfer: readonly Transferable[] = []): this {
+    this.invokeRenderer({
+      type: "web-view-post-message",
+      id: this.id,
+      message,
+      transfer,
+    });
+    return this;
+  }
 }
 
 /** Trusted, in-process rendered document content. The closed profile selects a

@@ -1,20 +1,20 @@
 // Retro body view — the toolkit chrome for the emulator window: a classic
 // Win32-style menubar (File / Emulation / Help, each a MenuButton owning its own
 // popup) over the game stage host, with a status bar below. The stage itself (the
-// launch view, the per-game EmulatorJS iframe, the postMessage bridge) is the
-// empty host Box handed to retro-window.ts (the DOM driver) via `.hostEl()`. Zero
-// app CSS: fluent styles + token colors only; the stage/launch styling is the
-// driver's adopted sheet.
+// launch view, the per-game EmulatorJS frame, and the postMessage bridge) is the
+// retained stage Box handed to retro-window.ts. Zero app CSS: fluent styles +
+// token colors only.
 
 import {
-  Window,
-  Box,
+  RWindow as Window,
+  RBox as Box,
   Toolbar,
   MenuButton,
   StatusBar,
   signal,
-  fg,
-  bgWindow,
+  rForeground as fg,
+  rHex,
+  rWindow as bgWindow,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -28,6 +28,7 @@ export interface RetroViewOpts {
 export interface RetroView {
   root: Window;
   stageHost: Box;
+  parentWindow: unknown;
   setStatus(text: string): void;
   dispose(): void;
 }
@@ -44,7 +45,7 @@ function retroView(cx: ViewCx, opts: RetroViewOpts): RetroViewBody {
 
   // The game stage host — relative + black, filled by the driver's launch view /
   // iframe. grow + minH 0 so the window can resize into it (classic flex:1).
-  const stageHost = new Box().grow().minW(0).minH(0).relative().bg("#000");
+  const stageHost = new Box().grow().minW(0).minH(0).relative().bg(rHex("#000"));
 
   const statusbar = new StatusBar().bindText(status);
 
@@ -60,6 +61,7 @@ function retroView(cx: ViewCx, opts: RetroViewOpts): RetroViewBody {
   return {
     root,
     stageHost,
+    parentWindow: cx.chrome.host ?? null,
     setStatus: (text) => status.set(text),
   };
 }

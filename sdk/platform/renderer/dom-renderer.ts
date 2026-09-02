@@ -1812,13 +1812,20 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     });
   }
   if (snapshot.kind === "web-view" && attachment.element instanceof HTMLIFrameElement) {
+    const frame = attachment.element;
     const onLoad = () => {
       tree.events({ type: "web-view-load", id: attachment.id });
     };
-    attachment.element.addEventListener("load", onLoad);
-    attachment.capabilityDisposers.push(() =>
-      attachment.element.removeEventListener("load", onLoad),
-    );
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
+      tree.events({ type: "web-view-message", id: attachment.id, message: event.data });
+    };
+    frame.addEventListener("load", onLoad);
+    window.addEventListener("message", onMessage);
+    attachment.capabilityDisposers.push(() => {
+      frame.removeEventListener("load", onLoad);
+      window.removeEventListener("message", onMessage);
+    });
     attachment.capabilityDisposers.push(
       wireIframeNav(attachment.element, {
         onLink: (href) => {
@@ -2704,6 +2711,17 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
       case "code-editor": {
         const result = codeEditorCommand(current, command.action);
         return result ? { type: "code-editor", result } : { type: "none" };
+      }
+      case "web-view-post-message": {
+        if (!(element instanceof HTMLIFrameElement)) {
+          throw new Error("web-view-post-message command requires an iframe element");
+        }
+        element.contentWindow?.postMessage(
+          command.message,
+          location.origin,
+          command.transfer as Transferable[],
+        );
+        return { type: "none" };
       }
       case "engine-surface":
         engineSurfaceCommand(current, command.action);

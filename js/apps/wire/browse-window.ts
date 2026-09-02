@@ -9,13 +9,18 @@
 import { each } from "../../../sdk/gui/each.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { RBox as Box } from "../../../sdk/gui/widgets/box.ts";
-import { RDataTable as DataTable } from "../../../sdk/gui/widgets/data-table.ts";
-import { REmptyState as EmptyState } from "../../../sdk/gui/widgets/empty-state.ts";
-import { RIcon as TableCellIcon } from "../../../sdk/gui/widgets/icon.ts";
-import { RSpan as Span, RSpan as TableCellSpan } from "../../../sdk/gui/widgets/span.ts";
-import { rAccent, rForeground, rWindow } from "../../../sdk/gui/widgets/widget.ts";
-import { RWindow as Window } from "../../../sdk/gui/widgets/window.ts";
+import {
+  RBox as Box,
+  RDataTable as DataTable,
+  REmptyState as EmptyState,
+  RIcon as TableCellIcon,
+  RSpan as Span,
+  RSpan as TableCellSpan,
+  rAccent as accent,
+  rForeground as fg,
+  rWindow as bgWindow,
+  RWindow as Window,
+} from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
 import { showWindowGroup } from "../../window-actions.ts";
@@ -128,9 +133,9 @@ function browseView(cx: ViewCx, pubkey: string) {
     .flexWrap("wrap")
     .padX(8)
     .padY(4)
-    .borderBottom(rForeground(0.3))
-    .bg(rForeground(0.06))
-    .color(rForeground())
+    .borderBottom(fg(0.3))
+    .bg(fg(0.06))
+    .color(fg())
     .child(
       each(
         crumbs,
@@ -140,7 +145,7 @@ function browseView(cx: ViewCx, pubkey: string) {
             .items("center")
             .child(
               new Span(c.label)
-                .color(rAccent())
+                .color(accent())
                 .cursor("pointer")
                 .hover((s) => s.underline())
                 .onClick(() => void navigate(c.target)),
@@ -193,7 +198,7 @@ function browseView(cx: ViewCx, pubkey: string) {
       .bindVisible(computed(() => rowsSig.get().length === 0)),
   );
 
-  const root = new Window(cx.chrome).flexCol().fill().bg(rWindow()).child(crumbBar).child(area);
+  const root = new Window(cx.chrome).flexCol().fill().bg(bgWindow()).child(crumbBar).child(area);
 
   void navigate("/");
 

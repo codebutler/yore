@@ -282,49 +282,6 @@ export const ALLOWED_PUBLIC_SIGNATURE_FINDINGS = new Set([
  * catches a new binding in an already-known module as well as a new path.
  */
 export const ALLOWED_APP_IMPLEMENTATION_IMPORTS = new Map([
-  ["js/apps/wire/browse-window.ts|../../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
-  [
-    "js/apps/wire/browse-window.ts|../../../sdk/gui/widgets/data-table.ts",
-    ["RDataTable=DataTable"],
-  ],
-  [
-    "js/apps/wire/browse-window.ts|../../../sdk/gui/widgets/empty-state.ts",
-    ["REmptyState=EmptyState"],
-  ],
-  ["js/apps/wire/browse-window.ts|../../../sdk/gui/widgets/icon.ts", ["RIcon=TableCellIcon"]],
-  [
-    "js/apps/wire/browse-window.ts|../../../sdk/gui/widgets/span.ts",
-    ["RSpan=Span", "RSpan=TableCellSpan"],
-  ],
-  [
-    "js/apps/wire/browse-window.ts|../../../sdk/gui/widgets/widget.ts",
-    ["rAccent=rAccent", "rForeground=rForeground", "rWindow=rWindow"],
-  ],
-  ["js/apps/wire/browse-window.ts|../../../sdk/gui/widgets/window.ts", ["RWindow=Window"]],
-  ["js/apps/wire/view.ts|../../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
-  ["js/apps/wire/view.ts|../../../sdk/gui/widgets/button.ts", ["RButton=Button"]],
-  ["js/apps/wire/view.ts|../../../sdk/gui/widgets/data-table.ts", ["RDataTable=DataTable"]],
-  ["js/apps/wire/view.ts|../../../sdk/gui/widgets/empty-state.ts", ["REmptyState=EmptyState"]],
-  ["js/apps/wire/view.ts|../../../sdk/gui/widgets/ghost-button.ts", ["RGhostButton=GhostButton"]],
-  ["js/apps/wire/view.ts|../../../sdk/gui/widgets/input.ts", ["RInput=Input"]],
-  ["js/apps/wire/view.ts|../../../sdk/gui/widgets/label.ts", ["RLabel=Label"]],
-  ["js/apps/wire/view.ts|../../../sdk/gui/widgets/progress.ts", ["RProgress=Progress"]],
-  ["js/apps/wire/view.ts|../../../sdk/gui/widgets/select.ts", ["RSelect=Select"]],
-  ["js/apps/wire/view.ts|../../../sdk/gui/widgets/span.ts", ["RSpan=Span"]],
-  ["js/apps/wire/view.ts|../../../sdk/gui/widgets/tabs.ts", ["RTabs=Tabs"]],
-  ["js/apps/wire/view.ts|../../../sdk/gui/widgets/text-area.ts", ["RTextArea=TextArea"]],
-  [
-    "js/apps/wire/view.ts|../../../sdk/gui/widgets/widget.ts",
-    [
-      "rAccent=rAccent",
-      "rForeground=rForeground",
-      "rInput=rInput",
-      "rRgb=rRgb",
-      "rTransparent=rTransparent",
-      "rWindow=rWindow",
-    ],
-  ],
-  ["js/apps/wire/view.ts|../../../sdk/gui/widgets/window.ts", ["RWindow=Window"]],
   [
     "js/desktop/index.ts|../../sdk/gui/widgets/desktop-icon-label.ts",
     ["RDesktopIconLabel=RDesktopIconLabel"],

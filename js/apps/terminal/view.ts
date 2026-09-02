@@ -13,6 +13,7 @@
 import {
   Window,
   Box,
+  RBox as TabBox,
   Label,
   Icon,
   GhostButton,
@@ -21,12 +22,13 @@ import {
   bgButton,
   bgInput,
   bgWindow,
+  inputColor as semanticInput,
   foregroundColor,
   inheritColor as inherit,
-  each,
+  retainedEach as each,
   computed,
   type WindowChrome,
-  type Widget,
+  type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { tabGlyph, rendererLabel, providerById } from "./terminal-model.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
@@ -90,7 +92,7 @@ export function buildTerminalView(
       });
 
     const provider = providerById(tab.shell);
-    return new Box()
+    return new TabBox()
       .reorderItem(tab.id)
       .flexRow()
       .gap(6)
@@ -98,15 +100,15 @@ export function buildTerminalView(
       .padR(8)
       .padY(4)
       .flexNone()
-      .borderRight(fg(0.15))
-      .color(fg(0.55))
+      .borderRight(foregroundColor(0.15))
+      .color(foregroundColor(0.55))
       .cursor("pointer")
       .tooltip(`${provider?.label ?? tab.shell} · ${rendererLabel(tab.rendererKind)}`)
       .child(new Icon(tabGlyph(tab.shell)).size(13).opacity(0.7))
       .child(label)
       .child(closeBtn)
-      .hover((s) => s.color(fg(0.85)).bg(fg(0.05)))
-      .selected(active, (s) => s.color(fg(1)).bg(bgInput()))
+      .hover((s) => s.color(foregroundColor(0.85)).bg(foregroundColor(0.05)))
+      .selected(active, (s) => s.color(foregroundColor(1)).bg(semanticInput()))
       .onClick(() => opts.onActivate(tab.id));
   }
 
@@ -115,7 +117,7 @@ export function buildTerminalView(
   // height and their right dividers run full-height. reorderable() wires the
   // shared toolkit drag-reorder (sdk/gui/drag-reorder.ts) so other apps' tab
   // strips can reuse the same host/item pair.
-  const tabsHost = new Box()
+  const tabsHost = new TabBox()
     .flexRow()
     .grow()
     .minW(0)

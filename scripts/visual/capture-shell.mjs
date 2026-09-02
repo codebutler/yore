@@ -30,9 +30,9 @@ const SELECTORS = {
   startMenu: "#yore-start-menu, yore-start-menu, yore-surface#yore-start-menu, .yore-start-menu",
   quickLaunch: "#yore-quick-launch, yore-surface#yore-quick-launch, .yore-quick-launch",
   quickItems:
-    "#yore-quick-launch [data-id], .yore-quick-launch [data-id], #yore-quick-launch yore-quick-launch-icon, .yore-quick-launch yore-quick-launch-icon",
+    "#yore-quick-launch [data-id], .yore-quick-launch [data-id], #yore-quick-launch [aria-label], .yore-quick-launch [aria-label], #yore-quick-launch yore-quick-launch-icon, .yore-quick-launch yore-quick-launch-icon",
   quickIcons:
-    "#yore-quick-launch [data-id], .yore-quick-launch [data-id], #yore-quick-launch .px-icon, .yore-quick-launch .px-icon, #yore-quick-launch yore-quick-launch-icon, .yore-quick-launch yore-quick-launch-icon",
+    "#yore-quick-launch [data-id], .yore-quick-launch [data-id], #yore-quick-launch [aria-label], .yore-quick-launch [aria-label], #yore-quick-launch .px-icon, .yore-quick-launch .px-icon, #yore-quick-launch yore-quick-launch-icon, .yore-quick-launch yore-quick-launch-icon",
   tasks: "#yore-tasks, yore-surface#yore-tasks, .yore-tasks",
   taskButtons:
     "#yore-tasks [id^='yore-task-button-'], .yore-tasks [id^='yore-task-button-'], yore-task-button",

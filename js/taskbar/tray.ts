@@ -8,8 +8,8 @@ import { isVertical, taskbarEdge } from "./edge.ts";
 import {
   Box,
   Icon,
+  RBox as GlyphBox,
   accent,
-  bindWidget,
   computed,
   each,
   fg,
@@ -18,6 +18,7 @@ import {
   untrack,
   type Signal,
 } from "../../sdk/gui/toolkit.ts";
+import { bindRetained as bindWidget } from "../../sdk/gui/bind-retained.ts";
 import { prefersReducedMotion } from "../../sdk/gui/motion-preference.ts";
 
 export interface TrayIconSpec {
@@ -68,7 +69,7 @@ function glyphWidget(source: { get(): TrayIconSpec }): Box {
   const content = bindWidget(() => {
     const icon = source.get().icon;
     if (typeof icon === "string") return new Icon(icon.replace(/^px-/, "")).w(size).h(size);
-    return new Box().w(size).h(size);
+    return new GlyphBox().w(size).h(size);
   })
     .inlineFlex()
     .items("center")

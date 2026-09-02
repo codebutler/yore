@@ -24,7 +24,7 @@
 // interface at the import site" posture the driver already used for model.js.
 
 import {
-  Box,
+  RBox as Box,
   Span,
   Button,
   GhostButton,
@@ -32,21 +32,19 @@ import {
   Select,
   Input,
   Label,
-  RBox as RetainedBox,
+  type RWidget as Widget,
   SectionHeader,
-  Widget,
   signal,
-  bindWidget,
-  fg,
-  accent,
+  bindRetained as bindWidget,
   accentColor,
   foregroundColor,
+  accentColor as accent,
+  foregroundColor as fg,
   hexColor as hex,
   inputColor as input,
   transparentColor as transparent,
-  bgButton,
+  buttonColor as bgButton,
   type SelectOption,
-  type RWidget,
 } from "../../../sdk/gui/toolkit.ts";
 import {
   convertFill,
@@ -200,7 +198,7 @@ function asModelArgs<T>(objs: BurstObj[]): T {
 
 /** A label + control property row (`.burst-prop-row`/`.burst-prop-label`):
  *  natural-width dim label pinned left, control pushed to the row's far edge. */
-function row(label: string, control: Widget | RWidget): Box {
+function row(label: string, control: Widget): Box {
   return new Box()
     .flexRow()
     .items("center")
@@ -221,7 +219,7 @@ function sectionTitle(text: string): Box {
     .mT(6)
     .padT(4)
     .borderTop(fg(0.12))
-    .upper()
+    .uppercase()
     .opacity(0.6)
     .child(new SectionHeader(text).letterSpacing(0.04));
 }
@@ -235,7 +233,7 @@ function sectionHead(text: string, opts: { sticky?: boolean; trailing?: Widget }
     .padX(8)
     .padY(4)
     .size(13)
-    .upper()
+    .uppercase()
     .letterSpacing(0.05)
     .opacity(0.7)
     .bg(fg(0.05))
@@ -853,7 +851,7 @@ function buildStylesSection(
     const list = new Box().flexRow().flexWrap("wrap").gap(4).mT(4);
     for (const st of styles) {
       const swatchColor = styleSwatchColor(st.fill);
-      const swatch = new RetainedBox()
+      const swatch = new Box()
         .flexNone()
         .w(12)
         .h(12)

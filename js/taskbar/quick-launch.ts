@@ -18,16 +18,18 @@ import { isVertical, taskbarEdge } from "./edge.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {
   Box,
+  RBox as PinBox,
   Glyph,
-  accent,
-  bindWidget,
+  accent as legacyAccent,
+  accentColor as accent,
   computed,
-  each,
   effect,
-  fg,
+  foregroundColor as fg,
   signal,
   type Signal,
 } from "../../sdk/gui/toolkit.ts";
+import { each } from "../../sdk/gui/each.ts";
+import { bindRetained as bindWidget } from "../../sdk/gui/bind-retained.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));
@@ -185,7 +187,7 @@ export function createQuickLaunch(onLaunch: () => void): Box {
     readonly path: string;
     readonly pin: Signal<PinEntry>;
     readonly resolved: Signal<PinResolution | null>;
-    view: Box | null;
+    view: PinBox | null;
     leaving: boolean;
     leaveTimer: ReturnType<typeof setTimeout> | null;
   };
@@ -208,11 +210,11 @@ export function createQuickLaunch(onLaunch: () => void): Box {
     leaveTimer: null,
   });
 
-  const pinWidget = (model: PinModel): Box => {
+  const pinWidget = (model: PinModel): PinBox => {
     const size = isMobile() ? 24 : 18;
     const glyphSize = isMobile() ? 24 : 16;
     const broken = computed(() => !model.resolved.get());
-    const root = new Box()
+    const root = new PinBox()
       .inlineFlex()
       .items("center")
       .justify("center")
@@ -221,7 +223,7 @@ export function createQuickLaunch(onLaunch: () => void): Box {
       .overflow("hidden")
       .cursor("pointer")
       .color(fg(0.85))
-      .transition("width, opacity, margin-right", 180, "ease-out")
+      .motion(["width", "opacity"], 180, "ease-out")
       .hover((s) => s.color(accent(0.95)).bg(accent(0.08)))
       .selected(broken, (s) => s.opacity(0.5))
       .reorderItem(model.path)
@@ -230,7 +232,7 @@ export function createQuickLaunch(onLaunch: () => void): Box {
     root.own(effect(() => root.ariaLabel(tooltipFor(model.pin.get()))));
     const glyph = bindWidget(() => {
       const spec = model.resolved.get()?.glyph;
-      if (!spec) return new Box().w(12).h(12).border(fg(0.45), 1, "dashed");
+      if (!spec) return new PinBox().w(12).h(12).border(fg(0.45), 1, "dashed");
       return new Glyph(spec, {
         box: glyphSize,
         icon: glyphSize,
@@ -263,31 +265,41 @@ export function createQuickLaunch(onLaunch: () => void): Box {
         void openEntry(resolved.entry as OpenableEntry);
       }
     });
-    root.onRightClick(async (event) => {
-      event.consume();
+    root.onContextPress((event) => {
       const pinPath = model.path;
-      const x = event.x;
-      const y = event.y;
-      const fresh = await freshPin(pinPath);
-      const resolved = fresh?.resolved;
-      const menu: MenuItem[] = [];
-      if (resolved) {
+      const x = event.clientX;
+      const y = event.clientY;
+      void freshPin(pinPath).then((fresh) => {
+        const resolved = fresh?.resolved;
+        const menu: MenuItem[] = [];
+        if (resolved) {
+          menu.push({
+            label: "Open",
+            action: () => {
+              onLaunch();
+              if (resolved.appId && appsById[resolved.appId]) openApp(resolved.appId);
+              else openEntry(resolved.entry as OpenableEntry);
+            },
+          });
+          menu.push({ separator: true });
+        }
         menu.push({
-          label: "Open",
-          action: () => {
-            onLaunch();
-            if (resolved.appId && appsById[resolved.appId]) openApp(resolved.appId);
-            else openEntry(resolved.entry as OpenableEntry);
-          },
+          label: "Unpin from Taskbar",
+          action: () => void unpinFromQuickLaunch(pinPath),
         });
-        menu.push({ separator: true });
-      }
-      menu.push({ label: "Unpin from Taskbar", action: () => void unpinFromQuickLaunch(pinPath) });
-      openContextMenu(x, y, menu);
+        openContextMenu(x, y, menu);
+      });
+      return { type: "consume" };
     });
-    if (model.leaving) void root.exit({ width: "0px", opacity: "0", marginRight: "-2px" }, 180);
-    else if (!bootstrapping.get())
-      root.enter({ width: "0px", opacity: "0", marginRight: "-2px" }, 180);
+    if (model.leaving) {
+      root.motion(["width", "opacity"], 180, "ease-out").w(0).mR(-2).opacity(0);
+    } else if (!bootstrapping.get()) {
+      root.motion(["width", "opacity"], 180, "ease-out").w(0).mR(-2).opacity(0);
+      queueMicrotask(() => {
+        if (root.lifecycle === "disposed") return;
+        root.w(size).mR(0).opacity(1);
+      });
+    }
     return root;
   };
 
@@ -314,7 +326,11 @@ export function createQuickLaunch(onLaunch: () => void): Box {
         model.leaving = false;
         if (model.leaveTimer) clearTimeout(model.leaveTimer);
         model.leaveTimer = null;
-        model.view?.enter({ width: "0px", opacity: "0", marginRight: "-2px" }, 180);
+        model.view
+          ?.motion(["width", "opacity"], 180, "ease-out")
+          .w(isMobile() ? 24 : 18)
+          .mR(0)
+          .opacity(1);
       }
       model.pin.set(entry);
       model.resolved.set(result);
@@ -326,7 +342,7 @@ export function createQuickLaunch(onLaunch: () => void): Box {
     for (const model of leaving) {
       if (model.leaving) continue;
       model.leaving = true;
-      void model.view?.exit({ width: "0px", opacity: "0", marginRight: "-2px" }, 180);
+      void model.view?.motion(["width", "opacity"], 180, "ease-out").w(0).mR(-2).opacity(0);
       model.leaveTimer = setTimeout(() => {
         if (!model.leaving || disposed) return;
         pins.delete(model.path);
@@ -359,7 +375,7 @@ export function createQuickLaunch(onLaunch: () => void): Box {
       const active = activeCount.get() > 0;
       host.maxW(!isMobile() && narrowViewport.get() ? 84 : "none");
       host.padL(active ? 6 : 0).padR(active ? 6 : 0);
-      if (active) host.borderRight(accent(0.35));
+      if (active) host.borderRight(legacyAccent(0.35));
       else host.noBorder();
       host.opacity(active ? 1 : 0);
     }),
@@ -378,7 +394,7 @@ export function createQuickLaunch(onLaunch: () => void): Box {
     const vertical = isVertical(taskbarEdge.get());
     // The classic vertical taskbar keeps Quick Launch as one horizontal
     // icon strip. Only drag hit-testing follows the dock axis.
-    const strip = new Box()
+    const strip = new PinBox()
       .flexRow()
       .items("center")
       .gap(isMobile() ? 10 : 2)

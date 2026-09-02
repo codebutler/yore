@@ -2493,6 +2493,7 @@ function installEventRouting(tree: DomTree, root: HTMLElement, installGlobal = t
             primary: event.isPrimary,
             button: event.button,
             buttons: event.buttons,
+            detail: event.detail,
             clientX: event.clientX,
             clientY: event.clientY,
             pressure: event.pressure,

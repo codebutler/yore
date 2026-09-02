@@ -675,7 +675,7 @@ try {
       window.__yoreGeckoHost = host;
       window.__yoreGeckoCanvas = canvas;
     });
-    const geckoPopup = page.locator("yore-surface canvas").last();
+    const geckoPopup = page.locator(".yore-popup canvas").last();
     await geckoPopup.waitFor({ state: "visible" });
     const popupRect = await geckoPopup.boundingBox();
     assert.ok(popupRect && popupRect.x >= 100 && popupRect.y >= 100);

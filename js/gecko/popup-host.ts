@@ -3,10 +3,12 @@
 // Gecko still paints `<select>` / autocomplete; we only supply the OS window
 // (sdk/gui Surface at z-band menu). Surfaces never take keyboard focus.
 //
-// DOM module — not imported by bun tests.
+// The popup host itself is retained: native popup canvases, input listeners,
+// and document mounting stay behind the renderer/platform boundary.
 
-import { Widget } from "../../sdk/gui/toolkit.ts";
-import { NativeCanvas as Canvas } from "../../sdk/platform/native-canvas-widget.ts";
+import { RWidget as Widget, RCanvas as Canvas } from "../../sdk/gui/toolkit.ts";
+import { onGlobalPointerStream } from "../../sdk/platform/dom.ts";
+import { mountRetainedToDocumentBody } from "../../sdk/platform/retained-portal.ts";
 import { pushHandler } from "../keyboard.ts";
 import { dbg, type GeckoPopup } from "./chrome.ts";
 
@@ -41,21 +43,43 @@ interface LivePopup {
 }
 
 class GeckoPopupSurface extends Widget {
+  #disposeMount: (() => void) | null = null;
+
   constructor() {
-    super("yore-surface");
+    super("popover");
     this.fixed().z(110000);
   }
 
-  mount(): this {
-    document.body.appendChild(this.node);
+  mountPopup(): this {
+    this.#disposeMount = mountRetainedToDocumentBody(this);
     return this;
   }
 
+  override dispose(): void {
+    const disposeMount = this.#disposeMount;
+    this.#disposeMount = null;
+    super.dispose();
+    disposeMount?.();
+  }
+
   dismiss(rollup: () => void): this {
-    const onOutside = (event: PointerEvent) => {
-      if (!event.composedPath().includes(this.node)) rollup();
-    };
-    const timer = setTimeout(() => document.addEventListener("pointerdown", onOutside, true), 0);
+    let offOutside: (() => void) | null = null;
+    const timer = setTimeout(() => {
+      offOutside = onGlobalPointerStream({
+        phase: "capture",
+        onDown: (event) => {
+          const bounds = this.measure();
+          if (
+            event.clientX < bounds.left ||
+            event.clientX >= bounds.right ||
+            event.clientY < bounds.top ||
+            event.clientY >= bounds.bottom
+          ) {
+            rollup();
+          }
+        },
+      });
+    }, 0);
     const unregister = pushHandler("gecko-popup", (event) => {
       if (event.key !== "Escape") return false;
       rollup();
@@ -63,16 +87,14 @@ class GeckoPopupSurface extends Widget {
     });
     return this.own(() => {
       clearTimeout(timer);
-      document.removeEventListener("pointerdown", onOutside, true);
+      offOutside?.();
       unregister();
     });
   }
 }
 
-function mods(e: MouseEvent | WheelEvent): number {
-  return (
-    (e.altKey ? 0x1 : 0) | (e.ctrlKey ? 0x2 : 0) | (e.shiftKey ? 0x4 : 0) | (e.metaKey ? 0x8 : 0)
-  );
+function mods(e: { alt: boolean; ctrl: boolean; shift: boolean; meta: boolean }): number {
+  return (e.alt ? 0x1 : 0) | (e.ctrl ? 0x2 : 0) | (e.shift ? 0x4 : 0) | (e.meta ? 0x8 : 0);
 }
 
 function blitBgra(canvas: Canvas, w: number, h: number, pixels: Uint8Array): void {
@@ -132,71 +154,47 @@ export function createPopupHost(opts: {
   }
 
   function bindInput(p: LivePopup): void {
-    const cv = p.canvas.__deprecated_el;
-    cv.tabIndex = -1;
-    const toEngine = (e: MouseEvent | WheelEvent) => {
-      const r = cv.getBoundingClientRect();
-      const lx = r.width > 0 ? ((e.clientX - r.left) / r.width) * p.w : 0;
-      const ly = r.height > 0 ? ((e.clientY - r.top) / r.height) * p.h : 0;
+    const toEngine = (clientX: number, clientY: number) => {
+      const r = p.canvas.measure();
+      const lx = r.width > 0 ? ((clientX - r.left) / r.width) * p.w : 0;
+      const ly = r.height > 0 ? ((clientY - r.top) / r.height) * p.h : 0;
       return { x: p.x + lx, y: p.y + ly };
     };
     const eng = () => opts.engine();
-    cv.addEventListener("mousedown", (e) => {
-      e.preventDefault();
-      opts.canvas.focus();
-      const pt = toEngine(e);
+    p.canvas.onPointer((event) => {
+      if (event.phase !== "down" && event.phase !== "up" && event.phase !== "move") return;
+      if (event.phase === "down") opts.canvas.focus();
+      const pt = toEngine(event.clientX, event.clientY);
       void eng()?.sendMouse?.({
-        evType: 1,
+        evType: event.phase === "down" ? 1 : event.phase === "up" ? 2 : 0,
         x: pt.x,
         y: pt.y,
-        button: e.button,
-        buttons: e.buttons,
-        clickCount: e.detail,
-        modifiers: mods(e),
+        button: event.button,
+        buttons: event.buttons,
+        clickCount: event.detail ?? 1,
+        modifiers: mods(event.modifiers),
       });
+      if (event.phase === "down" || event.phase === "up") return { type: "prevent-default" };
     });
-    cv.addEventListener("mouseup", (e) => {
-      e.preventDefault();
-      const pt = toEngine(e);
-      void eng()?.sendMouse?.({
-        evType: 2,
-        x: pt.x,
-        y: pt.y,
-        button: e.button,
-        buttons: e.buttons,
-        clickCount: e.detail,
-        modifiers: mods(e),
-      });
-    });
-    cv.addEventListener("mousemove", (e) => {
-      const pt = toEngine(e);
-      void eng()?.sendMouse?.({
-        evType: 0,
-        x: pt.x,
-        y: pt.y,
-        buttons: e.buttons,
-        modifiers: mods(e),
-      });
-    });
-    cv.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      const pt = toEngine(e);
+    p.canvas.onWheel((event) => {
+      const pt = toEngine(event.clientX, event.clientY);
       void eng()?.sendWheel?.({
         x: pt.x,
         y: pt.y,
-        deltaX: e.deltaX,
-        deltaY: e.deltaY,
-        modifiers: mods(e),
+        deltaX: event.deltaX,
+        deltaY: event.deltaY,
+        modifiers: mods(event.modifiers),
       });
+      return { type: "prevent-default" };
     });
-    cv.addEventListener("contextmenu", (e) => e.preventDefault());
+    p.canvas.onRightClick(() => ({ type: "prevent-default" }));
   }
 
   function createOne(pop: GeckoPopup): LivePopup {
     const surface = new GeckoPopupSurface().p(0).m(0).clip().lineHeight(0).pointerEvents("auto");
-    const canvas = new Canvas().tabIndex(-1).display("block").wFull().hFull().outline("none");
+    const canvas = new Canvas().tabIndex(-1).display("block").wFull().hFull().noOutline();
     surface.child(canvas);
-    surface.mount().dismiss(rollup);
+    surface.mountPopup().dismiss(rollup);
     const livePop: LivePopup = {
       id: pop.id,
       x: pop.x,

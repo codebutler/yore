@@ -1106,6 +1106,9 @@ export type RetainedEvent =
       readonly primary: boolean;
       readonly button: number;
       readonly buttons: number;
+      /** Native click count for popup/guest protocols that distinguish
+       * single and multiple presses. */
+      readonly detail?: number;
       readonly clientX: number;
       readonly clientY: number;
       readonly pressure: number;

@@ -32,7 +32,6 @@ const ceilings = new Map([
   ["js/apps/wine/rootless-host.ts", 1],
   ["js/apps/wine/wine-worker-shell.ts", 2],
   ["js/folder-view.ts", 8],
-  ["js/gecko/popup-host.ts", 1],
   ["js/lib/toy-shell.ts", 2],
 ]);
 

@@ -83,7 +83,8 @@ export class DataTable<T = unknown> extends Box {
       .scrollX()
       .scrollY()
       .onContextPress((event) => {
-        this.#onEmptyContextMenu?.({
+        if (!this.#onEmptyContextMenu) return;
+        this.#onEmptyContextMenu({
           x: event.clientX,
           y: event.clientY,
           modifiers: event.modifiers,
@@ -244,14 +245,16 @@ export class DataTable<T = unknown> extends Box {
           }),
         )
         .onDoubleClick(() => this.#onRowDoubleClick?.(value.original, index));
-      row.onContextPress((event) => {
-        this.#onRowContextMenu?.(value.original, index, {
-          x: event.clientX,
-          y: event.clientY,
-          modifiers: event.modifiers,
+      if (this.#onRowContextMenu) {
+        row.onContextPress((event) => {
+          this.#onRowContextMenu?.(value.original, index, {
+            x: event.clientX,
+            y: event.clientY,
+            modifiers: event.modifiers,
+          });
+          return { type: "consume" };
         });
-        return { type: "consume" };
-      });
+      }
       const selected = this.#rowClass?.(value.original, index)
         ?.split(/\s+/)
         .includes("is-selected");

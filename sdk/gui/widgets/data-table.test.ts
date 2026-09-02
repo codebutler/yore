@@ -73,3 +73,23 @@ test("DataTable invokes its empty context adapter with coordinates and modifiers
   expect(calls).toEqual([{ x: 8, y: 9, meta: true }]);
   mounted.dispose();
 });
+
+test("DataTable leaves context presses unhandled without an adapter", () => {
+  const table = new DataTable<Row>()
+    .columns([{ id: "name", header: "Name", accessor: (row) => row.name }])
+    .data(rows);
+  const renderer = new RecordingRenderer();
+  const mounted = table.mount(renderer, "root");
+  const row = table.childNodes[0]?.childNodes[1]?.childNodes[0];
+
+  expect(
+    renderer.emit({
+      type: "context-press",
+      id: row!.id,
+      clientX: 4,
+      clientY: 5,
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    }),
+  ).toEqual({ type: "ignored" });
+  mounted.dispose();
+});

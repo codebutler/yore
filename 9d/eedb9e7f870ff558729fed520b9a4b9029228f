@@ -1,0 +1,30 @@
+sdk/platform/vendors/tuxracer.ts
+  s_c3b6ea9ab7a35c::t_0b1574ab5f4658 134-140
+  s_c3b6ea9ab7a35c::t_5587367f6f1e26 10
+  s_c3b6ea9ab7a35c::t_afc567c03754fd 1-9,11-133,141-171
+js/apps/tuxracer/index.ts
+  s_c3b6ea9ab7a35c::t_3d08a0aa5ab316 2-3,7-8
+js/apps/tuxracer/view.ts
+  s_c3b6ea9ab7a35c::t_3d08a0aa5ab316 1-3,5-11,18-22,24-25
+sdk/platform/engine-host.ts
+  s_c3b6ea9ab7a35c::t_c6f78d7e0a5af7 845-847,874-879
+  s_c3b6ea9ab7a35c::t_3593faaf656751 603-625,880
+js/apps/tuxracer/tuxracer-window.ts
+  s_c3b6ea9ab7a35c::t_3d08a0aa5ab316 1-3,5-7,15-23,25-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "9deedb9e7f870ff558729fed520b9a4b9029228f",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

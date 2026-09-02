@@ -29,7 +29,6 @@ const ceilings = new Map([
   ["js/apps/terminal/terminal-window.ts", 2],
   ["js/apps/tic80/tic80-window.ts", 1],
   ["js/apps/viewer/render-engine.ts", 2],
-  ["js/apps/wasm4/wasm4-window.ts", 1],
   ["js/apps/wine/engines/boxed/boxed-driver.ts", 1],
   ["js/apps/wine/rootless-host.ts", 1],
   ["js/apps/wine/wine-worker-shell.ts", 2],

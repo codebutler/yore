@@ -257,7 +257,9 @@ unwound into stores — the audit that closed it is the reference for what
   `AudioPlayer`/`VideoPlayer` (chrome'd `<audio>`/`<video>` —
   groove/flick), `CameraSource` (renderer-owned camera acquisition; exposes
   only a drawable frame capability with live dimensions, never a video node or
-  MediaStream — Cam), `Label` (a plain styled `<div>` text node — the non-semantic
+  MediaStream — Cam), `Wasm4Console` (renderer-owned WASM-4 launcher/player;
+  accepts cart bytes and emits an open-file request without exposing its
+  vendored custom element or native catalog DOM), `Label` (a plain styled `<div>` text node — the non-semantic
   fallback when `Para`/`Span`/`Heading` don't fit), the semantic
   primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),

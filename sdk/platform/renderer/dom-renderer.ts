@@ -35,6 +35,7 @@ import type {
   ThemeColor,
   WidgetId,
   WidgetKind,
+  Wasm4ConsoleAction,
 } from "./types.ts";
 import { MARKDOWN_DOCUMENT_CSS } from "./document-recipes.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "../rich-text.ts";
@@ -46,6 +47,7 @@ import { EngineSurface } from "../engine-surface.ts";
 import { AssistantCharacterSurface } from "./assistant-character.ts";
 import { DomCanvasSurface } from "./canvas-surface.ts";
 import { CameraSource } from "../camera-source.ts";
+import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../vendors/wasm4.ts";
 import { eventInText, wordAtPoint } from "../dom.ts";
 
 interface Attachment {
@@ -67,6 +69,7 @@ interface Attachment {
   assistantCharacter: AssistantCharacterSurface | null;
   canvasSurface: DomCanvasSurface | null;
   cameraSource: CameraSource | null;
+  wasm4Console: Wasm4ConsoleSurface | null;
   autoGrowRows: number | null;
   readonly capabilityDisposers: Array<() => void>;
   parent: WidgetId | null;
@@ -409,6 +412,7 @@ function elementFor(
     case "canvas":
       return document.createElement("canvas");
     case "engine-surface":
+    case "wasm4-console":
       return document.createElement("div");
     case "media-player":
       return document.createElement(content.mediaType === "audio" ? "audio" : "video");
@@ -1697,6 +1701,7 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
     assistantCharacter: null,
     canvasSurface: null,
     cameraSource: null,
+    wasm4Console: null,
     autoGrowRows: null,
     capabilityDisposers: [],
     parent: null,
@@ -1755,6 +1760,15 @@ function realize(tree: DomTree, snapshot: RetainedSnapshot): Attachment {
       },
     });
     attachment.engineSurface = surface;
+    attachment.capabilityDisposers.push(() => surface.dispose());
+  }
+  if (snapshot.kind === "wasm4-console") {
+    const surface = createWasm4ConsoleSurface(attachment.element, {
+      onOpenFileRequested: () => {
+        tree.events({ type: "wasm4-open-file", id: attachment.id });
+      },
+    });
+    attachment.wasm4Console = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "assistant-character") {
@@ -2043,6 +2057,16 @@ function cameraSourceCommand(
     },
   );
   return { type: "none" };
+}
+
+function wasm4ConsoleCommand(attachment: Attachment, action: Wasm4ConsoleAction): void {
+  const surface = attachment.wasm4Console;
+  if (!surface) throw new Error("WASM-4 console command requires a WASM-4 capability");
+  if (action.type === "show-error") {
+    surface.showError(action.message);
+    return;
+  }
+  void surface.openCart(action.bytes, action.diskName);
 }
 
 function richTextCommand(
@@ -2784,6 +2808,9 @@ export class DomRetainedRenderer implements RetainedRenderer<Element, DomTree> {
         return { type: "none" };
       case "camera-source":
         return cameraSourceCommand(tree, current, command.action);
+      case "wasm4-console":
+        wasm4ConsoleCommand(current, command.action);
+        return { type: "none" };
       case "canvas-surface": {
         if (!(element instanceof HTMLCanvasElement)) {
           throw new Error("canvas-surface command requires a canvas element");

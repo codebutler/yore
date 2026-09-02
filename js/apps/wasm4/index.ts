@@ -1,8 +1,8 @@
 // WASM-4 — the open-source fantasy console (wasm4.org, ISC license), vendored
 // under vendor/wasm4/. Single yore-window. This is an sdk/gui toolkit app:
-// index.ts (lifecycle, DOM-free), view.ts (window UI, DOM-free — one host Box),
-// and wasm4-window.ts (the DOM-owning launcher+player driver behind the view's
-// `.hostEl()` host). Same split as Cam / ClassiCube.
+// index.ts (lifecycle, DOM-free), view.ts (retained window UI),
+// and wasm4-window.ts (the DOM-free file/VFS driver behind the retained
+// `Wasm4Console` capability). Same split as Cam / ClassiCube.
 //
 // Shows a searchable 143-game catalog; clicking a game fetches its .wasm from
 // wasm4.org and boots it in the vendored <wasm4-app> Lit runtime. "Open from
@@ -34,7 +34,7 @@ export function create() {
     },
     (chrome) => {
       const view = buildWasm4View(chrome);
-      driver = createWasm4Driver(view.host);
+      driver = createWasm4Driver(view.console);
       return { driver: () => driver! };
     },
   );
@@ -47,11 +47,6 @@ export function create() {
       await driver?.openFile(entry);
     },
     onQuit(): void {
-      try {
-        driver?.teardown();
-      } catch (e) {
-        console.warn("[wasm4] teardown failed:", e);
-      }
       driver = null;
       app.onQuit();
     },

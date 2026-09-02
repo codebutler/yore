@@ -10,6 +10,7 @@ import {
   Button,
   Canvas,
   CameraSource,
+  Wasm4Console,
   Checkbox,
   CodeBlock,
   ContentFrame,
@@ -534,6 +535,41 @@ test("camera source keeps acquisition and native frames behind renderer commands
     type: "camera-source",
     id: camera.id,
     action: { type: "stop" },
+  });
+});
+
+test("WASM-4 console keeps its native launcher behind semantic commands", () => {
+  const renderer = new RecordingRenderer();
+  const requests: string[] = [];
+  const console = new Wasm4Console().onOpenFileRequested(() => requests.push("open"));
+
+  expect(console.snapshot()).toMatchObject({
+    kind: "wasm4-console",
+    state: {
+      layout: {
+        grow: 1,
+        minWidth: { unit: "px", value: 0 },
+        minHeight: { unit: "px", value: 0 },
+        position: "relative",
+      },
+    },
+  });
+
+  console.mount(renderer, "wasm4");
+  const bytes = new Uint8Array([0, 97, 115, 109]);
+  console.openCart(bytes, "wasm4-test");
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "wasm4-console",
+    id: console.id,
+    action: { type: "open-cart", bytes, diskName: "wasm4-test" },
+  });
+  renderer.emit({ type: "wasm4-open-file", id: console.id });
+  expect(requests).toEqual(["open"]);
+  console.showError("bad cart");
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "wasm4-console",
+    id: console.id,
+    action: { type: "show-error", message: "bad cart" },
   });
 });
 

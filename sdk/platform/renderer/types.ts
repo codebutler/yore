@@ -28,6 +28,7 @@ import type {
 } from "./engine-surface-contract.ts";
 import type { MediaPlayerAction } from "./media-player-contract.ts";
 import type { CameraFrame, CameraSourceAction } from "./camera-source-contract.ts";
+import type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
 
 export type {
   EngineSurfaceAction,
@@ -45,6 +46,7 @@ export type {
   DrawableFrame,
   FrameTarget,
 } from "./camera-source-contract.ts";
+export type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
 
 export type {
   RichTextAction,
@@ -133,7 +135,8 @@ export type WidgetKind =
   | "media-player"
   | "web-view"
   | "html-document"
-  | "engine-surface";
+  | "engine-surface"
+  | "wasm4-console";
 
 export type Length =
   | { readonly unit: "px"; readonly value: number }
@@ -812,6 +815,7 @@ export interface InteractionState {
   readonly mediaPlaying?: boolean;
   readonly mediaPlayResult?: boolean;
   readonly cameraStartResult?: boolean;
+  readonly wasm4OpenFile?: boolean;
 }
 
 export interface RetainedState {
@@ -899,6 +903,11 @@ export type RenderCommand =
     }
   | { readonly type: "media-player"; readonly id: WidgetId; readonly action: MediaPlayerAction }
   | { readonly type: "camera-source"; readonly id: WidgetId; readonly action: CameraSourceAction }
+  | {
+      readonly type: "wasm4-console";
+      readonly id: WidgetId;
+      readonly action: Wasm4ConsoleAction;
+    }
   | {
       readonly type: "canvas-surface";
       readonly id: WidgetId;
@@ -1072,6 +1081,7 @@ export type RetainedEvent =
       readonly requestId: number;
       readonly error: { readonly name: string; readonly message: string } | null;
     }
+  | { readonly type: "wasm4-open-file"; readonly id: WidgetId }
   | {
       readonly type: "scroll";
       readonly id: WidgetId;

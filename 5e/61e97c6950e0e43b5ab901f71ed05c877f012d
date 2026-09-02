@@ -1,0 +1,45 @@
+scripts/e2e/retained-machines-screen.mjs
+  s_c3b6ea9ab7a35c::t_8be3268633b879 1-21,27-42,47-65,67-87
+  s_c3b6ea9ab7a35c::t_da839ea440effb 43-46
+  s_c3b6ea9ab7a35c::t_e51cd9d7d45ad5 22-26
+  s_c3b6ea9ab7a35c::t_73cddcee728a98 66
+js/wasm-worker/basilisk-host.ts
+  s_c3b6ea9ab7a35c::t_f1370bc943312d 19,68-70,86,111,132,248,294,299,302-303,307-308,312,314,318,322,331-349
+js/apps/machines/backends/qemu.ts
+  s_c3b6ea9ab7a35c::t_675fda9c719440 264,387,770
+js/wasm-worker/worker-host.ts
+  s_c3b6ea9ab7a35c::t_f1370bc943312d 8,15,39-41,55,70,95,152-154,156-157,161,164,179-201
+js/apps/machines/backends/mock.ts
+  s_c3b6ea9ab7a35c::t_675fda9c719440 80
+  s_c3b6ea9ab7a35c::t_e1a190d52a06f6 49
+js/apps/machines/screen-host.ts
+  s_c3b6ea9ab7a35c::t_04b29fe1bf0f24 14,17,28,52,55,62-63,87
+js/apps/machines/backends/v86.ts
+  s_c3b6ea9ab7a35c::t_675fda9c719440 253,390,745
+js/apps/machines/backends/basiliskii.ts
+  s_c3b6ea9ab7a35c::t_f1370bc943312d 12,141,190,247-250
+  s_c3b6ea9ab7a35c::t_675fda9c719440 260
+js/apps/machines/backends/screen.ts
+  s_c3b6ea9ab7a35c::t_04b29fe1bf0f24 8-10,17-54,61-65,85
+js/apps/machines/backends/backend-types.ts
+  s_c3b6ea9ab7a35c::t_04b29fe1bf0f24 293-300,302-303
+js/apps/machines/backends/minivmac.ts
+  s_c3b6ea9ab7a35c::t_675fda9c719440 87
+  s_c3b6ea9ab7a35c::t_f1370bc943312d 16,62,80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "5e61e97c6950e0e43b5ab901f71ed05c877f012d",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

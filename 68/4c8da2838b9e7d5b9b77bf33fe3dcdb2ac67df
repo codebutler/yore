@@ -1,0 +1,22 @@
+js/apps/filer/view.test.ts
+  s_0599f212d2213c::t_9c0fbcb272cc71 1-66
+js/apps/filer/view.ts
+  s_0599f212d2213c::t_8c3156337502b9 1-3,10-11,17,24,32,46-54,64,124,172-173,198,218-222
+  s_0599f212d2213c::t_a82094b2142e9a 91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "684c8da2838b9e7d5b9b77bf33fe3dcdb2ac67df",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

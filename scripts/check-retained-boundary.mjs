@@ -143,7 +143,7 @@ const categories = [
     hit: (node) => ts.isIdentifier(node) && NATIVE_TYPES.has(node.text),
     ceilings: {
       "sdk/gui/desktop.ts": 1,
-      "sdk/gui/internal/legacy/widget.ts": 45,
+      "sdk/gui/internal/legacy/widget.ts": 43,
       "sdk/gui/menu.ts": 8,
       "sdk/gui/style-rule.ts": 3,
       "sdk/gui/taskbar.ts": 2,

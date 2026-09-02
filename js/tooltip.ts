@@ -17,7 +17,6 @@
 // on mobile/touch — see shouldShow().
 
 import { isMobile } from "./mobile.ts";
-import { setTooltipProvider } from "../sdk/gui/internal/legacy/widget.ts";
 import { setWidgetTooltipProvider } from "../sdk/platform/renderer/dom-renderer.ts";
 
 // Micro-sheet for the shared `.yore-tooltip` floater. The tooltip is
@@ -219,11 +218,9 @@ export function tooltip(el: TooltipTarget | null | undefined, text: string | nul
   return dispose;
 }
 
-// Register both widget generations here: transitional toolkit Widgets hand us
-// their native host, while retained widgets route content state through the DOM
-// renderer. One early owner keeps shell tooltips working on a cold boot, before
-// the first app window imports gui-app.ts.
-setTooltipProvider((element, text) => void tooltip(element, text));
+// Semantic widgets route tooltip content through the renderer. One early owner
+// keeps shell tooltips working on a cold boot, before the first app window
+// imports gui-app.ts.
 setWidgetTooltipProvider((element, text) => tooltip(element, text));
 
 let installed = false;

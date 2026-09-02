@@ -48,14 +48,6 @@ export interface AnimateOpts {
 // Throbber's hover/loading spin) is neutralized by the one `[class*="yore-"]`
 // override style-rule.ts's `styleSheet()` inserts once, unlayered — see its
 // comment for why a single rule covers every compiled class app-wide.
-// Host-provided tooltip wiring. The toolkit can't import the host's tooltip
-// module without coupling sdk/gui to the js/ tree, so the host registers one
-// at boot (gui-app.ts) and `Widget.tooltip(text)` routes through it.
-let tooltipProvider: ((el: HTMLElement, text: string) => void) | null = null;
-export function setTooltipProvider(fn: (el: HTMLElement, text: string) => void): void {
-  tooltipProvider = fn;
-}
-
 export interface ClickInfo {
   readonly x: number;
   readonly y: number;
@@ -1711,16 +1703,6 @@ export class Widget {
   checkboxControl(): this {
     this.node.setAttribute("role", "checkbox");
     return this;
-  }
-  /** Attach a hover tooltip via the host-registered provider (see
-   *  `setTooltipProvider`). No-op until a provider is registered, so the
-   *  toolkit stays decoupled from any host tooltip implementation. */
-  tooltip(text: string): this {
-    tooltipProvider?.(this.node, text);
-    return this;
-  }
-  bindTooltip(src: ReadSignal<string>): this {
-    return this.own(effect(() => this.tooltip(src.get())));
   }
   // ── pseudo-state style refinements — real CSS, compiled via styleRule() ──
   // (GPUI's `.hover()`/`.active()`/`.selected()`/… authoring model is

@@ -18,8 +18,9 @@ export function create() {
   // driver cancels the rAF loop, stops audio, tears down input, and leaves any
   // active P2P match so the peer gets a forfeit instead of a hung game.
   let driver: ChopperDriver | null = null;
+  let closeWindow = () => {};
 
-  return toolkitApp<ChopperView>(
+  const app = toolkitApp<ChopperView>(
     {
       app: "chopper",
       title: "Chopper",
@@ -32,7 +33,10 @@ export function create() {
     },
     (chrome) => {
       const view = buildChopperView(chrome);
-      driver = createChopperDriver(view.host);
+      driver = createChopperDriver(view, {
+        onClose: () => closeWindow(),
+        isVisible: () => chrome.visible.get(),
+      });
       return view;
     },
     {
@@ -43,4 +47,6 @@ export function create() {
       },
     },
   );
+  closeWindow = () => app.hide();
+  return app;
 }

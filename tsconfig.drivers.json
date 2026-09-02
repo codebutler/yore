@@ -33,8 +33,6 @@
     "js/apps/slide/transition.ts",
     "js/apps/terminal/terminal-window.ts",
     "js/apps/tic80/tic80-window.ts",
-    "js/apps/chopper/chopper-window.ts",
-    "js/apps/chopper/input.ts",
     "js/apps/slide/render.ts",
     "js/apps/slide/present.ts",
     "js/apps/slide/rich.ts",

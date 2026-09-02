@@ -10,7 +10,6 @@ import { spawnSync } from "node:child_process";
 const ceilings = new Map([
   ["js/apps/atlas/map-canvas.ts", 1],
   ["js/apps/burst/burst-window.ts", 1],
-  ["js/apps/chopper/chopper-window.ts", 3],
   ["js/apps/dosbox/dosbox-window.ts", 1],
   ["js/apps/executor/executor-window.ts", 1],
   ["js/apps/executor/rootless-window.ts", 7],

@@ -5,7 +5,7 @@
 import { INPUT, CONTROL_I32_LEN, framebufferByteLength } from "./protocol.ts";
 import { toMacKeyCode } from "./keymap.ts";
 import { createAudioBridge } from "./audio-bridge.ts";
-import type { RCanvas as Canvas } from "../../sdk/gui/toolkit.ts";
+import type { Canvas } from "../../sdk/gui/toolkit.ts";
 
 /**
  * Starts the emulator harness on the main thread.

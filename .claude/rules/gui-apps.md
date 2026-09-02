@@ -255,9 +255,9 @@ unwound into stores — the audit that closed it is the reference for what
   `Sidebar` (yore-sidebar on a Signal; item spec takes a Widget label,
   `trailing` for a Badge, `disabled` placeholder rows, nullable value
   signal — beacon/surf/omnia's rails), `Slider`, `Progress` (+ `.chunky()`),
-  `Select`, `TextArea`, `Link`, `Img`, `Icon`, `Glyph` (a host-painted glyph
+  `Select`, `TextArea`, `Link`, `Image`, `Img`, `Icon`, `Glyph` (a host-painted glyph
   whose constructor requires explicit `{ box, icon }` metrics), `Input`,
-  `AudioPlayer`/`VideoPlayer` (chrome'd `<audio>`/`<video>` —
+  `MediaPlayer`/`AudioPlayer`/`VideoPlayer` (chrome'd `<audio>`/`<video>` —
   groove/flick), `CameraSource` (renderer-owned camera acquisition; exposes
   only a drawable frame capability with live dimensions, never a video node or
   MediaStream — Cam), `Wasm4Console` (renderer-owned WASM-4 launcher/player;
@@ -299,7 +299,7 @@ unwound into stores — the audit that closed it is the reference for what
   uses fluent widget modifiers; there is no table stylesheet or raw table
   factory. Filer/archiver/internals all use this same widget, so do NOT
   hand-roll a data grid or a Box list),
-  `IconGrid` (the icon-tile grid CONTAINER — shell-migration epic #420,
+  `IconGrid`/`IconGridLabel` (the icon-tile grid CONTAINER and its label — shell-migration epic #420,
   picker-family PR-A1: wraps `js/icon-tile.js`'s container-level behaviors —
   `wireGridDeselect`/`wireMarquee`/`arrowKeyTileNav` — plus its shared
   `.yore-marquee`/`.yore-tile-rename` micro-sheet, adopted verbatim via
@@ -314,7 +314,7 @@ unwound into stores — the audit that closed it is the reference for what
   helpers directly. `js/folder-view.js`'s icon mode is the reference
   consumer, shared by Filer and the file picker),
   `SearchField` (the toolbar/rail search input — atlas/filer), `SelectList` (the
-  scrolling single-select list — cards),   `HtmlView` (an in-process own-content
+  scrolling single-select list — cards), `HtmlDocument`/`HtmlView` (an in-process own-content
   HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/
   `.onIntent(fn)`/`.onLink(fn)` (delegated `<a href>` click → href value,
   always consumed — for rendered-markdown links; help's article pane); for

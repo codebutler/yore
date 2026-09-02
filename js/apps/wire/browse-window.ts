@@ -11,11 +11,11 @@ import { computed, signal } from "../../../sdk/gui/reactive.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
   RBox as Box,
-  RDataTable as DataTable,
-  REmptyState as EmptyState,
-  RIcon as TableCellIcon,
-  RSpan as Span,
-  RSpan as TableCellSpan,
+  DataTable,
+  EmptyState,
+  Icon as TableCellIcon,
+  Span,
+  Span as TableCellSpan,
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,

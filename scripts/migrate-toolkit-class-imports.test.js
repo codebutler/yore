@@ -220,6 +220,114 @@ describe("migrate-toolkit-class-imports", () => {
     expect(result.unsupported).toEqual([]);
   });
 
+  test("renames public widget imports while preserving locals", () => {
+    const before = [
+      'import { RButton, RButton as Button, RButton as Action, RBadge as Badge } from "../sdk/gui/toolkit.ts";',
+      "const a = new RButton();",
+      "const b = new Button();",
+      "const c = new Action();",
+      "const d = new Badge();",
+    ].join("\n");
+
+    expect(migrateSource("fixture.ts", before, { renameWidgetExports: true }).text).toBe(
+      [
+        'import { Button as RButton, Button, Button as Action, Badge } from "../sdk/gui/toolkit.ts";',
+        "const a = new RButton();",
+        "const b = new Button();",
+        "const c = new Action();",
+        "const d = new Badge();",
+      ].join("\n"),
+    );
+  });
+
+  test("does not infer public renames from noncanonical aliases", () => {
+    const source = 'import { RSegmentedOptions, RHtmlIntent } from "../sdk/gui/toolkit.ts";';
+    expect(migrateSource("fixture.ts", source, { renameWidgetExports: true }).text).toBe(
+      'import { RSegmentedOptions, HtmlIntent as RHtmlIntent } from "../sdk/gui/toolkit.ts";',
+    );
+  });
+
+  test("resolves source-relative toolkit imports without broadening ./toolkit.ts", () => {
+    const source = 'import { RSpan as RetainedSpan } from "./toolkit.ts";';
+    expect(
+      migrateSource("sdk/gui/window-surface.ts", source, { renameWidgetExports: true }).text,
+    ).toBe('import { Span as RetainedSpan } from "./toolkit.ts";');
+    expect(migrateSource("js/fixture.ts", source, { renameWidgetExports: true }).text).toBe(source);
+  });
+
+  test("does not crash on uninitialized declarations", () => {
+    const source = ["let toolkit;", "let value;", "const later = toolkit;"].join("\n");
+    const result = migrateSource("fixture.ts", source, { renameWidgetExports: true });
+    expect(result.text).toBe(source);
+    expect(result.changes).toHaveLength(0);
+    expect(result.unsupported).toEqual([]);
+  });
+
+  test("renames static and dynamic widget namespace consumers", () => {
+    const before = [
+      'import * as tk from "../sdk/gui/toolkit.ts";',
+      "const a = new tk.RButton();",
+      'const b = new tk["RBadge"]();',
+      'const dynamic = await import("../sdk/gui/toolkit.ts");',
+      "const c = new dynamic.RButton();",
+      'const d = new dynamic["RBadge"]();',
+      "const name = getName();",
+      "const e = tk[name]();",
+      "const f = dynamic[name]();",
+    ].join("\n");
+
+    const result = migrateSource("fixture.ts", before, { renameWidgetExports: true });
+    expect(result.text).toBe(
+      [
+        'import * as tk from "../sdk/gui/toolkit.ts";',
+        "const a = new tk.Button();",
+        'const b = new tk["Badge"]();',
+        'const dynamic = await import("../sdk/gui/toolkit.ts");',
+        "const c = new dynamic.Button();",
+        'const d = new dynamic["Badge"]();',
+        "const name = getName();",
+        "const e = tk[name]();",
+        "const f = dynamic[name]();",
+      ].join("\n"),
+    );
+    expect(result.unsupported).toEqual([
+      "fixture.ts: computed toolkit namespace property on tk cannot be safely renamed",
+    ]);
+  });
+
+  test("renames dynamic widget destructuring and leaves excluded collisions alone", () => {
+    const before = [
+      'const { RButton: Button, RBadge: Badge, RButton, RBox: Box } = await import("../sdk/gui/toolkit.ts");',
+      "const a = new Button();",
+      "const b = new Badge();",
+      "const c = new RButton();",
+      "const d = new Box();",
+    ].join("\n");
+
+    expect(migrateSource("fixture.ts", before, { renameWidgetExports: true }).text).toBe(
+      [
+        'const { Button, Badge, Button: RButton, RBox: Box } = await import("../sdk/gui/toolkit.ts");',
+        "const a = new Button();",
+        "const b = new Badge();",
+        "const c = new RButton();",
+        "const d = new Box();",
+      ].join("\n"),
+    );
+  });
+
+  test("canonicalizes toolkit re-exports without duplicating natural names", () => {
+    const before = [
+      "export { RBadge, RBadge as Badge, RBox };",
+      "export { RButton, RButton as Button };",
+      "export { RBadge };",
+      "export { RButton, RButton };",
+    ].join("\n");
+
+    expect(migrateSource("sdk/gui/toolkit.ts", before, { renameWidgetExports: true }).text).toBe(
+      ["export { RBadge as Badge, RBox };", "export { RButton as Button };", "", ""].join("\n"),
+    );
+  });
+
   test("does not rewrite another specifier for the same imported helper", () => {
     const before = [
       'import { rForeground, rForeground as retainedFg } from "../sdk/gui/toolkit.ts";',
@@ -375,7 +483,7 @@ describe("migrate-toolkit-class-imports", () => {
     expect(() =>
       migrateSource(
         "fixture.ts",
-        'import { RPreviewStamp } from "../sdk/gui/widgets/preview-stamp.ts";',
+        'import { RStyleRefinement } from "../sdk/gui/widgets/widget.ts";',
       ),
     ).toThrow("not exported by sdk/gui/toolkit.ts");
   });
@@ -385,6 +493,7 @@ describe("migrate-toolkit-class-imports", () => {
       help: false,
       write: true,
       helpersOnly: true,
+      renameWidgetExports: false,
       typedColorsOnly: false,
       paths: ["js/example.tsx"],
     });
@@ -392,14 +501,19 @@ describe("migrate-toolkit-class-imports", () => {
       help: false,
       write: false,
       helpersOnly: false,
+      renameWidgetExports: false,
       typedColorsOnly: true,
       paths: ["js/example.ts"],
     });
     expect(parseArgs(["--rename-typed-colors", "js/example.ts"]).typedColorsOnly).toBe(true);
+    expect(parseArgs(["--rename-widget-exports", "js/example.ts"]).renameWidgetExports).toBe(true);
     expect(() => parseArgs(["--nope", "js/example.ts"])).toThrow("unknown argument");
     expect(() => parseArgs(["--helpers-only", "--typed-colors-only", "js/example.ts"])).toThrow(
       "cannot be combined",
     );
+    expect(() =>
+      parseArgs(["--rename-widget-exports", "--typed-colors-only", "js/example.ts"]),
+    ).toThrow("cannot be combined");
     expect(() => parseArgs([])).toThrow("at least one");
   });
 });

@@ -23,9 +23,9 @@ import { on as busOn } from "../bus.ts";
 import { copyText } from "../clipboard.ts";
 import {
   RBox as Box,
-  RButton as Button,
-  RLabel as Label,
-  RSpan as Span,
+  Button,
+  Label,
+  Span,
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,

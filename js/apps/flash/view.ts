@@ -8,10 +8,10 @@
 import { signal } from "../../../sdk/gui/reactive.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
-  RFlashConsole as FlashConsole,
-  RMenuButton as MenuButton,
-  RStatusBar as StatusBar,
-  RToolbar as Toolbar,
+  FlashConsole,
+  MenuButton,
+  StatusBar,
+  Toolbar,
   foregroundColor as fg,
   windowColor as bgWindow,
   RWindow as Window,

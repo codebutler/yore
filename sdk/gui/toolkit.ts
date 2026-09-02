@@ -94,28 +94,21 @@ export {
   type RNavGroupOptions as NavGroupOptions,
 } from "./widgets/nav-group.ts";
 export { RNotice as Notice } from "./widgets/notice.ts";
-export { RBadge, RBadge as Badge } from "./widgets/badge.ts";
-export { RDot, RDot as Dot } from "./widgets/dot.ts";
-export { RInlineCode, RInlineCode as InlineCode } from "./widgets/inline-code.ts";
-export { RProgress, RProgress as Progress } from "./widgets/progress.ts";
-export { RSlider, RSlider as Slider } from "./widgets/slider.ts";
+export { RBadge as Badge } from "./widgets/badge.ts";
+export { RDot as Dot } from "./widgets/dot.ts";
+export { RInlineCode as InlineCode } from "./widgets/inline-code.ts";
+export { RProgress as Progress } from "./widgets/progress.ts";
+export { RSlider as Slider } from "./widgets/slider.ts";
+export { RToolbarSeparator as ToolbarSeparator } from "./widgets/toolbar-separator.ts";
 export {
-  RToolbarSeparator,
-  RToolbarSeparator as ToolbarSeparator,
-} from "./widgets/toolbar-separator.ts";
-export {
-  REmptyState,
   REmptyState as EmptyState,
   type REmptyStateVariant as EmptyStateVariant,
 } from "./widgets/empty-state.ts";
 export {
-  RShareStatus,
   RShareStatus as ShareStatus,
-  type RShareStatusInfo,
   type RShareStatusInfo as ShareStatusInfo,
 } from "./widgets/share-status.ts";
 export {
-  RSegmented,
   RSegmented as Segmented,
   type RSegmentedOptions as SegmentedOpts,
 } from "./widgets/segmented.ts";
@@ -125,14 +118,6 @@ export {
 export { bindKeyed } from "./bind-keyed.ts";
 export { bindRetained } from "./bind-retained.ts";
 export { each as retainedEach } from "./each.ts";
-export { RAssistantCharacter } from "./widgets/assistant-character.ts";
-export { RAudioPlayer } from "./widgets/audio-player.ts";
-export { RCameraSource } from "./widgets/camera-source.ts";
-export { RWasm4Console } from "./widgets/wasm4-console.ts";
-export { RFlashConsole } from "./widgets/flash-console.ts";
-export { RPdfPages } from "./widgets/pdf-pages.ts";
-export { RPdfThumbnails } from "./widgets/pdf-thumbnails.ts";
-export { RTerminalSurface } from "./widgets/terminal-surface.ts";
 export { RWidget } from "./widgets/widget.ts";
 export { Surface, type SurfaceOptions } from "./widgets/surface.ts";
 export { Overlay, type OverlayOptions } from "./widgets/overlay.ts";
@@ -141,136 +126,87 @@ export { RSelectionMarquee as SelectionMarquee } from "./widgets/selection-marqu
 export { RPreviewStamp as PreviewStamp } from "./widgets/preview-stamp.ts";
 export { RScreensaverBackdrop as ScreensaverBackdrop } from "./widgets/screensaver-backdrop.ts";
 export { RBox } from "./widgets/box.ts";
-export { RButton, RButton as Button } from "./widgets/button.ts";
+export { RButton as Button } from "./widgets/button.ts";
+export { RCanvas as Canvas, type CanvasPointer, type CanvasSize } from "./widgets/canvas.ts";
+export { RCheckbox as Checkbox } from "./widgets/checkbox.ts";
+export { RCodeBlock as CodeBlock } from "./widgets/code-block.ts";
 export {
-  RCanvas,
-  RCanvas as Canvas,
-  type CanvasPointer,
-  type CanvasSize,
-} from "./widgets/canvas.ts";
-export { RCheckbox, RCheckbox as Checkbox } from "./widgets/checkbox.ts";
-export { RCodeBlock, RCodeBlock as CodeBlock } from "./widgets/code-block.ts";
-export { RCodeEditor } from "./widgets/code-editor.ts";
-export {
-  RDataTable,
   RDataTable as DataTable,
-  type RDataTableColumn,
   type RDataTableColumn as DataTableColumn,
-  type RDataTableRowClickInfo,
   type RDataTableRowClickInfo as DataTableRowClickInfo,
 } from "./widgets/data-table.ts";
-export { REngineSurface } from "./widgets/engine-surface.ts";
-export { RFieldLabel, RFieldLabel as FieldLabel } from "./widgets/field-label.ts";
-export { RFieldset } from "./widgets/fieldset.ts";
-export { RForm } from "./widgets/form.ts";
-export { RFormRow, RFormRow as FormRow } from "./widgets/form-row.ts";
-export { RGrid } from "./widgets/grid.ts";
+export { RFieldLabel as FieldLabel } from "./widgets/field-label.ts";
+export { RFormRow as FormRow } from "./widgets/form-row.ts";
 export {
-  RGlyph,
   RGlyph as Glyph,
-  type RGlyphMetrics,
   type RGlyphMetrics as GlyphMetrics,
-  type RGlyphOptions,
   type RGlyphOptions as GlyphOptions,
 } from "./widgets/glyph.ts";
-export { RHeading } from "./widgets/heading.ts";
-export { RHtmlDocument, RHtmlDocument as HtmlDocument } from "./widgets/html-document.ts";
-export { RIcon, RIcon as Icon } from "./widgets/icon.ts";
-export { RImage, RImage as Image } from "./widgets/image.ts";
-export { RImg, RImg as Img } from "./widgets/img.ts";
+export { RHtmlDocument as HtmlDocument } from "./widgets/html-document.ts";
+export { RIcon as Icon } from "./widgets/icon.ts";
+export { RImage as Image } from "./widgets/image.ts";
+export { RImg as Img } from "./widgets/img.ts";
 export {
-  RIconGrid,
   RIconGrid as IconGrid,
-  type RIconGridKeyInput,
   type RIconGridKeyInput as IconGridKeyInput,
-  type RIconGridTileOptions,
   type RIconGridTileOptions as IconGridTileOptions,
 } from "./widgets/icon-grid.ts";
-export { RIconGridLabel, RIconGridLabel as IconGridLabel } from "./widgets/icon-grid-label.ts";
-export { RLink, RLink as Link } from "./widgets/link.ts";
-export { RLabeledToolButton } from "./widgets/labeled-tool-button.ts";
-export { RLcdDevice, RLcdDevice as LcdDevice, type LcdDeviceAction } from "./widgets/lcd-device.ts";
-export { RLegend } from "./widgets/legend.ts";
+export { RIconGridLabel as IconGridLabel } from "./widgets/icon-grid-label.ts";
+export { RLink as Link } from "./widgets/link.ts";
+export { RLcdDevice as LcdDevice, type LcdDeviceAction } from "./widgets/lcd-device.ts";
 export {
-  RListDetail,
   RListDetail as ListDetail,
-  type RListDetailOptions,
+  type RListDetailOptions as ListDetailOptions,
   type ListDetailOpts,
 } from "./widgets/list-detail.ts";
-export { RMediaPlayer, RMediaPlayer as MediaPlayer } from "./widgets/media-player.ts";
-export { RNotice } from "./widgets/notice.ts";
-export { RPanel, RPanel as Panel } from "./widgets/panel.ts";
-export { RParagraph, RParagraph as Para, RParagraph as Paragraph } from "./widgets/paragraph.ts";
-export { RRadio } from "./widgets/radio.ts";
-export { RRichTextEditor } from "./widgets/rich-text-editor.ts";
-export { RSearchField, RSearchField as SearchField } from "./widgets/search-field.ts";
-export { RSectionHeader, RSectionHeader as SectionHeader } from "./widgets/section-header.ts";
+export { RMediaPlayer as MediaPlayer } from "./widgets/media-player.ts";
+export { RPanel as Panel } from "./widgets/panel.ts";
+export { RParagraph as Para, RParagraph as Paragraph } from "./widgets/paragraph.ts";
+export { RSearchField as SearchField } from "./widgets/search-field.ts";
+export { RSectionHeader as SectionHeader } from "./widgets/section-header.ts";
 export {
-  RSelectList,
   RSelectList as SelectList,
-  type RSelectListItem,
   type RSelectListItem as SelectListItem,
-  type RSelectListOptions,
+  type RSelectListOptions as SelectListOptions,
   type RSelectListOptions as SelectListOpts,
 } from "./widgets/select-list.ts";
-export { RSelect, RSelect as Select } from "./widgets/select.ts";
+export { RSelect as Select } from "./widgets/select.ts";
 export type {
-  RSelectEntry,
   RSelectEntry as SelectEntry,
-  RSelectHeader,
   RSelectHeader as SelectHeader,
-  RSelectOption,
   RSelectOption as SelectOption,
 } from "./widgets/select-types.ts";
-export { RSpacer, RSpacer as Spacer } from "./widgets/spacer.ts";
-export { RStatTile } from "./widgets/stat-tile.ts";
-export { RStatusToggle } from "./widgets/status-toggle.ts";
-export { RTabbedPane, RTabbedPane as TabbedPane } from "./widgets/tabbed-pane.ts";
-export { RTable, RTable as Table } from "./widgets/table.ts";
-export { RTableBody, RTableBody as TableBody } from "./widgets/table-body.ts";
-export { RTableCell, RTableCell as TableCell } from "./widgets/table-cell.ts";
-export { RTableHead, RTableHead as TableHead } from "./widgets/table-head.ts";
+export { RSpacer as Spacer } from "./widgets/spacer.ts";
+export { RTabbedPane as TabbedPane } from "./widgets/tabbed-pane.ts";
+export { RTable as Table } from "./widgets/table.ts";
+export { RTableBody as TableBody } from "./widgets/table-body.ts";
+export { RTableCell as TableCell } from "./widgets/table-cell.ts";
+export { RTableHead as TableHead } from "./widgets/table-head.ts";
+export { RTableHeaderCell as TableHeaderCell } from "./widgets/table-header-cell.ts";
+export { RTableRow as TableRow } from "./widgets/table-row.ts";
+export { RTabs as Tabs } from "./widgets/tabs.ts";
+export { RTextArea as TextArea } from "./widgets/text-area.ts";
+export { RToolButton as ToolButton } from "./widgets/tool-button.ts";
+export { RTree as Tree, treeBranchIds, type RTreeNode as TreeNode } from "./widgets/tree.ts";
 export {
-  RTableHeaderCell,
-  RTableHeaderCell as TableHeaderCell,
-} from "./widgets/table-header-cell.ts";
-export { RTableRow, RTableRow as TableRow } from "./widgets/table-row.ts";
-export { RTabs, RTabs as Tabs } from "./widgets/tabs.ts";
-export { RTextArea, RTextArea as TextArea } from "./widgets/text-area.ts";
-export { RThrobber } from "./widgets/throbber.ts";
-export { RToolButton, RToolButton as ToolButton } from "./widgets/tool-button.ts";
-export {
-  RTree,
-  RTree as Tree,
-  treeBranchIds,
-  type RTreeNode,
-  type RTreeNode as TreeNode,
-} from "./widgets/tree.ts";
-export { RVideoPlayer } from "./widgets/video-player.ts";
-export {
-  RViewToggle,
   RViewToggle as ViewToggle,
-  type RViewToggleOption,
   type RViewToggleOption as ViewToggleOption,
-  type RViewToggleOptions,
+  type RViewToggleOptions as ViewToggleOptions,
 } from "./widgets/view-toggle.ts";
-export { RWebView } from "./widgets/web-view.ts";
 export { RWindow } from "./widgets/window.ts";
-export { RLabel, RLabel as Label } from "./widgets/label.ts";
-export { RSpan, RSpan as Span } from "./widgets/span.ts";
-export { RGhostButton, RGhostButton as GhostButton } from "./widgets/ghost-button.ts";
-export { RInput, RInput as Input } from "./widgets/input.ts";
+export { RLabel as Label } from "./widgets/label.ts";
+export { RSpan as Span } from "./widgets/span.ts";
+export { RGhostButton as GhostButton } from "./widgets/ghost-button.ts";
+export { RInput as Input } from "./widgets/input.ts";
 export {
-  RListbox,
   RListbox as Listbox,
   openListbox,
   type ListboxAnchor,
   type ListboxDismissPoint,
   type ListboxHandle,
-  type RListboxOptions,
+  type RListboxOptions as ListboxOptions,
 } from "./widgets/listbox.ts";
 export {
-  RPopover,
   RPopover as Popover,
   openPopover,
   type PopoverHandle,
@@ -285,36 +221,29 @@ export {
   type Viewport,
   type ZBand,
 } from "./floating-layer.ts";
-export { RToolbar, RToolbar as Toolbar } from "./widgets/toolbar.ts";
-export { RMenuButton, RMenuButton as MenuButton } from "./widgets/menu-button.ts";
-export { RIconButton, RIconButton as IconButton } from "./widgets/icon-button.ts";
-export { RStatusBar, RStatusBar as StatusBar } from "./widgets/status-bar.ts";
-export { RListRow, RListRow as ListRow } from "./widgets/list-row.ts";
-export { RSplitView, type RSplitViewOptions } from "./widgets/split-view.ts";
+export { RToolbar as Toolbar } from "./widgets/toolbar.ts";
+export { RMenuButton as MenuButton } from "./widgets/menu-button.ts";
+export { RIconButton as IconButton } from "./widgets/icon-button.ts";
+export { RStatusBar as StatusBar } from "./widgets/status-bar.ts";
+export { RListRow as ListRow } from "./widgets/list-row.ts";
+export { RSplitView, type RSplitViewOptions as SplitViewOptions } from "./widgets/split-view.ts";
 export {
-  RVirtualList,
   RVirtualList as VirtualList,
-  type RVirtualListOptions,
   type RVirtualListOptions as VirtualListOptions,
 } from "./widgets/virtual-list.ts";
 export {
-  RHtmlView,
   RHtmlView as HtmlView,
   type HtmlDocumentPopover,
   type HtmlDocumentResource,
-  type RHtmlIntent,
-  type RHtmlWord,
+  type RHtmlIntent as HtmlIntent,
+  type RHtmlWord as HtmlWord,
 } from "./widgets/html-view.ts";
-export { RBold, RBold as Bold } from "./widgets/bold.ts";
+export { RBold as Bold } from "./widgets/bold.ts";
 export {
-  RSidebar,
   RSidebar as Sidebar,
-  type RSidebarGroup,
   type RSidebarGroup as SidebarGroup,
-  type RSidebarItemSpec,
   type RSidebarItemSpec as SidebarItemSpec,
 } from "./widgets/sidebar.ts";
-export { RNavGroup } from "./widgets/nav-group.ts";
 export {
   autoLength,
   em,

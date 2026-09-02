@@ -10,7 +10,7 @@ import {
   GhostButton,
   Icon,
   Input,
-  RListbox,
+  Listbox as RListbox,
   Span,
   percent,
   accentColor as accent,

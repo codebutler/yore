@@ -18,7 +18,7 @@ import {
   DataTable,
   StatusBar,
   EmptyState,
-  RCanvas as Canvas,
+  Canvas,
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,

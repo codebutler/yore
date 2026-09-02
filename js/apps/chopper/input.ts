@@ -3,7 +3,7 @@
 // the retained renderer boundary.
 
 import type { KeyInfo } from "../../../sdk/gui/window-chrome.ts";
-import { RCanvas as Canvas } from "../../../sdk/gui/toolkit.ts";
+import { Canvas } from "../../../sdk/gui/toolkit.ts";
 
 export interface ChopperInputHandlers {
   onPauseToggle?: (paused: boolean) => void;

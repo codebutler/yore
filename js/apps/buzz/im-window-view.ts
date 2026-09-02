@@ -9,10 +9,10 @@ import { computed, effect, signal, type Signal } from "../../../sdk/gui/reactive
 import { mountView } from "../../../sdk/gui/view.ts";
 import {
   RBox as Box,
-  RButton as Button,
-  RIcon as Icon,
-  RImg as Img,
-  RSpan as Span,
+  Button,
+  Icon,
+  Img,
+  Span,
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,

@@ -3,7 +3,7 @@
 
 import {
   RBox as Box,
-  RIcon as Icon,
+  Icon,
   accentColor as accent,
   foregroundColor as fg,
 } from "../../sdk/gui/toolkit.ts";

@@ -3,7 +3,7 @@
 // resources and owns word hit-testing/popover placement. No native node or
 // selector crosses into the application.
 
-import type { HtmlDocumentResource, RHtmlView } from "../../../sdk/gui/toolkit.ts";
+import type { HtmlDocumentResource, HtmlView as RHtmlView } from "../../../sdk/gui/toolkit.ts";
 import { CancelError } from "../../packages/install.ts";
 import { readURL } from "../../vfs/index.ts";
 import { corpusBase, escapeHtml, imagesBase, imagesInstalled } from "./sections.ts";

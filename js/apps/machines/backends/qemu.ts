@@ -38,7 +38,7 @@ import { mouseDbg } from "./mouse-debug.ts";
 import { qcodeForKeyEvent } from "./qemu-keymap.ts";
 import { mountGuestScreen } from "./screen.ts";
 import type { RBox as Box } from "../../../../sdk/gui/toolkit.ts";
-import { RCanvas as Canvas } from "../../../../sdk/gui/toolkit.ts";
+import { Canvas } from "../../../../sdk/gui/toolkit.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge } from "./v86-serial-bridge.ts";
 import { createAudioBridge, type QemuAudioBridge } from "./qemu-audio-bridge.ts";

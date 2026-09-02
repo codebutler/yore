@@ -29,7 +29,7 @@ import { mouseDbg } from "./mouse-debug.ts";
 import { v86AbsPayload } from "./v86-abs-pointer.ts";
 import { mountGuestScreen } from "./screen.ts";
 import type { RBox as Box } from "../../../../sdk/gui/toolkit.ts";
-import { RCanvas as Canvas } from "../../../../sdk/gui/toolkit.ts";
+import { Canvas } from "../../../../sdk/gui/toolkit.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge, createVirtioSerialBridge } from "./v86-serial-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";

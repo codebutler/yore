@@ -16,7 +16,7 @@ import { ETHER_RING_BYTES, createEtherRingWriter } from "./basilisk-ether-ring.t
 import { CLIPBOARD_BUFFER_SIZE, writeClipboardBuffer } from "./basilisk-clipboard.ts";
 import { CD_CTRL, CD_CTRL_BYTES, CD_MAX_BYTES, CD_OP } from "./basilisk-cd-mailbox.ts";
 import { copyText, getClipboardText as getPcClipboardText } from "../clipboard.ts";
-import type { RCanvas as Canvas } from "../../sdk/gui/toolkit.ts";
+import type { Canvas } from "../../sdk/gui/toolkit.ts";
 
 export interface BasiliskDirtyBlock {
   index: number;

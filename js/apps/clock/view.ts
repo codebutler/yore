@@ -13,7 +13,7 @@ import {
   RBox as Box,
   Label,
   Button,
-  RCanvas as Canvas,
+  Canvas,
   Icon,
   Grid,
   bindRetained as bindWidget,

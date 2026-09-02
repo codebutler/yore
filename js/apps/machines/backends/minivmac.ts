@@ -14,7 +14,7 @@
 // engine host paints through the temporary native boundary below.
 
 import type { RBox as Box } from "../../../../sdk/gui/toolkit.ts";
-import { RCanvas as Canvas } from "../../../../sdk/gui/toolkit.ts";
+import { Canvas } from "../../../../sdk/gui/toolkit.ts";
 import { MINIVMAC_PROFILES } from "./minivmac-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startEngine } from "../../../wasm-worker/worker-host.ts";

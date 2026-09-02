@@ -11,7 +11,7 @@ import {
   Button,
   Spacer,
   windowColor as bgWindow,
-  type RSelectEntry as SelectEntry,
+  type SelectEntry,
 } from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { mountView } from "../../../sdk/gui/view.ts";

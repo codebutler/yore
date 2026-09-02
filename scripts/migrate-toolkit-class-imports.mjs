@@ -10,7 +10,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 
 const LEGACY_TO_RETAINED = new Map([
   ["Widget", "RWidget"],
@@ -63,6 +63,7 @@ const TYPED_COLOR_RENAMES = new Map([
   ["rWarning", "warningColor"],
   ["rWindow", "windowColor"],
 ]);
+const WIDGET_RENAME_EXCLUSIONS = new Set(["RWidget", "RBox", "RWindow", "RSplitView"]);
 const TOOLKIT_SUFFIX = "sdk/gui/toolkit.ts";
 const root = process.cwd();
 
@@ -86,8 +87,10 @@ function widgetExports() {
       )
         for (const item of statement.exportClause.elements) {
           // In `export { Implementation as Public }`, `name` is the public
-          // export. The direct declaration is handled separately below.
+          // export. Keep the source name too: canonicalization validates
+          // direct widget imports against the implementation re-export.
           names.add(item.name.text);
+          if (item.propertyName) names.add(item.propertyName.text);
         }
       if (!statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword))
         continue;
@@ -120,9 +123,10 @@ function toolkitExports() {
       ts.isNamedExports(statement.exportClause)
     ) {
       for (const item of statement.exportClause.elements) {
-        // `name` is the exported name. An implementation is recognized only
-        // when the source also exports it directly.
+        // Keep both public and source names: direct widget imports may target
+        // the source side of a renamed re-export.
         names.add(item.name.text);
+        if (item.propertyName) names.add(item.propertyName.text);
       }
     }
     if (!statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword))
@@ -143,25 +147,57 @@ function toolkitExports() {
 }
 const TOOLKIT_EXPORTS = toolkitExports();
 
+function widgetRenameMap() {
+  const result = new Map();
+  const path = resolve(root, "sdk/gui/toolkit.ts");
+  if (!existsSync(path)) return result;
+  const file = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
+  for (const statement of file.statements) {
+    if (
+      ts.isExportDeclaration(statement) &&
+      statement.exportClause &&
+      ts.isNamedExports(statement.exportClause)
+    ) {
+      for (const item of statement.exportClause.elements) {
+        const sourceName = item.propertyName?.text;
+        const publicName = item.name.text;
+        const rawPublic = !sourceName && publicName;
+        const exactAlias = sourceName && publicName === sourceName.slice(1);
+        const name = rawPublic ? publicName : exactAlias ? sourceName : null;
+        if (!name || !name.startsWith("R") || name.length < 2) continue;
+        if (WIDGET_RENAME_EXCLUSIONS.has(name)) continue;
+        const replacement = name.slice(1);
+        if (/^[A-Z]/.test(replacement)) result.set(name, replacement);
+      }
+    }
+  }
+  return result;
+}
+const WIDGET_RENAMES = widgetRenameMap();
+
 export function parseArgs(args) {
   let write = false;
   let helpersOnly = false;
   let typedColorsOnly = false;
+  let renameWidgetExports = false;
   const paths = [];
   for (const arg of args) {
     if (arg === "--write") write = true;
     else if (arg === "--helpers-only") helpersOnly = true;
     else if (arg === "--typed-colors-only" || arg === "--rename-typed-colors")
       typedColorsOnly = true;
+    else if (arg === "--rename-widget-exports") renameWidgetExports = true;
     else if (arg === "--help" || arg === "-h")
-      return { help: true, write, helpersOnly, typedColorsOnly, paths };
+      return { help: true, write, helpersOnly, typedColorsOnly, renameWidgetExports, paths };
     else if (arg.startsWith("-")) throw new Error(`unknown argument: ${arg}`);
     else paths.push(arg);
   }
   if (!paths.length) throw new Error("at least one .ts or .tsx path is required");
   if (helpersOnly && typedColorsOnly)
     throw new Error("--helpers-only and --typed-colors-only cannot be combined");
-  return { help: false, write, helpersOnly, typedColorsOnly, paths };
+  if (renameWidgetExports && (helpersOnly || typedColorsOnly))
+    throw new Error("--rename-widget-exports cannot be combined with another migration mode");
+  return { help: false, write, helpersOnly, typedColorsOnly, renameWidgetExports, paths };
 }
 function isInsideRoot(path) {
   const rel = relative(root, path);
@@ -181,6 +217,12 @@ function sourceKind(path) {
 }
 function isToolkitModule(value) {
   return value.endsWith(TOOLKIT_SUFFIX);
+}
+function isToolkitModuleFrom(sourcePath, value) {
+  if (isToolkitModule(value)) return true;
+  const modulePath = value.replace(/[?#].*$/, "");
+  if (!modulePath.startsWith(".")) return false;
+  return resolve(dirname(resolve(root, sourcePath)), modulePath) === resolve(root, TOOLKIT_SUFFIX);
 }
 function canonicalWidgetModule(value) {
   const match = /^(.*\/sdk\/gui)\/widgets\/[^/]+\.ts([?#].*)?$/.exec(value);
@@ -353,6 +395,221 @@ function applyRangeEdits(source, start, end, edits) {
     range,
     edits.map((edit) => ({ ...edit, start: edit.start - start, end: edit.end - start })),
   );
+}
+function widgetImportChange(element, source) {
+  const imported = importedText(element);
+  const replacementName = WIDGET_RENAMES.get(imported);
+  if (!replacementName) return null;
+  const importedNode = element.propertyName ?? element.name;
+  const prefix = source.slice(element.getStart(), importedNode.getStart());
+  const beforeImported = source.slice(importedNode.getStart(), importedNode.end);
+  const importedReplacement = ts.isStringLiteral(importedNode)
+    ? `${beforeImported[0]}${replacementName}${beforeImported[beforeImported.length - 1]}`
+    : replacementName;
+  const local = localText(element);
+  const next =
+    local === replacementName
+      ? `${prefix}${importedReplacement}`
+      : `${prefix}${importedReplacement} as ${local}`;
+  const before = source.slice(element.getStart(), element.end);
+  return before === next
+    ? null
+    : { start: element.getStart(), end: element.end, replacement: next, before, after: next };
+}
+function isToolkitDynamicImport(node, sourcePath) {
+  if (!node) return false;
+  const expression = ts.isAwaitExpression(node) ? node.expression : node;
+  return (
+    ts.isCallExpression(expression) &&
+    expression.expression.kind === ts.SyntaxKind.ImportKeyword &&
+    expression.arguments.length === 1 &&
+    ts.isStringLiteral(expression.arguments[0]) &&
+    isToolkitModuleFrom(sourcePath, expression.arguments[0].text)
+  );
+}
+function bindingPropertyText(element) {
+  const property = element.propertyName ?? element.name;
+  return ts.isIdentifier(property) || ts.isStringLiteral(property) ? property.text : null;
+}
+function dynamicDestructureChange(element, source) {
+  const imported = bindingPropertyText(element);
+  const replacementName = imported ? WIDGET_RENAMES.get(imported) : null;
+  if (!replacementName) return null;
+  const local = ts.isIdentifier(element.name) ? element.name.text : null;
+  if (!local) return null;
+  const before = source.slice(element.getStart(), element.end);
+  const property = element.propertyName;
+  const suffix = source.slice(element.name.end, element.end);
+  const next =
+    property && local === replacementName
+      ? `${replacementName}${suffix}`
+      : property
+        ? `${replacementName}: ${local}${suffix}`
+        : `${replacementName}: ${local}${suffix}`;
+  return before === next
+    ? null
+    : { start: element.getStart(), end: element.end, replacement: next, before, after: next };
+}
+function widgetNamespaceChanges(sourceFile, source, sourcePath, unsupported) {
+  const edits = [];
+  const staticNamespaces = new Set();
+  const dynamicNamespaces = new Set();
+  const dynamicDestructures = [];
+  const addPropertyChange = (node, property, replacement) => {
+    const before = source.slice(property.getStart(), property.end);
+    const next =
+      ts.isStringLiteral(property) || ts.isNoSubstitutionTemplateLiteral(property)
+        ? `${before[0] === "`" ? "`" : before[0]}${replacement}${before[before.length - 1]}`
+        : replacement;
+    if (before !== next)
+      edits.push({
+        start: property.getStart(),
+        end: property.end,
+        replacement: next,
+        before,
+        after: next,
+      });
+  };
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
+      continue;
+    if (!isToolkitModuleFrom(sourcePath, statement.moduleSpecifier.text)) continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (bindings && ts.isNamespaceImport(bindings)) staticNamespaces.add(bindings.name.text);
+  }
+  const visitBindings = (node) => {
+    if (ts.isVariableDeclaration(node) && isToolkitDynamicImport(node.initializer, sourcePath)) {
+      if (ts.isIdentifier(node.name)) dynamicNamespaces.add(node.name.text);
+      else if (ts.isObjectBindingPattern(node.name))
+        for (const element of node.name.elements) {
+          if (!ts.isBindingElement(element) || element.dotDotDotToken) continue;
+          const change = dynamicDestructureChange(element, source);
+          if (change) dynamicDestructures.push(change);
+        }
+    }
+    ts.forEachChild(node, visitBindings);
+  };
+  visitBindings(sourceFile);
+  const visit = (node) => {
+    if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
+      const namespace = node.expression.text;
+      if (
+        (staticNamespaces.has(namespace) || dynamicNamespaces.has(namespace)) &&
+        WIDGET_RENAMES.has(node.name.text)
+      )
+        addPropertyChange(node, node.name, WIDGET_RENAMES.get(node.name.text));
+    }
+    if (ts.isElementAccessExpression(node) && ts.isIdentifier(node.expression)) {
+      const namespace = node.expression.text;
+      if (!staticNamespaces.has(namespace) && !dynamicNamespaces.has(namespace)) {
+        ts.forEachChild(node, visit);
+        return;
+      }
+      const argument = node.argumentExpression;
+      if (
+        argument &&
+        (ts.isStringLiteral(argument) || ts.isNoSubstitutionTemplateLiteral(argument))
+      ) {
+        const replacement = WIDGET_RENAMES.get(argument.text);
+        if (replacement) addPropertyChange(node, argument, replacement);
+      } else if (staticNamespaces.has(namespace)) {
+        unsupported.push(
+          `${sourceFile.fileName}: computed toolkit namespace property on ${namespace} cannot be safely renamed`,
+        );
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  edits.push(...dynamicDestructures);
+  return edits;
+}
+function toolkitExportChanges(sourceFile, source) {
+  const edits = [];
+  const naturalExports = new Set(TOOLKIT_EXPORTS);
+  for (const statement of sourceFile.statements) {
+    if (
+      !ts.isExportDeclaration(statement) ||
+      !statement.exportClause ||
+      !ts.isNamedExports(statement.exportClause)
+    )
+      continue;
+    const elements = statement.exportClause.elements;
+    const removals = new Set();
+    for (const element of elements) {
+      const imported = element.propertyName?.text ?? element.name.text;
+      if (element.propertyName && element.name.text !== imported) continue;
+      const replacementName = WIDGET_RENAMES.get(imported);
+      if (!replacementName) continue;
+      if (naturalExports.has(replacementName)) {
+        removals.add(elements.indexOf(element));
+      } else {
+        const before = source.slice(element.getStart(), element.end);
+        const replacement = `${before} as ${replacementName}`;
+        edits.push({
+          start: element.getStart(),
+          end: element.end,
+          replacement,
+          before,
+          after: replacement,
+        });
+        naturalExports.add(replacementName);
+      }
+    }
+    if (!removals.size) continue;
+    if (removals.size === elements.length) {
+      edits.push({
+        start: statement.getStart(),
+        end: statement.end,
+        replacement: "",
+        before: source.slice(statement.getStart(), statement.end),
+        after: "",
+      });
+      continue;
+    }
+    for (let index = 0; index < elements.length; index++) {
+      if (!removals.has(index) || (index > 0 && removals.has(index - 1))) continue;
+      let endIndex = index;
+      while (endIndex + 1 < elements.length && removals.has(endIndex + 1)) endIndex++;
+      const next = elements[endIndex + 1];
+      const previous = elements[index - 1];
+      const start = elements[index].getStart();
+      const end = next ? next.getStart() : elements[endIndex].end;
+      const actualStart = next ? start : (previous?.end ?? start);
+      edits.push({
+        start: actualStart,
+        end,
+        replacement: "",
+        before: source.slice(actualStart, end),
+        after: "",
+      });
+    }
+  }
+  return edits;
+}
+function migrateWidgetSource(path, text) {
+  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, sourceKind(path));
+  const edits = [];
+  const unsupported = [];
+  const imports = source.statements.filter(
+    (statement) => ts.isImportDeclaration(statement) && statement.importClause,
+  );
+  for (const statement of imports) {
+    if (
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      !isToolkitModuleFrom(path, statement.moduleSpecifier.text)
+    )
+      continue;
+    const bindings = statement.importClause.namedBindings;
+    if (bindings && ts.isNamedImports(bindings))
+      for (const element of bindings.elements) {
+        const change = widgetImportChange(element, text);
+        if (change) edits.push(change);
+      }
+  }
+  edits.push(...widgetNamespaceChanges(source, text, path, unsupported));
+  if (isToolkitModule(path)) edits.push(...toolkitExportChanges(source, text));
+  return { text: applyEdits(text, edits), changes: edits, unsupported };
 }
 function createLanguageService(path, source) {
   const fileName = resolve(root, path);
@@ -552,8 +809,14 @@ function checkExport(element, statement, { renameTypedColors = false } = {}) {
 export function migrateSource(
   path,
   text,
-  { helpersOnly = false, typedColorsOnly = false, renameTypedColors = false } = {},
+  {
+    helpersOnly = false,
+    typedColorsOnly = false,
+    renameTypedColors = false,
+    renameWidgetExports = false,
+  } = {},
 ) {
+  if (renameWidgetExports) return migrateWidgetSource(path, text);
   typedColorsOnly ||= renameTypedColors;
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, sourceKind(path));
   const imports = source.statements.filter(
@@ -975,14 +1238,24 @@ function displayDiff(path, before, after, changes) {
 }
 export function migrateFiles(
   inputs,
-  { write = false, helpersOnly = false, typedColorsOnly = false, renameTypedColors = false } = {},
+  {
+    write = false,
+    helpersOnly = false,
+    typedColorsOnly = false,
+    renameTypedColors = false,
+    renameWidgetExports = false,
+  } = {},
 ) {
   typedColorsOnly ||= renameTypedColors;
   const files = inputs.map(resolveInputPath);
   const results = [];
   for (const path of files) {
     const before = readFileSync(path, "utf8");
-    const result = migrateSource(path, before, { helpersOnly, typedColorsOnly });
+    const result = migrateSource(path, before, {
+      helpersOnly,
+      typedColorsOnly,
+      renameWidgetExports,
+    });
     if (!result.changes.length && !result.unsupported.length) continue;
     const relativePath = relative(root, path);
     results.push({
@@ -1000,9 +1273,9 @@ export function migrateFiles(
 }
 function usage() {
   return [
-    "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] [--helpers-only|--typed-colors-only] <file.ts|file.tsx>...",
+    "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] [--helpers-only|--typed-colors-only|--rename-widget-exports] <file.ts|file.tsx>...",
     "",
-    "Canonicalizes named imports from sdk/gui/widgets/*.ts to sdk/gui/toolkit.ts, normalizes unaliased R*/r* bindings, and migrates legacy toolkit names. --typed-colors-only renames public r* color imports/properties to semantic *Color names while preserving local bindings. Default mode prints a stable plan; --write edits files.",
+    "Canonicalizes named imports from sdk/gui/widgets/*.ts to sdk/gui/toolkit.ts, normalizes unaliased R*/r* bindings, and migrates legacy toolkit names. --typed-colors-only renames public r* color imports/properties to semantic *Color names while preserving local bindings. --rename-widget-exports renames public toolkit R* imports/properties to natural names, preserving locals; the four legacy class collisions remain unchanged. Default mode prints a stable plan; --write edits files.",
   ].join("\n");
 }
 function main() {
@@ -1021,6 +1294,7 @@ function main() {
       write: options.write,
       helpersOnly: options.helpersOnly,
       typedColorsOnly: options.typedColorsOnly,
+      renameWidgetExports: options.renameWidgetExports,
     });
     const mode = options.write ? "updated" : "would update";
     console.log(

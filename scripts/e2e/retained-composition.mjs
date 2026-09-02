@@ -7,6 +7,7 @@ import { chromium } from "playwright";
 
 const base = (process.env.YORE_E2E_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 const out = process.env.YORE_E2E_SHOT_DIR || "/tmp";
+const referenceOnly = process.env.YORE_E2E_REFERENCE === "1";
 const errors = [];
 mkdirSync(out, { recursive: true });
 
@@ -84,7 +85,10 @@ try {
   await page.goto(`${base}/?user=${encodeURIComponent(user)}&saver=0&welcome=0`, {
     waitUntil: "domcontentloaded",
   });
-  await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
+  await page.waitForSelector("yore-taskbar, #yore-taskbar", { timeout: 20_000 });
+  await page.addStyleTag({
+    content: "#grid { visibility: hidden !important; } body { background: #dce8ef !important; }",
+  });
 
   await page.evaluate(async () => {
     const { mountToolkitWindow } = await import("/js/gui-app.ts");
@@ -216,15 +220,17 @@ try {
   await menuWindow.getByRole("button", { name: "File" }).waitFor();
   await page.waitForTimeout(400);
 
-  assert.deepEqual(await page.evaluate(() => window.__retainedComposition.apiIdentity), {
-    sidebar: true,
-    searchField: true,
-    tabs: true,
-    toolbar: true,
-    toolButton: true,
-    iconButton: true,
-    menuButton: true,
-  });
+  if (!referenceOnly) {
+    assert.deepEqual(await page.evaluate(() => window.__retainedComposition.apiIdentity), {
+      sidebar: true,
+      searchField: true,
+      tabs: true,
+      toolbar: true,
+      toolButton: true,
+      iconButton: true,
+      menuButton: true,
+    });
+  }
 
   const sheetToolbar = await toolbarMetrics(sheet, "bold-solid");
   const slideToolbar = await toolbarMetrics(slide, "cursor");
@@ -237,54 +243,63 @@ try {
   assertToolbarIconGeometry(slideToolbar, 14);
   assertToolbarIconGeometry(viewerToolbar, 16);
 
-  await activateWindow("menu");
-  await menuWindow.getByRole("button", { name: "File" }).click();
-  const popup = page.locator('yore-surface[role="menu"]:visible');
-  await popup.waitFor();
-  await menuWindow.screenshot({ path: `${out}/pc-950-retained-menu-button.png` });
-  await popup.getByText("Open test item", { exact: true }).click();
+  if (referenceOnly) {
+    await activateWindow("sheet");
+    await page.waitForTimeout(800);
+    await sheet.screenshot({ path: `${out}/pc-950-child-composition-sheet.png` });
+  } else {
+    await activateWindow("menu");
+    await menuWindow.getByRole("button", { name: "File" }).click();
+    const popup = page.locator('yore-surface[role="menu"]:visible');
+    await popup.waitFor();
+    await menuWindow.screenshot({ path: `${out}/pc-950-retained-menu-button.png` });
+    await popup.getByText("Open test item", { exact: true }).click();
 
-  await activateWindow("sheet");
-  await sheet.locator("button:has(.px-bold-solid)").click();
-  await sheet.locator("button:has(.px-sparkles)").click();
-  await activateWindow("slide");
-  await slide.locator("button:has(.px-text-box)").click();
-  await slide.locator("button:has(.px-plus)").click();
-  await activateWindow("viewer");
-  await viewer.locator("button:has(.px-list-box)").click();
-  await viewer.locator("button:has(.px-search)").click();
+    await activateWindow("sheet");
+    await sheet.locator("button:has(.px-bold-solid)").click();
+    await sheet.locator("button:has(.px-sparkles)").click();
+    await activateWindow("slide");
+    await slide.locator("button:has(.px-text-box)").click();
+    await slide.locator("button:has(.px-plus)").click();
+    await activateWindow("viewer");
+    await viewer.locator("button:has(.px-list-box)").click();
+    await viewer.locator("button:has(.px-search)").click();
 
-  await activateWindow("slide");
-  await page.evaluate(() => window.__retainedComposition.slide.value.setPaintActive(true));
-  const paintSize = slide.locator('input[type="range"]');
-  await paintSize.waitFor();
-  await paintSize.fill("7");
+    await activateWindow("slide");
+    await page.evaluate(() => window.__retainedComposition.slide.value.setPaintActive(true));
+    const paintSize = slide.locator('input[type="range"]');
+    await paintSize.waitFor();
+    await paintSize.fill("7");
 
-  assert.deepEqual(await page.evaluate(() => window.__retainedComposition.events.sheet), [
-    "cmd:bold",
-    "fancy",
-  ]);
-  assert.deepEqual(await page.evaluate(() => window.__retainedComposition.events.slide), [
-    "tool:text",
-    "new-card",
-    "size:7",
-  ]);
-  assert.deepEqual(await page.evaluate(() => window.__retainedComposition.events.viewer), [
-    "search:",
-    "tab:thumbs",
-    "sidebar",
-    "find",
-  ]);
-  assert.deepEqual(await page.evaluate(() => window.__retainedComposition.events.menu), ["open"]);
+    assert.deepEqual(await page.evaluate(() => window.__retainedComposition.events.sheet), [
+      "cmd:bold",
+      "fancy",
+    ]);
+    assert.deepEqual(await page.evaluate(() => window.__retainedComposition.events.slide), [
+      "tool:text",
+      "new-card",
+      "size:7",
+    ]);
+    assert.deepEqual(await page.evaluate(() => window.__retainedComposition.events.viewer), [
+      "search:",
+      "tab:thumbs",
+      "sidebar",
+      "find",
+    ]);
+    assert.deepEqual(await page.evaluate(() => window.__retainedComposition.events.menu), ["open"]);
 
-  await activateWindow("sheet");
-  await sheet.screenshot({ path: `${out}/pc-950-child-composition-sheet.png` });
-  await activateWindow("slide");
-  await slide.screenshot({ path: `${out}/pc-950-child-composition-slide.png` });
-  await activateWindow("viewer");
-  await viewer.screenshot({
-    path: `${out}/pc-950-child-composition-viewer.png`,
-  });
+    await activateWindow("sheet");
+    await page.waitForTimeout(800);
+    await sheet.screenshot({ path: `${out}/pc-950-child-composition-sheet.png` });
+    await activateWindow("slide");
+    await page.waitForTimeout(800);
+    await slide.screenshot({ path: `${out}/pc-950-child-composition-slide.png` });
+    await activateWindow("viewer");
+    await page.waitForTimeout(800);
+    await viewer.screenshot({
+      path: `${out}/pc-950-child-composition-viewer.png`,
+    });
+  }
 
   await page.evaluate(() => window.__retainedComposition.close());
   await Promise.all(

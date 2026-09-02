@@ -282,18 +282,6 @@ export const ALLOWED_PUBLIC_SIGNATURE_FINDINGS = new Set([
  * catches a new binding in an already-known module as well as a new path.
  */
 export const ALLOWED_APP_IMPLEMENTATION_IMPORTS = new Map([
-  [
-    "js/apps/flash/view.ts|../../../sdk/gui/widgets/flash-console.ts",
-    ["RFlashConsole=FlashConsole"],
-  ],
-  ["js/apps/flash/view.ts|../../../sdk/gui/widgets/menu-button.ts", ["RMenuButton=MenuButton"]],
-  ["js/apps/flash/view.ts|../../../sdk/gui/widgets/status-bar.ts", ["RStatusBar=StatusBar"]],
-  ["js/apps/flash/view.ts|../../../sdk/gui/widgets/toolbar.ts", ["RToolbar=Toolbar"]],
-  [
-    "js/apps/flash/view.ts|../../../sdk/gui/widgets/widget.ts",
-    ["rForeground=fg", "rWindow=bgWindow"],
-  ],
-  ["js/apps/flash/view.ts|../../../sdk/gui/widgets/window.ts", ["RWindow=Window"]],
   ["js/apps/machines/backends/backend-types.ts|../../../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
   ["js/apps/machines/backends/basiliskii.ts|../../../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
   [

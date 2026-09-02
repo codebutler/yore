@@ -22,7 +22,7 @@ import { pickPath } from "../../file-picker.ts";
 import { alertDialog, promptDialog } from "../../dialog.ts";
 import { loadDocument } from "./pdf-engine.ts";
 import { clampScale, nextZoom, parsePageInput, findMatches, snippet, formatZoom } from "./store.ts";
-import { PDF_THUMB_WIDTH } from "../../../sdk/gui/widgets/pdf-pages.ts";
+import { PDF_THUMB_WIDTH } from "../../../sdk/gui/toolkit.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import type { ViewerViewHandle, SearchMatchItem } from "./view.ts";
 

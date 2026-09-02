@@ -282,13 +282,6 @@ export const ALLOWED_PUBLIC_SIGNATURE_FINDINGS = new Set([
  * catches a new binding in an already-known module as well as a new path.
  */
 export const ALLOWED_APP_IMPLEMENTATION_IMPORTS = new Map([
-  [
-    "js/apps/viewer/render-engine.ts|../../../sdk/gui/widgets/pdf-pages.ts",
-    ["PDF_THUMB_WIDTH=PDF_THUMB_WIDTH"],
-  ],
-  ["js/apps/viewer/view.ts|../../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
-  ["js/apps/viewer/view.ts|../../../sdk/gui/widgets/split-view.ts", ["RSplitView=SplitView"]],
-  ["js/apps/viewer/view.ts|../../../sdk/gui/widgets/window.ts", ["RWindow=Window"]],
   ["js/apps/wire/browse-window.ts|../../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
   [
     "js/apps/wire/browse-window.ts|../../../sdk/gui/widgets/data-table.ts",

@@ -28,18 +28,18 @@ import {
   effect,
   computed,
   signal,
-  rAccent,
-  rBackground,
-  rForeground,
-  rTransparent,
+  rAccent as accent,
+  rBackground as background,
+  rForeground as fg,
+  rTransparent as transparent,
   type WindowChrome,
   type Signal,
   type TreeNode,
   type SelectOption,
+  RBox as Box,
+  RSplitView as SplitView,
+  RWindow as Window,
 } from "../../../sdk/gui/toolkit.ts";
-import { RBox as Box } from "../../../sdk/gui/widgets/box.ts";
-import { RSplitView as SplitView } from "../../../sdk/gui/widgets/split-view.ts";
-import { RWindow as Window } from "../../../sdk/gui/widgets/window.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 
 export interface SearchMatchItem {
@@ -201,7 +201,7 @@ function viewerView(chrome: WindowChrome, h: ViewerViewHandlers): ViewerViewHand
     (item: SearchMatchItem) => {
       const pageTag = new Span(`p.${item.page + 1}`).flexNone().opacity(0.6).size(13);
       const textEl = new Span(item.before).grow();
-      const markEl = new Span(item.match).bg(rAccent(0.35)).rounded(2);
+      const markEl = new Span(item.match).bg(accent(0.35)).rounded(2);
       const afterEl = new Span(item.after);
       // Deliberately a Button (a real <button>), NOT a ListRow: result rows
       // are keyboard-focusable (Tab + Enter jumps to the match), and ListRow
@@ -211,18 +211,18 @@ function viewerView(chrome: WindowChrome, h: ViewerViewHandlers): ViewerViewHand
         .items("center")
         .gap(8)
         .minW(0)
-        .borderBottom(rForeground(0.12))
-        .bg(rTransparent())
-        .border(rTransparent())
+        .borderBottom(fg(0.12))
+        .bg(transparent())
+        .border(transparent())
         .rounded(0)
         .padX(10)
         .padY(6)
-        .color(rForeground())
+        .color(fg())
         .cursor("pointer")
-        .hover((b) => b.bg(rForeground(0.06)))
+        .hover((b) => b.bg(fg(0.06)))
         .selected(
           computed(() => searchCurrent.get() === item.k),
-          (b) => b.bg(rAccent(0.18)),
+          (b) => b.bg(accent(0.18)),
         )
         .child(pageTag)
         .child(new Box().grow().flexRow().child(textEl).child(markEl).child(afterEl))
@@ -280,7 +280,7 @@ function viewerView(chrome: WindowChrome, h: ViewerViewHandlers): ViewerViewHand
   const sidebar = new Box().flexCol().minH(0).w(223).flexNone().child(tabbedPane).child(panesWrap);
 
   // ── Page scroll area (real DOM owned by render-engine.ts) ────────────────
-  const pages = new PdfPages().grow().relative().scrollY().bg(rForeground(0.1));
+  const pages = new PdfPages().grow().relative().scrollY().bg(fg(0.1));
 
   const emptyOverlay = new Box()
     .absolute()
@@ -289,7 +289,7 @@ function viewerView(chrome: WindowChrome, h: ViewerViewHandlers): ViewerViewHand
     .items("center")
     .justify("center")
     .gap(12)
-    .bg(rBackground())
+    .bg(background())
     .z(5);
   emptyOverlay.bindVisible(emptyVisible);
   const emptyMsgLabel = new Label().opacity(0.7).bindText(emptyMsg);
@@ -303,7 +303,7 @@ function viewerView(chrome: WindowChrome, h: ViewerViewHandlers): ViewerViewHand
     .items("center")
     .justify("center")
     .gap(12)
-    .bg(rBackground())
+    .bg(background())
     .z(5);
   loadingOverlay.bindVisible(loadingVisible);
   loadingOverlay.child(new Progress().w(180));

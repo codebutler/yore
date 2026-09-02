@@ -6,7 +6,7 @@
 
 import { effect, root, onCleanup, mapArray, type ReadSignal } from "../reactive.ts";
 import { DomWidgetRenderer } from "../../platform/renderer/dom-renderer.ts";
-import { WidgetNode } from "../retained.ts";
+import { WidgetNode } from "../widget-kernel.ts";
 import { Box, Widget } from "../toolkit.ts";
 
 type Dispose = () => void;

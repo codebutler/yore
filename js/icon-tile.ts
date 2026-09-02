@@ -39,9 +39,9 @@ import { CELL } from "./state.ts";
 import { isMobile } from "./mobile.ts";
 import { SelectionMarquee } from "../sdk/gui/toolkit.ts";
 import {
-  mountRetainedSelectionMarquee,
-  type RetainedSelectionMarqueeMount,
-} from "../sdk/platform/retained-selection-marquee.ts";
+  mountWidgetSelectionMarquee,
+  type SelectionMarqueeMount,
+} from "../sdk/platform/widget-selection-marquee.ts";
 
 const TILE_CSS = `
 /* Inline rename input — replaces the name label in-place. The renamer
@@ -233,7 +233,7 @@ export function wireMarquee({
     const startX = e.clientX;
     const startY = e.clientY;
     let dragging = false;
-    let marquee: { widget: SelectionMarquee; mount: RetainedSelectionMarqueeMount } | null = null;
+    let marquee: { widget: SelectionMarquee; mount: SelectionMarqueeMount } | null = null;
     let lastEv: { clientX: number; clientY: number } = e;
     let scrollRaf: number | null = null;
 
@@ -325,7 +325,7 @@ export function wireMarquee({
       if (!dragging) {
         dragging = true;
         const widget = new SelectionMarquee();
-        const mount = mountRetainedSelectionMarquee(widget, appendTo || document.body);
+        const mount = mountWidgetSelectionMarquee(widget, appendTo || document.body);
         marquee = { widget, mount };
         document.body.classList.add("yore-marquee-active");
         if (scrollContainer) scrollRaf = requestAnimationFrame(autoScroll);

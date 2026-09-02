@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import { signal } from "../../../../sdk/gui/reactive.ts";
-import { RecordingRenderer, type WidgetNode } from "../../../../sdk/gui/retained.ts";
+import { RecordingRenderer, type WidgetNode } from "../../../../sdk/gui/widget-kernel.ts";
 import type { WindowChrome } from "../../../../sdk/gui/window-chrome.ts";
 import { buildConsoleView } from "./console-view.ts";
 
 function retainedChrome(renderer: RecordingRenderer): WindowChrome {
   return {
     root: null as never,
-    mountRetained(root: WidgetNode) {
+    mountWidget(root: WidgetNode) {
       const mounted = root.mount(renderer, "buzz-console");
       return () => mounted.dispose();
     },

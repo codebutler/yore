@@ -67,7 +67,7 @@
 // drives a yore-window today drives a WindowSurface unchanged.
 
 import { Box, Icon, Span as RetainedSpan, Widget, type ClickInfo } from "./toolkit.ts";
-import type { WidgetNode } from "./retained.ts";
+import type { WidgetNode } from "./widget-kernel.ts";
 import { Z_BANDS, type ZBand } from "./floating-layer.ts";
 import { snapToCell } from "./drag-math.ts";
 import {

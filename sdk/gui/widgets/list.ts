@@ -2,7 +2,7 @@
 
 import type { WidgetEvent, WidgetEventResponse } from "../../platform/renderer/types.ts";
 import { effect, root as ownerRoot, signal, type ReadSignal } from "../reactive.ts";
-import { KeyedChildren, WidgetNode } from "../retained.ts";
+import { KeyedChildren, WidgetNode } from "../widget-kernel.ts";
 import { ListRow } from "./list-row.ts";
 import { SelectionModel } from "./selection-model.ts";
 import { Widget } from "./widget.ts";

@@ -31,7 +31,7 @@ import { loginChime, logoutChime } from "./system-sounds.ts";
 import { confirmDialog } from "./dialog.ts";
 import { lockScreen } from "./screensaver-orchestrator.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
-import type { WidgetNode } from "../sdk/gui/retained.ts";
+import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
 
 // Boot panels render their body (login form / warning) as sdk/gui toolkit

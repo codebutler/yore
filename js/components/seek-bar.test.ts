@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../../sdk/gui/retained.ts";
+import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent, WidgetId } from "../../sdk/platform/renderer/types.ts";
 import { createSeekBar } from "./seek-bar.ts";
 

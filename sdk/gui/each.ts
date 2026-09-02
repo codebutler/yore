@@ -1,5 +1,5 @@
 import type { ReadSignal } from "./reactive.ts";
-import { type WidgetNode } from "./retained.ts";
+import { type WidgetNode } from "./widget-kernel.ts";
 import { bindKeyed } from "./bind-keyed.ts";
 import { Box } from "./widgets/box.ts";
 import { Widget } from "./widgets/widget.ts";

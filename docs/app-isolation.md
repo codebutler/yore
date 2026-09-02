@@ -211,7 +211,7 @@ proof. We flip an app to the no-dom config as we migrate it.
 
 The app-facing seam (`WindowChrome` in `sdk/gui/window-chrome.ts`, plus the
 widget API) is expressed in DOM-free types. `WindowChrome.root` is opaque, and
-retained trees cross through the typed `mountRetained` operation; native mount
+widget trees cross through the typed `mountWidget` operation; native mount
 ownership remains in the host renderer. The DOM-building compatibility toolkit
 still consumes the opaque root internally while that implementation is retired.
 

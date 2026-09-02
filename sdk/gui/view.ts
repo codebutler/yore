@@ -14,7 +14,7 @@
 
 import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 import { signal, root as ownerRoot, untrack, type Dispose } from "./reactive.ts";
-import { WidgetNode } from "./retained.ts";
+import { WidgetNode } from "./widget-kernel.ts";
 
 // Re-exported for apps building under a View's ownership scope: register a
 // cleanup (a store subscription, a timer) that runs when the View disposes.
@@ -184,7 +184,7 @@ export function mountView<H extends { root: ViewRoot }>(
     handle = setup(cx);
   });
   handle.root.own(disposeOwner);
-  const disposeRoot = chrome.mountRetained(handle.root);
+  const disposeRoot = chrome.mountWidget(handle.root);
   let disposed = false;
   const dispose = () => {
     if (disposed) return;

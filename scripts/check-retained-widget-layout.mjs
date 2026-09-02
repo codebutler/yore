@@ -34,15 +34,15 @@ function kebabCase(name) {
 }
 
 const findings = [];
-const appRetainedMounts = spawnSync(
+const appRootMounts = spawnSync(
   "rg",
-  ["-n", "\\.mountRetainedRoot\\(", "js", "-g", "*.ts", "-g", "!gui-app.ts"],
+  ["-n", "\\.mountWidgetRoot\\(", "js", "-g", "*.ts", "-g", "!gui-app.ts"],
   { cwd: root, encoding: "utf8" },
 );
-if (appRetainedMounts.status !== 0 && appRetainedMounts.status !== 1) {
-  findings.push(`could not inspect application composition: ${appRetainedMounts.stderr.trim()}`);
-} else if (appRetainedMounts.status === 0) {
-  for (const match of appRetainedMounts.stdout.trim().split("\n")) {
+if (appRootMounts.status !== 0 && appRootMounts.status !== 1) {
+  findings.push(`could not inspect application composition: ${appRootMounts.stderr.trim()}`);
+} else if (appRootMounts.status === 0) {
+  for (const match of appRootMounts.stdout.trim().split("\n")) {
     if (match) findings.push(`${match}: compose semantic widgets with child(), not a mount bridge`);
   }
 }
@@ -94,7 +94,7 @@ for (const name of readdirSync(widgetsPath).filter(
   );
   widgetCount += widgets.length;
   if (widgets.length > 1) {
-    findings.push(`sdk/gui/widgets/${name}: contains ${widgets.length} retained widget classes`);
+    findings.push(`sdk/gui/widgets/${name}: contains ${widgets.length} widget classes`);
   }
   for (const widget of widgets) {
     const implementationName = widget.name.text;
@@ -108,7 +108,7 @@ for (const name of readdirSync(widgetsPath).filter(
 }
 
 if (findings.length > 0) {
-  console.error("✗ retained widget source-layout gate failed:\n");
+  console.error("✗ widget source-layout gate failed:\n");
   for (const finding of findings) console.error(`  ${finding}`);
   process.exit(1);
 }

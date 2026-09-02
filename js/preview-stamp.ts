@@ -3,7 +3,7 @@
 // owns desktop-layer insertion and the layout-subtree canvas fallback.
 
 import { PreviewStamp } from "../sdk/gui/toolkit.ts";
-import { mountRetainedPreviewStamp } from "../sdk/platform/retained-preview-stamp.ts";
+import { mountWidgetPreviewStamp } from "../sdk/platform/widget-preview-stamp.ts";
 
 export async function initPreviewStamp() {
   let stamp;
@@ -22,5 +22,5 @@ export async function initPreviewStamp() {
   const widget = new PreviewStamp(
     `PR Preview${stamp.pr ? ` #${stamp.pr}` : ""} · Build ${commit || "unknown"}`,
   );
-  mountRetainedPreviewStamp(widget);
+  mountWidgetPreviewStamp(widget);
 }

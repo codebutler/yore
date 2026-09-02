@@ -1,7 +1,7 @@
 // Retained anchored listbox widget (#950).
 
 import { viewport } from "../../platform/dom.ts";
-import { mountRetainedToDocumentBody } from "../../platform/retained-portal.ts";
+import { mountWidgetToDocumentBody } from "../../platform/widget-portal.ts";
 import {
   Z_BANDS,
   computePlacement,
@@ -81,7 +81,7 @@ export class Listbox<T> extends Widget {
     if (this.lifecycle !== "detached" || this.parent) {
       throw new Error("only a detached root listbox can open as an overlay");
     }
-    this.#unmountOverlay = mountRetainedToDocumentBody(this);
+    this.#unmountOverlay = mountWidgetToDocumentBody(this);
     return this;
   }
 

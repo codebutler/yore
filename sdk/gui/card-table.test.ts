@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { CardTable, type CardSpec } from "./card-table.ts";
-import { RecordingRenderer } from "./retained.ts";
+import { RecordingRenderer } from "./widget-kernel.ts";
 
 test("an in-flight card motion settles harmlessly after the cards are cleared", async () => {
   const previousMatchMedia = globalThis.matchMedia;

@@ -19,7 +19,7 @@ import type {
 } from "../../platform/renderer/types.ts";
 import { effect, type ReadSignal } from "../reactive.ts";
 import { prefersReducedMotion } from "../motion-preference.ts";
-import { WidgetNode } from "../retained.ts";
+import { WidgetNode } from "../widget-kernel.ts";
 import type { ReorderableOpts } from "../drag-reorder.ts";
 import type {
   PointerSample as PlatformPointerSample,

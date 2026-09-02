@@ -2,7 +2,7 @@
 
 import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
 import type { ReadSignal } from "../reactive.ts";
-import { WidgetNode } from "../retained.ts";
+import { WidgetNode } from "../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { type PressSample, accentColor } from "./widget.ts";
 

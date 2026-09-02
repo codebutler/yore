@@ -1,4 +1,4 @@
-// Renderer-independent retained widget kernel (#950).
+// Renderer-independent widget kernel (#950).
 //
 // Widget identity, ownership, lifecycle, typed state, batching, and command
 // ordering live here. This module has no DOM imports and no renderer-shaped
@@ -85,7 +85,7 @@ function setLifecycle(node: WidgetNode, lifecycle: WidgetLifecycle): void {
 }
 
 function assertAlive(node: WidgetNode): void {
-  if (node.lifecycle === "disposed") throw new Error(`retained widget ${node.id} is disposed`);
+  if (node.lifecycle === "disposed") throw new Error(`widget ${node.id} is disposed`);
 }
 
 function merge<T extends object>(target: T, changes: Partial<T>): void {
@@ -574,7 +574,7 @@ export class WidgetNode {
   insert(child: WidgetNode, index: number): this {
     assertAlive(this);
     assertAlive(child);
-    if (child === this || child.contains(this)) throw new Error("retained widget cycle");
+    if (child === this || child.contains(this)) throw new Error("widget cycle");
 
     const oldParent = child.parent;
     const oldRoot = child._root;
@@ -609,7 +609,7 @@ export class WidgetNode {
   replaceChildren(children: readonly WidgetNode[]): this {
     assertAlive(this);
     const keep = new Set(children);
-    if (keep.size !== children.length) throw new Error("duplicate retained child");
+    if (keep.size !== children.length) throw new Error("duplicate widget child");
     for (const child of this.childNodes.slice()) if (!keep.has(child)) this.remove(child);
     children.forEach((child, index) => this.insert(child, index));
     return this;
@@ -658,28 +658,28 @@ export class WidgetNode {
 
   focus(preventScroll = false): this {
     assertAlive(this);
-    if (!this._root) throw new Error("retained widget is not mounted");
+    if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "focus", id: this.id, preventScroll });
     return this;
   }
 
   blur(): this {
     assertAlive(this);
-    if (!this._root) throw new Error("retained widget is not mounted");
+    if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "blur", id: this.id });
     return this;
   }
 
   activate(): this {
     assertAlive(this);
-    if (!this._root) throw new Error("retained widget is not mounted");
+    if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "activate", id: this.id });
     return this;
   }
 
   measure(): Rect {
     assertAlive(this);
-    if (!this._root) throw new Error("retained widget is not mounted");
+    if (!this._root) throw new Error("widget is not mounted");
     const result = this._root.command({ type: "measure", id: this.id });
     if (result.type !== "rect") throw new Error("renderer returned no measurement");
     return result.rect;
@@ -687,28 +687,28 @@ export class WidgetNode {
 
   scrollIntoView(block: "nearest" | "start" | "center" | "end" = "nearest"): this {
     assertAlive(this);
-    if (!this._root) throw new Error("retained widget is not mounted");
+    if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "scroll-into-view", id: this.id, block });
     return this;
   }
 
   scrollTo(left: number, top: number): this {
     assertAlive(this);
-    if (!this._root) throw new Error("retained widget is not mounted");
+    if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "scroll-to", id: this.id, left, top });
     return this;
   }
 
   scrollToEnd(): this {
     assertAlive(this);
-    if (!this._root) throw new Error("retained widget is not mounted");
+    if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "scroll-to-end", id: this.id });
     return this;
   }
 
   textSelection(): TextSelection | null {
     assertAlive(this);
-    if (!this._root) throw new Error("retained widget is not mounted");
+    if (!this._root) throw new Error("widget is not mounted");
     const result = this._root.command({ type: "read-text-selection", id: this.id });
     if (result.type !== "text-selection") throw new Error("renderer returned no text selection");
     return result.selection;
@@ -716,35 +716,35 @@ export class WidgetNode {
 
   setTextSelection(selection: TextSelection): this {
     assertAlive(this);
-    if (!this._root) throw new Error("retained widget is not mounted");
+    if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "set-text-selection", id: this.id, selection });
     return this;
   }
 
   capturePointer(pointerId: number): this {
     assertAlive(this);
-    if (!this._root) throw new Error("retained widget is not mounted");
+    if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "capture-pointer", id: this.id, pointerId });
     return this;
   }
 
   releasePointer(pointerId: number): this {
     assertAlive(this);
-    if (!this._root) throw new Error("retained widget is not mounted");
+    if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "release-pointer", id: this.id, pointerId });
     return this;
   }
 
   writeClipboard(text: string): this {
     assertAlive(this);
-    if (!this._root) throw new Error("retained widget is not mounted");
+    if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "write-clipboard", id: this.id, text });
     return this;
   }
 
   protected invokeRenderer(command: RenderCommand): RenderResult {
     assertAlive(this);
-    if (!this._root) throw new Error("retained widget is not mounted");
+    if (!this._root) throw new Error("widget is not mounted");
     return this._root.command(command);
   }
 
@@ -753,8 +753,8 @@ export class WidgetNode {
     target: TTarget,
   ): MountedWidgetTree<TTarget, TTree> {
     assertAlive(this);
-    if (this.parent) throw new Error("only an unparented retained widget can be mounted as a root");
-    if (this._root) throw new Error("retained widget is already attached to a renderer");
+    if (this.parent) throw new Error("only an unparented widget can be mounted as a root");
+    if (this._root) throw new Error("widget is already attached to a renderer");
     const root = new MountedRoot(renderer, target, this);
     root.start();
     setRoot(this, root as MountedRoot<unknown, unknown>);
@@ -979,7 +979,7 @@ export class KeyedChildren<T, K> {
     const next = new Map<K, KeyedChild<T>>();
     for (const value of values) {
       const id = key(value);
-      if (next.has(id)) throw new Error(`duplicate retained key: ${String(id)}`);
+      if (next.has(id)) throw new Error(`duplicate widget key: ${String(id)}`);
       const existing = this.#records.get(id);
       if (existing) {
         existing.value = value;

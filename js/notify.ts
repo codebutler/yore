@@ -13,8 +13,8 @@ import {
   windowColor as bgWindow,
   rgbColor as rgb,
 } from "../sdk/gui/toolkit.ts";
-import type { Dispose } from "../sdk/gui/retained.ts";
-import { mountRetainedToDocumentBody } from "../sdk/platform/retained-portal.ts";
+import type { Dispose } from "../sdk/gui/widget-kernel.ts";
+import { mountWidgetToDocumentBody } from "../sdk/platform/widget-portal.ts";
 
 export interface NotificationAction {
   label: string;
@@ -36,7 +36,7 @@ function ensureContainer(): Box {
     .gap(8)
     .items("end")
     .pointerEvents("none");
-  unmountContainer = mountRetainedToDocumentBody(container);
+  unmountContainer = mountWidgetToDocumentBody(container);
   return container;
 }
 

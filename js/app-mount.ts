@@ -234,7 +234,7 @@ import type { DocumentCfg } from "./document-window.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
 
 import type { Widget as GuiWidget } from "../sdk/gui/toolkit.ts";
-import type { WidgetNode } from "../sdk/gui/retained.ts";
+import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 
 // The manifest shape mountWindow accepts — one field per documented option
 // in the header comment above. Kept permissive (all optional except app +
@@ -439,7 +439,7 @@ async function doMountWindow(manifest: WindowManifest) {
   const [{ WindowSurface }, { Widget }, { WidgetNode }] = await Promise.all([
     import("../sdk/gui/window-surface.ts"),
     import("../sdk/gui/toolkit.ts"),
-    import("../sdk/gui/retained.ts"),
+    import("../sdk/gui/widget-kernel.ts"),
   ]);
 
   // Field map: manifest → WindowSurfaceOptions. Fields WindowSurfaceOptions

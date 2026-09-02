@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { signal } from "../../../sdk/gui/reactive.ts";
-import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/retained.ts";
+import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../../sdk/platform/renderer/types.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import { buildButlerSettingsView } from "./settings-view.ts";
@@ -8,7 +8,7 @@ import { buildButlerSettingsView } from "./settings-view.ts";
 function retainedChrome(renderer: RecordingRenderer): WindowChrome {
   return {
     root: null as never,
-    mountRetained(root: WidgetNode) {
+    mountWidget(root: WidgetNode) {
       const mounted = root.mount(renderer, "butler-settings-window");
       return () => mounted.dispose();
     },

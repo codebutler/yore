@@ -1,5 +1,5 @@
 import { effect } from "./reactive.ts";
-import { WidgetNode } from "./retained.ts";
+import { WidgetNode } from "./widget-kernel.ts";
 import { Box } from "./widgets/box.ts";
 
 /** Replace one owned widget child whenever the setup signal dependencies change. */

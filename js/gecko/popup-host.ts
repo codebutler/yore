@@ -8,7 +8,7 @@
 
 import { RWidget as Widget, Canvas } from "../../sdk/gui/toolkit.ts";
 import { onGlobalPointerStream } from "../../sdk/platform/dom.ts";
-import { mountRetainedToDocumentBody } from "../../sdk/platform/retained-portal.ts";
+import { mountWidgetToDocumentBody } from "../../sdk/platform/widget-portal.ts";
 import { pushHandler } from "../keyboard.ts";
 import { dbg, type GeckoPopup } from "./chrome.ts";
 
@@ -51,7 +51,7 @@ class GeckoPopupSurface extends Widget {
   }
 
   mountPopup(): this {
-    this.#disposeMount = mountRetainedToDocumentBody(this);
+    this.#disposeMount = mountWidgetToDocumentBody(this);
     return this;
   }
 

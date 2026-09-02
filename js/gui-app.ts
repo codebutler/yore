@@ -115,7 +115,7 @@ export function windowChrome(win: CbWindow, mount: Widget): WindowChrome {
   win.onFlagsChange(() => visible.set(isShown()));
   return {
     root: mount,
-    mountRetained: (root) => mount.mountRetainedRoot(root),
+    mountWidget: (root) => mount.mountWidgetRoot(root),
     setTitle: (title) => win.setTitle(title),
     onKey: (handler) => win.setKeyHandler(handler),
     activate: () => win.activate(),

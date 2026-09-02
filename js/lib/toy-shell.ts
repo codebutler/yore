@@ -67,7 +67,7 @@ import {
 } from "../../sdk/platform/dom.ts";
 import type { CanvasSurface, CanvasBox } from "../../sdk/platform/canvas.ts";
 import { RBox as Box, Canvas, StatusBar, Toolbar } from "../../sdk/gui/toolkit.ts";
-import { mountRetainedToDocumentBody } from "../../sdk/platform/retained-portal.ts";
+import { mountWidgetToDocumentBody } from "../../sdk/platform/widget-portal.ts";
 import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import { pushHandler } from "../keyboard.ts";
 import {
@@ -138,7 +138,7 @@ export function makeWallpaperHost({ id, pointerEvents = "none" }: MakeWallpaperH
     .h("100vh")
     .z(10000)
     .pointerEvents(pointerEvents);
-  const disposeMount = mountRetainedToDocumentBody(canvas);
+  const disposeMount = mountWidgetToDocumentBody(canvas);
 
   let box = applyCanvasTransform(canvas);
 

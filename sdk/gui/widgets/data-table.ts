@@ -2,7 +2,7 @@
 
 import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
 import { effect, type ReadSignal } from "../reactive.ts";
-import { WidgetNode } from "../retained.ts";
+import { WidgetNode } from "../widget-kernel.ts";
 import { TableGridModel, type TableGridModelHeader } from "../table-grid-model.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";

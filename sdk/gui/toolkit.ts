@@ -46,7 +46,7 @@ import {
   type Rect,
 } from "../platform/dom.ts";
 import { DomWidgetRenderer } from "../platform/renderer/dom-renderer.ts";
-import { WidgetNode } from "./retained.ts";
+import { WidgetNode } from "./widget-kernel.ts";
 import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
 import { prefersReducedMotion } from "./motion-preference.ts";
 
@@ -843,7 +843,7 @@ export class Widget {
   }
   child(w: Widget | WidgetNode): this {
     if (w instanceof WidgetNode) {
-      this.mountRetainedRoot(w);
+      this.mountWidgetRoot(w);
       return this;
     }
     this.node.append(w.node);
@@ -1689,7 +1689,7 @@ export class Widget {
   /** @internal Compatibility attachment for a complete retained tree. New
    *  application code reaches this only through `mountView`; it never receives
    *  the target element or renderer attachment. */
-  mountRetainedRoot(root: WidgetNode): Dispose {
+  mountWidgetRoot(root: WidgetNode): Dispose {
     const mounted = root.mount(new DomWidgetRenderer(), this.node);
     let disposed = false;
     const dispose = () => {

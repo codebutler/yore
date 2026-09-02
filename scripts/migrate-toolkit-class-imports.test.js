@@ -765,6 +765,121 @@ describe("migrate-toolkit-class-imports", () => {
     ).toThrow("unsupported form");
   });
 
+  test("renames the mount API map and its TypeScript module literals", () => {
+    const renameMap = new Map([
+      ["mountRetainedRoot", "mountWidgetRoot"],
+      ["mountRetained", "mountWidget"],
+      ["mountRetainedToDocumentBody", "mountWidgetToDocumentBody"],
+      ["mountRetainedPreviewStamp", "mountWidgetPreviewStamp"],
+      ["mountRetainedDesktopIconLabel", "mountWidgetDesktopIconLabel"],
+      ["RetainedSelectionMarqueeMount", "SelectionMarqueeMount"],
+      ["mountRetainedSelectionMarquee", "mountWidgetSelectionMarquee"],
+    ]);
+    const declarationPaths = new Map([
+      ["mountRetainedRoot", "sdk/gui/toolkit.ts"],
+      ["mountRetained", "sdk/gui/window-chrome.ts"],
+      ["mountRetainedToDocumentBody", "sdk/platform/retained-portal.ts"],
+      ["mountRetainedPreviewStamp", "sdk/platform/retained-preview-stamp.ts"],
+      ["mountRetainedDesktopIconLabel", "sdk/platform/retained-desktop-icon.ts"],
+      ["RetainedSelectionMarqueeMount", "sdk/platform/retained-selection-marquee.ts"],
+      ["mountRetainedSelectionMarquee", "sdk/platform/retained-selection-marquee.ts"],
+    ]);
+    const moduleRenames = new Map([
+      [resolve("sdk/gui/retained.ts"), resolve("sdk/gui/widget-kernel.ts")],
+      [resolve("sdk/platform/retained-portal.ts"), resolve("sdk/platform/widget-portal.ts")],
+      [
+        resolve("sdk/platform/retained-preview-stamp.ts"),
+        resolve("sdk/platform/widget-preview-stamp.ts"),
+      ],
+      [
+        resolve("sdk/platform/retained-desktop-icon.ts"),
+        resolve("sdk/platform/widget-desktop-icon.ts"),
+      ],
+      [
+        resolve("sdk/platform/retained-selection-marquee.ts"),
+        resolve("sdk/platform/widget-selection-marquee.ts"),
+      ],
+    ]);
+    const sources = new Map([
+      ["sdk/gui/toolkit.ts", "export class Widget { mountRetainedRoot(root: unknown) {} }"],
+      [
+        "sdk/gui/window-chrome.ts",
+        "export interface WindowChrome { mountRetained(root: unknown): void }",
+      ],
+      [
+        "sdk/platform/retained-portal.ts",
+        "export function mountRetainedToDocumentBody(root: unknown) {}",
+      ],
+      [
+        "sdk/platform/retained-preview-stamp.ts",
+        "export function mountRetainedPreviewStamp(root: unknown) {}",
+      ],
+      [
+        "sdk/platform/retained-desktop-icon.ts",
+        "export function mountRetainedDesktopIconLabel(root: unknown) {}",
+      ],
+      [
+        "sdk/platform/retained-selection-marquee.ts",
+        [
+          "export interface RetainedSelectionMarqueeMount {}",
+          "export function mountRetainedSelectionMarquee(): RetainedSelectionMarqueeMount { return {}; }",
+        ].join("\n"),
+      ],
+      [
+        "consumer.ts",
+        [
+          'import { Widget } from "./sdk/gui/toolkit.ts";',
+          'import type { WindowChrome } from "./sdk/gui/window-chrome.ts";',
+          'import { mountRetainedToDocumentBody } from "./sdk/platform/retained-portal.ts";',
+          "const chrome: WindowChrome = { mountRetained: () => {} };",
+          "const root = new Widget(); root.mountRetainedRoot(null);",
+          "mountRetainedToDocumentBody(null);",
+          'const dynamic = await import("./sdk/platform/retained-preview-stamp.ts");',
+          "dynamic.mountRetainedPreviewStamp(null);",
+        ].join("\n"),
+      ],
+    ]);
+    const migrated = migrateKernelTerminologySources(sources, {
+      tracked: false,
+      renameMap,
+      declarationPaths,
+      moduleRenames,
+    });
+    expect(migrated.get(resolve("consumer.ts")).text).toContain("mountWidgetRoot");
+    expect(migrated.get(resolve("consumer.ts")).text).toContain("mountWidgetToDocumentBody");
+    expect(migrated.get(resolve("consumer.ts")).text).toContain(
+      '"./sdk/platform/widget-preview-stamp.ts"',
+    );
+    for (const [path, result] of migrated) {
+      expect(
+        migrateKernelTerminologySources(new Map([[path, result.text]]), {
+          tracked: false,
+          renameMap,
+          declarationPaths,
+          moduleRenames,
+        }).get(path).changes,
+      ).toHaveLength(0);
+    }
+  });
+
+  test("rejects a mount API target collision", () => {
+    expect(() =>
+      migrateKernelTerminologySources(
+        new Map([
+          [
+            "sdk/gui/toolkit.ts",
+            "export class Widget { mountRetainedRoot() {} mountWidgetRoot() {} }",
+          ],
+        ]),
+        {
+          tracked: false,
+          renameMap: new Map([["mountRetainedRoot", "mountWidgetRoot"]]),
+          declarationPaths: new Map([["mountRetainedRoot", "sdk/gui/toolkit.ts"]]),
+        },
+      ),
+    ).toThrow("local binding mountWidgetRoot collides");
+  });
+
   test("accepts only explicit source paths and --write", () => {
     expect(parseArgs(["--write", "--helpers-only", "js/example.tsx"])).toEqual({
       help: false,
@@ -774,6 +889,7 @@ describe("migrate-toolkit-class-imports", () => {
       renameWidgetInternals: false,
       renameKernelTerminology: false,
       renameReactiveHelpers: false,
+      renameMountApi: false,
       typedColorsOnly: false,
       paths: ["js/example.tsx"],
     });
@@ -785,6 +901,7 @@ describe("migrate-toolkit-class-imports", () => {
       renameWidgetInternals: false,
       renameKernelTerminology: false,
       renameReactiveHelpers: false,
+      renameMountApi: false,
       typedColorsOnly: true,
       paths: ["js/example.ts"],
     });
@@ -795,6 +912,7 @@ describe("migrate-toolkit-class-imports", () => {
     ).toBe(true);
     expect(parseArgs(["--rename-kernel-terminology"]).renameKernelTerminology).toBe(true);
     expect(parseArgs(["--rename-reactive-helpers"]).renameReactiveHelpers).toBe(true);
+    expect(parseArgs(["--rename-mount-api"]).renameMountApi).toBe(true);
     expect(() => parseArgs(["--nope", "js/example.ts"])).toThrow("unknown argument");
     expect(() => parseArgs(["--helpers-only", "--typed-colors-only", "js/example.ts"])).toThrow(
       "cannot be combined",

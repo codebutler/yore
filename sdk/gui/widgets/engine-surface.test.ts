@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { EngineSurfaceId } from "../../platform/renderer/types.ts";
-import { RecordingRenderer } from "../retained.ts";
+import { RecordingRenderer } from "../widget-kernel.ts";
 import { EngineSurface } from "./engine-surface.ts";
 
 test("EngineSurface keeps injection identity and lifecycle behind closed commands", () => {

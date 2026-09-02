@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../retained.ts";
+import { RecordingRenderer } from "../widget-kernel.ts";
 import { VideoPlayer } from "./video-player.ts";
 
 test("media player exposes playback as value commands and events", async () => {

@@ -98,7 +98,7 @@ const KERNEL_DECLARATION_PATHS = new Map([
     "RetainedKeyedChildren",
     "MountedTree",
     "resetRetainedIdsForTest",
-  ].map((name) => [name, "sdk/gui/retained.ts"]),
+  ].map((name) => [name, "sdk/gui/widget-kernel.ts"]),
   ...[
     "RetainedRenderer",
     "RetainedSnapshot",
@@ -111,6 +111,41 @@ const KERNEL_DECLARATION_PATHS = new Map([
     (name) => [name, "sdk/platform/renderer/dom-renderer.ts"],
   ),
 ]);
+const MOUNT_API_RENAMES = new Map([
+  ["mountRetainedRoot", "mountWidgetRoot"],
+  ["mountRetained", "mountWidget"],
+  ["mountRetainedToDocumentBody", "mountWidgetToDocumentBody"],
+  ["mountRetainedPreviewStamp", "mountWidgetPreviewStamp"],
+  ["mountRetainedDesktopIconLabel", "mountWidgetDesktopIconLabel"],
+  ["RetainedSelectionMarqueeMount", "SelectionMarqueeMount"],
+  ["mountRetainedSelectionMarquee", "mountWidgetSelectionMarquee"],
+]);
+const MOUNT_API_DECLARATION_PATHS = new Map([
+  ["mountRetainedRoot", "sdk/gui/toolkit.ts"],
+  ["mountRetained", "sdk/gui/window-chrome.ts"],
+  ["mountRetainedToDocumentBody", "sdk/platform/retained-portal.ts"],
+  ["mountRetainedPreviewStamp", "sdk/platform/retained-preview-stamp.ts"],
+  ["mountRetainedDesktopIconLabel", "sdk/platform/retained-desktop-icon.ts"],
+  ["RetainedSelectionMarqueeMount", "sdk/platform/retained-selection-marquee.ts"],
+  ["mountRetainedSelectionMarquee", "sdk/platform/retained-selection-marquee.ts"],
+]);
+const MOUNT_API_MODULE_RENAMES = new Map([
+  ["sdk/gui/retained.ts", "sdk/gui/widget-kernel.ts"],
+  ["sdk/platform/retained-portal.ts", "sdk/platform/widget-portal.ts"],
+  ["sdk/platform/retained-preview-stamp.ts", "sdk/platform/widget-preview-stamp.ts"],
+  ["sdk/platform/retained-desktop-icon.ts", "sdk/platform/widget-desktop-icon.ts"],
+  ["sdk/platform/retained-selection-marquee.ts", "sdk/platform/widget-selection-marquee.ts"],
+]);
+function currentMountApiDeclarationPaths() {
+  return new Map(
+    [...MOUNT_API_DECLARATION_PATHS].map(([name, path]) => [
+      name,
+      !existsSync(resolve(root, path)) && MOUNT_API_MODULE_RENAMES.has(path)
+        ? MOUNT_API_MODULE_RENAMES.get(path)
+        : path,
+    ]),
+  );
+}
 const WIDGET_RENAME_EXCLUSIONS = new Set(["RWidget", "RBox", "RWindow", "RSplitView"]);
 const TOOLKIT_SUFFIX = "sdk/gui/toolkit.ts";
 const root = process.cwd();
@@ -247,6 +282,7 @@ export function parseArgs(args) {
   let renameWidgetInternals = false;
   let renameKernelTerminology = false;
   let renameReactiveHelpers = false;
+  let renameMountApi = false;
   const paths = [];
   for (const arg of args) {
     if (arg === "--write") write = true;
@@ -257,6 +293,7 @@ export function parseArgs(args) {
     else if (arg === "--rename-widget-internals") renameWidgetInternals = true;
     else if (arg === "--rename-kernel-terminology") renameKernelTerminology = true;
     else if (arg === "--rename-reactive-helpers") renameReactiveHelpers = true;
+    else if (arg === "--rename-mount-api") renameMountApi = true;
     else if (arg === "--help" || arg === "-h")
       return {
         help: true,
@@ -267,12 +304,13 @@ export function parseArgs(args) {
         renameWidgetInternals,
         renameKernelTerminology,
         renameReactiveHelpers,
+        renameMountApi,
         paths,
       };
     else if (arg.startsWith("-")) throw new Error(`unknown argument: ${arg}`);
     else paths.push(arg);
   }
-  if (!paths.length && !renameKernelTerminology && !renameReactiveHelpers)
+  if (!paths.length && !renameKernelTerminology && !renameReactiveHelpers && !renameMountApi)
     throw new Error("at least one .ts or .tsx path is required");
   if (helpersOnly && typedColorsOnly)
     throw new Error("--helpers-only and --typed-colors-only cannot be combined");
@@ -286,7 +324,8 @@ export function parseArgs(args) {
       typedColorsOnly ||
       renameWidgetExports ||
       renameWidgetInternals ||
-      renameReactiveHelpers)
+      renameReactiveHelpers ||
+      renameMountApi)
   )
     throw new Error("--rename-kernel-terminology cannot be combined with another migration mode");
   if (
@@ -295,9 +334,20 @@ export function parseArgs(args) {
       typedColorsOnly ||
       renameWidgetExports ||
       renameWidgetInternals ||
-      renameKernelTerminology)
+      renameKernelTerminology ||
+      renameMountApi)
   )
     throw new Error("--rename-reactive-helpers cannot be combined with another migration mode");
+  if (
+    renameMountApi &&
+    (helpersOnly ||
+      typedColorsOnly ||
+      renameWidgetExports ||
+      renameWidgetInternals ||
+      renameKernelTerminology ||
+      renameReactiveHelpers)
+  )
+    throw new Error("--rename-mount-api cannot be combined with another migration mode");
   return {
     help: false,
     write,
@@ -307,6 +357,7 @@ export function parseArgs(args) {
     renameWidgetInternals,
     renameKernelTerminology,
     renameReactiveHelpers,
+    renameMountApi,
     paths,
   };
 }
@@ -839,10 +890,22 @@ function createProjectLanguageService(sources) {
 
 function trackedProjectFiles() {
   try {
-    const output = execFileSync("git", ["ls-files", "-z", "--", "*.ts", "*.tsx", "*.js", "*.mjs"], {
-      cwd: root,
-      encoding: "utf8",
-    });
+    const output = execFileSync(
+      "git",
+      [
+        "ls-files",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "-z",
+        "--",
+        "*.ts",
+        "*.tsx",
+        "*.js",
+        "*.mjs",
+      ],
+      { cwd: root, encoding: "utf8" },
+    );
     return output
       .split("\0")
       .filter(Boolean)
@@ -863,25 +926,27 @@ function kernelDeclarationName(node) {
     ts.isEnumDeclaration(node)
   )
     return ts.isIdentifier(node.name) ? node.name : null;
+  if (ts.isMethodDeclaration(node) || ts.isMethodSignature(node))
+    return ts.isIdentifier(node.name) ? node.name : null;
   if (ts.isVariableDeclaration(node)) return ts.isIdentifier(node.name) ? node.name : null;
   return null;
 }
 
-function kernelIdentifierNodes(sourceFile) {
+function kernelIdentifierNodes(sourceFile, renameMap = KERNEL_TERMINOLOGY_RENAMES) {
   const nodes = [];
   const visit = (node) => {
-    if (ts.isIdentifier(node) && KERNEL_TERMINOLOGY_RENAMES.has(node.text)) nodes.push(node);
+    if (ts.isIdentifier(node) && renameMap.has(node.text)) nodes.push(node);
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
   return nodes;
 }
 
-function kernelDeclarationNodes(sourceFile) {
+function kernelDeclarationNodes(sourceFile, renameMap = KERNEL_TERMINOLOGY_RENAMES) {
   const nodes = [];
   const visit = (node) => {
     const name = kernelDeclarationName(node);
-    if (name && KERNEL_TERMINOLOGY_RENAMES.has(name.text)) nodes.push(name);
+    if (name && renameMap.has(name.text)) nodes.push(name);
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
@@ -907,6 +972,31 @@ function kernelEditKey(path, start, end) {
   return `${path}\u0000${start}\u0000${end}`;
 }
 
+function mountModuleChange(path, source, literal, moduleRenames) {
+  if (!ts.isStringLiteral(literal) || !/\.tsx?$/.test(path)) return null;
+  const raw = literal.text;
+  const clean = raw.replace(/[?#].*$/, "");
+  if (!clean.startsWith(".")) return null;
+  const target = moduleRenames.get(resolve(dirname(path), clean));
+  if (!target) return null;
+  let replacement = relative(dirname(path), target).replaceAll("\\", "/");
+  if (clean.startsWith("./") && !replacement.startsWith(".")) replacement = `./${replacement}`;
+  if (clean.startsWith("../") && !replacement.startsWith(".")) replacement = `./${replacement}`;
+  replacement += raw.slice(clean.length);
+  const quote = source[literal.getStart()] ?? '"';
+  const next = `${quote}${replacement}${quote}`;
+  const before = source.slice(literal.getStart(), literal.end);
+  return before === next
+    ? null
+    : {
+        start: literal.getStart(),
+        end: literal.end,
+        replacement: next,
+        before,
+        after: next,
+      };
+}
+
 function kernelTerminologySources(overrides = new Map(), { tracked = true, paths = null } = {}) {
   const sources = new Map();
   if (tracked)
@@ -922,6 +1012,9 @@ function kernelTerminologySources(overrides = new Map(), { tracked = true, paths
 
 export function migrateKernelTerminologySources(overrides = new Map(), options = {}) {
   const { allowUnsupported = false } = options;
+  const renameMap = options.renameMap ?? KERNEL_TERMINOLOGY_RENAMES;
+  const declarationPaths = options.declarationPaths ?? KERNEL_DECLARATION_PATHS;
+  const moduleRenames = options.moduleRenames ?? null;
   const tracked = options.tracked !== false;
   const { sources, selected } = kernelTerminologySources(overrides, options);
   const parsed = new Map();
@@ -941,8 +1034,8 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
   const declarations = [];
   const declarationSymbols = new Map();
   for (const [path, sourceFile] of parsed) {
-    for (const name of kernelDeclarationNodes(sourceFile)) {
-      if (tracked && KERNEL_DECLARATION_PATHS.get(name.text) !== relative(root, path)) continue;
+    for (const name of kernelDeclarationNodes(sourceFile, renameMap)) {
+      if (tracked && declarationPaths.get(name.text) !== relative(root, path)) continue;
       const symbol = checker.getSymbolAtLocation(name);
       if (!symbol)
         throw new MigrationError(
@@ -956,10 +1049,10 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
   }
   if (tracked) {
     const found = new Set(declarations.map((record) => record.name.text));
-    for (const [name, path] of KERNEL_DECLARATION_PATHS) {
+    for (const [name, path] of declarationPaths) {
       if (found.has(name)) continue;
       const sourceFile = parsed.get(resolve(root, path));
-      const target = KERNEL_TERMINOLOGY_RENAMES.get(name);
+      const target = renameMap.get(name);
       if (!sourceFile || !hasKernelDeclaration(sourceFile, target))
         throw new MigrationError(
           `cannot rename ${name}: neither it nor ${target} is declared in ${path}`,
@@ -979,7 +1072,7 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
     if (!prior) editsByPath.set(path, [...(editsByPath.get(path) ?? []), edit]);
   };
   for (const record of declarations) {
-    const target = KERNEL_TERMINOLOGY_RENAMES.get(record.name.text);
+    const target = renameMap.get(record.name.text);
     const fileName = resolve(record.path);
     const renameInfo = language.getRenameInfo(fileName, record.name.getStart(), {
       allowRenameOfImportPath: false,
@@ -1013,7 +1106,17 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
     const collision = scopeSymbols.find(
       (symbol) => symbol.name === target && symbol !== record.symbol,
     );
-    if (collision)
+    const owner = record.name.parent?.parent;
+    const memberCollision =
+      (ts.isClassDeclaration(owner) || ts.isInterfaceDeclaration(owner)) &&
+      owner.members.some(
+        (member) =>
+          member.name &&
+          ts.isIdentifier(member.name) &&
+          member.name.text === target &&
+          member.name !== record.name,
+      );
+    if (collision || memberCollision)
       throw new MigrationError(
         `cannot rename ${record.name.text} in ${record.path}: local binding ${target} collides`,
       );
@@ -1062,6 +1165,36 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
     }
   }
 
+  if (moduleRenames) {
+    for (const [path, sourceFile] of parsed) {
+      if (!/\.tsx?$/.test(path)) continue;
+      const source = sources.get(path);
+      const addModuleEdit = (literal) => {
+        const change = mountModuleChange(path, source, literal, moduleRenames);
+        if (change) addEdit(path, change);
+      };
+      for (const statement of sourceFile.statements) {
+        if (
+          (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) &&
+          statement.moduleSpecifier &&
+          ts.isStringLiteral(statement.moduleSpecifier)
+        )
+          addModuleEdit(statement.moduleSpecifier);
+      }
+      const visit = (node) => {
+        if (
+          ts.isCallExpression(node) &&
+          node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+          node.arguments.length === 1 &&
+          ts.isStringLiteral(node.arguments[0])
+        )
+          addModuleEdit(node.arguments[0]);
+        ts.forEachChild(node, visit);
+      };
+      visit(sourceFile);
+    }
+  }
+
   // Every matching identifier must belong to one of the compiler-resolved
   // symbols. This keeps property keys, arbitrary object shapes, and unresolved
   // imports from being silently changed by a text replacement.
@@ -1069,7 +1202,7 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
     edits.map((edit) => ({ path, start: edit.start, end: edit.end })),
   );
   for (const [path, sourceFile] of parsed) {
-    for (const node of kernelIdentifierNodes(sourceFile)) {
+    for (const node of kernelIdentifierNodes(sourceFile, renameMap)) {
       const covered = allSpans.some(
         (span) => span.path === path && node.getStart() >= span.start && node.end <= span.end,
       );
@@ -2473,11 +2606,12 @@ export function migrateFiles(
     renameWidgetInternals = false,
     renameKernelTerminology = false,
     renameReactiveHelpers = false,
+    renameMountApi = false,
   } = {},
 ) {
   typedColorsOnly ||= renameTypedColors;
   const files = inputs.map((input) =>
-    resolveInputPath(input, renameKernelTerminology || renameReactiveHelpers),
+    resolveInputPath(input, renameKernelTerminology || renameReactiveHelpers || renameMountApi),
   );
   if (renameKernelTerminology) {
     const selected = files.length ? files : null;
@@ -2552,6 +2686,46 @@ export function migrateFiles(
     }
     return results;
   }
+  if (renameMountApi) {
+    const selected = files.length ? files : null;
+    const movedSources = new Map(
+      [...MOUNT_API_MODULE_RENAMES.values()]
+        .map((path) => resolve(root, path))
+        .filter((path) => existsSync(path))
+        .map((path) => [path, readFileSync(path, "utf8")]),
+    );
+    const resultsByPath = migrateKernelTerminologySources(movedSources, {
+      tracked: true,
+      paths: selected,
+      allowUnsupported: true,
+      renameMap: MOUNT_API_RENAMES,
+      declarationPaths: currentMountApiDeclarationPaths(),
+      moduleRenames: new Map(
+        [...MOUNT_API_MODULE_RENAMES].map(([from, to]) => [resolve(root, from), resolve(root, to)]),
+      ),
+    });
+    const results = [];
+    for (const [path, result] of resultsByPath) {
+      if (!result.changes.length && !result.unsupported.length) continue;
+      const before = readFileSync(path, "utf8");
+      const relativePath = relative(root, path);
+      results.push({
+        path,
+        relativePath,
+        before,
+        after: result.text,
+        changes: result.changes,
+        unsupported: result.unsupported,
+        diff: displayDiff(relativePath, before, result.text, result.changes),
+      });
+    }
+    if (write && results.some((result) => result.unsupported.length))
+      throw new MigrationError(
+        "--rename-mount-api refused to write because unsupported references remain",
+      );
+    if (write) for (const result of results) writeFileSync(result.path, result.after);
+    return results;
+  }
   const results = [];
   for (const path of files) {
     const before = readFileSync(path, "utf8");
@@ -2578,9 +2752,9 @@ export function migrateFiles(
 }
 function usage() {
   return [
-    "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] [--helpers-only|--typed-colors-only|--rename-widget-exports|--rename-widget-internals|--rename-kernel-terminology|--rename-reactive-helpers] [<file.ts|file.tsx|file.js|file.mjs>...]",
+    "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] [--helpers-only|--typed-colors-only|--rename-widget-exports|--rename-widget-internals|--rename-kernel-terminology|--rename-reactive-helpers|--rename-mount-api] [<file.ts|file.tsx|file.js|file.mjs>...]",
     "",
-    "Canonicalizes named imports from sdk/gui/widgets/*.ts to sdk/gui/toolkit.ts, normalizes unaliased R*/r* bindings, and migrates legacy toolkit names. --typed-colors-only renames public r* color imports/properties to semantic *Color names while preserving local bindings. --rename-widget-exports renames public toolkit R* imports/properties to natural names, preserving locals; the four legacy class collisions remain unchanged. --rename-widget-internals uses TypeScript symbol renames across the sdk/gui TypeScript tree (pass sdk/gui paths) and preserves the four toolkit compatibility aliases. --rename-kernel-terminology uses compiler-aware exact-symbol renames across tracked .ts/.tsx/.js/.mjs sources; with no paths it plans the full tracked source scope. --rename-reactive-helpers uses compiler-aware exact-symbol renames for bindRetained/retainedEach; with no paths it plans the full tracked source scope. Default mode prints a stable plan; --write edits files.",
+    "Canonicalizes named imports from sdk/gui/widgets/*.ts to sdk/gui/toolkit.ts, normalizes unaliased R*/r* bindings, and migrates legacy toolkit names. --typed-colors-only renames public r* color imports/properties to semantic *Color names while preserving local bindings. --rename-widget-exports renames public toolkit R* imports/properties to natural names, preserving locals; the four legacy class collisions remain unchanged. --rename-widget-internals uses TypeScript symbol renames across the sdk/gui TypeScript tree (pass sdk/gui paths) and preserves the four toolkit compatibility aliases. --rename-kernel-terminology uses compiler-aware exact-symbol renames across tracked .ts/.tsx/.js/.mjs sources; with no paths it plans the full tracked source scope. --rename-reactive-helpers uses compiler-aware exact-symbol renames for bindRetained/retainedEach; with no paths it plans the full tracked source scope. --rename-mount-api uses compiler-aware exact-symbol renames for retained mount APIs and rewrites relative TypeScript module literals. Default mode prints a stable plan; --write edits files.",
   ].join("\n");
 }
 function main() {
@@ -2603,6 +2777,7 @@ function main() {
       renameWidgetInternals: options.renameWidgetInternals,
       renameKernelTerminology: options.renameKernelTerminology,
       renameReactiveHelpers: options.renameReactiveHelpers,
+      renameMountApi: options.renameMountApi,
     });
     const mode = options.write ? "updated" : "would update";
     console.log(

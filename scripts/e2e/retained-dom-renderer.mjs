@@ -31,7 +31,7 @@ try {
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await page.evaluate(async () => {
     const [{ WidgetNode }, { DomWidgetRenderer }, toolkit, reactive, keyboard] = await Promise.all([
-      import("/sdk/gui/retained.ts"),
+      import("/sdk/gui/widget-kernel.ts"),
       import("/sdk/platform/renderer/dom-renderer.ts"),
       import("/sdk/gui/toolkit.ts"),
       import("/sdk/gui/reactive.ts"),

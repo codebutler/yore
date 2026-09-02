@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { ReadSignal } from "../reactive.ts";
 import { signal } from "../reactive.ts";
-import { RecordingRenderer } from "../retained.ts";
+import { RecordingRenderer } from "../widget-kernel.ts";
 import { TabbedPane } from "./tabbed-pane.ts";
 
 test("TabbedPane binds pane visibility and activates tabs through retained events", () => {

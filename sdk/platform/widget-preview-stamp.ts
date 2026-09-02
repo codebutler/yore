@@ -1,14 +1,14 @@
-// Renderer-owned desktop placement for the retained PR-preview watermark.
+// Renderer-owned desktop placement for the widget PR-preview watermark.
 
-import type { Dispose, WidgetNode } from "../gui/retained.ts";
+import type { Dispose, WidgetNode } from "../gui/widget-kernel.ts";
 import { DomWidgetRenderer } from "./renderer/dom-renderer.ts";
 
-export function mountRetainedPreviewStamp(root: WidgetNode): Dispose {
+export function mountWidgetPreviewStamp(root: WidgetNode): Dispose {
   const mounted = root.mount(new DomWidgetRenderer(), document.body);
   const element = document.getElementById("preview-stamp");
   if (!(element instanceof HTMLElement)) {
     mounted.dispose();
-    throw new Error("retained preview stamp was not realized");
+    throw new Error("preview stamp was not realized");
   }
 
   const screen = document.getElementById("yore-screen");

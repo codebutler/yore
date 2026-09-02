@@ -53,6 +53,9 @@ let toolkitPromise = null;
 function loadToolkit() {
   return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
 }
+function loadWidgetKernel() {
+  return import("../sdk/gui/widget-kernel.ts");
+}
 
 // Concurrency: one full-screen modal at a time (this slot); one sheet per
 // parent window (tracked on parentWin._cbSheet). Each slot holds { reject }.
@@ -200,10 +203,10 @@ function openDialog({
     // Dynamic imports break the static cycle dialog → app-mount → window-actions
     // → dialog (mountWindow) and the boot-graph hazard above (toolkit.ts).
     // Both are only needed at call time.
-    Promise.all([import("./app-mount.ts"), loadToolkit(), import("../sdk/gui/retained.ts")]).then(
-      ([{ mountWindow }, tk, retained]) => {
+    Promise.all([import("./app-mount.ts"), loadToolkit(), loadWidgetKernel()]).then(
+      ([{ mountWindow }, tk, kernel]) => {
         const { Box, Button, Widget } = tk;
-        const { WidgetNode } = retained;
+        const { WidgetNode } = kernel;
 
         class DialogBody extends Box {
           appendNative(node: unknown): void {

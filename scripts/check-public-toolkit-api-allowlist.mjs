@@ -58,6 +58,8 @@ export const ALLOWED_LEGACY_TOOLKIT_IMPORTS = new Set([
   "js/taskbar/volume.ts|Widget=Widget",
   "sdk/gui/menu.ts|Box=Box",
   "sdk/gui/menu.ts|Widget=Widget",
+  "sdk/gui/internal/reactive.ts|Box=Box",
+  "sdk/gui/internal/reactive.ts|Widget=Widget",
   "sdk/gui/window-surface.ts|Box=Box",
   "sdk/gui/window-surface.ts|Widget=Widget",
   "sdk/platform/native-canvas-widget.ts|Widget=Widget",
@@ -82,9 +84,7 @@ export const ALLOWED_PUBLIC_SIGNATURE_FINDINGS = new Set([
   "Widget|__deprecated_el/type|dom|HTMLElement",
   "Widget|attachPlatform/parameter0|dom|HTMLElement",
   "Widget|clickInfo/parameter0|dom|Event",
-  "Widget|mountRetainedRoot/name|retained|mountRetainedRoot",
   "Widget|node/type|dom|HTMLElement",
-  "WindowChrome|declaration|retained|mountRetained",
 ]);
 
 /**

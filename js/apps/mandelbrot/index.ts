@@ -29,7 +29,7 @@ import {
   type Dispose,
   type PointerSample,
 } from "../../../sdk/platform/dom.ts";
-import { mountRetainedToDocumentBody } from "../../../sdk/platform/retained-portal.ts";
+import { mountWidgetToDocumentBody } from "../../../sdk/platform/widget-portal.ts";
 import { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
 
@@ -141,7 +141,7 @@ export function create() {
     // box) sometimes failed to composite at all on this page — pixels
     // were in the backing store but never blitted to the screen. The
     // hint is essentially free here since we repaint every frame anyway.
-    disposeMount = mountRetainedToDocumentBody(canvas);
+    disposeMount = mountWidgetToDocumentBody(canvas);
   }
 
   function allocate() {

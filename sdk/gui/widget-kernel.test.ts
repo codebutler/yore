@@ -6,11 +6,16 @@ import type {
   WidgetRenderer,
   RenderSnapshot,
 } from "../platform/renderer/types.ts";
-import { RecordingRenderer, KeyedChildren, WidgetNode, resetWidgetIdsForTest } from "./retained.ts";
+import {
+  RecordingRenderer,
+  KeyedChildren,
+  WidgetNode,
+  resetWidgetIdsForTest,
+} from "./widget-kernel.ts";
 
 beforeEach(() => resetWidgetIdsForTest());
 
-describe("retained widget kernel", () => {
+describe("widget kernel", () => {
   test("construction is renderer-free and mount realizes one complete semantic tree", () => {
     const renderer = new RecordingRenderer();
     const root = new WidgetNode("column").layout({ gap: 8 });
@@ -130,7 +135,7 @@ describe("retained widget kernel", () => {
     });
   });
 
-  test("stop-propagation halts retained bubbling without implying prevent-default", () => {
+  test("stop-propagation halts widget bubbling without implying prevent-default", () => {
     const renderer = new RecordingRenderer();
     const calls: string[] = [];
     const root = new WidgetNode("row").onPress(() => calls.push("root"));
@@ -217,11 +222,11 @@ describe("retained widget kernel", () => {
     keyed.reconcile([b], (value) => value.id, make);
     expect(disposed).toEqual(["a"]);
     expect(() => keyed.reconcile([b, b], (value) => value.id, make)).toThrow(
-      "duplicate retained key",
+      "duplicate widget key",
     );
   });
 
-  test("keyed reconciliation updates retained records when values change under a stable key", () => {
+  test("keyed reconciliation updates widget records when values change under a stable key", () => {
     const keyed = new KeyedChildren<{ id: string; label: string }, string>();
     const updates: string[] = [];
     const first = keyed.reconcile(

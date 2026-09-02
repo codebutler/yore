@@ -31,7 +31,7 @@ import { buildExecutorView } from "./view.ts";
 import { onWindowResize, type PointerSample, type Dispose } from "../../../sdk/platform/dom.ts";
 import { windowHandle } from "../../../sdk/platform/window.ts";
 import { dataUrlFromImageData } from "../../../sdk/platform/canvas.ts";
-import { mountRetainedToDocumentBody } from "../../../sdk/platform/retained-portal.ts";
+import { mountWidgetToDocumentBody } from "../../../sdk/platform/widget-portal.ts";
 import { RBox as Box, Canvas } from "../../../sdk/gui/toolkit.ts";
 
 // ── wasm ABI (byte-for-byte sync with vendor/executor yorebridge.cpp) ──────
@@ -827,7 +827,7 @@ export function createRootlessCompositor(
       onContextMenu: (p) => p.preventDefault(),
     });
     applyGuestCursor(host);
-    const detach = mountRetainedToDocumentBody(host);
+    const detach = mountWidgetToDocumentBody(host);
     overlay = {
       host,
       detach,

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../retained.ts";
+import { RecordingRenderer } from "../widget-kernel.ts";
 import { Canvas } from "./canvas.ts";
 import { rgbColor } from "./widget.ts";
 

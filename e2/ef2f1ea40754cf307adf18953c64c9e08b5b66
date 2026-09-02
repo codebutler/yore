@@ -1,0 +1,23 @@
+js/gui-app.ts
+  s_0599f212d2213c::t_a90e0b5fc1ff71 14,118-121
+scripts/check-retained-boundary.mjs
+  s_0599f212d2213c::t_0643535cd77f16 146
+js/tooltip.ts
+  s_0599f212d2213c::t_497d1ab9bbc227 221-223
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "e2ef2f1ea40754cf307adf18953c64c9e08b5b66",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

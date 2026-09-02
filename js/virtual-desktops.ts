@@ -20,8 +20,9 @@ import { captureDesktopHost, hostsEnabled } from "./html-canvas.ts";
 import { fxEnabled } from "./window-effects/prefs.ts";
 import type { WindowEl } from "./window-manager/window-el.ts";
 import type { MenuItem } from "../sdk/gui/menu.ts";
-import { Box, accent, computed, effect, fg, signal } from "../sdk/gui/toolkit.ts";
-import type { Signal } from "../sdk/gui/toolkit.ts";
+import { computed, effect, signal, type Signal } from "../sdk/gui/reactive.ts";
+import { RBox as Box } from "../sdk/gui/widgets/box.ts";
+import { rAccent, rForeground } from "../sdk/gui/widgets/widget.ts";
 
 export const NUM_DESKTOPS = 4;
 
@@ -196,8 +197,8 @@ export function initVirtualDesktops() {
     const ric = window.requestIdleCallback;
     if (ric) ric(warm, { timeout: 1500 });
     else setTimeout(warm, 800);
-    renderedBuzz?.onHoverChange((hovered) => {
-      if (hovered) warm();
+    renderedBuzz?.onPointer((event) => {
+      if (event.phase === "enter") warm();
     });
   }
 }
@@ -215,18 +216,26 @@ export function createDesktopBuzz(): Box {
       .radioControl()
       .bindCheckedState(active[i])
       .tabIndex(0)
-      .bindStyle(
-        "background",
+      .bindBackground(
         computed(() =>
-          active[i].get() ? accent(hovered.get() ? 1 : 0.95) : fg(hovered.get() ? 0.45 : 0.25),
+          active[i].get()
+            ? rAccent(hovered.get() ? 1 : 0.95)
+            : rForeground(hovered.get() ? 0.45 : 0.25),
         ),
       )
-      .onHoverChange((value) => hovered.set(value))
+      .onPointer((event) => {
+        if (event.phase === "enter") hovered.set(true);
+        if (event.phase === "leave") hovered.set(false);
+      })
       .onClick((event) => {
         event.consume();
         switchToDesktop(i);
+      })
+      .onKeyEvent((event) => {
+        if (event.kind !== "down" || (event.key !== " " && event.key !== "Enter")) return;
+        void switchToDesktop(i);
+        return { type: "consume" };
       });
-    cell.onActivateKey(() => cell.click());
     grid.child(cell);
   }
   const root = new Box()
@@ -234,11 +243,10 @@ export function createDesktopBuzz(): Box {
     .items("center")
     .justify("center")
     .h("100%")
-    .color(fg(0.9))
+    .color(rForeground(0.9))
     .bindTooltip(label)
     .child(grid)
     .onRightClick((event) => {
-      event.consume();
       void import("../sdk/gui/menu.ts").then(({ openContextMenu }) => {
         const items: MenuItem[] = [];
         for (let i = 0; i < NUM_DESKTOPS; i++) {

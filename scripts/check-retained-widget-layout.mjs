@@ -3,7 +3,7 @@
 // while retained-widgets.ts remains a compatibility barrel with no logic.
 
 import ts from "typescript-api";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { basename, join } from "node:path";
 
@@ -12,6 +12,8 @@ const barrelPath = join(root, "sdk/gui/retained-widgets.ts");
 const widgetsPath = join(root, "sdk/gui/widgets");
 const toolkitPath = join(root, "sdk/gui/toolkit.ts");
 const legacyToolkitClassCeiling = 4;
+const legacyToolkitConsumerCeiling = 83;
+const legacyToolkitClassNames = new Set(["Widget", "Box", "Window", "SplitView"]);
 
 function parse(path) {
   return ts.createSourceFile(
@@ -69,6 +71,41 @@ if (legacyToolkitClasses !== legacyToolkitClassCeiling) {
     `sdk/gui/toolkit.ts: contains ${legacyToolkitClasses} exported legacy classes; update the delete-only ceiling ${legacyToolkitClassCeiling}`,
   );
 }
+const tracked = spawnSync("git", ["ls-files", "-z", "js", "sdk"], {
+  cwd: root,
+  encoding: "utf8",
+});
+let legacyToolkitConsumers = 0;
+if (tracked.status !== 0) {
+  findings.push(`could not inspect legacy toolkit consumers: ${tracked.stderr.trim()}`);
+} else {
+  for (const path of tracked.stdout.split("\0").filter((entry) => /\.tsx?$/.test(entry))) {
+    const absolute = join(root, path);
+    if (!existsSync(absolute)) continue;
+    const source = parse(absolute);
+    for (const statement of source.statements) {
+      if (
+        !ts.isImportDeclaration(statement) ||
+        !statement.importClause ||
+        !ts.isStringLiteral(statement.moduleSpecifier) ||
+        !statement.moduleSpecifier.text.endsWith("toolkit.ts")
+      ) {
+        continue;
+      }
+      const bindings = statement.importClause.namedBindings;
+      if (!bindings || !ts.isNamedImports(bindings)) continue;
+      for (const specifier of bindings.elements) {
+        const imported = (specifier.propertyName ?? specifier.name).text;
+        if (legacyToolkitClassNames.has(imported)) legacyToolkitConsumers += 1;
+      }
+    }
+  }
+}
+if (legacyToolkitConsumers !== legacyToolkitConsumerCeiling) {
+  findings.push(
+    `js/sdk: contain ${legacyToolkitConsumers} legacy toolkit class imports; update the delete-only ceiling ${legacyToolkitConsumerCeiling}`,
+  );
+}
 const barrel = parse(barrelPath);
 for (const statement of barrel.statements) {
   if (ts.isClassDeclaration(statement) || ts.isFunctionDeclaration(statement)) {
@@ -117,5 +154,5 @@ if (findings.length > 0) {
 }
 
 console.log(
-  `✓ retained widget source-layout gate: ${widgetCount} widgets are one per file, retained-widgets.ts is logic-free, application trees use child(), and ${legacyToolkitClasses} legacy toolkit classes remain.`,
+  `✓ retained widget source-layout gate: ${widgetCount} widgets are one per file, retained-widgets.ts is logic-free, application trees use child(), ${legacyToolkitConsumers} legacy class imports and ${legacyToolkitClasses} legacy toolkit classes remain.`,
 );

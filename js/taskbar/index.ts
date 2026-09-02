@@ -5,6 +5,8 @@
 import { isMobile } from "../mobile.ts";
 import { createDesktopBuzz } from "../virtual-desktops.ts";
 import { Box, Icon, Widget, accent, bgWindow, computed, fg } from "../../sdk/gui/toolkit.ts";
+import { effect } from "../../sdk/gui/reactive.ts";
+import { rAccent } from "../../sdk/gui/widgets/widget.ts";
 import { adoptTaskbarStyles } from "../../sdk/gui/taskbar.ts";
 import { mountToDocumentBody } from "../../sdk/platform/dom.ts";
 import { applyEdge, edgeForPoint, getEdge, initEdge, isVertical, taskbarEdge } from "./edge.ts";
@@ -189,24 +191,19 @@ export function initTaskbar(): Widget {
       "border-top",
       computed(() => (vertical.get() ? `1px solid ${GROUP_RULE}` : "0")),
     );
-  const buzz = createDesktopBuzz()
-    .controlId("yore-desktop-buzz")
-    .bindStyle(
-      "display",
-      computed(() => (mobile ? "none" : "inline-flex")),
-    )
-    .bindStyle(
-      "padding",
-      computed(() => (vertical.get() ? "9px 0" : "0 9px")),
-    )
-    .bindStyle(
-      "border-left",
-      computed(() => (vertical.get() ? "0" : `1px solid ${GROUP_RULE}`)),
-    )
-    .bindStyle(
-      "border-top",
-      computed(() => (vertical.get() ? `1px solid ${GROUP_RULE}` : "0")),
-    );
+  const buzz = createDesktopBuzz().controlId("yore-desktop-buzz");
+  if (mobile) buzz.hidden();
+  else buzz.inlineFlex();
+  buzz.own(
+    effect(() => {
+      const upright = vertical.get();
+      buzz
+        .padY(upright ? 9 : 0)
+        .padX(upright ? 0 : 9)
+        .borderLeft(rAccent(0.35), upright ? 0 : 1)
+        .borderTop(rAccent(0.35), upright ? 1 : 0);
+    }),
+  );
   const showDesktop = createShowDesktop()
     .controlId("yore-show-desktop")
     .bindStyle(

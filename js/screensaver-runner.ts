@@ -17,7 +17,7 @@ import { startApp, stopApp, currentVisualId } from "./app-registry.ts";
 import { enterSaverMode, exitSaverMode } from "./canvas-grid.ts";
 import { pushHandler } from "./keyboard.ts";
 import { property as busProperty } from "./bus.ts";
-import { RScreensaverBackdrop } from "../sdk/gui/widgets/screensaver-backdrop.ts";
+import { ScreensaverBackdrop } from "../sdk/gui/toolkit.ts";
 import { mountRetainedToDocumentBody } from "../sdk/platform/retained-portal.ts";
 
 async function closeAllMenus() {
@@ -64,7 +64,7 @@ let run: SaverRun = {
   pointerListeners: null,
 };
 
-let backdrop: RScreensaverBackdrop | null = null;
+let backdrop: ScreensaverBackdrop | null = null;
 let contextmenuGuarded = false;
 
 export function isSaverActive() {
@@ -81,7 +81,7 @@ export function isInputShielded() {
 
 function ensureBackdrop() {
   if (backdrop) return backdrop;
-  backdrop = new RScreensaverBackdrop();
+  backdrop = new ScreensaverBackdrop();
   mountRetainedToDocumentBody(backdrop);
   return backdrop;
 }

@@ -2,7 +2,7 @@
 // The retained widget describes content and placement; the platform adapter
 // owns desktop-layer insertion and the layout-subtree canvas fallback.
 
-import { RPreviewStamp } from "../sdk/gui/widgets/preview-stamp.ts";
+import { PreviewStamp } from "../sdk/gui/toolkit.ts";
 import { mountRetainedPreviewStamp } from "../sdk/platform/retained-preview-stamp.ts";
 
 export async function initPreviewStamp() {
@@ -19,7 +19,7 @@ export async function initPreviewStamp() {
   if (!stamp || typeof stamp !== "object") return;
 
   const commit = stamp.commit ? String(stamp.commit).slice(0, 8) : "";
-  const widget = new RPreviewStamp(
+  const widget = new PreviewStamp(
     `PR Preview${stamp.pr ? ` #${stamp.pr}` : ""} · Build ${commit || "unknown"}`,
   );
   mountRetainedPreviewStamp(widget);

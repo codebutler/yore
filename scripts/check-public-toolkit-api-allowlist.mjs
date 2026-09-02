@@ -282,19 +282,6 @@ export const ALLOWED_PUBLIC_SIGNATURE_FINDINGS = new Set([
  * catches a new binding in an already-known module as well as a new path.
  */
 export const ALLOWED_APP_IMPLEMENTATION_IMPORTS = new Map([
-  [
-    "js/desktop/index.ts|../../sdk/gui/widgets/desktop-icon-label.ts",
-    ["RDesktopIconLabel=RDesktopIconLabel"],
-  ],
-  [
-    "js/icon-tile.ts|../sdk/gui/widgets/selection-marquee.ts",
-    ["RSelectionMarquee=RSelectionMarquee"],
-  ],
-  ["js/preview-stamp.ts|../sdk/gui/widgets/preview-stamp.ts", ["RPreviewStamp=RPreviewStamp"]],
-  [
-    "js/screensaver-runner.ts|../sdk/gui/widgets/screensaver-backdrop.ts",
-    ["RScreensaverBackdrop=RScreensaverBackdrop"],
-  ],
   ["js/taskbar/index.ts|../../sdk/gui/widgets/widget.ts", ["rAccent=rAccent"]],
 ]);
 

@@ -64,7 +64,7 @@ import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../quick-look.ts
 import { notify } from "../notify.ts";
 import { MenuItem } from "../../sdk/gui/menu.ts";
 import type { GlyphSpec } from "../icon-glyph.ts";
-import { RDesktopIconLabel } from "../../sdk/gui/widgets/desktop-icon-label.ts";
+import { DesktopIconLabel } from "../../sdk/gui/toolkit.ts";
 import { mountRetainedDesktopIconLabel } from "../../sdk/platform/retained-desktop-icon.ts";
 
 // The slice of a VFS entry the desktop reads (structural — vfsList's
@@ -327,7 +327,7 @@ function renderDesktopIcon(spec: IconSpec): { node: HTMLElement; dispose: () => 
   // (VFS-backed specs only — built-ins carry no entry).
   if (spec.entry) upgradeGlyphWhenDetected(glyphEl, spec.entry);
 
-  const disposeLabel = mountRetainedDesktopIconLabel(new RDesktopIconLabel(spec.name), icon);
+  const disposeLabel = mountRetainedDesktopIconLabel(new DesktopIconLabel(spec.name), icon);
 
   // Shared click/dblclick/contextmenu wiring — right-click now
   // selects the icon before opening the menu (matches Filer).

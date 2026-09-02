@@ -225,7 +225,10 @@ unwound into stores — the audit that closed it is the reference for what
   fixed panels and had to be redone. A collapsible rail pairs `SplitView` with
   `bindShowA`/`bindShowB` (it hides the pane AND the divider); persist the width
   with `persistKey`.
-- Components before hand-rolling: `SplitView` (two panes + draggable
+- Components before hand-rolling: `DesktopIconLabel`, `SelectionMarquee`,
+  `PreviewStamp`, and `ScreensaverBackdrop` are system-owned toolkit widgets
+  used by the desktop, icon-grid, preview, and screensaver hosts respectively;
+  applications should not construct them directly. `SplitView` (two panes + draggable
   divider, px/ratio modes, persisted, collapsible sides), `Tree` (the full
   TreeView surface: nodes/expanded/value, dnd, context menu, keyboard),
   `Toolbar`/`ToolButton` (+ `.icon()`), `StatusToggle` (statusbar icon

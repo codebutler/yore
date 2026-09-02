@@ -77,9 +77,7 @@ const categories = [
       node.arguments.length > 0 &&
       ts.isStringLiteralLike(node.arguments[0]),
     ceilings: {
-      "sdk/gui/listbox.ts": 1,
       "sdk/gui/menu.ts": 1,
-      "sdk/gui/surface.ts": 2,
       "sdk/gui/toolkit.ts": 2,
       "sdk/gui/window-surface.ts": 6,
     },
@@ -124,7 +122,6 @@ const categories = [
       ),
     ceilings: {
       "sdk/gui/menu.ts": 1,
-      "sdk/gui/surface.ts": 1,
       "sdk/gui/toolkit.ts": 19,
       "sdk/gui/window-surface.ts": 27,
     },
@@ -135,7 +132,6 @@ const categories = [
     hit: (node) => ts.isPropertyAccessExpression(node) && node.name.text === "style",
     ceilings: {
       "sdk/gui/menu.ts": 2,
-      "sdk/gui/surface.ts": 5,
       "sdk/gui/toolkit.ts": 15,
       "sdk/gui/window-surface.ts": 34,
     },
@@ -146,10 +142,8 @@ const categories = [
     hit: (node) => ts.isIdentifier(node) && NATIVE_TYPES.has(node.text),
     ceilings: {
       "sdk/gui/desktop.ts": 1,
-      "sdk/gui/listbox.ts": 5,
       "sdk/gui/menu.ts": 8,
       "sdk/gui/style-rule.ts": 3,
-      "sdk/gui/surface.ts": 7,
       "sdk/gui/taskbar.ts": 2,
       "sdk/gui/toolkit.ts": 47,
       "sdk/gui/window-surface.ts": 32,
@@ -160,9 +154,7 @@ const categories = [
     files: guiFiles,
     hit: (node) => isCallNamed(node, new Set(["addEventListener", "removeEventListener"])),
     ceilings: {
-      "sdk/gui/listbox.ts": 2,
       "sdk/gui/menu.ts": 2,
-      "sdk/gui/surface.ts": 2,
       "sdk/gui/toolkit.ts": 16,
       "sdk/gui/window-surface.ts": 4,
     },

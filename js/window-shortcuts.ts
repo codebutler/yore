@@ -84,12 +84,11 @@ export function initWindowShortcuts() {
 // The Help overlay loads its toolkit, surface, and sheets on first use and
 // caches them for subsequent opens.
 //
-// ── The Surface + shadow + layered-base cascade ──
+// ── The help surface + shadow + layered-base cascade ──
 // A body-mounted floater built from toolkit widgets loses the cascade
 // unless its content lives in a shadow root with layeredBaseSheets()
-// adopted (see sdk/gui/surface.ts's header comment) — otherwise unlayered
-// base.css beats the toolkit's @layer-wrapped widget state classes. This
-// mirrors js/quick-look.js's buildShell(): a Surface host, stamped
+// adopted — otherwise unlayered base.css beats the toolkit's @layer-wrapped
+// widget state classes. This mirrors js/quick-look.js's buildShell(): a host stamped
 // `yore-popup` (the hit-test contract — a click on the panel must not read as
 // "clicked outside" and deactivate the window underneath), with its OWN
 // shadow root adopting layeredBaseSheets(). The Surface doubles as the
@@ -97,7 +96,7 @@ export function initWindowShortcuts() {
 // than a small anchored bubble.
 //
 // z-index: the classic overlay sat at z-index 11000 — ABOVE the taskbar
-// (1000) so the dim covers it too. None of Surface's named z-bands land
+// (1000) so the dim covers it too. None of the shared named z-bands land
 // there (taskbar=1000, modal=800, menu=110000), so the z is set explicitly
 // to preserve that exact stacking rather than reaching for a named band
 // that would either sit under the taskbar or (at `menu`) absurdly high.

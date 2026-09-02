@@ -1,7 +1,7 @@
 // menu.ts — the toolkit's menu engine (shell-migration epic #420, menu
 // convergence PR1+PR2).
 //
-// Full js/menu.js feature parity, built ON Surface (sdk/gui/surface.ts):
+// Full js/menu.js feature parity, sharing floating-layer geometry/z-bands:
 // submenus with hover-open + the safe-zone triangle, lazy/async items,
 // keepOpen + radioGroup repaint, checked/radio indicators, keyboard nav +
 // typeahead, viewport clamping with oversize scroll, and menu-stack semantics
@@ -11,18 +11,15 @@
 // js/menu-triangle.js (the legacy DOM engine this module was ported from).
 //
 // ── Class-vocabulary contract (do not rename) ──
-// The floater HOST (the Surface element) stamps `yore-context-menu` (+ caller
+// The floater host stamps `yore-context-menu` (+ caller
 // `className`) — the menu engine's own historical name for the `yore-popup`
-// hit-test class every OTHER Surface-based floater uses (openPopover,
-// openListbox). The full contract — the six guard sites, why `yore-context-menu`
-// didn't get renamed to `yore-popup` when the engine landed, and what's free to
-// change — is documented ONCE, canonically, in sdk/gui/surface.ts (the
-// "Class-vocabulary contract" section). Row classes (`cbm-item`, `is-current`,
+// hit-test class retained popovers/listboxes use. The canonical contract is in
+// sdk/gui/floating-layer.ts. Row classes (`cbm-item`, `is-current`,
 // `is-highlighted`, `has-submenu`, …) are shadow-sealed engine-internal detail
 // with no external reader — free to change.
 //
 // sdk/gui stays decoupled from js/: layeredBaseSheets + the keyboard broker
-// are reached via runtime dynamic import(), same seam surface.ts uses.
+// are reached via runtime dynamic import().
 
 import { Box, Icon, Span, Widget, em, signal, type ClickInfo } from "./toolkit.ts";
 import {
@@ -32,7 +29,7 @@ import {
   type Bounds,
   type Placement,
   type ZBand,
-} from "./surface.ts";
+} from "./floating-layer.ts";
 import { viewport } from "../platform/dom.ts";
 
 interface KeyboardModule {

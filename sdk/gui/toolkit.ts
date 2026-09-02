@@ -239,7 +239,31 @@ export { RLabel, RLabel as Label } from "./widgets/label.ts";
 export { RSpan, RSpan as Span } from "./widgets/span.ts";
 export { RGhostButton, RGhostButton as GhostButton } from "./widgets/ghost-button.ts";
 export { RInput, RInput as Input } from "./widgets/input.ts";
-export { RListbox, type RListboxOptions } from "./widgets/listbox.ts";
+export {
+  RListbox,
+  RListbox as Listbox,
+  openListbox,
+  type ListboxAnchor,
+  type ListboxDismissPoint,
+  type ListboxHandle,
+  type RListboxOptions,
+} from "./widgets/listbox.ts";
+export {
+  RPopover,
+  RPopover as Popover,
+  openPopover,
+  type PopoverHandle,
+  type PopoverOptions,
+} from "./widgets/popover.ts";
+export {
+  EDGE_MARGIN,
+  Z_BANDS,
+  computePlacement,
+  type Bounds,
+  type Placement,
+  type Viewport,
+  type ZBand,
+} from "./floating-layer.ts";
 export { RToolbar, RToolbar as Toolbar } from "./widgets/toolbar.ts";
 export { RMenuButton, RMenuButton as MenuButton } from "./widgets/menu-button.ts";
 export { RIconButton, RIconButton as IconButton } from "./widgets/icon-button.ts";

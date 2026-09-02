@@ -31,7 +31,9 @@ const arg = (n, d) => {
 const BASE = arg("url", "http://localhost:8000").replace(/\/$/, "");
 const OUT = arg("out", "./shots/out");
 const ONLY = arg("only", "");
-const SETTLE_MS = Number(arg("settle", "450"));
+// Main's legacy window reveal lasts 500ms. Capture only after both the legacy
+// and retained frames have reached their resting geometry.
+const SETTLE_MS = Number(arg("settle", "600"));
 const SHOOT_DESKTOP = arg("desktop", "0") === "1";
 const VIEWPORT_WIDTH = Number(arg("width", "1280"));
 const VIEWPORT_HEIGHT = Number(arg("height", "860"));
@@ -831,8 +833,27 @@ const SCENES = [
   {
     name: "sys-run",
     shoot: ".yore-window.yore-run-dialog",
+    preserveFocus: true,
+    reloadBeforeOpen: true,
     open: async () => {
       (await import("/js/run-dialog.ts")).openRunDialog("https://example.com");
+    },
+  },
+  {
+    name: "sys-run-suggestions",
+    shoot: ".yore-window.yore-run-dialog",
+    preserveFocus: true,
+    reloadBeforeOpen: true,
+    fillAfterOpen: {
+      selector: ".yore-window.yore-run-dialog input",
+      value: "te",
+    },
+    waitAfterKey: {
+      selector: ".yore-popup",
+      count: 1,
+    },
+    open: async () => {
+      (await import("/js/run-dialog.ts")).openRunDialog();
     },
   },
   // The picker is customDialog content — shoot its host yore-window (the inner
@@ -1354,23 +1375,26 @@ for (const sc of SCENES) {
     const sel = sc.win ? ".yore-window:not([data-pre-scene]):not(.minimized)" : sc.shoot;
     await page.waitForSelector(sel, { timeout: 6000 });
     if (sc.hoverAfterOpen) await hoverWithoutScroll(sc.hoverAfterOpen);
+    if (sc.fillAfterOpen) {
+      await page.locator(sc.fillAfterOpen.selector).fill(sc.fillAfterOpen.value);
+    }
     if (sc.keyAfterOpen) {
       await page.waitForTimeout(sc.keyDelayMs ?? 0);
       await page.keyboard.press(sc.keyAfterOpen);
-      if (sc.waitAfterKey) {
-        await page.waitForFunction(
-          ({ selector, count }) =>
-            [...document.querySelectorAll(selector)].filter((element) => {
-              const style = getComputedStyle(element);
-              const rect = element.getBoundingClientRect();
-              return style.visibility !== "hidden" && rect.width > 0 && rect.height > 0;
-            }).length >= count,
-          sc.waitAfterKey,
-          { timeout: 3000 },
-        );
-      }
     }
-    await page.waitForTimeout(450);
+    if (sc.waitAfterKey) {
+      await page.waitForFunction(
+        ({ selector, count }) =>
+          [...document.querySelectorAll(selector)].filter((element) => {
+            const style = getComputedStyle(element);
+            const rect = element.getBoundingClientRect();
+            return style.visibility !== "hidden" && rect.width > 0 && rect.height > 0;
+          }).length >= count,
+        sc.waitAfterKey,
+        { timeout: 3000 },
+      );
+    }
+    await page.waitForTimeout(SETTLE_MS);
     if (sc.reloadBeforeOpen) {
       await page.waitForFunction(() => {
         const inViewport = (selector) => {

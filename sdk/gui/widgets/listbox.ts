@@ -1,16 +1,50 @@
 // Retained anchored listbox widget (#950).
 
+import { viewport } from "../../platform/dom.ts";
+import { mountRetainedToDocumentBody } from "../../platform/retained-portal.ts";
+import {
+  Z_BANDS,
+  computePlacement,
+  type Bounds,
+  type Placement,
+  type ZBand,
+} from "../floating-layer.ts";
+import { prefersReducedMotion } from "../motion-preference.ts";
 import { signal, type Signal } from "../reactive.ts";
 import { RWidget, rAccent } from "./widget.ts";
 
+export interface ListboxDismissPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+export type ListboxAnchor = RWidget | Bounds | (() => Bounds);
+
 export interface RListboxOptions<T> {
-  readonly anchor: RWidget;
+  /** A retained anchor, a captured rectangle, or a fresh rectangle provider. */
+  readonly anchor: ListboxAnchor;
   readonly renderRow: (item: T, index: number) => RWidget;
   readonly onActivate: (item: T, index: number) => void;
   readonly onHover?: (item: T, index: number) => void;
+  readonly canDismissOutside?: (point: ListboxDismissPoint) => boolean;
   readonly onDismiss?: () => void;
+  readonly placement?: Placement;
   readonly gap?: number;
   readonly matchWidth?: boolean;
+  readonly maxHeight?: number;
+  readonly band?: ZBand;
+}
+
+export interface ListboxHandle<T> {
+  setItems(items: readonly T[]): void;
+  setHighlight(index: number): void;
+  close(): void;
+}
+
+function anchorBounds(anchor: ListboxAnchor): Bounds {
+  if (typeof anchor === "function") return anchor();
+  if (anchor instanceof RWidget) return anchor.measure();
+  return anchor;
 }
 
 export class RListbox<T> extends RWidget {
@@ -18,15 +52,37 @@ export class RListbox<T> extends RWidget {
   #rows: RWidget[] = [];
   #highlights: Signal<boolean>[] = [];
   #highlightIndex = -1;
+  #revealed = false;
+  #closed = false;
+  #unmountOverlay: (() => void) | null = null;
 
   constructor(options: RListboxOptions<T>) {
     super("popover", "listbox");
     this.#options = options;
-    this.fixed().hidden().semantics({ role: "listbox" }).interactions({ outsidePress: true });
-    this.onOutsidePress(() => {
+    const opensAbove = options.placement === "top-start";
+    this.fixed()
+      .z(Z_BANDS[options.band ?? "menu"])
+      .opacity(0)
+      .noPointer()
+      .transformOrigin("left", opensAbove ? "bottom" : "top")
+      .semantics({ role: "listbox" })
+      .interactions({ outsidePress: true });
+    if (options.maxHeight !== undefined) this.maxH(options.maxHeight);
+    this.onOutsidePress((event) => {
+      const point = { x: event.clientX, y: event.clientY };
+      if (options.canDismissOutside && !options.canDismissOutside(point)) return;
       options.onDismiss?.();
-      this.dispose();
+      this.close();
     });
+  }
+
+  /** Mount this standalone listbox through the renderer-owned body boundary. */
+  openOverlay(): this {
+    if (this.lifecycle !== "detached" || this.parent) {
+      throw new Error("only a detached root listbox can open as an overlay");
+    }
+    this.#unmountOverlay = mountRetainedToDocumentBody(this);
+    return this;
   }
 
   setItems(items: readonly T[]): this {
@@ -51,7 +107,7 @@ export class RListbox<T> extends RWidget {
       this.#highlights.push(highlighted);
     });
 
-    this.#position();
+    if (this.lifecycle === "mounted") this.#position();
     this.#applyHighlight();
     return this;
   }
@@ -63,7 +119,12 @@ export class RListbox<T> extends RWidget {
   }
 
   close(): void {
-    this.dispose();
+    if (this.#closed) return;
+    this.#closed = true;
+    const unmount = this.#unmountOverlay;
+    this.#unmountOverlay = null;
+    if (unmount) unmount();
+    else this.dispose();
   }
 
   #applyHighlight(): void {
@@ -76,10 +137,54 @@ export class RListbox<T> extends RWidget {
   }
 
   #position(): void {
+    const raw = anchorBounds(this.#options.anchor);
+    const gap = this.#options.gap ?? 4;
+    const anchor = {
+      left: raw.left,
+      right: raw.right,
+      top: raw.top - gap,
+      bottom: raw.bottom + gap,
+    };
+    if (this.#options.matchWidth) this.minW(raw.right - raw.left);
     this.flush();
-    const anchor = this.#options.anchor.measure();
-    this.left(anchor.left).top(anchor.bottom + (this.#options.gap ?? 4));
-    if (this.#options.matchWidth) this.minW(anchor.width);
-    this.hidden(false);
+    const size = this.measure();
+    const placed = computePlacement(
+      anchor,
+      size.width,
+      size.height,
+      this.#options.placement ?? "bottom-start",
+      viewport(),
+    );
+    this.left(placed.left).top(placed.top).pointerEvents("auto");
+
+    if (!this.#revealed) {
+      this.#revealed = true;
+      if (prefersReducedMotion()) {
+        this.scale(1).opacity(1);
+        return;
+      }
+      this.motion(["opacity", "transform"], 100, "ease").scale(0.94).flush();
+      // A semantic measurement is also the renderer/layout barrier between
+      // the opening pose and the resting pose.
+      this.measure();
+      this.scale(1).opacity(1);
+    } else {
+      this.opacity(1);
+    }
   }
+}
+
+/** Open a standalone retained typeahead listbox in the renderer-owned layer. */
+export function openListbox<T>(options: RListboxOptions<T>): ListboxHandle<T> {
+  const listbox = new RListbox({
+    ...options,
+    placement: options.placement ?? "top-start",
+    maxHeight: options.maxHeight ?? Math.round(viewport().height * 0.6),
+    band: options.band ?? "menu",
+  }).openOverlay();
+  return {
+    setItems: (items) => listbox.setItems(items),
+    setHighlight: (index) => listbox.highlight(index),
+    close: () => listbox.close(),
+  };
 }

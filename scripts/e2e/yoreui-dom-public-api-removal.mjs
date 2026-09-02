@@ -176,8 +176,7 @@ try {
 
   await step("popover placement, Escape/outside dismissal, one-time disposal", async () => {
     await page.evaluate(async () => {
-      const { Box } = await import("/sdk/gui/toolkit.ts");
-      const { openPopover } = await import("/sdk/gui/surface.ts");
+      const { RBox: Box, openPopover } = await import("/sdk/gui/toolkit.ts");
       window.__yorePopoverProbe = { dismisses: 0, disposes: 0 };
       class Probe extends Box {
         dispose() {
@@ -197,7 +196,7 @@ try {
         onDismiss: () => window.__yorePopoverProbe.dismisses++,
       });
     });
-    const popover = page.locator("yore-surface").filter({ hasText: "Popover probe" });
+    const popover = page.locator(".yore-popup").filter({ hasText: "Popover probe" });
     await popover.waitFor({ state: "visible" });
     const rect = await popover.boundingBox();
     assert.ok(rect && rect.x >= 8 && rect.y >= 8);
@@ -210,15 +209,14 @@ try {
     });
 
     await page.evaluate(async () => {
-      const { Box } = await import("/sdk/gui/toolkit.ts");
-      const { openPopover } = await import("/sdk/gui/surface.ts");
+      const { RBox: Box, openPopover } = await import("/sdk/gui/toolkit.ts");
       openPopover({
         anchor: { left: 300, right: 340, top: 200, bottom: 220 },
         content: new Box().text("Outside probe"),
         onDismiss: () => window.__yorePopoverProbe.dismisses++,
       });
     });
-    const outside = page.locator("yore-surface").filter({ hasText: "Outside probe" });
+    const outside = page.locator(".yore-popup").filter({ hasText: "Outside probe" });
     await outside.waitFor({ state: "visible" });
     await page.mouse.click(5, 5);
     await outside.waitFor({ state: "detached" });
@@ -382,29 +380,44 @@ try {
     },
   );
 
-  await step("explicit Glyph metrics preserve Butler prompt geometry", async () => {
+  await step("Butler prompt icon preserves main geometry", async () => {
     await page.evaluate(async () => (await import("/js/app-registry.ts")).openApp("butler"));
     const butler = page.locator('.yore-window[app="butler"]');
     await butler.waitFor({ state: "visible" });
-    const prompt = butler.locator(".yore-glyph:has(> .px-chevron-right)");
-    await prompt.waitFor({ state: "visible" });
-    const promptGeometry = await prompt.evaluate((host) => {
-      const style = getComputedStyle(host);
-      const rect = host.getBoundingClientRect();
+    await page.waitForFunction(() => {
+      const win = document.querySelector('.yore-window[app="butler"]');
+      if (!win) return false;
+      const transform = getComputedStyle(win).transform;
+      return transform === "none" || transform === "matrix(1, 0, 0, 1, 0, 0)";
+    });
+    const promptIcon = butler.locator(".px-icon.px-chevron-right");
+    await promptIcon.waitFor({ state: "visible" });
+    const promptGeometry = await promptIcon.evaluate((icon) => {
+      const host = icon.parentElement;
+      if (!host) throw new Error("Butler prompt icon has no text-run parent");
+      const iconStyle = getComputedStyle(icon);
+      const iconRect = icon.getBoundingClientRect();
+      const hostStyle = getComputedStyle(host);
+      const hostRect = host.getBoundingClientRect();
       return {
-        box: style.getPropertyValue("--yore-glyph-size").trim(),
-        icon: style.getPropertyValue("--yore-glyph-icon").trim(),
-        layoutWidth: style.width,
-        layoutHeight: style.height,
-        width: rect.width,
-        height: rect.height,
+        iconWidth: iconStyle.width,
+        iconHeight: iconStyle.height,
+        iconColor: iconStyle.color,
+        width: iconRect.width,
+        height: iconRect.height,
+        promptWidth: hostRect.width,
+        promptHeight: hostRect.height,
+        promptColor: hostStyle.color,
       };
     });
-    assert.equal(promptGeometry.box, "14px");
-    assert.equal(promptGeometry.icon, "14px");
-    assert.equal(promptGeometry.layoutWidth, "14px");
-    assert.ok(Math.abs(Number.parseFloat(promptGeometry.layoutHeight) - 18.2) < 0.1);
-    assert.ok(Math.abs(promptGeometry.height / promptGeometry.width - 1.3) < 0.01);
+    assert.equal(promptGeometry.iconWidth, "14px");
+    assert.equal(promptGeometry.iconHeight, "14px");
+    assert.ok(Math.abs(promptGeometry.width - 14) < 0.1);
+    assert.ok(Math.abs(promptGeometry.height - 14) < 0.1);
+    assert.ok(Math.abs(promptGeometry.promptWidth - 14) < 0.1);
+    assert.ok(Math.abs(promptGeometry.promptHeight - 15.25) < 0.1);
+    assert.equal(promptGeometry.iconColor, "rgba(40, 60, 120, 0.7)");
+    assert.equal(promptGeometry.promptColor, "rgba(40, 60, 120, 0.7)");
     await page.evaluate(async () => (await import("/js/app-registry.ts")).quitApp("butler"));
     await butler.waitFor({ state: "detached" });
   });
@@ -563,8 +576,7 @@ try {
 
   await step("listbox outside-dismissal veto and retained row lifecycle", async () => {
     await page.evaluate(async () => {
-      const { Box } = await import("/sdk/gui/toolkit.ts");
-      const { openListbox } = await import("/sdk/gui/listbox.ts");
+      const { RBox: Box, openListbox } = await import("/sdk/gui/toolkit.ts");
       window.__yoreListboxProbe = { activated: [], dismissed: 0 };
       const handle = openListbox({
         anchor: { left: 220, right: 420, top: 260, bottom: 290 },
@@ -579,19 +591,8 @@ try {
       handle.setHighlight(1);
       window.__yoreListboxHandle = handle;
     });
-    await page.locator("yore-surface").last().waitFor({ state: "visible" });
-    await page.waitForFunction(() =>
-      [...document.querySelectorAll("yore-surface")].some((host) =>
-        host.shadowRoot?.textContent?.includes("First suggestion"),
-      ),
-    );
-    await page.evaluate(() => {
-      const host = [...document.querySelectorAll("yore-surface")].find((candidate) =>
-        candidate.shadowRoot?.textContent?.includes("First suggestion"),
-      );
-      host?.setAttribute("data-yore-e2e", "listbox");
-    });
-    const listbox = page.locator('yore-surface[data-yore-e2e="listbox"]');
+    const listbox = page.getByRole("listbox").filter({ hasText: "First suggestion" }).last();
+    await listbox.waitFor({ state: "visible" });
     await listbox.getByText("First suggestion").click();
     assert.deepEqual(await page.evaluate(() => window.__yoreListboxProbe.activated), [
       "First suggestion",
@@ -692,18 +693,10 @@ try {
     const run = page.locator('.yore-window[app="run"]');
     await run.waitFor({ state: "visible" });
     await run.locator("input").fill("te");
-    await page.waitForFunction(() =>
-      [...document.querySelectorAll("yore-surface")].some((host) =>
-        /Text|Terminal/.test(host.shadowRoot?.textContent ?? ""),
-      ),
-    );
-    await page.evaluate(() => {
-      const host = [...document.querySelectorAll("yore-surface")].find((candidate) =>
-        /Text|Terminal/.test(candidate.shadowRoot?.textContent ?? ""),
-      );
-      host?.setAttribute("data-yore-e2e", "run-suggestions");
-    });
-    const suggestions = page.locator('yore-surface[data-yore-e2e="run-suggestions"]');
+    const suggestions = page
+      .getByRole("listbox")
+      .filter({ hasText: /Text|Terminal/ })
+      .last();
     await suggestions.waitFor({ state: "visible" });
     const inputRect = await run.locator("input").boundingBox();
     assert.ok(inputRect);

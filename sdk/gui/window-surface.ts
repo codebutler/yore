@@ -11,17 +11,14 @@
 // keep their exact yore-window signatures/semantics — see each method's doc
 // comment for the one-line diff against the original).
 //
-// ── Surface vs. #content mount ──
-// `sdk/gui/surface.ts`'s `Surface` is a `position: fixed` host that mounts
-// into `document.body` — the floating-layer convention for menus/dialogs/
-// popovers, which must escape every window's stacking context. A yore-window
-// is the OPPOSITE: `position: absolute` inside `#content` (the desktop
+// ── Window vs. floating-layer mount ──
+// Retained popovers are fixed and renderer-portaled to the document boundary
+// so they escape a window's stacking context. A yore-window is the opposite:
+// `position: absolute` inside `#content` (the desktop
 // surface), sharing that container's stacking context with every other
-// window and the desktop background/icons. Subclassing `Surface` directly
-// would fight its `position: fixed` + `mountToBody()` — both wrong for a
-// window. So `WindowSurface` extends `Box` (a plain positionable div) and
-// only BORROWS `Surface`'s z-band table (`Z_BANDS` from surface.ts), which
-// already documents 1:1 parity with yore-window.js's own scheme (desktop 10,
+// window and the desktop background/icons. `WindowSurface` therefore extends
+// `Box` and shares only `floating-layer.ts`'s z-band vocabulary, which tracks
+// yore-window's own scheme (desktop 10,
 // sticky 50, windowBase 100, alwaysOnTop 700, modal 800, taskbar 1000) —
 // reusing the table instead of restating the numbers a third time.
 //
@@ -71,7 +68,7 @@
 
 import { Box, Icon, RSpan as RetainedSpan, Widget, type ClickInfo } from "./toolkit.ts";
 import type { RetainedNode } from "./retained.ts";
-import { Z_BANDS, type ZBand } from "./surface.ts";
+import { Z_BANDS, type ZBand } from "./floating-layer.ts";
 import { snapToCell } from "./drag-math.ts";
 import {
   adoptMicroSheet,
@@ -89,8 +86,7 @@ import {
 } from "../platform/window.ts";
 
 // Desktop grid unit. Mirrors js/state.js's `CELL` (10) — a pure, effectively
-// frozen constant, so it's hardcoded here rather than injected, the same
-// call surface.ts makes for its own `EDGE_MARGIN` (matching js/menu.js's).
+// frozen constant, so it's hardcoded here rather than injected.
 // Whether a gesture snaps to it at all is POLICY, injected via
 // `setSnapToGrid` (the live Appearance pref).
 const CELL = 10;

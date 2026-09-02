@@ -2316,7 +2316,7 @@ test("outside-press dismissal and felt surfaces stay renderer-owned", () => {
   });
   enabled.set(true);
   expect(panel.state.interactions.outsidePress).toBe(true);
-  renderer.emit({ type: "outside-press", id: panel.id });
+  renderer.emit({ type: "outside-press", id: panel.id, clientX: 10, clientY: 20 });
   expect(dismissals).toBe(1);
 
   mounted.dispose();
@@ -2338,13 +2338,18 @@ test("retained listbox owns semantic popup dismissal without a native surface", 
   expect(listbox.snapshot()).toMatchObject({
     kind: "popover",
     state: {
-      layout: { position: "fixed", hidden: true },
-      paint: { recipe: "listbox" },
+      layout: { position: "fixed", zIndex: 110000 },
+      paint: {
+        recipe: "listbox",
+        opacity: 0,
+        pointerEvents: "none",
+        transform: { originX: "left", originY: "top" },
+      },
       semantics: { role: "listbox" },
       interactions: { outsidePress: true },
     },
   });
-  renderer.emit({ type: "outside-press", id: listbox.id });
+  renderer.emit({ type: "outside-press", id: listbox.id, clientX: 10, clientY: 20 });
   expect(dismissals).toBe(1);
   expect(listbox.lifecycle).toBe("disposed");
   expect(root.childNodes).toEqual([anchor]);

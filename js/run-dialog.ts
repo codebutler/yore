@@ -1,6 +1,6 @@
 // Run dialog — keyboard-driven launcher. Type an app name, VFS path, or
 // URL; Enter dispatches to launchApp / openEntry / Browser. Live
-// autocomplete uses sdk/gui/listbox.ts's typeahead-listbox primitive —
+// autocomplete uses the toolkit's retained typeahead-listbox primitive —
 // an anchored, update-in-place popup that floats above the dialog (no
 // backdrop, dialog anchored bottom-left); the input never loses focus
 // while it's open (arrow keys move a caller-owned highlight, rows
@@ -12,8 +12,8 @@
 // handler does not construct or evaluate the popup engine.
 
 import { pushHandler, isTextInput } from "./keyboard.ts";
-import type { ListboxHandle, openListbox as openListboxFunction } from "../sdk/gui/listbox.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
+import type { ListboxHandle } from "../sdk/gui/toolkit.ts";
 import type { GlyphSpec, glyphForEntry as glyphForEntryFn } from "./icon-glyph.ts";
 import type { VfsEntry } from "./vfs/entries.ts";
 import { mountWindow } from "./app-mount.ts";
@@ -50,29 +50,26 @@ interface RunState {
 // static import).
 type ToolkitMod = typeof ToolkitModule;
 type PopupEngine = {
-  openListbox: typeof openListboxFunction;
-  Box: ToolkitMod["Box"];
+  openListbox: ToolkitMod["openListbox"];
+  Box: ToolkitMod["RBox"];
   Span: ToolkitMod["Span"];
   Input: ToolkitMod["Input"];
   Button: ToolkitMod["Button"];
   Glyph: ToolkitMod["Glyph"];
   accent: ToolkitMod["rAccent"];
-  fg: ToolkitMod["fg"];
+  hex: ToolkitMod["rHex"];
 };
 let enginePromise: Promise<PopupEngine> | null = null;
 function loadPopupEngine() {
-  return (enginePromise ??= Promise.all([
-    import("../sdk/gui/listbox.ts"),
-    import("../sdk/gui/toolkit.ts"),
-  ]).then(([listboxMod, toolkitMod]) => ({
-    openListbox: listboxMod.openListbox,
-    Box: toolkitMod.Box,
+  return (enginePromise ??= import("../sdk/gui/toolkit.ts").then((toolkitMod) => ({
+    openListbox: toolkitMod.openListbox,
+    Box: toolkitMod.RBox,
     Span: toolkitMod.Span,
     Input: toolkitMod.Input,
     Button: toolkitMod.Button,
     Glyph: toolkitMod.Glyph,
     accent: toolkitMod.rAccent,
-    fg: toolkitMod.fg,
+    hex: toolkitMod.rHex,
   })));
 }
 
@@ -87,7 +84,7 @@ function loadPopupEngine() {
 // sdk/gui/window-surface.ts's FRAME_CSS (`.yore-window.yore-run-dialog`, epic
 // #420 dialogs PR4 — relocated from css/yore-dialog.css, which co-tenanted
 // both dialogs and Run). (The autocomplete popup is a separate
-// sdk/gui/listbox.ts floater, styled with fluent toolkit widget calls — see
+// retained Listbox floater, styled with fluent toolkit widget calls — see
 // buildSuggestionRow below — not CSS either.)
 const runSheets = [importCss(import.meta.url, "../css/yore-run-dialog.css")];
 
@@ -263,7 +260,7 @@ export async function openRunDialog(initialValue = "") {
   // renderSuggestions) can just close over `engine` without re-checking
   // readiness per keystroke.
   const engine = await loadPopupEngine();
-  const { Box, Input, Button, accent } = engine;
+  const { Box, Input, Button, accent, hex } = engine;
 
   // Body content only — the titlebar/close/frame come from yore-window once
   // this is mounted below. Run is a non-modal floating window (no backdrop).
@@ -297,7 +294,7 @@ export async function openRunDialog(initialValue = "") {
   // `--c-error` custom property with that literal as its fallback, so the
   // fallback is what actually painted in every theme; not a token this
   // module invents, "port what painted"). Hidden unless there's a message.
-  const errorWidget = new Box().mT(6).size(13).color("rgb(200 60 60 / 1)");
+  const errorWidget = new Box().mT(6).size(13).color(hex("#c83c3c"));
   errorWidget.setHidden(true);
   bodyBox.child(errorWidget);
 
@@ -525,7 +522,10 @@ export async function openRunDialog(initialValue = "") {
     const h = frame.offsetSize().height || 121;
     frame.setFrame({
       left: 16,
-      top: Math.max(8, window.innerHeight - h - 56),
+      // Main positioned while its body was still 2px short, then finished at
+      // the stable 124px frame height. Retained mounting is synchronous, so
+      // preserve the resulting 54px bottom offset explicitly.
+      top: Math.max(8, window.innerHeight - h - 54),
     });
   }
   // Run is a normal window for focus purposes: bring it to the front + make it

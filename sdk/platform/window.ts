@@ -689,15 +689,17 @@ export class WindowHandle {
 
   /** Transform-free layout size for placement policy. */
   offsetSize(): { width: number; height: number } {
-    return { width: this.win.offsetWidth, height: this.win.offsetHeight };
+    const frame = this.frameEl();
+    return { width: frame.offsetWidth, height: frame.offsetHeight };
   }
 
   observeSize(fn: (width: number, height: number) => void): Dispose {
+    const frame = this.frameEl();
     const observer = new ResizeObserver(() => {
-      const { offsetWidth: width, offsetHeight: height } = this.win;
+      const { offsetWidth: width, offsetHeight: height } = frame;
       fn(width, height);
     });
-    observer.observe(this.win);
+    observer.observe(frame);
     return () => observer.disconnect();
   }
 

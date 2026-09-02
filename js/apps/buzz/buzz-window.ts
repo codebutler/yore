@@ -2,34 +2,36 @@
 // views. The textarea, color input, smiley picker, and mention list are all
 // toolkit widgets; caret state crosses only as value offsets.
 //
-// The two popovers ride the shared floating-layer engine (menu convergence
-// #420 PR3): the smiley grid is a static `openPopover` (sdk/gui/surface.ts —
-// dismiss-on-outside/Escape built in); the @mention autocomplete is
-// `openListbox` (sdk/gui/listbox.ts) — the SAME controlled-highlight,
+// The two popovers ride the shared retained floating-layer widgets: the
+// smiley grid is a static `openPopover` (dismiss-on-outside/Escape built in);
+// the @mention autocomplete is `openListbox` — the SAME controlled-highlight,
 // update-in-place, no-focus-steal typeahead shape run-dialog's suggestion
 // popup uses (proof it's a real engine primitive, not run-dialog-shaped).
 // Only one of the two is ever open at a time (`activeFloater`), matching the
 // classic single-active-popover behavior this replaces. Both stamp the
-// `yore-popup` hit-test class (see sdk/gui/surface.ts's class-vocabulary
-// contract), so window-manager/drop-targets/etc. keep treating a click on
-// either as chrome, not "outside".
+// `yore-popup` hit-test class through the renderer's retained `popover` kind,
+// so window-manager/drop-targets/etc. keep treating a click on either as
+// chrome, not "outside".
 
 import { PICKER_EMOJI } from "./buzz-model.ts";
 import { identiconSvg } from "../../identicon.ts";
-import { openPopover, type PopoverHandle, type Bounds } from "../../../sdk/gui/surface.ts";
-import { openListbox, type ListboxHandle } from "../../../sdk/gui/listbox.ts";
 import {
-  Box,
+  RBox as Box,
+  RWidget as Widget,
   Span,
   Img,
   GhostButton,
   Input,
   TextArea,
-  Widget,
-  accent,
-  bgWindow,
+  openListbox,
+  openPopover,
+  px,
   rAccent,
   rTransparent,
+  rWindow,
+  type Bounds,
+  type ListboxHandle,
+  type PopoverHandle,
 } from "../../../sdk/gui/toolkit.ts";
 
 interface MentionCandidate {
@@ -54,13 +56,13 @@ function closeActiveFloater(): void {
 
 function buildSmileyGrid(onPick: (code: string) => void): Widget {
   const grid = new Box()
-    .gridCols("repeat(4, 28px)")
+    .gridTracks([px(28), px(28), px(28), px(28)])
     .gap(2)
     .padX(4)
     .padY(4)
-    .border(accent(0.55))
-    .bg(bgWindow())
-    .shadow(`2px 2px 0 ${accent(0.2)}`);
+    .border(rAccent(0.55))
+    .bg(rWindow())
+    .shadow(rAccent(0.2), 2, 2, 0);
   for (const item of PICKER_EMOJI) {
     const choice = new GhostButton()
       .w(28)

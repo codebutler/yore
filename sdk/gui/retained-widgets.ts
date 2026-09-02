@@ -264,7 +264,31 @@ import { RNavGroup } from "./widgets/nav-group.ts";
 export { RInput } from "./widgets/input.ts";
 import { RInput } from "./widgets/input.ts";
 
-export { RListbox, type RListboxOptions } from "./widgets/listbox.ts";
+export {
+  RListbox,
+  RListbox as Listbox,
+  openListbox,
+  type ListboxAnchor,
+  type ListboxDismissPoint,
+  type ListboxHandle,
+  type RListboxOptions,
+} from "./widgets/listbox.ts";
+export {
+  RPopover,
+  RPopover as Popover,
+  openPopover,
+  type PopoverHandle,
+  type PopoverOptions,
+} from "./widgets/popover.ts";
+export {
+  EDGE_MARGIN,
+  Z_BANDS,
+  computePlacement,
+  type Bounds,
+  type Placement,
+  type Viewport,
+  type ZBand,
+} from "./floating-layer.ts";
 
 export { RTextArea } from "./widgets/text-area.ts";
 import { RTextArea } from "./widgets/text-area.ts";

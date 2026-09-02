@@ -1,6 +1,6 @@
-// Pure positioning tests for the Popover surface — no DOM, safe under bun test.
+// Pure floating-layer positioning tests — no DOM, safe under bun test.
 import { test, expect } from "bun:test";
-import { computePlacement, Z_BANDS, type Bounds } from "./surface.ts";
+import { computePlacement, Z_BANDS, type Bounds } from "./floating-layer.ts";
 
 const VP = { width: 1000, height: 800 };
 // A small anchor near the middle-top.

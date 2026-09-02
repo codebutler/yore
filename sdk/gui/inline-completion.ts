@@ -2,11 +2,10 @@
 // inline completion popover owned by an exact Input or TextArea.
 // App-neutral: the trigger character, the candidate source, and the row
 // renderer are all caller-supplied opts — nothing here names any one app's
-// grammar or CSS classes. Built on `openListbox` (sdk/gui/listbox.ts, itself
-// built on `Surface` — sdk/gui/surface.ts), the SAME anchored/update-in-place/
+// grammar or CSS classes. Built on the retained `openListbox`
+// (sdk/gui/widgets/listbox.ts), the SAME anchored/update-in-place/
 // caller-owned-highlight primitive run-dialog's suggestion popup and Buzz's
-// `@mention` autocomplete (js/apps/buzz/buzz-window.ts) already use — not a
-// hand-rolled `document.body` floater with its own globally-adopted sheet.
+// `@mention` autocomplete use. The renderer owns its document-level portal.
 //
 // First consumer: Chirp's composer/reply fields
 // (js/apps/chirp/chirp-window.ts), replacing an earlier
@@ -20,8 +19,11 @@
 // Text-control mechanics stay behind Input/TextArea's typed value, selection,
 // key, focus, and geometry APIs; callers never hold a DOM value.
 
-import { Box, type Input, type TextArea, type Widget } from "./toolkit.ts";
-import { openListbox, type ListboxHandle } from "./listbox.ts";
+import { RBox as Box } from "./widgets/box.ts";
+import type { RInput as Input } from "./widgets/input.ts";
+import type { RTextArea as TextArea } from "./widgets/text-area.ts";
+import type { RWidget as Widget } from "./widgets/widget.ts";
+import { openListbox, type ListboxHandle } from "./widgets/listbox.ts";
 import type { Dispose } from "./reactive.ts";
 
 export interface InlineCompletionOpts<T> {

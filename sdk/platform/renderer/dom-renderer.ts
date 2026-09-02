@@ -211,6 +211,7 @@ textarea[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .4
 [data-yore-paint-selected~="opacity"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { opacity:var(--yore-selected-opacity) !important; }
 [data-yore-paint-selected~="weight"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { font-weight:var(--yore-selected-weight) !important; }
 [data-yore-paint-selected~="transform"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { transform:var(--yore-selected-transform) !important; }
+[data-yore-paint-selected~="outline"]:is([aria-selected="true"],[aria-pressed="true"]):is([aria-selected="true"],[aria-pressed="true"]) { outline:var(--yore-selected-outline) !important; outline-offset:var(--yore-selected-outline-offset) !important; }
 [data-yore-paint-focus~="background"]:focus { background-color:var(--yore-focus-background) !important; }
 [data-yore-paint-focus~="foreground"]:focus { color:var(--yore-focus-foreground) !important; }
 [data-yore-paint-focus~="border"]:focus { border:var(--yore-focus-border) !important; }
@@ -2336,6 +2337,7 @@ function installEventRouting(tree: DomTree, root: HTMLElement, installGlobal = t
     );
   });
   const outsidePress = (nativeEvent: Event): void => {
+    const pointer = nativeEvent as PointerEvent;
     const path = nativeEvent.composedPath();
     for (const candidate of tree.attachments.values()) {
       if (!candidate.interactions.outsidePress || path.includes(candidate.element)) continue;
@@ -2344,13 +2346,15 @@ function installEventRouting(tree: DomTree, root: HTMLElement, installGlobal = t
         tree.events({
           type: "outside-press",
           id: candidate.id,
+          clientX: pointer.clientX,
+          clientY: pointer.clientY,
         }),
       );
     }
   };
   if (installGlobal) {
-    document.addEventListener("click", outsidePress);
-    tree.listeners.push(() => document.removeEventListener("click", outsidePress));
+    document.addEventListener("pointerdown", outsidePress);
+    tree.listeners.push(() => document.removeEventListener("pointerdown", outsidePress));
   }
   listen(tree, root, "input", (event) => {
     const target = eventAttachment(tree, event);

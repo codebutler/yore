@@ -25,12 +25,11 @@
 // Surface owns its shadow root/backdrop hit test, and the glyph owns the
 // existing raw-element glyph painter call.
 //
-// ── The Surface + shadow + layered-base cascade ──
+// ── The Quick Look surface + shadow + layered-base cascade ──
 // A body-mounted floater built from toolkit widgets loses the cascade
 // unless its content lives in a shadow root with layeredBaseSheets()
-// adopted (see sdk/gui/surface.ts's header comment) — otherwise unlayered
-// base.css beats the toolkit's @layer-wrapped widget state classes. This
-// mirrors openPopover() in sdk/gui/surface.ts: a Surface host, stamped
+// adopted — otherwise unlayered base.css beats the toolkit's @layer-wrapped
+// widget state classes. The host is stamped
 // `yore-popup` (the hit-test contract — a click on the panel must not read
 // as "clicked outside" and deactivate the window underneath), with its OWN
 // shadow root adopting layeredBaseSheets(). Unlike a popover, the Surface

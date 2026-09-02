@@ -48,7 +48,12 @@ test("Solitaire chrome retains CardTable, stats rows, and outside dismissal", as
     descendants(statsPanel as RetainedNode).some((node) => node.state.content.text === "2 / 3"),
   ).toBe(true);
 
-  renderer.emit({ type: "outside-press", id: (statsPanel as RetainedNode).id });
+  renderer.emit({
+    type: "outside-press",
+    id: (statsPanel as RetainedNode).id,
+    clientX: 10,
+    clientY: 20,
+  });
   expect(view.isStatsVisible()).toBe(false);
   expect(statsPanel?.state.layout.hidden).toBe(true);
 

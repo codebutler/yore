@@ -926,7 +926,12 @@ export type RetainedEvent =
       readonly bounds: Rect;
       readonly modifiers: EventModifiers;
     }
-  | { readonly type: "outside-press"; readonly id: WidgetId }
+  | {
+      readonly type: "outside-press";
+      readonly id: WidgetId;
+      readonly clientX: number;
+      readonly clientY: number;
+    }
   | {
       readonly type: "context-press";
       readonly id: WidgetId;

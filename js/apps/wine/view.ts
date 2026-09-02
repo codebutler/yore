@@ -25,15 +25,15 @@
 // materialized from their first SURFACE_FLUSH, so they already have pixels).
 
 import {
-  Box,
   Label,
   Progress,
-  Window,
   signal,
   percent,
   foregroundColor as fg,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import { Box } from "../../../sdk/gui/internal/legacy/box.ts";
+import { Window } from "../../../sdk/gui/internal/legacy/window.ts";
 
 export interface WineViewHandle {
   root: Window;

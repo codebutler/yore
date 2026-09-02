@@ -12,12 +12,9 @@
 // adopted sheet.
 
 import {
-  Window,
-  Box,
   Label,
   Button,
   IconButton,
-  SplitView,
   StatusBar,
   ShareStatus,
   signal,
@@ -31,6 +28,9 @@ import {
   type ShareStatusInfo,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import { Window } from "../../../sdk/gui/internal/legacy/window.ts";
+import { Box } from "../../../sdk/gui/internal/legacy/box.ts";
+import { SplitView } from "../../../sdk/gui/internal/legacy/split-view.ts";
 
 // Tool ids match the classic data-tool values / setTool names. Glyphs are BARE
 // px- names (IconButton prepends `px-`), same sprites the classic template used.

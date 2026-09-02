@@ -11,10 +11,7 @@
 // toolkit-native (`SearchField`, driven by store.ts's `walkFind`).
 
 import {
-  Window,
-  Box,
   Tree,
-  SplitView,
   StatusToggle,
   Toolbar,
   ViewToggle,
@@ -30,6 +27,9 @@ import {
   foregroundColor as fg,
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
+import { Window } from "../../../sdk/gui/internal/legacy/window.ts";
+import { Box } from "../../../sdk/gui/internal/legacy/box.ts";
+import { SplitView } from "../../../sdk/gui/internal/legacy/split-view.ts";
 import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
 import type { TreeNodeData } from "./store.ts";

@@ -3,10 +3,8 @@
 // and outside-pointer seams.
 
 import {
-  Box,
   Glyph,
   Span,
-  Widget,
   accent,
   bgWindow,
   computed,
@@ -17,6 +15,8 @@ import {
   windowColor,
   signal,
 } from "../../sdk/gui/toolkit.ts";
+import { Box } from "../../sdk/gui/internal/legacy/box.ts";
+import { Widget } from "../../sdk/gui/internal/legacy/widget.ts";
 import type { Dispose, ReadSignal } from "../../sdk/gui/reactive.ts";
 import { list as vfsList, stat as vfsStat, isSharedPath } from "../vfs/index.ts";
 import { APPS } from "../app-registry.ts";

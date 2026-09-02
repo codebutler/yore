@@ -9,8 +9,6 @@
 // Zero app CSS in the view: fluent widget styles only.
 
 import {
-  Window,
-  Box,
   Label,
   Input,
   Toolbar,
@@ -30,6 +28,8 @@ import {
   type ShareStatusInfo,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import { Window } from "../../../sdk/gui/internal/legacy/window.ts";
+import { Box } from "../../../sdk/gui/internal/legacy/box.ts";
 
 // Style/format buttons: [id, glyph, tooltip]. `id` is both the dispatch command
 // (→ opts.onCmd) and the active-state key the driver reflects via setActiveButtons.

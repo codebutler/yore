@@ -77,7 +77,7 @@ import {
   type BurstPanelsCallbacks,
   type BurstPanelsHandle,
 } from "./panels.ts";
-import type { Box } from "../../../sdk/gui/toolkit.ts";
+import type { Box } from "../../../sdk/gui/internal/legacy/box.ts";
 import { createHistory, historyKeydown } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import type { WindowKeySample } from "../../../sdk/platform/window.ts";

@@ -6,7 +6,6 @@ import { refreshIfShowing, tooltip } from "../tooltip.ts";
 import { isMobile } from "../mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
 import {
-  Box,
   Icon,
   RBox as GlyphBox,
   accent,
@@ -18,6 +17,7 @@ import {
   untrack,
   type Signal,
 } from "../../sdk/gui/toolkit.ts";
+import { Box } from "../../sdk/gui/internal/legacy/box.ts";
 import { each } from "../../sdk/gui/internal/reactive.ts";
 import { prefersReducedMotion } from "../../sdk/gui/motion-preference.ts";
 

@@ -5,15 +5,15 @@
 import { isMobile } from "../mobile.ts";
 import { createDesktopBuzz } from "../virtual-desktops.ts";
 import {
-  Box,
   Icon,
-  Widget,
   accent,
   bgWindow,
   computed,
   fg,
   accentColor as borderAccent,
 } from "../../sdk/gui/toolkit.ts";
+import { Box } from "../../sdk/gui/internal/legacy/box.ts";
+import { Widget } from "../../sdk/gui/internal/legacy/widget.ts";
 import { effect } from "../../sdk/gui/reactive.ts";
 import { adoptTaskbarStyles } from "../../sdk/gui/taskbar.ts";
 import { mountToDocumentBody } from "../../sdk/platform/dom.ts";

@@ -37,7 +37,8 @@ import { tooltip } from "../../tooltip.ts";
 import type { SlideViewHandle } from "./view.ts";
 import type { PresentWin } from "./present.ts";
 import { SAVE_DEBOUNCE_MS, UNDO_MAX, stripSlideNav, truncate } from "./slide-model.ts";
-import { Box, FieldLabel, Input, Select, TextArea, Button } from "../../../sdk/gui/toolkit.ts";
+import { FieldLabel, Input, Select, TextArea, Button } from "../../../sdk/gui/toolkit.ts";
+import { Box } from "../../../sdk/gui/internal/legacy/box.ts";
 
 const ERASER = "#ffffff";
 

@@ -3,7 +3,7 @@
 // ordinary application drawing uses the retained Canvas widget. Delete this
 // adapter as the remaining engine hosts move behind renderer capabilities.
 
-import { Widget } from "../gui/toolkit.ts";
+import { Widget } from "../gui/internal/legacy/widget.ts";
 import { effect, signal } from "../gui/reactive.ts";
 import type { Rect } from "./dom.ts";
 

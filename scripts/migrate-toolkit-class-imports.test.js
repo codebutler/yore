@@ -6,9 +6,32 @@ import {
   migrateReactiveHelpersSources,
   migrateWidgetInternalsSources,
   parseArgs,
+  routeLegacyWidgetImportsSource,
 } from "./migrate-toolkit-class-imports.mjs";
 
 describe("migrate-toolkit-class-imports", () => {
+  test("routes legacy widget imports to private modules without renaming app bindings", () => {
+    const before = [
+      'import { Button, Box, Window as AppWindow, type Widget } from "../sdk/gui/toolkit.ts";',
+      "const view: Widget = new Box();",
+      "const win = new AppWindow(chrome).child(view).child(new Button());",
+    ].join("\n");
+    const after = [
+      'import { Button } from "../sdk/gui/toolkit.ts";',
+      'import { Box } from "../sdk/gui/internal/legacy/box.ts";',
+      'import { Window as AppWindow } from "../sdk/gui/internal/legacy/window.ts";',
+      'import { type Widget } from "../sdk/gui/internal/legacy/widget.ts";',
+      "const view: Widget = new Box();",
+      "const win = new AppWindow(chrome).child(view).child(new Button());",
+    ].join("\n");
+
+    const result = routeLegacyWidgetImportsSource("js/example.ts", before);
+
+    expect(result.text).toBe(after);
+    expect(result.unsupported).toEqual([]);
+    expect(routeLegacyWidgetImportsSource("js/example.ts", result.text).changes).toHaveLength(0);
+  });
+
   test("rewrites legacy named imports while preserving local names and syntax", () => {
     const before = [
       'import type { Box, Window as Panel } from "../sdk/gui/toolkit.ts";',
@@ -890,6 +913,7 @@ describe("migrate-toolkit-class-imports", () => {
       renameKernelTerminology: false,
       renameReactiveHelpers: false,
       renameMountApi: false,
+      routeLegacyWidgets: false,
       typedColorsOnly: false,
       paths: ["js/example.tsx"],
     });
@@ -902,6 +926,7 @@ describe("migrate-toolkit-class-imports", () => {
       renameKernelTerminology: false,
       renameReactiveHelpers: false,
       renameMountApi: false,
+      routeLegacyWidgets: false,
       typedColorsOnly: true,
       paths: ["js/example.ts"],
     });
@@ -913,6 +938,7 @@ describe("migrate-toolkit-class-imports", () => {
     expect(parseArgs(["--rename-kernel-terminology"]).renameKernelTerminology).toBe(true);
     expect(parseArgs(["--rename-reactive-helpers"]).renameReactiveHelpers).toBe(true);
     expect(parseArgs(["--rename-mount-api"]).renameMountApi).toBe(true);
+    expect(parseArgs(["--route-legacy-widgets"]).routeLegacyWidgets).toBe(true);
     expect(() => parseArgs(["--nope", "js/example.ts"])).toThrow("unknown argument");
     expect(() => parseArgs(["--helpers-only", "--typed-colors-only", "js/example.ts"])).toThrow(
       "cannot be combined",

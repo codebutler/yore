@@ -12,7 +12,9 @@ import { getMasterVolume, setMasterVolume, isMuted, setMuted, audioProp } from "
 
 import { getEdge } from "./edge.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
-import { accent, bgWindow, Box, fg, Widget } from "../../sdk/gui/toolkit.ts";
+import { accent, bgWindow, fg } from "../../sdk/gui/toolkit.ts";
+import { Box } from "../../sdk/gui/internal/legacy/box.ts";
+import { Widget } from "../../sdk/gui/internal/legacy/widget.ts";
 import type { Dispose } from "../../sdk/gui/reactive.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {

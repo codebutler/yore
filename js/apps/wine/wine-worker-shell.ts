@@ -24,7 +24,7 @@
 // DOM-typed, zero `any`, registered in tsconfig.drivers.json (which also
 // exempts it from the no-DOM gate).
 
-import type { Box } from "../../../sdk/gui/toolkit.ts";
+import type { Box } from "../../../sdk/gui/internal/legacy/box.ts";
 import { mountToolkitWindow } from "../../gui-app.ts";
 import {
   closeWindow,

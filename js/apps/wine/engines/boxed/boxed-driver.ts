@@ -4,7 +4,7 @@
 // Guest wineyore.drv (Wine 11 FS) emits CREATE/FLUSH on /dev/yorewm; host adopts.
 
 import type { WineBootInput, WineCallbacks, WineDriver } from "../../wine-common.ts";
-import type { Box } from "../../../../../sdk/gui/toolkit.ts";
+import type { Box } from "../../../../../sdk/gui/internal/legacy/box.ts";
 import {
   createSockSab,
   createSockReadySab,

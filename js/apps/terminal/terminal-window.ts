@@ -28,12 +28,12 @@ import { notify } from "../../notify.ts";
 import { beep } from "../../audio.ts";
 import { type KeySample } from "../../../sdk/platform/dom.ts";
 import {
-  Box,
   Button,
   accentColor as accent,
   foregroundColor as fg,
   warningColor as warning,
 } from "../../../sdk/gui/toolkit.ts";
+import { Box } from "../../../sdk/gui/internal/legacy/box.ts";
 import { createXtermRenderer } from "./renderer-xterm.ts";
 import { openSession } from "./session.ts";
 import { openShSession } from "../../ash/sh-session.ts";

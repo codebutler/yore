@@ -43,7 +43,8 @@ import {
   onElementDelegated,
   onElementKeys,
 } from "../../../sdk/platform/dom.ts";
-import type { Box, Input } from "../../../sdk/gui/toolkit.ts";
+import type { Input } from "../../../sdk/gui/toolkit.ts";
+import type { Box } from "../../../sdk/gui/internal/legacy/box.ts";
 import { attachEditableText, type TextField } from "../../../sdk/platform/text-input.ts";
 import { createHistory, historyKeydown } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";

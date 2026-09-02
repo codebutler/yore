@@ -233,7 +233,7 @@ import { loadGeom, saveGeom } from "./window-geom-store.ts";
 import type { DocumentCfg } from "./document-window.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
 
-import type { Widget as GuiWidget } from "../sdk/gui/toolkit.ts";
+import type { Widget as GuiWidget } from "../sdk/gui/internal/legacy/widget.ts";
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 
 // The manifest shape mountWindow accepts — one field per documented option

@@ -11,8 +11,6 @@
 // intents.
 
 import {
-  Window,
-  Box,
   RBox as TabBox,
   Label,
   Icon,
@@ -30,6 +28,8 @@ import {
   type WindowChrome,
   type RWidget as Widget,
 } from "../../../sdk/gui/toolkit.ts";
+import { Window } from "../../../sdk/gui/internal/legacy/window.ts";
+import { Box } from "../../../sdk/gui/internal/legacy/box.ts";
 import { tabGlyph, rendererLabel, providerById } from "./terminal-model.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
 

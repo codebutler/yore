@@ -21,7 +21,9 @@
 // sdk/gui stays decoupled from js/: layeredBaseSheets + the keyboard broker
 // are reached via runtime dynamic import().
 
-import { Box, Icon, Span, Widget, em, signal, type ClickInfo } from "./toolkit.ts";
+import { Icon, Span, em, signal, type ClickInfo } from "./toolkit.ts";
+import { Box } from "./internal/legacy/box.ts";
+import { Widget } from "./internal/legacy/widget.ts";
 import {
   EDGE_MARGIN,
   Z_BANDS,

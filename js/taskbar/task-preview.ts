@@ -3,15 +3,8 @@
 // crosses the existing html-canvas boundary.
 
 import { hostsEnabled, captureWindow } from "../html-canvas.ts";
-import {
-  bgWindow,
-  Canvas,
-  fg,
-  Span,
-  Widget,
-  foregroundColor,
-  windowColor,
-} from "../../sdk/gui/toolkit.ts";
+import { bgWindow, Canvas, fg, Span, foregroundColor, windowColor } from "../../sdk/gui/toolkit.ts";
+import { Widget } from "../../sdk/gui/internal/legacy/widget.ts";
 import { taskbarEdge } from "./edge.ts";
 
 const HOVER_DELAY = 320;

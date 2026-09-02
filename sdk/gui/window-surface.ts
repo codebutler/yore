@@ -66,7 +66,9 @@
 // field is public, so the same `el.classList.add("visible")` line that
 // drives a yore-window today drives a WindowSurface unchanged.
 
-import { Box, Icon, Span as RetainedSpan, Widget, type ClickInfo } from "./toolkit.ts";
+import { Icon, Span as RetainedSpan, type ClickInfo } from "./toolkit.ts";
+import { Box } from "./internal/legacy/box.ts";
+import { Widget } from "./internal/legacy/widget.ts";
 import type { WidgetNode } from "./widget-kernel.ts";
 import { Z_BANDS, type ZBand } from "./floating-layer.ts";
 import { snapToCell } from "./drag-math.ts";

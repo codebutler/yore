@@ -8,7 +8,7 @@ import { minimizeWindow } from "../window-actions.ts";
 import { lockScreen } from "../screensaver-orchestrator.ts";
 import { openApp } from "../app-registry.ts";
 import { isWindowClosed } from "../window-manager/window-el.ts";
-import type { Widget } from "../../sdk/gui/toolkit.ts";
+import type { Widget } from "../../sdk/gui/internal/legacy/widget.ts";
 
 function showDesktop() {
   for (const win of listWindows()) {

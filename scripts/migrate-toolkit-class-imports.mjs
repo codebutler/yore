@@ -19,6 +19,12 @@ const LEGACY_TO_RETAINED = new Map([
   ["Window", "RWindow"],
   ["SplitView", "RSplitView"],
 ]);
+const LEGACY_WIDGET_MODULES = new Map([
+  ["Widget", "sdk/gui/internal/legacy/widget.ts"],
+  ["Box", "sdk/gui/internal/legacy/box.ts"],
+  ["Window", "sdk/gui/internal/legacy/window.ts"],
+  ["SplitView", "sdk/gui/internal/legacy/split-view.ts"],
+]);
 const HELPER_ALIASES = new Map([
   ["rAccent", "accent"],
   ["rForeground", "fg"],
@@ -283,6 +289,7 @@ export function parseArgs(args) {
   let renameKernelTerminology = false;
   let renameReactiveHelpers = false;
   let renameMountApi = false;
+  let routeLegacyWidgets = false;
   const paths = [];
   for (const arg of args) {
     if (arg === "--write") write = true;
@@ -294,6 +301,7 @@ export function parseArgs(args) {
     else if (arg === "--rename-kernel-terminology") renameKernelTerminology = true;
     else if (arg === "--rename-reactive-helpers") renameReactiveHelpers = true;
     else if (arg === "--rename-mount-api") renameMountApi = true;
+    else if (arg === "--route-legacy-widgets") routeLegacyWidgets = true;
     else if (arg === "--help" || arg === "-h")
       return {
         help: true,
@@ -305,12 +313,19 @@ export function parseArgs(args) {
         renameKernelTerminology,
         renameReactiveHelpers,
         renameMountApi,
+        routeLegacyWidgets,
         paths,
       };
     else if (arg.startsWith("-")) throw new Error(`unknown argument: ${arg}`);
     else paths.push(arg);
   }
-  if (!paths.length && !renameKernelTerminology && !renameReactiveHelpers && !renameMountApi)
+  if (
+    !paths.length &&
+    !renameKernelTerminology &&
+    !renameReactiveHelpers &&
+    !renameMountApi &&
+    !routeLegacyWidgets
+  )
     throw new Error("at least one .ts or .tsx path is required");
   if (helpersOnly && typedColorsOnly)
     throw new Error("--helpers-only and --typed-colors-only cannot be combined");
@@ -348,6 +363,17 @@ export function parseArgs(args) {
       renameReactiveHelpers)
   )
     throw new Error("--rename-mount-api cannot be combined with another migration mode");
+  if (
+    routeLegacyWidgets &&
+    (helpersOnly ||
+      typedColorsOnly ||
+      renameWidgetExports ||
+      renameWidgetInternals ||
+      renameKernelTerminology ||
+      renameReactiveHelpers ||
+      renameMountApi)
+  )
+    throw new Error("--route-legacy-widgets cannot be combined with another migration mode");
   return {
     help: false,
     write,
@@ -358,6 +384,7 @@ export function parseArgs(args) {
     renameKernelTerminology,
     renameReactiveHelpers,
     renameMountApi,
+    routeLegacyWidgets,
     paths,
   };
 }
@@ -597,6 +624,65 @@ function applyRangeEdits(source, start, end, edits) {
     range,
     edits.map((edit) => ({ ...edit, start: edit.start - start, end: edit.end - start })),
   );
+}
+
+function moduleSpecifierFrom(sourcePath, targetPath) {
+  let specifier = relative(
+    dirname(resolve(root, sourcePath)),
+    resolve(root, targetPath),
+  ).replaceAll("\\", "/");
+  if (!specifier.startsWith(".")) specifier = `./${specifier}`;
+  return specifier;
+}
+
+/** Route only the four DOM-backed compatibility classes out of toolkit.ts.
+ * Local bindings are deliberately preserved; this pass changes ownership,
+ * not application vocabulary or behavior. */
+export function routeLegacyWidgetImportsSource(path, text) {
+  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, sourceKind(path));
+  const edits = [];
+  const unsupported = [];
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement) || !statement.importClause) continue;
+    if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (!isToolkitModuleFrom(path, statement.moduleSpecifier.text)) continue;
+    const bindings = statement.importClause.namedBindings;
+    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    const legacy = bindings.elements.filter((element) =>
+      LEGACY_WIDGET_MODULES.has(importedText(element)),
+    );
+    if (!legacy.length) continue;
+    const statementText = text.slice(statement.getStart(), statement.end);
+    if (/\/\/|\/\*/.test(statementText)) {
+      unsupported.push(
+        `${path}: commented legacy toolkit import cannot be safely split mechanically`,
+      );
+      continue;
+    }
+    if (statement.importClause.name || statement.attributes || statement.assertClause) {
+      unsupported.push(`${path}: decorated legacy toolkit import cannot be safely split`);
+      continue;
+    }
+    const remaining = bindings.elements.filter((element) => !legacy.includes(element));
+    const quote = text[statement.moduleSpecifier.getStart()] || '"';
+    const importKeyword = statement.importClause.isTypeOnly ? "import type" : "import";
+    const routed = legacy.map((element) => {
+      const imported = importedText(element);
+      const target = moduleSpecifierFrom(path, LEGACY_WIDGET_MODULES.get(imported));
+      return `${importKeyword} { ${text.slice(element.getStart(), element.end)} } from ${quote}${target}${quote};`;
+    });
+    const replacement = remaining.length
+      ? `${importKeyword} { ${remaining.map((element) => text.slice(element.getStart(), element.end)).join(", ")} } from ${text.slice(statement.moduleSpecifier.getStart(), statement.moduleSpecifier.end)};\n${routed.join("\n")}`
+      : routed.join("\n");
+    edits.push({
+      start: statement.getStart(),
+      end: statement.end,
+      replacement,
+      before: statementText,
+      after: replacement,
+    });
+  }
+  return { text: applyEdits(text, edits), changes: edits, unsupported };
 }
 function widgetImportChange(element, source) {
   const imported = importedText(element);
@@ -2126,12 +2212,14 @@ export function migrateSource(
     renameWidgetInternals = false,
     renameKernelTerminology = false,
     renameReactiveHelpers = false,
+    routeLegacyWidgets = false,
   } = {},
 ) {
   if (renameWidgetExports) return migrateWidgetSource(path, text);
   if (renameWidgetInternals) return migrateWidgetInternalsSource(path, text);
   if (renameKernelTerminology) return migrateKernelTerminologySource(path, text);
   if (renameReactiveHelpers) return migrateReactiveHelpersSource(path, text);
+  if (routeLegacyWidgets) return routeLegacyWidgetImportsSource(path, text);
   typedColorsOnly ||= renameTypedColors;
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, sourceKind(path));
   const imports = source.statements.filter(
@@ -2607,11 +2695,15 @@ export function migrateFiles(
     renameKernelTerminology = false,
     renameReactiveHelpers = false,
     renameMountApi = false,
+    routeLegacyWidgets = false,
   } = {},
 ) {
   typedColorsOnly ||= renameTypedColors;
   const files = inputs.map((input) =>
-    resolveInputPath(input, renameKernelTerminology || renameReactiveHelpers || renameMountApi),
+    resolveInputPath(
+      input,
+      renameKernelTerminology || renameReactiveHelpers || renameMountApi || routeLegacyWidgets,
+    ),
   );
   if (renameKernelTerminology) {
     const selected = files.length ? files : null;
@@ -2726,6 +2818,31 @@ export function migrateFiles(
     if (write) for (const result of results) writeFileSync(result.path, result.after);
     return results;
   }
+  if (routeLegacyWidgets) {
+    const selectedFiles = files.length ? files : trackedProjectFiles();
+    const results = [];
+    for (const path of selectedFiles) {
+      const before = readFileSync(path, "utf8");
+      const result = routeLegacyWidgetImportsSource(path, before);
+      if (!result.changes.length && !result.unsupported.length) continue;
+      const relativePath = relative(root, path);
+      results.push({
+        path,
+        relativePath,
+        before,
+        after: result.text,
+        changes: result.changes,
+        unsupported: result.unsupported,
+        diff: displayDiff(relativePath, before, result.text, result.changes),
+      });
+    }
+    if (write && results.some((result) => result.unsupported.length))
+      throw new MigrationError(
+        "--route-legacy-widgets refused to write because unsupported imports remain",
+      );
+    if (write) for (const result of results) writeFileSync(result.path, result.after);
+    return results;
+  }
   const results = [];
   for (const path of files) {
     const before = readFileSync(path, "utf8");
@@ -2734,6 +2851,7 @@ export function migrateFiles(
       typedColorsOnly,
       renameWidgetExports,
       renameReactiveHelpers,
+      routeLegacyWidgets,
     });
     if (!result.changes.length && !result.unsupported.length) continue;
     const relativePath = relative(root, path);
@@ -2752,9 +2870,9 @@ export function migrateFiles(
 }
 function usage() {
   return [
-    "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] [--helpers-only|--typed-colors-only|--rename-widget-exports|--rename-widget-internals|--rename-kernel-terminology|--rename-reactive-helpers|--rename-mount-api] [<file.ts|file.tsx|file.js|file.mjs>...]",
+    "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] [--helpers-only|--typed-colors-only|--rename-widget-exports|--rename-widget-internals|--rename-kernel-terminology|--rename-reactive-helpers|--rename-mount-api|--route-legacy-widgets] [<file.ts|file.tsx|file.js|file.mjs>...]",
     "",
-    "Canonicalizes named imports from sdk/gui/widgets/*.ts to sdk/gui/toolkit.ts, normalizes unaliased R*/r* bindings, and migrates legacy toolkit names. --typed-colors-only renames public r* color imports/properties to semantic *Color names while preserving local bindings. --rename-widget-exports renames public toolkit R* imports/properties to natural names, preserving locals; the four legacy class collisions remain unchanged. --rename-widget-internals uses TypeScript symbol renames across the sdk/gui TypeScript tree (pass sdk/gui paths) and preserves the four toolkit compatibility aliases. --rename-kernel-terminology uses compiler-aware exact-symbol renames across tracked .ts/.tsx/.js/.mjs sources; with no paths it plans the full tracked source scope. --rename-reactive-helpers uses compiler-aware exact-symbol renames for bindRetained/retainedEach; with no paths it plans the full tracked source scope. --rename-mount-api uses compiler-aware exact-symbol renames for retained mount APIs and rewrites relative TypeScript module literals. Default mode prints a stable plan; --write edits files.",
+    "Canonicalizes named imports from sdk/gui/widgets/*.ts to sdk/gui/toolkit.ts, normalizes unaliased R*/r* bindings, and migrates legacy toolkit names. --typed-colors-only renames public r* color imports/properties to semantic *Color names while preserving local bindings. --rename-widget-exports renames public toolkit R* imports/properties to natural names, preserving locals; the four legacy class collisions remain unchanged. --rename-widget-internals uses TypeScript symbol renames across the sdk/gui TypeScript tree (pass sdk/gui paths) and preserves the four toolkit compatibility aliases. --rename-kernel-terminology uses compiler-aware exact-symbol renames across tracked .ts/.tsx/.js/.mjs sources; with no paths it plans the full tracked source scope. --rename-reactive-helpers uses compiler-aware exact-symbol renames for bindRetained/retainedEach; with no paths it plans the full tracked source scope. --rename-mount-api uses compiler-aware exact-symbol renames for retained mount APIs and rewrites relative TypeScript module literals. --route-legacy-widgets moves the four DOM-backed compatibility imports from toolkit.ts to private legacy modules without changing local bindings. Default mode prints a stable plan; --write edits files.",
   ].join("\n");
 }
 function main() {
@@ -2778,6 +2896,7 @@ function main() {
       renameKernelTerminology: options.renameKernelTerminology,
       renameReactiveHelpers: options.renameReactiveHelpers,
       renameMountApi: options.renameMountApi,
+      routeLegacyWidgets: options.routeLegacyWidgets,
     });
     const mode = options.write ? "updated" : "would update";
     console.log(

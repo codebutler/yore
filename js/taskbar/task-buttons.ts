@@ -2,7 +2,6 @@
 // remains the source of truth for which windows exist and what they do.
 
 import {
-  Box,
   Button,
   Glyph,
   Icon,
@@ -17,8 +16,9 @@ import {
   percent,
   RBox,
   signal,
-  Widget,
 } from "../../sdk/gui/toolkit.ts";
+import { Box } from "../../sdk/gui/internal/legacy/box.ts";
+import { Widget } from "../../sdk/gui/internal/legacy/widget.ts";
 import type { Signal } from "../../sdk/gui/toolkit.ts";
 import { each, bindWidget } from "../../sdk/gui/internal/reactive.ts";
 import { on as busOn } from "../bus.ts";

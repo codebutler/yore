@@ -15,7 +15,7 @@ import { storage } from "../app-state.ts";
 import { emit } from "../bus.ts";
 import { isMobile } from "../mobile.ts";
 import { signal, type ReadSignal } from "../../sdk/gui/reactive.ts";
-import type { Widget } from "../../sdk/gui/toolkit.ts";
+import type { Widget } from "../../sdk/gui/internal/legacy/widget.ts";
 import type { Dispose } from "../../sdk/platform/dom.ts";
 
 export const TOPIC_EDGE = "yore.taskbar.edge";

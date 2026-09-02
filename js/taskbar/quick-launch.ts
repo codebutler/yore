@@ -17,7 +17,6 @@ import { isMobile } from "../mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {
-  Box,
   RBox as PinBox,
   Glyph,
   accent as legacyAccent,
@@ -30,6 +29,7 @@ import {
   bindWidget,
   type Signal,
 } from "../../sdk/gui/toolkit.ts";
+import { Box } from "../../sdk/gui/internal/legacy/box.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items));

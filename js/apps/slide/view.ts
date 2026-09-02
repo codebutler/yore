@@ -12,8 +12,6 @@
 // the driver's adopted sheet.
 
 import {
-  Window,
-  Box,
   RBox,
   Label,
   Toolbar,
@@ -33,6 +31,8 @@ import {
   type ShareStatusInfo,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
+import { Window } from "../../../sdk/gui/internal/legacy/window.ts";
+import { Box } from "../../../sdk/gui/internal/legacy/box.ts";
 import { TOOLS, PAINT_TOOLS } from "./slide-model.ts";
 
 export interface SlideViewOpts {

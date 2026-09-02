@@ -50,7 +50,8 @@ import { dropOnFolder } from "./drop-action.ts";
 import { extractDropFiles, importDropFilesInto } from "./external-drop.ts";
 import { openIconMenu, openFolderMenu } from "./icon-menu.ts";
 import { isDropletEntry } from "./scripting/droplet-manifest.ts";
-import type { Box, IconGrid, IconGridKeyInput } from "../sdk/gui/toolkit.ts";
+import type { IconGrid, IconGridKeyInput } from "../sdk/gui/toolkit.ts";
+import type { Box } from "../sdk/gui/internal/legacy/box.ts";
 // `sdk/gui/toolkit.ts` (DataTable in list mode, IconGrid in icon mode) is
 // loaded lazily at the point of use.
 

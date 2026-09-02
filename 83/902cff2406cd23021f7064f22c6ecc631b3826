@@ -1,0 +1,78 @@
+js/app-mount.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 236
+js/taskbar/index.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 15-16
+js/gui-app.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 14-16
+sdk/gui/menu.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 24-26
+js/taskbar/quick-launch.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 32
+scripts/check-public-toolkit-api-allowlist.mjs
+  s_0599f212d2213c::t_0e00b4992d3fc6 13
+scripts/migrate-toolkit-class-imports.test.js
+  s_0599f212d2213c::t_f1e4ca30d980c8 9,13-34,916,929,941
+js/taskbar/context-menu.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 11
+js/apps/filer/view.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 30-32
+js/taskbar/task-buttons.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 20-21
+js/apps/terminal/terminal-window.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 36
+js/taskbar/task-preview.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 6-7
+js/apps/slide/slide-window.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 40-41
+js/folder-view.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 53-54
+js/apps/wine/view.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 35-36
+scripts/migrate-toolkit-class-imports.mjs
+  s_0599f212d2213c::t_778109df8a6dfe 22-27,292,304,316,322-328,366-376,387,628-629,634-686,2215,2222,2698,2703-2706,2821-2845,2854,2873,2875,2899
+  s_0599f212d2213c::t_26cb2f4d46dfa4 630-633
+js/taskbar/edge.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 18
+js/taskbar/volume.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 15-17
+js/apps/burst/view.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 31-33
+js/apps/sheet/view.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 31-32
+js/apps/wine/wine-worker-shell.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 27
+js/apps/burst/burst-window.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 80
+sdk/platform/native-canvas-widget.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 6
+js/apps/terminal/view.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 31-32
+js/apps/wine/engines/boxed/boxed-driver.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 7
+js/taskbar/start-menu.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 18-19
+js/taskbar/tray.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 20
+sdk/gui/window-surface.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 69-71
+js/apps/sheet/sheet-window.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 46-47
+js/apps/slide/view.ts
+  s_0599f212d2213c::t_7671d7cc93dfe7 34-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "83902cff2406cd23021f7064f22c6ecc631b3826",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

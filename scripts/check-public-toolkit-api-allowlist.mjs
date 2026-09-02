@@ -282,29 +282,6 @@ export const ALLOWED_PUBLIC_SIGNATURE_FINDINGS = new Set([
  * catches a new binding in an already-known module as well as a new path.
  */
 export const ALLOWED_APP_IMPLEMENTATION_IMPORTS = new Map([
-  ["js/apps/chopper/input.ts|../../../sdk/gui/widgets/canvas.ts", ["RCanvas=Canvas"]],
-  ["js/apps/chopper/view.ts|../../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
-  ["js/apps/chopper/view.ts|../../../sdk/gui/widgets/button.ts", ["RButton=Button"]],
-  ["js/apps/chopper/view.ts|../../../sdk/gui/widgets/canvas.ts", ["RCanvas=Canvas"]],
-  ["js/apps/chopper/view.ts|../../../sdk/gui/widgets/icon.ts", ["RIcon=Icon"]],
-  ["js/apps/chopper/view.ts|../../../sdk/gui/widgets/span.ts", ["RSpan=Span"]],
-  ["js/apps/chopper/view.ts|../../../sdk/gui/widgets/status-bar.ts", ["RStatusBar=StatusBar"]],
-  ["js/apps/chopper/view.ts|../../../sdk/gui/widgets/tool-button.ts", ["RToolButton=ToolButton"]],
-  ["js/apps/chopper/view.ts|../../../sdk/gui/widgets/toolbar.ts", ["RToolbar=Toolbar"]],
-  [
-    "js/apps/chopper/view.ts|../../../sdk/gui/widgets/widget.ts",
-    [
-      "fr=fr",
-      "percent=percent",
-      "px=px",
-      "rAccent=rAccent",
-      "rBackground=rBackground",
-      "rForeground=rForeground",
-      "rTransparent=rTransparent",
-      "rWindow=rWindow",
-    ],
-  ],
-  ["js/apps/chopper/view.ts|../../../sdk/gui/widgets/window.ts", ["RWindow=Window"]],
   ["js/apps/executor/executor-window.ts|../../../sdk/gui/widgets/box.ts", ["RBox=Box"]],
   ["js/apps/executor/executor-window.ts|../../../sdk/gui/widgets/canvas.ts", ["RCanvas=Canvas"]],
   ["js/apps/executor/executor-window.ts|../../../sdk/gui/widgets/widget.ts", ["rHex=rHex"]],

@@ -4,25 +4,25 @@
 
 import { mountView } from "../../../sdk/gui/view.ts";
 import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
-import { RWindow as Window } from "../../../sdk/gui/widgets/window.ts";
-import { RBox as Box } from "../../../sdk/gui/widgets/box.ts";
-import { RCanvas as Canvas } from "../../../sdk/gui/widgets/canvas.ts";
-import { RButton as Button } from "../../../sdk/gui/widgets/button.ts";
-import { RToolButton as ToolButton } from "../../../sdk/gui/widgets/tool-button.ts";
-import { RToolbar as Toolbar } from "../../../sdk/gui/widgets/toolbar.ts";
-import { RStatusBar as StatusBar } from "../../../sdk/gui/widgets/status-bar.ts";
-import { RIcon as Icon } from "../../../sdk/gui/widgets/icon.ts";
-import { RSpan as Span } from "../../../sdk/gui/widgets/span.ts";
 import {
+  RWindow as Window,
+  RBox as Box,
+  RCanvas as Canvas,
+  RButton as Button,
+  RToolButton as ToolButton,
+  RToolbar as Toolbar,
+  RStatusBar as StatusBar,
+  RIcon as Icon,
+  RSpan as Span,
   fr,
   percent,
   px,
-  rAccent,
-  rBackground,
-  rForeground,
-  rTransparent,
-  rWindow,
-} from "../../../sdk/gui/widgets/widget.ts";
+  rAccent as accent,
+  rBackground as background,
+  rForeground as fg,
+  rTransparent as transparent,
+  rWindow as bgWindow,
+} from "../../../sdk/gui/toolkit.ts";
 import type { LobbyHost } from "./lobby.ts";
 
 const ORDER_ROWS = [
@@ -105,15 +105,15 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
       .controlId("chopper-funds-value")
       .displayFont()
       .size(13)
-      .color(rForeground(0.85));
+      .color(fg(0.85));
     const alerts = new Span()
       .growAuto()
       .clip()
       .nowrap()
       .mono()
       .size(13)
-      .color(rAccent(0.95))
-      .textShadow(rAccent(0.4), 0, 0, 4);
+      .color(accent(0.95))
+      .textShadow(accent(0.4), 0, 0, 4);
     const toolbar = new Toolbar()
       .gap(6)
       .children([newGameButton, pauseButton, muteButton])
@@ -124,7 +124,7 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
           .block()
           .displayFont()
           .size(13)
-          .color(rForeground(0.85))
+          .color(fg(0.85))
           .letterSpacing(0.06)
           .text("FUNDS ")
           .child(funds),
@@ -132,12 +132,7 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
       .child(alerts);
 
     const radar = new Canvas().block().wFull().h(28);
-    const radarBand = new Box()
-      .flexNone()
-      .h(28)
-      .bg(rForeground(0.06))
-      .borderBottom(rForeground(0.18))
-      .child(radar);
+    const radarBand = new Box().flexNone().h(28).bg(fg(0.06)).borderBottom(fg(0.18)).child(radar);
 
     const battlefield = new Canvas().absolute().inset().fill().block().keepFocused();
     const orderButtons = new Map<string, Button>();
@@ -150,16 +145,16 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
         .minW(0)
         .padY(4)
         .padX(8)
-        .bg(rTransparent())
-        .border(rForeground(0.2))
-        .color(rForeground(0.95))
+        .bg(transparent())
+        .border(fg(0.2))
+        .color(fg(0.95))
         .mono()
         .size(13)
         .align("left")
-        .hover((style) => style.bg(rAccent(0.16)))
-        .child(new Span(hotkey).color(rAccent(0.9)))
+        .hover((style) => style.bg(accent(0.16)))
+        .child(new Span(hotkey).color(accent(0.9)))
         .child(new Span(label))
-        .child(new Span(String(cost)).align("right").color(rForeground(0.7)))
+        .child(new Span(String(cost)).align("right").color(fg(0.7)))
         .onClick(() => actions.onOrder(unit));
       orderButtons.set(unit, button);
       orderList.child(button);
@@ -173,10 +168,10 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
       .w(220)
       .padY(8)
       .padX(10)
-      .bg(rBackground(0.88))
-      .border(rForeground(0.3))
+      .bg(background(0.88))
+      .border(fg(0.3))
       .mono()
-      .color(rForeground(0.95))
+      .color(fg(0.95))
       .hidden()
       .child(
         new Span("ORDER UNITS")
@@ -186,31 +181,29 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
           .align("center")
           .padB(4)
           .mB(6)
-          .borderBottom(rForeground(0.18)),
+          .borderBottom(fg(0.18)),
       )
       .child(orderList)
-      .child(
-        new Span("Tab to close").block().mT(6).size(11).align("center").color(rForeground(0.45)),
-      );
+      .child(new Span("Tab to close").block().mT(6).size(11).align("center").color(fg(0.45)));
 
     const menuTitle = new Span()
       .size(22)
       .letterSpacing(0.06)
       .align("center")
       .mB(6)
-      .color(rAccent(0.95));
+      .color(accent(0.95));
     const menuButton = (action: ChopperMenuAction, label: string) =>
       new Button(label)
         .minW(0)
         .padY(6)
         .padX(10)
-        .bg(rTransparent())
-        .border(rForeground(0.25))
-        .color(rForeground(0.95))
+        .bg(transparent())
+        .border(fg(0.25))
+        .color(fg(0.95))
         .mono()
         .size(14)
         .align("left")
-        .hover((style) => style.bg(rAccent(0.15)))
+        .hover((style) => style.bg(accent(0.15)))
         .onClick(() => actions.onMenuAction(action));
     const resumeButton = menuButton("resume", "Resume");
     const menuCard = new Box()
@@ -219,8 +212,8 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
       .padY(16)
       .padX(20)
       .minW(260)
-      .bg(rBackground(0.95))
-      .border(rForeground(0.3))
+      .bg(background(0.95))
+      .border(fg(0.3))
       .children([
         menuTitle,
         resumeButton,
@@ -236,28 +229,24 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
       .flexRow()
       .items("center")
       .justify("center")
-      .bg(rBackground(0.7))
+      .bg(background(0.7))
       .mono()
       .child(menuCard);
 
-    const peers = new Box().h(120).scrollY().border(rForeground(0.15)).semantics({ role: "list" });
-    const matches = new Box()
-      .h(120)
-      .scrollY()
-      .border(rForeground(0.15))
-      .semantics({ role: "list" });
-    const lobbyStatus = new Span().size(12).align("center").color(rForeground(0.6));
+    const peers = new Box().h(120).scrollY().border(fg(0.15)).semantics({ role: "list" });
+    const matches = new Box().h(120).scrollY().border(fg(0.15)).semantics({ role: "list" });
+    const lobbyStatus = new Span().size(12).align("center").color(fg(0.6));
     const lobbyAction = (label: string, run: () => void) =>
       new Button(label)
         .minW(0)
         .padY(6)
         .padX(10)
-        .bg(rTransparent())
-        .border(rForeground(0.25))
-        .color(rForeground(0.95))
+        .bg(transparent())
+        .border(fg(0.25))
+        .color(fg(0.95))
         .mono()
         .size(14)
-        .hover((style) => style.bg(rAccent(0.15)))
+        .hover((style) => style.bg(accent(0.15)))
         .onClick(run);
     const lobbyCard = new Box()
       .flexCol()
@@ -265,14 +254,14 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
       .padY(16)
       .padX(20)
       .minW(420)
-      .bg(rBackground(0.95))
-      .border(rForeground(0.3))
+      .bg(background(0.95))
+      .border(fg(0.3))
       .child(
         new Span("NET BATTLE LOBBY")
           .size(22)
           .letterSpacing(0.06)
           .align("center")
-          .color(rAccent(0.95)),
+          .color(accent(0.95)),
       )
       .child(
         new Box()
@@ -286,19 +275,14 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
                   .mB(4)
                   .size(11)
                   .letterSpacing(0.18)
-                  .color(rForeground(0.6)),
+                  .color(fg(0.6)),
               )
               .child(peers),
           )
           .child(
             new Box()
               .child(
-                new Span("OPEN MATCHES")
-                  .block()
-                  .mB(4)
-                  .size(11)
-                  .letterSpacing(0.18)
-                  .color(rForeground(0.6)),
+                new Span("OPEN MATCHES").block().mB(4).size(11).letterSpacing(0.18).color(fg(0.6)),
               )
               .child(matches),
           ),
@@ -319,7 +303,7 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
       .flexRow()
       .items("center")
       .justify("center")
-      .bg(rBackground(0.85))
+      .bg(background(0.85))
       .mono()
       .hidden()
       .child(lobbyCard);
@@ -331,12 +315,12 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
       .gap(12)
       .hidden()
       .child(soloTitle)
-      .child(new Span("Click to play again").size(18).color(rForeground(0.7)));
+      .child(new Span("Click to play again").size(18).color(fg(0.7)));
     const countdown = new Span().size(120).letterSpacing(0.04).lineHeight(1).hidden();
     const matchTitle = new Span().size(56).letterSpacing(0.06);
     const rematchButton = resultButton("REMATCH").onClick(() => rematchAction());
     const exitButton = resultButton("EXIT").onClick(() => exitMatchAction());
-    const vote = new Span().size(16).color(rForeground(0.7)).mT(4).minH(20);
+    const vote = new Span().size(16).color(fg(0.7)).mT(4).minH(20);
     const matchResult = new Box()
       .flexCol()
       .items("center")
@@ -353,10 +337,10 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
       .items("center")
       .justify("center")
       .gap(12)
-      .bg(rBackground(0.65))
+      .bg(background(0.65))
       .backdropBlur(2)
       .mono()
-      .color(rForeground(0.95))
+      .color(fg(0.95))
       .cursor("pointer")
       .hidden()
       .children([solo, countdown, matchResult])
@@ -368,9 +352,9 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
       .minH(0)
       .clip()
       .linearGradient(180, [
-        { color: rAccent(0.08), position: 0 },
-        { color: rForeground(0.04), position: 0.7 },
-        { color: rForeground(0.18), position: 1 },
+        { color: accent(0.08), position: 0 },
+        { color: fg(0.04), position: 0.7 },
+        { color: fg(0.18), position: 1 },
       ])
       .children([battlefield, orderPanel, overlay, menu, lobby]);
 
@@ -393,8 +377,8 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
       .fill()
       .minW(640)
       .minH(400)
-      .bg(rWindow())
-      .color(rForeground())
+      .bg(bgWindow())
+      .color(fg())
       .children([toolbar, radarBand, stage, statusbar]);
 
     let peerRows: Box[] = [];
@@ -420,9 +404,9 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
               .minW(0)
               .padY(2)
               .padX(6)
-              .bg(rTransparent())
-              .border(rAccent(0.5))
-              .color(rAccent(0.95))
+              .bg(transparent())
+              .border(accent(0.5))
+              .color(accent(0.95))
               .mono()
               .size(12)
               .onClick(() => onJoin(matchId)),
@@ -510,7 +494,7 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
         rematchAction = rematch;
         exitMatchAction = exit;
         matchTitle.text(won ? "VICTORY" : "DEFEAT");
-        rematchButton.disabled(false).border(rForeground(0.4)).color(rForeground(0.95));
+        rematchButton.disabled(false).border(fg(0.4)).color(fg(0.95));
         vote.text("");
         solo.hidden();
         countdown.hidden();
@@ -520,8 +504,8 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
       setRematchState(voted, text) {
         rematchButton
           .disabled(voted)
-          .border(rForeground(voted ? 0.85 : 0.4))
-          .color(rForeground(voted ? 0.6 : 0.95));
+          .border(fg(voted ? 0.85 : 0.4))
+          .color(fg(voted ? 0.6 : 0.95));
         vote.text(text);
       },
     };
@@ -533,17 +517,17 @@ function resultButton(label: string): Button {
     .minW(0)
     .padY(6)
     .padX(18)
-    .bg(rBackground(0.7))
-    .border(rForeground(0.4))
-    .color(rForeground(0.95))
+    .bg(background(0.7))
+    .border(fg(0.4))
+    .color(fg(0.95))
     .mono()
     .size(22)
     .letterSpacing(0.1)
-    .hover((style) => style.bg(rForeground(0.15)));
+    .hover((style) => style.bg(fg(0.15)));
 }
 
 function meterFill(): Box {
-  return new Box().block().hFull().wFull().bg(rForeground(0.85)).motion(["width"], 120, "linear");
+  return new Box().block().hFull().wFull().bg(fg(0.85)).motion(["width"], 120, "linear");
 }
 
 function statRoot(label: string): Span {
@@ -553,26 +537,19 @@ function statRoot(label: string): Span {
     .gap(6)
     .mono()
     .size(12)
-    .color(rForeground(0.7))
+    .color(fg(0.7))
     .letterSpacing(0.1)
     .child(new Span(label).size(10).letterSpacing(0.18));
 }
 
 function barStat(label: string, fill: Box): Span {
   return statRoot(label).child(
-    new Span()
-      .inlineBlock()
-      .relative()
-      .w(80)
-      .h(8)
-      .bg(rForeground(0.12))
-      .border(rForeground(0.3))
-      .child(fill),
+    new Span().inlineBlock().relative().w(80).h(8).bg(fg(0.12)).border(fg(0.3)).child(fill),
   );
 }
 
 function valueStat(label: string, initial: string): { root: Span; value: Span } {
-  const value = new Span(initial).displayFont().size(13).color(rForeground(0.95));
+  const value = new Span(initial).displayFont().size(13).color(fg(0.95));
   return { root: statRoot(label).child(value), value };
 }
 
@@ -584,7 +561,7 @@ function listRow(label: string, trailing: string | Button): Box {
     .padY(4)
     .padX(6)
     .size(13)
-    .borderBottom(rForeground(0.08))
+    .borderBottom(fg(0.08))
     .child(new Span(label))
     .child(typeof trailing === "string" ? new Span(trailing) : trailing);
 }

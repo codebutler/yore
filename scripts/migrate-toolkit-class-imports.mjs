@@ -33,6 +33,21 @@ const HELPER_ALIASES = new Map([
   ["rDanger", "danger"],
   ["rInherit", "inherit"],
 ]);
+const HELPER_COLLISION_ALIASES = new Map([
+  ["rAccent", "accentColor"],
+  ["rForeground", "foregroundColor"],
+  ["rBackground", "backgroundColor"],
+  ["rWindow", "windowColor"],
+  ["rButton", "buttonColor"],
+  ["rInput", "inputColor"],
+  ["rRgb", "rgbColor"],
+  ["rHex", "hexColor"],
+  ["rTransparent", "transparentColor"],
+  ["rSuccess", "successColor"],
+  ["rWarning", "warningColor"],
+  ["rDanger", "dangerColor"],
+  ["rInherit", "inheritColor"],
+]);
 const TOOLKIT_SUFFIX = "sdk/gui/toolkit.ts";
 const root = process.cwd();
 
@@ -115,15 +130,17 @@ const TOOLKIT_EXPORTS = toolkitExports();
 
 export function parseArgs(args) {
   let write = false;
+  let helpersOnly = false;
   const paths = [];
   for (const arg of args) {
     if (arg === "--write") write = true;
-    else if (arg === "--help" || arg === "-h") return { help: true, write, paths };
+    else if (arg === "--helpers-only") helpersOnly = true;
+    else if (arg === "--help" || arg === "-h") return { help: true, write, helpersOnly, paths };
     else if (arg.startsWith("-")) throw new Error(`unknown argument: ${arg}`);
     else paths.push(arg);
   }
   if (!paths.length) throw new Error("at least one .ts or .tsx path is required");
-  return { help: false, write, paths };
+  return { help: false, write, helpersOnly, paths };
 }
 function isInsideRoot(path) {
   const rel = relative(root, path);
@@ -185,9 +202,9 @@ function legacyChange(element, source) {
     : `${replacementName} as ${element.name.text}`;
   return { start: imported.getStart(), end: imported.end, replacement, before, after: replacement };
 }
-function semanticElement(element, source) {
+function semanticElement(element, source, selectedAlias) {
   const imported = importedText(element);
-  const alias = naturalAlias(imported);
+  const alias = selectedAlias ?? naturalAlias(imported);
   if (!alias || element.propertyName) return source.slice(element.getStart(), element.end);
   const raw = source.slice(element.name.getStart(), element.name.end);
   const name = ts.isStringLiteral(element.name)
@@ -195,9 +212,9 @@ function semanticElement(element, source) {
     : raw;
   return `${name} as ${alias}`;
 }
-function semanticName(element, source) {
+function semanticName(element, source, selectedAlias) {
   const imported = importedText(element);
-  const alias = naturalAlias(imported);
+  const alias = selectedAlias ?? naturalAlias(imported);
   if (!alias || element.propertyName)
     return source.slice(element.name.getStart(), element.name.end);
   const raw = source.slice(element.name.getStart(), element.name.end);
@@ -206,12 +223,13 @@ function semanticName(element, source) {
     : raw;
   return `${name} as ${alias}`;
 }
-function canonicalElementChange(element, source) {
-  const legacy = legacyChange(element, source);
+function canonicalElementChange(element, source, selectedAlias, allowLegacy = true) {
+  const legacy = allowLegacy ? legacyChange(element, source) : null;
   if (legacy) return legacy;
-  if (element.propertyName || !naturalAlias(importedText(element))) return null;
+  const alias = selectedAlias ?? (allowLegacy ? naturalAlias(importedText(element)) : null);
+  if (element.propertyName || !alias) return null;
   const before = source.slice(element.name.getStart(), element.name.end);
-  const replacement = semanticName(element, source);
+  const replacement = semanticName(element, source, alias);
   return before === replacement
     ? null
     : {
@@ -323,7 +341,7 @@ function checkExport(element, statement) {
     );
 }
 
-export function migrateSource(path, text) {
+export function migrateSource(path, text, { helpersOnly = false } = {}) {
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, sourceKind(path));
   const imports = source.statements.filter(
     (statement) => ts.isImportDeclaration(statement) && statement.importClause,
@@ -360,6 +378,34 @@ export function migrateSource(path, text) {
     ts.forEachChild(node, collectDeclarations);
   };
   collectDeclarations(source);
+  const aliasCandidate = (imported) =>
+    helpersOnly ? (HELPER_ALIASES.get(imported) ?? null) : naturalAlias(imported);
+  const reservedNames = new Set(declaredNames);
+  for (const record of imports) {
+    const bindings = record.importClause?.namedBindings;
+    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    for (const element of bindings.elements) {
+      if (element.propertyName || !aliasCandidate(importedText(element)))
+        reservedNames.add(localText(element));
+    }
+  }
+  const selectedAliases = new Map();
+  for (const record of imports) {
+    const bindings = record.importClause?.namedBindings;
+    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    for (const element of bindings.elements) {
+      if (element.propertyName) continue;
+      const imported = importedText(element);
+      const preferred = aliasCandidate(imported);
+      if (!preferred) continue;
+      const fallback = HELPER_COLLISION_ALIASES.get(imported);
+      const selected = reservedNames.has(preferred) && fallback ? fallback : preferred;
+      selectedAliases.set(element, selected);
+      reservedNames.add(selected);
+    }
+  }
+  const aliasOf = (element) =>
+    selectedAliases.get(element) ?? aliasCandidate(importedText(element));
   let language;
   const getLanguage = () => (language ??= createLanguageService(path, text));
   for (const statement of imports) {
@@ -373,7 +419,7 @@ export function migrateSource(path, text) {
       }
       continue;
     }
-    const canonical = canonicalWidgetModule(module);
+    const canonical = helpersOnly ? null : canonicalWidgetModule(module);
     if (!canonical) continue;
     if (!bindings || !ts.isNamedImports(bindings))
       throw new MigrationError(
@@ -404,12 +450,13 @@ export function migrateSource(path, text) {
     for (const element of bindings.elements) {
       const imported = importedText(element);
       const module = ts.isStringLiteral(record.moduleSpecifier) ? record.moduleSpecifier.text : "";
-      const effective = isToolkitModule(module)
-        ? (LEGACY_TO_RETAINED.get(imported) ?? imported)
-        : imported;
+      const effective =
+        isToolkitModule(module) && !helpersOnly
+          ? (LEGACY_TO_RETAINED.get(imported) ?? imported)
+          : imported;
       const local =
         isToolkitModule(module) && !element.propertyName
-          ? (naturalAlias(imported) ?? localText(element))
+          ? (aliasOf(element) ?? localText(element))
           : localText(element);
       const item = {
         imported: effective,
@@ -434,7 +481,7 @@ export function migrateSource(path, text) {
     for (const element of bindings.elements) {
       if (element.propertyName) continue;
       const imported = importedText(element);
-      const local = naturalAlias(imported) ?? localText(element);
+      const local = aliasOf(element) ?? localText(element);
       if (local === localText(element)) continue;
       if (declaredNames.has(local))
         throw new MigrationError(
@@ -457,7 +504,7 @@ export function migrateSource(path, text) {
       const imported = importedText(element);
       const local = element.propertyName
         ? localText(element)
-        : (naturalAlias(imported) ?? localText(element));
+        : (aliasOf(element) ?? localText(element));
       const wanted = {
         imported,
         local,
@@ -511,7 +558,7 @@ export function migrateSource(path, text) {
     const originalInterior = text.slice(bindings.getStart() + 1, bindings.end - 1);
     let interior = originalInterior;
     const oldEdits = bindings.elements.flatMap((element) => {
-      const change = canonicalElementChange(element, text);
+      const change = canonicalElementChange(element, text, aliasOf(element), !helpersOnly);
       return change ? [change] : [];
     });
     interior = applyRangeEdits(text, bindings.getStart() + 1, bindings.end - 1, oldEdits);
@@ -525,7 +572,7 @@ export function migrateSource(path, text) {
         const effective = LEGACY_TO_RETAINED.get(imported) ?? imported;
         const local = element.propertyName
           ? localText(element)
-          : (naturalAlias(imported) ?? localText(element));
+          : (aliasOf(element) ?? localText(element));
         return key(effective, local, typeOnly(element, target.statement));
       }),
     );
@@ -535,11 +582,11 @@ export function migrateSource(path, text) {
         const imported = importedText(element);
         const local = element.propertyName
           ? localText(element)
-          : (naturalAlias(imported) ?? localText(element));
+          : (aliasOf(element) ?? localText(element));
         const targetKey = key(imported, local, typeOnly(element, incomingStatement));
         if (existingKeys.has(targetKey)) continue;
         existingKeys.add(targetKey);
-        additions.push(semanticElement(element, text));
+        additions.push(semanticElement(element, text, aliasOf(element)));
       }
     const replacement = additions.length
       ? baseCore + join + additions.join(baseCore.includes("\n") ? ",\n  " : ", ") + trailing
@@ -570,7 +617,7 @@ export function migrateSource(path, text) {
     const { statement, bindings } = target;
     const originalInterior = text.slice(bindings.getStart() + 1, bindings.end - 1);
     const targetEdits = bindings.elements.flatMap((element) => {
-      const change = canonicalElementChange(element, text);
+      const change = canonicalElementChange(element, text, aliasOf(element), !helpersOnly);
       return change ? [change] : [];
     });
     const interior = applyRangeEdits(text, bindings.getStart() + 1, bindings.end - 1, targetEdits);
@@ -583,7 +630,7 @@ export function migrateSource(path, text) {
         const effective = LEGACY_TO_RETAINED.get(imported) ?? imported;
         const local = element.propertyName
           ? localText(element)
-          : (naturalAlias(imported) ?? localText(element));
+          : (aliasOf(element) ?? localText(element));
         return key(effective, local, typeOnly(element, statement));
       }),
     );
@@ -593,11 +640,11 @@ export function migrateSource(path, text) {
         const imported = importedText(element);
         const local = element.propertyName
           ? localText(element)
-          : (naturalAlias(imported) ?? localText(element));
+          : (aliasOf(element) ?? localText(element));
         const targetKey = key(imported, local, typeOnly(element, incomingStatement));
         if (existingKeys.has(targetKey)) continue;
         existingKeys.add(targetKey);
-        additions.push(semanticElement(element, text));
+        additions.push(semanticElement(element, text, aliasOf(element)));
       }
     const join = baseCore.trim() ? (baseCore.includes("\n") ? ",\n  " : ", ") : "";
     const replacement = additions.length
@@ -651,14 +698,16 @@ export function migrateSource(path, text) {
     const bindings = record.importClause.namedBindings;
     if (bindings && ts.isNamedImports(bindings))
       for (const element of bindings.elements) {
-        const change = canonicalElementChange(element, text);
+        const change = canonicalElementChange(element, text, aliasOf(element), !helpersOnly);
         if (change) edits.push(change);
       }
   }
   for (const record of widgets) {
     if (mergedWidgetStatements.has(record.statement)) continue;
     edits.push(
-      ...editElements(text, record.bindings.elements, (element) => semanticName(element, text)),
+      ...editElements(text, record.bindings.elements, (element) =>
+        semanticName(element, text, aliasOf(element)),
+      ),
     );
     const node = record.statement.moduleSpecifier;
     const before = text.slice(node.getStart(), node.end);
@@ -685,12 +734,12 @@ function displayDiff(path, before, after, changes) {
   }
   return lines.join("\n");
 }
-export function migrateFiles(inputs, { write = false } = {}) {
+export function migrateFiles(inputs, { write = false, helpersOnly = false } = {}) {
   const files = inputs.map(resolveInputPath);
   const results = [];
   for (const path of files) {
     const before = readFileSync(path, "utf8");
-    const result = migrateSource(path, before);
+    const result = migrateSource(path, before, { helpersOnly });
     if (!result.changes.length) continue;
     const relativePath = relative(root, path);
     results.push({
@@ -707,7 +756,7 @@ export function migrateFiles(inputs, { write = false } = {}) {
 }
 function usage() {
   return [
-    "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] <file.ts|file.tsx>...",
+    "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] [--helpers-only] <file.ts|file.tsx>...",
     "",
     "Canonicalizes named imports from sdk/gui/widgets/*.ts to sdk/gui/toolkit.ts, normalizes unaliased R*/r* bindings, and migrates legacy toolkit names. Default mode prints a stable plan; --write edits files.",
   ].join("\n");
@@ -724,7 +773,10 @@ function main() {
     return;
   }
   try {
-    const results = migrateFiles(options.paths, { write: options.write });
+    const results = migrateFiles(options.paths, {
+      write: options.write,
+      helpersOnly: options.helpersOnly,
+    });
     const mode = options.write ? "updated" : "would update";
     console.log(
       `${mode} ${results.length} file(s), ${results.reduce((total, result) => total + result.changes.length, 0)} import edit(s).`,

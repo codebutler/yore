@@ -26,7 +26,7 @@ import {
   signal,
   computed,
   accent,
-  rAccent,
+  rAccent as accentColor,
   fg,
   bgWindow,
   type PressSample,
@@ -86,7 +86,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
       .tooltip(t.label)
       .selected(
         computed(() => activeTool.get() === t.id),
-        (s) => s.bg(rAccent(0.25)),
+        (s) => s.bg(accentColor(0.25)),
       )
       .onClick(() => opts.onToolPick(t.id));
 
@@ -97,7 +97,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
   const bgToggleBtn = new ToolButton()
     .icon("section-copy")
     .tooltip("Edit Background")
-    .selected(bgActive, (s) => s.bg(rAccent(0.25)))
+    .selected(bgActive, (s) => s.bg(accentColor(0.25)))
     .onClick(() => opts.onBgToggle());
 
   // Visibility is driven via `display` (not `bindHidden`): the `hidden`
@@ -153,7 +153,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
       .tooltip(t.label)
       .selected(
         computed(() => activePaintTool.get() === t.id),
-        (s) => s.bg(rAccent(0.25)),
+        (s) => s.bg(accentColor(0.25)),
       )
       .onClick(() => opts.onPaintToolPick(t.id));
 
@@ -194,12 +194,12 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
     .size(12)
     .letterSpacing(0.08)
     .uppercase()
-    .color(rAccent())
+    .color(accentColor())
     .padX(6)
     .padY(2)
     .mR(6)
     .rounded(3)
-    .border(rAccent(0.5))
+    .border(accentColor(0.5))
     .bindText(layerChip)
     .bindHidden(computed(() => layerChip.get() === ""));
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());

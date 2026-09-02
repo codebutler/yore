@@ -25,9 +25,9 @@ import {
   Label,
   SearchField,
   StatusBar,
-  rButton,
-  rAccent,
-  rForeground,
+  rButton as bgButton,
+  rAccent as accentColor,
+  rForeground as fg,
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
@@ -122,10 +122,10 @@ export function buildFilerView(
     .minW(0)
     .padX(6)
     .padY(1)
-    .border(rAccent(0.3))
-    .bg(rButton())
-    .color(rForeground())
-    .hover((style) => style.color(rForeground(0.85)))
+    .border(accentColor(0.3))
+    .bg(bgButton())
+    .color(fg())
+    .hover((style) => style.color(fg(0.85)))
     .tooltip("Find (Ctrl/⌘+F)")
     .ariaLabel("Find")
     .child(new Icon("search").w(15).h(15))
@@ -147,13 +147,13 @@ export function buildFilerView(
   const findScope = new Label()
     .size(14)
     .italic()
-    .color(rForeground(0.6))
+    .color(fg(0.6))
     .flexNone()
     .nowrap()
     .bindText(findScopeText);
   const findCount = new Label()
     .size(14)
-    .color(rForeground(0.6))
+    .color(fg(0.6))
     .tabularNums()
     .flexNone()
     .nowrap()

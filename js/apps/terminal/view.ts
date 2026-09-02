@@ -21,8 +21,8 @@ import {
   bgButton,
   bgInput,
   bgWindow,
-  rForeground,
-  rInherit,
+  rForeground as foregroundColor,
+  rInherit as inherit,
   each,
   computed,
   type WindowChrome,
@@ -74,9 +74,9 @@ export function buildTerminalView(
       .rounded(3)
       .inlineFlex()
       .justify("center")
-      .color(rInherit())
+      .color(inherit())
       .opacity(0.55)
-      .hover((s) => s.opacity(1).bg(rForeground(0.15)))
+      .hover((s) => s.opacity(1).bg(foregroundColor(0.15)))
       .tabIndex(-1)
       .ariaLabel("Close tab")
       // Opt out of the tab's HTML5 drag so a press on close never lifts it.
@@ -137,10 +137,10 @@ export function buildTerminalView(
     .w(30)
     .inlineFlex()
     .justify("center")
-    .borderLeft(rForeground(0.1))
-    .color(rForeground(0.6))
+    .borderLeft(foregroundColor(0.1))
+    .color(foregroundColor(0.6))
     .cursor("pointer")
-    .hover((s) => s.color(rForeground()).bg(rForeground(0.08)))
+    .hover((s) => s.color(foregroundColor()).bg(foregroundColor(0.08)))
     .ariaLabel("New tab")
     .child(new Icon("plus").size(15))
     .onClick((e) => opts.onNewTab({ left: e.left, bottom: e.bottom }))

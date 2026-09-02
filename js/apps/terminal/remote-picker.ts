@@ -26,8 +26,8 @@ import {
   Notice,
   Span,
   SelectList,
-  rForeground,
-  rInput,
+  rForeground as fg,
+  rInput as input,
   type SelectListItem,
 } from "../../../sdk/gui/toolkit.ts";
 
@@ -109,8 +109,8 @@ export async function pickRemoteServer(): Promise<string | null> {
   })
     .h(132)
     .scrollY()
-    .bg(rInput())
-    .border(rForeground(0.25));
+    .bg(input())
+    .border(fg(0.25));
 
   const manual = new Input()
     .placeholder("64 hex characters")
@@ -138,7 +138,7 @@ export async function pickRemoteServer(): Promise<string | null> {
     .w(400)
     .child(new Label().text("Open a shell on:"))
     .child(list)
-    .child(new Label().text("Or connect by pubkey:").color(rForeground(0.6)))
+    .child(new Label().text("Or connect by pubkey:").color(fg(0.6)))
     .child(manual)
     .child(notice);
 

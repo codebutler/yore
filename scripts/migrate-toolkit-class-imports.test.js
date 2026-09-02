@@ -69,7 +69,7 @@ describe("migrate-toolkit-class-imports", () => {
     expect(result.changes).toHaveLength(0);
   });
 
-  test("rejects a semantic alias that would be shadowed by a local declaration", () => {
+  test("uses a semantic color suffix when the preferred helper alias is shadowed", () => {
     const source = [
       'import { rInput } from "../sdk/gui/toolkit.ts";',
       "function field() {",
@@ -78,8 +78,59 @@ describe("migrate-toolkit-class-imports", () => {
       "}",
     ].join("\n");
 
+    expect(migrateSource("fixture.ts", source).text).toBe(
+      [
+        'import { rInput as inputColor } from "../sdk/gui/toolkit.ts";',
+        "function field() {",
+        "  const input = new Input();",
+        "  return input.bg(inputColor());",
+        "}",
+      ].join("\n"),
+    );
+  });
+
+  test("rejects a helper when both semantic aliases are shadowed", () => {
+    const source = [
+      'import { rAccent } from "../sdk/gui/toolkit.ts";',
+      "const accent = legacyAccent;",
+      "const accentColor = customAccent;",
+      "const color = rAccent(0.5);",
+    ].join("\n");
+
     expect(() => migrateSource("fixture.ts", source)).toThrow(
-      "local binding input collides with a declaration",
+      "local binding accentColor collides with a declaration",
+    );
+  });
+
+  test("keeps typed and legacy color helpers distinct without retained terminology", () => {
+    const source = [
+      'import { accent, rAccent } from "../sdk/gui/toolkit.ts";',
+      "const css = accent(0.5);",
+      "const typed = rAccent(0.5);",
+    ].join("\n");
+
+    expect(migrateSource("fixture.ts", source).text).toBe(
+      [
+        'import { accent, rAccent as accentColor } from "../sdk/gui/toolkit.ts";',
+        "const css = accent(0.5);",
+        "const typed = accentColor(0.5);",
+      ].join("\n"),
+    );
+  });
+
+  test("helpers-only mode leaves legacy widget classes unchanged", () => {
+    const source = [
+      'import { Window, Box, accent, rAccent } from "../sdk/gui/toolkit.ts";',
+      "const root = new Window().child(new Box()).bg(accent(0.1));",
+      "const typed = rAccent(0.5);",
+    ].join("\n");
+
+    expect(migrateSource("fixture.ts", source, { helpersOnly: true }).text).toBe(
+      [
+        'import { Window, Box, accent, rAccent as accentColor } from "../sdk/gui/toolkit.ts";',
+        "const root = new Window().child(new Box()).bg(accent(0.1));",
+        "const typed = accentColor(0.5);",
+      ].join("\n"),
     );
   });
 
@@ -244,9 +295,10 @@ describe("migrate-toolkit-class-imports", () => {
   });
 
   test("accepts only explicit source paths and --write", () => {
-    expect(parseArgs(["--write", "js/example.tsx"])).toEqual({
+    expect(parseArgs(["--write", "--helpers-only", "js/example.tsx"])).toEqual({
       help: false,
       write: true,
+      helpersOnly: true,
       paths: ["js/example.tsx"],
     });
     expect(() => parseArgs(["--nope", "js/example.ts"])).toThrow("unknown argument");

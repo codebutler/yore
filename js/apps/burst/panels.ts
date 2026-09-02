@@ -39,11 +39,11 @@ import {
   bindWidget,
   fg,
   accent,
-  rAccent,
-  rForeground,
-  rHex,
-  rInput,
-  rTransparent,
+  rAccent as accentColor,
+  rForeground as foregroundColor,
+  rHex as hex,
+  rInput as input,
+  rTransparent as transparent,
   bgButton,
   type SelectOption,
   type RWidget,
@@ -255,8 +255,8 @@ function colorInput(get: () => string, set: (v: string) => void, cb: BurstPanels
     .h(22)
     .padX(0)
     .padY(0)
-    .border(rForeground(0.3))
-    .bg(rTransparent())
+    .border(foregroundColor(0.3))
+    .bg(transparent())
     .cursor("pointer")
     .value(get() || "#000000");
   let editing = false;
@@ -323,7 +323,7 @@ function iconButton(glyph: string, title: string, onClick: () => void): IconButt
     .padY(0)
     .rounded(0)
     .iconSize(14)
-    .hover((s) => s.bg(rForeground(0.1)))
+    .hover((s) => s.bg(foregroundColor(0.1)))
     .onClick(() => {
       onClick();
       return { type: "consume" };
@@ -349,7 +349,7 @@ function alignBar(onPick: (where: string) => void): Box {
       iconButton(glyph, title, () => onPick(where))
         .w(26)
         .h(24)
-        .border(rForeground(0.2)),
+        .border(foregroundColor(0.2)),
     );
   }
   return bar;
@@ -399,7 +399,7 @@ function buildMultiArrange(container: Box, list: BurstObj[], cb: BurstPanelsCall
       )
         .w(26)
         .h(24)
-        .border(rForeground(0.2)),
+        .border(foregroundColor(0.2)),
     );
     dbar.child(
       iconButton("align-middle-vert", "Vertically", () =>
@@ -409,7 +409,7 @@ function buildMultiArrange(container: Box, list: BurstObj[], cb: BurstPanelsCall
       )
         .w(26)
         .h(24)
-        .border(rForeground(0.2)),
+        .border(foregroundColor(0.2)),
     );
     container.child(dbar);
   }
@@ -857,17 +857,17 @@ function buildStylesSection(
         .flexNone()
         .w(12)
         .h(12)
-        .border(rForeground(0.3))
-        .bg(swatchColor === "transparent" ? rTransparent() : rHex(swatchColor));
+        .border(foregroundColor(0.3))
+        .bg(swatchColor === "transparent" ? transparent() : hex(swatchColor));
       const chip = new GhostButton()
         .inlineFlex()
         .gap(4)
         .padX(6)
         .padY(2)
-        .border(rForeground(0.25))
-        .bg(rInput())
+        .border(foregroundColor(0.25))
+        .bg(input())
         .cursor("pointer")
-        .when(obj.styleRef === st.name, (b) => b.border(rAccent(0.8)).bg(rAccent(0.15)))
+        .when(obj.styleRef === st.name, (b) => b.border(accentColor(0.8)).bg(accentColor(0.15)))
         .child(swatch)
         .child(new Span(st.name))
         .onClick(() => cb.applyStyle(st));

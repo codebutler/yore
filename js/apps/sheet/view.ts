@@ -22,10 +22,10 @@ import {
   signal,
   computed,
   accent,
-  rAccent,
-  rForeground,
-  rTransparent,
-  rWindow,
+  rAccent as accentColor,
+  rForeground as foregroundColor,
+  rTransparent as transparent,
+  rWindow as bgWindow,
   fg,
   type ShareStatusInfo,
   type WindowChrome,
@@ -99,7 +99,7 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
       // Match the classic `.sheet-btn[data-active]` highlight (base.css accent .12).
       .selected(
         computed(() => activeButtons.get().has(id)),
-        (s) => s.bg(rAccent(0.12)),
+        (s) => s.bg(accentColor(0.12)),
       )
       .onClick(fire);
     buttons.push(b);
@@ -118,8 +118,8 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
     .padX(6)
     .h(22)
     .align("center")
-    .bg(rWindow())
-    .border(rAccent(0.4))
+    .bg(bgWindow())
+    .border(accentColor(0.4))
     .size(14);
 
   const toolbar = new Toolbar().flexWrap("wrap").child(cellRef);
@@ -146,18 +146,18 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
     .align("center")
     .size(12)
     .italic()
-    .color(rForeground(0.7))
-    .borderRight(rAccent(0.25))
-    .bg(rAccent(0.04));
+    .color(foregroundColor(0.7))
+    .borderRight(accentColor(0.25))
+    .bg(accentColor(0.04));
   const formula = new Input({ bare: true })
     .growAuto()
     .minW(0)
     .h(22)
-    .border(rTransparent(), 0)
+    .border(transparent(), 0)
     .padX(6)
     .padY(0)
-    .bg(rTransparent())
-    .color(rForeground())
+    .bg(transparent())
+    .color(foregroundColor())
     .size(12);
   const formulaBar = new Box()
     .flexRow()
@@ -172,16 +172,16 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
     .padX(10)
     .padY(4)
     .size(12)
-    .bg(rAccent(0.08))
-    .borderBottom(rAccent(0.3))
+    .bg(accentColor(0.08))
+    .borderBottom(accentColor(0.3))
     .bindHidden(bannerHidden);
 
   // The grid host: the driver builds the scroll region, `<table>`, and overlay
   // inside; its adopted content sheet sizes them.
   const gridHost = new Box().grow().relative().clip().minW(0).minH(0);
 
-  const statusSummary = new Label().text("").color(rForeground(0.85));
-  const statusPath = new Label().text("").color(rForeground(0.55)).ellipsis();
+  const statusSummary = new Label().text("").color(foregroundColor(0.85));
+  const statusPath = new Label().text("").color(foregroundColor(0.55)).ellipsis();
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
   const statusbar = new StatusBar().gap(12).children([statusSummary, new Spacer(), statusPath]);
   statusbar.child(shareStatus);

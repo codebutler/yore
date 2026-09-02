@@ -1,17 +1,18 @@
 // Sheet body view — the toolkit chrome for ONE sheet window: the read-only
 // banner, the format yore-toolbar (cell-ref readout + bold/italic + align + number
 // formats + the inert row/col insert-delete cluster + FancyText/Clipart), the
-// formula bar (an `fx` label + a driver-owned `<input>` in a host slot), the grid
-// host, and the yore-statusbar (summary + path + collab chip). The `<table>` grid,
-// the floating-image overlay, and ALL cell/selection/edit/fill/resize/formula
-// logic live in sheet-window.ts (the DOM driver) behind the grid + formula host
-// slots; the driver adopts the grid content sheet into the window's shadow root.
+// formula bar (an `fx` label + retained `Input`), the grid host, and the
+// yore-statusbar (summary + path + collab chip). The `<table>` grid, the
+// floating-image overlay, and ALL cell/selection/edit/fill/resize/formula logic
+// live in sheet-window.ts behind the grid host; the driver adopts the grid
+// content sheet into the window's shadow root.
 // Zero app CSS in the view: fluent widget styles only.
 
 import {
   Window,
   Box,
   Label,
+  Input,
   Toolbar,
   ToolButton,
   ToolbarSeparator,
@@ -23,6 +24,7 @@ import {
   accent,
   rAccent,
   rForeground,
+  rTransparent,
   rWindow,
   fg,
   type ShareStatusInfo,
@@ -69,7 +71,7 @@ export interface SheetViewOpts {
 export interface SheetViewHandle {
   root: Window;
   gridHost: Box;
-  formulaHost: Box;
+  formula: Input;
   /** The active cell's A1 ref, shown in the cell-ref readout. */
   setCellRef(ref: string): void;
   /** Reflect the active cell's toggled styles/format (ids: cmd names +
@@ -136,8 +138,8 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
     .child(plainButton("sparkles", "Insert FancyText", () => opts.onFancyText()))
     .child(plainButton("image", "Insert Clipart", () => opts.onClipart()));
 
-  // Formula bar: an italic `fx` label + a host box the driver fills with the
-  // `<input>` (driver-owned so it can read .value / set .readOnly directly).
+  // Formula bar: an italic `fx` label + a retained text field. The driver
+  // reads/writes only the field's semantic value, key, and read-only API.
   const fxLabel = new Label()
     .text("fx")
     .w(36)
@@ -147,14 +149,23 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
     .color(rForeground(0.7))
     .borderRight(rAccent(0.25))
     .bg(rAccent(0.04));
-  const formulaHost = new Box().grow().minW(0).flexRow();
+  const formula = new Input({ bare: true })
+    .growAuto()
+    .minW(0)
+    .h(22)
+    .border(rTransparent(), 0)
+    .padX(6)
+    .padY(0)
+    .bg(rTransparent())
+    .color(rForeground())
+    .size(12);
   const formulaBar = new Box()
     .flexRow()
     .items("stretch")
     .h(22)
     .bg("var(--bg-window)")
     .borderBottom(accent(0.3))
-    .children([fxLabel, formulaHost]);
+    .children([fxLabel, formula]);
 
   const banner = new Label()
     .text("Read only — this file lives on another machine.")
@@ -185,7 +196,7 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
   return {
     root,
     gridHost,
-    formulaHost,
+    formula,
     setCellRef: (ref) => cellRef.text(ref),
     setActiveButtons: (ids) => activeButtons.set(ids),
     setStatus: (summary, path) => {

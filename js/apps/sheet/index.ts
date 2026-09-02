@@ -7,8 +7,8 @@
 // instead of `any`. The format toolbar + formula bar + statusbar chrome are
 // toolkit widgets (view.ts); the `<table>` grid, the floating-image overlay,
 // and all cell/selection/edit/fill/resize/formula logic live in the
-// sheet-window.ts grid driver (DOM-free since #627 Phase 5 stage 4) behind a
-// grid-host + formula-host `.hostEl()`. Pure
+// sheet-window.ts grid driver (DOM-free since #627 Phase 5 stage 4) behind the
+// remaining grid host; the formula field itself is retained. Pure
 // logic is in sheet-model.ts; overlay.ts renders the floating images (it reads
 // the shared `entry`); share.ts is a per-cell CRDT binding over
 // js/yorelink/yorelink-doc.ts. Mirrors the document-editor spine (see
@@ -110,7 +110,7 @@ function newEntry(path: string | null, win: unknown, view: SheetViewHandle): She
 }
 
 function attachDriver(entry: SheetEntry): Promise<void> {
-  entry.driver = createSheetDriver(entry.view.gridHost, entry.view.formulaHost, entry);
+  entry.driver = createSheetDriver(entry.view.gridHost, entry.view.formula, entry);
   return entry.driver.ready;
 }
 

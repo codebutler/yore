@@ -1,15 +1,14 @@
 // sheet-window.ts — Sheet's grid driver, DOM-FREE (#627 Phase 5 stage 4).
 // The view (view.ts) builds the format toolbar, formula bar, and statusbar as
-// toolkit widgets and hands out a grid host + a formula-input slot via
-// `.hostEl()`; this file owns those regions through platform seams only: the
+// toolkit widgets and hands out a grid host plus a retained formula input;
+// this file owns the grid region through platform seams only: the
 // `<table>` grid and the floating-image overlay are `HTMLElement` nodes
 // (`sdk/platform/dom.ts`), pointer gestures ride `onElementDelegated` +
 // `onGlobalPointerStream`/`PointerSample`, keys arrive as `KeySample`s via
-// `onElementKeys`, and BOTH text controls are `TextField`s
-// (`sdk/platform/text-input.ts`) — the formula bar's native `<input>` through
-// `attachTextField`, the in-cell editor's contenteditable span through
-// `attachEditableText`, the flavor that landed with this stage. No DOM type is
-// named anywhere (checked by the no-DOM gate via tsconfig.nodom.json), and
+// `onElementKeys`, and the in-cell editor's contenteditable span is a
+// `TextField` (`sdk/platform/text-input.ts`) through `attachEditableText`.
+// The formula bar is a retained `Input`. No DOM type is named anywhere
+// (checked by the no-DOM gate via tsconfig.nodom.json), and
 // `js/shadow-selection.ts` is no longer imported: the cell caret is integer
 // offsets into the field's own text space (design Decision 2).
 //
@@ -44,12 +43,8 @@ import {
   onElementDelegated,
   onElementKeys,
 } from "../../../sdk/platform/dom.ts";
-import type { Box } from "../../../sdk/gui/toolkit.ts";
-import {
-  attachEditableText,
-  attachTextField,
-  type TextField,
-} from "../../../sdk/platform/text-input.ts";
+import type { Box, Input } from "../../../sdk/gui/toolkit.ts";
+import { attachEditableText, type TextField } from "../../../sdk/platform/text-input.ts";
 import { createHistory, historyKeydown } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
@@ -132,7 +127,7 @@ export interface SheetEntry {
   grid: HTMLElement | null;
   scroller: HTMLElement | null;
   overlay: HTMLElement | null;
-  formula: TextField | null;
+  formula: Input | null;
   editing: SheetEditing | null;
   editingPrev: SheetCell | null;
   // overlay.ts per-window state + resize hooks:
@@ -178,10 +173,6 @@ export interface SheetDriver {
 // .sheet-btn/.sheet-formula-bar/.sheet-status) are now toolkit widgets and are
 // intentionally dropped.
 const CONTENT_CSS = `
-.sheet-formula-input {
-  flex: 1 1 auto; min-width: 0; height: 22px; border: 0; padding: 0 6px;
-  background: transparent; color: rgb(var(--c-fg)); font-size: 12px; outline: none;
-}
 .sheet-grid-scroller { width: 100%; height: 100%; overflow: auto; position: relative; }
 .sheet-grid {
   border-collapse: separate; border-spacing: 0; table-layout: fixed;
@@ -252,7 +243,7 @@ function styleAll(el: HTMLElement, props: Record<string, string>): void {
   for (const [prop, value] of Object.entries(props)) el.style.setProperty(prop, value);
 }
 
-export function createSheetDriver(gridHost: Box, formulaHost: Box, entry: SheetEntry): SheetDriver {
+export function createSheetDriver(gridHost: Box, formula: Input, entry: SheetEntry): SheetDriver {
   const host = gridHost.__deprecated_el;
   const view = entry.view;
 
@@ -279,13 +270,6 @@ export function createSheetDriver(gridHost: Box, formulaHost: Box, entry: SheetE
   entry.scroller = scroller;
   entry.overlay = overlay;
 
-  // Formula-bar input — a native control behind a `TextField` (the driver
-  // reads its value / toggles read-only through that seam, never the element).
-  const inputEl = document.createElement("input");
-  inputEl.setAttribute("type", "text");
-  inputEl.classList.add("sheet-formula-input");
-  formulaHost.__deprecated_el.append(inputEl);
-  const formula = attachTextField(inputEl);
   entry.formula = formula;
 
   // ── geometry ────────────────────────────────────────────────────────────
@@ -972,7 +956,7 @@ export function createSheetDriver(gridHost: Box, formulaHost: Box, entry: SheetE
       if (k.key === "Enter") {
         k.preventDefault();
         const { col, row } = entry.active;
-        setCellValue(col, row, formula.value());
+        setCellValue(col, row, formula.getValue());
         table.focus();
       } else if (k.key === "Escape") {
         k.preventDefault();
@@ -989,12 +973,12 @@ export function createSheetDriver(gridHost: Box, formulaHost: Box, entry: SheetE
     entry.writable = writable;
     view.setBanner(writable ? null : "Read only — this file lives on another machine.");
     view.setEnabled(writable);
-    formula.setReadOnly(!writable);
+    formula.readOnly(!writable);
   }
 
   function setPeerEditable(editable: boolean): void {
     entry.writable = editable;
-    formula.setReadOnly(!editable);
+    formula.readOnly(!editable);
     view.setEnabled(editable);
   }
 

@@ -1,5 +1,5 @@
 // executor-window.ts — the page-side driver for Executor. The toolkit view
-// hands the stage Widget here; the framed screen <canvas>,
+// hands the retained stage here; the framed screen Canvas,
 // input forwarding, audio playback, and clipboard bridging all go through
 // `sdk/platform/` (dom.ts/canvas.ts) so this file never names a DOM type.
 //
@@ -16,10 +16,8 @@
 // with the module's home moved off the page. Framed mode transfers the
 // visible Canvas Widget's rendering control to the worker via its one-time
 // `transferToWorker()` operation — a genuinely
-// different shape from `sdk/platform/engine-host.ts`'s `EngineHost.boot()`
-// (an in-page glue that calls `getContext` on the element itself; see that
-// module's header), so this driver builds its canvas directly with
-// native DOM instead.
+// different shape from `sdk/platform/engine-host.ts`'s `EngineHost.boot()`;
+// the retained Canvas capability owns that worker handoff directly.
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json.
@@ -59,17 +57,13 @@ import { copyText, getClipboardText } from "../../clipboard.ts";
 import { createPcmPlayer } from "../../../sdk/platform/audio.ts";
 import { workingArea } from "../../window-manager/index.ts";
 import {
-  onGlobalKeys,
   onGlobalPointerStream,
-  installFocusGuard,
   type PointerSample,
-  type KeySample,
   type Dispose,
-  onElementPointerStream,
-  elementHasFocus,
 } from "../../../sdk/platform/dom.ts";
-import { Box } from "../../../sdk/gui/toolkit.ts";
-import { NativeCanvas as Canvas } from "../../../sdk/platform/native-canvas-widget.ts";
+import { RBox as Box } from "../../../sdk/gui/widgets/box.ts";
+import { RCanvas as Canvas } from "../../../sdk/gui/widgets/canvas.ts";
+import { rHex } from "../../../sdk/gui/widgets/widget.ts";
 
 // The /yore futex ring's data region — the per-round read/write chunk cap for
 // the standalone SAB the worker's VFSFS root mount blocks on (the worker
@@ -226,7 +220,6 @@ export function createExecutorDriver(
   // there); this element keeps the page jobs — focus, and the input listeners
   // that forward into the worker.
   let canvasEl: Canvas | null = null;
-  let canvasNative: HTMLElement | null = null;
   if (hostWidget) {
     hostWidget.clearChildren();
     const stage = new Box()
@@ -236,7 +229,7 @@ export function createExecutorDriver(
       .flexRow()
       .items("center")
       .justify("center")
-      .bg("#000")
+      .bg(rHex("#000"))
       .clip();
     const canvas = new Canvas()
       .controlId("canvas")
@@ -244,12 +237,9 @@ export function createExecutorDriver(
       .display("block")
       .w(SCREEN_W)
       .h(SCREEN_H)
-      .bg("#000")
-      .outline("none");
-    canvasNative = canvas.__deprecated_el;
-    onElementPointerStream(canvasNative, {
-      onContextMenu: (p) => p.preventDefault(),
-    });
+      .bg(rHex("#000"))
+      .noOutline()
+      .keepFocused();
     stage.child(canvas);
     hostWidget.child(stage);
     canvasEl = canvas;
@@ -345,14 +335,15 @@ export function createExecutorDriver(
     return [GUEST_ROOT];
   }
 
-  // ── framed-mode input forwarding (page DOM → worker injection) ───────────
+  // ── framed-mode input forwarding (retained events → worker injection) ───
   // SDL's listeners now live on the worker's stub canvas; the page forwards
   // real events with fractional coords (dosbox/scummvm pattern).
-  function wireFramedInput(cv: HTMLElement, w: Worker): Dispose {
+  function wireFramedInput(cv: Canvas, w: Worker): Dispose {
+    let active = true;
     const buttons = [false, false, false];
     const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
     const frac = (p: PointerSample) => {
-      const r = cv.getBoundingClientRect();
+      const r = cv.measure();
       return { fx: (p.clientX - r.left) / r.width, fy: (p.clientY - r.top) / r.height };
     };
     // Click count (the old `MouseEvent.detail` this forwarded, which the
@@ -374,6 +365,7 @@ export function createExecutorDriver(
       lastPress = { t, x: p.clientX, y: p.clientY, button: p.button };
     };
     const sendMouse = (kind: string, p: PointerSample, button?: number, detail = 0) => {
+      if (!active) return;
       const { fx, fy } = frac(p);
       w.postMessage({
         type: "input",
@@ -392,50 +384,53 @@ export function createExecutorDriver(
     };
     // Hover/press stay canvas-scoped (fire only while the pointer is over the
     // canvas), matching the original mousemove/mousedown wiring.
-    const disposeStream = onElementPointerStream(cv, {
+    cv.onPointerStream({
       onMove: (p) => sendMouse("mousemove", p),
       onDown: (p) => {
+        if (!active) return;
         cv.focus();
         if (p.button < 3) buttons[p.button] = true;
         bumpClickCount(p);
         sendMouse("mousedown", p, p.button, clickCount);
       },
+      onContextMenu: (p) => p.preventDefault(),
     });
     // Release rides the WINDOW regardless of where the pointer physically is
     // (drag release outside the canvas) — the original bound "mouseup" to
     // `window`, not the canvas.
     const disposeUp = onGlobalPointerStream({
       onUp: (p) => {
+        if (!active) return;
         if (p.button < 3) buttons[p.button] = false;
         sendMouse("mouseup", p, p.button, p.button === lastPress.button ? clickCount : 0);
       },
     });
 
-    // Keyboard: only while the Mac screen canvas holds focus.
-    const sendKey = (kind: string, k: KeySample) => {
-      if (!elementHasFocus(cv)) return;
-      k.preventDefault();
+    // Keyboard is delegated from the focused retained Canvas. keepFocused()
+    // restores focus after window-chrome interaction, preserving the old
+    // window-wide SDL behavior without exposing the native element.
+    cv.onKeyEvent((k) => {
+      if (!active) return;
       w.postMessage({
         type: "input",
         ev: "key",
-        kind,
+        kind: k.kind === "down" ? "keydown" : "keyup",
         key: k.key,
         code: k.code,
         keyCode: k.keyCode ?? 0,
         location: k.location ?? 0,
         repeat: k.repeat,
-        ctrl: k.ctrl,
-        shift: k.shift,
-        alt: k.alt,
-        meta: k.meta,
+        ctrl: k.modifiers.ctrl,
+        shift: k.modifiers.shift,
+        alt: k.modifiers.alt,
+        meta: k.modifiers.meta,
       });
-    };
-    const disposeKeys = onGlobalKeys((k) => sendKey(k.kind === "down" ? "keydown" : "keyup", k));
+      return { type: "prevent-default" };
+    });
 
     return () => {
-      disposeStream();
+      active = false;
       disposeUp();
-      disposeKeys();
     };
   }
 
@@ -683,10 +678,9 @@ export function createExecutorDriver(
         }
       }, 1000);
 
-      if (canvasEl && canvasNative) {
-        cleanups.push(wireFramedInput(canvasNative, w));
+      if (canvasEl) {
+        cleanups.push(wireFramedInput(canvasEl, w));
         canvasEl.focus();
-        installFocusGuard(canvasNative, { isLive: () => !!worker });
       }
 
       await ready;
@@ -732,7 +726,7 @@ export function createExecutorDriver(
   // the frontmost content window). Framed: focus the screen canvas.
   function raise(): void {
     if (compositor) compositor.raise();
-    else if (canvasNative?.isConnected) canvasEl?.focus();
+    else if (canvasEl?.lifecycle === "mounted") canvasEl.focus();
   }
 
   return { boot, teardown, raise, group };

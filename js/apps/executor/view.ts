@@ -1,20 +1,28 @@
-// Executor body view — toolkit chrome for the Mac screen window. The whole
-// body is the SDL <canvas> stage; the view builds only a Window + one
-// `.hostEl()` host Box handed to executor-window.ts (the DOM driver), which
-// owns the canvas and the engine lifecycle. Same `.hostEl()` seam as DOOM.
+// Executor body view — retained chrome for the Mac screen window. The whole
+// body is the screen stage; the view builds only a Window + one host Box
+// handed to executor-window.ts/rootless-window.ts, which own the retained
+// Canvas surfaces and engine lifecycle.
 
-import { Window, Box, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { RBox as Box } from "../../../sdk/gui/widgets/box.ts";
+import { RWindow as Window } from "../../../sdk/gui/widgets/window.ts";
+import { rHex } from "../../../sdk/gui/widgets/widget.ts";
+import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
 export interface ExecutorView {
   root: Window;
   host: Box;
 }
 
-export function buildExecutorView(chrome: WindowChrome): ExecutorView {
-  const host = new Box().grow().minW(0).minH(0).relative().clip().bg("#000");
-  const root = new Window(chrome).fill().bg("#000").child(host);
+function executorView(cx: ViewCx): ExecutorView {
+  const host = new Box().grow().minW(0).minH(0).relative().clip().bg(rHex("#000"));
+  const root = new Window(cx.chrome).fill().bg(rHex("#000")).child(host);
   return {
     root,
     host,
   };
+}
+
+export function buildExecutorView(chrome: WindowChrome): ExecutorView {
+  return mountView(chrome, executorView);
 }

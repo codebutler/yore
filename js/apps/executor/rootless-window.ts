@@ -28,19 +28,12 @@ import { closeWindow, showWindowGroup } from "../../window-actions.ts";
 import { activeWindowGroup, workingArea } from "../../window-manager/index.ts";
 import { toMacKeyCode } from "../../wasm-worker/keymap.ts";
 import { buildExecutorView } from "./view.ts";
-import {
-  mountToDocumentBody,
-  onWindowResize,
-  type PointerSample,
-  type Dispose,
-  onElementPointerStream,
-  onElementDrag,
-  onElementKeys,
-} from "../../../sdk/platform/dom.ts";
+import { onWindowResize, type PointerSample, type Dispose } from "../../../sdk/platform/dom.ts";
 import { windowHandle } from "../../../sdk/platform/window.ts";
 import { dataUrlFromImageData } from "../../../sdk/platform/canvas.ts";
-import { Box } from "../../../sdk/gui/toolkit.ts";
-import { NativeCanvas as Canvas } from "../../../sdk/platform/native-canvas-widget.ts";
+import { mountRetainedToDocumentBody } from "../../../sdk/platform/retained-portal.ts";
+import { RBox as Box } from "../../../sdk/gui/widgets/box.ts";
+import { RCanvas as Canvas } from "../../../sdk/gui/widgets/canvas.ts";
 
 // ── wasm ABI (byte-for-byte sync with vendor/executor yorebridge.cpp) ──────
 
@@ -271,7 +264,14 @@ export function createRootlessCompositor(
   const views = new Map<number, GuestView>();
   let raf = 0;
   let disposed = false;
-  let cursorCss = "var(--cursor-default)";
+  type GuestCursor =
+    | { readonly type: "named"; readonly value: "default" | "none" }
+    | {
+        readonly type: "image";
+        readonly image: string;
+        readonly hotspot: readonly [number, number];
+      };
+  let guestCursor: GuestCursor = { type: "named", value: "default" };
   let lastCursorSeq = 0;
   let lastFrontHwnd = 0;
   // After an async mount, SFGetFile/SFPutFile (and other draw-once modals)
@@ -336,28 +336,39 @@ export function createRootlessCompositor(
   // ── per-window input wiring: canvas-local → guest-global coords ───────
 
   function wireInput(view: GuestView): () => void {
-    const cv = view.canvas!.__deprecated_el;
+    const cv = view.canvas!;
+    let active = true;
     const toGuest = (p: PointerSample) => {
-      const rect = cv.getBoundingClientRect();
+      const rect = cv.measure();
       return {
         x: Math.round(view.gx + (p.clientX - rect.left)),
         y: Math.round(view.gy + (p.clientY - rect.top)),
       };
     };
-    // Hover moves (only while NOT dragging — the drag gesture below covers
-    // move while the button is held, even off-canvas, via pointer capture)
-    // + contextmenu suppression share one stream registration on the canvas.
+    // Hover and the primary-button drag share one retained pointer stream.
+    // Capture starts only for a primary press, preserving the legacy drag's
+    // off-canvas move/release behavior without exposing the native canvas.
     let dragging = false;
-    const disposeHover = onElementPointerStream(cv, {
+    const endDrag = (p: PointerSample) => {
+      if (!active || !dragging) return;
+      dragging = false;
+      const { x, y } = toGuest(p);
+      pushInput(IN_UP, x, y, 0);
+    };
+    cv.onPointerStream({
       onMove: (p) => {
-        if (dragging) return;
+        if (!active) return;
         const { x, y } = toGuest(p);
+        if (dragging) {
+          pushInput(IN_MOVE, x, y, 0);
+          return;
+        }
         pushInput(IN_MOVE, x, y, 0);
       },
-      onContextMenu: (p) => p.preventDefault(),
-    });
-    const disposeDrag = onElementDrag(cv, {
-      onStart(p) {
+      onDown(p, ctl) {
+        if (!active || p.button !== 0 || dragging) return;
+        p.preventDefault();
+        ctl.capture();
         cv.focus();
         // Host activation → guest activation: raise this window in the
         // guest BEFORE the click is processed, so FindWindow hit-tests
@@ -371,29 +382,21 @@ export function createRootlessCompositor(
         pushInput(IN_DOWN, x, y, 0);
         dragging = true;
       },
-      onMove(p) {
-        const { x, y } = toGuest(p);
-        pushInput(IN_MOVE, x, y, 0);
-      },
-      onEnd(p) {
-        dragging = false;
-        const { x, y } = toGuest(p);
-        pushInput(IN_UP, x, y, 0);
-      },
-    });
-    const disposeKeys = onElementKeys(cv, (k) => {
+      onUp: endDrag,
+      onCancel: endDrag,
+      onContextMenu: (p) => p.preventDefault(),
+    }).onKeyEvent((k) => {
+      if (!active) return;
       const mac = toMacKeyCode(k.code);
       if (mac == null) return;
       // Leave browser-critical chords alone (reload, devtools, paste into
       // other apps is not a thing here — the Mac has focus).
-      if (k.meta && (k.code === "KeyR" || k.code === "KeyW")) return;
-      k.consume();
+      if (k.modifiers.meta && (k.code === "KeyR" || k.code === "KeyW")) return;
       pushInput(k.kind === "down" ? IN_KEYDOWN : IN_KEYUP, 0, 0, mac);
+      return { type: "consume" };
     });
     return () => {
-      disposeHover();
-      disposeDrag();
-      disposeKeys();
+      active = false;
     };
   }
 
@@ -451,11 +454,12 @@ export function createRootlessCompositor(
           canvas.setBacking(w, h);
           // data-no-drag: the guest's own titlebar handles dragging (same
           // seam as the Wayland compositor's CSD clients / Wine native).
-          canvas.__deprecated_el.dataset["noDrag"] = "";
+          canvas.noDrag();
           // tabindex=0: a bare <canvas> is not focusable, so without this
           // `cv.focus()` in wireInput's drag-start is a no-op and the
           // canvas-scoped keydown/keyup listeners never fire (dead keyboard).
-          canvas.tabIndex(0).absolute().left(0).top(0).outline("none").cursorValue(cursorCss);
+          canvas.tabIndex(0).absolute().left(0).top(0).noOutline();
+          applyGuestCursor(canvas);
           view.canvas = canvas;
           view.image = new ImageData(w, h);
         }
@@ -547,16 +551,7 @@ export function createRootlessCompositor(
     view.cropLeft = Math.max(0, vis.x - view.gx);
     view.cropTop = Math.max(0, vis.y - view.gy);
     canvas.w(view.w).h(view.h).left(-view.cropLeft).top(-view.cropTop);
-    const host = canvas.__deprecated_el.parentElement;
-    host?.style.setProperty("overflow", "hidden");
-    let dw = 0;
-    let dh = 0;
-    if (host && winEl.offsetWidth > 0) {
-      dw = Math.max(0, winEl.offsetWidth - host.clientWidth);
-      dh = Math.max(0, winEl.offsetHeight - host.clientHeight);
-    }
-    winEl.style.setProperty("width", vis.w + dw + "px");
-    winEl.style.setProperty("height", vis.h + dh + "px");
+    windowHandle(view.win).setBodySize(vis.w, vis.h);
   }
 
   function positionView(view: GuestView): void {
@@ -707,10 +702,10 @@ export function createRootlessCompositor(
           const canvas = new Canvas();
           frame.host.child(canvas);
           canvas.setBacking(w, h);
-          canvas.__deprecated_el.dataset["noDrag"] = "";
+          canvas.noDrag();
           // tabindex=0 — see the content-window mount above; the strip canvas
           // goes through the same wireInput()/cv.focus()/cv.onKeys() path.
-          canvas.tabIndex(0).absolute().left(0).top(0).outline("none");
+          canvas.tabIndex(0).absolute().left(0).top(0).noOutline();
           st.canvas = canvas;
           st.image = new ImageData(w, h);
         }
@@ -744,11 +739,7 @@ export function createRootlessCompositor(
       showWindowGroup(win);
       if (st.canvas) {
         st.canvas.w(w).h(h);
-        const host = st.canvas.__deprecated_el.parentElement;
-        const dw = host ? winEl.offsetWidth - host.clientWidth : 0;
-        const dh = host ? winEl.offsetHeight - host.clientHeight : 0;
-        winEl.style.setProperty("width", w + Math.max(0, dw) + "px");
-        winEl.style.setProperty("height", h + Math.max(0, dh) + "px");
+        windowHandle(win).setBodySize(w, h);
       }
     });
   }
@@ -813,7 +804,6 @@ export function createRootlessCompositor(
     host: Box;
     detach: Dispose;
     canvases: { canvas: Canvas; l: number; t: number; w: number; h: number }[];
-    unwire: () => void;
   } | null = null;
 
   function ensureOverlay(): void {
@@ -821,31 +811,34 @@ export function createRootlessCompositor(
     // Above every Yore window (the documented full-desktop overlay band) and
     // capturing ALL pointer input while a menu is tracked — MenuSelect owns
     // the mouse, exactly like the real Mac.
-    const host = new Box().fixed().inset(0).z(10000).cursor("default");
+    const host = new Box()
+      .controlId("executor-menu-overlay")
+      .fixed()
+      .inset(0)
+      .z(10000)
+      .cursor("default");
     const fwd = (type: number) => (p: PointerSample) => {
       p.preventDefault();
       pushInput(type, Math.round(p.clientX), Math.round(p.clientY), 0);
     };
-    const disposeStream = onElementPointerStream(host.__deprecated_el, {
+    host.onPointerStream({
       onDown: fwd(IN_DOWN),
       onMove: fwd(IN_MOVE),
       onUp: fwd(IN_UP),
       onContextMenu: (p) => p.preventDefault(),
     });
-    const detach = mountToDocumentBody(host.__deprecated_el);
+    applyGuestCursor(host);
+    const detach = mountRetainedToDocumentBody(host);
     overlay = {
       host,
       detach,
       canvases: [],
-      unwire: disposeStream,
     };
   }
 
   function dropOverlay(): void {
     if (!overlay) return;
-    overlay.unwire();
     overlay.detach();
-    overlay.host.dispose();
     overlay = null;
   }
 
@@ -894,11 +887,18 @@ export function createRootlessCompositor(
 
   // ── cursor bridge: classic 16×16 cursor → CSS cursor on our surfaces ──
 
-  function applyCursor(css: string): void {
-    cursorCss = css;
-    for (const v of views.values()) v.canvas?.cursorValue(css);
-    strip?.canvas?.cursorValue(css);
-    overlay?.host.cursorValue(css);
+  function applyGuestCursor(widget: Box | Canvas): void {
+    if (guestCursor.type === "named") widget.cursor(guestCursor.value);
+    else widget.cursorImage(guestCursor.image, guestCursor.hotspot, "default");
+  }
+
+  function applyCursor(next: GuestCursor): void {
+    guestCursor = next;
+    for (const v of views.values()) {
+      if (v.canvas) applyGuestCursor(v.canvas);
+    }
+    if (strip?.canvas) applyGuestCursor(strip.canvas);
+    if (overlay?.host) applyGuestCursor(overlay.host);
   }
 
   function syncCursor(): void {
@@ -907,7 +907,7 @@ export function createRootlessCompositor(
     if (seq === lastCursorSeq) return;
     lastCursorSeq = seq;
     if (!U[tableW + C_VISIBLE]) {
-      applyCursor("none");
+      applyCursor({ type: "named", value: "none" });
       return;
     }
     const img = new ImageData(16, 16);
@@ -920,7 +920,7 @@ export function createRootlessCompositor(
     }
     const hx = U[tableW + C_HOTX] | 0;
     const hy = U[tableW + C_HOTY] | 0;
-    applyCursor(`url(${dataUrlFromImageData(img)}) ${hx} ${hy}, default`);
+    applyCursor({ type: "image", image: dataUrlFromImageData(img), hotspot: [hx, hy] });
   }
 
   // ── desktop-resize → guest screen follows (debounced) ─────────────────

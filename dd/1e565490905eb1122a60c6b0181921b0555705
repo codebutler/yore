@@ -1,0 +1,81 @@
+js/apps/cam/view.ts
+  s_c3b6ea9ab7a35c::t_6a99be2a203c34 2-5
+  s_c3b6ea9ab7a35c::t_8a64af9b654047 8-9,11-13,20-22,26,38-40,49,63,79,109-116,127-153,158,162,169-171,184-186
+  s_c3b6ea9ab7a35c::t_eb9c9a90fb319d 187
+sdk/gui/retained-widgets.test.ts
+  s_c3b6ea9ab7a35c::t_e2e9d13a5f4985 12,494-537
+  s_c3b6ea9ab7a35c::t_f9589460f32fcc 538-539
+sdk/platform/renderer/types.ts
+  s_c3b6ea9ab7a35c::t_205f09e73ebcda 41-47,638,814,901,920-921,1069-1073
+  s_c3b6ea9ab7a35c::t_3315f5ce0dc124 30
+  s_c3b6ea9ab7a35c::t_286352f4d6dfb8 468
+  s_c3b6ea9ab7a35c::t_b3b8fb6e003d28 1074
+js/apps/cam/index.ts
+  s_c3b6ea9ab7a35c::t_4ccdde30ef9f18 54
+.claude/rules/gui-apps.md
+  s_c3b6ea9ab7a35c::t_06e9f8b0160495 138-139
+  s_c3b6ea9ab7a35c::t_6bea809b816ea7 258-260
+sdk/gui/toolkit.ts
+  s_c3b6ea9ab7a35c::t_888eb25de74c74 77,122
+sdk/gui/widgets/widget.ts
+  s_c3b6ea9ab7a35c::t_286352f4d6dfb8 965-968,978
+sdk/platform/camera-source.ts
+  s_c3b6ea9ab7a35c::t_62e451fd0eb355 1,3,6,13-16,18-23,26-27,30-34,36-37,39,41-46,48-49,52,54,58-62,64,67-68,70,72
+  s_c3b6ea9ab7a35c::t_387c203ec4c635 4
+js/apps/cam/filters.ts
+  s_c3b6ea9ab7a35c::t_387c203ec4c635 97,129,150,211
+  s_c3b6ea9ab7a35c::t_06e9f8b0160495 18-20
+  s_c3b6ea9ab7a35c::t_866b7588237999 53-59,69,78,84-86,92,99,131,152,182,187,212-213,219,248,256
+sdk/gui/widgets/camera-source.ts
+  s_c3b6ea9ab7a35c::t_62e451fd0eb355 1-4,6-9,11-80
+  s_c3b6ea9ab7a35c::t_387c203ec4c635 5,10
+sdk/gui/retained.ts
+  s_c3b6ea9ab7a35c::t_205f09e73ebcda 152,460-464
+  s_c3b6ea9ab7a35c::t_3789e87cc04a4e 465-466
+js/apps/cam/cam-window.ts
+  s_c3b6ea9ab7a35c::t_06e9f8b0160495 3-5,40-41
+  s_c3b6ea9ab7a35c::t_4ccdde30ef9f18 12,42-47,54,70,96-97,119-120,139-140,143,178,183,186,195
+sdk/platform/vendors/mediapipe.ts
+  s_c3b6ea9ab7a35c::t_06e9f8b0160495 6-9,20
+  s_c3b6ea9ab7a35c::t_92b9e5ea1af657 15-16,21,41,67,75-76
+sdk/platform/renderer/camera-source-contract.ts
+  s_c3b6ea9ab7a35c::t_62e451fd0eb355 1-31
+sdk/gui/retained-widgets.ts
+  s_c3b6ea9ab7a35c::t_4329f6a99d1055 127-129,407
+sdk/platform/renderer/dom-renderer.ts
+  s_c3b6ea9ab7a35c::t_aeccdd3a56beb6 1106-1123
+  s_c3b6ea9ab7a35c::t_29a0dc9c62520f 9,48,69,1699,1810-1818,2011-2047,2785-2786
+  s_c3b6ea9ab7a35c::t_286352f4d6dfb8 1103-1105
+sdk/platform/camera-frame.ts
+  s_c3b6ea9ab7a35c::t_62e451fd0eb355 1-4,6-64
+  s_c3b6ea9ab7a35c::t_387c203ec4c635 5
+scripts/e2e/retained-cam.mjs
+  s_c3b6ea9ab7a35c::t_71b24a5dac1c73 31
+  s_c3b6ea9ab7a35c::t_02ee0caf31c3e7 11,21-23,30,32-33,40-42
+  s_c3b6ea9ab7a35c::t_fc54f55bbb55e1 52
+  s_c3b6ea9ab7a35c::t_5268b1ddb6ef0e 76,99-111
+  s_c3b6ea9ab7a35c::t_b54f54cdc4b866 71
+  s_c3b6ea9ab7a35c::t_aeccdd3a56beb6 34-39,66-69
+  s_c3b6ea9ab7a35c::t_f82ef4c78bd2c8 1-10,12-20,24-29,43-48,50-51,65,70,72,92,114,116-125
+  s_c3b6ea9ab7a35c::t_12dba4ffc6d903 74-75,77-78,80-91,93-98,112-113
+  s_c3b6ea9ab7a35c::t_d94d4f010e869b 49
+  s_c3b6ea9ab7a35c::t_914d2087e4a24c 73,79,115
+  s_c3b6ea9ab7a35c::t_e89d8c34845204 53,61-64
+  s_c3b6ea9ab7a35c::t_e7e3713fa1a952 54-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "dd1e565490905eb1122a60c6b0181921b0555705",
+  "prompts": {},
+  "sessions": {
+    "s_c3b6ea9ab7a35c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a05498-56ea-7c02-9456-03c34ccf1bea",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

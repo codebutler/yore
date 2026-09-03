@@ -67,7 +67,7 @@
 // drives a yore-window today drives a WindowSurface unchanged.
 
 import { Box } from "./internal/legacy/box.ts";
-import { Widget, type ClickInfo } from "./internal/legacy/widget.ts";
+import { Widget } from "./internal/legacy/widget.ts";
 import { WidgetNode } from "./widget-kernel.ts";
 import { Z_BANDS, type ZBand } from "./floating-layer.ts";
 import { snapToCell } from "./drag-math.ts";
@@ -1723,5 +1723,3 @@ export class WindowSurface extends Box {
     return { w, h };
   }
 }
-
-export type { ClickInfo };

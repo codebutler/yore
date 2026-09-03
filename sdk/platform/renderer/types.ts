@@ -200,6 +200,10 @@ export type WidgetKind =
   | "desktop-icon-label"
   | "selection-marquee"
   | "assistant-character"
+  | "window-close"
+  | "window-minimize"
+  | "window-maximize"
+  | "window-collapse"
   | "box"
   | "row"
   | "column"
@@ -379,6 +383,11 @@ export type ThemeColor =
       readonly opacity: number;
     }
   | { readonly token: "window" | "button" | "input" | "inherit" }
+  | {
+      readonly mix: readonly [ThemeColor, ThemeColor];
+      /** Fraction contributed by the first color, from 0 through 1. */
+      readonly ratio: number;
+    }
   | RgbColor;
 
 export interface CanvasLine {

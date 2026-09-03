@@ -520,6 +520,11 @@ function elementFor(
   content: ContentState = {},
 ): HTMLElement {
   switch (kind) {
+    case "window-close":
+    case "window-minimize":
+    case "window-maximize":
+    case "window-collapse":
+      return document.createElement(windowControlTag(kind));
     case "button":
       return document.createElement("button");
     case "text-field": {
@@ -648,6 +653,26 @@ function elementFor(
   }
 }
 
+type WindowControlWidgetKind = Extract<
+  WidgetKind,
+  "window-close" | "window-minimize" | "window-maximize" | "window-collapse"
+>;
+
+export function windowControlTag(
+  kind: WindowControlWidgetKind,
+): "yore-close" | "yore-minimize" | "yore-maximize" | "yore-collapse" {
+  switch (kind) {
+    case "window-minimize":
+      return "yore-minimize";
+    case "window-maximize":
+      return "yore-maximize";
+    case "window-collapse":
+      return "yore-collapse";
+    case "window-close":
+      return "yore-close";
+  }
+}
+
 function length(value: Length): string {
   switch (value.unit) {
     case "px":
@@ -686,6 +711,9 @@ function insets(value: Insets): string {
 }
 
 function color(value: ThemeColor): string {
+  if ("mix" in value) {
+    return `color-mix(in srgb, ${color(value.mix[0])} ${value.ratio * 100}%, ${color(value.mix[1])})`;
+  }
   if ("token" in value && value.token === "inherit") return "inherit";
   if ("rgb" in value) {
     const [red, green, blue] = value.rgb;

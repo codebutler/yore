@@ -1,21 +1,37 @@
-import { Widget } from "../legacy/widget.ts";
-import { adoptWhenRooted } from "./support.ts";
+import {
+  accentColor,
+  buttonColor,
+  foregroundColor,
+  mixColor,
+  rgbColor,
+  Widget,
+} from "../../widgets/widget.ts";
+import type { WidgetKind } from "../../../platform/renderer/types.ts";
 
-const BUTTON_TAG: Record<"close" | "min" | "max" | "collapse", string> = {
-  close: "yore-close",
-  min: "yore-minimize",
-  max: "yore-maximize",
-  collapse: "yore-collapse",
+type WinButtonKind = "close" | "min" | "max" | "collapse";
+type WindowControlWidgetKind = Extract<
+  WidgetKind,
+  "window-close" | "window-minimize" | "window-maximize" | "window-collapse"
+>;
+
+const BUTTON_KIND: Record<WinButtonKind, WindowControlWidgetKind> = {
+  close: "window-close",
+  min: "window-minimize",
+  max: "window-maximize",
+  collapse: "window-collapse",
 };
 
 /** Titlebar/window-control square used by WindowSurface's native frame. */
 export class WinButton extends Widget {
-  constructor(kind: "close" | "min" | "max" | "collapse", size: number, frameCss: string) {
-    super(BUTTON_TAG[kind]);
-    this.w(size).h(size);
-    this.border("rgb(var(--c-fg) / 0.7)");
-    this.bg("var(--bg-button)");
-    this.color("rgb(var(--c-fg) / 0.7)");
-    this.disposers.push(adoptWhenRooted(this.node, frameCss));
+  constructor(kind: WinButtonKind, size: number, paper = false) {
+    super(BUTTON_KIND[kind]);
+    this.w(size).h(size).noDrag();
+    this.border(foregroundColor(0.7));
+    this.bg(buttonColor());
+    this.color(foregroundColor(0.7));
+    if (kind === "close" && paper) {
+      this.border(accentColor(0.75));
+      this.bg(mixColor(accentColor(), 0.18, rgbColor(255, 255, 255)));
+    }
   }
 }

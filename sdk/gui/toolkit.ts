@@ -191,6 +191,7 @@ export {
   hexColor,
   inheritColor,
   inputColor,
+  mixColor,
   rgbColor,
   shareColor,
   ch,

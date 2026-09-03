@@ -970,17 +970,13 @@ export class WindowSurface extends Box {
 
       const leftBtns: WinButton[] = [];
       if (!opts.noClose) {
-        const b = new WinButton("close", btnSize, FRAME_CSS);
+        const b = new WinButton("close", btnSize, isPaper);
         // Paper's close button is accent-tinted (border + fill both derive
         // from the host's inline `--c-accent`, set per-window by Stickies'
         // colors.ts) instead of the system --bg-button/fg face — reproduces
         // `yore-window[skin="paper"] yore-close` verbatim. The glyph itself
         // (the close control's `::after` mask color) stays CSS since it's a
         // pseudo-element (see the paper block in FRAME_CSS).
-        if (isPaper) {
-          b.border("rgb(var(--c-accent) / 0.75)");
-          b.bg("color-mix(in srgb, rgb(var(--c-accent)) 18%, white)");
-        }
         // Intent, not action: the bound policy (js/window-actions.ts's
         // `bindWindowFrameActions`) owns the dirty-check + before-close emit
         // + `_closeAction` override; the frame only reports the press.
@@ -988,19 +984,19 @@ export class WindowSurface extends Box {
         leftBtns.push(b);
       }
       if (!opts.noMinimize) {
-        const b = new WinButton("min", btnSize, FRAME_CSS);
+        const b = new WinButton("min", btnSize);
         b.onClick(() => this.minimizeIntentE.emit());
         leftBtns.push(b);
       }
       if (!opts.noMaximize) {
-        const b = new WinButton("max", btnSize, FRAME_CSS);
+        const b = new WinButton("max", btnSize);
         b.onClick(() => this.maximizeIntentE.emit());
         // Right-click → the split-screen tiling menu. The frame reports the
         // button's anchor box; the bound policy builds and opens the menu.
-        b.onRightClick((event) => {
-          event.consume();
+        b.onRightClick(() => {
           const r = b.rect();
           this.snapMenuIntentE.emit({ left: r.left, top: r.top, width: r.width, height: r.height });
+          return { type: "consume" };
         });
         leftBtns.push(b);
       }
@@ -1051,7 +1047,7 @@ export class WindowSurface extends Box {
       }
       tb.child(titleSpan);
 
-      const collapseBtn = new WinButton("collapse", btnSize, FRAME_CSS);
+      const collapseBtn = new WinButton("collapse", btnSize);
       collapseBtn
         .absolute()
         .top(btnTop)

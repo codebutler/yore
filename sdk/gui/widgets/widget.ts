@@ -130,6 +130,10 @@ export const rgbColor = (red: number, green: number, blue: number, opacity = 1):
   rgb: [red, green, blue],
   opacity,
 });
+export const mixColor = (first: ThemeColor, ratio: number, second: ThemeColor): ThemeColor => ({
+  mix: [first, second],
+  ratio: Math.max(0, Math.min(1, ratio)),
+});
 export const hexColor = (value: string, opacity = 1): RgbColor => {
   const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value);
   if (!match) throw new Error(`invalid retained hex color: ${value}`);

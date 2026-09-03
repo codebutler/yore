@@ -56,6 +56,7 @@ import { CameraSource } from "../camera-source.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "../terminal-surface.ts";
 import { DomSheetSurface } from "../sheet-surface.ts";
 import { DomSlideSurface } from "../slide-surface.ts";
+import { VectorCanvasSurface } from "../vector-canvas-surface.ts";
 import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../vendors/wasm4.ts";
 import { createFlashConsoleSurface, type FlashConsoleSurface } from "../vendors/flash.ts";
 import { createPdfPageHost } from "../vendors/pdfjs.ts";
@@ -102,6 +103,7 @@ interface Attachment {
   terminalSurface: TerminalSurface | null;
   sheetSurface: DomSheetSurface | null;
   slideSurface: DomSlideSurface | null;
+  vectorCanvasSurface: VectorCanvasSurface | null;
   assistantCharacter: AssistantCharacterSurface | null;
   canvasSurface: DomCanvasSurface | null;
   cameraSource: CameraSource | null;
@@ -553,6 +555,7 @@ function elementFor(
     case "pdf-pages":
     case "pdf-thumbnails":
     case "wasm4-console":
+    case "vector-canvas":
       return document.createElement("div");
     case "media-player":
       return document.createElement(content.mediaType === "audio" ? "audio" : "video");
@@ -1661,6 +1664,9 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   if ("slide" in changes && changes.slide && attachment.slideSurface) {
     attachment.slideSurface.update(changes.slide);
   }
+  if ("vectorCanvas" in changes && changes.vectorCanvas && attachment.vectorCanvasSurface) {
+    attachment.vectorCanvasSurface.update(changes.vectorCanvas);
+  }
   if (
     "assistantCharacter" in changes &&
     changes.assistantCharacter &&
@@ -1936,6 +1942,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     terminalSurface: null,
     sheetSurface: null,
     slideSurface: null,
+    vectorCanvasSurface: null,
     assistantCharacter: null,
     canvasSurface: null,
     cameraSource: null,
@@ -2055,6 +2062,20 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       },
     });
     attachment.slideSurface = surface;
+    attachment.capabilityDisposers.push(() => surface.dispose());
+  }
+  if (snapshot.kind === "vector-canvas") {
+    const state = snapshot.state.content.vectorCanvas;
+    if (!state) throw new Error("vector canvas requires initial state");
+    const surface = new VectorCanvasSurface(attachment.element, state, {
+      onPointer: (sample) =>
+        tree.events({ type: "vector-canvas-pointer", id: attachment.id, sample }),
+      onDoubleClick: (click) =>
+        tree.events({ type: "vector-canvas-double-click", id: attachment.id, click }),
+      onTextEdit: (edit) =>
+        tree.events({ type: "vector-canvas-text-edit", id: attachment.id, edit }),
+    });
+    attachment.vectorCanvasSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "engine-surface") {
@@ -3445,6 +3466,10 @@ export class DomWidgetRenderer implements WidgetRenderer<Element, DomTree> {
         if (!current.slideSurface) throw new Error("slide command requires a slide surface");
         current.slideSurface.command(command.action);
         return { type: "none" };
+      case "vector-canvas":
+        if (!current.vectorCanvasSurface)
+          throw new Error("vector canvas command requires a vector canvas surface");
+        return current.vectorCanvasSurface.command(command.action);
       case "camera-source":
         return cameraSourceCommand(tree, current, command.action);
       case "wasm4-console":

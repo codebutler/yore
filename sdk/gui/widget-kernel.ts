@@ -205,6 +205,9 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "slide-play-link") return "slidePlayLink";
   if (type === "slide-play-navigation") return "slidePlayNavigation";
   if (type === "slide-play-stop") return "slidePlayStop";
+  if (type === "vector-canvas-pointer") return "vectorCanvasPointer";
+  if (type === "vector-canvas-double-click") return "vectorCanvasDoubleClick";
+  if (type === "vector-canvas-text-edit") return "vectorCanvasTextEdit";
   if (type === "media-loaded") return "mediaLoaded";
   if (type === "media-time") return "mediaTime";
   if (type === "media-playing") return "mediaPlaying";
@@ -828,6 +831,27 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("slide-play-stop", handler, phase);
+  }
+
+  onVectorCanvasPointerEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "vector-canvas-pointer" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("vector-canvas-pointer", handler, phase);
+  }
+
+  onVectorCanvasDoubleClickEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "vector-canvas-double-click" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("vector-canvas-double-click", handler, phase);
+  }
+
+  onVectorCanvasTextEditEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "vector-canvas-text-edit" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("vector-canvas-text-edit", handler, phase);
   }
 
   fileDragSource(source: FileDragSource | null): this {

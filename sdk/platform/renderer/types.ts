@@ -66,6 +66,14 @@ import type {
   SlideState,
   SlideTextEdit,
 } from "./slide-contract.ts";
+import type {
+  VectorCanvasAction,
+  VectorCanvasBounds,
+  VectorCanvasDoubleClick,
+  VectorCanvasPointerSample,
+  VectorCanvasState,
+  VectorCanvasTextEdit,
+} from "./vector-canvas-contract.ts";
 
 export type {
   EngineSurfaceAction,
@@ -166,6 +174,21 @@ export type {
   SlideTextRun,
   SlideTool,
 } from "./slide-contract.ts";
+export type {
+  VectorCanvasAction,
+  VectorCanvasBounds,
+  VectorCanvasDoubleClick,
+  VectorCanvasHit,
+  VectorCanvasHitKind,
+  VectorCanvasModifiers,
+  VectorCanvasPointerSample,
+  VectorCanvasState,
+  VectorCanvasSvgAttributes,
+  VectorCanvasSvgNode,
+  VectorCanvasSvgTag,
+  VectorCanvasTextEdit,
+  VectorCanvasTextEditor,
+} from "./vector-canvas-contract.ts";
 
 export type WidgetId = number & { readonly __widgetId: unique symbol };
 
@@ -237,7 +260,8 @@ export type WidgetKind =
   | "flash-console"
   | "pdf-pages"
   | "pdf-thumbnails"
-  | "wasm4-console";
+  | "wasm4-console"
+  | "vector-canvas";
 
 export type Length =
   | { readonly unit: "px"; readonly value: number }
@@ -803,6 +827,7 @@ export interface ContentState {
   readonly assistantCharacter?: AssistantCharacterState;
   readonly sheet?: SheetState;
   readonly slide?: SlideState;
+  readonly vectorCanvas?: VectorCanvasState;
 }
 
 export interface SurfaceState {
@@ -1009,6 +1034,9 @@ export interface InteractionState {
   readonly slidePlayLink?: boolean;
   readonly slidePlayNavigation?: boolean;
   readonly slidePlayStop?: boolean;
+  readonly vectorCanvasPointer?: boolean;
+  readonly vectorCanvasDoubleClick?: boolean;
+  readonly vectorCanvasTextEdit?: boolean;
 }
 
 export interface WidgetState {
@@ -1122,7 +1150,8 @@ export type RenderCommand =
       readonly action: CanvasSurfaceAction;
     }
   | { readonly type: "sheet"; readonly id: WidgetId; readonly action: SheetAction }
-  | { readonly type: "slide"; readonly id: WidgetId; readonly action: SlideAction };
+  | { readonly type: "slide"; readonly id: WidgetId; readonly action: SlideAction }
+  | { readonly type: "vector-canvas"; readonly id: WidgetId; readonly action: VectorCanvasAction };
 
 export type RenderResult =
   | { readonly type: "none" }
@@ -1141,6 +1170,7 @@ export type RenderResult =
   | { readonly type: "canvas-style"; readonly value: string }
   | { readonly type: "canvas-transfer"; readonly canvas: OffscreenCanvas }
   | { readonly type: "camera-frame"; readonly frame: CameraFrame }
+  | { readonly type: "vector-canvas-measure"; readonly bounds: VectorCanvasBounds | null }
   | { readonly type: "pdf-viewer-surface"; readonly surface: PdfViewerSurface };
 
 export interface EventModifiers {
@@ -1416,6 +1446,21 @@ export type WidgetEvent =
       readonly navigation: SlidePlayNavigation;
     }
   | { readonly type: "slide-play-stop"; readonly id: WidgetId; readonly stop: SlidePlayStop }
+  | {
+      readonly type: "vector-canvas-pointer";
+      readonly id: WidgetId;
+      readonly sample: VectorCanvasPointerSample;
+    }
+  | {
+      readonly type: "vector-canvas-double-click";
+      readonly id: WidgetId;
+      readonly click: VectorCanvasDoubleClick;
+    }
+  | {
+      readonly type: "vector-canvas-text-edit";
+      readonly id: WidgetId;
+      readonly edit: VectorCanvasTextEdit;
+    }
   | {
       readonly type: "scroll";
       readonly id: WidgetId;

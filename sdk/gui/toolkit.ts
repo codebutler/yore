@@ -92,6 +92,7 @@ export { ScreensaverBackdrop } from "./widgets/screensaver-backdrop.ts";
 export { Box } from "./widgets/box.ts";
 export { Button } from "./widgets/button.ts";
 export { Canvas, type CanvasPointer, type CanvasSize } from "./widgets/canvas.ts";
+export { VectorCanvas } from "./widgets/vector-canvas.ts";
 export { Checkbox } from "./widgets/checkbox.ts";
 export { CodeBlock } from "./widgets/code-block.ts";
 export {
@@ -220,6 +221,18 @@ export {
 } from "./widgets/widget.ts";
 export type {
   CanvasPrimitive,
+  VectorCanvasAction,
+  VectorCanvasBounds,
+  VectorCanvasDoubleClick,
+  VectorCanvasHit,
+  VectorCanvasModifiers,
+  VectorCanvasPointerSample,
+  VectorCanvasState,
+  VectorCanvasSvgAttributes,
+  VectorCanvasSvgNode,
+  VectorCanvasSvgTag,
+  VectorCanvasTextEdit,
+  VectorCanvasTextEditor,
   CodeEditorCollaborationId,
   CodeEditorLanguage,
   CodeEditorSelection,

@@ -60,14 +60,11 @@ import type {
   BurstDoc,
   BurstEffect,
   BurstFill,
-  BurstFillStop,
   BurstId,
-  BurstLayer,
   BurstObj,
   BurstSlice,
   BurstStroke,
   BurstStyle,
-  BurstSymbol,
 } from "./burst-types.ts";
 export type {
   BurstDoc,

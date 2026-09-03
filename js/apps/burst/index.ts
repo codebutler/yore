@@ -4,10 +4,9 @@
 // gate): every raw yore-window handle is treated through `BurstWinHandle`, a
 // structural (non-DOM) interface listing just the properties this file
 // touches — never a real DOM type, same posture as text/paint/slide. The
-// tool toolbox / symbol banner / statusbar chrome (view.ts) and the
-// Properties/Layers rail (panels.ts) are both toolkit widgets; the SVG
-// canvas, all pointer interaction, the floating text editor, and symbol-edit
-// mode live in the burst-window.ts DOM driver behind two `.hostEl()` hosts.
+// tool toolbox / symbol banner / statusbar chrome (view.ts), vector canvas,
+// and Properties/Layers rail (panels.ts) are toolkit widgets. The controller
+// exchanges only scene values and semantic events with the vector canvas.
 // Pure data + geometry is model.js; serialize.js/boolean.js/share.js stay
 // .js — render.ts/export.ts are DOM-typed drivers (issue #554 PR-B3e).
 // Mirrors the document-editor spine (see .claude/rules/gui-apps.md §
@@ -83,14 +82,10 @@ function newEntry(path: string | null, win: BurstWinHandle, view: BurstViewHandl
     win: win as unknown as BurstWin,
     view,
     driver: null,
-    root: null,
     path,
     id: null,
     // Populated by the driver's loadDoc before any use (type-only cast).
     doc: null as unknown as BurstDoc,
-    canvas: null,
-    overlay: null,
-    stage: null,
     panels: null,
     tool: "select",
     snap: true,
@@ -114,13 +109,10 @@ function newEntry(path: string | null, win: BurstWinHandle, view: BurstViewHandl
   };
 }
 
-// Build the driver over the view's two host boxes (stage + rail) + run its
-// ready (load + panels + history).
+// Bind the controller to the view's vector canvas and rail, then load the
+// document and initialize panels/history.
 function attachDriver(entry: BurstEntry): Promise<void> {
-  entry.driver = createBurstDriver(
-    { stage: entry.view.stageHost, rail: entry.view.railHost },
-    entry,
-  );
+  entry.driver = createBurstDriver({ canvas: entry.view.canvas, rail: entry.view.railHost }, entry);
   return entry.driver.ready;
 }
 

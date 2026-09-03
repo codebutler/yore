@@ -2,7 +2,7 @@
 // <svg> (gradients + live-effect filters live in a shared <defs>), and draws
 // selection chrome (bounding box + 8 resize handles) into the separate
 // overlay <svg> so handles never appear in exports. DOM-free: accepts opaque
-// SVG creation capabilities from burst-window.ts (the DOM driver), so render.ts
+// SVG creation capabilities from the vector-surface value adapter, so render.ts
 // never names DOM types. Document shapes come from burst-types.ts, imported
 // type-only so there is no runtime cycle. model.ts stays untyped JS.
 
@@ -21,7 +21,7 @@ import type {
 
 type AttrValue = string | number;
 
-// Opaque SVG element handle from the burst-window driver
+// Opaque SVG element handle supplied by the value adapter.
 interface SvgEl {
   appendChild(child: SvgEl | unknown): void;
   setAttribute(name: string, value: string): void;
@@ -31,7 +31,7 @@ interface SvgEl {
   dataset: Record<string, string | undefined>;
 }
 
-// Opaque SVG surface capability provided by burst-window.ts
+// Opaque SVG surface capability supplied by the value adapter.
 export interface SvgSurface {
   el(name: string, attrs: Record<string, AttrValue>): SvgEl;
   createFragment(): unknown;

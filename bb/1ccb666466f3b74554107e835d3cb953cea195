@@ -1,0 +1,43 @@
+js/gui-app.ts
+  s_0599f212d2213c::t_23fb9ee59fc94b 14
+js/app-mount.ts
+  s_0599f212d2213c::t_e0c1f586260621 241
+  s_0599f212d2213c::t_d580508d13dee9 438,571
+  s_0599f212d2213c::t_7c836f45fc53a4 242-243
+sdk/gui/window-surface.ts
+  s_0599f212d2213c::t_e0c1f586260621 72
+  s_0599f212d2213c::t_d580508d13dee9 1661-1670
+sdk/gui/widgets/widget.ts
+  s_0599f212d2213c::t_b0ca732cdf9614 1218-1230
+sdk/gui/toolkit.ts
+  s_0599f212d2213c::t_672ec60a214090 1,4-6,10-12
+js/file-picker.ts
+  s_0599f212d2213c::t_9b39ad8d019528 129,134,136,229,276-277,377,400
+  s_0599f212d2213c::t_b0ca732cdf9614 401
+js/apps/chirp/chirp-window.ts
+  s_0599f212d2213c::t_e296fe171d005d 344
+js/dialog.ts
+  s_0599f212d2213c::t_d580508d13dee9 399
+  s_0599f212d2213c::t_7c836f45fc53a4 56,259,281,350,352
+  s_0599f212d2213c::t_e0c1f586260621 20,62,66-110,264-266,351,392-398
+  s_0599f212d2213c::t_386da3fc78058c 54
+  s_0599f212d2213c::t_cec0e36e3b2a52 63-65
+sdk/gui/widgets/widget-interactions.test.ts
+  s_0599f212d2213c::t_b0ca732cdf9614 79-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "bb1ccb666466f3b74554107e835d3cb953cea195",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -129,7 +129,6 @@ function newEntry(path: string | null, win: SlideWin, view: SlideViewHandle): Sl
     shareMod: null,
     shareInfo: null,
     unfollow: null,
-    root: null,
     goto: () => {},
     playState: null,
   };

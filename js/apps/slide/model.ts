@@ -4,7 +4,7 @@
 // pointing into it. v1 stacks (no `backgrounds`) migrate on parse by
 // creating one empty background and assigning every card to it.
 
-import type { SlideStack, SlideCard, SlideBackground, SlideObj } from "./slide-window";
+import type { SlideStack, SlideCard, SlideBackground, SlideObj } from "./slide-types.ts";
 
 const DEFAULT_W = 640;
 const DEFAULT_H = 400;

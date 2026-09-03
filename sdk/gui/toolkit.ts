@@ -36,6 +36,7 @@ export {
 export { RichTextEditor } from "./widgets/rich-text-editor.ts";
 export { CodeEditor } from "./widgets/code-editor.ts";
 export { Sheet } from "./widgets/sheet.ts";
+export { Slide } from "./widgets/slide.ts";
 export { WebView } from "./widgets/web-view.ts";
 export { EngineSurface } from "./widgets/engine-surface.ts";
 export { AssistantCharacter } from "./widgets/assistant-character.ts";
@@ -251,6 +252,22 @@ export type {
   SheetSelection,
   SheetSelectionChange,
   SheetState,
+  SlideAction,
+  SlideBackground,
+  SlideCard,
+  SlideDocument,
+  SlideHistoryAction,
+  SlideLayer,
+  SlideMode,
+  SlideObject,
+  SlideObjectChange,
+  SlidePaintChange,
+  SlidePaintTool,
+  SlideSelectionChange,
+  SlideState,
+  SlideTextEdit,
+  SlideTextRun,
+  SlideTool,
   ExternalDropFile,
   FileDragExport,
   FileDragSource,

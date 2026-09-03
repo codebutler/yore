@@ -35,7 +35,6 @@
     "js/apps/slide/render.ts",
     "js/apps/slide/present.ts",
     "js/apps/slide/rich.ts",
-    "js/apps/slide/slide-window.ts",
     "js/apps/wine/wine-worker-shell.ts",
     "js/apps/wine/rootless-host.ts",
     "js/apps/wine/engines/boxed/boxed-driver.ts",

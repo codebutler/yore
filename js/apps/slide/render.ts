@@ -13,7 +13,7 @@
 // only, so this doesn't create a runtime import cycle with its caller).
 
 import { hasFormatting, renderRich } from "./rich.ts";
-import type { SlideCard, SlideBackground, SlideObj } from "./slide-window.ts";
+import type { SlideCard, SlideBackground, SlideObj } from "./slide-types.ts";
 
 export interface RenderOpts {
   mode?: "author" | "present";

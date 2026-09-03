@@ -55,6 +55,7 @@ import { DomCanvasSurface } from "./canvas-surface.ts";
 import { CameraSource } from "../camera-source.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "../terminal-surface.ts";
 import { DomSheetSurface } from "../sheet-surface.ts";
+import { DomSlideSurface } from "../slide-surface.ts";
 import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../vendors/wasm4.ts";
 import { createFlashConsoleSurface, type FlashConsoleSurface } from "../vendors/flash.ts";
 import { createPdfPageHost } from "../vendors/pdfjs.ts";
@@ -100,6 +101,7 @@ interface Attachment {
   engineSurface: EngineSurface | null;
   terminalSurface: TerminalSurface | null;
   sheetSurface: DomSheetSurface | null;
+  slideSurface: DomSlideSurface | null;
   assistantCharacter: AssistantCharacterSurface | null;
   canvasSurface: DomCanvasSurface | null;
   cameraSource: CameraSource | null;
@@ -1656,6 +1658,9 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   if ("sheet" in changes && changes.sheet && attachment.sheetSurface) {
     attachment.sheetSurface.update(changes.sheet);
   }
+  if ("slide" in changes && changes.slide && attachment.slideSurface) {
+    attachment.slideSurface.update(changes.slide);
+  }
   if (
     "assistantCharacter" in changes &&
     changes.assistantCharacter &&
@@ -1930,6 +1935,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     engineSurface: null,
     terminalSurface: null,
     sheetSurface: null,
+    slideSurface: null,
     assistantCharacter: null,
     canvasSurface: null,
     cameraSource: null,
@@ -2010,6 +2016,45 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       },
     });
     attachment.sheetSurface = surface;
+    attachment.capabilityDisposers.push(() => surface.dispose());
+  }
+  if (snapshot.kind === "slide") {
+    const state = snapshot.state.content.slide;
+    if (!state) throw new Error("slide requires initial state");
+    const surface = new DomSlideSurface(attachment.element, state, {
+      onSelectionChange: (change) => {
+        tree.events({ type: "slide-selection-change", id: attachment.id, change });
+      },
+      onObjectChange: (change) => {
+        tree.events({ type: "slide-object-change", id: attachment.id, change });
+      },
+      onImageRequest: (request) => {
+        tree.events({ type: "slide-image-request", id: attachment.id, request });
+      },
+      onObjectEditRequest: (request) => {
+        tree.events({ type: "slide-object-edit-request", id: attachment.id, request });
+      },
+      onTextEdit: (edit) => {
+        tree.events({ type: "slide-text-edit", id: attachment.id, edit });
+      },
+      onPaintChange: (change) => {
+        tree.events({ type: "slide-paint-change", id: attachment.id, change });
+      },
+      onHistory: (action) => {
+        const response = tree.events({ type: "slide-history", id: attachment.id, action });
+        return response.type === "consume" || response.type === "prevent-default";
+      },
+      onPlayLink: (link) => {
+        tree.events({ type: "slide-play-link", id: attachment.id, link });
+      },
+      onPlayNavigation: (navigation) => {
+        tree.events({ type: "slide-play-navigation", id: attachment.id, navigation });
+      },
+      onPlayStop: (stop) => {
+        tree.events({ type: "slide-play-stop", id: attachment.id, stop });
+      },
+    });
+    attachment.slideSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "engine-surface") {
@@ -3395,6 +3440,10 @@ export class DomWidgetRenderer implements WidgetRenderer<Element, DomTree> {
       case "sheet":
         if (!current.sheetSurface) throw new Error("sheet command requires a sheet surface");
         current.sheetSurface.command(command.action);
+        return { type: "none" };
+      case "slide":
+        if (!current.slideSurface) throw new Error("slide command requires a slide surface");
+        current.slideSurface.command(command.action);
         return { type: "none" };
       case "camera-source":
         return cameraSourceCommand(tree, current, command.action);

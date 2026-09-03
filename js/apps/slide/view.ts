@@ -3,13 +3,10 @@
 // a windowed Play run is live), the paint sub-toolbar (shown while the Paint
 // tool is active), the card stage host, and the yore-statusbar (prev/next nav, a
 // clickable card-label that opens the jump menu, a background-layer chip, and
-// the collab share-status chip). The card stage itself — the rendered cards,
-// object placement/select/move/resize, inline rich-text editing, the paint
-// canvases, and windowed Play — is an empty host `Box` handed to slide-window.ts
-// (the DOM driver) via `.hostEl()`. Everything else (file load/save, history,
-// collab, followById, present overlay) is lifecycle in index.ts over the driver.
-// Zero app CSS: fluent styles + token colors only; the card-content styling is
-// the driver's adopted sheet.
+// the collab share-status chip). The public Slide widget owns the card surface
+// and reports semantic edits to slide-window.ts; file load/save, history,
+// links, dialogs, collaboration, and presentation remain app policy.
+// Zero app CSS: fluent styles + token colors only.
 
 import {
   Box as ToolbarBox,
@@ -23,16 +20,16 @@ import {
   ShareStatus,
   signal,
   computed,
-  accent,
   accentColor,
-  fg,
-  bgWindow,
+  foregroundColor,
+  windowColor,
   type PressSample,
   type ShareStatusInfo,
   type WindowChrome,
+  Window,
+  Slide,
 } from "../../../sdk/gui/toolkit.ts";
-import { Window } from "../../../sdk/gui/internal/legacy/window.ts";
-import { Box } from "../../../sdk/gui/internal/legacy/box.ts";
+import { Box } from "../../../sdk/gui/toolkit.ts";
 import { TOOLS, PAINT_TOOLS } from "./slide-model.ts";
 
 export interface SlideViewOpts {
@@ -57,7 +54,7 @@ export interface SlideViewOpts {
 
 export interface SlideViewHandle {
   root: Window;
-  stageHost: Box;
+  stageHost: Slide;
   paintColorHost: ToolbarBox;
   setActiveTool(tool: string): void;
   setActivePaintTool(tool: string): void;
@@ -128,10 +125,10 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
     .justify("between")
     .padX(6)
     .padY(2)
-    .bg(accent(0.18))
-    .borderBottom(accent(0.4))
+    .bg(accentColor(0.18))
+    .borderBottom(accentColor(0.4))
     .size(12)
-    .color(fg(0.85))
+    .color(foregroundColor(0.85))
     .child(new Label().text("PLAYING").letterSpacing(0.08))
     .child(
       new Button("Stop")
@@ -141,10 +138,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
         .minW(0)
         .onClick(() => opts.onPlayStop()),
     )
-    .bindStyle(
-      "display",
-      computed(() => (playActive.get() ? "flex" : "none")),
-    );
+    .bindVisible(playActive);
 
   // ── Paint sub-toolbar (visible only while the Paint tool is active) ───────
   const paintToolButton = (t: { id: string; glyph: string; label: string }) =>
@@ -157,7 +151,7 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
       )
       .onClick(() => opts.onPaintToolPick(t.id));
 
-  // Color picker is a known toolkit gap (`<input type=color>`) — driver-owned.
+  // Color picker is expressed through the ordinary Input widget API.
   const paintColorHost = new ToolbarBox().w(28).h(22).tooltip("Color");
   const paintSize = new Slider({ min: 1, max: 12 })
     .value(1)
@@ -171,8 +165,8 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
   paintToolbar.child(paintSize);
   paintToolbar.bindVisible(computed(() => paintActive.get() && !playActive.get()));
 
-  // ── Stage host (driver-owned card region) ─────────────────────────────────
-  const stageHost = new Box().grow().minH(0).flexCol();
+  // ── Semantic card editor ──────────────────────────────────────────────────
+  const stageHost = new Slide().grow().minH(0).flexCol();
 
   // ── Statusbar ─────────────────────────────────────────────────────────────
   const prevBtn = new ToolButton()
@@ -216,9 +210,10 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
   const root = new Window(chrome)
     .flexCol()
     .fill()
-    .bg(bgWindow())
-    .color(fg())
+    .bg(windowColor())
+    .color(foregroundColor())
     .children([toolbar, playBar, paintToolbar, stageHost, statusbar]);
+  chrome.mountWidget(root);
 
   return {
     root,

@@ -3,11 +3,11 @@
 // shadow-adopted style.css; ensureOverlayCss adopts present.css into
 // document.adoptedStyleSheets once).
 //
-// DOM-typed driver (a companion module of slide-window.ts's `.hostEl()`
-// stage): checked with the real `dom` lib by tsconfig.drivers.json (whose
-// `files` list also exempts it from the no-DOM gate), zero `any`. The
-// win/entry shapes are slide-window.ts's own exported types (`import type`
-// only, so this doesn't create a runtime import cycle with its caller).
+// DOM-typed driver for the fullscreen overlay and printable export pages:
+// checked with the real `dom` lib by tsconfig.drivers.json (whose `files`
+// list also exempts it from the no-DOM gate), zero `any`. The win/entry
+// shapes are slide-window.ts's own exported types (`import type` only, so
+// this doesn't create a runtime import cycle with its caller).
 
 import { renderCard } from "./render.ts";
 import { executeLink } from "./link.ts";
@@ -16,7 +16,8 @@ import { playTransition } from "./transition.ts";
 import { createScriptSession } from "./script.ts";
 import { importCss } from "../../css-import.ts";
 
-import type { SlideEntry, SlideWin, SlideBackground, SlideLink, SlideObj } from "./slide-window.ts";
+import type { SlideEntry, SlideWin } from "./slide-window.ts";
+import type { SlideBackground, SlideLink, SlideObj, SlideStack } from "./slide-types.ts";
 
 // The window handle startPresentation actually needs: a mounted Slide
 // window whose `_instance` holds the live entry (goto/stack).
@@ -148,5 +149,58 @@ export function startPresentation(win: PresentWin): void {
   }
   overlay.addEventListener("click", (e: MouseEvent) => {
     if (e.target === overlay) close();
+  });
+}
+
+export async function exportPresentationPdf(stack: SlideStack): Promise<unknown> {
+  await ensureOverlayCss();
+  const { pdfFromElementPages } = await import("../../export-pdf.ts");
+  const holder = document.createElement("div");
+  holder.className = "slide-present-overlay";
+  holder.style.cssText =
+    "position:absolute;left:-100000px;top:0;display:block;pointer-events:none;background:#fff;";
+  document.body.append(holder);
+  try {
+    const pages: HTMLElement[] = [];
+    for (const card of stack.cards) {
+      const background = bgForCard(stack, card) as SlideBackground | null;
+      const page = document.createElement("div");
+      page.className = "slide-card";
+      holder.append(page);
+      renderCard(page, card, background, {
+        mode: "present",
+        width: stack.width,
+        height: stack.height,
+      });
+      await drawPaintLayer(page, "bg", background?.paint);
+      await drawPaintLayer(page, "card", card.paint);
+      pages.push(page);
+    }
+    return await pdfFromElementPages(pages, { background: "#ffffff" });
+  } finally {
+    holder.remove();
+  }
+}
+
+function drawPaintLayer(
+  card: HTMLElement,
+  layer: string,
+  dataUrl: string | undefined,
+): Promise<void> {
+  if (!dataUrl) return Promise.resolve();
+  const canvas = card.querySelector<HTMLCanvasElement>(`canvas.slide-paint[data-layer="${layer}"]`);
+  if (!canvas) return Promise.resolve();
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => {
+      try {
+        canvas.getContext("2d")?.drawImage(image, 0, 0);
+      } catch {
+        // A malformed legacy paint layer should not prevent the remaining pages exporting.
+      }
+      resolve();
+    };
+    image.onerror = () => resolve();
+    image.src = dataUrl;
   });
 }

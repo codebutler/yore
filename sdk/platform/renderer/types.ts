@@ -52,6 +52,20 @@ import type {
   SheetSelectionChange,
   SheetState,
 } from "./sheet-contract.ts";
+import type {
+  SlideAction,
+  SlideHistoryAction,
+  SlideImageRequest,
+  SlideObjectChange,
+  SlideObjectEditRequest,
+  SlidePaintChange,
+  SlidePlayLink,
+  SlidePlayNavigation,
+  SlidePlayStop,
+  SlideSelectionChange,
+  SlideState,
+  SlideTextEdit,
+} from "./slide-contract.ts";
 
 export type {
   EngineSurfaceAction,
@@ -129,6 +143,29 @@ export type {
   SheetSelectionChange,
   SheetState,
 } from "./sheet-contract.ts";
+export type {
+  SlideAction,
+  SlideBackground,
+  SlideCard,
+  SlideDocument,
+  SlideHistoryAction,
+  SlideImageRequest,
+  SlideLayer,
+  SlideMode,
+  SlideObject,
+  SlideObjectChange,
+  SlideObjectEditRequest,
+  SlidePaintChange,
+  SlidePaintTool,
+  SlidePlayLink,
+  SlidePlayNavigation,
+  SlidePlayStop,
+  SlideSelectionChange,
+  SlideState,
+  SlideTextEdit,
+  SlideTextRun,
+  SlideTool,
+} from "./slide-contract.ts";
 
 export type WidgetId = number & { readonly __widgetId: unique symbol };
 
@@ -186,6 +223,7 @@ export type WidgetKind =
   | "menu"
   | "dialog"
   | "sheet"
+  | "slide"
   | "popover"
   | "tooltip"
   | "canvas"
@@ -764,6 +802,7 @@ export interface ContentState {
   readonly canvasSurface?: CanvasSurfaceState;
   readonly assistantCharacter?: AssistantCharacterState;
   readonly sheet?: SheetState;
+  readonly slide?: SlideState;
 }
 
 export interface SurfaceState {
@@ -960,6 +999,16 @@ export interface InteractionState {
   readonly sheetClear?: boolean;
   readonly sheetFill?: boolean;
   readonly sheetHistory?: boolean;
+  readonly slideSelectionChange?: boolean;
+  readonly slideObjectChange?: boolean;
+  readonly slideImageRequest?: boolean;
+  readonly slideObjectEditRequest?: boolean;
+  readonly slideTextEdit?: boolean;
+  readonly slidePaintChange?: boolean;
+  readonly slideHistory?: boolean;
+  readonly slidePlayLink?: boolean;
+  readonly slidePlayNavigation?: boolean;
+  readonly slidePlayStop?: boolean;
 }
 
 export interface WidgetState {
@@ -1072,7 +1121,8 @@ export type RenderCommand =
       readonly id: WidgetId;
       readonly action: CanvasSurfaceAction;
     }
-  | { readonly type: "sheet"; readonly id: WidgetId; readonly action: SheetAction };
+  | { readonly type: "sheet"; readonly id: WidgetId; readonly action: SheetAction }
+  | { readonly type: "slide"; readonly id: WidgetId; readonly action: SlideAction };
 
 export type RenderResult =
   | { readonly type: "none" }
@@ -1332,6 +1382,40 @@ export type WidgetEvent =
   | { readonly type: "sheet-clear"; readonly id: WidgetId; readonly clear: SheetClear }
   | { readonly type: "sheet-fill"; readonly id: WidgetId; readonly fill: SheetFill }
   | { readonly type: "sheet-history"; readonly id: WidgetId; readonly action: SheetHistoryAction }
+  | {
+      readonly type: "slide-selection-change";
+      readonly id: WidgetId;
+      readonly change: SlideSelectionChange;
+    }
+  | {
+      readonly type: "slide-object-change";
+      readonly id: WidgetId;
+      readonly change: SlideObjectChange;
+    }
+  | {
+      readonly type: "slide-image-request";
+      readonly id: WidgetId;
+      readonly request: SlideImageRequest;
+    }
+  | {
+      readonly type: "slide-object-edit-request";
+      readonly id: WidgetId;
+      readonly request: SlideObjectEditRequest;
+    }
+  | { readonly type: "slide-text-edit"; readonly id: WidgetId; readonly edit: SlideTextEdit }
+  | {
+      readonly type: "slide-paint-change";
+      readonly id: WidgetId;
+      readonly change: SlidePaintChange;
+    }
+  | { readonly type: "slide-history"; readonly id: WidgetId; readonly action: SlideHistoryAction }
+  | { readonly type: "slide-play-link"; readonly id: WidgetId; readonly link: SlidePlayLink }
+  | {
+      readonly type: "slide-play-navigation";
+      readonly id: WidgetId;
+      readonly navigation: SlidePlayNavigation;
+    }
+  | { readonly type: "slide-play-stop"; readonly id: WidgetId; readonly stop: SlidePlayStop }
   | {
       readonly type: "scroll";
       readonly id: WidgetId;

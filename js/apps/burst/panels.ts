@@ -56,86 +56,32 @@ import {
   distributeObjects,
 } from "./model.ts";
 
-// ── Domain shapes (the panel-facing subset — see file header) ──────────
-export type BurstId = number | string;
-
-export interface BurstFillStop {
-  offset: number;
-  color: string;
-}
-export type BurstFill =
-  | { type: "solid"; color: string }
-  | { type: "linear"; angle?: number; stops: BurstFillStop[] }
-  | { type: "radial"; stops: BurstFillStop[] };
-
-export interface BurstStroke {
-  color: string;
-  width: number;
-  align?: "center" | "inside" | "outside";
-  cap?: "butt" | "round" | "square";
-  join?: "miter" | "round" | "bevel";
-  dash?: number[] | null;
-}
-
-export type BurstEffect =
-  | { type: "shadow"; color: string; blur: number; dx: number; dy: number }
-  | { type: "glow"; color: string; blur: number }
-  | { type: "blur"; amount: number }
-  | { type: "adjust"; brightness: number; saturation: number };
-
-export interface BurstStyle {
-  name: string;
-  fill?: BurstFill | null;
-  stroke?: BurstStroke | null;
-  effects?: BurstEffect[];
-}
-
-export interface BurstSymbol {
-  id: BurstId;
-  name: string;
-  w: number;
-  h: number;
-}
-
-export interface BurstSlice {
-  id: BurstId;
-  name: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-export interface BurstObj {
-  id: BurstId;
-  kind: string;
-  name?: string;
-  rotation?: number;
-  opacity?: number;
-  fill?: BurstFill | null;
-  stroke?: BurstStroke | null;
-  effects?: BurstEffect[];
-  styleRef?: string;
-  symbolId?: BurstId;
-}
-
-export interface BurstLayer {
-  id: BurstId;
-  name?: string;
-  visible: boolean;
-  locked: boolean;
-  objects: BurstObj[];
-}
-
-export interface BurstDoc {
-  width: number;
-  height: number;
-  layers: BurstLayer[];
-  slices: BurstSlice[];
-  styles: BurstStyle[];
-  symbols?: BurstSymbol[];
-  bg?: string | null;
-}
+import type {
+  BurstDoc,
+  BurstEffect,
+  BurstFill,
+  BurstFillStop,
+  BurstId,
+  BurstLayer,
+  BurstObj,
+  BurstSlice,
+  BurstStroke,
+  BurstStyle,
+  BurstSymbol,
+} from "./burst-types.ts";
+export type {
+  BurstDoc,
+  BurstEffect,
+  BurstFill,
+  BurstFillStop,
+  BurstId,
+  BurstLayer,
+  BurstObj,
+  BurstSlice,
+  BurstStroke,
+  BurstStyle,
+  BurstSymbol,
+} from "./burst-types.ts";
 
 export interface BurstPanelsCallbacks {
   onSelect(id: BurstId | null): void;

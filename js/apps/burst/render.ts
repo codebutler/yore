@@ -3,9 +3,8 @@
 // selection chrome (bounding box + 8 resize handles) into the separate
 // overlay <svg> so handles never appear in exports. DOM-free: accepts opaque
 // SVG creation capabilities from burst-window.ts (the DOM driver), so render.ts
-// never names DOM types. The document shapes are the structural types burst-window.ts
-// already defines (BurstDoc/BurstObj/BurstBox/BurstPathPoint/BurstSymbol), imported
-// type-only so there's no runtime cycle. model.ts stays untyped JS.
+// never names DOM types. Document shapes come from burst-types.ts, imported
+// type-only so there is no runtime cycle. model.ts stays untyped JS.
 
 import { bbox, unionBox } from "./model.ts";
 import type {
@@ -17,8 +16,8 @@ import type {
   BurstStroke,
   BurstEffect,
   BurstSlice,
-} from "./burst-window.ts";
-import type { BurstFillStop } from "./panels.ts";
+  BurstFillStop,
+} from "./burst-types.ts";
 
 type AttrValue = string | number;
 

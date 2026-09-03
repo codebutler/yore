@@ -2,11 +2,10 @@
 // rasterizes that to a PNG data: URL. Both reuse render.ts so exports match
 // the on-screen document exactly (minus the selection overlay, which lives
 // on a separate <svg>). DOM-typed driver, same posture as render.ts: real
-// `dom` lib (tsconfig.drivers.json), zero `any`, BurstDoc/BurstBox imported
-// type-only from burst-window.ts.
+// `dom` lib (tsconfig.drivers.json), zero `any`.
 
 import { renderDoc } from "./render.ts";
-import type { BurstDoc, BurstBox } from "./burst-window.ts";
+import type { BurstDoc, BurstBox } from "./burst-types.ts";
 
 const SVGNS = "http://www.w3.org/2000/svg";
 

@@ -64,19 +64,23 @@ import { serialize, parse } from "./serialize.ts";
 import { renderDoc, drawSelection, drawPathEdit, pathData } from "./render.ts";
 import {
   createPanelsView,
-  type BurstId,
-  type BurstFill,
-  type BurstStroke,
-  type BurstEffect,
-  type BurstStyle,
-  type BurstSlice,
-  type BurstObj as BurstPanelObj,
-  type BurstLayer as BurstPanelLayer,
-  type BurstDoc as BurstPanelDoc,
-  type BurstSymbol as BurstPanelSymbol,
   type BurstPanelsCallbacks,
   type BurstPanelsHandle,
 } from "./panels.ts";
+import type {
+  BurstBox,
+  BurstDoc,
+  BurstEffect,
+  BurstFill,
+  BurstId,
+  BurstLayer,
+  BurstObj,
+  BurstPathPoint,
+  BurstSlice,
+  BurstStroke,
+  BurstStyle,
+  BurstSymbol,
+} from "./burst-types.ts";
 import type { Box } from "../../../sdk/gui/internal/legacy/box.ts";
 import { createHistory, historyKeydown } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
@@ -88,7 +92,20 @@ import { pickPath } from "../../file-picker.ts";
 import { promptDialog } from "../../dialog.ts";
 import type { BurstViewHandle } from "./view.ts";
 
-export type { BurstId, BurstFill, BurstStroke, BurstEffect, BurstStyle, BurstSlice };
+export type {
+  BurstBox,
+  BurstDoc,
+  BurstEffect,
+  BurstFill,
+  BurstId,
+  BurstLayer,
+  BurstObj,
+  BurstPathPoint,
+  BurstSlice,
+  BurstStroke,
+  BurstStyle,
+  BurstSymbol,
+};
 
 const SVGNS = "http://www.w3.org/2000/svg";
 const CLOSE_DIST = 8; // px from the first anchor that closes a pen path
@@ -119,54 +136,6 @@ function createSvgSurface() {
   };
 }
 
-// ── structural slices of model.js's document shapes (checkJs:false), built
-// on panels.ts's canonical shapes (BurstFill/BurstStroke/BurstEffect/
-// BurstStyle/BurstSlice imported above and re-exported) so a value this file
-// hands to `panelsView.renderProps`/`renderLayers` structurally satisfies
-// what panels.ts declares it reads — no cast at the call site. ──────────
-export interface BurstBox {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-export interface BurstPathPoint {
-  x: number;
-  y: number;
-  h1?: number[] | null;
-  h2?: number[] | null;
-}
-export interface BurstObj extends BurstPanelObj {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  x2?: number;
-  y2?: number;
-  rx?: number;
-  points?: BurstPathPoint[];
-  subpaths?: { x: number; y: number }[][];
-  closed?: boolean;
-  text?: string;
-  font?: string;
-  size?: number;
-  weight?: number;
-  align?: "left" | "center" | "right";
-  lineHeight?: number;
-  src?: string;
-  children?: BurstObj[];
-}
-export interface BurstLayer extends Omit<BurstPanelLayer, "objects"> {
-  objects: BurstObj[];
-}
-export interface BurstSymbol extends BurstPanelSymbol {
-  children: BurstObj[];
-}
-export interface BurstDoc extends Omit<BurstPanelDoc, "layers" | "symbols"> {
-  layers: BurstLayer[];
-  symbols?: BurstSymbol[];
-  nextId: number;
-}
 type DragState =
   | { mode: "rotate"; cx: number; cy: number; startRot: number; startAngle: number }
   | { mode: "resize"; handle: string; startBox: BurstBox; recorded: boolean }

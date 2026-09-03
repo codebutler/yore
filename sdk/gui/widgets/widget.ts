@@ -970,14 +970,14 @@ export class Widget extends WidgetNode {
     return this.paint({ opacity: value });
   }
 
+  visibility(value: "visible" | "hidden"): this {
+    return this.paint({ visibility: value });
+  }
+
   enter(from: MotionFrame, durationMs = 200): this {
     if (prefersReducedMotion()) return this;
-    const resting = {
-      opacity: this.state.paint.opacity ?? 1,
-      scale: this.state.paint.transform?.scaleX ?? 1,
-      translateX: this.state.paint.transform?.translateX ?? 0,
-      translateY: this.state.paint.transform?.translateY ?? 0,
-    };
+    const restingOpacity = this.state.paint.opacity;
+    const restingTransform = this.state.paint.transform;
     const properties = [
       ...(from.opacity === undefined ? [] : ["opacity" as const]),
       ...(from.scale === undefined && from.translateX === undefined && from.translateY === undefined
@@ -988,7 +988,10 @@ export class Widget extends WidgetNode {
     if (from.opacity !== undefined) this.opacity(from.opacity);
     if (from.scale !== undefined) this.scale(from.scale);
     if (from.translateX !== undefined || from.translateY !== undefined) {
-      this.translate(from.translateX ?? resting.translateX, from.translateY ?? resting.translateY);
+      this.translate(
+        from.translateX ?? restingTransform?.translateX ?? 0,
+        from.translateY ?? restingTransform?.translateY ?? 0,
+      );
     }
     // Flush and measure before revealing so the initial frame is committed by
     // the renderer. A zero-delay task can coalesce both states into one style
@@ -1002,11 +1005,13 @@ export class Widget extends WidgetNode {
     }
     afterCommittedFrame(() => {
       if (this.lifecycle === "disposed") return;
-      if (from.opacity !== undefined) this.opacity(resting.opacity);
-      if (from.scale !== undefined) this.scale(resting.scale);
-      if (from.translateX !== undefined || from.translateY !== undefined) {
-        this.translate(resting.translateX, resting.translateY);
-      }
+      if (from.opacity !== undefined) this.paint({ opacity: restingOpacity });
+      if (
+        from.scale !== undefined ||
+        from.translateX !== undefined ||
+        from.translateY !== undefined
+      )
+        this.paint({ transform: restingTransform });
     });
     return this;
   }

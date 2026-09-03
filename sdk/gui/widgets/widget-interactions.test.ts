@@ -70,6 +70,18 @@ test("motion frames can animate one translation axis without disturbing the othe
   expect(box.state.paint.transform).toMatchObject({ translateX: 3, translateY: -4 });
 });
 
+test("enter restores the exact resting paint state after its opening frame", async () => {
+  const renderer = new RecordingRenderer();
+  const box = new Box().transformOrigin("left", "top");
+  box.mount(renderer, "root");
+
+  box.enter({ opacity: 0, scale: 0.94 }, 0);
+  await Promise.resolve();
+
+  expect(box.state.paint.opacity).toBeUndefined();
+  expect(box.state.paint.transform).toEqual({ originX: "left", originY: "top" });
+});
+
 test("flex shorthand accepts unitless zero as a typed zero-length basis", () => {
   const box = new Box().flex("1 1 0");
 

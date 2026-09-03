@@ -108,6 +108,26 @@ describe("widget kernel", () => {
     ]);
   });
 
+  test("layout measurement is separate from transformed visual measurement", () => {
+    const renderer = new RecordingRenderer();
+    const surface = new WidgetNode("surface");
+    surface.mount(renderer, "desktop");
+    renderer.commandResults.push({
+      type: "rect",
+      rect: { left: 420, top: 10, right: 540, bottom: 100, width: 120, height: 90 },
+    });
+
+    expect(surface.measureLayout()).toEqual({
+      left: 420,
+      top: 10,
+      right: 540,
+      bottom: 100,
+      width: 120,
+      height: 90,
+    });
+    expect(renderer.commands).toEqual([{ type: "measure-layout", id: surface.id }]);
+  });
+
   test("routes typed renderer events capture-to-bubble without exposing native events", () => {
     const renderer = new RecordingRenderer();
     const calls: string[] = [];

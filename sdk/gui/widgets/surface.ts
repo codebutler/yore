@@ -12,6 +12,8 @@ import { Widget } from "./widget.ts";
 export interface SurfaceOptions {
   /** Isolate children from document CSS in a renderer-owned shadow root. */
   readonly shadow?: boolean;
+  /** Stable compatibility marker for a renderer-owned surface role. */
+  readonly marker?: "context-menu";
 }
 
 export class Surface extends Widget {
@@ -23,6 +25,7 @@ export class Surface extends Widget {
       surface: {
         shadow: options.shadow ?? true,
         ...(options.shadow === false ? {} : { styles: "layered-base" as const }),
+        ...(options.marker ? { marker: options.marker } : {}),
       },
     });
   }
@@ -34,6 +37,11 @@ export class Surface extends Widget {
     }
     this.#mounted = mountWidgetToDocumentBody(this);
     return this;
+  }
+
+  /** Resolve after the renderer has adopted all requested surface styles. */
+  override whenReady(): Promise<void> {
+    return super.whenReady();
   }
 
   /** Dispose the surface and its body portal. A closed surface is single-use. */

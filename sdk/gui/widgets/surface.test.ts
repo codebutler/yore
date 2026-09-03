@@ -4,6 +4,32 @@ import { Box } from "./box.ts";
 import { Overlay } from "./overlay.ts";
 import { Surface } from "./surface.ts";
 
+class DeferredRenderer extends RecordingRenderer {
+  readonly ready: Promise<void>;
+  #resolveReady!: () => void;
+
+  constructor() {
+    super();
+    this.ready = new Promise((resolve) => {
+      this.#resolveReady = resolve;
+    });
+  }
+
+  whenReady(): Promise<void> {
+    return this.ready;
+  }
+
+  resolveReady(): void {
+    this.#resolveReady();
+  }
+}
+
+class RejectingRenderer extends RecordingRenderer {
+  whenReady(): Promise<void> {
+    return Promise.reject(new Error("surface styles failed"));
+  }
+}
+
 test("Surface is a body-mountable semantic root with optional isolation", () => {
   const isolated = new Surface();
   expect(isolated.snapshot()).toMatchObject({
@@ -19,6 +45,44 @@ test("Surface is a body-mountable semantic root with optional isolation", () => 
     state: { content: { surface: { shadow: false } } },
     children: [{ kind: "box" }],
   });
+});
+
+test("Surface preserves finite context-menu marker and typed visibility state", () => {
+  const menu = new Surface({ marker: "context-menu" }).visibility("hidden");
+
+  expect(menu.snapshot()).toMatchObject({
+    kind: "surface",
+    state: {
+      paint: { visibility: "hidden" },
+      content: { surface: { marker: "context-menu" } },
+    },
+  });
+});
+
+test("Surface readiness is owned by the mounted renderer", async () => {
+  const renderer = new DeferredRenderer();
+  const surface = new Surface();
+  surface.mount(renderer, "surface");
+
+  let resolved = false;
+  const ready = surface.whenReady().then(() => {
+    resolved = true;
+  });
+  await Promise.resolve();
+  expect(resolved).toBe(false);
+
+  renderer.resolveReady();
+  await ready;
+  expect(resolved).toBe(true);
+  surface.dispose();
+});
+
+test("Surface readiness propagates renderer rejection", async () => {
+  const surface = new Surface();
+  surface.mount(new RejectingRenderer(), "surface");
+
+  await expect(surface.whenReady()).rejects.toThrow("surface styles failed");
+  surface.dispose();
 });
 
 test("Overlay reports backdrop presses without mistaking panel presses for backdrop", () => {

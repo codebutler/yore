@@ -66,19 +66,21 @@
 // field is public, so the same `el.classList.add("visible")` line that
 // drives a yore-window today drives a WindowSurface unchanged.
 
-import { Icon, Span as TitleSpan } from "./toolkit.ts";
 import { Box } from "./internal/legacy/box.ts";
 import { Widget, type ClickInfo } from "./internal/legacy/widget.ts";
 import { WidgetNode } from "./widget-kernel.ts";
 import { Z_BANDS, type ZBand } from "./floating-layer.ts";
 import { snapToCell } from "./drag-math.ts";
-import {
-  adoptMicroSheet,
-  toggleRootClass,
-  type DelegatedEvent,
-  type DelegatedTarget,
-  type Dispose,
-} from "../platform/dom.ts";
+import { WindowBodyContent } from "./internal/window-frame/body-content.ts";
+import { WinButton } from "./internal/window-frame/frame-button.ts";
+import { adoptWhenRooted, listen, listenDelegated } from "./internal/window-frame/support.ts";
+import { WindowResizeHandle } from "./internal/window-frame/resize-handle.ts";
+import { WindowTitle } from "./internal/window-frame/title.ts";
+import { WindowTitleBar } from "./internal/window-frame/title-bar.ts";
+import { WindowTitleChevron } from "./internal/window-frame/title-chevron.ts";
+import { WindowTitleIcon } from "./internal/window-frame/title-icon.ts";
+import { WindowTitleLabel } from "./internal/window-frame/title-label.ts";
+import { toggleRootClass, type Dispose } from "../platform/dom.ts";
 import {
   windowHandle,
   desktopRoot,
@@ -93,74 +95,6 @@ import {
 // `setSnapToGrid` (the live Appearance pref).
 const CELL = 10;
 const SETTLE_MS = 200;
-
-function listen(element: HTMLElement, event: string, handler: (event: Event) => void): Dispose {
-  element.addEventListener(event, handler);
-  return () => element.removeEventListener(event, handler);
-}
-
-function listenDelegated(
-  element: HTMLElement,
-  event: string,
-  handler: (target: DelegatedTarget, event: DelegatedEvent) => void,
-  opts?: { capture?: boolean },
-): Dispose {
-  const listener = (nativeEvent: Event) => {
-    const path = nativeEvent.composedPath();
-    const mouse = nativeEvent as MouseEvent;
-    const target: DelegatedTarget = {
-      closest: (selector) =>
-        path.some((candidate) => candidate instanceof Element && candidate.matches(selector)),
-      dataOf: (selector, key) => {
-        const match = path.find(
-          (candidate) => candidate instanceof Element && candidate.matches(selector),
-        );
-        return match instanceof HTMLElement ? (match.dataset[key] ?? null) : null;
-      },
-    };
-    handler(target, {
-      x: mouse.clientX,
-      y: mouse.clientY,
-      shift: mouse.shiftKey,
-      alt: mouse.altKey,
-      preventDefault: () => nativeEvent.preventDefault(),
-      stopPropagation: () => nativeEvent.stopPropagation(),
-    });
-  };
-  const capture = !!opts?.capture;
-  element.addEventListener(event, listener, capture);
-  return () => element.removeEventListener(event, listener, capture);
-}
-
-function adoptWhenRooted(element: HTMLElement, css: string): Dispose {
-  const observer = new ResizeObserver(() => {
-    if (adoptMicroSheet(element, css)) observer.disconnect();
-  });
-  observer.observe(element);
-  return () => observer.disconnect();
-}
-
-function setLeadingText(element: HTMLElement, text: string): void {
-  const first = element.firstChild;
-  if (first?.nodeType === Node.TEXT_NODE) first.nodeValue = text;
-  else element.insertBefore(document.createTextNode(text), first);
-}
-
-function leadingText(element: HTMLElement): string {
-  const first = element.firstChild;
-  return first?.nodeType === Node.TEXT_NODE ? (first.nodeValue ?? "") : "";
-}
-
-function selectLeadingText(element: HTMLElement): void {
-  const first = element.firstChild;
-  if (first?.nodeType !== Node.TEXT_NODE) return;
-  const selection = window.getSelection();
-  if (!selection) return;
-  const range = document.createRange();
-  range.selectNodeContents(first);
-  selection.removeAllRanges();
-  selection.addRange(range);
-}
 
 // The `_keyHandler` expando `js/window-manager/index.js` reads/writes
 // directly off a raw window DOM element (found via `WINDOW_SEL`) — same
@@ -785,145 +719,6 @@ export interface WindowMountIdentity {
   onClose?: (win?: unknown) => unknown;
 }
 
-/** A titlebar/window-control square button — the `yore-close`/`yore-minimize`/
- *  `yore-maximize`/`yore-collapse` glyph squares, reproduced as one shared shape
- *  (border + bg-button face, a `::after` glyph that fades in on hover). The
- *  glyph mask auto-scales to the box (center/contain), so utility mode just
- *  shrinks the box — no separate small-glyph CSS variant needed (a minor,
- *  deliberate simplification vs. yore-window.css's separate 7px `::before`/
- *  `::after` width override for utility windows). */
-const BUTTON_TAG: Record<"close" | "min" | "max" | "collapse", string> = {
-  close: "yore-close",
-  min: "yore-minimize",
-  max: "yore-maximize",
-  collapse: "yore-collapse",
-};
-
-class WinButton extends Widget {
-  constructor(kind: "close" | "min" | "max" | "collapse", size: number) {
-    super(BUTTON_TAG[kind]);
-    this.w(size).h(size);
-    this.border("rgb(var(--c-fg) / 0.7)");
-    this.bg("var(--bg-button)");
-    this.color("rgb(var(--c-fg) / 0.7)");
-    this.disposers.push(adoptWhenRooted(this.node, FRAME_CSS));
-  }
-}
-
-class WindowTitleBar extends Widget {
-  constructor() {
-    super("yore-titlebar");
-  }
-
-  onCollapseDoubleClick(fn: () => void): this {
-    return this.own(
-      listenDelegated(this.node, "dblclick", (target) => {
-        if (
-          !target.closest(
-            ":is(yore-close, yore-minimize, yore-maximize, yore-collapse), [data-document-title]",
-          )
-        )
-          fn();
-      }),
-    );
-  }
-}
-
-class WindowTitleLabel extends Widget {
-  private readonly suffix: TitleSpan | null;
-
-  constructor(label: string, suffixText?: string) {
-    super("yore-title-label");
-    this.text(label);
-    if (suffixText) {
-      this.suffix = new TitleSpan(suffixText);
-      this.child(this.suffix);
-    } else {
-      this.suffix = null;
-    }
-  }
-
-  setLabel(label: string): void {
-    setLeadingText(this.node, label);
-  }
-
-  beginEdit(opts: TitleEditOpts): Dispose {
-    const priorText = leadingText(this.node);
-    setLeadingText(this.node, opts.initial);
-    this.node.setAttribute("contenteditable", "plaintext-only");
-    selectLeadingText(this.node);
-    this.node.focus();
-
-    let done = false;
-    let offKey: Dispose = () => {};
-    let offBlur: Dispose = () => {};
-    const teardown = () => {
-      this.node.removeAttribute("contenteditable");
-      if (this.suffix) this.child(this.suffix);
-      offKey();
-      offBlur();
-    };
-    const cancel = () => {
-      if (done) return;
-      done = true;
-      teardown();
-      setLeadingText(this.node, priorText);
-      opts.onCancel();
-    };
-    const commit = () => {
-      if (done) return;
-      done = true;
-      const next = leadingText(this.node).trim();
-      teardown();
-      opts.onCommit(next);
-    };
-    offKey = listen(this.node, "keydown", (event) => {
-      const key = (event as KeyboardEvent).key;
-      if (key === "Enter") {
-        event.preventDefault();
-        commit();
-      } else if (key === "Escape") {
-        event.preventDefault();
-        cancel();
-      }
-    });
-    offBlur = listen(this.node, "blur", () => {
-      if (leadingText(this.node).trim() === opts.initial) cancel();
-      else commit();
-    });
-    return cancel;
-  }
-}
-
-class WindowTitle extends Widget {
-  constructor() {
-    super("yore-title");
-  }
-
-  documentTitle(): this {
-    this.node.setAttribute("data-document-title", "");
-    return this;
-  }
-}
-
-class WindowTitleIcon extends Icon {
-  constructor(name: string) {
-    super(name.replace(/^px-/, ""));
-  }
-}
-
-class WindowTitleChevron extends TitleSpan {
-  constructor() {
-    super("▾");
-  }
-}
-
-class WindowResizeHandle extends Widget {
-  constructor() {
-    super("yore-resize");
-  }
-}
-
 /** A plain-element reproduction of `<yore-window>` (js/components/yore-window.js)
  *  — the frame + titlebar + resize + drag/resize/collapse/activate behaviors,
  *  as a toolkit widget. See the file header for the full parity/deviation
@@ -986,21 +781,6 @@ class WindowResizeHandle extends Widget {
  *     with a `.settling` transition on drop. Same motion curve, simpler
  *     DOM — see `wireDrag`/`wireResize`.
  */
-class WindowBodyContent extends Widget {
-  constructor() {
-    super("div");
-    this.set("display", "contents");
-  }
-
-  appendNative(node: unknown): void {
-    this.node.appendChild(node as Node);
-  }
-
-  mountIn(root: ShadowRoot): void {
-    root.appendChild(this.node);
-  }
-}
-
 export class WindowSurface extends Box {
   readonly name: string;
   _appSheets: CSSStyleSheet[] | null;
@@ -1190,7 +970,7 @@ export class WindowSurface extends Box {
 
       const leftBtns: WinButton[] = [];
       if (!opts.noClose) {
-        const b = new WinButton("close", btnSize);
+        const b = new WinButton("close", btnSize, FRAME_CSS);
         // Paper's close button is accent-tinted (border + fill both derive
         // from the host's inline `--c-accent`, set per-window by Stickies'
         // colors.ts) instead of the system --bg-button/fg face — reproduces
@@ -1208,12 +988,12 @@ export class WindowSurface extends Box {
         leftBtns.push(b);
       }
       if (!opts.noMinimize) {
-        const b = new WinButton("min", btnSize);
+        const b = new WinButton("min", btnSize, FRAME_CSS);
         b.onClick(() => this.minimizeIntentE.emit());
         leftBtns.push(b);
       }
       if (!opts.noMaximize) {
-        const b = new WinButton("max", btnSize);
+        const b = new WinButton("max", btnSize, FRAME_CSS);
         b.onClick(() => this.maximizeIntentE.emit());
         // Right-click → the split-screen tiling menu. The frame reports the
         // button's anchor box; the bound policy builds and opens the menu.
@@ -1271,7 +1051,7 @@ export class WindowSurface extends Box {
       }
       tb.child(titleSpan);
 
-      const collapseBtn = new WinButton("collapse", btnSize);
+      const collapseBtn = new WinButton("collapse", btnSize, FRAME_CSS);
       collapseBtn
         .absolute()
         .top(btnTop)

@@ -731,6 +731,7 @@ export interface PaintState {
   readonly states?: NamedPaintStates;
   readonly radius?: number;
   readonly opacity?: number;
+  readonly visibility?: "visible" | "hidden";
   readonly brightness?: number;
   readonly backdropBlur?: number;
   readonly texture?: "felt" | "checkerboard";
@@ -835,6 +836,8 @@ export interface SurfaceState {
   readonly shadow: boolean;
   /** Request the host's layered shared UI cascade inside the isolation root. */
   readonly styles?: "layered-base";
+  /** Optional finite compatibility marker stamped by the renderer. */
+  readonly marker?: "context-menu";
   /** Theme-aware backdrop opacity, expressed as light/dark values. */
   readonly backdrop?: { readonly light: number; readonly dark: number };
 }
@@ -1088,6 +1091,8 @@ export type RenderCommand =
   | { readonly type: "blur"; readonly id: WidgetId }
   | { readonly type: "activate"; readonly id: WidgetId }
   | { readonly type: "measure"; readonly id: WidgetId }
+  /** Measure the untransformed layout box, in renderer viewport coordinates. */
+  | { readonly type: "measure-layout"; readonly id: WidgetId }
   | {
       readonly type: "scroll-into-view";
       readonly id: WidgetId;
@@ -1549,5 +1554,7 @@ export interface WidgetRenderer<TTarget, TTree> {
   mount(root: RenderSnapshot, target: TTarget, events: WidgetEventSink): TTree;
   apply(tree: TTree, patches: readonly RenderPatch[]): void;
   command(tree: TTree, command: RenderCommand): RenderResult;
+  /** Resolve when renderer-owned asynchronous realization for a widget is complete. */
+  whenReady?(tree: TTree, id: WidgetId): Promise<void>;
   unmount(tree: TTree): void;
 }

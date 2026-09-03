@@ -13,7 +13,10 @@ import { appWindows } from "./app-registry.ts";
 import { frontmostWindow } from "./window-manager/index.ts";
 import { Box, signal, type Widget, type WindowChrome } from "../sdk/gui/toolkit.ts";
 import { styleSheet } from "../sdk/gui/style-rule.ts";
-import { setSurfaceStyleProvider } from "../sdk/platform/renderer/dom-renderer.ts";
+import {
+  hasSurfaceStyleProvider,
+  setSurfaceStyleProvider,
+} from "../sdk/platform/renderer/dom-renderer.ts";
 import { windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
 // No OS-chrome custom-element registrations remain here: every toolkit widget
 // now renders plain elements with absorbed styling. Sidebar/Tabs/Tree/
@@ -40,9 +43,11 @@ if (!document.adoptedStyleSheets.includes(styleSheet())) {
 // Body-mounted semantic surfaces use the same layered shared cascade as
 // toolkit application windows. The provider is renderer-internal; callers
 // only request the finite `layered-base` surface style scope.
-setSurfaceStyleProvider(() =>
-  import("./app-styles.ts").then((module) => module.layeredBaseSheets()),
-);
+if (!hasSurfaceStyleProvider()) {
+  setSurfaceStyleProvider(() =>
+    import("./app-styles.ts").then((module) => module.layeredBaseSheets()),
+  );
+}
 
 type CbWindow = WindowHandle;
 

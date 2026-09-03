@@ -963,6 +963,12 @@ export class WidgetNode {
     this._root?.flush();
   }
 
+  whenReady(): Promise<void> {
+    assertAlive(this);
+    if (!this._root) throw new Error("widget is not mounted");
+    return this._root.whenReady(this.id);
+  }
+
   focus(preventScroll = false): this {
     assertAlive(this);
     if (!this._root) throw new Error("widget is not mounted");
@@ -989,6 +995,14 @@ export class WidgetNode {
     if (!this._root) throw new Error("widget is not mounted");
     const result = this._root.command({ type: "measure", id: this.id });
     if (result.type !== "rect") throw new Error("renderer returned no measurement");
+    return result.rect;
+  }
+
+  measureLayout(): Rect {
+    assertAlive(this);
+    if (!this._root) throw new Error("widget is not mounted");
+    const result = this._root.command({ type: "measure-layout", id: this.id });
+    if (result.type !== "rect") throw new Error("renderer returned no layout measurement");
     return result.rect;
   }
 
@@ -1277,6 +1291,11 @@ class MountedRoot<TTarget, TTree> {
   command(command: RenderCommand): RenderResult {
     this.flush();
     return this.renderer.command(this.#tree, command);
+  }
+
+  whenReady(id: WidgetId): Promise<void> {
+    this.flush();
+    return this.renderer.whenReady?.(this.#tree, id) ?? Promise.resolve();
   }
 
   #dispatch(event: WidgetEvent): WidgetEventResponse {

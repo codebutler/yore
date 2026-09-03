@@ -28,6 +28,7 @@ import {
   type Dispose,
 } from "../../../sdk/platform/dom.ts";
 import { windowHandle, type WindowHandle } from "../../../sdk/platform/window.ts";
+import { hexColor, type ThemeColor } from "../../../sdk/gui/toolkit.ts";
 import { TITLEBAR_H, DEFAULT_W, DEFAULT_H } from "./store.ts";
 import { paperPalette, PAPER_LINE } from "./colors.ts";
 
@@ -64,8 +65,8 @@ export function wireDarkModeSync(): Dispose {
 
 /** The current-scheme paper fill for a color id — the context menu's
  *  swatch chips (resolved at menu-open time; menus are transient). */
-export function paperSwatch(colorId: string): string {
-  return paperPalette(colorId, prefersDarkMode()).paper;
+export function paperSwatch(colorId: string): ThemeColor {
+  return hexColor(paperPalette(colorId, prefersDarkMode()).paper);
 }
 
 export interface Geom {

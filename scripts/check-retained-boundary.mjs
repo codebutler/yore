@@ -77,10 +77,15 @@ const categories = [
       node.arguments.length > 0 &&
       ts.isStringLiteralLike(node.arguments[0]),
     ceilings: {
-      "sdk/gui/menu.ts": 1,
+      "sdk/gui/menu.ts": 0,
       "sdk/gui/internal/legacy/box.ts": 1,
       "sdk/gui/internal/legacy/window.ts": 1,
-      "sdk/gui/window-surface.ts": 6,
+      "sdk/gui/internal/window-frame/body-content.ts": 1,
+      "sdk/gui/internal/window-frame/resize-handle.ts": 1,
+      "sdk/gui/internal/window-frame/title-bar.ts": 1,
+      "sdk/gui/internal/window-frame/title-chevron.ts": 1,
+      "sdk/gui/internal/window-frame/title-label.ts": 1,
+      "sdk/gui/internal/window-frame/title.ts": 1,
     },
   },
   {
@@ -110,7 +115,9 @@ const categories = [
       isCallNamed(node, new Set(["querySelector", "querySelectorAll", "closest", "matches"])),
     ceilings: {
       "sdk/gui/internal/legacy/widget.ts": 7,
-      "sdk/gui/window-surface.ts": 5,
+      "sdk/gui/internal/window-frame/support.ts": 2,
+      "sdk/gui/internal/window-frame/title-bar.ts": 1,
+      "sdk/gui/window-surface.ts": 2,
     },
   },
   {
@@ -123,8 +130,10 @@ const categories = [
       ),
     ceilings: {
       "sdk/gui/internal/legacy/widget.ts": 19,
-      "sdk/gui/menu.ts": 1,
-      "sdk/gui/window-surface.ts": 27,
+      "sdk/gui/menu.ts": 0,
+      "sdk/gui/internal/window-frame/title-label.ts": 2,
+      "sdk/gui/internal/window-frame/title.ts": 1,
+      "sdk/gui/window-surface.ts": 24,
     },
   },
   {
@@ -133,7 +142,7 @@ const categories = [
     hit: (node) => ts.isPropertyAccessExpression(node) && node.name.text === "style",
     ceilings: {
       "sdk/gui/internal/legacy/widget.ts": 15,
-      "sdk/gui/menu.ts": 2,
+      "sdk/gui/menu.ts": 0,
       "sdk/gui/window-surface.ts": 34,
     },
   },
@@ -144,10 +153,13 @@ const categories = [
     ceilings: {
       "sdk/gui/desktop.ts": 1,
       "sdk/gui/internal/legacy/widget.ts": 42,
-      "sdk/gui/menu.ts": 8,
+      "sdk/gui/menu.ts": 0,
       "sdk/gui/style-rule.ts": 3,
       "sdk/gui/taskbar.ts": 2,
-      "sdk/gui/window-surface.ts": 32,
+      "sdk/gui/internal/window-frame/body-content.ts": 2,
+      "sdk/gui/internal/window-frame/support.ts": 16,
+      "sdk/gui/internal/window-frame/title-label.ts": 1,
+      "sdk/gui/window-surface.ts": 13,
     },
   },
   {
@@ -156,8 +168,8 @@ const categories = [
     hit: (node) => isCallNamed(node, new Set(["addEventListener", "removeEventListener"])),
     ceilings: {
       "sdk/gui/internal/legacy/widget.ts": 16,
-      "sdk/gui/menu.ts": 2,
-      "sdk/gui/window-surface.ts": 4,
+      "sdk/gui/menu.ts": 0,
+      "sdk/gui/internal/window-frame/support.ts": 4,
     },
   },
 ];

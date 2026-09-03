@@ -24,6 +24,7 @@ import type {
   RichTextEmbedInfo,
   RichTextProfile,
   RichTextResult,
+  Rect,
   RenderCommand,
   RenderPatch,
   RenderResult,
@@ -68,6 +69,10 @@ import { shouldRouteAtRoot } from "./event-routing.ts";
 type SurfaceStyleProvider = () => readonly CSSStyleSheet[] | Promise<readonly CSSStyleSheet[]>;
 let surfaceStyleProvider: SurfaceStyleProvider | null = null;
 
+export function hasSurfaceStyleProvider(): boolean {
+  return surfaceStyleProvider !== null;
+}
+
 /** Register the host-owned layered shared stylesheet bundle for isolated
  * surfaces. This stays on the renderer side so toolkit callers never receive
  * CSSStyleSheet or ShadowRoot values. */
@@ -89,6 +94,11 @@ interface Attachment {
   readonly contentRoot: ShadowRoot | null;
   surfaceStyles: "layered-base" | undefined;
   surfaceStyleGeneration: number;
+  surfaceStyleReady: boolean;
+  surfaceStyleWaiters: Array<{
+    readonly resolve: () => void;
+    readonly reject: (reason?: unknown) => void;
+  }>;
   surfaceBackdropRestore: string | undefined;
   readonly documentRoot: ShadowRoot | null;
   documentProfile: "markdown" | null;
@@ -356,30 +366,60 @@ function rendererStyleSheet(): CSSStyleSheet {
 
 function applySurfaceStyles(tree: DomTree, attachment: Attachment): void {
   const root = attachment.contentRoot;
-  if (!root || attachment.kind !== "surface") return;
+  if (attachment.kind !== "surface") return;
+  if (!root) {
+    attachment.surfaceStyleReady = true;
+    resolveSurfaceStyleWaiters(attachment);
+    return;
+  }
 
   const rendererSheet = rendererStyleSheet();
   const coreSheets = [styleSheet(), rendererSheet];
   const generation = ++attachment.surfaceStyleGeneration;
   const provider = attachment.surfaceStyles === "layered-base" ? surfaceStyleProvider : null;
+  attachment.surfaceStyleReady = provider === null && attachment.surfaceStyles !== "layered-base";
   if (!provider) {
     root.adoptedStyleSheets = coreSheets;
+    if (attachment.surfaceStyleReady) resolveSurfaceStyleWaiters(attachment);
     return;
   }
 
   const provided = provider();
-  void Promise.resolve(provided).then((sheets) => {
-    if (
-      !tree.stopped &&
-      tree.attachments.get(attachment.id) === attachment &&
-      attachment.surfaceStyleGeneration === generation
-    ) {
-      root.adoptedStyleSheets = [
-        ...sheets,
-        ...(!sheets.includes(rendererSheet) ? [rendererSheet] : []),
-      ];
-    }
-  });
+  void Promise.resolve(provided).then(
+    (sheets) => {
+      if (
+        !tree.stopped &&
+        tree.attachments.get(attachment.id) === attachment &&
+        attachment.surfaceStyleGeneration === generation
+      ) {
+        root.adoptedStyleSheets = [
+          ...sheets,
+          ...(!sheets.includes(rendererSheet) ? [rendererSheet] : []),
+        ];
+        attachment.surfaceStyleReady = true;
+        resolveSurfaceStyleWaiters(attachment);
+      }
+    },
+    (reason: unknown) => {
+      if (
+        !tree.stopped &&
+        tree.attachments.get(attachment.id) === attachment &&
+        attachment.surfaceStyleGeneration === generation
+      ) {
+        rejectSurfaceStyleWaiters(attachment, reason);
+      }
+    },
+  );
+}
+
+function resolveSurfaceStyleWaiters(attachment: Attachment): void {
+  const waiters = attachment.surfaceStyleWaiters.splice(0);
+  for (const waiter of waiters) waiter.resolve();
+}
+
+function rejectSurfaceStyleWaiters(attachment: Attachment, reason: unknown): void {
+  const waiters = attachment.surfaceStyleWaiters.splice(0);
+  for (const waiter of waiters) waiter.reject(reason);
 }
 
 let retainedGlyphProvider: ((element: HTMLElement, spec: unknown) => void) | null = null;
@@ -442,6 +482,15 @@ class DomTree {
         const bounds = attachment.element.getBoundingClientRect();
         this.events({ type: "resize", id, width: bounds.width, height: bounds.height });
       }
+    });
+  }
+
+  whenReady(id: WidgetId): Promise<void> {
+    const attachment = this.attachments.get(id);
+    if (!attachment) return Promise.reject(new Error(`widget ${id} is not realized`));
+    if (attachment.kind !== "surface" || attachment.surfaceStyleReady) return Promise.resolve();
+    return new Promise<void>((resolve, reject) => {
+      attachment.surfaceStyleWaiters.push({ resolve, reject });
     });
   }
 }
@@ -1100,6 +1149,59 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   if ("hidden" in changes) element.hidden = changes.hidden ?? false;
 }
 
+function layoutRect(element: HTMLElement): Rect {
+  // Offset coordinates ignore transforms, while scroll containers sit outside
+  // the offset-parent chain. Walk both chains in the composed tree so a
+  // scrolled menu row still resolves to viewport coordinates. A fixed ancestor
+  // establishes a viewport containing block, so document scrolling above it
+  // must not be subtracted.
+  let left = 0;
+  let top = 0;
+  let current: HTMLElement | null = element;
+  while (current) {
+    left += current.offsetLeft;
+    top += current.offsetTop;
+    if (getComputedStyle(current).position === "fixed") break;
+
+    const offsetParent = current.offsetParent as HTMLElement | null;
+    let ancestor: Node | null = current.parentNode;
+    while (ancestor && ancestor !== offsetParent) {
+      if (ancestor instanceof HTMLElement) {
+        left -= ancestor.scrollLeft;
+        top -= ancestor.scrollTop;
+      }
+      ancestor = composedParent(ancestor);
+    }
+    if (offsetParent) {
+      left -= offsetParent.scrollLeft;
+      top -= offsetParent.scrollTop;
+      current = offsetParent;
+      continue;
+    }
+    while (ancestor) {
+      if (ancestor instanceof HTMLElement) {
+        left -= ancestor.scrollLeft;
+        top -= ancestor.scrollTop;
+        if (getComputedStyle(ancestor).position === "fixed") break;
+      }
+      ancestor = composedParent(ancestor);
+    }
+    break;
+  }
+  return {
+    left,
+    top,
+    right: left + element.offsetWidth,
+    bottom: top + element.offsetHeight,
+    width: element.offsetWidth,
+    height: element.offsetHeight,
+  };
+}
+
+function composedParent(node: Node): Node | null {
+  return node instanceof ShadowRoot ? node.host : node.parentNode;
+}
+
 function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   const style = element.style;
   if ("foreground" in changes)
@@ -1248,6 +1350,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   }
   if ("radius" in changes) setStyle(style, "border-radius", px(changes.radius));
   if ("opacity" in changes) setStyle(style, "opacity", changes.opacity?.toString());
+  if ("visibility" in changes) setStyle(style, "visibility", changes.visibility);
   if ("brightness" in changes)
     setStyle(
       style,
@@ -1914,8 +2017,11 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   if (snapshot.kind === "icon-grid-label") element.dataset.role = "name";
   if (snapshot.kind === "selection-marquee") element.dataset.yoreSystem = "selection-marquee";
   if (snapshot.kind === "popover") element.classList.add("yore-popup");
-  if (snapshot.kind === "surface") element.classList.add("yore-popup");
   const surface = snapshot.kind === "surface" ? snapshot.state.content.surface : undefined;
+  if (snapshot.kind === "surface") {
+    element.classList.add("yore-popup");
+    if (surface?.marker === "context-menu") element.classList.add("yore-context-menu");
+  }
   const contentRoot = surface?.shadow ? element.attachShadow({ mode: "open" }) : null;
   const documentRoot =
     snapshot.kind === "html-document" ? element.attachShadow({ mode: "open" }) : null;
@@ -1928,6 +2034,8 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     contentRoot,
     surfaceStyles: undefined,
     surfaceStyleGeneration: 0,
+    surfaceStyleReady: false,
+    surfaceStyleWaiters: [],
     surfaceBackdropRestore: undefined,
     documentRoot,
     documentProfile: null,
@@ -2412,6 +2520,8 @@ function reconcileChildren(
 function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   const attachment = tree.attachments.get(id);
   if (!attachment) return;
+  const readinessError = new Error(`surface ${id} was disposed before styles were ready`);
+  for (const waiter of attachment.surfaceStyleWaiters.splice(0)) waiter.reject(readinessError);
   if (preserve) preserveTerminalSurface(attachment);
   for (const child of attachment.children) forget(tree, child, preserve);
   attachment.tooltipDispose?.();
@@ -3359,6 +3469,10 @@ export class DomWidgetRenderer implements WidgetRenderer<Element, DomTree> {
     }
   }
 
+  whenReady(tree: DomTree, id: WidgetId): Promise<void> {
+    return tree.whenReady(id);
+  }
+
   command(tree: DomTree, command: RenderCommand): RenderResult {
     if (tree.stopped) throw new Error("retained DOM tree is unmounted");
     const current = attachment(tree, command.id);
@@ -3388,6 +3502,8 @@ export class DomWidgetRenderer implements WidgetRenderer<Element, DomTree> {
           },
         };
       }
+      case "measure-layout":
+        return { type: "rect", rect: layoutRect(element) };
       case "scroll-into-view":
         element.scrollIntoView({ block: command.block });
         return { type: "none" };

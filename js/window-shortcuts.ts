@@ -217,7 +217,9 @@ function buildEngine() {
     import("./app-styles.ts"),
     import("../sdk/platform/renderer/dom-renderer.ts"),
   ]).then(([tk, styles, renderer]) => {
-    renderer.setSurfaceStyleProvider(() => styles.layeredBaseSheets());
+    if (!renderer.hasSurfaceStyleProvider()) {
+      renderer.setSurfaceStyleProvider(() => styles.layeredBaseSheets());
+    }
     return tk;
   });
 }

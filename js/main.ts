@@ -76,6 +76,14 @@ async function startSession() {
   // content (e.g. the Notes scratch welcome body) is seeded lazily by the owner.
   await seedSystemDefaults();
 
+  // Register the shared layered surface styles before taskbar and desktop
+  // startup can create body-mounted toolkit surfaces. The renderer owns this
+  // contract; app-styles remains lazy until the first isolated surface needs it.
+  const { setSurfaceStyleProvider } = await import("../sdk/platform/renderer/dom-renderer.ts");
+  setSurfaceStyleProvider(() =>
+    import("./app-styles.ts").then((module) => module.layeredBaseSheets()),
+  );
+
   // Taskbar must mount before eager apps so Egg can register its tray
   // icon during boot.
   initTaskbar();

@@ -5,12 +5,9 @@
 // shape at each point of use, the same opaque-handle posture as
 // text/page/paint towards a DOM boundary — just spelled with a real type
 // instead of `any`. The format toolbar + formula bar + statusbar chrome are
-// toolkit widgets (view.ts); the `<table>` grid, the floating-image overlay,
-// and all cell/selection/edit/fill/resize/formula logic live in the
-// sheet-window.ts grid driver (DOM-free since #627 Phase 5 stage 4) behind the
-// remaining grid host; the formula field itself is retained. Pure
-// logic is in sheet-model.ts; overlay.ts renders the floating images (it reads
-// the shared `entry`); share.ts is a per-cell CRDT binding over
+// toolkit widgets (view.ts + Sheet); all cell/selection/edit/fill/resize/formula
+// policy lives in sheet-window.ts. Pure logic is in sheet-model.ts; image
+// mapping and picker policy is in sheet-images.ts; share.ts is a per-cell CRDT binding over
 // js/yorelink/yorelink-doc.ts. Mirrors the document-editor spine (see
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
@@ -97,12 +94,7 @@ function newEntry(path: string | null, win: unknown, view: SheetViewHandle): She
     state: emptyBody(),
     active: { col: 1, row: 1 },
     selection: null,
-    grid: null,
-    scroller: null,
-    overlay: null,
-    formula: null,
-    editing: null,
-    editingPrev: null,
+    selectedImageId: null,
     scheduleSave: () => {},
     recordHistory: () => {},
     applyCollab: () => {},
@@ -110,7 +102,7 @@ function newEntry(path: string | null, win: unknown, view: SheetViewHandle): She
 }
 
 function attachDriver(entry: SheetEntry): Promise<void> {
-  entry.driver = createSheetDriver(entry.view.gridHost, entry.view.formula, entry);
+  entry.driver = createSheetDriver(entry.view.sheet, entry.view.formula, entry);
   return entry.driver.ready;
 }
 
@@ -128,10 +120,8 @@ export function create() {
         const entry = (win as WinHandle)._instance;
         if (!entry?.driver) return null;
         if (format === "csv") return toCsv(entry.state);
-        // pdfFromHost, not pdfFromTallElement: the driver is DOM-free now and
-        // hands over a platform `HTMLElement`, never an `HTMLElement` (#627 stage 4).
-        const { pdfFromHost } = await import("../../export-pdf.ts");
-        return pdfFromHost(entry.driver.buildExportTable(), { background: "#ffffff" });
+        const { pdfFromSheet } = await import("../../export-pdf.ts");
+        return pdfFromSheet(entry.state, { background: "#ffffff" });
       },
     },
     extraMenuItems: (win: unknown) => {
@@ -301,6 +291,7 @@ export function create() {
       const entry = w._instance;
       if (!entry || w.app() !== "sheet") return;
       entry.driver?.flushSave();
+      entry.driver?.dispose();
       entry.unfollow?.();
       if (entry.saveTimer) {
         clearTimeout(entry.saveTimer);

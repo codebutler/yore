@@ -1,16 +1,15 @@
 // Sheet body view — the toolkit chrome for ONE sheet window: the read-only
 // banner, the format yore-toolbar (cell-ref readout + bold/italic + align + number
 // formats + the inert row/col insert-delete cluster + FancyText/Clipart), the
-// formula bar (an `fx` label + retained `Input`), the grid host, and the
-// yore-statusbar (summary + path + collab chip). The `<table>` grid, the
-// floating-image overlay, and ALL cell/selection/edit/fill/resize/formula logic
-// live in sheet-window.ts behind the grid host; the driver adopts the grid
-// content sheet into the window's shadow root.
+// formula bar (an `fx` label + `Input`), the Sheet widget, and the yore-statusbar
+// (summary + path + collab chip). Cell/selection/edit/fill/resize/image logic
+// lives in the Sheet widget and the application policy driver.
 // Zero app CSS in the view: fluent widget styles only.
 
 import {
   Label,
   Input,
+  Sheet,
   Toolbar,
   ToolButton,
   ToolbarSeparator,
@@ -19,17 +18,15 @@ import {
   ShareStatus,
   signal,
   computed,
-  accent,
   accentColor,
   foregroundColor,
   transparentColor as transparent,
   windowColor as bgWindow,
-  fg,
   type ShareStatusInfo,
   type WindowChrome,
+  Window,
+  Box,
 } from "../../../sdk/gui/toolkit.ts";
-import { Window } from "../../../sdk/gui/internal/legacy/window.ts";
-import { Box } from "../../../sdk/gui/internal/legacy/box.ts";
 
 // Style/format buttons: [id, glyph, tooltip]. `id` is both the dispatch command
 // (→ opts.onCmd) and the active-state key the driver reflects via setActiveButtons.
@@ -70,7 +67,7 @@ export interface SheetViewOpts {
 
 export interface SheetViewHandle {
   root: Window;
-  gridHost: Box;
+  sheet: Sheet;
   formula: Input;
   /** The active cell's A1 ref, shown in the cell-ref readout. */
   setCellRef(ref: string): void;
@@ -138,7 +135,7 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
     .child(plainButton("sparkles", "Insert FancyText", () => opts.onFancyText()))
     .child(plainButton("image", "Insert Clipart", () => opts.onClipart()));
 
-  // Formula bar: an italic `fx` label + a retained text field. The driver
+  // Formula bar: an italic `fx` label + a text field. The driver
   // reads/writes only the field's semantic value, key, and read-only API.
   const fxLabel = new Label()
     .text("fx")
@@ -163,8 +160,8 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
     .flexRow()
     .items("stretch")
     .h(22)
-    .bg("var(--bg-window)")
-    .borderBottom(accent(0.3))
+    .bg(bgWindow())
+    .borderBottom(accentColor(0.3))
     .children([fxLabel, formula]);
 
   const banner = new Label()
@@ -176,9 +173,8 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
     .borderBottom(accentColor(0.3))
     .bindHidden(bannerHidden);
 
-  // The grid host: the driver builds the scroll region, `<table>`, and overlay
-  // inside; its adopted content sheet sizes them.
-  const gridHost = new Box().grow().relative().clip().minW(0).minH(0);
+  // The Sheet widget owns the grid and its interaction surface.
+  const sheet = new Sheet().grow().minW(0).minH(0);
 
   const statusSummary = new Label().text("").color(foregroundColor(0.85));
   const statusPath = new Label().text("").color(foregroundColor(0.55)).ellipsis();
@@ -189,13 +185,14 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
   const root = new Window(chrome)
     .flexCol()
     .fill()
-    .bg("var(--bg-window)")
-    .color(fg())
-    .children([banner, toolbar, formulaBar, gridHost, statusbar]);
+    .bg(bgWindow())
+    .color(foregroundColor())
+    .children([banner, toolbar, formulaBar, sheet, statusbar]);
+  chrome.mountWidget(root);
 
   return {
     root,
-    gridHost,
+    sheet,
     formula,
     setCellRef: (ref) => cellRef.text(ref),
     setActiveButtons: (ids) => activeButtons.set(ids),

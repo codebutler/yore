@@ -188,6 +188,13 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "terminal-marks") return "terminalMarks";
   if (type === "terminal-viewport") return "terminalViewport";
   if (type === "terminal-key") return "terminalKey";
+  if (type === "sheet-selection-change") return "sheetSelectionChange";
+  if (type === "sheet-cell-commit") return "sheetCellCommit";
+  if (type === "sheet-resize") return "sheetResize";
+  if (type === "sheet-image-action") return "sheetImageAction";
+  if (type === "sheet-clear") return "sheetClear";
+  if (type === "sheet-fill") return "sheetFill";
+  if (type === "sheet-history") return "sheetHistory";
   if (type === "media-loaded") return "mediaLoaded";
   if (type === "media-time") return "mediaTime";
   if (type === "media-playing") return "mediaPlaying";
@@ -692,6 +699,55 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("file-drop", handler, phase);
+  }
+
+  onSheetSelectionChangeEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-selection-change" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("sheet-selection-change", handler, phase);
+  }
+
+  onSheetCellCommitEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-cell-commit" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("sheet-cell-commit", handler, phase);
+  }
+
+  onSheetResizeEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-resize" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("sheet-resize", handler, phase);
+  }
+
+  onSheetImageActionEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-image-action" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("sheet-image-action", handler, phase);
+  }
+
+  onSheetClearEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-clear" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("sheet-clear", handler, phase);
+  }
+
+  onSheetFillEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-fill" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("sheet-fill", handler, phase);
+  }
+
+  onSheetHistoryEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-history" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("sheet-history", handler, phase);
   }
 
   fileDragSource(source: FileDragSource | null): this {

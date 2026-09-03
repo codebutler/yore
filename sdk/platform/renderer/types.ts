@@ -41,6 +41,17 @@ import type {
   TerminalViewport,
 } from "./terminal-surface-contract.ts";
 import type { ExternalDropFile, FileDragExport } from "./file-transfer-contract.ts";
+import type {
+  SheetAction,
+  SheetCellCommit,
+  SheetClear,
+  SheetFill,
+  SheetImageAction,
+  SheetHistoryAction,
+  SheetResize,
+  SheetSelectionChange,
+  SheetState,
+} from "./sheet-contract.ts";
 
 export type {
   EngineSurfaceAction,
@@ -101,6 +112,23 @@ export type {
   CodeEditorSelection,
   CodeEditorState,
 } from "./code-editor-contract.ts";
+export type {
+  SheetAction,
+  SheetCell,
+  SheetCellCommit,
+  SheetCellValue,
+  SheetClear,
+  SheetDocument,
+  SheetFill,
+  SheetImage,
+  SheetImageAction,
+  SheetHistoryAction,
+  SheetPosition,
+  SheetResize,
+  SheetSelection,
+  SheetSelectionChange,
+  SheetState,
+} from "./sheet-contract.ts";
 
 export type WidgetId = number & { readonly __widgetId: unique symbol };
 
@@ -735,6 +763,7 @@ export interface ContentState {
   readonly canvasScene?: CanvasSceneState;
   readonly canvasSurface?: CanvasSurfaceState;
   readonly assistantCharacter?: AssistantCharacterState;
+  readonly sheet?: SheetState;
 }
 
 export interface SurfaceState {
@@ -924,6 +953,13 @@ export interface InteractionState {
   readonly flashStatus?: boolean;
   readonly flashState?: boolean;
   readonly canvasPointerLock?: boolean;
+  readonly sheetSelectionChange?: boolean;
+  readonly sheetCellCommit?: boolean;
+  readonly sheetResize?: boolean;
+  readonly sheetImageAction?: boolean;
+  readonly sheetClear?: boolean;
+  readonly sheetFill?: boolean;
+  readonly sheetHistory?: boolean;
 }
 
 export interface WidgetState {
@@ -1035,7 +1071,8 @@ export type RenderCommand =
       readonly type: "canvas-surface";
       readonly id: WidgetId;
       readonly action: CanvasSurfaceAction;
-    };
+    }
+  | { readonly type: "sheet"; readonly id: WidgetId; readonly action: SheetAction };
 
 export type RenderResult =
   | { readonly type: "none" }
@@ -1280,6 +1317,21 @@ export type WidgetEvent =
       readonly state: FlashConsoleState;
     }
   | { readonly type: "canvas-pointer-lock"; readonly id: WidgetId; readonly locked: boolean }
+  | {
+      readonly type: "sheet-selection-change";
+      readonly id: WidgetId;
+      readonly change: SheetSelectionChange;
+    }
+  | { readonly type: "sheet-cell-commit"; readonly id: WidgetId; readonly commit: SheetCellCommit }
+  | { readonly type: "sheet-resize"; readonly id: WidgetId; readonly resize: SheetResize }
+  | {
+      readonly type: "sheet-image-action";
+      readonly id: WidgetId;
+      readonly action: SheetImageAction;
+    }
+  | { readonly type: "sheet-clear"; readonly id: WidgetId; readonly clear: SheetClear }
+  | { readonly type: "sheet-fill"; readonly id: WidgetId; readonly fill: SheetFill }
+  | { readonly type: "sheet-history"; readonly id: WidgetId; readonly action: SheetHistoryAction }
   | {
       readonly type: "scroll";
       readonly id: WidgetId;

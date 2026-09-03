@@ -28,7 +28,6 @@
     "js/apps/omnia/reader-host.ts",
     "js/apps/retro/retro-window.ts",
     "js/apps/scummvm/scummvm-window.ts",
-    "js/apps/sheet/overlay.ts",
     "js/apps/sheet/sheet-window.ts",
     "js/apps/slide/transition.ts",
     "js/apps/terminal/terminal-window.ts",

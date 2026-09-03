@@ -35,6 +35,7 @@ export {
 } from "./internal/legacy/style.ts";
 export { RichTextEditor } from "./widgets/rich-text-editor.ts";
 export { CodeEditor } from "./widgets/code-editor.ts";
+export { Sheet } from "./widgets/sheet.ts";
 export { WebView } from "./widgets/web-view.ts";
 export { EngineSurface } from "./widgets/engine-surface.ts";
 export { AssistantCharacter } from "./widgets/assistant-character.ts";
@@ -235,6 +236,21 @@ export type {
   RichTextProfile,
   RichTextRange,
   RichTextSelection,
+  SheetAction,
+  SheetCell,
+  SheetCellCommit,
+  SheetCellValue,
+  SheetClear,
+  SheetDocument,
+  SheetFill,
+  SheetImage,
+  SheetImageAction,
+  SheetHistoryAction,
+  SheetPosition,
+  SheetResize,
+  SheetSelection,
+  SheetSelectionChange,
+  SheetState,
   ExternalDropFile,
   FileDragExport,
   FileDragSource,

@@ -54,6 +54,7 @@ import { AssistantCharacterSurface } from "./assistant-character.ts";
 import { DomCanvasSurface } from "./canvas-surface.ts";
 import { CameraSource } from "../camera-source.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "../terminal-surface.ts";
+import { DomSheetSurface } from "../sheet-surface.ts";
 import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../vendors/wasm4.ts";
 import { createFlashConsoleSurface, type FlashConsoleSurface } from "../vendors/flash.ts";
 import { createPdfPageHost } from "../vendors/pdfjs.ts";
@@ -98,6 +99,7 @@ interface Attachment {
   codeEditor: CodeEditorSurface | null;
   engineSurface: EngineSurface | null;
   terminalSurface: TerminalSurface | null;
+  sheetSurface: DomSheetSurface | null;
   assistantCharacter: AssistantCharacterSurface | null;
   canvasSurface: DomCanvasSurface | null;
   cameraSource: CameraSource | null;
@@ -1651,6 +1653,9 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   if ("engineSurface" in changes && changes.engineSurface && attachment.engineSurface) {
     attachment.engineSurface.update(changes.engineSurface);
   }
+  if ("sheet" in changes && changes.sheet && attachment.sheetSurface) {
+    attachment.sheetSurface.update(changes.sheet);
+  }
   if (
     "assistantCharacter" in changes &&
     changes.assistantCharacter &&
@@ -1924,6 +1929,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     codeEditor: null,
     engineSurface: null,
     terminalSurface: null,
+    sheetSurface: null,
     assistantCharacter: null,
     canvasSurface: null,
     cameraSource: null,
@@ -1974,6 +1980,36 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       },
     });
     attachment.codeEditor = surface;
+    attachment.capabilityDisposers.push(() => surface.dispose());
+  }
+  if (snapshot.kind === "sheet") {
+    const state = snapshot.state.content.sheet;
+    if (!state) throw new Error("sheet requires initial state");
+    const surface = new DomSheetSurface(attachment.element, state, {
+      onSelectionChange: (change) => {
+        tree.events({ type: "sheet-selection-change", id: attachment.id, change });
+      },
+      onCellCommit: (commit) => {
+        tree.events({ type: "sheet-cell-commit", id: attachment.id, commit });
+      },
+      onResize: (resize) => {
+        tree.events({ type: "sheet-resize", id: attachment.id, resize });
+      },
+      onImageAction: (action) => {
+        tree.events({ type: "sheet-image-action", id: attachment.id, action });
+      },
+      onClear: (clear) => {
+        tree.events({ type: "sheet-clear", id: attachment.id, clear });
+      },
+      onFill: (fill) => {
+        tree.events({ type: "sheet-fill", id: attachment.id, fill });
+      },
+      onHistory: (action) => {
+        const response = tree.events({ type: "sheet-history", id: attachment.id, action });
+        return response.type === "consume" || response.type === "prevent-default";
+      },
+    });
+    attachment.sheetSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
   }
   if (snapshot.kind === "engine-surface") {
@@ -3356,6 +3392,10 @@ export class DomWidgetRenderer implements WidgetRenderer<Element, DomTree> {
         return { type: "none" };
       case "terminal-surface":
         return terminalSurfaceCommand(current, command.action);
+      case "sheet":
+        if (!current.sheetSurface) throw new Error("sheet command requires a sheet surface");
+        current.sheetSurface.command(command.action);
+        return { type: "none" };
       case "camera-source":
         return cameraSourceCommand(tree, current, command.action);
       case "wasm4-console":

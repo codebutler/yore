@@ -12,6 +12,7 @@
 //   pdfFromTallElement  one tall element, sliced across letter pages (Sheet)
 //   pdfFromHost         pdfFromTallElement behind an OPAQUE host handle, for
 //                       DOM-free callers (Page's no-DOM lifecycle)
+//   pdfFromSheet        sheet values → a detached printable table → pages
 //
 // All produce a Blob (application/pdf). pdfFromText and pdfFromImageSources
 // return the Blob synchronously; the html2canvas-backed helpers
@@ -146,6 +147,138 @@ export async function pdfFromTallElement(el: HTMLElement, opts: RasterOpts = {})
 // every other respect.
 export function pdfFromHost(host: HTMLElement, opts: RasterOpts = {}) {
   return pdfFromTallElement(host, opts);
+}
+
+interface PrintableSheetCell {
+  readonly v?: string | number | boolean | null;
+  readonly bold?: boolean;
+  readonly italic?: boolean;
+  readonly align?: "left" | "center" | "right";
+  readonly fmt?: "number" | "currency" | "percent";
+}
+
+interface PrintableSheet {
+  readonly cells: Readonly<Record<string, PrintableSheetCell>>;
+}
+
+function sheetColumnName(column: number): string {
+  let result = "";
+  for (let value = column; value > 0; value = Math.floor((value - 1) / 26)) {
+    result = String.fromCharCode(65 + ((value - 1) % 26)) + result;
+  }
+  return result;
+}
+
+function sheetCellText(cell: PrintableSheetCell | undefined): string {
+  if (!cell || cell.v == null) return "";
+  if (typeof cell.v === "boolean") return cell.v ? "TRUE" : "FALSE";
+  if (typeof cell.v !== "number" || !Number.isFinite(cell.v)) return String(cell.v);
+  if (cell.fmt === "currency") {
+    return (
+      "$" + cell.v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    );
+  }
+  if (cell.fmt === "percent") {
+    return (cell.v * 100).toLocaleString(undefined, { maximumFractionDigits: 2 }) + "%";
+  }
+  if (cell.fmt === "number") {
+    return cell.v.toLocaleString(undefined, { maximumFractionDigits: 10 });
+  }
+  return String(cell.v);
+}
+
+function printableSheetBounds(sheet: PrintableSheet): { maxColumn: number; maxRow: number } {
+  let maxColumn = 0;
+  let maxRow = 0;
+  for (const address of Object.keys(sheet.cells)) {
+    const match = /^([A-Z]+)(\d+)$/i.exec(address);
+    if (!match) continue;
+    let column = 0;
+    for (const character of match[1].toUpperCase())
+      column = column * 26 + character.charCodeAt(0) - 64;
+    maxColumn = Math.max(maxColumn, column);
+    maxRow = Math.max(maxRow, Number(match[2]));
+  }
+  return { maxColumn, maxRow };
+}
+
+function styleSheetExportCell(element: HTMLElement, styles: Record<string, string>): void {
+  for (const [property, value] of Object.entries(styles))
+    element.style.setProperty(property, value);
+}
+
+function sheetHeaderCell(text: string): HTMLTableCellElement {
+  const cell = document.createElement("th");
+  cell.textContent = text;
+  styleSheetExportCell(cell, {
+    border: "1px solid #999",
+    padding: "3px 8px",
+    background: "#eee",
+    color: "#111",
+    "font-weight": "bold",
+    "text-align": "center",
+  });
+  return cell;
+}
+
+/** Render a value-only sheet document to the same printable table used by Sheet. */
+export function pdfFromSheet(sheet: PrintableSheet, opts: RasterOpts = {}) {
+  const normalizedSheet: PrintableSheet = {
+    cells: Object.fromEntries(
+      Object.entries(sheet.cells).map(([address, cell]) => [address.toUpperCase(), cell]),
+    ),
+  };
+  const bounds = printableSheetBounds(normalizedSheet);
+  const table = document.createElement("table");
+  styleSheetExportCell(table, {
+    "border-collapse": "collapse",
+    "font-family": "Arial,Helvetica,sans-serif",
+    "font-size": "12px",
+    color: "#111",
+    background: "#fff",
+  });
+  if (bounds.maxColumn === 0 || bounds.maxRow === 0) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.textContent = "(empty sheet)";
+    styleSheetExportCell(cell, {
+      border: "1px solid #ccc",
+      padding: "6px 10px",
+      color: "#777",
+    });
+    row.append(cell);
+    table.append(row);
+    return pdfFromTallElement(table, opts);
+  }
+  const header = document.createElement("tr");
+  header.append(sheetHeaderCell(""));
+  for (let column = 1; column <= bounds.maxColumn; column++) {
+    header.append(sheetHeaderCell(sheetColumnName(column)));
+  }
+  table.append(header);
+  for (let rowNumber = 1; rowNumber <= bounds.maxRow; rowNumber++) {
+    const row = document.createElement("tr");
+    row.append(sheetHeaderCell(String(rowNumber)));
+    for (let column = 1; column <= bounds.maxColumn; column++) {
+      const cell = normalizedSheet.cells[sheetColumnName(column) + rowNumber];
+      const element = document.createElement("td");
+      const styles: Record<string, string> = {
+        border: "1px solid #ccc",
+        padding: "3px 8px",
+        "white-space": "nowrap",
+      };
+      if (cell) {
+        styles["text-align"] = cell.align || (typeof cell.v === "number" ? "right" : "left");
+        if (cell.bold) styles["font-weight"] = "bold";
+        if (cell.italic) styles["font-style"] = "italic";
+        element.textContent = sheetCellText(cell);
+      }
+      styleSheetExportCell(element, styles);
+      row.append(element);
+    }
+    table.append(row);
+  }
+  return pdfFromTallElement(table, opts);
 }
 
 // ── internals ─────────────────────────────────────────────────────────

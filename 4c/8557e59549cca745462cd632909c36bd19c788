@@ -1,0 +1,21 @@
+scripts/check-deprecated-widget-el.mjs
+  s_0599f212d2213c::t_f1b583bccb4c51 5,19-22
+sdk/gui/window-surface.ts
+  s_0599f212d2213c::t_11b49bd2c90650 70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "4c8557e59549cca745462cd632909c36bd19c788",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -17,6 +17,7 @@ import { pushHandler } from "./keyboard.ts";
 import { type WindowEl } from "./window-manager/window-el.ts";
 import { windowAt, type WindowHandle } from "../sdk/platform/window.ts";
 import { isMobile } from "./mobile.ts";
+import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 
 // Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
 // (hosted in a fixed-position toolkit div — see window-manager/dialog-host.js),
@@ -50,15 +51,61 @@ import { isMobile } from "./mobile.ts";
 //
 // The toolkit import is memoized and resolved only when a dialog is opened.
 let toolkitPromise = null;
+let dialogBodySequence = 0;
 function loadToolkit() {
-  return (toolkitPromise ??= Promise.all([
-    import("../sdk/gui/toolkit.ts"),
-    import("../sdk/gui/internal/legacy/box.ts"),
-    import("../sdk/gui/internal/legacy/widget.ts"),
-  ]).then(([toolkit, { Box }, { Widget }]) => ({ ...toolkit, Box, Widget })));
+  return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
 }
 function loadWidgetKernel() {
   return import("../sdk/gui/widget-kernel.ts");
+}
+
+function dialogBodyHost(win: WindowHandle, hostId: string): HTMLElement | null {
+  return (
+    win.node().querySelector<HTMLElement>("yore-body")?.shadowRoot?.getElementById(hostId) ?? null
+  );
+}
+
+function appendDialogBodyNode(win: WindowHandle, hostId: string, node: Node): void {
+  const host = dialogBodyHost(win, hostId);
+  if (!host) throw new Error("dialog body host is not mounted");
+  host.appendChild(node);
+}
+
+function firstSemanticField(root: WidgetNode): WidgetNode | null {
+  if (root.kind === "text-field" || root.kind === "text-area" || root.kind === "select") {
+    return root;
+  }
+  for (const child of root.childNodes) {
+    const field = firstSemanticField(child);
+    if (field) return field;
+  }
+  return null;
+}
+
+function focusFirstDialogField(
+  win: WindowHandle,
+  hostId: string,
+  semanticBody: WidgetNode | null,
+): boolean {
+  const field = semanticBody ? firstSemanticField(semanticBody) : null;
+  if (field) {
+    field.focus();
+    if (field.kind === "text-field" || field.kind === "text-area") {
+      const value = field.state.control.value ?? "";
+      field.setTextSelection({ start: 0, end: value.length });
+    }
+    return true;
+  }
+  // Raw-node bodies are the compatibility escape hatch. Their native
+  // controls have no WidgetNode to traverse, so query only this dialog
+  // body's renderer-owned host.
+  const nativeField = dialogBodyHost(win, hostId)?.querySelector("input, textarea, select") as
+    | (HTMLElement & { select?: () => void })
+    | null;
+  if (!nativeField) return false;
+  nativeField.focus();
+  nativeField.select?.();
+  return true;
 }
 
 // Concurrency: one full-screen modal at a time (this slot); one sheet per
@@ -209,28 +256,14 @@ function openDialog({
     // Both are only needed at call time.
     Promise.all([import("./app-mount.ts"), loadToolkit(), loadWidgetKernel()]).then(
       ([{ mountWindow }, tk, kernel]) => {
-        const { Box, Button, Widget } = tk;
+        const { Box, Button } = tk;
         const { WidgetNode } = kernel;
-
-        class DialogBody extends Box {
-          appendNative(node: unknown): void {
-            this.node.appendChild(node as Node);
-          }
-
-          focusFirstField(): boolean {
-            const field = this.node.querySelector("input, textarea, select") as
-              | (HTMLElement & { select?: () => void })
-              | null;
-            if (!field) return false;
-            field.focus();
-            field.select?.();
-            return true;
-          }
-        }
 
         // Content — body + optional action row. yore-window wraps these in its
         // <yore-body>; the chrome (titlebar + close) is the window's own.
-        const bodyBox = new DialogBody()
+        const bodyHostId = `yore-dialog-body-${++dialogBodySequence}`;
+        const bodyBox = new Box()
+          .controlId(bodyHostId)
           .selectable()
           .padX(16)
           .padT(16)
@@ -245,12 +278,10 @@ function openDialog({
         // stylesheet rule (which can't reach across shadow boundaries anyway;
         // this is a plain fluent call on a widget dialog.js already owns).
         if (growBody) bodyBox.flexCol().grow().minH(0);
-        if (bodyContent instanceof Widget) bodyBox.child(bodyContent);
-        else if (bodyContent instanceof WidgetNode) bodyBox.child(bodyContent);
+        if (bodyContent instanceof WidgetNode) bodyBox.child(bodyContent);
         // Boundary (#627): bodyContent is the caller's raw DOM Node — the
         // customDialog "hand-rolled body" escape hatch — so this has to append
         // through the live element, not a Widget API.
-        else if (bodyContent) bodyBox.appendNative(bodyContent);
         else bodyBox.text(message || "");
 
         // Action row. Every dialog has at least the primary button; Cancel
@@ -316,6 +347,9 @@ function openDialog({
           body: [bodyBox, btnsBox],
         }).then((w) => {
           win = w;
+          if (bodyContent && !(bodyContent instanceof WidgetNode)) {
+            appendDialogBodyNode(w, bodyHostId, bodyContent as Node);
+          }
           if (settled) {
             // Open was cancelled before mount finished — tear down chrome, then
             // drop widgets (same dispose-after-teardown order as resolveWith).
@@ -355,7 +389,14 @@ function openDialog({
             // Boundary (#627): the body may be a caller-supplied raw Node (see
             // above), so the first-field lookup has to be a plain DOM query
             // over possibly-mixed content — there's no Widget to ask.
-            if (!bodyBox.focusFirstField()) okBtn.focus();
+            if (
+              !focusFirstDialogField(
+                w,
+                bodyHostId,
+                bodyContent instanceof WidgetNode ? bodyContent : null,
+              )
+            )
+              okBtn.focus();
           });
         });
       },

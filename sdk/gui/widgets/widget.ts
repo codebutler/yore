@@ -1215,6 +1215,19 @@ export class Widget extends WidgetNode {
     return this.paint({ typography: { ...this.state.paint.typography, nowrap: true } });
   }
 
+  /** Explicitly use ordinary whitespace, overriding an inherited pre mode. */
+  normalWhitespace(): this {
+    return this.paint({
+      typography: {
+        ...this.state.paint.typography,
+        nowrap: false,
+        pre: false,
+        preLine: false,
+        preWrap: false,
+      },
+    });
+  }
+
   pre(): this {
     return this.paint({ typography: { ...this.state.paint.typography, pre: true } });
   }

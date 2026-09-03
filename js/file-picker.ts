@@ -126,19 +126,17 @@ export async function pickPath({
   // Lazily pull in the `.ts` deps (see the import-section note above) — safe
   // here because pickPath only runs on user action, long after sw.js controls
   // the page and transpiles `.ts`.
-  const [{ createTreeStore }, { Box }, { SplitView }, tk] = await Promise.all([
+  const [{ createTreeStore }, tk] = await Promise.all([
     import("./places-tree.ts"),
-    import("../sdk/gui/internal/legacy/box.ts"),
-    import("../sdk/gui/internal/legacy/split-view.ts"),
     import("../sdk/gui/toolkit.ts"),
   ]);
   const {
+    Box,
     Input,
+    SplitView,
     Tree,
     ViewToggle,
     signal,
-    accent,
-    fg,
     accentColor,
     foregroundColor,
     inputColor,
@@ -228,7 +226,7 @@ export async function pickPath({
   // the field (for overwrite).
   let savebar: InstanceType<typeof Box> | null = null;
   if (mode === "save") {
-    const label = new Box().text("Save As:").color(fg(0.85)).flexNone();
+    const label = new Box().text("Save As:").color(foregroundColor(0.85)).flexNone();
     nameInput = new Input({ bare: true })
       .growAuto()
       .minW(0)
@@ -275,8 +273,8 @@ export async function pickPath({
     .flex("0 0 168px")
     .minH(0)
     .padY(4)
-    .border(accent(0.35))
-    .bg(accent(0.06))
+    .border(accentColor(0.35))
+    .bg(accentColor(0.06))
     .clip()
     .child(tree);
 
@@ -376,7 +374,7 @@ export async function pickPath({
 
   // Folder View's semantic root already self-sizes as a flex child; this
   // wrapper just carries the framing border.
-  const viewHost = new Box().flexCol().growAuto().minH(0).border(accent(0.35));
+  const viewHost = new Box().flexCol().growAuto().minH(0).border(accentColor(0.35));
   view.mountInto(viewHost);
   paneBox.child(viewHost);
 
@@ -399,8 +397,8 @@ export async function pickPath({
     .gap(8)
     .font("'VT323', monospace")
     .size(15)
-    .color(fg(0.95))
-    .whiteSpace("normal")
+    .color(foregroundColor(0.95))
+    .normalWhitespace()
     .child(split);
   if (savebar) wrap.child(savebar);
 

@@ -76,6 +76,17 @@ test("flex shorthand accepts unitless zero as a typed zero-length basis", () => 
   expect(box.state.layout).toMatchObject({ grow: 1, shrink: 1, basis: px(0) });
 });
 
+test("normalWhitespace overrides inherited pre-wrap with explicit normal state", () => {
+  const box = new Box().preWrap().normalWhitespace();
+
+  expect(box.state.paint.typography).toEqual({
+    nowrap: false,
+    pre: false,
+    preLine: false,
+    preWrap: false,
+  });
+});
+
 test("grid tracks preserve intrinsic max-content sizing", () => {
   const box = new Box().gridTracks([maxContentLength(), fr(1)]);
 

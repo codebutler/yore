@@ -69,7 +69,7 @@
 import { Icon, Span as TitleSpan } from "./toolkit.ts";
 import { Box } from "./internal/legacy/box.ts";
 import { Widget, type ClickInfo } from "./internal/legacy/widget.ts";
-import type { WidgetNode } from "./widget-kernel.ts";
+import { WidgetNode } from "./widget-kernel.ts";
 import { Z_BANDS, type ZBand } from "./floating-layer.ts";
 import { snapToCell } from "./drag-math.ts";
 import {
@@ -1655,6 +1655,16 @@ export class WindowSurface extends Box {
    *  verification harness uses to put content in the window. */
   body(w: Widget | WidgetNode): this {
     this.bodyContent.child(w);
+    return this;
+  }
+
+  /** Add either a toolkit body or a raw DOM node at the host boundary. The
+   * shell keeps the legacy Widget check here so app-mount does not need to
+   * import a private widget implementation just to classify old callers. */
+  appendBody(part: unknown): this {
+    if (!part) return this;
+    if (part instanceof Widget || part instanceof WidgetNode) return this.body(part);
+    this.appendBodyNode(part);
     return this;
   }
 

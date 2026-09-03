@@ -25,7 +25,6 @@ import {
   Dot,
   Panel,
   IconButton,
-  monoFont,
   Img,
   accentColor as accent,
   foregroundColor as fg,
@@ -342,7 +341,7 @@ export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Pro
     syncSave();
   }
 
-  const relayInput = new Input().placeholder("wss://relay.example.com").font(monoFont()).size(14);
+  const relayInput = new Input().placeholder("wss://relay.example.com").codeFont().size(14);
 
   function addRelay(): void {
     relayStatus.text("");

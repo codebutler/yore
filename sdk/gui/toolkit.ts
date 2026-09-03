@@ -1,18 +1,15 @@
-// toolkit.ts — a GPUI-style typed fluent widget toolkit that builds real DOM.
+// toolkit.ts — a GPUI-style typed fluent widget toolkit.
 //
 // There is ZERO CSS — in the toolkit, apps, or a stylesheet. Styling is typed
-// fluent methods (`.bg(accent(.12))`, `.padX(12)`, `.rounded()`), GPUI-style.
-// Static props resolve to inline `el.style`. Pseudo-states (hover / press /
-// focus / selected) are style REFINEMENTS composed in JS — GPUI's model: a
-// widget keeps a base style plus overlay layers and re-merges them inline on
-// the matching pointer/focus state (see the layer machinery on Widget below).
+// fluent methods (`.bg(accentColor(.12))`, `.padX(12)`, `.rounded()`), GPUI-style.
+// Pseudo-states (hover / press / focus / selected) are style refinements
+// composed in TypeScript and resolved by the renderer.
 // Reactivity is the TC39-shaped signal seam (reactive.ts), re-exported so apps
 // import only the toolkit. Model: Solid-style fine-grained + persistent tree.
 //
-// The toolkit talks to the DOM directly — widgets own their element. The single
-// seam to the host window is `WindowChrome` from window-chrome.ts (opaque mount
-// root + title + key routing),
-// which the app fills from its yore-window; the toolkit never imports app chrome.
+// Widgets own a semantic tree, never a native element. The renderer owns DOM
+// mechanics, and `WindowChrome` is the opaque host-window seam for mounting,
+// title updates, and key routing.
 
 import { styleKeyframes, type StyleMap as RuleStyleMap, type Keyframes } from "./style-rule.ts";
 import { prefersReducedMotion } from "./motion-preference.ts";
@@ -21,18 +18,6 @@ export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./motion-preference.ts";
-export {
-  accent,
-  fg,
-  warn,
-  success,
-  danger,
-  share,
-  bgButton,
-  bgInput,
-  bgWindow,
-  monoFont,
-} from "./internal/legacy/style.ts";
 export { RichTextEditor } from "./widgets/rich-text-editor.ts";
 export { CodeEditor } from "./widgets/code-editor.ts";
 export { Sheet } from "./widgets/sheet.ts";

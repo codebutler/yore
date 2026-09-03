@@ -11,9 +11,7 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "./window-a
 import { on as busOn } from "./bus.ts";
 import { appWindows } from "./app-registry.ts";
 import { frontmostWindow } from "./window-manager/index.ts";
-import { signal, type WindowChrome } from "../sdk/gui/toolkit.ts";
-import { Box } from "../sdk/gui/internal/legacy/box.ts";
-import type { Widget } from "../sdk/gui/internal/legacy/widget.ts";
+import { Box, signal, type Widget, type WindowChrome } from "../sdk/gui/toolkit.ts";
 import { styleSheet } from "../sdk/gui/style-rule.ts";
 import { setSurfaceStyleProvider } from "../sdk/platform/renderer/dom-renderer.ts";
 import { windowHandle, type WindowHandle } from "../sdk/platform/window.ts";

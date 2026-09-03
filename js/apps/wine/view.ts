@@ -25,15 +25,16 @@
 // materialized from their first SURFACE_FLUSH, so they already have pixels).
 
 import {
+  Box,
   Label,
   Progress,
+  Window,
   signal,
   percent,
   foregroundColor as fg,
+  windowColor as bgWindow,
   type WindowChrome,
 } from "../../../sdk/gui/toolkit.ts";
-import { Box } from "../../../sdk/gui/internal/legacy/box.ts";
-import { Window } from "../../../sdk/gui/internal/legacy/window.ts";
 
 export interface WineViewHandle {
   root: Window;
@@ -65,7 +66,7 @@ export function buildWineView(
     .justify("center")
     .gap(10)
     .padX(16)
-    .bg("var(--bg-window)")
+    .bg(bgWindow())
     .bindVisible(booting)
     .child(new Label().text(label || "Windows program").size(15));
   panel.child(progress);
@@ -73,7 +74,8 @@ export function buildWineView(
   // Panel is a SIBLING of the canvas host, not a child: rootless-host's
   // adoptPrimary does host.replaceChildren() when it installs the guest canvas.
   const root = new Window(chrome).flexCol().fill().relative().child(host).child(panel);
-  if (!bare) root.boxBorder().bg("var(--bg-window)");
+  if (!bare) root.boxBorder().bg(bgWindow());
+  chrome.mountWidget(root);
   return {
     root,
     host,
@@ -90,6 +92,7 @@ export interface GuestFrameHandle {
 export function buildGuestFrame(chrome: WindowChrome, bare = false): GuestFrameHandle {
   const host = new Box().grow().relative().clip().minH(0);
   const root = new Window(chrome).flexCol().fill().child(host);
-  if (!bare) root.boxBorder().bg("var(--bg-window)");
+  if (!bare) root.boxBorder().bg(bgWindow());
+  chrome.mountWidget(root);
   return { root, host };
 }

@@ -24,7 +24,9 @@
 // DOM-typed, zero `any`, registered in tsconfig.drivers.json (which also
 // exempts it from the no-DOM gate).
 
-import type { Box } from "../../../sdk/gui/internal/legacy/box.ts";
+import { Canvas, type Box } from "../../../sdk/gui/toolkit.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/dom.ts";
+import { windowHandle } from "../../../sdk/platform/window.ts";
 import { mountToolkitWindow } from "../../gui-app.ts";
 import {
   closeWindow,
@@ -80,14 +82,18 @@ import {
 
 // Keys the browser/OS keeps even while the guest has focus (close tab, reload,
 // devtools, zoom, PrintScreen) — trimmed port of upstream's keepForBrowser.
-function keepForBrowser(e: KeyboardEvent): boolean {
-  const vk = e.keyCode;
-  if (e.metaKey) return true;
+function keepForBrowser(e: {
+  keyCode?: number;
+  key: string;
+  modifiers: { meta: boolean; ctrl: boolean; alt: boolean; shift: boolean };
+}): boolean {
+  const vk = e.keyCode ?? 0;
+  if (e.modifiers.meta) return true;
   if (vk === 44 || vk === 116 || vk === 122 || vk === 123) return true; // PrtScr F5 F11 F12
-  if (e.ctrlKey && (vk === 82 || vk === 87 || vk === 84 || vk === 9)) return true; // R W T Tab
-  if (e.ctrlKey && e.shiftKey && (vk === 73 || vk === 74 || vk === 67)) return true; // devtools
-  if (e.ctrlKey && (vk === 187 || vk === 189 || vk === 48)) return true; // zoom
-  if (e.altKey && vk === 115) return true; // Alt+F4
+  if (e.modifiers.ctrl && (vk === 82 || vk === 87 || vk === 84 || vk === 9)) return true; // R W T Tab
+  if (e.modifiers.ctrl && e.modifiers.shift && (vk === 73 || vk === 74 || vk === 67)) return true; // devtools
+  if (e.modifiers.ctrl && (vk === 187 || vk === 189 || vk === 48)) return true; // zoom
+  if (e.modifiers.alt && vk === 115) return true; // Alt+F4
   return false;
 }
 
@@ -151,8 +157,8 @@ function desktopSize(): { w: number; h: number } {
 interface ShellView {
   hwnd: number;
   primary: boolean;
-  canvasEl: HTMLCanvasElement | null;
-  host: HTMLElement | null;
+  canvas: Canvas | null;
+  host: Box | null;
   winEl: HTMLElement | null;
   setTitle: (t: string) => void;
   lastW: number;
@@ -176,7 +182,7 @@ export function createWineWorkerDriver(
   /** Per-instance WM group (taskbar cluster + independent-stack siblings). */
   group = "wine",
 ): WineDriver {
-  const host = hostWidget.__deprecated_el;
+  const host = hostWidget;
   const native = mode === "native";
   const focusDebug = wineFocusDebug();
 
@@ -267,10 +273,6 @@ export function createWineWorkerDriver(
     if (cursorDebug) console.log("[wine-cursor:shell]", ...args);
   };
 
-  function cursorCss(name: string): string {
-    return `var(--cursor-${name})`;
-  }
-
   function onCursor(name: string): void {
     if (!CURSOR_TOKENS.has(name)) {
       cdbg(`REJECTED unknown token "${name}"`);
@@ -283,7 +285,7 @@ export function createWineWorkerDriver(
     cdbg(`cursor ${guestCursor} → ${name}, styling ${views.size} view canvas(es)`);
     guestCursor = name;
     for (const v of views.values()) {
-      if (v.canvasEl) v.canvasEl.style.cursor = cursorCss(name);
+      if (v.canvas) v.canvas.cursor(name as Parameters<Canvas["cursor"]>[0]);
     }
   }
 
@@ -293,24 +295,27 @@ export function createWineWorkerDriver(
   // the worker. Attribute size must be set BEFORE the transfer (it throws
   // after); the worker resizes the OffscreenCanvas itself on geometry changes,
   // main only ever adjusts the CSS box from then on.
-  function makeViewCanvas(view: ShellView): HTMLCanvasElement {
-    const canvas = document.createElement("canvas");
-    canvas.width = view.lastW;
-    canvas.height = view.lastH;
-    canvas.tabIndex = 0;
-    canvas.style.cssText = "position:absolute;left:0;top:0;display:block;outline:none;";
-    canvas.style.cursor = cursorCss(guestCursor);
-    canvas.style.width = view.lastW + "px";
-    canvas.style.height = view.lastH + "px";
+  function makeViewCanvas(view: ShellView): Canvas {
+    const canvas = new Canvas()
+      .absolute()
+      .left(0)
+      .top(0)
+      .display("block")
+      .noOutline()
+      .noSelect()
+      .tabIndex(0)
+      .w(view.lastW)
+      .h(view.lastH)
+      .cursor(guestCursor as Parameters<Canvas["cursor"]>[0]);
     // Native (CSD): the guest's own titlebar handles dragging — mark the canvas
     // [data-no-drag] so Yore's whole-window drag never hijacks a guest click
     // (same seam the Wayland compositor uses for CSD clients).
-    if (native) canvas.setAttribute("data-no-drag", "");
+    if (native) canvas.noDrag();
     return canvas;
   }
 
-  function transferCanvas(view: ShellView, canvas: HTMLCanvasElement): void {
-    const off = canvas.transferControlToOffscreen();
+  function transferCanvas(view: ShellView, canvas: Canvas): void {
+    const off = canvas.transferToWorker(view.lastW, view.lastH);
     post({ type: "canvas", hwnd: view.hwnd, canvas: off }, [off]);
   }
 
@@ -347,10 +352,11 @@ export function createWineWorkerDriver(
   function adoptPrimary(view: ShellView): void {
     primaryAssigned = true;
     const canvas = makeViewCanvas(view);
-    host.appendChild(canvas);
-    view.canvasEl = canvas;
+    host.child(canvas);
+    view.canvas = canvas;
     view.host = host;
-    view.winEl = (cb.getPrimaryWin() as HTMLElement) ?? null;
+    const primaryWin = cb.getPrimaryWin();
+    view.winEl = primaryWin ? windowHandle(primaryWin).node() : null;
     view.setTitle = native ? () => {} : cb.setTitle;
     transferCanvas(view, canvas);
     view.unwire = wireViewInput(view);
@@ -395,11 +401,11 @@ export function createWineWorkerDriver(
         }
         const frame = buildGuestFrame(chrome, native);
         {
-          const hostBox = frame.host.__deprecated_el;
+          const hostBox = frame.host;
           const canvas = makeViewCanvas(view);
-          hostBox.appendChild(canvas);
+          hostBox.child(canvas);
           view.host = hostBox;
-          view.canvasEl = canvas;
+          view.canvas = canvas;
           // Transfer immediately (inside the synchronous builder) — the worker
           // may already be painting frames for this hwnd; don't gate the
           // canvas reply on the mount settling.
@@ -436,7 +442,7 @@ export function createWineWorkerDriver(
     const view: ShellView = {
       hwnd: m.hwnd,
       primary: m.primary,
-      canvasEl: null,
+      canvas: null,
       host: null,
       winEl: null,
       setTitle: () => {},
@@ -509,11 +515,14 @@ export function createWineWorkerDriver(
     stopRestoreWatch(view);
     view.unwire?.();
     view.unwire = null;
+    if (view.canvas && view.host) {
+      view.host.remove(view.canvas);
+      view.canvas.dispose();
+      view.canvas = null;
+    }
     if (view.primary) {
       // The primary frame belongs to index.ts's instance window: closing it
       // ends the app session (registry maybeQuit runs teardown).
-      view.canvasEl?.remove();
-      view.canvasEl = null;
       if (view.winEl && exited) closeWindow(view.winEl);
     } else if (view.winEl) {
       // Guest hwnd is already gone — remove THIS host only. closeWindow would
@@ -545,13 +554,13 @@ export function createWineWorkerDriver(
   // Size the Yore window so its body exactly fits the view's content region
   // (the tracked lastW/lastH — the canvas attrs are unreadable post-transfer).
   function fitView(view: ShellView): void {
-    const { winEl, host: hostBox, canvasEl } = view;
-    if (!canvasEl) return;
-    canvasEl.style.width = view.lastW + "px";
-    canvasEl.style.height = view.lastH + "px";
+    const { winEl, host: hostBox, canvas } = view;
+    if (!canvas) return;
+    canvas.w(view.lastW).h(view.lastH);
     if (!winEl || !hostBox) return; // secondary still mounting — refit lands then
-    const dw = winEl.offsetWidth - hostBox.clientWidth;
-    const dh = winEl.offsetHeight - hostBox.clientHeight;
+    const hostRect = hostBox.measure();
+    const dw = winEl.offsetWidth - hostRect.width;
+    const dh = winEl.offsetHeight - hostRect.height;
     if (dw >= 0 && dh >= 0 && winEl.offsetWidth > 0) {
       winEl.style.width = view.lastW + dw + "px";
       winEl.style.height = view.lastH + dh + "px";
@@ -575,7 +584,7 @@ export function createWineWorkerDriver(
   // modal blocking, and z-raise live worker-side.
 
   function wireViewInput(view: ShellView): () => void {
-    const cv = view.canvasEl!;
+    const cv = view.canvas!;
     const hwnd = view.hwnd;
 
     // Native: window-INDEPENDENT absolute mapping (never reads the moving
@@ -592,14 +601,14 @@ export function createWineWorkerDriver(
           abs: true,
         };
       }
-      const rect = cv.getBoundingClientRect();
+      const rect = cv.clientRect();
       return {
         x: Math.floor(((clientX - rect.left) * view.lastW) / Math.max(1, rect.width)),
         y: Math.floor(((clientY - rect.top) * view.lastH) / Math.max(1, rect.height)),
       };
     };
 
-    const mouse = (kind: InputKind, e: MouseEvent): void => {
+    const mouse = (kind: InputKind, e: PointerSample): void => {
       post({
         type: "input",
         hwnd,
@@ -612,37 +621,37 @@ export function createWineWorkerDriver(
       });
     };
 
-    // Window-level capture during a button-down drag, exactly like the legacy
+    // Window-level stream during a button-down drag, exactly like the legacy
     // driver — coords may go negative outside the canvas; the worker copes.
     let dragging = false;
-    const windowMouseMove = (e: MouseEvent): void => {
-      if (!dragging) return;
-      e.preventDefault();
-      mouse("move", e);
-    };
-    const windowMouseUp = (e: MouseEvent): void => {
-      if (!dragging) return;
-      dragging = false;
-      e.preventDefault();
-      mouse("up", e);
-      window.removeEventListener("mousemove", windowMouseMove, true);
-      window.removeEventListener("mouseup", windowMouseUp, true);
-    };
+    const disposeGlobalPointer = onGlobalPointerStream({
+      family: "mouse",
+      onMove: (e) => {
+        if (!dragging) return;
+        e.preventDefault();
+        mouse("move", e);
+      },
+      onUp: (e) => {
+        if (!dragging) return;
+        dragging = false;
+        e.preventDefault();
+        mouse("up", e);
+      },
+    });
 
-    const onMouseDown = (e: MouseEvent): void => {
-      e.preventDefault();
-      cv.focus();
-      mouse("down", e); // worker applies modal blocking + guest z-raise
-      dragging = true;
-      window.addEventListener("mousemove", windowMouseMove, true);
-      window.addEventListener("mouseup", windowMouseUp, true);
-    };
-    const onMouseMove = (e: MouseEvent): void => {
-      if (dragging) return; // window-capture handler owns it
-      mouse("move", e);
-    };
-    const onWheel = (e: WheelEvent): void => {
-      e.preventDefault();
+    cv.onPointerStream({
+      onDown: (e) => {
+        cv.focus();
+        mouse("down", e); // worker applies modal blocking + guest z-raise
+        dragging = true;
+      },
+      onMove: (e) => {
+        if (dragging) return; // global stream owns a button-down drag
+        mouse("move", e);
+      },
+      onContextMenu: (e) => e.preventDefault(),
+    });
+    cv.onWheel((e) => {
       post({
         type: "input",
         hwnd,
@@ -650,45 +659,33 @@ export function createWineWorkerDriver(
         ...coords(e.clientX, e.clientY),
         deltaY: e.deltaY,
       });
-    };
-    const onContextMenu = (e: Event): void => e.preventDefault();
-    const onKeyDown = (e: KeyboardEvent): void => {
-      post({ type: "input", hwnd, kind: "keydown", vk: e.keyCode });
+      return { type: "prevent-default" };
+    });
+    cv.onKeyEvent((e) => {
+      const vk = e.keyCode ?? 0;
+      if (e.kind === "up") {
+        post({ type: "input", hwnd, kind: "keyup", vk });
+        if (!keepForBrowser(e)) return { type: "prevent-default" };
+        return;
+      }
+      post({ type: "input", hwnd, kind: "keydown", vk });
       if (keepForBrowser(e)) return;
       // keypress → worker handleKeyPress delivers WM_CHAR only to WAT EDIT
       // controls (config dialogs). Non-edit windows (PuTTY terminal) ignore it
       // so ToAsciiEx-on-KEYDOWN stays single-char.
       const ch =
-        !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1
+        !e.modifiers.ctrl && !e.modifiers.alt && !e.modifiers.meta && e.key.length === 1
           ? e.key.charCodeAt(0)
           : e.key === "Enter"
             ? 13
             : 0;
       if (ch) post({ type: "input", hwnd, kind: "keypress", ch });
-      e.preventDefault();
-      e.stopPropagation();
-    };
-    const onKeyUp = (e: KeyboardEvent): void => {
-      post({ type: "input", hwnd, kind: "keyup", vk: e.keyCode });
-      if (!keepForBrowser(e)) e.preventDefault();
-    };
-
-    cv.addEventListener("mousedown", onMouseDown);
-    cv.addEventListener("mousemove", onMouseMove);
-    cv.addEventListener("wheel", onWheel, { passive: false });
-    cv.addEventListener("contextmenu", onContextMenu);
-    cv.addEventListener("keydown", onKeyDown);
-    cv.addEventListener("keyup", onKeyUp);
+      return { type: "consume" };
+    });
 
     return () => {
-      cv.removeEventListener("mousedown", onMouseDown);
-      cv.removeEventListener("mousemove", onMouseMove);
-      cv.removeEventListener("wheel", onWheel);
-      cv.removeEventListener("contextmenu", onContextMenu);
-      cv.removeEventListener("keydown", onKeyDown);
-      cv.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("mousemove", windowMouseMove, true);
-      window.removeEventListener("mouseup", windowMouseUp, true);
+      dragging = false;
+      disposeGlobalPointer();
     };
   }
 
@@ -754,14 +751,14 @@ export function createWineWorkerDriver(
       return;
     }
     const view = views.get(m.ownerHwnd ?? 0);
-    if (!view?.canvasEl) {
+    if (!view?.canvas) {
       d.el.style.display = "none";
       return;
     }
     // dx/dy are the dropdown anchor's offset from the OWNER view's canvas
     // origin in guest px — map through that canvas's client rect at ITS
     // device→css scale (rect ÷ tracked lastW; canvas.width is stale).
-    const rect = view.canvasEl.getBoundingClientRect();
+    const rect = view.canvas.clientRect();
     const scale = rect.width / Math.max(1, view.lastW);
     d.w = m.w ?? d.w;
     d.h = m.h ?? d.h;

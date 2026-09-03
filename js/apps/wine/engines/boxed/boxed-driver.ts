@@ -4,7 +4,7 @@
 // Guest wineyore.drv (Wine 11 FS) emits CREATE/FLUSH on /dev/yorewm; host adopts.
 
 import type { WineBootInput, WineCallbacks, WineDriver } from "../../wine-common.ts";
-import type { Box } from "../../../../../sdk/gui/internal/legacy/box.ts";
+import { Canvas, transparentColor, type Box } from "../../../../../sdk/gui/toolkit.ts";
 import {
   createSockSab,
   createSockReadySab,
@@ -12,7 +12,7 @@ import {
   type NetBackend,
   type SockServicer,
 } from "../../worker/winsock.ts";
-import { installCanvasRefocus } from "../../../../wasm-canvas.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../../../../sdk/platform/dom.ts";
 import {
   createWmSab,
   createWmServicer,
@@ -107,21 +107,23 @@ export function createBoxedWineDriver(
   callbacks: WineCallbacks,
   bootOpts: BoxedBootOpts = {},
 ): WineDriver {
-  const host = hostWidget.__deprecated_el;
-  host.replaceChildren();
+  const host = hostWidget;
+  host.clearChildren();
   // Transparent host — a black fill showed as L-gutters around the rootless
   // canvas whenever the boot window size didn't match the guest HWND.
-  host.style.cssText =
-    "position:relative;width:100%;height:100%;min-height:0;background:transparent;overflow:hidden;";
+  host.relative().wFull().hFull().minH(0).bg(transparentColor()).clip();
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 800;
-  canvas.height = 600;
-  canvas.style.cssText =
-    "display:block;width:100%;height:100%;image-rendering:pixelated;background:transparent;outline:0;";
-  canvas.tabIndex = -1;
-  canvas.oncontextmenu = (e) => e.preventDefault();
-  host.appendChild(canvas);
+  const canvas = new Canvas()
+    .backing(800, 600)
+    .display("block")
+    .wFull()
+    .hFull()
+    .pixelated()
+    .bg(transparentColor())
+    .noOutline()
+    .tabIndex(-1)
+    .keepFocused();
+  host.child(canvas);
 
   let worker: Worker | null = null;
   let running = false;
@@ -287,25 +289,25 @@ export function createBoxedWineDriver(
     }
   }
 
-  /** Forward DOM events on the placeholder canvas → Worker SDL inject. */
+  /** Forward retained canvas events → Worker SDL inject. */
   function attachInput(w: Worker): void {
-    installCanvasRefocus(canvas, { isLive: () => running });
+    let active = true;
     const buttons = [false, false, false];
     const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);
-    const frac = (ev: MouseEvent) => {
-      const r = canvas.getBoundingClientRect();
+    const frac = (sample: PointerSample) => {
+      const r = canvas.measure();
       const wdt = r.width || 1;
       const hgt = r.height || 1;
       return {
-        fx: Math.min(1, Math.max(0, (ev.clientX - r.left) / wdt)),
-        fy: Math.min(1, Math.max(0, (ev.clientY - r.top) / hgt)),
+        fx: Math.min(1, Math.max(0, (sample.clientX - r.left) / wdt)),
+        fy: Math.min(1, Math.max(0, (sample.clientY - r.top) / hgt)),
       };
     };
-    const sendMouse = (kind: string, ev: MouseEvent, button?: number) => {
-      if (!running) return;
+    const sendMouse = (kind: string, sample: PointerSample, button?: number, deltaY = 0) => {
+      if (!active || !running) return;
       // Once rootless owns the primary host, SDL canvas input is unused.
-      if (!canvas.isConnected) return;
-      const { fx, fy } = frac(ev);
+      if (canvas.lifecycle !== "mounted") return;
+      const { fx, fy } = frac(sample);
       w.postMessage({
         type: "input",
         ev: "mouse",
@@ -314,66 +316,75 @@ export function createBoxedWineDriver(
         fy,
         button: button ?? 0,
         buttons: buttonsMask(),
-        ctrl: ev.ctrlKey,
-        shift: ev.shiftKey,
-        alt: ev.altKey,
-        meta: ev.metaKey,
-        deltaY: kind === "wheel" ? (ev as WheelEvent).deltaY : 0,
+        ctrl: sample.ctrl,
+        shift: sample.shift,
+        alt: sample.alt,
+        meta: sample.meta,
+        deltaY,
       });
     };
-    const onMove = (ev: MouseEvent) => sendMouse("mousemove", ev);
-    const onDown = (ev: MouseEvent) => {
-      canvas.focus();
-      if (ev.button < 3) buttons[ev.button] = true;
-      sendMouse("mousedown", ev, ev.button);
-    };
-    const onUp = (ev: MouseEvent) => {
-      if (ev.button < 3) buttons[ev.button] = false;
-      sendMouse("mouseup", ev, ev.button);
-    };
-    const onWheel = (ev: WheelEvent) => {
-      ev.preventDefault();
-      sendMouse("wheel", ev);
-    };
-    canvas.addEventListener("mousemove", onMove);
-    canvas.addEventListener("mousedown", onDown);
-    window.addEventListener("mouseup", onUp);
-    canvas.addEventListener("wheel", onWheel, { passive: false });
-    inputCleanups.push(() => {
-      canvas.removeEventListener("mousemove", onMove);
-      canvas.removeEventListener("mousedown", onDown);
-      window.removeEventListener("mouseup", onUp);
-      canvas.removeEventListener("wheel", onWheel);
+    canvas.onPointerStream({
+      onMove: (sample) => sendMouse("mousemove", sample),
+      onDown: (sample) => {
+        canvas.focus();
+        if (sample.button < 3) buttons[sample.button] = true;
+        sendMouse("mousedown", sample, sample.button);
+      },
+      onContextMenu: (sample) => sample.preventDefault(),
+    });
+    canvas.onWheel((sample) => {
+      if (!active || !running || canvas.lifecycle !== "mounted") {
+        return { type: "prevent-default" };
+      }
+      const r = canvas.measure();
+      const fx = Math.min(1, Math.max(0, (sample.clientX - r.left) / (r.width || 1)));
+      const fy = Math.min(1, Math.max(0, (sample.clientY - r.top) / (r.height || 1)));
+      w.postMessage({
+        type: "input",
+        ev: "mouse",
+        kind: "wheel",
+        fx,
+        fy,
+        button: 0,
+        buttons: buttonsMask(),
+        ctrl: sample.modifiers.ctrl,
+        shift: sample.modifiers.shift,
+        alt: sample.modifiers.alt,
+        meta: sample.modifiers.meta,
+        deltaY: sample.deltaY,
+      });
+      return { type: "prevent-default" };
+    });
+    const disposeUp = onGlobalPointerStream({
+      family: "mouse",
+      onUp: (sample) => {
+        if (sample.button < 3) buttons[sample.button] = false;
+        sendMouse("mouseup", sample, sample.button);
+      },
     });
 
-    const canvasRoot = canvas.getRootNode() as ShadowRoot | Document;
-    const hasFocus = () => canvas.isConnected && canvasRoot.activeElement === canvas;
-    const sendKey = (kind: string, ev: KeyboardEvent) => {
-      if (!running || !hasFocus()) return;
-      ev.preventDefault();
+    canvas.onKeyEvent((sample) => {
+      if (!active || !running) return;
       w.postMessage({
         type: "input",
         ev: "key",
-        kind,
-        key: ev.key,
-        code: ev.code,
-        keyCode: ev.keyCode,
+        kind: sample.kind === "down" ? "keydown" : "keyup",
+        key: sample.key,
+        code: sample.code,
+        keyCode: sample.keyCode,
         charCode: 0,
-        location: ev.location,
-        repeat: ev.repeat,
-        ctrl: ev.ctrlKey,
-        shift: ev.shiftKey,
-        alt: ev.altKey,
-        meta: ev.metaKey,
+        location: sample.location,
+        repeat: sample.repeat,
+        ctrl: sample.modifiers.ctrl,
+        shift: sample.modifiers.shift,
+        alt: sample.modifiers.alt,
+        meta: sample.modifiers.meta,
       });
-    };
-    const onKeyDown = (ev: KeyboardEvent) => sendKey("keydown", ev);
-    const onKeyUp = (ev: KeyboardEvent) => sendKey("keyup", ev);
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("keyup", onKeyUp, true);
+      return { type: "prevent-default" };
+    });
     inputCleanups.push(() => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("keyup", onKeyUp, true);
+      active = false;
+      disposeUp();
     });
   }
 
@@ -461,8 +472,8 @@ export function createBoxedWineDriver(
         callbacks.setTitle(program);
       },
       onHostToGuest: (bytes) => wmServicer?.pushHostToGuest(bytes),
-      getPrimaryHostEl: () => host,
-      getPrimaryWin: () => (callbacks.getPrimaryWin?.() as HTMLElement | null) ?? null,
+      getPrimaryHost: () => host,
+      getPrimaryWin: () => callbacks.getPrimaryWin?.() ?? null,
       onPaintTrace: (op, args, result, dt) => {
         strace.rec({
           side: "main",
@@ -569,8 +580,8 @@ export function createBoxedWineDriver(
     // SDL canvas anyway (pixels arrive via /dev/yorewm).
     const offscreen =
       localStorage.getItem("yore.wine.boxedDetachedCanvas") === "1"
-        ? new OffscreenCanvas(canvas.width, canvas.height)
-        : canvas.transferControlToOffscreen();
+        ? new OffscreenCanvas(800, 600)
+        : canvas.transferToWorker(800, 600);
     worker = new Worker(new URL("./boxed-worker.ts", import.meta.url));
     attachInput(worker);
     lastHeartbeat = Date.now();

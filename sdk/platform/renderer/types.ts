@@ -32,9 +32,13 @@ import type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
 import type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
 import type { PdfViewerSurface } from "./pdf-viewer-contract.ts";
 import type {
+  TerminalKey,
+  TerminalMark,
+  TerminalNotification,
   TerminalSurfaceAction,
   TerminalSurfaceSize,
   TerminalSurfaceState,
+  TerminalViewport,
 } from "./terminal-surface-contract.ts";
 import type { ExternalDropFile, FileDragExport } from "./file-transfer-contract.ts";
 
@@ -57,9 +61,15 @@ export type {
 export type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
 export type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
 export type {
+  InteractiveTerminalState,
+  TerminalConsoleState,
+  TerminalKey,
+  TerminalMark,
+  TerminalNotification,
   TerminalSurfaceAction,
   TerminalSurfaceSize,
   TerminalSurfaceState,
+  TerminalViewport,
 } from "./terminal-surface-contract.ts";
 export type {
   ExternalDropFile,
@@ -895,6 +905,15 @@ export interface InteractionState {
   readonly terminalResize?: boolean;
   readonly terminalReady?: boolean;
   readonly terminalError?: boolean;
+  readonly terminalTitle?: boolean;
+  readonly terminalBell?: boolean;
+  readonly terminalCwd?: boolean;
+  readonly terminalClipboard?: boolean;
+  readonly terminalNotification?: boolean;
+  readonly terminalLink?: boolean;
+  readonly terminalMarks?: boolean;
+  readonly terminalViewport?: boolean;
+  readonly terminalKey?: boolean;
   readonly mediaLoaded?: boolean;
   readonly mediaTime?: boolean;
   readonly mediaPlaying?: boolean;
@@ -1025,6 +1044,8 @@ export type RenderResult =
   | { readonly type: "rich-text"; readonly result: RichTextResult }
   | { readonly type: "code-editor"; readonly result: CodeEditorResult }
   | { readonly type: "terminal-size"; readonly size: TerminalSurfaceSize }
+  | { readonly type: "terminal-marks"; readonly marks: readonly TerminalMark[] }
+  | { readonly type: "terminal-viewport"; readonly viewport: TerminalViewport }
   | {
       readonly type: "canvas-context";
       readonly context: OffscreenCanvasRenderingContext2D;
@@ -1209,6 +1230,27 @@ export type WidgetEvent =
       readonly size: TerminalSurfaceSize;
     }
   | { readonly type: "terminal-error"; readonly id: WidgetId; readonly message: string }
+  | { readonly type: "terminal-title"; readonly id: WidgetId; readonly title: string }
+  | { readonly type: "terminal-bell"; readonly id: WidgetId }
+  | { readonly type: "terminal-cwd"; readonly id: WidgetId; readonly path: string }
+  | { readonly type: "terminal-clipboard"; readonly id: WidgetId; readonly text: string }
+  | {
+      readonly type: "terminal-notification";
+      readonly id: WidgetId;
+      readonly notification: TerminalNotification;
+    }
+  | { readonly type: "terminal-link"; readonly id: WidgetId; readonly url: string }
+  | {
+      readonly type: "terminal-marks";
+      readonly id: WidgetId;
+      readonly marks: readonly TerminalMark[];
+    }
+  | {
+      readonly type: "terminal-viewport";
+      readonly id: WidgetId;
+      readonly viewport: TerminalViewport;
+    }
+  | { readonly type: "terminal-key"; readonly id: WidgetId; readonly key: TerminalKey }
   | { readonly type: "media-loaded"; readonly id: WidgetId }
   | {
       readonly type: "media-time";

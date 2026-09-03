@@ -34,6 +34,9 @@ import type {
   RgbColor,
   SemanticsState,
   TerminalSurfaceAction,
+  TerminalSurfaceSize,
+  TerminalMark,
+  TerminalViewport,
   ThemeColor,
   WidgetId,
   WidgetKind,
@@ -2014,6 +2017,34 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       onError: (message) => {
         tree.events({ type: "terminal-error", id: attachment.id, message });
       },
+      onTitle: (title) => {
+        tree.events({ type: "terminal-title", id: attachment.id, title });
+      },
+      onBell: () => {
+        tree.events({ type: "terminal-bell", id: attachment.id });
+      },
+      onCwd: (path) => {
+        tree.events({ type: "terminal-cwd", id: attachment.id, path });
+      },
+      onClipboard: (text) => {
+        tree.events({ type: "terminal-clipboard", id: attachment.id, text });
+      },
+      onNotification: (notification) => {
+        tree.events({ type: "terminal-notification", id: attachment.id, notification });
+      },
+      onLink: (url) => {
+        tree.events({ type: "terminal-link", id: attachment.id, url });
+      },
+      onMarks: (marks) => {
+        tree.events({ type: "terminal-marks", id: attachment.id, marks });
+      },
+      onViewport: (viewport) => {
+        tree.events({ type: "terminal-viewport", id: attachment.id, viewport });
+      },
+      onKey: (key) => {
+        const response = tree.events({ type: "terminal-key", id: attachment.id, key });
+        return response.type !== "consume" && response.type !== "prevent-default";
+      },
     };
     const lease = terminalSurfaceLeases.get(attachment.id);
     const surface = lease?.surface ?? new TerminalSurface(attachment.element, state, events);
@@ -2329,8 +2360,17 @@ function terminalSurfaceCommand(
 ): RenderResult {
   const surface = attachment.terminalSurface;
   if (!surface) throw new Error("terminal-surface command requires a terminal capability");
-  const size = surface.command(action);
-  return size ? { type: "terminal-size", size } : { type: "none" };
+  const value = surface.command(action);
+  if (action.type === "fit" && value) {
+    return { type: "terminal-size", size: value as TerminalSurfaceSize };
+  }
+  if (action.type === "read-marks") {
+    return { type: "terminal-marks", marks: value as readonly TerminalMark[] };
+  }
+  if (action.type === "read-viewport") {
+    return { type: "terminal-viewport", viewport: value as TerminalViewport };
+  }
+  return { type: "none" };
 }
 
 function cameraSourceCommand(

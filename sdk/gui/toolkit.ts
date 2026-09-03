@@ -52,7 +52,15 @@ export { Wasm4Console } from "./widgets/wasm4-console.ts";
 export { FlashConsole, type FlashConsoleState } from "./widgets/flash-console.ts";
 export { PdfPages, PDF_THUMB_WIDTH } from "./widgets/pdf-pages.ts";
 export { PdfThumbnails } from "./widgets/pdf-thumbnails.ts";
-export { TerminalSurface, type TerminalSurfaceOptions } from "./widgets/terminal-surface.ts";
+export {
+  TerminalSurface,
+  type TerminalKey,
+  type TerminalMark,
+  type TerminalNotification,
+  type TerminalSurfaceOptions,
+  type TerminalSurfaceSize,
+  type TerminalViewport,
+} from "./widgets/terminal-surface.ts";
 export { Article } from "./widgets/article.ts";
 export { ContentFrame } from "./widgets/content-frame.ts";
 export { StatusToggle } from "./widgets/status-toggle.ts";

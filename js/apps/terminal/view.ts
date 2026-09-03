@@ -3,33 +3,27 @@
 // glyph + live-title label + close affordance; drag-reorderable via the shared
 // toolkit `.reorderable()` / `.reorderItem()` pair — and, because every
 // Terminal window's strip shares one drag mime, a tab can be dragged from one
-// Terminal window straight into another's strip) and a "+" button, above ONE
-// `.hostEl()` panes host that terminal-window.ts (the DOM driver) fills with the
-// per-tab renderer screens. Zero app CSS — fluent widget styles + token colors
-// only. The heavy half (renderers, WASI sessions, keyboard, focus, gutter) lives
-// in the driver behind the host; this file only renders the store + dispatches
-// intents.
+// Terminal window straight into another's strip) and a "+" button, above the
+// panes host. Zero app CSS — fluent widget styles + token colors only. The
+// driver adds each semantic terminal pane as an ordinary child.
 
 import {
-  Box as TabBox,
+  Box,
   Label,
   Icon,
   GhostButton,
   ch,
-  fg,
-  bgButton,
-  bgInput,
-  bgWindow,
-  inputColor as semanticInput,
+  buttonColor,
+  inputColor,
+  windowColor,
   foregroundColor,
   inheritColor as inherit,
   each,
   computed,
   type WindowChrome,
   type Widget,
+  Window,
 } from "../../../sdk/gui/toolkit.ts";
-import { Window } from "../../../sdk/gui/internal/legacy/window.ts";
-import { Box } from "../../../sdk/gui/internal/legacy/box.ts";
 import { tabGlyph, rendererLabel, providerById } from "./terminal-model.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
 
@@ -92,7 +86,7 @@ export function buildTerminalView(
       });
 
     const provider = providerById(tab.shell);
-    return new TabBox()
+    return new Box()
       .reorderItem(tab.id)
       .flexRow()
       .gap(6)
@@ -108,7 +102,7 @@ export function buildTerminalView(
       .child(label)
       .child(closeBtn)
       .hover((s) => s.color(foregroundColor(0.85)).bg(foregroundColor(0.05)))
-      .selected(active, (s) => s.color(foregroundColor(1)).bg(semanticInput()))
+      .selected(active, (s) => s.color(foregroundColor(1)).bg(inputColor()))
       .onClick(() => opts.onActivate(tab.id));
   }
 
@@ -117,7 +111,7 @@ export function buildTerminalView(
   // height and their right dividers run full-height. reorderable() wires the
   // shared toolkit drag-reorder (sdk/gui/drag-reorder.ts) so other apps' tab
   // strips can reuse the same host/item pair.
-  const tabsHost = new TabBox()
+  const tabsHost = new Box()
     .flexRow()
     .grow()
     .minW(0)
@@ -152,22 +146,23 @@ export function buildTerminalView(
     .flexRow()
     .items("stretch")
     .flexNone()
-    .bg(bgButton())
-    .borderBottom(fg(0.15))
+    .bg(buttonColor())
+    .borderBottom(foregroundColor(0.15))
     .child(tabsHost)
     .child(newBtn);
 
   // The panes host — the driver mounts each tab's renderer screen absolutely
   // inside it. grow + minH(0) so the window resize flows into the terminal.
-  const panesHost = new Box().grow().relative().minH(0).bg(bgInput());
+  const panesHost = new Box().grow().relative().minH(0).bg(inputColor());
 
   const root = new Window(chrome)
     .flexCol()
     .boxBorder()
     .fill()
-    .bg(bgWindow())
+    .bg(windowColor())
     .child(tabbar)
     .child(panesHost);
+  chrome.mountWidget(root);
 
   return {
     root,

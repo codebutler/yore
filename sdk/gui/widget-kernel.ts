@@ -179,6 +179,15 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "terminal-resize") return "terminalResize";
   if (type === "terminal-ready") return "terminalReady";
   if (type === "terminal-error") return "terminalError";
+  if (type === "terminal-title") return "terminalTitle";
+  if (type === "terminal-bell") return "terminalBell";
+  if (type === "terminal-cwd") return "terminalCwd";
+  if (type === "terminal-clipboard") return "terminalClipboard";
+  if (type === "terminal-notification") return "terminalNotification";
+  if (type === "terminal-link") return "terminalLink";
+  if (type === "terminal-marks") return "terminalMarks";
+  if (type === "terminal-viewport") return "terminalViewport";
+  if (type === "terminal-key") return "terminalKey";
   if (type === "media-loaded") return "mediaLoaded";
   if (type === "media-time") return "mediaTime";
   if (type === "media-playing") return "mediaPlaying";
@@ -501,6 +510,69 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-error", handler, phase);
+  }
+
+  onTerminalTitleEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-title" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("terminal-title", handler, phase);
+  }
+
+  onTerminalBellEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-bell" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("terminal-bell", handler, phase);
+  }
+
+  onTerminalCwdEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-cwd" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("terminal-cwd", handler, phase);
+  }
+
+  onTerminalClipboardEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-clipboard" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("terminal-clipboard", handler, phase);
+  }
+
+  onTerminalNotificationEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-notification" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("terminal-notification", handler, phase);
+  }
+
+  onTerminalLinkEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-link" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("terminal-link", handler, phase);
+  }
+
+  onTerminalMarksEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-marks" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("terminal-marks", handler, phase);
+  }
+
+  onTerminalViewportEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-viewport" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("terminal-viewport", handler, phase);
+  }
+
+  onTerminalKeyEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-key" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("terminal-key", handler, phase);
   }
 
   onMediaLoadedEvent(

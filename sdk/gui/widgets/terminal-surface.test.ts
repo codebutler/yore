@@ -88,3 +88,80 @@ test("TerminalSurface ignores stale renderer events after disposal", () => {
 
   expect(events).toEqual([]);
 });
+
+test("TerminalSurface exposes interactive terminal policy as values", () => {
+  const renderer = new RecordingRenderer();
+  const events: unknown[] = [];
+  const surface = new TerminalSurface({ renderer: "ghostty" })
+    .onTitle((title) => events.push(["title", title]))
+    .onBell(() => events.push(["bell"]))
+    .onCwd((path) => events.push(["cwd", path]))
+    .onClipboardRequest((text) => events.push(["clipboard", text]))
+    .onNotification((notification) => events.push(["notification", notification]))
+    .onLink((url) => events.push(["link", url]))
+    .onMarksChange((marks) => events.push(["marks", marks]))
+    .onViewportChange((viewport) => events.push(["viewport", viewport]))
+    .onKey((key) => key.code !== "KeyT");
+
+  surface.mount(renderer, "terminal");
+  const marks = [{ line: 10 }, { line: 20, exit: 1, running: false }];
+  const viewport = { top: 8, rows: 24, cellHeight: 17 };
+  renderer.commandResults.push(
+    { type: "terminal-marks", marks },
+    { type: "terminal-viewport", viewport },
+    { type: "none" },
+  );
+
+  expect(surface.marks()).toEqual(marks);
+  expect(surface.viewport()).toEqual(viewport);
+  expect(surface.scrollToLine(20)).toBe(surface);
+  expect(renderer.commands).toEqual([
+    { type: "terminal-surface", id: surface.id, action: { type: "read-marks" } },
+    { type: "terminal-surface", id: surface.id, action: { type: "read-viewport" } },
+    {
+      type: "terminal-surface",
+      id: surface.id,
+      action: { type: "scroll-to-line", line: 20 },
+    },
+  ]);
+
+  renderer.emit({ type: "terminal-title", id: surface.id, title: "~/src" });
+  renderer.emit({ type: "terminal-bell", id: surface.id });
+  renderer.emit({ type: "terminal-cwd", id: surface.id, path: "/src" });
+  renderer.emit({ type: "terminal-clipboard", id: surface.id, text: "copied" });
+  renderer.emit({
+    type: "terminal-notification",
+    id: surface.id,
+    notification: { title: "Done", body: "Build complete" },
+  });
+  renderer.emit({ type: "terminal-link", id: surface.id, url: "https://example.com" });
+  renderer.emit({ type: "terminal-marks", id: surface.id, marks });
+  renderer.emit({ type: "terminal-viewport", id: surface.id, viewport });
+  const key = {
+    kind: "down" as const,
+    key: "t",
+    code: "KeyT",
+    keyCode: 84,
+    location: 0,
+    repeat: false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: true,
+    inText: false,
+    composing: false,
+  };
+  expect(renderer.emit({ type: "terminal-key", id: surface.id, key })).toEqual({
+    type: "consume",
+  });
+  expect(events).toEqual([
+    ["title", "~/src"],
+    ["bell"],
+    ["cwd", "/src"],
+    ["clipboard", "copied"],
+    ["notification", { title: "Done", body: "Build complete" }],
+    ["link", "https://example.com"],
+    ["marks", marks],
+    ["viewport", viewport],
+  ]);
+});

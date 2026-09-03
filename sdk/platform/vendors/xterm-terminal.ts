@@ -408,6 +408,13 @@ export function createXtermRenderer(): TerminalRenderer {
       term.open(el);
       safeFit();
     },
+    rehost: (next: HTMLElement) => {
+      if (!host) throw new Error("terminal is not open");
+      ensureXtermCss(next);
+      while (host.firstChild) next.append(host.firstChild);
+      host = next;
+      safeFit();
+    },
     fit: safeFit,
     cols: () => term.cols,
     rows: () => term.rows,

@@ -445,12 +445,6 @@ function wireReorderable(host: HTMLElement, opts: ReorderableOpts): () => void {
 
 export class Widget {
   protected readonly node: HTMLElement;
-  /** @deprecated Migrate the caller to a named Widget operation. This method
-   *  exists only to make the remaining native-DOM debt explicit and
-   *  mechanically countable while the public `el` property is removed. */
-  get __deprecated_el(): HTMLElement {
-    return this.node;
-  }
   protected disposers: Dispose[] = [];
 
   // Style layers — same shape/capture mechanism as before (a flat prop→value

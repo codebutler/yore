@@ -24,8 +24,7 @@ import {
   foregroundColor as fg,
   windowColor as bgWindow,
   dangerColor as danger,
-  foregroundColor as retainedFg,
-  successColor as retainedSuccess,
+  successColor as success,
   inputColor,
   transparentColor as transparent,
   rgbColor as rgb,
@@ -62,8 +61,8 @@ export interface CardsView {
 function onlineDot(tracked: () => boolean, online: () => boolean): Dot {
   return new Dot(10)
     .bindHidden(computed(() => !tracked()))
-    .bindColor(computed(() => (online() ? retainedSuccess(0.95) : retainedFg(0.25))))
-    .bindRing(computed(() => (online() ? retainedSuccess(0.5) : retainedFg(0.15))));
+    .bindColor(computed(() => (online() ? success(0.95) : fg(0.25))))
+    .bindRing(computed(() => (online() ? success(0.5) : fg(0.15))));
 }
 
 function cardsView(cx: ViewCx): {
@@ -88,7 +87,7 @@ function cardsView(cx: ViewCx): {
       label: (c.title || "").trim() || "(untitled)",
       leading: c.buddiesPubkey
         ? new Dot(7).bindColor(
-            computed(() => (isOnline(c.buddiesPubkey) ? retainedSuccess(0.95) : retainedFg(0.25))),
+            computed(() => (isOnline(c.buddiesPubkey) ? success(0.95) : fg(0.25))),
           )
         : undefined,
     })),

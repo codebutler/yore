@@ -25,11 +25,10 @@ import {
   EmptyState,
   bindWidget,
   foregroundColor as fg,
-  dangerColor as retainedDanger,
-  foregroundColor as retainedFg,
-  successColor as retainedSuccess,
-  warningColor as retainedWarn,
-  windowColor as retainedBgWindow,
+  dangerColor as danger,
+  successColor as success,
+  warningColor as warning,
+  windowColor as bgWindow,
   type SelectEntry,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
@@ -45,29 +44,29 @@ export interface CompatViewHandle {
   root: Box;
 }
 
-function retainedRatingColor(rating: CompatRating) {
+function ratingColor(rating: CompatRating) {
   switch (rating) {
     case "HIGH":
-      return retainedSuccess();
+      return success();
     case "MEDIUM":
-      return retainedWarn();
+      return warning();
     case "LOW":
-      return retainedDanger();
+      return danger();
     default:
-      return retainedFg(0.35);
+      return fg(0.35);
   }
 }
 
 function ratingCell(rating: CompatRating): Box {
   const cell = new Box().flexRow().gap(6);
-  cell.child(new Dot(8).bg(retainedRatingColor(rating)));
+  cell.child(new Dot(8).bg(ratingColor(rating)));
   return cell.child(new Span(rating));
 }
 
 // A label/value line in the detail pane; `value` may be any widget (a Link).
 function detailRow(label: string, value: string | { widget: true; w: Box | Span | Link }): Box {
   const row = new Box().flexRow().items("start").gap(8);
-  row.child(new Label().flexNone().w(90).color(retainedFg(0.55)).text(label));
+  row.child(new Label().flexNone().w(90).color(fg(0.55)).text(label));
   if (typeof value === "string") row.child(new Label().minW(0).text(value));
   else row.child(value.w);
   return row;
@@ -80,7 +79,7 @@ function commentCard(c: { tested_with: string; by: string; comment: string }): B
     .flexWrap("wrap")
     .size(13)
     .color(fg(0.6))
-    .child(new Bold(c.tested_with).color(retainedFg(0.8)));
+    .child(new Bold(c.tested_with).color(fg(0.8)));
   if (c.by) head.child(new Span(`— ${c.by}`));
   const card = new Box().flexCol().gap(4).p(8).bg(fg(0.04)).border(fg(0.1)).child(head);
   if (c.comment) card.child(new Para(c.comment).m(0).lineHeight(1.35));
@@ -96,7 +95,7 @@ function detailPane(entry: CompatEntry): Box {
     .gap(10)
     .flexWrap("wrap")
     .child(new Bold(entry.name).size(18))
-    .child(new Badge(entry.rating).bg(retainedRatingColor(entry.rating)).color(retainedBgWindow()));
+    .child(new Badge(entry.rating).bg(ratingColor(entry.rating)).color(bgWindow()));
   const titleSlot = new Box();
   titleSlot.child(title);
   pane.child(titleSlot);
@@ -138,7 +137,7 @@ function detailPane(entry: CompatEntry): Box {
   if (entry.comments.length) {
     for (const c of entry.comments) pane.child(commentCard(c));
   } else {
-    pane.child(new Label().color(retainedFg(0.5)).italic().text("No compatibility comments."));
+    pane.child(new Label().color(fg(0.5)).italic().text("No compatibility comments."));
   }
 
   if (entry.source_url) {
@@ -175,7 +174,7 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
   ).w(300);
   const search = new SearchField(query, { placeholder: "Find application" })
     .grow()
-    .border(retainedFg(0.15));
+    .border(fg(0.15));
   const bar = new Box()
     .flexRow()
     .gap(8)
@@ -229,7 +228,7 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
           .grow()
           .justify("center")
           .items("center")
-          .color(retainedFg(0.5))
+          .color(fg(0.5))
           .italic()
           .text("Select an application");
   })

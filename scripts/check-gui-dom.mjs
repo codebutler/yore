@@ -3,9 +3,7 @@
 //
 // Widget now owns an HTMLElement directly. Imperative DOM owners use native
 // DOM types directly, and ordinary UI composes named Widgets. The old El
-// wrapper and its construction/adoption helpers must not return. The temporary
-// Widget.__deprecated_el getter is intentionally not part of this list: it is
-// the one approved one-way handoff from a Widget to an existing native owner.
+// wrapper and its construction/adoption helpers must not return.
 
 import ts from "typescript-api";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -56,8 +54,7 @@ if (findings.length > 0) {
   console.error("✗ legacy element-wrapper gate failed:\n");
   for (const finding of findings) console.error(`  ${finding}`);
   console.error(
-    "\nUse a named Widget for UI, a native DOM type inside an existing imperative " +
-      "owner, or Widget.__deprecated_el for the approved one-way handoff.",
+    "\nUse a named Widget for UI or a native DOM type inside an existing imperative owner.",
   );
   process.exit(1);
 }

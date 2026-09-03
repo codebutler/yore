@@ -146,13 +146,13 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
       ["RX bytes", formatBytes(s.rxBytes)],
     ];
   });
-  const retainedSummary = each(
+  const summaryTiles = each(
     summaryCells,
     ([label, value]) => new StatTile(label, value),
     new Box().gridAutoColumns(120).gap(6),
   );
   const summary = new Box();
-  summary.child(retainedSummary);
+  summary.child(summaryTiles);
 
   // .mon-net-conns — one bordered panel; cards divided by dotted rules.
   const connList = each(

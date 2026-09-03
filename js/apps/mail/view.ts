@@ -22,8 +22,6 @@ import {
   Spacer,
   accentColor as accent,
   foregroundColor as fg,
-  accentColor as retainedAccent,
-  foregroundColor as retainedFg,
   windowColor as bgWindow,
   Box as TableCellBox,
   Span as TableCellSpan,
@@ -102,8 +100,8 @@ function mailView(chrome: WindowChrome, opts: MailViewOpts): Omit<MailViewHandle
     new Badge()
       .bindText(computed(() => String(sig())))
       .bindHidden(computed(() => sig() === 0))
-      .bg(retainedAccent(0.25))
-      .color(retainedFg(0.85));
+      .bg(accent(0.25))
+      .color(fg(0.85));
   const folderGroups: SidebarGroup[] = [
     {
       items: [
@@ -162,7 +160,7 @@ function mailView(chrome: WindowChrome, opts: MailViewOpts): Omit<MailViewHandle
               label,
               new TableCellSpan(attempts > 0 ? "attempts: " + attempts : "queued")
                 .size(11)
-                .color(retainedFg(0.5)),
+                .color(fg(0.5)),
             ]);
         },
       },
@@ -178,14 +176,14 @@ function mailView(chrome: WindowChrome, opts: MailViewOpts): Omit<MailViewHandle
   }
 
   // ── preview pane ────────────────────────────────────────────────────────────
-  const headLabel = (t: string) => new Span().text(t).weight(700).color(retainedFg(0.7));
+  const headLabel = (t: string) => new Span().text(t).weight(700).color(fg(0.7));
   const fromValue = new Span()
     .cursor("pointer")
-    .color(retainedAccent())
+    .color(accent())
     .onClick(() => opts.onFromClick());
   const toValue = new Span();
   const subjValue = new Span();
-  const timeValue = new Label().size(12).color(retainedFg(0.55));
+  const timeValue = new Label().size(12).color(fg(0.55));
   const previewBodyHost = new Box().grow().minH(0).scroll().preWrap().wordBreak("break-word");
   const previewContent = new Box()
     .flexCol()
@@ -235,7 +233,7 @@ function mailView(chrome: WindowChrome, opts: MailViewOpts): Omit<MailViewHandle
   // ── statusbar (identity) ─────────────────────────────────────────────────────
   const idValue = new Span()
     .cursor("pointer")
-    .color(retainedFg(0.85))
+    .color(fg(0.85))
     .ellipsis()
     .onClick(() => opts.onCopyAddress());
   const copyBtn = new ToolButton()
@@ -253,12 +251,7 @@ function mailView(chrome: WindowChrome, opts: MailViewOpts): Omit<MailViewHandle
     .bg(accent(0.06))
     .size(14)
     .color(fg(0.5))
-    .children([
-      new Span().text("Your address:").color(retainedFg(0.6)),
-      idValue,
-      new Spacer(),
-      copyBtn,
-    ]);
+    .children([new Span().text("Your address:").color(fg(0.6)), idValue, new Spacer(), copyBtn]);
 
   const root = new Window(chrome)
     .flexCol()

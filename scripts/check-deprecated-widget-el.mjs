@@ -1,26 +1,9 @@
 #!/usr/bin/env bun
-// The public Widget.el property is gone. A deliberately ugly deprecated getter
-// keeps the remaining native-owner migrations explicit while preventing the
-// debt from spreading. These ceilings are the post-wrapper-removal baseline and
-// may decrease but never increase.
+// The public Widget.el property and its temporary migration escape hatch are
+// gone. Keep both declarations and every call site from returning.
 
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-
-const ceilings = new Map([
-  ["js/apps/atlas/map-canvas.ts", 1],
-  ["js/apps/dosbox/dosbox-window.ts", 1],
-  ["js/apps/executor/executor-window.ts", 1],
-  ["js/apps/executor/rootless-window.ts", 7],
-  ["js/apps/mandelbrot/index.ts", 1],
-  ["js/apps/retro/retro-window.ts", 1],
-  ["js/apps/scummvm/scummvm-window.ts", 1],
-  ["js/apps/sheet/sheet-window.ts", 2],
-  ["js/apps/slide/slide-window.ts", 1],
-  ["js/apps/terminal/terminal-window.ts", 2],
-  ["js/apps/tic80/tic80-window.ts", 1],
-  ["js/apps/viewer/render-engine.ts", 2],
-]);
 
 const tracked = spawnSync("git", ["ls-files", "-z", "js", "sdk"], {
   encoding: "utf8",
@@ -31,30 +14,20 @@ if (tracked.status !== 0) {
 }
 
 const failures = [];
-let total = 0;
 for (const path of tracked.stdout.split("\0").filter(Boolean)) {
   if (!/\.(?:js|ts|tsx)$/.test(path)) continue;
-  // `git ls-files` includes a tracked path deleted in the working tree. A
-  // deletion cannot introduce a deprecated getter use, so skip it.
-  if (!existsSync(path)) continue;
   const source = readFileSync(path, "utf8");
   const count = source.match(/\.__deprecated_el\b/g)?.length ?? 0;
-  if (count === 0) continue;
-  total += count;
-  const ceiling = ceilings.get(path);
-  if (ceiling == null) failures.push(`${path}: ${count} unapproved call(s)`);
-  else if (count > ceiling) failures.push(`${path}: ${count} call(s), ceiling ${ceiling}`);
+  if (count > 0) failures.push(`${path}: ${count} removed native-access call(s)`);
 }
 
 const toolkit = readFileSync("sdk/gui/toolkit.ts", "utf8");
 const widget = readFileSync("sdk/gui/internal/legacy/widget.ts", "utf8");
-if (/\bget\s+el\s*\(/.test(toolkit) || /\bget\s+el\s*\(/.test(widget)) {
-  failures.push("legacy Widget: Widget.el getter returned");
-}
-if (!/get\s+__deprecated_el\(\): HTMLElement/.test(widget)) {
-  failures.push(
-    "sdk/gui/internal/legacy/widget.ts: approved deprecated getter is missing or changed",
-  );
+if (
+  /\bget\s+(?:__deprecated_)?el\s*\(/.test(toolkit) ||
+  /\bget\s+(?:__deprecated_)?el\s*\(/.test(widget)
+) {
+  failures.push("Widget native-element getter returned");
 }
 
 if (failures.length) {
@@ -64,6 +37,4 @@ if (failures.length) {
   process.exit(1);
 }
 
-console.log(
-  `✓ Widget.el is absent; ${total} deprecated native access calls remain within shrinking ceilings.`,
-);
+console.log("✓ Widget native-element access is absent from declarations and call sites.");

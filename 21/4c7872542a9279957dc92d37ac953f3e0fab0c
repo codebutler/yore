@@ -1,0 +1,40 @@
+js/apps/snake/app.ts
+  s_0599f212d2213c::t_cb9af69407db40 1-2,4,8,14-19,21-22,24-25,34-69
+js/apps/tetris/app.ts
+  s_0599f212d2213c::t_29ec6ad3b521b3 1-2,4,8,23-32,34-35,37-38,47-90,96-118
+  s_0599f212d2213c::t_0a4d0292638b23 91-95
+js/apps/walls/app.ts
+  s_0599f212d2213c::t_39defa50a75c23 1-2,4,8,14-21,23-24,26-27,36-39,41-45,47-77
+js/apps/arkanoid/app.ts
+  s_0599f212d2213c::t_d9077e9578a6ff 1-2,4,8,14-19,21-22,24-25,34-72
+js/lib/toy-shell.ts
+  s_0599f212d2213c::t_16f62759ad92cb 69,223,273-294
+js/apps/asteroids/app.ts
+  s_0599f212d2213c::t_5d3858c4126da8 1-2,4,8,14-21,23-24,26-27,36-64,70-83
+  s_0599f212d2213c::t_0a4d0292638b23 65-69
+js/apps/mines/app.ts
+  s_0599f212d2213c::t_eff66d83adc993 43-46,48
+  s_0599f212d2213c::t_a0768bccf2911d 1-2,4,8,14-20,22-23,25-26,35-42,47,49-77,79-85
+js/apps/chomp/app.ts
+  s_0599f212d2213c::t_3bc0e6fc630cfa 1-2,4,8,14-19,21-22,24-25,34-37,39-41,43-77
+js/lib/toy-shell-types.ts
+  s_0599f212d2213c::t_8f722f2d82da60 26,93-94
+js/apps/invaders/app.ts
+  s_0599f212d2213c::t_54f887c37765a9 1-2,4,8,14-19,21-22,24-25,34-37,39-40,42-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.0",
+  "base_commit_sha": "214c7872542a9279957dc92d37ac953f3e0fab0c",
+  "prompts": {},
+  "sessions": {
+    "s_0599f212d2213c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a06225-1c46-7232-bdd0-825a5087eee8",
+        "model": "gpt-5.6-luna"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

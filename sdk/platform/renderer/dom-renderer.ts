@@ -526,6 +526,7 @@ function elementFor(
     case "window-maximize":
     case "window-collapse":
     case "window-resize":
+    case "window-titlebar":
     case "window-title":
     case "window-title-label":
       return document.createElement(windowFrameTag(kind));
@@ -664,7 +665,11 @@ type WindowControlWidgetKind = Extract<
 
 type WindowFrameWidgetKind = Extract<
   WidgetKind,
-  WindowControlWidgetKind | "window-resize" | "window-title" | "window-title-label"
+  | WindowControlWidgetKind
+  | "window-resize"
+  | "window-titlebar"
+  | "window-title"
+  | "window-title-label"
 >;
 
 export function windowControlTag(
@@ -690,11 +695,14 @@ export function windowFrameTag(
   | "yore-maximize"
   | "yore-collapse"
   | "yore-resize"
+  | "yore-titlebar"
   | "yore-title"
   | "yore-title-label" {
   switch (kind) {
     case "window-resize":
       return "yore-resize";
+    case "window-titlebar":
+      return "yore-titlebar";
     case "window-title":
       return "yore-title";
     case "window-title-label":

@@ -10,6 +10,7 @@ test("window-control lowering keeps the four native frame tags exact", () => {
 
 test("window-frame lowering keeps native resize and title tags exact", () => {
   expect(windowFrameTag("window-resize")).toBe("yore-resize");
+  expect(windowFrameTag("window-titlebar")).toBe("yore-titlebar");
   expect(windowFrameTag("window-title")).toBe("yore-title");
   expect(windowFrameTag("window-title-label")).toBe("yore-title-label");
 });

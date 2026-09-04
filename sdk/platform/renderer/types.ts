@@ -205,6 +205,7 @@ export type WidgetKind =
   | "window-maximize"
   | "window-collapse"
   | "window-resize"
+  | "window-titlebar"
   | "window-title"
   | "window-title-label"
   | "box"

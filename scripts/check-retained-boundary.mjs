@@ -116,7 +116,6 @@ const categories = [
     ceilings: {
       "sdk/gui/internal/legacy/widget.ts": 7,
       "sdk/gui/internal/window-frame/support.ts": 2,
-      "sdk/gui/internal/window-frame/title-bar.ts": 1,
       "sdk/gui/window-surface.ts": 2,
     },
   },

@@ -88,6 +88,7 @@ import {
   percent,
   px,
   rgbColor,
+  transparentColor,
 } from "./widgets/widget.ts";
 import { toggleRootClass, type Dispose } from "../platform/dom.ts";
 import {
@@ -797,7 +798,7 @@ export class WindowSurface extends Box {
   _instance: unknown = null;
 
   private opts: WindowSurfaceOptions;
-  private titlebarEl: Widget | null = null;
+  private titlebarEl: WindowTitleBar | null = null;
   private bodyHost: HTMLElement;
   private titleLabelSpan: WindowTitleLabel | null = null;
   private mounted = false;
@@ -965,10 +966,13 @@ export class WindowSurface extends Box {
         .relative()
         .h(compact ? 14 : 20)
         .padX(isPaper ? 4 : 6)
-        .borderBottom("rgb(var(--c-accent) / 0.55)")
-        .bg(
-          "repeating-linear-gradient(0deg, transparent 0px, transparent 1px, rgb(var(--c-accent) / 0.25) 1px, rgb(var(--c-accent) / 0.25) 2px)",
-        );
+        .borderBottom(accentColor(0.55))
+        .repeatingLinearGradient(0, [
+          { color: transparentColor(), position: px(0) },
+          { color: transparentColor(), position: px(1) },
+          { color: accentColor(0.25), position: px(1) },
+          { color: accentColor(0.25), position: px(2) },
+        ]);
       this.titlebarEl = tb;
 
       const btnSize = compact ? 8 : 11;
@@ -1377,7 +1381,7 @@ export class WindowSurface extends Box {
       this.collapseHandler = null;
     }
 
-    const titlebarH = this.titlebarEl?.offsetHeight() ?? 0;
+    const titlebarH = this.titlebarEl?.measureLayout().height ?? 0;
     const bordersV = this.node.offsetHeight - this.node.clientHeight;
     const collapsedH = titlebarH + bordersV;
     const hadHeight = !!this.node.style.getPropertyValue("height");
@@ -1539,99 +1543,107 @@ export class WindowSurface extends Box {
     if (this.opts.mobile && !this.opts.utility) return;
     const dragAnywhere = !!this.opts.dragAnywhere;
     const wholeWindowSource = !this.titlebarEl || dragAnywhere;
-    const handle: Widget = wholeWindowSource ? this : (this.titlebarEl as Widget);
-    // `:is(yore-close, yore-minimize, yore-maximize, yore-collapse)` = the close/minimize/collapse squares.
-    // = a document window's title pill, which is a CLICK TARGET (opens the
-    // document menu, wired in app-mount.js) — starting a drag from it swallows
-    // the click (draggable() preventDefaults + captures the pointer on
-    // pointerdown), so the menu never opens. Excluding it here restores the
-    // click while the rest of the titlebar stays a drag handle. On a
-    // non-document window the plain title span carries no such marker, so it
-    // keeps dragging the window as before.
-    const ignoreParts = [
-      ":is(yore-close, yore-minimize, yore-maximize, yore-collapse)",
-      "[data-document-title]",
-    ];
-    if (wholeWindowSource) {
-      ignoreParts.push(
-        "textarea",
-        "input",
-        "button",
-        "select",
-        '[contenteditable=""]',
-        '[contenteditable="true"]',
-        "yore-resize",
-        "[data-no-drag]",
-      );
-    }
-    const ignore = ignoreParts.join(", ");
 
     let startLeft = 0;
     let startTop = 0;
+    const start = (x: number, y: number) => {
+      const origin = windowHandle(this.node).frame();
+      startLeft = origin.left;
+      startTop = origin.top;
+      this.node.style.transition = "none";
+      this.node.classList.add("dragging");
+      if (dragAnywhere) toggleRootClass("yore-window-dragging", true);
+      this.dragStartE.emit({ pointer: { x, y }, frame: origin });
+    };
+    const move = (dx: number, dy: number) => {
+      const rawL = startLeft + dx;
+      const rawT = startTop + dy;
+      const { left, top } = this.dragClamp ? this.dragClamp(rawL, rawT) : { left: rawL, top: rawT };
+      this.left(left);
+      this.top(top);
+      // Report the APPLIED (clamped) position — the cluster policy carries
+      // siblings by exactly the delta the head really moved ("clamping the
+      // lead clamps the whole cluster"). Payload built only when someone
+      // is listening: the ungrouped-window common case pays nothing.
+      if (this.dragMoveE.size) {
+        const frame = windowHandle(this.node).frame();
+        this.dragMoveE.emit({
+          frame: { ...frame, left, top },
+          delta: { x: left - startLeft, y: top - startTop },
+        });
+      }
+    };
+    const end = () => {
+      this.node.style.transition = "";
+      this.node.classList.remove("dragging");
+      this.node.classList.add("settling");
+      if (dragAnywhere) toggleRootClass("yore-window-dragging", false);
+      // Snap fully onto the grid on release (yore-window resets its
+      // transform-overlay to 0 here; we instead resolve the position
+      // itself to the pure snapped value — see the class doc comment).
+      // When snap-to-grid is off, leave the free-dragged position alone.
+      const current = windowHandle(this.node).frame();
+      const doSnap = !!this.snapToGrid?.();
+      const snappedLeft = doSnap ? snapToCell(current.left, CELL) : current.left;
+      const snappedTop = doSnap ? snapToCell(current.top, CELL) : current.top;
+      if (doSnap) {
+        this.left(snappedLeft);
+        this.top(snappedTop);
+      }
+      setTimeout(() => this.node.classList.remove("settling"), SETTLE_MS);
+      this.node.classList.remove("snapped");
+      delete this.node.dataset.snapRegion;
+      // End of gesture: the cluster policy settles any carried siblings
+      // inside this emit (their own settle classes, re-dock-on-drop, and
+      // per-member emitGeomSettled), THEN the head announces its settle,
+      // then the wobble decoration releases — same order the inline code
+      // kept (binding order in app-mount puts the wobble binder last).
+      this.dragEndE.emit({ frame: { ...current, left: snappedLeft, top: snappedTop } });
+      windowHandle(this.node).emitGeomSettled();
+    };
 
+    if (!wholeWindowSource) {
+      this.titlebarEl!.onDrag((event) => {
+        if (event.phase === "start") {
+          start(event.clientX, event.clientY);
+          return { type: "prevent-default" };
+        }
+        if (event.phase === "move") {
+          const cell = this.snapToGrid?.() ? CELL : 0;
+          move(
+            cell ? snapWithElastic(event.deltaX, cell).eased : event.deltaX,
+            cell ? snapWithElastic(event.deltaY, cell).eased : event.deltaY,
+          );
+          return { type: "prevent-default" };
+        }
+        end();
+        return { type: "consume" };
+      });
+      return;
+    }
+
+    // Frameless/drag-anywhere windows still use the legacy outer frame as
+    // their gesture source until WindowSurface itself moves to the public
+    // widget tree. Keep its broad native-control exclusions exact.
+    const ignore = [
+      ":is(yore-close, yore-minimize, yore-maximize, yore-collapse)",
+      "[data-document-title]",
+      "textarea",
+      "input",
+      "button",
+      "select",
+      '[contenteditable=""]',
+      '[contenteditable="true"]',
+      "yore-resize",
+      "[data-no-drag]",
+    ].join(", ");
     this.draggable({
-      handle,
       ignore,
-      // Injected live pref (Appearance → Snap windows to grid).
       snap: () => (this.snapToGrid?.() ? CELL : 0),
       cursor: dragAnywhere ? "var(--cursor-grabbing)" : undefined,
-      onStart: (info) => {
-        const origin = windowHandle(this.node).frame();
-        startLeft = origin.left;
-        startTop = origin.top;
-        this.node.style.transition = "none";
-        this.node.classList.add("dragging");
-        if (dragAnywhere) toggleRootClass("yore-window-dragging", true);
-        this.dragStartE.emit({ pointer: { x: info.x, y: info.y }, frame: origin });
-      },
-      onMove: (info) => {
-        const rawL = startLeft + info.dx;
-        const rawT = startTop + info.dy;
-        const { left, top } = this.dragClamp
-          ? this.dragClamp(rawL, rawT)
-          : { left: rawL, top: rawT };
-        this.left(left);
-        this.top(top);
-        // Report the APPLIED (clamped) position — the cluster policy carries
-        // siblings by exactly the delta the head really moved ("clamping the
-        // lead clamps the whole cluster"). Payload built only when someone
-        // is listening: the ungrouped-window common case pays nothing.
-        if (this.dragMoveE.size) {
-          const f = windowHandle(this.node).frame();
-          this.dragMoveE.emit({
-            frame: { ...f, left, top },
-            delta: { x: left - startLeft, y: top - startTop },
-          });
-        }
-      },
-      onEnd: () => {
-        this.node.style.transition = "";
-        this.node.classList.remove("dragging");
-        this.node.classList.add("settling");
-        if (dragAnywhere) toggleRootClass("yore-window-dragging", false);
-        // Snap fully onto the grid on release (yore-window resets its
-        // transform-overlay to 0 here; we instead resolve the position
-        // itself to the pure snapped value — see the class doc comment).
-        // When snap-to-grid is off, leave the free-dragged position alone.
-        const cur = windowHandle(this.node).frame();
-        const doSnap = !!this.snapToGrid?.();
-        const snappedL = doSnap ? snapToCell(cur.left, CELL) : cur.left;
-        const snappedT = doSnap ? snapToCell(cur.top, CELL) : cur.top;
-        if (doSnap) {
-          this.left(snappedL);
-          this.top(snappedT);
-        }
-        setTimeout(() => this.node.classList.remove("settling"), SETTLE_MS);
-        this.node.classList.remove("snapped");
-        delete this.node.dataset.snapRegion;
-        // End of gesture: the cluster policy settles any carried siblings
-        // inside this emit (their own settle classes, re-dock-on-drop, and
-        // per-member emitGeomSettled), THEN the head announces its settle,
-        // then the wobble decoration releases — same order the inline code
-        // kept (binding order in app-mount puts the wobble binder last).
-        this.dragEndE.emit({ frame: { ...cur, left: snappedL, top: snappedT } });
-        windowHandle(this.node).emitGeomSettled();
-      },
+      onStart: (info) => start(info.x, info.y),
+      onMove: (info) => move(info.dx, info.dy),
+      onEnd: end,
     });
   }
 
@@ -1687,7 +1699,7 @@ export class WindowSurface extends Box {
           : Math.max(minH, startH + dy);
         if (!yOnly) this.w(w);
         if (yOnly) {
-          const th = this.titlebarEl?.offsetHeight() ?? 0;
+          const th = this.titlebarEl?.measureLayout().height ?? 0;
           this.h(h);
           this.bodyHost.style.setProperty("height", h - th + "px");
         } else {

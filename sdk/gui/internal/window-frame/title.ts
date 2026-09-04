@@ -7,6 +7,8 @@ export class WindowTitle extends Widget {
   }
 
   documentTitle(): this {
-    return this.content({ documentTitle: true }).noDrag();
+    return this.content({ documentTitle: true })
+      .noDrag()
+      .onPress(() => undefined);
   }
 }

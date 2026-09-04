@@ -74,7 +74,6 @@ import type {
   VectorCanvasState,
   VectorCanvasTextEdit,
 } from "./vector-canvas-contract.ts";
-
 export type {
   EngineSurfaceAction,
   EngineSurfaceId,
@@ -189,6 +188,30 @@ export type {
   VectorCanvasTextEdit,
   VectorCanvasTextEditor,
 } from "./vector-canvas-contract.ts";
+export type {
+  WindowDragMove,
+  WindowDragStart,
+  WindowFrameBooleanSource,
+  WindowFrameCommand,
+  WindowFrameCommandHandler,
+  WindowFrameCommandResult,
+  WindowFrameDispose,
+  WindowFrameEvent,
+  WindowFrameEventSink,
+  WindowFrameGeometry,
+  WindowFrameIdentity,
+  WindowFrameIntent,
+  WindowFrameKeyHandler,
+  WindowFrameKeyInfo,
+  WindowFrameLength,
+  WindowFrameOptions,
+  WindowFramePositionClamp,
+  WindowFrameRect,
+  WindowFrameStyleResource,
+  WindowFrameTitleEdit,
+  WindowGestureEnd,
+  WindowResizeStart,
+} from "./window-frame-contract.ts";
 
 export type WidgetId = number & { readonly __widgetId: unique symbol };
 

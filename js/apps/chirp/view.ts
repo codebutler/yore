@@ -1,4 +1,4 @@
-// view.ts — Chirp's toolkit UI. The window chrome (7-tab strip + statusbar) and
+// view.ts — Chirp's toolkit UI. The window window (7-tab strip + statusbar) and
 // the whole multi-view body (composer, feeds, profile, thread, hashtag, lists,
 // search, relay, notifications) are toolkit widgets driven by the reactive
 // store (store.ts). The feed is a signal-backed `each()` list of post-card
@@ -23,7 +23,6 @@ import {
   TextArea,
   VideoPlayer,
   AudioPlayer,
-  Window,
   bindWidget,
   each,
   em,
@@ -36,7 +35,7 @@ import {
   type MediaPlayer,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, effect, signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import * as tray from "../../taskbar/tray.ts";
@@ -140,8 +139,8 @@ export interface ChirpViewHandle {
   refreshLists(): void;
 }
 
-export function buildChirpView(chrome: WindowChrome, opts: ChirpViewOpts): ChirpViewHandle {
-  const h = mountView(chrome, (cx) => chirpView(cx, opts));
+export function buildChirpView(window: Window, opts: ChirpViewOpts): ChirpViewHandle {
+  const h = mountView(window, (cx) => chirpView(cx, opts));
   return {
     root: h.root,
     dispose: h.dispose,
@@ -868,15 +867,13 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         new Button("Edit Profile").onClick(() =>
           openEditProfile({
             profile: store.profileFor(pk),
-            parentWin: cx.chrome.host,
+            parentWin: cx.window,
             onSaved: () => store.touchProfiles(),
           }),
         ),
       );
       actions.child(
-        new Button("Settings…").onClick(
-          () => void openChirpSettings({ parentWin: cx.chrome.host }),
-        ),
+        new Button("Settings…").onClick(() => void openChirpSettings({ parentWin: cx.window })),
       );
     } else {
       const following = store.followSetHas(pk);
@@ -1497,7 +1494,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     .child(hashtagView)
     .child(threadView);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .flexCol()
     .fill()
     .bg(bgWindow())
@@ -1509,7 +1506,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   // foreground view (index.ts owns tray add/remove; the badge is reactive here).
   effect(() => {
     const n = store.unread();
-    const vis = cx.chrome.visible.get();
+    const vis = cx.window.visible.get();
     if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { attention: n > 0 && !vis });
   });
 

@@ -1,21 +1,13 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
-import { signal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import { Window } from "../../../sdk/gui/toolkit.ts";
 import { buildSolitaireView } from "./view.ts";
 
-function retainedChrome(renderer: RecordingRenderer): WindowChrome {
-  return {
-    root: null as never,
-    mountWidget(root: WidgetNode) {
-      const mounted = root.mount(renderer, "solitaire-window");
-      return () => mounted.dispose();
-    },
-    setTitle() {},
-    onKey() {},
-    activate() {},
-    visible: signal(true),
-  };
+function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
+  const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
+  const mounted = root.mount(renderer, target);
+  root.own(() => mounted.unmount());
+  return root;
 }
 
 function descendants(root: WidgetNode): WidgetNode[] {
@@ -24,7 +16,7 @@ function descendants(root: WidgetNode): WidgetNode[] {
 
 test("Solitaire chrome retains CardTable, stats rows, and outside dismissal", async () => {
   const renderer = new RecordingRenderer();
-  const view = buildSolitaireView(retainedChrome(renderer), {
+  const view = buildSolitaireView(recordingWindow(renderer), {
     onSelectGame() {},
     onNew() {},
     onUndo() {},
@@ -34,7 +26,7 @@ test("Solitaire chrome retains CardTable, stats rows, and outside dismissal", as
   });
 
   expect(renderer.mounts).toHaveLength(1);
-  expect(view.table.parent).toBe(view.root);
+  expect(view.table.parent).toBe(view.root.body);
   expect(view.root.state.paint.texture).toBe("felt");
 
   const statsPanel = descendants(view.root).find((node) => node.state.semantics.role === "dialog");

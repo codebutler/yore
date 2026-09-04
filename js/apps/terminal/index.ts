@@ -7,7 +7,7 @@
 // (SIGHUP the shells + dispose renderers on close), and the published
 // openWith() intent the Linux app calls. All the DOM/renderer/session work is
 // in the typed driver (terminal-window.ts) behind the view's panes host; the
-// reactive tab metadata is in store.ts; the chrome widgets are in view.ts.
+// reactive tab metadata is in store.ts; the window widgets are in view.ts.
 
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { showWindowGroup, hideWindowGroup, closeWindow } from "../../window-actions.ts";
@@ -122,9 +122,9 @@ export function create() {
         minWidth: 360,
         minHeight: 220,
       },
-      (chrome) => {
+      (window) => {
         store = createTerminalStore(`w${++windowSeq}`);
-        const view = buildTerminalView(chrome, store, {
+        const view = buildTerminalView(window, store, {
           onActivate: (id) => driver.activate(id),
           onCloseTab: (id) => driver.closeTab(id),
           onAdoptTab: (srcId, targetId, after) => adoptTab(driver, srcId, targetId, after),

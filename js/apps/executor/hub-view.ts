@@ -32,9 +32,8 @@ import {
   each,
   foregroundColor as fg,
   windowColor as bgWindow,
-  Window,
 } from "../../../sdk/gui/toolkit.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { buildCompatView } from "./compat-view.ts";
 import type { CompatEntry } from "./compat-store.ts";
 import {
@@ -208,7 +207,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     );
 }
 
-function executorHubView(chrome: WindowChrome, opts: ExecutorHubOpts): ExecutorHubHandle {
+function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHandle {
   const current = signal("apps");
   const tabs = new TabbedPane(
     [
@@ -253,7 +252,7 @@ function executorHubView(chrome: WindowChrome, opts: ExecutorHubOpts): ExecutorH
     new Label().text("Settings apply on next Mac launch").size(12).color(fg(0.55)),
   );
 
-  const root = new Window(chrome)
+  const root = window
     .fill()
     .minH(0)
     .child(tabs)
@@ -264,9 +263,6 @@ function executorHubView(chrome: WindowChrome, opts: ExecutorHubOpts): ExecutorH
   return { root };
 }
 
-export function buildExecutorHubView(
-  chrome: WindowChrome,
-  opts: ExecutorHubOpts,
-): ExecutorHubHandle {
-  return mountView(chrome, () => executorHubView(chrome, opts));
+export function buildExecutorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHandle {
+  return mountView(window, () => executorHubView(window, opts));
 }

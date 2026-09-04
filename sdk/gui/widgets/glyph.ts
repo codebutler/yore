@@ -1,7 +1,9 @@
 // Retained host-painted Glyph widget (#950).
 
-import type { GlyphState } from "../../platform/renderer/types.ts";
+import type { GlyphSpec, GlyphState } from "../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
+
+export type { GlyphComposite, GlyphIcon, GlyphSpec } from "../../platform/renderer/types.ts";
 
 export interface GlyphMetrics {
   readonly box: number;
@@ -23,7 +25,7 @@ export interface GlyphOptions extends GlyphMetrics {
 export class Glyph extends Widget {
   #glyph: GlyphState;
 
-  constructor(spec: unknown, options: GlyphOptions) {
+  constructor(spec: GlyphSpec | null, options: GlyphOptions) {
     super("glyph");
     this.#glyph = {
       spec,
@@ -40,7 +42,7 @@ export class Glyph extends Widget {
     return this.content({ glyph: this.#glyph });
   }
 
-  spec(value: unknown): this {
+  spec(value: GlyphSpec | null): this {
     this.#glyph = { ...this.#glyph, spec: value };
     return this.content({ glyph: this.#glyph });
   }

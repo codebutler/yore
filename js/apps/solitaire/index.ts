@@ -151,8 +151,8 @@ export function create() {
       width: 640,
       height: 620,
     },
-    (chrome) => {
-      view = buildSolitaireView(chrome, {
+    (window) => {
+      view = buildSolitaireView(window, {
         onSelectGame: (id) => {
           if (!GAMES[id] || id === activeGameId) return;
           dismissResumeToast();

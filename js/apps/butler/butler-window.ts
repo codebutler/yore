@@ -18,7 +18,7 @@ import {
   transparentColor as transparent,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { ButlerStore } from "./store.ts";
 
 export interface ButlerDriverOpts {
@@ -77,7 +77,7 @@ interface RenderSegment {
 export function createButlerDriver(
   character: AssistantCharacter,
   replyHost: Box,
-  chrome: WindowChrome,
+  window: Window,
   opts: ButlerDriverOpts,
 ): ButlerDriver {
   const { store } = opts;
@@ -116,7 +116,7 @@ export function createButlerDriver(
   const NORMAL_H = 120;
   const TIP_H = 260;
   function setTipExpanded(expanded: boolean): void {
-    chrome.frame?.setHeight(expanded ? TIP_H : NORMAL_H);
+    window.setHeight(expanded ? TIP_H : NORMAL_H);
   }
 
   function showTipBalloon(opts: TipBalloonOpts): void {
@@ -288,9 +288,8 @@ export function createButlerDriver(
   // ── Microsoft Agent character controller ─────────────────────────────────
   const agent = createAgent({
     setGesture: (gesture) => character.gesture(gesture),
-    windowRect: () => chrome.frame?.rect() ?? null,
-    moveWindow: (left, top, durationMs) =>
-      chrome.frame?.moveTo(left, top, durationMs) ?? Promise.resolve(),
+    windowRect: () => window.rect(),
+    moveWindow: (left, top, durationMs) => window.moveTo(left, top, durationMs),
     speak: (t: string) => revealAndSpeak(t),
     think: (t: string) => renderThought(t),
     stopSpeak: stopSpeaking,
@@ -307,7 +306,7 @@ export function createButlerDriver(
     return { type: "prevent-default" };
   });
 
-  // Asleep chrome (dim sprite + zZz) tracks store.asleep. Owned by the view's
+  // Asleep window (dim sprite + zZz) tracks store.asleep. Owned by the view's
   // reactive root (this driver is built inside mountView's setup).
   const disposeAsleep = effect(() => {
     const asleep = store.asleep.get();

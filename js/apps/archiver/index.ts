@@ -44,10 +44,10 @@ async function openArchiver(path?: string): Promise<unknown> {
       width: 660,
       height: 480,
     },
-    (chrome) => {
+    (window) => {
       const s = createArchiverStore();
-      s.setOnTitle((name: string) => chrome.setTitle(name));
-      const view = buildArchiverView(chrome, s);
+      s.setOnTitle((name: string) => window.title(name));
+      const view = buildArchiverView(window, s);
       return { store: s, view };
     },
   );

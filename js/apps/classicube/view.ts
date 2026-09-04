@@ -3,7 +3,6 @@
 // loading/error overlay. Native canvas realization stays renderer-private.
 
 import {
-  Window,
   Box,
   Label,
   Throbber,
@@ -13,7 +12,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 
 export type CcState = "idle" | "ready" | "error";
 
@@ -59,10 +58,10 @@ function classicubeView(cx: ViewCx): ClassicubeView {
     .bg(hex("#000"))
     .children([hostBox, overlay]);
 
-  const root = new Window(cx.chrome).fill().child(stage);
+  const root = cx.window.fill().child(stage);
   return { root, screenHost: hostBox, state, statusText };
 }
 
-export function buildClassicubeView(chrome: WindowChrome): ClassicubeView {
-  return mountView(chrome, classicubeView);
+export function buildClassicubeView(window: Window): ClassicubeView {
+  return mountView(window, classicubeView);
 }

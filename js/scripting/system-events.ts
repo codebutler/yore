@@ -127,8 +127,8 @@ export function installScriptingBridges() {
   // tick). MutationObserver on document.body with subtree catches every
   // window arrival — they mount into #content for normal windows and
   // into a <dialog> for modal/sheet windows; both descend from body. A
-  // window is either a `<yore-window>` custom element or a WindowSurface's
-  // `.yore-window` div (isWindowEl is tag-agnostic since Phase 3b/3c).
+  // window is either a `<yore-window>` custom element or a renderer-owned
+  // `.yore-window` frame (isWindowEl is tag-agnostic since Phase 3b/3c).
   if (typeof MutationObserver !== "undefined") {
     const mo = new MutationObserver((records) => {
       for (const rec of records) {

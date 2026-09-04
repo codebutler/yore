@@ -3,9 +3,8 @@
 // store's change callback to signals and renders fluent widgets against them.
 
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Button,
   Icon,
@@ -209,12 +208,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
         .onClick(cx.listener(() => cx.dispatch("clear-completed"))),
     );
 
-  const win = new Window(cx.chrome)
-    .fill()
-    .child(toolbar)
-    .child(filterBar)
-    .child(listWrap)
-    .child(status);
+  const win = cx.window.fill().child(toolbar).child(filterBar).child(listWrap).child(status);
 
   // A row is one expression: toggle · (editor when editing, else label) · due ·
   // delete, built on the canonical `ListRow` shell (leading = toggle, trailing
@@ -326,8 +320,8 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
 // Public contract stays { focusInput, dispose }; index.ts is unchanged. mountView
 // runs tasksView under one ownership root, so `dispose` tears down every binding,
 // effect, each()-row scope, and the store subscription at once.
-export function buildTasksView(chrome: WindowChrome): TasksView {
-  const { focusInput, dispose } = mountView(chrome, tasksView);
+export function buildTasksView(window: Window): TasksView {
+  const { focusInput, dispose } = mountView(window, tasksView);
   return { focusInput, dispose };
 }
 

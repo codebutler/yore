@@ -442,9 +442,9 @@ export function createRootlessCompositor(
         // strip — keep it off the taskbar. (It's still a group member.)
         ...(shell ? { noTaskButton: true, noMinimize: true } : null),
       },
-      (chrome) => {
-        view.setTitle = (t) => chrome.setTitle(t);
-        const frame = buildExecutorView(chrome);
+      (window) => {
+        view.setTitle = (t) => window.title(t);
+        const frame = buildExecutorView(window);
         {
           frame.host.clip();
           const canvas = new Canvas();
@@ -694,8 +694,8 @@ export function createRootlessCompositor(
         minimized: true,
         noTitlebar: true,
       },
-      (chrome) => {
-        const frame = buildExecutorView(chrome);
+      (window) => {
+        const frame = buildExecutorView(window);
         {
           const canvas = new Canvas();
           frame.host.child(canvas);

@@ -2,22 +2,15 @@ import { expect, test } from "bun:test";
 import { signal } from "../../../sdk/gui/reactive.ts";
 import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../../sdk/platform/renderer/types.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import { Window } from "../../../sdk/gui/toolkit.ts";
 import { buildBuddyListView } from "./buddy-list-view.ts";
 import type { BuzzStore } from "./store.ts";
 
-function retainedChrome(renderer: RecordingRenderer): WindowChrome {
-  return {
-    root: null as never,
-    mountWidget(root: WidgetNode) {
-      const mounted = root.mount(renderer, "buzz-buddy-list");
-      return () => mounted.dispose();
-    },
-    setTitle() {},
-    onKey() {},
-    activate() {},
-    visible: signal(true),
-  };
+function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
+  const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
+  const mounted = root.mount(renderer, target);
+  root.own(() => mounted.unmount());
+  return root;
 }
 
 function descendants(root: WidgetNode): WidgetNode[] {
@@ -71,7 +64,7 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
     (name: string) =>
     (...args: string[]) =>
       calls.push(`${name}:${args.join(":")}`);
-  const view = buildBuddyListView(retainedChrome(renderer), {
+  const view = buildBuddyListView(recordingWindow(renderer), {
     store,
     readActivity: () => ({ music: null, game: null }),
     cb: {

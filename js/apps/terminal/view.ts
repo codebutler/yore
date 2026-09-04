@@ -1,4 +1,4 @@
-// view.ts — the Terminal window chrome as toolkit widgets: the tab strip (an
+// view.ts — the Terminal window window as toolkit widgets: the tab strip (an
 // `each()` row of tab widgets over the store's reactive tab list, each with a
 // glyph + live-title label + close affordance; drag-reorderable via the shared
 // toolkit `.reorderable()` / `.reorderItem()` pair — and, because every
@@ -20,9 +20,8 @@ import {
   inheritColor as inherit,
   each,
   computed,
-  type WindowChrome,
+  type Window,
   type Widget,
-  Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { tabGlyph, rendererLabel, providerById } from "./terminal-model.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
@@ -56,7 +55,7 @@ export interface TerminalViewHandle {
 }
 
 export function buildTerminalView(
-  chrome: WindowChrome,
+  window: Window,
   store: TerminalStore,
   opts: TerminalViewOpts,
 ): TerminalViewHandle {
@@ -122,7 +121,7 @@ export function buildTerminalView(
       onAdopt: (srcId, targetId, after) => {
         // Dropping a tab here is an interaction with THIS window — raise it,
         // or the tab lands in a still-inactive (dimmed, unfocused) window.
-        chrome.activate();
+        window.activate();
         opts.onAdoptTab(srcId, targetId, after);
       },
     });
@@ -155,15 +154,7 @@ export function buildTerminalView(
   // inside it. grow + minH(0) so the window resize flows into the terminal.
   const panesHost = new Box().grow().relative().minH(0).bg(inputColor());
 
-  const root = new Window(chrome)
-    .flexCol()
-    .boxBorder()
-    .fill()
-    .bg(windowColor())
-    .child(tabbar)
-    .child(panesHost);
-  chrome.mountWidget(root);
-
+  const root = window.flexCol().boxBorder().fill().bg(windowColor()).child(tabbar).child(panesHost);
   return {
     root,
     panesHost,

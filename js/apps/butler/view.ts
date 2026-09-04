@@ -1,4 +1,4 @@
-// view.ts — Butler's toolkit chrome. The PlainTalk-style companion window: the
+// view.ts — Butler's toolkit window. The PlainTalk-style companion window: the
 // left column holds the retained animated robot over the state label; the
 // right column holds a retained reply surface over the chevron + input row.
 // Playback-synced text reveal and stage directions update retained Span values;
@@ -10,7 +10,6 @@
 
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
-  Window,
   AssistantCharacter,
   Box,
   Icon,
@@ -22,9 +21,8 @@ import {
   inputColor as bgInput,
   windowColor as bgWindow,
   transparentColor as transparent,
-  type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { ButlerStore } from "./store.ts";
 
 export interface ButlerViewOpts {
@@ -32,17 +30,17 @@ export interface ButlerViewOpts {
   onSend: (text: string) => void;
   onEscape: () => void;
   // Hand the retained character and reply surface to the controller.
-  makeDriver: (character: AssistantCharacter, replySurface: Box, chrome: WindowChrome) => void;
+  makeDriver: (character: AssistantCharacter, replySurface: Box, window: Window) => void;
 }
 
 export interface ButlerViewHandle {
-  root: Widget;
+  root: Window;
   focusInput(): void;
   clearInput(): void;
 }
 
-export function buildButlerView(chrome: WindowChrome, opts: ButlerViewOpts): ButlerViewHandle {
-  return mountView(chrome, (cx) => butlerView(cx, opts));
+export function buildButlerView(window: Window, opts: ButlerViewOpts): ButlerViewHandle {
+  return mountView(window, (cx) => butlerView(cx, opts));
 }
 
 function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
@@ -122,7 +120,7 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
 
   const main = new Box().grow().flexCol().minW(0).child(replySurface).child(inputRow);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .flexRow()
     .items("stretch")
     .boxBorder()
@@ -131,7 +129,7 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
     .child(side)
     .child(main);
 
-  opts.makeDriver(character, replySurface, cx.chrome);
+  opts.makeDriver(character, replySurface, cx.window);
 
   // Track the input-row prompt tint to focus / disabled state (classic
   // :focus-within / :has(:disabled) rules).

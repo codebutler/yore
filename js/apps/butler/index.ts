@@ -7,7 +7,7 @@
 // moveTo/gestureAt/stop/animations) — exported from create() so scripting and
 // Butler's own tell_app can drive the character.
 //
-// The toolkit split: view.ts builds the chrome (state label, input, statusbar)
+// The toolkit split: view.ts builds the window (state label, input, statusbar)
 // as widgets; butler-window.ts (the DOM-typed driver) owns the irreducibly
 // imperative half — the robot sprite, the mouth-waveform canvas, and the
 // playback-synced reply reveal; store.ts holds the reactive UI state. agent.js,
@@ -117,8 +117,8 @@ export function create() {
       minWidth: 360,
       minHeight: 120,
     },
-    (chrome) => {
-      const handle = buildButlerView(chrome, {
+    (window) => {
+      const handle = buildButlerView(window, {
         store,
         onSend: (t) => void onSendClicked(t),
         onEscape: () => onEscClicked(),
@@ -273,7 +273,7 @@ export function create() {
     }
     if (action.kind === "open_network_status") {
       try {
-        // The Status window's chrome lives in network/tray.ts, which holds the
+        // The Status window's window lives in network/tray.ts, which holds the
         // lazy handle to network/status-window.ts. network/index.ts is the
         // fabric only and exposes no window opener.
         const net = await import("../../network/tray.ts");
@@ -460,8 +460,8 @@ export function create() {
           height: 420,
           onClose: () => hideWindowGroup(settingsWin),
         },
-        (chrome) =>
-          buildButlerSettingsView(chrome, {
+        (window) =>
+          buildButlerSettingsView(window, {
             modelOptions: modelSelectOptions(),
             engineOptions: engineSelectOptions(),
             proactiveOptions: [

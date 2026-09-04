@@ -1,22 +1,14 @@
 import { expect, test } from "bun:test";
-import { signal } from "../../../sdk/gui/reactive.ts";
 import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent, WidgetId } from "../../../sdk/platform/renderer/types.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import { Window } from "../../../sdk/gui/toolkit.ts";
 import { buildTextView } from "./view.ts";
 
-function retainedChrome(renderer: RecordingRenderer): WindowChrome {
-  return {
-    root: null as never,
-    mountWidget(root: WidgetNode) {
-      const mounted = root.mount(renderer, "text-window");
-      return () => mounted.dispose();
-    },
-    setTitle() {},
-    onKey() {},
-    activate() {},
-    visible: signal(true),
-  };
+function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
+  const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
+  const mounted = root.mount(renderer, target);
+  root.own(() => mounted.unmount());
+  return root;
 }
 
 function descendants(root: WidgetNode): WidgetNode[] {
@@ -39,7 +31,7 @@ function press(id: WidgetId): WidgetEvent {
 test("Text retains its editor, sandboxed preview, status, and collaboration chrome", () => {
   const renderer = new RecordingRenderer();
   const calls: string[] = [];
-  const view = buildTextView(retainedChrome(renderer), {
+  const view = buildTextView(recordingWindow(renderer), {
     initialDoc: "hello",
     language: "markdown",
     readOnly: false,

@@ -27,7 +27,7 @@ import { on as busOn } from "../bus.ts";
 import { listWindows, bringToFront, TOPIC_WINDOWS_CHANGED } from "../window-manager/index.ts";
 import { closeWindow, minimizeWindow, restoreWindow, toggleMaximize } from "../window-actions.ts";
 import { APPS, appPath } from "../app-registry.ts";
-import { glyphForApp } from "../icon-glyph.ts";
+import { glyphForApp, glyphFromName } from "../icon-glyph.ts";
 import type { GlyphSpec } from "../icon-glyph.ts";
 import { isMobile } from "../mobile.ts";
 import {
@@ -91,7 +91,8 @@ function titleFor(win: WindowEl) {
 function glyphForWindow(win: WindowEl): GlyphSpec | null {
   const iconImg = win.getAttribute("data-icon-img");
   if (iconImg) return { avatarImg: iconImg };
-  return win.getAttribute("icon") || glyphForApp(win.getAttribute("app") ?? "");
+  const icon = win.getAttribute("icon");
+  return (icon && glyphFromName(icon)) || glyphForApp(win.getAttribute("app") ?? "");
 }
 
 function openContextMenu(
@@ -144,7 +145,7 @@ async function openButtonContextMenu(x: number, y: number, win: WindowEl) {
           pinToQuickLaunch({
             name: entry?.label || appId,
             target: pinTarget,
-            icon: entry?.icon || null,
+            icon: entry?.icon ? glyphFromName(entry.icon) : null,
           });
         }
       },

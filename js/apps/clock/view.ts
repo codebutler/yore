@@ -9,7 +9,6 @@
 // CSS-size × dpr crisp mode).
 
 import {
-  Window,
   Box,
   Label,
   Button,
@@ -25,7 +24,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
 import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { buildMonthGrid } from "./month-grid.ts";
 import { now } from "../../time.ts";
@@ -163,7 +162,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
   // Keyboard month nav — an addition over the classic app, which had none.
   cx.bindKeys({ arrowleft: "prev-month", arrowright: "next-month" });
 
-  // 1s tick, paused while the window is minimized/hidden (chrome.visible —
+  // 1s tick, paused while the window is minimized/hidden (window.visible —
   // the classic app did this with a MutationObserver on the yore-window).
   let timer: ReturnType<typeof setInterval> | undefined;
   function stopTick(): void {
@@ -173,7 +172,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     }
   }
   effect(() => {
-    if (cx.chrome.visible.get()) {
+    if (cx.window.visible.get()) {
       time.set(now());
       if (timer === undefined) timer = setInterval(() => time.set(now()), 1000);
     } else {
@@ -316,12 +315,12 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     body.padT(12).padX(14).padB(14);
   }
 
-  const root = new Window(cx.chrome).fill().child(body);
+  const root = cx.window.fill().child(body);
   return { root, resync, stopTick };
 }
 
-export function buildClockView(chrome: WindowChrome): ClockView {
-  const { resync, stopTick, dispose } = mountView(chrome, clockView);
+export function buildClockView(window: Window): ClockView {
+  const { resync, stopTick, dispose } = mountView(window, clockView);
   // Effects stop re-running on dispose but don't run their else-branch —
   // clear the live interval explicitly.
   return { resync, dispose: () => (dispose(), stopTick()) };

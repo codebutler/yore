@@ -1,6 +1,6 @@
 import { Widget } from "../../widgets/widget.ts";
 
-/** Native title pill used by WindowSurface's titlebar. */
+/** Semantic title pill realized by the frame renderer. */
 export class WindowTitle extends Widget {
   constructor() {
     super("window-title");

@@ -108,7 +108,7 @@ export function create() {
       minWidth: 580,
       minHeight: 380,
     },
-    (chrome) => buildWireView(chrome, { store }),
+    (window) => buildWireView(window, { store }),
     {
       onShow() {
         ensureTray(() => void app.show());

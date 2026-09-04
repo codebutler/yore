@@ -78,7 +78,6 @@ const categories = [
       ts.isStringLiteralLike(node.arguments[0]),
     ceilings: {
       "sdk/gui/menu.ts": 0,
-      "sdk/gui/internal/window-frame/body-content.ts": 1,
       "sdk/gui/internal/window-frame/resize-handle.ts": 1,
       "sdk/gui/internal/window-frame/title-bar.ts": 1,
       "sdk/gui/internal/window-frame/title-chevron.ts": 1,
@@ -100,9 +99,7 @@ const categories = [
     hit: (node) =>
       ts.isPropertyAccessExpression(node) &&
       (node.name.text === "classList" || node.name.text === "cls"),
-    ceilings: {
-      "sdk/gui/window-surface.ts": 21,
-    },
+    ceilings: {},
   },
   {
     name: "selector-shaped GUI operation",
@@ -111,7 +108,6 @@ const categories = [
       isCallNamed(node, new Set(["querySelector", "querySelectorAll", "closest", "matches"])),
     ceilings: {
       "sdk/gui/internal/window-frame/support.ts": 2,
-      "sdk/gui/window-surface.ts": 2,
     },
   },
   {
@@ -124,7 +120,6 @@ const categories = [
       ),
     ceilings: {
       "sdk/gui/menu.ts": 0,
-      "sdk/gui/window-surface.ts": 24,
     },
   },
   {
@@ -133,7 +128,6 @@ const categories = [
     hit: (node) => ts.isPropertyAccessExpression(node) && node.name.text === "style",
     ceilings: {
       "sdk/gui/menu.ts": 0,
-      "sdk/gui/window-surface.ts": 34,
     },
   },
   {
@@ -146,7 +140,6 @@ const categories = [
       "sdk/gui/style-rule.ts": 3,
       "sdk/gui/taskbar.ts": 2,
       "sdk/gui/internal/window-frame/support.ts": 10,
-      "sdk/gui/window-surface.ts": 13,
     },
   },
   {

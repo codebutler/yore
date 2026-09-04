@@ -1,4 +1,4 @@
-// Paint body view — the toolkit chrome for ONE paint window: the left toolbox
+// Paint body view — the toolkit window for ONE paint window: the left toolbox
 // (8-tool grid + 4 size pips), the fg/bg swatch stack + 28-color palette, and
 // the yore-statusbar (tool name, coords, collab share-status chip). The center
 // canvas-wrap is an empty `Box` owned by the view. paint-window.ts composes
@@ -10,7 +10,6 @@
 // values the old style.css used.
 
 import {
-  Window,
   Box,
   Label,
   Icon,
@@ -27,7 +26,7 @@ import {
   hexColor,
   rgbColor as rgb,
   type ShareStatusInfo,
-  type WindowChrome,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { PALETTE } from "./palette.ts";
@@ -226,11 +225,7 @@ function paintView(cx: ViewCx, opts: PaintViewOpts): PaintViewHandle {
   const statusbar = new StatusBar().gap(10).children([statusLabel, coordsLabel, new Spacer()]);
   statusbar.child(shareStatus);
 
-  const root = new Window(cx.chrome)
-    .flexCol()
-    .fill()
-    .bg(bgWindow())
-    .children([workspace, statusbar]);
+  const root = cx.window.flexCol().fill().bg(bgWindow()).children([workspace, statusbar]);
 
   return {
     root,
@@ -249,6 +244,6 @@ function paintView(cx: ViewCx, opts: PaintViewOpts): PaintViewHandle {
   };
 }
 
-export function buildPaintView(chrome: WindowChrome, opts: PaintViewOpts): PaintViewHandle {
-  return mountView(chrome, (cx) => paintView(cx, opts));
+export function buildPaintView(window: Window, opts: PaintViewOpts): PaintViewHandle {
+  return mountView(window, (cx) => paintView(cx, opts));
 }

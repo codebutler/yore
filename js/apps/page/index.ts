@@ -4,7 +4,7 @@
 // `unknown` (never introspected as a DOM element) and narrowed to a local
 // structural `WinHandle` at each point of use, the same opaque-handle posture
 // as text/paint document towards a DOM boundary — just spelled with a real
-// type instead of `any`. The two format toolbars + statusbar chrome are
+// type instead of `any`. The two format toolbars + statusbar window are
 // toolkit widgets (view.ts); the editing surface is
 // `sdk/platform/rich-text.ts`'s `RichTextSurface`, wired by driver.ts —
 // which, since #627 Phase 5 stage 2, is DOM-FREE like this file (the old
@@ -232,9 +232,9 @@ export function create() {
         height: 540,
         isolated: true,
       },
-      (chrome) =>
+      (window) =>
         buildPageView(
-          chrome,
+          window,
           pageViewOpts(() => entryRef),
         ),
     );
@@ -353,9 +353,9 @@ export function create() {
         height: 540,
         isolated: true,
       },
-      (chrome) =>
+      (window) =>
         buildPageView(
-          chrome,
+          window,
           pageViewOpts(() => entryRef),
         ),
     );

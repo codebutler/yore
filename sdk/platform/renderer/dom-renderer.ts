@@ -43,6 +43,8 @@ import type {
   WidgetKind,
   Wasm4ConsoleAction,
   ExternalDropFile,
+  GlyphSpec,
+  WebViewMessage,
 } from "./types.ts";
 import { MARKDOWN_DOCUMENT_CSS } from "./document-recipes.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "../rich-text.ts";
@@ -65,6 +67,8 @@ import type { PdfViewerSurface } from "./pdf-viewer-contract.ts";
 import { eventInText, wordAtPoint } from "../dom.ts";
 import { styleSheet } from "../../gui/style-rule.ts";
 import { shouldRouteAtRoot } from "./event-routing.ts";
+import { DomWindowFrameAttachment } from "./window-frame-renderer.ts";
+import { windowHandle, type WindowHandle } from "../window.ts";
 
 type SurfaceStyleProvider = () => readonly CSSStyleSheet[] | Promise<readonly CSSStyleSheet[]>;
 let surfaceStyleProvider: SurfaceStyleProvider | null = null;
@@ -92,6 +96,9 @@ interface Attachment {
   readonly controlElement: HTMLElement | null;
   readonly contentElement: HTMLElement | null;
   readonly contentRoot: ShadowRoot | null;
+  readonly windowFrame: DomWindowFrameAttachment | null;
+  windowBody: HTMLElement | null;
+  windowContent: HTMLElement | null;
   surfaceStyles: "layered-base" | undefined;
   surfaceStyleGeneration: number;
   surfaceStyleReady: boolean;
@@ -125,7 +132,7 @@ interface Attachment {
   parent: WidgetId | null;
   children: WidgetId[];
   iconClass: string | null;
-  glyphSpec: unknown;
+  glyphSpec: GlyphSpec | null;
   tooltipText: string | null;
   tooltipDispose: (() => void) | null;
   interactions: Partial<InteractionState>;
@@ -423,13 +430,30 @@ function rejectSurfaceStyleWaiters(attachment: Attachment, reason: unknown): voi
   for (const waiter of waiters) waiter.reject(reason);
 }
 
-let retainedGlyphProvider: ((element: HTMLElement, spec: unknown) => void) | null = null;
+function isWebViewMessage(value: unknown): value is WebViewMessage {
+  if (
+    value === undefined ||
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "boolean"
+  )
+    return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (value instanceof ArrayBuffer) return true;
+  if (Array.isArray(value)) return value.every(isWebViewMessage);
+  if (typeof value !== "object") return false;
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return false;
+  return Object.values(value).every(isWebViewMessage);
+}
+
+let retainedGlyphProvider: ((element: HTMLElement, spec: GlyphSpec | null) => void) | null = null;
 let retainedTooltipProvider:
   | ((element: HTMLElement, text: string | null) => void | (() => void))
   | null = null;
 
 export function setWidgetGlyphProvider(
-  provider: (element: HTMLElement, spec: unknown) => void,
+  provider: (element: HTMLElement, spec: GlyphSpec | null) => void,
 ): void {
   retainedGlyphProvider = provider;
   for (const tree of mountedTrees) {
@@ -497,6 +521,15 @@ class DomTree {
 }
 
 const mountedTrees = new Set<DomTree>();
+
+/** Resolve a mounted semantic Window at the DOM policy boundary. */
+export function applicationWindowHandle(id: WidgetId): WindowHandle | null {
+  for (const tree of mountedTrees) {
+    const attachment = tree.attachments.get(id);
+    if (attachment?.windowFrame) return windowHandle(attachment.element);
+  }
+  return null;
+}
 
 function ensurePortalRoot(tree: DomTree): HTMLElement {
   if (tree.portalRoot) return tree.portalRoot;
@@ -646,6 +679,9 @@ function elementFor(
     case "list":
       return document.createElement("ul");
     case "application-window":
+      return document.createElement("section");
+    case "window-body":
+      return document.createElement("yore-body");
     case "screensaver-backdrop":
     case "preview-stamp":
     case "dialog":
@@ -1738,7 +1774,7 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   }
   if ("glyph" in changes && kind === "glyph") {
     const glyph = changes.glyph;
-    attachment.glyphSpec = glyph?.spec;
+    attachment.glyphSpec = glyph?.spec ?? null;
     element.classList.toggle("yore-glyph", glyph !== undefined);
     element.classList.toggle("yore-alias-glyph", glyph?.isAlias ?? false);
     element.classList.toggle("yore-syncing-glyph", !glyph?.isAlias && (glyph?.isSyncing ?? false));
@@ -2087,12 +2123,35 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
     attachment.surfaceStyles = snapshot.state.content.surface?.styles;
     applySurfaceStyles(tree, attachment);
   }
-  applyLayout(attachment.element, snapshot.state.layout);
-  applyPaint(attachment.element, snapshot.state.paint);
+  if (!attachment.windowFrame) {
+    applyLayout(attachment.element, snapshot.state.layout);
+    applyPaint(attachment.element, snapshot.state.paint);
+  }
   applyContent(attachment, snapshot.state.content);
   applySemantics(nativeControl(attachment), snapshot.state.semantics);
   applyInteractions(tree, attachment, snapshot.state.interactions);
   reconcileChildren(tree, attachment, snapshot.children, new Map());
+  if (attachment.windowFrame) {
+    const children = new Map<string, HTMLElement>();
+    const collect = (childrenSnapshots: readonly RenderSnapshot[]) => {
+      for (const child of childrenSnapshots) {
+        const realized = tree.attachments.get(child.id);
+        if (realized) children.set(child.kind, realized.element);
+        collect(child.children);
+      }
+    };
+    collect(snapshot.children);
+    attachment.windowFrame.bindChildren(children);
+    attachment.windowBody = children.get("window-body") ?? null;
+    const bodyAttachment = snapshot.children
+      .map((child) => tree.attachments.get(child.id))
+      .find((child) => child?.kind === "window-body");
+    attachment.windowContent = bodyAttachment?.windowContent ?? null;
+    if (attachment.windowContent) {
+      applyLayout(attachment.windowContent, snapshot.state.layout);
+      applyPaint(attachment.windowContent, snapshot.state.paint);
+    }
+  }
   // Select values resolve against their realized option children, so control
   // state is the final step of initial realization.
   applyControl(attachment, snapshot.state.control);
@@ -2119,7 +2178,10 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     element.classList.add("yore-popup");
     if (surface?.marker === "context-menu") element.classList.add("yore-context-menu");
   }
-  const contentRoot = surface?.shadow ? element.attachShadow({ mode: "open" }) : null;
+  const contentRoot =
+    surface?.shadow || snapshot.kind === "window-body"
+      ? element.attachShadow({ mode: "open" })
+      : null;
   const documentRoot =
     snapshot.kind === "html-document" ? element.attachShadow({ mode: "open" }) : null;
   const attachment: Attachment = {
@@ -2129,6 +2191,13 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     controlElement: compoundControl ? element.querySelector<HTMLInputElement>("input") : null,
     contentElement: compoundControl ? element.querySelector<HTMLElement>("span") : null,
     contentRoot,
+    windowFrame: snapshot.state.content.windowFrame
+      ? new DomWindowFrameAttachment(element, snapshot.state.content.windowFrame, (event) => {
+          tree.events({ type: "window-frame", id: snapshot.id, event });
+        })
+      : null,
+    windowBody: null,
+    windowContent: null,
     surfaceStyles: undefined,
     surfaceStyleGeneration: 0,
     surfaceStyleReady: false,
@@ -2159,7 +2228,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     parent: null,
     children: [],
     iconClass: null,
-    glyphSpec: undefined,
+    glyphSpec: null,
     tooltipText: null,
     tooltipDispose: null,
     interactions: {},
@@ -2171,6 +2240,15 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   tree.attachments.set(snapshot.id, attachment);
   tree.elements.set(attachment.element, snapshot.id);
   if (contentRoot) {
+    if (snapshot.kind === "window-body") {
+      const style = document.createElement("style");
+      style.dataset.yoreWidgetBase = "";
+      style.textContent = RETAINED_CSS;
+      const windowContent = document.createElement("div");
+      windowContent.dataset.yoreWindowContent = "";
+      contentRoot.append(style, windowContent);
+      attachment.windowContent = windowContent;
+    }
     tree.surfaceRoots.add(contentRoot);
     const routeDisposers: Array<() => void> = [];
     installEventRouting(tree, contentRoot, false, routeDisposers);
@@ -2473,7 +2551,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     };
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
-      tree.events({ type: "web-view-message", id: attachment.id, message: event.data });
+      if (isWebViewMessage(event.data)) {
+        tree.events({ type: "web-view-message", id: attachment.id, message: event.data });
+      }
     };
     frame.addEventListener("load", onLoad);
     window.addEventListener("message", onMessage);
@@ -2571,7 +2651,7 @@ function reconcileChildren(
   snapshots: readonly RenderSnapshot[],
   futureParents: ReadonlyMap<WidgetId, WidgetId>,
 ): void {
-  const childParent: Node = parent.contentRoot ?? parent.element;
+  const childParent: Node = parent.windowContent ?? parent.contentRoot ?? parent.element;
   const nextIds = snapshots.map((snapshot) => snapshot.id);
   const next = new Set(nextIds);
   for (const id of parent.children) {
@@ -2630,6 +2710,7 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   attachment.fileDragBlobUrl = null;
   attachment.titleLabelEditCancel?.(false);
   attachment.titleLabelEditCancel = null;
+  attachment.windowFrame?.dispose();
   for (const dispose of attachment.capabilityDisposers.splice(0)) dispose();
   attachment.visibilityObserver?.disconnect();
   attachment.visibilityObserver = null;
@@ -3577,6 +3658,8 @@ function windowTitleLabelCommand(
 }
 
 export class DomWidgetRenderer implements WidgetRenderer<EventRouteRoot, DomTree> {
+  readonly #trees = new Map<WidgetId, DomTree>();
+
   mount(root: RenderSnapshot, target: EventRouteRoot, events: WidgetEventSink): DomTree {
     const styleElement = document.createElement("style");
     styleElement.textContent = RETAINED_CSS;
@@ -3586,7 +3669,15 @@ export class DomWidgetRenderer implements WidgetRenderer<EventRouteRoot, DomTree
     target.append(rootAttachment.element);
     installEventRouting(tree, rootAttachment.element);
     mountedTrees.add(tree);
+    this.#trees.set(root.id, tree);
     return tree;
+  }
+
+  /** Resolve a mounted semantic Window to the platform's interned policy handle. */
+  applicationWindow(id: WidgetId): WindowHandle {
+    const handle = applicationWindowHandle(id);
+    if (!handle || !this.#trees.has(id)) throw new Error("semantic Window is not mounted");
+    return handle;
   }
 
   apply(tree: DomTree, patches: readonly RenderPatch[]): void {
@@ -3604,10 +3695,10 @@ export class DomWidgetRenderer implements WidgetRenderer<EventRouteRoot, DomTree
       const current = attachment(tree, patch.id);
       switch (patch.type) {
         case "layout":
-          applyLayout(current.element, patch.changes);
+          applyLayout(current.windowContent ?? current.element, patch.changes);
           break;
         case "paint":
-          applyPaint(current.element, patch.changes);
+          applyPaint(current.windowContent ?? current.element, patch.changes);
           break;
         case "content":
           applyContent(current, patch.changes);
@@ -3718,6 +3809,10 @@ export class DomWidgetRenderer implements WidgetRenderer<EventRouteRoot, DomTree
       case "window-title-label":
         windowTitleLabelCommand(tree, current, command.action);
         return { type: "none" };
+      case "window-frame":
+        if (!current.windowFrame)
+          throw new Error("window-frame command requires an application window");
+        return { type: "window-frame", result: current.windowFrame.command(command.command) };
       case "rich-text":
         return richTextCommand(current, command.action);
       case "code-editor": {
@@ -3728,11 +3823,7 @@ export class DomWidgetRenderer implements WidgetRenderer<EventRouteRoot, DomTree
         if (!(element instanceof HTMLIFrameElement)) {
           throw new Error("web-view-post-message command requires an iframe element");
         }
-        element.contentWindow?.postMessage(
-          command.message,
-          location.origin,
-          command.transfer as Transferable[],
-        );
+        element.contentWindow?.postMessage(command.message, location.origin, [...command.transfer]);
         return { type: "none" };
       }
       case "engine-surface":
@@ -3823,6 +3914,7 @@ export class DomWidgetRenderer implements WidgetRenderer<EventRouteRoot, DomTree
     if (tree.stopped) return;
     tree.stopped = true;
     mountedTrees.delete(tree);
+    this.#trees.delete(tree.rootId);
     tree.resizeObserver.disconnect();
     for (const dispose of tree.listeners.splice(0)) dispose();
     forget(tree, tree.rootId);

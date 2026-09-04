@@ -3,7 +3,6 @@
 // immediately; refresh() re-syncs the controls whenever the window is shown.
 
 import {
-  Window,
   Box,
   Label,
   Select,
@@ -13,7 +12,7 @@ import {
   windowColor as bgWindow,
   type SelectEntry,
 } from "../../../sdk/gui/toolkit.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 
 export interface ButlerSettingsState {
@@ -46,7 +45,7 @@ export interface ButlerSettingsHandle {
 }
 
 function settingsView(
-  chrome: WindowChrome,
+  window: Window,
   opts: ButlerSettingsOpts,
 ): Omit<ButlerSettingsHandle, "dispose"> {
   const modelSel = new Select(opts.modelOptions).onChange((value) => opts.onModel(value));
@@ -79,7 +78,7 @@ function settingsView(
   const doneBtn = new Button().text("Done").onClick(opts.onClose);
   const footer = new Box().flexRow().items("center").child(new Spacer()).child(doneBtn);
 
-  const root = new Window(chrome)
+  const root = window
     .flexCol()
     .gap(10)
     .padX(14)
@@ -108,8 +107,8 @@ function settingsView(
 }
 
 export function buildButlerSettingsView(
-  chrome: WindowChrome,
+  window: Window,
   opts: ButlerSettingsOpts,
 ): ButlerSettingsHandle {
-  return mountView(chrome, () => settingsView(chrome, opts));
+  return mountView(window, () => settingsView(window, opts));
 }

@@ -1,4 +1,4 @@
-// Sheet body view — the toolkit chrome for ONE sheet window: the read-only
+// Sheet body view — the toolkit window for ONE sheet window: the read-only
 // banner, the format yore-toolbar (cell-ref readout + bold/italic + align + number
 // formats + the inert row/col insert-delete cluster + FancyText/Clipart), the
 // formula bar (an `fx` label + `Input`), the Sheet widget, and the yore-statusbar
@@ -23,8 +23,7 @@ import {
   transparentColor as transparent,
   windowColor as bgWindow,
   type ShareStatusInfo,
-  type WindowChrome,
-  Window,
+  type Window,
   Box,
 } from "../../../sdk/gui/toolkit.ts";
 
@@ -83,7 +82,7 @@ export interface SheetViewHandle {
   clearShareStatus(): void;
 }
 
-export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): SheetViewHandle {
+export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHandle {
   const activeButtons = signal<ReadonlySet<string>>(new Set());
   const bannerHidden = signal(true);
   const buttons: ToolButton[] = [];
@@ -182,14 +181,12 @@ export function buildSheetView(chrome: WindowChrome, opts: SheetViewOpts): Sheet
   const statusbar = new StatusBar().gap(12).children([statusSummary, new Spacer(), statusPath]);
   statusbar.child(shareStatus);
 
-  const root = new Window(chrome)
+  const root = window
     .flexCol()
     .fill()
     .bg(bgWindow())
     .color(foregroundColor())
     .children([banner, toolbar, formulaBar, sheet, statusbar]);
-  chrome.mountWidget(root);
-
   return {
     root,
     sheet,

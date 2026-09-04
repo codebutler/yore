@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
-import type { ReadSignal } from "../reactive.ts";
 import { signal } from "../reactive.ts";
 import { RecordingRenderer } from "../widget-kernel.ts";
+import { Box } from "./box.ts";
 import { TabbedPane } from "./tabbed-pane.ts";
 
 test("TabbedPane binds pane visibility and activates tabs through retained events", () => {
   const current = signal<"pages" | "find">("pages");
-  let pagesVisible: ReadSignal<boolean> | undefined;
-  let findVisible: ReadSignal<boolean> | undefined;
+  const pages = new Box();
+  const find = new Box();
   const changes: string[] = [];
   const tabs = new TabbedPane(
     [
@@ -17,22 +17,14 @@ test("TabbedPane binds pane visibility and activates tabs through retained event
     current,
     { variant: "subtle" },
   )
-    .pane("pages", {
-      bindVisible(visible) {
-        pagesVisible = visible;
-      },
-    })
-    .pane("find", {
-      bindVisible(visible) {
-        findVisible = visible;
-      },
-    })
+    .pane("pages", pages)
+    .pane("find", find)
     .onChange((value) => changes.push(value));
 
   expect(tabs.state.paint.recipe).toBe("tabs-subtle");
   expect(tabs.state.semantics.role).toBe("tablist");
-  expect(pagesVisible?.get()).toBe(true);
-  expect(findVisible?.get()).toBe(false);
+  expect(pages.isHidden()).toBe(false);
+  expect(find.isHidden()).toBe(true);
 
   const renderer = new RecordingRenderer();
   const mounted = tabs.mount(renderer, "root");
@@ -50,7 +42,7 @@ test("TabbedPane binds pane visibility and activates tabs through retained event
 
   expect(current.get()).toBe("find");
   expect(changes).toEqual(["find"]);
-  expect(pagesVisible?.get()).toBe(false);
-  expect(findVisible?.get()).toBe(true);
+  expect(pages.isHidden()).toBe(true);
+  expect(find.isHidden()).toBe(false);
   mounted.dispose();
 });

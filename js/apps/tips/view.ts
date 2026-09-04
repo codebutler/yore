@@ -12,9 +12,8 @@
 // openUrl() — same as Stickies. system-defaults.js seeds it on first run.
 
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Label,
   Button,
@@ -132,7 +131,7 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
 
   // items("stretch") undoes flexRow()'s align-items:center so the banner
   // column stretches to the row's full height (the classic layout).
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .fill()
     .child(new Box().flexRow().items("stretch").grow().minH(0).child(banner).child(content))
     .child(footer);
@@ -140,7 +139,7 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
   return { root, nextTip, refresh };
 }
 
-export function buildTipsView(chrome: WindowChrome, hooks: Hooks): TipsView {
-  const { nextTip, refresh, dispose } = mountView(chrome, (cx) => tipsView(cx, hooks));
+export function buildTipsView(window: Window, hooks: Hooks): TipsView {
+  const { nextTip, refresh, dispose } = mountView(window, (cx) => tipsView(cx, hooks));
   return { nextTip, refresh, dispose };
 }

@@ -1,5 +1,5 @@
 // glider-window.ts — the DOM-FREE playfield driver for Glider (#627 Phase 3
-// capability-host port). The toolkit view (view.ts) builds the chrome (New
+// capability-host port). The toolkit view (view.ts) builds the window (New
 // Game toolbar + ROOM/LIVES/SCORE statusbar) and hands this file a retained
 // stage Box; everything genuinely per-frame — the
 // 512×342 1-bit canvas, the game-over/pause overlay, the physics step, the
@@ -173,7 +173,7 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
   // released while focus has moved elsewhere (Alt-tab, a click on another
   // window) must still clear its held-key flag, or it sticks "on" forever.
   // Down handling has no such concern (it goes through the arbitrated
-  // `cx.chrome.onKey` in view.ts, which only fires while this window is
+  // `cx.window.onKey` in view.ts, which only fires while this window is
   // active), so only "up" samples are handled here.
   function onDocumentKeyUp(k: KeySample): void {
     if (k.kind !== "up") return;

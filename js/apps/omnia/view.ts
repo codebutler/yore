@@ -16,7 +16,6 @@
 // those modules expose (issue #438).
 
 import {
-  Window,
   Box,
   Label,
   Span,
@@ -39,7 +38,7 @@ import {
   windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { isMobile } from "../../mobile.ts";
 import {
@@ -326,12 +325,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
 
   const statusbar = new StatusBar().flexNone().child(new Label().bindText(status));
 
-  const root = new Window(cx.chrome)
-    .fill()
-    .bg(bgWindow())
-    .child(toolbar)
-    .child(main)
-    .child(statusbar);
+  const root = cx.window.fill().bg(bgWindow()).child(toolbar).child(main).child(statusbar);
 
   // ── List rendering ──────────────────────────────────────────────────
 
@@ -497,14 +491,14 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // Alt+←/→/Home are named actions (so scripting can dispatch them too);
   // the Escape-dismisses-popover branch needs the live "is a popover open?"
   // check the keymap's chord table can't express, so the actual key routing
-  // stays a single raw chrome.onKey handler — `win.setKeyHandler` is a
+  // stays a single raw window.onKey handler — `win.setKeyHandler` is a
   // one-slot seam (js/window-manager/index.js), so a separate `cx.bindKeys`
   // call here would silently steal it back from this handler (or vice
   // versa) rather than composing with it.
   cx.action("nav-back", () => void go(-1));
   cx.action("nav-forward", () => void go(1));
   cx.action("nav-home", () => goHome());
-  cx.chrome.onKey((e) => {
+  cx.window.onKey((e) => {
     if (e.key === "Escape" && host.hasPopover()) {
       host.closePopover();
       return true;
@@ -523,7 +517,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   function onShown(): void {
     corpusBase().then(
       () => {
-        if (cx.chrome.visible.get() && modeSig.get() === "home") void renderHome();
+        if (cx.window.visible.get() && modeSig.get() === "home") void renderHome();
       },
       (err: unknown) => {
         if (!(err instanceof CancelError)) console.error(err);
@@ -536,6 +530,6 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   return { root, onShown };
 }
 
-export function buildOmniaView(chrome: WindowChrome): OmniaView {
-  return mountView(chrome, omniaView);
+export function buildOmniaView(window: Window): OmniaView {
+  return mountView(window, omniaView);
 }

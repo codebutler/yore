@@ -2,7 +2,7 @@
 // open stack, keyed by VFS inode (survives renames via followById). This file
 // is the DOM-free lifecycle (the no-DOM gate): every yore-window handle is the
 // opaque `SlideWin` handle (slide-window.ts), the same posture as text/paint/
-// page. The toolbar/paint-toolbar/statusbar chrome is toolkit widgets
+// page. The toolbar/paint-toolbar/statusbar window is toolkit widgets
 // (view.ts); the card stage + author/paint/play machinery lives in the
 // slide-window.ts DOM driver behind one `.hostEl()` host. Pure data is
 // model.js; pure helpers slide-model.ts; render.js/rich.js/link.js/
@@ -248,9 +248,9 @@ export function create() {
         height: 540,
         isolated: true,
       },
-      (chrome) =>
+      (window) =>
         buildSlideView(
-          chrome,
+          window,
           slideViewOpts(() => entryRef),
         ),
     );
@@ -372,9 +372,9 @@ export function create() {
         height: 540,
         isolated: true,
       },
-      (chrome) =>
+      (window) =>
         buildSlideView(
-          chrome,
+          window,
           slideViewOpts(() => entryRef),
         ),
     );

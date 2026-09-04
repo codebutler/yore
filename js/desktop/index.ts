@@ -195,7 +195,7 @@ async function vfsEntryToSpec(entry: DesktopEntry): Promise<IconSpec> {
       glyph = items.length > 0 ? "px-trash-filled" : "px-trash";
       isTrash = true;
     } else {
-      glyph = entry.icon || (await glyphForPath(entry.target as string));
+      glyph = entry.icon ? glyphForEntry(entry) : await glyphForPath(entry.target as string);
     }
   } else {
     glyph = glyphForEntry(entry);

@@ -1,9 +1,10 @@
 // Retained TabbedPane widget (#950).
 
-import type { ReadSignal, Signal } from "../reactive.ts";
+import type { Signal } from "../reactive.ts";
 import { Box } from "./box.ts";
 import { Tab } from "./tab.ts";
 import type { TabOption, TabsOptions } from "./tabs-types.ts";
+import type { Widget } from "./widget.ts";
 
 export class TabbedPane<T extends string = string> extends Box {
   readonly #current: Signal<T>;
@@ -22,7 +23,7 @@ export class TabbedPane<T extends string = string> extends Box {
     }
   }
 
-  pane(value: T, widget: { bindVisible(visible: ReadSignal<boolean>): unknown }): this {
+  pane(value: T, widget: Widget): this {
     widget.bindVisible({ get: () => this.#current.get() === value });
     return this;
   }

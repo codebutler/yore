@@ -1,15 +1,14 @@
-// Hearts body view — the toolkit chrome for the Hearts window: a menu strip
+// Hearts body view — the toolkit window for the Hearts window: a menu strip
 // (title + New + mute toggle) over the CardTable widget (the felt board —
 // every card element and press gesture lives inside it; #627 Phase 4 absorbed
-// the old DOM driver), plus the in-board overlay chrome as widgets: the Pass
+// the old DOM driver), plus the in-board overlay window as widgets: the Pass
 // button, the score panel, and the match-over card, all positioned absolutely
 // in board coordinates as the widget's children. Zero app CSS.
 
 import { CardTable } from "../../../sdk/gui/card-table.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Label,
   Button,
@@ -78,7 +77,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
   const matchOver = signal<MatchOverRow[] | null>(null);
 
   cx.action("new", () => {
-    cx.chrome.activate();
+    cx.window.activate();
     opts.onNew();
   });
   cx.action("mute", () => muted.set(opts.onToggleMute()));
@@ -107,7 +106,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .child(newBtn)
     .child(muteBtn);
 
-  // ── the board + its overlay chrome ──
+  // ── the board + its overlay window ──
 
   const table = new CardTable().felt();
 
@@ -228,16 +227,10 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
 
   // The overlays are ordinary retained CardTable children. Piles/cards are
   // appended by the game after setup, so their z-bands paint over pass/score
-  // chrome while matchOverlay's explicit z(1500) remains modal.
+  // window while matchOverlay's explicit z(1500) remains modal.
   table.child(passRow).child(scorePanel).child(matchOverlay);
 
-  const root = new Window(cx.chrome)
-    .flexCol()
-    .fill()
-    .bg(bgWindow())
-    .color(fg())
-    .child(menu)
-    .child(table);
+  const root = cx.window.flexCol().fill().bg(bgWindow()).color(fg()).child(menu).child(table);
 
   return {
     root,
@@ -251,6 +244,6 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
   };
 }
 
-export function buildHeartsView(chrome: WindowChrome, opts: HeartsViewOpts): HeartsView {
-  return mountView(chrome, (cx) => heartsView(cx, opts));
+export function buildHeartsView(window: Window, opts: HeartsViewOpts): HeartsView {
+  return mountView(window, (cx) => heartsView(cx, opts));
 }

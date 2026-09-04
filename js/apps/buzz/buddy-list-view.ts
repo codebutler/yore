@@ -13,14 +13,13 @@ import {
   Label,
   Select,
   Span,
-  Window,
   accentColor as accent,
   buttonColor as bgButton,
   each,
   foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, effect, signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { STATUS_LABEL } from "./buzz-model.ts";
 import type { BuzzStore, RoomListItem, RosterRec } from "./store.ts";
@@ -71,8 +70,8 @@ const DOT_COLOR: Record<string, "green" | "yellow" | "gray"> = {
   offline: "gray",
 };
 
-export function buildBuddyListView(chrome: WindowChrome, opts: BuddyListOpts): BuddyListHandle {
-  const h = mountView(chrome, (cx) => buddyListView(cx, chrome, opts));
+export function buildBuddyListView(window: Window, opts: BuddyListOpts): BuddyListHandle {
+  const h = mountView(window, (cx) => buddyListView(cx, window, opts));
   return { root: h.root, dispose: h.dispose, showBanner: h.showBanner };
 }
 
@@ -81,7 +80,7 @@ interface Internal {
   showBanner(text: string, kind?: string): void;
 }
 
-function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): Internal {
+function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Internal {
   const { store, cb } = opts;
   const selected = signal<string | null>(null);
   const bannerText = signal("");
@@ -404,12 +403,7 @@ function buddyListView(cx: ViewCx, chrome: WindowChrome, opts: BuddyListOpts): I
     .child(footBtn("settings-cog", "Preferences", () => cb.onOpenPrefs()))
     .child(footBtn("logout", "Sign Off", () => cb.onSignOff()));
 
-  const root = new Window(chrome)
-    .fill()
-    .child(banner)
-    .child(selfHeader)
-    .child(groupsBody)
-    .child(footer);
+  const root = window.fill().child(banner).child(selfHeader).child(groupsBody).child(footer);
 
   void cx;
 

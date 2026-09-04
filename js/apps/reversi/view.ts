@@ -1,13 +1,12 @@
-// Reversi body view — the toolkit chrome for the Reversi window: a header strip
+// Reversi body view — the toolkit window for the Reversi window: a header strip
 // (score pips + counts, a centered status line, a New Game button) over the 8×8
 // retained board. The board cells, discs, legal-move affordances, click handling,
 // and AI timer are composed by reversi-window.ts from the same semantic retained
 // widgets. Zero app CSS or native host handoff is involved.
 
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Label,
   Button,
@@ -66,7 +65,7 @@ function reversiView(cx: ViewCx, opts: ReversiViewOpts): ReversiViewBody {
   const status = signal("Black to move");
 
   cx.action("new", () => {
-    cx.chrome.activate();
+    cx.window.activate();
     opts.onNew();
   });
   cx.bindKeys({ n: "new" });
@@ -122,7 +121,7 @@ function reversiView(cx: ViewCx, opts: ReversiViewOpts): ReversiViewBody {
   const boardHost = new Box().flexNone();
   const boardRow = new Box().flexNone().flexRow().justify("center").child(boardHost);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .flexCol()
     .fill()
     .gap(8)
@@ -143,6 +142,6 @@ function reversiView(cx: ViewCx, opts: ReversiViewOpts): ReversiViewBody {
   };
 }
 
-export function buildReversiView(chrome: WindowChrome, opts: ReversiViewOpts): ReversiView {
-  return mountView(chrome, (cx) => reversiView(cx, opts));
+export function buildReversiView(window: Window, opts: ReversiViewOpts): ReversiView {
+  return mountView(window, (cx) => reversiView(cx, opts));
 }

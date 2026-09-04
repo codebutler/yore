@@ -6,9 +6,8 @@
 // `previewSaver`), which owns persistence — this window is a view onto it.
 
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Label,
   Span,
@@ -180,7 +179,7 @@ function screensaverView(
 
   refresh();
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .title("Screen Saver")
     .gap(14)
     .padY(12)
@@ -195,7 +194,7 @@ function screensaverView(
   return { root, refresh };
 }
 
-export function buildScreensaverView(chrome: WindowChrome, hooks: Hooks): ScreensaverView {
-  const { refresh, dispose } = mountView(chrome, (cx) => screensaverView(cx, hooks));
+export function buildScreensaverView(window: Window, hooks: Hooks): ScreensaverView {
+  const { refresh, dispose } = mountView(window, (cx) => screensaverView(cx, hooks));
   return { refresh, dispose };
 }

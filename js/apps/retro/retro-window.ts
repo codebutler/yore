@@ -24,13 +24,26 @@ import {
   Span,
   hexColor as hex,
   rgbColor as rgb,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
+import type { WebViewMessage } from "../../../sdk/platform/renderer/types.ts";
 
 // One row of manifest.js's SYSTEMS table (checkJs:false — typed at the seam).
 interface SystemDef {
   label: string;
   core: string;
   exts: string[];
+}
+
+function isMessageRecord(
+  value: WebViewMessage,
+): value is { readonly [key: string]: WebViewMessage } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    !(value instanceof ArrayBuffer)
+  );
 }
 
 // The sdk/gui/menu.ts `MenuItem` shape this driver produces, restated
@@ -95,7 +108,7 @@ export interface RetroDriver {
 
 export function createRetroDriver(
   container: Box,
-  parentWindow: unknown,
+  parentWindow: Window,
   sink: RetroSink,
 ): RetroDriver {
   const stage = new Box().relative().fill();
@@ -143,7 +156,7 @@ export function createRetroDriver(
     frame = null;
   }
 
-  function bootFrame(src: string, onMessage: (message: unknown) => void): ContentFrame {
+  function bootFrame(src: string, onMessage: (message: WebViewMessage) => void): ContentFrame {
     clearFrame();
     const next = new ContentFrame()
       .absolute()
@@ -172,7 +185,7 @@ export function createRetroDriver(
     }
   }
 
-  function post(msg: unknown): void {
+  function post(msg: WebViewMessage): void {
     frame?.postMessage(msg);
   }
 
@@ -223,13 +236,13 @@ export function createRetroDriver(
     // attachment, so a stale document cannot deliver to the new game.
     const thisGame = game;
     const thisFrame = bootFrame("js/apps/retro/player.html", (data) => {
-      const msg = data as { type?: string } | null;
-      if (msg?.type === "player-ready") {
+      if (!isMessageRecord(data)) return;
+      if (data.type === "player-ready") {
         thisFrame.postMessage(
           { cmd: "load", core: thisGame.system, name: thisGame.name, rom: buf },
           [buf],
         );
-      } else if (msg?.type === "game-started") {
+      } else if (data.type === "game-started") {
         thisGame.started = true;
         refreshStatus();
       }

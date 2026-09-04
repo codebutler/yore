@@ -9,9 +9,8 @@
 // retired Server app — the Web Site tab).
 
 import { signal, computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Dot,
   TabbedPane,
@@ -113,7 +112,7 @@ function yoreNetSettingsView(
     .pane("web", serverTab.widget)
     .pane("shell", sharingTabs.remoteShellWidget);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .fill()
     .clip()
     .size(16)
@@ -136,7 +135,7 @@ function yoreNetSettingsView(
   return { root, refresh };
 }
 
-export function buildYoreNetSettingsView(chrome: WindowChrome, hooks: Hooks): YoreNetSettingsView {
-  const { refresh, dispose } = mountView(chrome, (cx) => yoreNetSettingsView(cx, hooks));
+export function buildYoreNetSettingsView(window: Window, hooks: Hooks): YoreNetSettingsView {
+  const { refresh, dispose } = mountView(window, (cx) => yoreNetSettingsView(cx, hooks));
   return { refresh, dispose };
 }

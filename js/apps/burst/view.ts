@@ -13,7 +13,6 @@ import {
   StatusBar,
   ShareStatus,
   VectorCanvas,
-  Window,
   signal,
   computed,
   accentColor as accent,
@@ -23,7 +22,7 @@ import {
   windowColor as bgWindow,
   buttonColor as bgButton,
   type ShareStatusInfo,
-  type WindowChrome,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 
 // Tool ids match the classic data-tool values / setTool names. Glyphs are BARE
@@ -61,7 +60,7 @@ export interface BurstViewHandle {
   clearShareStatus(): void;
 }
 
-export function buildBurstView(chrome: WindowChrome, opts: BurstViewOpts): BurstViewHandle {
+export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHandle {
   const activeTool = signal("select");
   const snap = signal(true);
   const statusText = signal("Ready");
@@ -157,14 +156,12 @@ export function buildBurstView(chrome: WindowChrome, opts: BurstViewOpts): Burst
   const statusbar = new StatusBar().items("center").child(status).child(coords);
   statusbar.child(shareStatus);
 
-  const root = new Window(chrome)
+  const root = window
     .flexCol()
     .fill()
     .bg(bgWindow())
     .color(fg())
     .children([banner, workspace, statusbar]);
-  chrome.mountWidget(root);
-
   return {
     root,
     canvas,

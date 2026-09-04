@@ -12,9 +12,9 @@
 // together. This is the deliberate DOM adaptation: GPUI's authoring structure
 // without the immediate-mode redraw that would blow away live DOM state.
 
-import type { KeyInfo, WindowChrome } from "./window-chrome.ts";
+import type { WindowFrameKeyInfo } from "../platform/renderer/window-frame-contract.ts";
 import { signal, root as ownerRoot, untrack, type Dispose } from "./reactive.ts";
-import { WidgetNode } from "./widget-kernel.ts";
+import type { Window } from "./widgets/window.ts";
 
 // Re-exported for apps building under a View's ownership scope: register a
 // cleanup (a store subscription, a timer) that runs when the View disposes.
@@ -63,8 +63,8 @@ export function entity<T>(value: T): Entity<T> {
 // ── ViewContext (cx) ──
 // The seam handed to a view setup and, via cx.listener, to handlers.
 export interface ViewCx {
-  /** The host window seam (title + key routing). */
-  readonly chrome: WindowChrome;
+  /** The owning semantic application window. */
+  readonly window: Window;
   /** Create an owned model/entity — GPUI's `cx.new(...)`. */
   new: <T>(value: T) => Entity<T>;
   /** Register a named action handler — GPUI's `on_action`. */
@@ -90,7 +90,7 @@ export interface ViewCx {
 // A view setup: runs once, wires the retained tree, and returns its root widget
 // plus any app-facing handle (an engine, a focusInput, …). Mirrors a Solid
 // component — a function, not a class with render().
-export type ViewRoot = WidgetNode;
+export type ViewRoot = Window;
 export type ViewSetup<H extends { root: ViewRoot }> = (cx: ViewCx) => H;
 
 // One parsed keymap chord. `mod` means ctrl-or-meta (the cross-platform
@@ -117,7 +117,7 @@ function parseChord(chord: string): Chord {
   return out;
 }
 
-function chordMatches(c: Chord, e: KeyInfo): boolean {
+function chordMatches(c: Chord, e: WindowFrameKeyInfo): boolean {
   if (c.key !== e.key.toLowerCase()) return false;
   const hasModifier = c.ctrl || c.meta || c.mod;
   // Typing wins: plain bindings step aside while a text input has focus.
@@ -135,11 +135,11 @@ function chordMatches(c: Chord, e: KeyInfo): boolean {
   return true;
 }
 
-// Build `setup` against `chrome` under a Solid ownership root, so all of its
+// Build `setup` against `window` under a Solid ownership root, so all of its
 // bindings/effects/entities auto-dispose together when `dispose` is called.
 // Returns the setup's handle plus that disposer.
 export function mountView<H extends { root: ViewRoot }>(
-  chrome: WindowChrome,
+  window: Window,
   setup: ViewSetup<H>,
 ): H & { dispose: Dispose } {
   const actions = new Map<string, () => void>();
@@ -147,7 +147,7 @@ export function mountView<H extends { root: ViewRoot }>(
   let keysBound = false;
 
   const cx: ViewCx = {
-    chrome,
+    window,
     new: <T>(value: T) => entity<T>(value),
     action: (name, run) => void actions.set(name, run),
     dispatch: (name) => {
@@ -164,7 +164,7 @@ export function mountView<H extends { root: ViewRoot }>(
       }
       if (keysBound) return;
       keysBound = true;
-      chrome.onKey((e: KeyInfo) => {
+      window.onKey((e: WindowFrameKeyInfo) => {
         for (const b of bindings) {
           if (chordMatches(b.chord, e)) return cx.dispatch(b.action);
         }
@@ -183,14 +183,16 @@ export function mountView<H extends { root: ViewRoot }>(
     disposeOwner = d;
     handle = setup(cx);
   });
+  if (handle.root !== window) {
+    disposeOwner();
+    throw new Error("a mounted view must return its owning Window root");
+  }
   handle.root.own(disposeOwner);
-  const disposeRoot = chrome.mountWidget(handle.root);
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
-    disposeOwner();
-    disposeRoot();
+    handle.root.dispose();
   };
   return { ...handle, dispose };
 }

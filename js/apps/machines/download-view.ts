@@ -7,7 +7,6 @@
 // downloader and drives the handle's signals.
 
 import {
-  Window,
   Box,
   Span,
   Icon,
@@ -18,7 +17,7 @@ import {
   warningColor as warn,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import { fmtMem } from "./store.ts";
 import type { ImageDownloadProgress } from "./image-store.ts";
@@ -44,10 +43,7 @@ export interface DownloadViewOpts {
   onDownload: () => void;
 }
 
-function downloadView(
-  chrome: WindowChrome,
-  opts: DownloadViewOpts,
-): Omit<DownloadViewHandle, "dispose"> {
+function downloadView(window: Window, opts: DownloadViewOpts): Omit<DownloadViewHandle, "dispose"> {
   const phase = signal<DownloadPhase>("prompt");
   const progress = signal<ImageDownloadProgress>({
     loaded: opts.resumeBytes,
@@ -125,7 +121,7 @@ function downloadView(
   const foot = new Box().flexRow().justify("end").gap(8).padX(10).padY(8).borderTop(fg(0.15));
   foot.children([cancelBtn, downloadBtn]);
 
-  const root = new Window(chrome).fill().minH(0);
+  const root = window.fill().minH(0);
   root.children([body, foot]);
 
   return {
@@ -142,9 +138,6 @@ function downloadView(
   };
 }
 
-export function buildDownloadView(
-  chrome: WindowChrome,
-  opts: DownloadViewOpts,
-): DownloadViewHandle {
-  return mountView(chrome, () => downloadView(chrome, opts));
+export function buildDownloadView(window: Window, opts: DownloadViewOpts): DownloadViewHandle {
+  return mountView(window, () => downloadView(window, opts));
 }

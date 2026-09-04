@@ -7,9 +7,8 @@
 // panel rows.
 
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Label,
   Span,
@@ -53,7 +52,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
   const hint = (text: string): Label =>
     new Label().size(13).lineHeight(1.45).color(fg(0.55)).text(text);
 
-  // Full-bleed panel: Panel chrome with the horizontal padding moved onto the
+  // Full-bleed panel: Panel window with the horizontal padding moved onto the
   // title/rows/footer, so row hover washes run edge to edge.
   function flushPanel(title: string): Panel {
     const p = new Panel(title).padX(0).gap(4);
@@ -149,7 +148,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     )
     .child(permRows);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .title("Security")
     .gap(10)
     .padY(14)
@@ -164,7 +163,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
   return { root, refresh };
 }
 
-export function buildSecurityView(chrome: WindowChrome): SecurityView {
-  const { refresh, dispose } = mountView(chrome, (cx) => securityView(cx));
+export function buildSecurityView(window: Window): SecurityView {
+  const { refresh, dispose } = mountView(window, (cx) => securityView(cx));
   return { refresh, dispose };
 }

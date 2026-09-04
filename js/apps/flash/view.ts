@@ -1,4 +1,4 @@
-// Flash body view — the toolkit chrome for the movie window: a classic
+// Flash body view — the toolkit window for the movie window: a classic
 // Win32-style menubar (File / Movie / Help, each a MenuButton owning its own
 // popup) over the stage host, with a status bar below. The stage itself (the
 // launch view, the per-movie Ruffle iframe, the postMessage bridge) is the
@@ -14,9 +14,8 @@ import {
   Toolbar,
   foregroundColor as fg,
   windowColor as bgWindow,
-  Window,
 } from "../../../sdk/gui/toolkit.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 
 export interface FlashViewOpts {
   fileMenuItems(): unknown[];
@@ -47,7 +46,7 @@ function flashView(cx: ViewCx, opts: FlashViewOpts): FlashViewBody {
 
   const statusbar = new StatusBar().bindText(status);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .flexCol()
     .fill()
     .bg(bgWindow())
@@ -63,6 +62,6 @@ function flashView(cx: ViewCx, opts: FlashViewOpts): FlashViewBody {
   };
 }
 
-export function buildFlashView(chrome: WindowChrome, opts: FlashViewOpts): FlashView {
-  return mountView(chrome, (cx) => flashView(cx, opts));
+export function buildFlashView(window: Window, opts: FlashViewOpts): FlashView {
+  return mountView(window, (cx) => flashView(cx, opts));
 }

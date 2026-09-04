@@ -2,7 +2,7 @@
 // values. Native pointer capture, pointer lock, and event objects remain below
 // the retained renderer boundary.
 
-import type { KeyInfo } from "../../../sdk/gui/window-chrome.ts";
+import type { WindowKeyInfo } from "../../../sdk/gui/toolkit.ts";
 import { Canvas } from "../../../sdk/gui/toolkit.ts";
 
 export interface ChopperInputHandlers {
@@ -27,7 +27,7 @@ export interface ChopperInputState {
 export interface ChopperInput {
   state: ChopperInputState;
   updateWorldAim(): void;
-  handleKey(key: KeyInfo): boolean;
+  handleKey(key: WindowKeyInfo): boolean;
   teardown(): void;
 }
 
@@ -122,7 +122,7 @@ export function attachInput(
     "5": "missile-launcher",
     "6": "smart-missile",
   };
-  function handleKey(key: KeyInfo): boolean {
+  function handleKey(key: WindowKeyInfo): boolean {
     if (!live || key.inText || key.meta || key.ctrl || key.alt) return false;
     const value = key.key.toLowerCase();
     if (value === "m") {

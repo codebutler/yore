@@ -9,9 +9,8 @@
 // and Remove drops the cached files rather than trashing a disc.
 
 import { signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Label,
   Button,
@@ -186,7 +185,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
 
   void refresh();
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .title("Add/Remove Programs")
     .fill()
     .bg(bgWindow())
@@ -206,7 +205,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
   return { root, refresh: () => void refresh() };
 }
 
-export function buildPackagesView(chrome: WindowChrome): PackagesView {
-  const { refresh, dispose } = mountView(chrome, packagesView);
+export function buildPackagesView(window: Window): PackagesView {
+  const { refresh, dispose } = mountView(window, packagesView);
   return { refresh, dispose };
 }

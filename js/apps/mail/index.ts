@@ -96,8 +96,8 @@ export function create() {
       minimized: true,
       hideOnClose: true,
     },
-    (chrome) => {
-      const v = buildMailView(chrome, mailViewOpts());
+    (window) => {
+      const v = buildMailView(window, mailViewOpts());
       preview = createMailPreview(v.previewBodyHost);
       const me = currentIdentity();
       v.setIdentity(me.signingPubkey, me.screenName || "");
@@ -326,8 +326,8 @@ export function create() {
         height: 380,
         isolated: true,
       },
-      (chrome) =>
-        buildComposeView(chrome, {
+      (window) =>
+        buildComposeView(window, {
           onPickRecipient: (bounds) => entryRef && openToPicker(entryRef, bounds),
           onSubjectInput: () => entryRef && scheduleAutosave(entryRef),
           onBodyInput: () => entryRef && scheduleAutosave(entryRef),

@@ -29,7 +29,7 @@ export function create() {
       width: 640,
       height: 420,
     },
-    (chrome) => buildCardsView(chrome),
+    (window) => buildCardsView(window),
     {
       async onShow(view) {
         await loadAll();

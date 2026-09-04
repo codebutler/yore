@@ -1,4 +1,4 @@
-// Glider body view — the toolkit chrome for the Glider window: a New Game
+// Glider body view — the toolkit window for the Glider window: a New Game
 // toolbar (with a control hint) over the fixed 512×342 stage host, and a
 // ROOM / LIVES / SCORE statusbar. The playfield itself (the 1-bit canvas, the
 // physics, the rAF loop, the game-over overlay, keyboard input) is composed by
@@ -6,7 +6,6 @@
 // and typed renderer state only. Same shape as the Pinball toolkit port.
 
 import {
-  Window,
   Box,
   Label,
   Button,
@@ -17,7 +16,7 @@ import {
   foregroundColor as fg,
   windowColor as bgWindow,
   type ReadSignal,
-  type WindowChrome,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
@@ -50,12 +49,12 @@ function gliderView(cx: ViewCx, opts: GliderViewOpts): GliderViewBody {
   const score = signal("0");
 
   cx.action("new", () => {
-    cx.chrome.activate();
+    cx.window.activate();
     opts.onNewGame();
   });
   // Forward every window keydown to the driver (thrust held / flip / pause);
   // return its boolean so consumed keys don't scroll the desktop.
-  cx.chrome.onKey((e) => opts.onKeyDown(e));
+  cx.window.onKey((e) => opts.onKeyDown(e));
 
   const toolbar = new Toolbar()
     .child(
@@ -85,7 +84,7 @@ function gliderView(cx: ViewCx, opts: GliderViewOpts): GliderViewBody {
     .child(label("Score"))
     .child(value(score));
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .flexCol()
     .w(512)
     .bg(bgWindow())
@@ -103,6 +102,6 @@ function gliderView(cx: ViewCx, opts: GliderViewOpts): GliderViewBody {
   };
 }
 
-export function buildGliderView(chrome: WindowChrome, opts: GliderViewOpts): GliderView {
-  return mountView(chrome, (cx) => gliderView(cx, opts));
+export function buildGliderView(window: Window, opts: GliderViewOpts): GliderView {
+  return mountView(window, (cx) => gliderView(cx, opts));
 }

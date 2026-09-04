@@ -705,7 +705,7 @@ export function create() {
           height: CTRL_H,
           onClose: () => quitApp("amp"),
         },
-        (chrome) => buildControlsView(chrome, { store, driver, cb: controlsCb }),
+        (window) => buildControlsView(window, { store, driver, cb: controlsCb }),
       ),
       mountToolkitWindow(
         {
@@ -724,7 +724,7 @@ export function create() {
           dockTo: "Amp",
           dockSide: "bottom",
         },
-        (chrome) => buildVizView(chrome, driver),
+        (window) => buildVizView(window, driver),
       ),
       mountToolkitWindow(
         {
@@ -744,7 +744,7 @@ export function create() {
           dockSide: "right",
           dockFitHeight: true,
         },
-        (chrome) => buildPlaylistView(chrome, driver),
+        (window) => buildPlaylistView(window, driver),
       ),
       mountToolkitWindow(
         {
@@ -764,7 +764,7 @@ export function create() {
           dockFitWidth: false,
           userClosed: true,
         },
-        (chrome) => buildSequencerView(chrome, driver),
+        (window) => buildSequencerView(window, driver),
       ),
     ]);
     leadWin = lead.win;

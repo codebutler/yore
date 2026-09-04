@@ -6,7 +6,6 @@
 // `openGallery`).
 
 import {
-  Window,
   Box,
   Span,
   Icon,
@@ -23,7 +22,7 @@ import {
   each,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type Signal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import type { Profile } from "./view.ts";
 
@@ -59,10 +58,7 @@ function bareIcon(cls: string): string {
   return cls.replace(/^px-/, "");
 }
 
-function galleryView(
-  chrome: WindowChrome,
-  opts: GalleryViewOpts,
-): Omit<GalleryViewHandle, "dispose"> {
+function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHandle, "dispose"> {
   const query = signal("");
   const selected = signal<GalleryEntry | null>(null);
   const engine = signal("");
@@ -153,12 +149,12 @@ function galleryView(
     .borderTop(fg(0.15));
   foot.children([engineGroup, actions]);
 
-  const root = new Window(chrome).fill().minH(0);
+  const root = window.fill().minH(0);
   root.children([head, grid, foot]);
 
   return { root, selected, query, engine };
 }
 
-export function buildGalleryView(chrome: WindowChrome, opts: GalleryViewOpts): GalleryViewHandle {
-  return mountView(chrome, () => galleryView(chrome, opts));
+export function buildGalleryView(window: Window, opts: GalleryViewOpts): GalleryViewHandle {
+  return mountView(window, () => galleryView(window, opts));
 }

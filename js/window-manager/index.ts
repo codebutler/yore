@@ -19,7 +19,7 @@ import { WINDOW_SEL, type WindowEl } from "./window-el.ts";
 import { WindowHandle, windowHandle } from "../../sdk/platform/window.ts";
 // Type-only: the frame widget's intent/gesture surface. The runtime object
 // arrives as `bindWindowFrame`'s parameter — no runtime edge into sdk/gui.
-import type { WindowSurface } from "../../sdk/gui/window-surface.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import type * as WobblyModule from "../window-effects/wobbly.ts";
 
 function frameElement(win: WindowEl | WindowHandle): WindowEl {
@@ -762,41 +762,44 @@ function wobbleGesture(win: WindowHandle, grab: { x: number; y: number } | null)
  * binders so the wobble's gesture-end handler runs after the cluster
  * policy's (release the springs only once the drop has fully settled).
  */
-export function bindWindowFrame(surface: WindowSurface, frame: WindowHandle): void {
+export function bindWindowFrame(window: Window, frame: WindowHandle): void {
   // The frame constructor seeds only the band BASE z; assign the real next
   // slot so this window lands in the same monotonic sequence as every other.
-  surface.z(
-    frame.pinned() ? nextStickyZ() : frame.alwaysOnTop() ? nextAlwaysOnTopZ() : nextWindowZ(),
-  );
+  window.setGeometry({
+    zIndex: frame.pinned()
+      ? nextStickyZ()
+      : frame.alwaysOnTop()
+        ? nextAlwaysOnTopZ()
+        : nextWindowZ(),
+  });
 
   registerWindow(frame);
   frame.onDisconnect(() => unregisterWindow(frame));
 
-  surface.onActivateIntent(() => bringToFront(frame));
-  // What the collapse button / titlebar double-click MEANS is policy; the
-  // window-shade mechanics stay the frame's.
-  surface.onCollapseIntent(() => surface.toggleCollapse());
-  surface.onKeyHandlerChanged(() => syncWindowKeyHandler(frame));
-
-  surface.setDragClamp((left, top) => clampToViewport(frame, left, top));
-  surface.setSnapToGrid(snapEnabled);
+  window.setDragClamp((left, top) => clampToViewport(frame, left, top));
+  window.setSnapToGrid(snapEnabled);
 
   let wobble: { end(): void } | null = null;
-  surface.onDragStart((g) => {
-    wobble = wobbleGesture(frame, { x: g.pointer.x, y: g.pointer.y });
-  });
-  surface.onDragEnd(() => {
-    wobble?.end();
-    wobble = null;
-  });
-  // A resize wobbles too (Compiz does), pinned at the ORIGIN corner — the
-  // one the user isn't moving; the dragged corner stretches.
-  surface.onResizeStart(() => {
-    wobble = wobbleGesture(frame, null);
-  });
-  surface.onResizeEnd(() => {
-    wobble?.end();
-    wobble = null;
+  window.onFrameEvent((event) => {
+    if (event.type === "intent") {
+      if (event.intent.type === "activate") bringToFront(frame);
+      if (event.intent.type === "collapse") window.toggleCollapse();
+      if (event.intent.type === "key-handler-changed") syncWindowKeyHandler(frame);
+      return;
+    }
+    if (event.type === "drag-start") {
+      wobble = wobbleGesture(frame, {
+        x: event.gesture.pointer.x,
+        y: event.gesture.pointer.y,
+      });
+    }
+    if (event.type === "drag-end" || event.type === "resize-end") {
+      wobble?.end();
+      wobble = null;
+    }
+    if (event.type === "geometry-settled") frame.emitGeomSettled();
+    // A resize wobbles too (Compiz does), pinned at the origin corner.
+    if (event.type === "resize-start") wobble = wobbleGesture(frame, null);
   });
 }
 

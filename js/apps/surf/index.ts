@@ -13,8 +13,8 @@ export function create() {
   let openWindowImpl: (url?: string | null) => Promise<void> = async () => {};
   const app = toolkitApp<SurfView>(
     { app: "surf", title: "Surf", width: 760, height: 520 },
-    (chrome) =>
-      buildSurfView(chrome, {
+    (window) =>
+      buildSurfView(window, {
         openWindow: (url) => {
           void openWindowImpl(url);
         },

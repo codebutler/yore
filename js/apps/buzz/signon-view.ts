@@ -5,14 +5,13 @@
 // setStatus/setError/setBusy handle.
 
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
   Box,
   Button,
   Icon,
   Input,
   Span,
-  Window,
   accentColor as accent,
   foregroundColor as fg,
   percent,
@@ -36,8 +35,8 @@ export interface SignonHandle {
   reset(): void;
 }
 
-export function buildSignonView(chrome: WindowChrome, opts: SignonOpts): SignonHandle {
-  const h = mountView(chrome, (cx) => signonView(cx, chrome, opts));
+export function buildSignonView(window: Window, opts: SignonOpts): SignonHandle {
+  const h = mountView(window, (cx) => signonView(cx, window, opts));
   return {
     root: h.root,
     dispose: h.dispose,
@@ -62,7 +61,7 @@ interface Internal {
   reset(): void;
 }
 
-function signonView(cx: ViewCx, chrome: WindowChrome, opts: SignonOpts): Internal {
+function signonView(cx: ViewCx, window: Window, opts: SignonOpts): Internal {
   void cx;
   const name = signal(opts.initialName || "");
   const status = signal("");
@@ -141,7 +140,7 @@ function signonView(cx: ViewCx, chrome: WindowChrome, opts: SignonOpts): Interna
 
   const actions = new Box().flexRow().justify("end").padX(14).padT(8).padB(14).child(goBtn);
 
-  const root = new Window(chrome).w(220).child(logo).child(form).child(actions);
+  const root = window.w(220).child(logo).child(form).child(actions);
 
   return {
     root,

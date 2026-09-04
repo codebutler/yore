@@ -1,22 +1,14 @@
 import { expect, test } from "bun:test";
-import { signal } from "../../../sdk/gui/reactive.ts";
 import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../../sdk/platform/renderer/types.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import { Window } from "../../../sdk/gui/toolkit.ts";
 import { buildMachinesView, type VmRow } from "./view.ts";
 
-function retainedChrome(renderer: RecordingRenderer): WindowChrome {
-  return {
-    root: null as never,
-    mountWidget(root: WidgetNode) {
-      const mounted = root.mount(renderer, "machines-window");
-      return () => mounted.dispose();
-    },
-    setTitle() {},
-    onKey() {},
-    activate() {},
-    visible: signal(true),
-  };
+function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
+  const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
+  const mounted = root.mount(renderer, target);
+  root.own(() => mounted.unmount());
+  return root;
 }
 
 function descendants(root: WidgetNode): WidgetNode[] {
@@ -41,7 +33,7 @@ test("Machines manager retains toolbar, VM selection, details, network controls,
   const selected: string[] = [];
   const reach: Array<[string, boolean]> = [];
   const ports: Array<[string, string]> = [];
-  const view = buildMachinesView(retainedChrome(renderer), {
+  const view = buildMachinesView(recordingWindow(renderer), {
     onNew() {},
     onSettings() {},
     onStart() {},

@@ -528,11 +528,11 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
           ...(view.transient ? { noTaskButton: true } : {}),
           ...(chromeless ? { noTitlebar: true } : { onClose: () => sendChromeClose(hwnd) }),
         },
-        (chrome) => {
+        (window) => {
           if (!chromeless) {
-            chrome.setTitle(view.title || appId);
+            window.title(view.title || appId);
             view.setTitle = (t) => {
-              chrome.setTitle(t);
+              window.title(t);
               setWindowLabel(view.winEl, t);
             };
           } else {
@@ -541,7 +541,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
             // retitle (WM_SETTEXT) shows up in the taskbar.
             view.setTitle = (t) => setWindowLabel(view.winEl, t);
           }
-          const frame = buildGuestFrame(chrome, chromeless);
+          const frame = buildGuestFrame(window, chromeless);
           {
             const canvas = makeCanvas(view);
             const hostBox = frame.host;

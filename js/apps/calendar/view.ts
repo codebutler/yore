@@ -1,11 +1,10 @@
-// Calendar main-window view — the toolkit chrome for the singleton calendar:
+// Calendar main-window view — the toolkit window for the singleton calendar:
 // the toolbar (view Tabs Month/Week/Day/Agenda + a period title + Today/New
 // buttons), a resizable SplitView of the left rail and the active calendar
 // view. All content is composed directly from toolkit widgets.
 // All store/navigation/editor logic lives in index.ts. Zero app CSS.
 
 import {
-  Window,
   Box,
   Span,
   Toolbar,
@@ -21,7 +20,7 @@ import {
   foregroundColor as fg,
   hexColor as hex,
   windowColor as bgWindow,
-  type WindowChrome,
+  type Window,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
@@ -51,10 +50,7 @@ export interface CalendarViewHandle {
   getActiveCategories: () => Set<string>;
 }
 
-function calendarView(
-  chrome: WindowChrome,
-  opts: CalendarViewOpts,
-): Omit<CalendarViewHandle, "dispose"> {
+function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarViewHandle, "dispose"> {
   const viewSig = signal<string>("month");
 
   // ── toolbar ──────────────────────────────────────────────────────────────
@@ -136,12 +132,7 @@ function calendarView(
     .minW(0)
     .minH(0);
 
-  const root = new Window(chrome)
-    .flexCol()
-    .fill()
-    .bg(bgWindow())
-    .color(fg())
-    .children([toolbar, split]);
+  const root = window.flexCol().fill().bg(bgWindow()).color(fg()).children([toolbar, split]);
 
   return {
     root,
@@ -152,9 +143,6 @@ function calendarView(
   };
 }
 
-export function buildCalendarView(
-  chrome: WindowChrome,
-  opts: CalendarViewOpts,
-): CalendarViewHandle {
-  return mountView(chrome, () => calendarView(chrome, opts));
+export function buildCalendarView(window: Window, opts: CalendarViewOpts): CalendarViewHandle {
+  return mountView(window, () => calendarView(window, opts));
 }

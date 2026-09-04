@@ -160,7 +160,7 @@ export function create() {
   function syncWindows(dt: number) {
     const seen = new Set();
     // Snow ignores dock-icons (too small to bother snowing on top of); the
-    // rest of the desktop chrome acts as a wall.
+    // rest of the desktop window acts as a wall.
     for (const r of getObstacleRects(OBSTACLE_SELECTORS)) {
       const id = r.id;
       const w = r.right - r.left;

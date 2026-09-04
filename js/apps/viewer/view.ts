@@ -1,4 +1,4 @@
-// Viewer's chrome — toolbar, collapsible sidebar (Pages/Contents/Find tabs),
+// Viewer's window — toolbar, collapsible sidebar (Pages/Contents/Find tabs),
 // and the page scroll area — built on the sdk/gui toolkit. The actual pdf.js
 // canvas rendering, IntersectionObserver-driven lazy paint, thumbnails, and
 // DOM text-layer search highlighting are genuinely platform-bound machinery.
@@ -32,13 +32,12 @@ import {
   backgroundColor as background,
   foregroundColor as fg,
   transparentColor as transparent,
-  type WindowChrome,
+  type Window,
   type Signal,
   type TreeNode,
   type SelectOption,
   Box,
   SplitView,
-  Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 
@@ -103,7 +102,7 @@ export interface ViewerViewHandle {
   focusSearch(): void;
 }
 
-function viewerView(chrome: WindowChrome, h: ViewerViewHandlers): ViewerViewHandle {
+function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   const sidebarCollapsed = signal(false);
   const activeTab = signal("thumbs");
   const outlineNodes = signal<TreeNode[]>([]);
@@ -339,7 +338,7 @@ function viewerView(chrome: WindowChrome, h: ViewerViewHandlers): ViewerViewHand
     .child(new Box().grow())
     .child(new Label().selectable().tabularNums().bindText(statusZoomText));
 
-  const root = new Window(chrome).fill().minH(0).child(toolbar).child(main).child(status);
+  const root = window.fill().minH(0).child(toolbar).child(main).child(status);
 
   return {
     root,
@@ -372,6 +371,6 @@ function viewerView(chrome: WindowChrome, h: ViewerViewHandlers): ViewerViewHand
   };
 }
 
-export function buildViewerView(chrome: WindowChrome, h: ViewerViewHandlers): ViewerViewHandle {
-  return mountView(chrome, () => viewerView(chrome, h));
+export function buildViewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
+  return mountView(window, () => viewerView(window, h));
 }

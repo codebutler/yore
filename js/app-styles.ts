@@ -22,7 +22,7 @@
 //                        yore-toolbar, yore-statusbar, …). Split out of
 //                        yore-window.css into its own css/ file in Phase 3e of
 //                        the shell-migration epic (#420) once every app
-//                        window became a WindowSurface `.yore-window` div
+//                        window became a renderer-owned `.yore-window` frame
 //                        (Phase 3c) rather than a real `<yore-window>` — the
 //                        OTHER half of yore-window.css (its window-FRAME
 //                        selectors: yore-window, yore-titlebar, …) had become
@@ -33,9 +33,8 @@
 //                        requirement is satisfied only in the light DOM).
 //                        The frame half was later deleted outright once the
 //                        wayland compositor's guest windows also became
-//                        WindowSurfaces — WindowSurface's own `FRAME_CSS`
-//                        (sdk/gui/window-surface.ts) is the sole surviving
-//                        copy of that chrome.
+//                        renderer-owned frames — the frame renderer's CSS is
+//                        the sole surviving copy of that chrome.
 //                        Absorbed HERE (rather than kept as its own css/
 //                        file fetched via importCss) in a later shell-
 //                        migration phase, once window-body.css turned out to
@@ -138,15 +137,14 @@ yore-window.settling .yore-scroll {
 }
 
 /* Paper scrollbar — the APP-BODY half of the paper skin (the FRAME half —
-   titlebar/close/title-pill/resize chrome — moved into WindowSurface's own
-   FRAME_CSS in sdk/gui/window-surface.ts, since a WindowSurface's compact/
-   accent titlebar metrics are set inline at construction and can't be
+   titlebar/close/title-pill/resize chrome — moved into the frame renderer,
+   since a frame's compact/accent titlebar metrics are set during realization and can't be
    reached from an adopted stylesheet). These rules act through this
    sheet's SHADOW adoption (this file is in every app root's base
    sheets); :host-context reads the skin attribute off the light-DOM host
    — re-keyed to the tag-agnostic union so it matches BOTH a real
-   \`<yore-window>\` (the wayland compositor) and a \`.yore-window\` (WindowSurface,
-   post-3c). Same 10px shrink as the group-cluster subordinates; the thumb
+   \`<yore-window>\` (the wayland compositor) and a renderer-owned
+   \`.yore-window\` frame. Same 10px shrink as the group-cluster subordinates; the thumb
    color is the inherited --paper-thumb. Inactive papers paint the
    scrollbar transparent (not display:none) so the 10px gutter stays
    reserved and content doesn't reflow when the window toggles active. */
@@ -368,9 +366,9 @@ yore-statusbar a:hover {
    (already flagged there as reachable only for light-DOM/system toolbars,
    with \`:host([mobile])\` as the shadow-reachable form) — kept verbatim; a
    quick empirical check during the original css/window-body.css split found
-   \`:host([mobile])\` doesn't currently fire for WindowSurface-hosted
+   \`:host([mobile])\` doesn't currently fire for renderer-hosted
    toolbars either (the \`mobile\` attribute isn't stamped onto a
-   WindowSurface's body host the way yore-window.js stamps it for a real
+   frame body host the way yore-window.js stamps it for a real
    \`<yore-window>\`), which is a pre-existing gap unrelated to that file split
    — not fixed here. */
 /* .yore-scroll defaults to calc(100vh - 260px), assuming desktop chrome

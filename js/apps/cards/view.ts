@@ -5,7 +5,6 @@
 // this file only builds widgets and wires signals to it.
 
 import {
-  Window,
   Box,
   Label,
   Button,
@@ -29,7 +28,7 @@ import {
   transparentColor as transparent,
   rgbColor as rgb,
   type SelectListItem,
-  type WindowChrome,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 
@@ -441,7 +440,7 @@ function cardsView(cx: ViewCx): {
     .grow()
     .minH(0);
 
-  const win = new Window(cx.chrome).fill().bg(bgWindow()).color(fg()).child(toolbar).child(split);
+  const win = cx.window.fill().bg(bgWindow()).color(fg()).child(toolbar).child(split);
 
   // Reflect the active card into the editor fields whenever the store
   // changes. `changedCard` gates the title/notes writeback: within the SAME
@@ -500,7 +499,7 @@ function cardsView(cx: ViewCx): {
   };
 }
 
-export function buildCardsView(chrome: WindowChrome): CardsView {
-  const { focusTitle, selectCard, dispose } = mountView(chrome, cardsView);
+export function buildCardsView(window: Window): CardsView {
+  const { focusTitle, selectCard, dispose } = mountView(window, cardsView);
   return { focusTitle, selectCard, dispose };
 }

@@ -4,7 +4,7 @@
 // widget tree and owns the thin service calls (identity / presence / warnings /
 // sounds) each dialog needs.
 
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
   Box,
   Button,
@@ -13,7 +13,6 @@ import {
   Input,
   Span,
   TextArea,
-  Window,
   accentColor as accent,
   foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
@@ -58,10 +57,10 @@ export interface GetinfoViewOpts {
 
 // ── Preferences ────────────────────────────────────────────────────────────
 export function buildPrefsView(
-  chrome: WindowChrome,
+  window: Window,
   opts: PrefsViewOpts,
 ): { root: Window; dispose(): void; refresh(): void } {
-  const h = mountView(chrome, (cx: ViewCx) => {
+  const h = mountView(window, (cx: ViewCx) => {
     void cx;
     const nameInput = new Input().wFull();
     const profileInput = new TextArea().wFull().rows(3).resize("vertical");
@@ -88,7 +87,7 @@ export function buildPrefsView(
       });
     }
 
-    const root = new Window(chrome)
+    const root = window
       .w(300)
       .flexCol()
       .gap(10)
@@ -116,10 +115,10 @@ export function buildPrefsView(
 }
 // ── Edit Away Message ────────────────────────────────────────────────────────
 export function buildAwayView(
-  chrome: WindowChrome,
+  window: Window,
   opts: AwayViewOpts,
 ): { root: Window; dispose(): void; refresh(): void; focus(): void } {
-  const h = mountView(chrome, (cx: ViewCx) => {
+  const h = mountView(window, (cx: ViewCx) => {
     void cx;
     const area = new TextArea()
       .wFull()
@@ -145,7 +144,7 @@ export function buildAwayView(
       await opts.onConfirm(msg);
     }
 
-    const root = new Window(chrome)
+    const root = window
       .w(380)
       .flexCol()
       .gap(10)
@@ -177,10 +176,10 @@ export function buildAwayView(
 
 // ── Get Info ─────────────────────────────────────────────────────────────────
 export function buildGetinfoView(
-  chrome: WindowChrome,
+  window: Window,
   opts: GetinfoViewOpts,
 ): { root: Window; dispose(): void } {
-  const h = mountView(chrome, (cx: ViewCx) => {
+  const h = mountView(window, (cx: ViewCx) => {
     void cx;
     const pubkey = opts.pubkey;
     const icon = new Image().w(48).h(48);
@@ -196,7 +195,7 @@ export function buildGetinfoView(
         .child(new Span().size(11).uppercase().letterSpacing(0.06).color(fg(0.5)).text(label))
         .child(body);
 
-    const root = new Window(chrome)
+    const root = window
       .w(300)
       .flexCol()
       .gap(10)
@@ -265,7 +264,7 @@ export function buildGetinfoView(
 
 // ── Chat Invitation ──────────────────────────────────────────────────────────
 export function buildInviteView(
-  chrome: WindowChrome,
+  window: Window,
   opts: {
     fromName: string;
     roomSlug: string;
@@ -274,10 +273,10 @@ export function buildInviteView(
     onClose: () => void;
   },
 ): { root: Window; dispose(): void } {
-  const h = mountView(chrome, (cx: ViewCx) => {
+  const h = mountView(window, (cx: ViewCx) => {
     void cx;
     const roomLabel = opts.roomSlug.startsWith("#") ? opts.roomSlug : "#" + opts.roomSlug;
-    const root = new Window(chrome)
+    const root = window
       .w(300)
       .flexCol()
       .gap(10)
@@ -316,10 +315,10 @@ export function buildInviteView(
 
 // ── Join a Chat ──────────────────────────────────────────────────────────────
 export function buildJoinChatView(
-  chrome: WindowChrome,
+  window: Window,
   opts: { onJoin: (slug: string, password: string | null) => void; onClose: () => void },
 ): { root: Window; dispose(): void; focus(): void } {
-  const h = mountView(chrome, (cx: ViewCx) => {
+  const h = mountView(window, (cx: ViewCx) => {
     void cx;
     const nameInput = new Input().wFull().placeholder("#cool-lounge");
     const pwInput = new Input().wFull().password();
@@ -335,7 +334,7 @@ export function buildJoinChatView(
     }
     nameInput.onEnter(() => go());
     pwInput.onEnter(() => go());
-    const root = new Window(chrome)
+    const root = window
       .w(300)
       .flexCol()
       .gap(10)

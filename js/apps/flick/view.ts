@@ -9,7 +9,6 @@
 // capability into a retained stage without exposing a native media element.
 
 import {
-  Window,
   Box,
   Label,
   Button,
@@ -21,7 +20,7 @@ import {
   rgbColor as rgb,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { onPageHide } from "../../../sdk/platform/dom.ts";
 import { createSeekBar } from "../../components/seek-bar.ts";
@@ -41,7 +40,7 @@ const PROGRESS_MODE_KEY = "yore-flick-progress-mode"; // 'time' | 'frames'
 
 const DEFAULT_TITLE = "Star Wars";
 const DEFAULT_FILE = "movies/starwars";
-const chrome40 = accent(0.4); // --flick-chrome
+const chrome40 = accent(0.4); // --flick-window
 
 type Backend = PlaybackBackend;
 
@@ -256,7 +255,7 @@ function flickView(
 
     loading = true;
     currentFile = file || path;
-    cx.chrome.setTitle(title || "Flick");
+    cx.window.title(title || "Flick");
     setMessage("LOADING…");
 
     const callbacks = {
@@ -344,13 +343,13 @@ function flickView(
   setMessage("NO MOVIE LOADED");
 
   // ── Assembly ────────────────────────────────────────────────────────
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .fill()
     .bg(bgWindow())
     .minH(280)
     .child(stage.grow().minH(0))
     .child(transport.flexNone());
-  // Mobile: drop the desktop min-width so the transport/seek chrome fits
+  // Mobile: drop the desktop min-width so the transport/seek window fits
   // the viewport (the ASCII frame stays centered+clipped in the stage).
   if (!isMobile()) root.minW(520);
 
@@ -367,8 +366,8 @@ function flickView(
   };
 }
 
-export function buildFlickView(chrome: WindowChrome): FlickView {
-  const { openFile, loadDefaultIfIdle, pause, cleanup, dispose } = mountView(chrome, flickView);
+export function buildFlickView(window: Window): FlickView {
+  const { openFile, loadDefaultIfIdle, pause, cleanup, dispose } = mountView(window, flickView);
   return {
     openFile,
     loadDefaultIfIdle,

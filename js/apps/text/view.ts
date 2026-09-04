@@ -2,7 +2,7 @@
 // read-only / session banner, the CodeMirror editor split against a live
 // markdown/html preview, and the yore-statusbar (line/col + word/char counts, a
 // preview-toggle eye, and the collab share-status chip). Everything ELSE about
-// a Text window (file load/save, document-window chrome, collab session, peer
+// a Text window (file load/save, document-window window, collab session, peer
 // windows, followById) is lifecycle driven by index.ts over this file's small
 // imperative handle. Pure filename→kind / counting logic lives in text-model.ts.
 //
@@ -10,7 +10,6 @@
 // inline style; colors come from the token helpers so dark mode flips for free.
 
 import {
-  Window,
   Box,
   Label,
   GhostButton,
@@ -28,7 +27,7 @@ import {
   type ShareStatusInfo,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import {
   SPLIT_KEY,
@@ -75,7 +74,7 @@ export interface TextViewHandle {
   dispose(): void;
 }
 
-function textView(chrome: WindowChrome, opts: TextViewOpts): Omit<TextViewHandle, "dispose"> {
+function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dispose"> {
   const bannerText = signal<string | null>(null);
   const previewVisible = signal(false);
   const previewToggleVisible = signal(false);
@@ -143,13 +142,7 @@ function textView(chrome: WindowChrome, opts: TextViewOpts): Omit<TextViewHandle
     .child(previewToggle)
     .child(shareStatus);
 
-  const root = new Window(chrome)
-    .flexCol()
-    .fill()
-    .bg(bgWindow())
-    .child(banner)
-    .child(split)
-    .child(statusbar);
+  const root = window.flexCol().fill().bg(bgWindow()).child(banner).child(split).child(statusbar);
 
   return {
     root,
@@ -174,6 +167,6 @@ function textView(chrome: WindowChrome, opts: TextViewOpts): Omit<TextViewHandle
   };
 }
 
-export function buildTextView(chrome: WindowChrome, opts: TextViewOpts): TextViewHandle {
-  return mountView(chrome, (cx) => textView(cx.chrome, opts));
+export function buildTextView(window: Window, opts: TextViewOpts): TextViewHandle {
+  return mountView(window, (cx) => textView(cx.window, opts));
 }

@@ -1,9 +1,8 @@
 // Sync settings — create/join/leave synced folders; copy invite links.
 
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Label,
   Span,
@@ -203,11 +202,11 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
         .bindText(computed(() => status.get())),
     );
 
-  const root = new Window(cx.chrome).title("Sync").child(body);
+  const root = cx.window.title("Sync").child(body);
   return { root, refresh };
 }
 
-export function buildSyncView(chrome: WindowChrome, hooks: Hooks): SyncView {
-  const { refresh, dispose } = mountView(chrome, (cx) => syncView(cx, hooks));
+export function buildSyncView(window: Window, hooks: Hooks): SyncView {
+  const { refresh, dispose } = mountView(window, (cx) => syncView(cx, hooks));
   return { refresh, dispose };
 }

@@ -23,7 +23,7 @@ import { alertDialog, promptDialog } from "../../dialog.ts";
 import { loadDocument } from "./pdf-engine.ts";
 import { clampScale, nextZoom, parsePageInput, findMatches, snippet, formatZoom } from "./store.ts";
 import { PDF_THUMB_WIDTH } from "../../../sdk/gui/toolkit.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { ViewerViewHandle, SearchMatchItem } from "./view.ts";
 
 const MAX_DPR = 2; // cap canvas backing scale to bound memory
@@ -112,7 +112,7 @@ export interface ViewerEngine {
   dispose(): void;
 }
 
-export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle): ViewerEngine {
+export function mountViewerEngine(window: Window, view: ViewerViewHandle): ViewerEngine {
   const host = view.pages.connect(view.thumbnails);
 
   const v = {
@@ -249,7 +249,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     view.searchQuery.set("");
     renderResults();
 
-    chrome.setTitle(basename(path));
+    window.title(basename(path));
 
     // Builds all slots + a fresh (not-yet-observing) IntersectionObserver —
     // see pdfjs.ts's module header for why observation starts only after the
@@ -662,7 +662,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
     host.applyHighlights(pageIdx, v.search.query, currentOcc, findMatches);
   }
 
-  // ── Panels / chrome ─────────────────────────────────────────────
+  // ── Panels / window ─────────────────────────────────────────────
 
   function toggleSidebar(): void {
     view.sidebarCollapsed.set(!view.sidebarCollapsed.get());
@@ -687,7 +687,7 @@ export function mountViewerEngine(chrome: WindowChrome, view: ViewerViewHandle):
   const disposeScroll = host.onScroll(onScroll);
   const disposeResize = host.onContainerResize(() => scheduleFit());
 
-  chrome.onKey(onKey);
+  window.onKey(onKey);
   syncZoomSelect();
 
   function onKey(e: {

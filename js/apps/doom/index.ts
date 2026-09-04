@@ -35,8 +35,8 @@ export function create() {
       minWidth: 420,
       minHeight: 340,
     },
-    (chrome) => {
-      const view = buildDoomView(chrome);
+    (window) => {
+      const view = buildDoomView(window);
       driver = createDoomDriver(view.stage);
       return { driver: () => driver! };
     },

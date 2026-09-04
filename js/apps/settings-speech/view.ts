@@ -7,9 +7,8 @@
 // stay in sync.
 
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Label,
   Span,
@@ -276,7 +275,7 @@ function speechView(
     .child(voicePage)
     .child(alertsPage);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .title("Speech")
     .gap(10)
     .padY(12)
@@ -305,8 +304,8 @@ function speechView(
   return { root, refresh, stop, disposeVoice };
 }
 
-export function buildSpeechView(chrome: WindowChrome): SpeechView {
-  const { refresh, stop, disposeVoice, dispose } = mountView(chrome, (cx) => speechView(cx));
+export function buildSpeechView(window: Window): SpeechView {
+  const { refresh, stop, disposeVoice, dispose } = mountView(window, (cx) => speechView(cx));
   return {
     refresh,
     stop,

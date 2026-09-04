@@ -1,22 +1,14 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
-import { signal } from "../../../sdk/gui/reactive.ts";
 import type { WidgetEvent } from "../../../sdk/platform/renderer/types.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import { Window } from "../../../sdk/gui/toolkit.ts";
 import { buildSettingsView, type SettingsResult } from "./settings-view.ts";
 
-function retainedChrome(renderer: RecordingRenderer): WindowChrome {
-  return {
-    root: null as never,
-    mountWidget(root: WidgetNode) {
-      const mounted = root.mount(renderer, "machines-settings-window");
-      return () => mounted.dispose();
-    },
-    setTitle() {},
-    onKey() {},
-    activate() {},
-    visible: signal(true),
-  };
+function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
+  const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
+  const mounted = root.mount(renderer, target);
+  root.own(() => mounted.unmount());
+  return root;
 }
 
 function descendants(root: WidgetNode): WidgetNode[] {
@@ -41,7 +33,7 @@ test("Machines Settings retains backend-defined controls and submits their real 
   let result: SettingsResult | null = null;
   let cancelled = 0;
   let reset = 0;
-  const view = buildSettingsView(retainedChrome(renderer), {
+  const view = buildSettingsView(recordingWindow(renderer), {
     vmName: "Proof VM",
     fields: [
       {

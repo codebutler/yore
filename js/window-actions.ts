@@ -50,7 +50,7 @@ import { taskButtonControlId } from "./taskbar/window-identity.ts";
 // Type-only: the frame widget's intent surface (`bindWindowFrameActions`
 // below) and the menu-item shape. The runtime objects arrive as parameters /
 // through the lazy menu import — no static runtime edge into sdk/gui.
-import type { WindowSurface } from "../sdk/gui/window-surface.ts";
+import type { Window } from "../sdk/gui/toolkit.ts";
 import type { MenuItem } from "../sdk/gui/menu.ts";
 
 const FADE_MS = 150;
@@ -1015,11 +1015,24 @@ function openWindowSnapMenu(
  * Bind this module's actions onto a freshly-mounted window frame's intents.
  * Called by app-mount's `doMountWindow` for every window.
  */
-export function bindWindowFrameActions(surface: WindowSurface, frame: WindowHandle): void {
-  surface.onCloseIntent(() => void closeWindow(frame));
-  surface.onMinimizeIntent(() => minimizeWindow(frame));
-  surface.onMaximizeIntent(() => toggleMaximize(frame));
-  surface.onSnapMenuIntent((anchor) => openWindowSnapMenu(frame, anchor));
+export function bindWindowFrameActions(window: Window, frame: WindowHandle): void {
+  window.onFrameEvent((event) => {
+    if (event.type !== "intent") return;
+    switch (event.intent.type) {
+      case "close":
+        void closeWindow(frame);
+        break;
+      case "minimize":
+        minimizeWindow(frame);
+        break;
+      case "maximize":
+        toggleMaximize(frame);
+        break;
+      case "snap-menu":
+        openWindowSnapMenu(frame, event.intent.anchor);
+        break;
+    }
+  });
 }
 
 // Restore a window's inline geometry to the rect stashed before it was

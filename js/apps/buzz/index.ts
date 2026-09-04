@@ -191,7 +191,7 @@ export function create() {
           center: true,
           onClose: () => quitApp("buzz"),
         },
-        (chrome) => buildSignonView(chrome, { onSignOn: doSignOn, initialName }),
+        (window) => buildSignonView(window, { onSignOn: doSignOn, initialName }),
       );
       signonWin = win;
       signonHandle = value as SignonHandle;
@@ -266,8 +266,8 @@ export function create() {
           height: 420,
           onClose: () => hide(),
         },
-        (chrome) =>
-          buildBuddyListView(chrome, {
+        (window) =>
+          buildBuddyListView(window, {
             store,
             cb: buddyCallbacks,
             readActivity: () => activityProp.get(),
@@ -392,7 +392,7 @@ export function create() {
         width: 440,
         height: 380,
       },
-      (chrome) => buildImView(chrome, { store, pubkey, cb: imCallbacks }),
+      (window) => buildImView(window, { store, pubkey, cb: imCallbacks }),
     );
     const winEl = win;
     imWins.set(pubkey, winEl);
@@ -432,7 +432,7 @@ export function create() {
         width: 600,
         height: 420,
       },
-      (chrome) => buildRoomView(chrome, { store, slug, cb: roomCallbacks }),
+      (window) => buildRoomView(window, { store, slug, cb: roomCallbacks }),
     );
     const winEl = win;
     roomWins.set(slug, winEl);
@@ -520,8 +520,8 @@ export function create() {
           noResize: true,
           onClose: () => hideWindowGroup(prefsWin),
         },
-        (chrome) =>
-          buildPrefsView(chrome, {
+        (window) =>
+          buildPrefsView(window, {
             read: readPrefsSnapshot,
             onSave: async (next) => {
               if (next.screenName) await setScreenName(next.screenName);
@@ -554,8 +554,8 @@ export function create() {
           noResize: true,
           onClose: () => hideWindowGroup(awayWin),
         },
-        (chrome) =>
-          buildAwayView(chrome, {
+        (window) =>
+          buildAwayView(window, {
             read: () => String(currentIdentity()?.prefs?.awayMessage || ""),
             onConfirm: async (message) => {
               await setPref("awayMessage", message);
@@ -585,8 +585,8 @@ export function create() {
           noResize: true,
           onClose: () => hideWindowGroup(joinWin),
         },
-        (chrome) =>
-          buildJoinChatView(chrome, {
+        (window) =>
+          buildJoinChatView(window, {
             onJoin: (slug, pw) => void openRoomWindow(slug, pw),
             onClose: () => hideWindowGroup(joinWin),
           }),
@@ -609,8 +609,8 @@ export function create() {
         noMaximize: true,
         noResize: true,
       },
-      (chrome) =>
-        buildGetinfoView(chrome, {
+      (window) =>
+        buildGetinfoView(window, {
           pubkey,
           screenName: rec?.screenName,
           status: rec?.status,
@@ -638,8 +638,8 @@ export function create() {
         noMaximize: true,
         noResize: true,
       },
-      (chrome) =>
-        buildInviteView(chrome, {
+      (window) =>
+        buildInviteView(window, {
           fromName: info.fromName,
           roomSlug: info.roomSlug,
           password: info.password,

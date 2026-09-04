@@ -1,10 +1,9 @@
-// Archiver's chrome — toolbar, in-archive path bar, entry table, status bar,
+// Archiver's window — toolbar, in-archive path bar, entry table, status bar,
 // and the preview overlay — built on the retained sdk/gui toolkit. All state comes
 // from store.ts; this file only builds widgets and wires clicks/signals.
 
 import {
   LabeledToolButton,
-  Window,
   Box,
   Label,
   Span,
@@ -28,7 +27,7 @@ import {
   transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, effect } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import type { ArchiverStore, ArcRow } from "./store.ts";
 import { formatSize, entryVisual, formatDate } from "./tree.ts";
@@ -62,11 +61,11 @@ function crumbButton(label: string, icon: string | null, onClick: () => void): G
   return b;
 }
 
-export function buildArchiverView(chrome: WindowChrome, store: ArchiverStore): ArchiverViewHandle {
-  return mountView(chrome, () => archiverView(chrome, store));
+export function buildArchiverView(window: Window, store: ArchiverStore): ArchiverViewHandle {
+  return mountView(window, () => archiverView(window, store));
 }
 
-function archiverView(chrome: WindowChrome, store: ArchiverStore): { root: Window } {
+function archiverView(window: Window, store: ArchiverStore): { root: Window } {
   // ── Toolbar ──────────────────────────────────────────────────────
   const openBtn = toolButton("folder", "Open", () => void store.openViaPicker());
   const extractBtn = toolButton("download", "Extract", () => void store.doExtract());
@@ -349,7 +348,7 @@ function archiverView(chrome: WindowChrome, store: ArchiverStore): { root: Windo
     .child(previewBody);
   preview.bindVisible(computed(() => store.preview.get().kind !== "none"));
 
-  const root = new Window(chrome)
+  const root = window
     .fill()
     .minH(0)
     .relative()

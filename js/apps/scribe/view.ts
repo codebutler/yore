@@ -7,7 +7,6 @@
 
 import {
   SectionHeader,
-  Window,
   Box,
   Span,
   Toolbar,
@@ -37,7 +36,7 @@ import {
   type Signal,
   type ReadSignal,
 } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { ThemeColor } from "../../../sdk/platform/renderer/types.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
@@ -283,7 +282,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   // Mono) never actually painted in the classic — `input[type="text"]`'s
   // global base.css rule (0-1-1 specificity) beat the app's class (0-1-0),
   // so the REPL input rendered as an ordinary form field: the Input widget's
-  // default chrome IS that base.css recipe, so only the few properties base
+  // default window IS that base.css recipe, so only the few properties base
   // Input sets DIFFERENTLY need overriding (confirmed against the classic's
   // getComputedStyle rather than its dead stylesheet).
   const replInput = new Input()
@@ -378,7 +377,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .child(new Span("·").mL(8).mR(8).opacity(0.4))
     .child(new Span().bindText(statusLineText));
 
-  const root = new Window(cx.chrome).fill().child(toolbar).child(mainSplit).child(statusBar);
+  const root = cx.window.fill().child(toolbar).child(mainSplit).child(statusBar);
 
   return {
     root,
@@ -422,6 +421,6 @@ function statusColor(state: "running" | "error" | null): ThemeColor {
 
 export type ScribeView = ReturnType<typeof scribeView>;
 
-export function buildScribeView(chrome: WindowChrome, opts: ScribeViewOpts): ScribeView {
-  return mountView(chrome, (cx) => scribeView(cx, opts));
+export function buildScribeView(window: Window, opts: ScribeViewOpts): ScribeView {
+  return mountView(window, (cx) => scribeView(cx, opts));
 }

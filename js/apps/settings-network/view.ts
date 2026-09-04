@@ -6,9 +6,8 @@
 // status bar driven by the vnet bus topic.
 
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Label,
   Widget,
@@ -898,7 +897,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     return `Gateway ${s.gateway}${v6} — ${portCount} port${portCount !== 1 ? "s" : ""}, ${leaseCount} lease${leaseCount !== 1 ? "s" : ""}${waitingNote}`;
   });
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .title("TCP/IP")
     .fill()
     .clip()
@@ -937,7 +936,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   return { root, refresh };
 }
 
-export function buildNetworkView(chrome: WindowChrome, hooks: Hooks): NetworkView {
-  const { refresh, dispose } = mountView(chrome, (cx) => networkView(cx, hooks));
+export function buildNetworkView(window: Window, hooks: Hooks): NetworkView {
+  const { refresh, dispose } = mountView(window, (cx) => networkView(cx, hooks));
   return { refresh, dispose };
 }

@@ -26,6 +26,7 @@ import {
   Span,
   hexColor as hex,
   rgbColor as rgb,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 
 export interface ScummvmDriver {
@@ -34,10 +35,7 @@ export interface ScummvmDriver {
   teardown(): void;
 }
 
-export function createScummvmDriver(
-  container: Box,
-  chrome: { setTitle(title: string): void },
-): ScummvmDriver {
+export function createScummvmDriver(container: Box, window: Window): ScummvmDriver {
   let engineCanvas: Canvas | null = null;
   const stage = new Box()
     .relative()
@@ -220,7 +218,7 @@ export function createScummvmDriver(
         const engine = await import("./engine.ts");
         await engine.bootEngine({
           host: canvas,
-          onTitle: (title) => chrome.setTitle(title),
+          onTitle: (title) => window.title(title),
           onProgress: ({ label: text, received, total }) => {
             progressLabel.text(text);
             if (total) progressBar.value(Math.min(100, Math.round((received / total) * 100)));

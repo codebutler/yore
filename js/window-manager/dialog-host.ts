@@ -146,10 +146,8 @@ const DIALOG_HOST_CSS = `
  * PARENT's titlebar as a borderless panel. Hide the sheet's titlebar entirely;
  * a sheet is dismissed via its own buttons, Esc, or clicking the dimmed parent
  * area (buttonless sheets rely on the latter two).
- * !important: the WindowSurface titlebar's display: flex is set INLINE at
- * construction (.flexRow()), which beats any stylesheet rule of plain
- * specificity — same reasoning as sdk/gui/window-surface.ts's FRAME_CSS
- * paper-skin rules. */
+ * !important: the frame titlebar's display: flex is set inline during
+ * realization, which beats any stylesheet rule of plain specificity. */
 .yore-window.yore-dialog-sheet yore-titlebar { display: none !important; }
 `;
 
@@ -499,8 +497,8 @@ function trapTab(host: HTMLElement) {
 
 // createModalHost() — build the fixed-position host div + its backdrop
 // child and append to <body>, empty. Called BEFORE the window's shadow root
-// is attached (app-mount.js passes this straight to WindowSurface's
-// `mountToContent(host)` as the shadow's final resting parent) so the
+// is attached (app-mount.ts mounts the semantic Window straight into this
+// host as the shadow's final resting parent) so the
 // window mounts directly into its real home — no detached-fragment scratch
 // mount + reparent needed (that dance only existed to satisfy native
 // <dialog>'s call-order requirement around showModal()).
@@ -517,7 +515,7 @@ export function createModalHost() {
 
 // hostModal(win, host, { onDismiss }) — `win` (an already-built yore-window)
 // must already be a child of `host` (mounted via createModalHost() +
-// WindowSurface#mountToContent(host)). Wires up modality — centering,
+// semantic Window mount). Wires up modality — centering,
 // inert-outside, focus trap, Esc, backdrop-click, focus restore — and
 // returns a teardown fn. onDismiss fires for Esc / backdrop-click (the
 // user-initiated cancel paths); the caller decides what value that resolves

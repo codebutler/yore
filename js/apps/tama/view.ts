@@ -14,14 +14,13 @@ import {
   Spacer,
   StatusBar,
   StatusToggle,
-  Window,
   accentColor as accent,
   rgbColor as rgb,
   type CanvasPrimitive,
   type DragSample,
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, effect } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { TamaStore, type TamaFrame } from "./store.ts";
 
@@ -37,7 +36,7 @@ const BW = LCD_W + MARGIN * 2; // 171
 const BH = BAND_H * 2 + LCD_H + MARGIN * 4; // 147
 
 // The P1's screen colors are the device's, not the OS theme's — a deliberate
-// single look, like DOOM's canvas (CLAUDE.md's theme rule is for UI chrome).
+// single look, like DOOM's canvas (CLAUDE.md's theme rule is for UI window).
 const LCD_BG = rgb(170, 184, 148);
 const LCD_GHOST = rgb(30, 42, 24, 0.08);
 const LCD_ON = rgb(30, 42, 24);
@@ -220,7 +219,7 @@ function tamaView(cx: ViewCx): TamaView {
         .child(deviceButton(store, "C", 2)),
     );
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .title("Tama")
     .child(new Box().grow(1).flexCol().items("center").justify("center").p(12).child(shell))
     .child(
@@ -252,8 +251,8 @@ function tamaView(cx: ViewCx): TamaView {
   return { root, store, dispose: () => store.dispose() };
 }
 
-export function buildTamaView(chrome: WindowChrome): TamaView {
-  const { root, store, dispose } = mountView(chrome, tamaView);
+export function buildTamaView(window: Window): TamaView {
+  const { root, store, dispose } = mountView(window, tamaView);
   let disposed = false;
   return {
     root,

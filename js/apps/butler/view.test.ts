@@ -1,23 +1,15 @@
 import { expect, test } from "bun:test";
-import { signal } from "../../../sdk/gui/reactive.ts";
 import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent, WidgetId } from "../../../sdk/platform/renderer/types.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import { Window } from "../../../sdk/gui/toolkit.ts";
 import { createButlerStore } from "./store.ts";
 import { buildButlerView } from "./view.ts";
 
-function retainedChrome(renderer: RecordingRenderer): WindowChrome {
-  return {
-    root: null as never,
-    mountWidget(root: WidgetNode) {
-      const mounted = root.mount(renderer, "butler-window");
-      return () => mounted.dispose();
-    },
-    setTitle() {},
-    onKey() {},
-    activate() {},
-    visible: signal(true),
-  };
+function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
+  const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
+  const mounted = root.mount(renderer, target);
+  root.own(() => mounted.unmount());
+  return root;
 }
 
 function descendants(root: WidgetNode): WidgetNode[] {
@@ -41,7 +33,7 @@ test("Butler is one retained tree with bounded input and a flow-sized chevron", 
   const renderer = new RecordingRenderer();
   const store = createButlerStore();
   const sends: string[] = [];
-  const view = buildButlerView(retainedChrome(renderer), {
+  const view = buildButlerView(recordingWindow(renderer), {
     store,
     onSend: (text) => sends.push(text),
     onEscape() {},

@@ -1,7 +1,7 @@
 // WASM-4 retained window view. The app composes a semantic console widget;
 // native launcher/player realization stays renderer-private.
 
-import { Window, Wasm4Console, type WindowChrome } from "../../../sdk/gui/toolkit.ts";
+import { Wasm4Console, type Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
 export interface Wasm4View {
@@ -12,11 +12,11 @@ export interface Wasm4View {
 function wasm4View(cx: ViewCx): Wasm4View {
   const console = new Wasm4Console().fill();
   return {
-    root: new Window(cx.chrome).fill().child(console),
+    root: cx.window.fill().child(console),
     console,
   };
 }
 
-export function buildWasm4View(chrome: WindowChrome): Wasm4View {
-  return mountView(chrome, wasm4View);
+export function buildWasm4View(window: Window): Wasm4View {
+  return mountView(window, wasm4View);
 }

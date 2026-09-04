@@ -3,9 +3,8 @@
 // semantic values/actions. No native host or mixed retained/DOM subtree exists.
 
 import { mountView } from "../../../sdk/gui/view.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Canvas,
   Button,
@@ -80,8 +79,8 @@ const noActions: ChopperViewActions = {
   onOrder: () => {},
 };
 
-export function buildChopperView(chrome: WindowChrome): ChopperView {
-  return mountView(chrome, () => {
+export function buildChopperView(window: Window): ChopperView {
+  return mountView(window, () => {
     let actions = noActions;
     let lobbyHostAction = () => {};
     let lobbyLeaveAction = () => {};
@@ -373,7 +372,7 @@ export function buildChopperView(chrome: WindowChrome): ChopperView {
         base.root,
       ]);
 
-    const root = new Window(chrome)
+    const root = window
       .fill()
       .minW(640)
       .minH(400)

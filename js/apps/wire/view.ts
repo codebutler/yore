@@ -1,4 +1,4 @@
-// view.ts — Wire's toolkit UI. The window chrome (5-tab strip) and every pane
+// view.ts — Wire's toolkit UI. The window window (5-tab strip) and every pane
 // (Search, Hot List, Library, Transfer, Lobby) are toolkit widgets driven by
 // the reactive store (store.ts). Search results, the shared-folder roots table,
 // and the two transfer tables are `DataTable`s (they're genuinely tabular —
@@ -29,9 +29,8 @@ import {
   rgbColor as rgb,
   transparentColor as transparent,
   windowColor as bgWindow,
-  Window,
 } from "../../../sdk/gui/toolkit.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
 import { pickPath } from "../../file-picker.ts";
@@ -65,8 +64,8 @@ export interface WireViewHandle {
   dispose(): void;
 }
 
-export function buildWireView(chrome: WindowChrome, opts: WireViewOpts): WireViewHandle {
-  const h = mountView(chrome, (cx) => wireView(cx, opts));
+export function buildWireView(window: Window, opts: WireViewOpts): WireViewHandle {
+  const h = mountView(window, (cx) => wireView(cx, opts));
   return { root: h.root, dispose: h.dispose };
 }
 
@@ -834,7 +833,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .child(transferPane)
     .child(lobbyPane);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .flexCol()
     .fill()
     .bg(fg(0.04))

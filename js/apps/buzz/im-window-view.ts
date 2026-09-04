@@ -19,9 +19,8 @@ import {
   hexColor as hex,
   transparentColor as transparent,
   windowColor as bgWindow,
-  Window,
 } from "../../../sdk/gui/toolkit.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { createComposer } from "./buzz-window.ts";
 import { receiptGlyph, smileyTokens } from "./buzz-model.ts";
 import type { Body, ImMsg, BuzzStore } from "./store.ts";
@@ -45,8 +44,8 @@ export interface ImViewHandle {
   markRead(): void;
 }
 
-export function buildImView(chrome: WindowChrome, opts: ImViewOpts): ImViewHandle {
-  const h = mountView(chrome, () => imView(chrome, opts));
+export function buildImView(window: Window, opts: ImViewOpts): ImViewHandle {
+  const h = mountView(window, () => imView(window, opts));
   return { root: h.root, dispose: h.dispose, focusInput: h.focusInput, markRead: h.markRead };
 }
 
@@ -80,7 +79,7 @@ interface Internal {
   markRead(): void;
 }
 
-function imView(chrome: WindowChrome, opts: ImViewOpts): Internal {
+function imView(window: Window, opts: ImViewOpts): Internal {
   const { store, pubkey, cb } = opts;
   const convo = store.imConvo(pubkey);
 
@@ -339,16 +338,16 @@ function imView(chrome: WindowChrome, opts: ImViewOpts): Internal {
     .child(actionBtn("send", "Send", () => void doSend(), true));
 
   // Keep the window title in sync with the peer's screen name.
-  effect(() => chrome.setTitle(convo.screenName.get()));
+  effect(() => window.title(convo.screenName.get()));
 
   // Fire read receipts whenever the thread changes while the window is visible,
   // and on the initial visible pass.
   effect(() => {
     convo.messages.get();
-    if (chrome.visible.get()) void store.emitReadReceipts(pubkey);
+    if (window.visible.get()) void store.emitReadReceipts(pubkey);
   });
 
-  const root = new Window(chrome)
+  const root = window
     .fill()
     .child(log)
     .child(typing)

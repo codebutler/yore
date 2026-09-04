@@ -5,12 +5,11 @@ import {
   CodeBlock,
   Span,
   StatusBar,
-  Window,
   windowColor as bgWindow,
   dangerColor as danger,
   foregroundColor as fg,
 } from "../../../../sdk/gui/toolkit.ts";
-import type { WindowChrome } from "../../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../../sdk/gui/view.ts";
 
 export interface ConsoleViewHandle {
@@ -21,8 +20,8 @@ export interface ConsoleViewHandle {
   dispose(): void;
 }
 
-export function buildConsoleView(chrome: WindowChrome): ConsoleViewHandle {
-  return mountView(chrome, () => {
+export function buildConsoleView(window: Window): ConsoleViewHandle {
+  return mountView(window, () => {
     const log = new CodeBlock()
       .grow()
       .minH(0)
@@ -35,11 +34,7 @@ export function buildConsoleView(chrome: WindowChrome): ConsoleViewHandle {
       .selectable()
       .color(fg());
     const stats = new Span();
-    const root = new Window(chrome)
-      .fill()
-      .bg(bgWindow())
-      .child(log)
-      .child(new StatusBar().child(stats));
+    const root = window.fill().bg(bgWindow()).child(log).child(new StatusBar().child(stats));
 
     return {
       root,

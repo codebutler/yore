@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
-import { signal } from "../../../sdk/gui/reactive.ts";
 import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../../sdk/platform/renderer/types.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import { Window } from "../../../sdk/gui/toolkit.ts";
 import {
   buildAwayView,
   buildGetinfoView,
@@ -11,18 +10,11 @@ import {
   buildPrefsView,
 } from "./dialogs.ts";
 
-function retainedChrome(renderer: RecordingRenderer, target: string): WindowChrome {
-  return {
-    root: null as never,
-    mountWidget(root: WidgetNode) {
-      const mounted = root.mount(renderer, target);
-      return () => mounted.dispose();
-    },
-    setTitle() {},
-    onKey() {},
-    activate() {},
-    visible: signal(true),
-  };
+function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
+  const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
+  const mounted = root.mount(renderer, target);
+  root.own(() => mounted.unmount());
+  return root;
 }
 
 function descendants(root: WidgetNode): WidgetNode[] {
@@ -50,7 +42,7 @@ test("Buzz utility dialogs retain controls, callbacks, semantic styling, and dis
   const joinRenderer = new RecordingRenderer();
   const renderers = [prefsRenderer, awayRenderer, getinfoRenderer, inviteRenderer, joinRenderer];
   const calls: string[] = [];
-  const prefs = buildPrefsView(retainedChrome(prefsRenderer, "prefs"), {
+  const prefs = buildPrefsView(recordingWindow(prefsRenderer, "prefs"), {
     read: () => ({
       screenName: "Alyx",
       profile: "Resistance messenger",
@@ -61,12 +53,12 @@ test("Buzz utility dialogs retain controls, callbacks, semantic styling, and dis
     onSave: (next) => calls.push(`save:${JSON.stringify(next)}`),
     onClose: () => calls.push("prefs-close"),
   });
-  const away = buildAwayView(retainedChrome(awayRenderer, "away"), {
+  const away = buildAwayView(recordingWindow(awayRenderer, "away"), {
     read: () => "At lunch",
     onConfirm: (message) => calls.push(`away:${message}`),
     onClose: () => calls.push("away-close"),
   });
-  const getinfo = buildGetinfoView(retainedChrome(getinfoRenderer, "getinfo"), {
+  const getinfo = buildGetinfoView(recordingWindow(getinfoRenderer, "getinfo"), {
     pubkey: "a".repeat(64),
     screenName: "Alyx",
     status: "available",
@@ -74,14 +66,14 @@ test("Buzz utility dialogs retain controls, callbacks, semantic styling, and dis
     iconSvg: Promise.resolve('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
     warningLevel: Promise.resolve(42),
   });
-  const invite = buildInviteView(retainedChrome(inviteRenderer, "invite"), {
+  const invite = buildInviteView(recordingWindow(inviteRenderer, "invite"), {
     fromName: "Alyx",
     roomSlug: "retained-lounge",
     password: "secret",
     onAccept: ({ roomSlug, password }) => calls.push(`accept:${roomSlug}:${password}`),
     onClose: () => calls.push("invite-close"),
   });
-  const join = buildJoinChatView(retainedChrome(joinRenderer, "join"), {
+  const join = buildJoinChatView(recordingWindow(joinRenderer, "join"), {
     onJoin: (slug, password) => calls.push(`join:${slug}:${password}`),
     onClose: () => calls.push("join-close"),
   });

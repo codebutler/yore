@@ -1,4 +1,4 @@
-// Retro body view — the toolkit chrome for the emulator window: a classic
+// Retro body view — the toolkit window for the emulator window: a classic
 // Win32-style menubar (File / Emulation / Help, each a MenuButton owning its own
 // popup) over the game stage host, with a status bar below. The stage itself (the
 // launch view, the per-game EmulatorJS frame, and the postMessage bridge) is the
@@ -6,7 +6,6 @@
 // token colors only.
 
 import {
-  Window,
   Box,
   Toolbar,
   MenuButton,
@@ -15,7 +14,7 @@ import {
   foregroundColor as fg,
   hexColor as hex,
   windowColor as bgWindow,
-  type WindowChrome,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
@@ -28,7 +27,7 @@ export interface RetroViewOpts {
 export interface RetroView {
   root: Window;
   stageHost: Box;
-  parentWindow: unknown;
+  parentWindow: Window;
   setStatus(text: string): void;
   dispose(): void;
 }
@@ -49,7 +48,7 @@ function retroView(cx: ViewCx, opts: RetroViewOpts): RetroViewBody {
 
   const statusbar = new StatusBar().bindText(status);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .flexCol()
     .fill()
     .bg(bgWindow())
@@ -61,11 +60,11 @@ function retroView(cx: ViewCx, opts: RetroViewOpts): RetroViewBody {
   return {
     root,
     stageHost,
-    parentWindow: cx.chrome.host ?? null,
+    parentWindow: cx.window,
     setStatus: (text) => status.set(text),
   };
 }
 
-export function buildRetroView(chrome: WindowChrome, opts: RetroViewOpts): RetroView {
-  return mountView(chrome, (cx) => retroView(cx, opts));
+export function buildRetroView(window: Window, opts: RetroViewOpts): RetroView {
+  return mountView(window, (cx) => retroView(cx, opts));
 }

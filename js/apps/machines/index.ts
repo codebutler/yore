@@ -11,7 +11,7 @@
 // resolution, and finding the manager window by its `name` attribute all
 // live in screen-host.ts too — also DOM-free now (#627 Phase 3 §3), driven
 // entirely through sdk/platform/dom.ts's opaque-handle helpers. The reactive
-// chrome lives in view.ts/gallery-view.ts/vm-view.ts.
+// window lives in view.ts/gallery-view.ts/vm-view.ts.
 
 import {
   toolkitApp,
@@ -460,8 +460,8 @@ export function createMachines() {
         minWidth: 360,
         minHeight: 280,
       },
-      (chrome) =>
-        buildGalleryView(chrome, {
+      (window) =>
+        buildGalleryView(window, {
           entries,
           engineOptions,
           onCancel: () => closeWindow(win),
@@ -552,8 +552,8 @@ export function createMachines() {
         minWidth: 320,
         minHeight: 260,
       },
-      (chrome) =>
-        buildSettingsView(chrome, {
+      (window) =>
+        buildSettingsView(window, {
           vmName: vm.name,
           fields,
           initial,
@@ -621,8 +621,8 @@ export function createMachines() {
             minWidth: 360,
             minHeight: 160,
           },
-          (chrome) =>
-            buildDownloadView(chrome, {
+          (window) =>
+            buildDownloadView(window, {
               imageName: asset.name,
               size: asset.size,
               resumeBytes,
@@ -682,8 +682,8 @@ export function createMachines() {
         minWidth: 380,
         minHeight: 220,
       },
-      (chrome) =>
-        buildImagesView(chrome, {
+      (window) =>
+        buildImagesView(window, {
           onClose: () => closeWindow(win),
           onRemove: (row) => void remove(row),
         }),
@@ -767,8 +767,8 @@ export function createMachines() {
         minWidth: 360,
         minHeight: 280,
       },
-      (chrome) =>
-        buildVmView(chrome, {
+      (window) =>
+        buildVmView(window, {
           onPause: () => {
             if (!handle) return;
             paused = !paused;
@@ -1075,8 +1075,8 @@ export function createMachines() {
       minWidth: 480,
       minHeight: 300,
     },
-    (chrome) => {
-      view = buildMachinesView(chrome, {
+    (window) => {
+      view = buildMachinesView(window, {
         onNew: () => openGallery(),
         onSettings: () => openSettings(),
         onStart: () => bootVm(view?.selectedId.get() ?? null),

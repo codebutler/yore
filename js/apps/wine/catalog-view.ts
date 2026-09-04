@@ -6,7 +6,6 @@
 // index.ts via callbacks.
 
 import {
-  Window,
   Box,
   Label,
   Toolbar,
@@ -22,7 +21,7 @@ import {
   windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import type { WineDemo } from "./catalog.ts";
 import { boxedPackageForDemo } from "./engines/boxed/packages.ts";
@@ -61,7 +60,7 @@ export interface DemosViewHandle {
 
 const ALL = "__all__";
 
-function demosView(chrome: WindowChrome, opts: DemosViewOpts): Omit<DemosViewHandle, "dispose"> {
+function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "dispose"> {
   const rows = signal<DemoRow[]>([]);
   const group = signal<string>(ALL);
   const query = signal<string>("");
@@ -183,7 +182,7 @@ function demosView(chrome: WindowChrome, opts: DemosViewOpts): Omit<DemosViewHan
     min: 120,
   }).grow();
 
-  const root = new Window(chrome).fill().bg(bgWindow()).child(split).child(statusbar);
+  const root = window.fill().bg(bgWindow()).child(split).child(statusbar);
 
   // The one data feed (replaces bindData): repaint on filter/rows change AND
   // on selection change, since rowClass is only read at render time.
@@ -203,6 +202,6 @@ function demosView(chrome: WindowChrome, opts: DemosViewOpts): Omit<DemosViewHan
   };
 }
 
-export function buildDemosView(chrome: WindowChrome, opts: DemosViewOpts): DemosViewHandle {
-  return mountView(chrome, () => demosView(chrome, opts));
+export function buildDemosView(window: Window, opts: DemosViewOpts): DemosViewHandle {
+  return mountView(window, () => demosView(window, opts));
 }

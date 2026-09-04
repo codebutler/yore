@@ -1,6 +1,6 @@
 // Cam — webcam piped through a selectable retro filter. Single-instance
 // window. DOM-free (#627 Phase 3 §4): the view (view.ts) builds the toolkit
-// chrome, the driver (cam-window.ts) drives the webcam pipeline (canvas /
+// window, the driver (cam-window.ts) drives the webcam pipeline (canvas /
 // video / getUserMedia / render loop / segmenter) entirely through
 // sdk/platform capability hosts — no DOM type crosses either file. The
 // camera stream is acquired on show() (a user gesture, so the browser prompt
@@ -26,7 +26,7 @@ export function create() {
       minWidth: 420,
       minHeight: 320,
     },
-    (chrome) => {
+    (window) => {
       let driver: CamDriver;
 
       function openFilterMenu(bounds: { left: number; bottom: number }): void {
@@ -46,7 +46,7 @@ export function create() {
         openMenu({ x: bounds.left, y: bounds.bottom, items });
       }
 
-      const view = buildCamView(chrome, {
+      const view = buildCamView(window, {
         onFilterClick: openFilterMenu,
         onSnapshot: () => driver.snapshot(),
         onDetail: (v) => driver.setDetail(v),

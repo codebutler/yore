@@ -29,6 +29,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   inputColor as input,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { listUploads, type UploadAuditRow } from "../../nostr/audit.ts";
 import { blossomDelete, blossomServers } from "../../nostr/blossom.ts";
@@ -99,7 +100,7 @@ export function attachAutocomplete(field: TextArea, host: AutocompleteHost): () 
 // ---------------------------------------------------------------------------
 export interface EditProfileDeps {
   profile: unknown; // the user's latest ProfileEvent, or undefined
-  parentWin: unknown;
+  parentWin: Window;
   onSaved: () => void;
 }
 
@@ -309,7 +310,7 @@ function formatWhen(ts: number): string {
 /** Chirp's Settings dialog: the NIP-65 relay list editor, the Blossom server
  *  list, and the audit log of media uploaded from this desktop with
  *  best-effort per-server delete. */
-export async function openChirpSettings(deps: { parentWin?: unknown } = {}): Promise<void> {
+export async function openChirpSettings(deps: { parentWin?: Window } = {}): Promise<void> {
   const hint = (text: string) => new Span().size(14).color(fg(0.55)).lineHeight(1.35).text(text);
 
   // ── relays panel ──

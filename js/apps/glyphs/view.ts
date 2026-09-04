@@ -13,7 +13,6 @@
 // state, so the user sees the same view they left.
 
 import {
-  Window,
   Box,
   Span,
   Link,
@@ -32,7 +31,7 @@ import {
   accentColor as accent,
   transparentColor as transparent,
   type SidebarGroup,
-  type WindowChrome,
+  type Window,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -104,7 +103,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     const sel = activeSelection.get();
     const isSame = sel && sel.setId === p.set.id && sel.file === p.file;
     selection.set(isSame ? null : { setId: p.set.id, file: p.file });
-    cx.chrome.activate();
+    cx.window.activate();
   }
 
   // ── widgets ──
@@ -318,12 +317,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     end: "select-end",
   });
 
-  const root = new Window(cx.chrome)
-    .title("Glyphs")
-    .fill()
-    .child(toolbar)
-    .child(main)
-    .child(status);
+  const root = cx.window.title("Glyphs").fill().child(toolbar).child(main).child(status);
 
   return {
     root,
@@ -332,7 +326,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   };
 }
 
-export function buildGlyphsView(chrome: WindowChrome): GlyphsView {
-  const { park, unpark, dispose } = mountView(chrome, glyphsView);
+export function buildGlyphsView(window: Window): GlyphsView {
+  const { park, unpark, dispose } = mountView(window, glyphsView);
   return { park, unpark, dispose };
 }

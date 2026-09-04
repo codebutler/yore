@@ -31,8 +31,8 @@ export function create() {
       minWidth: W,
       minHeight: H + 60,
     },
-    (chrome) => {
-      const view = buildGliderView(chrome, {
+    (window) => {
+      const view = buildGliderView(window, {
         onNewGame: () => driver?.newGame(),
         onKeyDown: (e) => driver?.onKeyDown(e) ?? false,
       });
@@ -40,7 +40,7 @@ export function create() {
         setRoom: (text) => view.setRoom(text),
         setLives: (text) => view.setLives(text),
         setScore: (text) => view.setScore(text),
-        isActive: () => chrome.visible.get(),
+        isActive: () => window.visible.get(),
       });
       return view;
     },

@@ -8,8 +8,7 @@
 // import only the toolkit. Model: Solid-style fine-grained + persistent tree.
 //
 // Widgets own a semantic tree, never a native element. The renderer owns DOM
-// mechanics, and `WindowChrome` is the opaque host-window seam for mounting,
-// title updates, and key routing.
+// mechanics, and the semantic Window owns typed title, key, and frame commands.
 
 import { styleKeyframes, type StyleMap as RuleStyleMap, type Keyframes } from "./style-rule.ts";
 import { prefersReducedMotion } from "./motion-preference.ts";
@@ -22,7 +21,7 @@ export { RichTextEditor } from "./widgets/rich-text-editor.ts";
 export { CodeEditor } from "./widgets/code-editor.ts";
 export { Sheet } from "./widgets/sheet.ts";
 export { Slide } from "./widgets/slide.ts";
-export { WebView } from "./widgets/web-view.ts";
+export { WebView, type WebViewMessage } from "./widgets/web-view.ts";
 export { EngineSurface } from "./widgets/engine-surface.ts";
 export { AssistantCharacter } from "./widgets/assistant-character.ts";
 export { Form } from "./widgets/form.ts";
@@ -89,7 +88,14 @@ export {
 } from "./widgets/data-table.ts";
 export { FieldLabel } from "./widgets/field-label.ts";
 export { FormRow } from "./widgets/form-row.ts";
-export { Glyph, type GlyphMetrics, type GlyphOptions } from "./widgets/glyph.ts";
+export {
+  Glyph,
+  type GlyphComposite,
+  type GlyphIcon,
+  type GlyphMetrics,
+  type GlyphOptions,
+  type GlyphSpec,
+} from "./widgets/glyph.ts";
 export { HtmlDocument } from "./widgets/html-document.ts";
 export { Icon } from "./widgets/icon.ts";
 export { Image } from "./widgets/image.ts";
@@ -129,7 +135,7 @@ export {
   type ViewToggleOption,
   type ViewToggleOptions,
 } from "./widgets/view-toggle.ts";
-export { Window } from "./widgets/window.ts";
+export { Window, type WindowOptions } from "./widgets/window.ts";
 export { Label } from "./widgets/label.ts";
 export { Span } from "./widgets/span.ts";
 export { GhostButton } from "./widgets/ghost-button.ts";
@@ -273,7 +279,7 @@ export type {
   FileDropTarget,
   ThemeColor,
 } from "../platform/renderer/types.ts";
-export type { KeyInfo, WindowChrome } from "./window-chrome.ts";
+export type { WindowFrameKeyInfo as WindowKeyInfo } from "../platform/renderer/types.ts";
 export { applyReorder } from "./drag-reorder.ts";
 export type { ReorderableOpts } from "./drag-reorder.ts";
 

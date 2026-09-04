@@ -84,8 +84,8 @@ export function create() {
       minWidth: 640,
       minHeight: 420,
     },
-    (chrome) => {
-      const v = buildCalendarView(chrome, {
+    (window) => {
+      const v = buildCalendarView(window, {
         miniMonth: driver.root,
         onSelectView: (name) => switchView(name),
         onToday: () => {
@@ -189,8 +189,8 @@ export function create() {
         width: 520,
         height: 620,
       },
-      (chrome) =>
-        buildCalendarEditorView(chrome, {
+      (window) =>
+        buildCalendarEditorView(window, {
           form: editorDriver.root,
           isNew,
           onSave: () => void doSave(),

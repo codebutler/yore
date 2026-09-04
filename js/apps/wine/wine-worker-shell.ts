@@ -380,7 +380,7 @@ export function createWineWorkerDriver(
         app: "wine",
         group,
         // `title` is the yore-window's unique `name` attribute — keep it
-        // internal-unique; the visible label is set via chrome.setTitle.
+        // internal-unique; the visible label is set via window.setTitle.
         title: `${exeName} · ${hwnd.toString(16)}`,
         label: view.title || exeName,
         width: view.lastW + (native ? 0 : 8),
@@ -394,12 +394,12 @@ export function createWineWorkerDriver(
           ? { noTitlebar: true }
           : { onClose: () => post({ type: "close-request", hwnd }) }),
       },
-      (chrome) => {
+      (window) => {
         if (!native) {
-          chrome.setTitle(view.title || exeName);
-          view.setTitle = (t) => chrome.setTitle(t);
+          window.title(view.title || exeName);
+          view.setTitle = (t) => window.title(t);
         }
-        const frame = buildGuestFrame(chrome, native);
+        const frame = buildGuestFrame(window, native);
         {
           const hostBox = frame.host;
           const canvas = makeViewCanvas(view);

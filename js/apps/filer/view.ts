@@ -7,7 +7,6 @@ import {
   StatusToggle,
   Toolbar,
   ViewToggle,
-  Window,
   Box,
   Button,
   Icon,
@@ -22,7 +21,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { TreeNodeData } from "./store.ts";
 
 export type FilerViewMode = "icons" | "list";
@@ -61,7 +60,7 @@ function toTreeNode(n: TreeNodeData): TreeNode {
   };
 }
 
-function filerView(chrome: WindowChrome, opts: FilerViewOptions): FilerViewHandle {
+function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   const viewMode = signal<FilerViewMode>("icons");
   const sidebarVisible = signal(true);
   const findVisible = signal(false);
@@ -186,13 +185,7 @@ function filerView(chrome: WindowChrome, opts: FilerViewOptions): FilerViewHandl
     .minH(0);
   split.bindShowA(sidebarVisible);
 
-  const root = new Window(chrome)
-    .fill()
-    .minH(0)
-    .child(toolbar)
-    .child(findBar)
-    .child(split)
-    .child(status);
+  const root = window.fill().minH(0).child(toolbar).child(findBar).child(split).child(status);
 
   // Reflect the tree store's initial data + expansion into the widget;
   // filer-window.ts calls `refreshTreeWidget` again on every store change.
@@ -215,8 +208,8 @@ function filerView(chrome: WindowChrome, opts: FilerViewOptions): FilerViewHandl
   };
 }
 
-export function buildFilerView(chrome: WindowChrome, opts: FilerViewOptions) {
-  return mountView(chrome, () => filerView(chrome, opts));
+export function buildFilerView(window: Window, opts: FilerViewOptions) {
+  return mountView(window, () => filerView(window, opts));
 }
 
 // Re-exported so filer-window.ts can call it after every tree store change

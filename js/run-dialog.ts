@@ -14,13 +14,13 @@
 import { pushHandler, isTextInput } from "./keyboard.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 import type { ListboxHandle } from "../sdk/gui/toolkit.ts";
-import type { GlyphSpec, glyphForEntry as glyphForEntryFn } from "./icon-glyph.ts";
+import type { GlyphIcon, GlyphSpec, glyphForEntry as glyphForEntryFn } from "./icon-glyph.ts";
 import type { VfsEntry } from "./vfs/entries.ts";
 import { mountWindow } from "./app-mount.ts";
 import { APPS, openApp, loadAppModule } from "./app-registry.ts";
 import { stat as vfsStat, list as vfsList } from "./vfs/index.ts";
 import { openEntry } from "./file-opener.ts";
-import { glyphForEntry } from "./icon-glyph.ts";
+import { glyphForEntry, glyphFromName } from "./icon-glyph.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "./url-schemes.ts";
 import { importCss } from "./css-import.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
@@ -30,7 +30,7 @@ const MAX_SUGGESTIONS = 8;
 // One autocomplete row: a VFS path match or a windowed-app match.
 type Suggestion =
   | { kind: "path"; entry: VfsEntry; label?: string; icon: GlyphSpec | null }
-  | { kind?: undefined; id: string; label: string; icon: string | null };
+  | { kind?: undefined; id: string; label: string; icon: GlyphIcon | null };
 
 // The toolkit Input widget — RunState/activeInput hold this widget handle
 // (not a raw <input>) once the popup engine loads. Type-only reference to the
@@ -123,10 +123,14 @@ function closePopup() {
 // static at runtime. kind:'app' matches what launchApp toggles cleanly
 // (excludes wallpapers/savers/games-as-takeovers).
 function appCandidates() {
-  const out: { id: string; label: string; icon: string | null }[] = [];
+  const out: { id: string; label: string; icon: GlyphIcon | null }[] = [];
   for (const [id, entry] of Object.entries(APPS)) {
     if (entry.kind !== "app") continue;
-    out.push({ id, label: entry.label || id, icon: entry.icon || null });
+    out.push({
+      id,
+      label: entry.label || id,
+      icon: entry.icon ? glyphFromName(entry.icon) : null,
+    });
   }
   return out;
 }

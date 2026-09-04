@@ -25,15 +25,15 @@ export function create() {
       title: "WASM-4",
       singleton: true,
       // Lock body to 1:1 so the 160×160 canvas fills it uniformly. 3× native
-      // (480×480 body) + yore-window chrome (borders + titlebar).
+      // (480×480 body) + yore-window window (borders + titlebar).
       aspectBody: "1/1",
       width: 484,
       height: 505,
       minWidth: 164,
       minHeight: 185,
     },
-    (chrome) => {
-      const view = buildWasm4View(chrome);
+    (window) => {
+      const view = buildWasm4View(window);
       driver = createWasm4Driver(view.console);
       return { driver: () => driver! };
     },

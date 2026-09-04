@@ -193,8 +193,8 @@ export function create() {
         width: 640,
         height: 520,
       },
-      (chrome) =>
-        buildScribeView(chrome, {
+      (window) =>
+        buildScribeView(window, {
           onRun: () => entry && runEditor(entry),
           onResetVm: () => entry && resetVM(entry),
           onClearOutput: () => entry?.view.clearOutput(),

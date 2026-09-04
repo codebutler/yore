@@ -29,15 +29,15 @@ export function create() {
       minWidth: PF_W,
       minHeight: PF_H + 60,
     },
-    (chrome) => {
-      const view = buildPinballView(chrome, {
+    (window) => {
+      const view = buildPinballView(window, {
         onNewGame: () => driver?.newGame(),
         onKeyDown: (e) => driver?.onKeyDown(e) ?? false,
       });
       driver = createPinballDriver(view.stageHost, {
         setScore: (n) => view.setScore(n),
         setBalls: (text) => view.setBalls(text),
-        isActive: () => chrome.visible.get(),
+        isActive: () => window.visible.get(),
       });
       return view;
     },

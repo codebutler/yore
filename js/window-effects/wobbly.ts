@@ -14,7 +14,7 @@
 //   • when the drag ends we keep stepping until the springs settle, then hand
 //     the pixels back to the compositor.
 //
-// The window's real frame geometry is never touched — `WindowSurface`'s drag
+// The window's real frame geometry is never touched — the frame renderer's drag
 // keeps writing left/top on the host as usual, so hit-testing, snapping,
 // clamping and cluster docking are all unaffected. The wobble is purely the
 // picture. That also means the rect has to be re-read from the authored styles

@@ -6,7 +6,7 @@
 //
 // The toolbar buttons are ICON-ONLY, direct children of `<yore-toolbar>` with no
 // app-specific class (the classic `.vm-toolbar` rule carries no declarations
-// beyond the adopted yore-toolbar/base.css chrome) — so `Button`'s defaults plus
+// beyond the adopted yore-toolbar/base.css window) — so `Button`'s defaults plus
 // the adopted `yore-toolbar > button` sheet already reproduce the classic face;
 // only `minW(0)`/`padX(10)`/the hover-active tint need restating (see the
 // manager view.ts comment for the same base-sheet derivation).
@@ -40,9 +40,8 @@ import {
   rgbColor as rgb,
   windowColor as bgWindow,
   type PressSample,
-  Window,
 } from "../../../sdk/gui/toolkit.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { TOOLS_DISCS } from "./tools-discs.ts";
 
@@ -142,7 +141,7 @@ const DEVICE_TIP: Record<MachineDeviceKind, string> = {
   floppy: "Floppy",
 };
 
-function vmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandle {
+function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
   const statusText = signal("");
   const devices = signal<MachineDevice[]>([]);
   const canControlCd = signal(false);
@@ -392,7 +391,7 @@ function vmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandle {
   const statusLabel = new Label().selectable().bindText(statusText);
   const status = new StatusBar().child(statusLabel).child(new Spacer()).child(deviceCluster);
 
-  const root = new Window(chrome).fill().minH(0);
+  const root = window.fill().minH(0);
   root.children([toolbar, stage, status]);
 
   return {
@@ -410,6 +409,6 @@ function vmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandle {
   };
 }
 
-export function buildVmView(chrome: WindowChrome, opts: VmViewOpts): VmViewHandle {
-  return mountView(chrome, () => vmView(chrome, opts));
+export function buildVmView(window: Window, opts: VmViewOpts): VmViewHandle {
+  return mountView(window, () => vmView(window, opts));
 }

@@ -4,7 +4,7 @@
 // phase so they don't all flap in sync.
 //
 // Sprites are drawn from primitives — no asset files, just rectangles
-// and triangles colored to read as silver chrome + browned bread.
+// and triangles colored to read as silver window + browned bread.
 // Items snap to pixel coords on render (sharp pixels, no blur) but
 // motion is at sub-pixel precision so it stays smooth.
 //
@@ -79,7 +79,7 @@ function drawToaster(
   x = Math.round(x);
   y = Math.round(y);
 
-  // Body: chrome silver with a darker bottom band.
+  // Body: window silver with a darker bottom band.
   ctx.fillStyle = "#cfd6dc";
   ctx.fillRect(x, y + px(6 * s), px(32 * s), px(20 * s));
   ctx.fillStyle = "#9aa3ad";

@@ -22,7 +22,7 @@ import type { Dispose } from "../../sdk/gui/reactive.ts";
 import type { ReadSignal } from "../../sdk/gui/toolkit.ts";
 import { list as vfsList, stat as vfsStat, isSharedPath } from "../vfs/index.ts";
 import { APPS } from "../app-registry.ts";
-import { glyphForEntry } from "../icon-glyph.ts";
+import { glyphForEntry, glyphFromName } from "../icon-glyph.ts";
 import type { GlyphSpec } from "../icon-glyph.ts";
 import { openEntry, type OpenableEntry } from "../file-opener.ts";
 import { lockScreen } from "../screensaver-orchestrator.ts";
@@ -344,7 +344,7 @@ async function buildItems(
     if (entry.type === "folder")
       return {
         label: entry.label || entry.name,
-        icon: entry.icon || "px-folder",
+        icon: glyphForEntry(entry) || "px-folder",
         submenuPath: entry.path,
         openOnClick: opts.openOnClick,
         vfsEntry: entry,
@@ -362,7 +362,7 @@ async function buildItems(
         submenuItems: async () =>
           (await app.subItems!()).map((item) => ({
             label: item.label,
-            icon: item.icon || glyph,
+            icon: (item.icon && glyphFromName(item.icon)) || glyph,
             activate: item.onClick,
           })),
       };

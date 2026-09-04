@@ -6,9 +6,8 @@
 // footer clicks, nothing more.
 
 import { signal, computed, effect, type Signal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Label,
   Button,
@@ -300,13 +299,13 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
 
   // ── Assembly ──────────────────────────────────────────────────────────
   // pages fills, footer pinned at the bottom (classic .setup column).
-  const root = new Window(cx.chrome).fill().bg(bgWindow());
+  const root = cx.window.fill().bg(bgWindow());
   if (!mobile) root.minW(400);
   pages.flexCol().grow().minH(0);
   root.child(pages).child(footerBar);
 
   return {
-    retitle: (t) => cx.chrome.setTitle(t),
+    retitle: (t) => cx.window.title(t),
     showBanner: (role, title, text) => page.set({ kind: "banner", role, title, text }),
     showComponents: (title, text, components) =>
       page.set({
@@ -366,7 +365,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
   };
 }
 
-export function buildInstallerView(chrome: WindowChrome): InstallerView {
-  const { dispose, ...handle } = mountView(chrome, installerView);
+export function buildInstallerView(window: Window): InstallerView {
+  const { dispose, ...handle } = mountView(window, installerView);
   return { ...handle, dispose };
 }

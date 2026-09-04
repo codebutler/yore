@@ -147,6 +147,7 @@ const stopsPropagation = (response: WidgetEventResponse): boolean =>
   response.type === "file-drop-over";
 
 function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
+  if (type === "window-frame") return "window-frame";
   if (type === "outside-press") return "outsidePress";
   if (type === "context-press") return "contextPress";
   if (type === "key") return "keyboard";
@@ -349,6 +350,13 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("window-title-label-edit", handler, phase);
+  }
+
+  onWindowFrameEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "window-frame" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("window-frame", handler, phase);
   }
 
   onLinkEvent(

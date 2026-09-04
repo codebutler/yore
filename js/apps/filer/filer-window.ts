@@ -163,8 +163,8 @@ export async function openFiler(path = "/"): Promise<unknown> {
       width: 640,
       height: 440,
     },
-    (chrome) =>
-      buildFilerView(chrome, {
+    (window) =>
+      buildFilerView(window, {
         treeRoots: () => tree.roots(),
         treeExpanded: () => tree.expanded(),
         onTreeSelect: async (id: string) => {

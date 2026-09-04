@@ -3,13 +3,12 @@
 // primitives rather than an app-owned drawing context.
 
 import {
-  Window,
   LcdDevice,
   windowColor as bgWindow,
   foregroundColor as fg,
   type LcdDeviceAction,
 } from "../../../sdk/gui/toolkit.ts";
-import type { KeyInfo, WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window, WindowKeyInfo } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { handleButton } from "./menu.ts";
 import { drawLCD } from "./render.ts";
@@ -22,7 +21,7 @@ export interface EggView {
   dispose(): void;
 }
 
-function actionForKey(event: KeyInfo): LcdDeviceAction | null {
+function actionForKey(event: WindowKeyInfo): LcdDeviceAction | null {
   if (event.inText || event.meta || event.ctrl || event.alt) return null;
   if (event.key === "a" || event.key === "A" || event.key === "ArrowLeft") return "A";
   if (event.key === "b" || event.key === "B" || event.key === "Enter") return "B";
@@ -43,13 +42,13 @@ function eggView(cx: ViewCx): Omit<EggView, "dispose"> & { root: Window } {
 
   const paint = () => drawLCD(device, getState());
   const activate = (action: LcdDeviceAction) => {
-    cx.chrome.activate();
+    cx.window.activate();
     handleButton(action);
     paint();
   };
   device.onAction(activate);
 
-  cx.chrome.onKey((event) => {
+  cx.window.onKey((event) => {
     const action = actionForKey(event);
     if (!action) return false;
     activate(action);
@@ -67,12 +66,12 @@ function eggView(cx: ViewCx): Omit<EggView, "dispose"> & { root: Window } {
     timer = setInterval(paint, 1000 / 60);
   };
 
-  const root = new Window(cx.chrome).fill().bg(bgWindow()).color(fg()).child(device);
+  const root = cx.window.fill().bg(bgWindow()).color(fg()).child(device);
   root.own(stopRender);
   paint();
   return { root, paint, startRender, stopRender };
 }
 
-export function buildEggView(chrome: WindowChrome): EggView {
-  return mountView(chrome, eggView);
+export function buildEggView(window: Window): EggView {
+  return mountView(window, eggView);
 }

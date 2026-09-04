@@ -35,7 +35,7 @@ type MidiData = unknown;
 // they MUST be adopted into the document (a shadow-adopted sheet can't reach a
 // sibling of its host). The classic compact-titlebar block that used to live
 // here (14px bar / 8px buttons / 11px title on every cluster member) is GONE:
-// WindowSurface resolves titlebar metrics INLINE at construction, so a
+// The frame renderer resolves titlebar metrics inline during realization, so a
 // stylesheet override of any specificity can never shrink them — the cluster
 // windows now mount with `compact: true` instead (index.ts), which yields the
 // exact same metrics through the surface's own compact mode. What remains is

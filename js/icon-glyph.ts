@@ -45,21 +45,49 @@
 import { APPS, iconForType } from "./app-registry.ts";
 import { stat as vfsStat, resolveAlias } from "./vfs/index.ts";
 import { setWidgetGlyphProvider } from "../sdk/platform/renderer/dom-renderer.ts";
+import type {
+  GlyphComposite,
+  GlyphIcon,
+  GlyphSpec,
+} from "../sdk/platform/renderer/glyph-contract.ts";
+
+export type {
+  GlyphComposite,
+  GlyphIcon,
+  GlyphSpec,
+} from "../sdk/platform/renderer/glyph-contract.ts";
 
 // A glyph spec: a `px-*` class string, or a composited object — a raster
 // image (`img`/`avatarImg`/`fileImg`) or a class overlay (`base` + optional
 // `inside`/`overlay`). The exact set paintGlyph renders. Shared across the
 // icon system (Filer tiles, desktop, taskbar buttons, tray icons, menus).
-export interface GlyphComposite {
-  img?: string;
-  avatarImg?: string;
-  fileImg?: string;
-  base?: string;
-  inside?: string;
-  overlay?: string;
-  [k: string]: unknown;
+export function glyphFromName(value: string): GlyphIcon | null {
+  return /^px-[a-z0-9-]+$/.test(value) ? (value as GlyphIcon) : null;
 }
-export type GlyphSpec = string | GlyphComposite;
+
+const glyphIcon = glyphFromName;
+
+function glyphSpecFrom(value: unknown): GlyphSpec | null {
+  if (typeof value === "string") return glyphIcon(value);
+  if (typeof value !== "object" || value === null) return null;
+  if ("img" in value && typeof value.img === "string") return { img: value.img };
+  if ("avatarImg" in value && typeof value.avatarImg === "string") {
+    return { avatarImg: value.avatarImg };
+  }
+  if ("fileImg" in value && typeof value.fileImg === "string") return { fileImg: value.fileImg };
+  if (!("base" in value) || typeof value.base !== "string") return null;
+  const base = glyphIcon(value.base);
+  if (!base) return null;
+  const inside =
+    "inside" in value && typeof value.inside === "string" ? glyphIcon(value.inside) : null;
+  const overlay =
+    "overlay" in value && typeof value.overlay === "string" ? glyphIcon(value.overlay) : null;
+  return {
+    base,
+    ...(inside ? { inside } : {}),
+    ...(overlay ? { overlay } : {}),
+  };
+}
 
 // The slice of a VFS entry the glyph resolvers read. `icon` is `unknown`
 // because a raw VFS entry carries it loosely (a class string or a composited
@@ -84,22 +112,32 @@ interface GlyphEntry {
 export function glyphForEntry(entry: GlyphEntry | null | undefined): GlyphSpec | null {
   if (!entry) return null;
   if (entry.iconImg) return { img: entry.iconImg };
-  return (entry.icon as GlyphSpec) || iconForType(entry.type) || defaultGlyphForType(entry.type);
+  return (
+    glyphSpecFrom(entry.icon) ||
+    glyphForType(iconForType(entry.type)) ||
+    defaultGlyphForType(entry.type)
+  );
 }
 
 // The generic glyph when nothing more specific is known. Folders read as a
 // folder; everything else as a plain file. This is the single source of the
 // "unknown thing" icon — there is no anonymous placeholder box anymore.
-const GENERIC_GLYPH = "px-file";
-function defaultGlyphForType(type: string | undefined) {
+const GENERIC_GLYPH: GlyphIcon = "px-file";
+function glyphForType(
+  value: string | { base: string; overlay: string } | GlyphComposite | null | undefined,
+): GlyphSpec | null {
+  return glyphSpecFrom(value);
+}
+function defaultGlyphForType(type: string | undefined): GlyphIcon {
   return type === "folder" ? "px-folder" : GENERIC_GLYPH;
 }
 
 // Launcher glyph for a registry app id. Returns null for unknown ids
 // or apps that don't declare an icon.
-export function glyphForApp(appId: string) {
+export function glyphForApp(appId: string): GlyphIcon | null {
   if (!appId) return null;
-  return APPS[appId]?.icon || null;
+  const icon = APPS[appId]?.icon;
+  return icon ? glyphIcon(icon) : null;
 }
 
 // Async glyph for a VFS path. Stats the path, follows alias chains, then
@@ -218,7 +256,10 @@ function runDetectionUpgrade(entry: GlyphEntry, apply: (spec: GlyphSpec) => void
       if (!det?.icon) return;
       const isRaster = typeof det.icon === "object" && det.icon.fileImg;
       if (!isRaster && !isGeneric) return; // class glyphs don't stomp curated icons
-      apply(det.icon as GlyphSpec);
+      if (typeof det.icon === "string") {
+        const icon = glyphIcon(det.icon);
+        if (icon) apply(icon);
+      } else if (det.icon && typeof det.icon === "object") apply(det.icon);
     })
     .catch(() => {});
 }
@@ -255,7 +296,7 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphSpec | null | und
     container.appendChild(im);
     return true;
   }
-  if (glyph.base) {
+  if ("base" in glyph) {
     const b = document.createElement("span");
     b.className = "px-icon " + glyph.base;
     container.appendChild(b);
@@ -276,4 +317,4 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphSpec | null | und
 // Shell glyphs (Start Menu, Quick Look) can render before the first toolkit
 // app imports gui-app.ts. Register at the glyph system itself so their first
 // retained paint never depends on an unrelated app having opened already.
-setWidgetGlyphProvider((element, spec) => paintGlyph(element, spec as GlyphSpec));
+setWidgetGlyphProvider((element, spec) => paintGlyph(element, spec));

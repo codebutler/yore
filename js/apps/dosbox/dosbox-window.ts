@@ -27,6 +27,7 @@ import {
   Span,
   hexColor as hex,
   rgbColor as rgb,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import type { DosProgram as BootProgram } from "./engine.ts";
 
@@ -38,7 +39,7 @@ export interface DosboxDriver {
   teardown(): Promise<void>;
 }
 
-export function createDosboxDriver(host: Box, chrome: { setTitle(t: string): void }): DosboxDriver {
+export function createDosboxDriver(host: Box, window: Window): DosboxDriver {
   const stage = new Box()
     .relative()
     .clip()
@@ -133,11 +134,11 @@ export function createDosboxDriver(host: Box, chrome: { setTitle(t: string): voi
       await engine.bootEngine({
         host: canvas,
         program,
-        onTitle: (t: string) => chrome.setTitle("DOSBox — " + t),
+        onTitle: (t: string) => window.title("DOSBox — " + t),
       });
       canvas.opacity(1);
       idleOverlay.display("none");
-      chrome.setTitle(label ? "DOSBox — " + label : "DOSBox");
+      window.title(label ? "DOSBox — " + label : "DOSBox");
       canvas.focus();
     } catch (err) {
       console.warn("[dosbox] boot failed:", err);

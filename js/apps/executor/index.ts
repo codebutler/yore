@@ -318,8 +318,8 @@ function createManager() {
         group: "executor-framed",
         groupLead: true,
       },
-      (chrome) => {
-        const view = buildExecutorView(chrome);
+      (window) => {
+        const view = buildExecutorView(window);
         driver = createExecutorDriver(view.host, {
           onGuestExit: () => onInstanceExit(FRAMED_KEY),
           startupApp: () => startupApp,
@@ -472,8 +472,8 @@ function createManager() {
         minWidth: 480,
         minHeight: 340,
       },
-      (chrome) =>
-        buildExecutorHubView(chrome, {
+      (window) =>
+        buildExecutorHubView(window, {
           apps,
           onLaunch: (a) => launch(a.key, a.startupApp, a.name, a.icon),
           compatEntries,

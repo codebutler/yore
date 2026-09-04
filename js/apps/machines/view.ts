@@ -8,7 +8,6 @@
 
 import {
   LabeledToolButton,
-  Window,
   Box,
   Span,
   Icon,
@@ -32,7 +31,7 @@ import {
   bindWidget,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, type Signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import { BACKEND_LABELS } from "./backends/registry.ts";
 import { fmtMem, bootSource, mergeVmConfig } from "./store.ts";
@@ -145,10 +144,7 @@ function detailSection(icon: string, title: string, rows: [string, string][]): P
     .child(rowsBox);
 }
 
-function machinesView(
-  chrome: WindowChrome,
-  opts: MachinesViewOpts,
-): Omit<MachinesViewHandle, "dispose"> {
+function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesViewHandle, "dispose"> {
   const vms = signal<VmRow[]>([]);
   const selectedId = signal<string | null>(null);
   const runningIds = signal<Set<string>>(new Set());
@@ -164,7 +160,7 @@ function machinesView(
   });
 
   // Bare Toolbar — the strip layout (row, min-height, gap, padding, border,
-  // tint, clip) all comes from the widget's yore-toolbar chrome.
+  // tint, clip) all comes from the widget's yore-toolbar window.
   const toolbar = new Toolbar();
   toolbar.children([
     toolbarBtn({ icon: "plus", label: "New", tip: "New machine", onClick: opts.onNew }),
@@ -361,7 +357,7 @@ function machinesView(
     .align("center")
     .p(6)
     // Deliberate non-theme hex: a hardware "monitor" bezel/screen look (dark
-    // glass + light phosphor text), not UI chrome — do not tokenize.
+    // glass + light phosphor text), not UI window — do not tokenize.
     .linearGradient(160, [{ color: rgb(42, 42, 42) }, { color: rgb(5, 5, 5) }])
     .border(fg(0.3))
     .rounded(4)
@@ -470,15 +466,12 @@ function machinesView(
   const statusLabel = new Label().selectable().bindText(statusText);
   const status = new StatusBar().child(statusLabel);
 
-  const root = new Window(chrome).fill().minH(0);
+  const root = window.fill().minH(0);
   root.children([toolbar, main, status]);
 
   return { root, vms, selectedId, runningIds, statusText, netInfo };
 }
 
-export function buildMachinesView(
-  chrome: WindowChrome,
-  opts: MachinesViewOpts,
-): MachinesViewHandle {
-  return mountView(chrome, () => machinesView(chrome, opts));
+export function buildMachinesView(window: Window, opts: MachinesViewOpts): MachinesViewHandle {
+  return mountView(window, () => machinesView(window, opts));
 }

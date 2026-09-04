@@ -19,9 +19,8 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
-  Window,
 } from "../../../sdk/gui/toolkit.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
 import { showWindowGroup } from "../../window-actions.ts";
 import * as net from "./net.ts";
@@ -62,13 +61,13 @@ export async function openBrowse(pubkey: string): Promise<void> {
       minHeight: 260,
       isolated: true,
     },
-    (chrome) => buildBrowseView(chrome, pubkey),
+    (window) => buildBrowseView(window, pubkey),
   );
   showWindowGroup(win);
 }
 
-function buildBrowseView(chrome: WindowChrome, pubkey: string) {
-  return mountView(chrome, (cx) => browseView(cx, pubkey));
+function buildBrowseView(window: Window, pubkey: string) {
+  return mountView(window, (cx) => browseView(cx, pubkey));
 }
 
 function browseView(cx: ViewCx, pubkey: string) {
@@ -198,7 +197,7 @@ function browseView(cx: ViewCx, pubkey: string) {
       .bindVisible(computed(() => rowsSig.get().length === 0)),
   );
 
-  const root = new Window(cx.chrome).flexCol().fill().bg(bgWindow()).child(crumbBar).child(area);
+  const root = cx.window.flexCol().fill().bg(bgWindow()).child(crumbBar).child(area);
 
   void navigate("/");
 

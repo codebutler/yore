@@ -1,7 +1,10 @@
 // Retained WebView widget (#950).
 
 import { effect, type ReadSignal } from "../reactive.ts";
+import type { WebViewMessage } from "../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
+
+export type { WebViewMessage } from "../../platform/renderer/types.ts";
 
 export class WebView extends Widget {
   constructor() {
@@ -53,12 +56,12 @@ export class WebView extends Widget {
   }
 
   /** Receive messages only from this frame's current same-origin document. */
-  onMessage(handler: (message: unknown) => void): this {
+  onMessage(handler: (message: WebViewMessage) => void): this {
     return this.onWebViewMessageEvent((event) => handler(event.message));
   }
 
   /** Post a value to this frame's current same-origin document. */
-  postMessage(message: unknown, transfer: readonly Transferable[] = []): this {
+  postMessage(message: WebViewMessage, transfer: readonly ArrayBuffer[] = []): this {
     this.invokeRenderer({
       type: "web-view-post-message",
       id: this.id,

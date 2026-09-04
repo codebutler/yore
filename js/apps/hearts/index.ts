@@ -1,7 +1,7 @@
 // Hearts — single-game windowed app on the sdk/gui toolkit. Fully DOM-free
 // (#627 Phase 4): hearts.ts is a pure rule module over the CardTable widget
 // the view builds (the old hearts-window.ts DOM driver is absorbed); this
-// file wires the game to the view's overlay chrome and owns persistence.
+// file wires the game to the view's overlay window and owns persistence.
 
 import { toolkitApp } from "../../gui-app.ts";
 import { makeHistory } from "../../card-engine/history.ts";
@@ -36,8 +36,8 @@ export function create() {
       width: 768,
       height: 600,
     },
-    (chrome) => {
-      view = buildHeartsView(chrome, {
+    (window) => {
+      view = buildHeartsView(window, {
         onNew: () => {
           if (!handle) return;
           handle.newGame();

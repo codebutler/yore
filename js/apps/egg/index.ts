@@ -30,7 +30,7 @@ export function create() {
       trayId: TRAY_ID,
       hideOnClose: true, // × hides so the pet keeps living in the tray (issue #90)
     },
-    (chrome) => buildEggView(chrome),
+    (window) => buildEggView(window),
     {
       onShow: (view) => onShow(view),
       onHide: (view) => view.stopRender(),

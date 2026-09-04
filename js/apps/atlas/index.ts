@@ -1,5 +1,5 @@
 // Atlas — a road atlas of the continental US (sdk/gui toolkit). Lifecycle-
-// only: the toolbar/search/statusbar chrome lives in view.ts, the canvas map
+// only: the toolbar/search/statusbar window lives in view.ts, the canvas map
 // engine (pan/zoom, tile streaming, pushpins) in map-canvas.ts, and the pure
 // projection/distance math + routing graph search + reactive UI state in
 // store.ts.
@@ -16,7 +16,7 @@ import { buildAtlasView, type AtlasViewHandle } from "./view.ts";
 export function create() {
   return toolkitApp<AtlasViewHandle>(
     { app: "atlas", title: "Atlas", singleton: true, width: 820, height: 580 },
-    (chrome) => buildAtlasView(chrome),
+    (window) => buildAtlasView(window),
     {
       onQuit: (view) => view.onQuit(),
     },

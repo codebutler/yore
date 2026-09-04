@@ -3,7 +3,7 @@
 //
 // Moved out of js/components/yore-window.js when the shell-migration epic
 // (#420) deleted the `<yore-window>` custom element — every window is now a
-// WindowSurface `.yore-window` div (sdk/gui/window-surface.ts), and this
+// renderer-owned `.yore-window` frame, and this
 // module's functions operate purely on generic DOM (WINDOW_SEL query +
 // dataset attributes + inline styles), so they work unmodified against
 // either kind of window element. reflowCluster (window-actions.js, amp's
@@ -15,8 +15,8 @@
 // (collectDockSubtree, isDescendantOf, findDockTarget, saveClusterDocks,
 // plus the exported ensureDefaultDocks) were ADDED here later, ported
 // verbatim from the classic yore-window.js `_wireDrag` (git rev 74837b40) to
-// close a regression: WindowSurface's own drag wiring (wireDrag() in
-// window-surface.ts) was deliberately non-cluster-aware when it replaced
+// close a regression: the renderer's drag wiring was deliberately
+// non-cluster-aware when it replaced
 // yore-window's gesture handling, so dragging a cluster lead left its docked
 // subordinates behind until the next reflowCluster. Since #874 W2 the frame
 // no longer imports this module at all — it emits drag VALUE events
@@ -33,7 +33,7 @@ import { registerReflowCluster } from "./index.ts";
 import { WindowHandle, windowHandle } from "../../sdk/platform/window.ts";
 // Type-only: the frame widget's drag value-event surface. The runtime
 // object arrives as `bindClusterDrag`'s parameter — no runtime sdk/gui edge.
-import type { WindowSurface } from "../../sdk/gui/window-surface.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 
 // app-state.ts's setJson still carries a mechanically-inferred value union
 // from the JSDoc→TS conversion (fixed in its own batch); erase it at this
@@ -310,11 +310,11 @@ function findDockHandle(
   return hit ? { ...hit, target: windowHandle(hit.target) } : null;
 }
 
-export function bindClusterDrag(surface: WindowSurface, frame: WindowHandle): void {
+export function bindClusterDrag(window: Window, frame: WindowHandle): void {
   let headStart: { left: number; top: number } | null = null;
   let starts: Array<{ frame: WindowHandle; left: number; top: number }> | null = null;
 
-  surface.onDragStart((g) => {
+  const onDragStart = (g: { frame: { left: number; top: number } }) => {
     headStart = null;
     starts = null;
     const group = frame.group();
@@ -338,17 +338,17 @@ export function bindClusterDrag(surface: WindowSurface, frame: WindowHandle): vo
       if (s.frame === frame) continue;
       s.frame.setDragVisual("dragging");
     }
-  });
+  };
 
-  surface.onDragMove((g) => {
+  const onDragMove = (g: { delta: { x: number; y: number } }) => {
     if (!starts) return;
     for (const s of starts) {
       if (s.frame === frame) continue;
       s.frame.setFrame({ left: s.left + g.delta.x, top: s.top + g.delta.y });
     }
-  });
+  };
 
-  surface.onDragEnd((g) => {
+  const onDragEnd = (g: { frame: { left: number; top: number } }) => {
     if (!starts || !headStart) return;
     const captured = starts;
     const dLeft = g.frame.left - headStart.left;
@@ -383,6 +383,12 @@ export function bindClusterDrag(surface: WindowSurface, frame: WindowHandle): vo
       s.frame.setSnapRegion(null);
       s.frame.emitGeomSettled();
     }
+  };
+
+  window.onFrameEvent((event) => {
+    if (event.type === "drag-start") onDragStart(event.gesture);
+    if (event.type === "drag-move") onDragMove(event.gesture);
+    if (event.type === "drag-end") onDragEnd(event.gesture);
   });
 }
 

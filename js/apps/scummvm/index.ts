@@ -34,9 +34,9 @@ export function create() {
       minWidth: 420,
       minHeight: 340,
     },
-    (chrome) => {
-      const view = buildScummvmView(chrome);
-      driver = createScummvmDriver(view.host, { setTitle: (title) => chrome.setTitle(title) });
+    (window) => {
+      const view = buildScummvmView(window);
+      driver = createScummvmDriver(view.host, window);
       return { driver: () => driver! };
     },
     {

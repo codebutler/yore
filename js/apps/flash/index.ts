@@ -19,8 +19,8 @@ export function create() {
       width: 640,
       height: 520,
     },
-    (chrome) => {
-      const view = buildFlashView(chrome, {
+    (window) => {
+      const view = buildFlashView(window, {
         fileMenuItems: () => driver?.fileMenuItems() ?? [],
         movieMenuItems: () => driver?.movieMenuItems() ?? [],
         helpMenuItems: () => driver?.helpMenuItems() ?? [],

@@ -1,11 +1,10 @@
-// Compose-window view — the toolkit chrome for ONE compose window: the To row
+// Compose-window view — the toolkit window for ONE compose window: the To row
 // (a label + a recipient-picker button that opens a context menu), the Subject
 // input, the body textarea, and the actions row (status text + Discard/Send).
 // All send/draft/autosave/recipient logic lives in index.ts (it reads/writes the
 // shared js/mail/ services); this file is UI only. Zero app CSS.
 
 import {
-  Window,
   Box,
   Label,
   Input,
@@ -19,7 +18,7 @@ import {
   inputColor as bgInput,
   windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 
 export interface ComposeViewOpts {
@@ -48,10 +47,7 @@ function fieldLabel(text: string): Label {
   return new Label().text(text).w(64).size(13).color(fg(0.7));
 }
 
-function composeView(
-  chrome: WindowChrome,
-  opts: ComposeViewOpts,
-): Omit<ComposeViewHandle, "dispose"> {
+function composeView(window: Window, opts: ComposeViewOpts): Omit<ComposeViewHandle, "dispose"> {
   const toLabel = new Label().text("Select recipient…").grow().ellipsis();
   // The recipient picker: a bordered button that opens a context menu anchored
   // at its own click bounds (no held element).
@@ -118,7 +114,7 @@ function composeView(
     .borderTop(accent(0.3))
     .children([status, new Spacer(), discardBtn, sendBtn]);
 
-  const root = new Window(chrome)
+  const root = window
     .flexCol()
     .fill()
     .bg(bgWindow())
@@ -138,6 +134,6 @@ function composeView(
   };
 }
 
-export function buildComposeView(chrome: WindowChrome, opts: ComposeViewOpts): ComposeViewHandle {
-  return mountView(chrome, () => composeView(chrome, opts));
+export function buildComposeView(window: Window, opts: ComposeViewOpts): ComposeViewHandle {
+  return mountView(window, () => composeView(window, opts));
 }

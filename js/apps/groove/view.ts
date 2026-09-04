@@ -5,7 +5,6 @@
 // actions into it.
 
 import {
-  Window,
   Box,
   Label,
   Icon,
@@ -21,7 +20,7 @@ import {
   transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type Signal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { onPageHide } from "../../../sdk/platform/dom.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
@@ -32,7 +31,7 @@ import { STEP_COUNT, clampBpm, loadState, saveState as persistState } from "./st
 
 const CELL = 28; // --groove-cell
 const LABEL_W = 64; // --groove-label-w
-const chrome40 = accent(0.4); // --groove-chrome
+const chrome40 = accent(0.4); // --groove-window
 
 export interface GrooveView {
   stopTransport(): void;
@@ -95,7 +94,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
   const stopPageHide = onPageHide(() => seq.stop());
 
   // ── Toolbar ─────────────────────────────────────────────────────────
-  // Standard yore-toolbar chrome — the play button's is-playing indicator uses
+  // Standard yore-toolbar window — the play button's is-playing indicator uses
   // the shared toolstate convention (Sheet/Write's Bold/Italic pressed-down
   // look), not a hand-rolled hover/press recipe.
   const playBtn = new ToolButton()
@@ -220,7 +219,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
   }
 
   // ── Assembly ────────────────────────────────────────────────────────
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .fill()
     .bg(bgWindow())
     .minH(40 + 8 * CELL + 16)
@@ -237,8 +236,8 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
   };
 }
 
-export function buildGrooveView(chrome: WindowChrome): GrooveView {
-  const { stopTransport, cleanup, dispose } = mountView(chrome, grooveView);
+export function buildGrooveView(window: Window): GrooveView {
+  const { stopTransport, cleanup, dispose } = mountView(window, grooveView);
   return {
     stopTransport,
     dispose: () => {

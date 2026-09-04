@@ -1,4 +1,4 @@
-// Pinball body view — the toolkit chrome for the Pinball window: a New Game
+// Pinball body view — the toolkit window for the Pinball window: a New Game
 // toolbar (with a control hint) over the fixed 360×600 stage host, and a
 // SCORE / BALL statusbar. The playfield itself (the 2D canvas, the physics, the
 // rAF loop, the game-over overlay, keyboard input) is composed by the DOM-free
@@ -6,7 +6,6 @@
 // renderer state only. Same shape as the Hearts / Tux Racer toolkit ports.
 
 import {
-  Window,
   Box,
   Label,
   Button,
@@ -17,7 +16,7 @@ import {
   foregroundColor as fg,
   windowColor as bgWindow,
   type ReadSignal,
-  type WindowChrome,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
@@ -48,12 +47,12 @@ function pinballView(cx: ViewCx, opts: PinballViewOpts): PinballViewBody {
   const balls = signal("1 / 3");
 
   cx.action("new", () => {
-    cx.chrome.activate();
+    cx.window.activate();
     opts.onNewGame();
   });
   // Forward every window keydown to the driver (flippers held / plunger charge);
   // return its boolean so consumed keys don't scroll the desktop.
-  cx.chrome.onKey((e) => opts.onKeyDown(e));
+  cx.window.onKey((e) => opts.onKeyDown(e));
 
   const toolbar = new Toolbar()
     .child(
@@ -80,7 +79,7 @@ function pinballView(cx: ViewCx, opts: PinballViewOpts): PinballViewBody {
     .child(label("Ball"))
     .child(value(balls));
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .flexCol()
     .w(360)
     .bg(bgWindow())
@@ -97,6 +96,6 @@ function pinballView(cx: ViewCx, opts: PinballViewOpts): PinballViewBody {
   };
 }
 
-export function buildPinballView(chrome: WindowChrome, opts: PinballViewOpts): PinballView {
-  return mountView(chrome, (cx) => pinballView(cx, opts));
+export function buildPinballView(window: Window, opts: PinballViewOpts): PinballView {
+  return mountView(window, (cx) => pinballView(cx, opts));
 }

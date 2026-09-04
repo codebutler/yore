@@ -22,14 +22,14 @@ export function create() {
       noResize: true,
       noMaximize: true,
     },
-    (chrome) => {
-      const view = buildReversiView(chrome, {
+    (window) => {
+      const view = buildReversiView(window, {
         onNew: () => driver?.newGame(),
       });
       driver = createReversiDriver(view.boardHost, {
         setScore: (b, w) => view.setScore(b, w),
         setStatus: (text) => view.setStatus(text),
-        activate: () => chrome.activate(),
+        activate: () => window.activate(),
       });
       return view;
     },

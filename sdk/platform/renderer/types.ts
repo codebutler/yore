@@ -31,6 +31,8 @@ import type { CameraFrame, CameraSourceAction } from "./camera-source-contract.t
 import type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
 import type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
 import type { PdfViewerSurface } from "./pdf-viewer-contract.ts";
+import type { GlyphSpec } from "./glyph-contract.ts";
+import type { WebViewMessage } from "./web-view-contract.ts";
 import type {
   TerminalKey,
   TerminalMark,
@@ -74,6 +76,12 @@ import type {
   VectorCanvasState,
   VectorCanvasTextEdit,
 } from "./vector-canvas-contract.ts";
+import type { WindowFrameOptions } from "./window-frame-contract.ts";
+import type {
+  WindowFrameCommand,
+  WindowFrameCommandResult,
+  WindowFrameEvent,
+} from "./window-frame-contract.ts";
 export type {
   EngineSurfaceAction,
   EngineSurfaceId,
@@ -188,6 +196,8 @@ export type {
   VectorCanvasTextEdit,
   VectorCanvasTextEditor,
 } from "./vector-canvas-contract.ts";
+export type { GlyphComposite, GlyphIcon, GlyphSpec } from "./glyph-contract.ts";
+export type { WebViewMessage } from "./web-view-contract.ts";
 export type {
   WindowDragMove,
   WindowDragStart,
@@ -217,6 +227,7 @@ export type WidgetId = number & { readonly __widgetId: unique symbol };
 
 export type WidgetKind =
   | "application-window"
+  | "window-body"
   | "surface"
   | "screensaver-backdrop"
   | "preview-stamp"
@@ -825,6 +836,8 @@ export interface HtmlDocumentPopover {
 }
 
 export interface ContentState {
+  /** Renderer-owned frame configuration for a semantic application window. */
+  readonly windowFrame?: WindowFrameOptions;
   /** Renderer-owned body surface configuration. */
   readonly surface?: SurfaceState;
   readonly text?: string;
@@ -883,7 +896,7 @@ export interface SurfaceState {
 }
 
 export interface GlyphState {
-  readonly spec: unknown;
+  readonly spec: GlyphSpec | null;
   readonly metrics: {
     readonly box: number;
     readonly icon: number;
@@ -996,6 +1009,7 @@ export interface SemanticsState {
 }
 
 export interface InteractionState {
+  readonly "window-frame"?: boolean;
   readonly press?: boolean;
   readonly outsidePress?: boolean;
   readonly contextPress?: boolean;
@@ -1156,6 +1170,11 @@ export type RenderCommand =
   | { readonly type: "release-pointer"; readonly id: WidgetId; readonly pointerId: number }
   | { readonly type: "write-clipboard"; readonly id: WidgetId; readonly text: string }
   | {
+      readonly type: "window-frame";
+      readonly id: WidgetId;
+      readonly command: WindowFrameCommand;
+    }
+  | {
       readonly type: "window-title-label";
       readonly id: WidgetId;
       readonly action:
@@ -1167,8 +1186,8 @@ export type RenderCommand =
   | {
       readonly type: "web-view-post-message";
       readonly id: WidgetId;
-      readonly message: unknown;
-      readonly transfer: readonly Transferable[];
+      readonly message: WebViewMessage;
+      readonly transfer: readonly ArrayBuffer[];
     }
   | {
       readonly type: "engine-surface";
@@ -1208,6 +1227,7 @@ export type RenderCommand =
 
 export type RenderResult =
   | { readonly type: "none" }
+  | { readonly type: "window-frame"; readonly result: WindowFrameCommandResult }
   | { readonly type: "rect"; readonly rect: Rect }
   | { readonly type: "text-selection"; readonly selection: TextSelection | null }
   | { readonly type: "rich-text"; readonly result: RichTextResult }
@@ -1234,6 +1254,7 @@ export interface EventModifiers {
 }
 
 export type WidgetEvent =
+  | { readonly type: "window-frame"; readonly id: WidgetId; readonly event: WindowFrameEvent }
   | {
       readonly type: "press";
       readonly id: WidgetId;
@@ -1385,7 +1406,7 @@ export type WidgetEvent =
           };
     }
   | { readonly type: "web-view-load"; readonly id: WidgetId }
-  | { readonly type: "web-view-message"; readonly id: WidgetId; readonly message: unknown }
+  | { readonly type: "web-view-message"; readonly id: WidgetId; readonly message: WebViewMessage }
   | { readonly type: "engine-surface-status"; readonly id: WidgetId; readonly message: string }
   | {
       readonly type: "engine-surface-location";

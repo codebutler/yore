@@ -1,22 +1,14 @@
 import { expect, test } from "bun:test";
-import { signal } from "../../../sdk/gui/reactive.ts";
 import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../../sdk/platform/renderer/types.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import { Window } from "../../../sdk/gui/toolkit.ts";
 import { buildButlerSettingsView } from "./settings-view.ts";
 
-function retainedChrome(renderer: RecordingRenderer): WindowChrome {
-  return {
-    root: null as never,
-    mountWidget(root: WidgetNode) {
-      const mounted = root.mount(renderer, "butler-settings-window");
-      return () => mounted.dispose();
-    },
-    setTitle() {},
-    onKey() {},
-    activate() {},
-    visible: signal(true),
-  };
+function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
+  const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
+  const mounted = root.mount(renderer, target);
+  root.own(() => mounted.unmount());
+  return root;
 }
 
 function descendants(root: WidgetNode): WidgetNode[] {
@@ -39,7 +31,7 @@ function press(id: WidgetNode["id"]): WidgetEvent {
 test("B.U.T.L.E.R. Settings retains refreshed controls, callbacks, and disposal", () => {
   const renderer = new RecordingRenderer();
   const calls: string[] = [];
-  const view = buildButlerSettingsView(retainedChrome(renderer), {
+  const view = buildButlerSettingsView(recordingWindow(renderer), {
     modelOptions: [
       { value: "small", label: "Small" },
       { value: "large", label: "Large" },

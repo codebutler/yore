@@ -10,7 +10,6 @@ import {
   Img,
   Span,
   SplitView,
-  Window,
   computed,
   each,
   effect,
@@ -21,7 +20,7 @@ import {
   windowColor as bgWindow,
   signal,
   type Signal,
-  type WindowChrome,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
@@ -50,8 +49,8 @@ export interface RoomViewHandle {
   focusInput(): void;
 }
 
-export function buildRoomView(chrome: WindowChrome, opts: RoomViewOpts): RoomViewHandle {
-  const h = mountView(chrome, (cx) => roomView(cx, chrome, opts));
+export function buildRoomView(window: Window, opts: RoomViewOpts): RoomViewHandle {
+  const h = mountView(window, (cx) => roomView(cx, window, opts));
   return { root: h.root, dispose: h.dispose, focusInput: h.focusInput };
 }
 
@@ -60,7 +59,7 @@ interface Internal {
   focusInput(): void;
 }
 
-function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Internal {
+function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
   void cx;
   const { store, slug, cb } = opts;
   const convo = store.roomConvo(slug);
@@ -428,9 +427,9 @@ function roomView(cx: ViewCx, chrome: WindowChrome, opts: RoomViewOpts): Interna
     )
     .child(topicBtn);
 
-  effect(() => chrome.setTitle(slug.startsWith("#") ? slug : "#" + slug));
+  effect(() => window.title(slug.startsWith("#") ? slug : "#" + slug));
 
-  const root = new Window(chrome).fill().child(head).child(split);
+  const root = window.fill().child(head).child(split);
 
   return {
     root,

@@ -9,7 +9,7 @@
 //     decorations).
 //
 // DOM-free lifecycle (the no-DOM gate): view.ts / catalog-view.ts build the
-// chrome, wine-worker-shell.ts (the DOM driver) owns the canvas/engine and
+// window, wine-worker-shell.ts (the DOM driver) owns the canvas/engine and
 // drives the guest Worker (worker/guest-main.ts).
 //
 // openFile sniffs the exe header (pe.ts): Win32 PE boots here; a DOS-only MZ
@@ -283,7 +283,7 @@ export function create() {
     }
 
     // wineyore.drv paints the full HWND (incl. Win98 NC). Match Assembly: default
-    // native/CSD so guest chrome IS the frame. Forcing managed here while the
+    // native/CSD so guest window IS the frame. Forcing managed here while the
     // rootless host used wineDecorations() (native) produced double titlebars
     // + black gutters. User can still pick managed via cb.wine.decorations.
     const mode = wineDecorations();
@@ -309,26 +309,26 @@ export function create() {
         // guest surface at adoption — no separate progress dialog, which the
         // WM could out-live anyway (a taskbar-button click un-minimizes a
         // booting window whether or not a dialog is up, which is how the blank
-        // frameless box got on screen). Yore chrome stays until adoption even in
+        // frameless box got on screen). Yore window stays until adoption even in
         // native/CSD mode so the boot panel is titled, draggable and
         // cancellable via ×; the driver strips it by tagging `wl-csd`, which
         // hides the titlebar (window-surface.ts).
         // BoxedWine rootless resizes to the guest HWND on CREATE; these are
         // only the pre-adopt boot panel size (keep modest so native/CSD
-        // doesn't flash a huge empty chrome box).
+        // doesn't flash a huge empty window box).
         width: useBoxed ? 480 : 380,
         height: useBoxed ? 320 : 150,
         onClose: (w: unknown) => {
           if (!instRef?.driver.requestClose()) destroyWindowGroup(w);
         },
       },
-      (chrome) => {
+      (window) => {
         // Native/CSD hands the frame to the guest at adoption and never
         // updates the Yore title after that, so keep it the bare program label —
         // it's what the taskbar button shows for the rest of the session.
-        chrome.setTitle(native ? label : useBoxed ? title : labelName + " — Wine");
+        window.title(native ? label : useBoxed ? title : labelName + " — Wine");
         const view = buildWineView(
-          chrome,
+          window,
           native,
           label,
           useBoxed ? "Starting BoxedWine…" : "Starting…",
@@ -350,7 +350,7 @@ export function create() {
               if (winRef) destroyWindowGroup(winRef);
               void alertDialog(message, { title: useBoxed ? "BoxedWine" : "Wine" });
             },
-            setTitle: (t: string) => chrome.setTitle(t),
+            setTitle: (t: string) => window.title(t),
             getPrimaryWin: () => winRef,
           };
           driver = useBoxed
@@ -512,10 +512,10 @@ export function create() {
         minWidth: 480,
         minHeight: 300,
       },
-      (chrome) => {
-        chrome.setTitle("Wine");
+      (window) => {
+        window.title("Wine");
         let viewRef: DemosViewHandle | undefined;
-        const view = buildDemosView(chrome, {
+        const view = buildDemosView(window, {
           groups: ALL_DEMO_GROUPS,
           onRun: (demo) => void runDemo(viewRef!, demo),
           onRemove: (demo) => void removeDemoFlow(viewRef!, demo),

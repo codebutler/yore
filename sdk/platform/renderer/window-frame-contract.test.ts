@@ -65,17 +65,19 @@ test("frame events and commands are closed, value-only protocols", () => {
     { type: "resize-start", gesture: { frame } },
     { type: "resize-move", gesture: { frame } },
     { type: "resize-end", gesture: { frame } },
+    { type: "geometry-settled", frame },
   ];
   const snapEnabled: WindowFrameBooleanSource = () => true;
   const commands: WindowFrameCommand[] = [
     { type: "read-frame" },
     { type: "set-geometry", geometry: { left: 100, width: "50%" } },
+    { type: "move-to", left: 120, top: 80, durationMs: 150 },
     { type: "set-body-size", width: 600, height: 400 },
     { type: "set-active", active: true },
     { type: "set-snap-to-grid", source: snapEnabled },
   ];
 
-  expect(events).toHaveLength(8);
+  expect(events).toHaveLength(9);
   expect(commands[1]).toEqual({
     type: "set-geometry",
     geometry: { left: 100, width: "50%" },

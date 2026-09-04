@@ -21,7 +21,7 @@ const BUTTON_KIND: Record<WinButtonKind, WindowControlWidgetKind> = {
   collapse: "window-collapse",
 };
 
-/** Titlebar/window-control square used by WindowSurface's native frame. */
+/** Semantic titlebar/window-control square realized by the frame renderer. */
 export class WinButton extends Widget {
   constructor(kind: WinButtonKind, size: number, paper = false) {
     super(BUTTON_KIND[kind]);

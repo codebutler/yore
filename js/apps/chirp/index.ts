@@ -77,7 +77,7 @@ export function create() {
       minWidth: 360,
       minHeight: 420,
     },
-    (chrome) => buildChirpView(chrome, { store }),
+    (window) => buildChirpView(window, { store }),
     {
       async onShow(view) {
         ensureTray(() => {

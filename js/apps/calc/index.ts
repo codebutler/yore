@@ -9,6 +9,6 @@ import { mountCalc } from "./calc.ts";
 export function create() {
   return toolkitApp(
     { app: "calc", title: "Calc", minimized: true, noResize: true, noMaximize: true },
-    (chrome) => mountCalc(chrome),
+    (window) => mountCalc(window),
   );
 }

@@ -24,7 +24,6 @@
 // results to show* render calls, and iframe/urlbar/title writes.
 
 import {
-  Window,
   Box,
   Label,
   Input,
@@ -50,7 +49,7 @@ import {
   percent,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { registerEngineSurface } from "../../../sdk/platform/engine-surface-registry.ts";
 import { isMobile } from "../../mobile.ts";
@@ -172,7 +171,7 @@ function surfView(
   }
 
   function setLabel(label: string | null): void {
-    cx.chrome.setTitle(label || "Surf");
+    cx.window.title(label || "Surf");
   }
 
   function updateNavButtons(): void {
@@ -180,7 +179,7 @@ function surfView(
     canForward.set(history.canForward());
   }
 
-  // Surface mode: chrome/status pages stay on the iframe; content can swap
+  // Surface mode: window/status pages stay on the iframe; content can swap
   // to the Gecko WebView when yore.surf.gecko is on (#875).
   const useEngine = signal(false);
 
@@ -194,7 +193,7 @@ function surfView(
   }
 
   // Render a page body into the frame. `isHtml` pages (.html) skip the
-  // Markdown pass — the body is already HTML; the chrome wrapper still applies.
+  // Markdown pass — the body is already HTML; the window wrapper still applies.
   function renderMarkdown(text: string, isHtml = false): void {
     setSrcdoc(wrapPageDoc(text, { html: isHtml }));
   }
@@ -616,7 +615,7 @@ function surfView(
   // to an intrinsic stub height. Starts parked; loadInEngine unparks.
   const engineRegistration = registerEngineSurface({
     create: createGeckoEngine,
-    parent: cx.chrome.host,
+    parent: cx.window,
   });
   onCleanup(() => engineRegistration.dispose());
   const engineView = new EngineSurface(engineRegistration.id)
@@ -777,7 +776,7 @@ function surfView(
     .minH(0)
     .bindShowA(sidebarShown);
 
-  const root = new Window(cx.chrome).fill().minW(320).minH(220).child(content).child(status);
+  const root = cx.window.fill().minW(320).minH(220).child(content).child(status);
 
   // Live sidebar/server updates + connectivity retries. Surf is multi-instance
   // (each window has its own subscriptions), so cleanup rides the view's own
@@ -817,13 +816,13 @@ function surfView(
       return current ? load(current.url) : Promise.resolve();
     },
     currentUrl: () => history.current()?.url || null,
-    raise: () => cx.chrome.activate(),
+    raise: () => cx.window.activate(),
   };
 }
 
 export function buildSurfView(
-  chrome: WindowChrome,
+  window: Window,
   hooks: { openWindow?: (url: string) => void } = {},
 ): SurfView {
-  return mountView(chrome, (cx) => surfView(cx, hooks));
+  return mountView(window, (cx) => surfView(cx, hooks));
 }

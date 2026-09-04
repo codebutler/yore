@@ -7,7 +7,7 @@
 // subscription sidebar, headline list, reading pane. You can also publish
 // to your own (P2P) feed.
 //
-// The sidebar drives the OS yore-sidebar-* chrome through the toolkit's Sidebar
+// The sidebar drives the OS yore-sidebar-* window through the toolkit's Sidebar
 // component (richer per-item content — unread pills, online dots, discover
 // add-glyphs — via its Widget-label/trailing/onContext spec); post bodies
 // render in sandboxed iframes because they come from untrusted peers.
@@ -19,7 +19,6 @@
 // hand that state to the pure feed-store functions.
 
 import {
-  Window,
   Box,
   Label,
   Span,
@@ -53,7 +52,7 @@ import {
   type ContextPressSample,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, untrack } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
   start as netStart,
@@ -247,7 +246,7 @@ function beaconView(
   }
   function updateTrayBadge(): void {
     if (!tray.has(TRAY_ID)) return;
-    const attention = totalUnread() > 0 && !cx.chrome.visible.get();
+    const attention = totalUnread() > 0 && !cx.window.visible.get();
     untrack(() => tray.update(TRAY_ID, { attention }));
   }
   const refresh = () => {
@@ -954,7 +953,7 @@ function beaconView(
   const offNet = networkState.on(() => updateStatus());
   // Badge follows window visibility (tray attention clears when visible).
   effect(() => {
-    cx.chrome.visible.get();
+    cx.window.visible.get();
     updateTrayBadge();
   });
   ensureTray();
@@ -1004,7 +1003,7 @@ function beaconView(
     .grow()
     .minH(0);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .fill()
     .child(toolbar.flexNone())
     .child(mainSplit)
@@ -1024,8 +1023,8 @@ function beaconView(
   return { root, openUrl, refreshTray: updateTrayBadge, cleanup };
 }
 
-export function buildBeaconView(chrome: WindowChrome, hooks: { requestShow(): void }): BeaconView {
-  const { openUrl, refreshTray, cleanup, dispose } = mountView(chrome, (cx) =>
+export function buildBeaconView(window: Window, hooks: { requestShow(): void }): BeaconView {
+  const { openUrl, refreshTray, cleanup, dispose } = mountView(window, (cx) =>
     beaconView(cx, hooks),
   );
   return {

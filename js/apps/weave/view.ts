@@ -18,7 +18,6 @@
 // construction and tree/editor/dialog orchestration.
 
 import {
-  Window,
   Box,
   Label,
   Icon,
@@ -53,7 +52,7 @@ import {
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { storage } from "../../app-state.ts";
 import { promptDialog, confirmDialog, alertDialog, textFieldDialog } from "../../dialog.ts";
@@ -504,13 +503,7 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
     .grow()
     .minH(0)
     .bindShowA(treeShown);
-  const root = new Window(cx.chrome)
-    .fill()
-    .minW(360)
-    .minH(240)
-    .child(toolbar)
-    .child(main)
-    .child(status);
+  const root = cx.window.fill().minW(360).minH(240).child(toolbar).child(main).child(status);
 
   // previewStore mutations (render.js's overlay writes during a render, the
   // Store tab's edit/delete/clear/reseed) fire here. Coalesce into one
@@ -873,6 +866,6 @@ function weaveView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit
   return { root, onShown, onQuit };
 }
 
-export function buildWeaveView(chrome: WindowChrome): WeaveView & { onQuit(): void } {
-  return mountView(chrome, weaveView);
+export function buildWeaveView(window: Window): WeaveView & { onQuit(): void } {
+  return mountView(window, weaveView);
 }

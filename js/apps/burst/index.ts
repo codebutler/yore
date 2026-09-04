@@ -4,7 +4,7 @@
 // gate): every raw yore-window handle is treated through `BurstWinHandle`, a
 // structural (non-DOM) interface listing just the properties this file
 // touches — never a real DOM type, same posture as text/paint/slide. The
-// tool toolbox / symbol banner / statusbar chrome (view.ts), vector canvas,
+// tool toolbox / symbol banner / statusbar window (view.ts), vector canvas,
 // and Properties/Layers rail (panels.ts) are toolkit widgets. The controller
 // exchanges only scene values and semantic events with the vector canvas.
 // Pure data + geometry is model.js; serialize.js/boolean.js/share.js stay
@@ -238,9 +238,9 @@ export function create() {
         height: 560,
         isolated: true,
       },
-      (chrome) =>
+      (window) =>
         buildBurstView(
-          chrome,
+          window,
           burstViewOpts(() => entryRef),
         ),
     );
@@ -344,9 +344,9 @@ export function create() {
         height: 560,
         isolated: true,
       },
-      (chrome) =>
+      (window) =>
         buildBurstView(
-          chrome,
+          window,
           burstViewOpts(() => entryRef),
         ),
     );

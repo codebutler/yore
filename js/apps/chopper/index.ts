@@ -31,11 +31,11 @@ export function create() {
       width: 960,
       height: 480,
     },
-    (chrome) => {
-      const view = buildChopperView(chrome);
+    (window) => {
+      const view = buildChopperView(window);
       driver = createChopperDriver(view, {
         onClose: () => closeWindow(),
-        isVisible: () => chrome.visible.get(),
+        isVisible: () => window.visible.get(),
       });
       return view;
     },

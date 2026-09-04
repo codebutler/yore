@@ -424,8 +424,8 @@ export function create() {
         rememberGeom: false,
         onClose: (closedWin: unknown) => confirmDelete(closedWin),
       },
-      (chrome): ReturnType<typeof buildStickyBody> =>
-        buildStickyBody(chrome, {
+      (window): ReturnType<typeof buildStickyBody> =>
+        buildStickyBody(window, {
           readOnly,
           onInput: () => scheduleSave(entryOf(win)),
           onBlur: () => flushSave(entryOf(win)),

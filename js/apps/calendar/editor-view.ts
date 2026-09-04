@@ -2,7 +2,6 @@
 // Delete · Cancel · Save action row.
 
 import {
-  Window,
   Box,
   Button,
   Spacer,
@@ -10,7 +9,7 @@ import {
   foregroundColor as fg,
   dangerColor as danger,
   windowColor as bgWindow,
-  type WindowChrome,
+  type Window,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
@@ -30,7 +29,7 @@ export interface CalendarEditorViewHandle {
 }
 
 function calendarEditorView(
-  chrome: WindowChrome,
+  window: Window,
   opts: CalendarEditorViewOpts,
 ): Omit<CalendarEditorViewHandle, "dispose"> {
   const formHost = new Box().flexCol().grow().minH(0).minW(0).scroll().child(opts.form);
@@ -50,7 +49,7 @@ function calendarEditorView(
     .children([deleteBtn, new Spacer(), cancelBtn, saveBtn]);
 
   // Escape closes the editor without saving (matches the classic key handler).
-  chrome.onKey((k) => {
+  window.onKey((k) => {
     if (k.key === "Escape") {
       opts.onCancel();
       return true;
@@ -58,12 +57,7 @@ function calendarEditorView(
     return false;
   });
 
-  const root = new Window(chrome)
-    .flexCol()
-    .fill()
-    .bg(bgWindow())
-    .color(fg())
-    .children([formHost, actions]);
+  const root = window.flexCol().fill().bg(bgWindow()).color(fg()).children([formHost, actions]);
 
   return {
     root,
@@ -72,8 +66,8 @@ function calendarEditorView(
 }
 
 export function buildCalendarEditorView(
-  chrome: WindowChrome,
+  window: Window,
   opts: CalendarEditorViewOpts,
 ): CalendarEditorViewHandle {
-  return mountView(chrome, () => calendarEditorView(chrome, opts));
+  return mountView(window, () => calendarEditorView(window, opts));
 }

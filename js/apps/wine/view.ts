@@ -4,14 +4,14 @@
 //     titlebar/border are the frame, in a chromeless Yore window. The frame
 //     widgets add NO border/background/padding (`bare: true`) so nothing
 //     frames the guest, and the canvas fills edge-to-edge (the wl-csd class
-//     strips the yore-window's own chrome — see wine-worker-shell.ts).
+//     strips the yore-window's own window — see wine-worker-shell.ts).
 //   managed — the Yore window IS the program's frame.
 //
 // THE WINDOW IS THE LOADING UI. It opens immediately, carrying a BOOT PANEL —
 // program name, indeterminate bar, live status off the driver's onStatus feed —
 // while the interpreter compiles and the program boots; the driver clears it on
 // adoption (`clearLoading`) and the guest canvas takes over the body. index.ts
-// keeps Yore chrome until then even in native/CSD mode, so the booting window is
+// keeps Yore window until then even in native/CSD mode, so the booting window is
 // titled, draggable, and cancellable via ×.
 //
 // This replaced a hidden window + a separate progress dialog. "Minimized" is
@@ -28,12 +28,11 @@ import {
   Box,
   Label,
   Progress,
-  Window,
   signal,
   percent,
   foregroundColor as fg,
   windowColor as bgWindow,
-  type WindowChrome,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 
 export interface WineViewHandle {
@@ -46,7 +45,7 @@ export interface WineViewHandle {
 }
 
 export function buildWineView(
-  chrome: WindowChrome,
+  window: Window,
   bare = false,
   label = "",
   initialStatus = "Starting…",
@@ -73,9 +72,8 @@ export function buildWineView(
   panel.child(new Label().bindText(status).size(13).color(fg(0.65)).align("center").wrapAnywhere());
   // Panel is a SIBLING of the canvas host, not a child: rootless-host's
   // adoptPrimary does host.replaceChildren() when it installs the guest canvas.
-  const root = new Window(chrome).flexCol().fill().relative().child(host).child(panel);
+  const root = window.flexCol().fill().relative().child(host).child(panel);
   if (!bare) root.boxBorder().bg(bgWindow());
-  chrome.mountWidget(root);
   return {
     root,
     host,
@@ -89,10 +87,9 @@ export interface GuestFrameHandle {
   host: Box;
 }
 
-export function buildGuestFrame(chrome: WindowChrome, bare = false): GuestFrameHandle {
+export function buildGuestFrame(window: Window, bare = false): GuestFrameHandle {
   const host = new Box().grow().relative().clip().minH(0);
-  const root = new Window(chrome).flexCol().fill().child(host);
+  const root = window.flexCol().fill().child(host);
   if (!bare) root.boxBorder().bg(bgWindow());
-  chrome.mountWidget(root);
   return { root, host };
 }

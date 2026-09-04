@@ -1,4 +1,4 @@
-// Mail main-window view — the toolkit chrome for the singleton mailbox: the
+// Mail main-window view — the toolkit window for the singleton mailbox: the
 // action toolbar (Compose/Reply/Forward/Delete), a resizable SplitView of the
 // folder rail (a Sidebar with reactive unread/queued count badges) against a
 // vertical SplitView of the message list (DataTable) over the preview pane, and
@@ -8,7 +8,6 @@
 // lives in index.ts (it reads/writes the shared js/mail/ services). Zero app CSS.
 
 import {
-  Window,
   Box,
   Label,
   Span,
@@ -29,7 +28,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../../sdk/gui/reactive.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { fromText, relTime, shortPub, type MailItem, type MailEnvelope } from "./mail-model.ts";
 
 export interface MailViewOpts {
@@ -59,7 +58,7 @@ export interface MailViewHandle {
   previewBodyHost: Box;
 }
 
-function mailView(chrome: WindowChrome, opts: MailViewOpts): Omit<MailViewHandle, "dispose"> {
+function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dispose"> {
   const folderSig = signal<string>("Inbox");
   const selectedSig = signal<string | null>(null);
   const inboxCount = signal(0);
@@ -253,7 +252,7 @@ function mailView(chrome: WindowChrome, opts: MailViewOpts): Omit<MailViewHandle
     .color(fg(0.5))
     .children([new Span().text("Your address:").color(fg(0.6)), idValue, new Spacer(), copyBtn]);
 
-  const root = new Window(chrome)
+  const root = window
     .flexCol()
     .fill()
     .bg(bgWindow())
@@ -305,6 +304,6 @@ function mailView(chrome: WindowChrome, opts: MailViewOpts): Omit<MailViewHandle
   };
 }
 
-export function buildMailView(chrome: WindowChrome, opts: MailViewOpts): MailViewHandle {
-  return mountView(chrome, () => mailView(chrome, opts));
+export function buildMailView(window: Window, opts: MailViewOpts): MailViewHandle {
+  return mountView(window, () => mailView(window, opts));
 }

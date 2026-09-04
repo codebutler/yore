@@ -24,8 +24,8 @@ export function create() {
       width: 660,
       height: 580,
     },
-    (chrome) => {
-      const view = buildRetroView(chrome, {
+    (window) => {
+      const view = buildRetroView(window, {
         fileMenuItems: () => driver?.fileMenuItems() ?? [],
         emulationMenuItems: () => driver?.emulationMenuItems() ?? [],
         helpMenuItems: () => driver?.helpMenuItems() ?? [],

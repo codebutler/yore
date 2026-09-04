@@ -8,7 +8,6 @@
 // the picked values back verbatim for index.ts to normalize + persist.
 
 import {
-  Window,
   Box,
   Span,
   Icon,
@@ -22,7 +21,7 @@ import {
   windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import { fmtMem } from "./store.ts";
 
@@ -81,10 +80,7 @@ function section(icon: string, title: string, body: Box): Panel {
     .child(body);
 }
 
-function settingsView(
-  chrome: WindowChrome,
-  opts: SettingsViewOpts,
-): Omit<SettingsViewHandle, "dispose"> {
+function settingsView(window: Window, opts: SettingsViewOpts): Omit<SettingsViewHandle, "dispose"> {
   const LABEL_W = 110;
 
   // ── General: rename ──
@@ -178,15 +174,12 @@ function settingsView(
   nameInput.onEnter(() => submit());
   nameInput.onEscape(opts.onCancel);
 
-  const root = new Window(chrome).fill().minH(0);
+  const root = window.fill().minH(0);
   root.children([body, foot]);
 
   return { root };
 }
 
-export function buildSettingsView(
-  chrome: WindowChrome,
-  opts: SettingsViewOpts,
-): SettingsViewHandle {
-  return mountView(chrome, () => settingsView(chrome, opts));
+export function buildSettingsView(window: Window, opts: SettingsViewOpts): SettingsViewHandle {
+  return mountView(window, () => settingsView(window, opts));
 }

@@ -1,4 +1,4 @@
-// Slide body view — the toolkit chrome for ONE stack window: the authoring
+// Slide body view — the toolkit window for ONE stack window: the authoring
 // toolbar (tool buttons + card ops + play/present), the play bar (shown while
 // a windowed Play run is live), the paint sub-toolbar (shown while the Paint
 // tool is active), the card stage host, and the yore-statusbar (prev/next nav, a
@@ -25,8 +25,7 @@ import {
   windowColor,
   type PressSample,
   type ShareStatusInfo,
-  type WindowChrome,
-  Window,
+  type Window,
   Slide,
 } from "../../../sdk/gui/toolkit.ts";
 import { Box } from "../../../sdk/gui/toolkit.ts";
@@ -67,7 +66,7 @@ export interface SlideViewHandle {
   clearShareStatus(): void;
 }
 
-export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): SlideViewHandle {
+export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
   const activeTool = signal("pointer");
   const activePaintTool = signal("pencil");
   const paintActive = signal(false);
@@ -207,14 +206,12 @@ export function buildSlideView(chrome: WindowChrome, opts: SlideViewOpts): Slide
   statusbar.child(shareStatus);
   statusbar.bindVisible(computed(() => !playActive.get()));
 
-  const root = new Window(chrome)
+  const root = window
     .flexCol()
     .fill()
     .bg(windowColor())
     .color(foregroundColor())
     .children([toolbar, playBar, paintToolbar, stageHost, statusbar]);
-  chrome.mountWidget(root);
-
   return {
     root,
     stageHost,

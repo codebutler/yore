@@ -7,7 +7,6 @@
 // methods, and hands map-canvas.ts the retained stage Box it composes into.
 
 import {
-  Window,
   Box,
   Span,
   Toolbar,
@@ -21,7 +20,7 @@ import {
   accentColor as accent,
   windowColor as bgWindow,
   percent,
-  type WindowChrome,
+  type Window,
   type ReadSignal,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -132,14 +131,14 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
   const status = new StatusBar().flexRow().justify("between").gap(12);
   status.children([coords, msg]);
 
-  const root = new Window(cx.chrome).fill().minH(0);
+  const root = cx.window.fill().minH(0);
   root.children([toolbar, stage, status]);
 
   return { root, onQuit: () => engine.onQuit() };
 }
 
-export function buildAtlasView(chrome: WindowChrome): AtlasViewHandle {
-  const view = mountView(chrome, atlasView);
+export function buildAtlasView(window: Window): AtlasViewHandle {
+  const view = mountView(window, atlasView);
   return {
     root: view.root,
     onQuit: () => {

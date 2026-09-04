@@ -174,7 +174,7 @@ function openDialog({
 
     // Single settle path: clears the concurrency slot, drops the key handler,
     // and tears down the host/sheet (via the hooks set by mountWindow), whose
-    // WindowSurface owns and disposes the mounted widget tree.
+    // The semantic Window owns and disposes the mounted widget tree.
     let settled = false;
     let offKeys: (() => void) | null = null;
     let win: WindowHandle | null = null;

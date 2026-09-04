@@ -24,7 +24,6 @@
 // content boundary and opaque markdown recipe; links return as href values.
 
 import {
-  Window,
   Box,
   Label,
   Icon,
@@ -42,7 +41,7 @@ import {
   windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { APPS as APPS_RAW, loadAppModule } from "../../app-registry.ts";
 import { mdToHtml } from "../../markdown.ts";
@@ -137,7 +136,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     renderTree();
     currentSig.set(value);
     const label = outline.labelOf.get(value);
-    cx.chrome.setTitle(label && value !== "welcome" ? `Help — ${label}` : TITLE);
+    cx.window.title(label && value !== "welcome" ? `Help — ${label}` : TITLE);
     locatorText.set(breadcrumb(outline.labelOf, outline.parentOf, value));
   }
 
@@ -247,7 +246,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     .grow()
     .minH(0);
 
-  const root = new Window(cx.chrome).fill().minH(0).child(toolbar.flexNone()).child(split);
+  const root = cx.window.fill().minH(0).child(toolbar.flexNone()).child(split);
 
   async function navigate(value: string | null): Promise<void> {
     await helpIndex.ensureLoaded();
@@ -260,7 +259,7 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
   return { root, navigate };
 }
 
-export function buildHelpView(chrome: WindowChrome): HelpView {
-  const { navigate, dispose } = mountView(chrome, helpView);
+export function buildHelpView(window: Window): HelpView {
+  const { navigate, dispose } = mountView(window, helpView);
   return { navigate, dispose };
 }

@@ -10,7 +10,7 @@ import { buildWeaveView, type WeaveView } from "./view.ts";
 export function create() {
   const app = toolkitApp<WeaveView & { onQuit(): void }>(
     { app: "weave", title: "Weave", singleton: true, width: 720, height: 480 },
-    (chrome) => buildWeaveView(chrome),
+    (window) => buildWeaveView(window),
     {
       onShow: (view) => view.onShown(),
       onQuit: (view) => {

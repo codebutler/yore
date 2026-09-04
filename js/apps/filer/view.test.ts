@@ -1,22 +1,14 @@
 import { expect, test } from "bun:test";
-import { signal } from "../../../sdk/gui/reactive.ts";
 import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../../sdk/platform/renderer/types.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import { Window } from "../../../sdk/gui/toolkit.ts";
 import { buildFilerView } from "./view.ts";
 
-function recordingChrome(renderer: RecordingRenderer): WindowChrome {
-  return {
-    root: null as never,
-    mountWidget(root: WidgetNode) {
-      const mounted = root.mount(renderer, "filer-window");
-      return () => mounted.dispose();
-    },
-    setTitle() {},
-    onKey() {},
-    activate() {},
-    visible: signal(true),
-  };
+function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
+  const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
+  const mounted = root.mount(renderer, target);
+  root.own(() => mounted.unmount());
+  return root;
 }
 
 function descendants(root: WidgetNode): WidgetNode[] {
@@ -38,7 +30,7 @@ function press(id: WidgetNode["id"]): WidgetEvent {
 
 test("Filer mounts one semantic window tree with replaceable content hosts", () => {
   const renderer = new RecordingRenderer();
-  const view = buildFilerView(recordingChrome(renderer), {
+  const view = buildFilerView(recordingWindow(renderer), {
     treeRoots: () => [{ id: "/Home", label: "Home", icon: "folder" }],
     treeExpanded: () => new Set(["/Home"]),
     onTreeSelect() {},

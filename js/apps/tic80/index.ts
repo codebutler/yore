@@ -33,7 +33,7 @@ export function create() {
       singleton: true,
       // Body is locked to TIC-80's full 256×144 frame ratio (aspectBody) so the
       // picture always fills it edge to edge — freeform height would letterbox
-      // or squash. Default 3× (768×432) + yore-window chrome (2px borders, 21px
+      // or squash. Default 3× (768×432) + yore-window window (2px borders, 21px
       // titlebar).
       aspectBody: "256/144",
       width: 770,
@@ -41,8 +41,8 @@ export function create() {
       minWidth: 258,
       minHeight: 165,
     },
-    (chrome) => {
-      const view = buildTic80View(chrome);
+    (window) => {
+      const view = buildTic80View(window);
       driver = createTic80Driver(view.host);
       return { driver: () => driver! };
     },

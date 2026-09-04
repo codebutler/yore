@@ -16,7 +16,7 @@ export function create() {
       width: 460,
       height: 420,
     },
-    (chrome) => buildPackagesView(chrome),
+    (window) => buildPackagesView(window),
     {
       onShow: (view) => view.refresh(),
       onQuit: (view) => view.dispose(),

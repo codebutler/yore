@@ -1,11 +1,10 @@
-// Cam body view — the toolkit chrome for the webcam window: a Toolbar (filter
+// Cam body view — the toolkit window for the webcam window: a Toolbar (filter
 // picker + SNAP + a DETAIL slider) over a retained camera stage and statusbar.
 // The stage composes output/sampler Canvas widgets, a renderer-owned
 // CameraSource, and the "NO SIGNAL" overlay. The driver receives only those
 // semantic capabilities. Zero app CSS and zero native-node handoffs.
 
 import {
-  Window,
   Box,
   Label,
   Glyph,
@@ -21,7 +20,7 @@ import {
   windowColor as bgWindow,
   px,
   signal,
-  type WindowChrome,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
@@ -42,7 +41,7 @@ export interface CamViewHandle {
   setFilterLabel(label: string): void;
   /** Show/relabel the "NO SIGNAL"-style overlay; `null` hides it — mirrors
    *  the classic driver's `overlay.style.display` + `overlayMsg.textContent`
-   *  toggle, now pure toolkit chrome. */
+   *  toggle, now pure toolkit window. */
   setOverlay(msg: string | null): void;
 }
 
@@ -92,7 +91,7 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .child(new Spacer())
     .child(detail);
 
-  // The "NO SIGNAL"-style overlay — pure chrome (was cam-window.ts's raw
+  // The "NO SIGNAL"-style overlay — pure window (was cam-window.ts's raw
   // `overlay`/`overlayMsg` divs). `.z(1)` guarantees it paints above the
   // driver's canvas/video even though those attach to the host AFTER this
   // child (the driver appends via `.hostEl()`, which fires once buildCamView
@@ -155,7 +154,7 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
   const status = new Label().text("—");
   const statusbar = new StatusBar().child(status);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .flexCol()
     .boxBorder()
     .fill()
@@ -182,6 +181,6 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
   };
 }
 
-export function buildCamView(chrome: WindowChrome, opts: CamViewOpts): CamViewHandle {
-  return mountView(chrome, (cx) => camView(cx, opts));
+export function buildCamView(window: Window, opts: CamViewOpts): CamViewHandle {
+  return mountView(window, (cx) => camView(cx, opts));
 }

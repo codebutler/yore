@@ -33,9 +33,9 @@ export function create() {
       width: 642,
       height: 422,
     },
-    (chrome) => {
-      const view = buildDosboxView(chrome);
-      driver = createDosboxDriver(view.host, { setTitle: (t) => chrome.setTitle(t) });
+    (window) => {
+      const view = buildDosboxView(window);
+      driver = createDosboxDriver(view.host, window);
       return { driver: () => driver! };
     },
     {

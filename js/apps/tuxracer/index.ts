@@ -28,8 +28,8 @@ export function create() {
       minWidth: 320,
       minHeight: 240,
     },
-    (chrome) => {
-      const view = buildTuxRacerView(chrome);
+    (window) => {
+      const view = buildTuxRacerView(window);
       driver = createTuxRacerDriver(view.host);
       return { driver: () => driver! };
     },

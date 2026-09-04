@@ -1,7 +1,7 @@
 // gui-app.ts — mount an sdk/gui toolkit view inside a pc yore-window.
 //
-// Bridges the yore-window (app-mount / window-actions / app-registry) to the
-// toolkit's WindowChrome, so a toolkit app only wires its own view and intents
+// Bridges app-mount / window-actions / app-registry to the toolkit's semantic
+// Window, so a toolkit app only wires its own view and intents
 // instead of repeating the mount/chrome/show/hide glue. This file is the ONE
 // place the toolkit meets pc's DOM-bound window machinery; toolkit apps
 // themselves stay DOM-free (the no-DOM gate, tsconfig.nodom.json).
@@ -11,7 +11,7 @@ import { showWindowGroup, hideWindowGroup, TOPIC_BEFORE_CLOSE } from "./window-a
 import { on as busOn } from "./bus.ts";
 import { appWindows } from "./app-registry.ts";
 import { frontmostWindow } from "./window-manager/index.ts";
-import { Box, signal, type Widget, type WindowChrome } from "../sdk/gui/toolkit.ts";
+import type { Window } from "../sdk/gui/toolkit.ts";
 import { styleSheet } from "../sdk/gui/style-rule.ts";
 import {
   hasSurfaceStyleProvider,
@@ -109,64 +109,29 @@ export interface ToolkitAppHooks<T> {
   onQuit?: (value: T) => void;
 }
 
-// Build a WindowChrome from a yore-window + the toolkit mount element. Exported
-// so apps with custom lifecycle can mount a toolkit view themselves.
-export function windowChrome(win: CbWindow, mount: Widget): WindowChrome {
-  // Reactive visibility for the view (chrome.visible): mirror the yore-window's
-  // minimized/closed state so a view can pause its tickers in an effect
-  // instead of a MutationObserver it isn't allowed to own (no-DOM gate).
-  const isShown = () => win.isConnected() && !win.flag("minimized") && !win.flag("closed");
-  const visible = signal(isShown());
-  win.onFlagsChange(() => visible.set(isShown()));
-  return {
-    root: mount,
-    mountWidget: (root) => {
-      mount.child(root);
-      return () => root.dispose();
-    },
-    setTitle: (title) => win.setTitle(title),
-    onKey: (handler) => win.setKeyHandler(handler),
-    activate: () => win.activate(),
-    visible,
-    frame: {
-      rect: () => win.screenRect(),
-      moveTo: (left, top, durationMs = 0) => win.moveTo(left, top, durationMs),
-      setHeight: (height) => win.setFrame({ height }),
-    },
-    host: win,
-  };
-}
-
-// A windowed toolkit app. `build(chrome)` runs once per opened window with a
-// fresh mount and returns that window's per-instance value (engine, view, …).
+// A windowed toolkit app. `build(window)` runs once per opened window and
+// returns that window's per-instance value (engine, view, …).
 // `active()` returns the value of the app's most-recently-focused window, so
 // callers (scripting) reach the right instance without touching the DOM.
 // `hooks.onShow` runs after each show (load data, focus); `hooks.onQuit` runs
 // per live window when the registry tears the app down.
 export function toolkitApp<T>(
   opts: ToolkitWindowOpts,
-  build: (chrome: WindowChrome) => T,
+  build: (window: Window) => T,
   hooks: ToolkitAppHooks<T> = {},
 ) {
   // Keyed by the yore-window element; weak so a closed window's value is GC'd.
   const instances = new WeakMap<WindowHandle, T>();
 
   async function show() {
-    let mount: Box | null = null;
     const win = await mountWindow({
       ...opts,
       layeredBase: true,
       onClose: opts.hideOnClose ? hide : undefined,
-      body: () => {
-        mount = new Box().wFull().hFull().minW(0).minH(0);
-        return mount;
-      },
-      setup(win: CbWindow) {
-        if (mount) {
-          const value = build(windowChrome(win, mount));
-          instances.set(win, value);
-          if (hooks.onClose) onWindowClose(win, () => hooks.onClose?.(value));
-        }
+      setup(win: CbWindow, window: Window) {
+        const value = build(window);
+        instances.set(win, value);
+        if (hooks.onClose) onWindowClose(win, () => hooks.onClose?.(value));
       },
     });
     showWindowGroup(win);
@@ -268,19 +233,13 @@ export interface ToolkitInstanceWindowOpts {
 
 export async function mountToolkitInstanceWindow<T>(
   opts: ToolkitInstanceWindowOpts,
-  build: (chrome: WindowChrome) => T,
+  build: (window: Window) => T,
 ): Promise<{ win: WindowHandle; value: T }> {
-  let mount: Box | null = null;
   const win = await mountWindow({
     ...opts,
     layeredBase: true,
-    body: () => {
-      mount = new Box().wFull().hFull().minW(0).minH(0);
-      return mount;
-    },
-    setup(win: CbWindow) {
-      if (!mount) return;
-      instanceValues.set(win, build(windowChrome(win, mount)));
+    setup(win: CbWindow, window: Window) {
+      instanceValues.set(win, build(window));
     },
     // `document` is opaque to the toolkit (typed `unknown` above); app-mount
     // wires the DocumentCfg. Cast past WindowManifest's concrete `document`.
@@ -319,32 +278,26 @@ export function onWindowClose(win: unknown, fn: (win: unknown) => void): void {
   });
 }
 
-// A generic toolkit-mount + WindowChrome bridge for AD-HOC / sheet / secondary
+// A generic semantic-window mount for AD-HOC / sheet / secondary
 // windows that neither toolkitApp's singleton path nor mountToolkitInstanceWindow's
 // instanceKey path cover — e.g. Machines' "New Virtual Machine" gallery sheet
 // (mountWindow's `sheet` option, no instanceKey) and Scribe's per-window editor+
-// REPL panes. Both need the same retained mount Box + windowChrome wiring;
-// this factors it into one call. `manifest` is passed straight to
-// mountWindow (any option works) minus body/setup, which this owns; `build(chrome)`
-// runs against the mount point like toolkitApp's body callback. Unlike
+// REPL panes. This factors their common setup into one call. `manifest` is
+// passed straight to mountWindow (any option works) minus body/setup, which
+// this owns; `build(window)` runs against the mounted semantic root. Unlike
 // mountToolkitInstanceWindow it does NOT remember `build`'s value across a cache
 // hit — use that one when the built value must survive caching. Returns
 // `{ win, value }` returns the semantic window identity plus the built value.
 export async function mountToolkitWindow<T>(
   manifest: Record<string, unknown>,
-  build: (chrome: WindowChrome) => T,
+  build: (window: Window) => T,
 ): Promise<{ win: WindowHandle; value: T | undefined }> {
   let value: T | undefined;
-  let mount: Box | null = null;
   const win = await mountWindow({
     ...manifest,
     layeredBase: true,
-    body: () => {
-      mount = new Box().wFull().hFull().minW(0).minH(0);
-      return mount;
-    },
-    setup(win: CbWindow) {
-      if (mount) value = build(windowChrome(win, mount));
+    setup(_win: CbWindow, window: Window) {
+      value = build(window);
     },
     // `manifest` is a caller-supplied Record — app/title/etc. are validated at
     // the caller. Cast to the concrete WindowManifest the mount expects.

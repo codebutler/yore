@@ -5,9 +5,8 @@
 // and accent are always available.
 
 import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Label,
   Checkbox,
@@ -205,7 +204,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
         .text("Align window edges to the desktop’s 10px cell grid while dragging and resizing."),
     );
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .title("Appearance")
     .gap(12)
     .padY(12)
@@ -221,7 +220,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   return { root, refresh };
 }
 
-export function buildDisplayView(chrome: WindowChrome): DisplayView {
-  const { refresh, dispose } = mountView(chrome, (cx) => displayView(cx));
+export function buildDisplayView(window: Window): DisplayView {
+  const { refresh, dispose } = mountView(window, (cx) => displayView(cx));
   return { refresh, dispose };
 }

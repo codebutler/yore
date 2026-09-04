@@ -1,11 +1,10 @@
-// Disk Usage view — Baobab-style analyzer chrome on the sdk/gui toolkit:
+// Disk Usage view — Baobab-style analyzer window on the sdk/gui toolkit:
 // a toolbar (scan-root select + rescan), a SplitView with the folder
 // tree-table on the left and the sunburst Canvas on the right, and a
 // statusbar narrating scans/hover. All data logic lives in store.ts /
 // usage-model.ts; this file only wires widgets to signals.
 
 import {
-  Window,
   Box,
   Span,
   Label,
@@ -27,7 +26,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
   formatBytes,
@@ -425,18 +424,12 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
       ),
   );
 
-  const win = new Window(cx.chrome)
-    .fill()
-    .bg(bgWindow())
-    .color(fg())
-    .child(toolbar)
-    .child(split)
-    .child(status);
+  const win = cx.window.fill().bg(bgWindow()).color(fg()).child(toolbar).child(split).child(status);
 
   return { root: win, rescan };
 }
 
-export function buildUsageView(chrome: WindowChrome): UsageView {
-  const { rescan, dispose } = mountView(chrome, usageView);
+export function buildUsageView(window: Window): UsageView {
+  const { rescan, dispose } = mountView(window, usageView);
   return { rescan, dispose };
 }

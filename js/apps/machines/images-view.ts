@@ -6,7 +6,6 @@
 // boot of a machine that needs the image re-offers the download.
 
 import {
-  Window,
   Box,
   Span,
   Icon,
@@ -17,7 +16,7 @@ import {
   each,
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import { fmtMem } from "./store.ts";
 import type { InstalledImageRow } from "./image-store.ts";
@@ -33,7 +32,7 @@ export interface ImagesViewOpts {
   onClose: () => void;
 }
 
-function imagesView(chrome: WindowChrome, opts: ImagesViewOpts): Omit<ImagesViewHandle, "dispose"> {
+function imagesView(window: Window, opts: ImagesViewOpts): Omit<ImagesViewHandle, "dispose"> {
   const rows = signal<InstalledImageRow[]>([]);
 
   const list = each<InstalledImageRow>(rows, (row) => {
@@ -83,12 +82,12 @@ function imagesView(chrome: WindowChrome, opts: ImagesViewOpts): Omit<ImagesView
   const foot = new Box().flexRow().justify("end").gap(8).padX(10).padY(8).borderTop(fg(0.15));
   foot.child(closeBtn);
 
-  const root = new Window(chrome).fill().minH(0);
+  const root = window.fill().minH(0);
   root.children([body, foot]);
 
   return { root, rows };
 }
 
-export function buildImagesView(chrome: WindowChrome, opts: ImagesViewOpts): ImagesViewHandle {
-  return mountView(chrome, () => imagesView(chrome, opts));
+export function buildImagesView(window: Window, opts: ImagesViewOpts): ImagesViewHandle {
+  return mountView(window, () => imagesView(window, opts));
 }

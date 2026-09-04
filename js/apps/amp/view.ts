@@ -1,17 +1,16 @@
-// view.ts — Amp's toolkit chrome. Four window bodies:
+// view.ts — Amp's toolkit window. Four window bodies:
 //   • Controls (lead): the Winamp-style display grid (time readout + now-playing
 //     marquee + volume/panel-toggle row), the seek bar, and the
 //     transport row (prev/play/pause/stop/next/eject + shuffle/repeat/cat).
 //   • Viz / Playlist: retained Widget surfaces owned by the driver.
 //   • Sequencer: direct Box/Canvas widget composition from sequencer.ts.
 // Zero app body CSS: fluent widget styles + token colors; the driver adopts the
-// cluster-chrome sheet. Play/pause visibility, toggle-active state, and the
+// cluster-window sheet. Play/pause visibility, toggle-active state, and the
 // time/state readout are all driven by store signals — no imperative UI poking.
 
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { computed } from "../../../sdk/gui/reactive.ts";
 import {
-  Window,
   Box,
   Label,
   Icon,
@@ -21,8 +20,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
-  type Widget,
-  type WindowChrome,
+  type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import type { AmpStore, PanelId } from "./store.ts";
 import type { AmpDriver } from "./amp-window.ts";
@@ -50,11 +48,11 @@ export interface ControlsOpts {
 }
 
 export interface ViewHandle {
-  root: Widget;
+  root: Window;
 }
 
-export function buildControlsView(chrome: WindowChrome, opts: ControlsOpts): ViewHandle {
-  return mountView(chrome, (cx) => controlsView(cx, opts));
+export function buildControlsView(window: Window, opts: ControlsOpts): ViewHandle {
+  return mountView(window, (cx) => controlsView(cx, opts));
 }
 
 function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
@@ -229,7 +227,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(repeatBtn)
     .child(catBtn);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .flexCol()
     .boxBorder()
     .fill()
@@ -248,25 +246,25 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
 }
 
 // ── single-host companion windows ────────────────────────────────────────────
-function hostWindow(chrome: WindowChrome, attach: (host: Box) => void): ViewHandle {
-  return mountView(chrome, (cx) => {
+function hostWindow(window: Window, attach: (host: Box) => void): ViewHandle {
+  return mountView(window, (cx) => {
     const host = new Box().grow().fill().minW(0).minH(0).relative();
-    const root = new Window(cx.chrome).flexCol().fill().bg(bgWindow()).child(host);
+    const root = cx.window.flexCol().fill().bg(bgWindow()).child(host);
     attach(host);
     return { root };
   });
 }
 
-export function buildVizView(chrome: WindowChrome, driver: AmpDriver): ViewHandle {
-  return hostWindow(chrome, (host) => driver.attachViz(host));
+export function buildVizView(window: Window, driver: AmpDriver): ViewHandle {
+  return hostWindow(window, (host) => driver.attachViz(host));
 }
-export function buildPlaylistView(chrome: WindowChrome, driver: AmpDriver): ViewHandle {
-  return hostWindow(chrome, (host) => driver.attachPlaylist(host));
+export function buildPlaylistView(window: Window, driver: AmpDriver): ViewHandle {
+  return hostWindow(window, (host) => driver.attachPlaylist(host));
 }
-export function buildSequencerView(chrome: WindowChrome, driver: AmpDriver): ViewHandle {
-  return mountView(chrome, (cx) => {
+export function buildSequencerView(window: Window, driver: AmpDriver): ViewHandle {
+  return mountView(window, (cx) => {
     const host = new Box().grow().fill().minW(0).minH(0).relative();
-    const root = new Window(cx.chrome).flexCol().fill().bg(bgWindow()).child(host);
+    const root = cx.window.flexCol().fill().bg(bgWindow()).child(host);
     driver.attachSequencer(host);
     return { root };
   });

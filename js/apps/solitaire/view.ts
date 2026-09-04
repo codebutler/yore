@@ -1,4 +1,4 @@
-// Solitaire body view — the toolkit chrome for the Solitaire window: a menu
+// Solitaire body view — the toolkit window for the Solitaire window: a menu
 // strip (the four game buttons, then the Spider difficulty selector, stats,
 // undo, new, mute) over the CardTable widget (the felt board — every card,
 // pile, and drag lives inside it; #627 Phase 4 absorbed the old DOM driver).
@@ -9,9 +9,8 @@
 
 import { CardTable } from "../../../sdk/gui/card-table.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Box,
   Button,
   Icon,
@@ -87,17 +86,17 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
   const statsRows = signal<StatsRow[]>([]);
 
   cx.action("new", () => {
-    cx.chrome.activate();
+    cx.window.activate();
     opts.onNew();
   });
   cx.action("undo", () => {
-    cx.chrome.activate();
+    cx.window.activate();
     opts.onUndo();
   });
   cx.action("mute", () => muted.set(opts.onToggleMute()));
   GAME_ORDER.forEach((id, i) => {
     cx.action(`game-${i}`, () => {
-      cx.chrome.activate();
+      cx.window.activate();
       opts.onSelectGame(id);
     });
   });
@@ -234,7 +233,7 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
     if (armTimer !== null) clearTimeout(armTimer);
   });
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .flexCol()
     .fill()
     .relative()
@@ -257,6 +256,6 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
   };
 }
 
-export function buildSolitaireView(chrome: WindowChrome, opts: SolitaireViewOpts): SolitaireView {
-  return mountView(chrome, (cx) => solitaireView(cx, opts));
+export function buildSolitaireView(window: Window, opts: SolitaireViewOpts): SolitaireView {
+  return mountView(window, (cx) => solitaireView(cx, opts));
 }

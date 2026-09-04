@@ -4,7 +4,7 @@
 // (never introspected as a DOM element) and narrowed to the shared `SheetWin`
 // shape at each point of use, the same opaque-handle posture as
 // text/page/paint towards a DOM boundary — just spelled with a real type
-// instead of `any`. The format toolbar + formula bar + statusbar chrome are
+// instead of `any`. The format toolbar + formula bar + statusbar window are
 // toolkit widgets (view.ts + Sheet); all cell/selection/edit/fill/resize/formula
 // policy lives in sheet-window.ts. Pure logic is in sheet-model.ts; image
 // mapping and picker policy is in sheet-images.ts; share.ts is a per-cell CRDT binding over
@@ -218,9 +218,9 @@ export function create() {
         height: 460,
         isolated: true,
       },
-      (chrome) =>
+      (window) =>
         buildSheetView(
-          chrome,
+          window,
           sheetViewOpts(() => entryRef),
         ),
     );
@@ -349,9 +349,9 @@ export function create() {
         height: 460,
         isolated: true,
       },
-      (chrome) =>
+      (window) =>
         buildSheetView(
-          chrome,
+          window,
           sheetViewOpts(() => entryRef),
         ),
     );

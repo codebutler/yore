@@ -1,4 +1,4 @@
-// Page body view — the toolkit chrome for ONE page window: the read-only
+// Page body view — the toolkit window for ONE page window: the read-only
 // banner, two format toolbars (block/font/size selects + format icon buttons +
 // the color swatch), the editor host, and the yore-statusbar (word/char/
 // reading-time counts, path, collab chip). The editing surface itself —
@@ -11,7 +11,6 @@
 // positioned over it). Both are toolkit widgets built by find.ts / float.ts.
 
 import {
-  Window,
   Box,
   Input,
   Label,
@@ -32,7 +31,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 
 // execCommand buttons: [command, glyph, tooltip]. Split into the two toolbar
 // rows exactly as the classic template had them.
@@ -232,7 +231,7 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     .gap(12)
     .children([counts, new Spacer(), statusPath, shareStatus]);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .flexCol()
     .fill()
     .bg(bgWindow())
@@ -266,6 +265,6 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
   };
 }
 
-export function buildPageView(chrome: WindowChrome, opts: PageViewOpts): PageViewHandle {
-  return mountView(chrome, (cx) => pageView(cx, opts));
+export function buildPageView(window: Window, opts: PageViewOpts): PageViewHandle {
+  return mountView(window, (cx) => pageView(cx, opts));
 }

@@ -3,7 +3,7 @@
 // is the DOM-free lifecycle (the no-DOM gate): every yore-window handle is
 // typed `unknown` at the mount seam and narrowed to `PaintWin` (the shared
 // DocWin-based handle paint-window.ts declares) at each point of use. The
-// toolbox/palette/status chrome is toolkit widgets (view.ts); the base/
+// toolbox/palette/status window is toolkit widgets (view.ts); the base/
 // preview/cursor canvases + drawing + undo + load/save + collab canvas prep
 // live in paint-window.ts as toolkit Canvas/Box composition. Pure logic is in
 // paint-model.ts; collab
@@ -227,9 +227,9 @@ export function create() {
         height: 440,
         isolated: true,
       },
-      (chrome) =>
+      (window) =>
         buildPaintView(
-          chrome,
+          window,
           paintViewOpts(() => entryRef),
         ),
     );
@@ -324,9 +324,9 @@ export function create() {
         height: 440,
         isolated: true,
       },
-      (chrome) =>
+      (window) =>
         buildPaintView(
-          chrome,
+          window,
           paintViewOpts(() => entryRef),
         ),
     );

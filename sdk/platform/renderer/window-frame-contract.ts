@@ -32,9 +32,10 @@ declare const windowFrameStyleResource: unique symbol;
  * The DOM renderer is responsible for minting and resolving these values;
  * the window protocol never transports individual native style sheets.
  */
-export type WindowFrameStyleResource = string & {
+export interface WindowFrameStyleResource {
+  readonly id: string;
   readonly [windowFrameStyleResource]: true;
-};
+}
 
 /** The complete configuration currently accepted by the window frame host. */
 export interface WindowFrameOptions {
@@ -146,7 +147,8 @@ export type WindowFrameEvent =
   | { readonly type: "drag-end"; readonly gesture: WindowGestureEnd }
   | { readonly type: "resize-start"; readonly gesture: WindowResizeStart }
   | { readonly type: "resize-move"; readonly gesture: WindowGestureEnd }
-  | { readonly type: "resize-end"; readonly gesture: WindowGestureEnd };
+  | { readonly type: "resize-end"; readonly gesture: WindowGestureEnd }
+  | { readonly type: "geometry-settled"; readonly frame: WindowFrameRect };
 
 export type WindowFramePositionClamp = (
   left: number,
@@ -164,6 +166,12 @@ export type WindowFrameCommand =
   | { readonly type: "configure"; readonly identity: WindowFrameIdentity }
   | { readonly type: "reveal"; readonly sheetOwnsAppear: boolean }
   | { readonly type: "set-geometry"; readonly geometry: WindowFrameGeometry }
+  | {
+      readonly type: "move-to";
+      readonly left: number;
+      readonly top: number;
+      readonly durationMs: number;
+    }
   | { readonly type: "read-frame" }
   | { readonly type: "set-title"; readonly title: string | null }
   | { readonly type: "set-key-handler"; readonly handler: WindowFrameKeyHandler | null }
@@ -182,6 +190,7 @@ export type WindowFrameCommand =
 export type WindowFrameCommandResult =
   | { readonly type: "none" }
   | { readonly type: "frame"; readonly frame: WindowFrameRect }
+  | { readonly type: "completion"; readonly completion: Promise<void> }
   | { readonly type: "title-edit"; readonly dispose: WindowFrameDispose };
 
 export type WindowFrameCommandHandler = (command: WindowFrameCommand) => WindowFrameCommandResult;

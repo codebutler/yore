@@ -1,12 +1,11 @@
 // calc.ts — the calculator, on the GPUI-style toolkit. The engine publishes its
 // state as signals; the view is built with typed fluent widgets that bind to
 // those signals (Solid model — fine-grained, retained). No CSS anywhere; the
-// app talks to its window only through the WindowChrome seam.
+// app talks to its window only through the Window seam.
 
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
-  Window,
   Label,
   Grid,
   Button,
@@ -244,7 +243,7 @@ function calcView(cx: ViewCx): { root: Window; engine: Engine } {
   }
   cx.bindKeys(keymap);
 
-  const root = new Window(cx.chrome)
+  const root = cx.window
     .title("Calc")
     .gap(8)
     .p(10)
@@ -254,6 +253,6 @@ function calcView(cx: ViewCx): { root: Window; engine: Engine } {
   return { root, engine: eng };
 }
 
-export function mountCalc(chrome: WindowChrome): Engine {
-  return mountView(chrome, calcView).engine;
+export function mountCalc(window: Window): Engine {
+  return mountView(window, calcView).engine;
 }

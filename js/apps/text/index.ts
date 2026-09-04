@@ -293,9 +293,9 @@ export function create() {
         height: wide ? 460 : 360,
         isolated: true,
       },
-      (chrome) =>
+      (window) =>
         buildTextView(
-          chrome,
+          window,
           viewOpts(() => entryRef),
         ),
     );
@@ -419,7 +419,7 @@ export function create() {
   }
 
   // ── Preview ────────────────────────────────────────────────────────────
-  // Reconcile the preview chrome with the current file + toggle state. The pane
+  // Reconcile the preview window with the current file + toggle state. The pane
   // shows only for .md/.html when the toggle is on; the eye shows for any
   // previewable file.
   function syncPreview(entry: TextEntry): void {
@@ -542,7 +542,7 @@ export function create() {
     hostDocName: string;
   }
 
-  // Drive chrome from a session status update. Host stays editable; a peer is
+  // Drive window from a session status update. Host stays editable; a peer is
   // editable only while connected, and the banner narrates connecting /
   // disconnected states.
   function onShareStatus(entry: TextEntry, s: ShareStatusPayload): void {
@@ -598,7 +598,7 @@ export function create() {
 
   // Mount a transient session window for a joining peer. No instanceKey → fresh
   // window each call. No document config → no draft/rename/recents. The peer
-  // window shows its connecting state in the window chrome (chip + banner).
+  // window shows its connecting state in the window window (chip + banner).
   async function mountPeerWindow(descriptor: {
     roomId: string;
     secret: string;
@@ -615,8 +615,8 @@ export function create() {
         height: 360,
         isolated: true,
       },
-      (chrome) =>
-        buildTextView(chrome, {
+      (window) =>
+        buildTextView(window, {
           ...viewOpts(() => entryRef),
           readOnly: true,
         }),

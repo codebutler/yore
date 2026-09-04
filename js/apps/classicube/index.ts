@@ -34,8 +34,8 @@ export function create() {
       minWidth: 420,
       minHeight: 320,
     },
-    (chrome) => {
-      view = buildClassicubeView(chrome);
+    (window) => {
+      view = buildClassicubeView(window);
       driver = createClassicubeDriver(view.screenHost, {
         onStatus: (text) => {
           if (text) view?.statusText.set(text);

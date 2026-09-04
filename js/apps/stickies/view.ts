@@ -1,7 +1,7 @@
 // Stickies body view — the toolkit widgets for ONE sticky window's content
 // (the read-only banner + the note textarea). Everything ELSE about a
 // sticky (mounting, geometry persistence, the color/pin/rename/delete
-// context menu, dual-adopted chrome CSS) is window lifecycle driven by
+// context menu, dual-adopted window CSS) is window lifecycle driven by
 // index.ts (DOM-free) + stickies-window.ts (also DOM-free, over the
 // sdk/platform/dom.ts seams) — this file only builds the body and exposes a
 // small imperative handle for index.ts to drive.
@@ -11,12 +11,12 @@
 // by stickies-window.ts (palette data in colors.ts) and inherit through
 // the shadow boundary for free (custom properties cross shadow roots), so
 // the renderer's opaque paper/ruled-note recipes consume them after inheritance
-// crosses the shadow boundary — no app stylesheet at all (the window chrome
+// crosses the shadow boundary — no app stylesheet at all (the window window
 // rides the system paper skin in sdk/gui/window-surface.ts's FRAME_CSS).
 
 import { computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
-import { Window, Label, TextArea, foregroundColor as fg } from "../../../sdk/gui/toolkit.ts";
+import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { Label, TextArea, foregroundColor as fg } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 
 export interface StickyBodyHandle {
@@ -55,7 +55,7 @@ function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): Omit<StickyBodyHandle
     .onInput(opts.onInput)
     .onBlur(() => opts.onBlur());
 
-  const root = new Window(cx.chrome).flexCol().fill().paperSkin().child(banner).child(area);
+  const root = cx.window.flexCol().fill().paperSkin().child(banner).child(area);
 
   return {
     root,
@@ -67,6 +67,6 @@ function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): Omit<StickyBodyHandle
   };
 }
 
-export function buildStickyBody(chrome: WindowChrome, opts: StickyBodyOpts): StickyBodyHandle {
-  return mountView(chrome, (cx) => stickyBodyView(cx, opts));
+export function buildStickyBody(window: Window, opts: StickyBodyOpts): StickyBodyHandle {
+  return mountView(window, (cx) => stickyBodyView(cx, opts));
 }

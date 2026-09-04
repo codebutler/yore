@@ -362,7 +362,7 @@ async function boot() {
       body: canvas,
       setup(win) {
         if (record.destroying || !surfaces.has(key)) return;
-        // Tag the host so WindowSurface's FRAME_CSS drops its own
+        // Tag the host so the frame renderer drops its own
         // frame/background/shadow when the guest owns its decorations.
         win.setClientDecorated(csd);
         record.win = win;

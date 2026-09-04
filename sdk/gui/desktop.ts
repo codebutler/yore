@@ -36,7 +36,7 @@
 //   css/yore-desktop-icon.css (desktop-only rules) → DESKTOP_CSS below
 //     (verbatim, incl. comments — the icon-drag pointer-events rationale,
 //     the `.dragging` no-pointer-events-none note, the muted-selected
-//     tag-agnostic-union note for the WindowSurface cutover)
+//     tag-agnostic-union note for the semantic-window cutover)
 //   css/yore-desktop-icon.css (shared tile rules: .yore-tile-rename,
 //     .yore-tile-rename:focus) → js/icon-tile.js's
 //     TILE_CSS / iconTileSheet()
@@ -128,7 +128,7 @@ yore-desktop-icon.is-selected {
 /* Unfocused: any window has focus → desktop is "not the active surface",
    so muted gray rather than the accent color. Tag-agnostic union (Phase 3c's
    mountWindow cutover) so this still matches once a window is a
-   WindowSurface \`.yore-window\` div instead of a \`<yore-window>\`. */
+   renderer-owned \`.yore-window\` div instead of a \`<yore-window>\`. */
 body:has(.yore-window.active) yore-desktop-icon.is-selected {
   background: rgb(var(--c-fg) / 0.08);
   outline-color: rgb(var(--c-fg) / 0.35);

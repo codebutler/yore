@@ -1,21 +1,13 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
-import { signal } from "../../../sdk/gui/reactive.ts";
-import type { WindowChrome } from "../../../sdk/gui/window-chrome.ts";
+import { Window } from "../../../sdk/gui/toolkit.ts";
 import { buildHeartsView } from "./view.ts";
 
-function retainedChrome(renderer: RecordingRenderer): WindowChrome {
-  return {
-    root: null as never,
-    mountWidget(root: WidgetNode) {
-      const mounted = root.mount(renderer, "hearts-window");
-      return () => mounted.dispose();
-    },
-    setTitle() {},
-    onKey() {},
-    activate() {},
-    visible: signal(true),
-  };
+function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
+  const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
+  const mounted = root.mount(renderer, target);
+  root.own(() => mounted.unmount());
+  return root;
 }
 
 function descendants(root: WidgetNode): WidgetNode[] {
@@ -24,7 +16,7 @@ function descendants(root: WidgetNode): WidgetNode[] {
 
 test("Hearts chrome composes CardTable and reactive overlays in one retained tree", () => {
   const renderer = new RecordingRenderer();
-  const view = buildHeartsView(retainedChrome(renderer), {
+  const view = buildHeartsView(recordingWindow(renderer), {
     onNew() {},
     onToggleMute: () => true,
     onPassClick() {},
@@ -32,7 +24,7 @@ test("Hearts chrome composes CardTable and reactive overlays in one retained tre
   });
 
   expect(renderer.mounts).toHaveLength(1);
-  expect(view.table.parent).toBe(view.root);
+  expect(view.table.parent).toBe(view.root.body);
 
   const initial = descendants(view.root);
   const matchOverlay = initial.find((node) => node.state.paint.backdropBlur === 2);

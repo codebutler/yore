@@ -204,6 +204,7 @@ export type WidgetKind =
   | "window-minimize"
   | "window-maximize"
   | "window-collapse"
+  | "window-resize"
   | "box"
   | "row"
   | "column"

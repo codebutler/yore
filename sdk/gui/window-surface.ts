@@ -70,7 +70,7 @@ import { Box } from "./internal/legacy/box.ts";
 import { Widget } from "./internal/legacy/widget.ts";
 import { WidgetNode } from "./widget-kernel.ts";
 import { Z_BANDS, type ZBand } from "./floating-layer.ts";
-import { snapToCell } from "./drag-math.ts";
+import { snapToCell, snapWithElastic } from "./drag-math.ts";
 import { WindowBodyContent } from "./internal/window-frame/body-content.ts";
 import { WinButton } from "./internal/window-frame/frame-button.ts";
 import { adoptWhenRooted, listen, listenDelegated } from "./internal/window-frame/support.ts";
@@ -1626,8 +1626,8 @@ export class WindowSurface extends Box {
     });
   }
 
-  // ── Resize ── (same Widget.draggable() + drag-math reuse as drag)
-  private wireResize(handleWidget: Widget): void {
+  // ── Resize ── (semantic drag stream + the shared elastic snap math)
+  private wireResize(handleWidget: WindowResizeHandle): void {
     // Mobile: app windows are locked to maximized — no manual resize.
     // Utility windows keep their handle so popover dialogs can grow.
     if (this.opts.mobile && !this.opts.utility) return;
@@ -1638,10 +1638,8 @@ export class WindowSurface extends Box {
     let aspect: { r: number; chromeW: number; chromeH: number } | null = null;
     const yOnly = !!this.opts.resizeY;
 
-    handleWidget.draggable({
-      axis: yOnly ? "y" : "both",
-      snap: () => (this.snapToGrid?.() ? CELL : 0),
-      onStart: () => {
+    handleWidget.onDrag((event) => {
+      if (event.phase === "start") {
         // A resize wobbles too (Compiz does) — the bound wobble decoration
         // listens on onResizeStart/onResizeEnd, pinned at the origin corner.
         this.resizeStartE.emit();
@@ -1666,13 +1664,18 @@ export class WindowSurface extends Box {
             };
           }
         }
-      },
-      onMove: (info) => {
-        const rawW = yOnly ? startW : Math.max(minW, startW + info.dx);
+        return { type: "prevent-default" };
+      }
+
+      if (event.phase === "move") {
+        const cell = this.snapToGrid?.() ? CELL : 0;
+        const dx = yOnly ? 0 : cell ? snapWithElastic(event.deltaX, cell).eased : event.deltaX;
+        const dy = cell ? snapWithElastic(event.deltaY, cell).eased : event.deltaY;
+        const rawW = yOnly ? startW : Math.max(minW, startW + dx);
         const w = Math.max(minW, rawW);
         const h = aspect
           ? Math.round((w - aspect.chromeW) * aspect.r) + aspect.chromeH
-          : Math.max(minH, startH + info.dy);
+          : Math.max(minH, startH + dy);
         if (!yOnly) this.w(w);
         if (yOnly) {
           const th = this.titlebarEl?.offsetHeight() ?? 0;
@@ -1684,15 +1687,16 @@ export class WindowSurface extends Box {
         if (this.resizeMoveE.size) {
           this.resizeMoveE.emit({ frame: windowHandle(this.node).frame() });
         }
-      },
-      onEnd: () => {
-        this.node.classList.add("settling");
-        this.node.classList.remove("snapped");
-        delete this.node.dataset.snapRegion;
-        setTimeout(() => this.node.classList.remove("settling"), SETTLE_MS);
-        this.resizeEndE.emit({ frame: windowHandle(this.node).frame() });
-        windowHandle(this.node).emitGeomSettled();
-      },
+        return { type: "prevent-default" };
+      }
+
+      this.node.classList.add("settling");
+      this.node.classList.remove("snapped");
+      delete this.node.dataset.snapRegion;
+      setTimeout(() => this.node.classList.remove("settling"), SETTLE_MS);
+      this.resizeEndE.emit({ frame: windowHandle(this.node).frame() });
+      windowHandle(this.node).emitGeomSettled();
+      return { type: "consume" };
     });
   }
 

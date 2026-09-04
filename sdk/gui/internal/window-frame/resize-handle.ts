@@ -1,8 +1,8 @@
-import { Widget } from "../legacy/widget.ts";
+import { Widget } from "../../widgets/widget.ts";
 
 /** Native resize affordance at the lower-right corner of a frame. */
 export class WindowResizeHandle extends Widget {
   constructor() {
-    super("yore-resize");
+    super("window-resize");
   }
 }

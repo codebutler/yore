@@ -524,7 +524,8 @@ function elementFor(
     case "window-minimize":
     case "window-maximize":
     case "window-collapse":
-      return document.createElement(windowControlTag(kind));
+    case "window-resize":
+      return document.createElement(windowFrameTag(kind));
     case "button":
       return document.createElement("button");
     case "text-field": {
@@ -658,6 +659,8 @@ type WindowControlWidgetKind = Extract<
   "window-close" | "window-minimize" | "window-maximize" | "window-collapse"
 >;
 
+type WindowFrameWidgetKind = Extract<WidgetKind, WindowControlWidgetKind | "window-resize">;
+
 export function windowControlTag(
   kind: WindowControlWidgetKind,
 ): "yore-close" | "yore-minimize" | "yore-maximize" | "yore-collapse" {
@@ -670,6 +673,17 @@ export function windowControlTag(
       return "yore-collapse";
     case "window-close":
       return "yore-close";
+  }
+}
+
+export function windowFrameTag(
+  kind: WindowFrameWidgetKind,
+): "yore-close" | "yore-minimize" | "yore-maximize" | "yore-collapse" | "yore-resize" {
+  switch (kind) {
+    case "window-resize":
+      return "yore-resize";
+    default:
+      return windowControlTag(kind);
   }
 }
 

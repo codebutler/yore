@@ -32,8 +32,8 @@ import {
 import { acceptGuestCreate, isTransientPopup } from "./rootless-create-filter.ts";
 import { createRootlessPaintClient } from "./rootless-paint.ts";
 import { clearWindowOwner, setWindowOwner } from "../../window-manager/index.ts";
-import { Box, Canvas, type PointerSample } from "../../../sdk/gui/toolkit.ts";
-import { onGlobalPointerStream } from "../../../sdk/platform/dom.ts";
+import { Box, Canvas } from "../../../sdk/gui/toolkit.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/dom.ts";
 import { windowHandle } from "../../../sdk/platform/window.ts";
 
 export type WineRootlessMode = "native" | "managed";

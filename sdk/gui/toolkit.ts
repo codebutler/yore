@@ -274,7 +274,6 @@ export type {
   ThemeColor,
 } from "../platform/renderer/types.ts";
 export type { KeyInfo, WindowChrome } from "./window-chrome.ts";
-export type { PointerSample, PointerStreamOpts } from "../platform/dom.ts";
 export { applyReorder } from "./drag-reorder.ts";
 export type { ReorderableOpts } from "./drag-reorder.ts";
 

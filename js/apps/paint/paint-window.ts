@@ -8,14 +8,17 @@
 // async, so `flushSave()`/`snapshot()` resolve the same PNG data-URL body the
 // classic path produced, one microtask later.
 
-import { setOpaqueWindowKeyHandler, type KeySample } from "../../../sdk/platform/dom.ts";
+import {
+  setOpaqueWindowKeyHandler,
+  type KeySample,
+  type PointerSample,
+} from "../../../sdk/platform/dom.ts";
 import {
   Box,
   Canvas,
   accentColor as accent,
   windowColor as bgWindow,
   foregroundColor as fg,
-  type PointerSample,
 } from "../../../sdk/gui/toolkit.ts";
 import { decodeImage } from "../../../sdk/platform/canvas.ts";
 import {

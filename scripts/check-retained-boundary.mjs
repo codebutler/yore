@@ -78,8 +78,6 @@ const categories = [
       ts.isStringLiteralLike(node.arguments[0]),
     ceilings: {
       "sdk/gui/menu.ts": 0,
-      "sdk/gui/internal/legacy/box.ts": 1,
-      "sdk/gui/internal/legacy/window.ts": 1,
       "sdk/gui/internal/window-frame/body-content.ts": 1,
       "sdk/gui/internal/window-frame/resize-handle.ts": 1,
       "sdk/gui/internal/window-frame/title-bar.ts": 1,
@@ -103,8 +101,6 @@ const categories = [
       ts.isPropertyAccessExpression(node) &&
       (node.name.text === "classList" || node.name.text === "cls"),
     ceilings: {
-      "sdk/gui/internal/legacy/split-divider.ts": 1,
-      "sdk/gui/internal/legacy/widget.ts": 14,
       "sdk/gui/window-surface.ts": 21,
     },
   },
@@ -114,7 +110,6 @@ const categories = [
     hit: (node) =>
       isCallNamed(node, new Set(["querySelector", "querySelectorAll", "closest", "matches"])),
     ceilings: {
-      "sdk/gui/internal/legacy/widget.ts": 7,
       "sdk/gui/internal/window-frame/support.ts": 2,
       "sdk/gui/window-surface.ts": 2,
     },
@@ -128,7 +123,6 @@ const categories = [
         new Set(["setAttribute", "getAttribute", "removeAttribute", "toggleAttribute"]),
       ),
     ceilings: {
-      "sdk/gui/internal/legacy/widget.ts": 19,
       "sdk/gui/menu.ts": 0,
       "sdk/gui/window-surface.ts": 24,
     },
@@ -138,7 +132,6 @@ const categories = [
     files: guiFiles,
     hit: (node) => ts.isPropertyAccessExpression(node) && node.name.text === "style",
     ceilings: {
-      "sdk/gui/internal/legacy/widget.ts": 15,
       "sdk/gui/menu.ts": 0,
       "sdk/gui/window-surface.ts": 34,
     },
@@ -149,7 +142,6 @@ const categories = [
     hit: (node) => ts.isIdentifier(node) && NATIVE_TYPES.has(node.text),
     ceilings: {
       "sdk/gui/desktop.ts": 1,
-      "sdk/gui/internal/legacy/widget.ts": 42,
       "sdk/gui/menu.ts": 0,
       "sdk/gui/style-rule.ts": 3,
       "sdk/gui/taskbar.ts": 2,
@@ -162,7 +154,6 @@ const categories = [
     files: guiFiles,
     hit: (node) => isCallNamed(node, new Set(["addEventListener", "removeEventListener"])),
     ceilings: {
-      "sdk/gui/internal/legacy/widget.ts": 16,
       "sdk/gui/menu.ts": 0,
       "sdk/gui/internal/window-frame/support.ts": 4,
     },

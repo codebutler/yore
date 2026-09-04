@@ -26,11 +26,7 @@ for (const path of tracked.stdout.split("\0").filter(Boolean)) {
 }
 
 const toolkit = readFileSync("sdk/gui/toolkit.ts", "utf8");
-const widget = readFileSync("sdk/gui/internal/legacy/widget.ts", "utf8");
-if (
-  /\bget\s+(?:__deprecated_)?el\s*\(/.test(toolkit) ||
-  /\bget\s+(?:__deprecated_)?el\s*\(/.test(widget)
-) {
+if (/\bget\s+(?:__deprecated_)?el\s*\(/.test(toolkit)) {
   failures.push("Widget native-element getter returned");
 }
 

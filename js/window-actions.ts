@@ -46,6 +46,12 @@ import {
   type WindowEl,
 } from "./window-manager/window-el.ts";
 import { WindowHandle, windowHandle } from "../sdk/platform/window.ts";
+import { clearWindowAnimationState, windowAnimationState } from "./window-manager/window-state.ts";
+import {
+  clearGenieSnapshot,
+  genieSnapshot,
+  setGenieSnapshot,
+} from "./window-effects/genie-state.ts";
 import { taskButtonControlId } from "./taskbar/window-identity.ts";
 // Type-only: the frame widget's intent surface (`bindWindowFrameActions`
 // below) and the menu-item shape. The runtime objects arrive as parameters /
@@ -74,6 +80,10 @@ function clusterMembers(win: WindowEl): WindowEl[] {
 function resolveWindow(value: unknown): WindowEl | null {
   if (value instanceof WindowHandle) return value.node() as WindowEl;
   return isWindowEl(value) ? value : closestWindow(value);
+}
+
+function animationState(win: WindowEl) {
+  return windowAnimationState(windowHandle(win));
 }
 
 // FLIP morph target for this window. Prefers the task button; falls
@@ -177,7 +187,7 @@ async function genieMinimize(
   const rect = windowHandle(win).screenRect();
   const snapshot = await import("./html-canvas.ts").then((m) => m.captureWindow(win, { rect }));
   if (!snapshot) return false;
-  win._genieSnapshot = snapshot;
+  setGenieSnapshot(windowHandle(win), snapshot);
   const warped = await runGenie(win, targetRect, "minimize", {
     snapshot,
     rect,
@@ -211,7 +221,7 @@ async function genieRestore(
 ) {
   // Reuse the snapshot captured at minimize — pouring the same pixels back
   // out avoids a flash while the live host is still display:none / skipped.
-  const snapshot = win._genieSnapshot;
+  const snapshot = genieSnapshot(windowHandle(win));
   if (!snapshot) return false; // FLIP-minimized or reloaded → caller falls back
   const { runGenie } = await import("./window-effects/genie.ts");
   // Un-minimize but keep the live window + host out of the composite until
@@ -251,7 +261,7 @@ async function genieRestore(
     }
     return false;
   }
-  win._genieSnapshot = null;
+  clearGenieSnapshot(windowHandle(win));
   if (onComplete) onComplete();
   return true;
 }
@@ -325,9 +335,10 @@ export function showWindowGroup(leadEl: unknown, { bringToFront: doBringToFront 
     // stay hidden when the cluster is re-shown — toggling them back is
     // a deliberate action via the lead window's panel-toggle controls.
     if (m.dataset.userClosed) continue;
-    if (m._hideTimer) {
-      clearTimeout(m._hideTimer);
-      m._hideTimer = null;
+    const state = animationState(m);
+    if (state.hideTimer) {
+      clearTimeout(state.hideTimer);
+      state.hideTimer = null;
     }
     delete m.dataset.closed;
     m.classList.remove("visible");
@@ -414,9 +425,10 @@ export function hideWindowGroup(winEl: unknown, opts: { skipDirtyCheck?: boolean
   const members = clusterMembers(win);
   for (const m of members) {
     m.dataset.closed = "1";
-    if (m._hideTimer) {
-      clearTimeout(m._hideTimer);
-      m._hideTimer = null;
+    const state = animationState(m);
+    if (state.hideTimer) {
+      clearTimeout(state.hideTimer);
+      state.hideTimer = null;
     }
     m.classList.remove("visible");
     m.classList.remove("active");
@@ -424,9 +436,9 @@ export function hideWindowGroup(winEl: unknown, opts: { skipDirtyCheck?: boolean
     notifyWindowDeactivated(m);
     // Add .minimized (display:none) only AFTER the fade-out completes,
     // so the window doesn't snap away mid-transition.
-    m._hideTimer = setTimeout(() => {
+    state.hideTimer = setTimeout(() => {
       m.classList.add("minimized");
-      m._hideTimer = null;
+      state.hideTimer = null;
     }, SHOW_HIDE_MS);
   }
   // Defer focus promotion until the fade-out finishes. Activating the
@@ -471,9 +483,10 @@ export function destroyWindowGroup(winEl: unknown) {
   igniteClose(members);
   for (const m of members) {
     m.dataset.closed = "1";
-    if (m._hideTimer) {
-      clearTimeout(m._hideTimer);
-      m._hideTimer = null;
+    const state = animationState(m);
+    if (state.hideTimer) {
+      clearTimeout(state.hideTimer);
+      state.hideTimer = null;
     }
     m.classList.remove("visible");
     m.classList.remove("active");
@@ -481,7 +494,12 @@ export function destroyWindowGroup(winEl: unknown) {
     notifyWindowDeactivated(m);
   }
   setTimeout(() => {
-    for (const m of members) m.remove();
+    for (const m of members) {
+      const handle = windowHandle(m);
+      clearWindowAnimationState(handle);
+      clearGenieSnapshot(handle);
+      m.remove();
+    }
     // Fire after the windows are detached so the registry's handler sees
     // isConnected=false and unregisters them before the auto-quit sweep.
     notifyWindowClosed(win);
@@ -559,19 +577,20 @@ export function closeWindow(winOrChild: unknown) {
 export function hideSingleWindow(winEl: unknown) {
   const win = resolveWindow(winEl);
   if (!win) return;
+  const state = animationState(win);
   win.dataset.userClosed = "1";
   win.dataset.closed = "1";
-  if (win._hideTimer) {
-    clearTimeout(win._hideTimer);
-    win._hideTimer = null;
+  if (state.hideTimer) {
+    clearTimeout(state.hideTimer);
+    state.hideTimer = null;
   }
   win.classList.remove("visible");
   win.classList.remove("active");
   removeFromActiveStack(win);
   notifyWindowDeactivated(win);
-  win._hideTimer = setTimeout(() => {
+  state.hideTimer = setTimeout(() => {
     win.classList.add("minimized");
-    win._hideTimer = null;
+    state.hideTimer = null;
   }, FADE_MS);
   if (win.getAttribute("group")) saveClusterOpenState(win.getAttribute("group"));
 }
@@ -581,9 +600,10 @@ export function hideSingleWindow(winEl: unknown) {
 export function showSingleWindow(winEl: unknown) {
   const win = resolveWindow(winEl);
   if (!win) return;
-  if (win._hideTimer) {
-    clearTimeout(win._hideTimer);
-    win._hideTimer = null;
+  const state = animationState(win);
+  if (state.hideTimer) {
+    clearTimeout(state.hideTimer);
+    state.hideTimer = null;
   }
   delete win.dataset.userClosed;
   delete win.dataset.closed;
@@ -759,7 +779,7 @@ export function restoreWindow(winOrId: unknown) {
   // The cluster loop above already removed .minimized (window now visible), so
   // hide it SYNCHRONOUSLY here — before genieRestore's async import resolves —
   // or it flashes at full size for a frame before the warp.
-  if (hostsEnabled() && fxEnabled("genie") && win._genieSnapshot) {
+  if (hostsEnabled() && fxEnabled("genie") && genieSnapshot(windowHandle(win))) {
     for (const m of animMembers) m.style.visibility = "hidden";
     genieRestore(win, targetRect, animMembers, finishRestore)
       .catch((err) => {
@@ -860,10 +880,10 @@ export function maximizeWindow(winEl: unknown) {
   if (!win) return;
   if (win.classList.contains("maximized")) return;
   // Preserve the pre-snap rect when maximizing a snapped window — its
-  // _preMaxRect already holds the original floating geometry, so don't
+  // The animation state already holds the original floating geometry, so don't
   // overwrite it with the snapped rect.
   if (!win.classList.contains("snapped")) {
-    win._preMaxRect = { ...windowHandle(win).frameStyle() };
+    animationState(win).preMaxRect = { ...windowHandle(win).frameStyle() };
   }
   win.classList.remove("snapped");
   windowHandle(win).setSnapRegion(null);
@@ -908,7 +928,7 @@ export function unmaximizeWindow(winEl: unknown) {
 // ── Snap / split-screen tiling ───────────────────────────────────────
 // macOS-style window tiling: snap the window to a half or quarter of the
 // working area. Like maximize, the pre-snap rect is stashed (in the same
-// _preMaxRect slot, since a window is either floating, maximized, OR
+// animation-state slot, since a window is either floating, maximized, OR
 // snapped) so a later restore returns the window to its previous size.
 // The region is recorded on the handle (setSnapRegion) so the window-manager can
 // re-tile it when the working area changes (viewport resize / struts).
@@ -928,7 +948,7 @@ export function snapWindow(win: unknown, region: string) {
     return;
   }
   if (!w.classList.contains("snapped") && !w.classList.contains("maximized")) {
-    w._preMaxRect = { ...windowHandle(w).frameStyle() };
+    animationState(w).preMaxRect = { ...windowHandle(w).frameStyle() };
   }
   w.classList.remove("maximized");
   w.classList.add("snapped");
@@ -1038,7 +1058,12 @@ export function bindWindowFrameActions(window: Window, frame: WindowHandle): voi
 // Restore a window's inline geometry to the rect stashed before it was
 // maximized/snapped. Shared by unmaximizeWindow + snap toggle-off.
 function restoreWindowRect(win: WindowEl) {
-  const r: Partial<NonNullable<WindowEl["_preMaxRect"]>> = win._preMaxRect || {};
+  const r = animationState(win).preMaxRect ?? {
+    left: "",
+    top: "",
+    width: "",
+    height: "",
+  };
   windowHandle(win).setFrame({
     left: r.left || null,
     top: r.top || null,
@@ -1048,5 +1073,5 @@ function restoreWindowRect(win: WindowEl) {
   if (typeof win.applyHeight === "function" && r.height) {
     win.applyHeight(parseFloat(r.height) || win.offsetHeight);
   }
-  delete win._preMaxRect;
+  animationState(win).preMaxRect = null;
 }

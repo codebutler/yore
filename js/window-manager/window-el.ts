@@ -12,13 +12,6 @@
 
 import { windowAt, windowHandle } from "../../sdk/platform/window.ts";
 
-/** Shape of the snapshot js/html-canvas.ts's `captureWindow` resolves. */
-export interface WindowSnapshot {
-  canvas: HTMLCanvasElement;
-  rect: { left: number; top: number; width: number; height: number };
-  dpr: number;
-}
-
 /** A mounted window's `.yore-window` host element, including the methods and
  *  transitional expando fields stamped onto that specific element. Keeping
  *  the shape here prevents every HTMLElement in the project from pretending
@@ -54,12 +47,6 @@ export interface WindowEl extends HTMLElement {
   _modalTeardown?: () => void | Promise<void>;
   /** May return a Promise that resolves when the close animation finishes. */
   _sheetTeardown?: () => void | Promise<void>;
-  /** Pending fade-out timer set by the hide paths (window-actions). */
-  _hideTimer?: ReturnType<typeof setTimeout> | null;
-  /** Stashed capture from genie-minimize, poured back out on restore. */
-  _genieSnapshot?: WindowSnapshot | null;
-  /** Inline geometry stashed before maximize/snap, restored after. */
-  _preMaxRect?: { left: string; top: string; width: string; height: string };
   /** App key handler (the renderer stores it here; the WM's
    *  activation path bridges it onto the keyboard broker stack). */
   _keyHandler?: ((e: KeyboardEvent) => boolean | void) | null;
